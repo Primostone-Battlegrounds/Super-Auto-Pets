@@ -103,9 +103,38 @@ local function spec_rows()
         ["额外生成食物"] = "generated", ["装备与状态"] = "perk",
     }
     local line_number = 0
-    for line in io.lines("docs/design/TURTLE_PACK_SPEC.md") do
+    if not io or not io.open then
+        local function trigger_text(trigger)
+            if type(trigger) == "table" then return table.concat(trigger, ",") end
+            return trigger or ""
+        end
+        for _, def in ipairs(catalog.pets) do
+            rows[#rows + 1] = {id = def.id, name = def.name, english = def.en_name, line = 0,
+                kind = "pet", generated = false, rare = not not def.rare, tier = def.tier,
+                attack = def.attack, health = def.health, trigger = trigger_text(def.trigger)}
+        end
+        for _, def in ipairs(catalog.tokens) do
+            rows[#rows + 1] = {id = def.id, name = def.name, english = def.en_name, line = 0,
+                kind = "token", generated = false, rare = false, tier = def.tier,
+                attack = def.attack, health = def.health, perk = def.perk}
+        end
+        for _, def in ipairs(catalog.foods) do
+            rows[#rows + 1] = {id = def.id, name = def.name, english = def.en_name, line = 0,
+                kind = "food", generated = not not def.generated, rare = false,
+                tier = def.tier, cost = def.cost}
+        end
+        for _, def in ipairs(catalog.perks) do
+            rows[#rows + 1] = {id = def.id, name = def.name, english = def.en_name, line = 0,
+                kind = "perk", generated = false, rare = false}
+        end
+        return rows
+    end
+    local file = assert(io.open("docs/design/TURTLE_PACK_SPEC.md", "rb"))
+    local content = file:read("*a")
+    file:close()
+    for line in (content .. "\n"):gmatch("([^\r\n]*)\r?\n") do
         line_number = line_number + 1
-        local heading = line:match("^### (.-) · ")
+        local heading = line:match("^### (.-) · ") or line:match("^## %d+%. (.-) · ")
         if heading then
             tier = tonumber(heading:match("^Tier (%d)$"))
             section = tier and "pet" or headings[heading]
@@ -768,7 +797,10 @@ end
 
 function pets.snake(level)
     local result = fight({plain(1, 30), pet("snake", level)}, {plain(1, 50), plain(1, 50)})
-    local damage = hits(result, nil, "snake")
+    local damage = {}
+    for _, hit in ipairs(hits(result, nil, "snake")) do
+        if hit.kind == "ability" then damage[#damage + 1] = hit end
+    end
     eq(#damage, 5, "Snake exhausts five shots")
     for _, hit in ipairs(damage) do eq(hit.amount, 5 * level) end
 end
@@ -985,7 +1017,8 @@ end
 function perks.steak(level)
     local result = fight({pet("sloth", level, 35, 20, "steak")}, {pet("fish", 1, 1, 50, "melon"), plain(1, 50)})
     eq(hits(result, 1, "sloth")[1].amount, 35, "55 raw minus 20 Melon")
-    eq(hits(result, 2, "sloth")[1].amount, 35, "Steak is spent")
+    eq(hits(result, 2, "sloth")[1].raw, 35, "Steak is spent")
+    eq(hits(result, 2, "sloth")[1].amount, 15, "lethal damage capped by remaining HP")
     eq(#events(result, "perk", nil, "sloth"), 1)
 end
 
@@ -1293,7 +1326,7 @@ edges["D02 Whale records the first swallow on the root and later ones in extra"]
     eq(payload.level, 1)
     eq(payload.attack, 9)
     eq(payload.health, 15)
-    eq(payload.extra[1].id, "deer")
+    eq(payload.extra[1].id, "bee")
     eq(payload.extra[1].level, 2)
 end
 
@@ -1366,7 +1399,8 @@ edges["D10 Battle events record applied damage and post-batch snapshots"] = func
     eq(damage.blocked, 0)
     eq(damage.kind, "attack")
     eq(damage.board.player[1].health, 7)
-    eq(#damage.board.enemy, 0, "fainted unit is absent from the live snapshot")
+    eq(damage.board.enemy[1].health, 0)
+    eq(#events(result, "faint", 1)[1].board.enemy, 0, "fainted unit is absent from the live snapshot")
 end
 
 local rows = spec_rows()

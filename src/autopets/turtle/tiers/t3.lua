@@ -1,6 +1,21 @@
-local function badger(ctx, pet, level)
-    local ahead, behind = ctx:ahead(), ctx:behind()
-    if pet.slot == 1 then ahead = ctx:first_enemy() end
+local S = require("autopets.turtle.state")
+
+local function badger(ctx, pet, level, payload)
+    local ahead, behind
+    if pet.slot == 1 then
+        ahead = ctx:first_enemy()
+    elseif payload and payload.neighbors then
+        ahead = payload.neighbors.ahead
+    else
+        ahead = ctx:ahead()
+    end
+    if payload and payload.neighbors then
+        behind = payload.neighbors.behind
+    else
+        behind = ctx:behind()
+    end
+    if not S.live(ctx.state, ahead) then ahead = nil end
+    if not S.live(ctx.state, behind) then behind = nil end
     local amount = math.max(1, pet.attack * level // 2)
     ctx:damage(ahead, amount)
     ctx:damage(behind, amount)
@@ -70,16 +85,20 @@ local function use_charge(pet, limit)
     return true
 end
 
-local function ox(ctx, pet, level)
-    if not use_charge(pet, pet.level) then return end
-    ctx:set_perk(pet, "melon")
-    ctx:buff(pet, level, 0)
+local function ox_ready(_, pet)
+    return pet.triggers_used < pet.level
 end
 
-local function shop_ox(ctx, pet, level)
+local function ox(ctx, pet)
+    if not use_charge(pet, pet.level) then return end
+    ctx:set_perk(pet, "melon")
+    ctx:buff(pet, 1, 0)
+end
+
+local function shop_ox(ctx, pet)
     if not use_charge(pet, pet.level) then return end
     pet.perk = "melon"
-    ctx:buff(pet, level, 0)
+    ctx:buff(pet, 1, 0)
 end
 
 local function rabbit(ctx, pet, level, payload)
@@ -96,9 +115,11 @@ local function shop_sheep(ctx, pet, level)
     end
 end
 
-local function pet(id, name, en_name, attack, health, trigger, desc, fn, shop_fn)
-    return {id = id, name = name, en_name = en_name, tier = 3, attack = attack, health = health,
+local function pet(id, name, en_name, attack, health, trigger, desc, fn, shop_fn, extra)
+    local def = {id = id, name = name, en_name = en_name, tier = 3, attack = attack, health = health,
         trigger = trigger, desc = desc, fn = fn, shop_fn = shop_fn}
+    if extra then for k, v in pairs(extra) do def[k] = v end end
+    return def
 end
 
 return {
@@ -132,16 +153,16 @@ return {
         "对身后最近的友军造成 1 点伤害，发射 2 次。",
         "对身后最近的友军造成 1 点伤害，发射 3 次。",
     }, elephant),
-    pet("giraffe", "长颈鹿", "Giraffe", 1, 2, "end_of_turn", {
+    pet("giraffe", "长颈鹿", "Giraffe", 1, 2, "start_of_turn", {
         "使身前最近的 1 名友军获得 +1/+1。",
         "使身前最近的 2 名友军各获得 +1/+1。",
         "使身前最近的 3 名友军各获得 +1/+1。",
     }, nil, giraffe),
     pet("ox", "公牛", "Ox", 1, 3, "friend_ahead_faints", {
         "自身获得西瓜和 +1 攻击，每场战斗或每个商店回合限 1 次。",
-        "自身获得西瓜和 +2 攻击，每场战斗或每个商店回合限 2 次。",
-        "自身获得西瓜和 +3 攻击，每场战斗或每个商店回合限 3 次。",
-    }, ox, shop_ox),
+        "自身获得西瓜和 +1 攻击，每场战斗或每个商店回合限 2 次。",
+        "自身获得西瓜和 +1 攻击，每场战斗或每个商店回合限 3 次。",
+    }, ox, shop_ox, {ready = ox_ready}),
     pet("rabbit", "兔子", "Rabbit", 1, 2, "friend_eats_food", {
         "使进食的己方动物额外获得 +1 生命，每轮限 3 次。",
         "使进食的己方动物额外获得 +2 生命，每轮限 3 次。",
@@ -151,5 +172,5 @@ return {
         "在原位召唤两只 2/2 的 Lv1 公羊。",
         "在原位召唤两只 4/4 的 Lv1 公羊。",
         "在原位召唤两只 6/6 的 Lv1 公羊。",
-    }, sheep, shop_sheep),
+    }, sheep, shop_sheep, {faint_summon = true}),
 }

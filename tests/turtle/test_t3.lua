@@ -158,7 +158,8 @@ for level = 1, 3 do
             local target = enemies[index == 1 and 2 or 3]
             equal(shot.target_uid, target.uid, "snipe target")
             equal(hits[index].uid, target.uid, "damage target")
-            equal(hits[index].amount, 4, "per-shot damage")
+            equal(hits[index].raw, 4, "per-shot raw damage")
+            equal(hits[index].amount, index == 1 and 3 or 4, "per-shot damage")
             assert(shot.seq < hits[index].seq, "snipe must precede damage")
         end
     end)
@@ -179,21 +180,21 @@ for level = 1, 3 do
         end
     end)
 
-    test("Giraffe buffs the closest allies at end of turn" .. suffix, function()
+    test("Giraffe buffs the closest allies at start of turn" .. suffix, function()
         local store = shop.new(17, catalog)
         for _ = 1, 3 do assert(store:summon_shop("fish")) end
         assert(store:summon_shop("giraffe", 4, {level = level}))
         assert(store:summon_shop("fish"))
         for slot = 1, 3 do stats(store.team[slot], 1, 10) end
         local team = assert(store:finish_turn())
+        for slot = 1, 3 do stats(team[slot], 1, 10) end
+        assert(store:advance_round())
         for slot = 1, 3 do
             local delta = slot >= 4 - level and 1 or 0
-            stats(team[slot], 1 + delta, 10 + delta)
+            stats(store.team[slot], 1 + delta, 10 + delta)
         end
-        stats(team[4], 1, 2)
-        stats(team[5], 1, 10)
-        assert(store:advance_round())
-        for slot = 1, 3 do stats(store.team[slot], team[slot].attack, team[slot].health) end
+        stats(store.team[4], 1, 2)
+        stats(store.team[5], 1, 10)
     end)
 
     test("Ox gains and consumes Melon and observes its battle limit" .. suffix, function()
@@ -212,7 +213,7 @@ for level = 1, 3 do
         equal(#hits, 1, "first hit to Ox")
         equal(hits[1].amount, 0, "Melon blocks the attack")
         equal(hits[1].absorbed, 5, "Melon absorption")
-        stats(hits[1].board.player[1], 1 + level * level, 20)
+        stats(hits[1].board.player[1], 1 + level, 20)
         equal(hits[1].board.player[1].perk, nil, "Melon consumed")
     end)
 
@@ -222,7 +223,7 @@ for level = 1, 3 do
         for i = 1, level + 1 do
             assert(store:summon_shop("fish", 1))
             feed(store, "sleeping_pill", 1)
-            stats(ox, 1 + level * math.min(i, level), 3)
+            stats(ox, 1 + math.min(i, level), 3)
             equal(ox.perk, "melon", "Ox equips Melon")
         end
         local team = assert(store:finish_turn())
@@ -230,7 +231,7 @@ for level = 1, 3 do
         assert(store:advance_round())
         assert(store:summon_shop("fish", 1))
         feed(store, "sleeping_pill", 1)
-        stats(ox, 1 + level * (level + 1), 3)
+        stats(ox, 1 + level + 1, 3)
     end)
 
     test("Rabbit buffs the eater including itself, up to three times per round" .. suffix, function()

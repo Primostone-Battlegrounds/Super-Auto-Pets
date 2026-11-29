@@ -207,9 +207,9 @@ test("adjacent casualties keep distinct anchors and honey summons Bee in its ori
             ctx:damage(enemy[2], 1)
         end)})
     local summons = events(result, "summon")
-    assert(summons[1].id == "bee" and summons[2].id == "bee" and summons[2].slot == 1)
+    assert(summons[1].id == "bee" and summons[2].id == "bee" and summons[1].slot == 1 and summons[2].slot == 2)
     local board = summons[2].board.enemy
-    assert(board[1].attack == 1 and board[1].health == 1 and board[2].uid == summons[1].uid)
+    assert(board[1].attack == 1 and board[1].health == 1 and board[1].uid == summons[1].uid and board[2].uid == summons[2].uid)
 end)
 
 test("combat windows and Tiger duplicates use the original caster and copied level", function()
@@ -242,7 +242,8 @@ test("combat windows and Tiger duplicates use the original caster and copied lev
         end
     end
     assert(first_seq.before_attack < first_seq.attacks and first_seq.attacks < first_seq.damage)
-    assert(first_seq.damage < first_seq.hurt and first_seq.knock_out < first_seq.after_attack)
+    assert(first_seq.damage < first_seq.after_attack and first_seq.after_attack < first_seq.hurt
+        and first_seq.hurt < first_seq.knock_out)
     local faint = events(resolve({pet("victim", 1, 1), pet("tiger", 1, 9, nil, 3)},
         {pet("foe", 2, 1)}, catalog), "skill", function(e) return e.trigger == "faint" end)
     assert(#faint == 2 and faint[2].copied and faint[2].level == 3)

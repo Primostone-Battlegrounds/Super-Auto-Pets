@@ -12,8 +12,9 @@ local function context(s, pet)
 end
 
 local function select_team(self, side, excluded)
-    local selected = {}
-    for _, unit in ipairs(self.state.teams[side]) do
+    local selected, team = {}, self.state.teams[side]
+    for i = 1, #team do
+        local unit = team[i]
         if unit ~= excluded and unit.health > 0 then selected[#selected + 1] = unit end
     end
     return selected
@@ -62,17 +63,40 @@ function ctx:set_perk(pet, perk)
     pet.perk = perk
     S.emit(self.state, "perk", pet, {perk = perk, previous_perk = previous})
 end
-function ctx:damage(target, amount)
-    local s, source = self.state, self.pet
-    if not S.live(s, target) or amount <= 0 then return end
-    local applied = P.incoming(self, target, amount)
-    target.health = source.perk == "peanut" and applied > 0 and 0 or math.max(0, target.health - applied)
-    S.emit(s, "damage", target, {source_uid = source.uid, source_side = source.side,
-        source_slot = source.slot, source_id = source.id, amount = applied, absorbed = amount - applied, health = target.health})
-    if applied > 0 then
-        s.hits[#s.hits + 1] = {source = source, target = target, amount = applied, fatal = target.health == 0}
+local function prepare_hit(s, source, target, amount, kind)
+    if not S.live(s, target) or amount <= 0 then return nil end
+    local perk = target.perk
+    local after_block = (perk == "garlic" or perk == "melon" or perk == "coconut")
+        and P.incoming(context(s, source), target, amount) or amount
+    local before_hp = target.health
+    local actual = math.min(before_hp, after_block)
+    local health = (kind == "attack" and source.perk == "peanut" and after_block > 0)
+        and 0 or math.max(0, before_hp - after_block)
+    return {source = source, target = target, raw = amount, blocked = amount - after_block,
+        after_block = after_block, amount = actual, kind = kind, health = health, before_hp = before_hp}
+end
+
+local function commit_hit(s, rec)
+    rec.target.health = rec.health
+    if rec.after_block > 0 then
+        s.hits[#s.hits + 1] = {source = rec.source, target = rec.target, amount = rec.amount, fatal = rec.health == 0}
     end
-    return applied
+end
+
+local function emit_hit(s, rec, mode)
+    local source, target = rec.source, rec.target
+    S.emit(s, "damage", target, {source_uid = source.uid, source_side = source.side,
+        source_slot = source.slot, source_id = source.id, amount = rec.amount,
+        raw = rec.raw, blocked = rec.blocked, absorbed = rec.blocked,
+        kind = rec.kind, health = rec.health}, mode)
+end
+
+function ctx:damage(target, amount, kind)
+    local rec = prepare_hit(self.state, self.pet, target, amount, kind or "ability")
+    if not rec then return end
+    commit_hit(self.state, rec)
+    emit_hit(self.state, rec, "side")
+    return rec.amount
 end
 function ctx:flush() settle(self.state) end
 local function template(id, attack, health, level)
@@ -98,13 +122,14 @@ function ctx:summon(id, attack, health, level)
     for i = slot, #team do team[i].slot = i end
     self.last_summon = pet
     S.emit(s, "summon", pet, {source_uid = source.uid, attack = pet.attack, health = pet.health})
-    local batch = {}
-    Q.add(s, batch, pet, "summoned", pet)
-    for _, ally in ipairs(team) do
-        if ally ~= pet then Q.add(s, batch, ally, "friend_summoned", pet) end
+    local batch = Q.add(s, nil, pet, "summoned", pet)
+    for i = 1, #team do
+        local ally = team[i]
+        if ally ~= pet then batch = Q.add(s, batch, ally, "friend_summoned", pet) end
     end
-    for _, enemy in ipairs(s.teams[C.OPPONENT[pet.side]]) do Q.add(s, batch, enemy, "enemy_summoned", pet) end
-    Q.run(s, batch)
+    local enemies = s.teams[C.OPPONENT[pet.side]]
+    for i = 1, #enemies do batch = Q.add(s, batch, enemies[i], "enemy_summoned", pet) end
+    if batch then Q.run(s, batch) end
     return pet
 end
 function ctx:swallow(target)
@@ -125,102 +150,232 @@ function ctx:transform(pet, id, attack, health, level)
     local previous = pet.id
     for key in pairs(pet) do pet[key] = nil end
     for key, value in pairs(transformed) do pet[key] = value end
+    self.state.snaps[pet] = nil
     S.emit(self.state, "transform", pet, {previous_id = previous})
     return pet
 end
 
 settle = function(s)
-    if #s.hits == 0 then return end
-    local hits, dead, hurt, friend_hurt, faint, friends, knockout = s.hits, {}, {}, {}, {}, {}, {}
+    local hit_count = #s.hits
+    if hit_count == 0 then return end
+    local hits = s.hits
     s.hits = {}
-    for _, side in ipairs(C.SIDES) do
-        local team, kept = s.teams[side], 0
-        for i, pet in ipairs(team) do
-            if pet.health <= 0 then
-                dead[#dead + 1] = {pet = pet, follower = team[i + 1], before = kept}
-            else
-                kept = kept + 1
-                team[kept], pet.slot = pet, kept
+    local deferred = s.deferred_dead
+    local hurt, friend_hurt, marked
+    for i = 1, hit_count do
+        local hit = hits[i]
+        local target = hit.target
+        if hit.fatal and target.health <= 0 and not deferred[target] then
+            deferred[target] = true
+            marked = marked or {}
+            marked[#marked + 1] = target
+        end
+        if hit.amount and hit.amount > 0 then
+            if not hit.fatal and target.health > 0 and s.teams[target.side][target.slot] == target then
+                hurt = Q.add(s, hurt, target, "hurt", hit.source)
+            end
+            local allies = s.teams[target.side]
+            for j = 1, #allies do
+                local ally = allies[j]
+                if ally ~= target and ally.health > 0 then
+                    friend_hurt = Q.add(s, friend_hurt, ally, "friend_hurt", target)
+                end
             end
         end
-        for i = #team, kept + 1, -1 do team[i] = nil end
     end
-    for _, entry in ipairs(dead) do
+    if hurt then Q.run(s, hurt) end
+    if friend_hurt then Q.run(s, friend_hurt) end
+    if marked then
+        for i = 1, #marked do deferred[marked[i]] = nil end
+    end
+    local dead = {}
+    for side_i = 1, 2 do
+        local side = C.SIDES[side_i]
+        local team = s.teams[side]
+        local has_dead = false
+        for i = 1, #team do
+            if team[i].health <= 0 and not deferred[team[i]] then has_dead = true; break end
+        end
+        if has_dead then
+            local kept, live_before = 0, 0
+            local ahead_live, behind_live = {}, {}
+            local last_live = nil
+            for i = 1, #team do
+                if team[i].health > 0 then last_live = team[i] else ahead_live[i] = last_live end
+            end
+            last_live = nil
+            for i = #team, 1, -1 do
+                if team[i].health > 0 then last_live = team[i] else behind_live[i] = last_live end
+            end
+            for i = 1, #team do
+                local pet = team[i]
+                if pet.health <= 0 and not deferred[pet] then
+                    local follower = team[i + 1]
+                    s.faint_followers[pet] = follower
+                    dead[#dead + 1] = {pet = pet, orig_slot = pet.slot, follower = follower, before = live_before,
+                        neighbors = {ahead = ahead_live[i], behind = behind_live[i]}}
+                else
+                    kept = kept + 1
+                    team[kept], pet.slot = pet, kept
+                    if pet.health > 0 then live_before = live_before + 1 end
+                end
+            end
+            for i = #team, kept + 1, -1 do team[i] = nil end
+        end
+    end
+    if #dead == 0 then return end
+    local faint_effect, ahead_faints, faint_summon, friend_faints, knockout = {}, {}, {}, {}, {}
+    for i = 1, #dead do
+        local entry = dead[i]
         local pet = entry.pet
         S.emit(s, "faint", pet, {surviving_before = entry.before})
-        local action = (pet.perk == "honey" or pet.perk == "mushroom") and P.faint
-        Q.add(s, faint, pet, "faint", nil, action, entry.follower)
-        Q.add(s, friends, entry.follower, "friend_ahead_faints", pet)
-        for _, ally in ipairs(s.teams[pet.side]) do Q.add(s, friends, ally, "friend_faints", pet) end
-    end
-    for _, hit in ipairs(hits) do
-        if hit.amount and hit.amount > 0 then
-            for _, ally in ipairs(s.teams[hit.target.side]) do
-                if ally ~= hit.target then Q.add(s, friend_hurt, ally, "friend_hurt", hit.target) end
+        local id = pet.copied_id or pet.id
+        local def = s.defs[id] or s.tokens[id]
+        local is_summon = def and def.faint_summon == true
+        local perk_action = (pet.perk == "honey" or pet.perk == "mushroom") and P.faint or nil
+        local payload = {neighbors = entry.neighbors}
+        if is_summon then
+            Q.add(s, faint_summon, pet, "faint", payload, perk_action, entry.follower or false, entry.orig_slot)
+        else
+            Q.add(s, faint_effect, pet, "faint", payload, nil, entry.follower or false, entry.orig_slot)
+            if perk_action then
+                Q.add(s, faint_summon, pet, "faint_perk", payload, perk_action, entry.follower or false, entry.orig_slot)
             end
         end
-        if hit.fatal and hit.source.side ~= hit.target.side then
-            Q.add(s, knockout, hit.source, "knock_out", hit.target)
-        elseif not hit.fatal then Q.add(s, hurt, hit.target, "hurt", hit.source) end
+        local follower = entry.follower
+        if follower and follower.health > 0 and s.teams[follower.side][follower.slot] == follower then
+            Q.add(s, ahead_faints, follower, "friend_ahead_faints", pet)
+        end
+        local allies = s.teams[pet.side]
+        for j = 1, #allies do
+            if allies[j].health > 0 then Q.add(s, friend_faints, allies[j], "friend_faints", pet) end
+        end
     end
-    for _, batch in ipairs({hurt, friend_hurt, faint, friends}) do Q.run(s, batch) end
-    for _, entry in ipairs(dead) do S.erase(s, entry.pet) end
-    Q.run(s, knockout)
+    for i = 1, hit_count do
+        local hit = hits[i]
+        if hit.fatal and hit.source.side ~= hit.target.side then
+            local src = hit.source
+            local follower = (src.health > 0 and s.teams[src.side][src.slot] == src)
+                and s.teams[src.side][src.slot + 1] or s.faint_followers[src]
+            Q.add(s, knockout, src, "knock_out", hit.target, nil, follower or false)
+        end
+    end
+    if #faint_effect > 0 then Q.run(s, faint_effect) end
+    if #ahead_faints > 0 then Q.run(s, ahead_faints) end
+    if #faint_summon > 0 then Q.run_summons(s, faint_summon) end
+    if #friend_faints > 0 then Q.run(s, friend_faints) end
+    for i = 1, #dead do S.erase(s, dead[i].pet) end
+    if #knockout > 0 then Q.run(s, knockout) end
+end
+
+local function invoke_skill(s, skill, entry, level, copied, tiger)
+    if not Q.take(s) then return end
+    local pet = entry.pet
+    S.emit(s, "skill", pet, {trigger = entry.trigger, level = level, copied = copied, tiger_uid = copied and tiger.uid or nil})
+    entry.fn(skill, pet, level, entry.target)
+    settle(s)
 end
 
 local function fire(s, entry)
     local pet, name = entry.pet, entry.trigger
-    local skill = context(s, pet)
     local tiger = entry.follower
-    if name ~= "faint" then tiger = skill:behind() end
     if name == "knock_out" then S.emit(s, name, pet, {target_uid = entry.target.uid}) end
-    if entry.action == P.open and pet.perk == "cake" and Q.take(s) then P.open(skill, pet) end
-    local function invoke(level, copied)
-        if not Q.take(s) then return end
-        S.emit(s, "skill", pet, {trigger = name, level = level, copied = copied, tiger_uid = copied and tiger.uid or nil})
-        entry.fn(skill, pet, level, entry.target)
-        settle(s)
+    local skill
+    if entry.action == P.open and pet.perk == "cake" and Q.take(s) then
+        skill = context(s, pet)
+        P.open(skill, pet)
     end
-    if entry.fn and (not entry.ready or entry.ready(s, pet)) then
-        invoke(pet.level)
-        if (pet.copied_id or pet.id) ~= "tiger" and S.live(s, tiger) and (tiger.copied_id or tiger.id) == "tiger" then
-            invoke(tiger.level, true)
+    if entry.fn and (not entry.ready or entry.ready(s, pet, entry.target, name, false)) then
+        skill = skill or context(s, pet)
+        invoke_skill(s, skill, entry, pet.level, nil, tiger)
+        if (pet.copied_id or pet.id) ~= "tiger"
+            and S.live(s, tiger) and (tiger.copied_id or tiger.id) == "tiger"
+            and (not entry.ready or entry.ready(s, pet, entry.target, name, true)) then
+            invoke_skill(s, skill, entry, tiger.level, true, tiger)
         end
     end
-    if entry.action == P.faint and Q.take(s) then P.faint(skill, pet) end
+    if entry.action == P.faint and Q.take(s) then
+        skill = skill or context(s, pet)
+        P.faint(skill, pet)
+    end
 end
 local function fronts(s) return s.teams.player[1], s.teams.enemy[1] end
 local function window(s, trigger, first, second)
-    local batch = {}
-    Q.add(s, batch, first, trigger, second)
-    Q.add(s, batch, second, trigger, first)
-    if trigger == "attacks" then
-        Q.add(s, batch, S.neighbor(s, first, 1), "friend_ahead_attacks", first)
-        Q.add(s, batch, S.neighbor(s, second, 1), "friend_ahead_attacks", second)
-    end
-    Q.run(s, batch)
+    local batch = Q.add(s, nil, first, trigger, second)
+    batch = Q.add(s, batch, second, trigger, first)
+    if batch then Q.run(s, batch) end
 end
 
 local function collide(s, first, second)
+    s.window_triggers = 0
     window(s, "before_attack", first, second)
-    first, second = fronts(s)
-    if not first or not second or s.status then return end
+    if not S.live(s, first) or not S.live(s, second) or s.status then return end
     window(s, "attacks", first, second)
     if not S.live(s, first) or not S.live(s, second) or s.status then return end
+    local first_back, second_back = s.teams[first.side][first.slot + 1], s.teams[second.side][second.slot + 1]
     if first.attack < second.attack or (first.attack == second.attack and s.rng:int(1, 2) == 2) then
         first, second = second, first
+        first_back, second_back = second_back, first_back
     end
     S.emit(s, "attack", first, {attack = first.attack, target_uid = second.uid, target_slot = second.slot, target_side = second.side})
     S.emit(s, "attack", second, {attack = second.attack, target_uid = first.uid, target_slot = first.slot, target_side = first.side})
-    local first_back, second_back = s.teams[first.side][2], s.teams[second.side][2]
-    P.strike(context(s, first), first, second, second_back)
-    P.strike(context(s, second), second, first, first_back)
-    settle(s)
-    window(s, "after_attack", first, second)
+    local planned, emitted = {}, {}
+    P.strike_hits(first.perk == "steak" and context(s, first) or nil, first, second, second_back, planned)
+    P.strike_hits(second.perk == "steak" and context(s, second) or nil, second, first, first_back, planned)
+    for i = 1, #planned do
+        local hit = planned[i]
+        local rec = prepare_hit(s, hit.source, hit.target, hit.amount, hit.kind)
+        if rec then emitted[#emitted + 1] = rec end
+    end
+    -- Commit surviving HP changes up front so all collision damage frames agree,
+    -- while committing each lethal drop to 0 HP on its own damage event.
+    for i = 1, #emitted do
+        if emitted[i].health > 0 then emitted[i].target.health = emitted[i].health end
+    end
+    for i = 1, #emitted do
+        local rec = emitted[i]
+        commit_hit(s, rec)
+        local mode = i > 1 and (rec.health > 0 and "reuse" or "side") or nil
+        emit_hit(s, rec, mode)
+    end
+    local collision_hits = s.hits
+    s.hits = {}
+    local marked
+    for i = 1, #collision_hits do
+        local hit = collision_hits[i]
+        if hit.fatal and not s.deferred_dead[hit.target] then
+            s.deferred_dead[hit.target] = true
+            marked = marked or {}
+            marked[#marked + 1] = hit.target
+        end
+    end
+    if not s.status then
+        local after_batch
+        if S.live(s, first) then after_batch = Q.add(s, after_batch, first, "after_attack", second) end
+        if S.live(s, second) then after_batch = Q.add(s, after_batch, second, "after_attack", first) end
+        if after_batch then Q.run(s, after_batch) end
+    end
+    if not s.status then
+        local ahead_batch
+        if S.live(s, first_back) then ahead_batch = Q.add(s, ahead_batch, first_back, "friend_ahead_attacks", first) end
+        if S.live(s, second_back) then ahead_batch = Q.add(s, ahead_batch, second_back, "friend_ahead_attacks", second) end
+        if ahead_batch then Q.run(s, ahead_batch) end
+    end
+    if marked then
+        for i = 1, #marked do s.deferred_dead[marked[i]] = nil end
+    end
+    if #collision_hits > 0 then
+        for i = 1, #s.hits do collision_hits[#collision_hits + 1] = s.hits[i] end
+        s.hits = collision_hits
+        settle(s)
+    elseif #s.hits > 0 then
+        settle(s)
+    end
 end
 
 function engine.resolve(player_team, enemy_team, seed, catalog)
-    local s = {rng = rng.new(seed), events = {}, hits = {}, strike = 0, triggers = 0, fire = fire}
+    local s = {rng = rng.new(seed), events = {}, hits = {}, strike = 0, triggers = 0,
+        window_triggers = 0, deferred_dead = {}, faint_followers = {}, fire = fire}
     S.init(s, player_team, enemy_team, catalog or {})
     S.emit(s, "start", nil, {seed = seed})
     local cake_battle = not (s.perks.cake and s.perks.cake.phase == "shop")

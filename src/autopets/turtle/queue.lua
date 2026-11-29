@@ -2,22 +2,34 @@ local C = require("autopets.turtle.constants")
 local S = require("autopets.turtle.state")
 local Q = {}
 
-local function matches(triggers, trigger)
-    if type(triggers) ~= "table" then return triggers == trigger end
-    for _, name in ipairs(triggers) do
-        if name == trigger then return true end
+function Q.add(s, batch, pet, trigger, target, action, follower, orig_slot)
+    if not pet then return batch end
+    local id = pet.copied_id or pet.id
+    local def = s.defs[id] or s.tokens[id]
+    local fn
+    if def then
+        local trig = def.trigger
+        if trig == trigger then
+            fn = def.fn
+        elseif type(trig) == "table" then
+            for i = 1, #trig do
+                if trig[i] == trigger then fn = def.fn; break end
+            end
+        end
     end
-end
-function Q.add(s, batch, pet, trigger, target, action, follower)
-    if not pet then return end
-    local def = s.defs[pet.copied_id or pet.id] or s.tokens[pet.copied_id or pet.id]
-    local fn = def and matches(def.trigger, trigger) and def.fn
-    if not fn and not action and trigger ~= "knock_out" then return end
+    if not fn and not action and trigger ~= "knock_out" then return batch end
+    if follower == nil and pet.health > 0 and s.teams[pet.side][pet.slot] == pet then
+        follower = s.teams[pet.side][pet.slot + 1]
+    end
+    batch = batch or {}
     batch[#batch + 1] = {pet = pet, trigger = trigger, target = target,
-        fn = fn, ready = fn and def.ready or nil, action = action, follower = follower}
+        fn = fn, ready = fn and def.ready or nil, action = action,
+        follower = follower or nil, orig_slot = orig_slot or pet.slot}
+    return batch
 end
 function Q.take(s)
-    if not s.status and s.triggers < C.MAX_TRIGGERS then
+    if not s.status and (s.window_triggers or 0) < C.MAX_TRIGGERS then
+        s.window_triggers = (s.window_triggers or 0) + 1
         s.triggers = s.triggers + 1
         return true
     end
@@ -25,17 +37,54 @@ function Q.take(s)
 end
 
 function Q.run(s, batch)
+    local n = #batch
+    if n == 0 or s.status then return end
+    if n == 1 then
+        local entry = batch[1]
+        batch[1] = nil
+        if entry.trigger == "faint" or entry.trigger == "knock_out" or S.live(s, entry.pet) then
+            s.fire(s, entry)
+        end
+        return
+    end
     while #batch > 0 and not s.status do
-        local best, ties = 0, {}
-        for i, entry in ipairs(batch) do
+        local best, ties, count = 0, {}, 0
+        for i = 1, #batch do
+            local entry = batch[i]
             if entry.trigger == "faint" or entry.trigger == "knock_out" or S.live(s, entry.pet) then
                 local attack = entry.pet.attack
-                if attack > best then best, ties = attack, {} end
-                if attack == best then ties[#ties + 1] = i end
+                if attack > best then best, count = attack, 0 end
+                if attack == best then count = count + 1; ties[count] = i end
             end
         end
-        if #ties == 0 then return end
-        local chosen = #ties == 1 and 1 or s.rng:int(1, #ties)
+        if count == 0 then return end
+        local chosen = count == 1 and 1 or s.rng:int(1, count)
+        s.fire(s, table.remove(batch, ties[chosen]))
+    end
+end
+
+function Q.run_summons(s, batch)
+    local n = #batch
+    if n == 0 or s.status then return end
+    if n == 1 then
+        local entry = batch[1]
+        batch[1] = nil
+        s.fire(s, entry)
+        return
+    end
+    while #batch > 0 and not s.status do
+        local best_slot, best_attack, ties, count = math.huge, -1, {}, 0
+        for i = 1, #batch do
+            local entry = batch[i]
+            local slot = entry.orig_slot or entry.pet.slot
+            local attack = entry.pet.attack
+            if slot < best_slot or (slot == best_slot and attack > best_attack) then
+                best_slot, best_attack, count = slot, attack, 0
+            end
+            if slot == best_slot and attack == best_attack then count = count + 1; ties[count] = i end
+        end
+        if count == 0 then return end
+        local chosen = count == 1 and 1 or s.rng:int(1, count)
         s.fire(s, table.remove(batch, ties[chosen]))
     end
 end

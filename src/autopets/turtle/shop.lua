@@ -90,21 +90,27 @@ local function trigger(self, kind, candidates, payload, departed)
         local def = definition(self, unit.id)
         if def.shop_fn and listens(def.trigger, kind) then pending[#pending + 1] = unit end
     end
+    local root = self.trigger_count == nil
+    if root then self.trigger_count = 0 end
     while #pending > 0 do
         local highest, tied = 0, {}
         for index, unit in ipairs(pending) do
-            local attack = (departed or live(self, unit)) and unit.attack or -1
-            if attack > highest then highest, tied = attack, {} end
-            if attack == highest then tied[#tied + 1] = index end
+            local current = (departed or live(self, unit)) and unit.attack or -1
+            if current > highest then highest, tied = current, {} end
+            if current == highest then tied[#tied + 1] = index end
         end
-        if #tied == 0 then return end
+        if #tied == 0 then break end
         local pick = #tied == 1 and tied[1] or tied[self.rng:int(1, #tied)]
         local unit = table.remove(pending, pick)
         self.trigger_count = self.trigger_count + 1
-        if self.trigger_count > 256 then error("trigger_limit", 0) end
+        if self.trigger_count > 256 then
+            if root then self.trigger_count = nil end
+            error("trigger_limit", 0)
+        end
         definition(self, unit.id).shop_fn(self, unit, unit.level, payload)
-        if kind == "before_food_apply" and (payload.attack ~= attack or payload.health ~= health) then return end
+        if kind == "before_food_apply" and (payload.attack ~= attack or payload.health ~= health) then break end
     end
+    if root then self.trigger_count = nil end
 end
 local function event(unit) return {subject = unit, target = unit} end
 function shop:add_xp(unit, amount)
@@ -123,7 +129,11 @@ function shop:add_xp(unit, amount)
     end
 end
 local function insert(self, unit, position)
-    table.insert(self.team, min(position or #self.team + 1, #self.team + 1), unit)
+    local slot = min(position or #self.team + 1, #self.team + 1)
+    table.insert(self.team, slot, unit)
+    if self._faint_anchor and slot <= self._faint_anchor.next_slot then
+        self._faint_anchor.next_slot = self._faint_anchor.next_slot + 1
+    end
     reindex(self.team)
     trigger(self, "summoned", {unit}, event(unit))
     trigger(self, "friend_summoned", self:allies(unit), event(unit))
@@ -191,6 +201,7 @@ local function transact(self, action, ...)
     self.trigger_count = 0
     local ok, result, reason = pcall(action, self, ...)
     self.trigger_count = nil
+    self._faint_anchor = nil
     if ok then return result, reason end
     for key, value in pairs(before) do if key ~= "rng_state" then self[key] = value end end
     self.rng.state = before.rng_state
@@ -301,14 +312,20 @@ function shop:faint(unit)
     table.remove(self.team, unit.slot)
     unit.health = 0
     reindex(self.team)
+    local anchor = {next_slot = unit.slot}
+    local prev_anchor = self._faint_anchor
+    self._faint_anchor = anchor
     trigger(self, "faint", {unit}, event(unit), true)
-    if unit.perk == "honey" then self:summon_shop("bee", unit.slot) end
+    if unit.perk == "honey" then self:summon_shop("bee", anchor.next_slot) end
     if unit.perk == "mushroom" then
-        self:summon_shop(unit.id, unit.slot, {level = unit.level, xp = unit.xp, attack = 1, health = 1,
+        self:summon_shop(unit.id, anchor.next_slot, {level = unit.level, xp = unit.xp, attack = 1, health = 1,
             triggers_used = unit.triggers_used})
     end
     trigger(self, "friend_ahead_faints", {behind}, event(unit))
-    trigger(self, "friend_faints", survivors, event(unit))
+    local payload = event(unit)
+    payload.fly_position = anchor.next_slot
+    trigger(self, "friend_faints", survivors, payload)
+    self._faint_anchor = prev_anchor
 end
 function actions.feed(self, index, position)
     local item = at(self.foods, index)

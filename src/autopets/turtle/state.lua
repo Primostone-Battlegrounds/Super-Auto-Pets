@@ -1,8 +1,10 @@
 local C = require("autopets.turtle.constants")
 local S = {}
 local level_xp = {0, 2, 5}
-local frames = {start = true, damage = true, buff = true, perk = true, summon = true,
-    faint = true, swallow = true, transform = true, result = true}
+local frames = {start = true, damage = true, buff = true, perk = true,
+    summon = true, faint = true, swallow = true, transform = true, result = true}
+local single_side = {buff = true, perk = true, summon = true, transform = true}
+local read_frames = {attack = true, skill = true}
 
 function S.clamp_stat(value)
     return math.floor(math.max(1, math.min(C.MAX_STAT, value)))
@@ -44,7 +46,7 @@ function S.init(s, player, enemy, catalog)
     s.defs, s.tokens, s.perks = #definitions == 0 and definitions or {},
         catalog.token_by_id or {}, catalog.perk_by_id or {}
     for _, def in ipairs(definitions) do s.defs[def.id] = def end
-    s.teams, s.lines, s.uid = {player = {}, enemy = {}}, {player = {}, enemy = {}}, 0
+    s.teams, s.lines, s.snaps, s.uid = {player = {}, enemy = {}}, {player = {}, enemy = {}}, {}, 0
     local inputs, used = {player = player, enemy = enemy}, {}
     for _, side in ipairs(C.SIDES) do
         assert(#inputs[side] <= C.TEAM_SIZE, "battle team exceeds five slots")
@@ -82,27 +84,54 @@ function S.neighbor(s, pet, step)
     end
 end
 
-local function copy_team(team)
+local function copy_team(snaps, team)
     local out = {}
     for i = 1, #team do
         local p = team[i]
-        out[i] = {
-            id = p.id, side = p.side, uid = p.uid, slot = p.slot,
-            base_atk = p.base_atk, base_hp = p.base_hp, temp_atk = p.temp_atk, temp_hp = p.temp_hp,
-            attack = p.attack, health = p.health, max_health = p.max_health,
-            xp = p.xp, level = p.level, perk = p.perk, triggers_used = p.triggers_used,
-            copied_id = p.copied_id, swallowed = p.swallowed and S.copy(p.swallowed) or nil,
-            frozen = p.frozen,
-        }
+        local snap = snaps and snaps[p]
+        if snap and snap.health == p.health and snap.attack == p.attack and snap.slot == p.slot
+            and snap.perk == p.perk and snap.triggers_used == p.triggers_used and snap.id == p.id
+            and snap.max_health == p.max_health and p.swallowed == nil and snap.swallowed == nil then
+            out[i] = snap
+        else
+            snap = {
+                id = p.id, side = p.side, uid = p.uid, slot = p.slot,
+                base_atk = p.base_atk, base_hp = p.base_hp, temp_atk = p.temp_atk, temp_hp = p.temp_hp,
+                attack = p.attack, health = p.health, max_health = p.max_health,
+                xp = p.xp, level = p.level, perk = p.perk, triggers_used = p.triggers_used,
+                copied_id = p.copied_id, swallowed = p.swallowed and S.copy(p.swallowed) or nil,
+                frozen = p.frozen,
+            }
+            if snaps then snaps[p] = snap end
+            out[i] = snap
+        end
     end
     return out
 end
 
-function S.emit(s, kind, pet, data)
+function S.emit(s, kind, pet, data, mode)
     local event = data or {}
     event.seq, event.strike, event.type = #s.events + 1, s.strike, kind
     if pet then event.side, event.slot, event.uid, event.id = pet.side, pet.slot, pet.uid, pet.id end
-    if frames[kind] then event.board = {player = copy_team(s.teams.player), enemy = copy_team(s.teams.enemy)} end
+    if mode == "reuse" and s.last_board then
+        event.board = s.last_board
+    elseif frames[kind] then
+        local snaps = kind ~= "swallow" and s.snaps or nil
+        local last = s.last_board
+        if last and pet and (mode == "side" or single_side[kind]) then
+            if pet.side == "player" then
+                event.board = {player = copy_team(snaps, s.teams.player), enemy = last.enemy}
+            else
+                event.board = {player = last.player, enemy = copy_team(snaps, s.teams.enemy)}
+            end
+        else
+            event.board = {player = copy_team(snaps, s.teams.player), enemy = copy_team(snaps, s.teams.enemy)}
+        end
+        s.last_board = kind ~= "swallow" and event.board or nil
+    elseif read_frames[kind] then
+        event.board = s.last_board or {player = copy_team(s.snaps, s.teams.player), enemy = copy_team(s.snaps, s.teams.enemy)}
+        s.last_board = event.board
+    end
     s.events[event.seq] = event
     return event
 end
