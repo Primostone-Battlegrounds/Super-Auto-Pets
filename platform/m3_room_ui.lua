@@ -412,6 +412,7 @@ local function current_frame()
 end
 
 local function popup_cues(frame, sample)
+    if not (frame and frame.event and frame.event.type == "damage") then return end
     local popups = sample.popups
     if not popups then return end
     local board = sample.board or frame.teams or {}
@@ -429,7 +430,8 @@ local function popup_cues(frame, sample)
                 end
             end
             if side and slot and (not primary or primary.side ~= side or primary.slot ~= slot) then
-                local cue = {side = side, slot = slot, label = popup.text, kind = guard and "guard" or "damage",
+                local label = (popup.text or ""):gsub("\226\136\146", "-")
+                local cue = {side = side, slot = slot, label = label, kind = guard and "guard" or "damage",
                     face = guard and 0xc5dee6 or 0xfbd096, ink = guard and 0x29485a or 0x742e23}
                 if primary then return primary, cue end
                 primary = cue

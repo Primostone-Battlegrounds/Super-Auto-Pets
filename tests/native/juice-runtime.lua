@@ -245,7 +245,7 @@ test("room shows both reciprocal damage popups at 481 ms", function()
     near(primary.x, node("Replay/Enemy1").x)
     near(target.x, node("Replay/Own1").x)
     env.OnUpdate(0.298) -- 779 ms, just before the popups expire.
-    assert(primary.visible and target.visible and target.text == "−1")
+    assert(primary.visible and target.visible and (target.text == "-1" or target.text == "−1"))
     assert(juice.sample(plan, 779).cursorSeq == juice.sample(plan, 781).cursorSeq)
     env.OnUpdate(0.002)
     assert(not primary.visible and (not target.visible or target.text == "目标"),
