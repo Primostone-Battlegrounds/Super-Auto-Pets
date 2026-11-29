@@ -23,6 +23,9 @@ function P.open(ctx, pet)
 end
 function P.faint(ctx, pet)
     if pet.perk == "honey" then ctx:summon("bee", 1, 1) end
-    if pet.perk == "mushroom" then ctx:summon(pet.id, 1, 1, pet.level) end
+    if pet.perk == "mushroom" then
+        ctx:summon({id = pet.id, attack = 1, health = 1, level = pet.level,
+            xp = pet.xp, triggers_used = pet.triggers_used})
+    end
 end
 return P

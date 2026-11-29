@@ -42,6 +42,7 @@ function run:settle()
     local damage = self.damage_mode == "flat" and 1 or math.min(3, (round + 1) // 2)
     self.wins = self.wins + (outcome == "win" and 1 or 0)
     if outcome == "loss" then self.lives = math.max(0, self.lives - damage) end
+    self.shop.last_outcome = outcome
     self.phase = "settlement"
     if self.wins == 10 or self.lives == 0 then self.phase, self.final = "ended", outcome end
     return true

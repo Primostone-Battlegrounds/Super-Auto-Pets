@@ -28,7 +28,8 @@ function S.pet(s, raw, side, uid)
         attack = clamp(raw.attack or (base_atk + 0.0 + temp_atk)),
         health = health, max_health = clamp(math.max(raw.max_health or health, health)),
         xp = xp, level = raw.level or (xp >= 5 and 3 or xp >= 2 and 2 or 1),
-        perk = raw.perk, triggers_used = raw.triggers_used or 0, copied_id = raw.copied_id,
+        perk = raw.perk ~= nil and raw.perk or def.default_perk or def.perk,
+        triggers_used = raw.triggers_used or 0, copied_id = raw.copied_id,
         swallowed = S.copy(raw.swallowed), frozen = raw.frozen,
     }
 end
@@ -40,7 +41,8 @@ function S.uid(s)
 end
 function S.init(s, player, enemy, catalog)
     local definitions = catalog.pet_by_id or catalog
-    s.defs, s.tokens = #definitions == 0 and definitions or {}, catalog.token_by_id or {}
+    s.defs, s.tokens, s.perks = #definitions == 0 and definitions or {},
+        catalog.token_by_id or {}, catalog.perk_by_id or {}
     for _, def in ipairs(definitions) do s.defs[def.id] = def end
     s.teams, s.lines, s.uid = {player = {}, enemy = {}}, {player = {}, enemy = {}}, 0
     local inputs, used = {player = player, enemy = enemy}, {}
@@ -80,11 +82,27 @@ function S.neighbor(s, pet, step)
     end
 end
 
+local function copy_team(team)
+    local out = {}
+    for i = 1, #team do
+        local p = team[i]
+        out[i] = {
+            id = p.id, side = p.side, uid = p.uid, slot = p.slot,
+            base_atk = p.base_atk, base_hp = p.base_hp, temp_atk = p.temp_atk, temp_hp = p.temp_hp,
+            attack = p.attack, health = p.health, max_health = p.max_health,
+            xp = p.xp, level = p.level, perk = p.perk, triggers_used = p.triggers_used,
+            copied_id = p.copied_id, swallowed = p.swallowed and S.copy(p.swallowed) or nil,
+            frozen = p.frozen,
+        }
+    end
+    return out
+end
+
 function S.emit(s, kind, pet, data)
     local event = data or {}
     event.seq, event.strike, event.type = #s.events + 1, s.strike, kind
     if pet then event.side, event.slot, event.uid, event.id = pet.side, pet.slot, pet.uid, pet.id end
-    if frames[kind] then event.board = S.copy(s.teams) end
+    if frames[kind] then event.board = {player = copy_team(s.teams.player), enemy = copy_team(s.teams.enemy)} end
     s.events[event.seq] = event
     return event
 end

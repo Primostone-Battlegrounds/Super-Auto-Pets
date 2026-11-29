@@ -32,6 +32,7 @@ local function crocodile(ctx, pet, level)
         local target = ctx:last_enemy()
         if not target or pet.health <= 0 or ctx.state.status then return end
         snipe(ctx, pet, target, 8)
+        ctx:flush()
     end
 end
 
@@ -67,7 +68,7 @@ local function shop_rooster(ctx, pet, level)
 end
 
 local function scorpion(ctx, pet)
-    ctx:set_perk(pet, "peanut")
+    if pet.perk ~= "peanut" then ctx:set_perk(pet, "peanut") end
 end
 
 local function shop_scorpion(_, pet)

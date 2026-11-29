@@ -25,7 +25,8 @@ local function unit_from(self, def, opts)
     local level = opts.level or 1
     local unit = {id = def.id, uid = self.next_uid, side = "player", level = level, xp = opts.xp or thresholds[level],
         base_atk = clamp(opts.attack or def.attack), base_hp = clamp(opts.health or def.health),
-        temp_atk = 0, temp_hp = 0, triggers_used = opts.triggers_used or 0, perk = opts.perk}
+        temp_atk = 0, temp_hp = 0, triggers_used = opts.triggers_used or 0,
+        perk = opts.perk or def.default_perk or def.perk, cake_bonus = opts.cake_bonus or 0}
     self.next_uid = self.next_uid + 1
     sync(unit)
     return unit
@@ -200,6 +201,10 @@ function shop:finish_turn()
     if self.phase ~= "preparation" then return nil, "wrong_phase" end
     return transact(self, function(store)
         trigger(store, "end_of_turn", store.team)
+        for _, unit in ipairs(store.team) do
+            if unit.perk == "cake" then unit.cake_bonus = (unit.cake_bonus or 0) + 1
+            elseif unit.perk == "bread" then store:buff(unit, 0, 7, {temp = true}) end
+        end
         store.phase = "battle"
         local team = shop.copy(store.team)
         for _, unit in ipairs(team) do unit.triggers_used = 0 end
@@ -263,7 +268,7 @@ function actions.sell(self, position)
     if not unit then return nil, "invalid_position" end
     table.remove(self.team, position)
     reindex(self.team)
-    self.gold = self.gold + unit.level
+    self.gold = self.gold + unit.level + (unit.cake_bonus or 0)
     trigger(self, "sell", {unit}, event(unit), true)
     trigger(self, "friend_sold", self.team, event(unit))
     return true
