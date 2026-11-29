@@ -4,8 +4,7 @@ local data, run, bot = require(prefix .. "catalog"), require(prefix .. "run"), r
 local engine, mp, shop = require(prefix .. "engine"), require(prefix .. "multiplayer"), require(prefix .. "shop")
 local styles, human_counts = {"balanced", "summon", "scaling", "snipe"}, {1, 2, 4, 8}
 local groups = {{"动物", data.pets, ""}, {"召唤物", data.tokens, ""}, {"食物", data.foods, "food:"}, {"Perk", data.perks, "perk:"}}
-local shelves = {{"pet", "pets", data.pet_by_id}, {"reward", "rewards", data.pet_by_id},
-    {"food", "foods", data.food_by_id}}
+local shelves = {{"pet", "pets", data.pet_by_id}, {"reward", "rewards", data.pet_by_id}, {"food", "foods", data.food_by_id}}
 local fields = {buy = {"offer", "target", "reward"}, combine = {"offer", "target", "reward"},
     merge = {"from", "to"}, move = {"from", "to"}, feed = {"offer", "target"},
     freeze = {"kind", "offer", "frozen"}, reroll = {}}
@@ -93,7 +92,6 @@ fight | help | quit]]
         elseif cmd then print("指令或参数无效。输入 help 查看用法。") end
     end
 end
--- Route the shared strategy through the real run/room commands and let their owners lock the turn.
 local function prepare(store, policy, apply)
     assert(bot.play_turn(setmetatable({
         apply_action = function(_, ...) return apply(...) end,
@@ -102,39 +100,42 @@ local function prepare(store, policy, apply)
         finish_turn = function() return store.team end,
     }, {__index = store}), policy))
 end
-local function audit(count)
+local function canonical(value)
+    local kind = type(value)
+    if kind == "table" then
+        local keys, fields = {}, {}
+        for key, item in pairs(value) do fields[canonical(key)] = item end
+        for key in pairs(fields) do keys[#keys + 1] = key end
+        table.sort(keys)
+        for index, key in ipairs(keys) do keys[index] = key .. canonical(fields[key]) end
+        return "{" .. table.concat(keys) .. "}"
+    end
+    if kind == "number" then return math.type(value) == "integer" and "i" .. value .. ";" or ("n%a;"):format(value) end
+    if kind == "boolean" then return value and "t" or "f" end
+    assert(kind == "string", "unsupported audit type: " .. kind)
+    return "s" .. #value .. ":" .. value
+end
+local function audit(count, emit_bytes)
     local hash, seen, covered, actions = 0x811c9dc5, {}, {}, 0
     local function digest(value)
-        local kind = type(value)
-        if kind == "table" then
-            local keys = {}
-            for key in pairs(value) do if key ~= "board" then keys[#keys + 1] = key end end
-            table.sort(keys)
-            digest("{")
-            for _, key in ipairs(keys) do digest(key); digest(value[key]) end
-            digest("}")
-        else
-            local scalar = tostring(value)
-            local bytes = kind:sub(1, 1) .. #scalar .. ":" .. scalar
-            for index = 1, #bytes do hash = ((hash ~ bytes:byte(index)) * 0x01000193) & 0xffffffff end
-        end
+        local bytes = canonical(value)
+        if emit_bytes then assert(io.write(bytes)); return end
+        for index = 1, #bytes do hash = ((hash ~ bytes:byte(index)) * 0x01000193) & 0xffffffff end
     end
-    local resolve, apply_action, scope = engine.resolve, shop.apply_action, "arena"
-    local stats = {}
-    for _, name in ipairs({"arena", "room", "catalog", "all"}) do stats[name] = {sum = 0, max = 0, fights = 0} end
+    local resolve, apply_action, scope, fuses = engine.resolve, shop.apply_action, "arena", 0
+    local stats = {arena = {sum = 0, max = 0, fights = 0}, all = {sum = 0, max = 0, fights = 0}}
     shop.apply_action = function(store, ...)
         assert(apply_action(store, ...))
         actions = actions + 1
         digest({...})
         return true
     end
-    local fuses = 0
     engine.resolve = function(...)
         local start = os.clock()
         local result = resolve(...)
         local elapsed = (os.clock() - start) * 1000
         assert(elapsed < 50, ("%s seed %d battle took %.3f ms"):format(scope, result.seed, elapsed))
-        for _, totals in ipairs({stats[scope], stats.all}) do
+        for _, totals in ipairs({stats.all, stats[scope]}) do
             totals.sum, totals.max, totals.fights = totals.sum + elapsed, math.max(totals.max, elapsed), totals.fights + 1
         end
         if result.status ~= "resolved" then fuses = fuses + 1 end
@@ -147,7 +148,7 @@ local function audit(count)
                 end
             end
         end
-        digest({result.events[1].board, result})
+        digest(result)
         return result
     end
     local wins, rounds, style_wins = 0, 0, {}
@@ -204,7 +205,6 @@ local function audit(count)
     for _ in pairs(seen) do species = species + 1 end
     scope = "catalog"
     for seed = 1, count do
-        -- Keep targeted fixtures outside the balance sample. Every seed exercises every catalog node.
         local level = (seed - 1) % 3 + 1
         for _, list in ipairs({data.pets, data.tokens, data.perks}) do
             for first = 1, #list, 5 do
@@ -222,8 +222,7 @@ local function audit(count)
             assert(store:buy(1))
             store.foods = {}
             assert(store:add_food_offer(food.id) and store:feed(1, 1))
-            digest(assert(store:finish_turn()))
-            digest({food.id, store.gold, store.shop_buff_atk, store.shop_buff_hp})
+            digest({assert(store:finish_turn()), food.id, store.gold, store.shop_buff_atk, store.shop_buff_hp})
             covered["food:" .. food.id] = true
         end
         for _, group in ipairs(groups) do
@@ -232,6 +231,7 @@ local function audit(count)
         covered = {}
     end
     engine.resolve, shop.apply_action = resolve, apply_action
+    if emit_bytes then return end
     print(("Arena runs=%d wins=%d win_rate=%.2f%% avg_rounds=%.2f species=%d/%d")
         :format(count, wins, 100 * wins / count, rounds / count, species, #data.pets + #data.tokens))
     for index, policy in ipairs(styles) do print(("%s wins=%d/%d"):format(policy, style_wins[policy] or 0, (count + 4 - index) // 4)) end
@@ -241,10 +241,10 @@ local function audit(count)
     end
     print(("Audit rooms=8 nodes=%d/106 fuses=%d actions=%d illegal=0 digest=%08x"):format(data.counts().total, fuses, actions, hash))
 end
-local value = integer(arg[1] == "--audit" and arg[2] or arg[1])
-if #arg == 2 and arg[1] == "--audit" and value and value > 0 then audit(value)
+local value, emit_bytes = integer(arg[1] == "--audit" and arg[2] or arg[1]), #arg == 3 and arg[3] == "--canonical"
+if (#arg == 2 or emit_bytes) and arg[1] == "--audit" and value and value > 0 then audit(value, emit_bytes)
 elseif #arg == 1 and value then play(value)
 else
-    io.stderr:write("Usage: lua scripts/play-turtle.lua <seed> | --audit <count>\n")
+    io.stderr:write("Usage: lua scripts/play-turtle.lua <seed> | --audit <count> [--canonical]\n")
     os.exit(1)
 end
