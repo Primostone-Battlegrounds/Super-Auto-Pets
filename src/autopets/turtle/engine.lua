@@ -5,6 +5,7 @@ local Q = require("autopets.turtle.queue")
 local rng = require("autopets.rng")
 local engine, ctx = {}, {}
 ctx.__index = ctx
+local settle
 
 local function context(s, pet)
     return setmetatable({state = s, pet = pet, rng = s.rng}, ctx)
@@ -68,9 +69,12 @@ function ctx:damage(target, amount)
     target.health = source.perk == "peanut" and applied > 0 and 0 or math.max(0, target.health - applied)
     S.emit(s, "damage", target, {source_uid = source.uid, source_side = source.side,
         source_slot = source.slot, source_id = source.id, amount = applied, absorbed = amount - applied, health = target.health})
-    if applied > 0 then s.hits[#s.hits + 1] = {source = source, target = target, fatal = target.health == 0} end
+    if applied > 0 then
+        s.hits[#s.hits + 1] = {source = source, target = target, amount = applied, fatal = target.health == 0}
+    end
     return applied
 end
+function ctx:flush() settle(self.state) end
 local function template(id, attack, health, level)
     if type(id) == "table" then return id end
     return {id = id, attack = attack, health = health, level = level}
@@ -95,6 +99,7 @@ function ctx:summon(id, attack, health, level)
     self.last_summon = pet
     S.emit(s, "summon", pet, {source_uid = source.uid, attack = pet.attack, health = pet.health})
     local batch = {}
+    Q.add(s, batch, pet, "summoned", pet)
     for _, ally in ipairs(team) do
         if ally ~= pet then Q.add(s, batch, ally, "friend_summoned", pet) end
     end
@@ -124,9 +129,9 @@ function ctx:transform(pet, id, attack, health, level)
     return pet
 end
 
-local function settle(s)
+settle = function(s)
     if #s.hits == 0 then return end
-    local hits, dead, hurt, faint, friends, knockout = s.hits, {}, {}, {}, {}, {}
+    local hits, dead, hurt, friend_hurt, faint, friends, knockout = s.hits, {}, {}, {}, {}, {}, {}
     s.hits = {}
     for _, side in ipairs(C.SIDES) do
         local team, kept = s.teams[side], 0
@@ -149,11 +154,16 @@ local function settle(s)
         for _, ally in ipairs(s.teams[pet.side]) do Q.add(s, friends, ally, "friend_faints", pet) end
     end
     for _, hit in ipairs(hits) do
+        if hit.amount and hit.amount > 0 then
+            for _, ally in ipairs(s.teams[hit.target.side]) do
+                if ally ~= hit.target then Q.add(s, friend_hurt, ally, "friend_hurt", hit.target) end
+            end
+        end
         if hit.fatal and hit.source.side ~= hit.target.side then
             Q.add(s, knockout, hit.source, "knock_out", hit.target)
         elseif not hit.fatal then Q.add(s, hurt, hit.target, "hurt", hit.source) end
     end
-    for _, batch in ipairs({hurt, faint, friends}) do Q.run(s, batch) end
+    for _, batch in ipairs({hurt, friend_hurt, faint, friends}) do Q.run(s, batch) end
     for _, entry in ipairs(dead) do S.erase(s, entry.pet) end
     Q.run(s, knockout)
 end
@@ -171,9 +181,11 @@ local function fire(s, entry)
         entry.fn(skill, pet, level, entry.target)
         settle(s)
     end
-    if entry.fn then
+    if entry.fn and (not entry.ready or entry.ready(s, pet)) then
         invoke(pet.level)
-        if pet.id ~= "tiger" and S.live(s, tiger) and tiger.id == "tiger" then invoke(tiger.level, true) end
+        if (pet.copied_id or pet.id) ~= "tiger" and S.live(s, tiger) and (tiger.copied_id or tiger.id) == "tiger" then
+            invoke(tiger.level, true)
+        end
     end
     if entry.action == P.faint and Q.take(s) then P.faint(skill, pet) end
 end
@@ -211,10 +223,11 @@ function engine.resolve(player_team, enemy_team, seed, catalog)
     local s = {rng = rng.new(seed), events = {}, hits = {}, strike = 0, triggers = 0, fire = fire}
     S.init(s, player_team, enemy_team, catalog or {})
     S.emit(s, "start", nil, {seed = seed})
+    local cake_battle = not (s.perks.cake and s.perks.cake.phase == "shop")
     local batch = {}
     for _, side in ipairs(C.SIDES) do
         for _, pet in ipairs(s.teams[side]) do
-            Q.add(s, batch, pet, "start_of_battle", nil, pet.perk == "cake" and P.open)
+            Q.add(s, batch, pet, "start_of_battle", nil, cake_battle and pet.perk == "cake" and P.open)
         end
     end
     Q.run(s, batch)

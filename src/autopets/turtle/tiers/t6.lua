@@ -97,16 +97,14 @@ local function snake(ctx, pet, level)
     snipe(ctx, pet, target, 5 * level)
 end
 
-local function wolverine(ctx, pet, level)
-    -- A Tiger echo reuses this context. Only the original call counts a hurt.
-    if ctx.wolverine_ready == nil then
-        local state = ctx.state
-        state.wolverine_hurts = state.wolverine_hurts or {}
-        local hurts = (state.wolverine_hurts[pet.uid] or 0) + 1
-        ctx.wolverine_ready = hurts == 4
-        state.wolverine_hurts[pet.uid] = hurts % 4
-    end
-    if not ctx.wolverine_ready then return end
+local function wolverine_ready(state, pet)
+    state.wolverine_hurts = state.wolverine_hurts or {}
+    local hurts = (state.wolverine_hurts[pet.uid] or 0) + 1
+    state.wolverine_hurts[pet.uid] = hurts % 4
+    return hurts == 4
+end
+
+local function wolverine(ctx, _, level)
     for _, target in ipairs(ctx:enemies()) do
         local removed = math.min(target.health - 1, 3 * level)
         if removed > 0 then
@@ -177,7 +175,7 @@ return {
     },
     {
         id = "wolverine", name = "狼獾", en_name = "Wolverine", tier = 6, attack = 5, health = 7,
-        trigger = "friend_hurt", fn = wolverine,
+        trigger = "friend_hurt", ready = wolverine_ready, fn = wolverine,
         desc = {"友军累计受伤四次后，移除所有敌军各 3 点生命，最低留 1。",
             "友军累计受伤四次后，移除所有敌军各 6 点生命，最低留 1。",
             "友军累计受伤四次后，移除所有敌军各 9 点生命，最低留 1。"},
