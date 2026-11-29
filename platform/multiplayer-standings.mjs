@@ -2,28 +2,28 @@ import fs from 'node:fs';
 import { group, image, label, pigment } from './m1-ui.mjs';
 
 export const clearingColours = {
-  sky: '#c4ddc9', grass: '#9cb778', ground: '#d3a969', ownLane: '#8ca76a', enemyLane: '#b2b379',
-  farTrack: '#caad72', nearTrack: '#b68b53', recess: '#506b4c', teal: '#2d6260', ink: '#233936',
+  sky: '#8adcf7', grass: '#a9e36c', ground: '#e9ae66', ownLane: '#bde9a1', enemyLane: '#ffd29c',
+  farTrack: '#f9d08c', nearTrack: '#f9d08c', recess: '#754021', teal: '#235a91', ink: '#33221a',
 };
 
-export function labelFront(name, position, content) {
-  const front = label(name, position, [114, 32], content, 21, '#fff7de');
-  Object.assign(front.text, { background: '#37634e', backgroundOpacity: 1 });
+export function labelFront(name, position, content, background = pigment.playerMark) {
+  const front = label(name, position, [114, 36], content, 16, pigment.cream);
+  Object.assign(front.text, { background, backgroundOpacity: 1 });
   return front;
 }
 
 export function onlineBadgePool() {
   const badge = (name, font, ink, background) => {
-    const node = label(name, [0, 0], [52, 32], '', font, ink);
+    const node = label(name, [0, 0], [52, 34], '', font, ink);
     Object.assign(node.text, { background, backgroundOpacity: 1, minFontSize: 16 });
     return { ...node, visible: false };
   };
   return group('BadgePool', [0, 0], [1064, 300], [
     ...Array.from({ length: 10 }, (_, index) => [
-      badge(`Attack${index + 1}`, 21, '#233f49', '#d6ece5'),
-      badge(`Life${index + 1}`, 21, '#75362d', '#f5dbd1'),
+      badge(`Attack${index + 1}`, 16, pigment.attackInk, pigment.attackFace),
+      badge(`Life${index + 1}`, 16, pigment.lifeInk, pigment.lifeFace),
     ]).flat(),
-    ...Array.from({ length: 5 }, (_, index) => badge(`Price${index + 1}`, 19, '#694321', '#fae0a2')),
+    ...Array.from({ length: 5 }, (_, index) => badge(`Price${index + 1}`, 16, pigment.gold, pigment.priceFace)),
   ], false);
 }
 
@@ -63,10 +63,10 @@ local function bind_online_badges(pool)
             gap, width = 20, 38
             if stacked then gap, width = 0, 74 end
         end
-        field[1]:SetSizeDelta(width, 32)
-        field[2]:SetSizeDelta(width, 32)
+        field[1]:SetSizeDelta(width, 34)
+        field[2]:SetSizeDelta(width, 34)
         field[1]:SetAnchoredPosition(field.x - gap, field.y)
-        field[2]:SetAnchoredPosition(field.x + gap, field.y - (stacked and 32 or 0))
+        field[2]:SetAnchoredPosition(field.x + gap, field.y - (stacked and 34 or 0))
         field.stacked = stacked
     end
     local function select(phase, parent, anchors)
@@ -82,8 +82,8 @@ local function bind_online_badges(pool)
         end
         if phase == "shop" then
             for _, control in ipairs(cues) do
-                control:SetSizeDelta(52, 32)
-                control.bgColor, control.fontColor = Color(250, 224, 162, 255), Color(105, 67, 33, 255)
+                control:SetSizeDelta(52, 34)
+                control.bgColor, control.fontColor = Color(255, 225, 146, 255), Color(99, 64, 18, 255)
             end
         end
         pool:SetActive(true)
@@ -103,7 +103,7 @@ local function bind_online_badges(pool)
     local function place_cue(control, cue, own_side)
         if not cue then set(control, nil); return end
         local field = fields[(cue.side == own_side and 0 or 5) + cue.slot]
-        control:SetSizeDelta(72, 28)
+        control:SetSizeDelta(76, 36)
         control:SetAnchoredPosition(field.cue_x, field.cue_y)
         control.bgColor, control.fontColor = colour(cue.face), colour(cue.ink)
         set(control, cue.label)
@@ -135,10 +135,10 @@ const modes = {
 export function standingsLayout(mode, { position = [0, 0], probe = false, strip = false, themed = false } = {}) {
   const { title, probeTitle, seats } = modes[mode];
   const heading = probe ? probeTitle : title;
-  const headerFill = themed ? '#315d57' : pigment.field;
-  const headerInk = themed ? '#fff7de' : pigment.ink;
-  const detailInk = themed ? '#3e5c56' : pigment.muted;
-  const opponentInk = themed ? '#65441d' : '#206258';
+  const headerFill = themed ? pigment.woodEdge : pigment.woodFace;
+  const headerInk = themed ? pigment.cream : pigment.ink;
+  const detailInk = pigment.muted;
+  const opponentInk = pigment.enemyMark;
   if (strip) {
     if (mode !== 'duel') throw new Error('Only the duel uses a standings strip');
     return group('Standings', position, [1000, 64], [
@@ -159,23 +159,23 @@ export function standingsLayout(mode, { position = [0, 0], probe = false, strip 
       }),
     ]);
   }
-  const height = 158 + seats * 56;
+  const height = 160 + seats * 68;
   const top = height / 2;
   return group('Standings', position, [248, height], [
     image('Border', [0, 0], [248, height], pigment.edge),
     image('Paper', [0, 0], [242, height - 6], pigment.canvas),
-    image('Header', [0, top - 29], [224, 42], headerFill),
-    label('Heading', [0, top - 29], [214, 36], heading, 22, headerInk),
-    label('Phase', [0, top - 72], [222, 28], '等待关卡状态', 16, pigment.ink),
-    label('Count', [0, top - 100], [222, 28], '', 15, detailInk),
-    label('Opponent', [0, top - 127], [222, 28], '', 16, opponentInk),
+    image('Header', [0, top - 26], [232, 44], headerFill),
+    label('Heading', [0, top - 26], [224, 44], heading, 22, headerInk),
+    label('Phase', [0, top - 67], [224, 34], '等待关卡状态', 16, pigment.ink),
+    label('Count', [0, top - 101], [224, 34], '', 16, detailInk),
+    label('Opponent', [0, top - 135], [224, 34], '', 16, opponentInk),
     ...Array.from({ length: seats }, (_, index) => {
       const seat = index + 1;
-      const y = top - 169 - index * 56;
+      const y = top - 188 - index * 68;
       return [
-        image(`SeatSurface${seat}`, [0, y - 3], [224, 56], themed && index % 2 === 1 ? '#f7eed7' : pigment.chip),
-        label(`Seat${seat}`, [0, y + 10], [202, 28], '', themed ? 17 : 16, pigment.ink, 'left'),
-        label(`Seat${seat}Detail`, [0, y - 17], [202, 26], '', 15, detailInk, 'left'),
+        image(`SeatSurface${seat}`, [0, y], [232, 66], index % 2 === 1 ? pigment.cream : pigment.chip),
+        label(`Seat${seat}`, [0, y + 16], [210, 34], '', 16, pigment.ink, 'left'),
+        label(`Seat${seat}Detail`, [0, y - 17], [210, 34], '', 16, detailInk, 'left'),
       ];
     }).flat(),
   ]);
