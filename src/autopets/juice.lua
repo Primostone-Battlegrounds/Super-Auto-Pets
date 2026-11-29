@@ -157,13 +157,19 @@ function M.compile(events, openingBoard)
             impact.paired = paired
             append(plan.sounds, {atMs = impact.atMs, seq = a.seq, soundKey = "impact", staticId = M.SOUND_HOOKS.impact.staticId})
             local n, hit, first = 0, impact.atMs
-            while follows(a, records[i]) or (paired and follows(b, records[i])) do
+            while follows(a, records[i]) or (paired and follows(b, records[i]))
+                or (records[i] and records[i].kind == "perk" and records[i].event.perk == nil and records[i].event.strike == a.event.strike
+                    and (records[i].uid == a.uid or records[i].uid == a.target)) do
                 local d = records[i]
-                local mutual = n == 1 and paired and first.source == d.uid and first.uid == d.source
-                if n > 0 and not mutual then hit = hit + 32 end
-                emit(plan, beat, d, hit, nil, impact)
-                first, n, i = first or d, n + 1, i + 1
-                beat.endMs = math.max(beat.endMs, hit + 140)
+                if d.kind == "perk" then
+                    emit(plan, beat, d, impact.atMs, nil, impact); i = i + 1
+                else
+                    local mutual = n == 1 and paired and first.source == d.uid and first.uid == d.source
+                    if n > 0 and not mutual then hit = hit + 32 end
+                    emit(plan, beat, d, hit, nil, impact)
+                    first, n, i = first or d, n + 1, i + 1
+                    beat.endMs = math.max(beat.endMs, hit + 140)
+                end
             end
         end
         plan.endMs, plan.endSeq = beat.endMs, beat.commit[#beat.commit].seq
