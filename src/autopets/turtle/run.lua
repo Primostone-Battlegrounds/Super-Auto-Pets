@@ -1,0 +1,57 @@
+local shop = require("autopets.turtle.shop")
+local rng = require("autopets.rng")
+local run = {}
+run.__index = run
+local function prepare(self)
+    local bot = self.bot
+    for slot = 1, math.min(#bot.pets, 5 - #bot.team) do bot:buy(slot) end
+    local generated = assert(bot:finish_turn())
+    local pool = self.ghosts[self.shop.round]
+    self.opponent = pool and #pool > 0 and shop.copy(pool[self.ghost_rng:int(1, #pool)]) or generated
+    for _, unit in ipairs(self.opponent) do unit.side = "enemy" end
+    self.phase, self.battle = "preparation", nil
+end
+function run.new(seed, catalog, engine_mod, opts)
+    opts = opts or {}
+    local mode = opts.damage_mode or "classic"
+    assert(mode == "classic" or mode == "flat", "invalid damage mode")
+    local self = setmetatable({phase = "preparation", wins = 0, lives = 5, damage_mode = mode,
+        shop = shop.new(seed, catalog, opts), bot = shop.new(seed ~ 0x424f54, catalog, opts),
+        engine = engine_mod or require("autopets.turtle.engine"), ghosts = opts.ghosts or {},
+        ghost_rng = rng.new(seed ~ 0x47484f53), battle_rng = rng.salted(seed, 0x46, 0x49474854)}, run)
+    prepare(self)
+    return self
+end
+function run:snapshot()
+    return {round = self.shop.round, wins = self.wins, lives = self.lives, phase = self.phase,
+        final = self.final, shop = self.shop:snapshot(), opponent = shop.copy(self.opponent), battle = shop.copy(self.battle)}
+end
+function run:shop_action(name, ...) return self.shop:apply_action(name, ...) end
+function run:submit()
+    if self.phase ~= "preparation" then return nil, "wrong_phase" end
+    if #self.shop.team == 0 then return nil, "empty_team" end
+    local team, reason = self.shop:finish_turn()
+    if not team then return nil, reason end
+    self.battle = self.engine.resolve(team, self.opponent, self.battle_rng:next(), self.shop.catalog)
+    self.phase = "battle"
+    return true
+end
+function run:settle()
+    if self.phase ~= "battle" then return nil, "wrong_phase" end
+    local outcome, round = self.battle.outcome, self.shop.round
+    local damage = self.damage_mode == "flat" and 1 or math.min(3, (round + 1) // 2)
+    self.wins = self.wins + (outcome == "win" and 1 or 0)
+    if outcome == "loss" then self.lives = math.max(0, self.lives - damage) end
+    self.phase = "settlement"
+    if self.wins == 10 or self.lives == 0 then self.phase, self.final = "ended", outcome end
+    return true
+end
+function run:advance()
+    if self.phase ~= "settlement" then return nil, "wrong_phase" end
+    local ok, reason = self.shop:advance_round()
+    if not ok then return nil, reason end
+    assert(self.bot:advance_round())
+    prepare(self)
+    return true
+end
+return run
