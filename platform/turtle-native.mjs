@@ -126,12 +126,15 @@ local juice = loadAutoPetsModule("autopets.juice")
 local click = Enum.CursorEventType.CursorClick
 
 local root, stage, session, bindings = nil, nil, nil, {}
+local holder, stage_x, stage_y, portrait_x, portrait_y, portrait_w, portrait_h
+local portrait_parts = {}
+local active_player, actor_uid, remaining, heard, sound_instance, stop_audio
 local portrait_index = 1
 local showcase_ids = {"turtle", "ant", "fish", "sloth", "deer", "gorilla"}
 
 local function draw_portrait(id)
     local layers = art_turtle.get(id) or {}
-    local holder = stage:GetChild("Portrait")
+    portrait_parts = {}
     for i = 1, portrait_layers do
         local node = holder:GetChild("Layer" .. i)
         local layer = layers[i]
@@ -142,11 +145,52 @@ local function draw_portrait(id)
             node.imageType = Enum.ImageType.Stretch
             node:SetAnchoredPosition(x * 1.6, y * 1.6)
             node:SetSizeDelta(w * 1.6, h * 1.6)
-            node.imageColor = Color(r, g, b, 255)
+            local original = Color(r, g, b, 255)
+            node.imageColor = original
+            portrait_parts[i] = {node = node, x = x * 1.6, y = y * 1.6, w = w * 1.6, h = h * 1.6,
+                r = r, g = g, b = b, colour = original}
         end
         node:SetVisible(layer ~= nil)
         if not layer then node:SetActive(false) end
     end
+end
+
+local function paint_frame(frame)
+    local shake = frame and frame.shake
+    stage:SetAnchoredPosition(stage_x + (shake and shake.x or 0), stage_y + (shake and shake.y or 0))
+    local pose = frame and frame.poses[actor_uid]
+    local sx, sy = pose and pose.scaleX or 1, pose and pose.scaleY or 1
+    local flash = pose and pose.flashAlpha or 0
+    local opacity = pose and (pose.opacity or pose.alpha) or 1
+    holder:SetAnchoredPosition(portrait_x + (pose and pose.dx or 0), portrait_y + (pose and pose.dy or 0))
+    holder:SetSizeDelta(portrait_w * sx, portrait_h * sy)
+    for _, part in pairs(portrait_parts) do
+        part.node:SetAnchoredPosition(part.x * sx, part.y * sy)
+        part.node:SetSizeDelta(part.w * sx, part.h * sy)
+        part.node.imageColor = flash == 0 and opacity == 1 and part.colour or Color(
+            math.floor(part.r + (255 - part.r) * flash + 0.5),
+            math.floor(part.g + (255 - part.g) * flash + 0.5),
+            math.floor(part.b + (255 - part.b) * flash + 0.5),
+            math.floor(255 * opacity + 0.5))
+    end
+end
+
+local function stop_sound()
+    if sound_instance ~= nil then pcall(stop_audio, sound_instance) end
+    sound_instance, stop_audio = nil, nil
+end
+
+local function play_sound(cue)
+    local audio = game and game["audio"]
+    local play, stop
+    if type(audio) == "table" then play, stop = audio.play, audio.stop end
+    if game and (type(play) ~= "function" or type(stop) ~= "function") then
+        play, stop = game.PlayAudio2D, game.StopAudio
+    end
+    if type(play) ~= "function" or type(stop) ~= "function" then return end
+    stop_sound()
+    local ok, instance = pcall(play, cue.staticId)
+    if ok then sound_instance, stop_audio = instance, stop end
 end
 
 local function refresh_labels(outcome, events_count, end_ms)
@@ -172,14 +216,16 @@ local function refresh_labels(outcome, events_count, end_ms)
 end
 
 local function run_sample_battle()
+    stop_sound()
+    paint_frame(nil)
     local seed = math.tointeger(script:GetParam("seed")) or 7
     session = turtle_run.new(seed, catalog, engine)
     session:shop_action("buy", 1)
     assert(session:submit())
     local snap = session:snapshot()
     local plan = juice.compile(snap.battle.events)
-    local mid = juice.sample(plan, math.min(plan.endMs, 180))
-    assert(mid and mid.shake)
+    active_player, actor_uid, remaining, heard = juice.player(plan), plan.openingBoard.player[1].uid, plan.endMs + 300, nil
+    script:EnableUpdate(true)
     session:settle()
     refresh_labels(snap.battle.outcome, #snap.battle.events, plan.endMs)
 end
@@ -193,6 +239,10 @@ end
 function OnStart()
     root = script.object
     stage = root:GetChild("Stage")
+    holder = stage:GetChild("Portrait")
+    stage_x, stage_y = stage:GetAnchoredPosition()
+    portrait_x, portrait_y = holder:GetAnchoredPosition()
+    portrait_w, portrait_h = holder:GetSizeDelta()
     draw_portrait(showcase_ids[portrait_index])
     run_sample_battle()
     bind("Step/Hit", run_sample_battle)
@@ -207,12 +257,28 @@ function OnEnable()
 end
 
 function OnDisable()
+    stop_sound()
+    active_player, heard = nil, nil
+    if stage and stage.alive then paint_frame(nil) end
+    script:EnableUpdate(false)
 end
 
-function OnUpdate()
+function OnUpdate(dt)
+    if not active_player then return end
+    paint_frame(active_player:update(dt))
+    local cue = active_player.active_sound()
+    if cue and cue ~= heard then play_sound(cue) end
+    heard = cue
+    remaining = remaining - math.max(0, dt) * 1000
+    if remaining <= 0 then
+        active_player = nil
+        paint_frame(nil)
+        script:EnableUpdate(false)
+    end
 end
 
 function OnDestroy()
+    OnDisable()
     for _, item in ipairs(bindings) do
         if item[1].alive then item[1]:RemoveCursorEventListener(click, item[2]) end
     end

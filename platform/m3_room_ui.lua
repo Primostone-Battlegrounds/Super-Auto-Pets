@@ -17,6 +17,8 @@ local controls, bindings, keys, content, visibility = {}, {}, {}, {}, {}
 local frames, frame_round, frame_index, following, canonical_round, seconds
 local replay_playing, replay_speed = false, 1
 local player, replay_frame, heard, sound_instance
+local audio_clock_ms, audio_last_ms = 0, {}
+local audio_active_key, audio_occupied_until = nil, 0
 local replay_pictures = {}
 local posed, shaken = {}, {}
 local shop_sounds = {[10] = "reroll", [11] = "buy", [12] = "merge", [13] = "sell", [14] = "merge", [16] = "feed", [17] = "freeze"}
@@ -36,17 +38,22 @@ local function optional_object(path)
 end
 
 local function stop_sound()
-    if sound_instance then pcall(game.StopAudio, sound_instance) end
-    sound_instance = nil
+    if sound_instance and type(game.StopAudio) == "function" then pcall(game.StopAudio, sound_instance) end
+    sound_instance, audio_active_key, audio_occupied_until = nil, nil, 0
 end
 
 local function play_sound(key)
-    if not key or type(game.PlayAudio2D) ~= "function" or type(game.StopAudio) ~= "function" then return end
+    local hook = juice.SOUND_HOOKS[key]
+    if not hook or type(game.PlayAudio2D) ~= "function" or type(game.StopAudio) ~= "function" then return end
+    if audio_clock_ms - (audio_last_ms[key] or -math.huge) < hook.minGapMs then return end
+    if audio_active_key and audio_clock_ms < audio_occupied_until
+        and hook.priority <= juice.SOUND_HOOKS[audio_active_key].priority then return end
     stop_sound()
-    local id = juice.SOUND_HOOKS[key].staticId
-    local ok, instance = pcall(game.PlayAudio2D, id)
-    if ok and math.type(instance) == "integer" then sound_instance = instance
-    else print("AUTO_PETS_AUDIO failed " .. key .. " " .. id) end
+    local ok, instance = pcall(game.PlayAudio2D, hook.staticId)
+    if ok and math.type(instance) == "integer" then
+        sound_instance, audio_active_key = instance, key
+        audio_last_ms[key], audio_occupied_until = audio_clock_ms, audio_clock_ms + hook.occupancyMs
+    else print("AUTO_PETS_AUDIO failed " .. key .. " " .. hook.staticId) end
 end
 
 local function sync_replay_sound()
@@ -95,23 +102,30 @@ local function capture_pose(picture)
             if layer and layer.alive and layer.GetAnchoredPosition and layer.GetSizeDelta then
                 local lx, ly = layer:GetAnchoredPosition()
                 local lw, lh = layer:GetSizeDelta()
-                layers[i] = {node = layer, x = lx, y = ly, w = lw, h = lh}
+                local original = layer.imageColor
+                local entry = {node = layer, x = lx, y = ly, w = lw, h = lh, colour = original}
+                if original ~= nil and type(Color) ~= "function" then
+                    entry.r, entry.g, entry.b, entry.a = Color.ToRGBA(original)
+                end
+                layers[i] = entry
             end
         end
     end
-    return {x = picture.x, y = picture.y, w = w, h = h, dx = 0, dy = 0, sx = 1, sy = 1, layers = layers}
+    return {x = picture.x, y = picture.y, w = w, h = h, dx = 0, dy = 0, sx = 1, sy = 1, flash = 0, opacity = 1, layers = layers}
 end
 
 local function restore_portrait(node, offset)
     if not node.alive then return end
     if node.SetAnchoredPosition then node:SetAnchoredPosition(offset.x, offset.y) end
-    if offset.w and node.SetSizeDelta and (offset.sx ~= 1 or offset.sy ~= 1) then
-        node:SetSizeDelta(offset.w, offset.h)
-        for _, layer in pairs(offset.layers) do
-            if layer.node.alive then
+    local scaled = offset.w and node.SetSizeDelta and (offset.sx ~= 1 or offset.sy ~= 1)
+    if scaled then node:SetSizeDelta(offset.w, offset.h) end
+    for _, layer in pairs(offset.layers) do
+        if layer.node.alive then
+            if scaled then
                 layer.node:SetAnchoredPosition(layer.x, layer.y)
                 layer.node:SetSizeDelta(layer.w, layer.h)
             end
+            if layer.r and (offset.flash ~= 0 or offset.opacity ~= 1) then layer.node.imageColor = layer.colour end
         end
     end
 end
@@ -158,31 +172,46 @@ local function paint_poses(frame)
     if not frame then restore_poses(); return end
     local current = frames[frame_index]
     local mirrored = current ~= nil and current.left ~= match.seat
+    local direction = mirrored and -1 or 1
     local visible_poses = {}
+    -- Borrowed portraits sit directly under Replay beside the stage and lane art.
     for _, picture in pairs(replay_pictures) do
         local side = picture.own ~= mirrored and "player" or "enemy"
         local team = frame.board[side]
         local unit = team and team[picture.slot]
         local pose = unit and frame.poses[unit.uid]
-        local dx = pose and (mirrored and -pose.dx or pose.dx) or 0
-        local dy = pose and pose.dy or 0
+        local dx = unit and direction * (frame.shake.x + (pose and pose.dx or 0)) or 0
+        local dy = unit and (frame.shake.y + (pose and pose.dy or 0)) or 0
         local sx = pose and pose.scaleX or 1
         local sy = pose and pose.scaleY or 1
-        if picture.node.alive and (dx ~= 0 or dy ~= 0 or sx ~= 1 or sy ~= 1) then
+        local flash = pose and pose.flashAlpha or 0
+        local opacity = pose and (pose.opacity or pose.alpha) or 1
+        if picture.node.alive and (dx ~= 0 or dy ~= 0 or sx ~= 1 or sy ~= 1 or flash > 0 or opacity < 1) then
             local offset = posed[picture.node] or capture_pose(picture)
             if offset.dx ~= dx or offset.dy ~= dy then
                 picture.node:SetAnchoredPosition(offset.x + dx, offset.y + dy)
                 offset.dx, offset.dy = dx, dy
             end
-            if offset.w and picture.node.SetSizeDelta and (offset.sx ~= sx or offset.sy ~= sy) then
-                picture.node:SetSizeDelta(offset.w * sx, offset.h * sy)
+            local scale_changed = offset.w and picture.node.SetSizeDelta and (offset.sx ~= sx or offset.sy ~= sy)
+            local tint_changed = offset.flash ~= flash or offset.opacity ~= opacity
+            if scale_changed then picture.node:SetSizeDelta(offset.w * sx, offset.h * sy) end
+            if scale_changed or tint_changed then
                 for _, layer in pairs(offset.layers) do
                     if layer.node.alive then
-                        layer.node:SetAnchoredPosition(layer.x * sx, layer.y * sy)
-                        layer.node:SetSizeDelta(layer.w * sx, layer.h * sy)
+                        if scale_changed then
+                            layer.node:SetAnchoredPosition(layer.x * sx, layer.y * sy)
+                            layer.node:SetSizeDelta(layer.w * sx, layer.h * sy)
+                        end
+                        if tint_changed and layer.r then
+                            layer.node.imageColor = flash == 0 and opacity == 1 and layer.colour or Color(
+                                math.floor(layer.r + (255 - layer.r) * flash + 0.5),
+                                math.floor(layer.g + (255 - layer.g) * flash + 0.5),
+                                math.floor(layer.b + (255 - layer.b) * flash + 0.5),
+                                math.floor(layer.a * opacity + 0.5))
+                        end
                     end
                 end
-                offset.sx, offset.sy = sx, sy
+                offset.sx, offset.sy, offset.flash, offset.opacity = sx, sy, flash, opacity
             end
             visible_poses[picture.node], posed[picture.node] = offset, nil
         end
@@ -310,7 +339,9 @@ local function paint_shop()
             local card = object("Shop/" .. (team and ("Team" .. slot) or ("Offer" .. offer)))
             local x, y = card:GetAnchoredPosition()
             local tx, ty = card:GetChild("Text"):GetAnchoredPosition()
-            return x + tx, y + ty - (team and 28 or 25), x + (offer <= 3 and 42 or 47), y + 27
+            if team then return x + tx, y + ty - 28 end
+            local _, height = card:GetSizeDelta()
+            return x + tx + 5, y - height / 2 + 18, x + (offer <= 3 and 42 or 47), y + 27
         end)
     end
     for slot = 1, 5 do
@@ -371,7 +402,7 @@ local function paint_shop()
     if formal_room_ui then visible("Shop/RewardNext", #preview.rewards > 1) end
     if unified_layout then
         text("Shop/Reroll/Text", shop_drag.waiting() and "取消拖放"
-            or string.format("刷新 · %d 金", native_catalog.rules.reroll_cost))
+            or string.format("刷新货架 · %d 金", native_catalog.rules.reroll_cost))
     end
 end
 
@@ -829,6 +860,7 @@ end
 
 function OnDisable()
     source_ready = false
+    if not unified_layout then script:EnableUpdate(false) end
     stop_sound()
     if shop_drag then shop_drag.cancel() end
     disable_replay()
@@ -838,6 +870,7 @@ end
 function OnEnable()
     if not panel then return end
     source_ready = true
+    if not unified_layout then script:EnableUpdate(true) end
     register_signals()
     refresh()
 end
@@ -957,10 +990,12 @@ function OnStart(view_root, painter, badge_pool)
     key(Enum.KeyEventType.KeyboardCharacterSkill2KeyDown, reroll)
     register_signals()
     refresh()
+    if not unified_layout then script:EnableUpdate(true) end
 end
 
 function OnUpdate(dt)
     if not source_ready then return end
+    audio_clock_ms = audio_clock_ms + math.max(0, dt) * 1000
     if seconds then
         seconds = math.max(0, seconds - dt)
         draw_status()

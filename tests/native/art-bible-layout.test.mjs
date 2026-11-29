@@ -182,11 +182,108 @@ function at(layout, path) {
     { children: layout.controls });
 }
 
+function box({ position: [x, y] = [0, 0], size: [w, h] }) {
+  return { left: x - w / 2, right: x + w / 2, bottom: y - h / 2, top: y + h / 2 };
+}
+
+function intersects(a, b) {
+  return a.left < b.right && b.left < a.right && a.bottom < b.top && b.bottom < a.top;
+}
+
+function contains(outer, inner) {
+  return inner.left >= outer.left && inner.right <= outer.right
+    && inner.bottom >= outer.bottom && inner.top <= outer.top;
+}
+
+function luminance(hex) {
+  const [r, g, b] = hex.slice(1).match(/../g).map(channel => {
+    const srgb = Number.parseInt(channel, 16) / 255;
+    return srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+test('shop primary actions use a flat opaque face with at least 6:1 contrast', () => {
+  for (const [name, layout] of layouts) {
+    const actions = [
+      ['Room/Match/Shop/Reroll', 'Surface', 'Text'],
+      ['Room/Match/Ready', 'Surface', 'Text'],
+      ...(name === 'formal' ? [] : [['Practice/Shop/Reroll', 'Face', 'Title'], ['Practice/Primary', 'Face', 'Title']]),
+    ];
+    for (const [path, faceName, textName] of actions) {
+      const face = at(layout, `${path}/${faceName}`);
+      const caption = at(layout, `${path}/${textName}`);
+      assert.equal(face.image, 100001, path);
+      assert.equal(face.opacity ?? 1, 1, path);
+      const contrast = (luminance(face.colour) + 0.05) / (luminance(caption.text.colour) + 0.05);
+      assert.ok(contrast >= 6, `${name} ${path}: ${contrast.toFixed(2)}:1`);
+    }
+  }
+});
+
 test('formal lobby and shop use a warm gold disk for the sun halo', () => {
   for (const path of ['Lobby/SunGlow', 'Room/Match/Shop/SunGlow']) {
     const halo = at(layouts[0][1], path);
     assert.equal(halo.image, 106025, path);
     assert.equal(halo.colour.toLowerCase(), '#ffe89e', path);
+  }
+});
+
+test('formal shop sun is in the sky and clear of foreground art', () => {
+  const { children } = at(layouts[0][1], 'Room/Match/Shop');
+  const find = name => children.find(control => control.name === name);
+  const index = name => children.indexOf(find(name));
+  const sky = box(find('Sky'));
+  const glow = box(find('SunGlow'));
+  const core = box(find('SunCore'));
+  assert.ok(contains(sky, glow) && contains(glow, core));
+  assert.ok(index('Horizon') < index('SunGlow') && index('SunGlow') < index('SunCore'));
+  for (const name of ['ShopCloud', 'TeamFront']) assert.ok(index('SunCore') < index(name), name);
+  for (const name of ['Lawn', 'OwnField', 'GroveRight', 'GroveLeft', 'ShopCloud', 'TeamFront', 'FarSlope', 'NearSlope']) {
+    assert.ok(!intersects(core, box(find(name))), name);
+  }
+});
+
+test('shop offer touch targets and pooled badges leave room for freeze', () => {
+  for (const [name, layout] of layouts) {
+    const shop = at(layout, 'Room/Match/Shop');
+    const find = name => shop.children.find(control => control.name === name);
+    const badgePool = at(layout, name === 'formal' ? 'BadgePool' : 'Duel/ReplayBoard/BadgePool');
+    for (let slot = 1; slot <= 5; slot++) {
+      const offer = find(`Offer${slot}`);
+      const inspect = find(`InspectOffer${slot}`);
+      const freeze = find(`Freeze${slot}`);
+      const offerBox = box(offer);
+      const freezeBox = box(freeze);
+      const [x, y] = offer.position;
+      const caption = offer.children.find(control => control.name === 'Text');
+      const hit = offer.children.find(control => control.name === 'Hit');
+      assert.ok(offerBox.bottom - freezeBox.top >= 8, `${name} offer ${slot}`);
+      assert.ok(freeze.children.find(control => control.name === 'Hit').size[1] >= 52);
+      if (inspect) {
+        const inspectHit = inspect.children.find(control => control.name === 'Hit');
+        assert.ok(inspectHit.size[0] >= 56);
+        assert.equal(hit.size[0], 98);
+        assert.ok(!intersects(offerBox, freezeBox) && !intersects(box(inspect), freezeBox));
+      }
+      // The room runtime places this pool after the cards using their caption and lower edge.
+      const statsX = x + caption.position[0] + 5;
+      const statsY = offerBox.bottom + 18;
+      for (const [badgeName, bx, by] of [
+        [`Attack${5 + slot}`, statsX - 28, statsY],
+        [`Life${5 + slot}`, statsX + 28, statsY],
+        [`Price${slot}`, x + (slot <= 3 ? 42 : 47), y + 27],
+      ]) {
+        const { size } = badgePool.children.find(control => control.name === badgeName);
+        const badge = box({ position: [bx, by], size });
+        assert.ok(contains(offerBox, badge), `${name} offer ${slot} ${badgeName}`);
+        assert.ok(!intersects(badge, freezeBox), `${name} freeze ${slot} ${badgeName}`);
+      }
+      if (name === 'formal') {
+        assert.ok(contains(box(find('TrayEdge')), freezeBox));
+        assert.ok(freezeBox.bottom > box(find('AbilityPaper')).top);
+      }
+    }
   }
 });
 

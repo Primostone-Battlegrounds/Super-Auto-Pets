@@ -11,6 +11,7 @@ export const pigment = {
   edge: '#1e1512', canvas: '#fff5da', ink: '#33221a', muted: '#634737', cream: '#fffcf0',
   field: '#8adcf7', rail: '#bde9a1', opposingRail: '#ffd29c', rule: '#56b64f',
   shelf: '#e9ae66', shelfRule: '#a65327', chip: '#fff0ca', primary: '#ffc450', primaryEdge: '#b95a27', secondaryEdge: '#af7751',
+  primaryFace: '#ffdf70', primaryInk: '#1a0e08',
   player: '#bde9a1', enemy: '#ffd29c', market: '#f9d08c', gold: '#634012', ice: '#235a91', iceBright: '#71d9ff',
   sky: '#8adcf7', horizon: '#ddf6ff', cloud: '#fff9e8', sunCore: '#fff1a5', sunGlow: '#ffe89e',
   farSlope: '#b3e695', nearSlope: '#8dd566', lawn: '#a9e36c', lawnEdge: '#56b64f', foliage: '#d7f5a9',
@@ -102,7 +103,7 @@ function card(name, position, width, type, interactive = true, visible = true, f
 export function button(name, position, size, title, primary = false, fontSize = primary ? 26 : 20) {
   const blue = ['Freeze', 'Auto', 'Fast'].includes(name);
   const refresh = name === 'Reroll';
-  const buttonSurface = primary ? roundedPlate('Face', [0, 2], [size[0] - 6, size[1] - 8], 107015, pigment.primary)
+  const buttonSurface = primary ? image('Face', [0, 2], [size[0] - 6, size[1] - 8], pigment.primaryFace)
     : blue ? roundedPlate('Face', [0, 2], [size[0] - 6, size[1] - 8], fadedTeal, pigment.shieldFace)
     : terrain('Face', [0, 2], [size[0] - 4, size[1] - 7], pigment.chip);
   const rim = primary ? roundedPlate('Rim', [0, 0], size, 107015, pigment.primaryEdge)
@@ -112,7 +113,7 @@ export function button(name, position, size, title, primary = false, fontSize = 
   return group(name, position, size, [
     ...(refresh ? [buttonSurface, image('Rim', [-76, 0], [27, 27], pigment.attackSword, { image: 101049 })] : [rim, buttonSurface]),
     label('Title', [refresh ? 16 : 0, titleY], [size[0] - (refresh ? 50 : 20), titleH], title,
-      fontSize, blue ? pigment.cream : pigment.ink),
+      fontSize, primary ? pigment.primaryInk : blue ? pigment.cream : pigment.ink),
     { name: 'Hit', kind: 'cursorArea', size },
   ]);
 }
