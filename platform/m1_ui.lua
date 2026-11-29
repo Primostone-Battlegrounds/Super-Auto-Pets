@@ -41,7 +41,7 @@ local muted, sound_instance = false, nil
 local action_sounds = {buy = "buy", combine = "merge", merge = "merge", feed = "feed", freeze = "freeze",
     reroll = "reroll", sell = "sell"}
 local preparing_layout
-local posed = {}
+local posed, shaken = {}, nil
 local accents = {win = 0x286452, loss = 0x984434, draw = 0x89591e}
 local drop_labels = {buy = "购买", combine = "购买并合并", feed = "喂食", move = "换位", merge = "合并"}
 
@@ -56,11 +56,35 @@ local function portrait_control(path)
     return control(path)
 end
 
-local function restore_poses()
-    for picture, offset in pairs(posed) do
-        if picture.alive then picture:SetAnchoredPosition(offset.x, offset.y) end
+local function restore_portrait(picture, offset)
+    if not picture.alive then return end
+    picture:SetAnchoredPosition(offset.x, offset.y)
+    if offset.sx ~= 1 or offset.sy ~= 1 then
+        picture:SetSizeDelta(offset.w, offset.h)
+        for _, layer in pairs(offset.layers) do
+            if layer.node.alive then
+                layer.node:SetAnchoredPosition(layer.x, layer.y)
+                layer.node:SetSizeDelta(layer.w, layer.h)
+            end
+        end
     end
+end
+
+local function restore_portrait_poses()
+    for picture, offset in pairs(posed) do restore_portrait(picture, offset) end
     posed = {}
+end
+
+local function restore_shake()
+    if shaken and shaken.node.alive then
+        shaken.node:SetAnchoredPosition(shaken.x, shaken.y)
+    end
+    shaken = nil
+end
+
+local function restore_poses()
+    restore_portrait_poses()
+    restore_shake()
 end
 
 local function restore_portraits()
@@ -362,29 +386,70 @@ local function unit_path(side, slot)
     return (side == "player" and "Team" or "Enemy") .. slot
 end
 
+local function capture_pose(picture)
+    local x, y = picture:GetAnchoredPosition()
+    local w, h = picture:GetSizeDelta()
+    local layers = {}
+    if picture.GetChild then
+        for i = 1, portrait_layers or 16 do
+            local layer = picture:GetChild("Layer" .. i)
+            if layer and layer.alive then
+                local lx, ly = layer:GetAnchoredPosition()
+                local lw, lh = layer:GetSizeDelta()
+                layers[i] = {node = layer, x = lx, y = ly, w = lw, h = lh}
+            end
+        end
+    end
+    return {x = x, y = y, w = w, h = h, dx = 0, dy = 0, sx = 1, sy = 1, layers = layers}
+end
+
+local function apply_shake(shake)
+    local dx = shake and shake.x or 0
+    local dy = shake and shake.y or 0
+    if dx == 0 and dy == 0 then restore_shake(); return end
+    if not shaken then
+        local stage = control("Field")
+        local x, y = stage:GetAnchoredPosition()
+        shaken = {node = stage, x = x, y = y, dx = 0, dy = 0}
+    end
+    if shaken.node.alive and (shaken.dx ~= dx or shaken.dy ~= dy) then
+        shaken.node:SetAnchoredPosition(shaken.x + dx, shaken.y + dy)
+        shaken.dx, shaken.dy = dx, dy
+    end
+end
+
 local function paint_poses(frame)
     if not frame then restore_poses(); return end
     local visible_poses = {}
     for _, side in ipairs({"player", "enemy"}) do
         for slot, unit in ipairs(frame.board[side] or {}) do
             local pose = frame.poses[unit.uid]
-            if pose and (pose.dx ~= 0 or pose.dy ~= 0) then
+            local sx = pose and pose.scaleX or 1
+            local sy = pose and pose.scaleY or 1
+            if pose and (pose.dx ~= 0 or pose.dy ~= 0 or sx ~= 1 or sy ~= 1) then
                 local picture = portrait_control(unit_path(side, slot) .. "/Portrait")
-                local offset = posed[picture]
-                if not offset then
-                    local x, y = picture:GetAnchoredPosition()
-                    offset = {x = x, y = y}
-                end
+                local offset = posed[picture] or capture_pose(picture)
                 if offset.dx ~= pose.dx or offset.dy ~= pose.dy then
                     picture:SetAnchoredPosition(offset.x + pose.dx, offset.y + pose.dy)
                     offset.dx, offset.dy = pose.dx, pose.dy
+                end
+                if offset.sx ~= sx or offset.sy ~= sy then
+                    picture:SetSizeDelta(offset.w * sx, offset.h * sy)
+                    for _, layer in pairs(offset.layers) do
+                        if layer.node.alive then
+                            layer.node:SetAnchoredPosition(layer.x * sx, layer.y * sy)
+                            layer.node:SetSizeDelta(layer.w * sx, layer.h * sy)
+                        end
+                    end
+                    offset.sx, offset.sy = sx, sy
                 end
                 visible_poses[picture], posed[picture] = offset, nil
             end
         end
     end
-    restore_poses()
+    restore_portrait_poses()
     posed = visible_poses
+    apply_shake(frame.shake)
 end
 
 local function draw_battle_cue(event, cue)
@@ -439,7 +504,7 @@ end
 local function draw(refresh)
     if refresh ~= false then state = session:snapshot() end
     local preparing = state.phase == "preparation"
-    if preparing ~= preparing_layout then restore_poses() end
+    restore_poses()
     local battle = state.battle
     local event = battle and replay_view.event(battle.events, event_index, rules_data)
     local player, enemy = state.shop.team, state.opponent and state.opponent.team

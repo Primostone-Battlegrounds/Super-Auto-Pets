@@ -11,20 +11,23 @@ end
 
 local function host(file, prefix)
     local ui, handlers, audio, requests = {}, {}, {}, {}
-    local active
+    local active, register_counts = nil, {}
     local function node(path)
         if not ui[path] then
             ui[path] = {
-                alive = true, x = 0, y = 27, active = true, children = {},
+                alive = true, x = 0, y = 27, w = 100, h = 100, active = true, children = {},
                 FindChild = function(_, name) return node(path .. "/" .. name) end,
                 GetChild = function(_, name) return node(path .. "/" .. name) end,
                 GetChildren = function(self) return self.children end,
                 SetActive = function(self, value) self.active = value end,
                 SetVisible = function() end,
                 GetAnchoredPosition = function(self) return self.x, self.y end,
-                GetSizeDelta = function() return 100, 100 end,
+                GetSizeDelta = function(self) return self.w, self.h end,
                 SetAnchoredPosition = function(self, x, y) self.x, self.y = x, y end,
-                SetSizeDelta = function() end,
+                SetSizeDelta = function(self, w, h) self.w, self.h = w, h end,
+                GetSiblingIndex = function(self) return self.sibling or 1 end,
+                SetSiblingIndex = function(self, idx) self.sibling = idx end,
+                SetAsLastSibling = function(self) self.sibling = 99 end,
                 SetImage = function() end,
                 AddCursorEventListener = function(self, event, click) self[event] = click end,
                 RemoveCursorEventListener = function(self, event) self[event] = nil end,
@@ -39,15 +42,22 @@ local function host(file, prefix)
         set_visual_plates = function() end, Color = function(...) return {...} end,
         Enum = {CursorEventType = {CursorClick = "click", CursorDown = "down", CursorBeginDrag = "begin",
             CursorDrag = "drag", CursorEndDrag = "finish"}, KeyEventType = {},
-            ImageSource = {StaticReference = 1}, ImageType = {Stretch = 1}},
+            ImageSource = {StaticReference = 1}, ImageType = {Stretch = 1, Basic = 2}},
         standings = {bind = function() return function() end end},
         pets = data.pets, foods = data.foods,
         bind_online_badges = function() end,
         script = {
             object = {FindChild = function(_, path) return node(path) end, GetChild = function(_, path) return node(path) end},
             EnableUpdate = function() end, GetParam = function() return 7 end,
-            RegisterServerSignalHandler = function(_, key, callback) handlers[key] = callback end,
-            UnregisterServerSignalHandler = function(_, key) handlers[key] = nil end,
+            RegisterServerSignalHandler = function(_, key, callback)
+                assert(not handlers[key], "duplicate signal handler registration: " .. key)
+                handlers[key] = callback
+                register_counts[key] = (register_counts[key] or 0) + 1
+            end,
+            UnregisterServerSignalHandler = function(_, key)
+                assert(handlers[key], "unregistering absent signal handler: " .. key)
+                handlers[key] = nil
+            end,
         },
         game = {
             PlayAudio2D = function(id)
@@ -60,16 +70,20 @@ local function host(file, prefix)
                 assert(active == handle, "StopAudio must address the active instance")
                 active = nil
             end,
-            ServerSignal = function()
-                local values = {}
-                return {AddInt = function(_, v) values[#values + 1] = v end,
-                    SendSignal = function() requests[#requests + 1] = values end}
+            ServerSignal = function(name)
+                local values = {signal = name}
+                return {
+                    AddInt = function(_, v) values[#values + 1] = v end,
+                    AddBool = function(_, v) values[#values + 1] = v end,
+                    SendSignal = function() requests[#requests + 1] = values end,
+                }
             end,
         },
         print = function() end,
     }, {__index = _G})
     env.require = function(name)
         if name == "autopets.native_portrait" then return assert(loadfile("platform/native_portrait.lua", "t", env))() end
+        if name == "autopets.shop_input" then return assert(loadfile("platform/shop-input.lua", "t", env))() end
         return require(name)
     end
     assert(loadfile(file, "t", env))()
@@ -78,7 +92,8 @@ local function host(file, prefix)
         if hit.down then hit.down(event) end
         hit.click(event)
     end,
-        function(name, values) handlers[name](name, values) end, audio, function() return active end, requests
+        function(name, values) assert(handlers[name], "missing handler: " .. name)(name, values) end,
+        audio, function() return active end, requests, handlers, register_counts
 end
 
 local function practice()
@@ -255,6 +270,183 @@ test("room plays reroll once after authority confirms it", function()
     env.OnDisable()
     assert(not active(), "room OnDisable must stop audio")
     env.OnDestroy()
+end)
+
+test("practice consumes juice scaleX/scaleY and stage shake without moving HUD", function()
+    local env, node, _, _, _, plan = practice()
+    local attack
+    for _, beat in ipairs(plan.beats) do
+        if beat.commit[1].event.type == "attack" then attack = beat; break end
+    end
+    local actor = assert(attack).commit[1].board.player[1]
+    local picture = node("Team1/Portrait")
+    local layer1 = node("Team1/Portrait/Layer1")
+    local field = node("Field")
+    local primary = node("Primary")
+    local auto_btn = node("Battle/Auto")
+    local base_w, base_h = picture.w, picture.h
+    local base_lw, base_lh = layer1.w, layer1.h
+    local field_x, field_y = field.x, field.y
+    local primary_x, primary_y = primary.x, primary.y
+    local auto_x, auto_y = auto_btn.x, auto_btn.y
+
+    local lunge_t = attack.startMs + 140
+    env.OnUpdate(lunge_t / 1000)
+    local lunge_pose = juice.sample(plan, lunge_t).poses[actor.uid]
+    assert(lunge_pose.scaleX ~= 1 and lunge_pose.scaleY ~= 1, "expected non-unit scale during lunge")
+    near(picture.w, base_w * lunge_pose.scaleX)
+    near(picture.h, base_h * lunge_pose.scaleY)
+    near(layer1.w, base_lw * lunge_pose.scaleX)
+    near(layer1.h, base_lh * lunge_pose.scaleY)
+
+    local impact_t = attack.startMs + 196
+    env.OnUpdate((impact_t - lunge_t) / 1000)
+    local impact_frame = juice.sample(plan, impact_t)
+    assert(impact_frame.shake.x ~= 0 or impact_frame.shake.y ~= 0, "expected nonzero stage shake at impact")
+    near(field.x - field_x, impact_frame.shake.x)
+    near(field.y - field_y, impact_frame.shake.y)
+    near(primary.x, primary_x)
+    near(primary.y, primary_y)
+    near(auto_btn.x, auto_x)
+    near(auto_btn.y, auto_y)
+
+    env.OnUpdate(10)
+    near(field.x, field_x)
+    near(field.y, field_y)
+    near(picture.w, base_w)
+    near(picture.h, base_h)
+    near(layer1.w, base_lw)
+    near(layer1.h, base_lh)
+    env.OnDestroy()
+end)
+
+test("room consumes juice scaleX/scaleY and stage shake without moving buttons", function()
+    local env, node, _, picture, _, _, plan = room("alder_marmot", "alder_marmot", 1)
+    local attack
+    for _, beat in ipairs(plan.beats) do
+        if beat.commit[1].event.type == "attack" then attack = beat; break end
+    end
+    local actor = assert(attack).commit[1].board.player[1]
+    local own = picture.Own1
+    local layer1 = own:GetChild("Layer1")
+    layer1.x, layer1.y, layer1.w, layer1.h = 6, -4, 30, 20
+    local stage = node("Replay/Stage")
+    local auto_btn = node("Replay/Auto")
+    local status = node("Status")
+    local base_w, base_h = own.w, own.h
+    local stage_x, stage_y = stage.x, stage.y
+    local auto_x, auto_y = auto_btn.x, auto_btn.y
+    local status_x, status_y = status.x, status.y
+
+    local lunge_t = attack.startMs + 140
+    env.OnUpdate(lunge_t / 1000)
+    local lunge_pose = juice.sample(plan, lunge_t).poses[actor.uid]
+    assert(lunge_pose.scaleX ~= 1 and lunge_pose.scaleY ~= 1, "expected non-unit scale during room lunge")
+    near(own.w, base_w * lunge_pose.scaleX)
+    near(own.h, base_h * lunge_pose.scaleY)
+    near(layer1.w, 30 * lunge_pose.scaleX)
+    near(layer1.h, 20 * lunge_pose.scaleY)
+    near(layer1.x, 6 * lunge_pose.scaleX)
+    near(layer1.y, -4 * lunge_pose.scaleY)
+
+    local impact_t = attack.startMs + 196
+    env.OnUpdate((impact_t - lunge_t) / 1000)
+    local impact_frame = juice.sample(plan, impact_t)
+    assert(impact_frame.shake.x ~= 0 or impact_frame.shake.y ~= 0, "expected nonzero stage shake at room impact")
+    near(stage.x - stage_x, impact_frame.shake.x)
+    near(stage.y - stage_y, impact_frame.shake.y)
+    near(auto_btn.x, auto_x)
+    near(auto_btn.y, auto_y)
+    near(status.x, status_x)
+    near(status.y, status_y)
+
+    env.OnUpdate(10)
+    near(stage.x, stage_x)
+    near(stage.y, stage_y)
+    near(own.w, base_w)
+    near(own.h, base_h)
+    near(layer1.w, 30)
+    near(layer1.h, 20)
+    near(layer1.x, 6)
+    near(layer1.y, -4)
+    env.OnDestroy()
+end)
+
+test("formal game_ui OnDisable and show_section stop room audio and unbind AP_RoomView", function()
+    local env, node, click, receive, audio, active, requests, handlers, register_counts = host("platform/game_ui.lua", "")
+    env.online_portrait_home = "PortraitPool"
+    env.online_badge_home = "BadgePool"
+    env.shared_portrait_homes = {"Shop/Pet1", "Shop/Pet2", "Shop/Pet3", "Shop/Food1", "Shop/Food2"}
+    env.room_view = function()
+        local room_env = setmetatable({}, {__index = env})
+        assert(loadfile("platform/m3_room_ui.lua", "t", room_env))()
+        return {
+            start = room_env.OnStart,
+            enable = room_env.OnEnable,
+            disable = room_env.OnDisable,
+            update = room_env.OnUpdate,
+            destroy = room_env.OnDestroy,
+            refresh = function() end,
+        }
+    end
+    env.OnStart()
+    -- Sync lobby and enter formal eight-player room (broadcast token = 0)
+    receive("AP_GameLobby", {8, 2, 0, 8, 0, 0, 2, 4, 4, 0})
+    assert(handlers["AP_RoomView"] ~= nil, "entering Room must register AP_RoomView")
+    assert(register_counts["AP_RoomView"] == 1)
+
+    receive("AP_RoomView", {1, 3, 1, 1, 1, 2, 0, true, {5,5,5,5,5,5,5,5}, {0,0,0,0,0,0,0,0},
+        {2,1,4,3,6,5,8,7}, {0,0,0,0,0,0,0,0}, {}, 0, 0})
+    local left, first = formation("reed_turtle", 11, 4, 14)
+    local right, second = formation("alder_marmot", 22, 1, 5)
+    local result = battle.resolve({left}, {right}, 7, data)
+    receive("AP_RoomReplay", {1, 1, 2, ({win = 1, loss = 2, draw = 3})[result.outcome], 7, first, second})
+    for _ = 1, 60 do
+        env.OnUpdate(0.02)
+        if active() then break end
+    end
+    assert(active() ~= nil, "expected active replay audio in formal room")
+
+    -- Root OnDisable must stop audio and unbind AP_RoomView
+    env.OnDisable()
+    assert(active() == nil, "root OnDisable must clear active room audio handle")
+    assert(handlers["AP_RoomView"] == nil, "root OnDisable must unregister AP_RoomView")
+    assert(handlers["AP_RoomBattle"] == nil and handlers["AP_RoomReplay"] == nil)
+    local played = #audio
+    env.OnUpdate(2)
+    assert(#audio == played, "disabled room must not emit replay audio")
+
+    -- Root OnEnable must re-register AP_RoomView once and request a fresh snapshot
+    local req_before = #requests
+    env.OnEnable()
+    env.OnEnable()
+    assert(handlers["AP_RoomView"] ~= nil, "root OnEnable must re-register AP_RoomView")
+    assert(register_counts["AP_RoomView"] == 2, "AP_RoomView must register once on resume")
+    assert(#requests > req_before and requests[#requests].signal == "AP_RoomRequest")
+
+    -- Trigger audio again via a confirmed reroll in shop phase, then return to Lobby (show_section)
+    local stock = {2, 1, 10, 0, 0, 2, 1, 2, 3, 1, 2}
+    for i = #stock + 1, 41 do stock[i] = 0 end
+    receive("AP_RoomView", {2, 2, 2, 1, 2, 2, 0, false, {5,5,5,5,5,5,5,5}, {0,0,0,0,0,0,0,0},
+        {2,1,4,3,6,5,8,7}, {0,0,0,0,0,0,0,0}, stock, 0, 30})
+    click("Room/Match/Shop/Reroll")
+    local reroll_ack = requests[#requests][7]
+    receive("AP_RoomView", {3, 2, 2, 1, 3, 2, 0, false, {5,5,5,5,5,5,5,5}, {0,0,0,0,0,0,0,0},
+        {2,1,4,3,6,5,8,7}, {0,0,0,0,0,0,0,0}, stock, reroll_ack, 29})
+    assert(active() ~= nil, "expected active reroll audio before returning to Lobby")
+
+    click("Room/Back")
+    assert(active() == nil, "returning to Lobby must stop active room audio")
+    assert(handlers["AP_RoomView"] == nil, "returning to Lobby must unregister AP_RoomView")
+
+    local req_reenter = #requests
+    click("Lobby/Continue")
+    assert(handlers["AP_RoomView"] ~= nil, "re-entering Room must re-register AP_RoomView")
+    assert(register_counts["AP_RoomView"] == 3, "re-entering Room must register AP_RoomView exactly once")
+    assert(#requests > req_reenter and requests[#requests].signal == "AP_RoomRequest")
+
+    env.OnDestroy()
+    assert(active() == nil and handlers["AP_RoomView"] == nil and handlers["AP_GameLobby"] == nil)
 end)
 
 assert(not failed, "native juice runtime checks failed")

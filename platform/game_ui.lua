@@ -100,6 +100,7 @@ local function show_section(next_section)
     -- @internal begin
     if section == "Practice" and practice then practice.disable() end
     -- @internal end
+    if section == "Room" and online and online.disable then online.disable() end
     if section then set_visible(root:GetChild(section), false) end
     section = next_section
     if not section then return end
@@ -240,7 +241,10 @@ local function show_online()
     if mode == 2 then duel, board, view = true, "Duel", duel_view end
     -- @internal end
     show_section(board)
-    if online then online.refresh(); return end
+    if online then
+        if online.enable then online.enable() else online.refresh() end
+        return
+    end
     online = view(root:GetChild(board))
     local badges = root:FindChild(online_badge_home)
     online.start(root:GetChild(board), online_portraits(duel), badges)
@@ -373,7 +377,9 @@ function OnEnable()
     if section then
         script:EnableUpdate(true)
         if resuming and section == "Lobby" then main_menu()
-        elseif resuming and online then online.refresh() end
+        elseif resuming and online then
+            if online.enable then online.enable() else online.refresh() end
+        end
     end
 end
 
@@ -383,6 +389,7 @@ function OnDisable()
     -- @internal begin
     if section == "Practice" then practice.disable() end
     -- @internal end
+    if section == "Room" and online and online.disable then online.disable() end
     script:EnableUpdate(false)
 end
 
