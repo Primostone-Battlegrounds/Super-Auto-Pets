@@ -249,7 +249,11 @@ local handlers = {
 }
 
 print("小动物自走棋  ·  输入 help 查看指令")
-if use_release then print("六阶首发目录") end
+if profile == "release" then
+    print("六阶首发目录")
+elseif profile == "expanded" then
+    print("六阶 60 只动物预览")
+end
 if difficulty then print("练习难度  入门") end
 show()
 while true do

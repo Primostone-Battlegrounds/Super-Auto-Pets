@@ -91,7 +91,7 @@ function layout(duelRules, internal, buildLabel, previewLobbyGuide) {
         lobbyButton('Cancel', [-116, -263], [198, 82], '取消等待', { small: true, visible: false }),
         lobbyButton('Exit', [116, -263], [198, 82], '退出指引', { small: true }),
         ...(previewLobbyGuide ? [
-          { ...label('GuideDetails', [0, -157], [1034, 108],
+          { ...label('GuideDetails', [0, -168], [1034, 108],
             'AI 练习 · 买入动物并编入阵容，与电脑对战。\n好友 1v1 · 两人在同一房间即可开局。\n八人吃鸡 · 空席由机器人补齐。', 22, pigment.cream),
           active: false, visible: false },
           lobbyButton('Guide', [348, -263], [198, 82], '玩法说明', { small: true }),

@@ -56,8 +56,8 @@ local function show_guide(open)
     set_visible(lobby:GetChild("GuideDetails"), open)
     lobby:FindChild("Guide/Title").text = open and "关闭说明" or "玩法说明"
 end
--- @preview-lobby-guide end
 
+-- @preview-lobby-guide end
 local function clear_pending()
     pending = nil
     set_visible(lobby:GetChild("Cancel"), false)
