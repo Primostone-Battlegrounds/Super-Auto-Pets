@@ -9,9 +9,9 @@ const { scope } = readProductRelease(fileURLToPath(new URL('../../', import.meta
 const buildLabel = formalBuildLabel({ gameVersion: scope.gameVersion, sourceRevision: 'a'.repeat(40) });
 
 const layouts = [
-  ['formal', gameLayout(duelRules, false, buildLabel, false)],
-  ['internal', gameLayout(duelRules, true, false, false)],
-  ['internal-guide', gameLayout(duelRules, true, false, true)],
+  ['formal', gameLayout(duelRules, false, buildLabel, false), 503],
+  ['internal', gameLayout(duelRules, true, false, false), 995],
+  ['internal-guide', gameLayout(duelRules, true, false, true), 999],
 ];
 
 function walkControls(nodes, visitor, parent = '', bounds = [1280, 720], ox = 0, oy = 0) {
@@ -57,8 +57,8 @@ function assertNonOverlapping(label, hits) {
   }
 }
 
-test('all text controls satisfy TASK-41 safe height, fontSize >= 16, parent bounds, and <= 1000 control limit', () => {
-  for (const [name, layout] of layouts) {
+test('controls satisfy TASK-41 text sizing, parent bounds, and control budgets', () => {
+  for (const [name, layout, expectedCount] of layouts) {
     let count = 0;
     let texts = 0;
     walkControls(layout.controls, ({ control, path, bounds, dx, dy, w, h }) => {
@@ -78,7 +78,7 @@ test('all text controls satisfy TASK-41 safe height, fontSize >= 16, parent boun
         assert.ok(h >= artBibleMin, `${name}: ${path} height ${h} < ${artBibleMin} (fontSize=${fs}, lines=${lines})`);
       }
     });
-    assert.ok(count <= 1000, `${name}: control count ${count} exceeds 1000`);
+    assert.equal(count, expectedCount, `${name}: control count`);
     assert.ok(texts > 50, `${name}: expected substantial text coverage, got ${texts}`);
   }
 });
@@ -125,6 +125,18 @@ test('active cursorAreas do not overlap and stay within the 1200x664 safe rectan
     const pick = (inc, exc = []) => allHits.filter(
       h => inc.some(re => re.test(h.path)) && !exc.some(re => re.test(h.path)),
     );
+    const byPath = new Map(allHits.map(hit => [hit.path, hit]));
+    const cards = ['Offer1', 'Offer2', 'Offer3', ...(name === 'formal' ? ['Offer4', 'Offer5'] : []),
+      'Team1', 'Team2', 'Team3', 'Team4', 'Team5', 'Reward'];
+    for (const card of cards) {
+      const hit = byPath.get(`Room/Match/Shop/${card}/Hit`);
+      const inspectHit = byPath.get(`Room/Match/Shop/Inspect${card}/Hit`);
+      assert.ok(hit && inspectHit, `${name}: missing hit pair for ${card}`);
+      assert.equal(hit.w, 90, hit.path);
+      assert.ok(inspectHit.w >= 56, inspectHit.path);
+      const gap = (inspectHit.gx - inspectHit.w / 2) - (hit.gx + hit.w / 2);
+      assert.ok(gap >= 8, `${name}: ${hit.path} and ${inspectHit.path} have a ${gap}px gap`);
+    }
     assertNonOverlapping(`${name} Lobby (choices)`, pick([/^Lobby\//], [/^Lobby\/Continue\//]));
     assertNonOverlapping(`${name} Lobby (continue)`, pick([/^Lobby\//], [/^Lobby\/Choices\//]));
     assertNonOverlapping(`${name} Room Shop`, pick([/^Room\//], [/^Room\/Match\/Replay\//, /^Room\/Match\/ResultReplay\//]));
@@ -257,13 +269,9 @@ test('shop offer touch targets and pooled badges leave room for freeze', () => {
       const freezeBox = box(freeze);
       const [x, y] = offer.position;
       const caption = offer.children.find(control => control.name === 'Text');
-      const hit = offer.children.find(control => control.name === 'Hit');
       assert.ok(offerBox.bottom - freezeBox.top >= 8, `${name} offer ${slot}`);
       assert.ok(freeze.children.find(control => control.name === 'Hit').size[1] >= 52);
       if (inspect) {
-        const inspectHit = inspect.children.find(control => control.name === 'Hit');
-        assert.ok(inspectHit.size[0] >= 56);
-        assert.equal(hit.size[0], 98);
         assert.ok(!intersects(offerBox, freezeBox) && !intersects(box(inspect), freezeBox));
       }
       // The room runtime places this pool after the cards using their caption and lower edge.

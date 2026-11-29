@@ -253,7 +253,9 @@ E(15,-3,7,5,#FFE7C0)     E(14,2,5,6,#1E1512)     E(15,3,2,2,#FFF9E8)
 
 ## 4. 页面与原生控件树
 
-本节坐标是两套画布共用的根坐标。`w/h` 指实际矩形，父容器要包住全部子项。下发表格中的绝对中心时减去父容器绝对中心。文本框大小与命中框分别校验。画序从后向前为 `Backdrop → Stage/Tray → SlotSurface/Shadow → Portrait → Name/Stats/State → BattleFX/DragGhost → Tooltip/Standings → Modal`。`Hit` 是按钮或卡片唯一的 `cursorArea`，放在组内最后。纯展示组无 `cursorArea`，`blockCursor=false`。模态层 `blockCursor=true`，打开时同时停用下层 `Hit`，关闭后按当前阶段恢复。所有同级活动命中矩形留至少 8px 间距，按钮与卡片最小 `82×82`。以 `844×390` 等比投影 Compact 时，82px 高对应 `44.4px`。
+本节坐标是两套画布共用的根坐标。`w/h` 指实际矩形，父容器要包住全部子项。下发表格中的绝对中心时减去父容器绝对中心。文本框大小与命中框分别校验。画序从后向前为 `Backdrop → Stage/Tray → SlotSurface/Shadow → Portrait → Name/Stats/State → BattleFX/DragGhost → Tooltip/Standings → Modal`。`Hit` 是按钮或卡片唯一的 `cursorArea`，放在组内最后。纯展示组无 `cursorArea`，`blockCursor=false`。模态层 `blockCursor=true`，打开时同时停用下层 `Hit`，关闭后按当前阶段恢复。
+
+全画布布局的主要按钮与卡片，包括大厅入口、商店 `Reroll` 和 `Ready` 以及回放操作，命中框至少为 `82×82`。等比投影到 `844×390` 的 Compact 画布时，`82px` 对应 `44.4px`。正式版 v0.6.0 的紧凑八席房间在固定 `860×636` 的 `Match/Paper` 面板内使用次级子控件。货架卡片的 `Inspect` 侧签为 `56×88`，`Freeze` 和 `Browse` 按钮为 `154×52`，这些命中框的短边至少为 `52px`。全画布布局与紧凑房间的同级活动命中框均至少相隔 `8px`。小屏设备上的触控体验纳入官方客户端验收。
 
 ### 背景栈与木托盘
 

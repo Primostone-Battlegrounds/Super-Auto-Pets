@@ -340,7 +340,7 @@ local function collide(s, first, second)
         local mode = i > 1 and (rec.health > 0 and "reuse" or "side") or nil
         emit_hit(s, rec, mode)
     end
-    -- After-attack shots can resolve hurt triggers immediately, while all their
+    -- Post-attack abilities can resolve hurt triggers immediately, while their
     -- lethal hits wait for the same faint batch as the collision.
     local collision_hits = s.hits
     s.collision_hits, s.hits = collision_hits, {}
@@ -353,13 +353,13 @@ local function collide(s, first, second)
         if S.live(s, second) then after_batch = Q.add(s, after_batch, second, "after_attack", first) end
         if after_batch then Q.run(s, after_batch) end
     end
-    s.collision_hits = nil
     if not s.status then
         local ahead_batch
         if S.live(s, first_back) then ahead_batch = Q.add(s, ahead_batch, first_back, "friend_ahead_attacks", first) end
         if S.live(s, second_back) then ahead_batch = Q.add(s, ahead_batch, second_back, "friend_ahead_attacks", second) end
         if ahead_batch then Q.run(s, ahead_batch) end
     end
+    s.collision_hits = nil
     for _, hit in ipairs(collision_hits) do
         if hit.fatal then s.deferred_dead[hit.target] = nil end
     end

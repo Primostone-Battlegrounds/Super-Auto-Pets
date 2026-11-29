@@ -122,6 +122,27 @@ test("Elephant and collision deaths share one faint batch", function()
     eq(#events(result, "buff", "elephant", 1), 0)
 end)
 
+test("Snake and collision deaths share one faint batch", function()
+    local result = fight({pet("fish", 1, 5), pet("snake", 1, 1)},
+        {pet("hedgehog", 4, 1), pet("ant", 2, 1), pet("fish", 1, 2)}, 1)
+    local faint_skills = {}
+    for _, event in ipairs(events(result, "skill", nil, 1)) do
+        if event.id == "hedgehog" or event.id == "ant" then
+            faint_skills[#faint_skills + 1] = event.id
+        end
+    end
+    same(faint_skills, {"hedgehog", "ant"})
+    local enemy_fish = result.events[1].board.enemy[3]
+    local fainted = {}
+    for _, event in ipairs(events(result, "faint", "fish", 1)) do
+        fainted[event.uid] = true
+    end
+    eq(fainted[enemy_fish.uid], true)
+    eq(result.outcome, "draw")
+    eq(#result.remaining.player, 0)
+    eq(#result.remaining.enemy, 0)
+end)
+
 test("Flamingo skips its dead target without picking the original fifth slot", function()
     local result = fight({pet("hedgehog", nil, nil, nil, 2), pet("flamingo"),
         pet("fish", 2, 3), pet("fish", 2, 8), pet("fish", 2, 8)}, {pet("leopard", 10, 10, nil, 2)}, 12)

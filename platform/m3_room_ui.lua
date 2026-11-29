@@ -411,6 +411,46 @@ local function current_frame()
     return frame and (frame.left == match.seat or frame.right == match.seat) and frame or nil
 end
 
+local function popup_cues(frame, sample)
+    local popups = sample.popups
+    if not popups then return end
+    local board = sample.board or frame.teams or {}
+    local primary
+    for _, popup in ipairs(popups) do
+        -- Absorbed hits and shield gains both use the sampled "shield" label.
+        local source = popup.label == "shield" and frames[popup.seq]
+        local guard = popup.label == "guard" or (source and source.event and source.event.type == "damage")
+        if #popups >= 2 or guard or popup.label == "loss" or popup.label == "damage" then
+            local side, slot = popup.side, popup.slot or popup.fromSlot
+            for i, unit in ipairs(board[side] or {}) do
+                if unit.uid == popup.uid then
+                    slot = i
+                    break
+                end
+            end
+            if side and slot and (not primary or primary.side ~= side or primary.slot ~= slot) then
+                local cue = {side = side, slot = slot, label = popup.text, kind = guard and "guard" or "damage",
+                    face = guard and 0xc5dee6 or 0xfbd096, ink = guard and 0x29485a or 0x742e23}
+                if primary then return primary, cue end
+                primary = cue
+            end
+        end
+    end
+    return primary
+end
+
+local function paint_replay_feedback(frame)
+    if not badges then return end
+    local primary, target
+    if replay_frame and replay_playing then primary, target = popup_cues(frame, replay_frame) end
+    if not primary then
+        primary, target = replay_view.cues(frame.event, frame.teams)
+        -- Sampled damage cues expire independently of the last committed event.
+        if replay_frame and primary and (primary.kind == "damage" or primary.kind == "guard") then primary = nil end
+    end
+    badges.feedback(primary, target, frame.left == match.seat and "player" or "enemy")
+end
+
 local function paint_battle()
     restore_portrait_poses()
     local frame = current_frame()
@@ -463,10 +503,7 @@ local function paint_battle()
     end
     local allied_side = frame.left == match.seat and 0 or 1
     local opposing_seat = allied_side == 0 and frame.right or frame.left
-    if badges then
-        local primary, target = replay_view.cues(frame.event, frame.teams)
-        badges.feedback(primary, target, allied_side == 0 and "player" or "enemy")
-    end
+    paint_replay_feedback(frame)
     local board = frame.board
     for slot = 1, 5 do
         for side = 0, 1 do
@@ -840,6 +877,7 @@ local function disable_replay()
     set_replay_playing(false)
     paint_poses(nil)
     replay_frame = nil
+    if badges then badges.feedback(nil, nil) end
 end
 
 local function register_signals()
@@ -1010,7 +1048,12 @@ function OnUpdate(dt)
         replay_playing, replay_frame = false, nil
         player.toggle_pause()
     end
-    if frame_index ~= previous then paint_battle() end
+    if frame_index ~= previous then
+        paint_battle()
+    elseif badges then
+        local frame = current_frame()
+        if frame then paint_replay_feedback(frame) end
+    end
     paint_poses(replay_frame)
 end
 

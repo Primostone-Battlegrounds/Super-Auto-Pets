@@ -51,12 +51,14 @@ function roomLayout(unified, formal = false) {
 
   function inspectable(name, inspect, x, y, width, height, fill = pigment.chip, art) {
     const inspectWidth = 56;
+    const hitGap = 8;
     const main = button(name, x, y, width, height, '', false, 17, fill, art);
     const caption = main.children.find(c => c.name === 'Text');
     caption.position[0] = -inspectWidth / 2;
     caption.size[0] = width - inspectWidth - (unified && art === 'team' ? 0 : 10);
-    main.children.find(c => c.name === 'Hit').position = [-inspectWidth / 2, 0];
-    main.children.find(c => c.name === 'Hit').size = [width - inspectWidth, height];
+    const hit = main.children.find(c => c.name === 'Hit');
+    hit.position = [-(inspectWidth + hitGap) / 2, 0];
+    hit.size = [width - inspectWidth - hitGap, height];
     if (unified && art) {
       const surface = main.children.find(control => control.name === 'Surface');
       surface.position[0] = -inspectWidth / 2;

@@ -27,7 +27,7 @@ local function host(file, prefix, source)
                 GetChild = function(_, name) return node(path .. "/" .. name) end,
                 GetChildren = function(self) return self.children end,
                 SetActive = function(self, value) self.active = value end,
-                SetVisible = function() end,
+                SetVisible = function(self, value) self.visible = value end,
                 GetAnchoredPosition = function(self) return self.x, self.y end,
                 GetSizeDelta = function(self) return self.w, self.h end,
                 SetAnchoredPosition = function(self, x, y) self.x, self.y = x, y end,
@@ -125,7 +125,7 @@ local function formation(id, uid, attack, health)
     return {id = id, uid = uid, attack = attack, health = health, level = 1}, {1, assert(code), uid, attack, health, 1, 0}
 end
 
-local function room(left_id, right_id, seat)
+local function room(left_id, right_id, seat, with_badges)
     local env, node, click, receive, audio, active = host("platform/m3_room_ui.lua", "Match/")
     local picture = {}
     for _, name in ipairs({"Own", "Enemy"}) do
@@ -138,7 +138,15 @@ local function room(left_id, right_id, seat)
             picture[name .. slot] = image
         end
     end
-    env.OnStart(nil, {view = function() end, replay = function() end})
+    if with_badges then
+        local path = "platform/multiplayer-standings.mjs"
+        local file = assert(io.open(path))
+        local source = assert(file:read("*a"):match("export const onlineBadgeSource = `(.-)`;"))
+        file:close()
+        env.bind_online_badges = assert(load(source .. "\nreturn bind_online_badges", "@" .. path, "t", env))()
+    end
+    env.OnStart(nil, {view = function() end, replay = function() end},
+        with_badges and env.script.object:GetChild("BadgePool"))
     receive("AP_RoomView", {1, 3, 1, seat, 1, 2, 0, true, {5,5,5,5,5,5,5,5}, {0,0,0,0,0,0,0,0},
         {2,1,4,3,6,5,8,7}, {0,0,0,0,0,0,0,0}, {}, 0, 0})
     local left, first = formation(left_id, 11, 4, 14)
@@ -219,6 +227,33 @@ test("room mirrors the second seat and samples the same poses at 3x", function()
     assert(node("Replay/Speed/Text").text == "倍速 · 1x")
     env.OnUpdate(10)
     assert(audio[#audio] == 50931, "a left-side win is defeat for the right seat")
+    env.OnDestroy()
+end)
+
+test("room shows both reciprocal damage popups at 481 ms", function()
+    local env, node, click, _, _, _, plan = room("alder_marmot", "alder_marmot", 1, true)
+    local pool = env.script.object:GetChild("BadgePool")
+    local primary, target = pool:GetChild("Price1"), pool:GetChild("Price3")
+    local sampled = juice.sample(plan, 481)
+    assert(#sampled.popups == 2, "expected both reciprocal popups in the sampled frame")
+    env.OnUpdate(0.481)
+    for _, cue in ipairs({primary, target}) do
+        assert(cue.active and cue.visible, "both damage badges must be visible")
+    end
+    assert(primary.text == "−4" or primary.text == "-4", "enemy badge must show 4 damage")
+    assert(target.text == "−1" or target.text == "-1", "player badge must show 1 damage")
+    near(primary.x, node("Replay/Enemy1").x)
+    near(target.x, node("Replay/Own1").x)
+    env.OnUpdate(0.298) -- 779 ms, just before the popups expire.
+    assert(primary.visible and target.visible and target.text == "−1")
+    assert(juice.sample(plan, 779).cursorSeq == juice.sample(plan, 781).cursorSeq)
+    env.OnUpdate(0.002)
+    assert(not primary.visible and (not target.visible or target.text == "目标"),
+        "expired damage must clear between event commits")
+    env.OnUpdate(0.020)
+    assert(primary.visible and target.visible, "expected the next impact's damage badges")
+    click("Replay/Follow")
+    assert(not primary.visible and not target.visible, "skipping playback must clear the damage badges")
     env.OnDestroy()
 end)
 
