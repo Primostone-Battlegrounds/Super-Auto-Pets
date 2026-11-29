@@ -91,7 +91,7 @@ test('ART_BIBLE.md sunny meadow, warm wood, and high-contrast badge palette is a
   assert.equal(formalBackdrop.colour.toLowerCase(), '#8adcf7');
 
   const requiredFormal = [
-    '#8adcf7', '#ddf6ff', '#fff1a5', '#ffd66b', '#b3e695', '#8dd566', '#a9e36c', '#56b64f',
+    '#8adcf7', '#ddf6ff', '#fff1a5', '#ffe89e', '#b3e695', '#8dd566', '#a9e36c', '#56b64f',
     '#bde9a1', '#ffd29c', '#e9ae66', '#ffd690', '#a65327', '#754021', '#f9d08c', '#1e1512',
     '#fff5da', '#fffcf0', '#ffc04a', '#49200d', '#be3151', '#fff8ef', '#ffe192', '#634012',
     '#ffc450', '#b95a27', '#235c9f', '#235a91',
@@ -175,4 +175,42 @@ test('existing Miliastra control paths and portrait anchors are preserved', () =
     assert.ok(internalMap.has(required), `internal missing control path ${required}`);
   }
   assert.deepEqual(internalMap.get('Practice/Team1/Portrait').position, [0, 27]);
+});
+
+function at(layout, path) {
+  return path.split('/').reduce((parent, name) => parent?.children.find(control => control.name === name),
+    { children: layout.controls });
+}
+
+test('formal lobby and shop use a warm gold disk for the sun halo', () => {
+  for (const path of ['Lobby/SunGlow', 'Room/Match/Shop/SunGlow']) {
+    const halo = at(layouts[0][1], path);
+    assert.equal(halo.image, 106025, path);
+    assert.equal(halo.colour.toLowerCase(), '#ffe89e', path);
+  }
+});
+
+test('formal shop details have a paper card below the tray and above the action row', () => {
+  const shop = at(layouts[0][1], 'Room/Match/Shop');
+  const find = name => shop.children.find(control => control.name === name);
+  const card = find('AbilityPaper');
+  assert.ok(card, 'expected a dedicated paper card for shop details');
+  assert.equal(card.colour, '#fffcf0');
+  const top = node => node.position[1] + node.size[1] / 2;
+  const bottom = node => node.position[1] - node.size[1] / 2;
+  assert.ok(top(card) <= bottom(find('TrayOutline')) - 4);
+  assert.ok(bottom(card) >= top(find('Sell')));
+  for (const name of ['AbilityTitle', 'AbilityBody']) {
+    const label = find(name);
+    assert.ok(top(label) <= top(card) && bottom(label) >= bottom(card), name);
+    assert.ok(label.size[0] <= card.size[0] - 24, name);
+  }
+});
+
+test('each eight-seat layout has a comfortable replay speed hit area', () => {
+  for (const [name, layout] of layouts) {
+    const hit = at(layout, 'Room/Match/Replay/Speed/Hit');
+    assert.ok(hit, `${name} replay is missing the speed button`);
+    assert.ok(hit.size[0] >= 120 && hit.size[1] >= 48, name);
+  }
 });

@@ -67,7 +67,7 @@ function roomLayout(unified, formal = false) {
   }
 
   const replayActions = [['Previous', '上一帧'], ['Forward', '下一帧'], ['Auto', '暂停'],
-    ...(formal ? [['Speed', '倍速 · 1x']] : []), ['Follow', '追到最新']];
+    ...(unified ? [['Speed', '倍速 · 1x']] : []), ['Follow', '追到最新']];
   return {
     name: 'AP_Room',
     script: 'm3_room_ui',
@@ -83,20 +83,20 @@ function roomLayout(unified, formal = false) {
         label('Status', [0, 225], [820, 42], '连接房间中', 20, pigment.ink, 'left'),
         group('Shop', [0, unified ? 0 : 10], [832, unified ? 640 : 470], [
           ...(unified ? [
-            image('Sky', [0, 31], [828, 326], clearing.sky),
+            image('Sky', [0, formal ? 50 : 31], [828, formal ? 288 : 326], clearing.sky),
             ...(formal ? [
-              image('Horizon', [0, 118], [828, 86], pigment.horizon), image('SunGlow', [330, 148], [90, 90], pigment.sunGlow, { image: 107012, opacity: 0.35 }),
+              image('Horizon', [0, 118], [828, 86], pigment.horizon), image('SunGlow', [330, 148], [90, 90], pigment.sunGlow, { image: 106025, opacity: 0.35 }),
               image('SunCore', [330, 148], [44, 44], pigment.sunCore, { image: 106025 }), image('FarSlope', [-130, 72], [560, 116], pigment.farSlope, { image: 106025 }),
               image('NearSlope', [140, 56], [540, 106], pigment.nearSlope, { image: 106025 }), image('Lawn', [0, 82], [828, 118], pigment.lawn),
               image('OwnField', [0, 103], [808, 104], pigment.player),
+              image('ShopCloud', [234, 157], [114, 26], pigment.cloud, { image: 105102, opacity: 0.85 }),
+              image('GroveLeft', [-300, 100], [214, 91], pigment.farSlope, { image: 105135 }),
+              image('GroveRight', [322, 97], [171, 104], pigment.nearSlope, { image: 105136 }),
+              image('TrayOutline', [0, -42], [832, 134], pigment.edge, { image: 106053 }),
+              image('TrayEdge', [0, -44], [826, 128], pigment.woodEdge, { image: 106053 }),
             ] : []),
-            image('ShopCloud', [234, 157], [114, 26], pigment.cloud, { image: 105102, opacity: 0.85 }),
-            image('GroveLeft', [-300, 100], [214, 91], pigment.farSlope, { image: 105135 }),
-            image('GroveRight', [322, 97], [171, 104], pigment.nearSlope, { image: 105136 }),
-            ...(formal ? [image('TrayOutline', [0, -53], [832, 164], pigment.edge, { image: 106053 }),
-              image('TrayEdge', [0, -56], [826, 158], pigment.woodEdge, { image: 106053 })] : []),
-            image('Turf', [0, formal ? -51 : -53], [formal ? 820 : 828, formal ? 148 : 158], clearing.ground),
-            ...(formal ? [image('TrayHighlight', [0, 20], [808, 5], pigment.woodHighlight)] : []),
+            image('Turf', [0, formal ? -43 : -53], [formal ? 820 : 828, formal ? 124 : 158], clearing.ground),
+            ...(formal ? [image('TrayHighlight', [0, 18], [808, 5], pigment.woodHighlight)] : []),
             labelFront('TeamFront', [334, 171], '前排 ›', pigment.playerMark),
           ] : []),
           label('Money', [0, unified ? 174 : 160], [810, 42], '', 20, pigment.ink, 'left'),
@@ -114,10 +114,11 @@ function roomLayout(unified, formal = false) {
             return name === 'Reward' ? inspectable(name, 'InspectReward', x, y, 154, 52)
               : [button(name, x, y, 154, 52, text, false, unified ? 18 : 17)];
           }),
-          label('AbilityTitle', [0, unified ? -121 : -182], [810, 34],
+          ...(formal ? [image('AbilityPaper', [0, -145], [818, 64], pigment.cream, { image: 106053 })] : []),
+          label('AbilityTitle', [0, formal ? -130 : unified ? -121 : -182], [formal ? 780 : 810, 34],
             formal ? '点「技能」或「详情」查看' : '点动物旁的「技能」查看', 16,
             unified ? pigment.enemyMark : pigment.ink, 'left'),
-          label('AbilityBody', [0, unified ? -158 : -215], [810, 38], '', 16, pigment.ink, 'left'),
+          label('AbilityBody', [0, formal ? -160 : unified ? -157 : -215], [formal ? 780 : 810, formal ? 34 : 38], '', 16, pigment.ink, 'left'),
         ], false),
         ...(formal ? [
           group('Settlement', [0, -12], [832, 426], [
@@ -131,12 +132,17 @@ function roomLayout(unified, formal = false) {
         ] : []),
         group('Replay', [0, 10], [832, unified ? 426 : 370], [
           ...(unified ? [
-            image('Meadow', [0, 22], [820, 228], clearing.grass),
-            ...(formal ? [image('Sky', [0, 96], [820, 80], pigment.sky), image('Horizon', [0, 74], [820, 36], pigment.horizon),
-              image('LawnEdge', [0, -82], [820, 20], pigment.lawnEdge)] : []),
-            image('FarCloud', [292, 112], [183, 42], pigment.cloud, { image: 105102, opacity: 0.85 }),
-            image('Pine', [-385, 96], [42, 78], pigment.lawnEdge, { image: 105098 }),
-            image('Canopy', [-296, 90], [218, 91], pigment.foliage, { image: 105135 }),
+            group('Stage', [0, 22], [820, 228], [
+              image('Meadow', [0, 0], [820, 228], clearing.grass),
+              ...(formal ? [
+                image('Sky', [0, 74], [820, 80], pigment.sky),
+                image('Horizon', [0, 52], [820, 36], pigment.horizon),
+                image('LawnEdge', [0, -104], [820, 20], pigment.lawnEdge),
+                image('FarCloud', [292, 90], [183, 42], pigment.cloud, { image: 105102, opacity: 0.85 }),
+                image('Pine', [-385, 74], [42, 78], pigment.lawnEdge, { image: 105098 }),
+                image('Canopy', [-296, 68], [218, 91], pigment.foliage, { image: 105135 }),
+              ] : []),
+            ]),
           ] : []),
           label('RoundText', [0, unified ? 173 : 144], [800, unified ? 58 : 66], '', 16, pigment.ink, 'left'),
           ...(unified ? [
@@ -155,8 +161,8 @@ function roomLayout(unified, formal = false) {
           ]),
           label('Event', [0, unified ? -107 : -72], [800, unified ? 36 : 50], '', 16, unified ? pigment.enemyMark : pigment.ink),
           ...replayActions.map(([name, text], index) => button(name,
-            (index - (replayActions.length - 1) / 2) * (formal ? 162 : 202), unified ? -170 : -133,
-            formal ? 152 : 188, unified ? 82 : 52, text, false, unified ? 20 : 17)),
+            (index - (replayActions.length - 1) / 2) * (unified ? 162 : 202), unified ? -170 : -133,
+            unified ? 152 : 188, unified ? 82 : 52, text, false, unified ? 20 : 17)),
         ], false),
         unified ? button('Refresh', 159, 276, 152, 48, '同步 · E') : button('Refresh', -327, -254, 164, 48, '同步 · E'),
         unified ? button('Ready', 310, shopActionsY, 206, 82, '准备 · F', true, 24)

@@ -92,7 +92,7 @@ export function gameLayout(duelRules, internal, buildLabel, previewLobbyGuide = 
       { ...image('GameBackdrop', [0, 0], [1, 1], pigment.sky), anchor: { min: [0, 0], max: [1, 1] } },
       group('Lobby', [0, 0], [1280, 720], [
         ...(formal ? [
-          image('Horizon', [0, 118], [1280, 124], pigment.horizon), image('SunGlow', [504, 252], [172, 172], pigment.sunGlow, { image: 107012, opacity: 0.35 }),
+          image('Horizon', [0, 118], [1280, 124], pigment.horizon), image('SunGlow', [504, 252], [172, 172], pigment.sunGlow, { image: 106025, opacity: 0.35 }),
           image('SunCore', [504, 252], [74, 74], pigment.sunCore, { image: 106025 }), image('CloudLeft', [-471, 248], [166, 34], pigment.cloud, { image: 105102, opacity: 0.8 }),
           image('CloudRight', [321, 264], [118, 28], pigment.cloud, { image: 105102, opacity: 0.8 }), image('FarSlope', [-192, 4], [896, 232], pigment.farSlope, { image: 106025 }),
           image('NearSlope', [192, -31], [896, 206], pigment.nearSlope, { image: 106025 }), image('Lawn', [0, -163], [1280, 394], pigment.lawn),
@@ -174,7 +174,9 @@ export function nativeGame(lua53, lua54, parse, ids, { profile = 'formal', relea
         { start: 'OnStart', update: 'OnUpdate', destroy: 'OnDestroy', refresh: 'request_snapshot' }, 'view_root'));
     }
     const roomUi = roomClientSource(convert('./m3_room_ui.lua'), room.shopCatalog, !internal);
-    views.push(wrap('room_view', roomUi, { start: 'OnStart', update: 'OnUpdate', destroy: 'OnDestroy', refresh: 'refresh' }));
+    views.push(wrap('room_view', roomUi, {
+      start: 'OnStart', enable: 'OnEnable', disable: 'OnDisable', update: 'OnUpdate', destroy: 'OnDestroy', refresh: 'refresh',
+    }));
     const portraitHome = internal ? 'Practice' : 'PortraitPool';
     const badgeHome = internal ? 'Duel/ReplayBoard/BadgePool' : 'BadgePool';
     return [`local online_portrait_home = '${portraitHome}'`, `local online_badge_home = '${badgeHome}'`,

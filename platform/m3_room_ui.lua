@@ -18,13 +18,21 @@ local frames, frame_round, frame_index, following, canonical_round, seconds
 local replay_playing, replay_speed = false, 1
 local player, replay_frame, heard, sound_instance
 local replay_pictures = {}
+local posed, shaken = {}, {}
 local shop_sounds = {[10] = "reroll", [11] = "buy", [12] = "merge", [13] = "sell", [14] = "merge", [16] = "feed", [17] = "freeze"}
 local token = 0
-local source_ready = false
+local source_ready, signals_registered = false, false
 
 local function object(path)
     if not controls[path] then controls[path] = assert(panel:FindChild(path), path) end
     return controls[path]
+end
+
+local function optional_object(path)
+    if controls[path] ~= nil then return controls[path] or nil end
+    local ok, found = pcall(panel.FindChild, panel, path)
+    controls[path] = (ok and found) or false
+    return controls[path] or nil
 end
 
 local function stop_sound()
@@ -76,21 +84,112 @@ local function bind_replay_pictures()
     end
 end
 
-local function paint_poses(frame)
-    local current = frames[frame_index]
-    local mirrored = current ~= nil and current.left ~= match.seat
-    for _, picture in pairs(replay_pictures) do
-        local side = picture.own ~= mirrored and "player" or "enemy"
-        local team = frame and frame.board[side]
-        local unit = team and team[picture.slot]
-        local pose = unit and frame.poses[unit.uid]
-        local x = picture.x + (pose and (mirrored and -pose.dx or pose.dx) or 0)
-        local y = picture.y + (pose and pose.dy or 0)
-        if picture.node.alive then
-            local old_x, old_y = picture.node:GetAnchoredPosition()
-            if x ~= old_x or y ~= old_y then picture.node:SetAnchoredPosition(x, y) end
+local function capture_pose(picture)
+    local node = picture.node
+    local w, h
+    if node.GetSizeDelta then w, h = node:GetSizeDelta() end
+    local layers = {}
+    if node.GetChild and w then
+        for i = 1, portrait_layers or 16 do
+            local layer = node:GetChild("Layer" .. i)
+            if layer and layer.alive and layer.GetAnchoredPosition and layer.GetSizeDelta then
+                local lx, ly = layer:GetAnchoredPosition()
+                local lw, lh = layer:GetSizeDelta()
+                layers[i] = {node = layer, x = lx, y = ly, w = lw, h = lh}
+            end
         end
     end
+    return {x = picture.x, y = picture.y, w = w, h = h, dx = 0, dy = 0, sx = 1, sy = 1, layers = layers}
+end
+
+local function restore_portrait(node, offset)
+    if not node.alive then return end
+    if node.SetAnchoredPosition then node:SetAnchoredPosition(offset.x, offset.y) end
+    if offset.w and node.SetSizeDelta and (offset.sx ~= 1 or offset.sy ~= 1) then
+        node:SetSizeDelta(offset.w, offset.h)
+        for _, layer in pairs(offset.layers) do
+            if layer.node.alive then
+                layer.node:SetAnchoredPosition(layer.x, layer.y)
+                layer.node:SetSizeDelta(layer.w, layer.h)
+            end
+        end
+    end
+end
+
+local function restore_portrait_poses()
+    for node, offset in pairs(posed) do restore_portrait(node, offset) end
+    posed = {}
+end
+
+local function restore_shake()
+    for node, base in pairs(shaken) do
+        if node.alive and node.SetAnchoredPosition then node:SetAnchoredPosition(base.x, base.y) end
+    end
+    shaken = {}
+end
+
+local function restore_poses()
+    restore_portrait_poses()
+    restore_shake()
+end
+
+local function apply_shake(shake, mirrored)
+    local dx = shake and (mirrored and -shake.x or shake.x) or 0
+    local dy = shake and shake.y or 0
+    if dx == 0 and dy == 0 then restore_shake(); return end
+    for _, path in ipairs({"Replay/Stage", "Replay/Ally", "Replay/Enemy"}) do
+        local node = optional_object(path)
+        if node and node.alive and node.GetAnchoredPosition and node.SetAnchoredPosition then
+            local base = shaken[node]
+            if not base then
+                local x, y = node:GetAnchoredPosition()
+                base = {x = x, y = y, dx = 0, dy = 0}
+                shaken[node] = base
+            end
+            if base.dx ~= dx or base.dy ~= dy then
+                node:SetAnchoredPosition(base.x + dx, base.y + dy)
+                base.dx, base.dy = dx, dy
+            end
+        end
+    end
+end
+
+local function paint_poses(frame)
+    if not frame then restore_poses(); return end
+    local current = frames[frame_index]
+    local mirrored = current ~= nil and current.left ~= match.seat
+    local visible_poses = {}
+    for _, picture in pairs(replay_pictures) do
+        local side = picture.own ~= mirrored and "player" or "enemy"
+        local team = frame.board[side]
+        local unit = team and team[picture.slot]
+        local pose = unit and frame.poses[unit.uid]
+        local dx = pose and (mirrored and -pose.dx or pose.dx) or 0
+        local dy = pose and pose.dy or 0
+        local sx = pose and pose.scaleX or 1
+        local sy = pose and pose.scaleY or 1
+        if picture.node.alive and (dx ~= 0 or dy ~= 0 or sx ~= 1 or sy ~= 1) then
+            local offset = posed[picture.node] or capture_pose(picture)
+            if offset.dx ~= dx or offset.dy ~= dy then
+                picture.node:SetAnchoredPosition(offset.x + dx, offset.y + dy)
+                offset.dx, offset.dy = dx, dy
+            end
+            if offset.w and picture.node.SetSizeDelta and (offset.sx ~= sx or offset.sy ~= sy) then
+                picture.node:SetSizeDelta(offset.w * sx, offset.h * sy)
+                for _, layer in pairs(offset.layers) do
+                    if layer.node.alive then
+                        layer.node:SetAnchoredPosition(layer.x * sx, layer.y * sy)
+                        layer.node:SetSizeDelta(layer.w * sx, layer.h * sy)
+                    end
+                end
+                offset.sx, offset.sy = sx, sy
+            end
+            visible_poses[picture.node], posed[picture.node] = offset, nil
+        end
+    end
+    restore_portrait_poses()
+    posed = visible_poses
+    apply_shake(frame.shake, mirrored)
 end
 
 local function restart_replay()
@@ -137,7 +236,7 @@ local function alive()
 end
 
 local function editable()
-    return not pending and alive() and match.phase == 2 and not match.ready and preview and preview.round == match.round
+    return source_ready and not pending and alive() and match.phase == 2 and not match.ready and preview and preview.round == match.round
 end
 
 local function send(action, from, to, flag)
@@ -282,13 +381,14 @@ local function current_frame()
 end
 
 local function paint_battle()
+    restore_portrait_poses()
     local frame = current_frame()
     local has_frame = frame ~= nil
     for _, name in ipairs({"Previous", "Forward", "Follow", "Ally", "Enemy"}) do
         visible("Replay/" .. name, has_frame)
     end
     visible("Replay/Auto", has_frame and frame.event ~= nil)
-    if formal_room_ui then
+    if unified_layout or formal_room_ui then
         visible("Replay/Speed", has_frame and frame.event ~= nil and frame_index < #frames)
         text("Replay/Speed/Text", "倍速 · " .. replay_speed .. "x")
     end
@@ -424,7 +524,7 @@ local function redraw()
     local shop_open = match.phase == 2 and preview ~= nil and alive()
     local settled = formal_room_ui and match.phase == 5
     local replay_open = match.phase >= 3 and match.seat > 0 and (not settled or reviewing_result)
-    if not replay_open and replay_frame then
+    if not replay_open then
         paint_poses(nil)
         replay_frame = nil
     end
@@ -707,8 +807,39 @@ end
 
 local function disable_replay()
     set_replay_playing(false)
-    if replay_frame then paint_poses(nil) end
+    paint_poses(nil)
     replay_frame = nil
+end
+
+local function register_signals()
+    if signals_registered then return end
+    script:RegisterServerSignalHandler("AP_RoomView", receive_view)
+    script:RegisterServerSignalHandler("AP_RoomBattle", receive_battle)
+    script:RegisterServerSignalHandler("AP_RoomReplay", receive_replay)
+    signals_registered = true
+end
+
+local function unregister_signals()
+    if not signals_registered then return end
+    script:UnregisterServerSignalHandler("AP_RoomView")
+    script:UnregisterServerSignalHandler("AP_RoomBattle")
+    script:UnregisterServerSignalHandler("AP_RoomReplay")
+    signals_registered = false
+end
+
+function OnDisable()
+    source_ready = false
+    stop_sound()
+    if shop_drag then shop_drag.cancel() end
+    disable_replay()
+    unregister_signals()
+end
+
+function OnEnable()
+    if not panel then return end
+    source_ready = true
+    register_signals()
+    refresh()
 end
 
 function OnStart(view_root, painter, badge_pool)
@@ -723,16 +854,9 @@ function OnStart(view_root, painter, badge_pool)
     frames, frame_round, frame_index, following, canonical_round = {}, -1, 0, true, -1
     controls, bindings, keys, content, visibility = {}, {}, {}, {}, {}
     inspected, round_start_lives, reviewing_result = nil, nil, false
-    source_ready = true
-    replay_pictures = {}
+    source_ready, signals_registered = true, false
+    replay_pictures, posed, shaken = {}, {}, {}
     bind_replay_pictures()
-    if not unified_layout then
-        OnDisable = function()
-            source_ready = false
-            disable_replay()
-        end
-        OnEnable = function() source_ready = true end
-    end
     if unified_layout then
         if game.GetUICanvasSize then
             local width, height = game.GetUICanvasSize()
@@ -753,7 +877,7 @@ function OnStart(view_root, painter, badge_pool)
                 return shop_input.plan(editable() and preview, native_catalog.rules, kind, index, target)
             end,
             apply = function(action) send(table.unpack(action, 1, 4)) end,
-            changed = function(message) hint = message; redraw() end,
+            changed = function(message) hint = message; if source_ready then redraw() end end,
         })
     end
     replay_playing, replay_speed = false, 1
@@ -807,12 +931,14 @@ function OnStart(view_root, painter, badge_pool)
         following = false
     end)
     button("Replay/Follow", function() scrub(0) end)
-    if formal_room_ui then
+    if unified_layout or formal_room_ui then
         button("Replay/Speed", function()
             if not player or frame_index == #frames then return end
             replay_speed = replay_speed % 3 + 1
             player.set_speed(replay_speed)
         end)
+    end
+    if formal_room_ui then
         button("ResultReplay", function()
             local frame = match and match.phase == 5 and current_frame()
             if not frame or not frame.event then return end
@@ -829,9 +955,7 @@ function OnStart(view_root, painter, badge_pool)
     key(Enum.KeyEventType.KeyboardCharacterSkill1KeyDown, refresh)
     key(Enum.KeyEventType.KeyboardInteractKeyDown, ready_up)
     key(Enum.KeyEventType.KeyboardCharacterSkill2KeyDown, reroll)
-    script:RegisterServerSignalHandler("AP_RoomView", receive_view)
-    script:RegisterServerSignalHandler("AP_RoomBattle", receive_battle)
-    script:RegisterServerSignalHandler("AP_RoomReplay", receive_replay)
+    register_signals()
     refresh()
 end
 
@@ -857,12 +981,11 @@ end
 
 function OnDestroy()
     source_ready = false
+    stop_sound()
     disable_replay()
-    player, heard, replay_pictures = nil, nil, {}
+    player, heard, replay_pictures, posed, shaken = nil, nil, {}, {}, {}
     seconds = nil
-    script:UnregisterServerSignalHandler("AP_RoomView")
-    script:UnregisterServerSignalHandler("AP_RoomBattle")
-    script:UnregisterServerSignalHandler("AP_RoomReplay")
+    unregister_signals()
     if shop_drag then shop_drag.destroy(); shop_drag = nil end
     for _, item in ipairs(bindings) do
         if item[1].alive then item[1]:RemoveCursorEventListener(click, item[2]) end

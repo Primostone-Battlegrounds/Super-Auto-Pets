@@ -12,7 +12,7 @@ export const pigment = {
   field: '#8adcf7', rail: '#bde9a1', opposingRail: '#ffd29c', rule: '#56b64f',
   shelf: '#e9ae66', shelfRule: '#a65327', chip: '#fff0ca', primary: '#ffc450', primaryEdge: '#b95a27', secondaryEdge: '#af7751',
   player: '#bde9a1', enemy: '#ffd29c', market: '#f9d08c', gold: '#634012', ice: '#235a91', iceBright: '#71d9ff',
-  sky: '#8adcf7', horizon: '#ddf6ff', cloud: '#fff9e8', sunCore: '#fff1a5', sunGlow: '#ffd66b',
+  sky: '#8adcf7', horizon: '#ddf6ff', cloud: '#fff9e8', sunCore: '#fff1a5', sunGlow: '#ffe89e',
   farSlope: '#b3e695', nearSlope: '#8dd566', lawn: '#a9e36c', lawnEdge: '#56b64f', foliage: '#d7f5a9',
   playerMark: '#285b32', enemyMark: '#823d21', woodFace: '#e9ae66', woodHighlight: '#ffd690', woodEdge: '#a65327', woodRecess: '#754021',
   attackFace: '#ffc04a', attackSword: '#914010', attackInk: '#49200d', lifeFace: '#be3151', lifeInk: '#fff8ef',
