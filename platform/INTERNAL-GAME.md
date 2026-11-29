@@ -1,6 +1,8 @@
 # 小动物自走棋 · 千星奇域
 内部技术构建。适用目标和正式候选见 [产品路线图](../docs/PRODUCT.md)。
 
+在本地的隔离构建命令 `node tests/native/verify-game.mjs <MCP> <scratch> lua5.3 <new-package> --internal` 后加 `--preview-lobby-guide`，可以在大厅打开「玩法说明」。候选包的 `BUILD.json` 会记录开关状态。
+
 将下载的 `super-auto-pets-internal.gil` 直接导入获授权的隔离存档。主菜单可进入八人吃鸡、好友 1v1 和单人 AI 练习，均使用同一个六阶首发目录。单人练习可选入门或标准。
 
 - 八人吃鸡可以一人开局。已入房的玩家进入后，从主菜单发起，候场结束时由机器人补齐空席。若仍有人未加载，可再点一次确认先开。

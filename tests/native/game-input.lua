@@ -61,6 +61,11 @@ local function simulate()
     }, {__index = _G})
     assert(loadfile(source, "t", env))()
     env.OnStart()
+    if arg[5] == "preview-lobby-guide" then
+        assert(not get("Lobby/GuideDetails").visible and get("Lobby/Help").visible)
+    else
+        assert(not controls["Lobby/Guide"] and not controls["Lobby/GuideDetails"])
+    end
     assert(commands[#commands] == "AP_GameChooseMode:0,false,1")
     local function press(path)
         local target = get(path)
@@ -128,6 +133,14 @@ end
 if internal then
 local practice = simulate()
 practice.view(0, 1, 1, 1, 0)
+if arg[5] == "preview-lobby-guide" then
+    practice.press("Lobby/Guide/Hit")
+    assert(practice.get("Lobby/GuideDetails").visible and not practice.get("Lobby/Help").visible)
+    practice.view(0, 1, 1, 1, 0)
+    assert(practice.get("Lobby/GuideDetails").visible and not practice.get("Lobby/Help").visible)
+    practice.press("Lobby/Guide/Hit")
+    assert(not practice.get("Lobby/GuideDetails").visible and practice.get("Lobby/Help").visible)
+end
 practice.capture("menu")
 practice.press("Lobby/Choices/Practice/Hit")
 practice.press("Practice/Menu/Continue/Hit")

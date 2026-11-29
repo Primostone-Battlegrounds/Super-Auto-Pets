@@ -48,6 +48,16 @@ local function feedback(message)
     lobby:GetChild("Feedback").text = message
 end
 
+-- @preview-lobby-guide begin
+local guide_open = false
+local function show_guide(open)
+    guide_open = open
+    set_visible(lobby:GetChild("Help"), not open)
+    set_visible(lobby:GetChild("GuideDetails"), open)
+    lobby:FindChild("Guide/Title").text = open and "关闭说明" or "玩法说明"
+end
+-- @preview-lobby-guide end
+
 local function clear_pending()
     pending = nil
     set_visible(lobby:GetChild("Cancel"), false)
@@ -99,6 +109,9 @@ end
 
 local function main_menu()
     show_section("Lobby")
+    -- @preview-lobby-guide begin
+    show_guide(false)
+    -- @preview-lobby-guide end
     elapsed, availability, snapshot_age, last_view = 0, nil, 0, request_id
     clear_pending()
     reset_fill()
@@ -338,6 +351,9 @@ function OnStart()
         reset_fill()
         feedback("从千星左上角菜单或 Esc 打开试玩控制，选择退出。")
     end)
+    -- @preview-lobby-guide begin
+    bind(lobby, "Guide/Hit", function() show_guide(not guide_open) end)
+    -- @preview-lobby-guide end
     bind(lobby, "Continue/Hit", show_online)
     bind(root, "Room/Back/Hit", main_menu)
     script:RegisterServerSignalHandler("AP_GameLobby", receive_lobby)

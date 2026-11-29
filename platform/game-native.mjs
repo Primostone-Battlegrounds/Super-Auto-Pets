@@ -35,9 +35,9 @@ export const practiceSeed = 8;
 export const roomGraphNames = { lobby: 'AP_GameLobby', room: 'AP_EightRoom', roomFight: 'AP_EightFight' };
 export const graphNames = { ...roomGraphNames, duel: 'AP_Duel', duelFight: 'AP_DuelBattle' };
 
-function selectSource(source, internal) {
-  return internal ? source : source.replace(
-    /^[ \t]*(?:--|\/\/) @internal begin\n[\s\S]*?^[ \t]*(?:--|\/\/) @internal end\n/gm,
+function selectSource(source, enabled, marker = 'internal') {
+  return enabled ? source : source.replace(
+    new RegExp(`^[ \\t]*(?:--|//) @${marker} begin\\n[\\s\\S]*?^[ \\t]*(?:--|//) @${marker} end\\n`, 'gm'),
     '',
   );
 }
@@ -52,7 +52,7 @@ function lobbyButton(name, position, size, title, { primary = false, small = fal
     [caption, { name: 'Hit', kind: 'cursorArea', size }], visible), active: visible };
 }
 
-function layout(duelRules, internal, buildLabel) {
+function layout(duelRules, internal, buildLabel, previewLobbyGuide) {
   const modeSize = [344, 112];
   const practice = internal && nativeRun.controls.map(control => {
     if (/^Enemy[1-5]$/u.test(control.name)) {
@@ -90,6 +90,12 @@ function layout(duelRules, internal, buildLabel) {
           internal ? '好友 1v1 请先在千星好友房间邀请好友。' : '从千星好友房间邀请好友，空位由机器人补齐。', 22, pigment.cream),
         lobbyButton('Cancel', [-116, -263], [198, 82], '取消等待', { small: true, visible: false }),
         lobbyButton('Exit', [116, -263], [198, 82], '退出指引', { small: true }),
+        ...(previewLobbyGuide ? [
+          { ...label('GuideDetails', [0, -157], [1034, 108],
+            'AI 练习 · 买入动物并编入阵容，与电脑对战。\n好友 1v1 · 两人在同一房间即可开局。\n八人吃鸡 · 空席由机器人补齐。', 22, pigment.cream),
+          active: false, visible: false },
+          lobbyButton('Guide', [348, -263], [198, 82], '玩法说明', { small: true }),
+        ] : []),
         ...(internal ? [] : [label('BuildVersion', [0, -325], [1012, 32], buildLabel, 18, pigment.cream)]),
       ]),
       ...(internal
@@ -109,10 +115,11 @@ function gated(source, anchors, mode) {
   return source;
 }
 
-export function nativeGame(lua53, lua54, parse, ids, { profile = 'formal', release, sourceRevision } = {}) {
+export function nativeGame(lua53, lua54, parse, ids, { profile = 'formal', release, sourceRevision, previewLobbyGuide = false } = {}) {
   const internal = profile === 'internal';
   assert.ok(internal || profile === 'formal', 'Unknown game build profile');
   assert.ok(internal ? release === undefined : release, 'A formal game build requires the approved release scope');
+  assert.ok(!previewLobbyGuide || internal, 'The lobby guide preview requires an internal build');
   if (!internal) validateRelease(release);
   const buildLabel = !internal && formalBuildLabel({ gameVersion: release.gameVersion, sourceRevision });
   const catalogProfile = release?.catalogProfile ?? 'release';
@@ -122,7 +129,7 @@ export function nativeGame(lua53, lua54, parse, ids, { profile = 'formal', relea
     ".on('whenTimerIsTriggered', (event, f) => {", '.onSignal(roomRequest, (event, f) => {',
   ], 8);
   const lobbySource = selectSource(read('./game_lobby.ts'), internal).replace('id: 1073741825,', `id: ${ids.lobby},`);
-  const clientLayout = layout(shop.rules, internal, buildLabel);
+  const clientLayout = layout(shop.rules, internal, buildLabel, previewLobbyGuide);
   const render = convert => {
     const wrap = (name, code, callbacks, argument = '') => [
       `local function ${name}(${argument})`,
@@ -147,7 +154,8 @@ export function nativeGame(lua53, lua54, parse, ids, { profile = 'formal', relea
     const portraitHome = internal ? 'Practice' : 'PortraitPool';
     const badgeHome = internal ? 'Duel/ReplayBoard/BadgePool' : 'BadgePool';
     return [`local online_portrait_home = '${portraitHome}'`, `local online_badge_home = '${badgeHome}'`,
-      ...views, convert('./game_ui.lua', source => selectSource(source, internal))].join('\n\n');
+      ...views, convert('./game_ui.lua', source => selectSource(selectSource(source, internal),
+        previewLobbyGuide, 'preview-lobby-guide'))].join('\n\n');
   };
   const source = internal ? bundleRun(parse, true, render, clientLayout) : bundleRoom(parse, render, clientLayout);
   parse(source, { luaVersion: '5.3' });

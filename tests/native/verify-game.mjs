@@ -11,11 +11,13 @@ import { readDesign } from '../../scripts/design-contract.mjs';
 import { checkFormalBuild, checkFormalClient, formalDeliveryFilename, readProductRelease, verifyReleaseCatalog } from '../../scripts/product-release.mjs';
 import { initialAcceptance } from '../../scripts/acceptance-gate.mjs';
 
-const [checkoutArg, scratch, lua53, output, flag, ...extra] = process.argv.slice(2);
+const [checkoutArg, scratch, lua53, output, flag, preview, ...extra] = process.argv.slice(2);
 assert.ok(!extra.length && (flag === undefined || flag === '--internal'), 'Unknown build profile');
 const internal = flag === '--internal';
+assert.ok(preview === undefined || (internal && preview === '--preview-lobby-guide'), 'Unknown build option');
+const previewLobbyGuide = preview === '--preview-lobby-guide';
 assert.ok(checkoutArg && scratch && lua53 && output,
-  'Usage: node tests/native/verify-game.mjs <MCP checkout> <scratch> <Lua 5.3> <new game package> [--internal]');
+  'Usage: node tests/native/verify-game.mjs <MCP checkout> <scratch> <Lua 5.3> <new game package> [--internal [--preview-lobby-guide]]');
 assert.equal(process.env.MILIASTRA_ALLOW_LIVE_WRITE, '0');
 assert.ok(!fs.existsSync(output), 'Use a new game package directory');
 
@@ -80,7 +82,7 @@ for (const [key, name] of Object.entries(registration)) {
   ids[key] = (await stage('scene_add_graph', { name, attachTo: 'stage' })).graphId;
 }
 const game = nativeGame(lua53, lua54, requireTool('luaparse').parse, ids,
-  internal ? { profile: 'internal' } : { release: release.scope, sourceRevision });
+  internal ? { profile: 'internal', previewLobbyGuide } : { release: release.scope, sourceRevision });
 await stage('scene_add_components', { prefab: 'player', variables: integers(game.playerVariables) });
 for (const [name, parameters] of Object.entries(game.signals)) {
   await stage('scene_add_signal', { name, parameters });
@@ -190,7 +192,7 @@ fs.writeFileSync(bindings, controls.map(control => [control.path, Number(control
   ...(control.position), ...control.size].join('\t')).join('\n') + '\n');
 
 const tests = await import('./game-verification.mjs');
-const simulation = tests.verifyGame(game, ids, ts, { lua53, lua54, workspace, project, extracted, bindings, internal });
+const simulation = tests.verifyGame(game, ids, ts, { lua53, lua54, workspace, project, extracted, bindings, internal, previewLobbyGuide });
 const frames = tests.readGameFrames(simulation.frames, controls);
 assert.equal(sha256(fs.readFileSync(fixture)), fixtureHash);
 assert.equal(sha256(fs.readFileSync(input)), fixtureHash);
@@ -207,6 +209,7 @@ const build = {
     deliveryFilename: formalDeliveryFilename({ gameVersion: release.scope.gameVersion, sourceRevision }),
     modes: release.scope.modes, catalog, artReadback }),
   buildProfile: internal ? 'internal' : 'formal',
+  ...(previewLobbyGuide && { previewLobbyGuide }),
   version: `develop-${sourceRevision.slice(0, 12)}`, sourceRevision, toolRevision, fixtureHash, lua: versions,
   node: process.version, sha256: hash, players, controls: controls.length, graphs, listCapacity, ...simulation.evidence,
   officialClient: 'pending',
