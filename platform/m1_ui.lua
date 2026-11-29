@@ -38,6 +38,8 @@ local playing, replay_speed = false, 1
 local player, replay_frame, heard
 local replay_complete, reviewing = false, false
 local muted, sound_instance = false, nil
+local audio_clock_ms, audio_last_ms = 0, {}
+local audio_active_key, audio_occupied_until = nil, 0
 local action_sounds = {buy = "buy", combine = "merge", merge = "merge", feed = "feed", freeze = "freeze",
     reroll = "reroll", sell = "sell"}
 local preparing_layout
@@ -59,13 +61,15 @@ end
 local function restore_portrait(picture, offset)
     if not picture.alive then return end
     picture:SetAnchoredPosition(offset.x, offset.y)
-    if offset.sx ~= 1 or offset.sy ~= 1 then
-        picture:SetSizeDelta(offset.w, offset.h)
-        for _, layer in pairs(offset.layers) do
-            if layer.node.alive then
+    local scaled = offset.sx ~= 1 or offset.sy ~= 1
+    if scaled then picture:SetSizeDelta(offset.w, offset.h) end
+    for _, layer in pairs(offset.layers) do
+        if layer.node.alive then
+            if scaled then
                 layer.node:SetAnchoredPosition(layer.x, layer.y)
                 layer.node:SetSizeDelta(layer.w, layer.h)
             end
+            if layer.r and (offset.flash ~= 0 or offset.opacity ~= 1) then layer.node.imageColor = layer.colour end
         end
     end
 end
@@ -154,16 +158,21 @@ local function stop_sound()
     if sound_instance and type(game.StopAudio) == "function" then
         pcall(game.StopAudio, sound_instance)
     end
-    sound_instance = nil
+    sound_instance, audio_active_key, audio_occupied_until = nil, nil, 0
 end
 
 local function play_sound(key)
-    if muted or not key or type(game.PlayAudio2D) ~= "function" or type(game.StopAudio) ~= "function" then return end
+    local hook = juice.SOUND_HOOKS[key]
+    if muted or not hook or type(game.PlayAudio2D) ~= "function" or type(game.StopAudio) ~= "function" then return end
+    if audio_clock_ms - (audio_last_ms[key] or -math.huge) < hook.minGapMs then return end
+    if audio_active_key and audio_clock_ms < audio_occupied_until
+        and hook.priority <= juice.SOUND_HOOKS[audio_active_key].priority then return end
     stop_sound()
-    local id = juice.SOUND_HOOKS[key].staticId
-    local ok, instance = pcall(game.PlayAudio2D, id)
-    if ok and math.type(instance) == "integer" then sound_instance = instance
-    else print("AUTO_PETS_AUDIO failed " .. key .. " " .. id) end
+    local ok, instance = pcall(game.PlayAudio2D, hook.staticId)
+    if ok and math.type(instance) == "integer" then
+        sound_instance, audio_active_key = instance, key
+        audio_last_ms[key], audio_occupied_until = audio_clock_ms, audio_clock_ms + hook.occupancyMs
+    else print("AUTO_PETS_AUDIO failed " .. key .. " " .. hook.staticId) end
 end
 
 local function sync_replay_sound()
@@ -396,11 +405,16 @@ local function capture_pose(picture)
             if layer and layer.alive then
                 local lx, ly = layer:GetAnchoredPosition()
                 local lw, lh = layer:GetSizeDelta()
-                layers[i] = {node = layer, x = lx, y = ly, w = lw, h = lh}
+                local original = layer.imageColor
+                local entry = {node = layer, x = lx, y = ly, w = lw, h = lh, colour = original}
+                if original ~= nil and type(Color) ~= "function" then
+                    entry.r, entry.g, entry.b, entry.a = Color.ToRGBA(original)
+                end
+                layers[i] = entry
             end
         end
     end
-    return {x = x, y = y, w = w, h = h, dx = 0, dy = 0, sx = 1, sy = 1, layers = layers}
+    return {x = x, y = y, w = w, h = h, dx = 0, dy = 0, sx = 1, sy = 1, flash = 0, opacity = 1, layers = layers}
 end
 
 local function apply_shake(shake)
@@ -421,27 +435,44 @@ end
 local function paint_poses(frame)
     if not frame then restore_poses(); return end
     local visible_poses = {}
+    -- The team cards are siblings of Field, so their portraits need their own shake.
+    local shake_x, shake_y = frame.shake.x, frame.shake.y
     for _, side in ipairs({"player", "enemy"}) do
         for slot, unit in ipairs(frame.board[side] or {}) do
             local pose = frame.poses[unit.uid]
+            local dx = shake_x + (pose and pose.dx or 0)
+            local dy = shake_y + (pose and pose.dy or 0)
             local sx = pose and pose.scaleX or 1
             local sy = pose and pose.scaleY or 1
-            if pose and (pose.dx ~= 0 or pose.dy ~= 0 or sx ~= 1 or sy ~= 1) then
+            local flash = pose and pose.flashAlpha or 0
+            local opacity = pose and (pose.opacity or pose.alpha) or 1
+            if dx ~= 0 or dy ~= 0 or sx ~= 1 or sy ~= 1 or flash > 0 or opacity < 1 then
                 local picture = portrait_control(unit_path(side, slot) .. "/Portrait")
                 local offset = posed[picture] or capture_pose(picture)
-                if offset.dx ~= pose.dx or offset.dy ~= pose.dy then
-                    picture:SetAnchoredPosition(offset.x + pose.dx, offset.y + pose.dy)
-                    offset.dx, offset.dy = pose.dx, pose.dy
+                if offset.dx ~= dx or offset.dy ~= dy then
+                    picture:SetAnchoredPosition(offset.x + dx, offset.y + dy)
+                    offset.dx, offset.dy = dx, dy
                 end
-                if offset.sx ~= sx or offset.sy ~= sy then
-                    picture:SetSizeDelta(offset.w * sx, offset.h * sy)
+                local scale_changed = offset.sx ~= sx or offset.sy ~= sy
+                local tint_changed = offset.flash ~= flash or offset.opacity ~= opacity
+                if scale_changed then picture:SetSizeDelta(offset.w * sx, offset.h * sy) end
+                if scale_changed or tint_changed then
                     for _, layer in pairs(offset.layers) do
                         if layer.node.alive then
-                            layer.node:SetAnchoredPosition(layer.x * sx, layer.y * sy)
-                            layer.node:SetSizeDelta(layer.w * sx, layer.h * sy)
+                            if scale_changed then
+                                layer.node:SetAnchoredPosition(layer.x * sx, layer.y * sy)
+                                layer.node:SetSizeDelta(layer.w * sx, layer.h * sy)
+                            end
+                            if tint_changed and layer.r then
+                                layer.node.imageColor = flash == 0 and opacity == 1 and layer.colour or Color(
+                                    math.floor(layer.r + (255 - layer.r) * flash + 0.5),
+                                    math.floor(layer.g + (255 - layer.g) * flash + 0.5),
+                                    math.floor(layer.b + (255 - layer.b) * flash + 0.5),
+                                    math.floor(layer.a * opacity + 0.5))
+                            end
                         end
                     end
-                    offset.sx, offset.sy = sx, sy
+                    offset.sx, offset.sy, offset.flash, offset.opacity = sx, sy, flash, opacity
                 end
                 visible_poses[picture], posed[picture] = offset, nil
             end
@@ -499,6 +530,10 @@ local function draw_menu()
         text("Menu/Difficulty/Title", "练习难度：" .. difficulty_names[difficulty])
     end
     text("Menu/Audio/Title", muted and "音效：关闭" or "音效：开启")
+end
+
+local function sync_updates()
+    script:EnableUpdate(view_enabled and not menu_open and (playing or state ~= nil and state.phase == "preparation"))
 end
 
 local function draw(refresh)
@@ -610,6 +645,7 @@ local function draw(refresh)
         drag_hint = string.format("%s。点高亮站位确认，或点「取消拖放」。", drag_hint)
     end
     text("Hint", drag_hint or message or hint)
+    sync_updates()
 end
 
 local function log_state()
@@ -783,10 +819,6 @@ local function next_reward()
     draw()
 end
 
-local function sync_updates()
-    script:EnableUpdate(view_enabled and playing and not menu_open)
-end
-
 local function set_playing(value)
     if player and playing ~= value then player.toggle_pause() end
     playing = value
@@ -892,13 +924,11 @@ local function open_menu()
     clear_drag()
     menu_open = true
     stop_sound()
-    sync_updates()
     draw(false)
 end
 
 local function continue_game()
     has_started, menu_open = true, false
-    sync_updates()
     draw(false)
 end
 
@@ -958,7 +988,9 @@ local function confirm_restart()
 end
 
 function OnUpdate(dt)
-    if not view_enabled or not playing or menu_open then return end
+    if not view_enabled then return end
+    audio_clock_ms = audio_clock_ms + math.max(0, dt) * 1000
+    if not playing or menu_open then return end
     replay_frame = player.update(dt)
     sync_replay_sound()
     local previous = event_index
@@ -1152,7 +1184,6 @@ end
 function OnEnable()
     view_enabled = true
     if session then
-        sync_updates()
         draw(false)
     end
 end

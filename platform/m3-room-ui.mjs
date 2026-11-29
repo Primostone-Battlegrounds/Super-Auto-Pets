@@ -24,10 +24,10 @@ function roomLayout(unified, formal = false) {
     const primaryRim = formal && primary && !art ? [image('Rim', [0, 0], size, pigment.primaryEdge, { image: 107015 })] : [];
     let surface = unified
       ? (inspect ? terrain('Surface', [0, inspectY], [width, 34], pigment.shieldFace)
-        : primary ? image('Surface', [0, primaryRim.length ? 2 : 0], primaryRim.length ? [width - 4, height - 6] : size, pigment.primary, { image: 107015 })
+        : primary ? image('Surface', [0, primaryRim.length ? 2 : 0], primaryRim.length ? [width - 4, height - 6] : size, pigment.primaryFace)
         : lake ? image('Surface', [0, 0], size, pigment.ice, { image: 107012 })
           : terrain('Surface', [0, 0], size, pigment.woodEdge))
-      : image('Surface', [0, 0], size, primary ? pigment.primary : pigment.chip);
+      : image('Surface', [0, 0], size, primary ? pigment.primaryFace : pigment.chip);
     if (inspect) {
       captionPosition[1] = inspectY;
       captionSize[1] = 34;
@@ -36,11 +36,11 @@ function roomLayout(unified, formal = false) {
       const team = art === 'team';
       surface = terrain('Surface', [0, 3], [width - 20, 32], team ? clearing.recess : fill);
       captionSize[1] = team ? 36 : 44;
-      captionPosition[1] = team ? -11 : -16;
-      visualSize[1] = team ? 128 : 110;
+      captionPosition[1] = team ? -11 : 3;
+      visualSize[1] = team ? 128 : height;
       fontSize = team ? 16 : 18;
     }
-    const ink = unified && !primary && !art ? pigment.cream : pigment.ink;
+    const ink = primary ? pigment.primaryInk : unified && !art ? pigment.cream : pigment.ink;
     return group(name, [x, y], visualSize, [
       ...primaryRim,
       surface,
@@ -50,7 +50,7 @@ function roomLayout(unified, formal = false) {
   }
 
   function inspectable(name, inspect, x, y, width, height, fill = pigment.chip, art) {
-    const inspectWidth = 48;
+    const inspectWidth = 56;
     const main = button(name, x, y, width, height, '', false, 17, fill, art);
     const caption = main.children.find(c => c.name === 'Text');
     caption.position[0] = -inspectWidth / 2;
@@ -62,8 +62,15 @@ function roomLayout(unified, formal = false) {
       surface.position[0] = -inspectWidth / 2;
       surface.size[0] = width - inspectWidth - 12;
     }
-    return [main, button(inspect, x + (width - inspectWidth) / 2, y, inspectWidth, height,
-      art === 'food' ? '详情' : '技能', false, 16, pigment.shieldFace)];
+    const detail = button(inspect, x + (width - inspectWidth) / 2, y, inspectWidth, height,
+      art === 'food' ? '详情' : '技能', false, 16, pigment.shieldFace);
+    if (unified && name.startsWith('Offer')) {
+      const surface = detail.children.find(control => control.name === 'Surface');
+      surface.position[0] = 5;
+      surface.size[0] -= 12;
+      detail.children.find(control => control.name === 'Text').position[0] = 5;
+    }
+    return [main, detail];
   }
 
   const replayActions = [['Previous', '上一帧'], ['Forward', '下一帧'], ['Auto', '暂停'],
@@ -85,8 +92,10 @@ function roomLayout(unified, formal = false) {
           ...(unified ? [
             image('Sky', [0, formal ? 50 : 31], [828, formal ? 288 : 326], clearing.sky),
             ...(formal ? [
-              image('Horizon', [0, 118], [828, 86], pigment.horizon), image('SunGlow', [330, 148], [90, 90], pigment.sunGlow, { image: 106025, opacity: 0.35 }),
-              image('SunCore', [330, 148], [44, 44], pigment.sunCore, { image: 106025 }), image('FarSlope', [-130, 72], [560, 116], pigment.farSlope, { image: 106025 }),
+              image('Horizon', [0, 118], [828, 86], pigment.horizon),
+              image('SunGlow', [81, 174], [38, 38], pigment.sunGlow, { image: 106025, opacity: 0.35 }),
+              image('SunCore', [81, 174], [34, 34], pigment.sunCore, { image: 106025 }),
+              image('FarSlope', [-130, 72], [560, 116], pigment.farSlope, { image: 106025 }),
               image('NearSlope', [140, 56], [540, 106], pigment.nearSlope, { image: 106025 }), image('Lawn', [0, 82], [828, 118], pigment.lawn),
               image('OwnField', [0, 103], [808, 104], pigment.player),
               image('ShopCloud', [234, 157], [114, 26], pigment.cloud, { image: 105102, opacity: 0.85 }),
@@ -101,10 +110,10 @@ function roomLayout(unified, formal = false) {
           ] : []),
           label('Money', [0, unified ? 174 : 160], [810, 42], '', 20, pigment.ink, 'left'),
           ...slots.flatMap(slot => [
-            ...(slot <= 3 || formal ? inspectable(`Offer${slot}`, `InspectOffer${slot}`, slotX(slot), -7, 154,
-              unified ? 96 : 80, slot <= 3 ? clearing.nearTrack : clearing.farTrack, slot <= 3 ? 'offer' : 'food')
-              : [button(`Offer${slot}`, slotX(slot), -7, 154, unified ? 96 : 80, '', false, 17, clearing.farTrack, 'offer')]),
-            button(`Freeze${slot}`, slotX(slot), unified ? -80 : -74, 154, 48, '冻结', false, 18),
+            ...(slot <= 3 || formal ? inspectable(`Offer${slot}`, `InspectOffer${slot}`, slotX(slot), unified ? 0 : -7, 154,
+              unified ? 88 : 80, slot <= 3 ? clearing.nearTrack : clearing.farTrack, slot <= 3 ? 'offer' : 'food')
+              : [button(`Offer${slot}`, slotX(slot), unified ? 0 : -7, 154, unified ? 88 : 80, '', false, 17, clearing.farTrack, 'offer')]),
+            button(`Freeze${slot}`, slotX(slot), formal ? -81 : unified ? -78 : -74, 154, unified ? 52 : 48, '冻结', false, 18),
             ...inspectable(`Team${slot}`, `InspectTeam${slot}`, -slotX(slot), unified ? 103 : 94, 154, unified ? 96 : 76, pigment.rail, 'team'),
           ]),
           ...browse.flatMap(([name, text], index) => {
@@ -165,7 +174,7 @@ function roomLayout(unified, formal = false) {
             unified ? 152 : 188, unified ? 82 : 52, text, false, unified ? 20 : 17)),
         ], false),
         unified ? button('Refresh', 159, 276, 152, 48, '同步 · E') : button('Refresh', -327, -254, 164, 48, '同步 · E'),
-        unified ? button('Ready', 310, shopActionsY, 206, 82, '准备 · F', true, 24)
+        unified ? button('Ready', 310, shopActionsY, 206, 82, '出战 · F', true, 24)
           : button('Ready', -131, -254, 182, 48, '准备 · F', true),
         unified ? button('Forfeit', 327, 276, 164, 48, '认输') : button('Forfeit', 327, -254, 164, 48, '认输'),
         label('Hint', [0, unified ? shopActionsY : -302], unified ? [388, 72] : [810, 34], '正在读取房间状态',
