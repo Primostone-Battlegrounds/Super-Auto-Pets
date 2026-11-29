@@ -45,14 +45,19 @@ end
 local function rat_faint(ctx, pet, level)
     local state, side = ctx.state, C.OPPONENT[pet.side]
     local team, line = state.teams[side], state.lines[side]
+    local base = ctx.rat_offset or 0
+    local count = math.min(level, C.TEAM_SIZE - #team)
     -- Silent summons update both the active team and the line of faint anchors.
-    for slot = 1, math.min(level, C.TEAM_SIZE - #team) do
+    for i = 1, count do
+        local slot = math.min(base + i, #team + 1)
+        local line_index = slot <= #team and S.index(line, team[slot]) or #line + 1
         local rat = S.pet(state, {id = "dirty_rat", attack = 1, health = 1, level = 1}, side, S.uid(state))
-        table.insert(line, slot, rat)
+        table.insert(line, line_index, rat)
         table.insert(team, slot, rat)
-        for i = slot, #team do team[i].slot = i end
+        for j = slot, #team do team[j].slot = j end
         ctx:emit("summon", rat, {source_uid = pet.uid, origin_slot = pet.slot, attack = 1, health = 1})
     end
+    ctx.rat_offset = base + count
 end
 
 local function snail_end_turn(ctx, pet, level)
@@ -125,7 +130,7 @@ return {
     },
     {
         id = "rat", name = "大鼠", en_name = "Rat", tier = 2, attack = 3, health = 6,
-        trigger = "faint", fn = rat_faint,
+        trigger = "faint", faint_summon = true, fn = rat_faint,
         desc = {"阵亡：在敌方最前方静默召唤一只 Lv1 1/1 脏老鼠。",
             "阵亡：在敌方最前方静默召唤最多两只 Lv1 1/1 脏老鼠。",
             "阵亡：在敌方最前方静默召唤最多三只 Lv1 1/1 脏老鼠。"},
@@ -139,7 +144,7 @@ return {
     },
     {
         id = "spider", name = "蜘蛛", en_name = "Spider", tier = 2, attack = 2, health = 2,
-        trigger = "faint", fn = spider_faint, shop_fn = spider_shop_faint,
+        trigger = "faint", faint_summon = true, fn = spider_faint, shop_fn = spider_shop_faint,
         desc = {"阵亡：有空位时，原位等权随机召唤一只 Lv1 2/2 的三阶宠物。",
             "阵亡：有空位时，原位等权随机召唤一只 Lv2 4/4 的三阶宠物。",
             "阵亡：有空位时，原位等权随机召唤一只 Lv3 6/6 的三阶宠物。"},

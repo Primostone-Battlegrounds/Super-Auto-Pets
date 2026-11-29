@@ -133,7 +133,7 @@ return {
     },
     {
         id = "rooster", name = "公鸡", en_name = "Rooster", tier = 5, attack = 6, health = 5,
-        trigger = "faint", fn = rooster, shop_fn = shop_rooster,
+        trigger = "faint", faint_summon = true, fn = rooster, shop_fn = shop_rooster,
         desc = {
             "原位召唤一只 1 生命的小鸡，攻击为公鸡的一半，向下取整且至少为 1。",
             "原位召唤两只 1 生命的小鸡，攻击为公鸡的一半，向下取整且至少为 1。",

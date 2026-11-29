@@ -13,7 +13,7 @@ local function prepare(self)
 end
 function run.new(seed, catalog, engine_mod, opts)
     opts = opts or {}
-    local mode = opts.damage_mode or "classic"
+    local mode = opts.damage_mode or "flat"
     assert(mode == "classic" or mode == "flat", "invalid damage mode")
     local self = setmetatable({phase = "preparation", wins = 0, lives = 5, damage_mode = mode,
         shop = shop.new(seed, catalog, opts), bot = shop.new(seed ~ 0x424f54, catalog, opts),

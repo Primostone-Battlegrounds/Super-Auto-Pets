@@ -54,6 +54,14 @@ local function shop_fly(ctx, pet, level, payload)
     end
 end
 
+local function fly_ready(state, pet, target)
+    return can_summon_fly(pet, target) and #state.teams[pet.side] < 5
+end
+
+local function gorilla_ready(_, pet)
+    return pet.triggers_used < pet.level
+end
+
 local function gorilla(ctx, pet)
     if pet.triggers_used >= pet.level then return end
     pet.triggers_used = pet.triggers_used + 1
@@ -89,6 +97,10 @@ local function mammoth(ctx, pet, level)
     end
 end
 
+local function snake_ready(_, pet)
+    return pet.triggers_used < 5
+end
+
 local function snake(ctx, pet, level)
     if pet.triggers_used >= 5 then return end
     local target = pick_enemies(ctx, 1)[1]
@@ -97,7 +109,8 @@ local function snake(ctx, pet, level)
     snipe(ctx, pet, target, 5 * level)
 end
 
-local function wolverine_ready(state, pet)
+local function wolverine_ready(state, pet, _, _, copied)
+    if copied then return true end
     state.wolverine_hurts = state.wolverine_hurts or {}
     local hurts = (state.wolverine_hurts[pet.uid] or 0) + 1
     state.wolverine_hurts[pet.uid] = hurts % 4
@@ -136,14 +149,14 @@ return {
     },
     {
         id = "fly", name = "苍蝇", en_name = "Fly", tier = 6, attack = 4, health = 4,
-        trigger = "friend_faints", fn = fly, shop_fn = shop_fly,
+        trigger = "friend_faints", ready = fly_ready, fn = fly, shop_fn = shop_fly,
         desc = {"友军阵亡后原位召唤 4/4 僵尸苍蝇，每轮、每战各限 3 次。",
             "友军阵亡后原位召唤 8/8 僵尸苍蝇，每轮、每战各限 3 次。",
             "友军阵亡后原位召唤 12/12 僵尸苍蝇，每轮、每战各限 3 次。"},
     },
     {
         id = "gorilla", name = "大猩猩", en_name = "Gorilla", tier = 6, attack = 7, health = 10,
-        trigger = "hurt", fn = gorilla,
+        trigger = "hurt", ready = gorilla_ready, fn = gorilla,
         desc = {"受伤后自身获得椰子，每战限 1 次。", "受伤后自身获得椰子，每战限 2 次。",
             "受伤后自身获得椰子，每战限 3 次。"},
     },
@@ -162,7 +175,7 @@ return {
     },
     {
         id = "snake", name = "蛇", en_name = "Snake", tier = 6, attack = 8, health = 3,
-        trigger = "friend_ahead_attacks", fn = snake,
+        trigger = "friend_ahead_attacks", ready = snake_ready, fn = snake,
         desc = {"紧邻前方友军攻击时，对随机敌军造成 5 点伤害，每战限 5 次。",
             "紧邻前方友军攻击时，对随机敌军造成 10 点伤害，每战限 5 次。",
             "紧邻前方友军攻击时，对随机敌军造成 15 点伤害，每战限 5 次。"},

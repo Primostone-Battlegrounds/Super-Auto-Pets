@@ -134,7 +134,7 @@ return {
     },
     {
         id = "cricket", name = "蟋蟀", en_name = "Cricket", tier = 1, attack = 1, health = 3,
-        trigger = "faint", fn = cricket_faint, shop_fn = cricket_shop_faint,
+        trigger = "faint", faint_summon = true, fn = cricket_faint, shop_fn = cricket_shop_faint,
         desc = {"阵亡：原位召唤一只 Lv1 1/1 僵尸蟋蟀。", "阵亡：原位召唤一只 Lv1 2/2 僵尸蟋蟀。",
             "阵亡：原位召唤一只 Lv1 3/3 僵尸蟋蟀。"},
     },

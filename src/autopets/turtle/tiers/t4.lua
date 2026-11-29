@@ -28,6 +28,10 @@ local function deer_shop(ctx, pet, level)
     ctx:summon_shop("bus", pet.slot, {attack = 5 * level, health = 3 * level, level = 1, perk = "chili"})
 end
 
+local function hippo_ready(state, pet)
+    return S.live(state, pet) and pet.triggers_used < 3
+end
+
 local function hippo(ctx, pet, level)
     if not S.live(ctx.state, pet) or pet.triggers_used >= 3 then return end
     pet.triggers_used = pet.triggers_used + 1
@@ -47,7 +51,7 @@ local function parrot(ctx, pet)
     end
     local def = ctx.catalog.pet_by_id[id] or (ctx.catalog.token_by_id or {})[id]
     pet.parrot_copy_round, pet.parrot_previous_copy = ctx.round, pet.copied_id
-    pet.copied_id = def and def.fn and id or nil
+    pet.copied_id = def and (def.fn or id == "tiger") and id or nil
 end
 
 local function penguin(ctx, pet, level)
@@ -102,12 +106,21 @@ local function turtle_shop(ctx, pet, level)
     end
 end
 
+local function whale_ready(state, pet, _, trigger)
+    if trigger == "faint" then return pet.swallowed ~= nil end
+    return S.live(state, pet) and S.neighbor(state, pet, -1) ~= nil
+end
+
 local function whale(ctx, pet, level)
     if pet.health <= 0 then
         local swallowed = pet.swallowed
         if not swallowed then return end
         pet.swallowed = nil
-        for _, entry in ipairs(swallowed) do
+        local entries = {swallowed}
+        if swallowed.extra then
+            for _, extra in ipairs(swallowed.extra) do entries[#entries + 1] = extra end
+        end
+        for _, entry in ipairs(entries) do
             local def = ctx.state.defs[entry.id] or ctx.state.tokens[entry.id]
             ctx:summon({id = entry.id, level = entry.level, perk = def and def.perk})
         end
@@ -116,11 +129,13 @@ local function whale(ctx, pet, level)
 
     local target = ctx:ahead()
     if not target then return end
-    local swallowed = pet.swallowed or {}
-    swallowed[#swallowed + 1] = {
-        id = target.id, level = level, attack = target.attack, health = target.health,
-    }
-    pet.swallowed = swallowed
+    local record = {id = target.id, level = level, attack = target.attack, health = target.health}
+    if not pet.swallowed then
+        pet.swallowed = record
+    else
+        pet.swallowed.extra = pet.swallowed.extra or {}
+        pet.swallowed.extra[#pet.swallowed.extra + 1] = record
+    end
 
     -- A pending friendly fatal hit lets the engine process faint abilities and
     -- perks at the original anchor without dealing damage or awarding a knockout.
@@ -136,12 +151,12 @@ end
 return {
     {id = "bison", tier = 4, attack = 4, health = 4, trigger = "end_of_turn", shop_fn = bison},
     {id = "blowfish", tier = 4, attack = 3, health = 6, trigger = "hurt", fn = blowfish},
-    {id = "deer", tier = 4, attack = 2, health = 2, trigger = "faint", fn = deer, shop_fn = deer_shop},
-    {id = "hippo", tier = 4, attack = 4, health = 6, trigger = "knock_out", fn = hippo},
+    {id = "deer", tier = 4, attack = 2, health = 2, trigger = "faint", faint_summon = true, fn = deer, shop_fn = deer_shop},
+    {id = "hippo", tier = 4, attack = 4, health = 6, trigger = "knock_out", ready = hippo_ready, fn = hippo},
     {id = "parrot", tier = 4, attack = 4, health = 2, trigger = "end_of_turn", shop_fn = parrot},
     {id = "penguin", tier = 4, attack = 2, health = 3, trigger = "start_of_turn", shop_fn = penguin},
     {id = "skunk", tier = 4, attack = 3, health = 5, trigger = "start_of_battle", fn = skunk},
     {id = "squirrel", tier = 4, attack = 3, health = 5, trigger = "start_of_turn", shop_fn = squirrel},
     {id = "turtle", tier = 4, attack = 2, health = 5, trigger = "faint", fn = turtle, shop_fn = turtle_shop},
-    {id = "whale", tier = 4, attack = 3, health = 7, trigger = {"start_of_battle", "faint"}, fn = whale},
+    {id = "whale", tier = 4, attack = 3, health = 7, trigger = {"start_of_battle", "faint"}, faint_summon = true, ready = whale_ready, fn = whale},
 }

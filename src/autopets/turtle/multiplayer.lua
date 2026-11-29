@@ -107,6 +107,7 @@ local function settle_if_ready(self)
         for i = 2, #seats do if seats[i].byes < seats[pick].byes then pick = i end end
         local bye = table.remove(seats, pick)
         bye.outcome, bye.byes = "bye", bye.byes + 1
+        bye.store.last_outcome = "bye"
     end
     local eliminated = {}
     for i = 1, #seats, 2 do
@@ -117,6 +118,7 @@ local function settle_if_ready(self)
         left.battle, right.battle, left.opponent, right.opponent = replay, replay, right.index, left.index
         left.outcome = result.outcome
         right.outcome = ({win = "loss", loss = "win", draw = "draw"})[result.outcome]
+        left.store.last_outcome, right.store.last_outcome = left.outcome, right.outcome
         for _, seat in ipairs({left, right}) do
             if seat.outcome == "win" then seat.wins = seat.wins + 1 end
             if seat.outcome == "loss" then seat.lives = seat.lives - 1 end
@@ -155,7 +157,10 @@ end
 local function open_round(self)
     self.round, self.phase = self.round + 1, "preparation"
     for _, seat in ipairs(active(self)) do
-        if self.round > 1 then assert(seat.store:advance_round()) end
+        if self.round > 1 then
+            seat.store.last_outcome = seat.outcome
+            assert(seat.store:advance_round())
+        end
         seat.team, seat.outcome, seat.battle, seat.opponent, seat.sequence = nil, nil, nil, nil, 0
         if not seat.player then seat.team = assert(bot.play_turn(seat.store, styles[(seat.index - 1) % #styles + 1])) end
     end
