@@ -1,24 +1,8 @@
-local S = require("autopets.turtle.state")
-
 local function badger(ctx, pet, level, payload)
-    local ahead, behind
-    if pet.slot == 1 then
-        ahead = ctx:first_enemy()
-    elseif payload and payload.neighbors then
-        ahead = payload.neighbors.ahead
-    else
-        ahead = ctx:ahead()
-    end
-    if payload and payload.neighbors then
-        behind = payload.neighbors.behind
-    else
-        behind = ctx:behind()
-    end
-    if not S.live(ctx.state, ahead) then ahead = nil end
-    if not S.live(ctx.state, behind) then behind = nil end
+    local neighbors = payload.neighbors
     local amount = math.max(1, pet.attack * level // 2)
-    ctx:damage(ahead, amount)
-    ctx:damage(behind, amount)
+    ctx:damage(ctx:live_pet(neighbors.enemy_front_uid or neighbors.ahead_uid), amount)
+    ctx:damage(ctx:live_pet(neighbors.behind_uids[1]), amount)
 end
 
 local function camel(ctx, _, level)
@@ -67,6 +51,7 @@ local function elephant(ctx, pet, level)
         local target = ctx:behind()
         if not target or ctx.state.status then return end
         snipe(ctx, pet, target, 1)
+        -- Hurt reactions resolve per shot. Lethal hits stay in the collision batch.
         ctx:flush()
     end
 end

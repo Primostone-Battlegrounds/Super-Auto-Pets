@@ -106,17 +106,21 @@ function tests.ghost()
     local pool = mp.new_ghost_pool(-41, full)
     local a = bot.generate_ghost(full, 3, 12, "summon")
     local b = bot.generate_ghost(full, 3, 24, "snipe")
+    local expected_a, expected_b = shop.copy(a), shop.copy(b)
+    for _, team in ipairs({expected_a, expected_b}) do
+        for _, pet in ipairs(team) do pet.cake_bonus = nil end
+    end
     local meta = {player_id = "a", tags = {"ranked"}}
     assert(pool:submit(3, a, meta))
     assert(pool:submit(3, b, {player_id = "b"}))
     assert(pool:submit(4, b, {player_id = "a"}))
     meta.tags[1] = "changed"
     local team, matched = pool:match(3, -62, "b")
-    same(team, a)
+    same(team, expected_a)
     same(matched, {player_id = "a", tags = {"ranked"}})
     team[1].health = -1
-    same(pool:match(3, -62, "a"), b)
-    same(pool:match(3, -62, "b"), a)
+    same(pool:match(3, -62, "a"), expected_b)
+    same(pool:match(3, -62, "b"), expected_a)
     local fallback, fallback_meta = pool:match(4, 32, "a")
     assert(#fallback > 0 and fallback_meta.bot)
     same(fallback, pool:match(4, 32, "a"))
@@ -131,7 +135,7 @@ function tests.ghost()
     same(pool:match(5, -62), restored:match(5, -62))
     assert(restored:submit(3, b, {player_id = "a"}))
     assert(#restored:serialize().rounds[3] == 2)
-    same(restored:match(3, 1, "b"), b)
+    same(restored:match(3, 1, "b"), expected_b)
     local default, source = mp.new_ghost_pool(55):match(1, 21)
     assert(#default > 0 and source.bot)
     assert(not pool:submit(0, a, {}))

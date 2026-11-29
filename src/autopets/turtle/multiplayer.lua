@@ -7,6 +7,7 @@ local mp, pool, room = {}, {}, {}
 pool.__index, room.__index = pool, room
 local function positive(value) return math.type(value) == "integer" and value > 0 end
 local function player_id(value) return positive(value) or type(value) == "string" and value ~= "" end
+local function clock_time(value) return type(value) == "number" and value >= 0 and value < math.huge end
 local function plain(value, seen)
     local kind = type(value)
     if kind == "number" then return value == value and math.abs(value + 0.0) < math.huge end
@@ -22,6 +23,11 @@ end
 
 function mp.new_ghost_pool(seed, catalog)
     return setmetatable({seed = rng.new(seed).state, catalog = catalog, rounds = {}}, pool)
+end
+
+local function ghost_team(team)
+    for _, pet in ipairs(team) do pet.cake_bonus = nil end
+    return team
 end
 
 -- Only submit round snapshots and player IDs validated by the host.
@@ -41,13 +47,14 @@ function pool:submit(round, team, meta)
     for i, entry in ipairs(entries) do
         if meta.player_id and entry.meta.player_id == meta.player_id then index = i; break end
     end
-    entries[index] = {team = copy(team), meta = copy(meta)}
+    entries[index] = {team = ghost_team(copy(team)), meta = copy(meta)}
     self.rounds[round] = entries
     return true
 end
 
 function pool:match(round, seed, exclude_player_id)
     assert(positive(round), "invalid round")
+    if type(seed) == "table" then seed = seed:next() end
     local random = rng.salted(self.seed, round, rng.new(seed).state)
     local eligible = {}
     for _, entry in ipairs(self.rounds[round] or {}) do
@@ -55,7 +62,7 @@ function pool:match(round, seed, exclude_player_id)
             eligible[#eligible + 1] = entry
         end
     end
-    if #eligible == 0 then return bot.generate_ghost(self.catalog, round, random:next()), {bot = true} end
+    if #eligible == 0 then return ghost_team(bot.generate_ghost(self.catalog, round, random:next())), {bot = true} end
     local entry = eligible[random:int(1, #eligible)]
     return copy(entry.team), copy(entry.meta)
 end
@@ -70,6 +77,9 @@ function mp.deserialize(data, catalog)
 end
 function pool:deserialize(data) return mp.deserialize(data, self.catalog) end
 local styles = {"summon", "scaling", "snipe", "balanced"}
+local function bot_turn(seat)
+    return bot.play_turn(seat.store, styles[(seat.index - 1) % #styles + 1])
+end
 local function shuffled(seats, random)
     for i = #seats, 2, -1 do
         local j = random:int(1, i)
@@ -90,6 +100,7 @@ local function rank(seats, first_place, reason)
     end)
     for i, seat in ipairs(seats) do
         seat.place, seat.active = first_place + i - 1, false
+        seat.disconnected, seat.reconnect_deadline = false, nil
         if seat.place ~= 1 then seat.elimination_reason = reason end
     end
 end
@@ -135,9 +146,12 @@ end
 function mp.new_room(seed, opts)
     opts = opts or {}
     local capacity, lives = opts.seats or 2, opts.starting_lives or 5
-    assert((capacity == 2 or capacity == 8) and positive(lives), "invalid room configuration")
+    local grace, on_timeout = opts.grace_seconds or 30, opts.on_timeout or "bot_takeover"
+    assert((capacity == 2 or capacity == 8) and positive(lives) and clock_time(grace)
+        and (on_timeout == "bot_takeover" or on_timeout == "forfeit"), "invalid room configuration")
     return setmetatable({seed = rng.new(seed).state, catalog = opts.catalog or bot.catalog(), capacity = capacity,
-        starting_lives = lives, seats = {}, players = {}, round = 0, phase = "lobby"}, room)
+        starting_lives = lives, grace_seconds = grace, on_timeout = on_timeout,
+        seats = {}, players = {}, round = 0, phase = "lobby"}, room)
 end
 
 function room:join(player)
@@ -162,7 +176,7 @@ local function open_round(self)
             assert(seat.store:advance_round())
         end
         seat.team, seat.outcome, seat.battle, seat.opponent, seat.sequence = nil, nil, nil, nil, 0
-        if not seat.player then seat.team = assert(bot.play_turn(seat.store, styles[(seat.index - 1) % #styles + 1])) end
+        if not seat.player or seat.bot_controlled then seat.team = assert(bot_turn(seat)) end
     end
     settle_if_ready(self)
     return true
@@ -194,6 +208,8 @@ local fields = {buy = {"offer", "target", "reward"}, combine = {"offer", "target
 function room:request(player, request)
     local seat = self.seats[self.players[player]]
     if not seat then return nil, "unknown_player" end
+    if seat.bot_controlled then return nil, "inactive_player" end
+    if seat.disconnected then return nil, "disconnected" end
     if type(request) ~= "table" or not positive(request.round) or not positive(request.sequence) then
         return nil, "invalid_request"
     end
@@ -229,6 +245,18 @@ function room:request(player, request)
     return true
 end
 
+local function forfeit(self, seats)
+    local contenders = #active(self)
+    if #seats == contenders then
+        finish(self, seats, "forfeit")
+        return
+    end
+    rank(seats, contenders - #seats + 1, "forfeit")
+    local survivors = active(self)
+    if #survivors == 1 then finish(self, survivors, "last_player")
+    elseif self.phase == "preparation" then settle_if_ready(self) end
+end
+
 function room:leave(player)
     local index = self.players[player]
     local seat = self.seats[index]
@@ -237,13 +265,52 @@ function room:leave(player)
         self.seats[index], self.players[player] = nil, nil
         return true
     end
-    if self.phase == "ended" or not seat.active then return nil, "inactive_player" end
-    rank({seat}, #active(self), "forfeit")
-    local survivors = active(self)
-    if #survivors == 1 then finish(self, survivors, "last_player")
-    elseif self.phase == "preparation" then settle_if_ready(self) end
+    if not seat.active or seat.bot_controlled then return nil, "inactive_player" end
+    forfeit(self, {seat})
     return true
 end
+
+function room:disconnect(seat_id, now)
+    if not clock_time(now) then return nil, "invalid_time" end
+    local seat = self.seats[seat_id]
+    if not seat or not seat.player or not seat.active or seat.bot_controlled then return nil, "inactive_player" end
+    if not seat.disconnected then
+        seat.disconnected, seat.reconnect_deadline = true, now + 0.0 + self.grace_seconds
+    end
+    return true
+end
+
+function room:reconnect(seat_id, now)
+    if not clock_time(now) then return nil, "invalid_time" end
+    local seat = self.seats[seat_id]
+    if not seat or not seat.player or not seat.active or seat.bot_controlled then return nil, "inactive_player" end
+    if not seat.disconnected then return nil, "not_disconnected" end
+    if now >= seat.reconnect_deadline then return nil, "reconnect_expired" end
+    seat.disconnected, seat.reconnect_deadline = false, nil
+    return self:snapshot(seat.player)
+end
+
+function room:advance_clock(now)
+    if not clock_time(now) then return nil, "invalid_time" end
+    local expired, forfeits = false, {}
+    for _, seat in ipairs(self.seats) do
+        if seat.active and seat.disconnected and now >= seat.reconnect_deadline then
+            expired = true
+            if self.on_timeout == "bot_takeover" then
+                local team = seat.team or bot_turn(seat)
+                if team and #team > 0 then seat.team, seat.bot_controlled = team, true end
+            end
+            if not seat.bot_controlled then
+                forfeits[#forfeits + 1] = seat
+            end
+            seat.disconnected, seat.reconnect_deadline = false, nil
+        end
+    end
+    if #forfeits > 0 then forfeit(self, forfeits)
+    elseif expired and self.phase == "preparation" then settle_if_ready(self) end
+    return true
+end
+room.tick = room.advance_clock
 
 function room:public_snapshot()
     local view = {phase = self.phase, round = self.round, capacity = self.capacity, seats = {},
@@ -251,16 +318,19 @@ function room:public_snapshot()
     for i = 1, self.capacity do
         local seat = self.seats[i]
         if seat then
-            view.seats[#view.seats + 1] = {seat = i, kind = seat.player and "human" or "bot",
+            local human = seat.player and not seat.bot_controlled
+            view.seats[#view.seats + 1] = {seat = i, kind = human and "human" or "bot",
                 lives = seat.lives, wins = seat.wins, place = seat.place, active = seat.active == true,
                 ready = seat.team ~= nil, byes = seat.byes, outcome = seat.outcome, opponent = seat.opponent,
-                elimination_reason = seat.elimination_reason}
-            local count = seat.player and "human_count" or "bot_count"
+                elimination_reason = seat.elimination_reason, disconnected = seat.disconnected == true,
+                reconnect_deadline = seat.reconnect_deadline}
+            local count = human and "human_count" or "bot_count"
             view[count] = view[count] + 1
         end
     end
     return view
 end
+room.public_state = room.public_snapshot
 function room:snapshot(player)
     local seat = self.seats[self.players[player]]
     if not seat then return nil, "unknown_player" end

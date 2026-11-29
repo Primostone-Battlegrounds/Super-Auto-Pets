@@ -124,7 +124,7 @@ test("offensive and defensive perks apply and consume at the correct hit", funct
     local melon = events(hit(20, "peanut", "melon"), "damage", function(e) return e.id == "right" end)
     assert(melon[1].amount == 0 and melon[1].health == 50 and melon[2].health == 0)
     local overflow = first_damage(hit(21, "peanut", "melon"), "right")
-    assert(overflow.amount == 1 and overflow.health == 0)
+    assert(overflow.raw == 21 and overflow.blocked == 20 and overflow.amount == 50 and overflow.health == 0)
     local coconut = events(hit(2, "peanut", "coconut"), "damage", function(e) return e.id == "right" end)
     assert(coconut[1].amount == 0 and coconut[1].health == 50 and coconut[2].health == 0)
     local zero = resolve({pet("left", 2, 5)}, {pet("right", 1, 9, "coconut")}, {
