@@ -1,0 +1,28 @@
+local P = {}
+local blocks = {melon = 20, coconut = math.huge}
+local bonuses = {meat_bone = 3, steak = 20}
+
+function P.incoming(ctx, pet, amount)
+    if pet.perk == "garlic" then return math.max(1, amount - 2) end
+    local block = blocks[pet.perk]
+    if not block then return amount end
+    ctx:set_perk(pet, nil)
+    return math.max(0, amount - block)
+end
+
+function P.strike(ctx, pet, target, second)
+    local perk = pet.perk
+    if perk == "steak" then ctx:set_perk(pet, nil) end
+    ctx:damage(target, pet.attack + (bonuses[perk] or 0))
+    if perk == "chili" then ctx:damage(second, 5) end
+end
+
+function P.open(ctx, pet)
+    ctx:set_perk(pet, nil)
+    ctx:buff(pet, 1, 1)
+end
+function P.faint(ctx, pet)
+    if pet.perk == "honey" then ctx:summon("bee", 1, 1) end
+    if pet.perk == "mushroom" then ctx:summon(pet.id, 1, 1, pet.level) end
+end
+return P
