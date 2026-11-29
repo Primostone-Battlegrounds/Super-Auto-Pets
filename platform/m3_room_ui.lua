@@ -412,33 +412,46 @@ local function current_frame()
 end
 
 local function popup_cues(frame, sample)
-    if not (frame and frame.event and frame.event.type == "damage") then return end
+    if frame and frame.event and (frame.event.type == "faint" or frame.event.type == "result") then return end
     local popups = sample.popups
     if not popups then return end
     local board = sample.board or frame.teams or {}
-    local primary
+    local ordered = {}
     for _, popup in ipairs(popups) do
         -- Absorbed hits and shield gains both use the sampled "shield" label.
-        local source = popup.label == "shield" and frames[popup.seq]
-        local guard = popup.label == "guard" or (source and source.event and source.event.type == "damage")
+        local source = popup.seq and frames[popup.seq]
+        local guard = popup.label == "guard" or (source and source.event and source.event.type == "damage"
+            and popup.label == "shield")
         if #popups >= 2 or guard or popup.label == "loss" or popup.label == "damage" then
-            local side, slot = popup.side, popup.slot or popup.fromSlot
-            for i, unit in ipairs(board[side] or {}) do
-                if unit.uid == popup.uid then
-                    slot = i
-                    break
+            local cue = source and source.event and source.event.type == "damage"
+                and select(1, replay_view.cues(source.event, source.teams))
+            if not cue then
+                local side, slot = popup.side, popup.slot or popup.fromSlot
+                for i, unit in ipairs(board[side] or {}) do
+                    if unit.uid == popup.uid then slot = i; break end
+                end
+                if side and slot then
+                    local label = (popup.text or ""):gsub("\226\136\146", "-")
+                    cue = {side = side, slot = slot, label = label, kind = guard and "guard" or "damage",
+                        face = guard and 0xc5dee6 or 0xfbd096, ink = guard and 0x29485a or 0x742e23}
                 end
             end
-            if side and slot and (not primary or primary.side ~= side or primary.slot ~= slot) then
-                local label = (popup.text or ""):gsub("\226\136\146", "-")
-                local cue = {side = side, slot = slot, label = label, kind = guard and "guard" or "damage",
-                    face = guard and 0xc5dee6 or 0xfbd096, ink = guard and 0x29485a or 0x742e23}
-                if primary then return primary, cue end
-                primary = cue
+            if cue then
+                local dup = false
+                for _, existing in ipairs(ordered) do
+                    if existing.side == cue.side and existing.slot == cue.slot then dup = true; break end
+                end
+                if not dup then ordered[#ordered + 1] = cue end
             end
         end
     end
-    return primary
+    local primary, secondary
+    for _, cue in ipairs(ordered) do
+        if not primary and cue.kind == "damage" then primary = cue
+        elseif not secondary then secondary = cue end
+    end
+    if not primary then primary, secondary = ordered[1], ordered[2] end
+    return primary, secondary
 end
 
 local function paint_replay_feedback(frame)
