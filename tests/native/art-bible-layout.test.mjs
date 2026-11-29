@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { gameLayout } from '../../platform/game-native.mjs';
 import { formalBuildLabel, readProductRelease } from '../../scripts/product-release.mjs';
 
 const duelRules = { PET_SLOTS: 3, FOOD_SLOTS: 2, TEAM_SIZE: 5 };
-const { scope } = readProductRelease(new URL('../../', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+const { scope } = readProductRelease(fileURLToPath(new URL('../../', import.meta.url)));
 const buildLabel = formalBuildLabel({ gameVersion: scope.gameVersion, sourceRevision: 'a'.repeat(40) });
 
 const layouts = [

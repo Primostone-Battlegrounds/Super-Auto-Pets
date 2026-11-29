@@ -352,8 +352,8 @@ local function finish(outcome, terminal, inspect_playback, observe_event)
         click("Battle/Auto")
         assert(ticking)
         local saw_damage, saw_attack, saw_block, saw_summon
-        for _ = 1, 160 do
-            sandbox.OnUpdate(0.6)
+        for _ = 1, 1800 do
+            sandbox.OnUpdate(1 / 60)
             if not ticking then break end
             local impact = nodes["BattleFX/Impact"]
             local value = impact.active and label("BattleFX/Impact/Value")
@@ -383,12 +383,12 @@ local function finish(outcome, terminal, inspect_playback, observe_event)
                 local portrait = nodes[actor .. "/Portrait"]
                 local target = actor:find("^Team") and nodes.Enemy1 or nodes.Team1
                 local strike = nodes["BattleFX/Strike"]
-                assert(strike.active and portrait.x ~= 0 and portrait.x * nodes[actor].x < 0)
+                assert(strike.active and portrait.x * nodes[actor].x > 0, "strike must begin with a windup")
+                assert(strike.x == (nodes[actor].x + portrait.x + target.x) / 2)
+                sandbox.OnUpdate(0.14)
+                assert(strike.active and portrait.x * nodes[actor].x < 0, "strike must lunge toward the opponent")
                 assert(strike.x == (nodes[actor].x + portrait.x + target.x) / 2)
                 capture("battle_attack")
-                local original_x = math.abs(portrait.x)
-                sandbox.OnUpdate(0.14)
-                assert(math.abs(portrait.x) < original_x and strike.active)
                 saw_attack = true
             end
             if value == "格挡" then
@@ -427,11 +427,15 @@ local function finish(outcome, terminal, inspect_playback, observe_event)
         blocked_click("Primary")
         click("Menu/Continue")
         assert(ticking and label("Battle/Event") == replaying)
+        assert(label("Battle/Fast/Title") == "速度：1 倍")
+        click("Battle/Fast")
+        assert(label("Battle/Fast/Title") == "速度：2 倍")
         click("Battle/Fast")
         assert(label("Battle/Fast/Title") == "速度：3 倍")
         sandbox.OnUpdate(0.2)
         assert(label("Battle/Event") ~= replaying)
         click("Battle/Fast")
+        assert(label("Battle/Fast/Title") == "速度：1 倍")
         click("Primary")
         assert(label("Battle/Event") == result and label("Battle/Outcome") == battle_outcome)
         assert(label("Wins/Value") == wins and label("Lives/Value") == lives)
@@ -757,7 +761,7 @@ shop("buy", 1)
 click("Primary")
 local initial_audio = audio_plays
 for _ = 1, 80 do
-    sandbox.OnUpdate(0.6)
+    sandbox.OnUpdate(1 / 60)
     if audio_plays > initial_audio then break end
 end
 assert(ticking and next(active_audio) ~= nil)
@@ -769,7 +773,10 @@ click("Primary")
 assert(label("Battle/Event") == suspended_event)
 sandbox.OnEnable()
 assert(ticking and label("Battle/Event") == suspended_event)
-sandbox.OnUpdate(0.6)
+for _ = 1, 60 do
+    sandbox.OnUpdate(1 / 60)
+    if label("Battle/Event") ~= suspended_event then break end
+end
 assert(label("Battle/Event") ~= suspended_event)
 
 restart_script(interaction_seed)

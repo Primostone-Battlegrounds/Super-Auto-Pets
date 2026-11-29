@@ -88,8 +88,8 @@ function card(name, position, width, type, interactive = true, visible = true, f
   }
   if (type === 'player') {
     children.push(
-      image('XPPaper', [-45, 59], [16, 16], pigment.selected, { image: levelIcon }),
-      label('XP', [8, 59], [width - 16, 34], '', 16),
+      image('XPPaper', [-45, 39], [16, 16], pigment.selected, { image: levelIcon }),
+      label('XP', [0, 59], [width, 34], '', 16),
       label('DropLabel', [0, -18], [width - 4, 34], '', 16, pigment.playerMark),
     );
   }
