@@ -173,15 +173,16 @@ signals.AP_RoomReplay("AP_RoomReplay", {1, 1, 2, 1, 11, first, second})
 assert(label("Replay/Own1"):find("40攻 · 100命", 1, true))
 signals.AP_RoomBattle("AP_RoomBattle", {26, 1, 1, 2, 0, board(1, 3)})
 assert(label("Replay/Own1"):find("40攻 · 100命", 1, true))
-local seen = {}
+local expected = {"发动「芦盾」", "护盾抵消1", "出击", "-1命 · 余99命", "退场"}
+local next_cue, sampled_event = 1, nil
 for step = 1, 100 do
+    env.OnUpdate(0.02)
     local event = label("Replay/Event")
-    for _, cue in ipairs({"出击", "退场", "发动", "命"}) do
-        if event:find(cue, 1, true) then seen[cue] = true end
-    end
-    env.OnUpdate(0.6)
+    if step == 30 then sampled_event = event end
+    local cue = expected[next_cue]
+    if cue and event:find(cue, 1, true) then next_cue = next_cue + 1 end
 end
-assert(seen["出击"] and seen["退场"] and seen["发动"] and seen["命"], "canonical causal events were skipped")
+assert(next_cue > #expected, "missing canonical replay cue: " .. tostring(expected[next_cue]))
 assert(label("Replay/RoundText"):find("本轮获胜", 1, true), "canonical replay did not advance to result")
 click_at("Replay/Previous")
 local paused_frame = label("Replay/RoundText")
@@ -190,8 +191,16 @@ assert(label("Replay/RoundText") == paused_frame, "manual scrub did not pause pl
 click_at("Replay/Auto")
 env.OnUpdate(0.6)
 assert(label("Replay/RoundText"):find("本轮获胜", 1, true), "resume did not reach terminal")
+local final_board = label("Replay/Own1")
+assert(final_board:find("40攻 · 99命", 1, true))
 click_at("Replay/Auto")
 assert(label("Replay/RoundText"):find("回放 1 /", 1, true), "terminal replay did not restart")
+env.OnUpdate(0.6)
+assert(label("Replay/Event") == sampled_event, "long frame must show the final commit at the same logical time")
+env.OnUpdate(2)
+assert(label("Replay/RoundText"):find("本轮获胜", 1, true) and label("Replay/Own1") == final_board,
+    "long frames must reach the same canonical result")
+click_at("Replay/Auto")
 click_at("Replay/Auto")
 local replay_paused = label("Replay/RoundText")
 env.OnUpdate(2)
