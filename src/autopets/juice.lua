@@ -40,9 +40,9 @@ local function normalize(events, opening)
         local r = append(records, {event = e, kind = e.type, seq = e.seq or (records[i-1] and records[i-1].seq + 1 or 1),
             uid = uid, target = target, source = source, actor = entry and new or old or new,
             aim = before[target] or history[target], origin = before[source] or history[source], old = old, board = next_board, moves = {},
-            loss = e.health_loss or (e.type == "damage" and health and math.max(0, -health)),
-            atk = e.attack_amount or delta(before[uid], "attack", new and new.unit.attack),
-            hp = e.health_amount or (e.type == "buff" and e.amount) or health})
+            loss = e.type == "damage" and (e.amount or e.health_loss or (health and math.max(0, -health))),
+            atk = e.delta_attack or e.attack_amount or delta(before[uid], "attack", new and new.unit.attack),
+            hp = e.delta_health or e.health_amount or (e.type == "buff" and e.amount) or health})
         if e.board then
             for id, a in pairs(before) do
                 history[id] = a
@@ -97,7 +97,7 @@ end
 local function emit(plan, beat, r, at, paired, impact)
     local e, k = r.event, r.kind
     local result = k == "result" and results[e.outcome]
-    local absorbed = e.absorbed or 0
+    local absorbed = e.blocked or e.absorbed or 0
     local key = result and result[1] or ((k == "skill" or k == "knock_out" or k == "snipe") and "skill")
         or (k == "damage" and (absorbed > 0 and "guard" or (r.loss or 0) > 0 and (not impact or at > impact.atMs) and "hurt"))
         or (direct[k] and k) or nil
@@ -112,7 +112,7 @@ local function emit(plan, beat, r, at, paired, impact)
     if k == "damage" then
         if (r.loss or 0) > 0 then popup(beat, r, at, "loss", r.loss) end
         if absorbed > 0 then popup(beat, r, at, "shield", absorbed) end
-        if (r.loss or 0) <= 0 and absorbed == 0 then popup(beat, r, at, "state", nil, e.reason or (r.loss == 0 and "格挡" or c.text)) end
+        if (r.loss or 0) <= 0 and absorbed == 0 then popup(beat, r, at, "state", nil, c.text) end
     elseif k == "buff" then
         local atk, hp = r.atk or 0, r.hp or 0
         local label = (atk < 0 or hp < 0 and atk == 0) and "debuff" or "gain"
@@ -154,11 +154,11 @@ function M.compile(events, openingBoard)
             append(plan.sounds, {atMs = impact.atMs, seq = a.seq, soundKey = "impact", staticId = M.SOUND_HOOKS.impact.staticId})
             local n, hit, first = 0, impact.atMs
             while follows(a, records[i]) or (paired and follows(b, records[i]))
-                or (records[i] and records[i].kind == "perk" and records[i].event.perk == nil and records[i].event.strike == a.event.strike
-                    and (records[i].uid == a.uid or records[i].uid == a.target)) do
+                or (records[i] and records[i].kind == "perk" and not records[i].repositioned
+                    and records[i].event.perk == nil and records[i].event.strike == a.event.strike) do
                 local d = records[i]
                 if d.kind == "perk" then
-                    emit(plan, beat, d, impact.atMs, nil, impact); i = i + 1
+                    emit(plan, beat, d, hit, nil, impact); i = i + 1
                 else
                     local mutual = n == 1 and paired and first.source == d.uid and first.uid == d.source
                     if n > 0 and not mutual then hit = hit + 32 end

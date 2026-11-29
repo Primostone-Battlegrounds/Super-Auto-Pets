@@ -26,6 +26,15 @@ function ctx:ahead() return S.neighbor(self.state, self.pet, -1) end
 function ctx:behind() return S.neighbor(self.state, self.pet, 1) end
 function ctx:first_enemy() return self:enemies()[1] end
 function ctx:last_enemy() local team = self:enemies(); return team[#team] end
+function ctx:live_pet(uid)
+    if not uid then return end
+    local s = self.state
+    for _, side in ipairs(C.SIDES) do
+        for _, pet in ipairs(s.teams[side]) do
+            if pet.uid == uid and S.live(s, pet) then return pet end
+        end
+    end
+end
 
 local function sample(self, units, count)
     count = math.min(count or 1, #units)
@@ -52,10 +61,13 @@ function ctx:emit(kind, pet, data)
 end
 function ctx:buff(pet, attack, health)
     if not S.live(self.state, pet) then return end
+    local before_atk, before_hp = pet.attack, pet.health
     pet.attack = S.clamp_stat(pet.attack + 0.0 + attack)
     pet.health = S.clamp_stat(pet.health + 0.0 + health)
     pet.max_health = S.clamp_stat(pet.max_health + 0.0 + health)
-    S.emit(self.state, "buff", pet, {attack_amount = attack, health_amount = health})
+    S.emit(self.state, "buff", pet, {attack_amount = attack, health_amount = health,
+        attack = pet.attack, health = pet.health,
+        delta_attack = pet.attack - before_atk, delta_health = pet.health - before_hp})
 end
 function ctx:set_perk(pet, perk)
     if not pet then return end
@@ -69,17 +81,20 @@ local function prepare_hit(s, source, target, amount, kind)
     local after_block = (perk == "garlic" or perk == "melon" or perk == "coconut")
         and P.incoming(context(s, source), target, amount) or amount
     local before_hp = target.health
-    local actual = math.min(before_hp, after_block)
-    local health = (kind == "attack" and source.perk == "peanut" and after_block > 0)
-        and 0 or math.max(0, before_hp - after_block)
+    local health = math.max(0, before_hp - after_block)
+    if kind == "attack" and source.perk == "peanut" and after_block > 0 then health = 0 end
     return {source = source, target = target, raw = amount, blocked = amount - after_block,
-        after_block = after_block, amount = actual, kind = kind, health = health, before_hp = before_hp}
+        amount = before_hp - health, kind = kind, health = health}
 end
 local function commit_hit(s, rec)
     rec.target.health = rec.health
-    if rec.after_block > 0 then
-        s.hits[#s.hits + 1] = {source = rec.source, target = rec.target, amount = rec.amount, fatal = rec.health == 0}
+    if rec.amount <= 0 then return end
+    local fatal, pending = rec.health == 0, s.hits
+    if fatal and s.collision_hits then
+        pending = s.collision_hits
+        s.deferred_dead[rec.target] = true
     end
+    pending[#pending + 1] = {source = rec.source, target = rec.target, fatal = fatal}
 end
 local function emit_hit(s, rec, mode)
     local source, target = rec.source, rec.target
@@ -153,30 +168,24 @@ function ctx:transform(pet, id, attack, health, level)
 end
 
 settle = function(s)
-    local hit_count = #s.hits
-    if hit_count == 0 then return end
     local hits = s.hits
+    if #hits == 0 then return end
     s.hits = {}
     local deferred = s.deferred_dead
     local hurt, friend_hurt, marked
-    for i = 1, hit_count do
-        local hit = hits[i]
+    for _, hit in ipairs(hits) do
         local target = hit.target
         if hit.fatal and target.health <= 0 and not deferred[target] then
             deferred[target] = true
             marked = marked or {}
             marked[#marked + 1] = target
         end
-        if hit.amount and hit.amount > 0 then
-            if not hit.fatal and target.health > 0 and s.teams[target.side][target.slot] == target then
-                hurt = Q.add(s, hurt, target, "hurt", hit.source)
-            end
-            local allies = s.teams[target.side]
-            for j = 1, #allies do
-                local ally = allies[j]
-                if ally ~= target and ally.health > 0 then
-                    friend_hurt = Q.add(s, friend_hurt, ally, "friend_hurt", target)
-                end
+        if not hit.fatal and S.live(s, target) then
+            hurt = Q.add(s, hurt, target, "hurt", hit.source)
+        end
+        for _, ally in ipairs(s.teams[target.side]) do
+            if ally ~= target and ally.health > 0 then
+                friend_hurt = Q.add(s, friend_hurt, ally, "friend_hurt", target)
             end
         end
     end
@@ -186,6 +195,8 @@ settle = function(s)
         for i = 1, #marked do deferred[marked[i]] = nil end
     end
     local dead = {}
+    local player_front, enemy_front = s.teams.player[1], s.teams.enemy[1]
+    local enemy_front_uids = {player = enemy_front and enemy_front.uid, enemy = player_front and player_front.uid}
     for side_i = 1, 2 do
         local side = C.SIDES[side_i]
         local team = s.teams[side]
@@ -194,27 +205,23 @@ settle = function(s)
             if team[i].health <= 0 and not deferred[team[i]] then has_dead = true; break end
         end
         if has_dead then
-            local kept, live_before = 0, 0
-            local ahead_live, behind_live = {}, {}
-            local last_live = nil
-            for i = 1, #team do
-                if team[i].health > 0 then last_live = team[i] else ahead_live[i] = last_live end
-            end
-            last_live = nil
-            for i = #team, 1, -1 do
-                if team[i].health > 0 then last_live = team[i] else behind_live[i] = last_live end
-            end
+            local kept, live_before, ahead_uid = 0, 0, nil
             for i = 1, #team do
                 local pet = team[i]
                 if pet.health <= 0 and not deferred[pet] then
-                    local follower = team[i + 1]
+                    local follower, behind_uids = team[i + 1], {}
+                    for j = i + 1, #team do
+                        if team[j].health > 0 then behind_uids[#behind_uids + 1] = team[j].uid end
+                        if #behind_uids == 2 then break end
+                    end
                     s.faint_followers[pet] = follower
                     dead[#dead + 1] = {pet = pet, orig_slot = pet.slot, follower = follower, before = live_before,
-                        neighbors = {ahead = ahead_live[i], behind = behind_live[i]}}
+                        neighbors = {ahead_uid = ahead_uid, behind_uids = behind_uids,
+                            enemy_front_uid = i == 1 and enemy_front_uids[side] or nil}}
                 else
                     kept = kept + 1
                     team[kept], pet.slot = pet, kept
-                    if pet.health > 0 then live_before = live_before + 1 end
+                    if pet.health > 0 then live_before, ahead_uid = live_before + 1, pet.uid end
                 end
             end
             for i = #team, kept + 1, -1 do team[i] = nil end
@@ -240,7 +247,7 @@ settle = function(s)
             end
         end
         local follower = entry.follower
-        if follower and follower.health > 0 and s.teams[follower.side][follower.slot] == follower then
+        if S.live(s, follower) then
             Q.add(s, ahead_faints, follower, "friend_ahead_faints", pet)
         end
         local allies = s.teams[pet.side]
@@ -248,12 +255,10 @@ settle = function(s)
             if allies[j].health > 0 then Q.add(s, friend_faints, allies[j], "friend_faints", pet) end
         end
     end
-    for i = 1, hit_count do
-        local hit = hits[i]
+    for _, hit in ipairs(hits) do
         if hit.fatal and hit.source.side ~= hit.target.side then
             local src = hit.source
-            local follower = (src.health > 0 and s.teams[src.side][src.slot] == src)
-                and s.teams[src.side][src.slot + 1] or s.faint_followers[src]
+            local follower = S.live(s, src) and s.teams[src.side][src.slot + 1] or s.faint_followers[src]
             Q.add(s, knockout, src, "knock_out", hit.target, nil, follower or false)
         end
     end
@@ -335,16 +340,12 @@ local function collide(s, first, second)
         local mode = i > 1 and (rec.health > 0 and "reuse" or "side") or nil
         emit_hit(s, rec, mode)
     end
+    -- After-attack shots can resolve hurt triggers immediately, while all their
+    -- lethal hits wait for the same faint batch as the collision.
     local collision_hits = s.hits
-    s.hits = {}
-    local marked
-    for i = 1, #collision_hits do
-        local hit = collision_hits[i]
-        if hit.fatal and not s.deferred_dead[hit.target] then
-            s.deferred_dead[hit.target] = true
-            marked = marked or {}
-            marked[#marked + 1] = hit.target
-        end
+    s.collision_hits, s.hits = collision_hits, {}
+    for _, hit in ipairs(collision_hits) do
+        if hit.fatal then s.deferred_dead[hit.target] = true end
     end
     if not s.status then
         local after_batch
@@ -352,22 +353,19 @@ local function collide(s, first, second)
         if S.live(s, second) then after_batch = Q.add(s, after_batch, second, "after_attack", first) end
         if after_batch then Q.run(s, after_batch) end
     end
+    s.collision_hits = nil
     if not s.status then
         local ahead_batch
         if S.live(s, first_back) then ahead_batch = Q.add(s, ahead_batch, first_back, "friend_ahead_attacks", first) end
         if S.live(s, second_back) then ahead_batch = Q.add(s, ahead_batch, second_back, "friend_ahead_attacks", second) end
         if ahead_batch then Q.run(s, ahead_batch) end
     end
-    if marked then
-        for i = 1, #marked do s.deferred_dead[marked[i]] = nil end
+    for _, hit in ipairs(collision_hits) do
+        if hit.fatal then s.deferred_dead[hit.target] = nil end
     end
-    if #collision_hits > 0 then
-        for i = 1, #s.hits do collision_hits[#collision_hits + 1] = s.hits[i] end
-        s.hits = collision_hits
-        settle(s)
-    elseif #s.hits > 0 then
-        settle(s)
-    end
+    for _, hit in ipairs(s.hits) do collision_hits[#collision_hits + 1] = hit end
+    s.hits = collision_hits
+    settle(s)
 end
 
 function engine.resolve(player_team, enemy_team, seed, catalog)

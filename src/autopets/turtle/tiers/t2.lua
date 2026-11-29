@@ -8,13 +8,9 @@ local function crab_open(ctx, pet, level)
     if gain > 0 then ctx:buff(pet, 0, gain) end
 end
 
-local function flamingo_faint(ctx, _, level)
-    local first = ctx:behind()
-    if not first then return end
-    for _, friend in ipairs(ctx:allies()) do
-        if friend.slot >= first.slot and friend.slot <= first.slot + 1 then
-            ctx:buff(friend, level, level)
-        end
+local function flamingo_faint(ctx, _, level, payload)
+    for _, uid in ipairs(payload.neighbors.behind_uids) do
+        ctx:buff(ctx:live_pet(uid), level, level)
     end
 end
 
