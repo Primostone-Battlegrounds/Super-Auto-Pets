@@ -75,14 +75,12 @@ local function prepare_hit(s, source, target, amount, kind)
     return {source = source, target = target, raw = amount, blocked = amount - after_block,
         after_block = after_block, amount = actual, kind = kind, health = health, before_hp = before_hp}
 end
-
 local function commit_hit(s, rec)
     rec.target.health = rec.health
     if rec.after_block > 0 then
         s.hits[#s.hits + 1] = {source = rec.source, target = rec.target, amount = rec.amount, fatal = rec.health == 0}
     end
 end
-
 local function emit_hit(s, rec, mode)
     local source, target = rec.source, rec.target
     S.emit(s, "damage", target, {source_uid = source.uid, source_side = source.side,
@@ -90,7 +88,6 @@ local function emit_hit(s, rec, mode)
         raw = rec.raw, blocked = rec.blocked, absorbed = rec.blocked,
         kind = rec.kind, health = rec.health}, mode)
 end
-
 function ctx:damage(target, amount, kind)
     local rec = prepare_hit(self.state, self.pet, target, amount, kind or "ability")
     if not rec then return end

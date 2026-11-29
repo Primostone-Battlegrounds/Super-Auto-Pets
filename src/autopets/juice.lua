@@ -3,16 +3,14 @@ for key, row in pairs({
     buy = {50916, 0, 100, 90, 4}, sell = {50929, 0, 100, 90, 4}, reroll = {50929, 0, 130, 120, 4},
     freeze = {50937, 0, 100, 90, 4}, merge = {50917, 0, 120, 100, 5}, level_up = {50915, 0, 200, 160, 7},
     feed = {50882, 0, 120, 100, 5}, impact = {50936, 180, 100, 96, 6}, skill = {50937, 0, 120, 90, 3},
-    hurt = {50936, 0, 90, 90, 6}, guard = {51044, 0, 90, 90, 7}, faint = {50931, 0, 130, 100, 2},
-    summon = {50916, 0, 120, 100, 5}, victory = {50915, 0, 500, 320, 9},
-    defeat = {50931, 0, 500, 320, 9}, draw = {50916, 0, 500, 240, 9},
+    hurt = {50936, 0, 90, 90, 6}, guard = {51044, 0, 90, 90, 7}, faint = {50931, 0, 130, 100, 2}, summon = {50916, 0, 120, 100, 5},
+    victory = {50915, 0, 500, 320, 9}, defeat = {50931, 0, 500, 320, 9}, draw = {50916, 0, 500, 240, 9},
 }) do
     M.SOUND_HOOKS[key] = {staticId = row[1], offsetMs = row[2], minGapMs = row[3], occupancyMs = row[4], priority = row[5]}
 end
 local lengths = {start = 300, attack = 320, damage = 120, buff = 140, perk = 140, shield = 140, summon = 220,
     faint = 180, skill = 160, knock_out = 160, snipe = 220, swallow = 180, transform = 180, result = 320}
-local direct = {buy = true, sell = true, reroll = true, freeze = true, merge = true, level_up = true,
-    feed = true, faint = true, summon = true}
+local direct = {buy = true, sell = true, reroll = true, freeze = true, merge = true, level_up = true, feed = true, faint = true, summon = true}
 local results = {win = {"victory", "胜利", "#25623A"}, loss = {"defeat", "落败", "#9C2D49"}, draw = {"draw", "平局", "#6F4B2A"}}
 local sides = {"player", "enemy"}
 local function fraction(t, d) return math.max(0, math.min(1, t / d)) end
@@ -121,9 +119,7 @@ local function emit(plan, beat, r, at, paired, impact)
         if #tostring(math.abs(atk)) + #tostring(math.abs(hp)) > 3 and atk ~= 0 and hp ~= 0 then
             popup(beat, r, at, label, nil, nil, atk, 0)
             popup(beat, r, at, hp < 0 and "debuff" or "gain", nil, nil, 0, hp)
-        else
-            popup(beat, r, at, label, nil, nil, atk, hp)
-        end
+        else popup(beat, r, at, label, nil, nil, atk, hp) end
     elseif k == "perk" then
         popup(beat, r, at, "state", e.perk, e.perk_name or e.perk or e.previous_perk or "装备变化")
     elseif k == "shield" and e.amount then popup(beat, r, at, "shield", e.amount) end
@@ -300,8 +296,7 @@ local function sample(plan, t, opts, limit, previous)
             local age = limit and 320 or t-c.atMs
             f.result = {outcome = outcome, dy = -8*(1-ease(fraction(age, 200))),
                 scale = outcome == "win" and 1+.04*(1-math.abs(2*fraction(age, 120)-1)) or 1,
-                edgeAlpha = outcome == "loss" and lerp(.25, 1, fraction(age, 160)) or nil,
-                text = result[2], color = result[3]}
+                edgeAlpha = outcome == "loss" and lerp(.25, 1, fraction(age, 160)) or nil, text = result[2], color = result[3]}
         end
     end
     local present = index(f.board)
@@ -357,8 +352,7 @@ function M.player(plan, opts)
             local s = plan.sounds[next_sound]; next_sound = next_sound+1
             local h, battle = M.SOUND_HOOKS[s.soundKey], s.battleId or plan
             if (not skip or s.result) and not (s.result and settled[battle]) and not requests[s.requestId]
-                and not (s.impactSeq and s.impactSeq == heard_impact)
-                and real-(last[s.soundKey] or -math.huge) >= h.minGapMs
+                and not (s.impactSeq and s.impactSeq == heard_impact) and real-(last[s.soundKey] or -math.huge) >= h.minGapMs
                 and (not active or real >= occupied or h.priority > M.SOUND_HOOKS[active.soundKey].priority)
                 and (not best or h.priority > M.SOUND_HOOKS[best.soundKey].priority) then best = s end
             if s.requestId then confirmed[s.requestId] = true end

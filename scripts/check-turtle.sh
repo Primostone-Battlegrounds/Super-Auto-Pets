@@ -88,11 +88,6 @@ set -- tests/turtle/*.lua
 for runtime in lua5.4 lua5.3; do
     printf '%s Turtle suites (%s)\n' "$runtime" "$mode"
     for suite do
-        case "$mode:$suite" in
-            fast:tests/turtle/test_combo_fuzz.lua|fast:tests/turtle/test_parity_edges.lua)
-                printf 'Skipped in --fast: %s\n' "$suite"
-                continue ;;
-        esac
         run "$runtime" "$suite"
     done
 done
