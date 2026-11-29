@@ -33,7 +33,7 @@ Turtle Pack v3 的构建入口独立生成隔离 `.gil`，在 `OnUpdate` 中接�
 
 | 套件 | 实测结果（Lua 5.4.6 / Lua 5.3.6） |
 | --- | --- |
-| [组合模糊测试](../../tests/turtle/test_combo_fuzz.lua) | 500/500 场战斗，54,086 条事件，500 次回放，0 场失败 |
+| [组合模糊测试](../../tests/turtle/test_combo_fuzz.lua) | 500/500 场战斗，54,110 条事件，500 次回放，0 场失败 |
 | [规格对照测试](../../tests/turtle/test_parity_edges.lua) | 106/106 节点，424/424 检查，22/22 边界场景，0 跳过 |
 | [Review-1 P1 回归](../../tests/turtle/test_review1_fixes.lua) | 17/17 通过 |
 | [Review-2/3 P1 回归](../../tests/turtle/test_review2_fixes.lua) | 13/13 通过（前排 Badger 锁敌、Peanut 实损、Chili 溅射配对、互撞弹窗、Elephant 与 Snake 后置同批结算、Flamingo 锁目标、房间断线超时恢复、Ghost 池直传与 50/50 增量） |
