@@ -147,7 +147,7 @@ export function verifyLobby(source, ts, id, internal = true) {
   return 'lobby authenticates its starter, separates platform entry, rejects stale requests, and locks one mode for 1–8 seats';
 }
 
-export function verifyGame(game, ids, ts, { lua53, lua54, workspace, project, extracted, bindings, internal }) {
+export function verifyGame(game, ids, ts, { lua53, lua54, workspace, project, extracted, bindings, internal, previewLobbyGuide }) {
   const source = key => game.graphs.find(graph => graph.graphId === ids[key]).code;
   const lobby = verifyLobby(source('lobby'), ts, ids.lobby, internal);
   const { GOLD, PET_COST, SELL_GOLD, TEAM_SIZE, MAX_LEVEL } = game.shopRules;
@@ -193,7 +193,9 @@ export function verifyGame(game, ids, ts, { lua53, lua54, workspace, project, ex
   }
   const client = (lua, suffix) => {
     const captures = path.join(workspace, `captures-${suffix}.tsv`);
-    const trace = run(lua, ['tests/native/game-input.lua', extracted, bindings, captures, internal ? 'internal' : 'formal']);
+    const args = ['tests/native/game-input.lua', extracted, bindings, captures, internal ? 'internal' : 'formal'];
+    if (previewLobbyGuide) args.push('preview-lobby-guide');
+    const trace = run(lua, args);
     return { trace, frames: fs.readFileSync(captures, 'utf8') };
   };
   const gameClient = client(lua53, '53');
