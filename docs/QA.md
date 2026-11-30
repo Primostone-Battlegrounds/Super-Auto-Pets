@@ -1,6 +1,6 @@
 # QA
 
-`sh scripts/check-rules.sh` 运行版本治理、Backlog 校验和两版 Lua 测试。需要 Node 22、Lua 5.3/5.4 和 Backlog.md 1.53.0。每个指向 `develop` 的 PR 绑定设计，CI 报告 `Project checks`。 [设计清单](design/manifest.json) · [工具链](../platform/TOOLCHAIN.md)
+`sh scripts/check.sh` 是本地回归入口，运行 Backlog、Node 合同测试和 Lua 5.3/5.4 套件。含 Turtle Pack 的分支还运行完整 Turtle 套件和固定种子对拍，默认 64 种子，`--fast` 为 16 种子。Turtle 的原生布局与大厅用例需要将 `MILIASTRA_MCP_CHECKOUT` 指向已准备的固定 MCP。可通过 `sh scripts/check-turtle.sh` 单独运行该分支的 Turtle 回归。依赖 Node.js 22、Lua 5.3/5.4 和 Backlog.md 1.53.0。 [设计清单](design/manifest.json) · [工具链](../platform/TOOLCHAIN.md)
 
 | 验收层 | 证据 |
 | --- | --- |
@@ -12,15 +12,9 @@
 
 旧离线绘图用于调试 GIL 控件树。每个候选包的 `ACCEPTANCE.json` 标注各层证据和待验项。成品验收使用 `node scripts/acceptance-gate.mjs <package> --require-go`。
 
-OpenHarness 固定到 `aebb0c2255a5df275491009285c1a23d03f90771`，使用 cooperative 模式。运行 `openharness --repo . entry` 和 `openharness --repo . doctor` 读取当下权限和缺口。分支保护和 Required Checks 以 GitHub 实际配置为准。
-
 ## PR 集成
 
-独立子 Agent 可完成项目评审。由评审者检查当前 PR 提交的变更，记录角色、完整 head SHA、执行的检查、结果以及发现的问题。主控将记录写入 PR，解决阻断问题，并核对同一 SHA 的 `Project checks` 后执行 GitHub PR 合并。提交或合并候选发生变化时，重新核对受影响的验证及评审。
-
-项目接受上述子 Agent 评审证据。另一个 GitHub 账号的 `Approve` 仅在仓库服务端保护要求时才需要。OpenHarness cooperative 沿用本项目的评审与 CI 流程。
-
-GitHub CLI API 不可用时，保留 Doctor 中的观察缺口，使用 GitHub 连接器核对 PR、当前 SHA 和 CI，通过同一 GitHub PR 完成集成。
+向 `develop` 提交 PR 时，正文的 `Work-Item: TASK-…` 和 `Design-Version: v…` 绑定 Backlog 和当前实现生效的设计。GitHub `Project checks` 在 PR head 上运行 `check.sh --fast`，随后执行隔离 GIL 构建和模拟器复验。`Game delivery` 在候选提交上运行完整回归。两者通过 `check-rules.sh` 在干净检出中生成同一格式的规则回执。CI 结论、评审和待验项记录在 GitHub PR。合并条件以 GitHub 的实际配置为准。
 
 ## 持续交付验收
 
@@ -44,7 +38,7 @@ GitHub CLI API 不可用时，保留 Doctor 中的观察缺口，使用 GitHub �
 
 ## 单局成品复核
 
-成品候选由未参与实现的 Agent 在同一提交独立实跑。覆盖首轮操作能否发现、胜负和平局、低金币恢复、成长反馈、玩家策略差异与设备候选包。同一候选另做美术复核。两项均通过且只剩官方导入、输入和画面核验时，在 PR 记录结论、完整 SHA 与证据。设备验收仍按 [PC 和手机步骤](../platform/M1.md#官方客户端待验) 记录。
+独立实跑与美术复核使用同一成品候选。覆盖首轮操作能否发现、胜负和平局、低金币恢复、成长反馈、玩家策略差异与设备候选包。两项均通过且只剩官方导入、输入和画面核验时，在 PR 记录结论、完整 SHA 与证据。设备验收仍按 [PC 和手机步骤](../platform/M1.md#官方客户端待验) 记录。
 
 用 `lua5.4 scripts/audit-balance.lua` 在种子 1 至 64 检查五种玩家策略、训练回放和编队多样性。候选胜线可用 `lua5.4 scripts/audit-balance.lua carry 1 | lua5.4 scripts/play.lua 1` 复现。用 `lua5.4 scripts/audit-balance.lua trace 1 4 swarm` 导出固定的四轮养成轨迹。轨迹从两支空队重算商店、训练战斗和各轮状态。用 Lua 5.3 执行相同命令可核对跨版本输出。
 

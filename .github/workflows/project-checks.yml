@@ -2,7 +2,7 @@ name: Project verification
 
 on:
   pull_request:
-    branches: [develop]
+    branches: [develop, feat/turtle-v3-miliastra]
     types: [opened, synchronize, reopened, ready_for_review, edited]
 
 permissions:
@@ -36,12 +36,22 @@ jobs:
           design=$(node scripts/check-design.mjs pr "$SAP_BASE_REVISION")
           version=$(node -p 'JSON.parse(process.argv[1]).designVersion' "$design")
           printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
-      - name: Run rules on Lua 5.3 and Lua 5.4
-        shell: bash
-        run: sh scripts/check-rules.sh | tee "$RUNNER_TEMP/sap-rules.log"
       - name: Prepare pinned Miliastra MCP
-        if: hashFiles('tests/native/verify-g0.mjs', 'tests/native/verify-m1.mjs', 'tests/native/verify-m2-probe.mjs', 'tests/native/verify-m3-probe.mjs', 'tests/native/verify-m3-collision.mjs', 'tests/native/verify-versus-shop.mjs', 'tests/native/verify-m3-opening.mjs', 'tests/native/verify-m3-room.mjs') != ''
         run: sh platform/setup-tools.sh "$RUNNER_TEMP/miliastra-mcp"
+      - name: Run project regressions on Lua 5.3 and Lua 5.4
+        shell: bash
+        env:
+          MILIASTRA_ALLOW_LIVE_WRITE: '0'
+          MILIASTRA_MCP_CHECKOUT: ${{ runner.temp }}/miliastra-mcp
+        run: sh scripts/check-rules.sh --fast | tee "$RUNNER_TEMP/sap-rules.log"
+      - name: Verify isolated Turtle Pack v3 GIL
+        if: hashFiles('tests/native/verify-turtle-native.mjs') != ''
+        env:
+          MILIASTRA_ALLOW_LIVE_WRITE: '0'
+        run: |
+          node tests/native/verify-turtle-native.mjs "$RUNNER_TEMP/miliastra-mcp" \
+            "$RUNNER_TEMP/native-validation" lua5.3 "$RUNNER_TEMP/turtle-v3-candidate"
+          (cd "$RUNNER_TEMP/turtle-v3-candidate" && sha256sum -c SHA256SUMS)
       - name: Verify G0 native GIL roundtrip
         if: hashFiles('tests/native/verify-g0.mjs') != ''
         env:
