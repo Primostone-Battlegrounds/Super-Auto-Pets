@@ -1,6 +1,7 @@
 # 小动物自走棋
 
-- 项目方向见 [产品](docs/PRODUCT.md)，模块接口见 [架构](docs/ARCHITECTURE.md)，验收分层见 [QA](docs/QA.md)。
-- 使用 Backlog.md 1.53.0 管理任务、依赖、状态和里程碑。先运行 `backlog instructions overview`，按操作读取对应指引。用 CLI 修改 Backlog。
-- 每个执行者使用独立 worktree、短分支和明确文件所有权。PR 指向 `develop`，记录 Work-Item、测试和待验项。当前 PR SHA 的必要 CI 与独立评审均通过后再集成。由未参与该变更实现的子 Agent 评审，并在 PR 记录评审者、完整 SHA、验证和结论。仓库原生保护以 GitHub 的有效配置为准。
-- 千星验证使用隔离副本。正式存档、发布和 Owner 桌面需要单独授权。
+- [产品范围](docs/PRODUCT.md) · [Backlog.md 任务](backlog/tasks/)（CLI 1.53.0） · [架构](docs/ARCHITECTURE.md)
+- [规则与设计](docs/design/README.md) · [生效设计清单](docs/design/manifest.json) · [美术管线](docs/ART_PIPELINE.md)
+- [Lua 领域引擎](src/autopets/) · [千星适配](platform/) · [本地试玩](README.md#开发入口)
+- [源码回归](scripts/check.sh) · [QA 与验收](docs/QA.md) · [PR 检查](.github/workflows/project-checks.yml)
+- [隔离构建与回读](platform/TOOLCHAIN.md) · [GIL 交付](.github/workflows/game-delivery.yml) · [官方客户端验收](platform/GAME.md#官方客户端验收)

@@ -25,7 +25,7 @@
 
 - **产品**由本路线图与正式构建清单绑定。实现是代码具备能力，合并是变更进入目标分支，启用由正式构建范围决定，发布须经项目负责人按独立授权执行。CI 工件属于隔离候选。
 - **设计**由[设计清单](design/manifest.json)记录生效范围、独立批准的实现版本及历史。v0.6.0 继承 Active v2.0.0 在当前产品范围内的共用参照。清单内原有产品版本标明设计获批时的基线。新的设计通过既有 Draft、Proposed、Active 流程及独立评审生效，已批准的设计资产保留原 SHA。设计来源和未证实的原作版本沿用其既有证据记录。
-- **工程**由仓库维护者管理，沿用 Backlog CLI、OpenHarness cooperative、目标分支 PR、当前 SHA 的 Project checks、独立评审、固定工具链及隔离构建。沿用 Slay-the-Heavens 的候选身份、工具固定及分层证据做法。 [QA](QA.md) · [工具链](../platform/toolchain-lock.json) · [同平台复用评估](design/references/v2.0.0/portable-platform-reuse.md)
+- **工程**由仓库维护者管理，工作项记录在 Backlog.md，变更和 CI 记录在 GitHub PR。候选由固定工具链隔离构建，并以源码提交、GIL SHA-256 和对应层级的证据追溯。 [QA](QA.md) · [工具链](../platform/toolchain-lock.json)
 
 ## 历史
 
