@@ -18,23 +18,25 @@ M.COORDS = {
 
 M.SLOT_CAPS = {35, 35, 35, 35, 35, 35, 35, 35, 35, 35, 35, 24, 24}
 
--- 28+ FFT-verified warm, non-harsh Miliastra SFX IDs (zero harsh UI beeps or clipping hits)
+-- Owner's hand-picked 12-slot Miliastra SFX table (zero substitutions)
 M.SOUND_IDS = {
-    impact = 30004, melee_hit = 40113, heavy_impact = 50426, hurt = 30004,
-    snipe = 40204, guard = 40322, shield_block = 40322, shield_break = 50467,
-    skill = 50932, buff = 50935, boost = 50884, debuff = 50941,
-    summon = 50900, faint = 50509, victory = 50926, defeat = 50919, draw = 50920,
-    select = 50884, ui_click = 50885, cancel = 50862, buy = 50917,
-    sell = 50930, discard = 50930, reroll = 50898, freeze = 50937, unfreeze = 50862,
-    feed = 50900, merge = 50932, level_up = 50926, reward = 50216, swap = 50885, error = 50934,
+    ui_click = 50884, select = 50884, swap = 50884, cancel = 50884, open = 50884, close = 50884,
+    buy = 10034, feed = 10034, eat = 10034, buff = 10034, boost = 10034,
+    reroll = 50899, refresh = 50899, freeze = 50017, unfreeze = 50017, sell = 50871, discard = 50871,
+    level_up = 50222, levelup = 50222, merge = 50222, reward = 50222,
+    impact = 40113, melee_hit = 40113, heavy_impact = 40113, hurt = 40113,
+    skill = 50867, summon = 50867,
+    guard = 40320, shield_block = 40320, shield_break = 40320, snipe = 40320, debuff = 40320,
+    faint = 50622, victory = 50920, defeat = 50055, draw = 50055, error = 50055,
 }
 
 local SOUND_PRIO = {
-    victory = 9, defeat = 9, draw = 9, level_up = 8,
+    victory = 9, defeat = 9, draw = 9, level_up = 8, levelup = 8,
     faint = 6, reward = 6, heavy_impact = 6, shield_break = 6,
-    buy = 5, merge = 5, sell = 5, discard = 5, feed = 5, reroll = 5, guard = 5, shield_block = 5, summon = 5, error = 5,
+    buy = 5, merge = 5, sell = 5, discard = 5, feed = 5, eat = 5, reroll = 5, refresh = 5,
+    guard = 5, shield_block = 5, summon = 5, error = 5,
     impact = 4, melee_hit = 4, hurt = 4, snipe = 4, freeze = 4, unfreeze = 4, swap = 4,
-    skill = 3, buff = 3, boost = 3, debuff = 3, select = 2, ui_click = 2, cancel = 2,
+    skill = 3, buff = 3, boost = 3, debuff = 3, select = 2, ui_click = 2, cancel = 2, open = 2, close = 2,
 }
 
 local KEY_GAP = {
@@ -71,10 +73,10 @@ M.STRETCH_PLATES = {
     "TopHud/BtnStandingsBg", "TopHud/BtnCodexBg", "TopHud/BtnSettingsBg", "TopHud/BtnLobbyBg",
     "LobbyFront/BtnRoomBg", "LobbyFront/BtnArenaBg", "LobbyFront/BtnDuelBg", "LobbyFront/BtnContinueBg",
     "LobbyFront/BtnCodexBg", "LobbyFront/BtnGuideBg", "LobbyFront/BtnSettingsBg", "LobbyFront/BtnExitBg",
-    "ShopFront/Tooltip/Paper", "ShopFront/BtnRerollBg", "ShopFront/BtnFreezeBg", "ShopFront/BtnSellBg", "ShopFront/BtnBattleBg",
+    "ShopFront/Tooltip/Paper", "ShopFront/Tooltip/TipTierBg", "ShopFront/BtnRerollBg", "ShopFront/BtnFreezeBg", "ShopFront/BtnSellBg", "ShopFront/BtnBattleBg",
     "BattleFront/PlayBg", "BattleFront/EventBg",
     "SettlementFront/SelfRowBg", "SettlementFront/BtnReplayBg", "SettlementFront/BtnNextRoundBg", "SettlementFront/BtnToLobbyBg",
-    "PetpediaFront/BtnCloseBg", "Overlays/ModalPaper", "Overlays/BtnCloseBg", "Overlays/BtnConfirmBg",
+    "PetpediaFront/BtnCloseBg", "PetpediaFront/DetailTierBg", "Overlays/ModalPaper", "Overlays/BtnCloseBg", "Overlays/BtnConfirmBg",
     "UnitBases/FoodFrame1", "UnitBases/FoodFrame2", "UnitBases/FoodPaper1", "UnitBases/FoodPaper2",
     "UnitBases/OfferFrame1", "UnitBases/OfferFrame2", "UnitBases/OfferFrame3", "UnitBases/OfferFrame4", "UnitBases/OfferFrame5",
     "UnitBases/OfferPaper1", "UnitBases/OfferPaper2", "UnitBases/OfferPaper3", "UnitBases/OfferPaper4", "UnitBases/OfferPaper5",
@@ -82,8 +84,7 @@ M.STRETCH_PLATES = {
 }
 
 function M.apply_9slice_plates(stage)
-    if not stage then return end
-    local stretch = Enum and Enum.ImageType and Enum.ImageType.Stretch
+    local stretch = stage and Enum and Enum.ImageType and Enum.ImageType.Stretch
     if not stretch then return end
     for i = 1, #M.STRETCH_PLATES do
         local node = stage:FindChild(M.STRETCH_PLATES[i])
@@ -95,25 +96,25 @@ local color_cache = {}
 function M.rgba(r, g, b, a)
     a = a or 255
     local key = ((a & 0xFF) << 24) | ((r & 0xFF) << 16) | ((g & 0xFF) << 8) | (b & 0xFF)
-    local cached = color_cache[key]
-    if cached ~= nil then return cached end
+    if color_cache[key] ~= nil then return color_cache[key] end
     local ctor = _G and rawget(_G, "Color")
-    local value
-    if type(ctor) == "table" and type(ctor.FromRGBA) == "function" then
-        value = ctor.FromRGBA(r, g, b, a)
-    elseif type(ctor) == "function" then
-        value = ctor(r, g, b, a)
-    else
-        value = key
-    end
-    color_cache[key] = value
-    return value
+    local v = (type(ctor) == "table" and type(ctor.FromRGBA) == "function") and ctor.FromRGBA(r, g, b, a)
+        or (type(ctor) == "function" and ctor(r, g, b, a) or key)
+    color_cache[key] = v; return v
 end
 
 function M.hex(s, a)
-    local clean = string.gsub(s or "#FFFFFF", "#", "")
-    local n = tonumber(clean, 16) or 0xFFFFFF
+    local n = tonumber(string.gsub(s or "#FFFFFF", "#", ""), 16) or 0xFFFFFF
     return M.rgba((n >> 16) & 0xFF, (n >> 8) & 0xFF, n & 0xFF, a or 255)
+end
+
+M.TIER_HEX = {"#5A8F4A", "#3E82A8", "#8B59B0", "#C87424", "#C04538", "#B8861B"}
+function M.tier_badge_info(tier, entry_kind, generated, rare)
+    if entry_kind == "perk" then return "装备", M.hex("#6F4020") end
+    if entry_kind == "token" then return "召唤", M.hex("#6F4020") end
+    if generated then return "衍生", M.hex("#6F4020") end
+    local t = math.max(1, math.min(6, tonumber(tier) or 1))
+    return "★" .. tostring(t), M.hex(rare and "#B8861B" or M.TIER_HEX[t])
 end
 
 function M.opt_child(parent, name)
@@ -121,28 +122,18 @@ function M.opt_child(parent, name)
     local ok, ch = pcall(parent.GetChild, parent, name)
     return ok and ch or nil
 end
-
 function M.set_vis(node, on)
     if not node then return end
-    if on then node:SetActive(true); node:SetVisible(true)
-    else node:SetVisible(false); node:SetActive(false) end
+    if on then node:SetActive(true); node:SetVisible(true) else node:SetVisible(false); node:SetActive(false) end
 end
-
-function M.set_img_vis(node, on)
-    if not node then return end
-    node:SetVisible(on == true)
-end
-
+function M.set_img_vis(node, on) if node then node:SetVisible(on == true) end end
 function M.set_btn_vis(parent, prefix, on)
     M.set_vis(M.opt_child(parent, prefix .. "Bg"), on)
     M.set_vis(M.opt_child(parent, prefix .. "Label"), on)
     M.set_vis(M.opt_child(parent, prefix .. "Hit"), on)
 end
-
 function M.set_btn_pos(parent, prefix, x, y)
-    local bg = M.opt_child(parent, prefix .. "Bg")
-    local lbl = M.opt_child(parent, prefix .. "Label")
-    local hit_n = M.opt_child(parent, prefix .. "Hit")
+    local bg, lbl, hit_n = M.opt_child(parent, prefix .. "Bg"), M.opt_child(parent, prefix .. "Label"), M.opt_child(parent, prefix .. "Hit")
     if bg then bg:SetAnchoredPosition(x, y) end
     if lbl then lbl:SetAnchoredPosition(x, y + 1) end
     if hit_n then hit_n:SetAnchoredPosition(x, y) end

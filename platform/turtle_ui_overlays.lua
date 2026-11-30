@@ -26,6 +26,21 @@ local EXIT_BODY_TEXT = "千星奇域关卡需通过系统菜单退出：\n\n"
     .. "• 电脑端：按左上角 ESC 键 → 选择「退出奇域」\n"
     .. "• 手机 / 平板端：点击左上角菜单图标 → 选择「退出奇域」"
 local CONFIRM_LOBBY_TEXT = "当前对局进度已自动保留，随时可在大厅点击「继续对局」回到本轮。\n确定要返回大厅吗？"
+local CONFIRM_LOBBY_ENDED_TEXT = "本局已结束，返回大厅后可开启新一局（返回前仍可点击「回看最后一战」）。\n确定要返回大厅吗？"
+local MODE_INTROS = {
+    arena = {title = "单人竞技场 · 玩法速览", cta = "开始配队",
+        body = "• 目标：先赢下 10 场即夺冠！开局 5 颗心，输一轮扣 1 颗（平局不扣）。\n"
+            .. "• 玩法：每轮 10 金币买宠买食，拖同种动物合体升至 3 级，点「出战!」自动交锋。\n"
+            .. "• 进阶：每 2 轮解锁更高阶动物；点击动物可查看衍生物说明，设置中可关闭此提示。"},
+    duel = {title = "好友 1v1 · 玩法速览", cta = "开始对决",
+        body = "• 目标：与好友真人实时对决，把对方 5 颗心打空即获胜！\n"
+            .. "• 玩法：倒计时内各自买宠配队，点「出战!」锁定后双方同步交锋（平局不扣心）。\n"
+            .. "• 提示：随时点选动物查看技能与衍生物说明，针对对手阵容灵活调整站位。"},
+    room = {title = "八人吃鸡 · 玩法速览", cta = "加入混战",
+        body = "• 目标：8 人同场混战，存活到最后成为第 1 名即可吃鸡！\n"
+            .. "• 玩法：每轮随机两两交锋，战败扣心归零淘汰；点顶栏「战况」随时看 8 人排名与血量。\n"
+            .. "• 提示：在线不足 8 人时可由房主确认机器人补位开局，随时畅玩。"},
+}
 
 local AUDIO_MODE_LABELS = {
     all = "音频：全开（音乐+音效）",
@@ -252,7 +267,7 @@ function M.render_petpedia(stage, pool, vm)
     if tier_hit then tier_hit:SetActive(show_tier) end
     if show_tier then
         local tv = ped.tier or 0
-        tier_lbl.text = tv == 0 and "全阶" or string.format("%d阶", tv)
+        tier_lbl.text = tv == 0 and "全部阶位" or string.format("★%d", tv)
     end
 
     pool.clear_all()
@@ -274,10 +289,18 @@ function M.render_petpedia(stage, pool, vm)
     front:GetChild("PageInfo").text = string.format("第 %d / %d 页", ped.page or 1, ped.total_pages or 1)
 
     if sel then
-        front:GetChild("DetailHeader").text = string.format("%s · %s", sel.name or "", sel.tier_label or "")
+        front:GetChild("DetailHeader").text = sel.name or ""
+        local t_txt, t_col = common.tier_badge_info(sel.tier, sel.entry_kind or sel.kind, sel.generated, sel.rare)
+        local has_cost = sel.cost ~= nil
+        local tbg, tval = common.opt_child(front, "DetailTierBg"), common.opt_child(front, "DetailTierVal")
+        local cico, cval = common.opt_child(front, "DetailCoinIcon"), common.opt_child(front, "DetailCoinVal")
+        local tx = has_cost and 378 or 456
+        if tbg then tbg:SetAnchoredPosition(tx, 208); tbg.imageColor = t_col; common.set_img_vis(tbg, true) end
+        if tval then tval:SetAnchoredPosition(tx, 208); tval.text = t_txt; common.set_img_vis(tval, true) end
+        if cico then common.set_img_vis(cico, has_cost) end
+        if cval then common.set_img_vis(cval, has_cost); if has_cost then cval.text = tostring(sel.cost) end end
         local stat_part = sel.attack and string.format("攻 %d / 命 %d · ", sel.attack, sel.health) or ""
-        local cost_part = sel.cost and string.format("%d 金币 · ", sel.cost) or ""
-        front:GetChild("DetailStats").text = stat_part .. cost_part .. (sel.trigger_label or "")
+        front:GetChild("DetailStats").text = stat_part .. (sel.trigger_label or "")
         local d1 = sel.desc_lv1 or ""
         local d2, d3 = sel.desc_lv2 or d1, sel.desc_lv3 or sel.desc_lv2 or d1
         local body = (d1 == d2 and d2 == d3) and ("效果：" .. d1) or string.format("Lv1：%s\nLv2：%s\nLv3：%s", d1, d2, d3)
@@ -296,30 +319,30 @@ function M.render_overlays(stage, vm, standings_open)
     local show_exit = (not show_settings) and (not show_confirm) and (vm.exit_open == true)
     local show_guide = (not show_settings) and (not show_confirm) and (not show_exit) and (vm.guide_open == true)
     local show_standings = (not show_settings) and (not show_confirm) and (not show_exit) and (not show_guide) and (standings_open == true)
-    local any = show_settings or show_confirm or show_exit or show_guide or show_standings
+    local mi_key = (vm.overlays and vm.overlays.mode_intro) or vm.mode_intro_open
+    local mi = (not show_settings) and (not show_confirm) and (not show_exit) and (not show_guide) and (not show_standings) and mi_key and MODE_INTROS[mi_key] or nil
+    local any = show_settings or show_confirm or show_exit or show_guide or show_standings or (mi ~= nil)
     common.set_vis(ov, any)
     if not any then return end
 
     local sb, st, gb = ov:GetChild("SettingsBody"), ov:GetChild("StandingsBody"), ov:GetChild("GuideBody")
-    common.set_vis(sb, show_settings)
-    common.set_vis(st, show_standings)
-    common.set_vis(gb, show_guide or show_exit or show_confirm)
+    common.set_vis(sb, show_settings); common.set_vis(st, show_standings)
+    common.set_vis(gb, show_guide or show_exit or show_confirm or (mi ~= nil))
 
     local close_lbl = ov:GetChild("BtnCloseLabel")
     common.set_btn_vis(ov, "BtnConfirm", show_confirm)
     if show_confirm then
-        common.set_btn_pos(ov, "BtnClose", -118, -162)
-        common.set_btn_pos(ov, "BtnConfirm", 118, -162)
+        local ended_settle = vm.screen == "settlement" and vm.settlement and vm.settlement.ended == true
+        common.set_btn_pos(ov, "BtnClose", -118, -162); common.set_btn_pos(ov, "BtnConfirm", 118, -162)
         ov:GetChild("ModalTitle").text = "返回大厅"
-        gb.text = CONFIRM_LOBBY_TEXT
-        close_lbl.text = "继续游玩"
+        gb.text = ended_settle and CONFIRM_LOBBY_ENDED_TEXT or CONFIRM_LOBBY_TEXT
+        close_lbl.text = ended_settle and "留在结算" or "继续游玩"
         local cl = common.opt_child(ov, "BtnConfirmLabel")
         if cl then cl.text = "返回大厅" end
     else
         common.set_btn_pos(ov, "BtnClose", 0, -162)
         if show_settings then
-            ov:GetChild("ModalTitle").text = "游戏设置"
-            close_lbl.text = "返回"
+            ov:GetChild("ModalTitle").text, close_lbl.text = "游戏设置", "返回"
             local cfg = vm.settings or {}
             local am = cfg.audio_mode or (cfg.sound_enabled == false and "mute" or (cfg.bgm_enabled == false and "sfx" or "all"))
             sb:GetChild("ToggleSoundLabel").text = AUDIO_MODE_LABELS[am] or AUDIO_MODE_LABELS.all
@@ -327,19 +350,16 @@ function M.render_overlays(stage, vm, standings_open)
             sb:GetChild("ToggleSpeedLabel").text = "默认战斗倍速：" .. tostring(cfg.default_speed or 1) .. "x"
             sb:GetChild("ToggleTipsLabel").text = "新手玩法提示：" .. (cfg.beginner_tips and "开启" or "关闭")
         elseif show_exit then
-            ov:GetChild("ModalTitle").text = "退出游戏"
-            gb.text = EXIT_BODY_TEXT
-            close_lbl.text = "知道了"
+            ov:GetChild("ModalTitle").text, gb.text, close_lbl.text = "退出游戏", EXIT_BODY_TEXT, "知道了"
         elseif show_standings then
-            ov:GetChild("ModalTitle").text = "本局实时榜单"
-            close_lbl.text = "返回"
+            ov:GetChild("ModalTitle").text, close_lbl.text = "本局实时榜单", "返回"
             local left, right = format_standings_pair(vm.standings)
-            st:GetChild("ColLeft").text = left ~= "" and left or "当前为单人竞技场模式"
-            st:GetChild("ColRight").text = right
+            st:GetChild("ColLeft").text, st:GetChild("ColRight").text = left ~= "" and left or "当前为单人竞技场模式", right
         elseif show_guide then
-            ov:GetChild("ModalTitle").text = "《小动物自走棋》快速上手"
-            close_lbl.text = "返回"
+            ov:GetChild("ModalTitle").text, close_lbl.text = "《小动物自走棋》快速上手", "返回"
             gb.text = table.concat((vm.lobby and vm.lobby.guide_steps) or {}, "\n\n")
+        elseif mi then
+            ov:GetChild("ModalTitle").text, gb.text, close_lbl.text = mi.title, mi.body, mi.cta
         end
     end
 end

@@ -445,8 +445,17 @@ for (const cfg of [
   click('Stage/Overlays/BtnCloseHit');
   assert.equal(findControl('Stage/Overlays').visible, false, 'BtnCloseHit must close Exit Guide modal');
 
-  // Arena Shop: buy, reroll, freeze, feed, step shop juice cleanly to rest
+  // Arena Shop: verify first-entry mode_intro modal, dismiss cleanly, then buy, reroll, freeze, feed
   click('Stage/LobbyFront/BtnArenaHit');
+  assert.equal(findControl('Stage/Overlays').visible, true, 'First Arena entry must open mode_intro modal');
+  assert.match(readText('Stage/Overlays/ModalTitle'), /玩法速览/, 'Arena mode_intro title must include 玩法速览');
+  assert.equal(readText('Stage/Overlays/BtnCloseLabel'), '开始配队', 'Arena mode_intro CTA must say 开始配队');
+  if (cfg.canvasId === 'pc-16-9') {
+    report.push(await auditAndCapture(`sim-mode-intro-${cfg.tag}.png`, `Mode Intro Arena (${cfg.tag})`));
+  }
+  click('Stage/Overlays/BtnCloseHit');
+  assert.equal(findControl('Stage/Overlays').visible, false, 'BtnCloseHit must dismiss Arena mode_intro modal');
+  assert.equal(findControl('Stage/TopHud/RoundIcon').visible, true, 'TopHud RoundIcon (hourglass) must be visible');
   assert.match(readText('Stage/TopHud/RoundVal'), /第1轮/, 'Arena must start at Round 1');
   click('Stage/OfferFront/Offer1/Hit');
   click('Stage/TeamFront/Team1/Hit');
@@ -475,6 +484,21 @@ for (const cfg of [
   click('Stage/BattleFront/BtnNextHit');
   click('Stage/BattleFront/BtnSkipHit');
   assert.match(readText('Stage/SettlementFront/ModeBadge'), /单人竞技场/);
+
+  // Mid-settlement SettlementFront/BtnToLobbyHit -> unified 返回大厅 confirm modal -> Cancel stays -> Confirm returns to Lobby -> Continue resumes Settlement
+  click('Stage/SettlementFront/BtnToLobbyHit');
+  assert.equal(findControl('Stage/Overlays').visible, true, 'Settlement BtnToLobbyHit must open unified 返回大厅 confirm modal');
+  assert.equal(readText('Stage/Overlays/ModalTitle'), '返回大厅');
+  assert.equal(readText('Stage/Overlays/BtnCloseLabel'), '继续游玩');
+  click('Stage/Overlays/BtnCloseHit');
+  assert.equal(findControl('Stage/Overlays').visible, false, 'BtnCloseHit must dismiss Settlement confirm modal');
+  assert.equal(findControl('Stage/SettlementFront').visible, true, 'Dismissing Settlement confirm must stay on Settlement');
+  click('Stage/SettlementFront/BtnToLobbyHit');
+  click('Stage/Overlays/BtnConfirmHit');
+  assert.equal(findControl('Stage/LobbyFront').visible, true, 'Settlement BtnConfirmHit must return to Lobby');
+  click('Stage/LobbyFront/BtnContinueHit');
+  assert.equal(findControl('Stage/SettlementFront').visible, true, 'Continue must resume Settlement');
+
   click('Stage/SettlementFront/BtnNextRoundHit');
   assert.match(readText('Stage/TopHud/RoundVal'), /第2轮/, 'Arena must advance to Round 2');
 
@@ -511,6 +535,10 @@ for (const cfg of [
     click('Stage/TeamFront/Team3/Hit');
     assert.match(readText('Stage/ShopFront/BtnSellLabel'), /出售 \+1/, 'Selected team pet must activate terracotta 出售 +1');
     assert.equal(findControl('Stage/ShopFront/BtnSellCoin').visible, true, 'BtnSellCoin must be visible when team pet selected');
+    assert.equal(findControl('Stage/ShopFront/Tooltip/TipTierBg').visible, true, 'Tooltip TipTierBg must be visible');
+    assert.match(readText('Stage/ShopFront/Tooltip/TipTierVal'), /^★\d$/, 'Tooltip TipTierVal must show ★N');
+    assert.equal(findControl('Stage/ShopFront/Tooltip/TipCoinIcon').visible, true, 'Tooltip TipCoinIcon must be visible');
+    assert.equal(readText('Stage/ShopFront/Tooltip/TipCoinVal'), '+1', 'Selected team pet TipCoinVal must show +1');
     assert.match(readText('Stage/ShopFront/Tooltip/Body'), /注：面包屑（0金币）/, 'Pigeon tooltip must display keyword glossary');
     report.push(await auditAndCapture(`sim-shop-tooltip-${cfg.tag}.png`, `Shop Active Sell & Keyword Tooltip (${cfg.tag})`));
   }
@@ -533,18 +561,30 @@ for (const cfg of [
   }
   click('Stage/Overlays/BtnCloseHit');
 
-  // 106-entry Petpedia capture on BOTH resolutions
+  // 106-entry Petpedia capture on BOTH resolutions (verify graphical Tier ★N + Coin Icon)
   click('Stage/TopHud/BtnCodexHit');
   assert.equal(readText('Stage/PetpediaFront/Heading'), '动物图鉴', 'Petpedia heading must be 动物图鉴');
   assert.equal(readText('Stage/PetpediaFront/BtnCloseLabel'), '返回', 'Petpedia close CTA must be 返回');
   click('Stage/PetpediaFront/CardHit2');
+  assert.equal(findControl('Stage/PetpediaFront/DetailTierBg').visible, true, 'Petpedia DetailTierBg must be visible');
+  assert.match(readText('Stage/PetpediaFront/DetailTierVal'), /^★\d$/, 'Petpedia DetailTierVal must show ★N');
+  assert.equal(findControl('Stage/PetpediaFront/DetailCoinIcon').visible, true, 'Petpedia DetailCoinIcon must be visible');
+  assert.match(readText('Stage/PetpediaFront/DetailCoinVal'), /^\d+$/, 'Petpedia DetailCoinVal must show cost');
   report.push(await auditAndCapture(`sim-petpedia-${cfg.tag}.png`, `Petpedia (${cfg.tag})`));
   if (cfg.canvasId === 'pc-16-9') {
     click('Stage/PetpediaFront/BtnTierFilterHit');
-    assert.match(readText('Stage/PetpediaFront/BtnTierFilterLabel'), /1阶/);
+    assert.equal(readText('Stage/PetpediaFront/BtnTierFilterLabel'), '★1');
     click('Stage/PetpediaFront/TabFoodsHit');
-    click('Stage/PetpediaFront/BtnCloseHit');
   }
+  click('Stage/PetpediaFront/BtnCloseHit');
+
+  // Verify subsequent Arena entry does NOT reopen mode_intro
+  click('Stage/TopHud/BtnLobbyHit');
+  click('Stage/Overlays/BtnConfirmHit');
+  assert.equal(findControl('Stage/LobbyFront').visible, true);
+  click('Stage/LobbyFront/BtnArenaHit');
+  assert.equal(findControl('Stage/Overlays').visible, false, 'Subsequent Arena entry must NOT reopen mode_intro');
+
   const finalSnap = simSession.playSnapshot(session, { inspect: true, paint: false });
   assert.deepEqual(finalSnap.logs.filter(l => /error/i.test(l.level)), [], `Arena errors (${cfg.tag})`);
   simSession.stopPlay(session);
@@ -554,11 +594,14 @@ modeReceipts.arena = {
   ok: true,
   authority: 'local_arena',
   canvases: ['1600x900', '1280x720'],
+  modeIntroOnceVerified: true,
   playbackControlsVerified: ['speed_2x', 'pause', 'step_next', 'skip'],
   advancedToRound: 2,
   pauseLobbyConfirmVerified: true,
+  settlementLobbyConfirmVerified: true,
   exitGuideModalVerified: true,
   continueMatchVerified: true,
+  graphicalTierCoinHourglassVerified: true,
   petpedia106Verified: true,
   settingsOverlayVerified: true,
   threeStateAudioAndBgmSignalVerified: true,
@@ -571,7 +614,7 @@ modeReceipts.arena = {
   });
   assert.equal(session.mountError, null, `Duel mountError: ${session.mountError}`);
   for (let i = 0; i < 4; i++) simSession.stepPlay(session, 1 / 60);
-  const { click, readText } = makeHelpers(session);
+  const { findControl, click, readText } = makeHelpers(session);
 
   // (a) Unsynced click-to-retry: clicking BtnRoomHit / BtnDuelHit BEFORE AP_GameLobby must fire retry AP_GameChooseMode(mode=0) and show /重试同步/!
   for (const [btn, forbiddenMode] of [['Stage/LobbyFront/BtnRoomHit', 8], ['Stage/LobbyFront/BtnDuelHit', 2]]) {
@@ -621,6 +664,13 @@ modeReceipts.arena = {
   session.server.sendToClient('AP_DuelMarket', [1, duelVer, p2Shop0], { target: 'Player2' });
   simSession.stepPlay(session, 1 / 60);
 
+  // Verify Duel first-entry mode_intro modal appears for P1 and dismisses cleanly
+  assert.equal(findControl('Stage/Overlays').visible, true, 'First Duel entry must open mode_intro modal for P1');
+  assert.match(readText('Stage/Overlays/ModalTitle'), /玩法速览/, 'Duel mode_intro title must include 玩法速览');
+  assert.equal(readText('Stage/Overlays/BtnCloseLabel'), '开始对决', 'Duel mode_intro CTA must say 开始对决');
+  click('Stage/Overlays/BtnCloseHit');
+  assert.equal(findControl('Stage/Overlays').visible, false, 'BtnCloseHit must dismiss P1 Duel mode_intro modal');
+
   assert.equal(readText('Stage/TopHud/GoldVal'), '10');
   assert.equal(readText('Stage/OfferFront/Offer1/Name'), '芦纹龟');
 
@@ -641,9 +691,13 @@ modeReceipts.arena = {
   simSession.stepPlay(session, 1 / 60);
   assert.equal(readText('Stage/TopHud/GoldVal'), '7', 'P1 gold must drop to 7 after server ack');
 
-  // Switch viewport to Player 2 -> verify strict private shop isolation!
+  // Switch viewport to Player 2 -> dismiss P2's first-entry mode_intro & verify strict private shop isolation!
   simSession.setPlayView(session, 2);
   simSession.stepPlay(session, 1 / 60);
+  assert.equal(findControl('Stage/Overlays').visible, true, 'First Duel entry must open mode_intro modal for P2');
+  assert.match(readText('Stage/Overlays/ModalTitle'), /玩法速览/, 'P2 Duel mode_intro title must include 玩法速览');
+  click('Stage/Overlays/BtnCloseHit');
+  assert.equal(findControl('Stage/Overlays').visible, false, 'BtnCloseHit must dismiss P2 Duel mode_intro modal');
   assert.equal(readText('Stage/TopHud/GoldVal'), '10', 'P2 gold must remain strictly isolated at 10');
   assert.equal(readText('Stage/OfferFront/Offer1/Name'), '赤桤旱獭', 'P2 shelf must remain strictly isolated');
 
@@ -697,6 +751,26 @@ modeReceipts.arena = {
   const p1Cont = session.server.inbound().filter(e => e.playerIndex === 1 && e.name === 'AP_DuelRequest' && e.values[0] === 2).at(-1);
   assert.ok(p1Cont, 'Clicking 确认下一轮 in Duel must transmit real AP_DuelRequest(action=2)');
 
+  // Verify Duel SettlementFront/BtnToLobbyHit -> unified 返回大厅 confirm modal -> return to Lobby & subsequent Duel entry does NOT reopen mode_intro
+  click('Stage/SettlementFront/BtnToLobbyHit');
+  assert.equal(findControl('Stage/Overlays').visible, true, 'Duel Settlement BtnToLobbyHit must open unified 返回大厅 confirm modal');
+  assert.equal(readText('Stage/Overlays/ModalTitle'), '返回大厅');
+  click('Stage/Overlays/BtnCloseHit');
+  assert.equal(findControl('Stage/Overlays').visible, false);
+  assert.equal(findControl('Stage/SettlementFront').visible, true);
+  // End Duel (phase=2, winner=1) so re-clicking BtnDuelHit triggers a fresh start_mode("duel")
+  duelVer++;
+  session.server.sendToClient('AP_DuelSnapshot', [2, 1, 1, 2, true, false, 1, duelVer, 1, 1, 0, 0, 0, 4, 0, dOut], { target: 'Player1' });
+  simSession.stepPlay(session, 1 / 60);
+  assert.equal(readText('Stage/SettlementFront/BtnNextRoundLabel'), '返回大厅');
+  click('Stage/SettlementFront/BtnNextRoundHit');
+  assert.equal(findControl('Stage/Overlays').visible, true, 'Ended Duel 返回大厅 must open unified confirm modal');
+  assert.equal(readText('Stage/Overlays/BtnCloseLabel'), '留在结算');
+  click('Stage/Overlays/BtnConfirmHit');
+  assert.equal(findControl('Stage/LobbyFront').visible, true, 'BtnConfirmHit must return Duel to Lobby');
+  click('Stage/LobbyFront/BtnDuelHit');
+  assert.equal(findControl('Stage/Overlays').visible, false, 'Subsequent Duel entry must NOT reopen mode_intro');
+
   const finalSnap = simSession.playSnapshot(session, { inspect: true, paint: false });
   assert.deepEqual(finalSnap.logs.filter(l => /error/i.test(l.level)), [], 'Zero runtime errors in 1v1 Duel signal loop');
   simSession.stopPlay(session);
@@ -707,6 +781,7 @@ modeReceipts.arena = {
     serverWireProfile: 'release_exact_parity',
     serverTransport: 'beyond_simulator_signal_fixture',
     playerCount: 2,
+    modeIntroOnceVerified: true,
     unsyncedRefusalVerified: true,
     unsyncedClickToRetryVerified: true,
     privateShopIsolationVerified: true,
@@ -714,6 +789,7 @@ modeReceipts.arena = {
     tamperedReplayRejected: true,
     genuineReplayVerified: true,
     authoritativeSettlementVerified: true,
+    settlementLobbyConfirmVerified: true,
   };
 }
 
@@ -773,6 +849,13 @@ for (const cfg of [
   session.server.sendToClient('AP_RoomView', [rev, 2, 1, 1, 1, 2, 0, false, lives8, zeros8, zeros8, zeros8, r1P1Shop, 0, 45], { target: 'Player1' });
   session.server.sendToClient('AP_RoomView', [rev, 2, 1, 2, 1, 2, 0, false, lives8, zeros8, zeros8, zeros8, r1P2Shop, 0, 45], { target: 'Player2' });
   simSession.stepPlay(session, 1 / 60);
+
+  // Verify Room first-entry mode_intro modal appears for P1 and dismisses cleanly
+  assert.equal(findControl('Stage/Overlays').visible, true, 'First Room entry must open mode_intro modal for P1');
+  assert.match(readText('Stage/Overlays/ModalTitle'), /玩法速览/, 'Room mode_intro title must include 玩法速览');
+  assert.equal(readText('Stage/Overlays/BtnCloseLabel'), '加入混战', 'Room mode_intro CTA must say 加入混战');
+  click('Stage/Overlays/BtnCloseHit');
+  assert.equal(findControl('Stage/Overlays').visible, false, 'BtnCloseHit must dismiss P1 Room mode_intro modal');
 
   // Verify 8-seat Standings drawer opens & closes cleanly
   if (cfg.fullVerify) {
@@ -882,10 +965,20 @@ for (const cfg of [
   assert.equal(findControl('Stage/SettlementFront/SelfRowBg').visible, true, 'SelfRowBg must highlight player row');
   report.push(await auditAndCapture(`sim-settlement-${cfg.tag}.png`, `Settlement Room (${cfg.tag})`));
 
-  // Verify clicking 返回大厅 on ended server settlement cleanly returns to Lobby (never dead shop!)
+  // Verify clicking 返回大厅 on ended server settlement opens unified confirm modal, Cancel stays, Confirm returns to Lobby, and re-entering Room does NOT reopen mode_intro!
   if (cfg.fullVerify) {
     click('Stage/SettlementFront/BtnNextRoundHit');
-    assert.equal(findControl('Stage/LobbyFront').visible, true, 'Clicking 返回大厅 must return to LobbyFront');
+    assert.equal(findControl('Stage/Overlays').visible, true, 'Ended Room 返回大厅 must open unified confirm modal');
+    assert.equal(readText('Stage/Overlays/ModalTitle'), '返回大厅');
+    assert.equal(readText('Stage/Overlays/BtnCloseLabel'), '留在结算');
+    click('Stage/Overlays/BtnCloseHit');
+    assert.equal(findControl('Stage/Overlays').visible, false, 'BtnCloseHit must dismiss ended Room confirm modal');
+    assert.equal(findControl('Stage/SettlementFront').visible, true, 'Dismissing ended Room confirm must keep player on Settlement');
+    click('Stage/SettlementFront/BtnNextRoundHit');
+    click('Stage/Overlays/BtnConfirmHit');
+    assert.equal(findControl('Stage/LobbyFront').visible, true, 'BtnConfirmHit must return ended Room to LobbyFront');
+    click('Stage/LobbyFront/BtnRoomHit');
+    assert.equal(findControl('Stage/Overlays').visible, false, 'Subsequent Room entry must NOT reopen mode_intro');
   }
 
   const finalSnap = simSession.playSnapshot(session, { inspect: true, paint: false });
@@ -900,6 +993,7 @@ modeReceipts.room = {
   serverTransport: 'beyond_simulator_signal_fixture',
   playerCount: 2,
   botFillCount: 6,
+  modeIntroOnceVerified: true,
   explicitBotFillConfirmVerified: true,
   privateShopIsolationVerified: true,
   standingsDrawer8SeatsVerified: true,
@@ -908,6 +1002,7 @@ modeReceipts.room = {
   reconnectRound2Restored: true,
   terminal8SeatSettlementVerified: true,
   endedReturnToLobbyCtaVerified: true,
+  settlementLobbyConfirmVerified: true,
 };
 
 const receiptPayload = {

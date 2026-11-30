@@ -20,7 +20,6 @@ local function log_err(tag, err)
     local msg = "AUTO_PETS_ERR [" .. tostring(tag) .. "] " .. tostring(err)
     if printerr then printerr(msg) else print(msg) end
 end
-
 local function safe_call(tag, fn)
     local ok, err = xpcall(fn, debug and debug.traceback or tostring)
     if not ok then log_err(tag, err) end
@@ -81,18 +80,21 @@ local function overlay_open()
     return standings_open or (raw_client ~= nil and (raw_client.settings_open or raw_client.guide_open
         or raw_client.exit_open or raw_client.confirm_lobby_open))
 end
-
 local function close_all_overlays()
     standings_open = false
     if not app then return end
-    app.close_settings(); app.toggle_guide(false); app.toggle_exit(false); app.toggle_confirm_lobby(false)
+    app.close_settings(); app.toggle_guide(false); app.toggle_exit(false); app.toggle_confirm_lobby(false); app.close_mode_intro()
 end
-
 local function return_to_lobby()
     app.return_to_lobby()
     if online_ctl and online_ctl.query_lobby then online_ctl.query_lobby() end
 end
-
+local function request_return_to_lobby()
+    standings_open = false
+    if raw_client and (raw_client.screen == "shop" or raw_client.screen == "battle" or raw_client.screen == "settlement") then
+        app.toggle_confirm_lobby(true)
+    else return_to_lobby() end
+end
 local function sync_bgm()
     if online_ctl and online_ctl.set_bgm and raw_client and raw_client.settings then
         online_ctl.set_bgm(raw_client.settings.bgm_enabled ~= false)
@@ -154,6 +156,7 @@ local function on_click(path, fn)
     local is_overlay = string.sub(path, 1, 9) == "Overlays/"
     bind_ev(stage:FindChild(path), CLICK, function()
         if not is_overlay and overlay_open() then return end
+        if not is_overlay and raw_client and raw_client.mode_intro_open then app.close_mode_intro() end
         drag_src = nil; fn(); refresh_all()
     end)
 end
@@ -163,6 +166,7 @@ local function wire_shop_slot(path, kind, idx)
     local function real_idx() return kind == "food" and (food_offset + idx) or idx end
     bind_ev(hit, DOWN, function()
         if overlay_open() then drag_src = nil; return end
+        if raw_client and raw_client.mode_intro_open then app.close_mode_intro() end
         if raw_client and raw_client.screen == "shop" then drag_src = {kind = kind, index = real_idx()} end
     end)
     bind_ev(hit, UP, function()
@@ -179,6 +183,7 @@ local function wire_shop_slot(path, kind, idx)
     end)
     bind_ev(hit, CLICK, function()
         if overlay_open() or not raw_client or raw_client.screen ~= "shop" then return end
+        if raw_client.mode_intro_open then app.close_mode_intro() end
         local ok, tag = app.click_shop_slot(kind, real_idx())
         if ok and tag == "selected" then audio.play("select", raw_client.settings.sound_enabled)
         elseif ok and tag == "deselected" then audio.play("cancel", raw_client.settings.sound_enabled) end
@@ -210,11 +215,7 @@ local function wire_all()
     on_click("TopHud/BtnStandingsHit", function() standings_open = not standings_open end)
     on_click("TopHud/BtnCodexHit", function() standings_open = false; app.open_petpedia({category = "pets", tier = 0, page_size = 6, page = 1}) end)
     on_click("TopHud/BtnSettingsHit", function() standings_open = false; app.open_settings() end)
-    on_click("TopHud/BtnLobbyHit", function()
-        standings_open = false
-        if raw_client and (raw_client.screen == "shop" or raw_client.screen == "battle") then app.toggle_confirm_lobby(true)
-        else return_to_lobby() end
-    end)
+    on_click("TopHud/BtnLobbyHit", request_return_to_lobby)
 
     -- Shop slots & dock CTAs
     for i = 1, 5 do
@@ -261,14 +262,14 @@ local function wire_all()
         food_offset, last_shop_round = 0, nil
         local st = raw_client.last_settlement
         if st and st.authority == "server" then
-            if st.ended then return_to_lobby()
+            if st.ended then request_return_to_lobby()
             elseif st.can_next_round then app.next_round()
             elseif online_ctl then online_ctl.sync() end
         elseif st and st.can_next_round then app.next_round()
         elseif st and st.can_fast_forward then app.fast_forward_room()
         else app.restart() end
     end)
-    on_click("SettlementFront/BtnToLobbyHit", return_to_lobby)
+    on_click("SettlementFront/BtnToLobbyHit", request_return_to_lobby)
 
     -- Petpedia Codex
     on_click("PetpediaFront/BtnCloseHit", function() app.close_petpedia() end)

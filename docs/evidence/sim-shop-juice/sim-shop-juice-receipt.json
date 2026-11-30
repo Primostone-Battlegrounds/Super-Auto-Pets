@@ -1,13 +1,13 @@
 {
   "ok": true,
-  "gilPath": "F:\\super auto pets\\.tools\\sim-scratch\\turtle-v4-final-6986c8d\\super-auto-pets-turtle-v3.gil",
+  "gilPath": "F:\\super auto pets\\.tools\\sim-scratch\\turtle-v4-p9-rc\\super-auto-pets-turtle-v3.gil",
   "canvasId": "mobile-16-9",
-  "controlCount": 849,
+  "controlCount": 847,
   "dtStep": 0.03333333333333333,
   "showcaseGif": {
     "path": "F:\\super auto pets\\Super-Auto-Pets\\docs\\evidence\\sim-shop-juice\\shop-juice-showcase.gif",
     "frames": 81,
-    "bytes": 1369726
+    "bytes": 1177961
   },
   "actions": [
     {
@@ -28,7 +28,7 @@
       "gif": {
         "path": "F:\\super auto pets\\Super-Auto-Pets\\docs\\evidence\\sim-shop-juice\\buy.gif",
         "frames": 14,
-        "bytes": 231580
+        "bytes": 199945
       }
     },
     {
@@ -49,7 +49,7 @@
       "gif": {
         "path": "F:\\super auto pets\\Super-Auto-Pets\\docs\\evidence\\sim-shop-juice\\freeze.gif",
         "frames": 12,
-        "bytes": 212437
+        "bytes": 181732
       }
     },
     {
@@ -70,7 +70,7 @@
       "gif": {
         "path": "F:\\super auto pets\\Super-Auto-Pets\\docs\\evidence\\sim-shop-juice\\reroll.gif",
         "frames": 15,
-        "bytes": 262284
+        "bytes": 231227
       }
     },
     {
@@ -91,7 +91,7 @@
       "gif": {
         "path": "F:\\super auto pets\\Super-Auto-Pets\\docs\\evidence\\sim-shop-juice\\feed.gif",
         "frames": 15,
-        "bytes": 271609
+        "bytes": 230590
       }
     },
     {
@@ -112,7 +112,7 @@
       "gif": {
         "path": "F:\\super auto pets\\Super-Auto-Pets\\docs\\evidence\\sim-shop-juice\\swap.gif",
         "frames": 12,
-        "bytes": 193514
+        "bytes": 160985
       }
     },
     {
@@ -133,7 +133,7 @@
       "gif": {
         "path": "F:\\super auto pets\\Super-Auto-Pets\\docs\\evidence\\sim-shop-juice\\sell.gif",
         "frames": 13,
-        "bytes": 199114
+        "bytes": 174291
       }
     }
   ]

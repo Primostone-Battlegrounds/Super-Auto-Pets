@@ -37,7 +37,7 @@ local function fail(self, reason, custom_msg)
     return nil, reason, msg
 end
 local function clear_overlays(self)
-    self.settings_open, self.guide_open, self.exit_open, self.confirm_lobby_open = false, false, false, false
+    self.settings_open, self.guide_open, self.exit_open, self.confirm_lobby_open, self.mode_intro_open = false, false, false, false, nil
 end
 local function new_battle_ctrl(self)
     return battle_ctrl_mod.new({
@@ -58,6 +58,7 @@ function client.new(opts)
         next_seed = opts.seed or 7, auto_enter_settlement = opts.auto_enter_settlement ~= false,
         screen = "lobby", previous_screen = "lobby",
         settings_open = false, guide_open = false, exit_open = false, confirm_lobby_open = false,
+        seen_mode_intros = {arena = false, duel = false, room = false}, mode_intro_open = nil,
         settings = {
             audio_mode = amode, sound_enabled = amode ~= "mute", bgm_enabled = amode == "all",
             screen_shake = s_in.screen_shake ~= false, default_speed = speed, beginner_tips = s_in.beginner_tips ~= false,
@@ -82,7 +83,11 @@ function client:start_mode(mode, opts)
     if not ses then return fail(self, reason, "不支持的游戏模式：" .. tostring(mode)) end
     self.next_seed, self.session, self.last_settlement = seed + 1, ses, nil
     self.shop_ctrl:reset_round(); self.battle_ctrl = new_battle_ctrl(self)
-    self.screen, self.previous_screen = "shop", "shop"; clear_overlays(self); return true
+    self.screen, self.previous_screen = "shop", "shop"; clear_overlays(self)
+    if self.settings.beginner_tips ~= false and self.seen_mode_intros[mode] == false then
+        self.mode_intro_open, self.seen_mode_intros[mode] = mode, true
+    end
+    return true
 end
 function client:restart(opts)
     local mode, merged = self.session and self.session.mode or "arena", {}
@@ -102,9 +107,8 @@ function client:continue_match()
         self.screen = ses.run.phase == "preparation" and "shop" or ses.run.phase == "battle" and "battle" or "settlement"
     else
         local snap = session_mod.room_snapshot(ses)
-        if snap and snap.phase == "preparation" then self.screen = "shop"
-        elseif self.battle_ctrl:has_battle() and not self.battle_ctrl.finished then self.screen = "battle"
-        else self.screen = "settlement" end
+        self.screen = (snap and snap.phase == "preparation") and "shop"
+            or (self.battle_ctrl:has_battle() and not self.battle_ctrl.finished) and "battle" or "settlement"
     end
     return true
 end
@@ -115,8 +119,7 @@ function client:open_petpedia(opts)
     return true
 end
 function client:close_petpedia()
-    if self.screen == "petpedia" then self.screen = self.previous_screen or "lobby" end
-    return true
+    if self.screen == "petpedia" then self.screen = self.previous_screen or "lobby" end; return true
 end
 function client:set_petpedia_filter(opts)
     opts = opts or {}
@@ -143,7 +146,7 @@ function client:toggle_settings() return toggle_flag(self, "settings_open", nil)
 function client:toggle_guide(open) return toggle_flag(self, "guide_open", open) end
 function client:toggle_exit(open) return toggle_flag(self, "exit_open", open) end
 function client:toggle_confirm_lobby(open) return toggle_flag(self, "confirm_lobby_open", open) end
-
+function client:close_mode_intro() self.mode_intro_open = nil; return true end
 function client:update_settings(patch)
     if type(patch) ~= "table" then return fail(self, "invalid_settings", "设置参数无效。") end
     if patch.default_speed ~= nil then
@@ -156,20 +159,20 @@ function client:update_settings(patch)
         if m ~= "all" and m ~= "sfx" and m ~= "mute" then return fail(self, "invalid_settings", "音频模式参数无效。") end
         self.settings.audio_mode, self.settings.sound_enabled, self.settings.bgm_enabled = m, m ~= "mute", m == "all"
     elseif patch.sound_enabled ~= nil or patch.bgm_enabled ~= nil then
-        local snd = self.settings.sound_enabled
+        local snd, bgm = self.settings.sound_enabled, self.settings.bgm_enabled
         if patch.sound_enabled ~= nil then snd = patch.sound_enabled == true end
-        local bgm = self.settings.bgm_enabled
         if patch.bgm_enabled ~= nil then bgm = patch.bgm_enabled == true elseif patch.sound_enabled == true then bgm = true end
         if not snd then bgm = false end
         self.settings.sound_enabled, self.settings.bgm_enabled = snd, bgm
         self.settings.audio_mode = not snd and "mute" or (bgm and "all" or "sfx")
     end
     if patch.screen_shake ~= nil then self.settings.screen_shake = patch.screen_shake == true end
-    if patch.beginner_tips ~= nil then self.settings.beginner_tips = patch.beginner_tips == true end
-    self.battle_ctrl:set_options(self.settings)
-    return true
+    if patch.beginner_tips ~= nil then
+        self.settings.beginner_tips = patch.beginner_tips == true
+        if not self.settings.beginner_tips then self.mode_intro_open = nil end
+    end
+    self.battle_ctrl:set_options(self.settings); return true
 end
-
 function client:navigate(target)
     if target == "settings" then return self:open_settings() end
     if target == "petpedia" then return self:open_petpedia() end
@@ -372,12 +375,14 @@ function client:view_model()
         }, self.catalog, self.art, self.pet_index)
     end
     local ov = self.settings_open and "settings" or (self.confirm_lobby_open and "confirm_lobby")
-        or (self.exit_open and "exit") or (self.guide_open and "guide") or nil
+        or (self.exit_open and "exit") or (self.guide_open and "guide")
+        or (self.mode_intro_open and "mode_intro") or nil
     local st = self.settings
     return {
         screen = self.screen, effective_screen = self.settings_open and "settings" or self.screen,
         active_overlay = ov, settings_open = self.settings_open, guide_open = self.guide_open,
-        exit_open = self.exit_open, confirm_lobby_open = self.confirm_lobby_open,
+        exit_open = self.exit_open, confirm_lobby_open = self.confirm_lobby_open, mode_intro_open = self.mode_intro_open,
+        overlays = {mode_intro = self.mode_intro_open, active = ov},
         settings = {audio_mode = st.audio_mode, sound_enabled = st.sound_enabled, bgm_enabled = st.bgm_enabled,
             screen_shake = st.screen_shake, default_speed = st.default_speed, beginner_tips = st.beginner_tips},
         mode = ses and ses.mode or nil, can_continue = self:can_continue(),

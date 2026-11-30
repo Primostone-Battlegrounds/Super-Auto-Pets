@@ -19,7 +19,7 @@ local C = {
 local STAT_NODES = {"AtkFace", "AtkVal", "HpRim", "HpFace", "HpVal"}
 local HUD_SHOP_NODES = {"GoldBg", "GoldIcon", "GoldVal", "LivesBg", "LivesIcon", "LivesVal", "WinsBg", "WinsIcon", "WinsVal"}
 local SHOP_BADGE_GEOM = {
-    {"AtkFace", -30, -56, 42, 42}, {"AtkVal", -30, -55},
+    {"AtkFace", -30, -56, 44, 44}, {"AtkVal", -30, -55},
     {"HpRim", 30, -56, 42, 40}, {"HpFace", 30, -56, 36, 34}, {"HpVal", 30, -55},
 }
 
@@ -31,13 +31,10 @@ local pending_sound, toast_dirty, toast_saved_text = nil, false, nil
 local function show_slot_stats(slot, visible)
     for i = 1, #STAT_NODES do common.set_img_vis(slot:GetChild(STAT_NODES[i]), visible) end
 end
-
 local function offer_frame_col(o, fallback)
     if o and o.selected then return C.frm_g end
-    if o and o.frozen then return C.frm_f end
-    return fallback or C.frm_w
+    return (o and o.frozen) and C.frm_f or (fallback or C.frm_w)
 end
-
 local function apply_pool_pose(pool, tag, pose)
     if not pool then return false end
     if type(pool.set_pose) == "function" then pool.set_pose(tag, pose); return true end
@@ -47,7 +44,6 @@ local function apply_pool_pose(pool, tag, pose)
     end
     return false
 end
-
 local function reset_pool_tag(pool, tag, is_ghost)
     if not pool then return end
     local key = type(pool.get_key) == "function" and pool.get_key(tag) or nil
@@ -203,13 +199,14 @@ function M.render_hud(stage, vm)
     common.set_vis(hud, true)
     local in_shop = vm.screen == "shop"
     for i = 1, #HUD_SHOP_NODES do common.set_img_vis(hud:GetChild(HUD_SHOP_NODES[i]), in_shop) end
-    hud:GetChild("GoldVal").text = tostring(h.gold or 0)
-    hud:GetChild("LivesVal").text = tostring(h.lives or 0)
+    hud:GetChild("GoldVal").text, hud:GetChild("LivesVal").text = tostring(h.gold or 0), tostring(h.lives or 0)
     hud:GetChild("WinsVal").text = h.mode == "arena"
         and string.format("%d/%d", h.wins or 0, h.max_wins or 10) or string.format("%d胜", h.wins or 0)
-    local rx, round_val = in_shop and -206 or -542, hud:GetChild("RoundVal")
-    hud:GetChild("RoundBg"):SetAnchoredPosition(rx, 0); round_val:SetAnchoredPosition(rx, 0)
-    round_val.text = in_shop and string.format("第%d轮 · %d阶", h.round or 1, h.tier or 1) or string.format("第%d轮 · 战斗", h.round or 1)
+    local rx, round_val = in_shop and -214 or -542, hud:GetChild("RoundVal")
+    local r_ico = common.opt_child(hud, "RoundIcon")
+    hud:GetChild("RoundBg"):SetAnchoredPosition(rx, 0)
+    if r_ico then r_ico:SetAnchoredPosition(rx - 36, 0) end
+    round_val:SetAnchoredPosition(rx + 18, 0); round_val.text = string.format("第%d轮", h.round or 1)
     local has_standings = h.mode ~= "arena"
     common.set_btn_vis(hud, "BtnStandings", in_shop and has_standings)
     if has_standings then
@@ -224,11 +221,19 @@ local function render_tooltip(shop_front, shop_vm)
     local tip_box, tip = shop_front:GetChild("Tooltip"), shop_vm and shop_vm.tooltip
     if not tip then common.set_vis(tip_box, false); return end
     common.set_vis(tip_box, true)
-    local cost_str = tip.cost and string.format(" · %d 金币", tip.cost)
-        or (tip.sell_value and string.format(" · 售+%d 金币", tip.sell_value) or "")
+    local sub = tip.kind == "food" and "食物" or (tip.trigger_label or "")
     local perk_str = tip.perk and (" · [" .. tip.perk.name .. "]") or ""
-    tip_box:GetChild("Header").text = string.format("%s · %s · %s%s%s",
-        tip.name or "", tip.tier_label or "", tip.trigger_label or "", cost_str, perk_str)
+    tip_box:GetChild("Header").text = (tip.name or "") .. (sub ~= "" and (" · " .. sub) or "") .. perk_str
+    local t_txt, t_col = common.tier_badge_info(tip.tier, tip.entry_kind, tip.generated, tip.rare)
+    local coin_str = (tip.kind == "team" and tip.sell_value ~= nil) and ("+" .. tostring(tip.sell_value))
+        or (tip.cost ~= nil and tostring(tip.cost) or nil)
+    local tbg, tval = common.opt_child(tip_box, "TipTierBg"), common.opt_child(tip_box, "TipTierVal")
+    local cico, cval = common.opt_child(tip_box, "TipCoinIcon"), common.opt_child(tip_box, "TipCoinVal")
+    local tx = coin_str and 118 or 186
+    if tbg then tbg:SetAnchoredPosition(tx, 52); tbg.imageColor = t_col; common.set_img_vis(tbg, true) end
+    if tval then tval:SetAnchoredPosition(tx, 52); tval.text = t_txt; common.set_img_vis(tval, true) end
+    if cico then common.set_img_vis(cico, coin_str ~= nil) end
+    if cval then common.set_img_vis(cval, coin_str ~= nil); if coin_str then cval.text = coin_str end end
     local lines, desc, hint = {}, tip.active_desc or tip.desc_lv1 or "", (tip.hints and tip.hints[1]) or ""
     if desc ~= "" then lines[#lines + 1] = desc end
     if tip.keyword_hint and tip.keyword_hint ~= "" then lines[#lines + 1] = tip.keyword_hint end
@@ -237,19 +242,13 @@ local function render_tooltip(shop_front, shop_vm)
 end
 
 local function render_dock(shop_front, vm, shop_vm, show_fb)
-    local sel = shop_vm.selection
-    local reroll_lbl = shop_front:GetChild("BtnRerollLabel")
+    local sel, reroll_lbl = shop_vm.selection, shop_front:GetChild("BtnRerollLabel")
     shop_front:GetChild("BtnRerollBg").imageColor = shop_vm.can_reroll and C.btn_parch or C.btn_dis
     reroll_lbl.text = "刷新 1"
     pcall(function() reroll_lbl.fontColor = shop_vm.can_reroll and C.ink or C.cream end)
     local rr_coin = common.opt_child(shop_front, "BtnRerollCoin")
-    if rr_coin then
-        common.set_img_vis(rr_coin, true)
-        rr_coin.imageColor = shop_vm.can_reroll and C.coin_on or C.coin_off
-    end
-
-    local is_server = vm.hud and vm.hud.authority == "server"
-    local can_freeze, is_frozen = false, false
+    if rr_coin then common.set_img_vis(rr_coin, true); rr_coin.imageColor = shop_vm.can_reroll and C.coin_on or C.coin_off end
+    local is_server, can_freeze, is_frozen = vm.hud and vm.hud.authority == "server", false, false
     if sel and (sel.kind == "pet" or sel.kind == "food" or (sel.kind == "reward" and not is_server)) then
         local bucket = sel.kind == "pet" and shop_vm.pets or sel.kind == "food" and shop_vm.foods or shop_vm.rewards
         local offer = bucket and bucket[sel.index]
@@ -259,7 +258,6 @@ local function render_dock(shop_front, vm, shop_vm, show_fb)
     frz_lbl.text = is_frozen and "解冻" or "冻结"
     shop_front:GetChild("BtnFreezeBg").imageColor = can_freeze and C.btn_parch or C.btn_dis
     pcall(function() frz_lbl.fontColor = can_freeze and C.ink or C.cream end)
-
     local can_sell, sell_val = false, 0
     if sel and sel.kind == "team" then
         local unit = shop_vm.team_slots[sel.index]
@@ -270,15 +268,20 @@ local function render_dock(shop_front, vm, shop_vm, show_fb)
     sell_lbl:SetAnchoredPosition(can_sell and -156 or -170, -313)
     sell_lbl.text = can_sell and string.format("出售 +%d", sell_val) or "出售"
     shop_front:GetChild("BtnSellBg").imageColor = can_sell and C.btn_danger or C.btn_dis
-
     local waiting = vm.waiting_opponent == true
     shop_front:GetChild("BtnBattleLabel").text = waiting and "等待对手…" or "出战!"
     shop_front:GetChild("BtnBattleBg").imageColor = (shop_vm.can_battle and not waiting) and C.btn_pri or C.btn_dis
-
-    local fb, tip_msg = vm.last_feedback, vm.hud and vm.hud.beginner_tip
+    local fb, tips_on = vm.last_feedback, (not vm.settings or vm.settings.beginner_tips ~= false)
+    local r1_tip = nil
+    if tips_on and (shop_vm.round or (vm.hud and vm.hud.round) or 1) == 1 then
+        local n_team, gold = #(shop_vm.team or {}), shop_vm.gold or 0
+        r1_tip = n_team == 0 and "新手 1/3：点下方商店动物，再点草地空位即可上阵！"
+            or (gold >= 3 and "新手 2/3：继续买宠或点「刷新」，把同种动物拖到一起可合体升星！"
+                or "新手 3/3：金币花完啦！点右下角绿色「出战!」观看自动战斗！")
+    end
     local wait_msg = vm.mode == "room" and "已就绪，正在等待其他玩家提交阵容…" or "已就绪，正在等待对手提交阵容…"
     shop_front:GetChild("ToastBar").text = waiting and wait_msg
-        or ((show_fb and fb and fb.text ~= "") and fb.text or (tip_msg or "点选或拖拽小动物上阵，准备好即可出战！"))
+        or ((show_fb and fb and fb.text ~= "") and fb.text or (r1_tip or "点选或拖拽小动物上阵，准备好即可出战！"))
 end
 
 function M.render(stage, pool, vm, opts)
@@ -330,10 +333,11 @@ function M.render(stage, pool, vm, opts)
             local tl, tr = card:GetChild("TopLeft"), card:GetChild("TopRight")
             tl:SetAnchoredPosition(-33, 76); tl:SetSizeDelta(52, 30)
             tr:SetAnchoredPosition(32, 76); tr:SetSizeDelta(56, 30)
-            pcall(function() tl.bgColor = C.parch; tl.fontColor = C.ink end)
+            local t_txt, t_col = common.tier_badge_info(offer.tier)
+            pcall(function() tl.bgColor = t_col; tl.fontColor = C.cream end)
             common.set_img_vis(tl, true); common.set_img_vis(tr, true)
             common.set_img_vis(common.opt_child(card, "CoinIcon"), true)
-            tl.text, tr.text = string.format("%d阶", offer.tier or 1), string.format("%d ", offer.cost or 3)
+            tl.text, tr.text = t_txt, string.format("%d ", offer.cost or 3)
             common.set_img_vis(card:GetChild("FreezeIcon"), offer.frozen == true)
             show_slot_stats(card, true)
             for j = 1, #SHOP_BADGE_GEOM do
@@ -375,7 +379,7 @@ function M.render(stage, pool, vm, opts)
     local rw_frame, rw_paper, rw_card = bases:GetChild("RewardFrame"), bases:GetChild("RewardPaper"), offer_front:GetChild("Reward1")
     common.set_img_vis(rw_frame, rw_active); common.set_img_vis(rw_paper, rw_active); common.set_vis(rw_card, rw_active)
     common.set_img_vis(shop_front:GetChild("ShelfSign"), not rw_active)
-    shop_front:GetChild("ShelfSign").text = string.format("<< 商店 · %d阶", shop_vm.tier or 1)
+    shop_front:GetChild("ShelfSign").text = string.format("<< 商店 · ★%d", shop_vm.tier or 1)
     if rw_active then
         rw_frame.imageColor, rw_paper.imageColor = offer_frame_col(rw, C.frm_r), C.pap_r
         rw_card:GetChild("TopTag").text = rw_count > 1 and string.format(" 奖×%d     %d", rw_count, rw.cost or 3)

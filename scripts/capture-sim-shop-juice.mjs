@@ -388,6 +388,11 @@ async function captureAction(actionName, triggerFn, sampleSteps = 16) {
 // === Execute real interactive Shop sequence in Beyond Simulator ===
 click('Stage/LobbyFront/BtnArenaHit');
 assert.match(findControl('Stage/TopHud/RoundVal').text, /第1轮/, 'Arena must start at Round 1');
+if (findControl('Stage/Overlays').visible) {
+  assert.match(findControl('Stage/Overlays/ModalTitle').text, /玩法速览/, 'Arena mode_intro overlay must show 玩法速览');
+  click('Stage/Overlays/BtnCloseHit');
+  assert.equal(findControl('Stage/Overlays').visible, false, 'Arena mode_intro overlay must dismiss cleanly');
+}
 
 const actions = [];
 

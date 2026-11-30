@@ -105,7 +105,12 @@ local function make_mock_stage()
     local shop_front = make_node("ShopFront", 0, 0, 1280, 720, {
         make_node("FrontSign"), make_node("ShelfSign"),
         make_node("BtnFoodNextLabel"), make_node("BtnFoodNextHit"),
-        make_node("Tooltip", 392, 222, 456, 134, { make_node("Paper"), make_node("Header"), make_node("Body") }),
+        make_node("Tooltip", 392, 214, 464, 152, {
+            make_node("Paper"), make_node("Header"),
+            make_node("TipTierBg"), make_node("TipTierVal"),
+            make_node("TipCoinIcon"), make_node("TipCoinVal"),
+            make_node("Body"),
+        }),
         make_node("BtnRerollBg"), make_node("BtnRerollLabel"), make_node("BtnRerollHit"),
         make_node("BtnFreezeBg"), make_node("BtnFreezeLabel"), make_node("BtnFreezeHit"),
         make_node("BtnSellBg"), make_node("BtnSellLabel"), make_node("BtnSellHit"),

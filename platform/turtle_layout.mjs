@@ -60,28 +60,18 @@ function makePortraitSlot(index, layers) {
 function buildSceneBg() {
   return container('SceneBg', [0, 0], [1280, 720], [
     // Sunlit woodland day sky
-    img('SunGlow', [-412, 238], [236, 236], PALETTE.sunGlow, IMG.glowMd, { opacity: 0.65 }),
     img('SunCore', [-412, 238], [92, 92], PALETTE.sunCore, IMG.disc),
     img('CloudL', [-82, 256], [190, 56], PALETTE.cloud, IMG.cloudA, { opacity: 0.9 }),
-    img('CloudR', [340, 270], [148, 44], PALETTE.cloud, IMG.cloudB, { opacity: 0.84 }),
 
-    // Rolling storybook hills & framing shrubs
-    img('HillFarL', [-280, 118], [720, 176], PALETTE.hillFar, IMG.circle),
-    img('HillFarR', [280, 114], [720, 172], PALETTE.hillNear, IMG.circle),
-    img('BushL1', [-548, 164], [148, 86], PALETTE.bushDark, IMG.bushA),
-    img('BushR1', [540, 164], [150, 86], PALETTE.bushDark, IMG.bushA),
-
-    // Sunlit woodland meadow lawn
+    // Rolling storybook hill & sunlit woodland meadow lawn
+    img('HillFarL', [0, 116], [1280, 180], PALETTE.hillFar, IMG.circle),
     img('MeadowBase', [0, -108], [1280, 504], PALETTE.meadowBase),
-    img('MeadowLight', [-96, 56], [960, 150], PALETTE.meadowLight, IMG.circle, { opacity: 0.65 }),
 
     // Battle right-half: desaturated warm dusk terracotta mesa (hidden in Shop/Lobby)
     container('BattleRightBg', [320, 0], [640, 720], [
       img('MesaSkyTop', [0, 210], [640, 300], PALETTE.mesaSkyTop),
-      img('MesaSunCore', [124, 212], [108, 108], PALETTE.mesaSunCore, IMG.disc),
       img('MesaHillNear', [40, 108], [560, 172], PALETTE.mesaHillNear, IMG.circle),
       img('MesaGround', [0, -108], [640, 504], PALETTE.mesaGround),
-      img('MesaLane', [0, -28], [640, 152], PALETTE.mesaLane),
     ], { visible: false, active: false }),
 
     // Warm honey-oak shop table & deep walnut dock (visible in Shop & Lobby)
@@ -121,9 +111,6 @@ function buildBases() {
 
   const lobbyBase = container('LobbyBase', [0, 0], [1280, 720], [
     img('TitleBoard', [0, 204], [528, 130], PALETTE.ctaWalnutLight, IMG.whitePlate),
-    img('MascotPad1', [LAYOUT_COORDS.lobbyMascotX[0], LAYOUT_COORDS.lobbyMascotY - 40], [118, 26], PALETTE.padShadow, IMG.circle, { opacity: 0.35 }),
-    img('MascotPad2', [LAYOUT_COORDS.lobbyMascotX[1], LAYOUT_COORDS.lobbyMascotY - 40], [124, 28], PALETTE.padShadow, IMG.circle, { opacity: 0.35 }),
-    img('MascotPad3', [LAYOUT_COORDS.lobbyMascotX[2], LAYOUT_COORDS.lobbyMascotY - 40], [118, 26], PALETTE.padShadow, IMG.circle, { opacity: 0.35 }),
   ]);
 
   const settlementBase = container('SettlementBase', [0, 0], [1280, 720], [
@@ -171,8 +158,9 @@ function buildTopHud() {
     img('WinsIcon', [-378, 0], [24, 24], '#FFFFFF', IMG.trophyIcon),
     txt('WinsVal', [-326, 0], [72, 36], '0/10', 18, PALETTE.inkText),
 
-    img('RoundBg', [-206, 0], [140, 44], PALETTE.parchment, IMG.parchment),
-    txt('RoundVal', [-206, 0], [130, 36], '第1轮 · 1阶', 17, PALETTE.inkText),
+    img('RoundBg', [-214, 0], [124, 44], PALETTE.parchment, IMG.parchment),
+    img('RoundIcon', [-250, 0], [22, 22], '#FFFFFF', IMG.hourglass),
+    txt('RoundVal', [-196, 0], [76, 36], '第1轮', 18, PALETTE.inkText, { align: 'left' }),
 
     ...btnFlat('BtnStandings', [266, 0], [204, 44], '八席 · 8存活', IMG.whitePlate, PALETTE.ctaWalnut, PALETTE.woodText, 16),
     ...btnFlat('BtnCodex', [424, 0], [94, 44], '图鉴', IMG.whitePlate, PALETTE.ctaWalnut, PALETTE.woodText, 17),
@@ -211,7 +199,7 @@ function makeTeamSlot(i) {
   return container(`Team${i}`, [x, y], [132, 174], [
     txt('LvPill', [0, 66], [98, 34], 'Lv1 ○○', 16, PALETTE.priceGold, { background: PALETTE.lvBg, backgroundOpacity: 0.94 }),
     txt('PerkTag', [-48, 30], [48, 30], '', 16, PALETTE.inkText, { background: PALETTE.perkBg, backgroundOpacity: 0.96, visible: false }),
-    img('AtkFace', [-28, -44], [44, 44], '#E5881E', IMG.atkFist),
+    img('AtkFace', [-28, -44], [44, 44], '#DE7A14', IMG.atkFist),
     txt('AtkVal', [-28, -43], [44, 36], '2', 18, PALETTE.creamText, { outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1 }),
     img('HpRim', [28, -44], [44, 42], PALETTE.inkOutline, IMG.heart),
     img('HpFace', [28, -44], [38, 36], PALETTE.hpCrimson, IMG.heart),
@@ -225,12 +213,12 @@ function makeOfferSlot(i) {
   const x = LAYOUT_COORDS.shopOfferX[i - 1];
   const y = LAYOUT_COORDS.shopShelfY;
   return container(`Offer${i}`, [x, y], [134, 202], [
-    txt('TopLeft', [-33, 76], [52, 30], '1阶', 16, PALETTE.inkText, { background: PALETTE.parchment, backgroundOpacity: 0.96 }),
+    txt('TopLeft', [-33, 76], [52, 30], '★1', 16, PALETTE.creamText, { background: '#5A8F4A', backgroundOpacity: 0.96 }),
     txt('TopRight', [32, 76], [56, 30], '3 ', 16, PALETTE.priceInk, { align: 'right', background: PALETTE.priceGold, backgroundOpacity: 0.98 }),
     img('CoinIcon', [17, 76], [20, 20], '#FFFFFF', IMG.coin),
     img('FreezeIcon', [-44, 46], [24, 24], PALETTE.freezeTint, IMG.snowflake, { visible: false }),
-    img('AtkFace', [-30, -56], [42, 42], '#E5881E', IMG.atkFist),
-    txt('AtkVal', [-30, -55], [42, 36], '2', 18, PALETTE.creamText, { outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1 }),
+    img('AtkFace', [-30, -56], [44, 44], '#DE7A14', IMG.atkFist),
+    txt('AtkVal', [-30, -55], [44, 36], '2', 18, PALETTE.creamText, { outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1 }),
     img('HpRim', [30, -56], [42, 40], PALETTE.inkOutline, IMG.heart),
     img('HpFace', [30, -56], [36, 34], PALETTE.hpCrimson, IMG.heart),
     txt('HpVal', [30, -55], [42, 36], '2', 18, PALETTE.creamText, { outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1 }),
@@ -258,10 +246,10 @@ function makeRewardSlot() {
   return container('Reward1', [x, y], [136, 202], [
     txt('TopTag', [0, 76], [118, 30], ' 奖励      3', 16, PALETTE.priceInk, { align: 'left', background: PALETTE.priceGold, backgroundOpacity: 0.98 }),
     img('CoinIcon', [26, 76], [18, 18], '#FFFFFF', IMG.coin),
-    img('AtkFace', [-30, -56], [42, 42], '#E5881E', IMG.atkFist),
-    txt('AtkVal', [-30, -56], [42, 34], '3', 17, PALETTE.creamText, { outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1 }),
+    img('AtkFace', [-30, -56], [44, 44], '#DE7A14', IMG.atkFist),
+    txt('AtkVal', [-30, -55], [44, 34], '3', 17, PALETTE.creamText, { outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1 }),
     img('HpFace', [30, -56], [36, 34], PALETTE.hpCrimson, IMG.heart),
-    txt('HpVal', [30, -56], [42, 34], '3', 17, PALETTE.creamText, { outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1 }),
+    txt('HpVal', [30, -55], [42, 34], '3', 17, PALETTE.creamText, { outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1 }),
     txt('Name', [0, -88], [122, 34], '', 16, PALETTE.woodText, { background: PALETTE.woodWalnut, backgroundOpacity: 0.94 }),
     hit('Hit', [0, 0], [136, 202]),
   ], { visible: false });
@@ -270,13 +258,17 @@ function makeRewardSlot() {
 function buildShopFront() {
   return container('ShopFront', [0, 0], [1280, 720], [
     txt('FrontSign', [196, 82], [124, 36], '出战前排 >>', 16, PALETTE.woodText, { background: PALETTE.woodWalnut }),
-    txt('ShelfSign', [512, -138], [148, 38], '<< 商店 · 1阶', 16, PALETTE.woodText, { background: PALETTE.woodWalnut }),
+    txt('ShelfSign', [512, -138], [148, 38], '<< 商店 · ★1', 16, PALETTE.woodText, { background: PALETTE.woodWalnut }),
     ...pillFlat('BtnFoodNext', [440, -56], [116, 34], '更多食物 >', PALETTE.ctaParchment, PALETTE.inkText, 16, { txtOpts: { visible: false }, hitOpts: { active: false } }),
 
     container('Tooltip', [392, 214], [464, 152], [
       img('Paper', [0, 0], [464, 152], PALETTE.parchment, IMG.parchment),
-      txt('Header', [0, 54], [438, 36], '点击任意宠物或食物查看技能', 17, PALETTE.inkText, { align: 'left' }),
-      txt('Body', [0, -14], [438, 96], '拖拽或点选下方小动物编入上方 5 格草坪战阵。', 16, PALETTE.inkMuted, { align: 'left', valign: 'top', lines: 3 }),
+      txt('Header', [-68, 52], [300, 36], '点击任意宠物或食物查看技能', 17, PALETTE.inkText, { align: 'left' }),
+      img('TipTierBg', [118, 52], [60, 30], '#5A8F4A', IMG.whitePlate),
+      txt('TipTierVal', [118, 52], [56, 34], '★1', 16, PALETTE.creamText),
+      img('TipCoinIcon', [168, 52], [22, 22], '#FFFFFF', IMG.coin),
+      txt('TipCoinVal', [202, 52], [44, 34], '3', 17, PALETTE.inkText, { align: 'left' }),
+      txt('Body', [0, -16], [436, 98], '拖拽或点选下方小动物编入上方 5 格草坪战阵。', 16, PALETTE.inkMuted, { align: 'left', valign: 'top', lines: 3 }),
     ], { visible: false }),
 
     ...btnFlat('BtnReroll', [-526, -314], [176, 62], '刷新 1', IMG.whitePlate, PALETTE.ctaParchment, PALETTE.inkText, 20, { outline: false, labelX: -512, labelW: 128 }),
@@ -361,14 +353,18 @@ function buildPetpediaFront() {
     txt('Heading', [-308, 266], [420, 48], '动物图鉴', 26, PALETTE.inkText, { align: 'left' }),
     txt('Counts', [140, 266], [340, 38], '60宠物 · 1树懒 · 7召唤 · 27食物 · 11装备', 16, PALETTE.priceInk, { background: PALETTE.priceGold }),
     ...btnFlat('BtnClose', [492, 266], [76, 44], '返回', IMG.whitePlate, PALETTE.ctaDanger, PALETTE.creamText, 18),
-    ...pillFlat('TabPets', [-438, 208], [108, 38], '宠物 (60)', PALETTE.ctaWalnut, PALETTE.woodText, 16),
-    ...pillFlat('TabRare', [-322, 208], [104, 38], '树懒 (1)', PALETTE.ctaParchment, PALETTE.inkText, 16),
-    ...pillFlat('TabTokens', [-208, 208], [104, 38], '召唤 (7)', PALETTE.ctaParchment, PALETTE.inkText, 16),
-    ...pillFlat('TabFoods', [-92, 208], [108, 38], '食物 (27)', PALETTE.ctaParchment, PALETTE.inkText, 16),
-    ...pillFlat('TabPerks', [26, 208], [108, 38], '装备 (11)', PALETTE.ctaParchment, PALETTE.inkText, 16),
-    ...pillFlat('BtnTierFilter', [132, 208], [92, 38], '全阶', PALETTE.ctaParchment, PALETTE.inkText, 16),
-    txt('DetailHeader', [336, 210], [320, 46], '水獭 · 1阶', 22, PALETTE.inkText),
-    txt('DetailStats', [336, -14], [320, 38], '攻 1 / 命 3 · 3 金币 · 购买', 16, PALETTE.priceInk, { background: PALETTE.priceGold }),
+    ...pillFlat('TabPets', [-466, 208], [102, 38], '宠物 (60)', PALETTE.ctaWalnut, PALETTE.woodText, 16),
+    ...pillFlat('TabRare', [-359, 208], [96, 38], '树懒 (1)', PALETTE.ctaParchment, PALETTE.inkText, 16),
+    ...pillFlat('TabTokens', [-255, 208], [96, 38], '召唤 (7)', PALETTE.ctaParchment, PALETTE.inkText, 16),
+    ...pillFlat('TabFoods', [-148, 208], [102, 38], '食物 (27)', PALETTE.ctaParchment, PALETTE.inkText, 16),
+    ...pillFlat('TabPerks', [-38, 208], [102, 38], '装备 (11)', PALETTE.ctaParchment, PALETTE.inkText, 16),
+    ...pillFlat('BtnTierFilter', [69, 208], [96, 38], '全部阶位', PALETTE.ctaParchment, PALETTE.inkText, 16),
+    txt('DetailHeader', [262, 208], [160, 44], '水獭', 22, PALETTE.inkText, { align: 'left' }),
+    img('DetailTierBg', [378, 208], [60, 30], '#5A8F4A', IMG.whitePlate),
+    txt('DetailTierVal', [378, 208], [56, 34], '★1', 16, PALETTE.creamText),
+    img('DetailCoinIcon', [430, 208], [22, 22], '#FFFFFF', IMG.coin),
+    txt('DetailCoinVal', [466, 208], [44, 34], '3', 18, PALETTE.inkText, { align: 'left' }),
+    txt('DetailStats', [336, -14], [308, 38], '攻 1 / 命 3 · 购买', 16, PALETTE.priceInk, { background: PALETTE.priceGold }),
     txt('DetailSkills', [340, -144], [304, 194], '', 16, PALETTE.inkText, {
       align: 'left', valign: 'top', lines: 6, background: PALETTE.parchmentWarm, backgroundOpacity: 0.9,
     }),
