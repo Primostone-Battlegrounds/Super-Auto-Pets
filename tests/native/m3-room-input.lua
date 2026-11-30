@@ -36,6 +36,7 @@ end
 local env = setmetatable({
     script = {
         object = {GetChild = function(_, name) return get(name) end},
+        EnableUpdate = function(_, value) assert(type(value) == "boolean") end,
         RegisterServerSignalHandler = function(_, name, receive)
             assert(not signals[name])
             signals[name] = receive

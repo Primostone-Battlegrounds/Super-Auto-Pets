@@ -21,6 +21,7 @@ function node_methods:SetAnchoredPosition(x, y) self.x, self.y = x, y end
 function node_methods:SetSizeDelta(width, height) self.width, self.height = width, height end
 function node_methods:GetAnchoredPosition() return self.x, self.y end
 function node_methods:GetSizeDelta() return self.width, self.height end
+function node_methods:GetChild(name) return nodes[self.path .. "/" .. name] end
 function node_methods:GetSiblingIndex() return self.sibling or 0 end
 function node_methods:SetSiblingIndex(index) self.sibling = index end
 function node_methods:SetAsLastSibling() self.sibling = 99 end
@@ -46,7 +47,7 @@ for line in io.lines(bindings_path) do
     local path, kind, x, y, width, height = line:match("^([^\t]+)\t([^\t]+)\t([^\t]+)\t([^\t]+)\t([^\t]+)\t([^\t]+)$")
     assert(path and not nodes[path], "invalid control path " .. line)
     local parent = path:match("^(.*)/[^/]+$")
-    nodes[path] = setmetatable({ kind = kind, alive = true, parent = parent and assert(nodes[parent]), callbacks = {},
+    nodes[path] = setmetatable({ path = path, kind = kind, alive = true, parent = parent and assert(nodes[parent]), callbacks = {},
         x = assert(tonumber(x)), y = assert(tonumber(y)), width = assert(tonumber(width)), height = assert(tonumber(height)) },
         { __index = node_methods })
 end

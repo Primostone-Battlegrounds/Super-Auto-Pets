@@ -8,12 +8,13 @@ local common = client_pkg.ui_common
 local ui_shop = client_pkg.ui_shop
 local ui_battle = client_pkg.ui_battle
 local ui_overlays = client_pkg.ui_overlays
+local ui_online = client_pkg.ui_online
 
 local CLICK = Enum.CursorEventType.CursorClick
 local DOWN = Enum.CursorEventType.CursorDown
 local UP = Enum.CursorEventType.CursorUp
 
-local root, stage, app, raw_client, pool, audio
+local root, stage, app, raw_client, pool, audio, online_ctl
 local bindings = {}
 local standings_open = false
 local idle_clock = 0
@@ -22,7 +23,7 @@ local food_offset = 0
 local last_fb_seq = 0
 local feedback_ttl = 0
 
-local function play_feedback_sounds()
+local function play_feedback_sounds(scr)
     if not app or not audio then return end
     local enabled = raw_client.settings and raw_client.settings.sound_enabled ~= false
     local evs = app.drain_feedback()
@@ -30,19 +31,8 @@ local function play_feedback_sounds()
         last_fb_seq = evs[#evs].seq or (last_fb_seq + 1)
         feedback_ttl = 4.0
     end
-    for i = #evs, 1, -1 do
-        local ev = evs[i]
-        if ev.staticId then
-            audio.play(ev.staticId, enabled)
-            return
-        elseif ev.soundKey then
-            audio.play(ev.soundKey, enabled)
-            return
-        elseif ev.kind == "error" then
-            audio.play("error", enabled)
-            return
-        end
-    end
+    local snd = scr == "shop" and ui_shop.ingest_feedback(evs, nil, {food_offset = food_offset}) or ui_shop.pick_sound(evs)
+    if snd then audio.play(snd.staticId or snd.soundKey, enabled) end
 end
 
 local function refresh_all()
@@ -69,10 +59,13 @@ local function refresh_all()
     common.set_vis(stage:GetChild("PetpediaBase"), false)
     common.set_vis(stage:GetChild("PetpediaFront"), false)
 
+    if scr ~= "shop" then
+        ui_shop.reset_juice(pool, stage)
+    end
     ui_shop.render_hud(stage, vm)
 
     if scr == "lobby" then
-        ui_overlays.render_lobby(stage, pool, vm, idle_clock)
+        ui_overlays.render_lobby(stage, pool, vm, idle_clock, online_ctl and online_ctl.lobby_view() or nil)
     elseif scr == "shop" then
         if vm.last_feedback and (vm.last_feedback.seq or 0) > last_fb_seq then
             last_fb_seq = vm.last_feedback.seq
@@ -88,7 +81,7 @@ local function refresh_all()
     end
 
     ui_overlays.render_overlays(stage, vm, standings_open)
-    play_feedback_sounds()
+    play_feedback_sounds(scr)
 end
 
 local function bind_ev(node, ev_type, fn)
@@ -140,11 +133,18 @@ end
 
 local function wire_all()
     -- Lobby
-    on_click("LobbyFront/BtnRoomHit", function() standings_open = false; food_offset = 0; app.start_mode("room") end)
+    on_click("LobbyFront/BtnRoomHit", function()
+        if online_ctl then online_ctl.request_mode("room")
+        else standings_open = false; food_offset = 0; app.start_mode("room") end
+    end)
     on_click("LobbyFront/BtnArenaHit", function() standings_open = false; food_offset = 0; app.start_mode("arena") end)
-    on_click("LobbyFront/BtnDuelHit", function() standings_open = false; food_offset = 0; app.start_mode("duel") end)
+    on_click("LobbyFront/BtnDuelHit", function()
+        if online_ctl then online_ctl.request_mode("duel")
+        else standings_open = false; food_offset = 0; app.start_mode("duel") end
+    end)
     on_click("LobbyFront/BtnContinueHit", function()
-        if app.can_continue() then app.continue_match() end
+        if online_ctl then online_ctl.handle_continue_or_cancel()
+        elseif app.can_continue() then app.continue_match() end
     end)
     on_click("LobbyFront/BtnCodexHit", function()
         app.open_petpedia({category = "pets", tier = 0, page_size = 6, page = 1})
@@ -214,13 +214,14 @@ local function wire_all()
     on_click("SettlementFront/BtnReplayHit", function() app.replay_battle() end)
     on_click("SettlementFront/BtnNextRoundHit", function()
         food_offset = 0
-        if raw_client.last_settlement and raw_client.last_settlement.can_next_round then
-            app.next_round()
-        elseif raw_client.last_settlement and raw_client.last_settlement.can_fast_forward then
-            app.fast_forward_room()
-        else
-            app.restart()
-        end
+        local st = raw_client.last_settlement
+        if st and st.authority == "server" then
+            if st.ended then app.return_to_lobby()
+            elseif st.can_next_round then app.next_round()
+            elseif online_ctl then online_ctl.sync() end
+        elseif st and st.can_next_round then app.next_round()
+        elseif st and st.can_fast_forward then app.fast_forward_room()
+        else app.restart() end
     end)
     on_click("SettlementFront/BtnToLobbyHit", function() app.return_to_lobby() end)
 
@@ -315,6 +316,16 @@ function OnStart()
     app.set_petpedia_filter({category = "pets", tier = 0, page_size = 6, page = 1})
     pool = common.new_portrait_pool(stage, raw_client.art)
     audio = common.new_audio()
+    if ui_online and client_pkg.online_bridge then
+        online_ctl = ui_online.create({
+            script = script,
+            online_bridge_mod = client_pkg.online_bridge,
+            app = app,
+            raw_client = raw_client,
+            on_mode_enter = function() standings_open = false; food_offset = 0 end,
+            on_refresh = refresh_all,
+        })
+    end
     wire_all()
     refresh_all()
     script:EnableUpdate(true)
@@ -329,6 +340,7 @@ end
 
 function OnDisable()
     if audio then audio.stop() end
+    ui_shop.reset_juice(pool, stage)
     drag_src = nil
     script:EnableUpdate(false)
 end
@@ -337,6 +349,7 @@ function OnUpdate(dt)
     local delta = math.max(0, dt or 0)
     idle_clock = idle_clock + delta
     if audio then audio.tick(delta) end
+    if online_ctl then online_ctl.update(delta) end
     if not app or not stage then return end
 
     if raw_client.screen == "battle" then
@@ -351,12 +364,17 @@ function OnUpdate(dt)
         else
             ui_battle.render(stage, pool, vm, raw_client.pet_index, idle_clock)
         end
-    elseif raw_client.screen == "shop" and feedback_ttl > 0 then
-        feedback_ttl = feedback_ttl - delta
-        if feedback_ttl <= 0 then
-            feedback_ttl = 0
-            local vm = app.view_model()
-            ui_shop.render(stage, pool, vm, {food_offset = food_offset, show_fb = false})
+    elseif raw_client.screen == "shop" then
+        if ui_shop.has_active_juice() then
+            ui_shop.tick_juice(stage, pool, nil, delta)
+        end
+        if feedback_ttl > 0 then
+            feedback_ttl = feedback_ttl - delta
+            if feedback_ttl <= 0 then
+                feedback_ttl = 0
+                local vm = app.view_model()
+                ui_shop.render(stage, pool, vm, {food_offset = food_offset, show_fb = false})
+            end
         end
     elseif raw_client.screen == "lobby" then
         ui_overlays.animate_lobby(pool, idle_clock)
@@ -365,6 +383,7 @@ end
 
 function OnDestroy()
     OnDisable()
+    if online_ctl then online_ctl.destroy() end
     for _, b in ipairs(bindings) do
         if b[1] and b[1].alive then
             pcall(function() b[1]:RemoveCursorEventListener(b[2], b[3]) end)
@@ -372,5 +391,5 @@ function OnDestroy()
     end
     bindings = {}
     if pool then pool.clear_all() end
-    app, raw_client, pool, audio, stage, root = nil, nil, nil, nil, nil, nil
+    app, raw_client, pool, audio, online_ctl, stage, root = nil, nil, nil, nil, nil, nil, nil
 end

@@ -4,19 +4,30 @@
  * Always enforces MILIASTRA_ALLOW_LIVE_WRITE=0 and mounts ONLY entry script on root
  * while keeping library scripts as require()-only (controlId: null).
  *
- * Outputs HD PNGs to docs/evidence/golden-ui/ (or --out <dir>):
- *   sim-lobby-1600x900.png, sim-lobby-1280x720.png
- *   sim-shop-1600x900.png,  sim-shop-1280x720.png
- *   sim-battle-1600x900.png, sim-battle-1280x720.png
- *   sim-settlement-1600x900.png
- *   sim-petpedia-1600x900.png
+ * Verifies all 3 product modes end-to-end:
+ *   1. Single-Player Arena (pc-16-9 & mobile-16-9): shop juice, battle playback,
+ *      settlement, Round 2, return to lobby & Continue, 106-entry Petpedia, Settings.
+ *   2. Native 1v1 Friend Duel (playerCount: 2, beyond_simulator_signal_fixture):
+ *      unsynced lobby refusal, AP_GameLobby sync, real AP_GameChooseMode(2),
+ *      dual-client setPlayView(1) vs setPlayView(2) private shop isolation,
+ *      real AP_DuelRequest buy/reroll/ready, tampered AP_DuelReplay rejection
+ *      (replay_mismatch), genuine AP_DuelReplay playback & authoritative settlement.
+ *   3. Native 8-Player Room (playerCount: 2 + 6 bots, beyond_simulator_signal_fixture):
+ *      explicit bot-fill confirmation (AP_GameChooseMode(8, fill=true)),
+ *      dual-client AP_RoomView private shop isolation + 8-seat live standings,
+ *      real AP_RoomRequest, genuine AP_RoomReplay battle playback with clash VFX,
+ *      disconnect/reconnect Round 2 recovery, and terminal 8-seat champion settlement.
+ *
+ * Outputs 10 HD PNGs to docs/evidence/golden-ui/ (or --out <dir>) and writes
+ * docs/evidence/v4-sim-3modes-receipt.json.
  */
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { nativeTurtle, turtleInterface, turtleScript, turtleSeed } from '../platform/turtle-native.mjs';
+import { nativeTurtle, turtleInterface, turtleScript, turtleSeed, turtleSignals } from '../platform/turtle-native.mjs';
 
 process.env.MILIASTRA_ALLOW_LIVE_WRITE = '0';
 
@@ -25,6 +36,7 @@ const toolsRoot = path.resolve(repoRoot, '..', '.tools');
 const mcpRoot = process.env.MILIASTRA_MCP_ROOT || path.join(toolsRoot, 'mcp');
 const simRoot = process.env.MILIASTRA_SIM_ROOT || path.join(toolsRoot, 'simulator');
 const scratchRoot = path.join(toolsRoot, 'sim-scratch');
+const luaBin = process.env.LUA53 || path.join(toolsRoot, 'bin', process.platform === 'win32' ? 'lua5.3.exe' : 'lua5.3');
 
 const args = process.argv.slice(2);
 const argVal = (flag, fallback) => {
@@ -44,6 +56,112 @@ const { LuaRuntime } = await import(pathToFileURL(path.join(simRoot, 'client/lua
 
 const parse = createRequire(path.join(mcpRoot, 'package.json'))('luaparse').parse;
 
+// Deterministic Lua oracle using the EXACT compiled server profile (autopets.release_data + autopets.battle.resolve)
+function queryWireOracle() {
+  const luaCode = `
+package.path = "src/?.lua;platform/?.lua;" .. package.path
+local release_data = require("autopets.release_data")
+local battle = require("autopets.battle")
+local bridge = require("turtle_online_bridge")
+local codec = bridge.build_wire_codec(release_data, "release")
+
+local function out_code(res)
+    if res.status == "strike_limit" then return 4 end
+    return res.outcome == "win" and 1 or (res.outcome == "loss" and 2 or 3)
+end
+
+local function enc_arr(arr)
+    local t = {}
+    for i = 1, #arr do t[i] = tostring(arr[i]) end
+    return "[" .. table.concat(t, ",") .. "]"
+end
+
+-- Duel replay pair (2v2 release pets solved by authoritative autopets.battle.resolve)
+local d_left = {
+    {id = "reed_turtle", uid = 1, attack = 1, health = 4, level = 1, xp = 0},
+    {id = "ember_swift", uid = 2, attack = 2, health = 2, level = 1, xp = 0},
+}
+local d_right = {
+    {id = "alder_marmot", uid = 3, attack = 2, health = 5, level = 1, xp = 0},
+    {id = "maple_fox", uid = 4, attack = 4, health = 2, level = 1, xp = 0},
+}
+local d_res = battle.resolve(d_left, d_right, 42, release_data)
+local d_f1 = assert(bridge.encode_formation(d_left, "duel", codec))
+local d_f2 = assert(bridge.encode_formation(d_right, "duel", codec))
+
+-- Room replay pair (3v3 release pets for rich clash starburst + damage popups)
+local r_left = {
+    {id = "ember_swift", uid = 11, attack = 2, health = 2, level = 1, xp = 0},
+    {id = "reed_turtle", uid = 12, attack = 1, health = 4, level = 1, xp = 0},
+    {id = "dawn_tapir", uid = 13, attack = 4, health = 8, level = 1, xp = 0},
+}
+local r_right = {
+    {id = "cottontail_rabbit", uid = 21, attack = 2, health = 1, level = 1, xp = 0},
+    {id = "alder_marmot", uid = 22, attack = 2, health = 5, level = 1, xp = 0},
+    {id = "river_otter", uid = 23, attack = 3, health = 3, level = 1, xp = 0},
+}
+local r_res = battle.resolve(r_left, r_right, 88, release_data)
+local r_f1 = assert(bridge.encode_formation(r_left, "room", codec))
+local r_f2 = assert(bridge.encode_formation(r_right, "room", codec))
+
+local pets = {
+    reed_turtle = codec.pet_to_wire.reed_turtle,
+    ember_swift = codec.pet_to_wire.ember_swift,
+    cottontail_rabbit = codec.pet_to_wire.cottontail_rabbit,
+    alder_marmot = codec.pet_to_wire.alder_marmot,
+    maple_fox = codec.pet_to_wire.maple_fox,
+    river_otter = codec.pet_to_wire.river_otter,
+    dawn_tapir = codec.pet_to_wire.dawn_tapir,
+}
+local foods = {
+    dew_berry = codec.food_to_wire.dew_berry,
+    sun_seed = codec.food_to_wire.sun_seed,
+    stone_jelly = codec.food_to_wire.stone_jelly,
+    glow_bun = codec.food_to_wire.glow_bun,
+    wind_rice = codec.food_to_wire.wind_rice,
+}
+local parts = {}
+for k, v in pairs(pets) do parts[#parts + 1] = string.format("%q:%d", k, v) end
+local fparts = {}
+for k, v in pairs(foods) do fparts[#fparts + 1] = string.format("%q:%d", k, v) end
+
+print(string.format(
+    '{"profile":"release","pets":{%s},"foods":{%s},"duel":{"seed":42,"outcome":%d,"first":%s,"second":%s},"room":{"seed":88,"outcome":%d,"first":%s,"second":%s}}',
+    table.concat(parts, ","), table.concat(fparts, ","),
+    out_code(d_res), enc_arr(d_f1), enc_arr(d_f2),
+    out_code(r_res), enc_arr(r_f1), enc_arr(r_f2)
+))
+`;
+  const out = execFileSync(luaBin, ['-E', '-e', luaCode], { cwd: repoRoot, encoding: 'utf8', timeout: 15_000 }).trim();
+  return JSON.parse(out);
+}
+
+const wireOracle = queryWireOracle();
+
+function packShopWire({ round = 1, tier = 1, gold = 10, pets = [], foods = [], team = [], rewards = [] }) {
+  const raw = [round, tier, gold, 0, 0, team.length];
+  for (let i = 0; i < 3; i++) {
+    const o = pets[i];
+    const code = o ? (o.frozen ? -o.code : o.code) : 0;
+    raw.push(code);
+  }
+  for (let i = 0; i < 2; i++) {
+    const o = foods[i];
+    const code = o ? (o.frozen ? -o.code : o.code) : 0;
+    raw.push(code);
+  }
+  for (let i = 0; i < 5; i++) {
+    const u = team[i];
+    if (u) {
+      raw.push(u.code, u.uid || (i + 1), u.atk || 2, u.hp || 2, u.lv || 1, u.xp || 0);
+    } else {
+      raw.push(0, 0, 0, 0, 0, 0);
+    }
+  }
+  for (const rw of rewards) raw.push(rw);
+  return raw;
+}
+
 // 1. Obtain or build isolated temporary GIL
 let mapPath = gilArg;
 if (!mapPath) {
@@ -52,6 +170,9 @@ if (!mapPath) {
   const bundle = nativeTurtle(parse);
   let cur = path.join(workDir, 'input.gil');
   fs.copyFileSync(fixture, cur);
+  for (const [name, parameters] of Object.entries(turtleSignals)) {
+    cur = sceneSave.addSignal({ mapPath: cur, name, parameters, outputName: 'sig-' + name }, workDir).mapPath;
+  }
   for (const s of bundle.libraryScripts) {
     cur = sceneSave.setClientScript({ mapPath: cur, name: s.name, source: s.source, outputName: 'lib-' + s.name }, workDir).mapPath;
   }
@@ -111,12 +232,8 @@ function loadNativeProject(gilPath, uiName) {
     assert.ok(Number.isSafeInteger(guid), `Missing native ID: ${trail}`);
     count++;
     const n = {
-      id: 'n' + guid,
-      guid,
-      name: s.name,
-      kind: kinds[s.kind],
-      active: s.active !== false,
-      visible: s.visible !== false,
+      id: 'n' + guid, guid, name: s.name, kind: kinds[s.kind],
+      active: s.active !== false, visible: s.visible !== false,
       canControllerFocus: s.focusable === true,
       transformByPlatform: Object.fromEntries(platforms.map((p, i) => [p, transform({ ...s, ...s.devices?.[devices[i]] })])),
       children: (s.children ?? []).map(c => convert(c, trail === '/' ? c.name : `${trail}/${c.name}`)).reverse(),
@@ -124,34 +241,24 @@ function loadNativeProject(gilPath, uiName) {
     };
     if (n.kind === 'container') {
       Object.assign(n, {
-        showCursor: !!s.showCursor,
-        disableKeyEventPassthrough: !!s.blockKeys,
-        disableCursorEventPassthrough: !!s.blockCursor,
-        isolateNavigation: !!s.isolateNavigation,
+        showCursor: !!s.showCursor, disableKeyEventPassthrough: !!s.blockKeys,
+        disableCursorEventPassthrough: !!s.blockCursor, isolateNavigation: !!s.isolateNavigation,
       });
     }
     if (n.kind === 'image') {
       Object.assign(n, {
-        imageSource: 'StaticReference',
-        imageType: s.imageType === 'stretch' ? 'Stretch' : 'Basic',
-        imageId: s.image,
-        imageColor: argb(s.colour, s.opacity),
-        enableMask: !!s.mask,
+        imageSource: 'StaticReference', imageType: s.imageType === 'stretch' ? 'Stretch' : 'Basic',
+        imageId: s.image, imageColor: argb(s.colour, s.opacity), enableMask: !!s.mask,
       });
     }
     if (n.kind === 'textbox') {
       const t = s.text ?? {};
       Object.assign(n, {
-        text: t.content ?? '',
-        fontSize: t.fontSize ?? 20,
-        fontColor: argb(t.colour, t.opacity),
-        bgColor: argb(t.background ?? '#000000', t.backgroundOpacity ?? 0),
-        adaptiveFontSize: !!t.autoSize,
-        minimumFontSize: t.minFontSize ?? 20,
-        horizontalAlignment: align[t.align] ?? 'Left',
-        verticalAlignment: align[t.valign] ?? 'Top',
-        enableOutline: t.outline !== false,
-        outlineColor: argb(t.outlineColour ?? '#333333', t.outlineOpacity ?? 0.2),
+        text: t.content ?? '', fontSize: t.fontSize ?? 20,
+        fontColor: argb(t.colour, t.opacity), bgColor: argb(t.background ?? '#000000', t.backgroundOpacity ?? 0),
+        adaptiveFontSize: !!t.autoSize, minimumFontSize: t.minFontSize ?? 20,
+        horizontalAlignment: align[t.align] ?? 'Left', verticalAlignment: align[t.valign] ?? 'Top',
+        enableOutline: t.outline !== false, outlineColor: argb(t.outlineColour ?? '#333333', t.outlineOpacity ?? 0.2),
       });
     }
     if (n.kind === 'button' || n.kind === 'cursor') {
@@ -161,23 +268,15 @@ function loadNativeProject(gilPath, uiName) {
   }
 
   const root = convert({
-    ...readback.interface,
-    kind: 'container',
-    name: uiName,
-    children: readback.interface.controls,
-    size: [0, 0],
-    anchor: { min: [0, 0], max: [1, 1] },
+    ...readback.interface, kind: 'container', name: uiName,
+    children: readback.interface.controls, size: [0, 0], anchor: { min: [0, 0], max: [1, 1] },
   }, '/');
 
   const scriptEntries = scripts.map((s, i) => {
     const isMounted = rootMountedNames.has(s.name);
     return {
-      id: 'script' + i,
-      guid: s.scriptId,
-      path: s.file ?? `${s.name}.lua`,
-      source: s.source,
-      controlAsset: isMounted ? 'server' : null,
-      controlId: isMounted ? root.id : null,
+      id: 'script' + i, guid: s.scriptId, path: s.file ?? `${s.name}.lua`, source: s.source,
+      controlAsset: isMounted ? 'server' : null, controlId: isMounted ? root.id : null,
     };
   });
   root.scriptMappingIds = scriptEntries.filter(s => s.controlId === root.id).map(s => s.guid);
@@ -186,12 +285,8 @@ function loadNativeProject(gilPath, uiName) {
     layoutSchemaVersion: 2,
     canvasId: 'pc-16-9',
     root: {
-      ...root,
-      id: 'holder' + readback.containerId,
-      guid: readback.containerId,
-      kind: 'server-container',
-      scriptMappingIds: [],
-      children: [root],
+      ...root, id: 'holder' + readback.containerId, guid: readback.containerId,
+      kind: 'server-container', scriptMappingIds: [], children: [root],
     },
   };
   return { project, scripts: scriptEntries, controlCount: count, scriptParameters };
@@ -241,6 +336,8 @@ function makeHelpers(session) {
     simSession.stepPlay(session, 1 / 60);
   };
 
+  const readText = trail => findControl(trail).text;
+
   const auditAndCapture = async (filename, label) => {
     const paths = new Map();
     const activeHits = [];
@@ -266,7 +363,6 @@ function makeHelpers(session) {
     const errLogs = snap.logs.filter(l => /error/i.test(l.level));
     assert.deepEqual(errLogs, [], `${label}: runtime errors=${JSON.stringify(errLogs)}`);
 
-    // Check every visible non-empty text box fits with visibleLineCount > 0
     const clippedTexts = [];
     let visibleTextCount = 0;
     for (const item of snap.paint) {
@@ -286,7 +382,6 @@ function makeHelpers(session) {
       }
     }
 
-    // Check active cursorAreas for overlaps (tolerance 1px)
     const overlaps = [];
     for (let i = 0; i < activeHits.length; i++) {
       for (let j = i + 1; j < activeHits.length; j++) {
@@ -306,6 +401,7 @@ function makeHelpers(session) {
 
     assert.deepEqual(clippedTexts, [], `${label} clipped/missing texts: ${JSON.stringify(clippedTexts)}`);
     assert.deepEqual(overlaps, [], `${label} overlapping active buttons: ${JSON.stringify(overlaps)}`);
+    assert.equal(prepared.warnings?.length || 0, 0, `${label} asset warnings: ${JSON.stringify(prepared.warnings)}`);
 
     return {
       label,
@@ -319,28 +415,28 @@ function makeHelpers(session) {
     };
   };
 
-  return { findControl, click, auditAndCapture };
+  return { findControl, click, readText, auditAndCapture };
 }
 
 const report = [];
 const modeReceipts = {};
 
+// === 1. Single-Player Arena on BOTH pc-16-9 (1600x900) and mobile-16-9 (1280x720) ===
 for (const cfg of [
-  { canvasId: 'pc-16-9', tag: '1600x900', runThreeModes: true },
-  { canvasId: 'mobile-16-9', tag: '1280x720', runThreeModes: false },
+  { canvasId: 'pc-16-9', tag: '1600x900' },
+  { canvasId: 'mobile-16-9', tag: '1280x720' },
 ]) {
   const session = simSession.startPlay(project, { scripts, canvasId: cfg.canvasId, language: 'zh-CN' });
-  assert.equal(session.mountError, null, `StartPlay mountError on ${cfg.canvasId}: ${session.mountError}`);
+  assert.equal(session.mountError, null, `Arena mountError (${cfg.tag}): ${session.mountError}`);
   for (let i = 0; i < 6; i++) simSession.stepPlay(session, 1 / 60);
-  const { findControl, click, auditAndCapture } = makeHelpers(session);
-  const readText = trail => findControl(trail).text;
+  const { click, readText, auditAndCapture } = makeHelpers(session);
 
-  // 1. Lobby
+  // Capture Lobby (clean initial state)
   report.push(await auditAndCapture(`sim-lobby-${cfg.tag}.png`, `Lobby (${cfg.tag})`));
 
-  // 2. Mode A: 8-Player Room (Lobby -> Shop -> Standings -> Battle -> Settlement -> Petpedia)
-  click('Stage/LobbyFront/BtnRoomHit');
-  assert.match(readText('Stage/TopHud/RoundVal'), /第1轮/, 'Room should start at Round 1');
+  // Arena Shop: buy, reroll, freeze, feed, step shop juice cleanly to rest
+  click('Stage/LobbyFront/BtnArenaHit');
+  assert.match(readText('Stage/TopHud/RoundVal'), /第1轮/, 'Arena must start at Round 1');
   click('Stage/OfferFront/Offer1/Hit');
   click('Stage/TeamFront/Team1/Hit');
   click('Stage/OfferFront/Offer2/Hit');
@@ -348,21 +444,320 @@ for (const cfg of [
   click('Stage/ShopFront/BtnRerollHit');
   click('Stage/OfferFront/Offer1/Hit');
   click('Stage/ShopFront/BtnFreezeHit');
+  click('Stage/OfferFront/Food1/Hit');
+  click('Stage/TeamFront/Team1/Hit');
+  for (let i = 0; i < 24; i++) simSession.stepPlay(session, 1 / 60);
   click('Stage/OfferFront/Offer2/Hit');
-  report.push(await auditAndCapture(`sim-shop-${cfg.tag}.png`, `Shop (${cfg.tag})`));
+  report.push(await auditAndCapture(`sim-shop-${cfg.tag}.png`, `Shop Arena (${cfg.tag})`));
 
-  // Check Standings drawer opens & closes cleanly in Room mode
-  click('Stage/TopHud/BtnStandingsHit');
-  assert.match(readText('Stage/Overlays/ModalTitle'), /实时榜单/);
+  // Arena Battle + playback controls (speed, pause, step, skip)
+  click('Stage/ShopFront/BtnBattleHit');
+  click('Stage/BattleFront/BtnSpeedHit');
+  assert.equal(readText('Stage/BattleFront/BtnSpeedLabel'), '2x');
+  click('Stage/BattleFront/BtnPauseHit');
+  assert.equal(readText('Stage/BattleFront/BtnPauseLabel'), '继续');
+  click('Stage/BattleFront/BtnNextHit');
+  click('Stage/BattleFront/BtnSkipHit');
+  assert.match(readText('Stage/SettlementFront/ModeBadge'), /单人竞技场/);
+  click('Stage/SettlementFront/BtnNextRoundHit');
+  assert.match(readText('Stage/TopHud/RoundVal'), /第2轮/, 'Arena must advance to Round 2');
+
+  // Return to Lobby -> Continue resumes Round 2 -> Codex (106 entries) -> Settings
+  click('Stage/TopHud/BtnLobbyHit');
+  assert.equal(readText('Stage/LobbyFront/BtnContinueLabel'), '继续对局');
+  click('Stage/LobbyFront/BtnContinueHit');
+  assert.match(readText('Stage/TopHud/RoundVal'), /第2轮/, 'Continue must resume Round 2');
+
+  // Settings overlay verification
+  click('Stage/TopHud/BtnSettingsHit');
+  click('Stage/Overlays/SettingsBody/ToggleSoundHit');
+  assert.match(readText('Stage/Overlays/SettingsBody/ToggleSoundLabel'), /关闭/);
+  click('Stage/Overlays/SettingsBody/ToggleSoundHit');
   click('Stage/Overlays/BtnCloseHit');
 
-  // 3. Start Battle and capture real clash starburst + floating damage popups
+  // 106-entry Petpedia capture on BOTH resolutions
+  click('Stage/TopHud/BtnCodexHit');
+  click('Stage/PetpediaFront/CardHit2');
+  report.push(await auditAndCapture(`sim-petpedia-${cfg.tag}.png`, `Petpedia (${cfg.tag})`));
+  if (cfg.canvasId === 'pc-16-9') {
+    click('Stage/PetpediaFront/BtnTierFilterHit');
+    assert.match(readText('Stage/PetpediaFront/BtnTierFilterLabel'), /1阶/);
+    click('Stage/PetpediaFront/TabFoodsHit');
+    click('Stage/PetpediaFront/BtnCloseHit');
+  }
+  const finalSnap = simSession.playSnapshot(session, { inspect: true, paint: false });
+  assert.deepEqual(finalSnap.logs.filter(l => /error/i.test(l.level)), [], `Arena errors (${cfg.tag})`);
+  simSession.stopPlay(session);
+}
+
+modeReceipts.arena = {
+  ok: true,
+  authority: 'local_arena',
+  canvases: ['1600x900', '1280x720'],
+  playbackControlsVerified: ['speed_2x', 'pause', 'step_next', 'skip'],
+  advancedToRound: 2,
+  continueMatchVerified: true,
+  petpedia106Verified: true,
+  settingsOverlayVerified: true,
+};
+
+// === 2. Native 1v1 Friend Duel Signal Loop (playerCount: 2) ===
+{
+  const session = simSession.startPlay(project, {
+    scripts, canvasId: 'pc-16-9', language: 'zh-CN', playerCount: 2, viewPlayerIndex: 1,
+  });
+  assert.equal(session.mountError, null, `Duel mountError: ${session.mountError}`);
+  for (let i = 0; i < 4; i++) simSession.stepPlay(session, 1 / 60);
+  const { click, readText } = makeHelpers(session);
+
+  // (a) Unsynced refusal: clicking BtnDuelHit BEFORE AP_GameLobby must stay on Lobby with Chinese refusal!
+  const beforeUnsynced = session.server.inbound().length;
+  click('Stage/LobbyFront/BtnDuelHit');
+  assert.equal(session.server.inbound().length, beforeUnsynced, 'Unsynced duel click must not send choose mode');
+  assert.match(readText('Stage/LobbyFront/LobbyTip'), /未同步/, 'Unsynced duel must show Chinese refusal');
+
+  // (b) Sync AP_GameLobby (present=2, waiting=0, duelReason=0, roomReason=0) to both clients
+  const initIn = session.server.inbound();
+  const p1Poll = initIn.find(e => e.playerIndex === 1 && e.name === 'AP_GameChooseMode');
+  const p2Poll = initIn.find(e => e.playerIndex === 2 && e.name === 'AP_GameChooseMode');
+  assert.ok(p1Poll && p2Poll, 'Both clients must send initial AP_GameChooseMode(0) lobby query');
+  session.server.sendToClient('AP_GameLobby', [0, 2, 0, 0, 0, p1Poll.values[2], 2, 0, 0, 0], { target: 'Player1' });
+  session.server.sendToClient('AP_GameLobby', [0, 2, 0, 0, 0, p2Poll.values[2], 2, 0, 0, 0], { target: 'Player2' });
+  simSession.stepPlay(session, 1 / 60);
+  assert.match(readText('Stage/LobbyFront/Subtitle'), /已进入 2 人/);
+
+  // (c) Player 1 clicks BtnDuelHit -> real AP_GameChooseMode(2, false, reqId) sent!
+  click('Stage/LobbyFront/BtnDuelHit');
+  const chooseDuel = session.server.inbound().filter(e => e.playerIndex === 1 && e.name === 'AP_GameChooseMode' && e.values[0] === 2).at(-1);
+  assert.ok(chooseDuel && chooseDuel.values[1] === false, 'P1 must transmit real AP_GameChooseMode(2, false, reqId)');
+
+  // Server accepts mode=2 and delivers isolated private shops to P1 and P2
+  session.server.sendToClient('AP_GameLobby', [2, 2, 0, 2, 0, chooseDuel.values[2], 2, 4, 4, chooseDuel.values[2]], { target: 'Player1' });
+  session.server.sendToClient('AP_GameLobby', [2, 2, 0, 2, 0, 0, 2, 4, 4, 0], { target: 'Player2' });
+
+  const p1Shop0 = packShopWire({
+    round: 1, tier: 1, gold: 10,
+    pets: [{ code: wireOracle.pets.reed_turtle }, { code: wireOracle.pets.ember_swift }, { code: wireOracle.pets.cottontail_rabbit }],
+    foods: [{ code: wireOracle.foods.dew_berry }, { code: wireOracle.foods.sun_seed }],
+    team: [],
+  });
+  const p2Shop0 = packShopWire({
+    round: 1, tier: 1, gold: 10,
+    pets: [{ code: wireOracle.pets.alder_marmot }, { code: wireOracle.pets.maple_fox }, { code: wireOracle.pets.river_otter }],
+    foods: [{ code: wireOracle.foods.stone_jelly }, { code: wireOracle.foods.glow_bun }],
+    team: [],
+  });
+  let duelVer = 1;
+  session.server.sendToClient('AP_DuelSnapshot', [2, 1, 1, 0, false, false, 0, duelVer, 1, 0, 0, 60, 0, 5, 5, 0], { target: 'Player1' });
+  session.server.sendToClient('AP_DuelMarket', [1, duelVer, p1Shop0], { target: 'Player1' });
+  session.server.sendToClient('AP_DuelSnapshot', [2, 2, 1, 0, false, false, 0, duelVer, 1, 0, 0, 60, 0, 5, 5, 0], { target: 'Player2' });
+  session.server.sendToClient('AP_DuelMarket', [1, duelVer, p2Shop0], { target: 'Player2' });
+  simSession.stepPlay(session, 1 / 60);
+
+  assert.equal(readText('Stage/TopHud/GoldVal'), '10');
+  assert.equal(readText('Stage/OfferFront/Offer1/Name'), '芦纹龟');
+
+  // (d) Player 1 buys Offer1 -> real AP_DuelRequest(action=11) -> server updates ONLY Player 1!
+  click('Stage/OfferFront/Offer1/Hit');
+  click('Stage/TeamFront/Team1/Hit');
+  const p1Buy = session.server.inbound().filter(e => e.playerIndex === 1 && e.name === 'AP_DuelRequest' && e.values[0] === 11).at(-1);
+  assert.ok(p1Buy, 'P1 must transmit real AP_DuelRequest(action=11 buy)');
+  duelVer++;
+  const p1Shop1 = packShopWire({
+    round: 1, tier: 1, gold: 7,
+    pets: [null, { code: wireOracle.pets.ember_swift }, { code: wireOracle.pets.cottontail_rabbit }],
+    foods: [{ code: wireOracle.foods.dew_berry }, { code: wireOracle.foods.sun_seed }],
+    team: [{ code: wireOracle.pets.reed_turtle, uid: 1, atk: 1, hp: 4, lv: 1, xp: 0 }],
+  });
+  session.server.sendToClient('AP_DuelSnapshot', [2, 1, 1, 0, false, false, 0, duelVer, 2, 0, 0, 58, p1Buy.values[3], 5, 5, 0], { target: 'Player1' });
+  session.server.sendToClient('AP_DuelMarket', [1, duelVer, p1Shop1], { target: 'Player1' });
+  simSession.stepPlay(session, 1 / 60);
+  assert.equal(readText('Stage/TopHud/GoldVal'), '7', 'P1 gold must drop to 7 after server ack');
+
+  // Switch viewport to Player 2 -> verify strict private shop isolation!
+  simSession.setPlayView(session, 2);
+  simSession.stepPlay(session, 1 / 60);
+  assert.equal(readText('Stage/TopHud/GoldVal'), '10', 'P2 gold must remain strictly isolated at 10');
+  assert.equal(readText('Stage/OfferFront/Offer1/Name'), '赤桤旱獭', 'P2 shelf must remain strictly isolated');
+
+  // Player 2 buys Offer1 & readies
+  click('Stage/OfferFront/Offer1/Hit');
+  click('Stage/TeamFront/Team1/Hit');
+  const p2Buy = session.server.inbound().filter(e => e.playerIndex === 2 && e.name === 'AP_DuelRequest' && e.values[0] === 11).at(-1);
+  assert.ok(p2Buy, 'P2 must transmit real AP_DuelRequest(action=11 buy)');
+  duelVer++;
+  const p2Shop1 = packShopWire({
+    round: 1, tier: 1, gold: 7,
+    pets: [null, { code: wireOracle.pets.maple_fox }, { code: wireOracle.pets.river_otter }],
+    foods: [{ code: wireOracle.foods.stone_jelly }, { code: wireOracle.foods.glow_bun }],
+    team: [{ code: wireOracle.pets.alder_marmot, uid: 3, atk: 2, hp: 5, lv: 1, xp: 0 }],
+  });
+  session.server.sendToClient('AP_DuelSnapshot', [2, 2, 1, 0, false, false, 0, duelVer, 2, 0, 0, 56, p2Buy.values[3], 5, 5, 0], { target: 'Player2' });
+  session.server.sendToClient('AP_DuelMarket', [1, duelVer, p2Shop1], { target: 'Player2' });
+  simSession.stepPlay(session, 1 / 60);
+  assert.equal(readText('Stage/TopHud/GoldVal'), '7');
+
+  // Player 1 clicks Battle (ready) -> real AP_DuelRequest(action=1)
+  simSession.setPlayView(session, 1);
   click('Stage/ShopFront/BtnBattleHit');
+  const p1Ready = session.server.inbound().filter(e => e.playerIndex === 1 && e.name === 'AP_DuelRequest' && e.values[0] === 1).at(-1);
+  assert.ok(p1Ready, 'P1 must transmit real AP_DuelRequest(action=1 ready)');
+
+  // Server settles round 1 (phase=1)
+  duelVer++;
+  const dOut = wireOracle.duel.outcome;
+  const p1Lives = dOut === 2 ? 4 : 5;
+  const p2Lives = dOut === 1 ? 4 : 5;
+  session.server.sendToClient('AP_DuelSnapshot', [2, 1, 1, 1, true, false, 1, duelVer, 1, 0, 0, 30, p1Ready.values[3], p1Lives, p2Lives, dOut], { target: 'Player1' });
+  session.server.sendToClient('AP_DuelSnapshot', [2, 2, 1, 1, true, false, 1, duelVer, 1, 0, 0, 30, 0, p2Lives, p1Lives, dOut], { target: 'Player2' });
+  simSession.stepPlay(session, 1 / 60);
+
+  // (e) Inject TAMPERED AP_DuelReplay (forged outcome) -> MUST be rejected with replay_mismatch!
+  const forgedOutcome = (dOut % 3) + 1;
+  session.server.sendToClient('AP_DuelReplay', [1, wireOracle.duel.seed, forgedOutcome, wireOracle.duel.first, wireOracle.duel.second], { target: 'Player1' });
+  simSession.stepPlay(session, 1 / 60);
+  const mismatchLogs = simSession.playSnapshot(session, { inspect: true, paint: false }).logs;
+  const sawMismatch = mismatchLogs.some(l => /AUTO_PETS_TURTLE replay_mismatch/.test(l.text || ''));
+  assert.ok(sawMismatch, `Expected AUTO_PETS_TURTLE replay_mismatch log on tampered AP_DuelReplay, got: ${JSON.stringify(mismatchLogs)}`);
+
+  // (f) Inject GENUINE AP_DuelReplay -> accepted, enters battle playback, skip -> authoritative settlement!
+  session.server.sendToClient('AP_DuelReplay', [1, wireOracle.duel.seed, dOut, wireOracle.duel.first, wireOracle.duel.second], { target: 'AllPlayers' });
+  for (let f = 0; f < 30; f++) simSession.stepPlay(session, 1 / 60);
+  click('Stage/BattleFront/BtnSkipHit');
+  assert.match(readText('Stage/SettlementFront/ModeBadge'), /好友 1v1/);
+  assert.equal(readText('Stage/SettlementFront/BtnNextRoundLabel'), '确认下一轮', 'Duel mid-match settlement CTA must say 确认下一轮');
+  click('Stage/SettlementFront/BtnNextRoundHit');
+  const p1Cont = session.server.inbound().filter(e => e.playerIndex === 1 && e.name === 'AP_DuelRequest' && e.values[0] === 2).at(-1);
+  assert.ok(p1Cont, 'Clicking 确认下一轮 in Duel must transmit real AP_DuelRequest(action=2)');
+
+  const finalSnap = simSession.playSnapshot(session, { inspect: true, paint: false });
+  assert.deepEqual(finalSnap.logs.filter(l => /error/i.test(l.level)), [], 'Zero runtime errors in 1v1 Duel signal loop');
+  simSession.stopPlay(session);
+
+  modeReceipts.duel = {
+    ok: true,
+    authority: 'server',
+    serverWireProfile: 'release_exact_parity',
+    serverTransport: 'beyond_simulator_signal_fixture',
+    playerCount: 2,
+    unsyncedRefusalVerified: true,
+    privateShopIsolationVerified: true,
+    realClientSignalsVerified: ['AP_GameChooseMode', 'AP_DuelRequest:buy', 'AP_DuelRequest:ready', 'AP_DuelRequest:continue'],
+    tamperedReplayRejected: true,
+    genuineReplayVerified: true,
+    authoritativeSettlementVerified: true,
+  };
+}
+
+// === 3. Native 8-Player Room Signal Loop (playerCount: 2 + 6 bots, BOTH 1600x900 & 1280x720) ===
+let roomClashFrames = 0;
+for (const cfg of [
+  { canvasId: 'pc-16-9', tag: '1600x900', fullVerify: true },
+  { canvasId: 'mobile-16-9', tag: '1280x720', fullVerify: false },
+]) {
+  const session = simSession.startPlay(project, {
+    scripts, canvasId: cfg.canvasId, language: 'zh-CN', playerCount: 2, viewPlayerIndex: 1,
+  });
+  assert.equal(session.mountError, null, `Room mountError (${cfg.tag}): ${session.mountError}`);
+  for (let i = 0; i < 4; i++) simSession.stepPlay(session, 1 / 60);
+  const { findControl, click, readText, auditAndCapture } = makeHelpers(session);
+
+  const initIn = session.server.inbound();
+  const p1Poll = initIn.find(e => e.playerIndex === 1 && e.name === 'AP_GameChooseMode');
+  const p2Poll = initIn.find(e => e.playerIndex === 2 && e.name === 'AP_GameChooseMode');
+  assert.ok(p1Poll && p2Poll);
+
+  // Sync lobby with waiting=1, roomReason=3 => requires EXPLICIT bot-fill confirmation!
+  session.server.sendToClient('AP_GameLobby', [0, 2, 1, 0, 0, p1Poll.values[2], 2, 2, 3, 0], { target: 'Player1' });
+  session.server.sendToClient('AP_GameLobby', [0, 2, 1, 0, 0, p2Poll.values[2], 2, 2, 3, 0], { target: 'Player2' });
+  simSession.stepPlay(session, 1 / 60);
+
+  // First click on BtnRoomHit must ask for explicit bot-fill confirmation (NO AP_GameChooseMode sent!)
+  const beforeConfirm = session.server.inbound().length;
+  click('Stage/LobbyFront/BtnRoomHit');
+  assert.equal(session.server.inbound().length, beforeConfirm, 'First room click must NOT silently send bot-fill');
+  assert.match(readText('Stage/LobbyFront/BtnRoomLabel'), /确认机器人补位/);
+
+  // Second click explicitly confirms bot-fill and transmits AP_GameChooseMode(8, fill=true, reqId)!
+  click('Stage/LobbyFront/BtnRoomHit');
+  const chooseRoom = session.server.inbound().filter(e => e.playerIndex === 1 && e.name === 'AP_GameChooseMode' && e.values[0] === 8).at(-1);
+  assert.ok(chooseRoom && chooseRoom.values[1] === true, 'Second room click must transmit AP_GameChooseMode(8, fill=true)');
+
+  // Server starts 8-player room (2 humans + 6 bots)
+  session.server.sendToClient('AP_GameLobby', [8, 2, 0, 8, 0, chooseRoom.values[2], 2, 4, 4, chooseRoom.values[2]], { target: 'Player1' });
+  session.server.sendToClient('AP_GameLobby', [8, 2, 0, 8, 0, 0, 2, 4, 4, 0], { target: 'Player2' });
+
+  let rev = 1;
+  const r1P1Shop = packShopWire({
+    round: 1, tier: 1, gold: 10,
+    pets: [{ code: wireOracle.pets.ember_swift }, { code: wireOracle.pets.reed_turtle }, { code: wireOracle.pets.dawn_tapir }],
+    foods: [{ code: wireOracle.foods.dew_berry }, { code: wireOracle.foods.wind_rice }],
+    team: [],
+  });
+  const r1P2Shop = packShopWire({
+    round: 1, tier: 1, gold: 10,
+    pets: [{ code: wireOracle.pets.cottontail_rabbit }, { code: wireOracle.pets.alder_marmot }, { code: wireOracle.pets.river_otter }],
+    foods: [{ code: wireOracle.foods.glow_bun }, { code: wireOracle.foods.dew_berry }],
+    team: [],
+  });
+  const lives8 = [5, 5, 5, 5, 5, 5, 5, 5];
+  const zeros8 = [0, 0, 0, 0, 0, 0, 0, 0];
+  session.server.sendToClient('AP_RoomView', [rev, 2, 1, 1, 1, 2, 0, false, lives8, zeros8, zeros8, zeros8, r1P1Shop, 0, 45], { target: 'Player1' });
+  session.server.sendToClient('AP_RoomView', [rev, 2, 1, 2, 1, 2, 0, false, lives8, zeros8, zeros8, zeros8, r1P2Shop, 0, 45], { target: 'Player2' });
+  simSession.stepPlay(session, 1 / 60);
+
+  // Verify 8-seat Standings drawer opens & closes cleanly
+  if (cfg.fullVerify) {
+    click('Stage/TopHud/BtnStandingsHit');
+    assert.match(readText('Stage/Overlays/ModalTitle'), /实时榜单/);
+    assert.match(readText('Stage/Overlays/StandingsBody/ColLeft'), /#1/);
+    assert.match(readText('Stage/Overlays/StandingsBody/ColRight'), /#8/);
+    click('Stage/Overlays/BtnCloseHit');
+  }
+
+  // Player 1 buys Offer1 -> real AP_RoomRequest(action=11) -> verify P2 private shop isolation!
+  click('Stage/OfferFront/Offer1/Hit');
+  click('Stage/TeamFront/Team1/Hit');
+  const rBuy = session.server.inbound().filter(e => e.playerIndex === 1 && e.name === 'AP_RoomRequest' && e.values[0] === 11).at(-1);
+  assert.ok(rBuy, 'P1 must send real AP_RoomRequest(action=11 buy)');
+  rev++;
+  const r1P1After = packShopWire({
+    round: 1, tier: 1, gold: 7,
+    pets: [null, { code: wireOracle.pets.reed_turtle }, { code: wireOracle.pets.dawn_tapir }],
+    foods: [{ code: wireOracle.foods.dew_berry }, { code: wireOracle.foods.wind_rice }],
+    team: [{ code: wireOracle.pets.ember_swift, uid: 11, atk: 2, hp: 2, lv: 1, xp: 0 }],
+  });
+  session.server.sendToClient('AP_RoomView', [rev, 2, 1, 1, 2, 2, 0, false, lives8, zeros8, zeros8, zeros8, r1P1After, rBuy.values[6], 43], { target: 'Player1' });
+  simSession.stepPlay(session, 1 / 60);
+  assert.equal(readText('Stage/TopHud/GoldVal'), '7');
+
+  if (cfg.fullVerify) {
+    simSession.setPlayView(session, 2);
+    simSession.stepPlay(session, 1 / 60);
+    assert.equal(readText('Stage/TopHud/GoldVal'), '10', 'P2 Room shop must stay strictly isolated at 10g');
+    assert.equal(readText('Stage/OfferFront/Offer1/Name'), '棉尾兔');
+    simSession.setPlayView(session, 1);
+  }
+
+  // Player 1 clicks Battle (ready) -> real AP_RoomRequest(action=1)
+  click('Stage/ShopFront/BtnBattleHit');
+  const rReady = session.server.inbound().filter(e => e.playerIndex === 1 && e.name === 'AP_RoomRequest' && e.values[0] === 1).at(-1);
+  assert.ok(rReady, 'P1 must send real AP_RoomRequest(action=1 ready)');
+
+  // Server delivers authoritative Round 1 battle view + verified AP_RoomReplay (3v3 release pets) -> capture Clash VFX!
+  rev++;
+  const rOut = wireOracle.room.outcome;
+  const r1Lives = [rOut === 2 ? 4 : 5, rOut === 1 ? 4 : 5, 5, 4, 5, 4, 5, 4];
+  const r1Opps = [2, 1, 4, 3, 6, 5, 8, 7];
+  const r1Res = [rOut, rOut === 1 ? 2 : (rOut === 2 ? 1 : 3), 1, 2, 1, 2, 1, 2];
+  session.server.sendToClient('AP_RoomView', [rev, 4, 1, 1, 1, 2, 0, true, r1Lives, zeros8, r1Opps, r1Res, r1P1After, rReady.values[6], 20], { target: 'Player1' });
+  session.server.sendToClient('AP_RoomReplay', [1, 1, 2, rOut, wireOracle.room.seed, wireOracle.room.first, wireOracle.room.second], { target: 'Player1' });
+
   let capturedClash = false;
-  let roomBattleFrames = 0;
+  let frames = 0;
   for (let f = 0; f < 240; f++) {
     simSession.stepPlay(session, 1 / 60);
-    roomBattleFrames++;
+    frames++;
     const snap = simSession.playSnapshot(session, { paint: true });
     const hasClash = snap.paint.some(p => p.name === 'ImpactOuter');
     const hasPop = snap.paint.some(p => p.name === 'Pop1' || p.name === 'Pop2');
@@ -371,101 +766,87 @@ for (const cfg of [
       break;
     }
   }
-  assert.ok(capturedClash, `Battle (${cfg.tag}) did not render impact/popup VFX within 240 frames`);
-  report.push(await auditAndCapture(`sim-battle-${cfg.tag}.png`, `Battle (${cfg.tag})`));
+  assert.ok(capturedClash, `Room Battle (${cfg.tag}) did not render impact/popup VFX within 240 frames`);
+  if (cfg.fullVerify) roomClashFrames = frames;
+  report.push(await auditAndCapture(`sim-battle-${cfg.tag}.png`, `Battle Room (${cfg.tag})`));
 
-  // 4. Skip to Settlement (capture BOTH 1600x900 and 1280x720!)
+  // Skip battle -> Round 1 settlement (verify P1-1: button says 同步下一轮 and sends AP_RoomRequest(0), never app.restart!)
   click('Stage/BattleFront/BtnSkipHit');
   assert.match(readText('Stage/SettlementFront/ModeBadge'), /八人吃鸡锦标赛/);
-  report.push(await auditAndCapture(`sim-settlement-${cfg.tag}.png`, `Settlement (${cfg.tag})`));
-
-  // 5. Return to Lobby -> Open Petpedia -> Select Card 2 (capture BOTH 1600x900 and 1280x720!)
-  click('Stage/SettlementFront/BtnToLobbyHit');
-  click('Stage/LobbyFront/BtnCodexHit');
-  click('Stage/PetpediaFront/CardHit2');
-  report.push(await auditAndCapture(`sim-petpedia-${cfg.tag}.png`, `Petpedia (${cfg.tag})`));
-
-  if (cfg.runThreeModes) {
-    // Exercise Petpedia Tier filter + category tab + close
-    click('Stage/PetpediaFront/BtnTierFilterHit');
-    assert.match(readText('Stage/PetpediaFront/BtnTierFilterLabel'), /1阶/);
-    click('Stage/PetpediaFront/TabFoodsHit');
-    click('Stage/PetpediaFront/BtnCloseHit');
-
-    modeReceipts.room = {
-      ok: true,
-      canvas: cfg.tag,
-      battleFramesToClash: roomBattleFrames,
-      standingsDrawerVerified: true,
-      petpediaTierFilterVerified: true,
-    };
-
-    // Mode B: Single-Player Arena full loop (Lobby -> Shop -> Battle + Playback -> Settlement -> Round 2 -> Lobby -> Continue)
-    click('Stage/LobbyFront/BtnArenaHit');
-    assert.match(readText('Stage/TopHud/RoundVal'), /第1轮/);
-    click('Stage/OfferFront/Offer1/Hit');
-    click('Stage/TeamFront/Team1/Hit');
-    click('Stage/OfferFront/Offer2/Hit');
-    click('Stage/TeamFront/Team2/Hit');
-    click('Stage/ShopFront/BtnBattleHit');
-    // Test playback controls (Speed 1x->2x, Pause, StepNext, Skip)
-    click('Stage/BattleFront/BtnSpeedHit');
-    assert.equal(readText('Stage/BattleFront/BtnSpeedLabel'), '2x');
-    click('Stage/BattleFront/BtnPauseHit');
-    assert.equal(readText('Stage/BattleFront/BtnPauseLabel'), '继续');
-    click('Stage/BattleFront/BtnNextHit');
-    click('Stage/BattleFront/BtnSkipHit');
-    assert.match(readText('Stage/SettlementFront/ModeBadge'), /单人竞技场/);
+  assert.equal(readText('Stage/SettlementFront/BtnNextRoundLabel'), '同步下一轮', 'Mid-match server room settlement must say 同步下一轮');
+  if (cfg.fullVerify) {
+    const syncBefore = session.server.inbound().filter(e => e.playerIndex === 1 && e.name === 'AP_RoomRequest' && e.values[0] === 0).length;
     click('Stage/SettlementFront/BtnNextRoundHit');
-    assert.match(readText('Stage/TopHud/RoundVal'), /第2轮/, 'Arena must advance to Round 2');
-    // Return to lobby and verify Continue Match resumes Round 2 Shop
-    click('Stage/TopHud/BtnLobbyHit');
-    assert.equal(readText('Stage/LobbyFront/BtnContinueLabel'), '继续对局');
-    click('Stage/LobbyFront/BtnContinueHit');
-    assert.match(readText('Stage/TopHud/RoundVal'), /第2轮/, 'Continue must resume Arena Round 2');
-    click('Stage/TopHud/BtnLobbyHit');
-    modeReceipts.arena = {
-      ok: true,
-      canvas: cfg.tag,
-      playbackControlsVerified: ['speed_2x', 'pause', 'step_next', 'skip'],
-      advancedToRound: 2,
-      continueMatchVerified: true,
-    };
-
-    // Mode C: 1v1 Friend Duel full loop (Lobby -> Shop -> Battle -> Settlement -> Round 2 + Settings overlay)
-    click('Stage/LobbyFront/BtnDuelHit');
-    assert.match(readText('Stage/TopHud/RoundVal'), /第1轮/);
-    click('Stage/OfferFront/Offer1/Hit');
-    click('Stage/TeamFront/Team1/Hit');
-    click('Stage/OfferFront/Offer2/Hit');
-    click('Stage/TeamFront/Team2/Hit');
-    click('Stage/ShopFront/BtnBattleHit');
-    for (let f = 0; f < 40; f++) simSession.stepPlay(session, 1 / 60);
-    click('Stage/BattleFront/BtnSkipHit');
-    assert.match(readText('Stage/SettlementFront/ModeBadge'), /好友 1v1/);
-    click('Stage/SettlementFront/BtnNextRoundHit');
-    assert.match(readText('Stage/TopHud/RoundVal'), /第2轮/, 'Duel must advance to Round 2');
-    // Verify Settings overlay toggles & closes cleanly
-    click('Stage/TopHud/BtnSettingsHit');
-    click('Stage/Overlays/SettingsBody/ToggleSoundHit');
-    assert.match(readText('Stage/Overlays/SettingsBody/ToggleSoundLabel'), /关闭/);
-    click('Stage/Overlays/SettingsBody/ToggleSoundHit');
-    click('Stage/Overlays/BtnCloseHit');
-    const finalSnap = simSession.playSnapshot(session, { inspect: true, paint: false });
-    assert.deepEqual(finalSnap.logs.filter(l => /error/i.test(l.level)), [], 'Zero runtime errors across 3 modes');
-    modeReceipts.duel = {
-      ok: true,
-      canvas: cfg.tag,
-      advancedToRound: 2,
-      settingsOverlayVerified: true,
-    };
+    const syncAfter = session.server.inbound().filter(e => e.playerIndex === 1 && e.name === 'AP_RoomRequest' && e.values[0] === 0).length;
+    assert.equal(syncAfter, syncBefore + 1, 'Clicking 同步下一轮 must send AP_RoomRequest(action=0) sync, not restart');
+    assert.equal(findControl('Stage/SettlementFront').visible, true, 'Must stay on settlement until server advances round');
   }
+
+  // Simulate disconnect/reconnect recovery into Round 2 authoritative AP_RoomView!
+  if (cfg.fullVerify) {
+    rev++;
+    const r2P1Shop = packShopWire({
+      round: 2, tier: 1, gold: 10,
+      pets: [{ code: wireOracle.pets.river_otter }, { code: wireOracle.pets.alder_marmot }, { code: wireOracle.pets.reed_turtle }],
+      foods: [{ code: wireOracle.foods.dew_berry }, { code: wireOracle.foods.sun_seed }],
+      team: [{ code: wireOracle.pets.ember_swift, uid: 11, atk: 2, hp: 2, lv: 1, xp: 0 }],
+    });
+    session.server.sendToClient('AP_RoomView', [rev, 2, 2, 1, 1, 2, 0, false, r1Lives, zeros8, zeros8, zeros8, r2P1Shop, 0, 45], { target: 'Player1' });
+    simSession.stepPlay(session, 1 / 60);
+    assert.match(readText('Stage/TopHud/RoundVal'), /第2轮/, 'Reconnect AP_RoomView must seamlessly restore Round 2 shop');
+    assert.equal(readText('Stage/TopHud/GoldVal'), '10');
+  }
+
+  // Terminal 8-seat champion settlement (phase=5, winner=1, places=[1..8], self row highlight, CTA = 返回大厅!)
+  rev++;
+  session.server.sendToClient('AP_RoomView', [
+    rev, 5, 12, 1, 1, 2, 1, false,
+    [2, 0, 0, 0, 0, 0, 0, 0],
+    [1, 2, 3, 4, 5, 6, 7, 8],
+    zeros8,
+    [1, 2, 2, 2, 2, 2, 2, 2],
+    r1P1After, 0, 0,
+  ], { target: 'Player1' });
+  simSession.stepPlay(session, 1 / 60);
+  assert.match(readText('Stage/SettlementFront/ResultTitle'), /吃鸡夺冠/);
+  assert.equal(readText('Stage/SettlementFront/BtnNextRoundLabel'), '返回大厅', 'Ended server settlement primary CTA must say 返回大厅');
+  assert.equal(findControl('Stage/SettlementFront/SelfRowBg').visible, true, 'SelfRowBg must highlight player row');
+  report.push(await auditAndCapture(`sim-settlement-${cfg.tag}.png`, `Settlement Room (${cfg.tag})`));
+
+  // Verify clicking 返回大厅 on ended server settlement cleanly returns to Lobby (never dead shop!)
+  if (cfg.fullVerify) {
+    click('Stage/SettlementFront/BtnNextRoundHit');
+    assert.equal(findControl('Stage/LobbyFront').visible, true, 'Clicking 返回大厅 must return to LobbyFront');
+  }
+
+  const finalSnap = simSession.playSnapshot(session, { inspect: true, paint: false });
+  assert.deepEqual(finalSnap.logs.filter(l => /error/i.test(l.level)), [], `Room errors (${cfg.tag})`);
+  simSession.stopPlay(session);
 }
+
+modeReceipts.room = {
+  ok: true,
+  authority: 'server',
+  serverWireProfile: 'release_exact_parity',
+  serverTransport: 'beyond_simulator_signal_fixture',
+  playerCount: 2,
+  botFillCount: 6,
+  explicitBotFillConfirmVerified: true,
+  privateShopIsolationVerified: true,
+  standingsDrawer8SeatsVerified: true,
+  battleFramesToClash: roomClashFrames,
+  midMatchSyncCtaVerified: true,
+  reconnectRound2Restored: true,
+  terminal8SeatSettlementVerified: true,
+  endedReturnToLobbyCtaVerified: true,
+};
 
 const receiptPayload = {
   ok: true,
   controlCount,
   gilPath: mapPath,
+  serverWireProfile: 'release_exact_parity',
+  serverTransport: 'beyond_simulator_signal_fixture',
   modes: modeReceipts,
   captures: report,
 };

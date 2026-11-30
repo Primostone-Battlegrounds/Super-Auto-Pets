@@ -17,18 +17,50 @@ local C_WIN = common.hex("#2F9B43")
 local C_LOSS = common.hex("#C83B4B")
 local C_DRAW = common.hex("#B57424")
 
-function M.render_lobby(stage, pool, vm, clock)
+function M.render_lobby(stage, pool, vm, clock, online_lb)
     local base = stage:GetChild("LobbyBase")
     local front = stage:GetChild("LobbyFront")
     common.set_vis(base, true)
     common.set_vis(front, true)
 
     local lb = vm.lobby or {}
+    local ol = online_lb and online_lb.connected and online_lb or nil
     front:GetChild("PackTag").text = string.format("龟龟经典包 · %d 项", lb.petpedia_total or 106)
     front:GetChild("BtnCodexLabel").text = string.format("动物图鉴 · %d", lb.petpedia_total or 106)
-    front:GetChild("BtnContinueBg").imageColor = lb.can_continue and C_BTN_EMERALD or C_BTN_DISABLED
-    front:GetChild("BtnContinueLabel").text = lb.can_continue and "继续对局" or "暂无对局"
-    front:GetChild("LobbyTip").text = lb.tip or "推荐从单人竞技场熟悉 Turtle Pack，再挑战好友 1v1 或八人吃鸡！"
+    local sub = front:GetChild("Subtitle")
+    if sub then
+        sub.text = (ol and (ol.synced or (ol.feedback_text and ol.feedback_text ~= "")))
+            and (ol.status_text or "正在连接千星关卡") or "Turtle Pack · 轻松构筑你的动物梦之队"
+    end
+    local room_lbl, room_bg = front:GetChild("BtnRoomLabel"), front:GetChild("BtnRoomBg")
+    if ol and ol.pending then
+        room_lbl.text = "正在请求开局…"
+        room_bg.imageColor = C_BTN_WALNUT
+    elseif ol and ol.confirm_fill then
+        room_lbl.text = "确认机器人补位 · 开局"
+        room_bg.imageColor = common.hex("#EBB036")
+    else
+        room_lbl.text = "开始对局 · 八人吃鸡"
+        room_bg.imageColor = C_BTN_EMERALD
+    end
+    if ol and ol.pending then
+        front:GetChild("BtnContinueBg").imageColor = C_BTN_WALNUT
+        front:GetChild("BtnContinueLabel").text = "取消等待"
+    else
+        front:GetChild("BtnContinueBg").imageColor = lb.can_continue and C_BTN_EMERALD or C_BTN_DISABLED
+        front:GetChild("BtnContinueLabel").text = lb.can_continue and "继续对局" or "暂无对局"
+    end
+    local tip_text = lb.tip or "推荐从单人竞技场熟悉 Turtle Pack，再挑战好友 1v1 或八人吃鸡！"
+    if ol then
+        if ol.feedback_text and ol.feedback_text ~= "" then
+            tip_text = ol.feedback_text
+        elseif ol.synced and ol.needs_fill_confirm then
+            tip_text = string.format("在线 %d 人（%d 人加载中）· 点八人吃鸡可确认机器人补位", ol.present or 0, ol.waiting or 0)
+        elseif ol.synced then
+            tip_text = string.format("千星联机在线 %d 人 · 可开单人竞技场、好友 1v1 或八人吃鸡！", ol.present or 0)
+        end
+    end
+    front:GetChild("LobbyTip").text = tip_text
 
     pool.clear_all()
     local t = clock or 0
@@ -64,7 +96,8 @@ local function format_standings_pair(rows)
     local left, right = {}, {}
     for i, r in ipairs(rows or {}) do
         local mark = r.is_self and "★ " or ""
-        local state = r.active and string.format("%d命·%d胜", r.lives or 0, r.wins or 0) or "已淘汰"
+        local state = r.place == 1 and string.format("冠军 · %d命", r.lives or 0)
+            or ((r.active or (r.lives or 0) > 0) and string.format("%d命·%d胜", r.lives or 0, r.wins or 0) or "已淘汰")
         local line = string.format("#%d %s%s · %s", r.rank or i, mark, r.name or "", state)
         if i <= 4 then left[#left + 1] = line else right[#right + 1] = line end
     end
@@ -124,8 +157,13 @@ function M.render_settlement(stage, pool, vm)
     front:GetChild("RanksLeft").text = r_left
     front:GetChild("RanksRight").text = r_right
 
-    front:GetChild("BtnNextRoundLabel").text = s.can_next_round and "进入下一轮"
-        or (s.can_fast_forward and "快进终局" or "再来一局")
+    local next_lbl
+    if s.authority == "server" then
+        next_lbl = s.ended and "返回大厅" or (s.can_next_round and "确认下一轮" or "同步下一轮")
+    else
+        next_lbl = s.can_next_round and "进入下一轮" or (s.can_fast_forward and "快进终局" or "再来一局")
+    end
+    front:GetChild("BtnNextRoundLabel").text = next_lbl
     front:GetChild("BtnReplayBg").imageColor = s.can_replay_battle and C_BTN_WALNUT or C_BTN_DISABLED
 
     pool.clear_all()

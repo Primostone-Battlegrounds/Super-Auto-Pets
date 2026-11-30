@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { buildTurtleLayout, countLayoutMetrics } from './turtle_layout.mjs';
+export {
+  turtleOnlineGraphs,
+  turtleGraphNames,
+  turtleStageVariables,
+  turtlePlayerVariables,
+  turtleSignals,
+} from './turtle_online_graphs.mjs';
 
 export const turtleInterface = 'AutoPetsTurtleV3';
 export const turtleScript = 'auto_pets_turtle_v3';
@@ -9,6 +16,11 @@ export const turtleSeed = 7;
 export const engineAndStateModules = [
   'autopets.rng',
   'autopets.juice',
+  'autopets.data',
+  'autopets.animal_ability',
+  'autopets.release_data',
+  'autopets.battle_receipt',
+  'autopets.battle',
   'autopets.turtle.constants',
   'autopets.turtle.state',
   'autopets.turtle.perks',
@@ -31,6 +43,7 @@ export const engineAndStateModules = [
   'turtle_shop_viewmodel',
   'turtle_shop_controller',
   'turtle_battle_controller',
+  'turtle_online_bridge',
   'turtle_session_adapter',
   'turtle_client_state',
 ];
@@ -46,9 +59,11 @@ export const artModules = [
 
 export const uiModules = [
   'turtle_ui_common',
+  'turtle_shop_juice',
   'turtle_ui_shop',
   'turtle_ui_battle',
   'turtle_ui_overlays',
+  'turtle_ui_online',
 ];
 
 export const clientModules = [
@@ -56,6 +71,7 @@ export const clientModules = [
   'turtle_shop_viewmodel',
   'turtle_shop_controller',
   'turtle_battle_controller',
+  'turtle_online_bridge',
   'turtle_session_adapter',
   'turtle_client_state',
   ...uiModules,
@@ -210,6 +226,7 @@ export function bundleTurtlePackages(parse) {
       'return {',
       '    load = loadPkgModule,',
       '    has = function(name) return factories[name] ~= nil end,',
+      '    online_bridge = loadPkgModule("turtle_online_bridge"),',
       '    create_client = function(opts) return wrap_client(loadPkgModule("turtle_client_state").new(opts)) end,',
       '}',
     ].join('\n'),
@@ -244,12 +261,14 @@ export function bundleTurtlePackages(parse) {
       '    load = loadPkgModule,',
       '    engine = engine_pkg,',
       '    art = art_pkg,',
+      '    online_bridge = engine_pkg.online_bridge,',
       '    create_client = engine_pkg.create_client,',
       '    client_state = loadPkgModule("turtle_client_state"),',
       '    ui_common = loadPkgModule("turtle_ui_common"),',
       '    ui_shop = loadPkgModule("turtle_ui_shop"),',
       '    ui_battle = loadPkgModule("turtle_ui_battle"),',
       '    ui_overlays = loadPkgModule("turtle_ui_overlays"),',
+      '    ui_online = loadPkgModule("turtle_ui_online"),',
       '}',
     ].join('\n'),
   );

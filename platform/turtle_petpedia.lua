@@ -1,8 +1,28 @@
 -- Full 106-item Turtle Pack Petpedia index, pagination, and unified Tooltip ViewModel.
 local catalog_mod = require("autopets.turtle.catalog")
 local art_mod = require("autopets.art_turtle")
+local release_data = require("autopets.release_data")
+local animal_ability = require("autopets.animal_ability")
 
 local petpedia = {}
+
+petpedia.RELEASE_ART_MAP = {
+    -- 18 release server pets -> v4 art_turtle sticker portraits
+    reed_turtle = {"turtle", "pet"}, ember_swift = {"pigeon", "pet"}, cottontail_rabbit = {"rabbit", "pet"},
+    alder_marmot = {"beaver", "pet"}, maple_fox = {"dog", "pet"}, river_otter = {"otter", "pet"},
+    slate_muskdeer = {"deer", "pet"}, sunset_cat = {"cat", "pet"}, cloud_sheep = {"sheep", "pet"},
+    dawn_tapir = {"pig", "pet"}, cinder_caracal = {"leopard", "pet"}, fern_quail = {"duck", "pet"},
+    moon_yak = {"ox", "pet"}, storm_kestrel = {"parrot", "pet"}, mist_crane = {"flamingo", "pet"},
+    frost_muskox = {"bison", "pet"}, night_pangolin = {"armadillo", "pet"}, tidal_narwhal = {"whale", "pet"},
+    -- 5 release server tokens -> v4 art_turtle portraits
+    rabbit_kit = {"rabbit", "pet"}, otter_pup = {"otter", "pet"}, lambkin = {"ram", "token"},
+    fern_chick = {"chick", "token"}, tidal_calf = {"fish", "pet"},
+    -- 12 release server foods -> v4 art_turtle food portraits
+    dew_berry = {"apple", "food"}, sun_seed = {"cupcake", "food"}, stone_jelly = {"garlic", "food"},
+    glow_bun = {"honey", "food"}, wind_rice = {"salad_bowl", "food"}, golden_reed = {"pear", "food"},
+    clear_plum = {"better_apple", "food"}, fennel_twist = {"bread", "food"}, honeyed_taro = {"cake", "food"},
+    pearl_broth = {"milk", "food"}, winter_roselle = {"melon", "food"}, night_orchard = {"pizza", "food"},
+}
 
 local TRIGGER_LABELS = {
     start_of_battle = "战斗开始", start_of_turn = "回合开始", end_of_turn = "回合结束",
@@ -110,6 +130,44 @@ function petpedia.build_index(catalog, art)
     for _, def in ipairs(catalog.perks) do push(make_entry("perk", "perk", def, art), {"perks"}) end
     local counts = {all = #all}
     for k, list in pairs(buckets) do counts[k] = #list end
+    -- Register Miliastra release server catalog (18 pets + 5 tokens + 12 foods) for online lookup & v4 art
+    -- without altering the 106-entry Turtle Pack Petpedia listing or counts.
+    local rel_triggers = {start = "start_of_battle", faint = "faint", hurt = "hurt", attack = "attacks", summon = "friend_summoned"}
+    local function reg_release(id, kind, name, tier, atk, hp, cost, trig, d1, d2, d3)
+        local map = petpedia.RELEASE_ART_MAP[id] or {"turtle", kind == "food" and "food" or "pet"}
+        local art_id, art_kind = map[1], map[2]
+        local layers = art.get(art_id, art_kind)
+        local entry = {
+            id = id, kind = kind, art_id = art_id, art_kind = art_kind,
+            art_layers = layers, art_layer_count = layers and #layers or 0,
+            name = name or id, en_name = id, tier = tier or 0,
+            tier_label = tier_label(tier, kind, false, false),
+            attack = atk, health = hp, cost = cost,
+            trigger = trig, trigger_label = kind == "food" and "指定友军" or format_trigger(trig),
+            desc = {d1 or "", d2 or d1 or "", d3 or d2 or d1 or ""},
+            desc_lv1 = d1 or "", desc_lv2 = d2 or d1 or "", desc_lv3 = d3 or d2 or d1 or "",
+            summary = d1 or "", tags = {},
+        }
+        local lookup_kind = kind == "food" and "food" or (kind == "token" and "token" or "pet")
+        by_key[lookup_kind .. ":" .. id] = entry
+        if not by_id[id] then by_id[id] = entry end
+    end
+    for _, def in ipairs(release_data.pets or {}) do
+        local _, d1 = animal_ability.describe(release_data, def, 1, false)
+        local _, d2 = animal_ability.describe(release_data, def, 2, false)
+        local _, d3 = animal_ability.describe(release_data, def, 3, false)
+        local trig = def.ability and rel_triggers[def.ability.trigger] or nil
+        reg_release(def.id, "pet", def.name, def.tier, def.attack, def.health, 3, trig, d1, d2, d3)
+    end
+    for id, tok in pairs(release_data.token_by_id or {}) do
+        reg_release(id, "token", tok.name, 0, tok.attack, tok.health, nil, nil, "战斗召唤衍生物。")
+    end
+    for _, f in ipairs(release_data.foods or {}) do
+        local extra = (f.adjacent_attack or 0) > 0 and string.format("，相邻友军 +%d攻", f.adjacent_attack) or ""
+        if (f.adjacent_health or 0) > 0 then extra = extra .. string.format("，相邻友军 +%d命", f.adjacent_health) end
+        local fd = string.format("使目标友军获得 +%d/+%d%s。", f.attack or 0, f.health or 0, extra)
+        reg_release(f.id, "food", f.name, f.tier, nil, nil, 3, nil, fd)
+    end
     return {all = all, buckets = buckets, by_key = by_key, by_id = by_id, counts = counts}
 end
 

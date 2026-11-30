@@ -12,6 +12,10 @@ local SOUND_FOR_KIND = {
     buy = "buy", sell = "sell", reroll = "reroll", freeze = "freeze", unfreeze = "unfreeze",
     feed = "feed", merge = "merge", level_up = "level_up", swap = "swap", reward = "summon", faint = "faint", error = "error",
 }
+M.SOUND_PRIORITY = {
+    level_up = 7, faint = 6, merge = 5, feed = 5, error = 5,
+    buy = 4, sell = 4, reroll = 4, freeze = 4, unfreeze = 4, reward = 4, swap = 3,
+}
 
 local function clamp(x, lo, hi) return x < lo and lo or (x > hi and hi or x) end
 local function frac(t, d) return clamp(d > 0 and t / d or 1, 0, 1) end
@@ -132,8 +136,92 @@ end
 
 local function gold_popup(ev, fallback)
     local gd = ev.gold_delta
-    if type(gd) == "number" and gd ~= 0 then return gd > 0 and ("+%d金"):format(gd) or ("%d金"):format(gd) end
+    if type(gd) == "number" and gd ~= 0 then
+        return gd > 0 and string.format("+%d金", gd) or string.format("%d金", gd)
+    end
     return fallback
+end
+
+function M.parse_slot_key(slot_key)
+    if type(slot_key) ~= "string" then return nil, nil end
+    if slot_key == "global" then return "global", nil end
+    local bucket, idx = string.match(slot_key, "^([^:]+):(%d+)$")
+    return bucket, idx and tonumber(idx) or nil
+end
+
+local function infer_shelf(ev, shop_vm, food_tags)
+    local shelf = ev.shelf or ev.kind_shelf
+    if shelf == "pet" or shelf == "food" or shelf == "reward" then return shelf end
+    local idx, id = ev.offer_index, ev.item_id
+    if id and type(food_tags) == "table" and food_tags[id] ~= nil then return "food" end
+    if type(shop_vm) == "table" and idx then
+        local fo = shop_vm.foods and shop_vm.foods[idx]
+        if fo and not fo.empty and (not id or fo.id == id) then return "food" end
+        local rw = shop_vm.rewards and shop_vm.rewards[idx]
+        if rw and not rw.empty and (not id or rw.id == id) then return "reward" end
+        local po = shop_vm.pets and shop_vm.pets[idx]
+        if po and not po.empty and (not id or po.id == id) then return "pet" end
+    end
+    return "pet"
+end
+
+function M.resolve_event(ev, shop_vm, food_offset, food_tags)
+    if type(ev) ~= "table" or not ev.kind then return nil end
+    local out = {}
+    for k, v in pairs(ev) do out[k] = v end
+    local k = out.kind
+    local foff = tonumber(food_offset) or 0
+    if k == "reroll" then
+        if type(shop_vm) == "table" and out.frozen_pets == nil and out.frozen_foods == nil then
+            local fp, ff = {}, {}
+            for i = 1, 5 do
+                local o = shop_vm.pets and shop_vm.pets[i]
+                if not o or o.empty or o.frozen == true then fp[i] = true end
+            end
+            for i = 1, 2 do
+                local o = shop_vm.foods and shop_vm.foods[foff + i]
+                if not o or o.empty or o.frozen == true then ff[i] = true end
+            end
+            out.pet_slots, out.food_slots = 5, 2
+            out.frozen_pets, out.frozen_foods = fp, ff
+        end
+    elseif k == "freeze" or k == "unfreeze" then
+        local shelf = infer_shelf(out, shop_vm, food_tags)
+        out.shelf = shelf
+        if shelf == "food" and out.offer_index then
+            local vis = out.offer_index - foff
+            if vis < 1 or vis > 2 then out.skip_visual = true else out.offer_index = vis end
+        elseif shelf == "reward" then
+            out.offer_index = 1
+        end
+    elseif k == "buy" then
+        if not out.target_slot and not out.slot and type(shop_vm) == "table" and (shop_vm.team_size or 0) > 0 then
+            out.target_slot = shop_vm.team_size
+        end
+    elseif k == "merge" then
+        if out.slot and out.target_slot and out.slot < out.target_slot then
+            out.target_slot = out.target_slot - 1
+        end
+    elseif k == "feed" then
+        if not out.popupText and not out.popup_text and out.item_id and type(food_tags) == "table" then
+            out.popupText = food_tags[out.item_id]
+        end
+        if not out.target_slot and not out.slot and type(shop_vm) == "table" and shop_vm.team_size then
+            out.team_count = shop_vm.team_size
+        end
+    elseif k == "reward" then
+        out.offer_index = 1
+    elseif k == "error" and not out.target_slot and not out.slot and out.offer_index then
+        local shelf = infer_shelf(out, shop_vm, food_tags)
+        out.shelf = shelf
+        if shelf == "food" then
+            local vis = out.offer_index - foff
+            if vis >= 1 and vis <= 2 then out.offer_index = vis else out.offer_index = nil end
+        elseif shelf == "reward" then
+            out.offer_index = 1
+        end
+    end
+    return out
 end
 
 function M.sound_for_event(ev)
@@ -141,18 +229,41 @@ function M.sound_for_event(ev)
     local key = ev.soundKey or SOUND_FOR_KIND[ev.kind]
     if not key then return nil end
     local hook = SOUND_HOOKS[key]
-    return {soundKey = key, staticId = ev.staticId or (hook and hook.staticId or nil)}
+    return {
+        soundKey = key,
+        staticId = ev.staticId or (hook and hook.staticId or nil),
+        priority = M.SOUND_PRIORITY[ev.kind] or (hook and hook.priority or 3),
+    }
+end
+
+function M.pick_sound(evs)
+    if type(evs) ~= "table" then return nil end
+    local list, best, prio = evs.kind and {evs} or evs, nil, -1
+    for i = 1, #list do
+        local snd = M.sound_for_event(list[i])
+        if snd and (snd.priority or 0) >= prio then best, prio = snd, snd.priority or 0 end
+    end
+    return best
 end
 
 function M.new(opts)
     opts = opts or {}
-    local state = {clock = 0, tracks = {}, last_sound = nil, stagger_ms = opts.stagger_ms or 35}
+    local state = {
+        clock = 0, tracks = {}, last_sound = nil, stagger_ms = opts.stagger_ms or 35,
+        seen_seq = {}, ghosts = {},
+    }
     local api = {}
 
     local function add_track(slot_key, kind, delay_ms, extra)
+        local keep = {}
+        for i = 1, #state.tracks do
+            if state.tracks[i].slot ~= slot_key then keep[#keep + 1] = state.tracks[i] end
+        end
         local tr = {slot = slot_key, kind = kind, startMs = state.clock + (delay_ms or 0),
             durMs = DURATIONS[kind] or 260, popupText = extra and extra.popupText or nil, dir = extra and extra.dir or nil}
-        state.tracks[#state.tracks + 1] = tr
+        keep[#keep + 1] = tr
+        state.tracks = keep
+        if kind ~= "sell" and kind ~= "faint" then state.ghosts[slot_key] = nil end
         return tr
     end
 
@@ -160,10 +271,13 @@ function M.new(opts)
         if type(ev) ~= "table" or not ev.kind then return end
         local k, snd = ev.kind, M.sound_for_event(ev)
         if snd then state.last_sound = snd end
+        if ev.skip_visual then return end
         if k == "buy" then
             add_track("team:" .. tostring(ev.target_slot or ev.slot or 1), k, 0, {popupText = gold_popup(ev, "-3金")})
         elseif k == "sell" then
-            add_track("team:" .. tostring(ev.slot or ev.target_slot or 1), k, 0, {popupText = gold_popup(ev, "+1金")})
+            local sk = "team:" .. tostring(ev.slot or ev.target_slot or 1)
+            add_track(sk, k, 0, {popupText = gold_popup(ev, "+1金")})
+            if ev.item_id and ev.item_id ~= "" then state.ghosts[sk] = {item_id = ev.item_id, kind = k} end
         elseif k == "feed" then
             local txt = ev.popupText or ev.popup_text or "+增益"
             if ev.target_slot or ev.slot then add_track("team:" .. tostring(ev.target_slot or ev.slot), k, 0, {popupText = txt})
@@ -188,7 +302,9 @@ function M.new(opts)
         elseif k == "reward" then
             add_track("reward:" .. tostring(ev.offer_index or 1), k, 0, {popupText = "奖励!"})
         elseif k == "faint" then
-            add_track("team:" .. tostring(ev.slot or ev.target_slot or 1), k, 0, {popupText = "阵亡!"})
+            local sk = "team:" .. tostring(ev.slot or ev.target_slot or 1)
+            add_track(sk, k, 0, {popupText = "阵亡!"})
+            if ev.item_id and ev.item_id ~= "" then state.ghosts[sk] = {item_id = ev.item_id, kind = k} end
         elseif k == "error" then
             local sk = (ev.target_slot or ev.slot) and ("team:" .. tostring(ev.target_slot or ev.slot))
                 or ev.offer_index and shelf_key(ev) or "global"
@@ -197,12 +313,18 @@ function M.new(opts)
     end
 
     local function prune()
-        local keep = {}
+        local keep, alive = {}, {}
         for i = 1, #state.tracks do
             local tr = state.tracks[i]
-            if state.clock < tr.startMs + tr.durMs then keep[#keep + 1] = tr end
+            if state.clock < tr.startMs + tr.durMs then
+                keep[#keep + 1] = tr
+                alive[tr.slot] = true
+            end
         end
         state.tracks = keep
+        for sk in pairs(state.ghosts) do
+            if not alive[sk] then state.ghosts[sk] = nil end
+        end
     end
 
     function api.push(a, b)
@@ -210,9 +332,31 @@ function M.new(opts)
         if type(evs) ~= "table" then return end
         if evs.kind then push_one(evs) else for i = 1, #evs do push_one(evs[i]) end end
     end
+    function api.push_deduped(evs, shop_vm, food_offset, food_tags)
+        if type(evs) ~= "table" then return nil, 0 end
+        local list = evs.kind and {evs} or evs
+        local best_snd, best_prio, count = nil, -1, 0
+        for i = 1, #list do
+            local raw = list[i]
+            if type(raw) == "table" and raw.kind then
+                local seq = raw.seq
+                if seq == nil or not state.seen_seq[seq] then
+                    if seq ~= nil then state.seen_seq[seq] = true end
+                    local resolved = M.resolve_event(raw, shop_vm, food_offset, food_tags)
+                    push_one(resolved)
+                    count = count + 1
+                    local snd = M.sound_for_event(resolved)
+                    if snd and (snd.priority or 0) >= best_prio then
+                        best_snd, best_prio = snd, snd.priority or 0
+                    end
+                end
+            end
+        end
+        return best_snd, count
+    end
     function api.ingest(a, b)
         local ctrl = b ~= nil and b or a
-        if ctrl and type(ctrl.drain_feedback) == "function" then api.push(ctrl:drain_feedback()) end
+        if ctrl and type(ctrl.drain_feedback) == "function" then api.push(ctrl.drain_feedback(ctrl)) end
     end
     function api.update(a, b)
         state.clock = state.clock + math.max(0, tonumber(b ~= nil and b or a) or 0) * 1000
@@ -237,9 +381,10 @@ function M.new(opts)
         end
         return {timeMs = state.clock, active = #state.tracks > 0, slots = slots, lastSound = state.last_sound}
     end
+    function api.ghost_for(slot_key) return state.ghosts[slot_key] end
     function api.is_active() return #state.tracks > 0 end
     function api.clock_ms() return state.clock end
-    function api.reset() state.clock, state.tracks, state.last_sound = 0, {}, nil end
+    function api.reset() state.clock, state.tracks, state.last_sound, state.seen_seq, state.ghosts = 0, {}, nil, {}, {} end
     return api
 end
 

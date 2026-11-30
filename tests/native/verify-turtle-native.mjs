@@ -5,7 +5,17 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { nativeTurtle, turtleInterface, turtleModules, turtleScript, turtleSeed } from '../../platform/turtle-native.mjs';
+import {
+  nativeTurtle,
+  turtleGraphNames,
+  turtleInterface,
+  turtleModules,
+  turtleOnlineGraphs,
+  turtleScript,
+  turtleSeed,
+  turtleStageVariables,
+} from '../../platform/turtle-native.mjs';
+import { assertAssemblySourceLimits, gilListAudit } from './gil-list-limits.mjs';
 
 const [checkoutArg, scratch, lua53, output, ...extra] = process.argv.slice(2);
 assert.ok(!extra.length && checkoutArg && scratch && lua53 && output,
@@ -36,6 +46,8 @@ const [{ Service }, scene, { toolRegistry }] = await Promise.all([
 ]);
 const requireTool = createRequire(path.join(checkout, 'package.json'));
 const parse = requireTool('luaparse').parse;
+const ts = requireTool('typescript');
+const readListCapacity = await gilListAudit(requireTool);
 
 const bundle = nativeTurtle(parse);
 const allScriptSpecs = [
@@ -78,8 +90,39 @@ async function stage(name, args) {
   return result;
 }
 
+const integers = names => names.map(name => ({ name, type: 'integer', value: 0 }));
+
 await stage('scene_remove_entities', { names: ['积木样本'] });
 await stage('scene_set_player_count', { min: 1, max: 8 });
+await stage('scene_add_components', { entity: 'stage', variables: integers(turtleStageVariables) });
+const ids = {};
+for (const [key, name] of Object.entries(turtleGraphNames)) {
+  ids[key] = (await stage('scene_add_graph', { name, attachTo: 'stage' })).graphId;
+}
+const online = turtleOnlineGraphs(lua53, lua54, parse, ids, { includeDuel: true, catalogProfile: 'release' });
+await stage('scene_add_components', { prefab: 'player', variables: integers(online.playerVariables) });
+for (const [name, parameters] of Object.entries(online.signals)) {
+  await stage('scene_add_signal', { name, parameters });
+}
+for (const { graphId, code } of online.graphs) assertAssemblySourceLimits(graphId, code, ts);
+await stage('write_graphs', { graphs: online.graphs.map(({ graphId, code }) => ({ graphId, code })) });
+
+// Inspect compiled server node graphs & GIL list capacities (<= 100) right after write_graphs,
+// before adding the 849-control client UI tree (which does not mutate section-10 server graphs).
+const graphStageBytes = fs.readFileSync(mapPath);
+const inspectedGraphs = service.inspectMap({ mapPath });
+const listCapacity = readListCapacity(graphStageBytes);
+assert.deepEqual(listCapacity.map(g => g.id).sort(), Object.values(ids).sort());
+const graphs = Object.values(ids).map(id => inspectedGraphs.graphs.find(g => g.id === id));
+assert.equal(inspectedGraphs.graphs.length, graphs.length);
+assert.ok(graphs.every(g => g && g.nodeCount > 0 && g.nodeCount < 3000 && g.editorCount < 3000),
+  `Graph node budget check failed: ${JSON.stringify(graphs)}`);
+for (const [key, name, role] of online.signalLinks) {
+  const graph = graphs.find(entry => entry.id === ids[key]);
+  assert.ok(graph.signalReferences.some(ref => ref.name === name && ref.role === role),
+    `Missing signal link ${key}:${role}:${name}`);
+}
+
 for (const s of allScriptSpecs) {
   await stage('scene_set_client_script', s);
 }
@@ -94,9 +137,21 @@ assert.ok(builtControlCount <= 850, `Built control count exceeds 850: ${builtCon
 
 const { players } = scene.listRespawnPoints({ mapPath });
 assert.deepEqual(players, { min: 1, max: 8 });
+const registered = await call('scene_list_signals');
+for (const [name, fields] of Object.entries(online.signals)) {
+  assert.deepEqual(registered.parameters[name], fields, `Signal schema mismatch for ${name}`);
+}
+assert.deepEqual(
+  Object.keys(registered.parameters).filter(name => name.startsWith('AP_')).sort(),
+  Object.keys(online.signals).sort(),
+);
+
 const gilBytes = fs.readFileSync(mapPath);
 const inspected = { bytes: gilBytes.length, sha256: sha256(gilBytes) };
 assert.ok(inspected.bytes <= 4 * 1024 * 1024, `GIL exceeds 4MB budget (${inspected.bytes} B)`);
+
+const attached = scene.listComponents({ mapPath, entity: 'stage' }).found.find(c => c.where === 'placed');
+assert.deepEqual([...attached.graphs].sort(), Object.values(ids).sort());
 
 const { scripts } = await call('scene_list_client_scripts', { includeSource: true });
 const expectedScriptNames = allScriptSpecs.map(s => s.name);
@@ -110,9 +165,13 @@ const { interface: ui } = await call('scene_get_client_ui', { ui: turtleInterfac
 assert.deepEqual(ui.scripts, [{ name: turtleScript, values: { seed: turtleSeed } }]);
 for (const flag of ['showCursor', 'blockCursor', 'blockKeys']) assert.equal(ui[flag], bundle.layout[flag], flag);
 
-const diagnostics = await call('scene_check_client', { scripts: expectedScriptNames });
-assert.equal(diagnostics.errors, 0, `Client check errors: ${JSON.stringify(diagnostics.problems)}`);
-assert.deepEqual(diagnostics.problems, [], `Client check problems: ${JSON.stringify(diagnostics.problems)}`);
+const diagnosticsScoped = await call('scene_check_client', { scripts: expectedScriptNames });
+assert.equal(diagnosticsScoped.errors, 0, `Client check errors: ${JSON.stringify(diagnosticsScoped.problems)}`);
+assert.deepEqual(diagnosticsScoped.problems, [], `Client check problems: ${JSON.stringify(diagnosticsScoped.problems)}`);
+const diagnosticsFull = await call('scene_check_client', {});
+assert.equal(diagnosticsFull.errors, 0, `Full client check errors: ${JSON.stringify(diagnosticsFull.problems)}`);
+assert.equal(diagnosticsFull.warnings, 0, `Full client check warnings: ${JSON.stringify(diagnosticsFull.problems)}`);
+assert.deepEqual(diagnosticsFull.problems, [], `Full client check problems: ${JSON.stringify(diagnosticsFull.problems)}`);
 
 // Write readback scripts from GIL to scratch and verify with both Lua 5.3 and Lua 5.4
 const readbackDir = path.join(workspace, 'readback_lua');
@@ -138,8 +197,23 @@ for _, mod_name in ipairs(expected_client) do
     assert(type(mod) == "table", "client module did not return table: " .. mod_name)
 end
 assert(type(client_pkg.load("turtle_portrait_renderer")) == "table")
+assert(type(client_pkg.online_bridge) == "table" and type(client_pkg.online_bridge.new) == "function")
+assert(type(client_pkg.ui_online) == "table" and type(client_pkg.ui_online.create) == "function")
+assert(type(client_pkg.ui_shop.ingest_feedback) == "function" and client_pkg.ui_shop.has_active_juice() == false)
 
 local catalog = client_pkg.load("autopets.turtle.catalog")
+local release_data = client_pkg.load("autopets.release_data")
+local release_battle = client_pkg.load("autopets.battle")
+local codec = client_pkg.online_bridge.build_wire_codec(catalog, "turtle")
+assert(codec.total_count == 106, "expected 106 turtle wire codec entries, got " .. tostring(codec.total_count))
+local rel_codec = client_pkg.online_bridge.build_wire_codec(release_data, "release")
+assert(rel_codec.pet_count == 23 and rel_codec.food_count == 12 and rel_codec.total_count == 35,
+    "expected 35 release wire codec entries, got " .. tostring(rel_codec.total_count))
+local rel_res = release_battle.resolve(
+    {{id = "reed_turtle", uid = 1, attack = 1, health = 4, level = 1}},
+    {{id = "cottontail_rabbit", uid = 2, attack = 2, health = 1, level = 1}},
+    7, release_data)
+assert(rel_res and rel_res.outcome == "win" and #rel_res.events > 0)
 local art_turtle = client_pkg.load("autopets.art_turtle")
 local engine = client_pkg.load("autopets.turtle.engine")
 local shop = client_pkg.load("autopets.turtle.shop")
@@ -211,7 +285,7 @@ fs.writeFileSync(readbackScript, verifyLua);
 const run53 = execFileSync(lua53, ['-E', readbackScript], { cwd: workspace, encoding: 'utf8', timeout: 30_000 }).trim();
 const run54 = execFileSync(lua54, ['-E', readbackScript], { cwd: workspace, encoding: 'utf8', timeout: 30_000 }).trim();
 assert.equal(run53, run54, `Lua 5.3 and Lua 5.4 readback diverged:\n5.3: ${run53}\n5.4: ${run54}`);
-assert.match(run53, /^TURTLE_READBACK_OK modules=25 client=10 pets=60 rare=1 tokens=7 foods=27 perks=11 art=106 /);
+assert.match(run53, new RegExp(`^TURTLE_READBACK_OK modules=25 client=${bundle.clientModules.length} pets=60 rare=1 tokens=7 foods=27 perks=11 art=106 `));
 
 assert.equal(sha256(fs.readFileSync(fixture)), fixtureHash);
 assert.equal(sha256(fs.readFileSync(input)), fixtureHash);
@@ -238,6 +312,13 @@ const build = {
   totalLuaBytes,
   scriptSizes,
   players,
+  stageVariables: online.stageVariables,
+  playerVariables: online.playerVariables,
+  signals: Object.keys(online.signals).sort(),
+  graphs: graphs.map(({ id, name, nodeCount, editorCount, signalReferences }) => ({
+    id, name, nodeCount, editorCount, signalReferences,
+  })),
+  listCapacity,
   modules: turtleModules,
   clientModules: bundle.clientModules,
   readback: run53,
@@ -249,5 +330,7 @@ fs.writeFileSync(path.join(output, 'SHA256SUMS'),
 
 console.log(`Turtle v4 GIL: ${path.join(output, gil)} (${hash})`);
 console.log(`Controls: ${builtControlCount}/850 (maxChildren=${bundle.layoutMetrics.maxChildren}/48), GIL=${(inspected.bytes / 1024).toFixed(1)}KB`);
+console.log(`Graphs (${graphs.length}):`, graphs.map(g => `${g.name}=${g.nodeCount}n/${g.editorCount}w`).join(', '));
+console.log(`Signals (${Object.keys(online.signals).length}): ${Object.keys(online.signals).sort().join(', ')}`);
 console.log(`Scripts (${totalLuaBytes} B):`, scriptSizes);
 console.log(run53);

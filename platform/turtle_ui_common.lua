@@ -1,6 +1,7 @@
 -- Shared visual helpers, Scheme C warm-white sticker outline lookup,
 -- 13-slot tiered PortraitPool scheduler, and verified single-channel SFX player.
 local portrait_renderer = require("turtle_portrait_renderer")
+local petpedia = require("turtle_petpedia")
 
 local M = {}
 
@@ -96,6 +97,19 @@ M.FOOD_TAG = {
     bread_crumbs = "+1攻",
     better_apple = "+2/+2",
     best_apple = "+3/+3",
+    -- Miliastra release server 12 foods
+    dew_berry = "+1/+1",
+    sun_seed = "+2攻",
+    stone_jelly = "+3命",
+    glow_bun = "+2/+1",
+    wind_rice = "+2/+2",
+    golden_reed = "+1/+3",
+    clear_plum = "+2/+3",
+    fennel_twist = "+2/+1邻",
+    honeyed_taro = "+3/+3",
+    pearl_broth = "+1/+3邻",
+    winter_roselle = "+4/+3",
+    night_orchard = "+2/+3邻",
 }
 
 local color_cache = {}
@@ -154,11 +168,19 @@ function M.make_sticker_lookup(art)
         local key = tostring(kind or "") .. ":" .. tostring(id)
         local hit = cache[key]
         if hit then return hit end
-        local raw = art.get(id, kind)
+        local resolved_kind = kind
+        local raw = art.get(id, resolved_kind)
+        if type(raw) ~= "table" and petpedia.RELEASE_ART_MAP then
+            local mapped = petpedia.RELEASE_ART_MAP[id]
+            if mapped then
+                resolved_kind = mapped[2]
+                raw = art.get(mapped[1], resolved_kind)
+            end
+        end
         if type(raw) ~= "table" then return nil end
         local raw_n = #raw
         -- Determine max budget: foods/perks may land in 24L Tier-S slots, pets/tokens in 32L/40L.
-        local target_cap = (kind == "food" or kind == "perk") and 24 or 32
+        local target_cap = (resolved_kind == "food" or resolved_kind == "perk") and 24 or 32
         local headroom = math.max(0, target_cap - raw_n)
         if headroom <= 0 then
             cache[key] = raw

@@ -83,7 +83,7 @@ local function emit_side_effects(self, before_snap, after_snap)
     end
 end
 
-local function emit_action_feedback(self, action, cmd, before_snap, after_snap, gold_delta)
+local function emit_action_feedback(self, action, cmd, before_snap, after_snap, gold_delta, is_server)
     if action == "buy" or action == "combine" then
         local shelf = cmd.reward and before_snap.rewards or before_snap.pets
         local id = shelf and shelf[cmd.offer] and shelf[cmd.offer].id or ""
@@ -117,15 +117,27 @@ local function emit_action_feedback(self, action, cmd, before_snap, after_snap, 
             text = "已刷新商店货架（保留冻结项）。",
         })
     elseif action == "freeze" then
+        local b_shelf = ({pet = before_snap.pets, food = before_snap.foods, reward = before_snap.rewards})[cmd.kind]
+        local b_item = b_shelf and b_shelf[cmd.offer]
         local shelf = ({pet = after_snap.pets, food = after_snap.foods, reward = after_snap.rewards})[cmd.kind]
         local item = shelf and shelf[cmd.offer]
-        local frozen, id = item and item.frozen == true, item and item.id or ""
-        self:emit_feedback({
-            kind = frozen and "freeze" or "unfreeze", soundKey = "freeze",
-            offer_index = cmd.offer, item_id = id,
-            text = string.format("%s %s。", frozen and "已冻结" or "已解冻",
-                item_name(self, id, cmd.kind == "food" and "food" or "pet")),
-        })
+        local id = (item and item.id) or (b_item and b_item.id) or ""
+        local lbl = item_name(self, id, cmd.kind == "food" and "food" or "pet")
+        if is_server and b_item and item and b_item.frozen == item.frozen then
+            local want_freeze = cmd.frozen ~= nil and (cmd.frozen == true) or (not b_item.frozen)
+            self:emit_feedback({
+                kind = want_freeze and "freeze" or "unfreeze", soundKey = "freeze",
+                offer_index = cmd.offer, item_id = id,
+                text = string.format(want_freeze and "已发送冻结 %s 请求。" or "已发送解冻 %s 请求。", lbl),
+            })
+        else
+            local frozen = item and item.frozen == true
+            self:emit_feedback({
+                kind = frozen and "freeze" or "unfreeze", soundKey = "freeze",
+                offer_index = cmd.offer, item_id = id,
+                text = string.format("%s %s。", frozen and "已冻结" or "已解冻", lbl),
+            })
+        end
     elseif action == "feed" then
         local offer = (before_snap.foods or {})[cmd.offer]
         local food_id = offer and offer.id or ""
@@ -170,8 +182,9 @@ function ctrl:execute(backend, action, cmd)
     end
     local after_snap = backend.get_shop_snapshot()
     local gold_delta = (after_snap and after_snap.gold or 0) - (before_snap.gold or 0)
+    local is_server = type(backend.is_server_authoritative) == "function" and backend.is_server_authoritative() == true
     self.selection = nil
-    emit_action_feedback(self, action, cmd, before_snap, after_snap, gold_delta)
+    emit_action_feedback(self, action, cmd, before_snap, after_snap, gold_delta, is_server)
     emit_side_effects(self, before_snap, after_snap)
     return true
 end

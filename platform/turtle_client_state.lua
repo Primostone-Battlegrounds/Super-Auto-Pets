@@ -59,6 +59,7 @@ function client.new(opts)
     self.backend = {
         get_shop_snapshot = function() return session_mod.shop_snapshot(self.session) end,
         apply_shop_action = function(action, cmd) return session_mod.apply_shop(self.session, action, cmd) end,
+        is_server_authoritative = function() return session_mod.is_server_authoritative(self.session) end,
     }
     return self
 end
@@ -225,6 +226,11 @@ function client:submit_turn()
         self.screen = "battle"
         return true
     end
+    if session_mod.is_server_authoritative(ses) then
+        local ok, reason = session_mod.submit_ready(ses)
+        if not ok then return fail(self, reason) end
+        return true, "waiting_opponent"
+    end
     local snap = ses.room:snapshot(ses.player_id)
     local ok, reason = ses.room:request(ses.player_id, {
         round = snap.round, sequence = snap.next_sequence, action = "ready",
@@ -243,10 +249,8 @@ function client:enter_settlement()
     if not ses then return fail(self, "wrong_phase") end
     if ses.mode == "arena" and ses.run.phase == "battle" then assert(ses.run:settle()) end
     self.last_settlement = session_mod.build_settlement(ses, self.battle_ctrl, self.player_name, false)
-    self.screen = "settlement"
-    return true
+    self.screen = "settlement"; return true
 end
-
 function client:set_battle_speed(speed)
     local ok, reason = self.battle_ctrl:set_speed(speed)
     if not ok then return fail(self, reason, "战斗倍速只能设为 1x、2x 或 3x。") end
@@ -256,27 +260,20 @@ function client:toggle_battle_pause() return self.battle_ctrl:toggle_pause() end
 function client:set_battle_paused(paused) return self.battle_ctrl:set_paused(paused) end
 function client:step_battle_next() return self.battle_ctrl:step_next() end
 function client:step_battle_prev() return self.battle_ctrl:step_prev() end
-
 function client:skip_battle()
     if not self.battle_ctrl:has_battle() then return fail(self, "no_battle", "当前没有进行中的战斗。") end
-    self.battle_ctrl:skip_to_end()
-    return self:enter_settlement()
+    self.battle_ctrl:skip_to_end(); return self:enter_settlement()
 end
-
 function client:replay_battle()
     if not self.battle_ctrl:has_battle() then return fail(self, "no_battle", "本轮没有可重看的战斗录像。") end
-    self.battle_ctrl:restart()
-    self.screen = "battle"
-    return true
+    self.battle_ctrl:restart(); self.screen = "battle"; return true
 end
-
 function client:update(dt)
     if self.screen ~= "battle" or not self.battle_ctrl:has_battle() then return nil end
     local frame = self.battle_ctrl:update(dt)
     if self.battle_ctrl.finished and self.auto_enter_settlement then self:enter_settlement() end
     return frame
 end
-
 function client:next_round()
     local ses = self.session
     if not ses then return fail(self, "wrong_phase") end
@@ -286,16 +283,14 @@ function client:next_round()
         if ses.run.phase == "battle" then assert(ses.run:settle()) end
         if ses.run.phase == "ended" then return fail(self, "match_ended") end
         ok, reason = ses.run:advance()
-    else
-        ok, reason = ses.room:advance()
-    end
+    elseif session_mod.is_server_authoritative(ses) then
+        ok, reason = session_mod.advance_round(ses)
+        if not ok then return fail(self, reason) end
+        return true, "waiting_next_round"
+    else ok, reason = ses.room:advance() end
     if not ok then return fail(self, reason) end
-    self.shop_ctrl:reset_round()
-    self.last_settlement = nil
-    self.screen = "shop"
-    return true
+    self.shop_ctrl:reset_round(); self.last_settlement = nil; self.screen = "shop"; return true
 end
-
 function client:fast_forward_room()
     local ses = self.session
     if not ses or not ses.room then return fail(self, "wrong_phase") end
@@ -304,11 +299,8 @@ function client:fast_forward_room()
         guard = guard + 1
         if not ses.room:advance() then break end
     end
-    self.last_settlement = session_mod.build_settlement(ses, self.battle_ctrl, self.player_name, false)
-    return true
+    self.last_settlement = session_mod.build_settlement(ses, self.battle_ctrl, self.player_name, false); return true
 end
-
--- Multiplayer & Miliastra server hooks
 function client:submit_remote_request(player_id, request)
     local ses = self.session
     if not ses or not ses.room then return nil, "wrong_phase" end
@@ -317,38 +309,47 @@ function client:submit_remote_request(player_id, request)
     if ses.waiting_opponent and ses.room.phase ~= "preparation" then return load_room_round_result(self) end
     return true
 end
-
-function client:disconnect_player(now)
-    local ses = self.session
-    if not ses or not ses.room then return nil, "wrong_phase" end
-    local t = now or ses.room_clock
-    ses.room_clock = math.max(ses.room_clock, t)
-    return ses.room:disconnect(ses.seat, t)
-end
-
+function client:disconnect_player(now) return session_mod.disconnect(self.session, now) end
 function client:reconnect_player(now)
-    local ses = self.session
-    if not ses or not ses.room then return nil, "wrong_phase" end
-    local t = now or ses.room_clock
-    ses.room_clock = math.max(ses.room_clock, t)
-    local snap, reason = ses.room:reconnect(ses.seat, t)
+    local snap, reason = session_mod.reconnect(self.session, now)
     if not snap then return fail(self, reason) end
     return snap
 end
-
 function client:advance_room_clock(now)
     local ses = self.session
     if not ses or not ses.room then return nil, "wrong_phase" end
     ses.room_clock = math.max(ses.room_clock, now)
     return ses.room:advance_clock(now)
 end
-
+function client:report_online_error(msg)
+    self.shop_ctrl:emit_feedback({kind = "error", reason = "replay_mismatch", text = msg or "联机校验异常。"})
+    return true
+end
+function client:sync_server_state(kind)
+    local ses = self.session
+    if not ses or not session_mod.is_server_authoritative(ses) then return false end
+    if kind == "rejected" then self.shop_ctrl:emit_feedback({kind = "error", reason = "action_rejected", text = "服务器已拒绝该操作，请以最新商店为准。"})
+    elseif kind == "disconnected" then self.shop_ctrl:emit_feedback({kind = "error", reason = "disconnected", text = "连接已断开，等待重新同步…"}) end
+    local snap = session_mod.room_snapshot(ses)
+    if not snap then return false end
+    ses.waiting_opponent = snap.phase == "preparation" and snap.ready == true
+    if snap.phase == "preparation" then
+        if ses.last_seen_round ~= snap.round then
+            ses.last_seen_round = snap.round; self.shop_ctrl:reset_round(); self.last_settlement = nil
+        end
+        if self.screen ~= "lobby" and self.screen ~= "petpedia" then self.screen = "shop" end
+    elseif snap.battle and ses.last_played_replay_round ~= snap.round then
+        ses.last_played_replay_round = snap.round; load_room_round_result(self)
+    elseif snap.phase == "settlement" or snap.phase == "ended" then
+        self.last_settlement = session_mod.build_settlement(ses, self.battle_ctrl, self.player_name, false)
+        if self.screen ~= "battle" and self.screen ~= "lobby" and self.screen ~= "petpedia" then self.screen = "settlement" end
+    end
+    return true
+end
 function client:apply_remote_snapshot(remote_snap)
     if not self.session or type(remote_snap) ~= "table" then return fail(self, "invalid_snapshot", "远程状态快照无效。") end
     self.session.remote_snapshot = remote_snap
-    if remote_snap.phase == "preparation" then
-        self.shop_ctrl:reset_round()
-        self.screen = "shop"
+    if remote_snap.phase == "preparation" then self.shop_ctrl:reset_round(); self.screen = "shop"
     elseif remote_snap.battle then load_room_round_result(self)
     elseif remote_snap.phase == "settlement" or remote_snap.phase == "ended" then
         self.last_settlement = session_mod.build_settlement(self.session, self.battle_ctrl, self.player_name, false)

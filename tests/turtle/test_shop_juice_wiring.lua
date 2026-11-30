@@ -1,0 +1,396 @@
+package.path = "./src/?.lua;./platform/?.lua;" .. package.path
+
+-- Pure Lua 5.3/5.4 integration test for turtle_ui_shop <-> turtle_shop_juice <-> PortraitPool wiring.
+-- Uses a strict Miliastra UI node mock matching platform/turtle_layout.mjs (0 extra controls allowed).
+
+_G.Enum = {
+    ImageSource = { StaticReference = "StaticReference" },
+    ImageType = { Stretch = "Stretch", Basic = "Basic" },
+}
+_G.Color = function(r, g, b, a)
+    return { r = r, g = g, b = b, a = a or 255 }
+end
+
+local client_mod = require("turtle_client_state")
+local common = require("turtle_ui_common")
+local ui_shop = require("turtle_ui_shop")
+local shop_juice = require("turtle_shop_juice")
+
+local function eq(a, b, msg)
+    assert(a == b, string.format("%s: expected %s, got %s", msg or "eq", tostring(b), tostring(a)))
+end
+
+local function near(a, b, eps, msg)
+    local tol = eps or 1e-4
+    assert(math.abs((a or 0) - (b or 0)) <= tol,
+        string.format("%s: expected %.4f, got %.4f", msg or "near", b or 0, a or 0))
+end
+
+local function make_node(name, x, y, w, h, children)
+    local node = {
+        name = name, x = x or 0, y = y or 0, w = w or 0, h = h or 0,
+        sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0,
+        active = true, visible = true, text = "", imageColor = nil, bgColor = nil,
+        fontColor = nil, imageId = nil, imageType = nil,
+        children = {},
+    }
+    for _, ch in ipairs(children or {}) do node.children[ch.name] = ch end
+    function node:GetChild(cname)
+        local c = self.children[cname]
+        if c == nil and cname == "VeilOverlay" then return nil end
+        assert(c ~= nil, "unexpected control lookup (must add 0 new controls): " .. self.name .. "/" .. tostring(cname))
+        return c
+    end
+    function node:SetAnchoredPosition(nx, ny) self.x, self.y = nx, ny end
+    function node:GetAnchoredPosition() return self.x, self.y end
+    function node:SetSizeDelta(nw, nh) self.w, self.h = nw, nh end
+    function node:SetLocalScale(sx, sy, sz) self.sx, self.sy, self.sz = sx, sy, sz or 1 end
+    function node:SetLocalRotation(rx, ry, rz) self.rx, self.ry, self.rz = rx, ry, rz end
+    function node:SetVisible(v) self.visible = v == true end
+    function node:SetActive(a) self.active = a == true end
+    function node:SetImage(_, id) self.imageId = id end
+    return node
+end
+
+local function make_mock_stage()
+    local slot_nodes = {}
+    for i = 1, 13 do
+        local layers = {}
+        for l = 1, common.SLOT_CAPS[i] do layers[#layers + 1] = make_node("Layer" .. l) end
+        layers[#layers + 1] = make_node("FlashOverlay")
+        slot_nodes[#slot_nodes + 1] = make_node("Slot" .. i, 0, 0, 96, 96, layers)
+    end
+
+    local bases = {}
+    for i = 1, 5 do
+        bases[#bases + 1] = make_node("TeamPad" .. i, common.COORDS.shop_team_x[i], common.COORDS.shop_team_y - 28, 108, 24)
+        bases[#bases + 1] = make_node("OfferFrame" .. i, common.COORDS.shop_offer_x[i], common.COORDS.shop_shelf_y + 12, 134, 156)
+        bases[#bases + 1] = make_node("OfferPaper" .. i, common.COORDS.shop_offer_x[i], common.COORDS.shop_shelf_y + 12, 122, 144)
+    end
+    for i = 1, 2 do
+        bases[#bases + 1] = make_node("FoodFrame" .. i, common.COORDS.shop_food_x[i], common.COORDS.shop_shelf_y + 12, 134, 156)
+        bases[#bases + 1] = make_node("FoodPaper" .. i, common.COORDS.shop_food_x[i], common.COORDS.shop_shelf_y + 12, 122, 144)
+    end
+    bases[#bases + 1] = make_node("RewardFrame", common.COORDS.shop_reward_x, common.COORDS.shop_shelf_y + 12, 136, 156)
+    bases[#bases + 1] = make_node("RewardPaper", common.COORDS.shop_reward_x, common.COORDS.shop_shelf_y + 12, 124, 144)
+
+    local team_cards = {}
+    for i = 1, 5 do
+        team_cards[#team_cards + 1] = make_node("Team" .. i, 0, 0, 132, 174, {
+            make_node("LvPill"), make_node("PerkTag"), make_node("AtkRim"), make_node("AtkFace"),
+            make_node("AtkVal"), make_node("HpRim"), make_node("HpFace"), make_node("HpVal"),
+            make_node("Name"), make_node("Hit"),
+        })
+    end
+    local offer_cards = {}
+    for i = 1, 5 do
+        offer_cards[#offer_cards + 1] = make_node("Offer" .. i, 0, 0, 134, 202, {
+            make_node("TopLeft"), make_node("TopRight"), make_node("FreezeIcon"),
+            make_node("AtkRim"), make_node("AtkFace"), make_node("AtkVal"),
+            make_node("HpRim"), make_node("HpFace"), make_node("HpVal"),
+            make_node("Name"), make_node("Hit"),
+        })
+    end
+    for i = 1, 2 do
+        offer_cards[#offer_cards + 1] = make_node("Food" .. i, 0, 0, 134, 202, {
+            make_node("TopRight"), make_node("FreezeIcon"), make_node("EffectTag"),
+            make_node("Name"), make_node("Hit"),
+        })
+    end
+    offer_cards[#offer_cards + 1] = make_node("Reward1", 0, 0, 136, 202, {
+        make_node("TopTag"), make_node("AtkFace"), make_node("AtkVal"),
+        make_node("HpFace"), make_node("HpVal"), make_node("Name"), make_node("Hit"),
+    })
+
+    local shop_front = make_node("ShopFront", 0, 0, 1280, 720, {
+        make_node("FrontSign"), make_node("ShelfSign"),
+        make_node("BtnFoodNextLabel"), make_node("BtnFoodNextHit"),
+        make_node("Tooltip", 392, 222, 456, 134, { make_node("Paper"), make_node("Header"), make_node("Body") }),
+        make_node("BtnRerollBg"), make_node("BtnRerollLabel"), make_node("BtnRerollHit"),
+        make_node("BtnFreezeBg"), make_node("BtnFreezeLabel"), make_node("BtnFreezeHit"),
+        make_node("BtnSellBg"), make_node("BtnSellLabel"), make_node("BtnSellHit"),
+        make_node("ToastBar", 132, -314, 412, 48),
+        make_node("BtnBattleBg"), make_node("BtnBattleLabel"), make_node("BtnBattleHit"),
+    })
+
+    return make_node("Stage", 0, 0, 1280, 720, {
+        make_node("PortraitPool", 0, 0, 1280, 720, slot_nodes),
+        make_node("UnitBases", 0, 0, 1280, 720, bases),
+        make_node("TeamFront", 0, 0, 1280, 720, team_cards),
+        make_node("OfferFront", 0, 0, 1280, 720, offer_cards),
+        shop_front,
+    })
+end
+
+local function slot_holder(pool, tag)
+    local key = pool.get_key(tag)
+    if not key then return nil, nil end
+    local sl = pool.renderer.get_slot(key)
+    return sl and sl.holder or nil, sl
+end
+
+local function assert_all_slots_at_rest(pool, label)
+    for _, sl in pairs(pool.renderer.slots) do
+        local h = sl.holder
+        near(h.x, sl.base_x, 0.05, label .. " x " .. sl.key)
+        near(h.y, sl.base_y, 0.05, label .. " y " .. sl.key)
+        near(math.abs(h.sx), 1.0, 0.002, label .. " sx " .. sl.key)
+        near(h.sy, 1.0, 0.002, label .. " sy " .. sl.key)
+        near(h.rz, 0.0, 0.05, label .. " rz " .. sl.key)
+        assert(not sl.flash_overlay.visible, label .. " flash should be hidden on " .. sl.key)
+    end
+end
+
+local app = client_mod.new({ seed = 7 })
+assert(app:start_mode("arena"))
+local stage = make_mock_stage()
+local pool = common.new_portrait_pool(stage, app.art)
+ui_shop.reset_juice(pool, stage)
+
+local function render_and_ingest(opts)
+    local vm = app:view_model()
+    ui_shop.render(stage, pool, vm, opts)
+    local evs = app:drain_feedback()
+    local snd, cnt = ui_shop.ingest_feedback(evs, vm, opts)
+    return vm, evs, snd, cnt
+end
+
+-- Initial render: idle, zero active juice
+local vm0 = app:view_model()
+ui_shop.render(stage, pool, vm0)
+eq(ui_shop.has_active_juice(), false, "idle initially")
+assert_all_slots_at_rest(pool, "initial")
+
+-- 1. BUY: touchdown squash -> rebound stretch -> clean rest + zero idle writes
+assert(app:buy_pet(1, 1))
+local vm_buy, evs_buy, snd_buy, cnt_buy = render_and_ingest()
+eq(cnt_buy, 1, "buy ingested count")
+eq(snd_buy and snd_buy.staticId, 50916, "buy sound staticId")
+eq(ui_shop.has_active_juice(), true, "buy active")
+-- Deduplication check: re-ingesting same batch with same seq produces 0 tracks and nil sound!
+local snd_dup, cnt_dup = ui_shop.ingest_feedback(evs_buy, vm_buy)
+eq(cnt_dup, 0, "duplicate seq rejected")
+eq(snd_dup, nil, "duplicate seq produces no sound")
+
+ui_shop.tick_juice(stage, pool, vm_buy, 0.095) -- touchdown squash (~95ms)
+local h_team1, sl_team1 = slot_holder(pool, "team_1")
+assert(h_team1, "team_1 holder bound")
+assert(h_team1.sx > 1.08 and h_team1.sy < 0.92, "buy touchdown squash on portrait holder")
+assert(math.abs(h_team1.rz) > 0.5, "buy touchdown tilt")
+assert(stage:GetChild("UnitBases"):GetChild("TeamPad1").w > 110, "buy pad glow widens TeamPad1")
+
+ui_shop.tick_juice(stage, pool, vm_buy, 0.100) -- rebound stretch (~195ms)
+assert(h_team1.sx < 0.95 and h_team1.sy > 1.05 and h_team1.y > sl_team1.base_y + 5, "buy rebound stretch")
+
+ui_shop.tick_juice(stage, pool, vm_buy, 0.25) -- finish > 320ms
+eq(ui_shop.has_active_juice(), false, "buy settled")
+assert_all_slots_at_rest(pool, "after buy")
+near(stage:GetChild("UnitBases"):GetChild("TeamPad1").w, 108, 0.01, "TeamPad1 size restored")
+near(stage:GetChild("ShopFront"):GetChild("ToastBar").x, 132, 0.01, "ToastBar x restored")
+pool.renderer.reset_stats()
+ui_shop.tick_juice(stage, pool, vm_buy, 0.016)
+eq(pool.renderer.stats().total_writes, 0, "zero redundant writes when idle")
+
+-- 2. FREEZE & UNFREEZE (Pet slot + Food slot with food_offset)
+assert(app:toggle_freeze("pet", 2))
+local vm_frz, _, snd_frz = render_and_ingest()
+eq(snd_frz and snd_frz.soundKey, "freeze", "freeze sound")
+ui_shop.tick_juice(stage, pool, vm_frz, 0.08)
+local h_pet2 = slot_holder(pool, "pet_2")
+assert(h_pet2 and h_pet2.sx > 1.04 and h_pet2.rz > 2, "freeze pet_2 pop & tilt")
+ui_shop.tick_juice(stage, pool, vm_frz, 0.35)
+assert_all_slots_at_rest(pool, "after freeze pet")
+
+-- Test food freeze with food_offset mapping (synthetic 3 foods, offset=1 -> real_idx=3 maps to food_2)
+local shop_ref = app.session.run.shop
+shop_ref:add_food_offer("apple")
+shop_ref:add_food_offer("pear")
+shop_ref:add_food_offer("milk")
+assert(app:toggle_freeze("food", 3))
+local vm_ffrz = render_and_ingest({ food_offset = 1 })
+ui_shop.tick_juice(stage, pool, vm_ffrz, 0.08)
+local h_food2 = slot_holder(pool, "food_2")
+local h_food1 = slot_holder(pool, "food_1")
+assert(h_food2 and h_food2.sx > 1.04, "food freeze with food_offset=1 hits food_2")
+near(h_food1.sx, 1.0, 0.002, "food_1 untouched by food_2 freeze")
+ui_shop.tick_juice(stage, pool, vm_ffrz, 0.35)
+assert_all_slots_at_rest(pool, "after freeze food")
+assert(app:toggle_freeze("food", 3)) -- unfreeze food 3
+local vm_uf = render_and_ingest({ food_offset = 1 })
+ui_shop.tick_juice(stage, pool, vm_uf, 0.08)
+assert(slot_holder(pool, "food_2").sx < 0.96, "unfreeze shrinks food_2")
+ui_shop.tick_juice(stage, pool, vm_uf, 0.35)
+assert_all_slots_at_rest(pool, "after unfreeze food")
+
+-- 3. REROLL: pet_2 is frozen (must NOT animate), unfrozen pets & foods stagger-pop in 35ms wave
+assert(app:reroll())
+local vm_rr, _, snd_rr = render_and_ingest({ food_offset = 0 })
+eq(snd_rr and snd_rr.staticId, 50929, "reroll sound")
+ui_shop.tick_juice(stage, pool, vm_rr, 0.005) -- 5ms: pet_1 started, pet_2 frozen, pet_3 delayed 35ms
+local h_p1 = slot_holder(pool, "pet_1")
+local h_p2 = slot_holder(pool, "pet_2")
+local h_p3 = slot_holder(pool, "pet_3")
+assert(h_p1 and h_p1.sx < 0.90, "reroll pet_1 starts scaled down")
+near(h_p2.sx, 1.0, 0.002, "frozen pet_2 stays rock-steady during reroll")
+near(h_p3.sx, 1.0, 0.002, "staggered pet_3 has not popped yet at 5ms")
+ui_shop.tick_juice(stage, pool, vm_rr, 0.08) -- 85ms: pet_3 is now mid-pop, pet_2 still frozen
+assert(h_p3.sx ~= 1.0, "staggered pet_3 animating at 85ms")
+near(h_p2.sx, 1.0, 0.002, "frozen pet_2 still steady at 85ms")
+ui_shop.tick_juice(stage, pool, vm_rr, 0.50)
+eq(ui_shop.has_active_juice(), false, "reroll settled")
+assert_all_slots_at_rest(pool, "after reroll")
+
+-- 4. FEED: double-chew squash/stretch on target team slot
+shop_ref.gold = 20
+shop_ref.foods[1] = { id = "apple", cost = 3, base_cost = 3, frozen = false }
+assert(app:feed_food(1, 1))
+local vm_fd, _, snd_fd = render_and_ingest()
+eq(snd_fd and snd_fd.staticId, 50882, "feed sound")
+local f_chew1 = ui_shop.tick_juice(stage, pool, vm_fd, 0.09)
+local h_t1_f = slot_holder(pool, "team_1")
+assert(h_t1_f.sx > 1.12 and h_t1_f.sy < 0.88, "feed first chew squash")
+eq(f_chew1.slots["team:1"].popupText, "+1/+1", "feed enriches popupText from FOOD_TAG")
+ui_shop.tick_juice(stage, pool, vm_fd, 0.18) -- 270ms: second chew
+assert(h_t1_f.sx > 1.07 and h_t1_f.sy < 0.93, "feed second chew squash")
+ui_shop.tick_juice(stage, pool, vm_fd, 0.30)
+assert_all_slots_at_rest(pool, "after feed")
+
+-- 5. MERGE + LEVEL-UP + REWARD: golden bounce + priority sound + team-merge from<to reindex!
+shop_ref.gold = 30
+local species = shop_ref.team[1].id
+shop_ref.pets[1] = { id = species, cost = 3, base_cost = 3, frozen = false }
+shop_ref.pets[2] = { id = species, cost = 3, base_cost = 3, frozen = false }
+assert(app:combine_pet(1, 1, false)) -- xp 0 -> 1 (merge)
+local vm_m1, _, snd_m1 = render_and_ingest()
+eq(snd_m1 and snd_m1.staticId, 50917, "merge sound")
+ui_shop.tick_juice(stage, pool, vm_m1, 0.18)
+assert(slot_holder(pool, "team_1").sx > 1.12, "merge elastic pop")
+ui_shop.tick_juice(stage, pool, vm_m1, 0.40)
+assert_all_slots_at_rest(pool, "after merge")
+
+assert(app:combine_pet(2, 1, false)) -- xp 1 -> 2 (merge + level_up + reward!)
+local vm_lv, _, snd_lv, cnt_lv = render_and_ingest()
+assert(cnt_lv >= 2, "merge+level_up+reward events ingested")
+eq(snd_lv and snd_lv.staticId, 50915, "highest priority sound is level_up (single sound, no double play)")
+ui_shop.tick_juice(stage, pool, vm_lv, 0.19)
+assert(slot_holder(pool, "team_1").sx > 1.20, "level_up golden pop > 1.20x")
+local h_rw = slot_holder(pool, "reward_1")
+assert(h_rw and h_rw.sy ~= 1.0, "reward_1 bounce active")
+ui_shop.tick_juice(stage, pool, vm_lv, 0.60)
+assert_all_slots_at_rest(pool, "after level_up")
+
+-- Test team-merge from < to (slot 1 merged into slot 3 -> survives at slot 2!)
+shop_ref:summon_shop("fish", 2)
+shop_ref:summon_shop(species, 3) -- team = [species(1), fish(2), species(3)]
+assert(app:merge_team_pets(1, 3))
+local vm_tm = render_and_ingest()
+ui_shop.tick_juice(stage, pool, vm_tm, 0.18)
+assert(slot_holder(pool, "team_2").sx > 1.10, "from<to team merge hits surviving reindexed slot team_2")
+ui_shop.tick_juice(stage, pool, vm_tm, 0.50)
+assert_all_slots_at_rest(pool, "after team merge")
+
+-- 6. SWAP: dual-slot arc
+assert(app:move_pet(1, 2))
+local vm_sw = render_and_ingest()
+ui_shop.tick_juice(stage, pool, vm_sw, 0.08)
+local h_sw1, sl_sw1 = slot_holder(pool, "team_1")
+local h_sw2, sl_sw2 = slot_holder(pool, "team_2")
+assert(math.abs(h_sw1.x - sl_sw1.base_x) > 3 and math.abs(h_sw2.x - sl_sw2.base_x) > 3, "swap offsets both slots")
+ui_shop.tick_juice(stage, pool, vm_sw, 0.30)
+assert_all_slots_at_rest(pool, "after swap")
+
+-- 7. SELL: (a) selling occupied slot 1 when slot 2 shifts into 1 -> ghost_team_1 lifts without fading team_1!
+assert(app:sell_pet(1))
+local vm_s1, _, snd_s1 = render_and_ingest()
+assert(snd_s1 ~= nil, "sell sound present")
+ui_shop.tick_juice(stage, pool, vm_s1, 0.12)
+local h_ghost1, sl_ghost1 = slot_holder(pool, "ghost_team_1")
+local h_surv1 = slot_holder(pool, "team_1")
+assert(h_ghost1 and h_ghost1.y > sl_ghost1.base_y + 8 and h_ghost1.sx < 0.88, "shifted sell animates ghost_team_1")
+near(h_surv1.sx, 1.0, 0.002, "surviving shifted team_1 stays intact")
+ui_shop.tick_juice(stage, pool, vm_s1, 0.30)
+assert(not h_ghost1.visible, "ghost_team_1 hidden after sell completes")
+assert_all_slots_at_rest(pool, "after shifted sell")
+
+-- (b) selling last pet (slot 1 becomes empty) -> ghost placed directly at team_1 lifts & disappears cleanly!
+assert(app:sell_pet(1))
+local vm_s2 = render_and_ingest()
+ui_shop.tick_juice(stage, pool, vm_s2, 0.12)
+local h_sold_last, sl_sold_last = slot_holder(pool, "team_1")
+assert(h_sold_last and h_sold_last.visible and h_sold_last.y > sl_sold_last.base_y + 8 and h_sold_last.rz > 3,
+    "last-slot sell spawns departing portrait at team_1")
+ui_shop.tick_juice(stage, pool, vm_s2, 0.30)
+assert(not h_sold_last.visible, "last-slot sell ghost hidden when finished")
+assert_all_slots_at_rest(pool, "after last-slot sell")
+
+-- 8. ERROR (global empty_team on battle submit): ToastBar shakes and returns to (132, -314)
+local ok_sub = app:submit_turn()
+eq(ok_sub, nil, "empty team submit fails")
+local vm_err, _, snd_err = render_and_ingest()
+eq(snd_err and snd_err.staticId, 50934, "error sound")
+ui_shop.tick_juice(stage, pool, vm_err, 0.04)
+assert(math.abs(stage:GetChild("ShopFront"):GetChild("ToastBar").x - 132) > 1, "global error shakes ToastBar")
+ui_shop.tick_juice(stage, pool, vm_err, 0.35)
+near(stage:GetChild("ShopFront"):GetChild("ToastBar").x, 132, 0.01, "ToastBar x restored after error")
+near(stage:GetChild("ShopFront"):GetChild("ToastBar").y, -314, 0.01, "ToastBar y restored after error")
+
+-- 9. SLEEPING PILL FAINT + RAPID CLICKS + PAGE-SWITCH reset_juice ZERO RESIDUE
+shop_ref.gold = 20
+shop_ref.pets[1] = { id = "ant", cost = 3, base_cost = 3, frozen = false }
+shop_ref.pets[2] = { id = "fish", cost = 3, base_cost = 3, frozen = false }
+shop_ref.foods[1] = { id = "sleeping_pill", cost = 1, base_cost = 1, frozen = false }
+assert(app:buy_pet(1, 1))
+local vm_r1 = render_and_ingest()
+ui_shop.tick_juice(stage, pool, vm_r1, 0.05)
+assert(app:buy_pet(2, 2))
+local vm_r2 = render_and_ingest()
+ui_shop.tick_juice(stage, pool, vm_r2, 0.06) -- BOTH team_1 and team_2 mid-animation!
+assert(ui_shop.has_active_juice(), "rapid clicks active")
+assert(slot_holder(pool, "team_1").sx ~= 1.0 or slot_holder(pool, "team_2").sx ~= 1.0, "mid-animation non-identity pose")
+
+-- Feed sleeping pill to slot 2 -> faint ghost departs cleanly
+assert(app:feed_food(1, 2))
+local vm_pill, _, snd_pill = render_and_ingest()
+eq(snd_pill and snd_pill.staticId, 50931, "sleeping pill prioritizes faint sound")
+ui_shop.tick_juice(stage, pool, vm_pill, 0.14)
+local h_faint = slot_holder(pool, "team_2")
+assert(h_faint and h_faint.visible and h_faint.rz < -5, "sleeping pill faint tilts departing ghost at team_2")
+
+-- Simulate page switch (shop -> battle/lobby/petpedia): reset_juice must leave ZERO residue!
+ui_shop.reset_juice(pool, stage)
+eq(ui_shop.has_active_juice(), false, "reset_juice clears active flag")
+eq(ui_shop.pop_sound(), nil, "reset_juice clears pending sound")
+assert_all_slots_at_rest(pool, "after reset_juice")
+near(stage:GetChild("ShopFront"):GetChild("ToastBar").x, 132, 0.01, "ToastBar x zeroed on reset_juice")
+near(stage:GetChild("ShopFront"):GetChild("ToastBar").y, -314, 0.01, "ToastBar y zeroed on reset_juice")
+
+-- 10. Non-shop screen feedback uses pick_sound (never pushes stale tracks into shop_juice across screen switch)
+assert(app:return_to_lobby())
+app.shop_ctrl:emit_feedback({kind = "error", reason = "replay_mismatch", text = "非商店页异常提示"})
+local non_shop_evs = app:drain_feedback()
+local non_shop_snd = ui_shop.pick_sound(non_shop_evs)
+eq(non_shop_snd and non_shop_snd.staticId, 50934, "non-shop error still resolves error audio cue")
+eq(ui_shop.has_active_juice(), false, "non-shop feedback must NEVER enqueue stale shop_juice tracks")
+assert(app:continue_match())
+ui_shop.render(stage, pool, app:view_model())
+eq(ui_shop.has_active_juice(), false, "returning to shop has zero stale ToastBar shake")
+near(stage:GetChild("ShopFront"):GetChild("ToastBar").x, 132, 0.01, "ToastBar x clean on return to shop")
+
+-- 11. Release-profile online sell ghost (e.g. reed_turtle) maps cleanly via RELEASE_ART_MAP in PortraitPool
+local vm_rel = app:view_model()
+ui_shop.render(stage, pool, vm_rel)
+local rel_sell_snd, rel_sell_cnt = ui_shop.ingest_feedback({
+    {seq = 9001, kind = "sell", soundKey = "sell", slot = 1, item_id = "reed_turtle", gold_delta = 1, text = "出售 芦纹龟，获得 +1 金。"},
+}, vm_rel)
+eq(rel_sell_cnt, 1, "release reed_turtle sell ingested")
+assert(rel_sell_snd ~= nil, "release sell sound present")
+ui_shop.tick_juice(stage, pool, vm_rel, 0.12)
+local h_rel_ghost, sl_rel_ghost = slot_holder(pool, "ghost_team_1")
+if not h_rel_ghost then h_rel_ghost, sl_rel_ghost = slot_holder(pool, "team_1") end
+assert(h_rel_ghost and h_rel_ghost.visible and h_rel_ghost.y > sl_rel_ghost.base_y + 8,
+    "reed_turtle sell ghost renders via RELEASE_ART_MAP and lifts cleanly")
+ui_shop.tick_juice(stage, pool, vm_rel, 0.35)
+assert(not h_rel_ghost.visible, "reed_turtle sell ghost hides after animation finishes")
+assert_all_slots_at_rest(pool, "after release reed_turtle sell ghost")
+
+print("shop juice wiring tests passed (" .. _VERSION .. ")")
