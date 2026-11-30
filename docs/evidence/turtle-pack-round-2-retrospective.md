@@ -13,6 +13,23 @@
 
 交付账本记录了冻结源码 `6986c8d`、单一隔离 GIL、三种模式的模拟器交互闭环、12 张实绘及 6 个商店动作的动态证据。单人 Arena 使用完整 106 项内容。联机受千星服务端节点预算约束，使用 18 宠、12 食和 5 种召唤物的核心池，模拟器通过同源信号夹具覆盖双客户端交互。官方客户端复验、真人联机和正式发布仍按各自的验收条件推进。愿不愿意再玩一局仍是玩家体验目标，账本未提供玩家复玩数据。[冻结交付账本](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/blob/aa1b2b80a982a6a5fc2f695046c7573ae87c5c84/docs/evidence/v4-final-delivery-summary.md)
 
+## 深度归因
+
+**最能解释这次成效的组合**是成熟规则底座、可实玩的样板和能让候选退回修改的反馈。提示词把这些条件组织成一次交付。下面的事实可以追溯到提交、专项产出和评审回执。只有一次案例，各因素的独立增益和排序仍是判断。
+
+| 因素 | 已核实的贡献与归因边界 |
+| --- | --- |
+| 提示词 | 把「精致、可爱、想再玩」落到可操作流程、实际画面、动态片段和同包证据，明确了哪些决策可自主做、哪些边界要保留。从产物能看到要求落地，无法由此判断整份长提示词的每条指令都有效。[原文](archive/sap-round2-master-prompt-v2.md) |
+| 模型能力 | 产出覆盖 2D 构图、Lua 与原生适配、协议排查和跨阶段集成，说明这套模型与工具的组合完成了跨域工作。现有记录缺少逐代理模型与运行日志，也没有同基线换模或单代理对照，无法量化具体模型、异构评审或并行的独立收益。[阶段账本](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/blob/aa1b2b80a982a6a5fc2f695046c7573ae87c5c84/docs/evidence/v4-progress-log.md) |
+| 工程底座 | `c7931ee` 已有目录、商店、战斗引擎、多人领域及回归测试。T02 实测后提供共享渲染与预算，父容器方案在指定基准中将动态写入减少 98.74%。已有规则和可测的容量让团队把投入集中到平台接通与体验，基准数据只覆盖该测试场景。[Git 演进](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/compare/c7931ee...6986c8d) · [预算账本](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/blob/aa1b2b80a982a6a5fc2f695046c7573ae87c5c84/docs/evidence/turtle-v4-budget-ledger.md) |
+| 视觉 Skills | 账本记录两个指定 Skill 均未安装，实际使用 `frontend-design`、`design-iterator` 和 `design-implementation-reviewer`。T03 做三方向实渲染，选择暖木绘本并吸收另两案的攻血徽章和贴纸白边。T04 用 7 个样板经三轮精修，比较不同尺寸、背景和原生实绘。可迁移的是探索、选样、实绘和复验的方法，指定工具名称的贡献无从验证。[选优报告](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/blob/aa1b2b80a982a6a5fc2f695046c7573ae87c5c84/docs/evidence/t07-gate1-design-selection.md) · [样板迭代](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/blob/aa1b2b80a982a6a5fc2f695046c7573ae87c5c84/docs/evidence/t04-golden-art-loop.md) |
+| 主控调度 | T01 的可玩骨架、T02 的预算与渲染、T03 的目标图在 `b08258a` 汇合。随后 `2420e2e` 接入全量素材和演出，`6e0c0f0` 补接原生动效与联机，`6986c8d` 吸收 Owner 真机反馈再冻结。产出印证了先对齐共享依赖再扩面的顺序，现有记录无法证明七个固定角色或固定轮数有必要，也无法估算并行节省的时间。[阶段账本](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/blob/aa1b2b80a982a6a5fc2f695046c7573ae87c5c84/docs/evidence/v4-progress-log.md) · [提交历史](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/compare/c7931ee...6986c8d) |
+| 独立评审 | 全量图鉴在相对旧版明显改善后，仍因牛排装备破边、僵尸蟋蟀与活体难区分被退回，定点修改后才放行。补缺复审用服务端引擎的 20 场样例复现了 7 场战报被客户端误拒，促成统一联机目录与解算器。拒绝、整改与复验有实据，几轮主观分数不能当作统一的提升量。[图鉴退回](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/blob/aa1b2b80a982a6a5fc2f695046c7573ae87c5c84/docs/evidence/t07-full106-art-review.md) · [图鉴复审](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/blob/aa1b2b80a982a6a5fc2f695046c7573ae87c5c84/docs/evidence/t07-full106-art-reverify.md) · [协议复审](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/blob/aa1b2b80a982a6a5fc2f695046c7573ae87c5c84/docs/evidence/t07-gap-closure-review.md) |
+
+**暴露过的失败路径。** 早期冻结包的模拟器三模式通过，后续仍发现协议错位、结算卡死和切页后陈旧动效。Owner 首测又发现动物「独眼」同时来自立绘本身和满负载时的槽位截断。下次可在扩大素材前，抽测原生满槽与一次最短服务端回执往返，并尽早请 Owner 试一次关键路径。最终回执覆盖离线实绘和同源信号夹具，官方真机、真人联机、玩家复玩仍各需对应证据。[阶段账本](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/blob/aa1b2b80a982a6a5fc2f695046c7573ae87c5c84/docs/evidence/v4-progress-log.md) · [视觉缺陷分析](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/blob/aa1b2b80a982a6a5fc2f695046c7573ae87c5c84/docs/evidence/final-polish-visual-audit.md) · [最终回执](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/blob/aa1b2b80a982a6a5fc2f695046c7573ae87c5c84/docs/evidence/v4-final-delivery-summary.md)
+
+**下轮最值得保留的部分。** 用一段话写清体验、已有底座和不可动的边界，把最可能推翻方案的技术或体验假设交给小样先验证。能从仓库读到的模块清单、固定角色编号、重复交付清单可以缩掉。Skill 品牌、轮数和展开规模按当时条件选。若要判断提示词或模型的真实增益，可以在同一基线上用同一个小样只换一个变量，比较首次通过时间、返工和独立评审发现的缺陷。这样能积累下一次判断所需的证据。
+
 ## 下次许愿的起点
 
 > 我希望用户在完成【关键流程】后感到【具体体验】，并愿意【下一步行动】。当前已有【成熟底座】，最大的缺口是【体验落差】。请先用真实运行的代表性样板验证体验和平台预算，评审通过后再推广。常规实现和设计选择由主控决定，涉及【重大变更或硬约束】时找 Owner。用同一份冻结候选给出功能、体验和性能证据，把未完成范围和真实环境待验项写清楚。
