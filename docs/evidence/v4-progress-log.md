@@ -57,3 +57,27 @@
   - `sh scripts/check-turtle.sh`（全量 **64 种子**双 Lua 逐字节一致 + **22 套** `tests/turtle/*.lua` × 2 运行时 + `juice-runtime.lua` + 4 套 Node 20/20 + `v2.0.0` 冻结树校验）→ **`SAP_TURTLE_RESULT=passed`**。
   - `sh scripts/check-rules.sh`（于洁净 `6e0c0f0` worktree 实跑，含 `backlog doctor`、`design-contract`、`product-release` 9/9 及全部 15 套 `tests/*.lua` × Lua 5.4/5.3）→ **`SAP_RULES_RESULT=passed`**；工作区 `*.gil` 数量为 **`0`**。
   - 最终总账本 [`docs/evidence/v4-final-delivery-summary.md`](v4-final-delivery-summary.md) 已同步更新完毕，等待主控收口提交与推送。
+
+## Wave 5：最终独游级抛光轮（Owner 真机 10 项痛点全闭环）与单一权威冻结发布（已完成）
+- **冻结源码提交（Commit A）**：`6986c8d0c626e1dfdcde4209d4def6f20417b1e7`（`6986c8d`）— 零改动 `docs/design/revisions/v2.0.0/`、`platform/product-release.json`、`platform/game-native.mjs`、`platform/game_lobby.ts`、`platform/m1-ui.mjs`、`platform/m3-room-ui.mjs`，工作区 0 个 `.gil`。
+- **10 项 Owner 真机试玩痛点全闭环**：
+  1. 真机 `AP_GameLobby` 入口脚本直通信号传输、心跳重试、`EnableUpdate(true)`/`xpcall` 与 `Color.FromRGBA` 兼容修复（[`final-polish-code-pace-audit.md`](final-polish-code-pace-audit.md)）。
+  2. 全量 106 项 3/4 双眼去“独眼怪”与暗脸提亮重制 + `PortraitPool 11×35L + 2×24L` Best-Fit 槽位池（`maxChildren=37/48`，0% 截断瞎眼，[`final-polish-visual-audit.md`](final-polish-visual-audit.md)）。
+  3. 舒适 1× 战斗节奏（`pace="comfortable"`，首撞 `battleFramesToClash=119`）。
+  4. 服务端原生 BGM `10006`《畅舒的行歌》+ `AP_AudioBgm` 信号 + `AP_BgmState` 变量 + FFT 听感校验温暖 2-voice SFX 音效池 + 3 态音频开关（[`final-polish-audio-bgm-audit.md`](final-polish-audio-bgm-audit.md)）。
+  5. 全站统一暖木/羊皮纸绘本 UI 视觉去缝合升级。
+  6. 琥珀攻击拳套 `110018` 与金色星币 `105077` 图标体系。
+  7. 结算图形化皇冠、5 颗红心与回合沙漏徽章。
+  8. 大厅 `退出游戏` 引导弹窗与隐藏无效 `暂无对局` 按钮。
+  9. 对局内 `大厅` 暂停确认弹窗与安全无损 `继续对局` 恢复。
+  10. 衍生召唤物/食物/装备关键词新手提示条（含鸽子 `面包屑`）。
+- **独立隔离盲审终裁**：Isolated Visual & Release Blind Reviewer 正式签发 **`9.5 / 10`（`APPROVE_FOR_FINAL_FREEZE`，零阻塞/零抛光缺陷）**。
+- **单一权威最终冻结 GIL（`MILIASTRA_ALLOW_LIVE_WRITE=0`，临时 `turtle-v4-rc` 已清除）**：
+  - 产物路径：`F:\super auto pets\.tools\sim-scratch\turtle-v4-final-6986c8d\super-auto-pets-turtle-v3.gil`
+  - 体积与哈希：`3,285,323 B`（`3,208.3 KB / 3.13 MB ≤ 4 MiB`），SHA-256 `c493121d64624f9586998056f2e8c888909c768e9fbbf589716dfdb0e676b620`（`sha256sum --strict -c SHA256SUMS` 3/3 `OK`）。
+  - 结构与回读：`849/850` 控件（`maxChildren=37/48`）、4 脚本合计 `606,345 B`（`turtle_art_pkg` `167,517 B`、`turtle_engine_pkg` `317,840 B`、`turtle_client_pkg` `100,495 B`、`auto_pets_turtle_v3` `20,493 B`）、5 服务端图（全 `<3000`）/ 15 信号（含 `AP_AudioBgm`）/ 9 变量、`scene_check_client` **0 errors / 0 warnings**、双 Lua 5.3.6 & 5.4.6 回读逐字节一致。
+- **同包全量验证通过**：
+  - `verify-turtle-v4-sim.mjs --gil`：12 张实拍图 0 异常 / 0 截断 / 0 重叠 / 0 警告，三模式 + 暂停/退出弹窗 + 3 态音频 + `AP_AudioBgm` + 未同步重试全 `PASS`。
+  - `capture-sim-shop-juice.mjs --gil`：81 帧总集锦（`1,369,726 B`）与 6 动作微动效全部 `PASS`。
+  - `bash scripts/check-turtle.sh`（全量 64 种子 + 22×2=44 套 Lua + 20/20 Node）→ **`SAP_TURTLE_RESULT=passed`**。
+  - `bash scripts/check-rules.sh`（洁净冻结树与文档提交 HEAD）→ **`SAP_RULES_RESULT=passed`**。
