@@ -95,7 +95,7 @@ local function sample_track(tr, age)
         local eu = ease_out(u)
         p.dy, p.scaleX, p.scaleY, p.rotZ, p.alpha = lerp(0, 26, eu), lerp(1, .62, eu), lerp(1.06, .54, eu), lerp(0, 12, eu), 1 - u
         p.glowColor, p.glowAlpha = "#FFCF5A", (1 - u) * .55
-        set_popup(p, tr.popupText or "+1金", "#C77708", u)
+        set_popup(p, tr.popupText or "+1金币", "#C77708", u)
     elseif k == "reroll" then
         if age < 110 then
             local s = ease_out(age / 110)
@@ -137,7 +137,7 @@ end
 local function gold_popup(ev, fallback)
     local gd = ev.gold_delta
     if type(gd) == "number" and gd ~= 0 then
-        return gd > 0 and string.format("+%d金", gd) or string.format("%d金", gd)
+        return gd > 0 and string.format("+%d金币", gd) or string.format("%d金币", gd)
     end
     return fallback
 end
@@ -273,10 +273,10 @@ function M.new(opts)
         if snd then state.last_sound = snd end
         if ev.skip_visual then return end
         if k == "buy" then
-            add_track("team:" .. tostring(ev.target_slot or ev.slot or 1), k, 0, {popupText = gold_popup(ev, "-3金")})
+            add_track("team:" .. tostring(ev.target_slot or ev.slot or 1), k, 0, {popupText = gold_popup(ev, "-3金币")})
         elseif k == "sell" then
             local sk = "team:" .. tostring(ev.slot or ev.target_slot or 1)
-            add_track(sk, k, 0, {popupText = gold_popup(ev, "+1金")})
+            add_track(sk, k, 0, {popupText = gold_popup(ev, "+1金币")})
             if ev.item_id and ev.item_id ~= "" then state.ghosts[sk] = {item_id = ev.item_id, kind = k} end
         elseif k == "feed" then
             local txt = ev.popupText or ev.popup_text or "+增益"

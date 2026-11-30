@@ -394,7 +394,7 @@ eq(sj.is_active(), false)
 sj.push({kind = "buy", target_slot = 1, gold_delta = -3})
 local buy_start = sj.update(0.01)
 local p_buy = buy_start.slots["team:1"]
-assert(p_buy and p_buy.dy > 10 and p_buy.popupText == "-3金" and p_buy.popupAlpha > 0)
+assert(p_buy and p_buy.dy > 10 and p_buy.popupText == "-3金币" and p_buy.popupAlpha > 0)
 eq(buy_start.lastSound.staticId, 50916)
 local p_land = sj.update(0.089).slots["team:1"] -- 99ms: touchdown squash (1.14, 0.86)
 assert(p_land.scaleX > 1.13 and p_land.scaleY < 0.87 and p_land.dy < 0)
@@ -429,10 +429,10 @@ assert(uf.scaleX < 0.96 and uf.popupText == "解冻")
 eq(sj.sample().lastSound.staticId, 50864)
 sj.update(0.4)
 
--- sell: lift + shrink + fade + +N金
+-- sell: lift + shrink + fade + +N金币
 sj.push({kind = "sell", slot = 3, gold_delta = 2})
 local sl = sj.update(0.14).slots["team:3"]
-assert(sl.dy > 10 and sl.alpha < 0.6 and sl.scaleX < 0.85 and sl.popupText == "+2金")
+assert(sl.dy > 10 and sl.alpha < 0.6 and sl.scaleX < 0.85 and sl.popupText == "+2金币")
 sj.update(0.4)
 
 -- reroll: 35ms staggered pop wave (0.80 -> 1.06 -> 1.00) skipping frozen slot 2
@@ -476,5 +476,145 @@ assert(ingested.slots["team:1"] and ingested.slots["team:1"].popupText == "升�
 eq(ingested.lastSound.staticId, 50915)
 sj.reset()
 eq(sj.is_active(), false)
+
+-- 10. Comfortable battle pace (Turtle v4 default) + legacy zero-regression verification
+local c_plan = juice.compile(battle.events, battle.events[1].board, {pace = "comfortable"})
+eq(plan.pace, "legacy")
+eq(plan.tailMs, 300)
+eq(plan.popupDur, 300)
+eq(c_plan.pace, "comfortable")
+eq(c_plan.tailMs, 560)
+eq(c_plan.popupDur, 620)
+eq(c_plan.endSeq, plan.endSeq)
+assert(c_plan.endMs > plan.endMs, "comfortable pace must give battles more breathing room than legacy")
+for k, v in pairs({
+    atkDur = 600, windup = 140, lungeEnd = 270, hitstopEnd = 345, recoilEnd = 430, settleEnd = 500,
+    popupDur = 620, flashDur = 165, shakeDur = 160, burstDur = 170, snipeDur = 400, summonDur = 420,
+    faintDur = 360, buffDur = 340, shiftDur = 260, tailMs = 560,
+}) do eq(c_plan.cfg[k], v) end
+
+-- start=520ms with fade in 380..520ms
+local c_start = juice.compile({{type = "start", board = board()}}, nil, {pace = "comfortable"})
+eq(c_start.endMs, 520)
+near(juice.sample(c_start, 380).frontAlpha, 1.0)
+near(juice.sample(c_start, 450).frontAlpha, 0.5)
+near(juice.sample(c_start, 520).frontAlpha, 0.0)
+
+-- attack=600ms: windup 0..140, lunge 140..270, hitstop 270..345 (75ms), recoil 345..430, settle 430..500, gap 500..600
+local c_hit = juice.compile({attack(1, 2), attack(2, 1), damage(2, 1, 3, 0, board(10, 7)),
+    damage(1, 2, 2, 0, board(8, 7))}, board(), {pace = "comfortable"})
+eq(#c_hit.beats, 1)
+eq(c_hit.endMs, 600)
+eq(c_hit.beats[1].commit[3].atMs, 270)
+eq(c_hit.beats[1].commit[4].atMs, 270)
+eq(c_hit.sounds[1].soundKey, "impact")
+eq(c_hit.sounds[1].atMs, 270)
+eq(juice.sample(c_hit, 269).cursorSeq, 2)
+eq(juice.sample(c_hit, 270).cursorSeq, 4)
+
+for _, row in ipairs({
+    -- t,   dx,     dy,     scaleX, scaleY, rotZ
+    {70,   -2.75,   0.875,  0.975,  1.025,  -2.0},
+    {140, -11.0,    3.5,    0.90,   1.10,   -8.0},
+    {205,   4.5,    1.75,   1.02,   0.99,    1.5},
+    {270,  20.0,   -1.5,    1.22,   0.74,    6.0},
+    {344,  20.0,   -1.5,    1.22,   0.74,    6.0},
+    {430,  -6.0,    0.0,    0.94,   1.07,   -4.0},
+    {500,   0.0,    0.0,    1.0,    1.0,     0.0},
+    {550,   0.0,    0.0,    1.0,    1.0,     0.0},
+    {599,   0.0,    0.0,    1.0,    1.0,     0.0},
+}) do
+    local f = juice.sample(c_hit, row[1])
+    local p1, p2 = f.poses[1], f.poses[2]
+    near(p1.dx, row[2])
+    near(p1.dy, row[3])
+    near(p1.scaleX, row[4])
+    near(p1.scaleY, row[5])
+    near(p1.rotZ, row[6])
+    near(p2.dx, -row[2])
+    near(p2.rotZ, -row[6])
+end
+eq(juice.sample(c_hit, 270).poses[1].hitstop, true)
+eq(juice.sample(c_hit, 344).poses[1].hitstop, true)
+eq(juice.sample(c_hit, 345).poses[1].hitstop, nil)
+eq(juice.sample(c_hit, 205).poses[1].trail.w, 52)
+eq(juice.sample(c_hit, 270).impacts[1].hitstop, true)
+eq(juice.sample(c_hit, 344).impacts[1].hitstop, true)
+eq(juice.sample(c_hit, 345).impacts[1].hitstop, false)
+eq(#juice.sample(c_hit, 439).impacts, 1)
+eq(#juice.sample(c_hit, 440).impacts, 0)
+near(juice.sample(c_hit, 344).poses[2].flashAlpha, 1.0)
+near(juice.sample(c_hit, 390).poses[2].flashAlpha, 0.5)
+near(juice.sample(c_hit, 435).poses[2].flashAlpha, 0.0)
+eq(juice.sample(c_hit, 290).shake.x, 2)
+eq(juice.sample(c_hit, 290).shake.y, -1)
+eq(juice.sample(c_hit, 430).shake.x, 0)
+
+-- Heavy impact sound also lands precisely at 270ms
+local c_heavy = juice.compile({attack(1, 2), attack(2, 1), damage(2, 1, 12, 0, heavy_after, 8),
+    damage(1, 2, 10, 0, heavy_after, 10)}, heavy_board, {pace = "comfortable"})
+eq(c_heavy.sounds[1].soundKey, "heavy_impact")
+eq(c_heavy.sounds[1].staticId, 51049)
+eq(c_heavy.sounds[1].atMs, 270)
+
+-- Popup 620ms: 0..110 pop-in, 110..380 solid hold (320ms still opaque), 380..620 fade, lookback beyond beat.endMs
+local c_pop = juice.compile({damage(2, 1, 4, 0, board(10, 6))}, board(), {pace = "comfortable"})
+eq(c_pop.endMs, 260)
+near(juice.sample(c_pop, 0).popups[1].scale, 0.80)
+near(juice.sample(c_pop, 110).popups[1].scale, 1.12)
+near(juice.sample(c_pop, 320).popups[1].alpha, 1.0)
+near(juice.sample(c_pop, 320).popups[1].scale, 1.0)
+near(juice.sample(c_pop, 380).popups[1].alpha, 1.0)
+near(juice.sample(c_pop, 500).popups[1].alpha, 0.5)
+assert(juice.sample(c_pop, 619).popups[1].alpha > 0 and juice.sample(c_pop, 619).popups[1].alpha < 0.01)
+eq(#juice.sample(c_pop, 620).popups, 0)
+-- Attack popup emitted at 270ms remains visible after beat.endMs=600ms until 270+620=890ms
+near(juice.sample(c_hit, 270 + 320).popups[1].alpha, 1.0)
+eq(#juice.sample(c_hit, 270 + 619).popups, 2)
+eq(#juice.sample(c_hit, 270 + 620).popups, 0)
+
+-- All standalone comfortable beat durations + result 440ms + tailMs 560ms = 1000ms
+for _, pair in ipairs({
+    {{type = "damage", uid = 2, source_uid = 1, health_loss = 2}, 260},
+    {{type = "snipe", uid = 1, target_uid = 2}, 400},
+    {{type = "skill", uid = 1}, 320},
+    {{type = "knock_out", uid = 1}, 320},
+    {{type = "buff", uid = 1, delta_attack = 1, delta_health = 1}, 340},
+    {{type = "perk", uid = 1, perk = "melon"}, 280},
+    {{type = "shield", uid = 1, amount = 5}, 280},
+    {{type = "summon", side = "player", slot = 1, board = replacement}, 420},
+    {{type = "faint", uid = 1, board = empty}, 360},
+    {{type = "swallow", uid = 3, source_uid = 2, board = board()}, 340},
+    {{type = "transform", uid = 1, board = transformed}, 340},
+    {{type = "result", outcome = "win"}, 440},
+}) do
+    local p_one = juice.compile({pair[1]}, opening, {pace = "comfortable"})
+    eq(p_one.endMs, pair[2])
+end
+local c_res = juice.compile({{type = "result", outcome = "win"}}, board(), {pace = "comfortable"})
+eq(c_res.endMs + c_res.tailMs, 1000)
+
+-- 1x / 2x / 3x determinism in comfortable pace: identical final state and event sequence order
+for speed = 1, 3 do
+    local cp = juice.player(c_plan)
+    cp.set_speed(speed)
+    local seen_seq, prev_seq = {}, 0
+    for _ = 1, math.ceil((c_plan.endMs + c_plan.tailMs) / (37 * speed)) + 2 do
+        local f = cp.update(0.037)
+        assert(f.cursorSeq >= prev_seq, "cursorSeq must be monotonic")
+        if f.cursorSeq > prev_seq then seen_seq[#seen_seq + 1] = f.cursorSeq; prev_seq = f.cursorSeq end
+    end
+    final(cp.update(0))
+    assert(#seen_seq > 0 and seen_seq[#seen_seq] == c_plan.endSeq)
+    final(cp.skip_to_end())
+end
+
+-- Battle controller defaults to comfortable pace and consumes plan.tailMs
+local battle_ctrl_mod = require("turtle_battle_controller")
+local bctrl = battle_ctrl_mod.new({speed = 1})
+assert(bctrl:load(battle.events))
+eq(bctrl.plan.pace, "comfortable")
+eq(bctrl.plan.tailMs, 560)
+eq(bctrl.total_ms, bctrl.plan.endMs + 560)
 
 print("juice tests passed")

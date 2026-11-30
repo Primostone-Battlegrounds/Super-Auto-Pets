@@ -380,7 +380,7 @@ near(stage:GetChild("ShopFront"):GetChild("ToastBar").x, 132, 0.01, "ToastBar x 
 local vm_rel = app:view_model()
 ui_shop.render(stage, pool, vm_rel)
 local rel_sell_snd, rel_sell_cnt = ui_shop.ingest_feedback({
-    {seq = 9001, kind = "sell", soundKey = "sell", slot = 1, item_id = "reed_turtle", gold_delta = 1, text = "出售 芦纹龟，获得 +1 金。"},
+    {seq = 9001, kind = "sell", soundKey = "sell", slot = 1, item_id = "reed_turtle", gold_delta = 1, text = "出售 芦纹龟，获得 +1 金币。"},
 }, vm_rel)
 eq(rel_sell_cnt, 1, "release reed_turtle sell ingested")
 assert(rel_sell_snd ~= nil, "release sell sound present")

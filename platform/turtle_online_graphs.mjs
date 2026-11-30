@@ -8,7 +8,7 @@ import { nativeShop } from './versus-shop.mjs';
 const read = name => fs.readFileSync(new URL(name, import.meta.url), 'utf8');
 
 export const turtleStageVariables = ['AP_GameMode', 'AP_RoomTicket'];
-export const turtleLobbyVariables = ['AP_LobbyRequest'];
+export const turtleLobbyVariables = ['AP_LobbyRequest', 'AP_BgmState'];
 export const turtlePlayerVariables = [...duelVariables, ...turtleLobbyVariables];
 
 export const turtleRoomGraphNames = {
@@ -33,6 +33,9 @@ const lobbySignals = {
     'mode', 'present', 'waiting', 'requested', 'reason', 'requestId', 'entry',
     'duelReason', 'roomReason', 'lastChoice',
   ].map(name => ({ name, type: 'integer' })),
+  AP_AudioBgm: [
+    { name: 'enabled', type: 'boolean' },
+  ],
 };
 
 const normalizedDuelSignals = Object.fromEntries(
@@ -125,6 +128,50 @@ function gated(source, anchors, mode) {
   return source;
 }
 
+function extendTurtleLobbyWithBgm(source) {
+  const sigAnchor = "const lobbyView = defineSignal('client:AP_GameLobby', [";
+  const authLoopAnchor = '    if (f.equal(player, actor)) authenticated = true;';
+  const normalized = source.replace(/\r\n/g, '\n').trimEnd();
+  assert.equal(normalized.split(sigAnchor).length, 2, 'Expected lobbyView anchor for Turtle BGM extension');
+  assert.equal(normalized.split(authLoopAnchor).length, 2, 'Expected auth loop anchor for Turtle BGM extension');
+  assert.ok(normalized.endsWith('});'), 'Expected lobby graph to end with });');
+
+  let out = normalized.replace(
+    sigAnchor,
+    "const audioBgm = defineSignal('AP_AudioBgm', [\n  ['enabled', 'bool'],\n] as const);\n" + sigAnchor,
+  );
+  out = out.replace(
+    authLoopAnchor,
+    `    if (f.equal(player, actor)) {
+      authenticated = true;
+      if (f.getCustomVariable(player, 'AP_BgmState').asType('int') === 0n) {
+        f.setCustomVariable(player, 'AP_BgmState', 1n, false);
+        f.modifyPlayerBackgroundMusic(player, 10006n, 0, 86, 45n, true, 0, 1, true);
+      }
+    }`,
+  );
+  out = out.slice(0, -3) + `}).onSignal(audioBgm, (event, f) => {
+  const players = f.getListOfPlayerEntitiesOnTheField();
+  const actor = event.signalSourceEntity;
+  for (const player of players) {
+    if (f.equal(player, actor)) {
+      const bgmState = f.getCustomVariable(player, 'AP_BgmState').asType('int');
+      if (event.params.enabled) {
+        if (bgmState !== 1n) {
+          f.setCustomVariable(player, 'AP_BgmState', 1n, false);
+          f.modifyPlayerBackgroundMusic(player, 10006n, 0, 86, 45n, true, 0, 1, true);
+          f.startPausePlayerBackgroundMusic(player, true);
+        }
+      } else {
+        f.setCustomVariable(player, 'AP_BgmState', 2n, false);
+        f.startPausePlayerBackgroundMusic(player, false);
+      }
+    }
+  }
+});\n`;
+  return out;
+}
+
 export function turtleOnlineGraphs(lua53, lua54, parse, ids, {
   includeDuel = true,
   catalogProfile = 'release',
@@ -144,8 +191,10 @@ export function turtleOnlineGraphs(lua53, lua54, parse, ids, {
     ".on('whenTimerIsTriggered', (event, f) => {",
     '.onSignal(roomRequest, (event, f) => {',
   ], 8);
-  const lobbySource = selectSource(read('./game_lobby.ts'), includeDuel)
-    .replace('id: 1073741825,', `id: ${ids.lobby},`);
+  const lobbySource = extendTurtleLobbyWithBgm(
+    selectSource(read('./game_lobby.ts'), includeDuel)
+      .replace('id: 1073741825,', `id: ${ids.lobby},`),
+  );
   assert.ok(lobbySource.includes(`id: ${ids.lobby},`), 'Failed to bind lobby graph ID');
 
   const graphs = [
@@ -156,6 +205,7 @@ export function turtleOnlineGraphs(lua53, lua54, parse, ids, {
 
   const signalLinks = [
     ['lobby', 'AP_GameChooseMode', 'monitor'],
+    ['lobby', 'AP_AudioBgm', 'monitor'],
     ['room', 'AP_RoomRequest', 'monitor'],
     ['room', 'AP_RoomFightWork', 'send'],
     ['roomFight', 'AP_RoomFightWork', 'monitor'],

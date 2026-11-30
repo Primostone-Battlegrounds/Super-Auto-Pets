@@ -76,6 +76,10 @@ local function make_literal_transport(script)
                 s:AddInt(fields[6][2] or 0)
                 s:AddInt(fields[7][2] or 0)
                 s:SendSignal()
+            elseif name == "AP_AudioBgm" then
+                local s = game.ServerSignal("AP_AudioBgm")
+                s:AddBool(fields[1][2] == true)
+                s:SendSignal()
             end
         end,
     }
@@ -99,7 +103,9 @@ function M.create(opts)
             if on_refresh then on_refresh() end
         end,
         on_update = function(kind, payload)
-            if kind ~= "lobby" then
+            if kind == "action_timeout" then
+                if app.report_online_error then app.report_online_error(payload) end
+            elseif kind ~= "lobby" then
                 app.sync_server_state(kind, payload)
             end
             if on_refresh then on_refresh() end
@@ -166,6 +172,33 @@ function M.create(opts)
             return bridge.sync(false)
         end
         return false
+    end
+
+    function ctl.query_lobby()
+        if bridge and bridge.is_connected() then
+            return bridge.query_lobby()
+        end
+        return false
+    end
+
+    function ctl.set_bgm(enabled)
+        if bridge and bridge.is_connected() then
+            return bridge.set_bgm(enabled == true)
+        end
+        return false
+    end
+
+    function ctl.attach()
+        if bridge and transport then
+            return bridge.attach()
+        end
+        return false
+    end
+
+    function ctl.detach()
+        if bridge then
+            bridge.detach()
+        end
     end
 
     function ctl.update(dt)

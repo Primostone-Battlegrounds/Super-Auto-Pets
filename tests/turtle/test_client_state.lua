@@ -631,6 +631,119 @@ function tests.ux_feedback_reset_and_error_i18n()
     end
 end
 
+-- 9. P5-A Polish checks: keyword tooltips, 3-state audio_mode, exit/confirm overlays, battle resume, P0-1/P0-2, Color.FromRGBA, Best-Fit 11x35+2x24, 2-voice SFX
+function tests.p5a_polish_regressions()
+    local petpedia = require("turtle_petpedia")
+    local common = require("turtle_ui_common")
+
+    -- (a) Spawned token/food/perk onboarding keyword tooltips
+    local kw_cases = {
+        {"pigeon", "pet", {"面包屑"}},
+        {"deer", "pet", {"巴士", "辣椒"}},
+        {"turtle", "pet", {"西瓜甲"}},
+        {"cow", "pet", {"牛奶", "巧克力牛奶"}},
+        {"scorpion", "pet", {"花生"}},
+        {"gorilla", "pet", {"椰子盾"}},
+        {"melon", "food", {"西瓜甲"}},
+        {"bus", "token", {"辣椒"}},
+        {"honey", "perk", {"蜜蜂"}},
+    }
+    for _, tc in ipairs(kw_cases) do
+        local entry = assert(petpedia.get(tc[1], tc[2]), "missing entry " .. tc[1])
+        local kw = petpedia.keyword_hint_for(entry)
+        assert(type(kw) == "string" and string.sub(kw, 1, 3) == "注", "missing keyword hint for " .. tc[1])
+        for _, needle in ipairs(tc[3]) do
+            assert(string.find(kw, needle, 1, true), "expected '" .. needle .. "' in hint for " .. tc[1] .. ": " .. kw)
+        end
+    end
+    -- Perk melon should NOT redundantly explain itself
+    assert(petpedia.keyword_hint_for(petpedia.get("melon", "perk")) == nil, "perk:melon must not self-duplicate")
+    -- Tooltip carries keyword_hint automatically
+    local deer_tip = petpedia.build_tooltip({kind = "petpedia", id = "deer", entry_kind = "pet"})
+    assert(deer_tip and deer_tip.keyword_hint and string.find(deer_tip.keyword_hint, "辣椒", 1, true))
+
+    -- (b) 3-state audio_mode + exit/confirm_lobby overlays + battle return_to_lobby resume + no Turtle Pack English leak
+    local c = client_mod.new({seed = 42})
+    local vm0 = c:view_model()
+    assert(vm0.settings.audio_mode == "all" and vm0.settings.sound_enabled == true and vm0.settings.bgm_enabled == true)
+    assert(not string.find(vm0.lobby.tip or "", "Turtle Pack", 1, true), "lobby tip must not leak English Turtle Pack")
+    assert(c:update_settings({audio_mode = "sfx"}))
+    assert(c:view_model().settings.audio_mode == "sfx" and c:view_model().settings.sound_enabled == true and c:view_model().settings.bgm_enabled == false)
+    assert(c:update_settings({audio_mode = "mute"}))
+    assert(c:view_model().settings.audio_mode == "mute" and c:view_model().settings.sound_enabled == false and c:view_model().settings.bgm_enabled == false)
+    assert(c:update_settings({audio_mode = "all"}))
+    assert(c:view_model().settings.audio_mode == "all" and c:view_model().settings.bgm_enabled == true)
+
+    assert(c:toggle_exit(true) == true and c:view_model().active_overlay == "exit")
+    assert(c:open_settings() and c:view_model().active_overlay == "settings" and c:view_model().exit_open == false)
+    assert(c:start_mode("arena", {seed = 42}) and c:buy_pet(1) and c:submit_turn())
+    assert(c:view_model().screen == "battle")
+    assert(c:toggle_confirm_lobby(true) == true and c:view_model().active_overlay == "confirm_lobby")
+    assert(c:return_to_lobby() and c:view_model().screen == "lobby" and c:can_continue() == true)
+    assert(c:continue_match() and c:view_model().screen == "battle", "continue_match must resume active battle")
+
+    -- (c) P0-2: team-to-team drag with prefer_merge merges < Lv3, and swaps cleanly when target is Lv3
+    local c2 = client_mod.new({seed = 55})
+    assert(c2:start_mode("arena", {seed = 55}))
+    local shop = c2.session.run.shop
+    shop:summon_shop("ant", 1)
+    shop:summon_shop("ant", 2)
+    assert(c2:drop_shop_item("team", 2, "team", 1, {prefer_merge = true}))
+    assert(has_feedback(c2:drain_feedback(), "merge") ~= nil, "same-species drag < Lv3 must merge")
+    assert(#shop.team == 1 and shop.team[1].xp == 1)
+    shop.team[1].level, shop.team[1].xp = 3, 5
+    shop:summon_shop("ant", 2)
+    assert(c2:drop_shop_item("team", 2, "team", 1, {prefer_merge = true}))
+    assert(has_feedback(c2:drain_feedback(), "swap") ~= nil, "same-species drag onto Lv3 must swap instead of error")
+    assert(#shop.team == 2 and shop.team[2].level == 3)
+
+    -- (d) P0-1: token art fallback when requested as "pet" + rim-skip keeps layers <= 35L
+    local lookup = common.make_sticker_lookup(art_turtle)
+    for _, tok_id in ipairs({"bee", "bus", "chick", "dirty_rat", "ram", "zombie_cricket", "zombie_fly"}) do
+        local layers = lookup(tok_id, "pet")
+        assert(type(layers) == "table" and #layers > 0 and #layers <= 35, "token fallback failed for " .. tok_id)
+    end
+    for _, p in ipairs(catalog.pets) do
+        local layers = lookup(p.id, "pet")
+        assert(type(layers) == "table" and #layers > 0 and #layers <= 35, "creature exceeds 35L: " .. p.id .. " (" .. tostring(layers and #layers) .. ")")
+    end
+    for _, f in ipairs(catalog.foods) do
+        local layers = lookup(f.id, "food")
+        assert(type(layers) == "table" and #layers > 0 and #layers <= 24, "food exceeds 24L: " .. f.id .. " (" .. tostring(layers and #layers) .. ")")
+    end
+
+    -- (e) Official Miliastra 7.1 Color.FromRGBA table API compatibility
+    local old_color = _G.Color
+    _G.Color = { FromRGBA = function(r, g, b, a) return {rgba = true, r = r, g = g, b = b, a = a} end }
+    local col = common.rgba(12, 34, 56, 200)
+    _G.Color = old_color
+    assert(type(col) == "table" and col.rgba == true and col.r == 12 and col.g == 34 and col.b == 56 and col.a == 200)
+
+    -- (f) 2-voice natural-tail SFX pool: 2 voices coexist without cutting voice 1; high-prio victory overrides throttle; stop clears all
+    local old_game = _G.game
+    local played, stopped, alive_map, next_h = {}, {}, {}, 0
+    _G.game = {
+        PlayAudio2D = function(id) next_h = next_h + 1; played[#played + 1] = id; alive_map[next_h] = true; return next_h end,
+        StopAudio = function(h) stopped[#stopped + 1] = h; alive_map[h] = false end,
+        IsAudioAlive = function(h) return alive_map[h] == true end,
+    }
+    local aud = common.new_audio()
+    aud.play("impact", true)
+    assert(#played == 1 and played[1] == 30004, "impact must play warm 30004")
+    aud.tick(0.05) -- inside 110ms global throttle -> normal cue dropped
+    aud.play("buff", true)
+    assert(#played == 1, "low-prio cue within 110ms must be throttled")
+    aud.tick(0.08) -- 130ms elapsed -> 2nd voice plays WITHOUT stopping voice 1!
+    aud.play("shield_break", true)
+    assert(#played == 2 and played[2] == 50467 and #stopped == 0, "2nd voice must coexist naturally without hard-cutting voice 1")
+    aud.tick(0.02) -- victory (prio 9) bypasses global throttle & reclaims lowest-prio voice
+    aud.play("victory", true)
+    assert(#played == 3 and played[3] == 50926 and #stopped == 1, "high-prio victory must bypass throttle and reclaim 1 voice")
+    aud.stop()
+    assert(#stopped == 3, "audio.stop must stop all active voices")
+    _G.game = old_game
+end
+
 local names = {}
 for name in pairs(tests) do names[#names + 1] = name end
 table.sort(names)

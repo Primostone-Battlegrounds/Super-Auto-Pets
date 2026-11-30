@@ -1,4 +1,4 @@
--- Full 106-item Turtle Pack Petpedia index, pagination, and unified Tooltip ViewModel.
+-- Full 106-item Turtle Pack Petpedia index, keyword glossary, pagination, and unified Tooltip ViewModel.
 local catalog_mod = require("autopets.turtle.catalog")
 local art_mod = require("autopets.art_turtle")
 local release_data = require("autopets.release_data")
@@ -40,6 +40,57 @@ local AUTO_TARGET_FOODS = {
 }
 
 local PHASE_LABELS = {battle = "战斗生效", shop = "商店生效", both = "商店与战斗生效"}
+
+-- Spawned food / summon token / combat perk onboarding glossary
+petpedia.KEYWORDS = {
+    {id = "bread_crumbs", keys = {"面包屑"}, skip = {bread_crumbs = true}, text = "面包屑（0金币）：使 1 名友军 +1/+0"},
+    {id = "bus", keys = {"巴士", "公交车"}, skip = {bus = true}, text = "巴士：5/3 衍生物，自带辣椒"},
+    {id = "chili", keys = {"辣椒"}, skip_perk = "chili", text = "辣椒：攻击时对目标后方敌人造成 5 点伤害"},
+    {id = "melon", keys = {"西瓜甲", "西瓜"}, skip_perk = "melon", text = "西瓜甲：抵挡 1 次伤害中的最多 20 点"},
+    {id = "garlic", keys = {"蒜头甲", "蒜头", "大蒜"}, skip_perk = "garlic", text = "蒜头甲：受到伤害减少 2 点（最少 1 点）"},
+    {id = "honey", keys = {"蜂蜜"}, skip_perk = "honey", text = "蜂蜜：阵亡时召唤 1 只 1/1 蜜蜂"},
+    {id = "bee", keys = {"蜜蜂"}, skip = {bee = true}, text = "蜜蜂：1/1 衍生物"},
+    {id = "chocolate_milk", keys = {"巧克力牛奶"}, skip = {chocolate_milk = true, better_chocolate_milk = true, best_chocolate_milk = true}, text = "巧克力牛奶（0金币）：使 1 名友军 +1 攻击（随奶牛等级提升）"},
+    {id = "milk", keys = {"牛奶"}, skip = {milk = true, better_milk = true, best_milk = true, chocolate_milk = true, better_chocolate_milk = true, best_chocolate_milk = true}, text = "牛奶（0金币）：使 1 名友军 +1/+2（随奶牛等级提升）"},
+    {id = "peanut", keys = {"花生"}, skip_perk = "peanut", text = "花生：攻击造成伤害即可直接击倒目标"},
+    {id = "coconut", keys = {"椰子盾", "椰子"}, skip_perk = "coconut", text = "椰子盾：完全抵挡下一次受到的伤害"},
+    {id = "steak", keys = {"牛排"}, skip_perk = "steak", text = "牛排：下次攻击额外造成 +20 伤害"},
+    {id = "meat_bone", keys = {"带肉骨头", "肉骨头"}, skip_perk = "meat_bone", text = "肉骨头：攻击额外造成 +3 伤害"},
+    {id = "zombie_cricket", keys = {"僵尸蟋蟀"}, skip = {zombie_cricket = true}, text = "僵尸蟋蟀：1/1 衍生物（随等级提升）"},
+    {id = "zombie_fly", keys = {"僵尸苍蝇"}, skip = {zombie_fly = true}, text = "僵尸苍蝇：4/4 衍生物（随等级提升）"},
+    {id = "ram", keys = {"公羊"}, skip = {ram = true}, text = "公羊：2/2 衍生物（随等级提升）"},
+    {id = "dirty_rat", keys = {"脏老鼠"}, skip = {dirty_rat = true}, text = "脏老鼠：在敌方前排召唤 1/1 敌方单位"},
+    {id = "chick", keys = {"小鸡"}, skip = {chick = true}, text = "小鸡：公鸡半攻/1血 衍生物"},
+    {id = "mushroom", keys = {"蘑菇"}, skip_perk = "mushroom", text = "蘑菇：阵亡时复活为 1/1 本体"},
+    {id = "weak", keys = {"弱化"}, text = "弱化：受到的所有伤害额外 +3"},
+    {id = "sleeping_pill", keys = {"安眠药"}, skip = {sleeping_pill = true}, text = "安眠药：在商店内使 1 名友军触发阵亡效果"},
+    {id = "cake", keys = {"蛋糕装备"}, skip_perk = "cake", text = "蛋糕：回合结束时出售价值 +1 金币"},
+    {id = "bread", keys = {"面包装备"}, skip_perk = "bread", text = "面包：回合结束时临时 +7 生命"},
+    {id = "apple", keys = {"苹果"}, skip = {apple = true, better_apple = true, best_apple = true}, text = "苹果：使 1 名友军永久 +1/+1（随蠕虫等级提升）"},
+}
+
+function petpedia.keyword_hint_for(entry)
+    if type(entry) ~= "table" then return nil end
+    local text = ""
+    if type(entry.desc) == "table" then text = table.concat(entry.desc, " ")
+    elseif type(entry.desc) == "string" then text = entry.desc
+    else text = table.concat({entry.active_desc or "", entry.desc_lv1 or "", entry.summary or ""}, " ") end
+    if text == "" then return nil end
+    local ekind, eid = entry.entry_kind or entry.kind, entry.id
+    local parts = {}
+    for _, kw in ipairs(petpedia.KEYWORDS) do
+        local skip = (kw.skip and kw.skip[eid]) or (kw.skip_perk and ekind == "perk" and eid == kw.skip_perk)
+        if not skip then
+            local matched = false
+            for _, needle in ipairs(kw.keys) do
+                if string.find(text, needle, 1, true) then matched = true; break end
+            end
+            if matched then parts[#parts + 1] = kw.text end
+        end
+    end
+    if #parts == 0 then return nil end
+    return "注：" .. table.concat(parts, "；")
+end
 
 petpedia.CATEGORIES = {
     {id = "all", label = "全部"}, {id = "pets", label = "常规宠物"},
@@ -87,7 +138,7 @@ local function make_entry(kind, art_kind, def, art)
     elseif kind == "perk" then
         tags[#tags + 1] = PHASE_LABELS[def.phase] or "装备"
     end
-    return {
+    local entry = {
         id = def.id, kind = kind, art_id = def.id, art_kind = art_kind,
         art_layers = layers, art_layer_count = layers and #layers or 0,
         name = def.name or def.id, en_name = def.en_name or def.id,
@@ -101,6 +152,8 @@ local function make_entry(kind, art_kind, def, art)
             or kind == "perk" and (PHASE_LABELS[def.phase] or "装备") or format_trigger(def.trigger),
         desc = desc, desc_lv1 = desc[1], desc_lv2 = desc[2], desc_lv3 = desc[3], summary = desc[1], tags = tags,
     }
+    entry.keyword_hint = petpedia.keyword_hint_for(entry)
+    return entry
 end
 
 function petpedia.build_index(catalog, art)
@@ -148,6 +201,7 @@ function petpedia.build_index(catalog, art)
             desc_lv1 = d1 or "", desc_lv2 = d2 or d1 or "", desc_lv3 = d3 or d2 or d1 or "",
             summary = d1 or "", tags = {},
         }
+        entry.keyword_hint = petpedia.keyword_hint_for(entry)
         local lookup_kind = kind == "food" and "food" or (kind == "token" and "token" or "pet")
         by_key[lookup_kind .. ":" .. id] = entry
         if not by_id[id] then by_id[id] = entry end
@@ -239,34 +293,34 @@ local function build_hints(kind, entry, ctx, offer, unit)
     if kind == "pet" or kind == "reward" then
         local cost = offer and offer.cost or entry.cost or 3
         if (ctx.gold or 0) < cost then
-            hints[#hints + 1] = string.format("金币不足（需 %d 金）", cost)
+            hints[#hints + 1] = string.format("金币不足（需 %d 金币）", cost)
         else
-            if (ctx.team_size or 0) < 5 then hints[#hints + 1] = string.format("点击空位或拖拽入阵购买（%d 金）", cost) end
-            if ctx.can_combine then hints[#hints + 1] = string.format("点击同名友军购买合并升星（%d 金）", cost)
+            if (ctx.team_size or 0) < 5 then hints[#hints + 1] = string.format("点击空位或拖拽入阵购买（%d 金币）", cost) end
+            if ctx.can_combine then hints[#hints + 1] = string.format("点击同名友军购买合并升星（%d 金币）", cost)
             elseif (ctx.team_size or 0) >= 5 then hints[#hints + 1] = "阵容已满，可合并到同名友军或先出售一名队员" end
         end
         hints[#hints + 1] = (offer and offer.frozen) and "点击解冻恢复下轮刷新" or "点击冻结可保留至下回合"
     elseif kind == "food" then
         local cost = offer and offer.cost or entry.cost or 3
         if (ctx.gold or 0) < cost then
-            hints[#hints + 1] = string.format("金币不足（需 %d 金）", cost)
+            hints[#hints + 1] = string.format("金币不足（需 %d 金币）", cost)
         elseif entry.id == "canned_food" then
-            hints[#hints + 1] = string.format("再次点击或点『购买/使用』立即生效：永久强化当前及未来在售宠物（%d 金）", cost)
+            hints[#hints + 1] = string.format("再次点击立即生效：永久强化当前及未来在售宠物（%d 金币）", cost)
         elseif entry.auto_target then
             hints[#hints + 1] = (ctx.team_size or 0) > 0
-                and string.format("再次点击或点『购买/使用』立即生效：自动作用于%s（%d 金）", entry.auto_target, cost)
+                and string.format("再次点击立即生效：自动作用于%s（%d 金币）", entry.auto_target, cost)
                 or "阵容为空，请先上阵至少一只动物再使用群体食物"
         elseif entry.id == "sleeping_pill" then
-            hints[#hints + 1] = string.format("选择一名友军使用，触发商店阵亡效果（%d 金）", cost)
+            hints[#hints + 1] = string.format("选择一名友军使用，触发商店阵亡效果（%d 金币）", cost)
         else
-            hints[#hints + 1] = string.format("选择或拖拽至一名友军喂食（%d 金）", cost)
+            hints[#hints + 1] = string.format("选择或拖拽至一名友军喂食（%d 金币）", cost)
         end
         hints[#hints + 1] = (offer and offer.frozen) and "点击解冻恢复下轮刷新" or "点击冻结可保留至下回合"
     elseif kind == "team" then
         local sell_value = (unit and unit.level or 1) + (unit and unit.cake_bonus or 0)
-        hints[#hints + 1] = "点击或拖拽至其他站位调整攻防顺序"
-        if ctx.has_same_ally then hints[#hints + 1] = "可与队内同名友军合并获得经验升星" end
-        hints[#hints + 1] = string.format("出售可返还 %d 金", sell_value)
+        hints[#hints + 1] = ctx.has_same_ally and "拖拽至同名友军可合并升星，点击其他站位可换位"
+            or "点击或拖拽至其他站位调整攻防顺序"
+        hints[#hints + 1] = string.format("出售可返还 %d 金币", sell_value)
     end
     return hints
 end
@@ -311,6 +365,7 @@ function petpedia.build_tooltip(ctx, catalog, art, index)
         frozen = offer and offer.frozen == true or false, trigger_label = entry.trigger_label,
         desc = entry.desc, desc_lv1 = entry.desc_lv1, desc_lv2 = entry.desc_lv2, desc_lv3 = entry.desc_lv3,
         active_desc = entry.desc[level] or entry.desc[1],
+        keyword_hint = entry.keyword_hint or petpedia.keyword_hint_for(entry),
         perk = perk_entry and {id = perk_entry.id, name = perk_entry.name, en_name = perk_entry.en_name, desc = perk_entry.summary} or nil,
         copied = copied_entry and {id = copied_entry.id, name = copied_entry.name, en_name = copied_entry.en_name} or nil,
         tags = tags, hints = build_hints(kind, entry, ctx, offer, unit),

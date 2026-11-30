@@ -146,7 +146,7 @@ end
 function controller:load(raw_events, meta)
     meta = meta or {}
     local events = meta.mirror and mirror_events(raw_events) or deep_copy(raw_events or {})
-    local plan = juice.compile(events)
+    local plan = juice.compile(events, nil, { pace = "comfortable" })
     self.plan = plan
     self.meta = deep_copy(meta)
     self.meta.events_count = #events
@@ -155,7 +155,7 @@ function controller:load(raw_events, meta)
     self.frame = self.player.restart()
     self.player.set_speed(self.speed)
     self.clock_ms = 0
-    self.total_ms = (plan.endMs or 0) + 300
+    self.total_ms = (plan.endMs or 0) + (plan.tailMs or 300)
     self.paused = false
     self.finished = #events == 0
     self.last_sound = nil

@@ -527,12 +527,15 @@ function tests.miliastra_native_signal_api_binding()
     }
     local b = bridge_mod.new({script = mock_script, game = mock_game, wire_profile = "turtle"})
     assert(b.connect() and b.is_connected())
-    assert(registered["AP_GameLobby"] and registered["AP_DuelSnapshot"] and registered["AP_RoomView"])
+    assert(registered["AP_GameLobby"] ~= nil, "connect must register AP_GameLobby")
+    assert(registered["AP_DuelSnapshot"] == nil and registered["AP_RoomView"] == nil, "mode signals must be registered lazily")
     assert(#sent == 1 and sent[1].name == "AP_GameChooseMode" and sent[1].args[1] == 0 and sent[1].args[2] == false and sent[1].args[3] == 1)
 
     -- Verify shop_controller works cleanly with server-backed adapter backend without crashing
     local sc = shop_ctrl_mod.new({catalog = catalog, art = art_turtle, pet_index = petpedia.build_index(catalog, art_turtle)})
     registered["AP_GameLobby"](nil, {8, 1, 0, 8, 0, 0, 2, 1, 0, 0})
+    assert(registered["AP_RoomView"] ~= nil and registered["AP_RoomReplay"] ~= nil, "entering room must lazily register room signals")
+    assert(registered["AP_DuelSnapshot"] == nil, "entering room must not register duel signals")
     registered["AP_RoomView"](nil, {
         1, 2, 1, 1, 1, 1, 0, false,
         {5, 5, 5, 5, 5, 5, 5, 5}, {0, 0, 0, 0, 0, 0, 0, 0},
@@ -695,10 +698,10 @@ function tests.server_settlement_and_async_freeze_feedback()
         apply_shop_action = function(a, c) return adapter.apply_shop(ses, a, c) end,
         is_server_authoritative = function() return adapter.is_server_authoritative(ses) end,
     }
-    -- Async freeze on unfrozen offer 1 (reed_turtle) before server replies: MUST say "已发送冻结", NOT inverted "已解冻"!
+    -- Async freeze on unfrozen offer 1 (reed_turtle) before server replies: MUST say "正在冻结", NOT inverted "已解冻"!
     assert(sc:execute(backend, "freeze", {kind = "pet", offer = 1}))
     local evs = sc:drain_feedback()
-    assert(#evs == 1 and evs[1].kind == "freeze" and string.find(evs[1].text, "已发送冻结", 1, true),
+    assert(#evs == 1 and evs[1].kind == "freeze" and string.find(evs[1].text, "正在冻结", 1, true) and not string.find(evs[1].text, "解冻", 1, true),
         "async server freeze must emit pending freeze wording, got: " .. tostring(evs[1] and evs[1].text))
 
     -- Mid-match server room settlement: can_next_round=false, can_restart=false, ended=false
@@ -720,6 +723,184 @@ function tests.server_settlement_and_async_freeze_feedback()
     local fin = adapter.build_settlement(ses, bc, "我", false)
     assert(fin.authority == "server" and fin.ended == true and fin.can_restart == false and fin.place == 1)
     b.destroy()
+end
+
+-- 10. Pre-sync 1.0s heartbeat, post-sync 2.0s heartbeat, 6s unsynced status, and click-to-retry
+function tests.heartbeat_cadence_and_unsynced_click_retry()
+    local bus = make_bus()
+    local b = bridge_mod.new({transport = bus.transport_for("p1"), wire_profile = "turtle"})
+    assert(b.connect())
+    assert(#bus.sent == 1 and bus.sent[1].values[1] == 0)
+
+    -- Pre-sync: 1.0s fast heartbeat
+    b.update(0.9)
+    assert(#bus.sent == 1, "should not poll before 1.0s unsynced")
+    b.update(0.15)
+    assert(#bus.sent == 2 and bus.sent[2].values[1] == 0, "should poll at 1.0s while unsynced")
+
+    -- Click-to-retry when unsynced fires immediate query_lobby(0) and resets poll_elapsed
+    local ok, err, msg = b.request_mode("duel")
+    assert(not ok and err == "lobby_unsynced" and msg == "正在连接千星关卡，已重试同步，请稍候…")
+    assert(#bus.sent == 3 and bus.sent[3].name == "AP_GameChooseMode" and bus.sent[3].values[1] == 0)
+    b.update(0.8)
+    assert(#bus.sent == 3, "poll timer must reset after click-to-retry")
+
+    -- 6s prolonged unsynced updates status_text clearly while continuing 1.0s retries
+    for _ = 1, 6 do b.update(1.0) end
+    local st6 = b.lobby_state()
+    assert(not st6.synced and st6.status_text == "正在连接千星关卡（自动重试中）")
+    local sent_after_6s = #bus.sent
+    assert(sent_after_6s >= 9)
+
+    -- Sync lobby -> heartbeat slows to 2.0s
+    bus.deliver("p1", "AP_GameLobby", {0, 2, 0, 0, 0, bus.sent[#bus.sent].values[3], 2, 0, 0, 0})
+    assert(b.lobby_state().synced == true)
+    b.update(1.5)
+    assert(#bus.sent == sent_after_6s, "synced lobby must NOT poll before 2.0s")
+    b.update(0.6)
+    assert(#bus.sent == sent_after_6s + 1 and bus.sent[#bus.sent].values[1] == 0, "synced lobby must poll at 2.0s")
+    b.destroy()
+end
+
+-- 11. Lazy duel signal registration, attach/detach lifecycle, and AP_AudioBgm via turtle_ui_online
+function tests.lazy_duel_attach_detach_and_bgm()
+    local ui_online = require("turtle_ui_online")
+    local bus = make_bus()
+    local reg_counts, unreg_counts = {}, {}
+    local base_t = bus.transport_for("p1")
+    local wrapped = {
+        register = function(name, cb) reg_counts[name] = (reg_counts[name] or 0) + 1; base_t.register(name, cb) end,
+        unregister = function(name) unreg_counts[name] = (unreg_counts[name] or 0) + 1; base_t.unregister(name) end,
+        send = base_t.send,
+    }
+    local toast_msgs, refreshed = {}, 0
+    local mock_app = {
+        start_mode = function() end,
+        sync_server_state = function() end,
+        report_online_error = function(m) toast_msgs[#toast_msgs + 1] = m end,
+        can_continue = function() return false end,
+    }
+    local ctl = ui_online.create({
+        online_bridge_mod = bridge_mod, app = mock_app, raw_client = {},
+        transport = wrapped, on_refresh = function() refreshed = refreshed + 1 end,
+    })
+    assert(ctl.is_connected())
+    assert(reg_counts["AP_GameLobby"] == 1 and reg_counts["AP_DuelSnapshot"] == nil and reg_counts["AP_RoomView"] == nil)
+
+    -- set_bgm(true / false) emits AP_AudioBgm
+    assert(ctl.set_bgm(true))
+    assert(bus.sent[#bus.sent].name == "AP_AudioBgm" and bus.sent[#bus.sent].values[1] == true)
+    assert(ctl.set_bgm(false))
+    assert(bus.sent[#bus.sent].name == "AP_AudioBgm" and bus.sent[#bus.sent].values[1] == false)
+
+    -- query_lobby emits AP_GameChooseMode(0)
+    assert(ctl.query_lobby())
+    assert(bus.sent[#bus.sent].name == "AP_GameChooseMode" and bus.sent[#bus.sent].values[1] == 0)
+
+    -- Entering Duel lazily registers ONLY Duel signals (no duplicates!)
+    bus.deliver("p1", "AP_GameLobby", {2, 2, 0, 2, 0, 0, 2, 4, 4, 0})
+    assert(reg_counts["AP_DuelSnapshot"] == 1 and reg_counts["AP_DuelMarket"] == 1 and reg_counts["AP_DuelReplay"] == 1)
+    assert(reg_counts["AP_RoomView"] == nil)
+
+    -- detach() unregisters all active signals cleanly and blocks set_bgm while detached
+    ctl.detach()
+    assert(not ctl.is_connected())
+    assert(unreg_counts["AP_GameLobby"] == 1 and unreg_counts["AP_DuelSnapshot"] == 1 and unreg_counts["AP_DuelMarket"] == 1 and unreg_counts["AP_DuelReplay"] == 1)
+    assert(ctl.set_bgm(true) == false)
+
+    -- attach() rebinds AP_GameLobby + Duel signals and resyncs without duplicating
+    assert(ctl.attach() and ctl.is_connected())
+    assert(reg_counts["AP_GameLobby"] == 2 and reg_counts["AP_DuelSnapshot"] == 2)
+    assert(bus.sent[#bus.sent].name == "AP_DuelRequest" and bus.sent[#bus.sent].values[1] == 0)
+    ctl.destroy()
+end
+
+-- 12. P1-3 reward freeze rejected cleanly (never sends to=0) & P1-4 pending_act 2.5s retry / 5.5s release
+function tests.p1_3_reward_freeze_and_p1_4_pending_act_timeout()
+    local code, err, msg = bridge_mod.encode_shop_action("freeze", {kind = "reward", offer = 1})
+    assert(code == nil and err == "unsupported_reward_freeze" and msg == "升级奖励暂不支持冻结")
+    local pc, pfrom, pto = bridge_mod.encode_shop_action("freeze", {kind = "pet", offer = 2})
+    assert(pc == 17 and pfrom == 2 and pto == 0)
+    local fc, ffrom, fto = bridge_mod.encode_shop_action("freeze", {kind = "food", offer = 1})
+    assert(fc == 17 and ffrom == 1 and fto == 1)
+
+    local bus = make_bus()
+    local timeout_toasts = {}
+    local b = bridge_mod.new({
+        transport = bus.transport_for("p1"),
+        wire_profile = "turtle",
+        on_update = function(kind, payload)
+            if kind == "action_timeout" then timeout_toasts[#timeout_toasts + 1] = payload end
+        end,
+    })
+    assert(b.connect())
+    bus.deliver("p1", "AP_GameLobby", {8, 2, 0, 8, 0, 0, 2, 4, 4, 0})
+    local shop_wire = pack_shop_wire({round = 1, tier = 1, gold = 10, pets = {{id = "ant"}}, foods = {{id = "apple"}}, team = {}, rewards = {{id = "fish"}}})
+    bus.deliver("p1", "AP_RoomView", {
+        1, 2, 1, 1, 1, 2, 0, false,
+        {5, 5, 5, 5, 5, 5, 5, 5}, {0, 0, 0, 0, 0, 0, 0, 0},
+        {0, 0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0, 0}, shop_wire, 0, 60,
+    })
+
+    -- P1-3: freezing reward in live bridge must NOT transmit any packet
+    local before_freeze = #bus.sent
+    local fok, ferr, fmsg = b.send_shop_action("freeze", {kind = "reward", offer = 1})
+    assert(not fok and ferr == "unsupported_reward_freeze" and fmsg == "升级奖励暂不支持冻结")
+    assert(#bus.sent == before_freeze, "reward freeze must never send a packet")
+
+    -- P1-4: send buy, simulate packet loss -> retry once at 2.5s -> release + resync + toast at 5.5s
+    local ok1, tok1 = b.send_shop_action("buy", {offer = 1, target = 1})
+    assert(ok1 and tok1 == 1 and b.pending_action() ~= nil)
+    local sent_after_buy = #bus.sent
+    b.update(2.4)
+    assert(#bus.sent == sent_after_buy, "must not retry pending_act before 2.5s")
+    b.update(0.2) -- 2.6s -> single retry of exact buy packet
+    assert(#bus.sent == sent_after_buy + 1)
+    assert(bus.sent[#bus.sent].name == "AP_RoomRequest" and bus.sent[#bus.sent].values[1] == 11 and bus.sent[#bus.sent].values[7] == tok1)
+    b.update(1.5) -- 4.1s -> must NOT retry a second time
+    assert(#bus.sent == sent_after_buy + 1)
+    assert(b.pending_action() ~= nil)
+    b.update(1.5) -- 5.6s -> clear pending_act, send sync(0), emit toast
+    assert(b.pending_action() == nil, "pending_act must clear at >= 5.5s")
+    assert(bus.sent[#bus.sent].name == "AP_RoomRequest" and bus.sent[#bus.sent].values[1] == 0)
+    assert(#timeout_toasts == 1 and timeout_toasts[1] == "操作超时，已恢复输入，请重试")
+    -- Shop input is immediately unlocked
+    local ok2, tok2 = b.send_shop_action("reroll", {})
+    assert(ok2 and tok2 == 2)
+    b.destroy()
+end
+
+-- 13. Real-device Color.FromRGBA table compatibility in turtle_portrait_renderer
+function tests.portrait_renderer_color_table_from_rgba()
+    local pr = require("turtle_portrait_renderer")
+    local orig_color = rawget(_G, "Color")
+    local calls = 0
+    _G.Color = {
+        FromRGBA = function(r, g, b, a)
+            calls = calls + 1
+            return {from_rgba = true, r = r, g = g, b = b, a = a}
+        end,
+    }
+    local layer = {
+        SetActive = function() end, SetVisible = function() end, SetImage = function() end,
+        SetAnchoredPosition = function() end, SetSizeDelta = function() end,
+        SetLocalRotation = function() end, SetLocalScale = function() end,
+    }
+    local holder = {
+        GetChild = function(_, name) return name == "Layer1" and layer or nil end,
+        GetAnchoredPosition = function() return 0, 0 end,
+        SetAnchoredPosition = function() end, SetLocalScale = function() end,
+        SetLocalRotation = function() end, SetVisible = function() end,
+    }
+    local ok, err = pcall(function()
+        local r = pr.new({max_layers = 1})
+        r.bind_slot("s1", holder, {max_layers = 1})
+        r.set_portrait("s1", "test", {layers = {{100001, 0, 0, 10, 10, 12, 34, 56, 0, 200}}})
+        assert(calls == 1 and type(layer.imageColor) == "table" and layer.imageColor.from_rgba == true)
+        assert(layer.imageColor.r == 12 and layer.imageColor.g == 34 and layer.imageColor.b == 56 and layer.imageColor.a == 200)
+    end)
+    _G.Color = orig_color
+    assert(ok, err)
 end
 
 local names = {}

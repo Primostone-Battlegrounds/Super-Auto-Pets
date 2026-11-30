@@ -2,13 +2,11 @@
 -- Pure Lua 5.3/5.4, dot-call facade (0 cross-script warnings).
 -- Default wire_profile="release" matches GIL compiled server graphs (autopets.release_data + autopets.battle);
 -- optional wire_profile="turtle" supports full 1..106 Turtle Pack wire codec & engine.
-local catalog_mod = require("autopets.turtle.catalog")
-local engine_mod = require("autopets.turtle.engine")
-local release_data_mod = require("autopets.release_data")
-local release_battle_mod = require("autopets.battle")
+local catalog_mod, engine_mod = require("autopets.turtle.catalog"), require("autopets.turtle.engine")
+local release_data_mod, release_battle_mod = require("autopets.release_data"), require("autopets.battle")
 
 local M = {}
-local SIGNALS = {"AP_GameLobby", "AP_DuelSnapshot", "AP_DuelMarket", "AP_DuelReplay", "AP_RoomView", "AP_RoomBattle", "AP_RoomReplay"}
+local DUEL_SIGS, ROOM_SIGS = {"AP_DuelSnapshot", "AP_DuelMarket", "AP_DuelReplay"}, {"AP_RoomView", "AP_RoomBattle", "AP_RoomReplay"}
 local MODE_IDS, MODE_NAMES = {duel = 2, room = 8, [2] = 2, [8] = 8}, {[2] = "duel", [8] = "room"}
 local MODE_LABELS, ENTRY_LABELS = {[2] = "好友 1v1", [8] = "八人吃鸡"}, {[2] = "房间", [3] = "匹配"}
 local REFUSAL = {
@@ -22,12 +20,9 @@ local DUEL_PHASES = {[0] = "preparation", [1] = "settlement", [2] = "ended", [3]
 local ROOM_PHASES = {[0] = "lobby", [1] = "preparation", [2] = "preparation", [3] = "battle", [4] = "settlement", [5] = "ended", [6] = "settlement"}
 
 function M.build_wire_codec(source, profile)
-    local mode = profile
-    local cat = source
+    local mode, cat = profile, source
     if source == "release" or source == "turtle" then mode, cat = source, nil end
-    if not mode then
-        mode = (type(cat) == "table" and cat.token_by_id ~= nil and cat.perks == nil) and "release" or "turtle"
-    end
+    if not mode then mode = (type(cat) == "table" and cat.token_by_id ~= nil and cat.perks == nil) and "release" or "turtle" end
     cat = cat or (mode == "release" and release_data_mod or catalog_mod)
     local p2w, w2p, f2w, w2f, k2w, w2k, p, f, k = {}, {}, {}, {}, {}, {}, 0, 0, 0
     for _, def in ipairs(cat.pets or {}) do p = p + 1; p2w[def.id], w2p[p] = p, def.id end
@@ -43,16 +38,8 @@ function M.build_wire_codec(source, profile)
     for _, def in ipairs(cat.perks or {}) do k = k + 1; k2w[def.id], w2k[k] = k, def.id end
     return {profile = mode, pet_to_wire = p2w, wire_to_pet = w2p, food_to_wire = f2w, wire_to_food = w2f, perk_to_wire = k2w, wire_to_perk = w2k, pet_count = p, food_count = f, perk_count = k, total_count = p + f + k}
 end
-
-function M.pack_level_perk(level, perk_id, codec)
-    return math.max(1, math.min(15, level or 1)) + (perk_id and codec and codec.perk_to_wire[perk_id] or 0) * 16
-end
-
-function M.unpack_level_perk(packed, codec)
-    local val = packed or 1
-    local lv, pk = val % 16, val // 16
-    return lv > 0 and lv or 1, pk > 0 and codec and codec.wire_to_perk[pk] or nil
-end
+function M.pack_level_perk(level, perk_id, codec) return math.max(1, math.min(15, level or 1)) + (perk_id and codec and codec.perk_to_wire[perk_id] or 0) * 16 end
+function M.unpack_level_perk(packed, codec) local val = packed or 1; local lv, pk = val % 16, val // 16; return lv > 0 and lv or 1, pk > 0 and codec and codec.wire_to_perk[pk] or nil end
 
 function M.encode_formation(team, style, codec)
     local out = style == "room" and {#(team or {})} or {}
@@ -131,7 +118,9 @@ function M.encode_shop_action(action, cmd)
     elseif action == "move" then return 14, cmd.from or 0, cmd.to or 0, 0
     elseif action == "merge" then return 15, cmd.from or 0, cmd.to or 0, 0
     elseif action == "feed" then return 16, cmd.offer or 0, cmd.target or 0, 0
-    elseif action == "freeze" then return 17, cmd.offer or 0, cmd.kind == "food" and 1 or 0, cmd.frozen == nil and 0 or (cmd.frozen and 1 or 2)
+    elseif action == "freeze" then
+        if cmd.kind ~= "pet" and cmd.kind ~= "food" then return nil, "unsupported_reward_freeze", "升级奖励暂不支持冻结" end
+        return 17, cmd.offer or 0, cmd.kind == "food" and 1 or 0, cmd.frozen == nil and 0 or (cmd.frozen and 1 or 2)
     end
     return nil, "invalid_action"
 end
@@ -144,9 +133,7 @@ local function make_native_transport(script_obj, game_obj)
         unregister = function(name) script_obj:UnregisterServerSignalHandler(name) end,
         send = function(name, fields)
             local sig = g.ServerSignal(name)
-            for _, f in ipairs(fields) do
-                if f[1] == "bool" then sig:AddBool(f[2] == true) else sig:AddInt(f[2] or 0) end
-            end
+            for _, f in ipairs(fields) do if f[1] == "bool" then sig:AddBool(f[2] == true) else sig:AddInt(f[2] or 0) end end
             sig:SendSignal()
         end,
     }
@@ -161,19 +148,19 @@ function M.new(opts)
     local codec = opts.codec or M.build_wire_codec(catalog, wire_profile)
     local shop_rules = opts.shop_rules or {pet_slots = 3, food_slots = 2, team_size = 5, pet_cost = 3, food_cost = 3}
     local transport = opts.transport or make_native_transport(opts.script, opts.game)
-    local connected, disconnected = false, false
+    local connected, disconnected, reg_sigs, saw_req, saw_resp = false, false, {}, false, false
     local lb = {
         synced = false, mode_id = 0, present = 0, waiting = 0, entry = 0, duel_reason = 0, room_reason = 0,
         last_choice = 0, request_id = 0, last_view = 0, pending = nil, confirm_fill = false,
         snapshot_age = 0, poll_elapsed = 0, status_text = "正在连接千星关卡", feedback_text = "", last_reason = 0,
     }
-    local match, shop_snap, last_replay, last_mismatch, pending_act, last_rej
+    local match, shop_snap, last_replay, last_mismatch, pending_act, last_rej, handlers
     local mismatch_count, act_token, last_rev, last_ver, replays_by_round = 0, 0, 0, 0, {}
     local function notify(kind, payload) if opts.on_update then opts.on_update(kind, payload) end end
-    local function transmit(name, fields)
-        if not transport then return nil, "no_transport" end
-        transport.send(name, fields); return true
-    end
+    local function reg_sig(name) if connected and transport and not reg_sigs[name] then reg_sigs[name] = true; transport.register(name, handlers[name]) end end
+    local function ensure_mode_sigs(m) local list = m == "duel" and DUEL_SIGS or (m == "room" and ROOM_SIGS or nil); if list then for _, n in ipairs(list) do reg_sig(n) end end end
+    local function unreg_all() if transport then for n in pairs(reg_sigs) do transport.unregister(n) end end; reg_sigs = {} end
+    local function transmit(name, fields) if not transport then return nil, "no_transport" end transport.send(name, fields); return true end
     local function send_req(m, act, rnd, seq, tok, from, to, flag)
         if m == "duel" then return transmit("AP_DuelRequest", {{"int", act}, {"int", rnd}, {"int", seq}, {"int", tok}, {"int", from}, {"int", to}, {"int", flag}}) end
         return transmit("AP_RoomRequest", {{"int", act}, {"int", rnd}, {"int", seq}, {"int", from}, {"int", to}, {"int", flag}, {"int", tok}})
@@ -181,14 +168,13 @@ function M.new(opts)
     local function sync_now(retransmit)
         local m = MODE_NAMES[lb.mode_id] or (match and match.mode)
         if not m then return nil, "not_in_room" end
-        if retransmit and pending_act then
-            local p = pending_act
-            return send_req(m, p.action, p.round, p.sequence, p.token, p.from, p.to, p.flag)
-        end
+        ensure_mode_sigs(m)
+        if retransmit and pending_act then local p = pending_act; return send_req(m, p.action, p.round, p.sequence, p.token, p.from, p.to, p.flag) end
         return send_req(m, 0, m == "duel" and (match and match.round or 0) or 0, 0, 0, 0, 0, 0)
     end
     local function query_lobby()
         lb.request_id = lb.request_id + 1
+        if not saw_req then saw_req = true; print("AUTO_PETS_LOBBY first_request") end
         return transmit("AP_GameChooseMode", {{"int", 0}, {"bool", false}, {"int", lb.request_id}})
     end
     local function on_lobby(_, values)
@@ -199,6 +185,7 @@ function M.new(opts)
             if matched then lb.pending, lb.last_reason, lb.feedback_text = nil, reason, REFUSAL[reason] or REFUSAL[7]; notify("lobby", lb) end
             return
         end
+        if not saw_resp then saw_resp = true; print(string.format("AUTO_PETS_LOBBY first_response mode=%d present=%d waiting=%d reason=%d", sel, present, waiting, reason)) end
         if fresh then lb.last_view = token end
         lb.request_id = math.max(lb.request_id, latest)
         if lb.confirm_fill and (r_reason ~= 3 or lb.waiting ~= waiting) then lb.confirm_fill = false end
@@ -212,6 +199,7 @@ function M.new(opts)
         if MODE_LABELS[sel] then lb.feedback_text, lb.last_reason = "", 0
         elseif matched and REFUSAL[reason] then lb.feedback_text, lb.last_reason = REFUSAL[reason], reason
         else lb.feedback_text = "" end
+        if MODE_NAMES[sel] then ensure_mode_sigs(MODE_NAMES[sel]) end
         notify("lobby", lb)
         if entering then sync_now(false); if opts.on_mode_started then opts.on_mode_started(MODE_NAMES[sel], lb) end end
     end
@@ -298,7 +286,7 @@ function M.new(opts)
         }
         notify("match", match)
     end
-    local handlers = {
+    handlers = {
         AP_GameLobby = on_lobby, AP_DuelSnapshot = on_duel_snapshot, AP_DuelMarket = on_duel_market,
         AP_DuelReplay = function(_, v) local r, s, o, a, b = table.unpack(v); verify_replay("duel", r, 1, 2, o, s, a, b) end,
         AP_RoomView = on_room_view, AP_RoomBattle = function() end,
@@ -306,31 +294,37 @@ function M.new(opts)
     }
     local function send_mutating(action, from, to, flag)
         if not match or match.seat <= 0 then return nil, "not_in_room" end
-        if disconnected then return nil, "disconnected" end
-        if pending_act then return nil, "action_in_progress" end
-        if match.next_sequence == 0 then return nil, "wrong_phase" end
+        if disconnected then return nil, "disconnected" elseif pending_act then return nil, "action_in_progress" elseif match.next_sequence == 0 then return nil, "wrong_phase" end
         act_token = act_token % 2147483646 + 1
-        pending_act = {action = action, round = match.round, sequence = match.next_sequence, token = act_token, from = from or 0, to = to or 0, flag = flag or 0}
+        pending_act = {action = action, round = match.round, sequence = match.next_sequence, token = act_token, from = from or 0, to = to or 0, flag = flag or 0, age = 0, retried = false}
         local ok, err = send_req(match.mode, action, pending_act.round, pending_act.sequence, act_token, pending_act.from, pending_act.to, pending_act.flag)
         if not ok then pending_act = nil; return nil, err end
         return true, act_token
     end
     local api = {}
-    function api.connect()
+    local function bind_active(log_start)
         if not transport then return nil, "no_transport" end
-        if connected then return true end
-        for _, name in ipairs(SIGNALS) do transport.register(name, handlers[name]) end
-        connected = true; query_lobby(); return true
+        if not connected then
+            connected = true; reg_sig("AP_GameLobby")
+            local m = MODE_NAMES[lb.mode_id] or (match and match.mode); if m then ensure_mode_sigs(m) end
+            if log_start then print("AUTO_PETS_LOBBY client_start") end
+        end
+        if lb.mode_id == 0 then query_lobby() else sync_now(false) end
+        return true
     end
-    function api.destroy()
-        if connected and transport then for _, name in ipairs(SIGNALS) do transport.unregister(name) end end
-        connected, lb.pending, pending_act = false, nil, nil
-    end
+    function api.connect() if connected then return true end return bind_active(true) end
+    function api.attach() return bind_active(false) end
+    function api.detach() unreg_all(); connected, lb.pending, pending_act = false, nil, nil end
+    api.destroy = api.detach
+    function api.set_bgm(enabled) if not connected then return nil, "not_connected" end return transmit("AP_AudioBgm", {{"bool", enabled == true}}) end
     function api.request_mode(mode_in, req_opts)
         local choice = MODE_IDS[mode_in]
-        if not choice then return nil, "invalid_mode" end
-        if lb.pending then return nil, "action_in_progress" end
-        if not lb.synced then lb.feedback_text = "房间状态未同步，可以稍后重试。"; return nil, "lobby_unsynced", lb.feedback_text end
+        if not choice then return nil, "invalid_mode" elseif lb.pending then return nil, "action_in_progress" end
+        if not lb.synced then
+            lb.poll_elapsed, lb.feedback_text = 0, "正在连接千星关卡，已重试同步，请稍候…"
+            print("AUTO_PETS_LOBBY retry_sync mode=" .. tostring(choice)); query_lobby(); notify("lobby", lb)
+            return nil, "lobby_unsynced", lb.feedback_text
+        end
         local reason = choice == 2 and lb.duel_reason or lb.room_reason
         local want_fill, explicit_fill = choice == 8 and reason == 3, req_opts and req_opts.fill == true
         if want_fill and not explicit_fill and not lb.confirm_fill then
@@ -341,13 +335,12 @@ function M.new(opts)
         if reason ~= 0 and not want_fill then lb.feedback_text = REFUSAL[reason] or REFUSAL[5]; return nil, "lobby_rejected", lb.feedback_text end
         lb.request_id = lb.request_id + 1
         lb.pending, lb.feedback_text = {choice = choice, token = lb.request_id, elapsed = 0, fill = want_fill}, "正在发起" .. MODE_LABELS[choice] .. "…"
-        notify("lobby", lb)
+        print(string.format("AUTO_PETS_LOBBY request_mode mode=%d fill=%s", choice, tostring(want_fill))); notify("lobby", lb)
         return transmit("AP_GameChooseMode", {{"int", choice}, {"bool", want_fill}, {"int", lb.request_id}})
     end
     function api.send_shop_action(action, cmd)
         if not match or match.phase ~= "preparation" or match.ready or not match.active then return nil, "wrong_phase" end
-        local code, from, to, flag = M.encode_shop_action(action, cmd)
-        if not code then return nil, from end
+        local code, from, to, flag = M.encode_shop_action(action, cmd); if not code then return nil, from, to end
         return send_mutating(code, from, to, flag)
     end
     function api.send_ready()
@@ -367,10 +360,18 @@ function M.new(opts)
             lb.poll_elapsed, lb.snapshot_age = lb.poll_elapsed + delta, lb.snapshot_age + delta
             if lb.pending then
                 lb.pending.elapsed = lb.pending.elapsed + delta
-                if lb.pending.elapsed >= 6 then lb.pending, lb.poll_elapsed, lb.feedback_text = nil, 0, "尚未收到关卡回应，可以重试。"; query_lobby(); notify("lobby", lb) end
+                if lb.pending.elapsed >= 6 then lb.pending, lb.poll_elapsed, lb.feedback_text = nil, 0, "尚未收到关卡回应，可以重试。"; print("AUTO_PETS_LOBBY mode_timeout"); query_lobby(); notify("lobby", lb) end
             end
-            if lb.snapshot_age >= 6 and lb.synced then lb.synced, lb.confirm_fill, lb.status_text = false, false, "等待关卡状态同步"; notify("lobby", lb) end
-            if lb.poll_elapsed >= 2 then lb.poll_elapsed = 0; query_lobby() end
+            if lb.snapshot_age >= 6 then
+                local msg = "正在连接千星关卡（自动重试中）"
+                if lb.synced or lb.status_text ~= msg then lb.synced, lb.confirm_fill, lb.status_text = false, false, msg; notify("lobby", lb) end
+            end
+            if lb.poll_elapsed >= (lb.synced and 2 or 1) then lb.poll_elapsed = 0; query_lobby() end
+        end
+        if pending_act and connected then
+            pending_act.age = pending_act.age + delta
+            if pending_act.age >= 5.5 then pending_act = nil; print("AUTO_PETS_LOBBY action_timeout"); sync_now(false); notify("action_timeout", "操作超时，已恢复输入，请重试")
+            elseif pending_act.age >= 2.5 and not pending_act.retried then pending_act.retried = true; print("AUTO_PETS_LOBBY action_retry"); sync_now(true) end
         end
         if match and match.remaining and match.remaining > 0 and (match.phase == "preparation" or match.phase == "settlement") then match.remaining = math.max(0, match.remaining - delta) end
     end
@@ -385,8 +386,7 @@ function M.new(opts)
         }
     end
     api.is_connected, api.authority, api.codec, api.query_lobby = function() return connected end, function() return "server" end, function() return codec end, query_lobby
-    api.wire_profile = function() return wire_profile end
-    api.mode = function() return MODE_NAMES[lb.mode_id] or (match and match.mode) end
+    api.wire_profile, api.mode = function() return wire_profile end, function() return MODE_NAMES[lb.mode_id] or (match and match.mode) end
     api.cancel_pending = function() lb.pending, lb.feedback_text = nil, "已停止等待。"; notify("lobby", lb); return true end
     api.confirm_bot_fill, api.sync = function() return api.request_mode("room", {fill = true}) end, function(r) return sync_now(r == true) end
     api.mark_disconnected, api.reconnect = function() disconnected, pending_act = true, nil; notify("disconnected", true); return true end, function() return sync_now(false) end

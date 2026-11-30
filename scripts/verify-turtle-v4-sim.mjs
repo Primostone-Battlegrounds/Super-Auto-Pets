@@ -382,10 +382,12 @@ function makeHelpers(session) {
       }
     }
 
+    const overlaysVisible = findControl('Stage/Overlays')?.visible === true;
+    const hitLayer = overlaysVisible ? activeHits.filter(h => h.trail.startsWith('Stage/Overlays/')) : activeHits;
     const overlaps = [];
-    for (let i = 0; i < activeHits.length; i++) {
-      for (let j = i + 1; j < activeHits.length; j++) {
-        const a = activeHits[i], b = activeHits[j];
+    for (let i = 0; i < hitLayer.length; i++) {
+      for (let j = i + 1; j < hitLayer.length; j++) {
+        const a = hitLayer[i], b = hitLayer[j];
         const ox = Math.min(a.right, b.right) - Math.max(a.left, b.left);
         const oy = Math.min(a.top, b.top) - Math.max(a.bottom, b.bottom);
         if (ox > 1.5 && oy > 1.5) {
@@ -429,10 +431,19 @@ for (const cfg of [
   const session = simSession.startPlay(project, { scripts, canvasId: cfg.canvasId, language: 'zh-CN' });
   assert.equal(session.mountError, null, `Arena mountError (${cfg.tag}): ${session.mountError}`);
   for (let i = 0; i < 6; i++) simSession.stepPlay(session, 1 / 60);
-  const { click, readText, auditAndCapture } = makeHelpers(session);
+  const { findControl, click, readText, auditAndCapture } = makeHelpers(session);
 
   // Capture Lobby (clean initial state)
   report.push(await auditAndCapture(`sim-lobby-${cfg.tag}.png`, `Lobby (${cfg.tag})`));
+
+  // Lobby Exit Guide modal verification
+  click('Stage/LobbyFront/BtnExitHit');
+  assert.equal(findControl('Stage/Overlays').visible, true, 'BtnExitHit must open Exit Guide modal');
+  assert.equal(readText('Stage/Overlays/ModalTitle'), '退出游戏');
+  assert.match(readText('Stage/Overlays/GuideBody'), /ESC/);
+  assert.match(readText('Stage/Overlays/GuideBody'), /退出奇域/);
+  click('Stage/Overlays/BtnCloseHit');
+  assert.equal(findControl('Stage/Overlays').visible, false, 'BtnCloseHit must close Exit Guide modal');
 
   // Arena Shop: buy, reroll, freeze, feed, step shop juice cleanly to rest
   click('Stage/LobbyFront/BtnArenaHit');
@@ -449,6 +460,11 @@ for (const cfg of [
   for (let i = 0; i < 24; i++) simSession.stepPlay(session, 1 / 60);
   click('Stage/OfferFront/Offer2/Hit');
   report.push(await auditAndCapture(`sim-shop-${cfg.tag}.png`, `Shop Arena (${cfg.tag})`));
+  if (cfg.canvasId === 'pc-16-9') {
+    // Freeze Offer3 (Pigeon, keyword-bearing pet) so Round 2 has Pigeon available to buy onto team
+    click('Stage/OfferFront/Offer3/Hit');
+    click('Stage/ShopFront/BtnFreezeHit');
+  }
 
   // Arena Battle + playback controls (speed, pause, step, skip)
   click('Stage/ShopFront/BtnBattleHit');
@@ -462,21 +478,65 @@ for (const cfg of [
   click('Stage/SettlementFront/BtnNextRoundHit');
   assert.match(readText('Stage/TopHud/RoundVal'), /第2轮/, 'Arena must advance to Round 2');
 
-  // Return to Lobby -> Continue resumes Round 2 -> Codex (106 entries) -> Settings
+  // In-match TopHud/BtnLobbyHit -> Pause Confirmation modal -> Cancel stays in shop -> Confirm returns to Lobby with BtnContinue!
   click('Stage/TopHud/BtnLobbyHit');
+  assert.equal(findControl('Stage/Overlays').visible, true, 'BtnLobbyHit must open Pause Confirmation modal');
+  assert.equal(readText('Stage/Overlays/ModalTitle'), '返回大厅');
+  assert.equal(findControl('Stage/ShopFront').visible, true, 'ShopFront must stay visible while Pause Confirmation is open');
+  click('Stage/Overlays/BtnCloseHit');
+  assert.equal(findControl('Stage/Overlays').visible, false, 'BtnCloseHit must dismiss Pause Confirmation');
+  assert.equal(findControl('Stage/ShopFront').visible, true, 'Dismissing Pause Confirmation must keep player in shop');
+  click('Stage/TopHud/BtnLobbyHit');
+  click('Stage/Overlays/BtnConfirmHit');
+  assert.equal(findControl('Stage/LobbyFront').visible, true, 'BtnConfirmHit must return to Lobby');
+  assert.equal(findControl('Stage/LobbyFront/BtnContinueBg').visible, true, 'BtnContinue must be visible in Lobby');
   assert.equal(readText('Stage/LobbyFront/BtnContinueLabel'), '继续对局');
   click('Stage/LobbyFront/BtnContinueHit');
   assert.match(readText('Stage/TopHud/RoundVal'), /第2轮/, 'Continue must resume Round 2');
 
-  // Settings overlay verification
+  if (cfg.canvasId === 'pc-16-9') {
+    // Buy frozen keyword-bearing pet (鸽子 -> 面包屑) onto Team3, then select Team3 to capture active Sell + Coin + Keyword Tooltip
+    let pigeonOfferIdx = null;
+    for (let oi = 1; oi <= 5; oi++) {
+      const card = findControl(`Stage/OfferFront/Offer${oi}`);
+      if (card.visible && readText(`Stage/OfferFront/Offer${oi}/Name`) === '鸽子') {
+        pigeonOfferIdx = oi;
+        break;
+      }
+    }
+    assert.ok(pigeonOfferIdx !== null, 'Frozen 鸽子 must carry over into Round 2 shop');
+    click(`Stage/OfferFront/Offer${pigeonOfferIdx}/Hit`);
+    click('Stage/TeamFront/Team3/Hit');
+    for (let i = 0; i < 24; i++) simSession.stepPlay(session, 1 / 60);
+    click('Stage/TeamFront/Team3/Hit');
+    assert.match(readText('Stage/ShopFront/BtnSellLabel'), /出售 \+1/, 'Selected team pet must activate terracotta 出售 +1');
+    assert.equal(findControl('Stage/ShopFront/BtnSellCoin').visible, true, 'BtnSellCoin must be visible when team pet selected');
+    assert.match(readText('Stage/ShopFront/Tooltip/Body'), /注：面包屑（0金币）/, 'Pigeon tooltip must display keyword glossary');
+    report.push(await auditAndCapture(`sim-shop-tooltip-${cfg.tag}.png`, `Shop Active Sell & Keyword Tooltip (${cfg.tag})`));
+  }
+
+  // Settings overlay 3-state audio cycle + AP_AudioBgm signal verification
   click('Stage/TopHud/BtnSettingsHit');
+  assert.match(readText('Stage/Overlays/SettingsBody/ToggleSoundLabel'), /全开（音乐\+音效）/);
+  const bgmBefore = session.server.inbound().filter(e => e.name === 'AP_AudioBgm').length;
   click('Stage/Overlays/SettingsBody/ToggleSoundHit');
-  assert.match(readText('Stage/Overlays/SettingsBody/ToggleSoundLabel'), /关闭/);
+  assert.match(readText('Stage/Overlays/SettingsBody/ToggleSoundLabel'), /仅音效（关音乐）/);
   click('Stage/Overlays/SettingsBody/ToggleSoundHit');
+  assert.match(readText('Stage/Overlays/SettingsBody/ToggleSoundLabel'), /静音/);
+  click('Stage/Overlays/SettingsBody/ToggleSoundHit');
+  assert.match(readText('Stage/Overlays/SettingsBody/ToggleSoundLabel'), /全开（音乐\+音效）/);
+  const bgmSignals = session.server.inbound().filter(e => e.name === 'AP_AudioBgm').slice(bgmBefore);
+  assert.deepEqual(bgmSignals.map(e => e.values[0]), [false, false, true], '3-state audio cycle must emit AP_AudioBgm(false, false, true)');
+  if (cfg.canvasId === 'pc-16-9') {
+    assert.equal(readText('Stage/Overlays/BtnCloseLabel'), '返回', 'Settings modal close CTA must say 返回');
+    report.push(await auditAndCapture(`sim-overlays-${cfg.tag}.png`, `Settings Overlay (${cfg.tag})`));
+  }
   click('Stage/Overlays/BtnCloseHit');
 
   // 106-entry Petpedia capture on BOTH resolutions
   click('Stage/TopHud/BtnCodexHit');
+  assert.equal(readText('Stage/PetpediaFront/Heading'), '动物图鉴', 'Petpedia heading must be 动物图鉴');
+  assert.equal(readText('Stage/PetpediaFront/BtnCloseLabel'), '返回', 'Petpedia close CTA must be 返回');
   click('Stage/PetpediaFront/CardHit2');
   report.push(await auditAndCapture(`sim-petpedia-${cfg.tag}.png`, `Petpedia (${cfg.tag})`));
   if (cfg.canvasId === 'pc-16-9') {
@@ -496,9 +556,12 @@ modeReceipts.arena = {
   canvases: ['1600x900', '1280x720'],
   playbackControlsVerified: ['speed_2x', 'pause', 'step_next', 'skip'],
   advancedToRound: 2,
+  pauseLobbyConfirmVerified: true,
+  exitGuideModalVerified: true,
   continueMatchVerified: true,
   petpedia106Verified: true,
   settingsOverlayVerified: true,
+  threeStateAudioAndBgmSignalVerified: true,
 };
 
 // === 2. Native 1v1 Friend Duel Signal Loop (playerCount: 2) ===
@@ -510,16 +573,20 @@ modeReceipts.arena = {
   for (let i = 0; i < 4; i++) simSession.stepPlay(session, 1 / 60);
   const { click, readText } = makeHelpers(session);
 
-  // (a) Unsynced refusal: clicking BtnDuelHit BEFORE AP_GameLobby must stay on Lobby with Chinese refusal!
-  const beforeUnsynced = session.server.inbound().length;
-  click('Stage/LobbyFront/BtnDuelHit');
-  assert.equal(session.server.inbound().length, beforeUnsynced, 'Unsynced duel click must not send choose mode');
-  assert.match(readText('Stage/LobbyFront/LobbyTip'), /未同步/, 'Unsynced duel must show Chinese refusal');
+  // (a) Unsynced click-to-retry: clicking BtnRoomHit / BtnDuelHit BEFORE AP_GameLobby must fire retry AP_GameChooseMode(mode=0) and show /重试同步/!
+  for (const [btn, forbiddenMode] of [['Stage/LobbyFront/BtnRoomHit', 8], ['Stage/LobbyFront/BtnDuelHit', 2]]) {
+    const beforeLen = session.server.inbound().length;
+    click(btn);
+    const newlySent = session.server.inbound().slice(beforeLen).filter(e => e.playerIndex === 1 && e.name === 'AP_GameChooseMode');
+    assert.ok(newlySent.some(e => e.values[0] === 0), `Unsynced ${btn} must fire retry AP_GameChooseMode(mode=0)`);
+    assert.ok(!newlySent.some(e => e.values[0] === forbiddenMode), `Unsynced ${btn} must NOT send mode=${forbiddenMode}`);
+    assert.match(readText('Stage/LobbyFront/LobbyTip'), /重试同步/, `Unsynced ${btn} must show /重试同步/ feedback`);
+  }
 
   // (b) Sync AP_GameLobby (present=2, waiting=0, duelReason=0, roomReason=0) to both clients
   const initIn = session.server.inbound();
-  const p1Poll = initIn.find(e => e.playerIndex === 1 && e.name === 'AP_GameChooseMode');
-  const p2Poll = initIn.find(e => e.playerIndex === 2 && e.name === 'AP_GameChooseMode');
+  const p1Poll = initIn.filter(e => e.playerIndex === 1 && e.name === 'AP_GameChooseMode').at(-1);
+  const p2Poll = initIn.filter(e => e.playerIndex === 2 && e.name === 'AP_GameChooseMode').at(-1);
   assert.ok(p1Poll && p2Poll, 'Both clients must send initial AP_GameChooseMode(0) lobby query');
   session.server.sendToClient('AP_GameLobby', [0, 2, 0, 0, 0, p1Poll.values[2], 2, 0, 0, 0], { target: 'Player1' });
   session.server.sendToClient('AP_GameLobby', [0, 2, 0, 0, 0, p2Poll.values[2], 2, 0, 0, 0], { target: 'Player2' });
@@ -641,6 +708,7 @@ modeReceipts.arena = {
     serverTransport: 'beyond_simulator_signal_fixture',
     playerCount: 2,
     unsyncedRefusalVerified: true,
+    unsyncedClickToRetryVerified: true,
     privateShopIsolationVerified: true,
     realClientSignalsVerified: ['AP_GameChooseMode', 'AP_DuelRequest:buy', 'AP_DuelRequest:ready', 'AP_DuelRequest:continue'],
     tamperedReplayRejected: true,
@@ -770,15 +838,15 @@ for (const cfg of [
   if (cfg.fullVerify) roomClashFrames = frames;
   report.push(await auditAndCapture(`sim-battle-${cfg.tag}.png`, `Battle Room (${cfg.tag})`));
 
-  // Skip battle -> Round 1 settlement (verify P1-1: button says 同步下一轮 and sends AP_RoomRequest(0), never app.restart!)
+  // Skip battle -> Round 1 settlement (verify P1-1: button says 等待下一轮 and sends AP_RoomRequest(0), never app.restart!)
   click('Stage/BattleFront/BtnSkipHit');
   assert.match(readText('Stage/SettlementFront/ModeBadge'), /八人吃鸡锦标赛/);
-  assert.equal(readText('Stage/SettlementFront/BtnNextRoundLabel'), '同步下一轮', 'Mid-match server room settlement must say 同步下一轮');
+  assert.equal(readText('Stage/SettlementFront/BtnNextRoundLabel'), '等待下一轮', 'Mid-match server room settlement must say 等待下一轮');
   if (cfg.fullVerify) {
     const syncBefore = session.server.inbound().filter(e => e.playerIndex === 1 && e.name === 'AP_RoomRequest' && e.values[0] === 0).length;
     click('Stage/SettlementFront/BtnNextRoundHit');
     const syncAfter = session.server.inbound().filter(e => e.playerIndex === 1 && e.name === 'AP_RoomRequest' && e.values[0] === 0).length;
-    assert.equal(syncAfter, syncBefore + 1, 'Clicking 同步下一轮 must send AP_RoomRequest(action=0) sync, not restart');
+    assert.equal(syncAfter, syncBefore + 1, 'Clicking 等待下一轮 must send AP_RoomRequest(action=0) sync, not restart');
     assert.equal(findControl('Stage/SettlementFront').visible, true, 'Must stay on settlement until server advances round');
   }
 
@@ -809,6 +877,7 @@ for (const cfg of [
   ], { target: 'Player1' });
   simSession.stepPlay(session, 1 / 60);
   assert.match(readText('Stage/SettlementFront/ResultTitle'), /吃鸡夺冠/);
+  assert.equal(readText('Stage/SettlementFront/WinVal'), '第 1 名', 'Room champion stats ribbon must show 第 1 名 instead of 0 胜');
   assert.equal(readText('Stage/SettlementFront/BtnNextRoundLabel'), '返回大厅', 'Ended server settlement primary CTA must say 返回大厅');
   assert.equal(findControl('Stage/SettlementFront/SelfRowBg').visible, true, 'SelfRowBg must highlight player row');
   report.push(await auditAndCapture(`sim-settlement-${cfg.tag}.png`, `Settlement Room (${cfg.tag})`));

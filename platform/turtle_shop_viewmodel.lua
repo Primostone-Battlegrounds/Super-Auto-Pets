@@ -51,7 +51,7 @@ local ERROR_MESSAGES = {
 
 function vm.error_message(reason, context)
     if reason == "insufficient_gold" and context == "reroll" then
-        return "金币不足，刷新商店需要 1 金。"
+        return "金币不足，刷新商店需要 1 金币。"
     end
     if reason == "invalid_position" then
         if context == "buy_full" then

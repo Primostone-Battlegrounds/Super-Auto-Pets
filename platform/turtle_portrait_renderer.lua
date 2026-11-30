@@ -22,7 +22,9 @@ local function make_color(color_fn, r, g, b, a)
         return color_fn(r, g, b, a)
     end
     local ctor = _G and rawget(_G, "Color")
-    if type(ctor) == "function" then
+    if type(ctor) == "table" and type(ctor.FromRGBA) == "function" then
+        return ctor.FromRGBA(r, g, b, a)
+    elseif type(ctor) == "function" then
         return ctor(r, g, b, a)
     end
     return ((a & 0xFF) << 24) | ((r & 0xFF) << 16) | ((g & 0xFF) << 8) | (b & 0xFF)

@@ -76,7 +76,7 @@ local function emit_side_effects(self, before_snap, after_snap)
         local rw = next_rewards[i]
         if rw then
             self:emit_feedback({
-                kind = "reward", soundKey = "summon", offer_index = i, item_id = rw.id,
+                kind = "reward", soundKey = "reward", offer_index = i, item_id = rw.id,
                 text = string.format("获得升级奖励：%s！", item_name(self, rw.id, "pet")),
             })
         end
@@ -104,11 +104,11 @@ local function emit_action_feedback(self, action, cmd, before_snap, after_snap, 
         local id = (before_snap.team or {})[cmd.target] and before_snap.team[cmd.target].id or ""
         self:emit_feedback({
             kind = "sell", soundKey = "sell", slot = cmd.target, item_id = id, gold_delta = gold_delta,
-            text = string.format("出售 %s，获得 +%d 金。", item_name(self, id), math.max(0, gold_delta)),
+            text = string.format("出售 %s，获得 +%d 金币。", item_name(self, id), math.max(0, gold_delta)),
         })
     elseif action == "move" then
         self:emit_feedback({
-            kind = "swap", soundKey = "freeze", slot = cmd.from, target_slot = cmd.to,
+            kind = "swap", soundKey = "swap", slot = cmd.from, target_slot = cmd.to,
             text = string.format("已调整站位 %d ⇄ %d。", cmd.from, cmd.to),
         })
     elseif action == "reroll" then
@@ -126,14 +126,14 @@ local function emit_action_feedback(self, action, cmd, before_snap, after_snap, 
         if is_server and b_item and item and b_item.frozen == item.frozen then
             local want_freeze = cmd.frozen ~= nil and (cmd.frozen == true) or (not b_item.frozen)
             self:emit_feedback({
-                kind = want_freeze and "freeze" or "unfreeze", soundKey = "freeze",
+                kind = want_freeze and "freeze" or "unfreeze", soundKey = want_freeze and "freeze" or "unfreeze",
                 offer_index = cmd.offer, item_id = id,
-                text = string.format(want_freeze and "已发送冻结 %s 请求。" or "已发送解冻 %s 请求。", lbl),
+                text = string.format(want_freeze and "正在冻结 %s…" or "正在解冻 %s…", lbl),
             })
         else
             local frozen = item and item.frozen == true
             self:emit_feedback({
-                kind = frozen and "freeze" or "unfreeze", soundKey = "freeze",
+                kind = frozen and "freeze" or "unfreeze", soundKey = frozen and "freeze" or "unfreeze",
                 offer_index = cmd.offer, item_id = id,
                 text = string.format("%s %s。", frozen and "已冻结" or "已解冻", lbl),
             })
@@ -252,7 +252,7 @@ function ctrl:drop(backend, src_kind, src_idx, dst_kind, dst_idx, opts)
     end
     if src_kind == "team" and dst_kind == "team" then
         local src, dst = team[src_idx], dst_idx and team[dst_idx]
-        if opts.merge or (opts.prefer_merge and src and dst and src.id == dst.id and src_idx ~= dst_idx) then
+        if opts.merge or (opts.prefer_merge and src and dst and src.id == dst.id and src_idx ~= dst_idx and (dst.level or 1) < 3) then
             return self:execute(backend, "merge", {from = src_idx, to = dst_idx})
         end
         return self:execute(backend, "move", {from = src_idx, to = dst_idx and math.min(dst_idx, #team) or dst_idx})
