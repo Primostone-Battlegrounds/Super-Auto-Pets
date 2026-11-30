@@ -21,6 +21,8 @@ function ctrl.new(opts)
 end
 
 function ctrl:reset() self.selection = nil end
+function ctrl:clear_last_feedback() self.last_feedback = nil end
+function ctrl:reset_round() self.selection = nil; self.last_feedback = nil end
 
 function ctrl:emit_feedback(event)
     self.feedback_seq = self.feedback_seq + 1

@@ -10,19 +10,42 @@ local ERROR_MESSAGES = {
     insufficient_gold = "金币不足，无法执行该操作。",
     missing_offer = "该货位已售罄或不存在。",
     invalid_position = "目标站位无效或阵容已满（最多 5 只）。",
+    invalid_slot = "所选站位或货位无效。",
+    empty_slot = "该站位当前没有小动物。",
+    invalid_selection = "所选目标无效。",
     invalid_merge = "只能合并同种小动物。",
     invalid_freeze = "该货位无法冻结或解冻。",
     empty_team = "阵容为空，请先购买至少一只小动物再出战！",
     wrong_phase = "当前阶段无法执行该操作。",
     invalid_action = "当前不可执行该商店操作。",
+    invalid_command = "无效的商店指令。",
     invalid_reward = "奖励货位参数无效。",
     trigger_limit = "技能触发次数已达上限，操作已安全回滚。",
     action_in_progress = "操作正在处理中，请稍候。",
     disconnected = "当前连接已断开，请先恢复连接。",
+    not_disconnected = "当前处于正常连接状态，无需重连。",
+    reconnect_expired = "断线重连已超时，席位已移交托管或判负。",
     stale_round = "回合状态已更新，请同步后再操作。",
     invalid_sequence = "操作序号不同步，请重试。",
-    inactive_player = "当前席位已结束对局。",
+    sequence_conflict = "操作序号冲突，已以最新状态为准。",
+    invalid_request = "请求格式无效，请重试。",
+    invalid_time = "房间时钟参数无效。",
+    invalid_player = "玩家标识无效。",
+    invalid_ghost = "镜像战队数据无效。",
+    room_full = "房间已满，无法加入。",
+    not_enough_players = "房间人数不足，暂时无法开局。",
+    not_in_room = "当前不在联机房间内。",
+    already_ready = "本回合已确认出战，请等待其他玩家。",
+    seat_eliminated = "当前席位已被淘汰，无法继续操作。",
+    inactive_player = "当前席位已淘汰或由托管接管。",
     unknown_player = "未找到当前玩家席位。",
+    invalid_speed = "战斗倍速只能设为 1x、2x 或 3x。",
+    invalid_mode = "不支持的游戏模式。",
+    invalid_settings = "设置参数无效。",
+    invalid_screen = "目标页面不存在。",
+    invalid_snapshot = "远程对局快照无效。",
+    no_battle = "当前没有可播放的战斗录像。",
+    no_active_match = "当前没有可继续的对局。",
     match_ended = "本局游戏已结束，请再来一局或返回大厅。",
 }
 
@@ -39,7 +62,7 @@ function vm.error_message(reason, context)
             return "请先选择一名友军作为喂食目标。"
         end
     end
-    return ERROR_MESSAGES[reason] or ("操作失败：" .. tostring(reason))
+    return ERROR_MESSAGES[reason] or "操作未能完成，请稍后重试。"
 end
 
 local function build_offer(snap, kind, index, offer, selection, pet_index)

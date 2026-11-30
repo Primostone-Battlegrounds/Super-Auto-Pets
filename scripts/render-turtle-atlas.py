@@ -1,7 +1,13 @@
-"""Render the Turtle Pack v3 106-asset visual verification atlas from art_turtle.lua."""
+"""Render the Turtle Pack v4 106-asset visual verification atlas from art_turtle.lua.
+
+Supports the full v4 native primitive set (100001..100006 + 106025), per-layer
+Y-up CCW rotZ rotation, and per-layer alpha compositing with exact Beyond
+Simulator polygon parity.
+"""
 
 import argparse
 import json
+import math
 import os
 from pathlib import Path
 import shutil
@@ -11,11 +17,24 @@ import sys
 from PIL import Image, ImageDraw, ImageFont
 
 
-ELLIPSE_IMAGE = 106025
-RECTANGLE_IMAGE = 100001
 SUPERSAMPLE = 4
 
-# ART_BIBLE.md §2 palette tokens
+# Exact polygon unit vertices matching Beyond Simulator studio/assets/primitives.js
+# Converted from Y-down to Y-up (negating Y).
+PRIMITIVE_POLYS_YUP = {
+    100001: [(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)],
+    100003: [(0.0, 0.5), (-0.5, -0.5), (0.5, -0.5)],
+    100004: [
+        (0.0, 0.5), (0.12, 0.12), (0.5, 0.0), (0.12, -0.12),
+        (0.0, -0.5), (-0.12, -0.12), (-0.5, 0.0), (-0.12, 0.12),
+    ],
+    100005: [
+        (0.0, 0.5), (0.11, 0.15), (0.48, 0.15), (0.18, -0.07), (0.29, -0.42),
+        (0.0, -0.21), (-0.29, -0.42), (-0.18, -0.07), (-0.48, 0.15), (-0.11, 0.15),
+    ],
+}
+
+# ART_BIBLE.md §2 & Direction B palette tokens
 BG_CANVAS = "#E9AE66"      # Warm wood backdrop
 BG_PANEL = "#F5D9A6"       # Warm board surface
 CARD_PAPER = "#FFF5DA"     # Card paper
@@ -25,7 +44,7 @@ TEXT_PRIMARY = "#33221A"   # Primary body text
 TEXT_MUTED = "#634737"     # Secondary text
 MEADOW_BG = "#BDE9A1"      # Sunny meadow / ally lawn (66px slot)
 MEADOW_BORDER = "#56B64F"  # Grass edge
-WOOD_SLOT_BG = "#F9D08C"   # Warm wood card slot (44px slot)
+WOOD_SLOT_BG = "#F3CF93"   # Warm wood card slot (44px slot)
 WOOD_SLOT_BORDER = "#A65327"
 FOOT_SHADOW = (57, 88, 48, 86)  # #395830 @ 0.34 alpha
 
@@ -99,8 +118,11 @@ local function encode_layers(layers)
     local parts = {}
     for i = 1, #layers do
         local l = layers[i]
-        parts[i] = string.format("[%d,%d,%d,%d,%d,%d,%d,%d]",
-            l[1], l[2], l[3], l[4], l[5], l[6], l[7], l[8])
+        local fields = {}
+        for j = 1, #l do
+            fields[j] = tostring(l[j])
+        end
+        parts[i] = "[" .. table.concat(fields, ",") .. "]"
     end
     return "[" .. table.concat(parts, ",") .. "]"
 end
@@ -136,6 +158,8 @@ def find_lua54(repo_root: Path, override: str | None) -> str:
     for candidate in (
         os.environ.get("LUA54"),
         shutil.which("lua5.4"),
+        str(repo_root.parent / ".tools" / "bin" / "lua5.4.exe"),
+        str(repo_root.parent / ".tools" / "bin" / "lua5.4"),
         str(repo_root / ".tools" / "bin" / "lua5.4.exe"),
         str(repo_root / ".tools" / "bin" / "lua5.4"),
         shutil.which("lua"),
@@ -216,33 +240,68 @@ def load_font(size: int, bold: bool = False, override: Path | None = None):
     return ImageFont.load_default()
 
 
+def _ellipse_polygon(w: float, h: float, steps: int = 64) -> list[tuple[float, float]]:
+    rx, ry = w / 2.0, h / 2.0
+    return [
+        (rx * math.cos(2.0 * math.pi * i / steps), ry * math.sin(2.0 * math.pi * i / steps))
+        for i in range(steps)
+    ]
+
+
+def _transform_points(
+    pts: list[tuple[float, float]],
+    cx: float,
+    cy: float,
+    rot_deg: float,
+    scale: float,
+    canvas_px: int,
+) -> list[tuple[float, float]]:
+    rad = math.radians(rot_deg)
+    c, s = math.cos(rad), math.sin(rad)
+    half = canvas_px / 2.0
+    out: list[tuple[float, float]] = []
+    for lx, ly in pts:
+        wx = cx + (lx * c - ly * s)
+        wy = cy + (lx * s + ly * c)
+        out.append((half + wx * scale, half - wy * scale))
+    return out
+
+
 def render_portrait(layers: list[list[int]], size: int) -> Image.Image:
     hi = size * SUPERSAMPLE
-    scale = (size / 44.0) * SUPERSAMPLE
-    cx = hi / 2.0
-    cy = hi / 2.0
+    scale = hi / 44.0
     canvas = Image.new("RGBA", (hi, hi), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(canvas, "RGBA")
-    for image, x, y, w, h, r, g, b in layers:
-        px = cx + x * scale
-        py = cy - y * scale  # Lua coordinates are Y-up; Pillow is Y-down
-        pw = w * scale
-        ph = h * scale
-        x0 = px - pw / 2.0
-        y0 = py - ph / 2.0
-        x1 = px + pw / 2.0 - 1.0
-        y1 = py + ph / 2.0 - 1.0
-        if x1 < x0:
-            x1 = x0
-        if y1 < y0:
-            y1 = y0
-        fill = (r, g, b, 255)
-        if image == ELLIPSE_IMAGE:
-            draw.ellipse((x0, y0, x1, y1), fill=fill)
-        elif image == RECTANGLE_IMAGE:
-            draw.rectangle((x0, y0, x1, y1), fill=fill)
+
+    for layer in layers:
+        img_id = layer[0]
+        x, y, w, h = layer[1], layer[2], layer[3], layer[4]
+        r, g, b = int(layer[5]), int(layer[6]), int(layer[7])
+        rot = float(layer[8]) if len(layer) >= 9 and layer[8] is not None else 0.0
+        alpha = int(layer[9]) if len(layer) >= 10 and layer[9] is not None else 255
+        if w <= 0 or h <= 0 or alpha <= 0:
+            continue
+
+        fill = (r, g, b, alpha)
+        overlay = Image.new("RGBA", (hi, hi), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(overlay, "RGBA")
+
+        if img_id in (100002, 106025):
+            pts = _transform_points(_ellipse_polygon(w, h, 64), x, y, rot, scale, hi)
+            draw.polygon(pts, fill=fill)
+        elif img_id == 100006:
+            outer = _transform_points(_ellipse_polygon(w, h, 64), x, y, rot, scale, hi)
+            inner = _transform_points(_ellipse_polygon(w * 0.8, h * 0.8, 64), x, y, rot, scale, hi)
+            draw.polygon(outer, fill=fill)
+            draw.polygon(inner, fill=(0, 0, 0, 0))
+        elif img_id in PRIMITIVE_POLYS_YUP:
+            unit = [(ux * w, uy * h) for ux, uy in PRIMITIVE_POLYS_YUP[img_id]]
+            pts = _transform_points(unit, x, y, rot, scale, hi)
+            draw.polygon(pts, fill=fill)
         else:
-            raise ValueError(f"Unsupported primitive image id: {image}")
+            raise ValueError(f"Unsupported primitive image id: {img_id}")
+
+        canvas = Image.alpha_composite(canvas, overlay)
+
     return canvas.resize((size, size), Image.Resampling.LANCZOS)
 
 
@@ -283,7 +342,6 @@ def draw_card(
         width=2,
     )
     if catalog_key in ("pet", "token"):
-        # Foot shadow (ART_BIBLE.md §2: 60x12 at 66px, #395830 @ 0.34)
         sx0 = box66_x + (box66_s - 56) // 2
         sy0 = box66_y + box66_s - 15
         draw.ellipse((sx0, sy0, sx0 + 56, sy0 + 10), fill=FOOT_SHADOW)
@@ -291,7 +349,7 @@ def draw_card(
     img66 = render_portrait(layers, 66)
     atlas.alpha_composite(img66, (box66_x + 5, box66_y + 5))
 
-    # Top-right swatch: 44px on warm wood slot (#F9D08C)
+    # Top-right swatch: 44px on warm wood slot (#F3CF93)
     box44_x, box44_y, box44_s = x + 96, y + 32, 54
     draw.rounded_rectangle(
         (box44_x, box44_y, box44_x + box44_s, box44_y + box44_s),
@@ -326,7 +384,7 @@ def draw_card(
         anchor="mm",
     )
 
-    # Tiny "66px" tag in top-left of 66px swatch
+    # Tiny "66" tag in top-left of 66px swatch
     draw.text(
         (box66_x + 4, box66_y + 3),
         "66",
@@ -346,12 +404,55 @@ def draw_card(
     )
 
 
-def build_atlas(data: dict, font_override: Path | None = None) -> Image.Image:
+def compute_stats(data: dict) -> dict:
+    all_layers = []
+    by_cat = {}
+    rot_assets = 0
+    alpha_assets = 0
+    rim_assets = 0
+    prims_used = set()
+    for cat in ("pet", "token", "food", "perk"):
+        cat_counts = []
+        for layers in data[cat].values():
+            n = len(layers)
+            all_layers.append(n)
+            cat_counts.append(n)
+            if any(len(l) >= 9 and l[8] != 0 for l in layers):
+                rot_assets += 1
+            if any(len(l) >= 10 and l[9] != 255 for l in layers):
+                alpha_assets += 1
+            if any(l[5] == 0xFF and l[6] == 0xFD and l[7] == 0xF5 for l in layers):
+                rim_assets += 1
+            for l in layers:
+                prims_used.add(l[0])
+        by_cat[cat] = {
+            "count": len(cat_counts),
+            "total": sum(cat_counts),
+            "min": min(cat_counts),
+            "max": max(cat_counts),
+            "avg": sum(cat_counts) / len(cat_counts),
+        }
+    return {
+        "total_assets": len(all_layers),
+        "total_layers": sum(all_layers),
+        "min_layers": min(all_layers),
+        "max_layers": max(all_layers),
+        "avg_layers": sum(all_layers) / len(all_layers),
+        "rot_assets": rot_assets,
+        "alpha_assets": alpha_assets,
+        "rim_assets": rim_assets,
+        "prims_used": sorted(prims_used),
+        "by_cat": by_cat,
+    }
+
+
+def build_atlas(data: dict, font_override: Path | None = None) -> tuple[Image.Image, dict]:
+    stats = compute_stats(data)
     cols = 10
     card_w, card_h = 160, 118
     gap_x, gap_y = 10, 10
     margin_x, margin_y = 26, 24
-    header_h = 84
+    header_h = 92
     section_hdr_h = 30
     section_gap = 16
 
@@ -390,29 +491,43 @@ def build_atlas(data: dict, font_override: Path | None = None) -> Image.Image:
     draw.rounded_rectangle((hx0, hy0, hx1, hy1), radius=10, fill=CARD_PAPER, outline=INK, width=2)
     counts = data["counts"]
     draw.text(
-        (hx0 + 18, hy0 + 26),
-        "Turtle Pack v3 · 106-Asset Native Portrait Atlas (art_turtle.lua)",
+        (hx0 + 18, hy0 + 24),
+        "Turtle Pack v4 · 106-Asset Storybook Vector Portrait Atlas (100001..100006 + rotZ + Sticker Rim)",
         font=fonts["title"],
         fill=TEXT_PRIMARY,
         anchor="lm",
     )
     summary = (
-        f"Total {counts['total']} assets: {counts['pet']} Regular Pets (T1–T6) + "
-        f"{counts['rare']} Rare (Sloth) + {counts['token']} Summon Tokens + "
-        f"{counts['food']} Regular Foods + {counts['generated_food']} Generated Foods + "
-        f"{counts['perk']} Perks  |  Left: 66px on Sunny Meadow (#BDE9A1)  ·  Right: 44px on Warm Wood (#F9D08C)"
+        f"Total {counts['total']} assets ({stats['total_layers']:,} layers, avg {stats['avg_layers']:.1f}L, "
+        f"range {stats['min_layers']}–{stats['max_layers']}L)  |  "
+        f"{counts['pet']} Pets + {counts['rare']} Sloth + {counts['token']} Tokens + "
+        f"{counts['food']}+{counts['generated_food']} Foods + {counts['perk']} Perks"
     )
     draw.text(
-        (hx0 + 18, hy0 + 58),
+        (hx0 + 18, hy0 + 52),
         summary,
         font=fonts["subtitle"],
         fill=TEXT_MUTED,
+        anchor="lm",
+    )
+    sub2 = (
+        f"Left: 66px on Sunny Meadow (#BDE9A1)  ·  Right: 44px on Warm Wood (#F3CF93)  ·  "
+        f"Sticker Rim (#FFFDF5): {stats['rim_assets']}/106  ·  rotZ: {stats['rot_assets']}/106  ·  alpha: {stats['alpha_assets']}/106"
+    )
+    draw.text(
+        (hx0 + 18, hy0 + 74),
+        sub2,
+        font=fonts["subtitle"],
+        fill="#285B32",
         anchor="lm",
     )
 
     cursor_y = hy1 + 14
     for title, catalog_key, accent_key, ids in SECTIONS:
         fg, bg = SECTION_ACCENTS[accent_key]
+        catalog = data[catalog_key]
+        sec_layers = [len(catalog[aid]) for aid in ids]
+        sec_title = f"{title}  —  {min(sec_layers)}–{max(sec_layers)}L (avg {sum(sec_layers)/len(sec_layers):.1f}L)"
         # Section bar
         draw.rounded_rectangle(
             (margin_x, cursor_y, total_w - margin_x, cursor_y + section_hdr_h),
@@ -423,14 +538,13 @@ def build_atlas(data: dict, font_override: Path | None = None) -> Image.Image:
         )
         draw.text(
             (margin_x + 12, cursor_y + section_hdr_h / 2),
-            title,
+            sec_title,
             font=fonts["section"],
             fill=fg,
             anchor="lm",
         )
         cursor_y += section_hdr_h + 8
 
-        catalog = data[catalog_key]
         for idx, asset_id in enumerate(ids):
             row = idx // cols
             col = idx % cols
@@ -441,7 +555,7 @@ def build_atlas(data: dict, font_override: Path | None = None) -> Image.Image:
         rows = (len(ids) + cols - 1) // cols
         cursor_y += rows * card_h + (rows - 1) * gap_y + section_gap
 
-    return atlas.convert("RGB")
+    return atlas.convert("RGB"), stats
 
 
 def main() -> int:
@@ -449,9 +563,9 @@ def main() -> int:
     parser.add_argument(
         "output",
         nargs="?",
-        default="docs/media/turtle-v3-atlas.png",
+        default="docs/media/turtle-v4-atlas.png",
         type=Path,
-        help="Destination PNG path (default: docs/media/turtle-v3-atlas.png)",
+        help="Destination PNG path (default: docs/media/turtle-v4-atlas.png)",
     )
     parser.add_argument("--lua", default=None, help="Path to lua5.4 executable")
     parser.add_argument("--font", type=Path, default=None, help="Optional TTF/TTC font override")
@@ -460,7 +574,7 @@ def main() -> int:
     repo_root = Path(__file__).resolve().parent.parent
     lua_bin = find_lua54(repo_root, args.lua)
     data = load_art_data(repo_root, lua_bin)
-    atlas = build_atlas(data, font_override=args.font)
+    atlas, stats = build_atlas(data, font_override=args.font)
 
     output_path = args.output if args.output.is_absolute() else (repo_root / args.output)
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -469,9 +583,10 @@ def main() -> int:
     if size_bytes <= 0:
         raise RuntimeError(f"Generated PNG is empty: {output_path}")
     print(
-        f"Rendered {data['counts']['total']} Turtle v3 assets to {output_path} "
+        f"Rendered {data['counts']['total']} Turtle v4 assets to {output_path} "
         f"({atlas.width}x{atlas.height}, {size_bytes:,} bytes)"
     )
+    print("STATS_JSON:" + json.dumps(stats))
     return 0
 
 

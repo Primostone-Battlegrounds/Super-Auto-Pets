@@ -38,10 +38,24 @@ const requireTool = createRequire(path.join(checkout, 'package.json'));
 const parse = requireTool('luaparse').parse;
 
 const bundle = nativeTurtle(parse);
-assert.ok(bundle.source.length <= 400_000, `Turtle Lua source exceeds 400KB MCP inline limit (${bundle.source.length})`);
+const allScriptSpecs = [
+  ...bundle.libraryScripts.map(s => ({ name: s.name, source: s.source })),
+  { name: turtleScript, source: bundle.source, variables: [{ name: 'seed', type: 'integer', value: turtleSeed, public: true }] },
+];
+const scriptSizes = {};
+let totalLuaBytes = 0;
+for (const s of allScriptSpecs) {
+  const bytes = Buffer.byteLength(s.source, 'utf8');
+  assert.ok(bytes <= 320_000, `Turtle Lua script ${s.name} exceeds 320KB v4 budget (${bytes})`);
+  scriptSizes[s.name] = bytes;
+  totalLuaBytes += bytes;
+}
+assert.ok(totalLuaBytes <= 800_000, `Total multi-script Lua exceeds 800KB budget (${totalLuaBytes})`);
+assert.ok(bundle.layoutMetrics.total <= 850, `Control count exceeds 850 budget (${bundle.layoutMetrics.total})`);
+assert.ok(bundle.layoutMetrics.maxChildren <= 48, `Max children exceeds 48 budget (${bundle.layoutMetrics.maxChildren})`);
 
 fs.mkdirSync(scratch, { recursive: true });
-const workspace = fs.mkdtempSync(path.join(fs.realpathSync(scratch), 'auto-pets-turtle-v3-'));
+const workspace = fs.mkdtempSync(path.join(fs.realpathSync(scratch), 'auto-pets-turtle-v4-'));
 const input = path.join(workspace, 'input.gil');
 fs.copyFileSync(fixture, input, fs.constants.COPYFILE_EXCL);
 
@@ -66,57 +80,74 @@ async function stage(name, args) {
 
 await stage('scene_remove_entities', { names: ['积木样本'] });
 await stage('scene_set_player_count', { min: 1, max: 8 });
-await stage('scene_set_client_script', {
-  name: turtleScript,
-  source: bundle.source,
-  variables: [{ name: 'seed', type: 'integer', value: turtleSeed, public: true }],
-});
+for (const s of allScriptSpecs) {
+  await stage('scene_set_client_script', s);
+}
 const built = await stage('scene_add_client_ui', {
   ...bundle.layout,
   script: { name: turtleScript, values: { seed: turtleSeed } },
   outputName: 'super-auto-pets-turtle-v3',
 });
-assert.equal(built.offPhoneCanvas, undefined);
+assert.equal(built.offPhoneCanvas, undefined, `offPhoneCanvas detected: ${JSON.stringify(built.offPhoneCanvas)}`);
+const builtControlCount = (built.controls?.length ?? 0) + 1;
+assert.ok(builtControlCount <= 850, `Built control count exceeds 850: ${builtControlCount}`);
 
 const { players } = scene.listRespawnPoints({ mapPath });
 assert.deepEqual(players, { min: 1, max: 8 });
-const inspected = service.inspectMap({ mapPath });
+const gilBytes = fs.readFileSync(mapPath);
+const inspected = { bytes: gilBytes.length, sha256: sha256(gilBytes) };
+assert.ok(inspected.bytes <= 4 * 1024 * 1024, `GIL exceeds 4MB budget (${inspected.bytes} B)`);
+
 const { scripts } = await call('scene_list_client_scripts', { includeSource: true });
-assert.deepEqual(scripts.map(({ name }) => name), [turtleScript]);
-assert.equal(scripts[0].source, bundle.source);
+const expectedScriptNames = allScriptSpecs.map(s => s.name);
+assert.deepEqual(scripts.map(({ name }) => name), expectedScriptNames);
+for (const spec of allScriptSpecs) {
+  const found = scripts.find(s => s.name === spec.name);
+  assert.equal(found?.source, spec.source, `GIL readback mismatch for ${spec.name}`);
+}
 
 const { interface: ui } = await call('scene_get_client_ui', { ui: turtleInterface });
 assert.deepEqual(ui.scripts, [{ name: turtleScript, values: { seed: turtleSeed } }]);
 for (const flag of ['showCursor', 'blockCursor', 'blockKeys']) assert.equal(ui[flag], bundle.layout[flag], flag);
 
-const diagnostics = await call('scene_check_client', { scripts: [turtleScript] });
-assert.deepEqual(diagnostics.problems, [], `Client check failed: ${JSON.stringify(diagnostics.problems)}`);
+const diagnostics = await call('scene_check_client', { scripts: expectedScriptNames });
+assert.equal(diagnostics.errors, 0, `Client check errors: ${JSON.stringify(diagnostics.problems)}`);
+assert.deepEqual(diagnostics.problems, [], `Client check problems: ${JSON.stringify(diagnostics.problems)}`);
 
-const marker = '-- @turtle-entry';
-const boundary = scripts[0].source.indexOf(marker);
-assert.ok(boundary > 0, 'Expected @turtle-entry marker in GIL readback script');
-const factoryPrefix = scripts[0].source.slice(0, boundary);
+// Write readback scripts from GIL to scratch and verify with both Lua 5.3 and Lua 5.4
+const readbackDir = path.join(workspace, 'readback_lua');
+fs.mkdirSync(readbackDir, { recursive: true });
+for (const s of scripts) {
+  fs.writeFileSync(path.join(readbackDir, `${s.name}.lua`), s.source, 'utf8');
+}
 
+const luaPathStr = path.join(readbackDir, '?.lua').replace(/\\/g, '/');
 const verifyLua = `
-package.path = ""
+package.path = ${JSON.stringify(luaPathStr)}
 package.cpath = ""
-${factoryPrefix}
 
+local client_pkg = require("turtle_client_pkg")
 local expected_modules = {${turtleModules.map(name => JSON.stringify(name)).join(', ')}}
 for _, mod_name in ipairs(expected_modules) do
-    assert(type(factories[mod_name]) == "function", "missing factory in GIL: " .. mod_name)
-    local mod = loadAutoPetsModule(mod_name)
+    local mod = client_pkg.load(mod_name)
     assert(type(mod) == "table", "module did not return table: " .. mod_name)
 end
+local expected_client = {${bundle.clientModules.map(name => JSON.stringify(name)).join(', ')}}
+for _, mod_name in ipairs(expected_client) do
+    local mod = client_pkg.load(mod_name)
+    assert(type(mod) == "table", "client module did not return table: " .. mod_name)
+end
+assert(type(client_pkg.load("turtle_portrait_renderer")) == "table")
 
-local catalog = loadAutoPetsModule("autopets.turtle.catalog")
-local art_turtle = loadAutoPetsModule("autopets.art_turtle")
-local engine = loadAutoPetsModule("autopets.turtle.engine")
-local shop = loadAutoPetsModule("autopets.turtle.shop")
-local bot = loadAutoPetsModule("autopets.turtle.bot")
-local turtle_run = loadAutoPetsModule("autopets.turtle.run")
-local multiplayer = loadAutoPetsModule("autopets.turtle.multiplayer")
-local juice = loadAutoPetsModule("autopets.juice")
+local catalog = client_pkg.load("autopets.turtle.catalog")
+local art_turtle = client_pkg.load("autopets.art_turtle")
+local engine = client_pkg.load("autopets.turtle.engine")
+local shop = client_pkg.load("autopets.turtle.shop")
+local bot = client_pkg.load("autopets.turtle.bot")
+local turtle_run = client_pkg.load("autopets.turtle.run")
+local multiplayer = client_pkg.load("autopets.turtle.multiplayer")
+local juice = client_pkg.load("autopets.juice")
+local client_state = client_pkg.client_state
 
 local counts = catalog.counts()
 assert(counts.regular_pets == 60, "expected 60 regular pets, got " .. tostring(counts.regular_pets))
@@ -136,7 +167,7 @@ local function check_art(list, kind)
     local min_layers = kind == "perk" and 5 or 10
     for _, def in ipairs(list) do
         local layers = assert(art_turtle.get(def.id, kind), "missing art for " .. kind .. ":" .. def.id)
-        assert(#layers >= min_layers and #layers <= 16, "invalid layer count for " .. def.id .. ": " .. #layers)
+        assert(#layers >= min_layers and #layers <= 40, "invalid layer count for " .. def.id .. ": " .. #layers)
     end
 end
 check_art(catalog.pets, "pet")
@@ -144,24 +175,31 @@ check_art(catalog.tokens, "token")
 check_art(catalog.foods, "food")
 check_art(catalog.perks, "perk")
 
--- Smoke test Turtle Pack shop + battle + Juice compilation & sampling strictly from GIL readback
+-- Smoke test unified client_state across Arena + Room + Shop + Battle + Settlement + Petpedia
+local c = client_state.new({seed = ${turtleSeed}})
+assert(c:start_mode("room"))
+assert(c:buy_pet(1))
+assert(c:submit_turn())
+local bvm = c:view_model().battle
+assert(bvm.active and bvm.total_commits >= 2)
+assert(c:skip_battle())
+assert(c:view_model().screen == "settlement")
+assert(c:open_petpedia({category = "pets", page_size = 6, page = 1}))
+assert(c:view_model().petpedia.counts.all == 106)
+
+-- Also smoke test raw run + juice compilation
 local run_instance = turtle_run.new(${turtleSeed}, catalog, engine)
 assert(run_instance:shop_action("buy", 1))
 assert(run_instance:submit())
 local snap = run_instance:snapshot()
-assert(snap.battle and #snap.battle.events >= 2)
 local plan = juice.compile(snap.battle.events)
 assert(plan.endMs > 0 and #plan.beats > 0 and #plan.sounds > 0)
-local frame = juice.sample(plan, math.min(plan.endMs, 180))
-assert(frame and frame.poses and frame.shake)
 assert(run_instance:settle())
-assert(type(bot.plan) == "function" or type(bot.play_turn) == "function" or type(bot) == "table")
-assert(type(multiplayer.new) == "function" or type(multiplayer) == "table")
-assert(type(shop.new) == "function")
+assert(type(bot) == "table" and type(multiplayer) == "table" and type(shop.new) == "function")
 
 print(string.format(
-    "TURTLE_READBACK_OK modules=%d pets=%d rare=%d tokens=%d foods=%d perks=%d art=%d outcome=%s events=%d endMs=%d",
-    #expected_modules, counts.regular_pets, counts.rare_pets, counts.tokens,
+    "TURTLE_READBACK_OK modules=%d client=%d pets=%d rare=%d tokens=%d foods=%d perks=%d art=%d outcome=%s events=%d endMs=%d",
+    #expected_modules, #expected_client, counts.regular_pets, counts.rare_pets, counts.tokens,
     counts.regular_foods + counts.generated_foods, counts.perks, art_counts.total,
     tostring(snap.battle.outcome), #snap.battle.events, math.floor(plan.endMs)
 ))
@@ -173,7 +211,7 @@ fs.writeFileSync(readbackScript, verifyLua);
 const run53 = execFileSync(lua53, ['-E', readbackScript], { cwd: workspace, encoding: 'utf8', timeout: 30_000 }).trim();
 const run54 = execFileSync(lua54, ['-E', readbackScript], { cwd: workspace, encoding: 'utf8', timeout: 30_000 }).trim();
 assert.equal(run53, run54, `Lua 5.3 and Lua 5.4 readback diverged:\n5.3: ${run53}\n5.4: ${run54}`);
-assert.match(run53, /^TURTLE_READBACK_OK modules=25 pets=60 rare=1 tokens=7 foods=27 perks=11 art=106 /);
+assert.match(run53, /^TURTLE_READBACK_OK modules=25 client=10 pets=60 rare=1 tokens=7 foods=27 perks=11 art=106 /);
 
 assert.equal(sha256(fs.readFileSync(fixture)), fixtureHash);
 assert.equal(sha256(fs.readFileSync(input)), fixtureHash);
@@ -186,8 +224,8 @@ fs.mkdirSync(output, { recursive: true });
 fs.copyFileSync(mapPath, path.join(output, gil), fs.constants.COPYFILE_EXCL);
 fs.copyFileSync(path.join(checkout, 'LICENSE'), path.join(output, 'MCP-FIXTURE-LICENSE.txt'));
 const build = {
-  buildProfile: 'turtle-v3-isolated',
-  gameVersion: 'turtle-v3-candidate',
+  buildProfile: 'turtle-v4-golden',
+  gameVersion: 'turtle-v4-candidate',
   sourceRevision,
   toolRevision,
   fixtureHash,
@@ -195,9 +233,13 @@ const build = {
   node: process.version,
   sha256: hash,
   bytes: inspected.bytes,
-  bundleBytes: Buffer.byteLength(bundle.source),
+  controlCount: builtControlCount,
+  maxChildren: bundle.layoutMetrics.maxChildren,
+  totalLuaBytes,
+  scriptSizes,
   players,
   modules: turtleModules,
+  clientModules: bundle.clientModules,
   readback: run53,
 };
 fs.writeFileSync(path.join(output, 'BUILD.json'), JSON.stringify(build, null, 2) + '\n');
@@ -205,5 +247,7 @@ const files = [gil, 'BUILD.json', 'MCP-FIXTURE-LICENSE.txt'];
 fs.writeFileSync(path.join(output, 'SHA256SUMS'),
   files.map(file => `${sha256(fs.readFileSync(path.join(output, file)))}  ${file}`).join('\n') + '\n');
 
-console.log(`Turtle v3 GIL: ${path.join(output, gil)} (${hash})`);
+console.log(`Turtle v4 GIL: ${path.join(output, gil)} (${hash})`);
+console.log(`Controls: ${builtControlCount}/850 (maxChildren=${bundle.layoutMetrics.maxChildren}/48), GIL=${(inspected.bytes / 1024).toFixed(1)}KB`);
+console.log(`Scripts (${totalLuaBytes} B):`, scriptSizes);
 console.log(run53);

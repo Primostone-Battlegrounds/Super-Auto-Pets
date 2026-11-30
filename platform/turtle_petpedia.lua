@@ -193,10 +193,10 @@ local function build_hints(kind, entry, ctx, offer, unit)
         if (ctx.gold or 0) < cost then
             hints[#hints + 1] = string.format("金币不足（需 %d 金）", cost)
         elseif entry.id == "canned_food" then
-            hints[#hints + 1] = string.format("点击直接使用：永久强化当前及未来在售宠物（%d 金）", cost)
+            hints[#hints + 1] = string.format("再次点击或点『购买/使用』立即生效：永久强化当前及未来在售宠物（%d 金）", cost)
         elseif entry.auto_target then
             hints[#hints + 1] = (ctx.team_size or 0) > 0
-                and string.format("点击直接使用：自动作用于%s（%d 金）", entry.auto_target, cost)
+                and string.format("再次点击或点『购买/使用』立即生效：自动作用于%s（%d 金）", entry.auto_target, cost)
                 or "阵容为空，请先上阵至少一只动物再使用群体食物"
         elseif entry.id == "sleeping_pill" then
             hints[#hints + 1] = string.format("选择一名友军使用，触发商店阵亡效果（%d 金）", cost)

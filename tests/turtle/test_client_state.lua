@@ -577,6 +577,60 @@ function tests.no_platform_globals_and_reduce_motion()
     assert(inst:view_model().screen == "settlement")
 end
 
+-- 8. Regression checks for P1-UX-04 (round reset clears last_feedback + group food hint) and P2-UX-01 (Chinese error map)
+function tests.ux_feedback_reset_and_error_i18n()
+    local shop_vm = require("turtle_shop_viewmodel")
+    local c = client_mod.new({seed = 202})
+    assert(c:start_mode("arena", {seed = 202}))
+    assert(c:view_model().last_feedback == nil and c:view_model().hud.beginner_tip ~= nil)
+    assert(c:buy_pet(1))
+    assert(c:view_model().last_feedback ~= nil)
+    -- Next round must clear stale last_feedback so beginner_tip is unobstructed
+    assert(c:submit_turn() and c:skip_battle() and c:next_round())
+    assert(c:view_model().last_feedback == nil, "next_round must clear last_feedback")
+    assert(c:view_model().hud.beginner_tip ~= nil, "beginner_tip should remain available")
+
+    -- Group food tooltip hints must match double-click / confirm-use flow
+    local shop = c.session.run.shop
+    local offer_can = shop:add_food_offer("canned_food", {cost = 1})
+    local can_slot
+    for i, item in ipairs(shop.foods) do if item == offer_can then can_slot = i; break end end
+    assert(c:click_shop_slot("food", can_slot))
+    local can_tip = c:view_model().shop.tooltip
+    assert(can_tip and string.find(can_tip.hints[1], "再次点击", 1, true), "canned_food hint must mention double-click/confirm")
+    c:clear_selection()
+
+    local offer_salad = shop:add_food_offer("salad_bowl", {cost = 1})
+    local salad_slot
+    for i, item in ipairs(shop.foods) do if item == offer_salad then salad_slot = i; break end end
+    assert(c:click_shop_slot("food", salad_slot))
+    local salad_tip = c:view_model().shop.tooltip
+    assert(salad_tip and string.find(salad_tip.hints[1], "再次点击", 1, true), "salad_bowl hint must mention double-click/confirm")
+
+    -- Restart must also clear last_feedback
+    assert(c:buy_pet(1))
+    assert(c:view_model().last_feedback ~= nil)
+    assert(c:restart())
+    assert(c:view_model().last_feedback == nil, "restart must clear last_feedback")
+
+    -- All multiplayer / engine error codes must map to Chinese without leaking raw English codes
+    local codes = {
+        "reconnect_expired", "sequence_conflict", "room_full", "seat_eliminated",
+        "already_ready", "not_in_room", "disconnected", "not_disconnected",
+        "invalid_action", "invalid_slot", "invalid_command", "invalid_request",
+        "invalid_player", "invalid_ghost", "invalid_time", "not_enough_players",
+        "stale_round", "invalid_sequence", "inactive_player", "unknown_player",
+        "match_ended", "empty_team", "wrong_phase", "insufficient_gold",
+        "missing_offer", "invalid_position", "invalid_merge", "invalid_freeze",
+        "trigger_limit", "action_in_progress", "unrecognized_internal_code_xyz",
+    }
+    for _, code in ipairs(codes) do
+        local msg = shop_vm.error_message(code)
+        assert(type(msg) == "string" and #msg > 0, "empty message for " .. code)
+        assert(not string.find(msg, code, 1, true), "raw English error code leaked for " .. code .. ": " .. msg)
+    end
+end
+
 local names = {}
 for name in pairs(tests) do names[#names + 1] = name end
 table.sort(names)

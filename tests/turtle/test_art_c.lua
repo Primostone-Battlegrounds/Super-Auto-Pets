@@ -27,8 +27,10 @@ local expected = {
         coconut = {0xC38A58, 0xFFF0CF},
     },
 }
+local palette_mod = require("autopets.art_palette")
 local counts = {food = 27, perk = 11}
-local limits = {food = 16, perk = 12}
+local limits = {food = 32, perk = 24}
+local mins = {food = 8, perk = 5}
 
 local found, art = pcall(require, "autopets.art_turtle_items")
 assert(found, "Turtle item art failed to load: " .. tostring(art))
@@ -48,22 +50,32 @@ local function dense_length(array, label)
 end
 
 local signatures = {}
-local function check_asset(layers, label, max_layers, palette)
+local function check_asset(layers, label, min_layers, max_layers, swatches)
     local count = dense_length(layers, label)
-    assert(count >= 8 and count <= max_layers, label .. ": invalid layer count " .. count)
+    assert(count >= min_layers and count <= max_layers, label .. ": invalid layer count " .. count)
     local colours, geometry = {}, {}
     local colour_count = 0
     for index, layer in ipairs(layers) do
         local where = label .. " layer " .. index
-        assert(dense_length(layer, where) == 8, where .. ": expected eight fields")
+        local nfields = dense_length(layer, where)
+        assert(nfields >= 8 and nfields <= 10, where .. ": expected 8 to 10 fields")
         for field, value in ipairs(layer) do
             assert(math.type(value) == "integer", where .. ": non-integer field " .. field)
         end
-        local image, x, y, w, h, r, g, b = table.unpack(layer)
-        assert(image == 100001 or image == 106025, where .. ": unsupported primitive")
-        assert(w > 0 and h > 0, where .. ": nonpositive dimensions")
-        assert(2 * math.abs(x) + w <= 44 and 2 * math.abs(y) + h <= 44,
-            where .. ": outside the 44x44 canvas")
+        local image, x, y, w, h, r, g, b, rot, alpha = table.unpack(layer)
+        rot = rot or 0
+        alpha = alpha or 255
+        assert(palette_mod.valid_primitives[image], where .. ": unsupported primitive")
+        assert(w > 0 and h > 0 and w <= 44 and h <= 44, where .. ": nonpositive or oversized dimensions")
+        assert(rot >= -360 and rot <= 360 and alpha >= 0 and alpha <= 255, where .. ": invalid rot/alpha")
+        if rot == 0 then
+            assert(2 * math.abs(x) + w <= 44 and 2 * math.abs(y) + h <= 44,
+                where .. ": outside the 44x44 canvas")
+        else
+            local bw, bh = palette_mod.rotated_bounds(image, w, h, rot)
+            assert(2 * math.abs(x) + bw <= 45.0 and 2 * math.abs(y) + bh <= 45.0,
+                where .. ": rotated layer outside the 44x44 safe canvas")
+        end
         assert(r >= 0 and r <= 255 and g >= 0 and g <= 255 and b >= 0 and b <= 255,
             where .. ": RGB outside 0..255")
         local colour = (r << 16) | (g << 8) | b
@@ -71,10 +83,10 @@ local function check_asset(layers, label, max_layers, palette)
             colours[colour] = true
             colour_count = colour_count + 1
         end
-        geometry[index] = table.concat(layer, ",", 1, 5)
+        geometry[index] = string.format("%d,%d,%d,%d,%d,%d", image, x, y, w, h, rot)
     end
     assert(colour_count >= 5, label .. ": expected at least five colours")
-    for _, colour in ipairs({0x1E1512, 0xFFF9E8, 0xFFE7C0, table.unpack(palette)}) do
+    for _, colour in ipairs({0x1E1512, 0xFFF9E8, 0xFFE7C0, table.unpack(swatches)}) do
         assert(colours[colour], ("%s: missing colour #%06X"):format(label, colour))
     end
 
@@ -96,8 +108,8 @@ for _, kind in ipairs({"food", "perk"}) do
         assert(expected[kind][id], "unexpected asset " .. kind .. "." .. tostring(id))
         count = count + 1
     end
-    for id, palette in pairs(expected[kind]) do
-        check_asset(assets[id], kind .. "." .. id, limits[kind], palette)
+    for id, swatches in pairs(expected[kind]) do
+        check_asset(assets[id], kind .. "." .. id, mins[kind], limits[kind], swatches)
     end
     assert(count == counts[kind], kind .. ": incorrect catalog size")
 end

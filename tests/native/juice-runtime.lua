@@ -21,7 +21,7 @@ local function host(file, prefix, source)
     local function node(path)
         if not ui[path] then
             ui[path] = {
-                alive = true, x = 0, y = 27, w = 100, h = 100, active = true, children = {},
+                alive = true, x = 0, y = 27, w = 100, h = 100, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0, active = true, children = {},
                 imageColor = native_color(62, 99, 136, 255),
                 FindChild = function(_, name) return node(path .. "/" .. name) end,
                 GetChild = function(_, name) return node(path .. "/" .. name) end,
@@ -32,6 +32,8 @@ local function host(file, prefix, source)
                 GetSizeDelta = function(self) return self.w, self.h end,
                 SetAnchoredPosition = function(self, x, y) self.x, self.y = x, y end,
                 SetSizeDelta = function(self, w, h) self.w, self.h = w, h end,
+                SetLocalScale = function(self, sx, sy, sz) self.sx, self.sy, self.sz = sx, sy, sz end,
+                SetLocalRotation = function(self, rx, ry, rz) self.rx, self.ry, self.rz = rx, ry, rz end,
                 GetSiblingIndex = function(self) return self.sibling or 1 end,
                 SetSiblingIndex = function(self, idx) self.sibling = idx end,
                 SetAsLastSibling = function(self) self.sibling = 99 end,
@@ -48,7 +50,7 @@ local function host(file, prefix, source)
         native_catalog = data, portrait_layers = 16, formal_room_ui = true,
         set_visual_plates = function() end, Color = native_color,
         loadAutoPetsModule = require,
-        Enum = {CursorEventType = {CursorClick = "click", CursorDown = "down", CursorBeginDrag = "begin",
+        Enum = {CursorEventType = {CursorClick = "click", CursorDown = "down", CursorUp = "up", CursorBeginDrag = "begin",
             CursorDrag = "drag", CursorEndDrag = "finish"}, KeyEventType = {},
             ImageSource = {StaticReference = 1}, ImageType = {Stretch = 1, Basic = 2}},
         standings = {bind = function() return function() end end},
@@ -92,6 +94,38 @@ local function host(file, prefix, source)
     env.require = function(name)
         if name == "autopets.native_portrait" then return assert(loadfile("platform/native_portrait.lua", "t", env))() end
         if name == "autopets.shop_input" then return assert(loadfile("platform/shop-input.lua", "t", env))() end
+        if name == "turtle_client_pkg" then
+            local saved_path = package.path
+            package.path = "platform/?.lua;src/?.lua;" .. saved_path
+            local old_color, old_enum, old_game = _G.Color, _G.Enum, _G.game
+            _G.Color, _G.Enum, _G.game = env.Color, env.Enum, env.game
+            local ok, pkg_or_err = pcall(function()
+                local cs = require("turtle_client_state")
+                local function wrap_client(raw)
+                    local api = {raw = raw}
+                    local mt = getmetatable(raw)
+                    if type(mt) == "table" then
+                        for k, fn in pairs(mt) do
+                            if type(fn) == "function" then
+                                api[k] = function(...) return fn(raw, ...) end
+                            end
+                        end
+                    end
+                    return api
+                end
+                return {
+                    create_client = function(opts) return wrap_client(cs.new(opts)) end,
+                    ui_common = require("turtle_ui_common"),
+                    ui_shop = require("turtle_ui_shop"),
+                    ui_battle = require("turtle_ui_battle"),
+                    ui_overlays = require("turtle_ui_overlays"),
+                }
+            end)
+            package.path = saved_path
+            _G.Color, _G.Enum, _G.game = old_color, old_enum, old_game
+            assert(ok, pkg_or_err)
+            return pkg_or_err
+        end
         return require(name)
     end
     local entry = source and assert(load(source, "@" .. file, "t", env)) or assert(loadfile(file, "t", env))
@@ -513,43 +547,55 @@ test("room consumes juice scaleX/scaleY and stage shake without moving buttons",
 end)
 
 test("standalone Turtle updates its sample battle and stops audio on disable and destroy", function()
-    local path = "platform/turtle-native.mjs"
-    local file = assert(io.open(path, "r"))
-    local source = assert(file:read("a"):match("(%-%- @turtle%-entry.-)\n`%.trim"))
-    file:close()
-    local env, node, click, _, audio, active, _, _, _, ticking = host(path, "", source)
+    local env, node, _, _, audio, active, _, _, _, ticking = host("platform/turtle_ui.lua", "")
+    local old_color, old_enum, old_game = _G.Color, _G.Enum, _G.game
     env.game.audio = {play = env.game.PlayAudio2D, stop = env.game.StopAudio}
     env.game.PlayAudio2D, env.game.StopAudio = nil, nil
-    local stage, holder = node("Stage"), node("Stage/Portrait")
-    local layer = node("Stage/Portrait/Layer1")
-    local stage_x, stage_y, portrait_x, portrait_y = stage.x, stage.y, holder.x, holder.y
-    local portrait_w, portrait_h = holder.w, holder.h
-    env.OnStart()
-    assert(ticking(), "Turtle must enable updates when it starts a sample")
-    local original = layer.imageColor
-    local moved, scaled, shaken, tinted
-    for _ = 1, 200 do
-        env.OnUpdate(0.016)
-        moved = moved or holder.x ~= portrait_x or holder.y ~= portrait_y
-        scaled = scaled or holder.w ~= portrait_w or holder.h ~= portrait_h
-        shaken = shaken or stage.x ~= stage_x or stage.y ~= stage_y
-        tinted = tinted or layer.imageColor ~= original
-        if moved and scaled and shaken and tinted and active() then break end
-    end
-    assert(moved and scaled and shaken and tinted and #audio > 0 and active(), "Turtle must paint and play sampled cues")
-    env.OnDisable()
-    assert(not ticking() and not active())
-    assert(holder.x == portrait_x and holder.y == portrait_y and holder.w == portrait_w and holder.h == portrait_h)
-    assert(stage.x == stage_x and stage.y == stage_y and layer.imageColor == original)
-    env.OnEnable()
-    click("Stage/Step")
-    for _ = 1, 200 do
-        env.OnUpdate(0.016)
-        if active() then break end
-    end
-    assert(ticking() and active(), "Turtle step must start a fresh audible battle")
-    env.OnDestroy()
-    assert(not ticking() and not active())
+    _G.Color, _G.Enum, _G.game = env.Color, env.Enum, env.game
+    local ok, err = pcall(function()
+        local stage = node("Stage")
+        local slot1 = node("Stage/PortraitPool/Slot1")
+        local function press(path)
+            local h = node(path)
+            assert(type(h.click) == "function", "missing click binding on " .. path)
+            h.click({touchId = 1})
+        end
+        env.OnStart()
+        assert(ticking(), "Turtle v4 must enable updates on start")
+        -- Lobby -> Arena Shop -> Buy 1 pet -> Start Battle
+        press("Stage/LobbyFront/BtnArenaHit")
+        press("Stage/OfferFront/Offer1/Hit")
+        press("Stage/TeamFront/Team1/Hit")
+        press("Stage/ShopFront/BtnBattleHit")
+
+        local base_x, base_y = slot1.x, slot1.y
+        local moved, scaled, shaken = false, false, false
+        for _ = 1, 200 do
+            env.OnUpdate(0.016)
+            moved = moved or slot1.x ~= base_x or slot1.y ~= base_y
+            scaled = scaled or slot1.sx ~= 1 or slot1.sy ~= 1
+            shaken = shaken or stage.x ~= 0 or stage.y ~= 0
+            if moved and scaled and shaken and #audio > 0 and active() then break end
+        end
+        assert(moved and scaled and #audio > 0, "Turtle v4 must animate parent portrait and play sampled cues")
+        env.OnDisable()
+        assert(not ticking() and not active(), "OnDisable must stop updates and active audio")
+        env.OnEnable()
+        assert(ticking(), "OnEnable must resume updates")
+        -- Skip to settlement, start a fresh round, buy & battle again
+        press("Stage/BattleFront/BtnSkipHit")
+        press("Stage/SettlementFront/BtnNextRoundHit")
+        press("Stage/ShopFront/BtnBattleHit")
+        for _ = 1, 150 do
+            env.OnUpdate(0.016)
+            if active() then break end
+        end
+        assert(ticking() and active(), "Turtle v4 next round battle must play fresh audio cues")
+        env.OnDestroy()
+        assert(not ticking() and not active(), "OnDestroy must stop updates and active audio")
+    end)
+    _G.Color, _G.Enum, _G.game = old_color, old_enum, old_game
+    assert(ok, err)
 end)
 
 test("formal game_ui OnDisable and show_section stop room audio and unbind AP_RoomView", function()

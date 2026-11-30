@@ -81,12 +81,14 @@ for k in pairs(counts) do
     assert(expected_counts[k] ~= nil, "unexpected counts key: " .. tostring(k))
 end
 
+local palette = require("autopets.art_palette")
+
 -- 2. Verify all 106 IDs across the 4 catalogs, layer budgets, bounds, primitives, colours & uniqueness
 local categories = {
-    {name = "pet", min_layers = 10, max_layers = 16, ids = {to_set(expected.pet_regular, expected.pet_rare)}},
-    {name = "token", min_layers = 10, max_layers = 16, ids = {to_set(expected.token)}},
-    {name = "food", min_layers = 8, max_layers = 16, ids = {to_set(expected.food_regular, expected.food_generated)}},
-    {name = "perk", min_layers = 8, max_layers = 12, ids = {to_set(expected.perk)}},
+    {name = "pet", min_layers = 10, max_layers = 40, ids = {to_set(expected.pet_regular, expected.pet_rare)}},
+    {name = "token", min_layers = 10, max_layers = 40, ids = {to_set(expected.token)}},
+    {name = "food", min_layers = 8, max_layers = 32, ids = {to_set(expected.food_regular, expected.food_generated)}},
+    {name = "perk", min_layers = 5, max_layers = 24, ids = {to_set(expected.perk)}},
 }
 
 local global_geometry, global_layers = {}, {}
@@ -115,21 +117,32 @@ for _, cat in ipairs(categories) do
         local colours, geometry, painted = {}, {}, {}
         for i, layer in ipairs(layers) do
             local where = label .. "[" .. i .. "]"
-            assert(dense_size(layer, where) == 8, where .. " must have 8 integers")
+            local nfields = dense_size(layer, where)
+            assert(nfields >= 8 and nfields <= 10, where .. " must have 8 to 10 integers")
             for _, value in ipairs(layer) do
                 assert(math.type(value) == "integer", where .. " must contain integers only")
             end
-            local image, x, y, w, h, r, g, b = table.unpack(layer)
-            assert(image == 100001 or image == 106025, where .. " unsupported primitive " .. tostring(image))
+            local image, x, y, w, h, r, g, b, rot, alpha = table.unpack(layer)
+            rot = rot or 0
+            alpha = alpha or 255
+            assert(palette.valid_primitives[image], where .. " unsupported primitive " .. tostring(image))
             assert(w > 0 and h > 0, where .. " non-positive dimensions")
-            assert(x >= -22 and x <= 22 and y >= -22 and y <= 22
-                and w <= 44 and h <= 44
-                and 2 * math.abs(x) + w <= 44 and 2 * math.abs(y) + h <= 44,
+            assert(rot >= -360 and rot <= 360, where .. " rotation outside -360..360")
+            assert(alpha >= 0 and alpha <= 255, where .. " alpha outside 0..255")
+            assert(x >= -22 and x <= 22 and y >= -22 and y <= 22 and w <= 44 and h <= 44,
                 where .. " exceeds 44x44 bounds")
+            if rot == 0 then
+                assert(2 * math.abs(x) + w <= 44 and 2 * math.abs(y) + h <= 44,
+                    where .. " exceeds 44x44 bounds")
+            else
+                local bw, bh = palette.rotated_bounds(image, w, h, rot)
+                assert(2 * math.abs(x) + bw <= 45.0 and 2 * math.abs(y) + bh <= 45.0,
+                    where .. " rotated layer exceeds 44x44 safe bounds")
+            end
             assert(r >= 0 and r <= 255 and g >= 0 and g <= 255 and b >= 0 and b <= 255,
                 where .. " invalid RGB channel")
             colours[(r << 16) | (g << 8) | b] = true
-            geometry[i] = table.concat(layer, ",", 1, 5)
+            geometry[i] = string.format("%d,%d,%d,%d,%d,%d", image, x, y, w, h, rot)
             painted[i] = table.concat(layer, ",")
         end
 
@@ -182,7 +195,7 @@ local legacy_art = require("autopets.art")
 local saved_enum, saved_color, saved_layers = _G.Enum, _G.Color, _G.portrait_layers
 _G.Enum = {ImageSource = {StaticReference = 1}, ImageType = {Stretch = 2}}
 _G.Color = function(r, g, b, a) return {r, g, b, a} end
-_G.portrait_layers = 16
+_G.portrait_layers = 40
 
 local ok_np, err_np = pcall(function()
     local bind_portrait = require("native_portrait")
@@ -237,9 +250,9 @@ local ok_np, err_np = pcall(function()
     assert(nodes["Slot3/Portrait/Layer1"].w == art_turtle.perk.honey[1][4] * 1.5)
     assert(not nodes["Slot3/Portrait/Layer" .. (#art_turtle.perk.honey + 1)].visible)
 
-    -- 4d. Clearing hides all 16 layers
+    -- 4d. Clearing hides all 40 layers
     draw("Slot3/Portrait", nil)
-    for i = 1, 16 do
+    for i = 1, 40 do
         assert(not nodes["Slot3/Portrait/Layer" .. i].visible and not nodes["Slot3/Portrait/Layer" .. i].active)
     end
 end)

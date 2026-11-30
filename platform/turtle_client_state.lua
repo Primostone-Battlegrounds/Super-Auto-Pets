@@ -71,7 +71,7 @@ function client:start_mode(mode, opts)
     self.next_seed = seed + 1
     self.session = ses
     self.last_settlement = nil
-    self.shop_ctrl:reset()
+    self.shop_ctrl:reset_round()
     self.battle_ctrl = new_battle_ctrl(self)
     self.screen, self.previous_screen = "shop", "shop"
     self.settings_open, self.guide_open = false, false
@@ -180,6 +180,7 @@ function client:toggle_freeze(kind, i) return self.shop_ctrl:execute(self.backen
 function client:set_freeze(kind, i, fr) return self.shop_ctrl:execute(self.backend, "freeze", {kind = kind, offer = i, frozen = fr == true}) end
 function client:select_shop_slot(kind, i) return self.shop_ctrl:select(session_mod.shop_snapshot(self.session), kind, i) end
 function client:clear_selection() self.shop_ctrl:reset(); return true end
+function client:clear_last_feedback() self.shop_ctrl:clear_last_feedback(); return true end
 function client:click_shop_slot(kind, i, opts) return self.shop_ctrl:click_slot(self.backend, kind, i, opts) end
 function client:drop_shop_item(sk, si, dk, di, opts) return self.shop_ctrl:drop(self.backend, sk, si, dk, di, opts) end
 function client:drain_feedback() return self.shop_ctrl:drain_feedback() end
@@ -289,7 +290,7 @@ function client:next_round()
         ok, reason = ses.room:advance()
     end
     if not ok then return fail(self, reason) end
-    self.shop_ctrl:reset()
+    self.shop_ctrl:reset_round()
     self.last_settlement = nil
     self.screen = "shop"
     return true
@@ -345,7 +346,9 @@ end
 function client:apply_remote_snapshot(remote_snap)
     if not self.session or type(remote_snap) ~= "table" then return fail(self, "invalid_snapshot", "远程状态快照无效。") end
     self.session.remote_snapshot = remote_snap
-    if remote_snap.phase == "preparation" then self.screen = "shop"
+    if remote_snap.phase == "preparation" then
+        self.shop_ctrl:reset_round()
+        self.screen = "shop"
     elseif remote_snap.battle then load_room_round_result(self)
     elseif remote_snap.phase == "settlement" or remote_snap.phase == "ended" then
         self.last_settlement = session_mod.build_settlement(self.session, self.battle_ctrl, self.player_name, false)

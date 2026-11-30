@@ -7,6 +7,7 @@ local tiers = {
     {"sloth"},
 }
 
+local palette = require("autopets.art_palette")
 local loaded, art = pcall(require, "autopets.art_turtle_t4_t6")
 assert(loaded, "M4-Art-B requires the portrait module: " .. tostring(art))
 assert(type(art) == "table", "expected a table keyed by pet ID")
@@ -32,22 +33,32 @@ for _, tier in ipairs(tiers) do
 
         local layers = assert(art[id], id .. " is missing")
         local size = dense_size(layers, id)
-        assert(size >= 10 and size <= 16, id .. " must have 10 to 16 layers")
+        assert(size >= 10 and size <= 40, id .. " must have 10 to 40 layers")
         local colours, serialized = {}, {}
         for index, layer in ipairs(layers) do
             local label = id .. " layer " .. index
-            assert(dense_size(layer, label) == 8, label .. " must have eight fields")
+            local nfields = dense_size(layer, label)
+            assert(nfields >= 8 and nfields <= 10, label .. " must have 8 to 10 fields")
             for _, value in ipairs(layer) do
                 assert(math.type(value) == "integer", label .. " contains a non-integer field")
             end
 
-            local image, x, y, w, h, r, g, b = table.unpack(layer)
-            assert(image == 100001 or image == 106025, label .. " uses an unsupported image")
+            local image, x, y, w, h, r, g, b, rot, alpha = table.unpack(layer)
+            rot = rot or 0
+            alpha = alpha or 255
+            assert(palette.valid_primitives[image], label .. " uses an unsupported image")
             assert(w > 0 and h > 0, label .. " has an empty shape")
-            assert(x >= -22 and x <= 22 and y >= -22 and y <= 22
-                and w <= 44 and h <= 44
-                and 2 * math.abs(x) + w <= 44 and 2 * math.abs(y) + h <= 44,
+            assert(rot >= -360 and rot <= 360 and alpha >= 0 and alpha <= 255, label .. " invalid rot/alpha")
+            assert(x >= -22 and x <= 22 and y >= -22 and y <= 22 and w <= 44 and h <= 44,
                 label .. " exceeds the 44x44 canvas")
+            if rot == 0 then
+                assert(2 * math.abs(x) + w <= 44 and 2 * math.abs(y) + h <= 44,
+                    label .. " exceeds the 44x44 canvas")
+            else
+                local bw, bh = palette.rotated_bounds(image, w, h, rot)
+                assert(2 * math.abs(x) + bw <= 45.0 and 2 * math.abs(y) + bh <= 45.0,
+                    label .. " rotated layer exceeds the 44x44 safe canvas")
+            end
             for _, channel in ipairs({r, g, b}) do
                 assert(channel >= 0 and channel <= 255, label .. " has an invalid RGB channel")
             end

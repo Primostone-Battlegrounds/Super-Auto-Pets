@@ -10,14 +10,21 @@ local palette = load_required("autopets.art_palette")
 local art = load_required("autopets.art_turtle_t1_t3")
 
 assert(palette.dot == palette.E and palette.block == palette.R)
+assert(palette.circle == palette.C and palette.tri == palette.T)
+assert(palette.star4 == palette.S4 and palette.star5 == palette.S5 and palette.ring == palette.Ring)
 assert(palette.ink == 0x1E1512 and palette.highlight == 0xFFF9E8 and palette.warm == 0xFFE7C0)
+assert(palette.sticker_rim == 0xFFFDF5 and palette.blush == 0xF596A8)
 assert(table.concat(palette.E(-20, 21, 4, 2, "#12ABEF"), ",") == "106025,-20,21,4,2,18,171,239")
 assert(table.concat(palette.R(20, -21, 4, 2, 0x12ABEF), ",") == "100001,20,-21,4,2,18,171,239")
+assert(table.concat(palette.C(0, 0, 10, 8, 0x12ABEF, 15), ",") == "100002,0,0,10,8,18,171,239,15")
+assert(table.concat(palette.T(0, 0, 8, 8, 0x12ABEF, -20, 200), ",") == "100003,0,0,8,8,18,171,239,-20,200")
 assert(not pcall(palette.E, -21, 0, 3, 1, palette.ink), "accepted an out-of-bounds ellipse")
 assert(not pcall(palette.R, 0, 0, 0, 1, palette.ink), "accepted an empty rectangle")
 assert(not pcall(palette.E, 0.5, 0, 1, 1, palette.ink), "accepted fractional coordinates")
 assert(not pcall(palette.R, 0, 0, 1, 1, "#1E151Z"), "accepted an invalid hex colour")
 assert(not pcall(palette.E, 0, 0, 1, 1, 0x1000000), "accepted an overflowing RGB value")
+assert(not pcall(palette.C, 0, 0, 4, 4, palette.ink, 400), "accepted out-of-range rotation")
+assert(not pcall(palette.C, 0, 0, 4, 4, palette.ink, 0, 300), "accepted out-of-range alpha")
 assert(not pcall(palette.portrait, {}), "accepted an empty portrait")
 
 -- Main and accent swatches from ART_BIBLE.md, section 3, by tier.
@@ -58,29 +65,46 @@ local count = 0
 for id, swatches in pairs(expected) do
     local layers = assert(art[id], id .. " missing portrait")
     local size = dense_size(layers, id)
-    assert(size >= 10 and size <= 16, id .. " must use 10 to 16 layers")
+    assert(size >= 10 and size <= 40, id .. " must use 10 to 40 layers")
     local colours, geometry, rgb = {}, {}, {}
     local has_eye = false
     for i, layer in ipairs(layers) do
         local label = id .. " layer " .. i
-        assert(dense_size(layer, label) == 8, label .. " must have eight fields")
+        local nfields = dense_size(layer, label)
+        assert(nfields >= 8 and nfields <= 10, label .. " must have 8 to 10 fields")
         for _, value in ipairs(layer) do
             assert(math.type(value) == "integer", label .. " must use integers")
         end
-        local image, x, y, w, h, r, g, b = table.unpack(layer)
-        assert(image == 100001 or image == 106025, label .. " uses an unsupported image")
-        assert(w > 0 and h > 0 and 2 * math.abs(x) + w <= 44 and 2 * math.abs(y) + h <= 44,
+        local image, x, y, w, h, r, g, b, rot, alpha = table.unpack(layer)
+        rot = rot or 0
+        alpha = alpha or 255
+        assert(palette.valid_primitives[image], label .. " uses an unsupported image")
+        assert(w > 0 and h > 0 and w <= 44 and h <= 44 and x >= -22 and x <= 22 and y >= -22 and y <= 22,
             label .. " exceeds 44 x 44 or is empty")
+        if rot == 0 then
+            assert(2 * math.abs(x) + w <= 44 and 2 * math.abs(y) + h <= 44,
+                label .. " exceeds 44 x 44 or is empty")
+        else
+            local bw, bh = palette.rotated_bounds(image, w, h, rot)
+            assert(2 * math.abs(x) + bw <= 45.0 and 2 * math.abs(y) + bh <= 45.0,
+                label .. " rotated layer exceeds 44 x 44 safe box")
+        end
+        assert(rot >= -360 and rot <= 360 and alpha >= 0 and alpha <= 255, label .. " invalid rot/alpha")
         for _, channel in ipairs({r, g, b}) do
             assert(channel >= 0 and channel <= 255, label .. " has a channel outside 0..255")
         end
         colours[(r << 16) | (g << 8) | b] = true
-        geometry[i], rgb[i] = table.concat(layer, ",", 1, 5), table.concat(layer, ",")
+        geometry[i] = string.format("%d,%d,%d,%d,%d,%d", image, x, y, w, h, rot)
+        rgb[i] = table.concat(layer, ",")
         local glint = layers[i + 1]
-        if image == 106025 and x > 0 and (w == 5 or w == 6) and h == w + 1
+        if (image == 106025 or image == 100002) and x > 0 and w >= 4 and w <= 8 and h >= 4 and h <= 8
             and r == 30 and g == 21 and b == 18 and type(glint) == "table" then
-            has_eye = has_eye or table.concat(glint, ",")
-                == string.format("106025,%d,%d,2,2,255,249,232", x + 1, y + 1)
+            local gimg, gx, gy, gw, gh, gr, gg, gb = table.unpack(glint)
+            if (gimg == 106025 or gimg == 100002) and gr == 255 and gg == 249 and gb == 232
+                and gw >= 1 and gw <= 3 and gh >= 1 and gh <= 3
+                and math.abs(gx - x) <= 2 and math.abs(gy - y) <= 2 then
+                has_eye = true
+            end
         end
     end
     local distinct = 0

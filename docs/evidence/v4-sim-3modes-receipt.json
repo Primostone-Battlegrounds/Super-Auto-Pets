@@ -1,0 +1,134 @@
+{
+  "ok": true,
+  "controlCount": 849,
+  "gilPath": "F:\\super auto pets\\.tools\\sim-scratch\\pkg-polish\\super-auto-pets-turtle-v3.gil",
+  "modes": {
+    "room": {
+      "ok": true,
+      "canvas": "1600x900",
+      "battleFramesToClash": 58,
+      "standingsDrawerVerified": true,
+      "petpediaTierFilterVerified": true
+    },
+    "arena": {
+      "ok": true,
+      "canvas": "1600x900",
+      "playbackControlsVerified": [
+        "speed_2x",
+        "pause",
+        "step_next",
+        "skip"
+      ],
+      "advancedToRound": 2,
+      "continueMatchVerified": true
+    },
+    "duel": {
+      "ok": true,
+      "canvas": "1600x900",
+      "advancedToRound": 2,
+      "settingsOverlayVerified": true
+    }
+  },
+  "captures": [
+    {
+      "label": "Lobby (1600x900)",
+      "filename": "sim-lobby-1600x900.png",
+      "outPath": "F:\\super auto pets\\Super-Auto-Pets\\docs\\evidence\\golden-ui\\sim-lobby-1600x900.png",
+      "canvas": "1600x900",
+      "visibleTextCount": 11,
+      "activeButtonCount": 7,
+      "assetWarnings": 0,
+      "bytes": 237405
+    },
+    {
+      "label": "Shop (1600x900)",
+      "filename": "sim-shop-1600x900.png",
+      "outPath": "F:\\super auto pets\\Super-Auto-Pets\\docs\\evidence\\golden-ui\\sim-shop-1600x900.png",
+      "canvas": "1600x900",
+      "visibleTextCount": 43,
+      "activeButtonCount": 17,
+      "assetWarnings": 0,
+      "bytes": 266337
+    },
+    {
+      "label": "Battle (1600x900)",
+      "filename": "sim-battle-1600x900.png",
+      "outPath": "F:\\super auto pets\\Super-Auto-Pets\\docs\\evidence\\golden-ui\\sim-battle-1600x900.png",
+      "canvas": "1600x900",
+      "visibleTextCount": 28,
+      "activeButtonCount": 7,
+      "assetWarnings": 0,
+      "bytes": 217566
+    },
+    {
+      "label": "Settlement (1600x900)",
+      "filename": "sim-settlement-1600x900.png",
+      "outPath": "F:\\super auto pets\\Super-Auto-Pets\\docs\\evidence\\golden-ui\\sim-settlement-1600x900.png",
+      "canvas": "1600x900",
+      "visibleTextCount": 8,
+      "activeButtonCount": 3,
+      "assetWarnings": 0,
+      "bytes": 184076
+    },
+    {
+      "label": "Petpedia (1600x900)",
+      "filename": "sim-petpedia-1600x900.png",
+      "outPath": "F:\\super auto pets\\Super-Auto-Pets\\docs\\evidence\\golden-ui\\sim-petpedia-1600x900.png",
+      "canvas": "1600x900",
+      "visibleTextCount": 21,
+      "activeButtonCount": 15,
+      "assetWarnings": 0,
+      "bytes": 194375
+    },
+    {
+      "label": "Lobby (1280x720)",
+      "filename": "sim-lobby-1280x720.png",
+      "outPath": "F:\\super auto pets\\Super-Auto-Pets\\docs\\evidence\\golden-ui\\sim-lobby-1280x720.png",
+      "canvas": "1280x720",
+      "visibleTextCount": 11,
+      "activeButtonCount": 7,
+      "assetWarnings": 0,
+      "bytes": 173721
+    },
+    {
+      "label": "Shop (1280x720)",
+      "filename": "sim-shop-1280x720.png",
+      "outPath": "F:\\super auto pets\\Super-Auto-Pets\\docs\\evidence\\golden-ui\\sim-shop-1280x720.png",
+      "canvas": "1280x720",
+      "visibleTextCount": 43,
+      "activeButtonCount": 17,
+      "assetWarnings": 0,
+      "bytes": 186037
+    },
+    {
+      "label": "Battle (1280x720)",
+      "filename": "sim-battle-1280x720.png",
+      "outPath": "F:\\super auto pets\\Super-Auto-Pets\\docs\\evidence\\golden-ui\\sim-battle-1280x720.png",
+      "canvas": "1280x720",
+      "visibleTextCount": 28,
+      "activeButtonCount": 7,
+      "assetWarnings": 0,
+      "bytes": 149495
+    },
+    {
+      "label": "Settlement (1280x720)",
+      "filename": "sim-settlement-1280x720.png",
+      "outPath": "F:\\super auto pets\\Super-Auto-Pets\\docs\\evidence\\golden-ui\\sim-settlement-1280x720.png",
+      "canvas": "1280x720",
+      "visibleTextCount": 8,
+      "activeButtonCount": 3,
+      "assetWarnings": 0,
+      "bytes": 133470
+    },
+    {
+      "label": "Petpedia (1280x720)",
+      "filename": "sim-petpedia-1280x720.png",
+      "outPath": "F:\\super auto pets\\Super-Auto-Pets\\docs\\evidence\\golden-ui\\sim-petpedia-1280x720.png",
+      "canvas": "1280x720",
+      "visibleTextCount": 21,
+      "activeButtonCount": 15,
+      "assetWarnings": 0,
+      "bytes": 143359
+    }
+  ]
+}
