@@ -1,99 +1,141 @@
 # 《小动物自走棋》（Turtle Pack v4）最终冻结交付总账本
 
-> **交付阶段**：Gate 3 · 单一冻结 GIL 构建与全量验收交付（Build Once, Promote Everywhere）  
+> **交付阶段**：Wave 4 · 补缺闭环与单一最终冻结 GIL 权威交付（Build Once, Promote Everywhere）  
 > **交付日期**：2026-11-30  
-> **安全与契约红线**：全程 `MILIASTRA_ALLOW_LIVE_WRITE=0`，零触碰正式原神存档；冻结提交 `2420e2e` 源码零改动；`docs/design/revisions/v2.0.0/` 与 `v0.6.0` 正式产品契约零变更。
+> **安全与契约红线**：全程 `MILIASTRA_ALLOW_LIVE_WRITE=0`，零触碰正式原神存档；冻结提交 `6e0c0f0` 源码零改动；`docs/design/revisions/v2.0.0/` 与 `v0.6.0` 正式产品契约零变更。
 
 ---
 
 ## 1. 单一冻结交付身份（Single Frozen Candidate Identity）
 
-以下单一隔离 `.gil` 包为本次交付的唯一权威构建产物，双引擎回读检验与 Beyond Simulator 全端三模式视觉/交互验收均 **100% 绑定并运行于同一份文件（同一 SHA-256）**：
+以下单一隔离 `.gil` 包为本次交付的唯一权威构建产物，双引擎回读检验、5 张千星原生服务端节点图校验、Beyond Simulator 全端三模式视觉/交互验收以及原生 6 动作商店微动效实录均 **100% 绑定并运行于同一份文件（同一路径与同一 SHA-256）**：
 
 | 交付身份属性 | 冻结实测值 | 门禁标准 | 状态 |
 | :--- | :--- | :--- | :---: |
-| **来源分支与冻结提交** | `feat/turtle-v3-miliastra` @ `2420e2eac1124bc80fa3aec7acf2214c1f16010f`（`2420e2e`） | 源码冻结不漂移 | **PASS** |
-| **冻结 GIL 隔离包路径** | `F:\super auto pets\.tools\sim-scratch\turtle-v4-final-2420e2e\super-auto-pets-turtle-v3.gil` | 隔离目录，`ALLOW_LIVE_WRITE=0` | **PASS** |
-| **GIL SHA-256** | `96de86b9391a8bc160a595261ccf1ee92623edfdc9a02e8d0962af17e502b625` | `SHA256SUMS` 校验 3/3 `OK` | **PASS** |
-| **GIL 包体字节数** | **`1,146,856 B`**（`1,120.0 KB`，占 20 MB 官方上限 `5.47%`） | `≤ 4.0 MB`（官方 `20 MB`） | **PASS** |
+| **来源分支与冻结提交** | `feat/turtle-v3-miliastra` @ `6e0c0f0348565b4c82c8528b017b231c104c0aac`（`6e0c0f0`） | 源码冻结不漂移 | **PASS** |
+| **冻结 GIL 隔离包路径** | `F:\super auto pets\.tools\sim-scratch\turtle-v4-final-6e0c0f0\super-auto-pets-turtle-v3.gil` | 隔离目录，`ALLOW_LIVE_WRITE=0` | **PASS** |
+| **GIL SHA-256** | `657323d7b326544144f880a6d5983e4a88be443e67bb611a1dfb18365196d3ce` | `SHA256SUMS` 严格校验 3/3 `OK` | **PASS** |
+| **GIL 包体字节数** | **`3,252,811 B`**（`3,176.6 KB` / `3.10 MB`，占官方 20 MB 上限 `15.51%`） | `≤ 4.0 MB`（官方 `20 MB`） | **PASS** |
 | **Pinned MCP 工具版本** | `59c576e41632a6bf6781bbca83a676d0da0374ec` | 与 `platform/setup-tools.sh` 一致 | **PASS** |
 | **基础夹具 Fixture SHA-256** | `b8aa63c8e6c5c24964784842329a37adeb60d50c2f56272f6cc512907baf3706` | `editor-2026-10-26-shapes.gil` 校验通过 | **PASS** |
 | **单界面总控件数**（`AutoPetsTurtleV3`） | **`849 / 850`**（距官方单组硬限 `1,000` 余量 `151`） | `≤ 850`（官方 `1,000`） | **PASS** |
 | **单容器最大子控件数** | **`41 / 48`**（Tier-C `40L + 1 FlashOverlay`） | `≤ 48`（MCP 上限 `60`） | **PASS** |
+| **原生服务端节点图 / 信号 / 变量** | **5 张服务端节点图**（均 `< 3,000` 节点 & 列表 `≤ 72 / 100`）· **14 信号** · **8 自定义变量**（2 舞台 + 6 玩家） | `< 3,000` 节点 / `≤ 100` 列表 / 信号全绑定 | **PASS** |
 | **玩家席位人数配置** | `min: 1, max: 8` | 覆盖单人 / 1v1 / 八人房 | **PASS** |
 | **`offPhoneCanvas` 检查** | `undefined`（零手机画布越界） | `undefined` | **PASS** |
 | **MCP `scene_check_client`** | **`0 errors / 0 problems`**（0 错 0 警） | `0 errors / 0 warnings` | **PASS** |
-| **双运行时 GIL 回读输出** | `TURTLE_READBACK_OK modules=25 client=10 pets=60 rare=1 tokens=7 foods=27 perks=11 art=106 outcome=loss events=14 endMs=1980` | Lua 5.3.6 与 Lua 5.4.6 逐字节一致 | **PASS** |
+| **双运行时 GIL 回读输出** | `TURTLE_READBACK_OK modules=25 client=13 pets=60 rare=1 tokens=7 foods=27 perks=11 art=106 outcome=loss events=14 endMs=1980` | Lua 5.3.6 与 Lua 5.4.6 逐字节一致 | **PASS** |
 
-### 1.1 四脚本多模块体积拆解（总计 `476,641 B`）
+### 1.1 四脚本多模块体积拆解（总计 `579,556 B` / `566.0 KB`）
 
 | 脚本名 | 角色与挂载方式 | 字节数 | 红线（单脚本 `≤ 320 KB`） | 状态 |
 | :--- | :--- | ---: | ---: | :---: |
-| `turtle_art_pkg` | 纯库脚本（`controlId = null`，按需 `require()`；含 106 项 v4 绘本美术与父容器渲染器） | `168,481 B` | `52.7%` | **PASS** |
-| `turtle_engine_pkg` | 纯库脚本（`controlId = null`，按需 `require()`；含 25 核心引擎模块与客户端状态机） | `239,782 B` | `74.9%` | **PASS** |
-| `turtle_client_pkg` | 纯库脚本（`controlId = null`，按需 `require()`；含 4 个原生 UI 渲染与交互模块） | `53,135 B` | `16.6%` | **PASS** |
-| `auto_pets_turtle_v3` | **唯一挂根入口脚本**（挂载于 `AutoPetsTurtleV3` 根容器，参数 `seed = 7`） | `15,243 B` | `4.8%` | **PASS** |
-| **合计** | 4 脚本原生 `require()` 架构（`0 errors / 0 warnings`） | **`476,641 B`** | 总量 `≤ 800 KB`（`59.6%`） | **PASS** |
+| `turtle_art_pkg` | 纯库脚本（`controlId = null`，按需 `require()`；含 106 项 v4 绘本美术与父容器渲染器） | `168,481 B`（`164.5 KB`） | `51.4%` | **PASS** |
+| `turtle_engine_pkg` | 纯库脚本（`controlId = null`，按需 `require()`；含 25 核心 Turtle 引擎模块 + `release` 联机对拍核心引擎） | `306,539 B`（`299.4 KB`） | `93.5%` | **PASS** |
+| `turtle_client_pkg` | 纯库脚本（`controlId = null`，按需 `require()`；含 `turtle_shop_juice`、`turtle_online_bridge`、`turtle_ui_online` 等 13 客户端模块） | `88,233 B`（`86.2 KB`） | `26.9%` | **PASS** |
+| `auto_pets_turtle_v3` | **唯一挂根入口脚本**（挂载于 `AutoPetsTurtleV3` 根容器，参数 `seed = 7`） | `16,303 B`（`15.9 KB`） | `5.0%` | **PASS** |
+| **合计** | 4 脚本原生 `require()` 架构（`0 errors / 0 warnings`） | **`579,556 B`**（`566.0 KB`） | 总量 `≤ 800 KB`（`70.7%`） | **PASS** |
 
-### 1.2 配套隔离包校验清单（`SHA256SUMS`）
+### 1.2 同包内嵌 5 张千星原生权威节点图、14 信号与 8 自定义变量清单
 
-目录：`F:\super auto pets\.tools\sim-scratch\turtle-v4-final-2420e2e\`（`sha256sum --strict -c SHA256SUMS` 3/3 `OK`）：
+为在千星奇域原生环境中支持真实好友 1v1 与八人吃鸡房服务端裁决，本次冻结 GIL 已完整写入以下服务端图谱与元数据（均通过 `tests/native/verify-turtle-native.mjs` 的节点数 `< 3,000`、编辑器计数 `< 3,000`、列表长度 `≤ 100` 与 `signalLinks` 引用校验）：
 
-- `super-auto-pets-turtle-v3.gil`：`96de86b9391a8bc160a595261ccf1ee92623edfdc9a02e8d0962af17e502b625`
-- `BUILD.json`：`91d5d3e6da12658621a5b099fa225beeea4ce8b7fe32493789f1f6d3208d99be`
+| 服务端节点图（GIL ID） | 节点数 / 编辑器计数 | 列表上限审计 | 职责范围 |
+| :--- | :---: | :---: | :--- |
+| `_GSTS_AP_GameLobby`（`1073741825`） | `151 / 201` | `max = 1 / 100` | 大厅在场同步、局内开局者选举、模式选择与机器人补位显式确认 |
+| `_GSTS_AP_EightRoom`（`1073741826`） | `2,108 / 2,965` | `max = 72 / 100` | 八人房私密商店隔离、反重放序列校验、备战倒计时、轮空配对、生命淘汰与断线恢复 |
+| `_GSTS_AP_EightFight`（`1073741827`） | `2,052 / 2,679` | `max = 69 / 100` | 八人房权威战斗结算与回放回执分发 |
+| `_GSTS_AP_DuelProbe`（`1073741828`，逻辑图 `AP_Duel`） | `1,323 / 1,980` | `max = 41 / 100` | 好友 1v1 双席私密商店隔离、准备锁与回合推进 |
+| `_GSTS_AP_DuelBattle`（`1073741829`） | `2,087 / 2,780` | `max = 69 / 100` | 好友 1v1 权威战斗结算与回放回执分发 |
+
+- **14 项原生信号**：`AP_GameChooseMode`、`AP_GameLobby`、`AP_DuelRequest`、`AP_DuelMarket`、`AP_DuelSnapshot`、`AP_DuelReplay`、`AP_DuelFightStart`、`AP_DuelFightCancel`、`AP_RoomRequest`、`AP_RoomView`、`AP_RoomBattle`、`AP_RoomReplay`、`AP_RoomFightWork`、`AP_RoomFightDone`。
+- **8 项自定义变量**：
+  - 舞台变量（2）：`AP_GameMode`、`AP_RoomTicket`
+  - 玩家变量（6）：`AP_readyRound`、`AP_continueRound`、`AP_shopSeat`、`AP_shopRound`、`AP_sequence`、`AP_LobbyRequest`
+- **透明服务端能力边界（`release_exact_parity`）**：受千星原生服务端节点图单图硬限（`< 3,000` 节点、`≤ 100` 列表元素、`≤ 4 MB` GIL 预算）约束，无法将全部 106 项 Turtle Pack 技能内联进单张服务端节点图。因此 5 张服务端图谱承载**完整权威联机生命周期**与 **6 阶核心池（`release`：18 宠 / 12 食 / 5 召唤物）+ `autopets.battle.resolve`**；客户端 `turtle_online_bridge.lua` 默认采用 `wire_profile = "release"`（`release_exact_parity`）并通过 `RELEASE_ART_MAP` 映射到 v4 贴纸立绘，实现与编译节点图 **100% 协议/解算同源（20/20 真实对拍 0 误拒）**，同时保留 1..106 Turtle 编解码器与完整 106 项本地单人 Arena 体验。
+
+### 1.3 配套隔离包校验清单（`SHA256SUMS`）
+
+目录：`F:\super auto pets\.tools\sim-scratch\turtle-v4-final-6e0c0f0\`（`sha256sum --strict -c SHA256SUMS` 实测 **3/3 `OK`**）：
+
+- `super-auto-pets-turtle-v3.gil`：`657323d7b326544144f880a6d5983e4a88be443e67bb611a1dfb18365196d3ce`
+- `BUILD.json`：`3a1c9806991962772061cca958e9a2d19daa8f965be8036158e911e8f6fd16fe`
 - `MCP-FIXTURE-LICENSE.txt`：`6d4ab4e8f528a8c9b7384d8b810883c69ff9b9e63b36c28f58f27536bd354812`
 
 ---
 
-## 2. 同包 Beyond Simulator 全端与三模式验收回执
+## 2. 同包 Beyond Simulator 全端、三模式与原生 6 动作商店微动效动态取证
 
-使用命令 `MILIASTRA_ALLOW_LIVE_WRITE=0 node scripts/verify-turtle-v4-sim.mjs --gil "F:\super auto pets\.tools\sim-scratch\turtle-v4-final-2420e2e\super-auto-pets-turtle-v3.gil"` 直接加载上方单一冻结 GIL，完整回执见 [`docs/evidence/v4-sim-3modes-receipt.json`](v4-sim-3modes-receipt.json)：
+### 2.1 全端三模式与双客户端联机信号闭环验收
 
-- **硬指标核验**：`ok = true`，`controlCount = 849`，**0 runtime exceptions**、**0 missing/clipped texts**、**0 overlapping active buttons**、**0 asset warnings**。
-- **三模式真实交互闭环（`1600×900` 全链路点击驱动）**：
-  - **八人吃鸡锦标赛（`room`）**：**PASS** — 大厅进房（第 1 轮）→ 购宠/布阵/刷新/冻结 → 实时榜单抽屉开合 → 战斗真碰撞星芒（第 58 帧触发）→ 跳过至结算（`八人吃鸡锦标赛`）→ 返大厅开图鉴（含 `1阶` 阶数筛选 + 食物页签 + 关闭）。
-  - **单人竞技场（`arena`）**：**PASS** — 购宠布阵 → 战斗完整验证 4 项播控（`speed_2x`、`pause`、`step_next`、`skip`）→ 结算（`单人竞技场`）→ 推进第 2 轮 → 返回大厅验证 `继续对局` 准确恢复至第 2 轮商店。
-  - **好友 1v1 决斗（`duel`）**：**PASS** — 购宠布阵 → 战斗 → 结算（`好友 1v1`）→ 推进第 2 轮 → 设置浮层音效开关切闭/切开并正常关闭，全流程结束 0 报错日志。
+使用命令 `MILIASTRA_ALLOW_LIVE_WRITE=0 node scripts/verify-turtle-v4-sim.mjs --gil "F:\super auto pets\.tools\sim-scratch\turtle-v4-final-6e0c0f0\super-auto-pets-turtle-v3.gil"` 直接加载上方单一冻结 GIL，完整回执见 [`docs/evidence/v4-sim-3modes-receipt.json`](v4-sim-3modes-receipt.json)（`gilPath` 精确绑定 `turtle-v4-final-6e0c0f0\super-auto-pets-turtle-v3.gil`，对应 SHA-256 `657323d7...`）：
+
+- **硬指标核验**：`ok = true`，`controlCount = 849`，`serverWireProfile = "release_exact_parity"`，`serverTransport = "beyond_simulator_signal_fixture"`（诚实标注：Beyond Simulator 不执行千星服务端节点图，联机传输采用与编译图谱 100% 同源的 `release_data + autopets.battle.resolve` 信号夹具驱动双客户端真实 GIL），**0 runtime exceptions**、**0 missing/clipped texts**、**0 overlapping active buttons**、**0 asset warnings**。
+- **三模式真实交互闭环（`1600×900` & `1280×720` 全链路点击驱动）**：
+  - **单人竞技场（`arena`，`authority = local_arena`）**：**PASS** — 购宠布阵 → 战斗完整验证 4 项播控（`speed_2x`、`pause`、`step_next`、`skip`）→ 结算 → 推进第 2 轮 → 返回大厅验证 `继续对局` 准确恢复、106 项图鉴（含 `1阶` 阶数筛选 + 食物页签）与设置浮层音效切换。
+  - **好友 1v1 决斗（`duel`，`authority = server`）**：**PASS** — 验证大厅未同步拒开本地假房（`unsyncedRefusalVerified`）、双客户端独立私密商店隔离（`privateShopIsolationVerified`）、真实客户端上行信号（`AP_GameChooseMode`、`AP_DuelRequest:buy/ready/continue`）、篡改战报拒收（`tamperedReplayRejected`）、真实 `release_exact_parity` 战报通过校验（`genuineReplayVerified`）与权威结算（`authoritativeSettlementVerified`）。
+  - **八人吃鸡锦标赛（`room`，`authority = server`，2 真人 + 6 机器人补位）**：**PASS** — 验证机器人补位二次显式确认（`explicitBotFillConfirmVerified`）、双客户端私密商店隔离、八席实时榜单抽屉、真碰撞星芒（第 64 帧触发）、中局「同步下一轮」按钮防误重开（`midMatchSyncCtaVerified`）、断线重连恢复第 2 轮（`reconnectRound2Restored`）、八席终局冠军结算与「返回大厅」安全收敛（`endedReturnToLobbyCtaVerified`）。
 - **10 张双分辨率高清实绘证据（均由同一冻结 GIL 生成）**：
 
 | 页面 | PC (`1600×900`) | 移动端 (`1280×720`) | 可见文本数 | 活跃点击区 | 截断 / 重叠 / 资源警 |
 | :--- | :--- | :--- | ---: | ---: | :---: |
 | 大厅 Lobby | [`sim-lobby-1600x900.png`](golden-ui/sim-lobby-1600x900.png) (`237,405 B`) | [`sim-lobby-1280x720.png`](golden-ui/sim-lobby-1280x720.png) (`173,721 B`) | 11 | 7 | `0 / 0 / 0` |
-| 商店 Shop | [`sim-shop-1600x900.png`](golden-ui/sim-shop-1600x900.png) (`266,337 B`) | [`sim-shop-1280x720.png`](golden-ui/sim-shop-1280x720.png) (`186,037 B`) | 43 | 17 | `0 / 0 / 0` |
-| 战斗 Battle | [`sim-battle-1600x900.png`](golden-ui/sim-battle-1600x900.png) (`217,566 B`) | [`sim-battle-1280x720.png`](golden-ui/sim-battle-1280x720.png) (`149,495 B`) | 28 | 7 | `0 / 0 / 0` |
-| 结算 Settlement | [`sim-settlement-1600x900.png`](golden-ui/sim-settlement-1600x900.png) (`184,076 B`) | [`sim-settlement-1280x720.png`](golden-ui/sim-settlement-1280x720.png) (`133,470 B`) | 8 | 3 | `0 / 0 / 0` |
-| 图鉴 Petpedia | [`sim-petpedia-1600x900.png`](golden-ui/sim-petpedia-1600x900.png) (`194,375 B`) | [`sim-petpedia-1280x720.png`](golden-ui/sim-petpedia-1280x720.png) (`143,359 B`) | 21 | 15 | `0 / 0 / 0` |
+| 商店 Shop (Arena) | [`sim-shop-1600x900.png`](golden-ui/sim-shop-1600x900.png) (`253,034 B`) | [`sim-shop-1280x720.png`](golden-ui/sim-shop-1280x720.png) (`175,443 B`) | 40 | 15 | `0 / 0 / 0` |
+| 战斗 Battle (Room) | [`sim-battle-1600x900.png`](golden-ui/sim-battle-1600x900.png) (`227,304 B`) | [`sim-battle-1280x720.png`](golden-ui/sim-battle-1280x720.png) (`154,782 B`) | 31 | 7 | `0 / 0 / 0` |
+| 结算 Settlement (Room) | [`sim-settlement-1600x900.png`](golden-ui/sim-settlement-1600x900.png) (`177,719 B`) | [`sim-settlement-1280x720.png`](golden-ui/sim-settlement-1280x720.png) (`128,816 B`) | 8 | 3 | `0 / 0 / 0` |
+| 图鉴 Petpedia | [`sim-petpedia-1600x900.png`](golden-ui/sim-petpedia-1600x900.png) (`194,282 B`) | [`sim-petpedia-1280x720.png`](golden-ui/sim-petpedia-1280x720.png) (`143,244 B`) | 21 | 15 | `0 / 0 / 0` |
+
+### 2.2 同包原生 GIL 6 动作商店微动效动态实录（T01 补缺闭环）
+
+使用命令 `MILIASTRA_ALLOW_LIVE_WRITE=0 node scripts/capture-sim-shop-juice.mjs --gil "F:\super auto pets\.tools\sim-scratch\turtle-v4-final-6e0c0f0\super-auto-pets-turtle-v3.gil"` 直接在 Beyond Simulator 中通过 `OnUpdate(dt = 1/30s)` 录制同一冻结 GIL 的原生 `turtle_shop_juice` + 父容器 `set_pose` 驱动效果，完整回执见 [`docs/evidence/sim-shop-juice/sim-shop-juice-receipt.json`](sim-shop-juice/sim-shop-juice-receipt.json)（总集锦 [`shop-juice-showcase.gif`](sim-shop-juice/shop-juice-showcase.gif)，81 帧 / `1,429,656 B`）：
+
+| 商店动作 | 帧数 | 峰值缩放变化 (`Δscale`) | 峰值倾角 (`Δrot`) | 峰值位移 (`Δoffset`) | 闪光帧 | 末帧复位误差（`scale / rot`） | 6 联帧长条 / GIF 证据 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| 购宠落地 `buy` | 14 | `0.1400` | `3.50°` | `9.00 px` | 1 | `0 / 0°` | [`strip-buy.png`](sim-shop-juice/strip-buy.png) · [`buy.gif`](sim-shop-juice/buy.gif) |
+| 冰晶冻结 `freeze` | 12 | `0.0899` | `5.00°` | `0.00 px` | 2 | `0 / 0°` | [`strip-freeze.png`](sim-shop-juice/strip-freeze.png) · [`freeze.gif`](sim-shop-juice/freeze.gif) |
+| 错峰刷新 `reroll` | 15 | `0.0598` | `1.99°` | `5.98 px` | 4 | `0.00071 / 0.03368°` | [`strip-reroll.png`](sim-shop-juice/strip-reroll.png) · [`reroll.gif`](sim-shop-juice/reroll.gif) |
+| 双次咀嚼 `feed` | 15 | `0.1477` | `6.99°` | `4.92 px` | 2 | `0.00071 / 0.03368°` | [`strip-feed.png`](sim-shop-juice/strip-feed.png) · [`feed.gif`](sim-shop-juice/feed.gif) |
+| 弧线换位 `swap` | 12 | `0.0483` | `3.83°` | `22.12 px` | 0 | `0.00071 / 0.03368°` | [`strip-swap.png`](sim-shop-juice/strip-swap.png) · [`swap.gif`](sim-shop-juice/swap.gif) |
+| 售出幽灵 `sell` | 13 | `0.4599` | `12.00°` | `17.77 px` | 0 | `0 / 0.03368°` | [`strip-sell.png`](sim-shop-juice/strip-sell.png) · [`sell.gif`](sim-shop-juice/sell.gif) |
+
+- 所有 6 动作末帧复位误差均严格落于渲染器阈值（`EPS_SCALE = 0.001`、`EPS_ROT = 0.05°`）内，且 `test_shop_juice_wiring.lua` 已覆盖跨页零残余与联机 `release` 宠（`reed_turtle`）售出幽灵 `RELEASE_ART_MAP` 映射防崩溃回归。
 
 ---
 
 ## 3. 全量可执行测试与 CI 门禁回执
 
-### 3.1 核心自动化门禁汇总（均于冻结提交 `2420e2e` 实跑通过）
+### 3.1 核心自动化门禁汇总（均于冻结提交 `6e0c0f0` 实跑通过）
 
 | 门禁套件 | 执行命令 | 实测结果摘要 | 状态 |
 | :--- | :--- | :--- | :---: |
-| **全量 64-seed 双运行时总门禁** | `sh scripts/check-turtle.sh` | 冻结 `docs/design/revisions/v2.0.0` 树校验通过；源码依赖纯净性通过；**20 个 `tests/turtle/*.lua` 套件 × 双运行时（Lua 5.4.6 + Lua 5.3.6）全部通过**；`tests/native/juice-runtime.lua` 通过；4 个 Node 测试套件 **20/20** 通过；**64 种子规范化状态流 Lua 5.4.6 vs 5.3.6 逐字节一致** → `SAP_TURTLE_RESULT=passed` | **PASS** |
-| **客户端全流程状态机** | `lua5.4` / `lua5.3 tests/turtle/test_client_state.lua` | 8/8 用例双运行时全通过（`arena_full_lifecycle`、`duel_1v1_lifecycle`、`room_8p_lifecycle`、`petpedia_106_complete`、`settings_errors_and_continue`、`special_foods_pill_and_group`、`ux_feedback_reset_and_error_i18n`、`no_platform_globals_and_reduce_motion`） | **PASS** |
-| **原生打击感与音频运行时** | `lua5.4` / `lua5.3 tests/native/juice-runtime.lua` | Lua 5.4.6 与 Lua 5.3.6 均输出 `Native juice runtime passed`（含 5 段近战弧线、Hitstop、震屏与 23-ID 音频白名单校验） | **PASS** |
-| **大规模游戏性与生态审计** | `lua5.4 scripts/audit-turtle-balance.lua --deterministic` | **2,049 场标准战** / **3,489 商店回合** / **15,272 次合法操作**；确定性摘要 `digest = cd8ee33a`；`IllegalActions = 0`、`Fuses = 0/0/0/0`、`Invariants = 0/0/0/0/0`（Lua 5.3/5.4 逐字节一致） | **PASS** |
-| **渲染性能与预算红线基准** | `MILIASTRA_ALLOW_LIVE_WRITE=0 node scripts/bench-turtle-budget.mjs` | 10 宠×36L×60 帧：逐层基线 `66,000` 写入（`1,100/f`）→ 父容器+量化淡出 **`831` 写入（`-98.74%`，峰值 `46/f`，Gate 3 实测 `1.766ms` `2.35×`；Gate 1 历史最优 `4.96×`）** / 纯变换退场 **`507` 写入（`-99.23%`，峰值 `18/f`，Gate 3 实测 `0.592ms` `7.02×`）**；多脚本 `require()` `489,092 B` 0 错 0 警；`imageType` 探针吻合；**23/23 原生音频 ID 100% 校验通过** | **PASS** |
-| **历史正式包 `v0.6.0` 回归兼容性** | `LUA=lua5.4 sh scripts/check.sh` + `lua5.3 -E tests/*.lua` | `backlog doctor` 通过；`design-contract` + `product-release` 9/9 通过；全部 15 个历史 `tests/*.lua` 套件在 Lua 5.4.6 与 Lua 5.3.6 双通过 | **PASS** |
+| **全量 64-seed 双运行时总门禁** | `sh scripts/check-turtle.sh` | 冻结 `docs/design/revisions/v2.0.0` 树校验通过；源码依赖纯净性通过；**22 个 `tests/turtle/*.lua` 套件 × 双运行时（Lua 5.4.6 + Lua 5.3.6，共 44 次运行）全部通过**；`tests/native/juice-runtime.lua` 通过；4 个 Node 测试套件 **20/20** 通过；**64 种子规范化状态流 Lua 5.4.6 vs 5.3.6 逐字节一致** → **`SAP_TURTLE_RESULT=passed`** | **PASS** |
+| **历史正式规则与 `v0.6.0` 门禁** | `sh scripts/check-rules.sh`（于洁净 `6e0c0f0` worktree 实跑） | `SAP_RULES_REVISION=6e0c0f0348565b4c82c8528b017b231c104c0aac`；`backlog doctor` 通过；`design-contract` + `product-release` 9/9 通过；全部 **15 个历史 `tests/*.lua` 套件**在 Lua 5.4.6 与 Lua 5.3.6 双通过 → **`SAP_RULES_RESULT=passed`** | **PASS** |
+| **原生商店微动效接入测试（T01）** | `lua5.4` / `lua5.3 tests/turtle/test_shop_juice_wiring.lua` | 双运行时全通过（含跨页清场防泄漏、音频去重节流、卖宠幽灵槽与联机 `reed_turtle` `RELEASE_ART_MAP` 离场幽灵回归） | **PASS** |
+| **原生千星联机桥接测试（T02）** | `lua5.4` / `lua5.3 tests/turtle/test_online_bridge.lua` | **9/9** 用例双运行时全通过（含 `release_profile_20_match_parity_and_art` 20/20 真实对拍、双客户端私密商店隔离、防重放去重、大厅未同步拒开、机器人补位二次确认、篡改战报 `replay_mismatch` 拒收、八人房断线重连与联机结算/异步冻结文案） | **PASS** |
+| **客户端全流程状态机** | `lua5.4` / `lua5.3 tests/turtle/test_client_state.lua` | 8/8 用例双运行时全通过 | **PASS** |
+| **原生打击感与音频运行时** | `lua5.4` / `lua5.3 tests/native/juice-runtime.lua` | Lua 5.4.6 与 Lua 5.3.6 均输出 `Native juice runtime passed` | **PASS** |
+| **大规模游戏性与生态审计** | `lua5.4 scripts/audit-turtle-balance.lua --deterministic` | **2,049 场标准战** / **3,489 商店回合** / **15,272 次合法操作**；确定性摘要 `digest = cd8ee33a`；`IllegalActions = 0`、`Fuses = 0/0/0/0`、`Invariants = 0/0/0/0/0`（核心规则零改动，与基线一致） | **PASS** |
+| **渲染性能与预算红线基准** | `MILIASTRA_ALLOW_LIVE_WRITE=0 node scripts/bench-turtle-budget.mjs` | 10 宠×36L×60 帧父容器+量化淡出减少 **`-98.74%`** 写入 / 纯变换退场 **`-99.23%`**；**23/23 原生音频 ID 100% 校验通过** | **PASS** |
+| **工作区洁净度扫描** | `Get-ChildItem -Recurse -Filter *.gil` | 工作区中残留 `*.gil` 数量为 **`0`** | **PASS** |
 
-### 3.2 `tests/turtle/*.lua` 20 套双运行时明细（均于 `check-turtle.sh` 中跑通 Lua 5.4.6 & Lua 5.3.6）
+### 3.2 `tests/turtle/*.lua` 22 套双运行时明细（均于 `check-turtle.sh` 中跑通 Lua 5.4.6 & Lua 5.3.6）
 
 - 美术与图鉴（4 套）：`test_art_106.lua`（106 项）、`test_art_a.lua`（37 项）、`test_art_b.lua`（31 项）、`test_art_c.lua`（27 食物 + 11 装备）
 - 规则与回归（12 套）：`test_engine.lua`（12 项）、`test_shop.lua`（6 项）、`test_t1_t2.lua`（82 项）、`test_t3.lua`（46 项）、`test_t4.lua`（35 项）、`test_t5.lua`（44 项）、`test_t6_foods.lua`、`test_matrix_106.lua`（22/22，106 节点 G01–G15，10/10 字节一致回放）、`test_parity_edges.lua`（106/106 节点、424/424 断言、22/22 边界、0 跳过）、`test_review1_fixes.lua`（17/17）、`test_review2_fixes.lua`（13/13）、`test_multiplayer.lua`（bot/ghost/duel/royale/limit）
-- 压力与客户端（4 套）：`test_combo_fuzz.lua`（500/500 战、54,110 事件、500 回放、0 失败）、`test_stress_audit.lua`（847 战、106/106 节点、0 熔断、0 非法、`digest=447316b8`）、`test_juice.lua`、`test_client_state.lua`（8/8）
+- 压力、客户端、微动效与联机（6 套）：`test_combo_fuzz.lua`（500/500 战、54,110 事件、500 回放、0 失败）、`test_stress_audit.lua`（847 战、106/106 节点、0 熔断、0 非法、`digest=447316b8`）、`test_juice.lua`、`test_client_state.lua`（8/8）、`test_shop_juice_wiring.lua`（11 项含跨页与联机卖宠幽灵）、`test_online_bridge.lua`（9/9 含 20 场 `release` 真实对拍）
 
-### 3.3 `.github/workflows/project-checks.yml` 兼容性审计结论
+### 3.3 Hosted CI（T03 修复）与 `.github/workflows/project-checks.yml` 兼容性审计结论
 
-经逐行核对 [`.github/workflows/project-checks.yml`](../../.github/workflows/project-checks.yml) 与当前代码基线 `2420e2e`，结论为 **100% 兼容 `ubuntu-latest` CI 流水线，无破坏性回归**：
+经逐行核对 [`.github/workflows/project-checks.yml`](../../.github/workflows/project-checks.yml) 与当前冻结提交 `6e0c0f0`，结论为 **100% 兼容 `ubuntu-latest` CI 流水线，PR #66 红项全部闭环，历史 `v0.6.0` 零破坏**：
 
-1. **`docs/design/revisions/v2.0.0` 与 `manifest.json` 完整性**：Git `HEAD` 树指纹实测为 `56692f9e449d520a969bfcca4de5ce6e2c1b07d0ed42f6af64833c282af0bc47`，与 `manifest.json` 中 `v2.0.0` 批准指纹 100% 吻合；新增的 `docs/design/v4-visual-direction.md` 与 `docs/design/targets/*` 位于 `revisions/` 与 `references/` 之外，不触发冻结资产变更告警。（注：Windows 本地直接运行 `check-design.mjs` 会因 `core.autocrlf=true` 将工作树转为 CRLF 而报本地行尾差异；`ubuntu-latest` CI 以 LF 检出，与 `HEAD` 指纹完全一致。）
-2. **传统规则与 `v0.6.0` 正式链路无污染**：`git diff c7931ee..2420e2e` 确认零改动 `src/autopets/battle.lua`、`platform/game.mjs`、`platform/release-catalog.lua` 及全部 `docs/design/revisions/` 文件；`check.sh` 与全部 `tests/*.lua` 在 Lua 5.4 / 5.3 双通过。
-3. **Turtle CI 作业兼容**：`platform/setup-tools.sh` 锁定的 MCP 提交（`59c576e41632a6bf6781bbca83a676d0da0374ec`）与 `tests/native/verify-turtle-native.mjs` 一致；`sh scripts/check-turtle.sh --fast` 为本次已跑通的全量 64-seed 门禁子集；`verify-turtle-native.mjs` 默认调用 `lua5.4` 且在 `ubuntu-latest` 上可直接解析，随后 `sha256sum -c SHA256SUMS` 与本次实测一致通过。
+1. **T03 Hosted CI 红项定点修复（零删测、零跳测、零无依据放宽断言）**：
+   - `tests/native/verify-m1.mjs`：修复 CRLF 跨平台换行切分，并对 4 帧动画战报中的 `^(Team|Enemy)[1-5]/Portrait$` 改按 `Field` + `screens` 校验，100% 保留全部静态卡片、静息 `Portrait`、`Portrait/Layer1..16`、画布边界与 `verifyFrameHitAreas` 防遮挡约束。
+   - `tests/native/m1-input.lua`：补齐桩对象 `GetChild` 与 `path` 字段。
+   - `tests/native/m3-room-input.lua`：补齐 `EnableUpdate` 断言桩。
+2. **`docs/design/revisions/v2.0.0` 与 `v0.6.0` 正式产品基线零破坏**：`git diff 5882137..6e0c0f0` 对 `docs/design/revisions/v2.0.0/`、`platform/product-release.json`、`platform/game-native.mjs`、`platform/m1-ui.mjs`、`platform/m3-room-ui.mjs` 为完全空 diff；`check-rules.sh` 在 `6e0c0f0` 洁净树上输出 `SAP_RULES_RESULT=passed`。
+3. **Turtle CI 作业兼容**：`platform/setup-tools.sh` 锁定的 MCP 提交（`59c576e41632a6bf6781bbca83a676d0da0374ec`）与 `tests/native/verify-turtle-native.mjs` 一致；全量 64-seed `check-turtle.sh` 与含 5 服务端节点图的 `verify-turtle-native.mjs` + `SHA256SUMS` 均已验证通过。
 4. **非阻塞观察项（供后续 CI 增强参考，本次未改 workflow）**：
-   - `project-checks.yml` 第 52–59 行已验证 `turtle-v3-candidate` 的构建与 `SHA256SUMS`，但目前尚未附带 `actions/upload-artifact` 上传该候选包；若主控希望每次 PR 自动留存 Turtle v4 `.gil` 产物，可在合并后单独追加上传步骤。
+   - `project-checks.yml` 已验证 `turtle-v3-candidate` 的构建与 `SHA256SUMS`，若主控希望每次 PR 自动留存 `.gil` 产物，可在合并后单独追加 `actions/upload-artifact`。
    - 发起 PR 到 `develop` 时须按 `check-design.mjs pr` 规范在 PR 描述中注明 `Design-Version: v2.0.0` 与对应 `Work-Item: TASK-xx`。
 
 ---
@@ -110,6 +152,7 @@
 | **第 4 轮** | Gate 2 原生千星 UI 实绘盲审 | [`t07-gate2-native-ui-review.md`](t07-gate2-native-ui-review.md) | **8.3 / 10**（vs 旧版 `2.8`） | `APPROVE_NATIVE_UI` | 已补完 3 项非阻塞 P2 抛光：战斗左右攻血徽章/足影/底栏完全对称校准、全站按钮圆角统一、结算玩家行暖黄高亮 + 补齐结算/图鉴 `1280×720` 双端全 10 图矩阵 |
 | **第 5 轮（初审）** | 全量 106 项美术图鉴盲审 | [`t07-full106-art-review.md`](t07-full106-art-review.md) | **8.6 / 10**（vs v3 `5.1`） | `REJECT_WITH_DEFECT_LIST` | 104/106 达标，`perk.melon` 确认修复；精准拦截 2 项 P1（`perk.steak` 破边、`token.zombie_cricket` 与活体撞脸）及 3 项 P2 |
 | **第 5 轮（终核）** | 全量 106 项美术 P1 复审终核 | [`t07-full106-art-reverify.md`](t07-full106-art-reverify.md) | **9.1 / 10** | **`APPROVE_FULL_106_ART`** | `perk.steak`、`token.zombie_cricket` 及 4 项微调全部 `PASS`；**全库 106/106 完整暖白贴纸边，0 P0 / 0 P1 / 0 P2 阻塞项**，最终图鉴见 [`docs/media/turtle-v4-atlas.png`](../media/turtle-v4-atlas.png) |
+| **第 6 轮（三轮闭环）** | 最终交付三项缺口补齐源码与原生运行复审（T01/T02/T03） | [`t07-gap-closure-review.md`](t07-gap-closure-review.md) | 零阻塞项全闭环 | **`APPROVE_FOR_FREEZE`** | 历经一轮拦截（`[P0-1]` 服务端 `release` 线协议/解算器分裂、`[P1-1]` 联机结算误重开、`[P1-2]` 跨页商店微动效泄漏、`[P2-1]` 异步冻结反报）与二轮深度拦截（`[P1-3]` `release` 宠卖宠幽灵立绘崩溃）后，三轮实跑独立复验全部 5 项彻底关闭、预算与双 Lua 全绿，签发冻结放行 |
 
 ---
 
@@ -173,26 +216,21 @@
 
 ## 8. 官方客户端 / 真机 / 真人联机剩余待验收清单（严格证据边界）
 
-> **诚信边界声明**：本总账本截至目前的所有 PASS 回执均基于 **本地隔离 GIL 构建、Lua 5.3/5.4 双运行时自动化测试、Pinned Miliastra MCP 静态诊断与 Beyond Simulator 离线实绘**；**不代表也不冒充**官方千星奇域编辑器真机、手机触控、扬声器混音或线上真人联机已通过验收。正式对外发布前，须由真机测试与 Owner 按下表逐项签收：
+> **诚信边界声明**：本总账本截至目前的所有 PASS 回执均基于 **本地隔离 GIL 构建（含 5 张千星原生服务端节点图 / 14 信号 / 8 变量编译与结构核验）、Lua 5.3/5.4 双运行时自动化测试、Pinned Miliastra MCP 静态诊断与 Beyond Simulator 离线实绘（联机采用 `release_exact_parity` 信号夹具）**；**不代表也不冒充**官方千星奇域编辑器真机、手机触控、扬声器混音或线上真人联机服节点图执行已通过验收。正式对外发布前，须由真机测试与 Owner 按下表逐项签收：
 
 | 序号 | 待验收项目 | 具体核验动作与通过标准 | 绑定交付物 | 当前状态 |
 | :-: | :--- | :--- | :--- | :---: |
-| **1** | **官方编辑器导入同一冻结 GIL** | 将 `super-auto-pets-turtle-v3.gil`（先核对 SHA-256 `96de86b9...`）导入官方千星奇域编辑器，确认 `AutoPetsTurtleV3`（849 控件）与 4 脚本（仅 `auto_pets_turtle_v3` 挂根）零报错编译加载、`require()` 解析正常 | 冻结 GIL 包 | **待官方环境验收** |
-| **2** | **PC 与手机真机视觉及触控手感** | 在真实 PC 端与主流移动端屏幕（含刘海/安全区）实测大厅、商店、战斗、结算、图鉴 5 屏：核验中文字形渲染、9-Slice 圆角边缘、`SetLocalScale(-1,1,1)` 镜像、Hitstop 流畅度（60fps）与小屏按钮误触率 | 冻结 GIL 包 | **待真机验收** |
+| **1** | **官方编辑器导入同一冻结 GIL** | 将 `super-auto-pets-turtle-v3.gil`（先核对 SHA-256 `657323d7b326544144f880a6d5983e4a88be443e67bb611a1dfb18365196d3ce`）导入官方千星奇域编辑器，确认 `AutoPetsTurtleV3`（849 控件）、4 脚本（仅 `auto_pets_turtle_v3` 挂根）与 **5 张服务端节点图 / 14 信号 / 8 自定义变量**零报错编译加载、`require()` 解析正常 | 冻结 GIL 包 | **待官方环境验收** |
+| **2** | **PC 与手机真机视觉、触控与 6 动作微动效手感** | 在真实 PC 端与主流移动端屏幕（含刘海/安全区）实测大厅、商店、战斗、结算、图鉴 5 屏：核验中文字形渲染、9-Slice 圆角边缘、`SetLocalScale(-1,1,1)` 镜像、6 动作商店微动效 + Hitstop 流畅度（60fps）与小屏按钮误触率 | 冻结 GIL 包 | **待真机验收** |
 | **3** | **真机扬声器 23 项原生音频听测** | 在真机外放与耳机环境逐项试听本账本 §6 全部 23 个原生音频 ID，重点完成 [`t05-audio-and-juice.md`](t05-audio-and-juice.md) §6 的 6 项听感复核（`40xxx` vs `50xxx` 响度平衡、`heavy_impact 51049` 肉感、3× 速防刺耳、`shield_break 40201` 截断无爆音、`sell`/`reroll` 区分度、手机外放 60% 音量舒适度） | 冻结 GIL 包 + `t05-audio-and-juice.md` | **待真机验收** |
-| **4** | **官方好友 1v1 与八席真人联机实测** | 在千星奇域线上/测试房间完成 2 人好友 1v1 与 8 人房间全链路真人联机：核验私密商店隔离、回合倒计时超时提交、跨端战斗结果一致性、断线重连宽限期恢复、淘汰后快进终局及多局连开稳定性 | 冻结 GIL 包 | **待真人联机验收** |
-| **5** | **Owner 正式终审与发布授权** | Owner 复核本总账本与上述真机/联机记录，确认 `Design-Version` 与 Backlog 绑定，批准代码提交、合并至 `develop`/`main` 并执行正式提审发布 | 本总账本 + PR | **待 Owner 授权** |
+| **4** | **官方千星服务端好友 1v1 与八席真人联机实测** | 在千星奇域线上/测试房间实测 5 张服务端节点图驱动的 2 人好友 1v1 与 8 人房间全链路真人联机：核验大厅未同步拒开、机器人补位二次确认、私密商店隔离、`release` 6 阶核心池买/卖/喂食与战报零 `replay_mismatch`、断线重连宽限期恢复、中局同步/终局返回大厅及多局连开稳定性 | 冻结 GIL 包 | **待真人联机验收** |
+| **5** | **Owner 正式终审与发布授权** | Owner 复核本总账本、[`t07-gap-closure-review.md`](t07-gap-closure-review.md) 与上述真机/联机记录，确认 `Design-Version` 与 Backlog 绑定，批准代码合入 `develop`/`main` 并执行正式提审发布 | 本总账本 + PR | **待 Owner 授权** |
 
 
 ---
 
-## Gate 3 独立终审放行签章（T07 · 全新隔离上下文）
+## 独立终审与冻结放行签章（T07 · 全新隔离上下文）
 
-- **终审报告**：[t07-gate3-final-delivery-review.md](t07-gate3-final-delivery-review.md)
-- **最终裁决**：**`APPROVE_FINAL_DELIVERY`**（无任何阻断交付的视觉或体验硬伤）
-- **综合终审评分**：**9.1 / 10**
-  - 原生五屏 UI 终核（PC `1600×900` & Mobile `1280×720`）：**8.8 / 10**
-  - 全量 106 项美术资产与图鉴品质：**9.3 / 10**
-  - 动态打击感、演出与商店手感（4 段抛光连帧）：**9.2 / 10**
-  - 整体成品一致性与“愿意再玩一局”体验：**9.0 / 10**
-- **代码冻结一致性**：本次终审签章与文档归档仅追加 `docs/evidence/` 账本，未触碰任何源码文件，最终代码与冻结 GIL 严格绑定于提交 `2420e2eac1124bc80fa3aec7acf2214c1f16010f` 及 GIL SHA-256 `96de86b9391a8bc160a595261ccf1ee92623edfdc9a02e8d0962af17e502b625`。
+- **Gate 3 视觉与成品终审报告**：[`t07-gate3-final-delivery-review.md`](t07-gate3-final-delivery-review.md) → **`APPROVE_FINAL_DELIVERY`**（综合 **9.1 / 10**：原生五屏 UI `8.8`、全量 106 美术 `9.3`、动态打击感 `9.2`、整体独游质感 `9.0`）
+- **Wave 3 补缺三轮独立复审报告**：[`t07-gap-closure-review.md`](t07-gap-closure-review.md) → **`APPROVE_FOR_FREEZE`**（三轮闭环彻底清零全部 P0/P1/P2 阻塞项：T01 原生 6 动作商店微动效与跨页/卖宠幽灵闭环、T02 5 图/14 信号/8 变量 `release_exact_parity` 联机同源、T03 Hosted CI `verify-m1`/`m1-input`/`m3-room-input` 修复与历史 `v0.6.0` 零回归）
+- **Wave 4 单一冻结交付一致性**：本次冻结交付构建与全链路复验严守 `MILIASTRA_ALLOW_LIVE_WRITE=0` 且零改动任何源码或测试文件，全部实证回执（`BUILD.json`、`SHA256SUMS`、`v4-sim-3modes-receipt.json`、`sim-shop-juice-receipt.json`、64-seed `check-turtle.sh` 与 `check-rules.sh`）严格绑定于提交 `6e0c0f0348565b4c82c8528b017b231c104c0aac`（`6e0c0f0`）及唯一权威 GIL SHA-256 `657323d7b326544144f880a6d5983e4a88be443e67bb611a1dfb18365196d3ce`。

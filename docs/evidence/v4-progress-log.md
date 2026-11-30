@@ -39,3 +39,21 @@
 - **最终交付总账本**：已生成权威总账本 [`docs/evidence/v4-final-delivery-summary.md`](v4-final-delivery-summary.md)（含完整证据索引与官方客户端/真机/真人联机待验收清单，等待主控终审统一提交与后续真机签收）。
 
 - **T07 Gate 3 最终成品独立盲审终核**：`docs/evidence/t07-gate3-final-delivery-review.md` 给出 **`APPROVE_FINAL_DELIVERY`**（综合 **9.1 / 10**：原生五屏 UI 8.8、全量 106 美术 9.3、动态手感 9.2、整体独游质感 9.0），准予推送远端并创建指向 `develop` 的 PR（正式发布保留 Owner 授权门禁）。
+
+## Wave 4：三项缺口补齐闭环与最终冻结 GIL 权威交付（已完成）
+- **三项缺口补齐与三轮独立复审（冻结源码提交 `6e0c0f0348565b4c82c8528b017b231c104c0aac` / `6e0c0f0`）**：
+  - **T01 · 原生 GIL 6 动作商店微动效接通**：将 `turtle_shop_juice` 打入 `turtle_client_pkg`，通过 `OnUpdate(dt)` 驱动父容器 `set_pose`、闪光高亮、卖宠离场幽灵槽与去重节流音频，补齐跨页防泄漏与联机 `release` 宠卖宠 `RELEASE_ART_MAP` 兜底；`tests/turtle/test_shop_juice_wiring.lua`（11 项）双 Lua 通过。
+  - **T02 · 千星原生 5 服务端节点图 / 14 信号 / 8 自定义变量联机接入**：在 GIL 内完整编译并验证 5 张服务端节点图（`_GSTS_AP_GameLobby` `151n/201w`、`_GSTS_AP_EightRoom` `2108n/2965w`、`_GSTS_AP_EightFight` `2052n/2679w`、`_GSTS_AP_DuelProbe` `1323n/1980w`、`_GSTS_AP_DuelBattle` `2087n/2780w`，全员 `<3000` 且列表 `≤72/100`）、14 信号与 8 变量；客户端 `turtle_online_bridge.lua` 采用 `release_exact_parity` 对齐服务端核心池，补齐大厅未同步拒开、机器人补位二次确认、中局同步/终局返回大厅防卡死与 `tests/turtle/test_online_bridge.lua` 9/9（含 20/20 `release` 真实对拍）。
+  - **T03 · Hosted CI 红项定点修复与历史零回归**：修复 `tests/native/verify-m1.mjs`、`m1-input.lua`、`m3-room-input.lua`，零触碰 `v2.0.0` 冻结设计与 `v0.6.0` 正式产品契约。
+  - **T07 · 三轮独立复审签章**：`docs/evidence/t07-gap-closure-review.md` 经一轮（拦截 `[P0-1]`/`[P1-1]`/`[P1-2]`/`[P2-1]`）、二轮（拦截 `[P1-3]`）、三轮终核后正式签发 **`APPROVE_FOR_FREEZE`**。
+- **单一最终权威冻结 GIL 构建（`MILIASTRA_ALLOW_LIVE_WRITE=0`，源码零改动）**：
+  - 产物路径：`F:\super auto pets\.tools\sim-scratch\turtle-v4-final-6e0c0f0\super-auto-pets-turtle-v3.gil`
+  - 体积与哈希：`3,252,811 B`（`3,176.6 KB`），SHA-256 `657323d7b326544144f880a6d5983e4a88be443e67bb611a1dfb18365196d3ce`（`sha256sum --strict -c SHA256SUMS` 3/3 `OK`）
+  - 结构与回读：`849/850` 控件（`maxChildren=41/48`）、4 脚本合计 `579,556 B`（`turtle_art_pkg` `168,481 B`、`turtle_engine_pkg` `306,539 B`、`turtle_client_pkg` `88,233 B`、`auto_pets_turtle_v3` `16,303 B`）、5 服务端图 / 14 信号 / 8 变量、`scene_check_client` `0 errors / 0 problems`、双 Lua 回读一致通过（`TURTLE_READBACK_OK modules=25 client=13 pets=60 rare=1 tokens=7 foods=27 perks=11 art=106 outcome=loss events=14 endMs=1980`）。
+- **同包 Beyond Simulator 全端三模式 + 原生 6 动作商店微动效动态复验**：
+  - `verify-turtle-v4-sim.mjs --gil` 刷新 `docs/evidence/v4-sim-3modes-receipt.json` 与 10 张双分辨率 PNG（`ok=true`，0 异常 / 0 截断 / 0 重叠 / 0 资源警告，Arena + 1v1 + 8 人房双客户端信号闭环全通过）。
+  - `capture-sim-shop-juice.mjs --gil` 刷新 `docs/evidence/sim-shop-juice/sim-shop-juice-receipt.json`、`shop-juice-showcase.gif`（81 帧）及 6 组动作长条图/GIF（`buy`/`freeze`/`reroll`/`feed`/`swap`/`sell`，末帧复位误差全落于 `EPS_SCALE=0.001 / EPS_ROT=0.05°` 内）。
+- **全量双运行时回归门禁**：
+  - `sh scripts/check-turtle.sh`（全量 **64 种子**双 Lua 逐字节一致 + **22 套** `tests/turtle/*.lua` × 2 运行时 + `juice-runtime.lua` + 4 套 Node 20/20 + `v2.0.0` 冻结树校验）→ **`SAP_TURTLE_RESULT=passed`**。
+  - `sh scripts/check-rules.sh`（于洁净 `6e0c0f0` worktree 实跑，含 `backlog doctor`、`design-contract`、`product-release` 9/9 及全部 15 套 `tests/*.lua` × Lua 5.4/5.3）→ **`SAP_RULES_RESULT=passed`**；工作区 `*.gil` 数量为 **`0`**。
+  - 最终总账本 [`docs/evidence/v4-final-delivery-summary.md`](v4-final-delivery-summary.md) 已同步更新完毕，等待主控收口提交与推送。
