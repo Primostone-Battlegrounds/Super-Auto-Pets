@@ -81,3 +81,22 @@
   - `capture-sim-shop-juice.mjs --gil`：81 帧总集锦（`1,369,726 B`）与 6 动作微动效全部 `PASS`。
   - `bash scripts/check-turtle.sh`（全量 64 种子 + 22×2=44 套 Lua + 20/20 Node）→ **`SAP_TURTLE_RESULT=passed`**。
   - `bash scripts/check-rules.sh`（洁净冻结树与文档提交 HEAD）→ **`SAP_RULES_RESULT=passed`**。
+
+## Wave 6：成熟独立游戏终版冻结发布（Owner 亲选 12 项 SFX / 自启 BGM / 全局图形与确认统一 / 3 模式轻量引导，已完成）
+- **冻结源码提交（Commit A）**：`b06e5dc3181c5011f9c69e4594b43d84ced70d3e`（`b06e5dc`）— 零改动 `docs/design/revisions/v2.0.0/`、`platform/product-release.json`、`platform/game-native.mjs`、`platform/game_lobby.ts`、`platform/m1-ui.mjs`、`platform/m3-room-ui.mjs`，工作区 0 个 `.gil`。
+- **5 项成熟独游级终版升级**：
+  1. **Owner 亲选 12 项精确 SFX 实装**：全面采用 Owner 试听工作台（`audio-picker` 保留未删）最终选定的 12 项原生音频 ID：`50884, 10034, 50899, 50017, 50871, 50222, 40113, 50867, 40320, 50622, 50920, 50055`。
+  2. **服务端入场自动启动 BGM `10006`《畅舒的行歌》**：`_GSTS_AP_GameLobby`（`193n/281w`）通过 `whenEntityIsCreated` + `AP_BGM_BOOT`（`[2, 5, 10]`，音量 `70n` + `startPausePlayerBackgroundMusic(player, true)`）实现进场自启与 `AP_AudioBgm` 同步。
+  3. **全局图形化统一**：TopHud 回合沙漏 `103139` + `第N轮`；商店提示与图鉴详情采用分阶着色 `★N` 徽章 + 金色星币 `105077`；攻击拳套放大至 `44×44` `#DE7A14` 与生命红心 `1:1` 视觉平衡。
+  4. **100% 全局统一 `返回大厅` 确认弹窗**：商店、战斗、中局结算与终局结算全部收口至统一确认模态框（三模式 `pauseLobbyConfirmVerified` & `settlementLobbyConfirmVerified` 全项 `PASS`）。
+  5. **Steam 原版风格轻量三模式新手引导（0 额外控件）**：每模式首次入场 3 行核心目标卡片（`sim-mode-intro-1600x900.png`）+ 不阻塞操作的第 1 轮商店轻提示，总控件降至 `847/850`。
+- **独立隔离视觉与代码盲审终裁**：Isolated Visual & Code Blind Reviewer 签发 **`9.6 / 10`（`APPROVE_FOR_FINAL_FREEZE`，零阻塞问题）**。
+- **单一权威最终冻结 GIL（`MILIASTRA_ALLOW_LIVE_WRITE=0`，临时 `turtle-v4-p9-rc` 已清除）**：
+  - 产物路径：`F:\super auto pets\.tools\sim-scratch\turtle-v4-final-b06e5dc\super-auto-pets-turtle-v3.gil`
+  - 体积与哈希：`3,295,913 B`（`3,218.7 KB / 3.14 MB ≤ 4 MiB`），SHA-256 `fa53e6779c58cfd0b70277ca4535645b6f962084cba521a3ef39d236daec42f5`（`sha256sum --strict -c SHA256SUMS` 3/3 `OK`）。
+  - 结构与回读：`847/850` 控件（`maxChildren=41/48`）、4 脚本合计 `611,504 B`（`turtle_art_pkg` `167,517 B`、`turtle_engine_pkg` `318,126 B`、`turtle_client_pkg` `104,990 B`、`auto_pets_turtle_v3` `20,871 B`）、5 服务端图（全 `<3000`）/ 15 信号 / 9 变量、`scene_check_client` **0 errors / 0 warnings**、双 Lua 5.3.6 & 5.4.6 回读逐字节一致。
+- **同包全量验证通过**：
+  - `verify-turtle-v4-sim.mjs --gil`：13 张实拍图（新增 `sim-mode-intro-1600x900.png`）0 异常 / 0 截断 / 0 重叠 / 0 警告，三模式（含 `modeIntroOnceVerified`、`graphicalTierCoinHourglassVerified`、`settlementLobbyConfirmVerified`、`pauseLobbyConfirmVerified`、`threeStateAudioAndBgmSignalVerified`）全 `PASS`。
+  - `capture-sim-shop-juice.mjs --gil`：81 帧总集锦（`1,177,961 B`）与 6 动作微动效全部 `PASS`。
+  - `bash scripts/check-turtle.sh`（全量 64 种子 + 22×2=44 套 Lua 含 `test_client_state.lua` 10/10 & `test_online_bridge.lua` 13/13 + 20/20 Node）→ **`SAP_TURTLE_RESULT=passed`**。
+  - `bash scripts/check-rules.sh`（洁净提交 HEAD）→ **`SAP_RULES_RESULT=passed`**。
