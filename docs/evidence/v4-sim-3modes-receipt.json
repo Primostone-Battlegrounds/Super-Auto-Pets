@@ -1,7 +1,7 @@
 {
   "ok": true,
   "controlCount": 847,
-  "gilPath": "F:\\super auto pets\\.tools\\sim-scratch\\turtle-v4-final-b06e5dc\\super-auto-pets-turtle-v3.gil",
+  "gilPath": "F:\\super auto pets\\.tools\\sim-scratch\\turtle-v4-final-49aab93\\super-auto-pets-turtle-v3.gil",
   "serverWireProfile": "release_exact_parity",
   "serverTransport": "beyond_simulator_signal_fixture",
   "modes": {
@@ -23,6 +23,7 @@
       "pauseLobbyConfirmVerified": true,
       "settlementLobbyConfirmVerified": true,
       "exitGuideModalVerified": true,
+      "exitStageSignalVerified": true,
       "continueMatchVerified": true,
       "graphicalTierCoinHourglassVerified": true,
       "petpedia106Verified": true,
@@ -38,6 +39,7 @@
       "modeIntroOnceVerified": true,
       "unsyncedRefusalVerified": true,
       "unsyncedClickToRetryVerified": true,
+      "multiplayerExitSafeGuardVerified": true,
       "privateShopIsolationVerified": true,
       "realClientSignalsVerified": [
         "AP_GameChooseMode",
