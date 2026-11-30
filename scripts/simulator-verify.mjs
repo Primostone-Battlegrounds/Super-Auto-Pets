@@ -15,7 +15,8 @@ assert.equal(revision(mcp),lock.mcp.commit,'MCP revision differs from toolchain 
 assert.equal(revision(sim),lock.simulator.commit,'Simulator revision differs from toolchain lock');
 for(const directory of [mcp,sim]){const changed=execFileSync('git',['-C',directory,'diff','--name-only','HEAD'],{encoding:'utf8'}).trim().split('\n').filter(Boolean);assert.ok(changed.every(file=>file==='npm-shrinkwrap.json'),'Tracked tool source changed: '+changed.join(','));}
 const buildPath=path.join(path.dirname(gil),'BUILD.json');
-const build=fs.existsSync(buildPath)?JSON.parse(fs.readFileSync(buildPath)):{};
+const hasBuild=fs.existsSync(buildPath);
+const build=hasBuild?JSON.parse(fs.readFileSync(buildPath)):{};
 const formal = build.buildProfile === 'formal';
 const portraitHome = formal ? 'PortraitPool' : 'Practice';
 const {save,receipt}=await nativeSimulatorSave(mcp,gil,process.env.SIMULATOR_UI??'AutoPetsGame');
@@ -108,6 +109,12 @@ for(const {canvasId,playerCount,mode} of configurations) {
   // Deliberate server fixture: upstream simulator does not execute the GIL graphs.
   if((process.env.SIMULATOR_UI??'AutoPetsGame')==='AutoPetsGame'&&!mode) {
     requireText('Lobby/Title', /小动物自走棋/u);
+    const guideControls = control('Lobby').children.map(child => child.name)
+      .filter(name => name === 'Guide' || name === 'GuideDetails').sort();
+    const previewLobbyGuide = hasBuild ? build.buildProfile === 'internal' && build.previewLobbyGuide === true
+      : guideControls.length > 0;
+    assert.deepEqual(guideControls, previewLobbyGuide ? ['Guide', 'GuideDetails'] : [],
+      'The lobby guide requires an explicit internal preview build');
     if (formal) {
       requireText('Lobby/BuildVersion', /^v\d+\.\d+\.\d+ · [a-f0-9]{12}$/u);
       assert.equal(visibleText('Lobby/BuildVersion').text, formalBuildLabel(build));
@@ -132,6 +139,29 @@ for(const {canvasId,playerCount,mode} of configurations) {
     await capture('lobby-fixture');
     requireText('Lobby/Status', /已进入 1 人/u);
     assert.equal(visibleText('Lobby/Feedback')?.text ?? '', '', 'A current room snapshot clears the outdated connection message');
+    if (previewLobbyGuide) {
+      const guideButton = 'Lobby/Guide/Hit';
+      const guideTitle = 'Lobby/Guide/Title';
+      const guideDetails = 'Lobby/GuideDetails';
+      const lobbyHelp = 'Lobby/Help';
+      const help = visibleText(lobbyHelp).text;
+      const messages = lobbyMessages().length;
+      requirePlayButton(guideButton, ['Lobby/Exit/Hit', guideDetails]);
+      requireText(guideTitle, /^玩法说明$/u);
+      assert.ok(!visibleText(guideDetails), 'The guide must start closed');
+      click(guideButton);
+      await capture('lobby-guide-open');
+      requireText(guideTitle, /^关闭说明$/u);
+      requireText(guideDetails, /^AI 练习.+电脑对战。\n好友 1v1.+开局。\n八人吃鸡.+机器人补齐。$/u);
+      assert.equal(visibleText(guideDetails).textLayout.visibleLineCount, 3);
+      assert.ok(!visibleText(lobbyHelp), 'The opened guide replaces the normal lobby help text');
+      click(guideButton);
+      await capture('lobby-guide-closed');
+      requireText(guideTitle, /^玩法说明$/u);
+      assert.ok(!visibleText(guideDetails), 'Closing the guide removes its description from the canvas');
+      assert.equal(visibleText(lobbyHelp)?.text, help);
+      assert.equal(lobbyMessages().length, messages, 'The guide is local to the lobby client');
+    }
     if (!formal) {
       click('Lobby/Choices/Duel/Hit');
       await capture('duel-wait-fixture');
