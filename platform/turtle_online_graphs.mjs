@@ -146,11 +146,26 @@ function extendTurtleLobbyWithBgm(source) {
       authenticated = true;
       if (f.getCustomVariable(player, 'AP_BgmState').asType('int') === 0n) {
         f.setCustomVariable(player, 'AP_BgmState', 1n, false);
-        f.modifyPlayerBackgroundMusic(player, 10006n, 0, 86, 45n, true, 0, 1, true);
+        f.modifyPlayerBackgroundMusic(player, 10006n, 0, 86, 70n, true, 0, 1, true);
+        f.startPausePlayerBackgroundMusic(player, true);
       }
     }`,
   );
-  out = out.slice(0, -3) + `}).onSignal(audioBgm, (event, f) => {
+  out = out.slice(0, -3) + `}).on('whenEntityIsCreated', (evt, f) => {
+  f.startTimer(evt.eventSourceEntity, 'AP_BGM_BOOT', false, [2, 5, 10]);
+  f.printString('AUTO_PETS_BGM boot_timer');
+}).on('whenTimerIsTriggered', (evt, f) => {
+  if (evt.timerName !== 'AP_BGM_BOOT') return;
+  const players = f.getListOfPlayerEntitiesOnTheField();
+  for (const player of players) {
+    if (f.getCustomVariable(player, 'AP_BgmState').asType('int') === 0n) {
+      f.setCustomVariable(player, 'AP_BgmState', 1n, false);
+      f.modifyPlayerBackgroundMusic(player, 10006n, 0, 86, 70n, true, 0, 1, true);
+      f.startPausePlayerBackgroundMusic(player, true);
+      f.printString('AUTO_PETS_BGM started');
+    }
+  }
+}).onSignal(audioBgm, (event, f) => {
   const players = f.getListOfPlayerEntitiesOnTheField();
   const actor = event.signalSourceEntity;
   for (const player of players) {
@@ -159,7 +174,7 @@ function extendTurtleLobbyWithBgm(source) {
       if (event.params.enabled) {
         if (bgmState !== 1n) {
           f.setCustomVariable(player, 'AP_BgmState', 1n, false);
-          f.modifyPlayerBackgroundMusic(player, 10006n, 0, 86, 45n, true, 0, 1, true);
+          f.modifyPlayerBackgroundMusic(player, 10006n, 0, 86, 70n, true, 0, 1, true);
           f.startPausePlayerBackgroundMusic(player, true);
         }
       } else {

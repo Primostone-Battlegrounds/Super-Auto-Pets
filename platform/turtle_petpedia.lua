@@ -119,9 +119,9 @@ end
 local function tier_label(tier, kind, generated, rare)
     if kind == "perk" then return "装备" end
     if kind == "token" then return "召唤物" end
-    if rare then return "稀有 · 1阶" end
+    if rare then return "稀有 · ★1" end
     if generated then return "衍生食物" end
-    return string.format("%d 阶", tier or 1)
+    return string.format("★%d", tier or 1)
 end
 
 local function make_entry(kind, art_kind, def, art)
@@ -293,34 +293,33 @@ local function build_hints(kind, entry, ctx, offer, unit)
     if kind == "pet" or kind == "reward" then
         local cost = offer and offer.cost or entry.cost or 3
         if (ctx.gold or 0) < cost then
-            hints[#hints + 1] = string.format("金币不足（需 %d 金币）", cost)
+            hints[#hints + 1] = "金币不足，可先冻结保留至下回合"
         else
-            if (ctx.team_size or 0) < 5 then hints[#hints + 1] = string.format("点击空位或拖拽入阵购买（%d 金币）", cost) end
-            if ctx.can_combine then hints[#hints + 1] = string.format("点击同名友军购买合并升星（%d 金币）", cost)
+            if (ctx.team_size or 0) < 5 then hints[#hints + 1] = "点击空位或拖拽入阵购买" end
+            if ctx.can_combine then hints[#hints + 1] = "点击同名友军购买合并升星"
             elseif (ctx.team_size or 0) >= 5 then hints[#hints + 1] = "阵容已满，可合并到同名友军或先出售一名队员" end
         end
         hints[#hints + 1] = (offer and offer.frozen) and "点击解冻恢复下轮刷新" or "点击冻结可保留至下回合"
     elseif kind == "food" then
         local cost = offer and offer.cost or entry.cost or 3
         if (ctx.gold or 0) < cost then
-            hints[#hints + 1] = string.format("金币不足（需 %d 金币）", cost)
+            hints[#hints + 1] = "金币不足，可先冻结保留至下回合"
         elseif entry.id == "canned_food" then
-            hints[#hints + 1] = string.format("再次点击立即生效：永久强化当前及未来在售宠物（%d 金币）", cost)
+            hints[#hints + 1] = "再次点击立即生效：永久强化当前及未来在售宠物"
         elseif entry.auto_target then
             hints[#hints + 1] = (ctx.team_size or 0) > 0
-                and string.format("再次点击立即生效：自动作用于%s（%d 金币）", entry.auto_target, cost)
+                and ("再次点击立即生效：自动作用于" .. entry.auto_target)
                 or "阵容为空，请先上阵至少一只动物再使用群体食物"
         elseif entry.id == "sleeping_pill" then
-            hints[#hints + 1] = string.format("选择一名友军使用，触发商店阵亡效果（%d 金币）", cost)
+            hints[#hints + 1] = "点击友军使用，触发商店阵亡效果"
         else
-            hints[#hints + 1] = string.format("选择或拖拽至一名友军喂食（%d 金币）", cost)
+            hints[#hints + 1] = "点击友军或拖拽喂食"
         end
         hints[#hints + 1] = (offer and offer.frozen) and "点击解冻恢复下轮刷新" or "点击冻结可保留至下回合"
     elseif kind == "team" then
-        local sell_value = (unit and unit.level or 1) + (unit and unit.cake_bonus or 0)
         hints[#hints + 1] = ctx.has_same_ally and "拖拽至同名友军可合并升星，点击其他站位可换位"
             or "点击或拖拽至其他站位调整攻防顺序"
-        hints[#hints + 1] = string.format("出售可返还 %d 金币", sell_value)
+        hints[#hints + 1] = "点击下方出售按钮可返还金币"
     end
     return hints
 end
@@ -356,6 +355,7 @@ function petpedia.build_tooltip(ctx, catalog, art, index)
         id = entry.id, kind = kind, entry_kind = entry.kind,
         art_id = entry.art_id, art_kind = entry.art_kind, art_layer_count = entry.art_layer_count,
         name = entry.name, en_name = entry.en_name, tier = entry.tier, tier_label = entry.tier_label,
+        rare = entry.rare == true, generated = entry.generated == true,
         attack = atk, health = hp,
         base_atk = unit and unit.base_atk or atk, base_hp = unit and unit.base_hp or hp,
         temp_atk = unit and unit.temp_atk or 0, temp_hp = unit and unit.temp_hp or 0,

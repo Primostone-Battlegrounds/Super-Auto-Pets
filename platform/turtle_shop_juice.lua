@@ -10,7 +10,7 @@ local DURATIONS = {
 }
 local SOUND_FOR_KIND = {
     buy = "buy", sell = "sell", reroll = "reroll", freeze = "freeze", unfreeze = "unfreeze",
-    feed = "feed", merge = "merge", level_up = "level_up", swap = "swap", reward = "summon", faint = "faint", error = "error",
+    feed = "feed", merge = "merge", level_up = "level_up", swap = "swap", reward = "reward", faint = "faint", error = "error",
 }
 M.SOUND_PRIORITY = {
     level_up = 7, faint = 6, merge = 5, feed = 5, error = 5,
@@ -228,7 +228,7 @@ function M.sound_for_event(ev)
     if not ev then return nil end
     local key = ev.soundKey or SOUND_FOR_KIND[ev.kind]
     if not key then return nil end
-    local hook = SOUND_HOOKS[key]
+    local hook = SOUND_HOOKS[key] or (key == "reward" and SOUND_HOOKS.summon or nil)
     return {
         soundKey = key,
         staticId = ev.staticId or (hook and hook.staticId or nil),

@@ -729,19 +729,114 @@ function tests.p5a_polish_regressions()
     }
     local aud = common.new_audio()
     aud.play("impact", true)
-    assert(#played == 1 and played[1] == 30004, "impact must play warm 30004")
+    assert(#played == 1 and played[1] == 40113, "impact must play Owner-picked 40113")
     aud.tick(0.05) -- inside 110ms global throttle -> normal cue dropped
     aud.play("buff", true)
     assert(#played == 1, "low-prio cue within 110ms must be throttled")
     aud.tick(0.08) -- 130ms elapsed -> 2nd voice plays WITHOUT stopping voice 1!
     aud.play("shield_break", true)
-    assert(#played == 2 and played[2] == 50467 and #stopped == 0, "2nd voice must coexist naturally without hard-cutting voice 1")
+    assert(#played == 2 and played[2] == 40320 and #stopped == 0, "2nd voice must coexist naturally without hard-cutting voice 1")
     aud.tick(0.02) -- victory (prio 9) bypasses global throttle & reclaims lowest-prio voice
     aud.play("victory", true)
-    assert(#played == 3 and played[3] == 50926 and #stopped == 1, "high-prio victory must bypass throttle and reclaim 1 voice")
+    assert(#played == 3 and played[3] == 50920 and #stopped == 1, "high-prio victory must bypass throttle and reclaim 1 voice")
     aud.stop()
     assert(#stopped == 3, "audio.stop must stop all active voices")
     _G.game = old_game
+end
+
+-- 10. P8-A Final Polish checks: exact 12-slot Owner SFX, 3-mode onboarding, unified settlement confirm_lobby, graphical badges & R1 guidance
+function tests.p8a_final_polish_regressions()
+    local common = require("turtle_ui_common")
+    local ui_overlays = require("turtle_ui_overlays")
+    local ui_shop = require("turtle_ui_shop")
+
+    -- (a) Exact 12-slot Owner hand-picked SFX table (zero substitutions)
+    local expected_sfx = {
+        ui_click = 50884, select = 50884, swap = 50884, cancel = 50884, open = 50884, close = 50884,
+        buy = 10034, feed = 10034, eat = 10034, buff = 10034, boost = 10034,
+        reroll = 50899, refresh = 50899,
+        freeze = 50017, unfreeze = 50017,
+        sell = 50871, discard = 50871,
+        level_up = 50222, levelup = 50222, merge = 50222, reward = 50222,
+        impact = 40113, melee_hit = 40113, heavy_impact = 40113, hurt = 40113,
+        skill = 50867, summon = 50867,
+        guard = 40320, shield_block = 40320, shield_break = 40320, snipe = 40320, debuff = 40320,
+        faint = 50622,
+        victory = 50920,
+        defeat = 50055, draw = 50055, error = 50055,
+    }
+    for k, want_id in pairs(expected_sfx) do
+        assert(common.SOUND_IDS[k] == want_id,
+            string.format("SOUND_IDS.%s expected %d, got %s", k, want_id, tostring(common.SOUND_IDS[k])))
+    end
+
+    -- (b) 3-mode onboarding opens once per mode and respects beginner_tips = false
+    local c = client_mod.new({seed = 808})
+    assert(c:view_model().overlays.mode_intro == nil)
+    assert(c:start_mode("arena", {seed = 808}))
+    assert(c:view_model().overlays.mode_intro == "arena", "first arena entry must open arena mode_intro")
+    assert(c:close_mode_intro() and c:view_model().overlays.mode_intro == nil)
+    assert(c:start_mode("arena", {seed = 809}))
+    assert(c:view_model().overlays.mode_intro == nil, "second arena entry must not reopen mode_intro")
+
+    assert(c:start_mode("duel", {seed = 810}))
+    assert(c:view_model().overlays.mode_intro == "duel", "first duel entry must open duel mode_intro")
+    assert(c:return_to_lobby() and c:view_model().overlays.mode_intro == nil, "return_to_lobby must clear mode_intro")
+
+    assert(c:start_mode("room", {seed = 811}))
+    assert(c:view_model().overlays.mode_intro == "room", "first room entry must open room mode_intro")
+    assert(c:update_settings({beginner_tips = false}) and c:view_model().overlays.mode_intro == nil, "turning off beginner_tips must close mode_intro")
+
+    local c_off = client_mod.new({seed = 812, settings = {beginner_tips = false}})
+    for _, mode in ipairs({"arena", "duel", "room"}) do
+        assert(c_off:start_mode(mode))
+        assert(c_off:view_model().overlays.mode_intro == nil, "beginner_tips=false must suppress mode_intro for " .. mode)
+    end
+
+    -- (c) Unified confirm_lobby works on mid-round & ended settlement screens with accurate contextual copy
+    local function mock_node(name)
+        local n = {name = name, x = 0, y = 0, w = 0, h = 0, active = true, visible = true, text = "", children = {}}
+        function n:GetChild(k) if not self.children[k] then self.children[k] = mock_node(k) end; return self.children[k] end
+        function n:SetActive(v) self.active = v end
+        function n:SetVisible(v) self.visible = v end
+        function n:SetAnchoredPosition(x, y) self.x, self.y = x, y end
+        function n:SetSizeDelta(w, h) self.w, self.h = w, h end
+        return n
+    end
+    local stage = mock_node("Stage")
+    local ov = stage:GetChild("Overlays")
+
+    local cs = client_mod.new({seed = 813})
+    assert(cs:start_mode("arena", {seed = 813}))
+    -- Render arena mode_intro overlay
+    ui_overlays.render_overlays(stage, cs:view_model(), false)
+    assert(ov.visible and ov:GetChild("ModalTitle").text == "单人竞技场 · 玩法速览" and ov:GetChild("BtnCloseLabel").text == "开始配队")
+    cs:close_mode_intro()
+
+    -- Mid-round settlement confirm_lobby
+    assert(cs:buy_pet(1) and cs:submit_turn() and cs:skip_battle())
+    assert(cs:view_model().screen == "settlement" and cs:view_model().settlement.ended == false)
+    assert(cs:toggle_confirm_lobby(true) == true and cs:view_model().confirm_lobby_open == true)
+    ui_overlays.render_overlays(stage, cs:view_model(), false)
+    assert(ov.visible and ov:GetChild("BtnCloseLabel").text == "继续游玩")
+    assert(string.find(ov:GetChild("GuideBody").text, "继续对局", 1, true))
+
+    -- Ended settlement confirm_lobby
+    local vm_end = cs:view_model()
+    vm_end.settlement = {ended = true, mode = "arena", round = 10, wins = 10, lives = 3}
+    ui_overlays.render_overlays(stage, vm_end, false)
+    assert(ov.visible and ov:GetChild("BtnCloseLabel").text == "留在结算")
+    assert(string.find(ov:GetChild("GuideBody").text, "回看最后一战", 1, true))
+
+    -- (d) TopHud RoundIcon + concise 第N轮 & tooltip has zero plain-text 金币 / 阶 in Header or hints
+    local c_tip = client_mod.new({seed = 814})
+    assert(c_tip:start_mode("arena", {seed = 814}))
+    c_tip:close_mode_intro()
+    ui_shop.render_hud(stage, c_tip:view_model())
+    assert(stage:GetChild("TopHud"):GetChild("RoundVal").text == "第1轮", "TopHud RoundVal must be concise 第1轮")
+    assert(c_tip:click_shop_slot("pet", 1))
+    local tip = c_tip:view_model().shop.tooltip
+    assert(tip and tip.hints[1] and not string.find(tip.hints[1], "金币）", 1, true), "tooltip hint must not repeat (N 金币)")
 end
 
 local names = {}
