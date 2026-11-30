@@ -68,9 +68,8 @@ local function make_entry_transport()
                 local s = game.ServerSignal("AP_RoomRequest")
                 s:AddInt(fields[1][2] or 0); s:AddInt(fields[2][2] or 0); s:AddInt(fields[3][2] or 0); s:AddInt(fields[4][2] or 0)
                 s:AddInt(fields[5][2] or 0); s:AddInt(fields[6][2] or 0); s:AddInt(fields[7][2] or 0); s:SendSignal()
-            elseif name == "AP_AudioBgm" then
-                local s = game.ServerSignal("AP_AudioBgm")
-                s:AddBool(fields[1][2] == true); s:SendSignal()
+            elseif name == "AP_AudioBgm" then local s = game.ServerSignal("AP_AudioBgm"); s:AddBool(fields[1][2] == true); s:SendSignal()
+            elseif name == "AP_StageExit" then local s = game.ServerSignal("AP_StageExit"); s:SendSignal()
             end
         end,
     }
@@ -142,7 +141,7 @@ local function refresh_all()
     elseif scr == "settlement" then ui_overlays.render_settlement(stage, pool, vm)
     elseif scr == "petpedia" then ui_overlays.render_petpedia(stage, pool, vm) end
 
-    ui_overlays.render_overlays(stage, vm, standings_open)
+    ui_overlays.render_overlays(stage, vm, standings_open, online_ctl and online_ctl.lobby_view() or nil)
     play_feedback_sounds(scr)
 end
 
@@ -300,7 +299,11 @@ local function wire_all()
 
     -- Overlays (Settings 3-state audio / Standings / Guide / Exit / Confirm Lobby)
     on_click("Overlays/BtnCloseHit", close_all_overlays)
-    on_click("Overlays/BtnConfirmHit", function() close_all_overlays(); return_to_lobby() end)
+    on_click("Overlays/BtnConfirmHit", function()
+        if raw_client and raw_client.exit_open then
+            app.toggle_exit(false); if audio then audio.stop() end
+            if online_ctl and online_ctl.request_exit_stage then online_ctl.request_exit_stage() end
+        else close_all_overlays(); return_to_lobby() end end)
     on_click("Overlays/SettingsBody/ToggleSoundHit", function()
         local nxt = AUDIO_CYCLE[raw_client.settings.audio_mode or "all"] or "all"
         app.update_settings({audio_mode = nxt})

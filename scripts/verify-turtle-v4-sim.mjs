@@ -436,14 +436,24 @@ for (const cfg of [
   // Capture Lobby (clean initial state)
   report.push(await auditAndCapture(`sim-lobby-${cfg.tag}.png`, `Lobby (${cfg.tag})`));
 
-  // Lobby Exit Guide modal verification
+  // Lobby Solo Exit modal verification (Confirm emits real AP_StageExit -> server f.settleStage())
+  const exitBefore = session.server.inbound().filter(e => e.name === 'AP_StageExit').length;
   click('Stage/LobbyFront/BtnExitHit');
-  assert.equal(findControl('Stage/Overlays').visible, true, 'BtnExitHit must open Exit Guide modal');
+  assert.equal(findControl('Stage/Overlays').visible, true, 'BtnExitHit must open Exit modal');
   assert.equal(readText('Stage/Overlays/ModalTitle'), '退出游戏');
+  assert.match(readText('Stage/Overlays/GuideBody'), /千星官方退出结算/);
   assert.match(readText('Stage/Overlays/GuideBody'), /ESC/);
-  assert.match(readText('Stage/Overlays/GuideBody'), /退出奇域/);
+  assert.equal(readText('Stage/Overlays/BtnCloseLabel'), '留在这里');
+  assert.equal(findControl('Stage/Overlays/BtnConfirmBg').visible, true, 'Solo exit modal must show BtnConfirm');
+  assert.equal(readText('Stage/Overlays/BtnConfirmLabel'), '确认退出');
   click('Stage/Overlays/BtnCloseHit');
-  assert.equal(findControl('Stage/Overlays').visible, false, 'BtnCloseHit must close Exit Guide modal');
+  assert.equal(findControl('Stage/Overlays').visible, false, 'BtnCloseHit must close Solo Exit modal');
+  assert.equal(findControl('Stage/LobbyFront').visible, true, 'BtnCloseHit must keep player in Lobby');
+  assert.equal(session.server.inbound().filter(e => e.name === 'AP_StageExit').length, exitBefore, 'Cancel must NOT emit AP_StageExit');
+  click('Stage/LobbyFront/BtnExitHit');
+  click('Stage/Overlays/BtnConfirmHit');
+  assert.equal(findControl('Stage/Overlays').visible, false, 'BtnConfirmHit must close Solo Exit modal');
+  assert.equal(session.server.inbound().filter(e => e.name === 'AP_StageExit').length, exitBefore + 1, 'Solo Confirm Exit must emit AP_StageExit');
 
   // Arena Shop: verify first-entry mode_intro modal, dismiss cleanly, then buy, reroll, freeze, feed
   click('Stage/LobbyFront/BtnArenaHit');
@@ -600,6 +610,7 @@ modeReceipts.arena = {
   pauseLobbyConfirmVerified: true,
   settlementLobbyConfirmVerified: true,
   exitGuideModalVerified: true,
+  exitStageSignalVerified: true,
   continueMatchVerified: true,
   graphicalTierCoinHourglassVerified: true,
   petpedia106Verified: true,
@@ -635,6 +646,19 @@ modeReceipts.arena = {
   session.server.sendToClient('AP_GameLobby', [0, 2, 0, 0, 0, p2Poll.values[2], 2, 0, 0, 0], { target: 'Player2' });
   simSession.stepPlay(session, 1 / 60);
   assert.match(readText('Stage/LobbyFront/Subtitle'), /已进入 2 人/);
+
+  // Multiplayer-safe Lobby Exit modal verification (present > 1 must hide BtnConfirm and show ESC guidance)
+  const mpExitBefore = session.server.inbound().filter(e => e.name === 'AP_StageExit').length;
+  click('Stage/LobbyFront/BtnExitHit');
+  assert.equal(findControl('Stage/Overlays').visible, true, 'BtnExitHit must open Multiplayer Exit modal');
+  assert.equal(readText('Stage/Overlays/ModalTitle'), '退出游戏');
+  assert.match(readText('Stage/Overlays/GuideBody'), /多人房间/);
+  assert.match(readText('Stage/Overlays/GuideBody'), /退出奇域/);
+  assert.equal(readText('Stage/Overlays/BtnCloseLabel'), '知道了');
+  assert.equal(findControl('Stage/Overlays/BtnConfirmBg').visible, false, 'Multiplayer exit modal must hide BtnConfirm');
+  click('Stage/Overlays/BtnCloseHit');
+  assert.equal(findControl('Stage/Overlays').visible, false, 'BtnCloseHit must close Multiplayer Exit modal');
+  assert.equal(session.server.inbound().filter(e => e.name === 'AP_StageExit').length, mpExitBefore, 'Multiplayer exit modal must NOT emit AP_StageExit');
 
   // (c) Player 1 clicks BtnDuelHit -> real AP_GameChooseMode(2, false, reqId) sent!
   click('Stage/LobbyFront/BtnDuelHit');
@@ -784,6 +808,7 @@ modeReceipts.arena = {
     modeIntroOnceVerified: true,
     unsyncedRefusalVerified: true,
     unsyncedClickToRetryVerified: true,
+    multiplayerExitSafeGuardVerified: true,
     privateShopIsolationVerified: true,
     realClientSignalsVerified: ['AP_GameChooseMode', 'AP_DuelRequest:buy', 'AP_DuelRequest:ready', 'AP_DuelRequest:continue'],
     tamperedReplayRejected: true,

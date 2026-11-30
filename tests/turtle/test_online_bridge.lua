@@ -787,11 +787,13 @@ function tests.lazy_duel_attach_detach_and_bgm()
     assert(ctl.is_connected())
     assert(reg_counts["AP_GameLobby"] == 1 and reg_counts["AP_DuelSnapshot"] == nil and reg_counts["AP_RoomView"] == nil)
 
-    -- set_bgm(true / false) emits AP_AudioBgm
+    -- set_bgm(true / false) emits AP_AudioBgm & request_exit_stage() emits AP_StageExit
     assert(ctl.set_bgm(true))
     assert(bus.sent[#bus.sent].name == "AP_AudioBgm" and bus.sent[#bus.sent].values[1] == true)
     assert(ctl.set_bgm(false))
     assert(bus.sent[#bus.sent].name == "AP_AudioBgm" and bus.sent[#bus.sent].values[1] == false)
+    assert(ctl.request_exit_stage())
+    assert(bus.sent[#bus.sent].name == "AP_StageExit" and #bus.sent[#bus.sent].values == 0)
 
     -- query_lobby emits AP_GameChooseMode(0)
     assert(ctl.query_lobby())
@@ -802,11 +804,14 @@ function tests.lazy_duel_attach_detach_and_bgm()
     assert(reg_counts["AP_DuelSnapshot"] == 1 and reg_counts["AP_DuelMarket"] == 1 and reg_counts["AP_DuelReplay"] == 1)
     assert(reg_counts["AP_RoomView"] == nil)
 
-    -- detach() unregisters all active signals cleanly and blocks set_bgm while detached
+    -- detach() unregisters all active signals cleanly and blocks set_bgm & request_exit_stage while detached
     ctl.detach()
     assert(not ctl.is_connected())
     assert(unreg_counts["AP_GameLobby"] == 1 and unreg_counts["AP_DuelSnapshot"] == 1 and unreg_counts["AP_DuelMarket"] == 1 and unreg_counts["AP_DuelReplay"] == 1)
     assert(ctl.set_bgm(true) == false)
+    assert(ctl.request_exit_stage() == false)
+    local ok_ex, err_ex = ctl.bridge.request_exit_stage()
+    assert(ok_ex == false and err_ex == "offline")
 
     -- attach() rebinds AP_GameLobby + Duel signals and resyncs without duplicating
     assert(ctl.attach() and ctl.is_connected())
