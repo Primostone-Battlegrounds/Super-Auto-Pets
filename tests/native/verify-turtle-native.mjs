@@ -178,6 +178,36 @@ const decodedGraphs = new Map(Object.entries(ids).map(([key, id]) => {
 const lobbyNodes = decodedGraphs.get('lobby');
 const lobbyNodesByIndex = new Map(lobbyNodes.map(node => [node.nodeIndex, node]));
 const inPin = (node, index) => node.pins.find(pin => pin.i1?.kind === 3 && pin.i1.index === index);
+// The native engine evaluates list reads when the write consumes them.
+// Save the old seat before the first write changes the list.
+const roomNodes = decodedGraphs.get('room');
+const roomNodesByIndex = new Map(roomNodes.map(node => [node.nodeIndex, node]));
+const inputSource = (node, index) => inPin(node, index)?.connects[0];
+const nextNode = node => node.pins.find(pin => pin.i1?.kind === 2)?.connects[0]?.id;
+const sameOutput = (left, right) => left && right && left.id === right.id
+  && left.connect?.index === right.connect?.index;
+const swaps = roomNodes.filter(node => {
+  const next = roomNodesByIndex.get(nextNode(node));
+  if (node.genericId?.nodeId !== 160 || next?.genericId?.nodeId !== 160) return false;
+  const read = roomNodesByIndex.get(inputSource(node, 2)?.id);
+  return read?.genericId?.nodeId === 128
+    && sameOutput(inputSource(node, 0), inputSource(next, 0))
+    && sameOutput(inputSource(node, 0), inputSource(read, 0))
+    && sameOutput(inputSource(next, 1), inputSource(read, 1));
+});
+assert.equal(swaps.length, 1, 'Expected one native shuffle swap');
+const [firstSwapWrite] = swaps;
+const secondSwapWrite = roomNodesByIndex.get(nextNode(firstSwapWrite));
+const savedValue = roomNodesByIndex.get(inputSource(secondSwapWrite, 2)?.id);
+assert.equal(savedValue?.genericId?.nodeId, 18, 'Shuffle must write a saved local value');
+const saveValue = roomNodes.find(node => node.genericId?.nodeId === 19
+  && inputSource(node, 0)?.id === savedValue.nodeIndex && nextNode(node) === firstSwapWrite.nodeIndex);
+assert.ok(saveValue, 'Shuffle must save the old seat before overwriting it');
+const savedRead = roomNodesByIndex.get(inputSource(saveValue, 1)?.id);
+assert.equal(savedRead?.genericId?.nodeId, 128, 'Expected a native list read for the old seat');
+assert.ok(sameOutput(inputSource(savedRead, 0), inputSource(firstSwapWrite, 0))
+  && sameOutput(inputSource(savedRead, 1), inputSource(firstSwapWrite, 1)),
+  'Shuffle must save the seat at the first write index');
 const fightNodes = decodedGraphs.get('roomFight');
 // The native worker resumes a pair on seedless dispatches. A dictionary pin
 // with only its empty literal can work on the initial dispatch and drop every continuation.

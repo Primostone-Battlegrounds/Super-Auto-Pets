@@ -161,9 +161,9 @@ function gstsServerRoomPair(f: ShopFlow, table: bigint[], random: bigint[]): big
     const span = count - index;
     const other = gstsServerPackedRandom(f, random, 0n, span);
     const last = span - 1n;
-    const prior = f.getCorrespondingValueFromList(active, other);
+    const prior = f.initLocalVariable('int', f.getCorrespondingValueFromList(active, other));
     f.modifyValueInList(active, other, f.getCorrespondingValueFromList(active, last));
-    f.modifyValueInList(active, last, prior);
+    f.modifyValueInList(active, last, prior.value);
   }
   if (count % 2n === 1n) {
     let best = 0n;
