@@ -145,7 +145,7 @@ function rewriteRequires(source, relativePath, parse, validModules, loaderName) 
 function buildPackageScript(moduleList, validSet, parse, preamble, epilogue, loaderName = 'loadPkgModule') {
   const factories = moduleList.map(name => {
     const rel = resolveModuleFile(name);
-    const raw = fs.readFileSync(new URL(rel, import.meta.url), 'utf8');
+    const raw = fs.readFileSync(new URL(rel, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
     const converted = rewriteRequires(raw, rel, parse, validSet, loaderName);
     return `factories[${JSON.stringify(name)}] = function()\n${converted}\nend`;
   });
@@ -273,7 +273,7 @@ export function bundleTurtlePackages(parse) {
     ].join('\n'),
   );
 
-  const entrySource = fs.readFileSync(new URL('./turtle_ui.lua', import.meta.url), 'utf8');
+  const entrySource = fs.readFileSync(new URL('./turtle_ui.lua', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   parse(entrySource, { luaVersion: '5.3' });
 
   const libraryScripts = [
