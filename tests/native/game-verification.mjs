@@ -6,6 +6,7 @@ import { duelProbeButtons } from '../../platform/m2-duel-native.mjs';
 import { duelFixture, duelReplayOracle } from './duel-verification.mjs';
 import { verifyGraph as verifyDuel } from './m2-probe-graph.mjs';
 import { verifyRoom } from './m3-room-graph.mjs';
+import { assertListCapacity } from './gil-list-limits.mjs';
 import { createLobbyGraph, GameplayMode } from './lobby-graph.mjs';
 
 export function verifyLobby(source, ts, id, internal = true) {
