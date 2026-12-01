@@ -2,100 +2,29 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import vm from 'node:vm';
 import { duelProbeButtons } from '../../platform/m2-duel-native.mjs';
 import { duelFixture, duelReplayOracle } from './duel-verification.mjs';
 import { verifyGraph as verifyDuel } from './m2-probe-graph.mjs';
 import { verifyRoom } from './m3-room-graph.mjs';
-import { assertListCapacity } from './gil-list-limits.mjs';
+import { createLobbyGraph, GameplayMode } from './lobby-graph.mjs';
 
 export function verifyLobby(source, ts, id, internal = true) {
-  let receive;
-  let mode = 0n;
   let field = ['A'];
   let expected = 1n;
-  const GameplayMode = { Play: 'test/play', RoomPlay: 'room', MatchPlay: 'match' };
   let playMode = GameplayMode.Play;
-  const choices = new Map();
-  const variables = new Map();
-  const replies = [];
-  const logs = [];
-  const stage = Symbol('stage');
-  const graph = { onSignal(name, callback) { assert.equal(name, 'AP_GameChooseMode'); receive = callback; } };
-  const compiled = ts.transpileModule(source, {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
-  }).outputText;
-  vm.runInNewContext(compiled, {
-    exports: {}, list: (_, items) => Array.from(items),
-    require: module => module.endsWith('/enum') ? { GameplayMode } : {
-      defineSignal: name => name,
-      g: { server: ({ variables: initial }) => {
-        for (const [key, value] of Object.entries(initial)) variables.set(key, value);
-        return graph;
-      } },
-    },
-  });
-  const flow = {
-    getListOfPlayerEntitiesOnTheField: () => {
-      assertListCapacity(id, 'runtime field players', field.length);
-      return field;
-    },
-    equal: (a, b) => a === b,
-    enumerationsEqual: (a, b) => a === b,
-    getListLength: list => BigInt(list.length),
-    getCorrespondingValueFromList: (list, index) => list[Number(index)],
-    queryGameModeAndPlayerNumber: () => ({ playerCount: expected, playMode }),
-    queryIfEntityIsOnTheField: player => field.includes(player),
-    assemblyList: (players, type) => {
-      assert.equal(type, 'entity');
-      return Array.from(players);
-    },
-    get: key => variables.get(key),
-    set: (key, value) => variables.set(key, value),
-    getSelfEntity: () => stage,
-    getCustomVariable: (target, name) => ({ asType: () => {
-      if (target === stage) {
-        assert.equal(name, 'AP_GameMode');
-        return mode;
-      }
-      assert.equal(name, 'AP_LobbyRequest');
-      assert.ok(field.includes(target));
-      return choices.get(target) ?? 0n;
-    } }),
-    setCustomVariable(target, name, value, sync) {
-      assert.equal(sync, false);
-      if (target === stage) {
-        assert.equal(name, 'AP_GameMode');
-        assert.equal(mode, 0n);
-        mode = value;
-      } else {
-        assert.equal(name, 'AP_LobbyRequest');
-        assert.ok(field.includes(target));
-        choices.set(target, value);
-      }
-    },
-    sendSignal(name, target, ...values) {
-      assert.equal(name, 'client:AP_GameLobby');
-      assert.ok(field.includes(target));
-      replies.push([target, ...values]);
-    },
-    printString: message => logs.push(message),
-  };
-  function choose(actor, requested, requestId, fill = false) {
-    receive({ signalSourceEntity: actor, params: { mode: requested, fill, requestId } }, flow);
-    return replies.splice(0);
-  }
+  let lobby;
   function reset(players, configured = BigInt(players.length), method = GameplayMode.Play) {
-    mode = 0n;
     field = players;
     expected = configured;
     playMode = method;
-    variables.set('starter', []);
-    variables.set('logged', false);
-    choices.clear();
-    logs.length = 0;
+    lobby = createLobbyGraph(source, ts, id);
   }
-
+  function choose(actor, mode, requestId, fill = false) {
+    lobby.presence(field, expected, playMode);
+    return lobby.signal('AP_GameChooseMode', { mode, fill, requestId }, { signalSourceEntity: actor })
+      .map(({ target, values }) => [target, ...values]);
+  }
+  reset(field);
   assert.deepEqual(choose('intruder', 8n, 1n), []);
   assert.deepEqual(choose('A', 0n, 0n), []);
   assert.deepEqual(choose('A', 8n, 1n), [['A', 0n, 1n, 0n, 8n, 6n, 1n, 1n, 6n, 6n, 1n]]);
@@ -114,15 +43,15 @@ export function verifyLobby(source, ts, id, internal = true) {
     ]);
     assert.deepEqual(choose('B', 8n, 3n), [['B', 2n, 2n, 0n, 8n, 4n, 3n, 2n, 4n, 4n, 3n]]);
     assert.deepEqual(choose('B', 0n, 1n), [['B', 2n, 2n, 0n, 0n, 0n, 1n, 2n, 4n, 4n, 3n]]);
-    assert.equal(mode, 2n, 'returning to lobby never resets active authority');
+    assert.equal(lobby.mode(), 2n, 'returning to lobby never resets active authority');
   } else {
     assert.deepEqual(choose('A', 2n, 2n), [['A', 0n, 1n, 0n, 2n, 5n, 2n, 1n, 1n, 0n, 2n]]);
     assert.deepEqual(choose('A', 1n, 3n), [['A', 0n, 1n, 0n, 1n, 5n, 3n, 1n, 1n, 0n, 3n]]);
-    assert.equal(mode, 0n, 'An unapproved mode cannot acquire authority');
+    assert.equal(lobby.mode(), 0n, 'An unapproved mode cannot acquire authority');
     assert.deepEqual(choose('A', 8n, 4n), [['A', 8n, 1n, 0n, 8n, 0n, 4n, 1n, 4n, 4n, 4n]]);
   }
-  assert.equal(logs.filter(message => message.endsWith('first_request')).length, 1);
-  assert.equal(logs.filter(message => message.endsWith('start_accepted')).length, 1);
+  assert.equal(lobby.logs.filter(message => message.endsWith('first_request')).length, 1);
+  assert.equal(lobby.logs.filter(message => message.endsWith('start_accepted')).length, 1);
 
   reset(['A', 'B'], 2n, GameplayMode.RoomPlay);
   choose('A', 0n, 1n);

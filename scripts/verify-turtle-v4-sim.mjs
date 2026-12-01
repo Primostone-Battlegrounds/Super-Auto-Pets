@@ -18,16 +18,20 @@
  *      real AP_RoomRequest, genuine AP_RoomReplay battle playback with clash VFX,
  *      disconnect/reconnect Round 2 recovery, and terminal 8-seat champion settlement.
  *
- * Outputs 10 HD PNGs to docs/evidence/golden-ui/ (or --out <dir>) and writes
- * docs/evidence/v4-sim-3modes-receipt.json.
+ * Captures go to docs/evidence/golden-ui/ and the receipt goes to docs/evidence/.
+ * With --out <dir>, both go to that directory.
  */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { nativeTurtle, turtleInterface, turtleScript, turtleSeed, turtleSignals } from '../platform/turtle-native.mjs';
+import {
+  nativeTurtle, turtleGraphNames, turtleInterface, turtleOnlineGraphs, turtleScript, turtleSeed, turtleSignals,
+} from '../platform/turtle-native.mjs';
+import { createLobbyGraph, GameplayMode } from '../tests/native/lobby-graph.mjs';
 
 process.env.MILIASTRA_ALLOW_LIVE_WRITE = '0';
 
@@ -35,7 +39,7 @@ const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 const toolsRoot = path.resolve(repoRoot, '..', '.tools');
 const mcpRoot = process.env.MILIASTRA_MCP_ROOT || path.join(toolsRoot, 'mcp');
 const simRoot = process.env.MILIASTRA_SIM_ROOT || path.join(toolsRoot, 'simulator');
-const scratchRoot = path.join(toolsRoot, 'sim-scratch');
+const scratchRoot = process.env.MILIASTRA_SIM_SCRATCH || path.join(toolsRoot, 'sim-scratch');
 const luaBin = process.env.LUA53 || path.join(toolsRoot, 'bin', process.platform === 'win32' ? 'lua5.3.exe' : 'lua5.3');
 
 const args = process.argv.slice(2);
@@ -44,7 +48,8 @@ const argVal = (flag, fallback) => {
   return idx >= 0 && args[idx + 1] ? path.resolve(args[idx + 1]) : fallback;
 };
 const gilArg = argVal('--gil', null);
-const outDir = argVal('--out', path.join(repoRoot, 'docs/evidence/golden-ui'));
+const requestedOut = argVal('--out', null);
+const outDir = requestedOut ?? path.join(repoRoot, 'docs/evidence/golden-ui');
 fs.mkdirSync(scratchRoot, { recursive: true });
 fs.mkdirSync(outDir, { recursive: true });
 
@@ -54,7 +59,30 @@ const { renderPaintPng } = await import(pathToFileURL(path.join(simRoot, 'studio
 const { ImageAssetStore } = await import(pathToFileURL(path.join(simRoot, 'studio/host/image-assets.js')));
 const { LuaRuntime } = await import(pathToFileURL(path.join(simRoot, 'client/lua-runtime/src/index.js')));
 
-const parse = createRequire(path.join(mcpRoot, 'package.json'))('luaparse').parse;
+const requireTool = createRequire(path.join(mcpRoot, 'package.json'));
+const parse = requireTool('luaparse').parse;
+const ts = requireTool('typescript');
+const ids = Object.fromEntries(Object.keys(turtleGraphNames).map((key, index) => [key, 1073741825 + index]));
+const lobbySource = turtleOnlineGraphs(luaBin, process.env.LUA54 || 'lua5.4', parse, ids, {
+  includeDuel: true, catalogProfile: 'release',
+}).graphs.find(graph => graph.graphId === ids.lobby).code;
+
+function relayLobby(session, expected) {
+  const lobby = createLobbyGraph(lobbySource, ts, ids.lobby);
+  lobby.presence(['Player1', 'Player2'], BigInt(expected), GameplayMode.RoomPlay);
+  return packet => {
+    assert.equal(packet.name, 'AP_GameChooseMode');
+    const [mode, fill, requestId] = packet.values;
+    assert.equal(typeof fill, 'boolean');
+    const replies = lobby.signal(packet.name, { mode: BigInt(mode), fill, requestId: BigInt(requestId) }, {
+      signalSourceEntity: `Player${packet.playerIndex}`,
+    });
+    for (const { name, target, values } of replies) {
+      session.server.sendToClient(name, values.map(Number), { target });
+    }
+    return replies;
+  };
+}
 
 // Deterministic Lua oracle using the EXACT compiled server profile (autopets.release_data + autopets.battle.resolve)
 function queryWireOracle() {
@@ -637,13 +665,14 @@ modeReceipts.arena = {
     assert.match(readText('Stage/LobbyFront/LobbyTip'), /重试同步/, `Unsynced ${btn} must show /重试同步/ feedback`);
   }
 
-  // (b) Sync AP_GameLobby (present=2, waiting=0, duelReason=0, roomReason=0) to both clients
+  // (b) Run both Lua status requests through the shipped lobby graph.
+  const relay = relayLobby(session, 2);
   const initIn = session.server.inbound();
   const p1Poll = initIn.filter(e => e.playerIndex === 1 && e.name === 'AP_GameChooseMode').at(-1);
   const p2Poll = initIn.filter(e => e.playerIndex === 2 && e.name === 'AP_GameChooseMode').at(-1);
   assert.ok(p1Poll && p2Poll, 'Both clients must send initial AP_GameChooseMode(0) lobby query');
-  session.server.sendToClient('AP_GameLobby', [0, 2, 0, 0, 0, p1Poll.values[2], 2, 0, 0, 0], { target: 'Player1' });
-  session.server.sendToClient('AP_GameLobby', [0, 2, 0, 0, 0, p2Poll.values[2], 2, 0, 0, 0], { target: 'Player2' });
+  assert.deepEqual(relay(p1Poll).map(reply => reply.target), ['Player1']);
+  assert.deepEqual(relay(p2Poll).map(reply => reply.target), ['Player2']);
   simSession.stepPlay(session, 1 / 60);
   assert.match(readText('Stage/LobbyFront/Subtitle'), /已进入 2 人/);
 
@@ -665,9 +694,10 @@ modeReceipts.arena = {
   const chooseDuel = session.server.inbound().filter(e => e.playerIndex === 1 && e.name === 'AP_GameChooseMode' && e.values[0] === 2).at(-1);
   assert.ok(chooseDuel && chooseDuel.values[1] === false, 'P1 must transmit real AP_GameChooseMode(2, false, reqId)');
 
-  // Server accepts mode=2 and delivers isolated private shops to P1 and P2
-  session.server.sendToClient('AP_GameLobby', [2, 2, 0, 2, 0, chooseDuel.values[2], 2, 4, 4, chooseDuel.values[2]], { target: 'Player1' });
-  session.server.sendToClient('AP_GameLobby', [2, 2, 0, 2, 0, 0, 2, 4, 4, 0], { target: 'Player2' });
+  assert.deepEqual(relay(chooseDuel).map(reply => [reply.target, reply.values[0]]),
+    [['Player1', 2n], ['Player2', 2n]]);
+
+  // Feed client-only battle and market fixtures after the lobby graph starts Duel.
 
   const p1Shop0 = packShopWire({
     round: 1, tier: 1, gold: 10,
@@ -803,6 +833,7 @@ modeReceipts.arena = {
     ok: true,
     authority: 'server',
     serverWireProfile: 'release_exact_parity',
+    lobbyTransport: 'transpiled_lobby_graph',
     serverTransport: 'beyond_simulator_signal_fixture',
     playerCount: 2,
     modeIntroOnceVerified: true,
@@ -832,13 +863,15 @@ for (const cfg of [
   const { findControl, click, readText, auditAndCapture } = makeHelpers(session);
 
   const initIn = session.server.inbound();
-  const p1Poll = initIn.find(e => e.playerIndex === 1 && e.name === 'AP_GameChooseMode');
-  const p2Poll = initIn.find(e => e.playerIndex === 2 && e.name === 'AP_GameChooseMode');
+  const p1Poll = initIn.findLast(e => e.playerIndex === 1 && e.name === 'AP_GameChooseMode');
+  const p2Poll = initIn.findLast(e => e.playerIndex === 2 && e.name === 'AP_GameChooseMode');
   assert.ok(p1Poll && p2Poll);
 
-  // Sync lobby with waiting=1, roomReason=3 => requires EXPLICIT bot-fill confirmation!
-  session.server.sendToClient('AP_GameLobby', [0, 2, 1, 0, 0, p1Poll.values[2], 2, 2, 3, 0], { target: 'Player1' });
-  session.server.sendToClient('AP_GameLobby', [0, 2, 1, 0, 0, p2Poll.values[2], 2, 2, 3, 0], { target: 'Player2' });
+  // In the lobby graph, two players are present and the third is still loading.
+  const relay = relayLobby(session, 3);
+  assert.deepEqual(relay(p1Poll).map(reply => [reply.target, reply.values[8]]), [['Player1', 3n]]);
+  assert.deepEqual(relay(p2Poll).map(reply => [reply.target, reply.values[8]]), [['Player2', 6n]]);
+  simSession.stepPlay(session, 1 / 60);
   simSession.stepPlay(session, 1 / 60);
 
   // First click on BtnRoomHit must ask for explicit bot-fill confirmation (NO AP_GameChooseMode sent!)
@@ -852,9 +885,8 @@ for (const cfg of [
   const chooseRoom = session.server.inbound().filter(e => e.playerIndex === 1 && e.name === 'AP_GameChooseMode' && e.values[0] === 8).at(-1);
   assert.ok(chooseRoom && chooseRoom.values[1] === true, 'Second room click must transmit AP_GameChooseMode(8, fill=true)');
 
-  // Server starts 8-player room (2 humans + 6 bots)
-  session.server.sendToClient('AP_GameLobby', [8, 2, 0, 8, 0, chooseRoom.values[2], 2, 4, 4, chooseRoom.values[2]], { target: 'Player1' });
-  session.server.sendToClient('AP_GameLobby', [8, 2, 0, 8, 0, 0, 2, 4, 4, 0], { target: 'Player2' });
+  assert.deepEqual(relay(chooseRoom).map(reply => [reply.target, reply.values[0]]),
+    [['Player1', 8n], ['Player2', 8n]]);
 
   let rev = 1;
   const r1P1Shop = packShopWire({
@@ -1014,6 +1046,7 @@ for (const cfg of [
 modeReceipts.room = {
   ok: true,
   authority: 'server',
+  lobbyTransport: 'transpiled_lobby_graph',
   serverWireProfile: 'release_exact_parity',
   serverTransport: 'beyond_simulator_signal_fixture',
   playerCount: 2,
@@ -1034,11 +1067,12 @@ const receiptPayload = {
   ok: true,
   controlCount,
   gilPath: mapPath,
+  gilSha256: createHash('sha256').update(fs.readFileSync(mapPath)).digest('hex'),
   serverWireProfile: 'release_exact_parity',
   serverTransport: 'beyond_simulator_signal_fixture',
   modes: modeReceipts,
   captures: report,
 };
-const receiptPath = path.join(repoRoot, 'docs/evidence/v4-sim-3modes-receipt.json');
+const receiptPath = path.join(requestedOut ?? path.join(repoRoot, 'docs/evidence'), 'v4-sim-3modes-receipt.json');
 fs.writeFileSync(receiptPath, JSON.stringify(receiptPayload, null, 2) + '\n', 'utf8');
 console.log(JSON.stringify(receiptPayload, null, 2));
