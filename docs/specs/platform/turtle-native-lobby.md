@@ -14,7 +14,7 @@
 
 ## A · 故障处理
 
-无有效回执时继续按客户端的同步节奏重试。丢弃过期、未知或已被更新回执取代的查询结果。重试期间仍可接受有效期内的慢回包。无合法在场来源时服务端拒绝操作，并使用节点图日志留下认证结果。引脚、Lua 参数包装及节点图签名须使用同一传输类型。验证 GIL 时按各角色的原生类型编码读取引脚，客户端与服务端的枚举值各自独立。
+无有效回执时继续按客户端的同步节奏重试。丢弃过期、未知、业务字段冲突或已被更新回执取代的查询结果。重试期间仍可接受有效期内的慢回包。原生联机入口缺少传输时保留在大厅并显示原因。无合法在场来源时服务端拒绝操作，并使用节点图日志留下认证结果。引脚、Lua 参数包装及节点图签名须使用同一传输类型。验证 GIL 时按各角色的原生类型编码读取引脚，客户端与服务端的枚举值各自独立。
 
 ## S · 诊断合同
 
@@ -26,13 +26,13 @@
 | `SERVER_REPLY` | 目标玩家、回包参数和 `requestId` |
 | `CLIENT_RECEIVE` | 原始回执、过滤结果和最终 `synced` |
 
-以客户端同一轮查询的非零 `requestId` 关联五段。各端日志通过 Lua `print` 和服务端图的 `f.printString` 独立输出。服务端没有回包时，前几段仍可定位链路断点。
+以客户端同一轮查询的非零 `requestId` 关联五段。各端日志通过 Lua `print` 和服务端图的 `f.printString` 独立输出。服务端标签后的数值由相邻节点分别打印。`CLIENT_SEND_RESULT status=invoked` 指 Lua 发送调用顺利返回，平台收包由 `SERVER_RECEIVE` 确认。`CLIENT_RECEIVE_RESULT` 记录处理结果和最终 `synced`。采样覆盖启动前三个请求、每 16 个请求中的一次及正式开局请求。
 
 ## O · 官方验证
 
 1. 从 PR #66 对应提交的 Project checks 下载候选，核对 `BUILD.json` 中的 `sourceRevision` 和 `SHA256SUMS`，再把 GIL 导入千星编辑器的隔离副本。
 2. 沙箱打开【窗口】→【日志】。在左侧选择 `_GSTS_AP_GameLobby`，清空搜索后滚至列表底部，勾选【客户端脚本】，点击【确认选择】。[编辑器日志订阅](https://act.mihoyo.com/ys/ugc/tutorial/course/detail/mhxmm9r879a6) · [客户端脚本日志](https://act.mihoyo.com/ys/ugc/tutorial/detail/mhbgxf0nynww) · [节点图日志](https://act.mihoyo.com/ys/ugc/tutorial/detail/mhu951iz7wz8)
-3. 同一次试玩中等大厅加载。若仍显示连接中，点击一次好友或八人入口，观察 `mode=0` 查询。正常链路最后一段为有效回执且 `synced=true`。单账号可进入八人模式，记录 `mode=8` 请求、定向回执和七个机器人席位。试玩入口若报告还有玩家加载中，核对确认补位后才发出开局请求。
+3. 同一次试玩中等大厅加载，从日志回看最初的 `mode=0` 查询，以同一个 `requestId` 追到 `CLIENT_RECEIVE_RESULT status=accepted synced=true`。若漏订阅启动日志，重新开始试玩或等第 16 个请求。单账号可进入八人模式，记录 `mode=8` 请求、定向回执和七个机器人席位。试玩入口若报告还有玩家加载中，核对确认补位后才发出开局请求。
 4. 若停在某一段，保存候选 SHA-256、客户端版本及同次原始日志。`CLIENT_SEND` 后缺入口时核对信号注册与参数绑定。`SERVER_AUTH` 拒绝时核对两个实体引脚及在场匹配。`SERVER_REPLY` 后缺接收时核对目标和客户端监听。接收后仍未同步时检查过滤结果及查询序号。Windows 中国服 7.1 的日志原件在 `%USERPROFILE%\AppData\LocalLow\miHoYo\原神\BeyondLocal\<UID>\Beyond_Debug_Log` 下，取试玩结束后新生成的 `.gia`。[上游 7.1 取证路径](https://github.com/FurinyaWorks/genshin-miliastra-mcp/blob/59c576e41632a6bf6781bbca83a676d0da0374ec/src/playtest_runner.py#L448-L463)
 
 ## N · 边界
