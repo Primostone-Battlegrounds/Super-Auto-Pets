@@ -151,6 +151,28 @@ test('Turtle lobby graph authenticates players and rejects invalid or replayed m
   assert.equal(tooMany.mode(), 0n);
 });
 
+test('Turtle lobby resolves a stage-origin Lua request only in a platform-confirmed solo session', () => {
+  const lobby = makeLobby(['A'], 1n, GameplayMode.Play);
+  assert.deepEqual(choose(lobby, 'absent', 0n, 1n), []);
+  assert.deepEqual(choose(lobby, lobby.stage, 0n, 1n, false, { eventSourceEntity: 'A' }), []);
+  assert.deepEqual(choose(lobby, lobby.stage, 0n, 1n).map(reply => [reply.target, ...reply.values]),
+    [['A', 0n, 1n, 0n, 0n, 0n, 1n, 1n, 1n, 0n, 0n]]);
+  assert.equal(choose(lobby, lobby.stage, 2n, 2n)[0].values[4], 1n, 'Duel still requires two players');
+
+  for (const [players, count] of [[[], 1n], [['A'], 0n], [['A'], 2n], [['A', 'B'], 1n]]) {
+    lobby.presence(players, count, GameplayMode.Play);
+    assert.deepEqual(choose(lobby, lobby.stage, 8n, 3n, true), []);
+  }
+  for (const mode of [GameplayMode.RoomPlay, GameplayMode.MatchPlay]) {
+    lobby.presence(['A'], 1n, mode);
+    assert.deepEqual(choose(lobby, lobby.stage, 8n, 3n, true), []);
+  }
+  assert.equal(lobby.mode(), 0n);
+  lobby.presence(['A'], 1n, GameplayMode.Play);
+  assert.deepEqual(choose(lobby, lobby.stage, 8n, 3n).map(reply => [reply.target, ...reply.values.slice(0, 6)]),
+    [['A', 8n, 1n, 0n, 8n, 0n, 3n]]);
+});
+
 test('Turtle stage events and signals keep BGM and exit effects scoped to the right players', () => {
   const lobby = makeLobby(['A', 'B'], 2n);
   assert.deepEqual(lobby.event('whenEntityIsCreated', { eventSourceEntity: lobby.stage }), []);

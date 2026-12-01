@@ -1,5 +1,6 @@
 /// <reference types="genshin-ts" />
 import { g } from 'genshin-ts/runtime/core';
+import { GameplayMode } from 'genshin-ts/definitions/enum';
 
 const roomClock = 'AP_RoomClock';
 const roomCadence = 1; // AP_ROOM_CADENCE
@@ -448,11 +449,11 @@ g.server({
   f.set('deadline', deadline);
   f.set('table', table);
   if (botSeat >= 0n) {
-    // The stage submits a bot command through the same server handler as a human.
+    // Negative flags are reserved for ticketed server bot commands.
     const ticket = f.getCustomVariable(event.eventSourceEntity, 'AP_RoomTicket').asType('int');
     const attempt = f.getCorrespondingValueFromList(table, roomBotActionsAt + botSeat) + 1n;
     f.sendSignal(roomRequest, f.getCorrespondingValueFromList(botPlan, 0n), round, botSeat + 1n,
-      f.getCorrespondingValueFromList(botPlan, 1n), f.getCorrespondingValueFromList(botPlan, 2n), ticket, attempt);
+      f.getCorrespondingValueFromList(botPlan, 1n), f.getCorrespondingValueFromList(botPlan, 2n), 0n - ticket, attempt);
   }
   if (changed) {
     const revision = f.get('revision') + 1n;
@@ -477,16 +478,25 @@ g.server({
   }
 })
 .onSignal(roomRequest, (event, f) => {
-  const player = event.signalSourceEntity;
+  const stage = f.getSelfEntity();
+  const stageSource = f.equal(event.signalSourceEntity, stage);
+  if (event.params.flag < 0n && !stageSource) return;
+  let player = event.signalSourceEntity;
   const owners = f.get('owners');
-  const bot = f.equal(player, f.getSelfEntity());
+  const bot = stageSource && event.params.flag < 0n;
   let seat = -1n;
   if (bot) {
-    const ticket = f.getCustomVariable(f.getSelfEntity(), 'AP_RoomTicket').asType('int');
+    const ticket = f.getCustomVariable(stage, 'AP_RoomTicket').asType('int');
     seat = event.params.sequence - 1n;
-    if (ticket <= 0n || ticket !== event.params.flag || seat < f.getListLength(owners) || seat >= roomCapacity) return;
+    if (ticket <= 0n || 0n - ticket !== event.params.flag || seat < f.getListLength(owners) || seat >= roomCapacity) return;
   } else {
     const players = f.getListOfPlayerEntitiesOnTheField();
+    if (stageSource) {
+      const platform = f.queryGameModeAndPlayerNumber();
+      if (platform.playerCount !== 1n || f.getListLength(players) !== 1n
+        || !f.enumerationsEqual(platform.playMode, GameplayMode.Play) || !f.equal(event.eventSourceEntity, stage)) return;
+      player = f.getCorrespondingValueFromList(players, 0n);
+    }
     let present = false;
     for (const candidate of players) {
       if (f.equal(player, candidate)) present = true;
