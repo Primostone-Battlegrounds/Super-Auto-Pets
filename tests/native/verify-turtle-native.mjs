@@ -139,10 +139,11 @@ const { players } = scene.listRespawnPoints({ mapPath });
 assert.deepEqual(players, { min: 1, max: 8 });
 const registered = await call('scene_list_signals');
 for (const [name, fields] of Object.entries(online.signals)) {
-  assert.deepEqual(registered.parameters[name], fields, `Signal schema mismatch for ${name}`);
+  assert.ok(registered.signals.includes(name), `Missing registered signal ${name}`);
+  assert.deepEqual(registered.parameters?.[name] ?? [], fields, `Signal schema mismatch for ${name}`);
 }
 assert.deepEqual(
-  Object.keys(registered.parameters).filter(name => name.startsWith('AP_')).sort(),
+  registered.signals.filter(name => name.startsWith('AP_')).sort(),
   Object.keys(online.signals).sort(),
 );
 

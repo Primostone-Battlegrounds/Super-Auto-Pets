@@ -100,3 +100,18 @@
   - `capture-sim-shop-juice.mjs --gil`：81 帧总集锦（`1,177,961 B`）与 6 动作微动效全部 `PASS`。
   - `bash scripts/check-turtle.sh`（全量 64 种子 + 22×2=44 套 Lua 含 `test_client_state.lua` 10/10 & `test_online_bridge.lua` 13/13 + 20/20 Node）→ **`SAP_TURTLE_RESULT=passed`**。
   - `bash scripts/check-rules.sh`（洁净提交 HEAD）→ **`SAP_RULES_RESULT=passed`**。
+
+## Wave 6.1（P10）：千星官方 `AP_StageExit` → `f.settleStage()` 退出关卡直连与最终冻结发布（已完成）
+- **冻结源码提交（Commit A）**：`49aab93d83a127ae7e6efa94f778e46dd240e858`（`49aab93`）— 零改动 `docs/design/revisions/v2.0.0/`、`platform/product-release.json`、`platform/game-native.mjs`、`platform/game_lobby.ts`、`platform/m1-ui.mjs`、`platform/m3-room-ui.mjs`，工作区 0 个 `.gil`。
+- **官方退出关卡接口闭环（0 额外控件，全部修改 Lua 文件严格 `≤ 400` 行）**：
+  - 服务端 `_GSTS_AP_GameLobby`（`210n / 317w`，`platform/turtle_online_graphs.mjs`）新增第 16 信号 `AP_StageExit`（0 参数）及监听逻辑：当在场玩家 `> 1n` 时安全阻断（`AUTO_PETS_EXIT blocked_multiplayer`）防误炸多人房；单人场景（`≤ 1n`）校验信号来源后停止 BGM、设置 `SettlementStatus.Undefined` 并调用官方 `f.settleStage()`。
+  - 客户端 `turtle_online_bridge.lua`（399 行）、`turtle_ui_online.lua`（224 行）、`turtle_ui.lua`（399 行）与 `turtle_ui_overlays.lua`（375 行）完成全链路直连：单人场景展示双按钮确认弹窗（绿色 `留在这里` + 赭红 `确认退出` → 发送 `AP_StageExit`）；多人场景（`present > 1`）保持单按钮 `知道了` ESC/左上角菜单安全引导。
+- **单一权威最终冻结 GIL（`MILIASTRA_ALLOW_LIVE_WRITE=0`，Owner `audio-picker` 完整保留）**：
+  - 产物路径：`F:\super auto pets\.tools\sim-scratch\turtle-v4-final-49aab93\super-auto-pets-turtle-v3.gil`
+  - 体积与哈希：`3,301,112 B`（`3,223.7 KB / 3.15 MB ≤ 4 MiB`），SHA-256 `9cf1a11a5d9b9290f0b209a574152f58643c9db4877bc2b740db3e4c30ac9234`（`sha256sum --strict -c SHA256SUMS` 3/3 `OK`）。
+  - 结构与回读：`847/850` 控件（`maxChildren=41/48`）、4 脚本合计 `613,124 B`（`turtle_art_pkg` `167,517 B`、`turtle_engine_pkg` `318,360 B`、`turtle_client_pkg` `106,016 B`、`auto_pets_turtle_v3` `21,231 B`）、5 服务端图（全 `<3000`）/ **16 信号**（含 `AP_StageExit`）/ 9 变量、`scene_check_client` **0 errors / 0 warnings**、双 Lua 5.3.6 & 5.4.6 回读逐字节一致。
+- **同包全量验证通过**：
+  - `verify-turtle-v4-sim.mjs --gil`：13 张实拍图 0 异常 / 0 截断 / 0 重叠 / 0 警告，新增 `exitStageSignalVerified`（单人确认发送 `AP_StageExit`）与 `multiplayerExitSafeGuardVerified`（多人隐藏确认按钮且零发送）全 `PASS`。
+  - `capture-sim-shop-juice.mjs --gil`：81 帧总集锦（`1,177,961 B`）与 6 动作微动效全部 `PASS`。
+  - `bash scripts/check-turtle.sh`（全量 64 种子 + 22×2=44 套 Lua 含 `test_online_bridge.lua` 13/13 含 `request_exit_stage` 断言 + 20/20 Node）→ **`SAP_TURTLE_RESULT=passed`**。
+  - `bash scripts/check-rules.sh`（洁净提交 HEAD）→ **`SAP_RULES_RESULT=passed`**。

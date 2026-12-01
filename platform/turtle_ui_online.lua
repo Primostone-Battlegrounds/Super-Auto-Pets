@@ -80,6 +80,9 @@ local function make_literal_transport(script)
                 local s = game.ServerSignal("AP_AudioBgm")
                 s:AddBool(fields[1][2] == true)
                 s:SendSignal()
+            elseif name == "AP_StageExit" then
+                local s = game.ServerSignal("AP_StageExit")
+                s:SendSignal()
             end
         end,
     }
@@ -186,6 +189,10 @@ function M.create(opts)
             return bridge.set_bgm(enabled == true)
         end
         return false
+    end
+
+    function ctl.request_exit_stage()
+        return bridge and bridge.is_connected() and bridge.request_exit_stage() or false
     end
 
     function ctl.attach()

@@ -36,6 +36,7 @@ const lobbySignals = {
   AP_AudioBgm: [
     { name: 'enabled', type: 'boolean' },
   ],
+  AP_StageExit: [],
 };
 
 const normalizedDuelSignals = Object.fromEntries(
@@ -129,16 +130,24 @@ function gated(source, anchors, mode) {
 }
 
 function extendTurtleLobbyWithBgm(source) {
+  const enumAnchor = "import { GameplayMode } from 'genshin-ts/definitions/enum';";
   const sigAnchor = "const lobbyView = defineSignal('client:AP_GameLobby', [";
   const authLoopAnchor = '    if (f.equal(player, actor)) authenticated = true;';
   const normalized = source.replace(/\r\n/g, '\n').trimEnd();
+  assert.equal(normalized.split(enumAnchor).length, 2, 'Expected enum import anchor for Turtle lobby extension');
   assert.equal(normalized.split(sigAnchor).length, 2, 'Expected lobbyView anchor for Turtle BGM extension');
   assert.equal(normalized.split(authLoopAnchor).length, 2, 'Expected auth loop anchor for Turtle BGM extension');
   assert.ok(normalized.endsWith('});'), 'Expected lobby graph to end with });');
 
   let out = normalized.replace(
+    enumAnchor,
+    "import { GameplayMode, SettlementStatus } from 'genshin-ts/definitions/enum';",
+  );
+  out = out.replace(
     sigAnchor,
-    "const audioBgm = defineSignal('AP_AudioBgm', [\n  ['enabled', 'bool'],\n] as const);\n" + sigAnchor,
+    "const audioBgm = defineSignal('AP_AudioBgm', [\n  ['enabled', 'bool'],\n] as const);\n"
+      + "const stageExit = defineSignal('AP_StageExit', [] as const);\n"
+      + sigAnchor,
   );
   out = out.replace(
     authLoopAnchor,
@@ -183,6 +192,21 @@ function extendTurtleLobbyWithBgm(source) {
       }
     }
   }
+}).onSignal(stageExit, (event, f) => {
+  const players = f.getListOfPlayerEntitiesOnTheField();
+  const actor = event.signalSourceEntity;
+  if (f.getListLength(players) > 1n) {
+    f.printString('AUTO_PETS_EXIT blocked_multiplayer');
+    return;
+  }
+  for (const player of players) {
+    if (f.equal(player, actor)) {
+      f.startPausePlayerBackgroundMusic(player, false);
+      f.setPlayerSettlementSuccessStatus(player, SettlementStatus.Undefined);
+      f.printString('AUTO_PETS_EXIT settle_stage');
+      f.settleStage();
+    }
+  }
 });\n`;
   return out;
 }
@@ -221,6 +245,7 @@ export function turtleOnlineGraphs(lua53, lua54, parse, ids, {
   const signalLinks = [
     ['lobby', 'AP_GameChooseMode', 'monitor'],
     ['lobby', 'AP_AudioBgm', 'monitor'],
+    ['lobby', 'AP_StageExit', 'monitor'],
     ['room', 'AP_RoomRequest', 'monitor'],
     ['room', 'AP_RoomFightWork', 'send'],
     ['roomFight', 'AP_RoomFightWork', 'monitor'],

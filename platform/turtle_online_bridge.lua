@@ -317,6 +317,7 @@ function M.new(opts)
     function api.detach() unreg_all(); connected, lb.pending, pending_act = false, nil, nil end
     api.destroy = api.detach
     function api.set_bgm(enabled) if not connected then return nil, "not_connected" end return transmit("AP_AudioBgm", {{"bool", enabled == true}}) end
+    function api.request_exit_stage() if not connected then return false, "offline" end local ok, err = transmit("AP_StageExit", {}); if not ok then return false, err end print("AUTO_PETS_LOBBY exit_stage_requested"); return true end
     function api.request_mode(mode_in, req_opts)
         local choice = MODE_IDS[mode_in]
         if not choice then return nil, "invalid_mode" elseif lb.pending then return nil, "action_in_progress" end

@@ -22,7 +22,8 @@ local C_WIN = common.hex("#4C9346")
 local C_LOSS = common.hex("#A84436")
 local C_DRAW = common.hex("#B57424")
 
-local EXIT_BODY_TEXT = "千星奇域关卡需通过系统菜单退出：\n\n"
+local EXIT_SOLO_TEXT = "确定要退出《小动物自走棋》并结束当前千星关卡吗？\n\n点击「确认退出」将直接触发千星官方退出结算流程；也可随时按 ESC 键退出。"
+local EXIT_MULTI_TEXT = "当前为多人房间，直接结束关卡会影响其他玩家。\n\n"
     .. "• 电脑端：按左上角 ESC 键 → 选择「退出奇域」\n"
     .. "• 手机 / 平板端：点击左上角菜单图标 → 选择「退出奇域」"
 local CONFIRM_LOBBY_TEXT = "当前对局进度已自动保留，随时可在大厅点击「继续对局」回到本轮。\n确定要返回大厅吗？"
@@ -312,7 +313,7 @@ function M.render_petpedia(stage, pool, vm)
     end
 end
 
-function M.render_overlays(stage, vm, standings_open)
+function M.render_overlays(stage, vm, standings_open, online_lb)
     local ov = stage:GetChild("Overlays")
     local show_settings = vm.settings_open == true
     local show_confirm = (not show_settings) and (vm.confirm_lobby_open == true)
@@ -330,7 +331,9 @@ function M.render_overlays(stage, vm, standings_open)
     common.set_vis(gb, show_guide or show_exit or show_confirm or (mi ~= nil))
 
     local close_lbl = ov:GetChild("BtnCloseLabel")
-    common.set_btn_vis(ov, "BtnConfirm", show_confirm)
+    local is_multi = online_lb and online_lb.connected and (online_lb.present or 0) > 1
+    local show_solo_exit = show_exit and not is_multi
+    common.set_btn_vis(ov, "BtnConfirm", show_confirm or show_solo_exit)
     if show_confirm then
         local ended_settle = vm.screen == "settlement" and vm.settlement and vm.settlement.ended == true
         common.set_btn_pos(ov, "BtnClose", -118, -162); common.set_btn_pos(ov, "BtnConfirm", 118, -162)
@@ -339,6 +342,11 @@ function M.render_overlays(stage, vm, standings_open)
         close_lbl.text = ended_settle and "留在结算" or "继续游玩"
         local cl = common.opt_child(ov, "BtnConfirmLabel")
         if cl then cl.text = "返回大厅" end
+    elseif show_solo_exit then
+        common.set_btn_pos(ov, "BtnClose", -118, -162); common.set_btn_pos(ov, "BtnConfirm", 118, -162)
+        ov:GetChild("ModalTitle").text, gb.text, close_lbl.text = "退出游戏", EXIT_SOLO_TEXT, "留在这里"
+        local cl = common.opt_child(ov, "BtnConfirmLabel")
+        if cl then cl.text = "确认退出" end
     else
         common.set_btn_pos(ov, "BtnClose", 0, -162)
         if show_settings then
@@ -350,7 +358,7 @@ function M.render_overlays(stage, vm, standings_open)
             sb:GetChild("ToggleSpeedLabel").text = "默认战斗倍速：" .. tostring(cfg.default_speed or 1) .. "x"
             sb:GetChild("ToggleTipsLabel").text = "新手玩法提示：" .. (cfg.beginner_tips and "开启" or "关闭")
         elseif show_exit then
-            ov:GetChild("ModalTitle").text, gb.text, close_lbl.text = "退出游戏", EXIT_BODY_TEXT, "知道了"
+            ov:GetChild("ModalTitle").text, gb.text, close_lbl.text = "退出游戏", EXIT_MULTI_TEXT, "知道了"
         elseif show_standings then
             ov:GetChild("ModalTitle").text, close_lbl.text = "本局实时榜单", "返回"
             local left, right = format_standings_pair(vm.standings)
