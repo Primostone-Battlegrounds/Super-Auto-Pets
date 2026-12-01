@@ -64,8 +64,11 @@ g.server({
   }
   // @turtle-lobby-trace end
   if (invalidRequest) return;
+  const stage = f.getSelfEntity();
   const players = f.getListOfPlayerEntitiesOnTheField();
-  const actor = event.signalSourceEntity;
+  const present = f.getListLength(players);
+  const platform = f.queryGameModeAndPlayerNumber();
+  let actor = event.signalSourceEntity;
   // @turtle-lobby-trace begin
   let eventSourceIsPlayer = false;
   const eventSource = event.eventSourceEntity;
@@ -77,15 +80,26 @@ g.server({
     if (trace && f.equal(player, eventSource)) eventSourceIsPlayer = true;
     // @turtle-lobby-trace end
   }
+  // Lua ServerSignal supplies the stage as sender. Resolve only the sole
+  // platform participant in direct play, never a player identity from Lua.
+  if (!authenticated && present === 1n && platform.playerCount === 1n
+    && f.enumerationsEqual(platform.playMode, GameplayMode.Play)
+    && f.equal(event.signalSourceEntity, stage) && f.equal(event.eventSourceEntity, stage)) {
+    actor = f.getCorrespondingValueFromList(players, 0n);
+    authenticated = true;
+    // @turtle-lobby-trace begin
+    if (trace) gstsServerLobbyTrace(f, 'AUTO_PETS_LOBBY SERVER_AUTH solo_stage requestId=', requestId);
+    // @turtle-lobby-trace end
+  }
   // @turtle-lobby-trace begin
   if (trace) {
     if (authenticated) {
       gstsServerLobbyTrace(f, 'AUTO_PETS_LOBBY SERVER_AUTH accepted requestId=', requestId);
-      f.printString('AUTO_PETS_LOBBY signalSourcePlayerGuid=');
+      f.printString('AUTO_PETS_LOBBY actorPlayerGuid=');
       f.printString(f.dataTypeConversion(f.queryGuidByEntity(actor), 'str'));
     } else {
       gstsServerLobbyTrace(f, 'AUTO_PETS_LOBBY SERVER_AUTH rejected_source requestId=', requestId);
-      if (f.equal(actor, f.getSelfEntity())) f.printString('AUTO_PETS_LOBBY signalSource=stage');
+      if (f.equal(actor, stage)) f.printString('AUTO_PETS_LOBBY signalSource=stage');
       else f.printString('AUTO_PETS_LOBBY signalSource=unmatched');
     }
     if (eventSourceIsPlayer) f.printString('AUTO_PETS_LOBBY eventSourceIsPlayer=true');
@@ -96,11 +110,8 @@ g.server({
   // @turtle-lobby-trace end
   if (!authenticated) return;
 
-  const stage = f.getSelfEntity();
   const mode = f.getCustomVariable(stage, 'AP_GameMode').asType('int');
   let lastChoice = f.getCustomVariable(actor, 'AP_LobbyRequest').asType('int');
-  const present = f.getListLength(players);
-  const platform = f.queryGameModeAndPlayerNumber();
   let expected = platform.playerCount;
   if (expected < present) expected = present;
   const waiting = expected - present;

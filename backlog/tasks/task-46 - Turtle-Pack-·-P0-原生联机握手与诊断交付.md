@@ -5,6 +5,7 @@ status: In Progress
 assignee:
   - '@codex-native'
 created_date: '2026-12-01 00:17'
+updated_date: '2026-12-01 04:37'
 labels: []
 dependencies: []
 references:
@@ -32,5 +33,5 @@ Design-Version: v2.0.0
 ## Implementation Plan
 
 <!-- SECTION:PLAN:BEGIN -->
-A 对照固定工具与实测样例。B 修复原生链路、诊断和打包。C 执行真实大厅图源并补齐工件上传。合并专项后冻结候选、独立评审、运行 Project checks 与回下载核验。
+A 从官方 GIA 验证关卡来源与服务器收包。B 在平台确认的单人会话中由服务端名册唯一解析来源，保留多人玩家实体认证。C 构建同一冻结 GIL，自动导入、试玩和取证，独立复审并提交 PR。
 <!-- SECTION:PLAN:END -->
