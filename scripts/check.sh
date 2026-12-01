@@ -19,6 +19,11 @@ lua53=${LUA53:-lua5.3}
 "$lua53" -E -e 'assert(_VERSION == "Lua 5.3", "Lua 5.3 required")'
 for runtime in "$lua54" "$lua53"; do
     "$runtime" -v
+    "$runtime" -E - scripts/*.lua <<'LUA'
+for _, file in ipairs(arg) do
+    assert(loadfile(file))
+end
+LUA
     for suite in tests/*.lua; do
         "$runtime" -E "$suite"
     done

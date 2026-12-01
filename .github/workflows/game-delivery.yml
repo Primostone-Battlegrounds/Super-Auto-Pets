@@ -23,6 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
+      MILIASTRA_ALLOW_LIVE_WRITE: '0'
       SOURCE_SHA: ${{ github.sha }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -46,14 +47,12 @@ jobs:
       - name: Run full project regressions on Lua 5.3 and Lua 5.4
         shell: bash
         env:
-          MILIASTRA_ALLOW_LIVE_WRITE: '0'
           MILIASTRA_MCP_CHECKOUT: ${{ runner.temp }}/miliastra-mcp
         run: sh scripts/check-rules.sh | tee "$RUNNER_TEMP/sap-rules.log"
       - name: Prepare pinned Beyond Simulator
         run: sh scripts/simulator-setup.sh "$RUNNER_TEMP/beyond-simulator" "$RUNNER_TEMP/simulator-setup"
       - name: Build and verify the game package
         env:
-          MILIASTRA_ALLOW_LIVE_WRITE: '0'
           SIMULATOR_REQUIRE_TEXT: '1'
         run: |
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"

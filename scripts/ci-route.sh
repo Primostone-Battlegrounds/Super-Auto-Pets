@@ -15,8 +15,9 @@ trap 'rm -f "$changes"' EXIT
 if [[ -z "$base" ]]; then
   tier=full
   legacy=true
-elif ! ancestor=$(git merge-base "$base" "$head") ||
-     ! git diff --raw --no-renames -z "$ancestor" "$head" > "$changes"; then
+elif ! ancestor=$(git merge-base --all "$base" "$head") ||
+     [[ ! "$ancestor" =~ ^[0-9a-f]{40}$ ]] ||
+     ! git diff --raw --no-ext-diff --no-renames -z "$ancestor" "$head" > "$changes"; then
   printf 'Could not determine PR changes; running all checks.\n' >&2
   tier=full
   legacy=true
