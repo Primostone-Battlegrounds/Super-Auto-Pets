@@ -13,6 +13,7 @@ local AUDIO_CYCLE = {all = "sfx", sfx = "mute", mute = "all"}
 local CODEX_TABS = {{"Pets", "pets"}, {"Rare", "rare"}, {"Tokens", "tokens"}, {"Foods", "foods"}, {"Perks", "perks"}}
 
 local root, stage, app, raw_client, pool, audio, online_ctl
+local lobby_unavailable
 local bindings, standings_open, idle_clock, drag_src = {}, false, 0, nil
 local food_offset, last_shop_round, last_fb_seq, feedback_ttl = 0, nil, 0, 0
 
@@ -122,7 +123,7 @@ local function refresh_all()
     ui_shop.render_hud(stage, vm)
 
     if scr == "lobby" then
-        ui_overlays.render_lobby(stage, pool, vm, idle_clock, online_ctl and online_ctl.lobby_view() or nil)
+        ui_overlays.render_lobby(stage, pool, vm, idle_clock, online_ctl and online_ctl.lobby_view() or nil, lobby_unavailable)
     elseif scr == "shop" then
         -- P1-7: normalize food_offset on round change or empty food page
         local cur_round = vm.hud and vm.hud.round or nil
@@ -190,13 +191,23 @@ local function wire_shop_slot(path, kind, idx)
     end)
 end
 
-local function start_local(mode) standings_open, food_offset, last_shop_round = false, 0, nil; app.start_mode(mode) end
+local function start_arena() standings_open, food_offset, last_shop_round = false, 0, nil; app.start_mode("arena") end
+
+local function request_online_mode(mode)
+    if online_ctl then
+        local _, reason, message = online_ctl.request_mode(mode)
+        lobby_unavailable = reason == "no_transport" and message or nil
+    else
+        lobby_unavailable = "千星联机暂不可用，请重新进入关卡后重试。"
+        app.report_online_error(lobby_unavailable)
+    end
+end
 
 local function wire_all()
     -- Lobby
-    on_click("LobbyFront/BtnRoomHit", function() if online_ctl then online_ctl.request_mode("room") else start_local("room") end end)
-    on_click("LobbyFront/BtnArenaHit", function() start_local("arena") end)
-    on_click("LobbyFront/BtnDuelHit", function() if online_ctl then online_ctl.request_mode("duel") else start_local("duel") end end)
+    on_click("LobbyFront/BtnRoomHit", function() request_online_mode("room") end)
+    on_click("LobbyFront/BtnArenaHit", start_arena)
+    on_click("LobbyFront/BtnDuelHit", function() request_online_mode("duel") end)
     on_click("LobbyFront/BtnContinueHit", function()
         if online_ctl then online_ctl.handle_continue_or_cancel() elseif app.can_continue() then app.continue_match() end
     end)
@@ -330,12 +341,14 @@ function OnStart()
     app.set_petpedia_filter({category = "pets", tier = 0, page_size = 6, page = 1})
     pool, audio = common.new_portrait_pool(stage, raw_client.art), common.new_audio()
     if ui_online and client_pkg.online_bridge then
-        online_ctl = ui_online.create({
-            script = script, transport = make_entry_transport(),
-            online_bridge_mod = client_pkg.online_bridge, app = app, raw_client = raw_client,
-            on_mode_enter = function() standings_open, food_offset, last_shop_round = false, 0, nil end,
-            on_refresh = function() safe_call("online:refresh", refresh_all) end,
-        })
+        safe_call("OnStart:online", function()
+            online_ctl = ui_online.create({
+                script = script, transport = make_entry_transport(),
+                online_bridge_mod = client_pkg.online_bridge, app = app, raw_client = raw_client,
+                on_mode_enter = function() standings_open, food_offset, last_shop_round = false, 0, nil end,
+                on_refresh = function() safe_call("online:refresh", refresh_all) end,
+            })
+        end)
     end
     safe_call("OnStart:wire", wire_all); safe_call("OnStart:bgm", sync_bgm); safe_call("OnStart:refresh", refresh_all)
 end

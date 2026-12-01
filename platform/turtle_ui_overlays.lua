@@ -49,7 +49,7 @@ local AUDIO_MODE_LABELS = {
     mute = "音频：静音",
 }
 
-function M.render_lobby(stage, pool, vm, clock, online_lb)
+function M.render_lobby(stage, pool, vm, clock, online_lb, unavailable_message)
     local base, front = stage:GetChild("LobbyBase"), stage:GetChild("LobbyFront")
     common.set_vis(base, true); common.set_vis(front, true)
 
@@ -92,7 +92,7 @@ function M.render_lobby(stage, pool, vm, clock, online_lb)
         common.set_btn_pos(front, "BtnDuel", 170, -202)
     end
 
-    local tip_text = lb.tip or "欢迎来到小动物自走棋，选择模式开启你的动物梦之队之旅！"
+    local tip_text = (not ol and unavailable_message) or lb.tip or "欢迎来到小动物自走棋，选择模式开启你的动物梦之队之旅！"
     if ol then
         if ol.feedback_text and ol.feedback_text ~= "" then
             tip_text = ol.feedback_text
