@@ -191,11 +191,54 @@ test('Turtle stage events and signals keep BGM and exit effects scoped to the ri
 
   lobby.signal('AP_AudioBgm', { enabled: false }, { signalSourceEntity: 'A' });
   assert.deepEqual(lobby.effects.slice(afterBoot), [['toggleBgm', 'A', false]]);
-  lobby.presence(['A'], 1n);
+  lobby.presence(['A'], 2n, GameplayMode.RoomPlay);
+  lobby.signal('AP_StageExit', {}, { signalSourceEntity: 'A' });
+  assert.deepEqual(lobby.effects.slice(afterBoot), [['toggleBgm', 'A', false]],
+    'stage exit stays blocked while additional platform players are expected');
+
+  lobby.presence(['A'], 1n, GameplayMode.Play);
   lobby.signal('AP_StageExit', {}, { eventSourceEntity: 'A', signalSourceEntity: 'absent' });
   assert.deepEqual(lobby.effects.slice(afterBoot), [['toggleBgm', 'A', false]]);
   lobby.signal('AP_StageExit', {}, { signalSourceEntity: 'A' });
   assert.deepEqual(lobby.effects.slice(afterBoot + 1),
+    [['toggleBgm', 'A', false], ['setSettlement', 'A', 'undefined'], ['settleStage']]);
+});
+
+test('Turtle BGM and stage exit resolve stage-origin Lua signals only in solo direct play', () => {
+  const lobby = makeLobby(['A'], 1n, GameplayMode.Play);
+  lobby.event('whenTimerIsTriggered', { eventSourceEntity: lobby.stage, timerName: 'AP_BGM_BOOT' });
+  const afterBoot = lobby.effects.length;
+
+  lobby.signal('AP_AudioBgm', { enabled: false }, { eventSourceEntity: 'A', signalSourceEntity: lobby.stage });
+  lobby.signal('AP_StageExit', {}, { eventSourceEntity: 'A', signalSourceEntity: lobby.stage });
+  assert.equal(lobby.effects.length, afterBoot, 'mismatched eventSourceEntity is rejected');
+
+  for (const [players, count, mode] of [
+    [[], 1n, GameplayMode.Play],
+    [['A'], 0n, GameplayMode.Play],
+    [['A'], 2n, GameplayMode.Play],
+    [['A', 'B'], 2n, GameplayMode.Play],
+    [['A'], 1n, GameplayMode.RoomPlay],
+    [['A'], 1n, GameplayMode.MatchPlay],
+  ]) {
+    lobby.presence(players, count, mode);
+    lobby.signal('AP_AudioBgm', { enabled: false }, { eventSourceEntity: lobby.stage, signalSourceEntity: lobby.stage });
+    lobby.signal('AP_StageExit', {}, { eventSourceEntity: lobby.stage, signalSourceEntity: lobby.stage });
+  }
+  assert.equal(lobby.effects.length, afterBoot, 'non-solo or non-Play sessions never accept stage-origin BGM or exit');
+
+  lobby.presence(['A'], 1n, GameplayMode.Play);
+  lobby.signal('AP_AudioBgm', { enabled: false }, { eventSourceEntity: lobby.stage, signalSourceEntity: lobby.stage });
+  lobby.signal('AP_AudioBgm', { enabled: true }, { eventSourceEntity: lobby.stage, signalSourceEntity: lobby.stage });
+  assert.deepEqual(lobby.effects.slice(afterBoot), [
+    ['toggleBgm', 'A', false],
+    ['modifyBgm', 'A', 10006n, 0, 86, 70n, true, 0, 1, true],
+    ['toggleBgm', 'A', true],
+  ]);
+
+  const beforeExit = lobby.effects.length;
+  lobby.signal('AP_StageExit', {}, { eventSourceEntity: lobby.stage, signalSourceEntity: lobby.stage });
+  assert.deepEqual(lobby.effects.slice(beforeExit),
     [['toggleBgm', 'A', false], ['setSettlement', 'A', 'undefined'], ['settleStage']]);
 });
 

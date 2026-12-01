@@ -174,38 +174,68 @@ function extendTurtleLobbyWithBgm(source) {
     }
   }
 }).onSignal(audioBgm, (event, f) => {
+  const stage = f.getSelfEntity();
   const players = f.getListOfPlayerEntitiesOnTheField();
-  const actor = event.signalSourceEntity;
+  const present = f.getListLength(players);
+  const platform = f.queryGameModeAndPlayerNumber();
+  let actor = event.signalSourceEntity;
+  let authenticated = false;
   for (const player of players) {
-    if (f.equal(player, actor)) {
-      const bgmState = f.getCustomVariable(player, 'AP_BgmState').asType('int');
-      if (event.params.enabled) {
-        if (bgmState !== 1n) {
-          f.modifyPlayerBackgroundMusic(player, 10006n, 0, 86, 70n, true, 0, 1, true);
-          f.startPausePlayerBackgroundMusic(player, true);
-          f.setCustomVariable(player, 'AP_BgmState', 1n, false);
-        }
-      } else {
-        f.startPausePlayerBackgroundMusic(player, false);
-        f.setCustomVariable(player, 'AP_BgmState', 2n, false);
-      }
+    if (f.equal(player, actor)) authenticated = true;
+  }
+  if (!authenticated && present === 1n && platform.playerCount === 1n
+    && f.enumerationsEqual(platform.playMode, GameplayMode.Play)
+    && f.equal(event.signalSourceEntity, stage) && f.equal(event.eventSourceEntity, stage)) {
+    actor = f.getCorrespondingValueFromList(players, 0n);
+    authenticated = true;
+  }
+  if (!authenticated) {
+    f.printString('AUTO_PETS_BGM rejected_source');
+    return;
+  }
+  const player = actor as unknown as PlayerEntity;
+  const bgmState = f.getCustomVariable(actor, 'AP_BgmState').asType('int');
+  if (event.params.enabled) {
+    if (bgmState !== 1n) {
+      f.modifyPlayerBackgroundMusic(player, 10006n, 0, 86, 70n, true, 0, 1, true);
+      f.startPausePlayerBackgroundMusic(player, true);
+      f.setCustomVariable(actor, 'AP_BgmState', 1n, false);
+      f.printString('AUTO_PETS_BGM enabled');
     }
+  } else {
+    f.startPausePlayerBackgroundMusic(player, false);
+    f.setCustomVariable(actor, 'AP_BgmState', 2n, false);
+    f.printString('AUTO_PETS_BGM muted');
   }
 }).onSignal(stageExit, (event, f) => {
+  const stage = f.getSelfEntity();
   const players = f.getListOfPlayerEntitiesOnTheField();
-  const actor = event.signalSourceEntity;
-  if (f.getListLength(players) > 1n) {
+  const present = f.getListLength(players);
+  const platform = f.queryGameModeAndPlayerNumber();
+  if (present > 1n || platform.playerCount > 1n) {
     f.printString('AUTO_PETS_EXIT blocked_multiplayer');
     return;
   }
+  let actor = event.signalSourceEntity;
+  let authenticated = false;
   for (const player of players) {
-    if (f.equal(player, actor)) {
-      f.startPausePlayerBackgroundMusic(player, false);
-      f.setPlayerSettlementSuccessStatus(player, SettlementStatus.Undefined);
-      f.printString('AUTO_PETS_EXIT settle_stage');
-      f.settleStage();
-    }
+    if (f.equal(player, actor)) authenticated = true;
   }
+  if (!authenticated && present === 1n && platform.playerCount === 1n
+    && f.enumerationsEqual(platform.playMode, GameplayMode.Play)
+    && f.equal(event.signalSourceEntity, stage) && f.equal(event.eventSourceEntity, stage)) {
+    actor = f.getCorrespondingValueFromList(players, 0n);
+    authenticated = true;
+  }
+  if (!authenticated) {
+    f.printString('AUTO_PETS_EXIT rejected_source');
+    return;
+  }
+  const player = actor as unknown as PlayerEntity;
+  f.startPausePlayerBackgroundMusic(player, false);
+  f.setPlayerSettlementSuccessStatus(player, SettlementStatus.Undefined);
+  f.printString('AUTO_PETS_EXIT settle_stage');
+  f.settleStage();
 });\n`;
   return out;
 }
