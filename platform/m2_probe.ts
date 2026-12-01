@@ -64,16 +64,40 @@ g.server({
 }).on('whenEntityIsCreated', (event, f) => {
   f.startTimer(event.eventSourceEntity, clock, true, [1]);
 }).on('whenTimerIsTriggered', (event, f) => {
-  if (event.timerName === clock) f.sendSignal(request, -1n, 0n, 0n, 0n, 0n, 0n, 0n);
+  if (event.timerName === clock) {
+    const authTicket = f.getCustomVariable(event.eventSourceEntity, 'AP_AuthTicket').asType('int');
+    f.sendSignal(request, -1n, 0n, 0n, 0n, 0n, 0n, 0n - authTicket);
+  }
 }).onSignal(request, (event, f) => {
+  const stage = f.getSelfEntity();
   const players = f.getListOfPlayerEntitiesOnTheField();
-  const actor = event.signalSourceEntity;
+  let actor = event.signalSourceEntity;
   const action = event.params.action;
-  const fromStage = (action === -1n || action === -2n) && f.equal(f.getSelfEntity(), actor);
+  let rawFlag = event.params.flag;
+  const fromStage = (action === -1n || action === -2n) && f.equal(stage, actor)
+    && rawFlag === 0n - f.getCustomVariable(stage, 'AP_AuthTicket').asType('int');
   if (!fromStage) {
+    let authSlot = 0n;
+    if (action >= 0n && f.equal(stage, actor) && rawFlag >= 64000n) {
+      const authTicket = f.getCustomVariable(stage, 'AP_AuthTicket').asType('int');
+      if (authTicket < 1000n || rawFlag / 64n !== authTicket) {
+        f.printString('AUTO_PETS_M2 missing_player_source');
+        return;
+      }
+      const packed = rawFlag % 64n;
+      authSlot = packed / 4n;
+      rawFlag = packed % 4n;
+    }
     let fromPlayer = false;
     for (const player of players) {
-      if (f.equal(player, actor)) fromPlayer = true;
+      if (authSlot > 0n) {
+        if (f.getCustomVariable(player, 'AP_AuthSlot').asType('int') === authSlot) {
+          actor = player as unknown as typeof actor;
+          fromPlayer = true;
+        }
+      } else if (f.equal(player, actor)) {
+        fromPlayer = true;
+      }
     }
     if (!fromPlayer || action < 0n) {
       f.printString('AUTO_PETS_M2 missing_player_source');
@@ -168,7 +192,7 @@ g.server({
         }
         if (action >= 10n && action <= 17n) {
           const candidate = f.copyList(saved);
-          accepted = gstsServerShopApply(f, candidate, action, event.params.from, event.params.to, event.params.flag);
+          accepted = gstsServerShopApply(f, candidate, action, event.params.from, event.params.to, rawFlag);
           if (accepted) {
             if (seat === 1n) f.set('shopOne', candidate);
             else f.set('shopTwo', candidate);

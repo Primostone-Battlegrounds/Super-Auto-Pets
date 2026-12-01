@@ -64,7 +64,13 @@ async function stage(name, params) {
 }
 
 await stage('scene_set_player_count', { min: 1, max: 8 });
-await stage('scene_add_components', { entity: 'stage', variables: [{ name: 'AP_RoomTicket', type: 'integer', value: 0 }] });
+await stage('scene_add_components', {
+  entity: 'stage',
+  variables: [
+    { name: 'AP_RoomTicket', type: 'integer', value: 0 },
+    { name: 'AP_AuthTicket', type: 'integer', value: 0 },
+  ],
+});
 for (const [name, parameters] of Object.entries(roomSignals)) await stage('scene_add_signal', { name, parameters });
 const controller = await stage('scene_add_graph', { name: 'AP_EightRoom', attachTo: 'stage' });
 const worker = await stage('scene_add_graph', { name: 'AP_EightFight', attachTo: 'stage' });

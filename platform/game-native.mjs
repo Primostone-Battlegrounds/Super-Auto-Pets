@@ -12,7 +12,7 @@ import { formalBuildLabel, validateRelease } from '../scripts/product-release.mj
 
 const read = name => fs.readFileSync(new URL(name, import.meta.url), 'utf8');
 
-export const stageVariables = ['AP_GameMode', 'AP_RoomTicket'];
+export const stageVariables = ['AP_GameMode', 'AP_RoomTicket', 'AP_AuthTicket'];
 const lobbyVariables = ['AP_LobbyRequest'];
 export const playerVariables = [...duelVariables, ...lobbyVariables];
 const roomAndLobbySignals = {

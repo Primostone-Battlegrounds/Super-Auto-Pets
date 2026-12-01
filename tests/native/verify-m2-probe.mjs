@@ -104,6 +104,10 @@ try {
   assert.equal(capabilities.liveWriteEnabled, false);
   await stage('scene_set_player_count', { min: 2, max: 2 });
   await stage('scene_add_components', {
+    entity: 'stage',
+    variables: [{ name: 'AP_AuthTicket', type: 'integer', value: 0 }],
+  });
+  await stage('scene_add_components', {
     prefab: 'player',
     variables: variables.map(name => ({ name, type: 'integer', value: 0 })),
   });

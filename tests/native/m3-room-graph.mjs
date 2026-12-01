@@ -53,10 +53,14 @@ function session(sources, ts, count, settings, delayedSignals = false) {
     getRandomInteger: () => 293_980_071n,
     queryGameTimeElapsed: () => now,
     getCustomVariable: (entity, name) => ({ asType: () => {
-      assert.equal(entity, stage);
-      if (name === 'AP_GameMode') return mode;
-      assert.equal(name, 'AP_RoomTicket');
-      return ticket;
+      if (entity === stage) {
+        if (name === 'AP_GameMode') return mode;
+        if (name === 'AP_AuthTicket') return 0n;
+        assert.equal(name, 'AP_RoomTicket');
+        return ticket;
+      }
+      assert.equal(name, 'AP_AuthSlot');
+      return 0n;
     } }),
     setCustomVariable: (entity, name, value, sync) => {
       assert.equal(entity, stage);

@@ -89,7 +89,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
           node tests/native/verify-turtle-native.mjs "$MILIASTRA_MCP_CHECKOUT" \
             "$RUNNER_TEMP/native-validation" lua5.3 "$TURTLE_CANDIDATE_DIR"
-          node --test --test-reporter=tap tests/native/turtle-lobby.test.mjs \
+          node --test --test-reporter=tap tests/native/turtle-lobby.test.mjs tests/native/multiplayer-session-auth.test.mjs \
             | tee "$TURTLE_CANDIDATE_DIR/LOBBY-TESTS.tap"
           cd "$TURTLE_CANDIDATE_DIR"
           sha256sum LOBBY-TESTS.tap >> SHA256SUMS
