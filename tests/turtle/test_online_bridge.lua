@@ -385,7 +385,7 @@ function tests.room_8p_standings_reconnect_and_settlement()
         if name == "AP_GameChooseMode" then
             local choice, fill, req_id = v[1], v[2], v[3]
             if choice == 0 then
-                bus.deliver(pid, "AP_GameLobby", {started and 8 or 0, 2, 1, 0, 0, req_id, 2, 2, started and 4 or 3, 0})
+                bus.deliver(pid, "AP_GameLobby", {started and 8 or 0, 2, 1, 0, 0, req_id, 2, started and 4 or 2, started and 4 or 3, 0})
             elseif choice == 8 and fill == true and not started then
                 started = true
                 assert(room:start())

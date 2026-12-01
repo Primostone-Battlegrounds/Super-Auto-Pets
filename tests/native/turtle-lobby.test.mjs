@@ -99,7 +99,7 @@ function request(actor, mode, fill, token) {
   return ['signal', actor, 'AP_GameChooseMode', String(mode), String(fill), String(token)];
 }
 
-async function expectLobby(client, actor, expected = {}) {
+async function expectLobby(client, actor, expected = {}, message = `lobby state for ${actor}`) {
   const [[type, synced, mode, pending, canStartDuel, canStartRoom, needsFillConfirm]] = await client('state', actor);
   assert.equal(type, 'state');
   assert.deepEqual({
@@ -112,7 +112,7 @@ async function expectLobby(client, actor, expected = {}) {
   }, {
     synced: false, mode: null, pending: false, canStartDuel: false, canStartRoom: false, needsFillConfirm: false,
     ...expected,
-  }, `lobby state for ${actor}`);
+  }, message);
 }
 
 test('Turtle lobby graph authenticates players and rejects invalid or replayed mode requests', () => {
@@ -207,15 +207,22 @@ for (const lua of luaBins) {
     const [packet] = await client('connect', 'A');
     const [reply] = roundTrip(lobby, packet);
     // Alter only the delivery to Lua. The graph's real current reply remains intact.
-    for (const values of [
-      reply.values.slice(0, 9),
-      reply.values.map((value, index) => index === 5 ? 'not-an-int' : value),
-      reply.values.map((value, index) => index === 1 ? 2.5 : value),
-      reply.values.map((value, index) => index === 5 ? 2n : value),
-      reply.values.map((value, index) => index === 3 ? 8n : value),
+    const replaceField = (index, replacement) => reply.values.map((value, i) => i === index ? replacement : value);
+    for (const [defect, values] of [
+      ['missing field', reply.values.slice(0, 9)],
+      ['non-numeric token', replaceField(5, 'not-an-int')],
+      ['non-integer player count', replaceField(1, 2.5)],
+      ['unknown token', replaceField(5, reply.values[5] + 1n)],
+      ['wrong requested mode', replaceField(3, 8n)],
+      ['unsupported platform entry', replaceField(6, 99n)],
+      ['room-only reason on a Duel choice', replaceField(7, 3n)],
+      ['Duel-only reason on a Room choice', replaceField(8, 2n)],
+      ['query marked as a replayed choice', replaceField(4, 7n)],
+      ['active match with unlocked mode choices', replaceField(0, 8n)],
+      ['impossible all-integer receipt', [8n, 2n, 0n, 0n, 7n, reply.values[5], 99n, 0n, 0n, 0n]],
     ]) {
       await receive(client, { ...reply, values });
-      await expectLobby(client, 'A');
+      await expectLobby(client, 'A', {}, defect);
     }
     await receive(client, reply);
     await expectLobby(client, 'A', { synced: true, canStartDuel: true, canStartRoom: true });

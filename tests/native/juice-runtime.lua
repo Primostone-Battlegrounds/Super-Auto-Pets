@@ -15,9 +15,10 @@ local native_color = setmetatable({
     __call = function(_, r, g, b, a) return ((a or 255) << 24) | (r << 16) | (g << 8) | b end,
 })
 
-local function host(file, prefix, source)
+local function host(file, prefix, source, withTurtleOnline)
     local ui, handlers, audio, requests = {}, {}, {}, {}
     local active, register_counts, ticking = nil, {}, false
+    local turtleApp
     local function node(path)
         if not ui[path] then
             ui[path] = {
@@ -114,11 +115,16 @@ local function host(file, prefix, source)
                     return api
                 end
                 return {
-                    create_client = function(opts) return wrap_client(cs.new(opts)) end,
+                    create_client = function(opts)
+                        turtleApp = wrap_client(cs.new(opts))
+                        return turtleApp
+                    end,
                     ui_common = require("turtle_ui_common"),
                     ui_shop = require("turtle_ui_shop"),
                     ui_battle = require("turtle_ui_battle"),
                     ui_overlays = require("turtle_ui_overlays"),
+                    ui_online = withTurtleOnline and require("turtle_ui_online") or nil,
+                    online_bridge = withTurtleOnline and require("turtle_online_bridge") or nil,
                 }
             end)
             package.path = saved_path
@@ -136,7 +142,8 @@ local function host(file, prefix, source)
         hit.click(event)
     end,
         function(name, values) assert(handlers[name], "missing handler: " .. name)(name, values) end,
-        audio, function() return active end, requests, handlers, register_counts, function() return ticking end
+        audio, function() return active end, requests, handlers, register_counts, function() return ticking end,
+        function() return turtleApp end
 end
 
 local function practice()
@@ -597,6 +604,39 @@ test("standalone Turtle updates its sample battle and stops audio on disable and
     _G.Color, _G.Enum, _G.game = old_color, old_enum, old_game
     assert(ok, err)
 end)
+
+for _, missing in ipairs({"controller", "transport"}) do
+    test("Turtle native online entry remains in the lobby without its " .. missing, function()
+        local env, node, _, _, _, _, requests, _, _, _, app_ref =
+            host("platform/turtle_ui.lua", "", nil, missing == "transport")
+        if missing == "transport" then env.game.ServerSignal = nil end
+        local old_color, old_enum, old_game = _G.Color, _G.Enum, _G.game
+        _G.Color, _G.Enum, _G.game = env.Color, env.Enum, env.game
+        local ok, err = pcall(function()
+            env.OnStart()
+            local app, calls = assert(app_ref()), 0
+            local start_mode = app.start_mode
+            app.start_mode = function(...)
+                calls = calls + 1
+                return start_mode(...)
+            end
+            local tip = node("Stage/LobbyFront/LobbyTip")
+            local initial_tip = tip.text
+            for _, button in ipairs({"BtnDuelHit", "BtnRoomHit"}) do
+                assert(node("Stage/LobbyFront/" .. button).click)({touchId = 1})
+                assert(calls == 0 and app.raw.session == nil, "online click must not start an offline session")
+                assert(node("Stage/LobbyFront").visible and not node("Stage/ShopFront").visible)
+                assert(tip.text ~= initial_tip and tip.text:find("联机", 1, true), "show a visible online error in the lobby")
+            end
+            assert(#requests == 0)
+            assert(node("Stage/LobbyFront/BtnArenaHit").click)({touchId = 1})
+            assert(calls == 1 and app.raw.session and app.raw.session.mode == "arena")
+            env.OnDestroy()
+        end)
+        _G.Color, _G.Enum, _G.game = old_color, old_enum, old_game
+        assert(ok, err)
+    end)
+end
 
 test("formal game_ui OnDisable and show_section stop room audio and unbind AP_RoomView", function()
     local env, node, click, receive, audio, active, requests, handlers, register_counts = host("platform/game_ui.lua", "")
