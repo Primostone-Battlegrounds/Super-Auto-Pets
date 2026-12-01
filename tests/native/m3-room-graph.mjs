@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { checkRuntimeListCall } from './gil-list-limits.mjs';
+import { GameplayMode } from './lobby-graph.mjs';
 import { shopFlow } from './versus-shop-parity.mjs';
 
 const viewSignal = 'client:AP_RoomView';
@@ -41,8 +42,12 @@ function session(sources, ts, count, settings, delayedSignals = false) {
     emptyList: () => [],
     concatenateList: (target, input) => { target.push(...input); },
     equal: (a, b) => a === b,
+    enumerationsEqual: (a, b) => a === b,
     getListOfPlayerEntitiesOnTheField: () => Array.from(field),
     queryIfEntityIsOnTheField: entity => field.includes(entity),
+    queryGameModeAndPlayerNumber: () => ({
+      playerCount: BigInt(count), playMode: count === 1 ? GameplayMode.Play : GameplayMode.RoomPlay,
+    }),
     getSelfEntity: () => stage,
     getRandomInteger: () => 293_980_071n,
     queryGameTimeElapsed: () => now,
@@ -133,7 +138,8 @@ function session(sources, ts, count, settings, delayedSignals = false) {
       } },
     };
     vm.runInNewContext(transpiled, {
-      exports: {}, require: () => runtime, list: (_, items) => Array.from(items), dict: () => new Map(),
+      exports: {}, require: name => name === 'genshin-ts/definitions/enum' ? { GameplayMode } : runtime,
+      list: (_, items) => Array.from(items), dict: () => new Map(),
     });
   }
   assert.ok(controller && worker);
@@ -145,10 +151,10 @@ function session(sources, ts, count, settings, delayedSignals = false) {
     const entry = signalHandlers.get(name);
     assert.ok(entry, 'no native graph listens to ' + name);
     const before = controller.acceptedFrame;
-    const botMove = name === requestSignal && actor === stage && params.action === 14n;
+    const botMove = name === requestSignal && actor === stage && params.flag < 0n && params.action === 14n;
     const seat = botMove ? params.sequence - 1n : undefined;
     const beforeMove = botMove ? formation(seat) : undefined;
-    entry.handler({ signalSourceEntity: actor, params }, entry.flow);
+    entry.handler({ eventSourceEntity: stage, signalSourceEntity: actor, params }, entry.flow);
     if (name === receiptSignal && controller.acceptedFrame > before && params.outcome > 0n && params.flags === 0n) {
       const pair = Number(params.pair);
       completed.push([params.round, controller.fightSeeds[pair], params.outcome, formation(controller.pairs[pair * 2]),
@@ -340,10 +346,14 @@ function checkRounds(run, settings, receiptChecks = [], positionChecks = []) {
           rejected = read(run.request(actor, 11n, round - 1n, view.sequence, 1n), actor);
           assert.deepEqual(rejected.market, baseline);
           assert.deepEqual(run.request(null, 11n, round, view.sequence, 1n), []);
-          assert.deepEqual(run.request(stage, 11n, round, 8n, 1n, 0n, 0n), [], 'invalid stage ticket');
+          assert.deepEqual(run.request(stage, 11n, round, 8n, 1n, 0n, -1n), [], 'invalid bot ticket');
           const sequence = view.sequence;
           const buy = releaseOffer < 0 ? 1n : BigInt(releaseOffer + 1);
-          view = read(run.request(actor, 11n, round, sequence, buy, 0n, 0n, 192n), actor);
+          if (enrolled.length > 1) {
+            assert.deepEqual(run.request(stage, 11n, round, sequence, buy), [], 'ambiguous Lua sender in a room');
+          }
+          const sender = enrolled.length === 1 ? stage : actor;
+          view = read(run.request(sender, 11n, round, sequence, buy, 0n, 0n, 192n), actor);
           assert.equal(view.ack, 192n);
           assert.equal(view.market[2], baseline[2] - 3n);
           assert.equal(view.market[5], baseline[5] + 1n);
@@ -352,7 +362,7 @@ function checkRounds(run, settings, receiptChecks = [], positionChecks = []) {
           const duplicate = read(run.request(actor, 11n, round, sequence, 2n), actor);
           assert.deepEqual(duplicate.market, view.market);
         }
-        const ready = read(run.request(actor, 1n, round, view.sequence), actor);
+        const ready = read(run.request(enrolled.length === 1 ? stage : actor, 1n, round, view.sequence), actor);
         assert.ok(ready.ready);
         const locked = read(run.request(actor, 10n, round, ready.sequence), actor);
         assert.deepEqual(locked.market, ready.market);
