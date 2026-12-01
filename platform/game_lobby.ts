@@ -46,16 +46,18 @@ g.server({
   variables: { starter: list('entity', []), logged: false },
 }).onSignal(chooseMode, (event, f) => {
   const requestId = event.params.requestId;
-  const requested = event.params.mode;
+  let requested = event.params.mode;
   const invalidRequest = requestId <= 0n || requestId > 2147483647n;
   // @turtle-lobby-trace begin
+  let traceMode = requested;
+  if (traceMode >= 256000n) traceMode = traceMode % 16n;
   // Log startup probes, periodic recovery probes and explicit mode requests.
   const trace = invalidRequest || requestId <= 3n || requestId % 16n === 0n
-    || requested === 2n || requested === 8n;
+    || traceMode === 2n || traceMode === 8n;
   if (trace) {
     gstsServerLobbyTrace(f, 'AUTO_PETS_LOBBY SERVER_RECEIVE requestId=', requestId);
     f.printString('AUTO_PETS_LOBBY requestedMode=');
-    f.printString(f.dataTypeConversion(requested, 'str'));
+    f.printString(f.dataTypeConversion(traceMode, 'str'));
     if (event.params.fill) f.printString('AUTO_PETS_LOBBY fill=true');
     else f.printString('AUTO_PETS_LOBBY fill=false');
     if (invalidRequest) {
@@ -79,6 +81,26 @@ g.server({
     // @turtle-lobby-trace begin
     if (trace && f.equal(player, eventSource)) eventSourceIsPlayer = true;
     // @turtle-lobby-trace end
+  }
+  // Stateless ticket+slot handoff from AP_AuthAction (async-safe for 1..8 players).
+  if (!authenticated && f.equal(event.signalSourceEntity, stage) && f.equal(event.eventSourceEntity, stage) && requested >= 256000n) {
+    const authTicket = f.getCustomVariable(stage, 'AP_AuthTicket').asType('int');
+    if (authTicket >= 1000n && requested / 256n === authTicket) {
+      const packed = requested % 256n;
+      const authSlot = packed / 16n;
+      requested = packed % 16n;
+      if (authSlot > 0n) {
+        for (const player of players) {
+          if (f.getCustomVariable(player, 'AP_AuthSlot').asType('int') === authSlot) {
+            actor = player as unknown as typeof actor;
+            authenticated = true;
+          }
+        }
+      }
+      // @turtle-lobby-trace begin
+      if (trace && authenticated) gstsServerLobbyTrace(f, 'AUTO_PETS_LOBBY SERVER_AUTH token_stage requestId=', requestId);
+      // @turtle-lobby-trace end
+    }
   }
   // Lua ServerSignal supplies the stage as sender. Resolve only the sole
   // platform participant in direct play, never a player identity from Lua.

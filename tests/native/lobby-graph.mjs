@@ -13,12 +13,17 @@ export function createLobbyGraph(source, ts, id) {
   let expected = 0n;
   let playMode = GameplayMode.Play;
   let mode = 0n;
+  let now = 0n;
+  let randCounter = 0n;
+  const stageVariables = new Map();
   const variables = new Map();
   const playerVariables = new Map();
   const guids = new Map([[stage, 1n]]);
   const events = new Map();
   const signals = new Map();
   const replies = [];
+  const forwarded = [];
+  const internalQueue = [];
   const logs = [];
   const effects = [];
   const timers = [];
@@ -50,9 +55,16 @@ export function createLobbyGraph(source, ts, id) {
     return guids.get(entity);
   }
 
+  const knownPlayerVars = new Set([
+    'AP_LobbyRequest', 'AP_BgmState', 'AP_TokA', 'AP_TokB', 'AP_TokExp', 'AP_AuthSlot',
+  ]);
+  const knownStageVars = new Set([
+    'AP_GameMode', 'AP_AuthTicket', 'AP_SessionEpoch',
+  ]);
+
   function playerKey(target, name) {
     assert.ok(field.includes(target), 'variable target must be an on-field player');
-    assert.ok(name === 'AP_LobbyRequest' || name === 'AP_BgmState', `unknown player variable ${name}`);
+    assert.ok(knownPlayerVars.has(name), `unknown player variable ${name}`);
     return `${target}:${name}`;
   }
 
@@ -67,6 +79,13 @@ export function createLobbyGraph(source, ts, id) {
     getCorrespondingValueFromList: (list, index) => list[Number(index)],
     queryGameModeAndPlayerNumber: () => ({ playerCount: expected, playMode }),
     queryIfEntityIsOnTheField: entity => entity === stage || field.includes(entity),
+    queryGameTimeElapsed: () => now,
+    getRandomInteger: (low, high) => {
+      assert.ok(typeof low === 'bigint' && typeof high === 'bigint' && low <= high);
+      randCounter += 1n;
+      const span = high - low + 1n;
+      return low + ((randCounter * 1103515245n + 12345n) % span);
+    },
     assemblyList: (items, type) => {
       assert.equal(type, 'entity');
       return Array.from(items);
@@ -78,8 +97,9 @@ export function createLobbyGraph(source, ts, id) {
     getCustomVariable: (target, name) => ({ asType: type => {
       assert.equal(type, 'int');
       if (target === stage) {
-        assert.equal(name, 'AP_GameMode');
-        return mode;
+        assert.ok(knownStageVars.has(name), `unknown stage variable ${name}`);
+        if (name === 'AP_GameMode') return mode;
+        return stageVariables.get(name) ?? 0n;
       }
       return playerVariables.get(playerKey(target, name)) ?? 0n;
     } }),
@@ -87,19 +107,35 @@ export function createLobbyGraph(source, ts, id) {
       assert.equal(sync, false);
       assert.equal(typeof value, 'bigint');
       if (target === stage) {
-        assert.equal(name, 'AP_GameMode');
-        assert.equal(mode, 0n, 'the authority can only be chosen once');
-        mode = value;
+        assert.ok(knownStageVars.has(name), `unknown stage variable ${name}`);
+        if (name === 'AP_GameMode') {
+          assert.equal(mode, 0n, 'the authority can only be chosen once');
+          mode = value;
+        } else {
+          stageVariables.set(name, value);
+        }
       } else {
         playerVariables.set(playerKey(target, name), value);
       }
     },
-    sendSignal(signal, target, ...values) {
-      assert.equal(signal.name, 'client:AP_GameLobby');
-      assert.ok(field.includes(target), 'reply must target an on-field player');
-      assert.equal(values.length + 1, signal.params.length);
-      assert.ok(values.every(value => typeof value === 'bigint'), 'graph lobby reply fields are integers');
-      replies.push({ name: signal.name.slice('client:'.length), target, values });
+    sendSignal(signal, ...args) {
+      if (signal.name.startsWith('client:')) {
+        assert.ok(signal.name === 'client:AP_GameLobby' || signal.name === 'client:AP_SessionToken',
+          `unexpected client signal ${signal.name}`);
+        const [target, ...values] = args;
+        assert.ok(field.includes(target), 'reply must target an on-field player');
+        assert.equal(values.length + 1, signal.params.length);
+        assert.ok(values.every(value => typeof value === 'bigint'), 'client signal fields are integers');
+        replies.push({ name: signal.name.slice('client:'.length), target, values });
+      } else {
+        assert.equal(args.length, signal.params.length);
+        const params = Object.fromEntries(signal.params.map(([key], index) => [key, args[index]]));
+        if (signals.has(signal.name)) {
+          internalQueue.push({ name: signal.name, params });
+        } else {
+          forwarded.push({ name: signal.name, params });
+        }
+      }
     },
     printString: message => logs.push(message),
     dataTypeConversion: value => String(value),
@@ -110,16 +146,32 @@ export function createLobbyGraph(source, ts, id) {
     settleStage: () => effects.push(['settleStage']),
   };
 
+  function flushInternal() {
+    let steps = 0;
+    while (internalQueue.length > 0) {
+      assert.ok(++steps <= 16, 'internal lobby signal queue looped');
+      const queued = internalQueue.shift();
+      const handler = signals.get(queued.name);
+      handler({
+        eventSourceEntity: stage, eventSourceGuid: guidOf(stage), signalSourceEntity: stage, params: queued.params,
+      }, flow);
+    }
+  }
+
   function invoke(handlers, name, event) {
     const handler = handlers.get(name);
     assert.ok(handler, `graph has no handler for ${name}`);
     handler(event, flow);
+    flushInternal();
     return replies.splice(0);
   }
 
   return {
-    stage, logs, effects, timers,
+    stage, logs, effects, timers, forwarded,
     mode: () => mode,
+    stageVar: name => name === 'AP_GameMode' ? mode : (stageVariables.get(name) ?? 0n),
+    playerVar: (target, name) => playerVariables.get(`${target}:${name}`) ?? 0n,
+    setTime(seconds) { now = BigInt(seconds); },
     presence(players, playerCount = BigInt(players.length), entry = GameplayMode.Play) {
       field = players.slice();
       expected = playerCount;

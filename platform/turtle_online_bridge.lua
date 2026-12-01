@@ -190,13 +190,26 @@ function M.new(opts)
     }
     local match, shop_snap, last_replay, last_mismatch, pending_act, last_rej, handlers
     local mismatch_count, act_token, last_rev, last_ver, replays_by_round, snapshots_by_round = 0, 0, 0, 0, {}, {}
+    local session_tok = nil
     local function notify(kind, payload) if opts.on_update then opts.on_update(kind, payload) end end
     local function reg_sig(name) if connected and transport and not reg_sigs[name] then reg_sigs[name] = true; transport.register(name, handlers[name]) end end
     local function ensure_mode_sigs(m) local list = m == "duel" and DUEL_SIGS or (m == "room" and ROOM_SIGS or nil); if list then for _, n in ipairs(list) do reg_sig(n) end end end
     local function unreg_all() if transport then for n in pairs(reg_sigs) do transport.unregister(n) end end; reg_sigs = {} end
     local function transmit(name, fields) if not transport then return nil, "no_transport" end transport.send(name, fields); return true end
+    local function send_auth(kind, p1, p2, p3, p4, p5, p6, p7)
+        if not session_tok then return nil end
+        return transmit("AP_AuthAction", {
+            {"int", session_tok.a}, {"int", session_tok.b}, {"int", session_tok.epoch}, {"int", kind},
+            {"int", p1 or 0}, {"int", p2 or 0}, {"int", p3 or 0}, {"int", p4 or 0},
+            {"int", p5 or 0}, {"int", p6 or 0}, {"int", p7 or 0},
+        })
+    end
     local function send_req(m, act, rnd, seq, tok, from, to, flag)
-        if m == "duel" then return transmit("AP_DuelRequest", {{"int", act}, {"int", rnd}, {"int", seq}, {"int", tok}, {"int", from}, {"int", to}, {"int", flag}}) end
+        if m == "duel" then
+            if session_tok then return send_auth(2, act, rnd, seq, tok, from, to, flag) end
+            return transmit("AP_DuelRequest", {{"int", act}, {"int", rnd}, {"int", seq}, {"int", tok}, {"int", from}, {"int", to}, {"int", flag}})
+        end
+        if session_tok then return send_auth(3, act, rnd, seq, from, to, flag, tok) end
         return transmit("AP_RoomRequest", {{"int", act}, {"int", rnd}, {"int", seq}, {"int", from}, {"int", to}, {"int", flag}, {"int", tok}})
     end
     local function sync_now(retransmit)
@@ -223,8 +236,17 @@ function M.new(opts)
             lb.pending, lb.feedback_text = {choice = requested, token = id, elapsed = 0}, "正在发起" .. MODE_LABELS[requested] .. "…"
             notify("lobby", lb)
         end
-        local invoked, result = pcall(transport.send, "AP_GameChooseMode",
-            {{"int", requested}, {"bool", fill}, {"int", id}})
+        local invoked, result
+        if session_tok then
+            invoked, result = pcall(transport.send, "AP_AuthAction", {
+                {"int", session_tok.a}, {"int", session_tok.b}, {"int", session_tok.epoch}, {"int", 1},
+                {"int", requested}, {"int", fill and 1 or 0}, {"int", id},
+                {"int", 0}, {"int", 0}, {"int", 0}, {"int", 0},
+            })
+        else
+            invoked, result = pcall(transport.send, "AP_GameChooseMode",
+                {{"int", requested}, {"bool", fill}, {"int", id}})
+        end
         if invoked and result ~= false then
             if trace then print(string.format("AUTO_PETS_LOBBY CLIENT_SEND_RESULT requestId=%d status=invoked", id)) end
             return true
@@ -392,7 +414,19 @@ function M.new(opts)
         snapshots_by_round[round] = match
         notify("match", match)
     end
+    local function on_session_token(_, v)
+        if not connected or type(v) ~= "table" then return end
+        local a, b, ep = math.tointeger(v[1]), math.tointeger(v[2]), math.tointeger(v[3])
+        if not a or not b or not ep or a <= 0 or b <= 0 or ep <= 0 then return end
+        local changed = not session_tok or session_tok.a ~= a or session_tok.b ~= b or session_tok.epoch ~= ep
+        session_tok = {a = a, b = b, epoch = ep}
+        if changed then
+            print(string.format("AUTO_PETS_AUTH CLIENT_TOKEN_READY epoch=%d", ep))
+            if lb.mode_id == 0 and not lb.synced then query_lobby() elseif lb.mode_id ~= 0 then sync_now(false) end
+        end
+    end
     handlers = {
+        AP_SessionToken = on_session_token,
         AP_GameLobby = on_lobby, AP_DuelSnapshot = on_duel_snapshot, AP_DuelMarket = on_duel_market,
         AP_DuelReplay = function(_, v) local r, s, o, a, b = table.unpack(v); verify_replay("duel", r, 1, 2, o, s, a, b) end,
         AP_RoomView = on_room_view, AP_RoomBattle = function() end,
@@ -411,7 +445,7 @@ function M.new(opts)
     local function bind_active()
         if not transport then return nil, "no_transport" end
         if not connected then
-            connected = true; reg_sig("AP_GameLobby")
+            connected = true; reg_sig("AP_SessionToken"); reg_sig("AP_GameLobby")
             local m = MODE_NAMES[lb.mode_id] or (match and match.mode); if m then ensure_mode_sigs(m) end
         end
         if lb.mode_id == 0 then query_lobby() else sync_now(false) end
@@ -428,8 +462,18 @@ function M.new(opts)
         end
     end
     api.destroy = api.detach
-    function api.set_bgm(enabled) if not connected then return nil, "not_connected" end return transmit("AP_AudioBgm", {{"bool", enabled == true}}) end
-    function api.request_exit_stage() if not connected then return false, "offline" end local ok, err = transmit("AP_StageExit", {}); if not ok then return false, err end print("AUTO_PETS_LOBBY exit_stage_requested"); return true end
+    function api.set_bgm(enabled)
+        if not connected then return nil, "not_connected" end
+        if session_tok then return send_auth(4, enabled == true and 1 or 0) end
+        return transmit("AP_AudioBgm", {{"bool", enabled == true}})
+    end
+    function api.request_exit_stage()
+        if not connected then return false, "offline" end
+        local ok, err
+        if session_tok then ok, err = send_auth(5) else ok, err = transmit("AP_StageExit", {}) end
+        if not ok then return false, err end
+        print("AUTO_PETS_LOBBY exit_stage_requested"); return true
+    end
     function api.request_mode(mode_in, req_opts)
         local choice = MODE_IDS[mode_in]
         if not choice then return nil, "invalid_mode" elseif lb.pending then return nil, "action_in_progress" end

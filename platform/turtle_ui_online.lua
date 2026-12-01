@@ -15,7 +15,9 @@ local function make_literal_transport(script)
     return {
         register = function(name, cb)
             cbs[name] = cb
-            if name == "AP_GameLobby" then
+            if name == "AP_SessionToken" then
+                script:RegisterServerSignalHandler("AP_SessionToken", function(...) dispatch("AP_SessionToken", ...) end)
+            elseif name == "AP_GameLobby" then
                 script:RegisterServerSignalHandler("AP_GameLobby", function(...) dispatch("AP_GameLobby", ...) end)
             elseif name == "AP_DuelSnapshot" then
                 script:RegisterServerSignalHandler("AP_DuelSnapshot", function(...) dispatch("AP_DuelSnapshot", ...) end)
@@ -33,7 +35,9 @@ local function make_literal_transport(script)
         end,
         unregister = function(name)
             cbs[name] = nil
-            if name == "AP_GameLobby" then
+            if name == "AP_SessionToken" then
+                script:UnregisterServerSignalHandler("AP_SessionToken")
+            elseif name == "AP_GameLobby" then
                 script:UnregisterServerSignalHandler("AP_GameLobby")
             elseif name == "AP_DuelSnapshot" then
                 script:UnregisterServerSignalHandler("AP_DuelSnapshot")
@@ -50,7 +54,21 @@ local function make_literal_transport(script)
             end
         end,
         send = function(name, fields)
-            if name == "AP_GameChooseMode" then
+            if name == "AP_AuthAction" then
+                local s = game.ServerSignal("AP_AuthAction")
+                s:AddInt(fields[1][2] or 0)
+                s:AddInt(fields[2][2] or 0)
+                s:AddInt(fields[3][2] or 0)
+                s:AddInt(fields[4][2] or 0)
+                s:AddInt(fields[5][2] or 0)
+                s:AddInt(fields[6][2] or 0)
+                s:AddInt(fields[7][2] or 0)
+                s:AddInt(fields[8][2] or 0)
+                s:AddInt(fields[9][2] or 0)
+                s:AddInt(fields[10][2] or 0)
+                s:AddInt(fields[11][2] or 0)
+                s:SendSignal()
+            elseif name == "AP_GameChooseMode" then
                 local s = game.ServerSignal("AP_GameChooseMode")
                 s:AddInt(fields[1][2] or 0)
                 s:AddBool(fields[2][2] == true)

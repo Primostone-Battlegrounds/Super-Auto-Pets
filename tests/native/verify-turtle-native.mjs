@@ -279,6 +279,32 @@ for (const reply of replyNodes) {
   assert.equal(inPin(reply, requestPin)?.connects.length, 1, 'Request ID must be wired');
 }
 
+const tokenReplyId = scene.clientScriptSignalHeads(gilBytes).get('AP_SessionToken').nodeId;
+const tokenReplyPins = readDefinitionPins(tokenReplyId, 102);
+assert.deepEqual(tokenReplyPins, [{ name: '目标玩家', index: 0, type: '18012001' },
+  ...online.signals.AP_SessionToken.map(({ name }, index) => ({ name, index: index + 1, type: wireTypes.integer.server }))]);
+const tokenReplyNodes = lobbyNodes.filter(node => node.genericId?.nodeId === tokenReplyId);
+assert.equal(tokenReplyNodes.length, 2, 'Expected compiled token issue and token refresh reply nodes');
+for (const node of tokenReplyNodes) {
+  assert.equal(inPin(node, 0)?.type, 1, 'AP_SessionToken must target a dedicated player entity');
+  assert.equal(inPin(node, 0)?.connects.length, 1, 'AP_SessionToken player target must be wired');
+  for (const { index } of tokenReplyPins.slice(1)) assert.equal(inPin(node, index)?.connects.length, 1);
+}
+
+const authActionSig = getSignal('AP_AuthAction').nodeIds;
+const authSendPins = readDefinitionPins(authActionSig.sendServer.nodeId, 102);
+const authMonitorPins = readDefinitionPins(authActionSig.monitor.nodeId, 103, 3);
+for (const [pins, side, offset] of [[authSendPins, 'client', 0], [authMonitorPins, 'server', 3]]) {
+  assert.deepEqual(pins, online.signals.AP_AuthAction.map(({ name: pin, type }, index) =>
+    ({ name: pin, index: index + offset, type: wireTypes[type][side] })), `AP_AuthAction ${side} pin contract`);
+}
+const authListener = lobbyNodes.find(node => node.genericId?.nodeId === authActionSig.monitor.nodeId);
+assert.ok(authListener, 'Missing compiled listener for AP_AuthAction');
+const authWiredOutputs = new Set(lobbyNodes.flatMap(node => node.pins).flatMap(pin => pin.connects)
+  .filter(connection => connection.id === authListener.nodeIndex && connection.connect?.kind === 4)
+  .map(connection => connection.connect.index));
+for (const { index } of authMonitorPins) assert.ok(authWiredOutputs.has(index), `Unwired AP_AuthAction output ${index}`);
+
 const serverTrace = {};
 for (const marker of [
   'SERVER_RECEIVE', 'SERVER_AUTH invalid_request', 'SERVER_AUTH accepted', 'SERVER_AUTH rejected_source', 'SERVER_REPLY',

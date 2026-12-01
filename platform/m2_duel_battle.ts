@@ -46,7 +46,8 @@ g.server({
   if (event.params.attempt === priorAttempt) {
     const outcome = f.get('outcome');
     if (event.params.round === f.get('round') && outcome > 0n) {
-      f.sendSignal(request, -2n, event.params.round, priorAttempt, 0n, outcome, 0n, 0n);
+      const authTicket = f.getCustomVariable(f.getSelfEntity(), 'AP_AuthTicket').asType('int');
+      f.sendSignal(request, -2n, event.params.round, priorAttempt, 0n, outcome, 0n, 0n - authTicket);
     }
     return;
   }
@@ -90,6 +91,7 @@ g.server({
     f.stopTimer(f.getSelfEntity(), fightClock);
     f.set('active', false);
     f.set('outcome', outcome);
-    f.sendSignal(request, -2n, f.get('round'), f.get('attempt'), 0n, outcome, 0n, 0n);
+    const authTicket = f.getCustomVariable(f.getSelfEntity(), 'AP_AuthTicket').asType('int');
+    f.sendSignal(request, -2n, f.get('round'), f.get('attempt'), 0n, outcome, 0n, 0n - authTicket);
   }
 });
