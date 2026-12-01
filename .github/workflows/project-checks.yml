@@ -3,55 +3,87 @@ name: Project verification
 on:
   pull_request:
     branches: [develop, feat/turtle-v3-miliastra]
-    types: [opened, synchronize, reopened, ready_for_review, edited]
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
 
 permissions:
   contents: read
+  actions: read
+
+concurrency:
+  group: project-checks-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   checks:
     name: Project checks
     runs-on: ubuntu-latest
+    env:
+      MILIASTRA_ALLOW_LIVE_WRITE: '0'
+      SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      SAP_BASE_REVISION: ${{ github.event.pull_request.base.sha }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ env.SOURCE_SHA }}
           fetch-depth: 0
           persist-credentials: false
+      - name: Select checks for this revision
+        id: route
+        shell: bash
+        env:
+          SAP_PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          profile=
+          if printf '%s\n' "$SAP_PR_BODY" | tr -d '\r' | grep -Fx 'CI-Profile: Full' > /dev/null; then
+            profile=--force-full
+          fi
+          route=$(bash scripts/ci-route.sh "$SAP_BASE_REVISION" "$SOURCE_SHA" "$profile")
+          printf '%s\n' "$route" >> "$GITHUB_OUTPUT"
+          {
+            printf 'Source SHA `%s`\n\n' "$SOURCE_SHA"
+            printf '```\n%s\n```\n' "$route"
+          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22
-      - name: Install Lua and Backlog
+      - name: Verify the implementation design and frozen assets
+        run: |
+          node scripts/check-design.mjs implementation "${SAP_BASE_REVISION:-}"
+          sh scripts/check-frozen-design.sh
+      - name: Install Backlog
+        run: |
+          npm install --prefix "$RUNNER_TEMP/backlog-tools" --no-audit --no-fund backlog.md@1.53.0
+          echo "$RUNNER_TEMP/backlog-tools/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Verify Backlog metadata
+        if: steps.route.outputs.tier == 'docs'
+        run: backlog doctor
+      - name: Install Lua and renderer dependencies
+        if: steps.route.outputs.tier != 'docs'
         run: |
           sudo apt-get update
           sudo apt-get install -y lua5.4 lua5.3 fonts-noto-cjk
-          npm install --prefix "$RUNNER_TEMP/backlog-tools" --no-audit --no-fund backlog.md@1.53.0
-          echo "$RUNNER_TEMP/backlog-tools/node_modules/.bin" >> "$GITHUB_PATH"
-      - name: Check design and Backlog bindings
-        id: design
-        env:
-          SAP_PR_BODY: ${{ github.event.pull_request.body }}
-          SAP_BASE_REVISION: ${{ github.event.pull_request.base.sha }}
-        run: |
-          design=$(node scripts/check-design.mjs pr "$SAP_BASE_REVISION")
-          version=$(node -p 'JSON.parse(process.argv[1]).designVersion' "$design")
-          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
       - name: Prepare pinned Miliastra MCP
+        if: steps.route.outputs.tier != 'docs'
         run: sh platform/setup-tools.sh "$RUNNER_TEMP/miliastra-mcp"
-      - name: Run project regressions on Lua 5.3 and Lua 5.4
+      - name: Run Fast project regressions on Lua 5.3 and Lua 5.4
+        if: steps.route.outputs.tier == 'fast'
+        env:
+          MILIASTRA_MCP_CHECKOUT: ${{ runner.temp }}/miliastra-mcp
+        run: sh scripts/check-rules.sh --fast
+      - name: Run Full project regressions on Lua 5.3 and Lua 5.4
+        if: steps.route.outputs.tier == 'full'
         shell: bash
         env:
-          MILIASTRA_ALLOW_LIVE_WRITE: '0'
           MILIASTRA_MCP_CHECKOUT: ${{ runner.temp }}/miliastra-mcp
-        run: sh scripts/check-rules.sh --fast | tee "$RUNNER_TEMP/sap-rules.log"
+        run: sh scripts/check-rules.sh | tee "$RUNNER_TEMP/sap-rules.log"
       - name: Verify isolated Turtle Pack v4 GIL and lobby round trips
-        if: hashFiles('tests/native/verify-turtle-native.mjs') != ''
+        if: steps.route.outputs.tier == 'full' && hashFiles('tests/native/verify-turtle-native.mjs') != ''
         id: turtle
         shell: bash
         env:
-          MILIASTRA_ALLOW_LIVE_WRITE: '0'
           MILIASTRA_MCP_CHECKOUT: ${{ runner.temp }}/miliastra-mcp
-          SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
           TURTLE_CANDIDATE_DIR: ${{ runner.temp }}/turtle-v4-candidate
         run: |
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
@@ -66,155 +98,135 @@ jobs:
         if: steps.turtle.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: turtle-v4-candidate-${{ github.event.pull_request.head.sha }}
+          name: turtle-v4-candidate-${{ env.SOURCE_SHA }}
           path: ${{ runner.temp }}/turtle-v4-candidate
           if-no-files-found: error
           retention-days: 30
       - name: Verify G0 native GIL roundtrip
-        if: hashFiles('tests/native/verify-g0.mjs') != ''
-        env:
-          MILIASTRA_ALLOW_LIVE_WRITE: '0'
+        if: steps.route.outputs.legacy == 'true' && hashFiles('tests/native/verify-g0.mjs') != ''
         run: node tests/native/verify-g0.mjs "$RUNNER_TEMP/miliastra-mcp" "$RUNNER_TEMP/native-validation" lua5.3
       - name: Verify M1 native GIL and simulated run
-        if: hashFiles('tests/native/verify-m1.mjs') != ''
-        env:
-          MILIASTRA_ALLOW_LIVE_WRITE: '0'
+        if: steps.route.outputs.legacy == 'true' && hashFiles('tests/native/verify-m1.mjs') != ''
         run: |
           node tests/native/verify-m1.mjs "$RUNNER_TEMP/miliastra-mcp" \
             "$RUNNER_TEMP/native-validation" lua5.3 "$RUNNER_TEMP/m1-device-candidate"
           cd "$RUNNER_TEMP/m1-device-candidate"
           sha256sum -c SHA256SUMS
       - name: Upload verified device candidate
-        if: hashFiles('tests/native/verify-m1.mjs') != ''
+        if: steps.route.outputs.legacy == 'true' && hashFiles('tests/native/verify-m1.mjs') != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: m1-device-candidate-${{ github.event.pull_request.head.sha }}
+          name: m1-device-candidate-${{ env.SOURCE_SHA }}
           path: ${{ runner.temp }}/m1-device-candidate
           if-no-files-found: error
           retention-days: 30
       - name: Verify six-tier native practice
-        if: hashFiles('platform/M4.md') != ''
-        env:
-          MILIASTRA_ALLOW_LIVE_WRITE: '0'
+        if: steps.route.outputs.legacy == 'true' && hashFiles('platform/M4.md') != ''
         run: |
           node tests/native/verify-m1.mjs "$RUNNER_TEMP/miliastra-mcp" \
             "$RUNNER_TEMP/native-validation" lua5.3 "$RUNNER_TEMP/m4-single-practice" --release
           cd "$RUNNER_TEMP/m4-single-practice"
           sha256sum -c SHA256SUMS
       - name: Upload verified six-tier practice
-        if: hashFiles('platform/M4.md') != ''
+        if: steps.route.outputs.legacy == 'true' && hashFiles('platform/M4.md') != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: m4-single-practice-${{ github.event.pull_request.head.sha }}
+          name: m4-single-practice-${{ env.SOURCE_SHA }}
           path: ${{ runner.temp }}/m4-single-practice
           if-no-files-found: error
           retention-days: 30
       - name: Verify the isolated two-player sync probe
-        if: hashFiles('tests/native/verify-m2-probe.mjs') != ''
-        env:
-          MILIASTRA_ALLOW_LIVE_WRITE: '0'
+        if: steps.route.outputs.legacy == 'true' && hashFiles('tests/native/verify-m2-probe.mjs') != ''
         run: |
           node tests/native/verify-m2-probe.mjs "$RUNNER_TEMP/miliastra-mcp" \
             "$RUNNER_TEMP/native-validation" lua5.3 "$RUNNER_TEMP/m2-duel-probe"
           cd "$RUNNER_TEMP/m2-duel-probe"
           sha256sum -c SHA256SUMS
       - name: Upload verified two-player probe
-        if: hashFiles('tests/native/verify-m2-probe.mjs') != ''
+        if: steps.route.outputs.legacy == 'true' && hashFiles('tests/native/verify-m2-probe.mjs') != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: m2-duel-probe-${{ github.event.pull_request.head.sha }}
+          name: m2-duel-probe-${{ env.SOURCE_SHA }}
           path: ${{ runner.temp }}/m2-duel-probe
           if-no-files-found: error
           retention-days: 30
       - name: Verify the isolated six-tier two-player candidate
-        if: hashFiles('tests/native/verify-m2-probe.mjs') != ''
-        env:
-          MILIASTRA_ALLOW_LIVE_WRITE: '0'
+        if: steps.route.outputs.legacy == 'true' && hashFiles('tests/native/verify-m2-probe.mjs') != ''
         run: |
           node tests/native/verify-m2-probe.mjs "$RUNNER_TEMP/miliastra-mcp" \
             "$RUNNER_TEMP/native-validation" lua5.3 "$RUNNER_TEMP/m2-duel-release" release
           cd "$RUNNER_TEMP/m2-duel-release"
           sha256sum -c SHA256SUMS
       - name: Upload the verified six-tier duel candidate
-        if: hashFiles('tests/native/verify-m2-probe.mjs') != ''
+        if: steps.route.outputs.legacy == 'true' && hashFiles('tests/native/verify-m2-probe.mjs') != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: m2-duel-release-${{ github.event.pull_request.head.sha }}
+          name: m2-duel-release-${{ env.SOURCE_SHA }}
           path: ${{ runner.temp }}/m2-duel-release
           if-no-files-found: error
           retention-days: 30
       - name: Verify the isolated eight-seat platform probe
-        if: hashFiles('tests/native/verify-m3-probe.mjs') != ''
-        env:
-          MILIASTRA_ALLOW_LIVE_WRITE: '0'
+        if: steps.route.outputs.legacy == 'true' && hashFiles('tests/native/verify-m3-probe.mjs') != ''
         run: |
           node tests/native/verify-m3-probe.mjs "$RUNNER_TEMP/miliastra-mcp" \
             "$RUNNER_TEMP/native-validation" lua5.3 "$RUNNER_TEMP/m3-eight-seat-probe"
           cd "$RUNNER_TEMP/m3-eight-seat-probe"
           sha256sum -c SHA256SUMS
       - name: Upload verified eight-seat platform probe
-        if: hashFiles('tests/native/verify-m3-probe.mjs') != ''
+        if: steps.route.outputs.legacy == 'true' && hashFiles('tests/native/verify-m3-probe.mjs') != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: m3-eight-seat-probe-${{ github.event.pull_request.head.sha }}
+          name: m3-eight-seat-probe-${{ env.SOURCE_SHA }}
           path: ${{ runner.temp }}/m3-eight-seat-probe
           if-no-files-found: error
           retention-days: 30
       - name: Verify the isolated native collision sample
-        if: hashFiles('tests/native/verify-m3-collision.mjs') != ''
-        env:
-          MILIASTRA_ALLOW_LIVE_WRITE: '0'
+        if: steps.route.outputs.legacy == 'true' && hashFiles('tests/native/verify-m3-collision.mjs') != ''
         run: |
           node tests/native/verify-m3-collision.mjs "$RUNNER_TEMP/miliastra-mcp" \
             "$RUNNER_TEMP/native-validation" lua5.3 "$RUNNER_TEMP/m3-collision-probe"
           cd "$RUNNER_TEMP/m3-collision-probe"
           sha256sum -c SHA256SUMS
       - name: Upload verified collision sample
-        if: hashFiles('tests/native/verify-m3-collision.mjs') != ''
+        if: steps.route.outputs.legacy == 'true' && hashFiles('tests/native/verify-m3-collision.mjs') != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: m3-collision-probe-${{ github.event.pull_request.head.sha }}
+          name: m3-collision-probe-${{ env.SOURCE_SHA }}
           path: ${{ runner.temp }}/m3-collision-probe
           if-no-files-found: error
           retention-days: 30
       - name: Verify the native versus shop against the Lua shop
-        if: hashFiles('tests/native/verify-versus-shop.mjs') != ''
-        env:
-          MILIASTRA_ALLOW_LIVE_WRITE: '0'
+        if: steps.route.outputs.legacy == 'true' && hashFiles('tests/native/verify-versus-shop.mjs') != ''
         run: |
           node tests/native/verify-versus-shop.mjs "$RUNNER_TEMP/miliastra-mcp" \
             "$RUNNER_TEMP/native-validation" lua5.3 "$RUNNER_TEMP/versus-shop-proof"
           cd "$RUNNER_TEMP/versus-shop-proof"
           sha256sum -c SHA256SUMS
       - name: Upload verified native versus shop proof
-        if: hashFiles('tests/native/verify-versus-shop.mjs') != ''
+        if: steps.route.outputs.legacy == 'true' && hashFiles('tests/native/verify-versus-shop.mjs') != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: versus-shop-proof-${{ github.event.pull_request.head.sha }}
+          name: versus-shop-proof-${{ env.SOURCE_SHA }}
           path: ${{ runner.temp }}/versus-shop-proof
           if-no-files-found: error
           retention-days: 30
       - name: Verify the isolated six-tier native versus shop
-        if: hashFiles('tests/native/verify-versus-shop.mjs') != ''
-        env:
-          MILIASTRA_ALLOW_LIVE_WRITE: '0'
+        if: steps.route.outputs.legacy == 'true' && hashFiles('tests/native/verify-versus-shop.mjs') != ''
         run: |
           node tests/native/verify-versus-shop.mjs "$RUNNER_TEMP/miliastra-mcp" \
             "$RUNNER_TEMP/native-validation" lua5.3 "$RUNNER_TEMP/versus-shop-release-proof" release
           cd "$RUNNER_TEMP/versus-shop-release-proof"
           sha256sum -c SHA256SUMS
       - name: Upload verified six-tier native versus shop proof
-        if: hashFiles('tests/native/verify-versus-shop.mjs') != ''
+        if: steps.route.outputs.legacy == 'true' && hashFiles('tests/native/verify-versus-shop.mjs') != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: versus-shop-release-proof-${{ github.event.pull_request.head.sha }}
+          name: versus-shop-release-proof-${{ env.SOURCE_SHA }}
           path: ${{ runner.temp }}/versus-shop-release-proof
           if-no-files-found: error
           retention-days: 30
       - name: Verify shared native battle openings against Lua
-        if: hashFiles('tests/native/verify-m3-opening.mjs') != ''
-        env:
-          MILIASTRA_ALLOW_LIVE_WRITE: '0'
+        if: steps.route.outputs.legacy == 'true' && hashFiles('tests/native/verify-m3-opening.mjs') != ''
         run: |
           mkdir -p "$RUNNER_TEMP/m3-opening-probes"
           for profile in compatibility release; do
@@ -224,34 +236,30 @@ jobs:
             (cd "$candidate" && sha256sum -c SHA256SUMS)
           done
       - name: Upload verified native battle opening probes
-        if: hashFiles('tests/native/verify-m3-opening.mjs') != ''
+        if: steps.route.outputs.legacy == 'true' && hashFiles('tests/native/verify-m3-opening.mjs') != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: m3-opening-probes-${{ github.event.pull_request.head.sha }}
+          name: m3-opening-probes-${{ env.SOURCE_SHA }}
           path: ${{ runner.temp }}/m3-opening-probes
           if-no-files-found: error
           retention-days: 30
       - name: Verify the complete eight-seat native room
-        if: hashFiles('tests/native/verify-m3-room.mjs') != ''
-        env:
-          MILIASTRA_ALLOW_LIVE_WRITE: '0'
+        if: steps.route.outputs.legacy == 'true' && hashFiles('tests/native/verify-m3-room.mjs') != ''
         run: |
           node tests/native/verify-m3-room.mjs "$RUNNER_TEMP/miliastra-mcp" \
             "$RUNNER_TEMP/native-validation" lua5.3 "$RUNNER_TEMP/m3-compatibility-room" 1 1 5
           cd "$RUNNER_TEMP/m3-compatibility-room"
           sha256sum -c SHA256SUMS
       - name: Upload verified eight-seat native room
-        if: hashFiles('tests/native/verify-m3-room.mjs') != ''
+        if: steps.route.outputs.legacy == 'true' && hashFiles('tests/native/verify-m3-room.mjs') != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: m3-compatibility-room-${{ github.event.pull_request.head.sha }}
+          name: m3-compatibility-room-${{ env.SOURCE_SHA }}
           path: ${{ runner.temp }}/m3-compatibility-room
           if-no-files-found: error
           retention-days: 30
       - name: Verify the complete six-tier eight-seat native room
-        if: hashFiles('tests/native/verify-m3-room.mjs') != ''
-        env:
-          MILIASTRA_ALLOW_LIVE_WRITE: '0'
+        if: steps.route.outputs.legacy == 'true' && hashFiles('tests/native/verify-m3-room.mjs') != ''
         run: |
           node tests/native/verify-m3-room.mjs "$RUNNER_TEMP/miliastra-mcp" \
             "$RUNNER_TEMP/native-validation" lua5.3 "$RUNNER_TEMP/m3-release-room" 1 1 5 --release
@@ -260,19 +268,16 @@ jobs:
             "$RUNNER_TEMP/native-validation" lua5.3 "$RUNNER_TEMP/m3-release-alt" -17 3 0 --release --headless
           (cd "$RUNNER_TEMP/m3-release-alt" && sha256sum -c SHA256SUMS)
       - name: Upload verified six-tier eight-seat native room
-        if: hashFiles('tests/native/verify-m3-room.mjs') != ''
+        if: steps.route.outputs.legacy == 'true' && hashFiles('tests/native/verify-m3-room.mjs') != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: m3-release-room-${{ github.event.pull_request.head.sha }}
+          name: m3-release-room-${{ env.SOURCE_SHA }}
           path: ${{ runner.temp }}/m3-release-room
           if-no-files-found: error
           retention-days: 30
       - name: Verify the formal product scope and GIL
         id: unified
-        if: hashFiles('tests/native/verify-game.mjs') != ''
-        env:
-          MILIASTRA_ALLOW_LIVE_WRITE: '0'
-          SAP_DESIGN_VERSION: ${{ steps.design.outputs.version }}
+        if: steps.route.outputs.tier == 'full'
         run: |
           package="$RUNNER_TEMP/verified-game"
           node tests/native/verify-game.mjs "$RUNNER_TEMP/miliastra-mcp" \
@@ -280,24 +285,37 @@ jobs:
           (cd "$package" && sha256sum --strict -c SHA256SUMS)
           node scripts/acceptance-gate.mjs "$package"
       - name: Prepare pinned Beyond Simulator
+        if: steps.route.outputs.tier == 'full'
         run: sh scripts/simulator-setup.sh "$RUNNER_TEMP/beyond-simulator" "$RUNNER_TEMP/simulator-setup"
       - name: Run real client Lua and render on five canvases
+        if: steps.route.outputs.tier == 'full'
         env:
           SIMULATOR_REQUIRE_TEXT: '1'
         run: |
           node scripts/simulator-verify.mjs "$RUNNER_TEMP/miliastra-mcp" "$RUNNER_TEMP/beyond-simulator" \
             "$RUNNER_TEMP/verified-game/super-auto-pets.gil" "$RUNNER_TEMP/simulator-evidence"
       - name: Bind layer evidence to the candidate
-        if: ${{ always() && steps.unified.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.unified.outcome == 'success' }}
         id: evidence
         run: |
           node scripts/record-acceptance.mjs "$RUNNER_TEMP/verified-game" "$RUNNER_TEMP/sap-rules.log" "$RUNNER_TEMP/simulator-evidence"
           (cd "$RUNNER_TEMP/verified-game" && sha256sum --strict -c SHA256SUMS)
       - name: Upload unified candidate
-        if: ${{ always() && steps.evidence.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.evidence.outcome == 'success' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: unified-candidate-${{ github.event.pull_request.head.sha }}
+          name: unified-candidate-${{ env.SOURCE_SHA }}
           path: ${{ runner.temp }}/verified-game
           if-no-files-found: error
           retention-days: 30
+      - name: Test GitHub delivery using this verified candidate
+        if: >-
+          steps.route.outputs.delivery == 'true' &&
+          github.repository == 'Primostone-Battlegrounds/Super-Auto-Pets' &&
+          github.event.pull_request.base.ref == 'develop' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        uses: ./.github/actions/game-transfer
+        with:
+          package: ${{ runner.temp }}/verified-game
+          mcp-checkout: ${{ runner.temp }}/miliastra-mcp
+          source-sha: ${{ env.SOURCE_SHA }}
