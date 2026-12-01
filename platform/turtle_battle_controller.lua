@@ -149,6 +149,7 @@ function controller:load(raw_events, meta)
     local plan = juice.compile(events, nil, { pace = "comfortable" })
     self.plan = plan
     self.meta = deep_copy(meta)
+    self.round = self.meta.round
     self.meta.events_count = #events
     self.juice_opts.reduceMotion = not self.screen_shake
     self.player = juice.player(plan, self.juice_opts)

@@ -33,6 +33,7 @@ function session(sources, ts, count, settings, delayedSignals = false) {
   const positions = [];
   let dropped = false;
   let deferred;
+  let deferredAt = -1n;
   let deliveredLate = false;
   let repeatedBot;
   let staleBotDelivered = false;
@@ -176,6 +177,7 @@ function session(sources, ts, count, settings, delayedSignals = false) {
         dropped = true;
       } else if (delayedSignals && queued.name === receiptSignal && !deferred && !deliveredLate) {
         deferred = queued;
+        deferredAt = now;
       } else {
         dispatch(queued);
         if (delayedSignals && queued.name === requestSignal && queued.actor === stage) {
@@ -222,7 +224,7 @@ function session(sources, ts, count, settings, delayedSignals = false) {
     tick(at) {
       now = BigInt(at);
       calls = 0;
-      const previous = deferred && now > deferred.params.frame ? deferred : undefined;
+      const previous = deferred && now > deferredAt ? deferred : undefined;
       fire('whenTimerIsTriggered', { timerName: 'AP_RoomClock' });
       if (previous) {
         deferred = undefined;
@@ -274,6 +276,7 @@ function checkRounds(run, settings, receiptChecks = [], positionChecks = []) {
   let timeouts = 0;
   let byes = 0;
   let lastPairRound = 0n;
+  let lastWorkFrame = 0n;
   const transcript = [];
   let ticks = 0;
   for (let second = settings.CADENCE; second <= settings.MAX_TIME + settings.WAIT + 12 * settings.CADENCE
@@ -284,15 +287,18 @@ function checkRounds(run, settings, receiptChecks = [], positionChecks = []) {
     const duplicate = run.tick(second);
     assert.deepEqual(duplicate, [], 'a repeated server timer must not repeat work or deliveries');
     if (state.phase !== oldPhase) transcript.push([second, Number(state.phase), Number(state.round), Number(state.alive)]);
+    let tickMaxFrame = lastWorkFrame;
     for (const event of deliveries.filter(item => item.name === battleSignal)) {
       const [frame, battleRound, left, right, outcome, board] = event.values;
-      assert.ok(frame >= BigInt(second - settings.CADENCE) && frame <= BigInt(second));
+      assert.ok(frame > lastWorkFrame, 'battle work frame must be strictly monotonically increasing');
+      if (frame > tickMaxFrame) tickMaxFrame = frame;
       assert.equal(battleRound, state.round);
       assert.ok(outcome >= 0n && outcome <= 4n && board.length === 66);
       assert.ok(event.target === enrolled[Number(left) - 1] || event.target === enrolled[Number(right) - 1]);
       for (const peer of deliveries.filter(item => item.name === battleSignal)) assert.deepEqual(event.values, peer.values);
       replayFrames += 1;
     }
+    lastWorkFrame = tickMaxFrame;
     const receipts = deliveries.filter(item => item.name === replaySignal);
     if (receipts.length) {
       const [battleRound, left, right, outcome, seed, first, secondTeam] = receipts[0].values;

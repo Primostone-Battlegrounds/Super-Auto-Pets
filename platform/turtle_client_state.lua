@@ -199,22 +199,24 @@ function client:drop_shop_item(sk, si, dk, di, opts) return self.shop_ctrl:drop(
 function client:drain_feedback() return self.shop_ctrl:drain_feedback() end
 function client:peek_feedback() return self.shop_ctrl:peek_feedback() end
 
-local function load_room_round_result(self, keep_screen)
+local function load_room_round_result(self, keep_screen, round_hint)
     local ses = self.session
-    local snap = session_mod.room_snapshot(ses)
-    local me = session_mod.find_seat(snap.seats, snap.seat) or {}
+    local snap = (round_hint and session_mod.round_snapshot(ses, round_hint)) or session_mod.room_snapshot(ses)
+    local replay = (round_hint and session_mod.replay_for_round(ses, round_hint)) or (snap and snap.battle)
+    local me = session_mod.find_seat(snap and snap.seats, snap and snap.seat) or {}
     ses.waiting_opponent = false
-    if me.outcome == "bye" or not snap.battle then
+    if me.outcome == "bye" or not replay then
         self.battle_ctrl = new_battle_ctrl(self)
-        self.last_settlement = session_mod.build_settlement(ses, self.battle_ctrl, self.player_name, me.outcome == "bye")
+        self.last_settlement = session_mod.build_settlement(ses, self.battle_ctrl, self.player_name, me.outcome == "bye", snap and snap.round)
         if not keep_screen then self.screen = "settlement" end
         return true, "bye"
     end
     local opp = session_mod.find_seat(snap.seats, me.opponent)
     local opp_label = opp and session_mod.seat_name(opp, snap.seat, self.player_name) or "对手"
-    self.battle_ctrl:load(snap.battle.events, {
-        mirror = snap.battle.right == snap.seat, round = snap.round,
-        outcome = me.outcome, opponent_seat = me.opponent, opponent_label = opp_label,
+    local battle_round = replay.round or snap.round
+    self.battle_ctrl:load(replay.events, {
+        mirror = replay.right == snap.seat, round = battle_round,
+        outcome = me.outcome or replay.outcome_name, opponent_seat = me.opponent, opponent_label = opp_label,
     })
     if not keep_screen then self.screen = "battle" end
     return true
@@ -252,7 +254,8 @@ function client:enter_settlement()
     local ses = self.session
     if not ses then return fail(self, "wrong_phase") end
     if ses.mode == "arena" and ses.run.phase == "battle" then assert(ses.run:settle()) end
-    self.last_settlement = session_mod.build_settlement(ses, self.battle_ctrl, self.player_name, false)
+    local round_hint = self.battle_ctrl and self.battle_ctrl:has_battle() and self.battle_ctrl.round or nil
+    self.last_settlement = session_mod.build_settlement(ses, self.battle_ctrl, self.player_name, false, round_hint)
     self.screen = "settlement"; return true
 end
 function client:set_battle_speed(speed)
@@ -278,6 +281,14 @@ function client:update(dt)
     if self.battle_ctrl.finished and self.auto_enter_settlement then self:enter_settlement() end
     return frame
 end
+function client:ack_settlement()
+    local ses = self.session
+    if ses and self.last_settlement and self.last_settlement.round then
+        ses.ack_settlement_round = math.max(ses.ack_settlement_round or 0, self.last_settlement.round)
+    end
+    return true
+end
+
 function client:next_round()
     local ses = self.session
     if not ses then return fail(self, "wrong_phase") end
@@ -288,6 +299,18 @@ function client:next_round()
         if ses.run.phase == "ended" then return fail(self, "match_ended") end
         ok, reason = ses.run:advance()
     elseif session_mod.is_server_authoritative(ses) then
+        local snap = session_mod.room_snapshot(ses)
+        local settled_round = self.last_settlement and self.last_settlement.round or (snap and snap.round or 0)
+        if ses.mode == "room" and settled_round > 0 then
+            ses.ack_settlement_round = math.max(ses.ack_settlement_round or 0, settled_round)
+        end
+        if ses.mode == "room" and snap and snap.phase == "preparation" and snap.active ~= false
+            and snap.round and snap.round > settled_round then
+            ses.last_seen_round = snap.round
+            self.shop_ctrl:reset_round(); self.last_settlement = nil; self.screen = "shop"
+            session_mod.advance_round(ses)
+            return true
+        end
         ok, reason = session_mod.advance_round(ses)
         if not ok then return fail(self, reason) end
         return true, "waiting_next_round"
@@ -338,16 +361,48 @@ function client:sync_server_state(kind)
     if not snap then return false end
     ses.waiting_opponent = snap.phase == "preparation" and snap.ready == true
     local keep = self.screen == "lobby" or self.screen == "petpedia"
+    local watching_battle = self.screen == "battle" and self.battle_ctrl:has_battle() and not self.battle_ctrl.finished
+    local pending_replay_round = nil
+    if snap.battle and ses.last_played_replay_round ~= snap.battle.round then
+        pending_replay_round = snap.battle.round
+    elseif snap.round and snap.round > 1 then
+        local prev_replay = session_mod.replay_for_round(ses, snap.round - 1)
+        if prev_replay and (ses.last_played_replay_round or 0) < prev_replay.round then
+            pending_replay_round = prev_replay.round
+        end
+    end
+    if pending_replay_round and not watching_battle then
+        ses.last_played_replay_round = pending_replay_round
+        load_room_round_result(self, keep, pending_replay_round)
+        return true
+    end
+    if snap.phase == "ended" or snap.active == false then
+        local round_hint = (self.last_settlement and self.last_settlement.round)
+            or (self.battle_ctrl:has_battle() and self.battle_ctrl.round) or snap.round
+        self.last_settlement = session_mod.build_settlement(ses, self.battle_ctrl, self.player_name, false, round_hint)
+        if not watching_battle and not keep then self.screen = "settlement" end
+        return true
+    end
     if snap.phase == "preparation" then
+        local viewing_old_settlement = self.screen == "settlement" and self.last_settlement
+            and self.last_settlement.round and snap.round and self.last_settlement.round < snap.round
+            and not self.last_settlement.ended
+            and (ses.ack_settlement_round or 0) < self.last_settlement.round
+        if watching_battle then
+            return true
+        end
+        if viewing_old_settlement then
+            self.last_settlement = session_mod.build_settlement(ses, self.battle_ctrl, self.player_name, self.last_settlement.bye == true, self.last_settlement.round)
+            return true
+        end
         if ses.last_seen_round ~= snap.round then
             ses.last_seen_round = snap.round; self.shop_ctrl:reset_round(); self.last_settlement = nil
         end
         if not keep then self.screen = "shop" end
-    elseif snap.battle and ses.last_played_replay_round ~= snap.round then
-        ses.last_played_replay_round = snap.round; load_room_round_result(self, keep)
-    elseif snap.phase == "settlement" or snap.phase == "ended" then
-        self.last_settlement = session_mod.build_settlement(ses, self.battle_ctrl, self.player_name, false)
-        if self.screen ~= "battle" and not keep then self.screen = "settlement" end
+    elseif snap.phase == "settlement" then
+        local round_hint = (watching_battle and self.battle_ctrl.round) or snap.round
+        self.last_settlement = session_mod.build_settlement(ses, self.battle_ctrl, self.player_name, false, round_hint)
+        if not watching_battle and not keep then self.screen = "settlement" end
     end
     return true
 end
@@ -361,6 +416,29 @@ function client:apply_remote_snapshot(remote_snap)
         self.screen = "settlement"
     end
     return true
+end
+
+function client:battle_frame_view_model()
+    local ses = self.session
+    local wins, lives = 0, 0
+    if ses then
+        if ses.mode == "arena" and ses.run then
+            wins, lives = ses.run.wins or 0, ses.run.lives or 0
+        else
+            local snap = session_mod.room_snapshot(ses)
+            if snap then
+                local me = session_mod.find_seat(snap.seats, snap.seat)
+                wins = me and me.wins or 0
+                lives = snap.lives or 0
+            end
+        end
+    end
+    return {
+        paused = self.battle_ctrl and self.battle_ctrl.paused == true,
+        battle = self.battle_ctrl:view_model(),
+        settings = self.settings,
+        hud = {wins = wins, lives = lives},
+    }
 end
 
 function client:view_model()

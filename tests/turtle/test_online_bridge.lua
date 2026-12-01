@@ -931,6 +931,89 @@ function tests.portrait_renderer_color_table_from_rgba()
     assert(ok, err)
 end
 
+-- 14. Phase 1b: decoupled playback never truncates battle/settlement, supports late replay, eliminated spectator & detach reconnect
+function tests.decoupled_playback_non_truncation_spectator_and_reconnect()
+    local client_mod = require("turtle_client_state")
+    local codec = bridge_mod.build_wire_codec("release")
+    local sent = {}
+    local handlers = {}
+    local transport = {
+        register = function(name, cb) handlers[name] = cb end,
+        unregister = function(name) handlers[name] = nil end,
+        send = function(name, fields) sent[#sent + 1] = {name = name, fields = fields} end,
+    }
+    local cli
+    local br = bridge_mod.new({
+        transport = transport, wire_profile = "release",
+        on_update = function(kind) if cli then cli:sync_server_state(kind) end end,
+    })
+    assert(br.connect())
+    handlers.AP_GameLobby(nil, {8, 1, 0, 0, 0, 1, 1, 4, 4, 0})
+    cli = client_mod.new({player_id = "h1", auto_enter_settlement = true})
+    assert(cli:start_mode("room", {online_bridge = br, starting_lives = 5}))
+    local function view(rev, phase_id, round, lives_tbl, places_tbl, opps_tbl, res_tbl, ready)
+        local shop_raw = {round, 1, 10, 0, 0, 1, 1, 2, 3, 1, 2, 1, 1, 3, 3, 1, 0}
+        for i = #shop_raw + 1, 41 do shop_raw[i] = 0 end
+        handlers.AP_RoomView(nil, {rev, phase_id, round, 1, 1, 1, 0, ready == true, lives_tbl, places_tbl, opps_tbl, res_tbl, shop_raw, 0, 60})
+    end
+    local release_battle = require("autopets.battle")
+    local release_data = require("autopets.release_data")
+    local t_left = {{id = release_data.pets[1].id, uid = 1, attack = 5, health = 5, level = 1, xp = 0}}
+    local t_right = {{id = release_data.pets[1].id, uid = 2, attack = 1, health = 1, level = 1, xp = 0}}
+    local resolved = release_battle.resolve(t_left, t_right, 12345, release_data)
+    assert(resolved.outcome == "win")
+    local f_left = assert(bridge_mod.encode_formation(t_left, "room", codec))
+    local f_right = assert(bridge_mod.encode_formation(t_right, "room", codec))
+
+    -- Round 1 preparation -> battle replay arrives -> client enters battle
+    view(1, 2, 1, {5,5,5,5,5,5,5,5}, {0,0,0,0,0,0,0,0}, {0,0,0,0,0,0,0,0}, {0,0,0,0,0,0,0,0}, false)
+    assert(cli.screen == "shop")
+    view(2, 3, 1, {5,5,5,5,5,5,5,5}, {0,0,0,0,0,0,0,0}, {2,1,4,3,6,5,8,7}, {0,0,0,0,0,0,0,0}, true)
+    handlers.AP_RoomReplay(nil, {1, 1, 2, 1, 12345, f_left, f_right})
+    assert(cli.screen == "battle" and cli.battle_ctrl:has_battle() and not cli.battle_ctrl.finished)
+
+    -- Server settles Round 1 AND immediately pre-opens Round 2 preparation while client is mid-battle!
+    view(3, 4, 1, {5,4,5,4,5,4,5,4}, {0,0,0,0,0,0,0,0}, {2,1,4,3,6,5,8,7}, {1,2,1,2,1,2,1,2}, false)
+    view(4, 2, 2, {5,4,5,4,5,4,5,4}, {0,0,0,0,0,0,0,0}, {0,0,0,0,0,0,0,0}, {0,0,0,0,0,0,0,0}, false)
+    assert(cli.screen == "battle", "Round 2 preparation must NEVER truncate active Round 1 battle animation")
+
+    -- Player skips or finishes Round 1 battle -> settlement shows Round 1 WIN (not Round 2 draw!) and can_next_round = true
+    assert(cli:skip_battle())
+    assert(cli.screen == "settlement")
+    assert(cli.last_settlement.round == 1, "settlement must preserve Round 1")
+    assert(cli.last_settlement.outcome == "win", "settlement must preserve Round 1 win outcome, got " .. tostring(cli.last_settlement.outcome))
+    assert(cli.last_settlement.can_next_round == true, "pre-warmed Round 2 must enable instant Next Round")
+
+    -- Clicking Next Round jumps immediately to pre-warmed Round 2 shop and sends action=2
+    local before_sent = #sent
+    assert(cli:next_round())
+    assert(cli.screen == "shop", "Next Round enters pre-warmed Round 2 shop immediately")
+    assert(sent[#sent].name == "AP_RoomRequest" and sent[#sent].fields[1][2] == 2, "Next Round sends action=2 to server")
+    assert(#sent > before_sent)
+
+    -- Late replay: Round 3 preparation arrives BEFORE Round 2 replay -> replay still accepted and played!
+    view(5, 2, 3, {5,3,5,3,5,3,5,3}, {0,0,0,0,0,0,0,0}, {0,0,0,0,0,0,0,0}, {0,0,0,0,0,0,0,0}, false)
+    handlers.AP_RoomReplay(nil, {2, 1, 2, 1, 12345, f_left, f_right})
+    assert(cli.screen == "battle" and cli.battle_ctrl.round == 2, "late replay for round N-1 must still play")
+    assert(cli:skip_battle())
+    assert(cli.screen == "settlement" and cli.last_settlement.round == 2)
+
+    -- Eliminated player stays on settlement even when server opens Round 4 preparation
+    view(6, 4, 3, {0,3,5,3,5,3,5,3}, {8,0,0,0,0,0,0,0}, {2,1,4,3,6,5,8,7}, {2,1,1,2,1,2,1,2}, false)
+    view(7, 2, 4, {0,3,5,3,5,3,5,3}, {8,0,0,0,0,0,0,0}, {0,0,0,0,0,0,0,0}, {0,0,0,0,0,0,0,0}, false)
+    assert(cli.screen == "settlement" and cli.last_settlement.ended == true and cli.last_settlement.place == 8,
+        "eliminated spectator must never be pulled back into shop")
+
+    -- detach() clears last_rev so reconnecting to unchanged revision still clears disconnected
+    br.mark_disconnected()
+    assert(br.is_disconnected() == true)
+    br.detach()
+    assert(br.attach())
+    view(7, 2, 4, {0,3,5,3,5,3,5,3}, {8,0,0,0,0,0,0,0}, {0,0,0,0,0,0,0,0}, {0,0,0,0,0,0,0,0}, false)
+    assert(br.is_disconnected() == false, "reconnect after detach must accept same-revision sync")
+    br.destroy()
+end
+
 local names = {}
 for k in pairs(tests) do names[#names + 1] = k end
 table.sort(names)

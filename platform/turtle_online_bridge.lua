@@ -189,7 +189,7 @@ function M.new(opts)
         snapshot_age = 0, poll_elapsed = 0, status_text = "正在连接千星关卡", feedback_text = "", last_reason = 0,
     }
     local match, shop_snap, last_replay, last_mismatch, pending_act, last_rej, handlers
-    local mismatch_count, act_token, last_rev, last_ver, replays_by_round = 0, 0, 0, 0, {}
+    local mismatch_count, act_token, last_rev, last_ver, replays_by_round, snapshots_by_round = 0, 0, 0, 0, {}, {}
     local function notify(kind, payload) if opts.on_update then opts.on_update(kind, payload) end end
     local function reg_sig(name) if connected and transport and not reg_sigs[name] then reg_sigs[name] = true; transport.register(name, handlers[name]) end end
     local function ensure_mode_sigs(m) local list = m == "duel" and DUEL_SIGS or (m == "room" and ROOM_SIGS or nil); if list then for _, n in ipairs(list) do reg_sig(n) end end end
@@ -313,7 +313,7 @@ function M.new(opts)
         if opts.on_replay_mismatch then opts.on_replay_mismatch(last_mismatch) end
     end
     local function verify_replay(mode_name, round, left, right, outcome, seed, first, second)
-        if not match or round < match.round or replays_by_round[round] then return end
+        if not match or round < match.round - 1 or replays_by_round[round] then return end
         if mode_name == "room" and match.seat ~= left and match.seat ~= right then return end
         local style = mode_name == "room" and "room" or "duel"
         local lt, rt = M.decode_formation(first, style, codec, shop_rules.team_size), M.decode_formation(second, style, codec, shop_rules.team_size)
@@ -322,7 +322,9 @@ function M.new(opts)
         local computed = ok and res and (res.status == "strike_limit" and 4 or OUTCOME_TO_CODE[res.outcome]) or nil
         if not ok or computed ~= outcome then record_mismatch(mode_name, round, "outcome_mismatch", outcome, computed, seed); return end
         local rec = {round = round, left = left, right = right, seed = seed, outcome = outcome, outcome_name = res.outcome, events = res.events, verified = true}
-        replays_by_round[round], last_replay, match.battle = rec, rec, rec
+        replays_by_round[round], last_replay = rec, rec
+        if match.round == round then match.battle = rec end
+        if snapshots_by_round[round] then snapshots_by_round[round].battle = rec end
         if opts.on_replay then opts.on_replay(rec) end
         notify("replay", rec)
     end
@@ -387,6 +389,7 @@ function M.new(opts)
             winner = winner > 0 and winner or nil, remaining = remaining, seats = seats,
             shop = decoded or (shop_snap and shop_snap.round == round and shop_snap or nil), battle = replays_by_round[round],
         }
+        snapshots_by_round[round] = match
         notify("match", match)
     end
     handlers = {
@@ -418,7 +421,7 @@ function M.new(opts)
     api.attach = bind_active
     function api.detach()
         unreg_all()
-        connected, lb.pending, pending_act = false, nil, nil
+        connected, lb.pending, pending_act, last_rev, last_ver = false, nil, nil, 0, 0
         lobby_requests = {}
         if lb.mode_id == 0 then
             lb.synced, lb.confirm_fill, lb.snapshot_age, lb.poll_elapsed = false, false, 0, 0
@@ -458,6 +461,10 @@ function M.new(opts)
     function api.send_advance()
         if not match then return nil, "not_in_room" end
         if match.mode == "duel" and match.phase == "settlement" and not match.continued then return send_mutating(2, 0, 0, 0) end
+        if match.mode == "room" and match.active and not match.ready
+            and (match.phase == "settlement" or (match.phase == "preparation" and match.human_count == 1)) then
+            return send_mutating(2, 0, 0, 0)
+        end
         return sync_now(false)
     end
     function api.send_forfeit() if not match or not match.active then return nil, "wrong_phase" end return send_mutating(match.mode == "duel" and 6 or 3, 0, 0, 0) end
@@ -499,6 +506,8 @@ function M.new(opts)
     api.confirm_bot_fill, api.sync = function() return api.request_mode("room", {fill = true}) end, function(r) return sync_now(r == true) end
     api.mark_disconnected, api.reconnect = function() disconnected, pending_act = true, nil; notify("disconnected", true); return true end, function() return sync_now(false) end
     api.match_state, api.room_snapshot, api.shop_snapshot = function() return match end, function() return match end, function() return match and match.shop or shop_snap end
+    api.round_snapshot = function(r) return (r and snapshots_by_round[r]) or match end
+    api.replay_for_round = function(r) return r and replays_by_round[r] or nil end
     api.last_replay, api.last_replay_mismatch, api.replay_mismatch_count = function() return last_replay end, function() return last_mismatch end, function() return mismatch_count end
     api.pending_action, api.last_rejection, api.is_disconnected = function() return pending_act end, function() return last_rej end, function() return disconnected end
     return api

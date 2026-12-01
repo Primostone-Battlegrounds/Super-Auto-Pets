@@ -85,7 +85,10 @@ export function nativeRoom(lua53, lua54, parse, roomId, fightId, seed, cadence =
   room = replace(room, '1; // AP_ROOM_CADENCE', `${cadence};`);
   room = replace(room, '2n; // AP_ROOM_REPLY_WAIT', `${2 * cadence}n;`);
   settings.CADENCE = cadence;
-  room = setList(room, 'TABLE', Array(72).fill(0));
+  const initialTable = Array(88).fill(0);
+  for (let seat = 0; seat < 8; seat += 1) initialTable[seat] = settings.STARTING_LIVES;
+  for (const index of [74, 75, 79, 80, 81]) initialTable[index] = -1;
+  room = setList(room, 'TABLE', initialTable);
   room = setList(room, 'PRIORITY', ranks);
   room = setList(room, 'SEEDS', seeds);
   room = setList(room, 'RANDOM', random);

@@ -32,13 +32,47 @@ const roomWinsAt = 40n;
 const roomByesAt = 48n;
 const roomBotActionsAt = 56n;
 const roomRecoveryAt = 64n;
+const roomCursorAt = 72n;
+const roomPresenceAt = 73n;
+const roomDeadlineAt = 74n;
+const roomUntilEndAt = 75n;
+const roomReadyCountAt = 76n;
+const roomFightCountAt = 77n;
+const roomPlaceAt = 78n;
+const roomSchedFrameAt = 79n;
+const roomSchedPairAt = 80n;
+const roomSchedAt = 81n;
+const roomWorkSeqAt = 82n;
+const roomAliveHumansAt = 83n;
+const roomRevisionAt = 84n;
+const roomReplayRoundAt = 85n;
+const roomForceRankAt = 86n;
+const roomBroadcastAt = 87n;
 
-function gstsServerRoomPublic(f: ShopFlow, table: bigint[], start: bigint): bigint[] {
+function gstsServerRoomLives(f: ShopFlow, table: bigint[]): bigint[] {
   return f.assemblyList([
-    f.getCorrespondingValueFromList(table, start), f.getCorrespondingValueFromList(table, start + 1n),
-    f.getCorrespondingValueFromList(table, start + 2n), f.getCorrespondingValueFromList(table, start + 3n),
-    f.getCorrespondingValueFromList(table, start + 4n), f.getCorrespondingValueFromList(table, start + 5n),
-    f.getCorrespondingValueFromList(table, start + 6n), f.getCorrespondingValueFromList(table, start + 7n),
+    f.getCorrespondingValueFromList(table, 0n), f.getCorrespondingValueFromList(table, 1n),
+    f.getCorrespondingValueFromList(table, 2n), f.getCorrespondingValueFromList(table, 3n),
+    f.getCorrespondingValueFromList(table, 4n), f.getCorrespondingValueFromList(table, 5n),
+    f.getCorrespondingValueFromList(table, 6n), f.getCorrespondingValueFromList(table, 7n),
+  ], 'int');
+}
+
+function gstsServerRoomPlaces(f: ShopFlow, table: bigint[]): bigint[] {
+  return f.assemblyList([
+    f.getCorrespondingValueFromList(table, 8n), f.getCorrespondingValueFromList(table, 9n),
+    f.getCorrespondingValueFromList(table, 10n), f.getCorrespondingValueFromList(table, 11n),
+    f.getCorrespondingValueFromList(table, 12n), f.getCorrespondingValueFromList(table, 13n),
+    f.getCorrespondingValueFromList(table, 14n), f.getCorrespondingValueFromList(table, 15n),
+  ], 'int');
+}
+
+function gstsServerRoomOpponents(f: ShopFlow, table: bigint[]): bigint[] {
+  return f.assemblyList([
+    f.getCorrespondingValueFromList(table, 32n), f.getCorrespondingValueFromList(table, 33n),
+    f.getCorrespondingValueFromList(table, 34n), f.getCorrespondingValueFromList(table, 35n),
+    f.getCorrespondingValueFromList(table, 36n), f.getCorrespondingValueFromList(table, 37n),
+    f.getCorrespondingValueFromList(table, 38n), f.getCorrespondingValueFromList(table, 39n),
   ], 'int');
 }
 
@@ -229,10 +263,8 @@ g.server({
     stocks: dict('int', 'int_list', 0),
     fightStarted: list('int', [0n, 0n, 0n, 0n]),
     fightSeeds: list('int', [0n, 0n, 0n, 0n]),
-    replayTeams: dict('int', 'int_list', 0), replayRound: 0n,
-    scheduledFrame: -1n, scheduledPair: -1n, acceptedFrame: -1n,
-    phase: lobby, round: 0n, revision: 0n, cursor: 0n, presenceCursor: 0n, deadline: -1n, untilEnd: -1n, lastTick: -1n,
-    alive: 0n, winner: 0n, readyCount: 0n, fightCount: 0n, place: 0n, forceRank: false, broadcast: false,
+    replayTeams: dict('int', 'int_list', 0),
+    acceptedFrame: -1n, phase: lobby, round: 0n, lastTick: -1n, alive: 0n, winner: 0n, cursor: 0n,
   },
 })
 .on('whenEntityIsCreated', (event, f) => {
@@ -249,23 +281,21 @@ g.server({
   if (phase === ended) return;
   let owners = f.get('owners');
   let round = f.get('round');
-  let cursor = f.get('cursor');
-  let deadline = f.get('deadline');
-  let readyCount = f.get('readyCount');
   let alive = f.get('alive');
-  let winner = f.get('winner');
-  let changed = f.get('broadcast');
-  f.set('broadcast', false);
-  let botSeat = -1n;
-  let botPlan = f.emptyList('int');
+  let cursor = f.get('cursor');
   const stocks = f.get('stocks');
   const table = f.copyList(f.get('table'));
-  const humanCount = f.getListLength(owners);
+  let deadline = f.getCorrespondingValueFromList(table, roomDeadlineAt);
+  let readyCount = f.getCorrespondingValueFromList(table, roomReadyCountAt);
+  let changed = f.getCorrespondingValueFromList(table, roomBroadcastAt) !== 0n;
+  f.modifyValueInList(table, roomBroadcastAt, 0n);
+  let runBots = false;
+  let humanCount = f.getListLength(owners);
   // Sample one real connection per tick. Keep its seat during a verified entity's recovery window.
   if (phase > lobby && phase < ended && humanCount > 0n && alive > 1n) {
-    const seat = f.get('presenceCursor');
-    f.set('presenceCursor', (seat + 1n) % humanCount);
-    if (f.getCorrespondingValueFromList(table, roomLivesAt + seat) > 0n) {
+    const seat = f.getCorrespondingValueFromList(table, roomPresenceAt);
+    f.modifyValueInList(table, roomPresenceAt, (seat + 1n) % humanCount);
+    if (f.getCorrespondingValueFromList(table, seat) > 0n) {
       const owner = f.getCorrespondingValueFromList(owners, seat);
       const until = f.getCorrespondingValueFromList(table, roomRecoveryAt + seat);
       if (f.queryIfEntityIsOnTheField(owner)) {
@@ -273,58 +303,66 @@ g.server({
       } else if (until === 0n) {
         f.modifyValueInList(table, roomRecoveryAt + seat, now + roomRecoveryTime);
       } else if (now >= until) {
-        if (phase === preparation && f.getCorrespondingValueFromList(table, roomReadyAt + seat) === 1n) readyCount -= 1n;
-        f.modifyValueInList(table, roomLivesAt + seat, 0n);
+        if ((phase === preparation || phase === settlement)
+            && f.getCorrespondingValueFromList(table, roomReadyAt + seat) === 1n) readyCount -= 1n;
+        f.modifyValueInList(table, seat, 0n);
         f.modifyValueInList(table, roomPlacesAt + seat, alive);
         alive -= 1n;
         changed = true;
       }
     }
   }
-  if (phase > lobby && phase !== ranking && (alive === 1n || now >= f.get('untilEnd'))) {
-    f.set('forceRank', true);
-    f.set('place', 1n);
+  if (phase > lobby && phase !== ranking && (alive === 1n || now >= f.getCorrespondingValueFromList(table, roomUntilEndAt))) {
+    f.modifyValueInList(table, roomForceRankAt, 1n);
+    f.modifyValueInList(table, roomPlaceAt, 1n);
     phase = ranking;
     changed = true;
   } else if (phase === lobby) {
     const players = f.getListOfPlayerEntitiesOnTheField();
     const present = f.getListLength(players);
     if (present === 0n || present > roomCapacity) {
-      f.set('deadline', -1n);
+      f.modifyValueInList(table, roomDeadlineAt, -1n);
+      f.set('table', table);
       return;
     }
+    const platform = f.queryGameModeAndPlayerNumber();
+    const soloDirect = present === 1n && platform.playerCount === 1n
+      && f.enumerationsEqual(platform.playMode, GameplayMode.Play);
     if (deadline < 0n) deadline = now + roomWait;
-    if (present === roomCapacity || now >= deadline) {
+    if (present === roomCapacity || soloDirect || now >= deadline) {
       owners = f.copyList(players);
+      humanCount = present;
       f.set('owners', owners);
-      for (let seat = 0n; seat < roomCapacity; seat += 1n) {
-        f.modifyValueInList(table, roomLivesAt + seat, roomStartingLives);
-      }
-      f.set('untilEnd', now + roomMaxTime);
+      f.modifyValueInList(table, roomUntilEndAt, now + roomMaxTime);
       alive = roomCapacity;
       round = 1n;
       phase = opening;
+      cursor = 0n;
       changed = true;
     }
   } else if (phase === opening) {
-    const seat = cursor;
-    if (f.getCorrespondingValueFromList(table, roomLivesAt + seat) > 0n) {
-      let stock = f.assemblyList([0n], 'int'); // AP_ROOM_EMPTY_STOCK
-      if (f.queryIfDictionaryContainsSpecificKey(stocks, seat)) {
-        stock = f.copyList(f.queryDictionaryValueByKey(stocks, seat));
-      } else {
-        f.modifyValueInList(stock, shopRandomAt, f.getCorrespondingValueFromList(f.get('seeds'), seat));
-        f.modifyValueInList(stock, shopUidAt, 1n);
+    const initSeeds = f.get('seeds');
+    for (let step = 0n; step < 4n; step += 1n) {
+      if (cursor >= roomCapacity) break;
+      const seat = cursor;
+      cursor += 1n;
+      if (f.getCorrespondingValueFromList(table, seat) > 0n) {
+        let stock = f.assemblyList([0n], 'int'); // AP_ROOM_EMPTY_STOCK
+        if (f.queryIfDictionaryContainsSpecificKey(stocks, seat)) {
+          stock = f.copyList(f.queryDictionaryValueByKey(stocks, seat));
+        } else {
+          f.modifyValueInList(stock, shopRandomAt, f.getCorrespondingValueFromList(initSeeds, seat));
+          f.modifyValueInList(stock, shopUidAt, 1n);
+        }
+        gstsServerShopOpen(f, stock);
+        f.setOrAddKeyValuePairsToDictionary(stocks, seat, stock);
+        f.modifyValueInList(table, roomSequenceAt + seat, 0n);
+        f.modifyValueInList(table, roomReadyAt + seat, 0n);
+        f.modifyValueInList(table, roomBotActionsAt + seat, 0n);
       }
-      gstsServerShopOpen(f, stock);
-      f.setOrAddKeyValuePairsToDictionary(stocks, seat, stock);
-      f.set('stocks', stocks);
-      f.modifyValueInList(table, roomSequenceAt + seat, 0n);
-      f.modifyValueInList(table, roomReadyAt + seat, 0n);
-      f.modifyValueInList(table, roomBotActionsAt + seat, 0n);
     }
-    cursor += 1n;
-    if (cursor === roomCapacity) {
+    f.set('stocks', stocks);
+    if (cursor >= roomCapacity) {
       phase = preparation;
       cursor = 0n;
       readyCount = 0n;
@@ -335,103 +373,122 @@ g.server({
     if (now >= deadline || readyCount >= alive) {
       const random = f.copyList(f.get('random'));
       const pairings = gstsServerRoomPair(f, table, random);
+      const pairCount = f.getListLength(pairings) / 2n;
+      const seeds = f.assemblyList([0n, 0n, 0n, 0n], 'int');
+      for (let pair = 0n; pair < pairCount; pair += 1n) {
+        f.modifyValueInList(seeds, pair, gstsServerPackedRandom(f, random, 1n, shopRandomModulus - 1n) + 1n);
+      }
       f.set('random', random);
       f.set('pairs', pairings);
       f.set('results', f.assemblyList([0n, 0n, 0n, 0n, 0n, 0n, 0n, 0n], 'int'));
       f.set('fightStarted', f.assemblyList([0n, 0n, 0n, 0n], 'int'));
-      f.set('fightSeeds', f.assemblyList([0n, 0n, 0n, 0n], 'int'));
+      f.set('fightSeeds', seeds);
       f.set('replayTeams', dict('int', 'int_list', 0));
-      f.set('replayRound', round);
-      f.set('fightCount', f.getListLength(pairings) / 2n);
+      f.modifyValueInList(table, roomReplayRoundAt, round);
+      f.modifyValueInList(table, roomFightCountAt, pairCount);
       phase = combat;
       cursor = 0n;
       changed = true;
     } else {
-      const seat = cursor;
-      cursor = (cursor + 1n) % roomCapacity;
-      if (seat >= f.getListLength(owners) && f.getCorrespondingValueFromList(table, roomLivesAt + seat) > 0n
-          && f.getCorrespondingValueFromList(table, roomReadyAt + seat) === 0n) {
-        const action = f.getCorrespondingValueFromList(table, roomBotActionsAt + seat);
-        botPlan = gstsServerRoomBotPlan(f, f.queryDictionaryValueByKey(stocks, seat), seat, action);
-        botSeat = seat;
-      }
+      runBots = true;
     }
   } else if (phase === combat) {
-    let remaining = f.get('fightCount');
+    const remaining = f.getCorrespondingValueFromList(table, roomFightCountAt);
     const pairings = f.get('pairs');
-    const results = f.copyList(f.get('results'));
+    const results = f.get('results');
     if (remaining === 0n) {
+      let aliveHumans = 0n;
       for (let seat = 0n; seat < roomCapacity; seat += 1n) {
+        f.modifyValueInList(table, roomReadyAt + seat, 0n);
         const outcome = f.getCorrespondingValueFromList(results, seat);
-        const lives = f.getCorrespondingValueFromList(table, roomLivesAt + seat);
+        let lives = f.getCorrespondingValueFromList(table, seat);
         if (lives > 0n) {
           if (outcome === 1n) {
-            const wins = f.getCorrespondingValueFromList(table, roomWinsAt + seat);
-            f.modifyValueInList(table, roomWinsAt + seat, wins + 1n);
+            f.modifyValueInList(table, roomWinsAt + seat, f.getCorrespondingValueFromList(table, roomWinsAt + seat) + 1n);
           } else if (outcome === 2n) {
-            f.modifyValueInList(table, roomLivesAt + seat, lives - 1n);
-            if (lives === 1n) alive -= 1n;
+            lives -= 1n;
+            f.modifyValueInList(table, seat, lives);
+            if (lives === 0n) alive -= 1n;
           }
+          if (seat < humanCount && lives > 0n) aliveHumans += 1n;
         }
       }
-      let force = false;
-      if (alive === 1n || round >= roomMaxRounds) force = true;
+      f.modifyValueInList(table, roomAliveHumansAt, aliveHumans);
+      let force = 0n;
+      if (alive === 1n || round >= roomMaxRounds) force = 1n;
       let place = alive + 1n;
-      if (force) place = 1n;
-      f.set('place', place);
-      f.set('forceRank', force);
+      if (force !== 0n) place = 1n;
+      f.modifyValueInList(table, roomPlaceAt, place);
+      f.modifyValueInList(table, roomForceRankAt, force);
       phase = ranking;
       changed = true;
-    } else if (f.get('acceptedFrame') >= f.get('scheduledFrame') || now - f.get('scheduledFrame') >= roomReplyWait) {
-      const pair = cursor;
-      cursor = (cursor + 1n) % (f.getListLength(pairings) / 2n);
-      const left = f.getCorrespondingValueFromList(pairings, pair * 2n);
-      const right = f.getCorrespondingValueFromList(pairings, pair * 2n + 1n);
-      if (f.getCorrespondingValueFromList(results, left) === 0n) {
-        const started = f.get('fightStarted');
+    } else if (f.get('acceptedFrame') >= f.getCorrespondingValueFromList(table, roomSchedFrameAt)
+        || now - f.getCorrespondingValueFromList(table, roomSchedAt) >= roomReplyWait) {
+      const pairCount = f.getListLength(pairings) / 2n;
+      let chosen = -1n;
+      for (let scan = 0n; scan < pairCount; scan += 1n) {
+        const p = (cursor + scan) % pairCount;
+        const left = f.getCorrespondingValueFromList(pairings, p * 2n);
+        const right = f.getCorrespondingValueFromList(pairings, p * 2n + 1n);
+        if (f.getCorrespondingValueFromList(results, left) === 0n) {
+          if (left < humanCount || right < humanCount) {
+            chosen = p;
+            break;
+          }
+          if (chosen < 0n) chosen = p;
+        }
+      }
+      if (chosen >= 0n) {
+        cursor = (chosen + 1n) % pairCount;
+        const left = f.getCorrespondingValueFromList(pairings, chosen * 2n);
+        const right = f.getCorrespondingValueFromList(pairings, chosen * 2n + 1n);
         let seed = 0n;
         let flags = 0n;
         let first = f.emptyList('int');
         let second = f.emptyList('int');
-        if (f.getCorrespondingValueFromList(table, roomLivesAt + left) === 0n) flags += 1n;
-        if (f.getCorrespondingValueFromList(table, roomLivesAt + right) === 0n) flags += 2n;
-        if (f.getCorrespondingValueFromList(started, pair) === 0n) {
-          const seeds = f.copyList(f.get('fightSeeds'));
-          seed = f.getCorrespondingValueFromList(seeds, pair);
-          if (seed === 0n) {
-            const random = f.copyList(f.get('random'));
-            seed = gstsServerPackedRandom(f, random, 1n, shopRandomModulus - 1n) + 1n;
-            f.modifyValueInList(seeds, pair, seed);
-            f.set('fightSeeds', seeds);
-            f.set('random', random);
-          }
+        if (f.getCorrespondingValueFromList(table, left) === 0n) flags += 1n;
+        if (f.getCorrespondingValueFromList(table, right) === 0n) flags += 2n;
+        if (f.getCorrespondingValueFromList(f.get('fightStarted'), chosen) === 0n) {
+          seed = f.getCorrespondingValueFromList(f.get('fightSeeds'), chosen);
           first = f.queryDictionaryValueByKey(stocks, left);
           second = f.queryDictionaryValueByKey(stocks, right);
         }
         const ticket = f.getCustomVariable(event.eventSourceEntity, 'AP_RoomTicket').asType('int');
-        f.set('scheduledFrame', now);
-        f.set('scheduledPair', pair);
-        f.sendSignal(roomFightWork, ticket, round, now, pair, flags, seed, first, second);
+        const frame = f.getCorrespondingValueFromList(table, roomWorkSeqAt) + 1n;
+        f.modifyValueInList(table, roomWorkSeqAt, frame);
+        f.modifyValueInList(table, roomSchedFrameAt, frame);
+        f.modifyValueInList(table, roomSchedPairAt, chosen);
+        f.modifyValueInList(table, roomSchedAt, now);
+        f.set('cursor', cursor);
+        f.set('table', table);
+        f.sendSignal(roomFightWork, ticket, round, frame, chosen, flags, seed, first, second);
+        return;
       }
     }
   } else if (phase === ranking) {
-    const force = f.get('forceRank');
-    const seat = gstsServerRoomRank(f, table, f.get('priority'), force);
-    if (seat >= 0n) {
-      const place = f.get('place');
+    const force = f.getCorrespondingValueFromList(table, roomForceRankAt) !== 0n;
+    let place = f.getCorrespondingValueFromList(table, roomPlaceAt);
+    const priority = f.get('priority');
+    for (let step = 0n; step < roomCapacity; step += 1n) {
+      const seat = gstsServerRoomRank(f, table, priority, force);
+      if (seat < 0n) break;
       f.modifyValueInList(table, roomPlacesAt + seat, place);
-      if (place === 1n) winner = seat + 1n;
-      f.set('place', place + 1n);
-    } else if (force) {
+      if (place === 1n) f.set('winner', seat + 1n);
+      place += 1n;
+    }
+    if (force) {
       phase = ended;
       alive = 1n;
       changed = true;
       f.printString('AUTO_PETS_M3 champion');
-      f.printString(f.dataTypeConversion(winner, 'str'));
+      f.printString(f.dataTypeConversion(f.get('winner'), 'str'));
       f.stopTimer(event.eventSourceEntity, roomClock);
     } else {
+      readyCount = 0n;
       phase = settlement;
-      deadline = now + roomSettleTime;
+      if (f.getCorrespondingValueFromList(table, roomAliveHumansAt) === 0n) deadline = now;
+      else if (humanCount === 1n) deadline = now + 1n;
+      else deadline = now + roomSettleTime;
       changed = true;
     }
   } else if (phase === settlement && now >= deadline) {
@@ -442,27 +499,40 @@ g.server({
   }
   f.set('phase', phase);
   f.set('alive', alive);
-  f.set('cursor', cursor);
   f.set('round', round);
-  f.set('winner', winner);
-  f.set('readyCount', readyCount);
-  f.set('deadline', deadline);
-  f.set('table', table);
-  if (botSeat >= 0n) {
+  f.modifyValueInList(table, roomReadyCountAt, readyCount);
+  f.modifyValueInList(table, roomDeadlineAt, deadline);
+  if (runBots) {
     // Negative flags are reserved for ticketed server bot commands.
+    f.set('table', table);
     const ticket = f.getCustomVariable(event.eventSourceEntity, 'AP_RoomTicket').asType('int');
-    const attempt = f.getCorrespondingValueFromList(table, roomBotActionsAt + botSeat) + 1n;
-    f.sendSignal(roomRequest, f.getCorrespondingValueFromList(botPlan, 0n), round, botSeat + 1n,
-      f.getCorrespondingValueFromList(botPlan, 1n), f.getCorrespondingValueFromList(botPlan, 2n), 0n - ticket, attempt);
+    let queued = 0n;
+    for (let step = 0n; step < roomCapacity; step += 1n) {
+      if (queued >= 5n) break;
+      const seat = cursor;
+      cursor = (cursor + 1n) % roomCapacity;
+      if (seat >= humanCount && f.getCorrespondingValueFromList(table, seat) > 0n
+          && f.getCorrespondingValueFromList(table, roomReadyAt + seat) === 0n) {
+        const attempt = f.getCorrespondingValueFromList(table, roomBotActionsAt + seat);
+        const plan = gstsServerRoomBotPlan(f, f.queryDictionaryValueByKey(stocks, seat), seat, attempt);
+        f.sendSignal(roomRequest, f.getCorrespondingValueFromList(plan, 0n), round, seat + 1n,
+          f.getCorrespondingValueFromList(plan, 1n), f.getCorrespondingValueFromList(plan, 2n), 0n - ticket, attempt + 1n);
+        queued += 1n;
+      }
+    }
   }
+  f.set('cursor', cursor);
   if (changed) {
-    const revision = f.get('revision') + 1n;
-    f.set('revision', revision);
-    const lives = gstsServerRoomPublic(f, table, roomLivesAt);
-    const places = gstsServerRoomPublic(f, table, roomPlacesAt);
-    const opponents = gstsServerRoomPublic(f, table, roomOpponentAt);
-    let seat = 0n;
-    for (const player of owners) {
+    const revision = f.getCorrespondingValueFromList(table, roomRevisionAt) + 1n;
+    f.modifyValueInList(table, roomRevisionAt, revision);
+    f.set('table', table);
+    const lives = gstsServerRoomLives(f, table);
+    const places = gstsServerRoomPlaces(f, table);
+    const opponents = gstsServerRoomOpponents(f, table);
+    const results = f.get('results');
+    const winner = f.get('winner');
+    for (let seat = 0n; seat < humanCount; seat += 1n) {
+      const player = f.getCorrespondingValueFromList(owners, seat);
       if (f.queryIfEntityIsOnTheField(player)) {
         let market = f.emptyList('int');
         if (f.queryIfDictionaryContainsSpecificKey(stocks, seat)) {
@@ -470,11 +540,12 @@ g.server({
         }
         const next = f.getCorrespondingValueFromList(table, roomSequenceAt + seat) + 1n;
         const ready = f.getCorrespondingValueFromList(table, roomReadyAt + seat) === 1n;
-        f.sendSignal(roomView, player, revision, phase, round, seat + 1n, next, f.getListLength(owners), winner, ready,
-          lives, places, opponents, f.get('results'), market, 0n, f.takeLargerValue(deadline - now, 0n));
+        f.sendSignal(roomView, player, revision, phase, round, seat + 1n, next, humanCount, winner, ready,
+          lives, places, opponents, results, market, 0n, f.takeLargerValue(deadline - now, 0n));
       }
-      seat += 1n;
     }
+  } else if (!runBots) {
+    f.set('table', table);
   }
 })
 .onSignal(roomRequest, (event, f) => {
@@ -483,29 +554,24 @@ g.server({
   if (event.params.flag < 0n && !stageSource) return;
   let player = event.signalSourceEntity;
   const owners = f.get('owners');
+  const humanCount = f.getListLength(owners);
   const bot = stageSource && event.params.flag < 0n;
   let seat = -1n;
   if (bot) {
     const ticket = f.getCustomVariable(stage, 'AP_RoomTicket').asType('int');
     seat = event.params.sequence - 1n;
-    if (ticket <= 0n || 0n - ticket !== event.params.flag || seat < f.getListLength(owners) || seat >= roomCapacity) return;
+    if (ticket <= 0n || 0n - ticket !== event.params.flag || seat < humanCount || seat >= roomCapacity) return;
   } else {
-    const players = f.getListOfPlayerEntitiesOnTheField();
     if (stageSource) {
+      const players = f.getListOfPlayerEntitiesOnTheField();
       const platform = f.queryGameModeAndPlayerNumber();
       if (platform.playerCount !== 1n || f.getListLength(players) !== 1n
         || !f.enumerationsEqual(platform.playMode, GameplayMode.Play) || !f.equal(event.eventSourceEntity, stage)) return;
       player = f.getCorrespondingValueFromList(players, 0n);
     }
-    let present = false;
-    for (const candidate of players) {
-      if (f.equal(player, candidate)) present = true;
-    }
-    if (!present) return;
-    let index = 0n;
-    for (const owner of owners) {
-      if (f.equal(player, owner)) seat = index;
-      index += 1n;
+    if (!f.queryIfEntityIsOnTheField(player)) return;
+    for (let index = 0n; index < humanCount; index += 1n) {
+      if (f.equal(player, f.getCorrespondingValueFromList(owners, index))) seat = index;
     }
   }
   const phase = f.get('phase');
@@ -514,33 +580,47 @@ g.server({
   const table = f.copyList(f.get('table'));
   const stocks = f.get('stocks');
   const action = event.params.action;
+  let deadline = f.getCorrespondingValueFromList(table, roomDeadlineAt);
   let next = 0n;
   let market = f.emptyList('int');
   let ready = false;
   if (seat >= 0n) {
     next = f.getCorrespondingValueFromList(table, roomSequenceAt + seat) + 1n;
-    const lives = f.getCorrespondingValueFromList(table, roomLivesAt + seat);
+    const lives = f.getCorrespondingValueFromList(table, seat);
     if (bot && event.params.token !== f.getCorrespondingValueFromList(table, roomBotActionsAt + seat) + 1n) return;
     let accepted = false;
     if (lives > 0n && event.params.round === round && (bot || event.params.sequence === next)) {
       if (!bot && action === 3n && phase > lobby && phase < ended) {
         const alive = f.get('alive');
         if (alive > 1n) {
-          if (f.getCorrespondingValueFromList(table, roomReadyAt + seat) === 1n) {
-            f.set('readyCount', f.get('readyCount') - 1n);
+          if ((phase === preparation || phase === settlement)
+              && f.getCorrespondingValueFromList(table, roomReadyAt + seat) === 1n) {
+            f.modifyValueInList(table, roomReadyCountAt, f.getCorrespondingValueFromList(table, roomReadyCountAt) - 1n);
           }
-          f.modifyValueInList(table, roomLivesAt + seat, 0n);
+          f.modifyValueInList(table, seat, 0n);
           f.modifyValueInList(table, roomPlacesAt + seat, alive);
           f.set('alive', alive - 1n);
-          f.set('broadcast', true);
+          f.modifyValueInList(table, roomBroadcastAt, 1n);
           accepted = true;
         }
-      } else if (phase === preparation && now < f.get('deadline')
+      } else if (!bot && action === 2n && f.getCorrespondingValueFromList(table, roomReadyAt + seat) === 0n
+          && (phase === settlement || (phase === preparation && humanCount === 1n))) {
+        if (phase === settlement) {
+          f.modifyValueInList(table, roomReadyAt + seat, 1n);
+          const continued = f.getCorrespondingValueFromList(table, roomReadyCountAt) + 1n;
+          f.modifyValueInList(table, roomReadyCountAt, continued);
+          if (continued >= f.getCorrespondingValueFromList(table, roomAliveHumansAt)) deadline = now;
+        } else {
+          deadline = now + roomPrepareTime;
+        }
+        f.modifyValueInList(table, roomDeadlineAt, deadline);
+        accepted = true;
+      } else if (phase === preparation && now < deadline
           && f.getCorrespondingValueFromList(table, roomReadyAt + seat) === 0n) {
         const stock = f.copyList(f.queryDictionaryValueByKey(stocks, seat));
         if (action === 1n && f.getCorrespondingValueFromList(stock, shopCountAt) > 0n) {
           f.modifyValueInList(table, roomReadyAt + seat, 1n);
-          f.set('readyCount', f.get('readyCount') + 1n);
+          f.modifyValueInList(table, roomReadyCountAt, f.getCorrespondingValueFromList(table, roomReadyCountAt) + 1n);
           accepted = true;
         } else if (action >= 10n && action <= 17n) {
           let flag = event.params.flag;
@@ -557,14 +637,12 @@ g.server({
               if (action === 14n) attempt += 1n;
             }
             f.modifyValueInList(table, roomBotActionsAt + seat, attempt);
-            f.set('table', table);
           }
         }
       }
     }
     if (accepted) {
       if (!bot) f.modifyValueInList(table, roomSequenceAt + seat, next);
-      f.set('table', table);
       next += 1n;
     }
     if (f.queryIfDictionaryContainsSpecificKey(stocks, seat)) {
@@ -572,15 +650,19 @@ g.server({
     }
     ready = f.getCorrespondingValueFromList(table, roomReadyAt + seat) === 1n;
   }
-  if (bot) return;
-  const revision = f.get('revision') + 1n;
-  f.set('revision', revision);
-  f.sendSignal(roomView, player, revision, phase, round, seat + 1n, next, f.getListLength(owners), f.get('winner'), ready,
-    gstsServerRoomPublic(f, table, roomLivesAt), gstsServerRoomPublic(f, table, roomPlacesAt),
-    gstsServerRoomPublic(f, table, roomOpponentAt), f.get('results'), market, event.params.token,
-    f.takeLargerValue(f.get('deadline') - now, 0n));
+  if (bot) {
+    f.set('table', table);
+    return;
+  }
+  const revision = f.getCorrespondingValueFromList(table, roomRevisionAt) + 1n;
+  f.modifyValueInList(table, roomRevisionAt, revision);
+  f.set('table', table);
+  f.sendSignal(roomView, player, revision, phase, round, seat + 1n, next, humanCount, f.get('winner'), ready,
+    gstsServerRoomLives(f, table), gstsServerRoomPlaces(f, table),
+    gstsServerRoomOpponents(f, table), f.get('results'), market, event.params.token,
+    f.takeLargerValue(deadline - now, 0n));
   // A read-only sync can restore a receipt missed while the same owner was absent.
-  if (action === 0n && seat >= 0n && round === f.get('replayRound')) {
+  if (action === 0n && seat >= 0n && round === f.getCorrespondingValueFromList(table, roomReplayRoundAt)) {
     const pairings = f.get('pairs');
     const replays = f.get('replayTeams');
     const count = f.getListLength(pairings) / 2n;
@@ -605,16 +687,17 @@ g.server({
   const pair = event.params.pair;
   const round = event.params.round;
   const outcome = event.params.outcome;
+  const table = f.copyList(f.get('table'));
   if (ticket <= 0n || ticket !== event.params.ticket || !f.equal(self, event.signalSourceEntity)
-      || f.get('phase') !== combat || round !== f.get('round') || frame !== f.get('scheduledFrame')
-      || frame <= f.get('acceptedFrame') || pair !== f.get('scheduledPair')) return;
+      || f.get('phase') !== combat || round !== f.get('round')
+      || frame !== f.getCorrespondingValueFromList(table, roomSchedFrameAt)
+      || frame <= f.get('acceptedFrame') || pair !== f.getCorrespondingValueFromList(table, roomSchedPairAt)) return;
   const pairings = f.get('pairs');
   const left = f.getCorrespondingValueFromList(pairings, pair * 2n);
   const right = f.getCorrespondingValueFromList(pairings, pair * 2n + 1n);
-  const table = f.get('table');
   let flags = 0n;
-  if (f.getCorrespondingValueFromList(table, roomLivesAt + left) === 0n) flags += 1n;
-  if (f.getCorrespondingValueFromList(table, roomLivesAt + right) === 0n) flags += 2n;
+  if (f.getCorrespondingValueFromList(table, left) === 0n) flags += 1n;
+  if (f.getCorrespondingValueFromList(table, right) === 0n) flags += 2n;
   if (flags !== event.params.flags) return;
   const results = f.copyList(f.get('results'));
   if (f.getCorrespondingValueFromList(results, left) !== 0n) return;
@@ -632,16 +715,19 @@ g.server({
   if (outcome > 0n && flags === 0n && (left < humanCount || right < humanCount)) {
     seed = f.getCorrespondingValueFromList(f.get('fightSeeds'), pair);
     const stocks = f.get('stocks');
-    first = gstsServerRoomFormation(f, f.queryDictionaryValueByKey(stocks, left));
-    second = gstsServerRoomFormation(f, f.queryDictionaryValueByKey(stocks, right));
     const replays = f.get('replayTeams');
-    f.setOrAddKeyValuePairsToDictionary(replays, pair * 2n, first);
-    f.setOrAddKeyValuePairsToDictionary(replays, pair * 2n + 1n, second);
+    for (let side = 0n; side < 2n; side += 1n) {
+      const s = f.getCorrespondingValueFromList(pairings, pair * 2n + side);
+      const form = gstsServerRoomFormation(f, f.queryDictionaryValueByKey(stocks, s));
+      f.setOrAddKeyValuePairsToDictionary(replays, pair * 2n + side, form);
+      if (side === 0n) first = form;
+      else second = form;
+    }
     f.set('replayTeams', replays);
   }
   for (let side = 0n; side < 2n; side += 1n) {
     const seat = f.getCorrespondingValueFromList(pairings, pair * 2n + side);
-    if (seat < humanCount && f.getCorrespondingValueFromList(table, roomLivesAt + seat) > 0n) {
+    if (seat < humanCount && f.getCorrespondingValueFromList(table, seat) > 0n) {
       const owner = f.getCorrespondingValueFromList(owners, seat);
       if (f.queryIfEntityIsOnTheField(owner)) {
         f.sendSignal(roomBoard, owner, frame, round, left + 1n, right + 1n, outcome, event.params.board);
@@ -655,6 +741,7 @@ g.server({
     f.modifyValueInList(results, left, outcome);
     f.modifyValueInList(results, right, opposing);
     f.set('results', results);
-    f.set('fightCount', f.get('fightCount') - 1n);
+    f.modifyValueInList(table, roomFightCountAt, f.getCorrespondingValueFromList(table, roomFightCountAt) - 1n);
+    f.set('table', table);
   }
 });

@@ -394,7 +394,10 @@ local function wire_all()
         if st and st.authority == "server" then
             if st.ended then request_return_to_lobby()
             elseif st.can_next_round then app.next_round()
-            elseif online_ctl then online_ctl.sync() end
+            else
+                app.ack_settlement()
+                if online_ctl then online_ctl.sync() end
+            end
         elseif st and st.can_next_round then app.next_round()
         elseif st and st.can_fast_forward then app.fast_forward_room()
         else app.restart() end
@@ -497,14 +500,19 @@ function OnUpdate(dt)
     if not (app and stage) then return end
     safe_call("OnUpdate:frame", function()
         if raw_client.screen == "battle" then
+            local bframe = app.battle_frame_view_model()
+            if bframe and bframe.paused then return end
             local prev_scr = raw_client.screen
             app.update(delta)
-            local vm = app.view_model()
-            if vm.battle and vm.battle.sound_cue then
-                audio.play(vm.battle.sound_cue.soundKey or vm.battle.sound_cue.staticId, raw_client.settings.sound_enabled)
+            if raw_client.screen ~= prev_scr then
+                refresh_all()
+            else
+                local vm = app.battle_frame_view_model()
+                if vm.battle and vm.battle.sound_cue then
+                    audio.play(vm.battle.sound_cue.soundKey or vm.battle.sound_cue.staticId, raw_client.settings.sound_enabled)
+                end
+                ui_battle.render(stage, pool, vm, raw_client.pet_index, idle_clock)
             end
-            if raw_client.screen ~= prev_scr then refresh_all()
-            else ui_battle.render(stage, pool, vm, raw_client.pet_index, idle_clock) end
         elseif raw_client.screen == "shop" then
             if not drag and ui_shop.has_active_juice() then ui_shop.tick_juice(stage, pool, nil, delta) end
             if feedback_ttl > 0 then

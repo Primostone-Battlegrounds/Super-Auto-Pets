@@ -142,12 +142,26 @@ function rewriteRequires(source, relativePath, parse, validModules, loaderName) 
   return source;
 }
 
+function stripLuaCommentsAndIndent(source, parse) {
+  const ast = parse(source, { luaVersion: '5.3', comments: true, ranges: true });
+  let out = source;
+  for (const comment of (ast.comments ?? []).slice().sort((a, b) => b.range[0] - a.range[0])) {
+    out = out.slice(0, comment.range[0]) + out.slice(comment.range[1]);
+  }
+  const hasLongString = /\[=*\[/.test(out);
+  const lines = out.split('\n').map(line => (hasLongString ? line.replace(/[ \t]+$/, '') : line.trim()));
+  const compact = lines.filter(line => line.length > 0).join('\n');
+  parse(compact, { luaVersion: '5.3' });
+  return compact;
+}
+
 function buildPackageScript(moduleList, validSet, parse, preamble, epilogue, loaderName = 'loadPkgModule') {
   const factories = moduleList.map(name => {
     const rel = resolveModuleFile(name);
     const raw = fs.readFileSync(new URL(rel, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
     const converted = rewriteRequires(raw, rel, parse, validSet, loaderName);
-    return `factories[${JSON.stringify(name)}] = function()\n${converted}\nend`;
+    const compact = stripLuaCommentsAndIndent(converted, parse);
+    return `factories[${JSON.stringify(name)}] = function()\n${compact}\nend`;
   });
   const source = [
     preamble,
