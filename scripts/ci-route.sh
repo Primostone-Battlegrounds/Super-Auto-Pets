@@ -45,7 +45,7 @@ else
         legacy=true ;;
       AGENTS.md|README.md|docs/*.md|backlog/tasks/*.md|backlog/completed/*.md)
         ;;
-      scripts/play.lua|scripts/play-turtle.lua|scripts/audit-balance.lua|scripts/audit-room.lua|scripts/audit-turtle-balance.lua|tests/turtle/*.lua)
+      scripts/play.lua|scripts/play-turtle.lua|scripts/audit-balance.lua|scripts/audit-room.lua|scripts/audit-turtle-balance.lua)
         if [[ "$change" == *' D' ]]; then
           tier=full
           legacy=true
@@ -55,7 +55,7 @@ else
       src/autopets/turtle/*)
         tier=full ;;
       *)
-        if [[ "$file" =~ ^tests/[^/]+\.lua$ && "$change" != *' D' ]]; then
+        if [[ "$file" =~ ^tests/(turtle/)?[^/]+\.lua$ && "$change" != *' D' ]]; then
           if [[ "$tier" == docs ]]; then
             tier=fast
           fi
