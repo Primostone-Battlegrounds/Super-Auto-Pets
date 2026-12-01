@@ -22,3 +22,9 @@ node scripts/acceptance-gate.mjs <package>
 ```
 
 产品发布范围及 Active 设计的当前适用关系见 [产品路线图](../PRODUCT.md)。
+
+## Turtle Pack 隔离候选
+
+- [规则、106 项及技能金样](TURTLE_PACK_SPEC.md) · [原生美术与战斗演出](ART_BIBLE.md)
+- [v3 测试及构建索引](../evidence/v3-delivery-summary.md) · [后续冻结候选与同包验收](../evidence/v4-final-delivery-summary.md)
+- [隔离 GIL 构建及双 Lua 回读](../../tests/native/verify-turtle-native.mjs) · [Beyond Simulator 三模式回读](../../scripts/verify-turtle-v4-sim.mjs)

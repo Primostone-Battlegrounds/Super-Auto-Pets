@@ -1,12 +1,30 @@
 #!/bin/sh
 set -eu
 
-lua_command=${LUA:-lua}
+case "$#:${1-}" in
+    0:) ;;
+    1:--fast) ;;
+    *) printf 'Usage: sh scripts/check.sh [--fast]\n' >&2; exit 2 ;;
+esac
+
+cd "$(dirname "$0")/.."
+
+printf 'SAP_RULES_REVISION=%s\n' "$(git rev-parse HEAD)"
 backlog doctor
-node --test tests/design-contract.test.mjs tests/product-release.test.mjs
-"$lua_command" -e 'assert(_VERSION == "Lua 5.4", "Lua 5.4 required")'
-for test_file in tests/*.lua; do
-    if [ -f "$test_file" ]; then
-        "$lua_command" "$test_file"
-    fi
+node --test tests/*.test.mjs
+
+lua54=${LUA:-lua5.4}
+lua53=${LUA53:-lua5.3}
+"$lua54" -E -e 'assert(_VERSION == "Lua 5.4", "Lua 5.4 required")'
+"$lua53" -E -e 'assert(_VERSION == "Lua 5.3", "Lua 5.3 required")'
+for runtime in "$lua54" "$lua53"; do
+    "$runtime" -v
+    for suite in tests/*.lua; do
+        "$runtime" -E "$suite"
+    done
 done
+
+if [ -d src/autopets/turtle ] || [ -f scripts/check-turtle.sh ]; then
+    LUA="$lua54" LUA53="$lua53" sh scripts/check-turtle.sh "$@"
+fi
+printf 'SAP_RULES_RESULT=passed\n'

@@ -71,8 +71,10 @@ for (const file of process.argv.slice(2).flatMap(luaFiles)) {
 NODE
 printf 'Turtle source dependency check passed\n'
 
-lua5.4 -e 'assert(_VERSION == "Lua 5.4")'
-lua5.3 -e 'assert(_VERSION == "Lua 5.3")'
+lua54=${LUA:-lua5.4}
+lua53=${LUA53:-lua5.3}
+"$lua54" -E -e 'assert(_VERSION == "Lua 5.4")'
+"$lua53" -E -e 'assert(_VERSION == "Lua 5.3")'
 
 failed=0
 run() {
@@ -85,21 +87,20 @@ run() {
 
 set -- tests/turtle/*.lua
 [ -f "$1" ] || { printf 'No Turtle suites found\n' >&2; exit 1; }
-for runtime in lua5.4 lua5.3; do
+for runtime in "$lua54" "$lua53"; do
     printf '%s Turtle suites (%s)\n' "$runtime" "$mode"
     for suite do
-        run "$runtime" "$suite"
+        run "$runtime" -E "$suite"
     done
 done
-run lua5.4 tests/native/juice-runtime.lua
-run node --test tests/design-contract.test.mjs tests/product-release.test.mjs \
-    tests/native/game-lobby.test.mjs tests/native/art-bible-layout.test.mjs
+run "$lua54" -E tests/native/juice-runtime.lua
+run node --test tests/native/game-lobby.test.mjs tests/native/art-bible-layout.test.mjs
 
 audit_dir=$(mktemp -d)
 trap 'rm -f "$audit_dir/lua54" "$audit_dir/lua53"; rmdir "$audit_dir"' 0
 trap 'exit 1' HUP INT TERM
-if lua5.4 scripts/play-turtle.lua --audit "$seeds" --canonical > "$audit_dir/lua54" &&
-    lua5.3 scripts/play-turtle.lua --audit "$seeds" --canonical > "$audit_dir/lua53" &&
+if "$lua54" -E scripts/play-turtle.lua --audit "$seeds" --canonical > "$audit_dir/lua54" &&
+    "$lua53" -E scripts/play-turtle.lua --audit "$seeds" --canonical > "$audit_dir/lua53" &&
     [ -s "$audit_dir/lua54" ] &&
     cmp "$audit_dir/lua54" "$audit_dir/lua53"; then
     printf 'Turtle audit: %s seeds, canonical state byte-identical on Lua 5.4 and 5.3\n' "$seeds"
