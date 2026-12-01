@@ -79,16 +79,23 @@ function startClient(t, lua) {
   };
 }
 
-function choose(lobby, actor, mode, requestId, fill = false, entities = {}) {
-  return lobby.signal('AP_GameChooseMode', { mode, fill, requestId }, { signalSourceEntity: actor, ...entities });
+function choose(lobby, actor, mode, requestId, fill = false, entities = {}, matchId = lobby.stageVar('AP_MatchId')) {
+  return lobby.signal('AP_GameChooseMode', { mode, fill, requestId, matchId }, { signalSourceEntity: actor, ...entities });
+}
+
+function runDuel(lobby) {
+  lobby.event('whenEntityIsCreated', { eventSourceEntity: lobby.stage });
+  const matchId = lobby.stageVar('AP_MatchId');
+  for (const player of ['A', 'B']) lobby.setPlayerVar(player, 'AP_MatchSeat', matchId);
+  lobby.signal('AP_MatchUpdate', { matchId, phase: 2n, ticket: lobby.stageVar('AP_AuthTicket') }, { signalSourceEntity: lobby.stage });
 }
 
 function roundTrip(lobby, packet) {
-  const [type, actor, name, mode, fill, requestId] = packet;
+  const [type, actor, name, mode, fill, requestId, matchId] = packet;
   assert.equal(type, 'signal');
   assert.equal(name, 'AP_GameChooseMode');
   assert.match(fill, /^(true|false)$/, 'fill is encoded as a boolean');
-  return choose(lobby, actor, BigInt(mode), BigInt(requestId), fill === 'true');
+  return choose(lobby, actor, BigInt(mode), BigInt(requestId), fill === 'true', {}, BigInt(matchId));
 }
 
 function receive(client, { name, target, values }) {
@@ -96,7 +103,7 @@ function receive(client, { name, target, values }) {
 }
 
 function request(actor, mode, fill, token) {
-  return ['signal', actor, 'AP_GameChooseMode', String(mode), String(fill), String(token)];
+  return ['signal', actor, 'AP_GameChooseMode', String(mode), String(fill), String(token), '0'];
 }
 
 async function expectLobby(client, actor, expected = {}, message = `lobby state for ${actor}`) {
@@ -125,7 +132,7 @@ test('Turtle lobby graph authenticates players and rejects invalid or replayed m
   assert.deepEqual(lobby.effects, [], 'untrusted or invalid events must cause no BGM action');
 
   assert.deepEqual(choose(lobby, 'A', 0n, 2n).map(row => [row.target, ...row.values]),
-    [['A', 0n, 2n, 0n, 0n, 0n, 2n, 2n, 0n, 0n, 0n]]);
+    [['A', 0n, 2n, 0n, 0n, 0n, 2n, 2n, 0n, 0n, 0n, 0n, 0n, 0n]]);
   assert.deepEqual(choose(lobby, 'A', 8n, 2147483648n), [], 'an oversized request cannot set the active mode');
   assert.equal(lobby.mode(), 0n);
   const guest = choose(lobby, 'B', 2n, 3n, false, { eventSourceEntity: 'A' });
@@ -156,7 +163,7 @@ test('Turtle lobby resolves a stage-origin Lua request only in a platform-confir
   assert.deepEqual(choose(lobby, 'absent', 0n, 1n), []);
   assert.deepEqual(choose(lobby, lobby.stage, 0n, 1n, false, { eventSourceEntity: 'A' }), []);
   assert.deepEqual(choose(lobby, lobby.stage, 0n, 1n).map(reply => [reply.target, ...reply.values]),
-    [['A', 0n, 1n, 0n, 0n, 0n, 1n, 1n, 1n, 0n, 0n]]);
+    [['A', 0n, 1n, 0n, 0n, 0n, 1n, 1n, 1n, 0n, 0n, 0n, 0n, 0n]]);
   assert.equal(choose(lobby, lobby.stage, 2n, 2n)[0].values[4], 1n, 'Duel still requires two players');
 
   for (const [players, count] of [[[], 1n], [['A'], 0n], [['A'], 2n], [['A', 'B'], 1n]]) {
@@ -345,7 +352,7 @@ for (const lua of luaBins) {
 
     const [start] = (await client('choose', 'A', 'duel')).filter(row => row[0] === 'signal');
     const [direct, broadcast] = roundTrip(lobby, start);
-    assert.deepEqual((await receive(client, direct)).filter(row => row[0] === 'start'), [['start', 'A', 'duel']]);
+    assert.deepEqual(await receive(client, direct), [], 'STARTING never opens the shop');
     assert.equal(broadcast.target, 'B');
     assert.equal(broadcast.values[5], 0n);
     assert.deepEqual(await receive(client, broadcast), []);
@@ -354,7 +361,7 @@ for (const lua of luaBins) {
     const [retry] = (await client('choose', 'B', 'duel')).filter(row => row[0] === 'signal');
     assert.deepEqual(retry, request('B', 0, false, 3));
     const [reply] = roundTrip(lobby, retry);
-    assert.deepEqual((await receive(client, reply)).filter(row => row[0] === 'start'), [['start', 'B', 'duel']]);
+    assert.deepEqual(await receive(client, reply), [], 'STARTING never opens the shop');
     await expectLobby(client, 'B', { synced: true, mode: 'duel' });
   });
 
@@ -374,14 +381,24 @@ for (const lua of luaBins) {
     const [direct, broadcast] = roundTrip(lobby, choice.find(row => row[0] === 'signal'));
     assert.deepEqual([direct.target, direct.values[5], broadcast.target, broadcast.values[5]], ['A', 2n, 'B', 0n]);
     assert.equal(lobby.mode(), 2n);
-    assert.deepEqual((await receive(client, broadcast)).filter(row => row[0] === 'start'), [['start', 'B', 'duel']]);
+    assert.deepEqual(await receive(client, broadcast), [], 'STARTING never opens the shop');
     assert.deepEqual(await receive(client, broadcast), []);
     await expectLobby(client, 'A', { synced: true, pending: true, canStartDuel: true, canStartRoom: true });
 
     const [retry] = (await client('update', 'A', 6.1)).filter(row => row[0] === 'signal');
     assert.deepEqual(retry, request('A', 0, false, 3));
     const [recovery] = roundTrip(lobby, retry);
-    assert.deepEqual((await receive(client, recovery)).filter(row => row[0] === 'start'), [['start', 'A', 'duel']]);
+    assert.deepEqual(await receive(client, recovery), [], 'the lost acceptance only recovers STARTING');
+    runDuel(lobby);
+    for (const actor of ['A', 'B']) {
+      const [poll] = await client('update', actor, 2.1);
+      const [authoritative] = roundTrip(lobby, poll);
+      assert.equal(authoritative.values[11], 2n);
+      const replies = await receive(client, authoritative);
+      assert.ok(replies.some(row => row[2] === 'AP_DuelRequest' && row[3] === '0'));
+      assert.deepEqual(await client('duel_shop_fixture', actor, 1), [['start', actor, 'duel']]);
+      assert.deepEqual(await client('duel_shop_fixture', actor, 1), [], 'repeated receipts must not remount the mode');
+    }
     assert.deepEqual(await receive(client, direct), []);
     await expectLobby(client, 'A', { synced: true, mode: 'duel' });
     assert.equal(choose(lobby, 'B', 8n, 2n)[0].values[4], 4n);
@@ -408,7 +425,7 @@ for (const lua of luaBins) {
       ['A', 8n, 2n, 1n, 8n, 0n, 2n], ['B', 8n, 2n, 1n, 8n, 0n, 0n],
     ]);
     for (const reply of replies) {
-      assert.deepEqual((await receive(client, reply)).filter(row => row[0] === 'start'), [['start', reply.target, 'room']]);
+      assert.deepEqual(await receive(client, reply), [], 'accepted fill is still STARTING');
     }
     assert.equal(lobby.mode(), 8n);
   });

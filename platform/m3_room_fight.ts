@@ -111,4 +111,21 @@ g.server({
   f.set('fights', fights);
   f.set('openers', openers);
   f.sendSignal(roomFightDone, ticket, round, frame, pair, flags, outcome, board);
-});
+})
+// @room-match begin
+.onSignal(roomFightReset, (event, f) => {
+  const stage = f.getSelfEntity();
+  const matchId = f.getCustomVariable(stage, 'AP_MatchId').asType('int');
+  const ticket = f.getCustomVariable(stage, 'AP_AuthTicket').asType('int');
+  if (event.params.matchId !== matchId || ticket < 1000n || event.params.ticket !== ticket
+      || !f.equal(event.signalSourceEntity, stage) || !f.equal(event.eventSourceEntity, stage)
+      || f.getCustomVariable(stage, 'AP_GameMode').asType('int') !== 8n
+      || f.getCustomVariable(stage, 'AP_MatchPhase').asType('int') !== 3n) return;
+  f.set('fights', dict('int', 'int_list', 0));
+  f.set('openers', dict('int', 'int_list', 0));
+  f.set('round', 0n);
+  f.set('frame', -1n);
+  f.sendSignal(matchUpdate, matchId, 0n, ticket);
+})
+// @room-match end
+;

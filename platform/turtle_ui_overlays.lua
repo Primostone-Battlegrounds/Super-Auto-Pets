@@ -62,8 +62,8 @@ function M.render_lobby(stage, pool, vm, clock, online_lb, unavailable_message)
             and (ol.status_text or "正在连接千星关卡") or "轻松构筑你的动物梦之队"
     end
     local room_lbl, room_bg = front:GetChild("BtnRoomLabel"), front:GetChild("BtnRoomBg")
-    if ol and ol.pending then
-        room_lbl.text = "正在请求开局…"
+    if ol and (ol.start_pending or ol.starting or ol.ending) then
+        room_lbl.text = ol.ending and "正在清理对局…" or "正在请求开局…"
         room_bg.imageColor = C_BTN_WALNUT
     elseif ol and ol.confirm_fill then
         room_lbl.text = "确认机器人补位开局"
@@ -74,15 +74,18 @@ function M.render_lobby(stage, pool, vm, clock, online_lb, unavailable_message)
     end
 
     -- Dynamic Continue button: hidden when no active match & not pending, symmetrically centering Arena & Duel
-    local show_cont = (lb.can_continue == true) or (ol and ol.pending == true)
+    local cancel_start = ol and ol.starting and ol.participant == 1 and not ol.pending
+    local show_cont = lb.can_continue == true or cancel_start or (ol and ol.can_resume == true)
+    local show_leave = lb.can_continue == true or (ol and ol.phase == 2 and ol.participant == 1)
     common.set_btn_vis(front, "BtnContinue", show_cont)
+    common.set_btn_vis(front, "BtnAbandon", show_leave and not (ol and (ol.pending or ol.ending)))
     if show_cont then
         common.set_btn_pos(front, "BtnArena", -290, -202)
         common.set_btn_pos(front, "BtnDuel", 0, -202)
         common.set_btn_pos(front, "BtnContinue", 290, -202)
-        if ol and ol.pending then
+        if cancel_start then
             front:GetChild("BtnContinueBg").imageColor = C_BTN_DANGER
-            front:GetChild("BtnContinueLabel").text = "取消等待"
+            front:GetChild("BtnContinueLabel").text = "取消开局"
         else
             front:GetChild("BtnContinueBg").imageColor = C_BTN_HONEY
             front:GetChild("BtnContinueLabel").text = "继续对局"
@@ -98,8 +101,14 @@ function M.render_lobby(stage, pool, vm, clock, online_lb, unavailable_message)
             tip_text = ol.feedback_text
         elseif ol.synced and ol.needs_fill_confirm then
             tip_text = string.format("在线 %d 人（%d 人加载中）· 点八人吃鸡可确认机器人补位", ol.present or 0, ol.waiting or 0)
+        elseif ol.ending then
+            tip_text = "正在清理对局，完成后即可重新开局。"
+        elseif ol.starting then
+            tip_text = "正在准备本局商店，完成后即可游玩。"
+        elseif ol.phase == 2 and ol.participant == 2 then
+            tip_text = "其他玩家仍在对局，暂时可以游玩单人竞技场。"
         elseif ol.synced then
-            tip_text = string.format("千星联机在线 %d 人 · 可开单人竞技场、好友 1v1 或八人吃鸡！", ol.present or 0)
+            tip_text = string.format("千星联机在线 %d 人", ol.present or 0)
         end
     end
     front:GetChild("LobbyTip").text = tip_text
@@ -316,7 +325,9 @@ end
 function M.render_overlays(stage, vm, standings_open, online_lb)
     local ov = stage:GetChild("Overlays")
     local show_settings = vm.settings_open == true
-    local show_confirm = (not show_settings) and (vm.confirm_lobby_open == true)
+    local abandon = vm.confirm_abandon
+    local show_abandon = not show_settings and abandon ~= nil
+    local show_confirm = not show_settings and (vm.confirm_lobby_open == true or show_abandon)
     local show_exit = (not show_settings) and (not show_confirm) and (vm.exit_open == true)
     local show_guide = (not show_settings) and (not show_confirm) and (not show_exit) and (vm.guide_open == true)
     local show_standings = (not show_settings) and (not show_confirm) and (not show_exit) and (not show_guide) and (standings_open == true)
@@ -334,7 +345,14 @@ function M.render_overlays(stage, vm, standings_open, online_lb)
     local is_multi = online_lb and online_lb.connected and (online_lb.present or 0) > 1
     local show_solo_exit = show_exit and not is_multi
     common.set_btn_vis(ov, "BtnConfirm", show_confirm or show_solo_exit)
-    if show_confirm then
+    if show_abandon then
+        common.set_btn_pos(ov, "BtnClose", -118, -162); common.set_btn_pos(ov, "BtnConfirm", 118, -162)
+        ov:GetChild("ModalTitle").text = "放弃本局"
+        gb.text = abandon.target and "放弃当前进度并开始新的一局？" or "确认放弃后，就不能继续当前对局。"
+        close_lbl.text = "保留本局"
+        local cl = common.opt_child(ov, "BtnConfirmLabel")
+        if cl then cl.text = "确认放弃" end
+    elseif show_confirm then
         local ended_settle = vm.screen == "settlement" and vm.settlement and vm.settlement.ended == true
         common.set_btn_pos(ov, "BtnClose", -118, -162); common.set_btn_pos(ov, "BtnConfirm", 118, -162)
         ov:GetChild("ModalTitle").text = "返回大厅"

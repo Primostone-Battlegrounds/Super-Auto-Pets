@@ -20,6 +20,11 @@ export const duelSignals = {
     ['first', 'integerList'], ['second', 'integerList']],
 };
 export const duelVariables = ['AP_readyRound', 'AP_continueRound', 'AP_shopSeat', 'AP_shopRound', 'AP_sequence'];
+export const duelLifecycleSignals = {
+  AP_DuelFightStart: [...duelSignals.AP_DuelFightStart, ['ticket', 'integer']],
+  AP_DuelFightCancel: [...duelSignals.AP_DuelFightCancel, ['ticket', 'integer']],
+  AP_DuelFightReset: [['matchId', 'integer'], ['ticket', 'integer']],
+};
 export const duelProbeButtons = [
   { name: 'AP_NativeRefresh', label: '1 刷新状态' },
   { name: 'AP_NativeReady', label: '2 准备' },
@@ -216,17 +221,40 @@ export function duelClientSource(template, resource) {
   return `${onlineBadgeSource}\n${source}`;
 }
 
-export function duelGraphs(resource, battleGraph, graphId, fightGraphId, startingLives, release) {
+function duelLifecycleSource(source, enabled) {
+  if (!enabled) return source.replace(/^[ \t]*\/\/ @turtle-duel begin\r?\n[\s\S]*?^[ \t]*\/\/ @turtle-duel end\r?\n/gm, '');
+  return source.replace("['first', 'int_list'], ['second', 'int_list'],\n] as const);\nconst fightCancel",
+    "['first', 'int_list'], ['second', 'int_list'], ['ticket', 'int'],\n] as const);\nconst fightCancel")
+    .replace("defineSignal('AP_DuelFightCancel', [['attempt', 'int']] as const)",
+      "defineSignal('AP_DuelFightCancel', [['attempt', 'int'], ['ticket', 'int']] as const)");
+}
+
+export function duelGraphs(resource, battleGraph, graphId, fightGraphId, startingLives, release, lifecycle = false) {
   const literals = list => `[${list.map(value => `${value}n`).join(', ')}]`;
-  const stageSource = fs.readFileSync(new URL('./m2_probe.ts', import.meta.url), 'utf8')
+  let stageSource = duelLifecycleSource(fs.readFileSync(new URL('./m2_probe.ts', import.meta.url), 'utf8'), lifecycle)
     .replace('id: 1073741825,', `id: ${graphId},`)
     .replace('0n; // AP_DUEL_STRIKE_LIMIT', `${battleGraph.strikeLimit}n;`)
     .replace('0n; // AP_DUEL_LIVES', `${startingLives}n;`)
-    .replace('[0n], // AP_DUEL_START_ONE', `${literals(resource.start[0])},`)
-    .replace('[0n], // AP_DUEL_START_TWO', `${literals(resource.start[1])},`);
+    .replace('[0n], // AP_DUEL_START_ONE', `${lifecycle ? '[0n]' : literals(resource.start[0])},`)
+    .replace('[0n], // AP_DUEL_START_TWO', `${lifecycle ? '[0n]' : literals(resource.start[1])},`);
+  if (lifecycle) {
+    stageSource = stageSource
+      .replace('[0n], // AP_DUEL_INITIAL_ONE', `${literals(resource.start[0])},`)
+      .replace('[0n], // AP_DUEL_INITIAL_TWO', `${literals(resource.start[1])},`)
+      .replace('f.sendSignal(request, -1n, 0n,',
+        "f.sendSignal(request, -1n, f.getCustomVariable(event.eventSourceEntity, 'AP_MatchId').asType('int') * 65536n,")
+      .replaceAll('event.params.round === previousRound', 'event.params.round === previousRound + roundBase')
+      .replace("event.params.sequence === f.get('battleAttempt')", "event.params.sequence === roundBase + f.get('battleAttempt')")
+      .replaceAll(/f\.sendSignal\(fightStart, previousRound, (.+?), (.+?), f\.get\('shopOne'\), f\.get\('shopTwo'\)\);/g,
+        "f.sendSignal(fightStart, roundBase + previousRound, roundBase + $1, $2, f.get('shopOne'), f.get('shopTwo'), ticket);")
+      .replaceAll("f.sendSignal(fightCancel, f.get('battleAttempt'))",
+        "f.sendSignal(fightCancel, roundBase + f.get('battleAttempt'), ticket)")
+      .replace('player, playerCount, seat, round, phase', 'player, playerCount, seat, roundBase + round, phase')
+      .replaceAll(/f\.sendSignal\((market|replay), player, round,/g, 'f.sendSignal($1, player, roundBase + round,');
+  }
   assert.doesNotMatch(stageSource, /\/\/ AP_DUEL_/);
   const graphSource = `${resource.source}\n${stageSource}`;
-  const fightSource = fs.readFileSync(new URL('./m2_duel_battle.ts', import.meta.url), 'utf8')
+  const fightSource = duelLifecycleSource(fs.readFileSync(new URL('./m2_duel_battle.ts', import.meta.url), 'utf8'), lifecycle)
     .replace('id: 1073741827,', `id: ${fightGraphId},`)
     .replace("[0n], 'int'); // AP_DUEL_BOARD", `${literals(Array(66).fill(0))}, 'int');`)
     .replace('// AP_DUEL_COLLISION', release ? `const opening = f.get('openingState');

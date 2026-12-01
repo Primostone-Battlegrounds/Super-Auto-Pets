@@ -121,6 +121,8 @@ function adapter.create(mode, seed, player_id, catalog, engine, opts)
         end
         ses.authority = "server"
         ses.online_bridge = bridge
+        local lobby = bridge.lobby_state and bridge.lobby_state()
+        if lobby and lobby.lifecycle then ses.match_id = lobby.match_id end
         ses.starting_lives = opts.starting_lives or 5
         local active_mode = bridge.mode()
         if active_mode and active_mode ~= mode then return nil, "wrong_mode" end
@@ -128,7 +130,7 @@ function adapter.create(mode, seed, player_id, catalog, engine, opts)
             local req_ok, req_reason = bridge.request_mode(mode, {fill = opts.fill == true})
             if not req_ok then return nil, req_reason end
         elseif active_mode == mode then
-            bridge.sync(false)
+            if not ses.match_id then bridge.sync(false) end
         elseif opts.require_online == true then
             return nil, "lobby_unsynced"
         end
@@ -174,7 +176,10 @@ end
 function adapter.room_snapshot(ses)
     if not ses then return nil end
     if ses.authority == "server" and ses.online_bridge then
-        return ses.online_bridge.room_snapshot()
+        local snap = ses.online_bridge.room_snapshot()
+        if not ses.match_id then return snap end
+        if snap and snap.match_id == ses.match_id then ses.last_server_snapshot = snap end
+        return ses.last_server_snapshot
     end
     if ses.remote_snapshot then return ses.remote_snapshot end
     if ses.room then return ses.room:snapshot(ses.player_id) end
@@ -184,7 +189,8 @@ end
 function adapter.round_snapshot(ses, round)
     if not ses then return nil end
     if ses.authority == "server" and ses.online_bridge and ses.online_bridge.round_snapshot then
-        return ses.online_bridge.round_snapshot(round)
+        local snap = ses.online_bridge.round_snapshot(round)
+        if not ses.match_id or (snap and snap.match_id == ses.match_id) then return snap end
     end
     return adapter.room_snapshot(ses)
 end
@@ -192,7 +198,9 @@ end
 function adapter.replay_for_round(ses, round)
     if not ses or not round then return nil end
     if ses.authority == "server" and ses.online_bridge and ses.online_bridge.replay_for_round then
-        return ses.online_bridge.replay_for_round(round)
+        if not ses.match_id or ses.online_bridge.lobby_state().match_id == ses.match_id then
+            return ses.online_bridge.replay_for_round(round)
+        end
     end
     local snap = adapter.room_snapshot(ses)
     return snap and snap.battle and snap.battle.round == round and snap.battle or nil
@@ -202,7 +210,9 @@ function adapter.shop_snapshot(ses)
     if not ses then return nil end
     if ses.mode == "arena" then return ses.run:snapshot().shop end
     if ses.authority == "server" and ses.online_bridge then
-        return ses.online_bridge.shop_snapshot()
+        if not ses.match_id then return ses.online_bridge.shop_snapshot() end
+        local snap = adapter.room_snapshot(ses)
+        return snap and snap.shop or nil
     end
     local snap = adapter.room_snapshot(ses)
     return snap and snap.shop or nil
@@ -217,11 +227,32 @@ end
 function adapter.is_ended(ses)
     if not ses then return true end
     if ses.mode == "arena" then return ses.run.phase == "ended" end
+    if ses.match_id then
+        local lb = ses.online_bridge.lobby_state()
+        if lb.match_id ~= ses.match_id or lb.participant ~= 1 or lb.phase ~= 2 then return true end
+    end
     local snap = adapter.room_snapshot(ses)
     if not snap then
         return ses.authority ~= "server"
     end
     return snap.phase == "ended" or snap.active == false
+end
+
+function adapter.can_resume(ses)
+    if not ses then return false end
+    if ses.mode == "room" and ses.match_id then
+        local lb = ses.online_bridge.lobby_state()
+        local snapshot = adapter.room_snapshot(ses)
+        return lb.match_id == ses.match_id and lb.phase == 2 and lb.participant == 1
+            and snapshot ~= nil and snapshot.phase ~= "ended"
+    end
+    return not adapter.is_ended(ses)
+end
+
+local function server_action(ses, method, ...)
+    local bridge = ses.online_bridge
+    if ses.match_id and bridge.lobby_state().match_id ~= ses.match_id then return nil, "wrong_phase" end
+    return bridge[method](...)
 end
 
 function adapter.apply_shop(ses, action, cmd)
@@ -239,7 +270,7 @@ function adapter.apply_shop(ses, action, cmd)
         return nil, "invalid_action"
     end
     if ses.authority == "server" and ses.online_bridge then
-        return ses.online_bridge.send_shop_action(action, cmd)
+        return server_action(ses, "send_shop_action", action, cmd)
     end
     local snap = ses.room:snapshot(ses.player_id)
     if not snap or snap.phase ~= "preparation" then return nil, "wrong_phase" end
@@ -253,7 +284,7 @@ end
 function adapter.submit_ready(ses)
     if not ses then return nil, "wrong_phase" end
     if ses.authority == "server" and ses.online_bridge then
-        local ok, res = ses.online_bridge.send_ready()
+        local ok, res = server_action(ses, "send_ready")
         if ok then ses.waiting_opponent = true end
         return ok, res
     end
@@ -264,7 +295,7 @@ end
 
 function adapter.advance_round(ses)
     if not ses then return nil, "wrong_phase" end
-    if ses.authority == "server" and ses.online_bridge then return ses.online_bridge.send_advance() end
+    if ses.authority == "server" and ses.online_bridge then return server_action(ses, "send_advance") end
     if ses.mode == "arena" then return ses.run:advance() end
     if ses.room then return ses.room:advance() end
     return nil, "wrong_phase"
@@ -272,18 +303,18 @@ end
 
 function adapter.forfeit(ses)
     if not ses then return nil, "wrong_phase" end
-    if ses.authority == "server" and ses.online_bridge then return ses.online_bridge.send_forfeit() end
+    if ses.authority == "server" and ses.online_bridge then return server_action(ses, "send_forfeit") end
     return nil, "unsupported_offline"
 end
 
 function adapter.sync(ses, retransmit)
-    if ses and ses.authority == "server" and ses.online_bridge then return ses.online_bridge.sync(retransmit) end
+    if ses and ses.authority == "server" and ses.online_bridge then return server_action(ses, "sync", retransmit) end
     return true
 end
 
 function adapter.disconnect(ses, now)
     if not ses then return nil, "wrong_phase" end
-    if ses.authority == "server" and ses.online_bridge then return ses.online_bridge.mark_disconnected() end
+    if ses.authority == "server" and ses.online_bridge then return server_action(ses, "mark_disconnected") end
     if not ses.room then return nil, "wrong_phase" end
     local t = now or ses.room_clock
     ses.room_clock = math.max(ses.room_clock, t)
@@ -292,7 +323,7 @@ end
 
 function adapter.reconnect(ses, now)
     if not ses then return nil, "wrong_phase" end
-    if ses.authority == "server" and ses.online_bridge then return ses.online_bridge.reconnect() end
+    if ses.authority == "server" and ses.online_bridge then return server_action(ses, "reconnect") end
     if not ses.room then return nil, "wrong_phase" end
     local t = now or ses.room_clock
     ses.room_clock = math.max(ses.room_clock, t)

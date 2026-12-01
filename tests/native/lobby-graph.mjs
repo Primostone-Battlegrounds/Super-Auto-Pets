@@ -56,10 +56,11 @@ export function createLobbyGraph(source, ts, id) {
   }
 
   const knownPlayerVars = new Set([
-    'AP_LobbyRequest', 'AP_BgmState', 'AP_TokA', 'AP_TokB', 'AP_TokExp', 'AP_AuthSlot',
+    'AP_LobbyRequest', 'AP_BgmState', 'AP_TokA', 'AP_TokB', 'AP_TokExp', 'AP_AuthSlot', 'AP_MatchSeat', 'AP_LeftMatch', 'AP_RoomSeatFlag',
   ]);
   const knownStageVars = new Set([
-    'AP_GameMode', 'AP_AuthTicket', 'AP_SessionEpoch',
+    'AP_GameMode', 'AP_AuthTicket', 'AP_SessionEpoch', 'AP_MatchId', 'AP_MatchPhase', 'AP_MatchDeadline',
+    'AP_MatchResult', 'AP_MatchRemaining', 'AP_RoomDropped', 'AP_RoomTicket',
   ]);
 
   function playerKey(target, name) {
@@ -74,6 +75,8 @@ export function createLobbyGraph(source, ts, id) {
       return field.slice();
     },
     equal: (a, b) => a === b,
+    bitwiseAnd: (a, b) => a & b,
+    bitwiseOr: (a, b) => a | b,
     enumerationsEqual: (a, b) => a === b,
     getListLength: list => BigInt(list.length),
     getCorrespondingValueFromList: (list, index) => list[Number(index)],
@@ -85,6 +88,10 @@ export function createLobbyGraph(source, ts, id) {
       randCounter += 1n;
       const span = high - low + 1n;
       return low + ((randCounter * 1103515245n + 12345n) % span);
+    },
+    emptyList: type => {
+      assert.equal(type, 'entity');
+      return [];
     },
     assemblyList: (items, type) => {
       assert.equal(type, 'entity');
@@ -109,7 +116,7 @@ export function createLobbyGraph(source, ts, id) {
       if (target === stage) {
         assert.ok(knownStageVars.has(name), `unknown stage variable ${name}`);
         if (name === 'AP_GameMode') {
-          assert.equal(mode, 0n, 'the authority can only be chosen once');
+          assert.ok(mode === 0n || value === 0n, 'the lobby releases its previous authority before choosing another');
           mode = value;
         } else {
           stageVariables.set(name, value);
@@ -140,6 +147,10 @@ export function createLobbyGraph(source, ts, id) {
     printString: message => logs.push(message),
     dataTypeConversion: value => String(value),
     startTimer: (target, name, repeat, intervals) => timers.push({ target, name, repeat, intervals: Array.from(intervals) }),
+    stopTimer: (target, name) => {
+      const at = timers.findIndex(timer => timer.target === target && timer.name === name);
+      if (at >= 0) timers.splice(at, 1);
+    },
     modifyPlayerBackgroundMusic: (...args) => effects.push(['modifyBgm', ...args]),
     startPausePlayerBackgroundMusic: (...args) => effects.push(['toggleBgm', ...args]),
     setPlayerSettlementSuccessStatus: (...args) => effects.push(['setSettlement', ...args]),
@@ -171,6 +182,8 @@ export function createLobbyGraph(source, ts, id) {
     mode: () => mode,
     stageVar: name => name === 'AP_GameMode' ? mode : (stageVariables.get(name) ?? 0n),
     playerVar: (target, name) => playerVariables.get(`${target}:${name}`) ?? 0n,
+    setPlayerVar(target, name, value) { flow.setCustomVariable(target, name, value, false); },
+    setStageVar(name, value) { flow.setCustomVariable(stage, name, value, false); },
     setTime(seconds) { now = BigInt(seconds); },
     presence(players, playerCount = BigInt(players.length), entry = GameplayMode.Play) {
       field = players.slice();

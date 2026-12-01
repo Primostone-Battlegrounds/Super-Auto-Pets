@@ -39,6 +39,7 @@ if (simulatorReceipt && fs.existsSync(simulatorReceipt)) {
   assert.equal(simulator.sourceRevision, build.sourceRevision);
   assert.equal(simulator.designVersion, build.designVersion);
   assert.equal(simulator.mapSha256, build.sha256);
+  if (build.buildId) assert.equal(simulator.buildId, build.buildId);
   const artifacts = [copyEvidence(simulatorReceipt, 'evidence/simulator/receipt.json', 'runtime-receipt')];
   for (const file of fs.readdirSync(simulatorDirectory).filter(name => /^[-.\w]+\.png$/.test(name)).sort()) {
     artifacts.push(copyEvidence(path.join(simulatorDirectory, file), 'evidence/simulator/' + file, 'runtime-capture'));

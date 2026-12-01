@@ -1,20 +1,23 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { duelGraphs, duelSignals, duelVariables } from './m2-duel-native.mjs';
+import { duelGraphs, duelLifecycleSignals, duelSignals, duelVariables } from './m2-duel-native.mjs';
 import { nativeBattle } from './m3-battle-opening.mjs';
 import { nativeRoom, roomSignals } from './m3-room-native.mjs';
 import { nativeShop } from './versus-shop.mjs';
 
 const read = name => fs.readFileSync(new URL(name, import.meta.url), 'utf8');
 
-export const turtleStageVariables = ['AP_GameMode', 'AP_RoomTicket', 'AP_AuthTicket', 'AP_SessionEpoch'];
-export const turtleLobbyVariables = ['AP_LobbyRequest', 'AP_BgmState', 'AP_TokA', 'AP_TokB', 'AP_TokExp', 'AP_AuthSlot'];
+export const turtleStageVariables = ['AP_GameMode', 'AP_RoomTicket', 'AP_AuthTicket', 'AP_SessionEpoch',
+  'AP_MatchId', 'AP_MatchPhase', 'AP_MatchDeadline', 'AP_MatchResult', 'AP_MatchRemaining', 'AP_RoomDropped'];
+export const turtleLobbyVariables = ['AP_LobbyRequest', 'AP_BgmState', 'AP_TokA', 'AP_TokB', 'AP_TokExp', 'AP_AuthSlot',
+  'AP_MatchSeat', 'AP_LeftMatch', 'AP_RoomSeatFlag'];
 export const turtlePlayerVariables = [...duelVariables, ...turtleLobbyVariables];
 
 export const turtleRoomGraphNames = {
   lobby: 'AP_GameLobby',
   room: 'AP_EightRoom',
   roomFight: 'AP_EightFight',
+  roomBot: 'AP_EightBot',
 };
 
 export const turtleGraphNames = {
@@ -28,10 +31,17 @@ const lobbySignals = {
     { name: 'mode', type: 'integer' },
     { name: 'fill', type: 'boolean' },
     { name: 'requestId', type: 'integer' },
+    { name: 'matchId', type: 'integer' },
+  ],
+  AP_MatchUpdate: ['matchId', 'phase', 'ticket'].map(name => ({ name, type: 'integer' })),
+  AP_RoomFightReset: ['matchId', 'ticket'].map(name => ({ name, type: 'integer' })),
+  AP_RoomBotPlan: [
+    ...['ticket', 'round', 'seat', 'attempt'].map(name => ({ name, type: 'integer' })),
+    { name: 'stock', type: 'integerList' },
   ],
   AP_GameLobby: [
     'mode', 'present', 'waiting', 'requested', 'reason', 'requestId', 'entry',
-    'duelReason', 'roomReason', 'lastChoice',
+    'duelReason', 'roomReason', 'lastChoice', 'matchId', 'matchPhase', 'participant',
   ].map(name => ({ name, type: 'integer' })),
   AP_AudioBgm: [
     { name: 'enabled', type: 'boolean' },
@@ -58,7 +68,7 @@ const lobbySignals = {
 };
 
 const normalizedDuelSignals = Object.fromEntries(
-  Object.entries(duelSignals).map(([name, fields]) => [
+  Object.entries({ ...duelSignals, ...duelLifecycleSignals }).map(([name, fields]) => [
     name,
     fields.map(([parameter, type]) => ({ name: parameter, type })),
   ]),
@@ -91,7 +101,7 @@ export const turtleServerAuthorityCapabilities = {
     room: {
       modeId: 8,
       authority: 'server_node_graph',
-      graphs: ['AP_GameLobby', 'AP_EightRoom', 'AP_EightFight'],
+      graphs: ['AP_GameLobby', 'AP_EightRoom', 'AP_EightFight', 'AP_EightBot'],
       description: '8-seat Battle Royale hosted by native Miliastra server node graphs with explicit starter bot-fill confirmation.',
     },
   },
@@ -147,7 +157,7 @@ function gated(source, anchors, mode) {
   return source;
 }
 
-function extendTurtleLobbyWithBgm(source, includeDuel = true) {
+function extendTurtleLobbyWithBgm(source, includeDuel, buildStartupLog) {
   const enumAnchor = "import { GameplayMode } from 'genshin-ts/definitions/enum';";
   const sigAnchor = "const lobbyView = defineSignal('client:AP_GameLobby', [";
   const varsAnchor = "variables: { starter: list('entity', []), logged: false },";
@@ -202,6 +212,7 @@ function extendTurtleLobbyWithBgm(source, includeDuel = true) {
   );
   out = out.slice(0, -3) + `}).on('whenEntityIsCreated', (evt, f) => {
   const stage = evt.eventSourceEntity;
+  ${buildStartupLog ? `f.printString(${JSON.stringify(buildStartupLog)});` : ''}
   const epoch = f.getRandomInteger(1n, 2147483646n);
   const ticket = f.getRandomInteger(1000n, 8000000n);
   f.setCustomVariable(stage, 'AP_SessionEpoch', epoch, false);
@@ -210,6 +221,15 @@ function extendTurtleLobbyWithBgm(source, includeDuel = true) {
   f.startTimer(stage, 'AP_AUTH_PULSE', true, [3]);
   f.printString('AUTO_PETS_BGM boot_timer');
 }).on('whenTimerIsTriggered', (evt, f) => {
+  if (evt.timerName === 'AP_MATCH_START' || evt.timerName === 'AP_AUTH_PULSE') {
+    const stage = f.getSelfEntity();
+    if (f.getCustomVariable(stage, 'AP_MatchPhase').asType('int') === 1n
+        && f.queryGameTimeElapsed() >= f.getCustomVariable(stage, 'AP_MatchDeadline').asType('int')) {
+      f.setCustomVariable(stage, 'AP_MatchResult', 8n, false);
+      f.setCustomVariable(stage, 'AP_MatchPhase', 3n, false);
+    }
+    if (evt.timerName === 'AP_MATCH_START') return;
+  }
   if (evt.timerName !== 'AP_BGM_BOOT' && evt.timerName !== 'AP_AUTH_PULSE') return;
   const stage = f.getSelfEntity();
   const now = f.queryGameTimeElapsed();
@@ -250,6 +270,7 @@ function extendTurtleLobbyWithBgm(source, includeDuel = true) {
         f.setCustomVariable(player, 'AP_TokA', tokA, false);
         f.setCustomVariable(player, 'AP_TokB', tokB, false);
         f.setCustomVariable(player, 'AP_TokExp', exp, false);
+        f.printString('AUTO_PETS_AUTH SERVER_TOKEN_ISSUED');
         f.sendSignal(sessionToken, player, tokA, tokB, epoch);
       } else {
         f.sendSignal(sessionToken, player, tokA, tokB, epoch);
@@ -290,8 +311,9 @@ function extendTurtleLobbyWithBgm(source, includeDuel = true) {
   const kind = event.params.kind;
   if (kind === 1n) {
     let modeCode = 15n;
-    if (event.params.p1 === 0n || event.params.p1 === 2n || event.params.p1 === 8n) modeCode = event.params.p1;
-    f.sendSignal(chooseMode, authTicket * 256n + slot * 16n + modeCode, event.params.p2 !== 0n, event.params.p3);
+    if (event.params.p1 === 0n || event.params.p1 === 2n || event.params.p1 === 3n
+        || event.params.p1 === 4n || event.params.p1 === 5n || event.params.p1 === 6n || event.params.p1 === 8n) modeCode = event.params.p1;
+    f.sendSignal(chooseMode, authTicket * 256n + slot * 16n + modeCode, event.params.p2 !== 0n, event.params.p3, event.params.p4);
   } else if (kind === 2n) {
 ${includeDuel ? `    if (event.params.p1 < 0n || event.params.p7 < 0n || event.params.p7 > 3n) return;
     f.sendSignal(duelReqFwd, event.params.p1, event.params.p2, event.params.p3,
@@ -395,29 +417,157 @@ ${includeDuel ? `    if (event.params.p1 < 0n || event.params.p7 < 0n || event.p
   return out;
 }
 
+// Extend the retained legacy lobby without changing its standalone wire contract.
+function lobbyWithMatch(source) {
+  let out = source.replace("['requestId', 'int'],\n] as const);",
+    "['requestId', 'int'], ['matchId', 'int'],\n] as const);")
+    .replace("['lastChoice', 'int'],", "['lastChoice', 'int'], ['matchId', 'int'], ['matchPhase', 'int'], ['participant', 'int'],")
+    .replace("const lobbyView = defineSignal", `const matchUpdate = defineSignal('AP_MatchUpdate', [
+  ['matchId', 'int'], ['phase', 'int'], ['ticket', 'int'],
+] as const);
+const lobbyView = defineSignal`)
+    .replace("  let lastChoice = ", `  let matchId = f.getCustomVariable(stage, 'AP_MatchId').asType('int');
+  let matchPhase = f.getCustomVariable(stage, 'AP_MatchPhase').asType('int');
+  let participant = 0n;
+  if (mode !== 0n) {
+    if (f.getCustomVariable(actor, 'AP_LeftMatch').asType('int') === matchId) participant = 2n;
+    else if (matchPhase === 1n || f.getCustomVariable(actor, 'AP_MatchSeat').asType('int') === matchId) {
+      participant = 1n;
+      if (mode === 8n && matchPhase !== 1n) {
+        const flag = f.getCustomVariable(actor, 'AP_RoomSeatFlag').asType('int');
+        const dropped = f.getCustomVariable(stage, 'AP_RoomDropped').asType('int');
+        if (f.bitwiseAnd(dropped, flag) !== 0n) participant = 2n;
+      }
+    }
+  }
+  let lastChoice = `)
+    .replace("    mayStart = hasStarter &&", `    if (mode !== 0n && hasStarter && f.getCustomVariable(player, 'AP_LeftMatch').asType('int') === matchId) hasStarter = false;
+    if (mode === 8n && hasStarter) {
+      const flag = f.getCustomVariable(player, 'AP_RoomSeatFlag').asType('int');
+      if (f.bitwiseAnd(f.getCustomVariable(stage, 'AP_RoomDropped').asType('int'), flag) !== 0n) hasStarter = false;
+    }
+    mayStart = hasStarter &&`)
+    .replace("  if (mode === 0n && requested === 0n && !hasStarter) {",
+      "  if ((mode === 0n || participant === 1n) && requested === 0n && !hasStarter) {")
+    .replace("  if (mode !== 0n) {\n    duelReason = 4n;", `  const otherRoomPlayers = mode === 8n && f.getCustomVariable(stage, 'AP_MatchRemaining').asType('int') > 1n;
+  if (mode !== 0n && (participant !== 1n || matchPhase !== 2n || otherRoomPlayers)) {
+    duelReason = 4n;`)
+    .replace(`    f.sendSignal(lobbyView, actor, mode, present, waiting, requested, 0n,
+      requestId, entry, duelReason, roomReason, lastChoice);`, `    const result = f.getCustomVariable(stage, 'AP_MatchResult').asType('int');
+    f.sendSignal(lobbyView, actor, mode, present, waiting, requested, result,
+      requestId, entry, duelReason, roomReason, lastChoice, matchId, matchPhase, participant);`)
+    .replace("  if (reason !== 0n) {", `  if (requestId === lastChoice && (requested >= 3n && requested <= 6n) && reason !== 7n) {
+    reason = 9n;
+    if (event.params.matchId === matchId && participant === 1n) {
+      if (requested === 3n && matchPhase === 1n && mayStart) {
+        reason = 0n;
+        matchPhase = 3n;
+        f.setCustomVariable(stage, 'AP_MatchPhase', matchPhase, false);
+      } else if (requested >= 4n && matchPhase === 2n) {
+        if (requested === 4n) reason = 0n;
+        if (requested === 5n) reason = duelReason;
+        if (requested === 6n) {
+          reason = roomReason;
+          if (roomReason === 3n && event.params.fill) reason = 0n;
+        }
+        if (reason === 0n) {
+          participant = 2n;
+          f.setCustomVariable(actor, 'AP_LeftMatch', matchId, false);
+          if (mode === 8n) {
+            const flag = f.getCustomVariable(actor, 'AP_RoomSeatFlag').asType('int');
+            const dropped = f.getCustomVariable(stage, 'AP_RoomDropped').asType('int');
+            f.setCustomVariable(stage, 'AP_RoomDropped', f.bitwiseOr(dropped, flag), false);
+            const remaining = f.getCustomVariable(stage, 'AP_MatchRemaining').asType('int') - 1n;
+            f.setCustomVariable(stage, 'AP_MatchRemaining', remaining, false);
+            if (remaining <= 0n) {
+              matchPhase = 3n;
+              f.setCustomVariable(stage, 'AP_MatchPhase', matchPhase, false);
+              f.setCustomVariable(stage, 'AP_RoomTicket', 0n, false);
+            }
+          }
+        }
+      }
+    }
+    f.sendSignal(lobbyView, actor, mode, present, waiting, requested, reason,
+      requestId, entry, duelReason, roomReason, lastChoice, matchId, matchPhase, participant);
+    return;
+  }
+  if ((requested === 2n || requested === 8n) && reason !== 7n) {
+    if (event.params.matchId !== matchId) reason = 9n;
+    else if (mode !== 0n) reason = 4n;
+    else if (matchId >= 32767n) reason = 9n;
+  }
+  if (reason !== 0n) {`)
+    .replace("      requestId, entry, duelReason, roomReason, lastChoice);\n    // @turtle-lobby-trace begin", "      requestId, entry, duelReason, roomReason, lastChoice, matchId, matchPhase, participant);\n    // @turtle-lobby-trace begin")
+    .replace("  f.setCustomVariable(stage, 'AP_GameMode', requested, false);", `  matchId += 1n;
+  matchPhase = 1n;
+  f.setCustomVariable(stage, 'AP_MatchId', matchId, false);
+  f.setCustomVariable(stage, 'AP_MatchPhase', matchPhase, false);
+  f.setCustomVariable(stage, 'AP_MatchDeadline', f.queryGameTimeElapsed() + 15n, false);
+  f.setCustomVariable(stage, 'AP_MatchResult', 0n, false);
+  f.setCustomVariable(stage, 'AP_RoomDropped', 0n, false);
+  f.setCustomVariable(stage, 'AP_GameMode', requested, false);
+  f.startTimer(stage, 'AP_MATCH_START', false, [15]);
+  f.printString('AUTO_PETS_MATCH phase=starting matchId=');
+  f.printString(f.dataTypeConversion(matchId, 'str'));`)
+    .replace("      replyId, entry, 4n, 4n, playerChoice);\n    // @turtle-lobby-trace begin", "      replyId, entry, 4n, 4n, playerChoice, matchId, matchPhase, 1n);\n    // @turtle-lobby-trace begin");
+  return out.trimEnd().slice(0, -3) + `}).onSignal(matchUpdate, (event, f) => {
+  const stage = f.getSelfEntity();
+  const matchId = f.getCustomVariable(stage, 'AP_MatchId').asType('int');
+  const phase = f.getCustomVariable(stage, 'AP_MatchPhase').asType('int');
+  const ticket = f.getCustomVariable(stage, 'AP_AuthTicket').asType('int');
+  if (phase === 0n || ticket < 1000n || ticket !== event.params.ticket
+      || matchId !== event.params.matchId || !f.equal(event.signalSourceEntity, stage)
+      || !f.equal(event.eventSourceEntity, stage)) return;
+  if (event.params.phase === 2n && phase === 1n) {
+    if (f.queryGameTimeElapsed() >= f.getCustomVariable(stage, 'AP_MatchDeadline').asType('int')) {
+      f.setCustomVariable(stage, 'AP_MatchResult', 8n, false);
+      f.setCustomVariable(stage, 'AP_MatchPhase', 3n, false);
+    } else {
+      f.setCustomVariable(stage, 'AP_MatchPhase', 2n, false);
+      f.printString('AUTO_PETS_MATCH phase=running matchId=');
+      f.printString(f.dataTypeConversion(matchId, 'str'));
+    }
+    f.stopTimer(stage, 'AP_MATCH_START');
+  } else if (event.params.phase === 0n) {
+    if (phase === 1n) f.setCustomVariable(stage, 'AP_MatchResult', 8n, false);
+    f.stopTimer(stage, 'AP_MATCH_START');
+    f.setCustomVariable(stage, 'AP_MatchDeadline', 0n, false);
+    f.setCustomVariable(stage, 'AP_MatchRemaining', 0n, false);
+    f.setCustomVariable(stage, 'AP_MatchPhase', 0n, false);
+    f.setCustomVariable(stage, 'AP_GameMode', 0n, false);
+    f.set('starter', f.emptyList('entity'));
+    f.printString('AUTO_PETS_MATCH phase=idle matchId=');
+    f.printString(f.dataTypeConversion(matchId, 'str'));
+  }
+});
+`;
+}
+
 export function turtleOnlineGraphs(lua53, lua54, parse, ids, {
   includeDuel = true,
   catalogProfile = 'release',
   seed = 1n,
   cadence = 1,
   wait,
+  buildStartupLog,
 } = {}) {
   assert.ok(catalogProfile === 'compatibility' || catalogProfile === 'release', 'Invalid server catalog profile');
-  assert.ok(ids && ids.lobby && ids.room && ids.roomFight, 'Missing required lobby/room graph IDs');
+  assert.ok(ids && ids.lobby && ids.room && ids.roomFight && ids.roomBot, 'Missing required lobby/room graph IDs');
   if (includeDuel) {
     assert.ok(ids.duel && ids.duelFight, 'Missing required duel/duelFight graph IDs when includeDuel is true');
   }
 
   const shop = nativeShop(lua53, lua54, catalogProfile);
-  const room = nativeRoom(lua53, lua54, parse, ids.room, ids.roomFight, seed, cadence, wait, catalogProfile);
+  const room = nativeRoom(lua53, lua54, parse, ids.room, ids.roomFight, seed, cadence, wait, catalogProfile, ids.roomBot);
   const roomSource = gated(room.roomSource, [
     ".on('whenTimerIsTriggered', (event, f) => {",
     '.onSignal(roomRequest, (event, f) => {',
   ], 8);
   const lobbySource = extendTurtleLobbyWithBgm(
-    selectSource(read('./game_lobby.ts'), includeDuel)
-      .replace('id: 1073741825,', `id: ${ids.lobby},`),
-    includeDuel,
+    lobbyWithMatch(selectSource(read('./game_lobby.ts'), includeDuel)
+      .replace('id: 1073741825,', `id: ${ids.lobby},`)),
+    includeDuel, buildStartupLog,
   );
   assert.ok(lobbySource.includes(`id: ${ids.lobby},`), 'Failed to bind lobby graph ID');
 
@@ -425,6 +575,7 @@ export function turtleOnlineGraphs(lua53, lua54, parse, ids, {
     { key: 'lobby', name: turtleGraphNames.lobby, graphId: ids.lobby, code: deduplicateTypeImports(lobbySource) },
     { key: 'room', name: turtleGraphNames.room, graphId: ids.room, code: deduplicateTypeImports(roomSource) },
     { key: 'roomFight', name: turtleGraphNames.roomFight, graphId: ids.roomFight, code: deduplicateTypeImports(room.fightSource) },
+    { key: 'roomBot', name: turtleGraphNames.roomBot, graphId: ids.roomBot, code: deduplicateTypeImports(room.botSource) },
   ];
 
   const signalLinks = [
@@ -432,6 +583,14 @@ export function turtleOnlineGraphs(lua53, lua54, parse, ids, {
     ['lobby', 'AP_AudioBgm', 'monitor'],
     ['lobby', 'AP_StageExit', 'monitor'],
     ['lobby', 'AP_AuthAction', 'monitor'],
+    ['lobby', 'AP_MatchUpdate', 'monitor'],
+    ['room', 'AP_MatchUpdate', 'send'],
+    ['roomFight', 'AP_MatchUpdate', 'send'],
+    ['room', 'AP_RoomFightReset', 'send'],
+    ['roomFight', 'AP_RoomFightReset', 'monitor'],
+    ['room', 'AP_RoomBotPlan', 'send'],
+    ['roomBot', 'AP_RoomBotPlan', 'monitor'],
+    ['roomBot', 'AP_RoomRequest', 'send'],
     ['room', 'AP_RoomRequest', 'monitor'],
     ['room', 'AP_RoomFightWork', 'send'],
     ['roomFight', 'AP_RoomFightWork', 'monitor'],
@@ -442,7 +601,7 @@ export function turtleOnlineGraphs(lua53, lua54, parse, ids, {
   if (includeDuel) {
     const battle = nativeBattle(lua53, lua54, parse, catalogProfile);
     const [duelRaw, duelFight] = duelGraphs(
-      shop, battle, ids.duel, ids.duelFight, room.settings.STARTING_LIVES, catalogProfile === 'release',
+      shop, battle, ids.duel, ids.duelFight, room.settings.STARTING_LIVES, catalogProfile === 'release', true,
     );
     const duelSource = gated(duelRaw, [
       ".on('whenTimerIsTriggered', (event, f) => {",
@@ -456,6 +615,10 @@ export function turtleOnlineGraphs(lua53, lua54, parse, ids, {
       ['duel', 'AP_DuelRequest', 'monitor'],
       ['duel', 'AP_DuelFightStart', 'send'],
       ['duelFight', 'AP_DuelFightStart', 'monitor'],
+      ['duel', 'AP_MatchUpdate', 'send'],
+      ['duel', 'AP_DuelFightReset', 'send'],
+      ['duelFight', 'AP_DuelFightReset', 'monitor'],
+      ['duelFight', 'AP_MatchUpdate', 'send'],
     );
   }
 

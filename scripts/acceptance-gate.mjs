@@ -28,7 +28,8 @@ const pending = {
 };
 
 function identity(build) {
-  return Object.fromEntries(identityKeys.map(key => {
+  const keys = Object.hasOwn(build, 'buildId') ? [...identityKeys, 'buildId'] : identityKeys;
+  return Object.fromEntries(keys.map(key => {
     assert.ok(Object.hasOwn(build, key), `Missing acceptance identity: ${key}`);
     return [key, build[key]];
   }));
@@ -71,6 +72,7 @@ export function checkAcceptance(packageDir, build, report, { requireGo = false }
       if (layer.startsWith('official')) {
         assert.ok(device?.clientVersion && device?.hardware && device?.observedAt && device?.runId,
           `Missing official device identity: ${layer}`);
+        if (candidate.buildId) assert.equal(device.buildId, candidate.buildId, `Official run used another build: ${layer}`);
       }
     }
 
@@ -85,6 +87,7 @@ export function checkAcceptance(packageDir, build, report, { requireGo = false }
         assert.equal(runtime.mapSha256, candidate.sha256);
         assert.equal(runtime.sourceRevision, candidate.sourceRevision);
         assert.equal(runtime.designVersion, candidate.designVersion);
+        if (candidate.buildId) assert.equal(runtime.buildId, candidate.buildId);
         if (status === 'passed') {
           assert.equal(runtime.status, 'executed');
           assert.deepEqual(runtime.textDefects, []);

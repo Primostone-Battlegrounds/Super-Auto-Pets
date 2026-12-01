@@ -27,10 +27,13 @@ runs:
         (cd "$PACKAGE" && sha256sum --strict -c SHA256SUMS)
         filename=$(node -p 'require(process.argv[1]).deliveryFilename' "$PACKAGE/BUILD.json")
         version=$(node -p 'require(process.argv[1]).gameVersion' "$PACKAGE/BUILD.json")
+        build_id=$(node -p 'require(process.argv[1]).buildId' "$PACKAGE/BUILD.json")
+        gil_sha256=$(node -p 'require(process.argv[1]).sha256' "$PACKAGE/BUILD.json")
         mkdir -p "$RUNNER_TEMP/game-upload"
         cp "$PACKAGE/super-auto-pets.gil" "$RUNNER_TEMP/game-upload/$filename"
-        printf 'evidence=game-evidence-%s\n' "${SOURCE_SHA:0:12}" >> "$GITHUB_OUTPUT"
+        printf 'evidence=game-evidence-%s\n' "$build_id" >> "$GITHUB_OUTPUT"
         printf 'filename=%s\nversion=%s\n' "$filename" "$version" >> "$GITHUB_OUTPUT"
+        printf 'build_id=%s\ngil_sha256=%s\n' "$build_id" "$gil_sha256" >> "$GITHUB_OUTPUT"
         printf 'verdict=%s\n' "$verdict" >> "$GITHUB_OUTPUT"
     - name: Upload the verified GIL as a single file
       id: artifact
@@ -120,20 +123,22 @@ runs:
         GIL_FILENAME: ${{ steps.prepare.outputs.filename }}
         SOURCE_SHA: ${{ inputs.source-sha }}
         GAME_VERSION: ${{ steps.prepare.outputs.version }}
+        BUILD_ID: ${{ steps.prepare.outputs.build_id }}
+        GIL_SHA256: ${{ steps.prepare.outputs.gil_sha256 }}
       shell: bash
       run: |
         test -n "$ARTIFACT_URL"
         {
-          printf '## 小动物自走棋 v%s · 八人隔离候选\n\n' "$GAME_VERSION"
+          printf '## 小动物自走棋 v%s · Turtle 三模式隔离候选\n\n' "$GAME_VERSION"
           printf '[下载 %s](%s)\n\n' "$GIL_FILENAME" "$ARTIFACT_URL"
           if [ "$ARTIFACT_REQUIRES_LOGIN" = true ]; then
             printf '此链接需要登录 GitHub。\n\n'
           else
             printf '此下载无需登录 GitHub。\n\n'
           fi
-          printf '将 GIL 导入获授权的隔离存档，核对主菜单底部标识 `v%s · %s`。产物保留 30 天。\n\n' \
-            "$GAME_VERSION" "${SOURCE_SHA:0:12}"
-          printf 'Git SHA `%s`\n\n' "$SOURCE_SHA"
+          printf '将 GIL 导入获授权的隔离存档，核对客户端与服务端启动日志 `AUTO_PETS_BUILD sha=%s build=%s`。产物保留 30 天。\n\n' \
+            "${SOURCE_SHA:0:12}" "$BUILD_ID"
+          printf 'Git SHA `%s`\n\nGIL SHA-256 `%s`\n\n' "$SOURCE_SHA" "$GIL_SHA256"
           printf '成品验收 `%s`。各层状态、校验和及夹具许可见工程证据 `%s`。\n' \
             "$ACCEPTANCE_VERDICT" "$EVIDENCE_NAME"
         } >> "$GITHUB_STEP_SUMMARY"

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -16,16 +16,26 @@ import {
   turtleStageVariables,
 } from '../../platform/turtle-native.mjs';
 import { assertAssemblySourceLimits, gilListAudit } from './gil-list-limits.mjs';
+import { initialAcceptance } from '../../scripts/acceptance-gate.mjs';
+import { readDesign } from '../../scripts/design-contract.mjs';
+import { checkTurtleDelivery, formalDeliveryFilename, readProductRelease, turtleBuildStartupLog,
+  turtleDeliveryModes, verifyReleaseCatalog } from '../../scripts/product-release.mjs';
 
-const [checkoutArg, scratch, lua53, output, ...extra] = process.argv.slice(2);
-assert.ok(!extra.length && checkoutArg && scratch && lua53 && output,
-  'Usage: node tests/native/verify-turtle-native.mjs <MCP checkout> <scratch> <Lua 5.3> <new Turtle package dir>');
+const [checkoutArg, scratch, lua53, output, flag, ...extra] = process.argv.slice(2);
+assert.ok(!extra.length && (flag === undefined || flag === '--delivery') && checkoutArg && scratch && lua53 && output,
+  'Usage: node tests/native/verify-turtle-native.mjs <MCP checkout> <scratch> <Lua 5.3> <new Turtle package dir> [--delivery]');
+const delivery = flag === '--delivery';
 assert.equal(process.env.MILIASTRA_ALLOW_LIVE_WRITE, '0', 'Set MILIASTRA_ALLOW_LIVE_WRITE=0');
 assert.ok(!fs.existsSync(output), 'Use a new Turtle package directory');
 
 const project = fileURLToPath(new URL('../../', import.meta.url));
 const git = (directory, args) => execFileSync('git', ['-C', directory, ...args], { encoding: 'utf8' }).trim();
 const sourceRevision = git(project, ['rev-parse', 'HEAD']);
+if (delivery) assert.equal(git(project, ['status', '--porcelain', '--untracked-files=all']), '', 'Build delivery from a clean checkout');
+const buildId = delivery ? `${sourceRevision.slice(0, 12)}-${randomBytes(16).toString('hex')}` : undefined;
+const buildStartupLog = delivery ? turtleBuildStartupLog({ sourceRevision, buildId }) : undefined;
+const design = delivery ? readDesign(project, { selected: process.env.SAP_DESIGN_VERSION, forBuild: true }) : undefined;
+const release = delivery ? readProductRelease(project) : undefined;
 const checkout = fs.realpathSync(checkoutArg);
 const toolRevision = git(checkout, ['rev-parse', 'HEAD']);
 assert.equal(toolRevision, '59c576e41632a6bf6781bbca83a676d0da0374ec', 'Use the pinned MCP revision');
@@ -39,6 +49,7 @@ const lua54 = process.env.LUA54 || 'lua5.4';
 const versions = [lua53, lua54].map(lua => execFileSync(lua, ['-E', '-v'], { encoding: 'utf8' }).trim());
 assert.match(versions[0], /Lua 5\.3\./);
 assert.match(versions[1], /Lua 5\.4\./);
+const catalog = release && verifyReleaseCatalog(project, release.scope, lua53, lua54);
 
 const loadTool = module => import(pathToFileURL(path.join(checkout, 'src', module)).href);
 const [{ Service }, scene, { toolRegistry }, { fields, container, one }] = await Promise.all([
@@ -54,7 +65,7 @@ const [{ parseMessage }, { buildNodeGraphFieldIndex }, { loadGiaProto }] = await
 );
 const { nodeGraphMessage } = loadGiaProto();
 
-const bundle = nativeTurtle(parse);
+const bundle = nativeTurtle(parse, { buildStartupLog });
 const allScriptSpecs = [
   ...bundle.libraryScripts.map(s => ({ name: s.name, source: s.source })),
   { name: turtleScript, source: bundle.source, variables: [{ name: 'seed', type: 'integer', value: turtleSeed, public: true }] },
@@ -104,7 +115,7 @@ const ids = {};
 for (const [key, name] of Object.entries(turtleGraphNames)) {
   ids[key] = (await stage('scene_add_graph', { name, attachTo: 'stage' })).graphId;
 }
-const online = turtleOnlineGraphs(lua53, lua54, parse, ids, { includeDuel: true, catalogProfile: 'release' });
+const online = turtleOnlineGraphs(lua53, lua54, parse, ids, { includeDuel: true, catalogProfile: 'release', buildStartupLog });
 await stage('scene_add_components', { prefab: 'player', variables: integers(online.playerVariables) });
 for (const [name, parameters] of Object.entries(online.signals)) {
   await stage('scene_add_signal', { name, parameters });
@@ -178,6 +189,10 @@ const decodedGraphs = new Map(Object.entries(ids).map(([key, id]) => {
 const lobbyNodes = decodedGraphs.get('lobby');
 const lobbyNodesByIndex = new Map(lobbyNodes.map(node => [node.nodeIndex, node]));
 const inPin = (node, index) => node.pins.find(pin => pin.i1?.kind === 3 && pin.i1.index === index);
+if (delivery) {
+  assert.equal(lobbyNodes.filter(node => node.genericId?.nodeId === 1 && inPin(node, 0)?.value?.bString?.val === buildStartupLog).length,
+    1, 'Expected one build-identity print in the native startup graph');
+}
 // The native engine evaluates list reads when the write consumes them.
 // Save the old seat before the first write changes the list.
 const roomNodes = decodedGraphs.get('room');
@@ -269,7 +284,7 @@ const replyPins = readDefinitionPins(replyId, 102);
 assert.deepEqual(replyPins, [{ name: '目标玩家', index: 0, type: '18012001' },
   ...online.signals[replyName].map(({ name }, index) => ({ name, index: index + 1, type: wireTypes.integer.server }))]);
 const replyNodes = lobbyNodes.filter(node => node.genericId?.nodeId === replyId);
-assert.equal(replyNodes.length, 3, 'Expected compiled status reply, rejection reply, and per-player start reply');
+assert.equal(replyNodes.length, 4, 'Expected compiled status, lifecycle, rejection, and per-player start replies');
 for (const reply of replyNodes) {
   assert.equal(reply.pins.filter(pin => pin.i1?.kind === 3).length, replyPins.length);
   assert.equal(inPin(reply, 0)?.type, 1, 'Dedicated player entity target');
@@ -311,7 +326,7 @@ for (const marker of [
 ]) {
   const markers = lobbyNodes.filter(node => node.genericId?.nodeId === 1
     && inPin(node, 0)?.value?.bString?.val === `AUTO_PETS_LOBBY ${marker} requestId=`);
-  assert.equal(markers.length, marker === 'SERVER_REPLY' ? replyNodes.length : 1, marker);
+  assert.equal(markers.length, marker === 'SERVER_REPLY' ? 3 : 1, marker);
   serverTrace[marker] = markers.map(node => {
     const flow = node.pins.find(pin => pin.i1?.kind === 2);
     const idLog = lobbyNodesByIndex.get(flow?.connects[0]?.id);
@@ -381,19 +396,19 @@ local native_game = {ServerSignal = function(name)
     return {
         AddInt = function(_, value) wires[#wires + 1] = value end,
         AddBool = function(_, value) wires[#wires + 1] = value end,
-        SendSignal = function() assert(#wires == 3) end,
+        SendSignal = function() assert(#wires == 4) end,
     }
 end}
 local saved_print = print
 print = function(line) logs[#logs + 1] = line end
 local bridge = client_pkg.online_bridge.new({script = native_script, game = native_game})
 assert(bridge.connect())
-assert(wires[1] == 0 and wires[2] == false and wires[3] == 1)
-handlers.AP_GameLobby("AP_GameLobby", {8, 2, 0, 0, 7, wires[3], 99, 0, 0, 0})
+assert(wires[1] == 0 and wires[2] == false and wires[3] == 1 and wires[4] == 0)
+handlers.AP_GameLobby("AP_GameLobby", {8, 2, 0, 0, 7, wires[3], 99, 0, 0, 0, 1, 1, 1})
 assert(not bridge.lobby_state().synced and bridge.mode() == nil)
-handlers.AP_GameLobby("AP_GameLobby", {0, 2, 0, 0, 0, wires[3], 2, 0, 0, math.maxinteger})
+handlers.AP_GameLobby("AP_GameLobby", {0, 2, 0, 0, 0, wires[3], 2, 0, 0, math.maxinteger, 0, 0, 0})
 assert(not bridge.lobby_state().synced and bridge.mode() == nil)
-handlers.AP_GameLobby("AP_GameLobby", {0, 2, 0, 0, 0, wires[3], 2, 0, 0, 0})
+handlers.AP_GameLobby("AP_GameLobby", {0, 2, 0, 0, 0, wires[3], 2, 0, 0, 0, 0, 0, 0})
 assert(bridge.lobby_state().synced and bridge.lobby_state().present == 2)
 bridge.detach()
 print = saved_print
@@ -493,7 +508,7 @@ assert.match(run53, new RegExp(`^TURTLE_READBACK_OK modules=25 client=${bundle.c
 assert.equal(sha256(fs.readFileSync(fixture)), fixtureHash);
 assert.equal(sha256(fs.readFileSync(input)), fixtureHash);
 
-const gil = 'super-auto-pets-turtle-v3.gil';
+const gil = delivery ? 'super-auto-pets.gil' : 'super-auto-pets-turtle-v3.gil';
 const hash = sha256(fs.readFileSync(mapPath));
 assert.equal(inspected.sha256, hash);
 
@@ -501,9 +516,12 @@ fs.mkdirSync(output, { recursive: true });
 fs.copyFileSync(mapPath, path.join(output, gil), fs.constants.COPYFILE_EXCL);
 fs.copyFileSync(path.join(checkout, 'LICENSE'), path.join(output, 'MCP-FIXTURE-LICENSE.txt'));
 const build = {
-  buildProfile: 'turtle-v4-golden',
-  gameVersion: 'turtle-v4-candidate',
-  candidateId: `turtle-v4-native-p0-${sourceRevision.slice(0, 12)}`,
+  ...design,
+  buildProfile: delivery ? 'turtle-v4-delivery' : 'turtle-v4-golden',
+  gameVersion: release?.scope.gameVersion ?? 'turtle-v4-candidate',
+  candidateId: buildId ?? `turtle-v4-native-p0-${sourceRevision.slice(0, 12)}`,
+  ...(delivery && { buildId, modes: turtleDeliveryModes, catalog, releaseScopeSha256: release.releaseScopeSha256,
+    deliveryFilename: formalDeliveryFilename({ gameVersion: release.scope.gameVersion, sourceRevision, buildId }) }),
   sourceRevision,
   toolRevision,
   fixtureHash,
@@ -520,8 +538,8 @@ const build = {
   stageVariables: online.stageVariables,
   playerVariables: online.playerVariables,
   signals: Object.keys(online.signals).sort(),
-  graphs: graphs.map(({ id, name, nodeCount, editorCount, signalReferences }) => ({
-    id, name, nodeCount, editorCount, signalReferences,
+  graphs: graphs.map(({ id, name, nodeCount, editorCount, nodePayloadHash, signalReferences }) => ({
+    id, name, nodeCount, editorCount, nodePayloadHash, signalReferences,
   })),
   listCapacity,
   lobbyPins: { uplink, reply: { nodes: replyNodes.map(node => node.nodeIndex), pins: replyPins }, serverTrace },
@@ -529,8 +547,16 @@ const build = {
   clientModules: bundle.clientModules,
   readback: run53,
 };
-fs.writeFileSync(path.join(output, 'BUILD.json'), JSON.stringify(build, null, 2) + '\n');
+if (delivery) checkTurtleDelivery(project, build);
+const buildJson = JSON.stringify(build, null, 2) + '\n';
+fs.writeFileSync(path.join(output, 'BUILD.json'), buildJson);
 const files = [gil, 'BUILD.json', 'MCP-FIXTURE-LICENSE.txt'];
+if (delivery) {
+  fs.copyFileSync(new URL('../../platform/GAME.md', import.meta.url), path.join(output, 'README.md'));
+  fs.writeFileSync(path.join(output, 'ACCEPTANCE.json'), JSON.stringify(initialAcceptance(build, buildJson), null, 2) + '\n');
+  files.push('README.md', 'ACCEPTANCE.json');
+  console.log(buildStartupLog);
+}
 fs.writeFileSync(path.join(output, 'SHA256SUMS'),
   files.map(file => `${sha256(fs.readFileSync(path.join(output, file)))}  ${file}`).join('\n') + '\n');
 

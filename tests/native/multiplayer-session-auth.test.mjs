@@ -50,6 +50,7 @@ function createMultiGraphServer(initialPlayers, expectedCount = BigInt(initialPl
   const logs = [];
   const effects = [];
   const timers = [];
+  const activeTimers = new Set();
 
   function guidOf(entity) {
     if (!guids.has(entity)) guids.set(entity, BigInt(guids.size + 100));
@@ -65,6 +66,9 @@ function createMultiGraphServer(initialPlayers, expectedCount = BigInt(initialPl
     emptyList: () => [],
     concatenateList: (target, input) => { target.push(...input); },
     equal: (a, b) => a === b,
+    bitwiseAnd: (a, b) => a & b,
+    bitwiseOr: (a, b) => a | b,
+    leftShiftOperation: (value, count) => value << count,
     enumerationsEqual: (a, b) => a === b,
     getListOfPlayerEntitiesOnTheField: () => field.slice(),
     queryIfEntityIsOnTheField: entity => entity === stage || field.includes(entity),
@@ -103,9 +107,11 @@ function createMultiGraphServer(initialPlayers, expectedCount = BigInt(initialPl
     },
     startTimer: (target, name, repeat, intervals) => {
       timers.push({ target, name, repeat, intervals: Array.from(intervals) });
+      activeTimers.add(name);
     },
     stopTimer: (target, name) => {
       effects.push(['stopTimer', target, name]);
+      activeTimers.delete(name);
     },
     printString: msg => logs.push(msg),
     dataTypeConversion: val => String(val),
@@ -228,7 +234,7 @@ function createMultiGraphServer(initialPlayers, expectedCount = BigInt(initialPl
   fireEvent('whenEntityIsCreated');
 
   return {
-    stage, graphs, stageVars, playerVars, logs, effects, timers,
+    stage, graphs, stageVars, playerVars, logs, effects, timers, activeTimers,
     setTime: s => { now = BigInt(s); },
     setPresence(players, count = BigInt(players.length), mode = GameplayMode.RoomPlay) {
       field = players.slice();
@@ -349,6 +355,7 @@ test('Concurrent 2-player Duel over stage-origin AP_AuthAction: isolated shops, 
   assert.equal(startReplies.length, 2);
   assert.equal(srv.stageVars.get('AP_GameMode'), 2n);
 
+  const roundOne = 65537n;
   // First Duel clock tick enrolls both players and opens isolated shops
   const openMsgs = srv.tick(3, ['AP_DuelClock']);
   const snap1 = openMsgs.find(m => m.name === 'AP_DuelSnapshot' && m.target === 'P1');
@@ -361,15 +368,15 @@ test('Concurrent 2-player Duel over stage-origin AP_AuthAction: isolated shops, 
   assert.equal(mkt2.values[2][2], 10n);
 
   // Security negative: internal Duel actions (<0) and out-of-range flag (>3) rejected via AP_AuthAction
-  assert.deepEqual(srv.authSignal(tokens.P1, 2n, -1n, 1n, 1n, 0n, 0n, 0n, 0n), []);
-  assert.deepEqual(srv.authSignal(tokens.P1, 2n, -2n, 1n, 1n, 0n, 1n, 0n, 0n), []);
-  assert.deepEqual(srv.authSignal(tokens.P1, 2n, 17n, 1n, 1n, 10n, 1n, 1n, 4n), []);
+  assert.deepEqual(srv.authSignal(tokens.P1, 2n, -1n, roundOne, 1n, 0n, 0n, 0n, 0n), []);
+  assert.deepEqual(srv.authSignal(tokens.P1, 2n, -2n, roundOne, 1n, 0n, 1n, 0n, 0n), []);
+  assert.deepEqual(srv.authSignal(tokens.P1, 2n, 17n, roundOne, 1n, 10n, 1n, 1n, 4n), []);
 
   // SAME-FRAME CONCURRENT INTERLEAVED BUY + FREEZE (tests stateless ticket+slot async queueing!)
   // P1 buys offer 1 (token=101), P2 buys offer 2 (token=201), P1 freezes food 1 with flag=1 (token=102)
-  srv.enqueueAuth(tokens.P1, 2n, 11n, 1n, 1n, 101n, 1n, 0n, 0n);
-  srv.enqueueAuth(tokens.P2, 2n, 11n, 1n, 1n, 201n, 2n, 0n, 0n);
-  srv.enqueueAuth(tokens.P1, 2n, 17n, 1n, 2n, 102n, 1n, 1n, 1n);
+  srv.enqueueAuth(tokens.P1, 2n, 11n, roundOne, 1n, 101n, 1n, 0n, 0n);
+  srv.enqueueAuth(tokens.P2, 2n, 11n, roundOne, 1n, 201n, 2n, 0n, 0n);
+  srv.enqueueAuth(tokens.P1, 2n, 17n, roundOne, 2n, 102n, 1n, 1n, 1n);
   const actMsgs = srv.flushAll();
   const lastMkt = target => actMsgs.filter(m => m.name === 'AP_DuelMarket' && m.target === target).at(-1).values[2];
   const lastSnap = target => actMsgs.filter(m => m.name === 'AP_DuelSnapshot' && m.target === target).at(-1).values;
@@ -389,14 +396,14 @@ test('Concurrent 2-player Duel over stage-origin AP_AuthAction: isolated shops, 
   assert.ok(pulseReconnect.some(m => m.name === 'AP_SessionToken' && m.target === 'P1'), 'reconnecting starter receives AP_SessionToken on AP_AUTH_PULSE');
   assert.ok(pulseReconnect.some(m => m.name === 'AP_SessionToken' && m.target === 'P2'), 'reconnecting guest receives AP_SessionToken on AP_AUTH_PULSE');
 
-  srv.enqueueAuth(tokens.P2, 2n, 1n, 1n, 2n, 202n, 0n, 0n, 0n);
-  srv.enqueueAuth(tokens.P1, 2n, 1n, 1n, 3n, 103n, 0n, 0n, 0n);
+  srv.enqueueAuth(tokens.P2, 2n, 1n, roundOne, 2n, 202n, 0n, 0n, 0n);
+  srv.enqueueAuth(tokens.P1, 2n, 1n, roundOne, 3n, 103n, 0n, 0n, 0n);
   srv.flushAll();
   const duelState = srv.graphs.get('_GSTS_AP_DuelProbe');
   assert.equal(duelState.phase, 3n, 'Duel entered combat phase');
   // Security negative: direct stage-origin AP_DuelRequest(action=-2) during active combat MUST NOT forge a win!
   assert.deepEqual(srv.sendLuaSignal('AP_DuelRequest', {
-    action: -2n, round: duelState.round, sequence: duelState.battleAttempt, token: 0n, from: 1n, to: 0n, flag: 0n,
+    action: -2n, round: roundOne, sequence: duelState.battleAttempt, token: 0n, from: 1n, to: 0n, flag: 0n,
   }), [], 'direct stage-origin forged Duel receipt (action=-2, flag=0) must be rejected');
   assert.equal(duelState.phase, 3n, 'forged Duel receipt must not settle combat');
   assert.equal(duelState.settlements, 0n);
@@ -431,21 +438,22 @@ test('Concurrent 3-human + 5-bot 8-Player Room over stage-origin AP_AuthAction: 
   assert.equal(roomState.phase, 2n, 'room reached preparation phase');
   assert.equal(prepMsgs.filter(m => m.name === 'AP_RoomView').length, 3);
 
+  const roundOne = 65537n;
   // Security negative: bot-ticket injection (flag<0) and out-of-range flag (>3) rejected via AP_AuthAction
-  assert.deepEqual(srv.authSignal(tokens.P1, 3n, 11n, 1n, 1n, 1n, 0n, -1n, 99n), []);
-  assert.deepEqual(srv.authSignal(tokens.P1, 3n, 11n, 1n, 1n, 1n, 0n, 4n, 99n), []);
+  assert.deepEqual(srv.authSignal(tokens.P1, 3n, 11n, roundOne, 1n, 1n, 0n, -1n, 99n), []);
+  assert.deepEqual(srv.authSignal(tokens.P1, 3n, 11n, roundOne, 1n, 1n, 0n, 4n, 99n), []);
   // Direct stage-source forged ticket rejected in multiplayer
   assert.deepEqual(srv.sendLuaSignal('AP_RoomRequest', {
-    action: 11n, round: 1n, sequence: 1n, from: 1n, to: 0n, flag: 64004n, token: 99n,
+    action: 11n, round: roundOne, sequence: 1n, from: 1n, to: 0n, flag: 64004n, token: 99n,
   }), []);
 
   // SAME-FRAME CONCURRENT INTERLEAVED ROOM REQUESTS across 3 humans (async queued!)
   // P1 buys offer 1 (ack=11), P2 buys offer 2 + freezes food 1 flag=1 (ack=21,22), P3 buys offer 3 + readies (ack=31,32)
-  srv.enqueueAuth(tokens.P1, 3n, 11n, 1n, 1n, 1n, 0n, 0n, 11n);
-  srv.enqueueAuth(tokens.P2, 3n, 11n, 1n, 1n, 2n, 0n, 0n, 21n);
-  srv.enqueueAuth(tokens.P3, 3n, 11n, 1n, 1n, 3n, 0n, 0n, 31n);
-  srv.enqueueAuth(tokens.P2, 3n, 17n, 1n, 2n, 1n, 1n, 1n, 22n);
-  srv.enqueueAuth(tokens.P3, 3n, 1n, 1n, 2n, 0n, 0n, 0n, 32n);
+  srv.enqueueAuth(tokens.P1, 3n, 11n, roundOne, 1n, 1n, 0n, 0n, 11n);
+  srv.enqueueAuth(tokens.P2, 3n, 11n, roundOne, 1n, 2n, 0n, 0n, 21n);
+  srv.enqueueAuth(tokens.P3, 3n, 11n, roundOne, 1n, 3n, 0n, 0n, 31n);
+  srv.enqueueAuth(tokens.P2, 3n, 17n, roundOne, 2n, 1n, 1n, 1n, 22n);
+  srv.enqueueAuth(tokens.P3, 3n, 1n, roundOne, 2n, 0n, 0n, 0n, 32n);
   const views = srv.flushAll().filter(m => m.name === 'AP_RoomView');
 
   const lastView = p => views.filter(m => m.target === p).at(-1).values;
@@ -471,8 +479,8 @@ test('Concurrent 3-human + 5-bot 8-Player Room over stage-origin AP_AuthAction: 
 
   // Shuffle field entity order (reconnect) & ready P1 + P2 concurrently
   srv.setPresence(['P3', 'P1', 'P2'], 3n, GameplayMode.RoomPlay);
-  srv.enqueueAuth(tokens.P1, 3n, 1n, 1n, 2n, 0n, 0n, 0n, 12n);
-  srv.enqueueAuth(tokens.P2, 3n, 1n, 1n, 3n, 0n, 0n, 0n, 23n);
+  srv.enqueueAuth(tokens.P1, 3n, 1n, roundOne, 2n, 0n, 0n, 0n, 12n);
+  srv.enqueueAuth(tokens.P2, 3n, 1n, roundOne, 3n, 0n, 0n, 0n, 23n);
   srv.flushAll();
 
   // Advance clock through bots + combat + settlement -> Round 2 preparation!
@@ -484,9 +492,9 @@ test('Concurrent 3-human + 5-bot 8-Player Room over stage-origin AP_AuthAction: 
     }
     if (roomState.phase === 4n) {
       // All 3 humans click Next Round via AP_AuthAction(kind=3, action=2)
-      srv.enqueueAuth(tokens.P1, 3n, 2n, 1n, 3n, 0n, 0n, 0n, 13n);
-      srv.enqueueAuth(tokens.P2, 3n, 2n, 1n, 4n, 0n, 0n, 0n, 24n);
-      srv.enqueueAuth(tokens.P3, 3n, 2n, 1n, 3n, 0n, 0n, 0n, 33n);
+      srv.enqueueAuth(tokens.P1, 3n, 2n, roundOne, 3n, 0n, 0n, 0n, 13n);
+      srv.enqueueAuth(tokens.P2, 3n, 2n, roundOne, 4n, 0n, 0n, 0n, 24n);
+      srv.enqueueAuth(tokens.P3, 3n, 2n, roundOne, 3n, 0n, 0n, 0n, 33n);
       srv.flushAll();
     }
   }
@@ -503,6 +511,176 @@ test('Concurrent 3-human + 5-bot 8-Player Room over stage-origin AP_AuthAction: 
     ['setSettlement', 'Solo', 'undefined'],
     ['settleStage'],
   ]);
+});
+
+test('Room lifecycle releases only after cleanup, rejects stale generations, and survives ten starts', () => {
+  const srv = createMultiGraphServer(['Solo'], 1n, GameplayMode.Play);
+  const { tokens: { Solo } } = srv.issueTokens(2);
+  const room = srv.graphs.get('_GSTS_AP_EightRoom');
+  const fight = srv.graphs.get('_GSTS_AP_EightFight');
+  const phase = () => srv.stageVars.get('AP_MatchPhase') ?? 0n;
+  const generation = () => srv.stageVars.get('AP_MatchId') ?? 0n;
+  let request = 0n;
+  let now = 2;
+  const choose = mode => srv.authSignal(Solo, 1n, mode, 0n, ++request, generation()).find(
+    msg => msg.name === 'AP_GameLobby' && msg.target === 'Solo');
+  const tick = () => srv.tick(++now, ['AP_RoomClock']);
+  const assertReset = () => {
+    assert.equal(phase(), 0n);
+    assert.equal(srv.stageVars.get('AP_GameMode'), 0n);
+    assert.equal(srv.stageVars.get('AP_RoomTicket'), 0n);
+    assert.equal(room.stocks.size, 0);
+    assert.equal(room.replayTeams.size, 0);
+    assert.equal(room.owners.length, 0);
+    assert.equal(fight.fights.size, 0);
+    assert.equal(fight.openers.size, 0);
+    assert.equal(srv.activeTimers.has('AP_MATCH_START'), false);
+    assert.equal(srv.activeTimers.has('AP_DuelFightClock'), false);
+  };
+
+  for (let cycle = 0; cycle < 10; cycle += 1) {
+    choose(0n);
+    const started = choose(8n);
+    assert.deepEqual(started.values.slice(10), [BigInt(cycle + 1), 1n, 1n]);
+    assert.equal(phase(), 1n);
+    assert.deepEqual(srv.sendLuaSignal('AP_MatchUpdate', {
+      matchId: generation(), phase: 0n, ticket: 0n,
+    }), []);
+    assert.equal(phase(), 1n, 'a stage-origin client cannot release the match');
+    for (let step = 0; step < 5 && phase() === 1n; step += 1) tick();
+    assert.equal(phase(), 2n);
+    assert.equal(room.stocks.size, 8);
+    const activeRound = generation() * 65536n + 1n;
+    const state = srv.authSignal(Solo, 3n, 0n, activeRound, 0n, 0n, 0n, 0n, 0n);
+    assert.equal(state[0].values[12][2], 10n);
+    assert.deepEqual(srv.authSignal(Solo, 3n, 11n, activeRound - 65536n, 1n, 1n, 0n, 0n, 99n), []);
+    const invalidSwitch = choose(5n);
+    assert.equal(invalidSwitch.values[4], 1n, 'friend mode still requires a second participant');
+    assert.equal(phase(), 2n);
+    assert.equal(choose(4n).values[11], 3n);
+    tick();
+    assertReset();
+  }
+  assert.equal(srv.timers.filter(timer => timer.name === 'AP_RoomClock').length, 1);
+});
+
+test('Room lifecycle cancels and times out initialization, and stops work during solo disconnect', () => {
+  const srv = createMultiGraphServer(['Solo'], 1n, GameplayMode.Play);
+  const { tokens: { Solo } } = srv.issueTokens(2);
+  const room = srv.graphs.get('_GSTS_AP_EightRoom');
+  let request = 0n;
+  const phase = () => srv.stageVars.get('AP_MatchPhase');
+  const generation = () => srv.stageVars.get('AP_MatchId') ?? 0n;
+  const choose = mode => srv.authSignal(Solo, 1n, mode, 0n, ++request, generation()).at(0);
+  choose(0n);
+  choose(8n);
+  assert.equal(choose(3n).values[11], 3n);
+  srv.tick(3, ['AP_RoomClock']);
+  assert.equal(phase(), 0n);
+
+  choose(0n);
+  choose(8n);
+  srv.setPresence([], 1n, GameplayMode.Play);
+  srv.tick(18, ['AP_MATCH_START', 'AP_RoomClock']);
+  assert.equal(phase(), 0n);
+  srv.setPresence(['Solo'], 1n, GameplayMode.Play);
+  assert.equal(choose(0n).values[4], 8n);
+  choose(8n);
+  for (const at of [19, 20, 21]) srv.tick(at, ['AP_RoomClock']);
+  assert.equal(phase(), 2n);
+  srv.setPresence([], 1n, GameplayMode.Play);
+  srv.tick(22, ['AP_RoomClock']);
+  srv.setPresence(['Solo'], 1n, GameplayMode.Play);
+  const resume = srv.authSignal(Solo, 3n, 0n, 196609n);
+  assert.equal(resume[0].values[12][2], 10n, 'returning owner can sync before room clock sees recovery');
+  srv.tick(23, ['AP_RoomClock']);
+  const stock = structuredClone(room.stocks);
+  srv.setPresence([], 1n, GameplayMode.Play);
+  for (let at = 24; at <= 38; at += 1) {
+    assert.deepEqual(srv.tick(at, ['AP_RoomClock']), []);
+    assert.deepEqual(room.stocks, stock);
+  }
+  srv.tick(39, ['AP_RoomClock']);
+  assert.equal(phase(), 0n);
+  assert.equal(room.stocks.size, 0);
+});
+
+test('Solo room fills seven bot seats, returns a final ranking, and permits another start', () => {
+  const srv = createMultiGraphServer(['Solo'], 1n, GameplayMode.RoomPlay);
+  const { tokens: { Solo } } = srv.issueTokens(2);
+  const room = srv.graphs.get('_GSTS_AP_EightRoom');
+  srv.authSignal(Solo, 1n, 0n, 0n, 1n);
+  srv.authSignal(Solo, 1n, 8n, 0n, 2n);
+  let sawReplay = false;
+  let sawSettlement = false;
+  let final;
+  let lastPlayed = 0n;
+  for (let at = 3; at < 2710; at += 1) {
+    const output = srv.tick(at, ['AP_RoomClock']);
+    const view = output.findLast(m => m.name === 'AP_RoomView');
+    if (at === 5) {
+      assert.equal(srv.stageVars.get('AP_MatchPhase'), 2n, 'RoomPlay with one expected player needs no loading wait');
+      assert.equal(room.owners.length, 1);
+      assert.equal(room.stocks.size, 8);
+    }
+    if (view?.values[1] === 2n && view.values[2] !== lastPlayed && view.values[8][0] > 0n) {
+      lastPlayed = view.values[2];
+      const shop = view.values[12];
+      const offer = shop.slice(6, 9).findIndex(pet => pet > 0n);
+      let sequence = view.values[4];
+      if (offer >= 0 && shop[5] < 5n) {
+        const buy = srv.authSignal(Solo, 3n, 11n, lastPlayed, sequence, BigInt(offer + 1));
+        sequence = buy.find(m => m.name === 'AP_RoomView').values[4];
+      }
+      srv.authSignal(Solo, 3n, 1n, lastPlayed, sequence);
+    }
+    sawReplay ||= output.some(m => m.name === 'AP_RoomReplay');
+    sawSettlement ||= view?.values[1] === 4n;
+    if (view?.values[1] === 5n) final = view;
+    if (srv.stageVars.get('AP_MatchPhase') === 0n) break;
+  }
+  assert.ok(sawReplay && sawSettlement && final);
+  assert.ok(final.values[6] > 0n);
+  assert.deepEqual(final.values[9].toSorted((a, b) => Number(a - b)),
+    [1n, 2n, 3n, 4n, 5n, 6n, 7n, 8n]);
+  assert.equal(room.stocks.size, 0);
+  srv.authSignal(Solo, 1n, 0n, 0n, 3n);
+  assert.deepEqual(srv.authSignal(Solo, 1n, 8n, 0n, 4n, 1n)[0].values.slice(10), [2n, 1n, 1n]);
+});
+
+test('An expired participant cannot abandon the current room on behalf of connected players', () => {
+  const srv = createMultiGraphServer(['P1', 'P2'], 2n);
+  const { tokens } = srv.issueTokens(2);
+  srv.authSignal(tokens.P1, 1n, 0n, 0n, 1n);
+  srv.authSignal(tokens.P1, 1n, 8n, 0n, 2n);
+  for (let at = 3; at <= 10; at += 1) srv.tick(at, ['AP_RoomClock']);
+  assert.equal(srv.authSignal(tokens.P1, 1n, 5n, 0n, 3n, 1n)[0].values[4], 4n);
+  srv.setPresence(['P2'], 2n);
+  for (let at = 11; at <= 26; at += 1) srv.tick(at, ['AP_RoomClock']);
+  assert.equal(srv.stageVars.get('AP_MatchRemaining'), 1n);
+  srv.setPresence(['P1', 'P2'], 2n);
+  assert.equal(srv.authSignal(tokens.P1, 1n, 0n, 0n, 4n)[0].values[12], 2n);
+  assert.equal(srv.authSignal(tokens.P1, 1n, 4n, 0n, 5n, 1n)[0].values[4], 9n);
+  assert.deepEqual(srv.authSignal(tokens.P1, 3n, 0n, 65537n), []);
+  assert.equal(srv.stageVars.get('AP_GameMode'), 8n);
+  assert.equal(srv.authSignal(tokens.P2, 3n, 0n, 65537n)[0].values[3], 2n);
+});
+
+test('One player leaving an eight-seat match preserves the other player and mode lock', () => {
+  const srv = createMultiGraphServer(['P1', 'P2'], 2n);
+  const { tokens } = srv.issueTokens(2);
+  srv.authSignal(tokens.P1, 1n, 0n, 0n, 1n);
+  srv.authSignal(tokens.P1, 1n, 8n, 0n, 2n);
+  for (let at = 3; at <= 10; at += 1) srv.tick(at, ['AP_RoomClock']);
+  const generation = srv.stageVars.get('AP_MatchId');
+  assert.equal(srv.authSignal(tokens.P1, 1n, 4n, 0n, 3n, generation)[0].values[11], 2n);
+  srv.tick(11, ['AP_RoomClock']);
+  const room = srv.graphs.get('_GSTS_AP_EightRoom');
+  assert.equal(room.table[0], 0n);
+  assert.equal(room.table[1], 5n);
+  assert.equal(srv.stageVars.get('AP_GameMode'), 8n);
+  assert.deepEqual(srv.authSignal(tokens.P1, 3n, 0n, 65537n), []);
+  assert.equal(srv.authSignal(tokens.P2, 3n, 0n, 65537n)[0].values[3], 2n);
 });
 
 for (const lua of [lua53, lua54]) {

@@ -32,6 +32,7 @@ import {
   nativeTurtle, turtleGraphNames, turtleInterface, turtleOnlineGraphs, turtleScript, turtleSeed, turtleSignals,
 } from '../platform/turtle-native.mjs';
 import { createLobbyGraph, GameplayMode } from '../tests/native/lobby-graph.mjs';
+import { turtleBuildStartupLog } from './product-release.mjs';
 
 process.env.MILIASTRA_ALLOW_LIVE_WRITE = '0';
 
@@ -40,7 +41,8 @@ const toolsRoot = path.resolve(repoRoot, '..', '.tools');
 const mcpRoot = process.env.MILIASTRA_MCP_ROOT || path.join(toolsRoot, 'mcp');
 const simRoot = process.env.MILIASTRA_SIM_ROOT || path.join(toolsRoot, 'simulator');
 const scratchRoot = process.env.MILIASTRA_SIM_SCRATCH || path.join(toolsRoot, 'sim-scratch');
-const luaBin = process.env.LUA53 || path.join(toolsRoot, 'bin', process.platform === 'win32' ? 'lua5.3.exe' : 'lua5.3');
+const localLua = path.join(toolsRoot, 'bin', process.platform === 'win32' ? 'lua5.3.exe' : 'lua5.3');
+const luaBin = process.env.LUA53 || (fs.existsSync(localLua) ? localLua : 'lua5.3');
 
 const args = process.argv.slice(2);
 const argVal = (flag, fallback) => {
@@ -69,19 +71,43 @@ const lobbySource = turtleOnlineGraphs(luaBin, process.env.LUA54 || 'lua5.4', pa
 
 function relayLobby(session, expected) {
   const lobby = createLobbyGraph(lobbySource, ts, ids.lobby);
-  lobby.presence(['Player1', 'Player2'], BigInt(expected), GameplayMode.RoomPlay);
-  return packet => {
+  const players = ['Player1', 'Player2'];
+  lobby.presence(players, BigInt(expected), GameplayMode.RoomPlay);
+  lobby.event('whenEntityIsCreated', { eventSourceEntity: lobby.stage });
+  const relay = packet => {
     assert.equal(packet.name, 'AP_GameChooseMode');
-    const [mode, fill, requestId] = packet.values;
+    const [mode, fill, requestId, matchId] = packet.values;
     assert.equal(typeof fill, 'boolean');
-    const replies = lobby.signal(packet.name, { mode: BigInt(mode), fill, requestId: BigInt(requestId) }, {
-      signalSourceEntity: `Player${packet.playerIndex}`,
-    });
+    const replies = lobby.signal(packet.name, {
+      mode: BigInt(mode), fill, requestId: BigInt(requestId), matchId: BigInt(matchId),
+    }, { signalSourceEntity: `Player${packet.playerIndex}` });
     for (const { name, target, values } of replies) {
       session.server.sendToClient(name, values.map(Number), { target });
     }
     return replies;
   };
+  // The imported Lua and lobby callbacks are real. The simulator does not run
+  // native room/duel graphs, so supply their authorized readiness/cleanup here.
+  relay.lifecycleFixture = phase => {
+    const matchId = lobby.stageVar('AP_MatchId');
+    if (phase === 2n) {
+      for (const player of players) lobby.setPlayerVar(player, 'AP_MatchSeat', matchId);
+    }
+    lobby.signal('AP_MatchUpdate', { matchId, phase, ticket: lobby.stageVar('AP_AuthTicket') },
+      { signalSourceEntity: lobby.stage });
+    return Number(matchId) * 65536;
+  };
+  relay.poll = () => {
+    const before = session.server.inbound().length;
+    simSession.stepPlay(session, 2.1);
+    const packets = session.server.inbound().slice(before);
+    for (const player of [1, 2]) {
+      const packet = packets.findLast(item => item.playerIndex === player && item.name === 'AP_GameChooseMode' && item.values[0] === 0);
+      assert.ok(packet, `missing initializing lobby polling for Player${player}`);
+      relay(packet);
+    }
+  };
+  return relay;
 }
 
 // Deterministic Lua oracle using the EXACT compiled server profile (autopets.release_data + autopets.battle.resolve)
@@ -321,6 +347,16 @@ function loadNativeProject(gilPath, uiName) {
 }
 
 const { project, scripts, controlCount, scriptParameters } = loadNativeProject(mapPath, turtleInterface);
+const mapSha256 = createHash('sha256').update(fs.readFileSync(mapPath)).digest('hex');
+const manifestPath = path.join(path.dirname(mapPath), 'BUILD.json');
+const build = fs.existsSync(manifestPath) ? JSON.parse(fs.readFileSync(manifestPath, 'utf8')) : null;
+if (build) assert.equal(build.sha256, mapSha256, 'Simulator must use the manifest GIL');
+const buildStartupLog = build?.buildId ? turtleBuildStartupLog(build) : null;
+if (buildStartupLog) {
+  const git = args => execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8' }).trim();
+  assert.equal(git(['rev-parse', 'HEAD']), build.sourceRevision, 'Simulate from the delivered GIL source revision');
+  assert.equal(git(['status', '--porcelain', '--untracked-files=all']), '', 'Simulate delivery from a clean checkout');
+}
 assert.ok(controlCount <= 850, `Control count ${controlCount} exceeds 850 budget!`);
 
 const origMount = LuaRuntime.prototype.mountScript;
@@ -457,6 +493,10 @@ for (const cfg of [
   { canvasId: 'mobile-16-9', tag: '1280x720' },
 ]) {
   const session = simSession.startPlay(project, { scripts, canvasId: cfg.canvasId, language: 'zh-CN' });
+  if (buildStartupLog) {
+    const { logs } = simSession.playSnapshot(session);
+    assert.equal(logs.filter(log => log.text === buildStartupLog).length, 1, 'Expected one client build-identity startup log');
+  }
   assert.equal(session.mountError, null, `Arena mountError (${cfg.tag}): ${session.mountError}`);
   for (let i = 0; i < 6; i++) simSession.stepPlay(session, 1 / 60);
   const { findControl, click, readText, auditAndCapture } = makeHelpers(session);
@@ -621,6 +661,8 @@ for (const cfg of [
   click('Stage/Overlays/BtnConfirmHit');
   assert.equal(findControl('Stage/LobbyFront').visible, true);
   click('Stage/LobbyFront/BtnArenaHit');
+  assert.equal(readText('Stage/Overlays/ModalTitle'), '放弃本局');
+  click('Stage/Overlays/BtnConfirmHit');
   assert.equal(findControl('Stage/Overlays').visible, false, 'Subsequent Arena entry must NOT reopen mode_intro');
 
   const finalSnap = simSession.playSnapshot(session, { inspect: true, paint: false });
@@ -694,10 +736,14 @@ modeReceipts.arena = {
   const chooseDuel = session.server.inbound().filter(e => e.playerIndex === 1 && e.name === 'AP_GameChooseMode' && e.values[0] === 2).at(-1);
   assert.ok(chooseDuel && chooseDuel.values[1] === false, 'P1 must transmit real AP_GameChooseMode(2, false, reqId)');
 
-  assert.deepEqual(relay(chooseDuel).map(reply => [reply.target, reply.values[0]]),
-    [['Player1', 2n], ['Player2', 2n]]);
+  assert.deepEqual(relay(chooseDuel).map(reply => [reply.target, reply.values[0], reply.values[11]]),
+    [['Player1', 2n, 1n], ['Player2', 2n, 1n]]);
+  simSession.stepPlay(session, 1 / 60);
+  assert.equal(findControl('Stage/LobbyFront').visible, true, 'STARTING must leave the client in the lobby');
+  const duelGeneration = relay.lifecycleFixture(2n);
+  relay.poll();
 
-  // Feed client-only battle and market fixtures after the lobby graph starts Duel.
+  // Feed client-only battle and market fixtures after authority is RUNNING.
 
   const p1Shop0 = packShopWire({
     round: 1, tier: 1, gold: 10,
@@ -712,10 +758,10 @@ modeReceipts.arena = {
     team: [],
   });
   let duelVer = 1;
-  session.server.sendToClient('AP_DuelSnapshot', [2, 1, 1, 0, false, false, 0, duelVer, 1, 0, 0, 60, 0, 5, 5, 0], { target: 'Player1' });
-  session.server.sendToClient('AP_DuelMarket', [1, duelVer, p1Shop0], { target: 'Player1' });
-  session.server.sendToClient('AP_DuelSnapshot', [2, 2, 1, 0, false, false, 0, duelVer, 1, 0, 0, 60, 0, 5, 5, 0], { target: 'Player2' });
-  session.server.sendToClient('AP_DuelMarket', [1, duelVer, p2Shop0], { target: 'Player2' });
+  session.server.sendToClient('AP_DuelSnapshot', [2, 1, duelGeneration + 1, 0, false, false, 0, duelVer, 1, 0, 0, 60, 0, 5, 5, 0], { target: 'Player1' });
+  session.server.sendToClient('AP_DuelMarket', [duelGeneration + 1, duelVer, p1Shop0], { target: 'Player1' });
+  session.server.sendToClient('AP_DuelSnapshot', [2, 2, duelGeneration + 1, 0, false, false, 0, duelVer, 1, 0, 0, 60, 0, 5, 5, 0], { target: 'Player2' });
+  session.server.sendToClient('AP_DuelMarket', [duelGeneration + 1, duelVer, p2Shop0], { target: 'Player2' });
   simSession.stepPlay(session, 1 / 60);
 
   // Verify Duel first-entry mode_intro modal appears for P1 and dismisses cleanly
@@ -740,8 +786,8 @@ modeReceipts.arena = {
     foods: [{ code: wireOracle.foods.dew_berry }, { code: wireOracle.foods.sun_seed }],
     team: [{ code: wireOracle.pets.reed_turtle, uid: 1, atk: 1, hp: 4, lv: 1, xp: 0 }],
   });
-  session.server.sendToClient('AP_DuelSnapshot', [2, 1, 1, 0, false, false, 0, duelVer, 2, 0, 0, 58, p1Buy.values[3], 5, 5, 0], { target: 'Player1' });
-  session.server.sendToClient('AP_DuelMarket', [1, duelVer, p1Shop1], { target: 'Player1' });
+  session.server.sendToClient('AP_DuelSnapshot', [2, 1, duelGeneration + 1, 0, false, false, 0, duelVer, 2, 0, 0, 58, p1Buy.values[3], 5, 5, 0], { target: 'Player1' });
+  session.server.sendToClient('AP_DuelMarket', [duelGeneration + 1, duelVer, p1Shop1], { target: 'Player1' });
   simSession.stepPlay(session, 1 / 60);
   assert.equal(readText('Stage/TopHud/GoldVal'), '7', 'P1 gold must drop to 7 after server ack');
 
@@ -767,8 +813,8 @@ modeReceipts.arena = {
     foods: [{ code: wireOracle.foods.stone_jelly }, { code: wireOracle.foods.glow_bun }],
     team: [{ code: wireOracle.pets.alder_marmot, uid: 3, atk: 2, hp: 5, lv: 1, xp: 0 }],
   });
-  session.server.sendToClient('AP_DuelSnapshot', [2, 2, 1, 0, false, false, 0, duelVer, 2, 0, 0, 56, p2Buy.values[3], 5, 5, 0], { target: 'Player2' });
-  session.server.sendToClient('AP_DuelMarket', [1, duelVer, p2Shop1], { target: 'Player2' });
+  session.server.sendToClient('AP_DuelSnapshot', [2, 2, duelGeneration + 1, 0, false, false, 0, duelVer, 2, 0, 0, 56, p2Buy.values[3], 5, 5, 0], { target: 'Player2' });
+  session.server.sendToClient('AP_DuelMarket', [duelGeneration + 1, duelVer, p2Shop1], { target: 'Player2' });
   simSession.stepPlay(session, 1 / 60);
   assert.equal(readText('Stage/TopHud/GoldVal'), '7');
 
@@ -783,20 +829,20 @@ modeReceipts.arena = {
   const dOut = wireOracle.duel.outcome;
   const p1Lives = dOut === 2 ? 4 : 5;
   const p2Lives = dOut === 1 ? 4 : 5;
-  session.server.sendToClient('AP_DuelSnapshot', [2, 1, 1, 1, true, false, 1, duelVer, 1, 0, 0, 30, p1Ready.values[3], p1Lives, p2Lives, dOut], { target: 'Player1' });
-  session.server.sendToClient('AP_DuelSnapshot', [2, 2, 1, 1, true, false, 1, duelVer, 1, 0, 0, 30, 0, p2Lives, p1Lives, dOut], { target: 'Player2' });
+  session.server.sendToClient('AP_DuelSnapshot', [2, 1, duelGeneration + 1, 1, true, false, 1, duelVer, 1, 0, 0, 30, p1Ready.values[3], p1Lives, p2Lives, dOut], { target: 'Player1' });
+  session.server.sendToClient('AP_DuelSnapshot', [2, 2, duelGeneration + 1, 1, true, false, 1, duelVer, 1, 0, 0, 30, 0, p2Lives, p1Lives, dOut], { target: 'Player2' });
   simSession.stepPlay(session, 1 / 60);
 
   // (e) Inject TAMPERED AP_DuelReplay (forged outcome) -> MUST be rejected with replay_mismatch!
   const forgedOutcome = (dOut % 3) + 1;
-  session.server.sendToClient('AP_DuelReplay', [1, wireOracle.duel.seed, forgedOutcome, wireOracle.duel.first, wireOracle.duel.second], { target: 'Player1' });
+  session.server.sendToClient('AP_DuelReplay', [duelGeneration + 1, wireOracle.duel.seed, forgedOutcome, wireOracle.duel.first, wireOracle.duel.second], { target: 'Player1' });
   simSession.stepPlay(session, 1 / 60);
   const mismatchLogs = simSession.playSnapshot(session, { inspect: true, paint: false }).logs;
   const sawMismatch = mismatchLogs.some(l => /AUTO_PETS_TURTLE replay_mismatch/.test(l.text || ''));
   assert.ok(sawMismatch, `Expected AUTO_PETS_TURTLE replay_mismatch log on tampered AP_DuelReplay, got: ${JSON.stringify(mismatchLogs)}`);
 
   // (f) Inject GENUINE AP_DuelReplay -> accepted, enters battle playback, skip -> authoritative settlement!
-  session.server.sendToClient('AP_DuelReplay', [1, wireOracle.duel.seed, dOut, wireOracle.duel.first, wireOracle.duel.second], { target: 'AllPlayers' });
+  session.server.sendToClient('AP_DuelReplay', [duelGeneration + 1, wireOracle.duel.seed, dOut, wireOracle.duel.first, wireOracle.duel.second], { target: 'AllPlayers' });
   for (let f = 0; f < 30; f++) simSession.stepPlay(session, 1 / 60);
   click('Stage/BattleFront/BtnSkipHit');
   assert.match(readText('Stage/SettlementFront/ModeBadge'), /好友 1v1/);
@@ -814,15 +860,20 @@ modeReceipts.arena = {
   assert.equal(findControl('Stage/SettlementFront').visible, true);
   // End Duel (phase=2, winner=1) so re-clicking BtnDuelHit triggers a fresh start_mode("duel")
   duelVer++;
-  session.server.sendToClient('AP_DuelSnapshot', [2, 1, 1, 2, true, false, 1, duelVer, 1, 1, 0, 0, 0, 4, 0, dOut], { target: 'Player1' });
+  session.server.sendToClient('AP_DuelSnapshot', [2, 1, duelGeneration + 1, 2, true, false, 1, duelVer, 1, 1, 0, 0, 0, 4, 0, dOut], { target: 'Player1' });
   simSession.stepPlay(session, 1 / 60);
   assert.equal(readText('Stage/SettlementFront/BtnNextRoundLabel'), '返回大厅');
+  relay.lifecycleFixture(0n);
   click('Stage/SettlementFront/BtnNextRoundHit');
   assert.equal(findControl('Stage/Overlays').visible, true, 'Ended Duel 返回大厅 must open unified confirm modal');
   assert.equal(readText('Stage/Overlays/BtnCloseLabel'), '留在结算');
   click('Stage/Overlays/BtnConfirmHit');
+  const released = session.server.inbound().findLast(e => e.playerIndex === 1 && e.name === 'AP_GameChooseMode' && e.values[0] === 0);
+  assert.equal(relay(released)[0].values[11], 0n);
+  simSession.stepPlay(session, 1 / 60);
   assert.equal(findControl('Stage/LobbyFront').visible, true, 'BtnConfirmHit must return Duel to Lobby');
   click('Stage/LobbyFront/BtnDuelHit');
+  assert.equal(session.server.inbound().findLast(e => e.name === 'AP_GameChooseMode').values[3], 1);
   assert.equal(findControl('Stage/Overlays').visible, false, 'Subsequent Duel entry must NOT reopen mode_intro');
 
   const finalSnap = simSession.playSnapshot(session, { inspect: true, paint: false });
@@ -885,8 +936,12 @@ for (const cfg of [
   const chooseRoom = session.server.inbound().filter(e => e.playerIndex === 1 && e.name === 'AP_GameChooseMode' && e.values[0] === 8).at(-1);
   assert.ok(chooseRoom && chooseRoom.values[1] === true, 'Second room click must transmit AP_GameChooseMode(8, fill=true)');
 
-  assert.deepEqual(relay(chooseRoom).map(reply => [reply.target, reply.values[0]]),
-    [['Player1', 8n], ['Player2', 8n]]);
+  assert.deepEqual(relay(chooseRoom).map(reply => [reply.target, reply.values[0], reply.values[11]]),
+    [['Player1', 8n, 1n], ['Player2', 8n, 1n]]);
+  simSession.stepPlay(session, 1 / 60);
+  assert.equal(findControl('Stage/LobbyFront').visible, true, 'STARTING must leave the client in the lobby');
+  const roomGeneration = relay.lifecycleFixture(2n);
+  relay.poll();
 
   let rev = 1;
   const r1P1Shop = packShopWire({
@@ -903,8 +958,8 @@ for (const cfg of [
   });
   const lives8 = [5, 5, 5, 5, 5, 5, 5, 5];
   const zeros8 = [0, 0, 0, 0, 0, 0, 0, 0];
-  session.server.sendToClient('AP_RoomView', [rev, 2, 1, 1, 1, 2, 0, false, lives8, zeros8, zeros8, zeros8, r1P1Shop, 0, 45], { target: 'Player1' });
-  session.server.sendToClient('AP_RoomView', [rev, 2, 1, 2, 1, 2, 0, false, lives8, zeros8, zeros8, zeros8, r1P2Shop, 0, 45], { target: 'Player2' });
+  session.server.sendToClient('AP_RoomView', [rev, 2, roomGeneration + 1, 1, 1, 2, 0, false, lives8, zeros8, zeros8, zeros8, r1P1Shop, 0, 45], { target: 'Player1' });
+  session.server.sendToClient('AP_RoomView', [rev, 2, roomGeneration + 1, 2, 1, 2, 0, false, lives8, zeros8, zeros8, zeros8, r1P2Shop, 0, 45], { target: 'Player2' });
   simSession.stepPlay(session, 1 / 60);
 
   // Verify Room first-entry mode_intro modal appears for P1 and dismisses cleanly
@@ -935,7 +990,7 @@ for (const cfg of [
     foods: [{ code: wireOracle.foods.dew_berry }, { code: wireOracle.foods.wind_rice }],
     team: [{ code: wireOracle.pets.ember_swift, uid: 11, atk: 2, hp: 2, lv: 1, xp: 0 }],
   });
-  session.server.sendToClient('AP_RoomView', [rev, 2, 1, 1, 2, 2, 0, false, lives8, zeros8, zeros8, zeros8, r1P1After, rBuy.values[6], 43], { target: 'Player1' });
+  session.server.sendToClient('AP_RoomView', [rev, 2, roomGeneration + 1, 1, 2, 2, 0, false, lives8, zeros8, zeros8, zeros8, r1P1After, rBuy.values[6], 43], { target: 'Player1' });
   simSession.stepPlay(session, 1 / 60);
   assert.equal(readText('Stage/TopHud/GoldVal'), '7');
 
@@ -958,8 +1013,8 @@ for (const cfg of [
   const r1Lives = [rOut === 2 ? 4 : 5, rOut === 1 ? 4 : 5, 5, 4, 5, 4, 5, 4];
   const r1Opps = [2, 1, 4, 3, 6, 5, 8, 7];
   const r1Res = [rOut, rOut === 1 ? 2 : (rOut === 2 ? 1 : 3), 1, 2, 1, 2, 1, 2];
-  session.server.sendToClient('AP_RoomView', [rev, 4, 1, 1, 1, 2, 0, true, r1Lives, zeros8, r1Opps, r1Res, r1P1After, rReady.values[6], 20], { target: 'Player1' });
-  session.server.sendToClient('AP_RoomReplay', [1, 1, 2, rOut, wireOracle.room.seed, wireOracle.room.first, wireOracle.room.second], { target: 'Player1' });
+  session.server.sendToClient('AP_RoomView', [rev, 4, roomGeneration + 1, 1, 1, 2, 0, true, r1Lives, zeros8, r1Opps, r1Res, r1P1After, rReady.values[6], 20], { target: 'Player1' });
+  session.server.sendToClient('AP_RoomReplay', [roomGeneration + 1, 1, 2, rOut, wireOracle.room.seed, wireOracle.room.first, wireOracle.room.second], { target: 'Player1' });
 
   let capturedClash = false;
   let frames = 0;
@@ -999,7 +1054,7 @@ for (const cfg of [
       foods: [{ code: wireOracle.foods.dew_berry }, { code: wireOracle.foods.sun_seed }],
       team: [{ code: wireOracle.pets.ember_swift, uid: 11, atk: 2, hp: 2, lv: 1, xp: 0 }],
     });
-    session.server.sendToClient('AP_RoomView', [rev, 2, 2, 1, 1, 2, 0, false, r1Lives, zeros8, zeros8, zeros8, r2P1Shop, 0, 45], { target: 'Player1' });
+    session.server.sendToClient('AP_RoomView', [rev, 2, roomGeneration + 2, 1, 1, 2, 0, false, r1Lives, zeros8, zeros8, zeros8, r2P1Shop, 0, 45], { target: 'Player1' });
     simSession.stepPlay(session, 1 / 60);
     assert.match(readText('Stage/TopHud/RoundVal'), /第2轮/, 'Reconnect AP_RoomView must seamlessly restore Round 2 shop');
     assert.equal(readText('Stage/TopHud/GoldVal'), '10');
@@ -1008,7 +1063,7 @@ for (const cfg of [
   // Terminal 8-seat champion settlement (phase=5, winner=1, places=[1..8], self row highlight, CTA = 返回大厅!)
   rev++;
   session.server.sendToClient('AP_RoomView', [
-    rev, 5, 12, 1, 1, 2, 1, false,
+    rev, 5, roomGeneration + 12, 1, 1, 2, 1, false,
     [2, 0, 0, 0, 0, 0, 0, 0],
     [1, 2, 3, 4, 5, 6, 7, 8],
     zeros8,
@@ -1031,10 +1086,16 @@ for (const cfg of [
     click('Stage/Overlays/BtnCloseHit');
     assert.equal(findControl('Stage/Overlays').visible, false, 'BtnCloseHit must dismiss ended Room confirm modal');
     assert.equal(findControl('Stage/SettlementFront').visible, true, 'Dismissing ended Room confirm must keep player on Settlement');
+    relay.lifecycleFixture(0n);
     click('Stage/SettlementFront/BtnNextRoundHit');
     click('Stage/Overlays/BtnConfirmHit');
+    const released = session.server.inbound().findLast(e => e.playerIndex === 1 && e.name === 'AP_GameChooseMode' && e.values[0] === 0);
+    assert.equal(relay(released)[0].values[11], 0n);
+    simSession.stepPlay(session, 1 / 60);
     assert.equal(findControl('Stage/LobbyFront').visible, true, 'BtnConfirmHit must return ended Room to LobbyFront');
     click('Stage/LobbyFront/BtnRoomHit');
+    click('Stage/LobbyFront/BtnRoomHit');
+    assert.equal(session.server.inbound().findLast(e => e.name === 'AP_GameChooseMode').values[3], 1);
     assert.equal(findControl('Stage/Overlays').visible, false, 'Subsequent Room entry must NOT reopen mode_intro');
   }
 
@@ -1065,14 +1126,21 @@ modeReceipts.room = {
 
 const receiptPayload = {
   ok: true,
+  status: 'executed',
+  textDefects: [],
+  sourceRevision: build?.sourceRevision ?? null,
+  designVersion: build?.designVersion ?? null,
+  buildId: build?.buildId ?? null,
+  mapSha256,
   controlCount,
   gilPath: mapPath,
-  gilSha256: createHash('sha256').update(fs.readFileSync(mapPath)).digest('hex'),
+  gilSha256: mapSha256,
   serverWireProfile: 'release_exact_parity',
   serverTransport: 'beyond_simulator_signal_fixture',
   modes: modeReceipts,
   captures: report,
 };
-const receiptPath = path.join(requestedOut ?? path.join(repoRoot, 'docs/evidence'), 'v4-sim-3modes-receipt.json');
+const receiptPath = requestedOut ? path.join(requestedOut, 'receipt.json')
+  : path.join(repoRoot, 'docs/evidence/v4-sim-3modes-receipt.json');
 fs.writeFileSync(receiptPath, JSON.stringify(receiptPayload, null, 2) + '\n', 'utf8');
 console.log(JSON.stringify(receiptPayload, null, 2));

@@ -39,7 +39,8 @@ local function make_entry_transport()
     return {
         register = function(name, cb)
             cbs[name] = cb
-            if name == "AP_GameLobby" then script:RegisterServerSignalHandler("AP_GameLobby", function(s, v) dispatch("AP_GameLobby", s, v) end)
+            if name == "AP_SessionToken" then script:RegisterServerSignalHandler("AP_SessionToken", function(s, v) dispatch("AP_SessionToken", s, v) end)
+            elseif name == "AP_GameLobby" then script:RegisterServerSignalHandler("AP_GameLobby", function(s, v) dispatch("AP_GameLobby", s, v) end)
             elseif name == "AP_DuelSnapshot" then script:RegisterServerSignalHandler("AP_DuelSnapshot", function(s, v) dispatch("AP_DuelSnapshot", s, v) end)
             elseif name == "AP_DuelMarket" then script:RegisterServerSignalHandler("AP_DuelMarket", function(s, v) dispatch("AP_DuelMarket", s, v) end)
             elseif name == "AP_DuelReplay" then script:RegisterServerSignalHandler("AP_DuelReplay", function(s, v) dispatch("AP_DuelReplay", s, v) end)
@@ -50,7 +51,8 @@ local function make_entry_transport()
         end,
         unregister = function(name)
             cbs[name] = nil
-            if name == "AP_GameLobby" then script:UnregisterServerSignalHandler("AP_GameLobby")
+            if name == "AP_SessionToken" then script:UnregisterServerSignalHandler("AP_SessionToken")
+            elseif name == "AP_GameLobby" then script:UnregisterServerSignalHandler("AP_GameLobby")
             elseif name == "AP_DuelSnapshot" then script:UnregisterServerSignalHandler("AP_DuelSnapshot")
             elseif name == "AP_DuelMarket" then script:UnregisterServerSignalHandler("AP_DuelMarket")
             elseif name == "AP_DuelReplay" then script:UnregisterServerSignalHandler("AP_DuelReplay")
@@ -60,9 +62,15 @@ local function make_entry_transport()
             end
         end,
         send = function(name, fields)
-            if name == "AP_GameChooseMode" then
+            if name == "AP_AuthAction" then
+                local s = game.ServerSignal("AP_AuthAction")
+                s:AddInt(fields[1][2] or 0); s:AddInt(fields[2][2] or 0); s:AddInt(fields[3][2] or 0); s:AddInt(fields[4][2] or 0)
+                s:AddInt(fields[5][2] or 0); s:AddInt(fields[6][2] or 0); s:AddInt(fields[7][2] or 0); s:AddInt(fields[8][2] or 0)
+                s:AddInt(fields[9][2] or 0); s:AddInt(fields[10][2] or 0); s:AddInt(fields[11][2] or 0); s:SendSignal()
+            elseif name == "AP_GameChooseMode" then
                 local s = game.ServerSignal("AP_GameChooseMode")
-                s:AddInt(fields[1][2] or 0); s:AddBool(fields[2][2] == true); s:AddInt(fields[3][2] or 0); s:SendSignal()
+                s:AddInt(fields[1][2] or 0); s:AddBool(fields[2][2] == true)
+                s:AddInt(fields[3][2] or 0); s:AddInt(fields[4][2] or 0); s:SendSignal()
             elseif name == "AP_DuelRequest" then
                 local s = game.ServerSignal("AP_DuelRequest")
                 s:AddInt(fields[1][2] or 0); s:AddInt(fields[2][2] or 0); s:AddInt(fields[3][2] or 0); s:AddInt(fields[4][2] or 0)
@@ -80,12 +88,13 @@ end
 
 local function overlay_open()
     return standings_open or (raw_client ~= nil and (raw_client.settings_open or raw_client.guide_open
-        or raw_client.exit_open or raw_client.confirm_lobby_open))
+        or raw_client.exit_open or raw_client.confirm_lobby_open or raw_client.confirm_abandon))
 end
 local function close_all_overlays()
     standings_open = false
     if not app then return end
-    app.close_settings(); app.toggle_guide(false); app.toggle_exit(false); app.toggle_confirm_lobby(false); app.close_mode_intro()
+    app.close_settings(); app.toggle_guide(false); app.toggle_exit(false); app.toggle_confirm_lobby(false)
+    app.close_abandon(); app.close_mode_intro()
 end
 local function return_to_lobby()
     app.return_to_lobby()
@@ -97,9 +106,9 @@ local function request_return_to_lobby()
         app.toggle_confirm_lobby(true)
     else return_to_lobby() end
 end
-local function sync_bgm()
+local function sync_bgm(explicit)
     if online_ctl and online_ctl.set_bgm and raw_client and raw_client.settings then
-        online_ctl.set_bgm(raw_client.settings.bgm_enabled ~= false)
+        online_ctl.set_bgm(raw_client.settings.bgm_enabled ~= false, explicit == true)
     end
 end
 
@@ -326,18 +335,23 @@ end
 local function wire_all()
     -- Lobby
     on_click("LobbyFront/BtnRoomHit", function() request_online_mode("room") end)
-    on_click("LobbyFront/BtnArenaHit", start_arena)
+    on_click("LobbyFront/BtnArenaHit", function()
+        if online_ctl then request_online_mode("arena")
+        elseif app.can_continue() then app.open_abandon("arena")
+        else start_arena() end
+    end)
     on_click("LobbyFront/BtnDuelHit", function() request_online_mode("duel") end)
     on_click("LobbyFront/BtnContinueHit", function()
         if online_ctl then online_ctl.handle_continue_or_cancel() elseif app.can_continue() then app.continue_match() end
+    end)
+    on_click("LobbyFront/BtnAbandonHit", function()
+        if online_ctl then online_ctl.request_abandon()
+        elseif app.can_continue() then app.open_abandon() end
     end)
     on_click("LobbyFront/BtnCodexHit", function() app.open_petpedia({category = "pets", tier = 0, page_size = 6, page = 1}) end)
     on_click("LobbyFront/BtnGuideHit", function() app.toggle_guide(true) end)
     on_click("LobbyFront/BtnSettingsHit", function() app.open_settings() end)
     on_click("LobbyFront/BtnExitHit", function()
-        if audio then audio.stop() end
-        local lb = online_ctl and online_ctl.lobby_view()
-        if lb and lb.pending then online_ctl.handle_continue_or_cancel() end
         app.toggle_exit(true)
     end)
 
@@ -437,12 +451,21 @@ local function wire_all()
         if raw_client and raw_client.exit_open then
             app.toggle_exit(false); if audio then audio.stop() end
             if online_ctl and online_ctl.request_exit_stage then online_ctl.request_exit_stage() end
-        else close_all_overlays(); return_to_lobby() end end)
+        elseif raw_client and raw_client.confirm_abandon then
+            local selection = raw_client.confirm_abandon
+            app.close_abandon()
+            if online_ctl then online_ctl.confirm_abandon(selection)
+            else
+                app.abandon_match()
+                if selection.target == "arena" then start_arena() end
+            end
+        else close_all_overlays(); return_to_lobby() end
+    end)
     on_click("Overlays/SettingsBody/ToggleSoundHit", function()
         local nxt = AUDIO_CYCLE[raw_client.settings.audio_mode or "all"] or "all"
         app.update_settings({audio_mode = nxt})
         if not raw_client.settings.sound_enabled and audio then audio.stop() end
-        sync_bgm()
+        sync_bgm(true)
     end)
     on_click("Overlays/SettingsBody/ToggleShakeHit", function() app.update_settings({screen_shake = not raw_client.settings.screen_shake}) end)
     on_click("Overlays/SettingsBody/ToggleSpeedHit", function()
@@ -466,7 +489,7 @@ function OnStart()
     if ui_online and client_pkg.online_bridge then
         safe_call("OnStart:online", function()
             online_ctl = ui_online.create({
-                script = script, transport = make_entry_transport(),
+                script = script, transport = make_entry_transport(), require_lifecycle = true,
                 online_bridge_mod = client_pkg.online_bridge, app = app, raw_client = raw_client,
                 on_mode_enter = function() standings_open, food_offset, last_shop_round = false, 0, nil end,
                 on_refresh = function() safe_call("online:refresh", refresh_all) end,
