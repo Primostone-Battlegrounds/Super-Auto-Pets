@@ -32,7 +32,7 @@
 
 ## O · 官方验证
 
-1. 从 PR #66 对应提交的 Project checks 下载候选，核对 `BUILD.json` 中的 `sourceRevision` 和 `SHA256SUMS`，再把 GIL 导入千星编辑器的隔离副本。
+1. 从当前验收 PR 对应提交的 Project checks 下载候选，核对 `BUILD.json` 中的 `sourceRevision` 和 `SHA256SUMS`，再把 GIL 导入千星编辑器的隔离副本。
 2. 沙箱打开【窗口】→【日志】。选择 `_GSTS_AP_GameLobby` 和 `_GSTS_AP_EightRoom`，清空搜索后滚至列表底部，勾选【客户端脚本】，点击【确认选择】。MCP 可订阅相同的日志。新导入后核对图挂载、信号引脚及 `external_lua_file` 中的每份脚本。[编辑器日志订阅](https://act.mihoyo.com/ys/ugc/tutorial/course/detail/mhxmm9r879a6) · [客户端脚本日志](https://act.mihoyo.com/ys/ugc/tutorial/detail/mhbgxf0nynww) · [节点图日志](https://act.mihoyo.com/ys/ugc/tutorial/detail/mhu951iz7wz8)
 3. 同一次试玩中等大厅加载，从日志回看最初的 `mode=0` 查询，以同一个 `requestId` 追到 `CLIENT_RECEIVE_RESULT status=accepted synced=true`。若漏订阅启动日志，重新开始试玩或等第 16 个请求。记录好友 1v1 的人数不足提示，再进入八人模式，核对 `mode=8` 回执、七个机器人席位、服务端确认的商店操作和就绪，以及首轮战斗结果。
 4. 若停在某一段，保存候选 SHA-256、客户端版本及同次原始日志。`CLIENT_SEND` 后缺入口时核对信号注册与参数绑定。`SERVER_AUTH` 拒绝时核对两个实体引脚及在场匹配。`SERVER_REPLY` 后缺接收时核对目标和客户端监听。接收后仍未同步时检查过滤结果及查询序号。Windows 中国服 7.1 的日志原件在 `%USERPROFILE%\AppData\LocalLow\miHoYo\原神\BeyondLocal\<UID>\Beyond_Debug_Log` 下，取试玩结束后新生成的 `.gia`。[上游 7.1 取证路径](https://github.com/FurinyaWorks/genshin-miliastra-mcp/blob/59c576e41632a6bf6781bbca83a676d0da0374ec/src/playtest_runner.py#L448-L463)
