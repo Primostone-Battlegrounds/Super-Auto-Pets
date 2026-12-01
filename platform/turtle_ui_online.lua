@@ -153,8 +153,9 @@ function M.create(opts)
             end
             return bridge.request_mode(mode)
         end
-        if on_mode_enter then on_mode_enter(mode) end
-        return app.start_mode(mode)
+        local message = "千星联机暂不可用，请重新进入关卡后重试。"
+        if app.report_online_error then app.report_online_error(message) end
+        return nil, "no_transport", message
     end
 
     function ctl.handle_continue_or_cancel()

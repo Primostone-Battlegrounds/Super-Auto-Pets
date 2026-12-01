@@ -1,6 +1,35 @@
 /// <reference types="genshin-ts" />
 import { defineSignal, g } from 'genshin-ts/runtime/core';
 import { GameplayMode } from 'genshin-ts/definitions/enum';
+// @turtle-lobby-trace begin
+import type { ServerExecutionFlowFunctionsByMode } from 'genshin-ts/definitions/nodes';
+import type { EntityValue } from 'genshin-ts/runtime/value';
+
+type LobbyTraceFlow = ServerExecutionFlowFunctionsByMode<'beyond'>;
+
+function gstsServerLobbyTrace(f: LobbyTraceFlow, label: string, requestId: bigint) {
+  f.printString(label);
+  f.printString(f.dataTypeConversion(requestId, 'str'));
+}
+
+function gstsServerLobbyReplyTrace(f: LobbyTraceFlow, requestId: bigint, player: EntityValue,
+  mode: bigint, present: bigint, waiting: bigint, requested: bigint, reason: bigint,
+  replyId: bigint, entry: bigint, duelReason: bigint, roomReason: bigint, lastChoice: bigint) {
+  gstsServerLobbyTrace(f, 'AUTO_PETS_LOBBY SERVER_REPLY requestId=', requestId);
+  f.printString('AUTO_PETS_LOBBY reply targetPlayerGuid,mode,present,waiting,requested,reason,replyId,entry,duelReason,roomReason,lastChoice');
+  f.printString(f.dataTypeConversion(f.queryGuidByEntity(player), 'str'));
+  f.printString(f.dataTypeConversion(mode, 'str'));
+  f.printString(f.dataTypeConversion(present, 'str'));
+  f.printString(f.dataTypeConversion(waiting, 'str'));
+  f.printString(f.dataTypeConversion(requested, 'str'));
+  f.printString(f.dataTypeConversion(reason, 'str'));
+  f.printString(f.dataTypeConversion(replyId, 'str'));
+  f.printString(f.dataTypeConversion(entry, 'str'));
+  f.printString(f.dataTypeConversion(duelReason, 'str'));
+  f.printString(f.dataTypeConversion(roomReason, 'str'));
+  f.printString(f.dataTypeConversion(lastChoice, 'str'));
+}
+// @turtle-lobby-trace end
 
 const chooseMode = defineSignal('AP_GameChooseMode', [
   ['mode', 'int'], ['fill', 'bool'], ['requestId', 'int'],
@@ -16,19 +45,59 @@ g.server({
   name: '_GSTS_AP_GameLobby',
   variables: { starter: list('entity', []), logged: false },
 }).onSignal(chooseMode, (event, f) => {
+  const requestId = event.params.requestId;
+  const requested = event.params.mode;
+  const invalidRequest = requestId <= 0n || requestId > 2147483647n;
+  // @turtle-lobby-trace begin
+  // Log startup probes, periodic recovery probes and explicit mode requests.
+  const trace = invalidRequest || requestId <= 3n || requestId % 16n === 0n
+    || requested === 2n || requested === 8n;
+  if (trace) {
+    gstsServerLobbyTrace(f, 'AUTO_PETS_LOBBY SERVER_RECEIVE requestId=', requestId);
+    f.printString('AUTO_PETS_LOBBY requestedMode=');
+    f.printString(f.dataTypeConversion(requested, 'str'));
+    if (event.params.fill) f.printString('AUTO_PETS_LOBBY fill=true');
+    else f.printString('AUTO_PETS_LOBBY fill=false');
+    if (invalidRequest) {
+      gstsServerLobbyTrace(f, 'AUTO_PETS_LOBBY SERVER_AUTH invalid_request requestId=', requestId);
+    }
+  }
+  // @turtle-lobby-trace end
+  if (invalidRequest) return;
   const players = f.getListOfPlayerEntitiesOnTheField();
   const actor = event.signalSourceEntity;
-  const requestId = event.params.requestId;
-  if (requestId <= 0n) return;
+  // @turtle-lobby-trace begin
+  let eventSourceIsPlayer = false;
+  const eventSource = event.eventSourceEntity;
+  // @turtle-lobby-trace end
   let authenticated = false;
   for (const player of players) {
     if (f.equal(player, actor)) authenticated = true;
+    // @turtle-lobby-trace begin
+    if (trace && f.equal(player, eventSource)) eventSourceIsPlayer = true;
+    // @turtle-lobby-trace end
   }
+  // @turtle-lobby-trace begin
+  if (trace) {
+    if (authenticated) {
+      gstsServerLobbyTrace(f, 'AUTO_PETS_LOBBY SERVER_AUTH accepted requestId=', requestId);
+      f.printString('AUTO_PETS_LOBBY signalSourcePlayerGuid=');
+      f.printString(f.dataTypeConversion(f.queryGuidByEntity(actor), 'str'));
+    } else {
+      gstsServerLobbyTrace(f, 'AUTO_PETS_LOBBY SERVER_AUTH rejected_source requestId=', requestId);
+      if (f.equal(actor, f.getSelfEntity())) f.printString('AUTO_PETS_LOBBY signalSource=stage');
+      else f.printString('AUTO_PETS_LOBBY signalSource=unmatched');
+    }
+    if (eventSourceIsPlayer) f.printString('AUTO_PETS_LOBBY eventSourceIsPlayer=true');
+    else f.printString('AUTO_PETS_LOBBY eventSourceIsPlayer=false');
+    f.printString('AUTO_PETS_LOBBY eventSourceGuid=');
+    f.printString(f.dataTypeConversion(event.eventSourceGuid, 'str'));
+  }
+  // @turtle-lobby-trace end
   if (!authenticated) return;
 
   const stage = f.getSelfEntity();
   const mode = f.getCustomVariable(stage, 'AP_GameMode').asType('int');
-  const requested = event.params.mode;
   let lastChoice = f.getCustomVariable(actor, 'AP_LobbyRequest').asType('int');
   const present = f.getListLength(players);
   const platform = f.queryGameModeAndPlayerNumber();
@@ -77,6 +146,11 @@ g.server({
   if (requested === 0n) {
     f.sendSignal(lobbyView, actor, mode, present, waiting, requested, 0n,
       requestId, entry, duelReason, roomReason, lastChoice);
+    // @turtle-lobby-trace begin
+    if (trace) gstsServerLobbyReplyTrace(f, requestId, actor, mode, present, waiting, requested, 0n,
+      requestId, entry, duelReason, roomReason, lastChoice);
+    // @turtle-lobby-trace end
+    // Turtle starts default BGM for authenticated status queries here.
     return;
   }
   let reason = 5n;
@@ -97,6 +171,10 @@ g.server({
     f.printString('AUTO_PETS_LOBBY start_rejected');
     f.sendSignal(lobbyView, actor, mode, present, waiting, requested, reason,
       requestId, entry, duelReason, roomReason, lastChoice);
+    // @turtle-lobby-trace begin
+    if (trace) gstsServerLobbyReplyTrace(f, requestId, actor, mode, present, waiting, requested, reason,
+      requestId, entry, duelReason, roomReason, lastChoice);
+    // @turtle-lobby-trace end
     return;
   }
 
@@ -111,5 +189,9 @@ g.server({
     }
     f.sendSignal(lobbyView, player, requested, present, waiting, requested, 0n,
       replyId, entry, 4n, 4n, playerChoice);
+    // @turtle-lobby-trace begin
+    if (trace) gstsServerLobbyReplyTrace(f, requestId, player, requested, present, waiting, requested, 0n,
+      replyId, entry, 4n, 4n, playerChoice);
+    // @turtle-lobby-trace end
   }
 });

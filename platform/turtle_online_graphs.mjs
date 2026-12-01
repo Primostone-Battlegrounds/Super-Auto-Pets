@@ -132,16 +132,17 @@ function gated(source, anchors, mode) {
 function extendTurtleLobbyWithBgm(source) {
   const enumAnchor = "import { GameplayMode } from 'genshin-ts/definitions/enum';";
   const sigAnchor = "const lobbyView = defineSignal('client:AP_GameLobby', [";
-  const authLoopAnchor = '    if (f.equal(player, actor)) authenticated = true;';
+  const afterStatusReply = '    // Turtle starts default BGM for authenticated status queries here.';
   const normalized = source.replace(/\r\n/g, '\n').trimEnd();
   assert.equal(normalized.split(enumAnchor).length, 2, 'Expected enum import anchor for Turtle lobby extension');
   assert.equal(normalized.split(sigAnchor).length, 2, 'Expected lobbyView anchor for Turtle BGM extension');
-  assert.equal(normalized.split(authLoopAnchor).length, 2, 'Expected auth loop anchor for Turtle BGM extension');
+  assert.equal(normalized.split(afterStatusReply).length, 2, 'Expected status reply anchor for Turtle BGM extension');
   assert.ok(normalized.endsWith('});'), 'Expected lobby graph to end with });');
 
   let out = normalized.replace(
     enumAnchor,
-    "import { GameplayMode, SettlementStatus } from 'genshin-ts/definitions/enum';",
+    "import { GameplayMode, SettlementStatus } from 'genshin-ts/definitions/enum';\n"
+      + "import type { PlayerEntity } from 'genshin-ts/definitions/entity_helpers';",
   );
   out = out.replace(
     sigAnchor,
@@ -150,14 +151,12 @@ function extendTurtleLobbyWithBgm(source) {
       + sigAnchor,
   );
   out = out.replace(
-    authLoopAnchor,
-    `    if (f.equal(player, actor)) {
-      authenticated = true;
-      if (f.getCustomVariable(player, 'AP_BgmState').asType('int') === 0n) {
-        f.setCustomVariable(player, 'AP_BgmState', 1n, false);
-        f.modifyPlayerBackgroundMusic(player, 10006n, 0, 86, 70n, true, 0, 1, true);
-        f.startPausePlayerBackgroundMusic(player, true);
-      }
+    afterStatusReply,
+    `    if (f.getCustomVariable(actor, 'AP_BgmState').asType('int') === 0n) {
+      const player = actor as unknown as PlayerEntity;
+      f.modifyPlayerBackgroundMusic(player, 10006n, 0, 86, 70n, true, 0, 1, true);
+      f.startPausePlayerBackgroundMusic(player, true);
+      f.setCustomVariable(actor, 'AP_BgmState', 1n, false);
     }`,
   );
   out = out.slice(0, -3) + `}).on('whenEntityIsCreated', (evt, f) => {
@@ -168,9 +167,9 @@ function extendTurtleLobbyWithBgm(source) {
   const players = f.getListOfPlayerEntitiesOnTheField();
   for (const player of players) {
     if (f.getCustomVariable(player, 'AP_BgmState').asType('int') === 0n) {
-      f.setCustomVariable(player, 'AP_BgmState', 1n, false);
       f.modifyPlayerBackgroundMusic(player, 10006n, 0, 86, 70n, true, 0, 1, true);
       f.startPausePlayerBackgroundMusic(player, true);
+      f.setCustomVariable(player, 'AP_BgmState', 1n, false);
       f.printString('AUTO_PETS_BGM started');
     }
   }
@@ -182,13 +181,13 @@ function extendTurtleLobbyWithBgm(source) {
       const bgmState = f.getCustomVariable(player, 'AP_BgmState').asType('int');
       if (event.params.enabled) {
         if (bgmState !== 1n) {
-          f.setCustomVariable(player, 'AP_BgmState', 1n, false);
           f.modifyPlayerBackgroundMusic(player, 10006n, 0, 86, 70n, true, 0, 1, true);
           f.startPausePlayerBackgroundMusic(player, true);
+          f.setCustomVariable(player, 'AP_BgmState', 1n, false);
         }
       } else {
-        f.setCustomVariable(player, 'AP_BgmState', 2n, false);
         f.startPausePlayerBackgroundMusic(player, false);
+        f.setCustomVariable(player, 'AP_BgmState', 2n, false);
       }
     }
   }

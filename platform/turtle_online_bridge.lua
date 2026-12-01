@@ -18,6 +18,39 @@ local OUTCOME_TO_CODE = {win = 1, loss = 2, draw = 3}
 local CODE_TO_OUTCOME = {[1] = "win", [2] = "loss", [3] = "draw", [4] = "draw"}
 local DUEL_PHASES = {[0] = "preparation", [1] = "settlement", [2] = "ended", [3] = "battle"}
 local ROOM_PHASES = {[0] = "lobby", [1] = "preparation", [2] = "preparation", [3] = "battle", [4] = "settlement", [5] = "ended", [6] = "settlement"}
+local LOBBY_TIMEOUT = 6
+local LOBBY_MAX_ID = 2147483647
+
+local function trace_lobby(request_id, requested)
+    return request_id > 0 and (request_id <= 3 or request_id % 16 == 0 or MODE_LABELS[requested] ~= nil)
+end
+
+local function trace_lobby_filter(trace, id, result, synced)
+    if trace then print(string.format("AUTO_PETS_LOBBY CLIENT_RECEIVE_RESULT requestId=%s status=%s synced=%s", tostring(id), result, tostring(synced))) end
+end
+
+local function valid_lobby_reply(sel, present, waiting, requested, reason, token, entry, duel, room, latest)
+    if (sel ~= 0 and not MODE_NAMES[sel]) or (requested ~= 0 and not MODE_NAMES[requested])
+        or present < 1 or waiting < 0 or entry < 0 or entry > 3
+        or token < 0 or token > LOBBY_MAX_ID or latest < 0 or latest > LOBBY_MAX_ID then return false end
+    if sel ~= 0 then
+        if duel ~= 4 or room ~= 4 then return false end
+    elseif duel == 6 or room == 6 then
+        if duel ~= room then return false end
+    else
+        local duel_reason = waiting > 2 - present and 2 or (present == 2 and 0 or 1)
+        local room_reason = waiting > 8 - present and 5 or (waiting > 0 and 3 or 0)
+        if duel ~= duel_reason or room ~= room_reason then return false end
+    end
+    if requested == 0 then return token > 0 and reason == 0 end
+    if reason == 0 then
+        if sel ~= requested or (token > 0 and latest ~= token) then return false end
+        if sel == 2 then return present == 2 and waiting == 0 end
+        return waiting <= 8 - present
+    end
+    return token > 0 and ((reason == 7 and latest >= token)
+        or (latest == token and reason == (requested == 2 and duel or room)))
+end
 
 function M.build_wire_codec(source, profile)
     local mode, cat = profile, source
@@ -148,7 +181,8 @@ function M.new(opts)
     local codec = opts.codec or M.build_wire_codec(catalog, wire_profile)
     local shop_rules = opts.shop_rules or {pet_slots = 3, food_slots = 2, team_size = 5, pet_cost = 3, food_cost = 3}
     local transport = opts.transport or make_native_transport(opts.script, opts.game)
-    local connected, disconnected, reg_sigs, saw_req, saw_resp = false, false, {}, false, false
+    local connected, disconnected, reg_sigs, saw_malformed = false, false, {}, false
+    local lobby_time, lobby_requests = 0, {}
     local lb = {
         synced = false, mode_id = 0, present = 0, waiting = 0, entry = 0, duel_reason = 0, room_reason = 0,
         last_choice = 0, request_id = 0, last_view = 0, pending = nil, confirm_fill = false,
@@ -172,20 +206,88 @@ function M.new(opts)
         if retransmit and pending_act then local p = pending_act; return send_req(m, p.action, p.round, p.sequence, p.token, p.from, p.to, p.flag) end
         return send_req(m, 0, m == "duel" and (match and match.round or 0) or 0, 0, 0, 0, 0, 0)
     end
-    local function query_lobby()
+    local function send_lobby(requested, fill)
+        if not connected then return nil, "not_connected" end
+        if lb.request_id >= LOBBY_MAX_ID then return nil, "request_exhausted" end
+        for id, request in pairs(lobby_requests) do
+            if request.expires <= lobby_time then lobby_requests[id] = nil end
+        end
         lb.request_id = lb.request_id + 1
-        if not saw_req then saw_req = true; print("AUTO_PETS_LOBBY first_request") end
-        return transmit("AP_GameChooseMode", {{"int", 0}, {"bool", false}, {"int", lb.request_id}})
+        local id = lb.request_id
+        lobby_requests[id] = {requested = requested, fill = fill, expires = lobby_time + LOBBY_TIMEOUT}
+        local trace = trace_lobby(id, requested)
+        if trace then
+            print(string.format("AUTO_PETS_LOBBY CLIENT_SEND requestId=%d mode=%d fill=%s", id, requested, tostring(fill)))
+        end
+        if requested ~= 0 then
+            lb.pending, lb.feedback_text = {choice = requested, token = id, elapsed = 0}, "正在发起" .. MODE_LABELS[requested] .. "…"
+            notify("lobby", lb)
+        end
+        local invoked, result = pcall(transport.send, "AP_GameChooseMode",
+            {{"int", requested}, {"bool", fill}, {"int", id}})
+        if invoked and result ~= false then
+            if trace then print(string.format("AUTO_PETS_LOBBY CLIENT_SEND_RESULT requestId=%d status=invoked", id)) end
+            return true
+        end
+        lobby_requests[id] = nil
+        if trace then print(string.format("AUTO_PETS_LOBBY CLIENT_SEND_RESULT requestId=%d status=failed", id)) end
+        if lb.pending and lb.pending.token == id then
+            lb.pending, lb.feedback_text = nil, "请求未能发出，可以重试。"
+            notify("lobby", lb)
+        end
+        return nil, "send_failed", lb.feedback_text
+    end
+    local function query_lobby()
+        return send_lobby(0, false)
+    end
+    local function malformed_lobby(values)
+        if saw_malformed then return end
+        saw_malformed = true
+        local id = type(values) == "table" and math.type(values[6]) == "integer" and values[6] or "unknown"
+        trace_lobby_filter(true, id, "malformed", lb.synced)
     end
     local function on_lobby(_, values)
-        local sel, present, waiting, _, reason, token, entry, d_reason, r_reason, latest = table.unpack(values)
-        if not latest or not (sel == 0 or MODE_LABELS[sel]) or (lb.mode_id ~= 0 and sel ~= lb.mode_id) then return end
-        local matched, fresh, bcast = lb.pending and token == lb.pending.token, token > lb.last_view and token <= lb.request_id, token == 0 and MODE_LABELS[sel] ~= nil
-        if not fresh and not bcast and not (MODE_LABELS[sel] and matched) then
-            if matched then lb.pending, lb.last_reason, lb.feedback_text = nil, reason, REFUSAL[reason] or REFUSAL[7]; notify("lobby", lb) end
+        if not connected then return end
+        if type(values) ~= "table" then malformed_lobby(values); return end
+        for i = 1, 10 do
+            if type(values[i]) ~= "number" or not math.tointeger(values[i]) then malformed_lobby(values); return end
+        end
+        local sel, present, waiting, requested, reason, token, entry, d_reason, r_reason, latest = table.unpack(values, 1, 10)
+        local trace = trace_lobby(token, requested) or (token == 0 and lb.mode_id == 0 and MODE_LABELS[sel] ~= nil)
+        if trace then
+            print(string.format("AUTO_PETS_LOBBY CLIENT_RECEIVE requestId=%d mode=%d present=%d waiting=%d requested=%d reason=%d entry=%d duelReason=%d roomReason=%d lastChoice=%d",
+                token, sel, present, waiting, requested, reason, entry, d_reason, r_reason, latest))
+        end
+        if (lb.mode_id ~= 0 and sel ~= lb.mode_id)
+            or not valid_lobby_reply(sel, present, waiting, requested, reason, token, entry, d_reason, r_reason, latest) then
+            trace_lobby_filter(trace, token, "invalid_state", lb.synced)
             return
         end
-        if not saw_resp then saw_resp = true; print(string.format("AUTO_PETS_LOBBY first_response mode=%d present=%d waiting=%d reason=%d", sel, present, waiting, reason)) end
+        local request = lobby_requests[token]
+        local matched = lb.pending and token == lb.pending.token
+        local fresh = token > lb.last_view
+        if token ~= 0 then
+            if not request or request.expires <= lobby_time or request.requested ~= requested then
+                trace_lobby_filter(trace, token, "no_matching_request", lb.synced)
+                return
+            end
+            if requested == 8 and reason == 0 and waiting > 0 and not request.fill then
+                trace_lobby_filter(trace, token, "invalid_state", lb.synced)
+                return
+            end
+            lobby_requests[token] = nil
+        elseif not (lb.synced and MODE_LABELS[sel] and requested == sel and reason == 0) then
+            trace_lobby_filter(trace, token, "unsolicited", lb.synced)
+            return
+        end
+        if token ~= 0 and not fresh and not (matched and MODE_LABELS[sel]) then
+            if matched and reason ~= 0 then
+                lb.pending, lb.last_reason, lb.feedback_text = nil, reason, REFUSAL[reason] or REFUSAL[7]
+                notify("lobby", lb)
+            end
+            trace_lobby_filter(trace, token, "stale_view", lb.synced)
+            return
+        end
         if fresh then lb.last_view = token end
         lb.request_id = math.max(lb.request_id, latest)
         if lb.confirm_fill and (r_reason ~= 3 or lb.waiting ~= waiting) then lb.confirm_fill = false end
@@ -199,6 +301,7 @@ function M.new(opts)
         if MODE_LABELS[sel] then lb.feedback_text, lb.last_reason = "", 0
         elseif matched and REFUSAL[reason] then lb.feedback_text, lb.last_reason = REFUSAL[reason], reason
         else lb.feedback_text = "" end
+        trace_lobby_filter(trace, token, "accepted", lb.synced)
         if MODE_NAMES[sel] then ensure_mode_sigs(MODE_NAMES[sel]) end
         notify("lobby", lb)
         if entering then sync_now(false); if opts.on_mode_started then opts.on_mode_started(MODE_NAMES[sel], lb) end end
@@ -302,19 +405,25 @@ function M.new(opts)
         return true, act_token
     end
     local api = {}
-    local function bind_active(log_start)
+    local function bind_active()
         if not transport then return nil, "no_transport" end
         if not connected then
             connected = true; reg_sig("AP_GameLobby")
             local m = MODE_NAMES[lb.mode_id] or (match and match.mode); if m then ensure_mode_sigs(m) end
-            if log_start then print("AUTO_PETS_LOBBY client_start") end
         end
         if lb.mode_id == 0 then query_lobby() else sync_now(false) end
         return true
     end
-    function api.connect() if connected then return true end return bind_active(true) end
-    function api.attach() return bind_active(false) end
-    function api.detach() unreg_all(); connected, lb.pending, pending_act = false, nil, nil end
+    function api.connect() if connected then return true end return bind_active() end
+    api.attach = bind_active
+    function api.detach()
+        unreg_all()
+        connected, lb.pending, pending_act = false, nil, nil
+        lobby_requests = {}
+        if lb.mode_id == 0 then
+            lb.synced, lb.confirm_fill, lb.snapshot_age, lb.poll_elapsed = false, false, 0, 0
+        end
+    end
     api.destroy = api.detach
     function api.set_bgm(enabled) if not connected then return nil, "not_connected" end return transmit("AP_AudioBgm", {{"bool", enabled == true}}) end
     function api.request_exit_stage() if not connected then return false, "offline" end local ok, err = transmit("AP_StageExit", {}); if not ok then return false, err end print("AUTO_PETS_LOBBY exit_stage_requested"); return true end
@@ -334,10 +443,7 @@ function M.new(opts)
         end
         lb.confirm_fill = false
         if reason ~= 0 and not want_fill then lb.feedback_text = REFUSAL[reason] or REFUSAL[5]; return nil, "lobby_rejected", lb.feedback_text end
-        lb.request_id = lb.request_id + 1
-        lb.pending, lb.feedback_text = {choice = choice, token = lb.request_id, elapsed = 0, fill = want_fill}, "正在发起" .. MODE_LABELS[choice] .. "…"
-        print(string.format("AUTO_PETS_LOBBY request_mode mode=%d fill=%s", choice, tostring(want_fill))); notify("lobby", lb)
-        return transmit("AP_GameChooseMode", {{"int", choice}, {"bool", want_fill}, {"int", lb.request_id}})
+        return send_lobby(choice, want_fill)
     end
     function api.send_shop_action(action, cmd)
         if not match or match.phase ~= "preparation" or match.ready or not match.active then return nil, "wrong_phase" end
@@ -357,13 +463,14 @@ function M.new(opts)
     function api.send_forfeit() if not match or not match.active then return nil, "wrong_phase" end return send_mutating(match.mode == "duel" and 6 or 3, 0, 0, 0) end
     function api.update(dt)
         local delta = math.max(0, tonumber(dt) or 0)
+        lobby_time = lobby_time + delta
         if lb.mode_id == 0 and connected then
             lb.poll_elapsed, lb.snapshot_age = lb.poll_elapsed + delta, lb.snapshot_age + delta
             if lb.pending then
                 lb.pending.elapsed = lb.pending.elapsed + delta
-                if lb.pending.elapsed >= 6 then lb.pending, lb.poll_elapsed, lb.feedback_text = nil, 0, "尚未收到关卡回应，可以重试。"; print("AUTO_PETS_LOBBY mode_timeout"); query_lobby(); notify("lobby", lb) end
+                if lb.pending.elapsed >= LOBBY_TIMEOUT then lb.pending, lb.poll_elapsed, lb.feedback_text = nil, 0, "尚未收到关卡回应，可以重试。"; print("AUTO_PETS_LOBBY mode_timeout"); query_lobby(); notify("lobby", lb) end
             end
-            if lb.snapshot_age >= 6 then
+            if lb.snapshot_age >= LOBBY_TIMEOUT then
                 local msg = "正在连接千星关卡（自动重试中）"
                 if lb.synced or lb.status_text ~= msg then lb.synced, lb.confirm_fill, lb.status_text = false, false, msg; notify("lobby", lb) end
             end

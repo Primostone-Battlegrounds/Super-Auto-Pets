@@ -123,11 +123,14 @@ function adapter.create(mode, seed, player_id, catalog, engine, opts)
         ses.online_bridge = bridge
         ses.starting_lives = opts.starting_lives or 5
         local active_mode = bridge.mode()
+        if active_mode and active_mode ~= mode then return nil, "wrong_mode" end
         if active_mode == nil and opts.auto_request_mode == true then
             local req_ok, req_reason = bridge.request_mode(mode, {fill = opts.fill == true})
             if not req_ok then return nil, req_reason end
         elseif active_mode == mode then
             bridge.sync(false)
+        elseif opts.require_online == true then
+            return nil, "lobby_unsynced"
         end
         return ses
     end

@@ -69,6 +69,11 @@ local function make_bus()
         local c = bus.clients[pid]
         if c and c.handlers[name] then c.handlers[name](nil, values) end
     end
+    function bus.reply_active_match(pid, mode)
+        local query = assert(bus.sent[#bus.sent])
+        assert(query.pid == pid and query.name == "AP_GameChooseMode" and query.values[1] == 0)
+        bus.deliver(pid, "AP_GameLobby", {mode, 2, 0, 0, 0, query.values[3], 2, 4, 4, 0})
+    end
     function bus.broadcast(name, values)
         for pid in pairs(bus.clients) do bus.deliver(pid, name, values) end
     end
@@ -185,6 +190,24 @@ function tests.lobby_unsynced_refusals_and_explicit_bot_fill()
     b.update(2.1); b.update(2.1); b.update(2.1)
     assert(b.lobby_state().synced == false)
     b.destroy()
+end
+
+-- A UI adapter requiring live authority cannot manufacture an online session.
+function tests.strict_online_adapter_requires_the_selected_mode()
+    local bus = make_bus()
+    local bridge = bridge_mod.new({transport = bus.transport_for("p1")})
+    assert(bridge.connect())
+    local opts = {require_online = true, online_bridge = bridge}
+    local session, reason = adapter.create("duel", 7, "p1", catalog, engine, opts)
+    assert(session == nil and reason == "lobby_unsynced")
+    assert(#bus.sent == 1, "requiring authority must not implicitly request a mode")
+
+    bus.reply_active_match("p1", 8)
+    session, reason = adapter.create("duel", 7, "p1", catalog, engine, opts)
+    assert(session == nil and reason == "wrong_mode")
+    local room = assert(adapter.create("room", 7, "p1", catalog, engine, opts))
+    assert(room.authority == "server" and room.room == nil)
+    bridge.destroy()
 end
 
 -- 3. Real 2-client 1v1 Duel: synced start, isolated private shops, anti-replay, verified battle replay, forfeit
@@ -362,7 +385,7 @@ function tests.room_8p_standings_reconnect_and_settlement()
         if name == "AP_GameChooseMode" then
             local choice, fill, req_id = v[1], v[2], v[3]
             if choice == 0 then
-                bus.deliver(pid, "AP_GameLobby", {started and 8 or 0, 2, 1, 0, 0, req_id, 2, 2, started and 4 or 3, 0})
+                bus.deliver(pid, "AP_GameLobby", {started and 8 or 0, 2, 1, 0, 0, req_id, 2, started and 4 or 2, started and 4 or 3, 0})
             elseif choice == 8 and fill == true and not started then
                 started = true
                 assert(room:start())
@@ -474,7 +497,7 @@ function tests.replay_mismatch_rejection_and_honest_acceptance()
     })
     assert(b.connect())
     -- Enter room round 1
-    bus.deliver("p1", "AP_GameLobby", {8, 2, 0, 8, 0, 0, 2, 4, 4, 0})
+    bus.reply_active_match("p1", 8)
     bus.deliver("p1", "AP_RoomView", {
         1, 3, 1, 1, 1, 2, 0, true,
         {5, 5, 5, 5, 5, 5, 5, 5}, {0, 0, 0, 0, 0, 0, 0, 0},
@@ -533,7 +556,7 @@ function tests.miliastra_native_signal_api_binding()
 
     -- Verify shop_controller works cleanly with server-backed adapter backend without crashing
     local sc = shop_ctrl_mod.new({catalog = catalog, art = art_turtle, pet_index = petpedia.build_index(catalog, art_turtle)})
-    registered["AP_GameLobby"](nil, {8, 1, 0, 8, 0, 0, 2, 1, 0, 0})
+    registered["AP_GameLobby"](nil, {8, 1, 0, 0, 0, sent[1].args[3], 2, 4, 4, 0})
     assert(registered["AP_RoomView"] ~= nil and registered["AP_RoomReplay"] ~= nil, "entering room must lazily register room signals")
     assert(registered["AP_DuelSnapshot"] == nil, "entering room must not register duel signals")
     registered["AP_RoomView"](nil, {
@@ -562,7 +585,7 @@ function tests.anti_replay_and_inflight_dedup()
     local bus = make_bus()
     local b = bridge_mod.new({transport = bus.transport_for("p1"), wire_profile = "turtle"})
     assert(b.connect())
-    bus.deliver("p1", "AP_GameLobby", {8, 2, 0, 8, 0, 0, 2, 4, 4, 0})
+    bus.reply_active_match("p1", 8)
     local shop_wire = pack_shop_wire({round = 1, tier = 1, gold = 10, pets = {{id = "ant"}, {id = "duck"}, {id = "fish"}}, foods = {{id = "apple"}}, team = {}, rewards = {}})
     bus.deliver("p1", "AP_RoomView", {
         1, 2, 1, 1, 1, 2, 0, false,
@@ -626,7 +649,7 @@ function tests.release_profile_20_match_parity_and_art()
     local bus = make_bus()
     local b = bridge_mod.new({transport = bus.transport_for("p1")})
     assert(b.wire_profile() == "release" and b.connect())
-    bus.deliver("p1", "AP_GameLobby", {8, 2, 0, 8, 0, 0, 2, 4, 4, 0})
+    bus.reply_active_match("p1", 8)
 
     local all_pets = release_data.pets
     local out_map = {win = 1, loss = 2, draw = 3}
@@ -684,7 +707,7 @@ function tests.server_settlement_and_async_freeze_feedback()
     local bus = make_bus()
     local b = bridge_mod.new({transport = bus.transport_for("p1")})
     assert(b.connect())
-    bus.deliver("p1", "AP_GameLobby", {8, 2, 0, 8, 0, 0, 2, 4, 4, 0})
+    bus.reply_active_match("p1", 8)
     local raw_shop = {1, 1, 10, 0, 0, 0, 1, 2, 3, 1, 2, 0,0,0,0,0,0, 0,0,0,0,0,0, 0,0,0,0,0,0, 0,0,0,0,0,0, 0,0,0,0,0,0}
     bus.deliver("p1", "AP_RoomView", {
         1, 2, 1, 1, 1, 2, 0, false,
@@ -800,7 +823,7 @@ function tests.lazy_duel_attach_detach_and_bgm()
     assert(bus.sent[#bus.sent].name == "AP_GameChooseMode" and bus.sent[#bus.sent].values[1] == 0)
 
     -- Entering Duel lazily registers ONLY Duel signals (no duplicates!)
-    bus.deliver("p1", "AP_GameLobby", {2, 2, 0, 2, 0, 0, 2, 4, 4, 0})
+    bus.reply_active_match("p1", 2)
     assert(reg_counts["AP_DuelSnapshot"] == 1 and reg_counts["AP_DuelMarket"] == 1 and reg_counts["AP_DuelReplay"] == 1)
     assert(reg_counts["AP_RoomView"] == nil)
 
@@ -839,7 +862,7 @@ function tests.p1_3_reward_freeze_and_p1_4_pending_act_timeout()
         end,
     })
     assert(b.connect())
-    bus.deliver("p1", "AP_GameLobby", {8, 2, 0, 8, 0, 0, 2, 4, 4, 0})
+    bus.reply_active_match("p1", 8)
     local shop_wire = pack_shop_wire({round = 1, tier = 1, gold = 10, pets = {{id = "ant"}}, foods = {{id = "apple"}}, team = {}, rewards = {{id = "fish"}}})
     bus.deliver("p1", "AP_RoomView", {
         1, 2, 1, 1, 1, 2, 0, false,
