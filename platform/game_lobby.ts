@@ -47,9 +47,10 @@ g.server({
 }).onSignal(chooseMode, (event, f) => {
   const requestId = event.params.requestId;
   const requested = event.params.mode;
+  const invalidRequest = requestId <= 0n || requestId > 2147483647n;
   // @turtle-lobby-trace begin
   // Log startup probes, periodic recovery probes and explicit mode requests.
-  const trace = requestId <= 3n || requestId % 16n === 0n
+  const trace = invalidRequest || requestId <= 3n || requestId % 16n === 0n
     || requested === 2n || requested === 8n;
   if (trace) {
     gstsServerLobbyTrace(f, 'AUTO_PETS_LOBBY SERVER_RECEIVE requestId=', requestId);
@@ -57,12 +58,12 @@ g.server({
     f.printString(f.dataTypeConversion(requested, 'str'));
     if (event.params.fill) f.printString('AUTO_PETS_LOBBY fill=true');
     else f.printString('AUTO_PETS_LOBBY fill=false');
-    if (requestId <= 0n) {
+    if (invalidRequest) {
       gstsServerLobbyTrace(f, 'AUTO_PETS_LOBBY SERVER_AUTH invalid_request requestId=', requestId);
     }
   }
   // @turtle-lobby-trace end
-  if (requestId <= 0n) return;
+  if (invalidRequest) return;
   const players = f.getListOfPlayerEntitiesOnTheField();
   const actor = event.signalSourceEntity;
   // @turtle-lobby-trace begin

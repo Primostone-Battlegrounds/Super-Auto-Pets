@@ -19,6 +19,7 @@ local CODE_TO_OUTCOME = {[1] = "win", [2] = "loss", [3] = "draw", [4] = "draw"}
 local DUEL_PHASES = {[0] = "preparation", [1] = "settlement", [2] = "ended", [3] = "battle"}
 local ROOM_PHASES = {[0] = "lobby", [1] = "preparation", [2] = "preparation", [3] = "battle", [4] = "settlement", [5] = "ended", [6] = "settlement"}
 local LOBBY_TIMEOUT = 6
+local LOBBY_MAX_ID = 2147483647
 
 local function trace_lobby(request_id, requested)
     return request_id > 0 and (request_id <= 3 or request_id % 16 == 0 or MODE_LABELS[requested] ~= nil)
@@ -30,22 +31,22 @@ end
 
 local function valid_lobby_reply(sel, present, waiting, requested, reason, token, entry, duel, room, latest)
     if (sel ~= 0 and not MODE_NAMES[sel]) or (requested ~= 0 and not MODE_NAMES[requested])
-        or present < 1 or waiting < 0 or token < 0 or latest < 0 or entry < 0 or entry > 3 then return false end
+        or present < 1 or waiting < 0 or entry < 0 or entry > 3
+        or token < 0 or token > LOBBY_MAX_ID or latest < 0 or latest > LOBBY_MAX_ID then return false end
     if sel ~= 0 then
         if duel ~= 4 or room ~= 4 then return false end
     elseif duel == 6 or room == 6 then
         if duel ~= room then return false end
     else
-        local expected = present + waiting
-        local duel_reason = expected > 2 and 2 or (present == 2 and 0 or 1)
-        local room_reason = expected > 8 and 5 or (waiting > 0 and 3 or 0)
+        local duel_reason = waiting > 2 - present and 2 or (present == 2 and 0 or 1)
+        local room_reason = waiting > 8 - present and 5 or (waiting > 0 and 3 or 0)
         if duel ~= duel_reason or room ~= room_reason then return false end
     end
     if requested == 0 then return token > 0 and reason == 0 end
     if reason == 0 then
         if sel ~= requested or (token > 0 and latest ~= token) then return false end
         if sel == 2 then return present == 2 and waiting == 0 end
-        return present + waiting <= 8
+        return waiting <= 8 - present
     end
     return token > 0 and ((reason == 7 and latest >= token)
         or (latest == token and reason == (requested == 2 and duel or room)))
@@ -207,6 +208,7 @@ function M.new(opts)
     end
     local function send_lobby(requested, fill)
         if not connected then return nil, "not_connected" end
+        if lb.request_id >= LOBBY_MAX_ID then return nil, "request_exhausted" end
         for id, request in pairs(lobby_requests) do
             if request.expires <= lobby_time then lobby_requests[id] = nil end
         end
