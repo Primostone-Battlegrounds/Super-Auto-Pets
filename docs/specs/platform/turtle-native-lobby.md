@@ -1,0 +1,44 @@
+# Turtle Pack 原生大厅握手与诊断
+
+## R · 需求
+
+从千星大厅进入好友 1v1 或八人房前，客户端先查询当前权威大厅状态。查询发送 `AP_GameChooseMode` 的 `mode=0`。初次同步要求 `AP_GameLobby` 回执能关联到仍在有效期内的查询。等待期间保留重试和拒绝提示，维持模式、席位和机器人补位规则。
+
+## E · 链路与状态归属
+
+`客户端 Lua → AP_GameChooseMode → _GSTS_AP_GameLobby → AP_GameLobby → 客户端 Lua`。
+
+在场玩家通过服务端读取的实体列表认证。关卡图保存权威模式和开局者，玩家变量保存本人最近的开局请求序号。开局资格、房间人数及显式补位由服务端判定。查询和拒绝使用定向回包。开局时服务端向在场玩家逐一发送定向状态，每位玩家仅收到自己应有的回执与状态。
+
+上游公开样例验证了带类型的 Lua 请求参数及独立玩家目标引脚的服务端回包。固定工具链对 `eventSourceEntity` 和 `signalSourceEntity` 分别建模，Lua 请求到达千星运行时的实际实体映射须从本候选的官方日志确认。[typed signalparams](https://github.com/FurinyaWorks/genshin-miliastra-mcp/blob/59c576e41632a6bf6781bbca83a676d0da0374ec/examples/signalparams/WALKTHROUGH.md) · [targeted clientsignal](https://github.com/FurinyaWorks/genshin-miliastra-mcp/blob/59c576e41632a6bf6781bbca83a676d0da0374ec/examples/clientsignal/WALKTHROUGH.md)
+
+## A · 故障处理
+
+无有效回执时继续按客户端的同步节奏重试。丢弃过期、未知或已被更新回执取代的查询结果。重试期间仍可接受有效期内的慢回包。无合法在场来源时服务端拒绝操作，并使用节点图日志留下认证结果。引脚、Lua 参数包装及节点图签名须使用同一传输类型。验证 GIL 时按各角色的原生类型编码读取引脚，客户端与服务端的枚举值各自独立。
+
+## S · 诊断合同
+
+| 阶段 | 记录 |
+| --- | --- |
+| `CLIENT_SEND` | `mode`、`requestId`、发送结果 |
+| `SERVER_RECEIVE` | 校验前进入 `_GSTS_AP_GameLobby` 的参数 |
+| `SERVER_AUTH` | 事件源、信号来源、在场玩家匹配和拒绝原因 |
+| `SERVER_REPLY` | 目标玩家、回包参数和 `requestId` |
+| `CLIENT_RECEIVE` | 原始回执、过滤结果和最终 `synced` |
+
+以客户端同一轮查询的非零 `requestId` 关联五段。各端日志通过 Lua `print` 和服务端图的 `f.printString` 独立输出。服务端没有回包时，前几段仍可定位链路断点。
+
+## O · 官方验证
+
+1. 从 PR #66 对应提交的 Project checks 下载候选，核对 `BUILD.json` 中的 `sourceRevision` 和 `SHA256SUMS`，再把 GIL 导入千星编辑器的隔离副本。
+2. 沙箱打开【窗口】→【日志】。在左侧选择 `_GSTS_AP_GameLobby`，清空搜索后滚至列表底部，勾选【客户端脚本】，点击【确认选择】。[编辑器日志订阅](https://act.mihoyo.com/ys/ugc/tutorial/course/detail/mhxmm9r879a6) · [客户端脚本日志](https://act.mihoyo.com/ys/ugc/tutorial/detail/mhbgxf0nynww) · [节点图日志](https://act.mihoyo.com/ys/ugc/tutorial/detail/mhu951iz7wz8)
+3. 同一次试玩中等大厅加载。若仍显示连接中，点击一次好友或八人入口，观察 `mode=0` 查询。正常链路最后一段为有效回执且 `synced=true`。单账号可进入八人模式，记录 `mode=8` 请求、定向回执和七个机器人席位。试玩入口若报告还有玩家加载中，核对确认补位后才发出开局请求。
+4. 若停在某一段，保存候选 SHA-256、客户端版本及同次原始日志。`CLIENT_SEND` 后缺入口时核对信号注册与参数绑定。`SERVER_AUTH` 拒绝时核对两个实体引脚及在场匹配。`SERVER_REPLY` 后缺接收时核对目标和客户端监听。接收后仍未同步时检查过滤结果及查询序号。Windows 中国服 7.1 的日志原件在 `%USERPROFILE%\AppData\LocalLow\miHoYo\原神\BeyondLocal\<UID>\Beyond_Debug_Log` 下，取试玩结束后新生成的 `.gia`。[上游 7.1 取证路径](https://github.com/FurinyaWorks/genshin-miliastra-mcp/blob/59c576e41632a6bf6781bbca83a676d0da0374ec/src/playtest_runner.py#L448-L463)
+
+## N · 边界
+
+官方验证使用隔离副本。多人试玩的上传属于后续官方验证。工程构建使用锁定工具链与 `MILIASTRA_ALLOW_LIVE_WRITE=0`。诊断限于大厅请求与回包，遵守原有包体、节点图和列表预算。[官方多人试玩](https://act.mihoyo.com/ys/ugc/tutorial/detail/mh9fj3rudd9q)
+
+## S · 离线验收
+
+分别检查真实大厅图源码执行、客户端 Lua、GIL 的二进制结构与嵌入脚本。Simulator 中注入的回执覆盖客户端行为。官方试玩与多人运行状态须单独记录。[项目 QA](../../QA.md)
