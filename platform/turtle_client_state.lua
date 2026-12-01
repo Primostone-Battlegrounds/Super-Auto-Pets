@@ -214,9 +214,14 @@ local function load_room_round_result(self, keep_screen, round_hint)
     local opp = session_mod.find_seat(snap.seats, me.opponent)
     local opp_label = opp and session_mod.seat_name(opp, snap.seat, self.player_name) or "对手"
     local battle_round = replay.round or snap.round
+    local mirrored = replay.right == snap.seat
+    local replay_out = replay.outcome_name
+    if replay_out and mirrored then
+        replay_out = replay_out == "win" and "loss" or (replay_out == "loss" and "win" or replay_out)
+    end
     self.battle_ctrl:load(replay.events, {
-        mirror = replay.right == snap.seat, round = battle_round,
-        outcome = me.outcome or replay.outcome_name, opponent_seat = me.opponent, opponent_label = opp_label,
+        mirror = mirrored, round = battle_round,
+        outcome = me.outcome or replay_out, opponent_seat = me.opponent, opponent_label = opp_label,
     })
     if not keep_screen then self.screen = "battle" end
     return true

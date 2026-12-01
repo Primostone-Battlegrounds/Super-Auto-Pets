@@ -991,12 +991,13 @@ function tests.decoupled_playback_non_truncation_spectator_and_reconnect()
     assert(sent[#sent].name == "AP_RoomRequest" and sent[#sent].fields[1][2] == 2, "Next Round sends action=2 to server")
     assert(#sent > before_sent)
 
-    -- Late replay: Round 3 preparation arrives BEFORE Round 2 replay -> replay still accepted and played!
+    -- Late replay for mirrored RIGHT seat: Round 3 preparation arrives BEFORE Round 2 replay (left=2, right=1, left wins => seat 1 loses!)
     view(5, 2, 3, {5,3,5,3,5,3,5,3}, {0,0,0,0,0,0,0,0}, {0,0,0,0,0,0,0,0}, {0,0,0,0,0,0,0,0}, false)
-    handlers.AP_RoomReplay(nil, {2, 1, 2, 1, 12345, f_left, f_right})
+    handlers.AP_RoomReplay(nil, {2, 2, 1, 1, 12345, f_left, f_right})
     assert(cli.screen == "battle" and cli.battle_ctrl.round == 2, "late replay for round N-1 must still play")
+    assert(cli.battle_ctrl.meta.outcome == "loss", "mirrored right-seat battle outcome must flip win to loss")
     assert(cli:skip_battle())
-    assert(cli.screen == "settlement" and cli.last_settlement.round == 2)
+    assert(cli.screen == "settlement" and cli.last_settlement.round == 2 and cli.last_settlement.outcome == "loss")
 
     -- Eliminated player stays on settlement even when server opens Round 4 preparation
     view(6, 4, 3, {0,3,5,3,5,3,5,3}, {8,0,0,0,0,0,0,0}, {2,1,4,3,6,5,8,7}, {2,1,1,2,1,2,1,2}, false)

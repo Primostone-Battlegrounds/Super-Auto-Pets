@@ -212,10 +212,32 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
         stage:SetAnchoredPosition(0, 0)
     end
 
-    if pool.begin_frame then pool.begin_frame() else pool.clear_all() end
+    local p_units = bvm.board and bvm.board.player or {}
+    local e_units = bvm.board and bvm.board.enemy or {}
+    local ghosts = frame and frame.ghosts or nil
+    if pool.begin_frame then
+        local keep = {}
+        for i = 1, 5 do
+            if p_units[i] then keep["bp_" .. tostring(p_units[i].uid or i)] = true end
+            if e_units[i] then keep["be_" .. tostring(e_units[i].uid or i)] = true end
+        end
+        if ghosts then
+            local gc = 0
+            for uid, old in pairs(ghosts) do
+                if gc >= 3 then break end
+                local pose = poses[uid]
+                if old and old.unit and pose and (pose.alpha or 0) > 0.03 then
+                    gc = gc + 1
+                    keep["bg_" .. tostring(uid)] = true
+                end
+            end
+        end
+        pool.begin_frame("battle", keep)
+    else
+        pool.clear_all()
+    end
 
     -- 1. Render Player 5 battle units (left half, facing right)
-    local p_units = bvm.board and bvm.board.player or {}
     for i = 1, 5 do
         local u, bx = p_units[i], common.COORDS.battle_player_x[i]
         local pad, card = bases:GetChild("TeamPad" .. i), team_front:GetChild("Team" .. i)
@@ -247,7 +269,6 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
     end
 
     -- 2. Render Enemy 5 battle units (right half, mirrored facing left)
-    local e_units = bvm.board and bvm.board.enemy or {}
     for i = 1, 5 do
         local u, bx = e_units[i], common.COORDS.battle_enemy_x[i]
         local pad, paper, card = bases:GetChild("OfferFrame" .. i), bases:GetChild("OfferPaper" .. i), offer_front:GetChild("Offer" .. i)
@@ -288,7 +309,7 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
     end
 
     -- 3. P1-1: Render faint / swallow departing ghosts using spare PortraitPool slots (up to 3)
-    local ghosts, gcount = frame and frame.ghosts or nil, 0
+    local gcount = 0
     if ghosts then
         for uid, old in pairs(ghosts) do
             if gcount >= 3 then break end

@@ -308,6 +308,9 @@ g.server({
         f.modifyValueInList(table, seat, 0n);
         f.modifyValueInList(table, roomPlacesAt + seat, alive);
         alive -= 1n;
+        if (phase === settlement) {
+          f.modifyValueInList(table, roomAliveHumansAt, f.getCorrespondingValueFromList(table, roomAliveHumansAt) - 1n);
+        }
         changed = true;
       }
     }
@@ -491,7 +494,7 @@ g.server({
       else deadline = now + roomSettleTime;
       changed = true;
     }
-  } else if (phase === settlement && now >= deadline) {
+  } else if (phase === settlement && (now >= deadline || readyCount >= f.getCorrespondingValueFromList(table, roomAliveHumansAt))) {
     phase = opening;
     round += 1n;
     cursor = 0n;
@@ -502,26 +505,6 @@ g.server({
   f.set('round', round);
   f.modifyValueInList(table, roomReadyCountAt, readyCount);
   f.modifyValueInList(table, roomDeadlineAt, deadline);
-  if (runBots) {
-    // Negative flags are reserved for ticketed server bot commands.
-    f.set('table', table);
-    const ticket = f.getCustomVariable(event.eventSourceEntity, 'AP_RoomTicket').asType('int');
-    let queued = 0n;
-    for (let step = 0n; step < roomCapacity; step += 1n) {
-      if (queued >= 5n) break;
-      const seat = cursor;
-      cursor = (cursor + 1n) % roomCapacity;
-      if (seat >= humanCount && f.getCorrespondingValueFromList(table, seat) > 0n
-          && f.getCorrespondingValueFromList(table, roomReadyAt + seat) === 0n) {
-        const attempt = f.getCorrespondingValueFromList(table, roomBotActionsAt + seat);
-        const plan = gstsServerRoomBotPlan(f, f.queryDictionaryValueByKey(stocks, seat), seat, attempt);
-        f.sendSignal(roomRequest, f.getCorrespondingValueFromList(plan, 0n), round, seat + 1n,
-          f.getCorrespondingValueFromList(plan, 1n), f.getCorrespondingValueFromList(plan, 2n), 0n - ticket, attempt + 1n);
-        queued += 1n;
-      }
-    }
-  }
-  f.set('cursor', cursor);
   if (changed) {
     const revision = f.getCorrespondingValueFromList(table, roomRevisionAt) + 1n;
     f.modifyValueInList(table, roomRevisionAt, revision);
@@ -544,9 +527,28 @@ g.server({
           lives, places, opponents, results, market, 0n, f.takeLargerValue(deadline - now, 0n));
       }
     }
-  } else if (!runBots) {
+  } else {
     f.set('table', table);
   }
+  if (runBots) {
+    // Negative flags are reserved for ticketed server bot commands.
+    const ticket = f.getCustomVariable(event.eventSourceEntity, 'AP_RoomTicket').asType('int');
+    let queued = 0n;
+    for (let step = 0n; step < roomCapacity; step += 1n) {
+      if (queued >= 5n) break;
+      const seat = cursor;
+      cursor = (cursor + 1n) % roomCapacity;
+      if (seat >= humanCount && f.getCorrespondingValueFromList(table, seat) > 0n
+          && f.getCorrespondingValueFromList(table, roomReadyAt + seat) === 0n) {
+        const attempt = f.getCorrespondingValueFromList(table, roomBotActionsAt + seat);
+        const plan = gstsServerRoomBotPlan(f, f.queryDictionaryValueByKey(stocks, seat), seat, attempt);
+        f.sendSignal(roomRequest, f.getCorrespondingValueFromList(plan, 0n), round, seat + 1n,
+          f.getCorrespondingValueFromList(plan, 1n), f.getCorrespondingValueFromList(plan, 2n), 0n - ticket, attempt + 1n);
+        queued += 1n;
+      }
+    }
+  }
+  f.set('cursor', cursor);
 })
 .onSignal(roomRequest, (event, f) => {
   const stage = f.getSelfEntity();
@@ -600,6 +602,9 @@ g.server({
           f.modifyValueInList(table, seat, 0n);
           f.modifyValueInList(table, roomPlacesAt + seat, alive);
           f.set('alive', alive - 1n);
+          if (phase === settlement) {
+            f.modifyValueInList(table, roomAliveHumansAt, f.getCorrespondingValueFromList(table, roomAliveHumansAt) - 1n);
+          }
           f.modifyValueInList(table, roomBroadcastAt, 1n);
           accepted = true;
         }
@@ -607,13 +612,11 @@ g.server({
           && (phase === settlement || (phase === preparation && humanCount === 1n))) {
         if (phase === settlement) {
           f.modifyValueInList(table, roomReadyAt + seat, 1n);
-          const continued = f.getCorrespondingValueFromList(table, roomReadyCountAt) + 1n;
-          f.modifyValueInList(table, roomReadyCountAt, continued);
-          if (continued >= f.getCorrespondingValueFromList(table, roomAliveHumansAt)) deadline = now;
+          f.modifyValueInList(table, roomReadyCountAt, f.getCorrespondingValueFromList(table, roomReadyCountAt) + 1n);
         } else {
           deadline = now + roomPrepareTime;
+          f.modifyValueInList(table, roomDeadlineAt, deadline);
         }
-        f.modifyValueInList(table, roomDeadlineAt, deadline);
         accepted = true;
       } else if (phase === preparation && now < deadline
           && f.getCorrespondingValueFromList(table, roomReadyAt + seat) === 0n) {

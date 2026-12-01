@@ -235,7 +235,7 @@ function M.new_portrait_pool(stage, art)
         renderer.bind_slot(key, holder_root:GetChild(key), {max_layers = M.SLOT_CAPS[i], scale = 1.65})
     end
 
-    local used, tag_to_slot, tag_to_idx, frame_touched = {}, {}, {}, nil
+    local used, tag_to_slot, tag_to_idx, frame_touched, pool_scope = {}, {}, {}, nil, nil
     local pool = {renderer = renderer, lookup = lookup}
 
     function pool.clear_all()
@@ -243,10 +243,23 @@ function M.new_portrait_pool(stage, art)
             used[i] = false
             renderer.clear_slot(slot_keys[i])
         end
-        tag_to_slot, tag_to_idx, frame_touched = {}, {}, nil
+        tag_to_slot, tag_to_idx, frame_touched, pool_scope = {}, {}, nil, nil
     end
 
-    function pool.begin_frame()
+    function pool.begin_frame(scope, keep_tags)
+        if scope and pool_scope ~= scope then
+            pool.clear_all()
+            pool_scope = scope
+        elseif keep_tags then
+            for tag, idx in pairs(tag_to_idx) do
+                if not keep_tags[tag] then
+                    used[idx] = false
+                    renderer.clear_slot(slot_keys[idx])
+                    tag_to_idx[tag] = nil
+                    tag_to_slot[tag] = nil
+                end
+            end
+        end
         frame_touched = {}
     end
 
