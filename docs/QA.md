@@ -14,11 +14,13 @@
 
 ## PR 集成
 
-向 `develop` 提交 PR 时，正文的 `Work-Item: TASK-…` 和 `Design-Version: v…` 绑定 Backlog 和当前实现生效的设计。GitHub `Project checks` 在 PR head 上运行 `check.sh --fast`，随后执行隔离 GIL 构建和模拟器复验。`Game delivery` 在候选提交上运行完整回归。两者通过 `check-rules.sh` 在干净检出中生成同一格式的规则回执。CI 结论、评审和待验项记录在 GitHub PR。合并条件以 GitHub 的实际配置为准。
+向 `develop` 提交 PR 时，正文的 `Work-Item: TASK-…` 和 `Design-Version: v…` 绑定 Backlog 和当前实现生效的设计。`PR metadata` 核对这些绑定，编辑正文时仅复跑这项检查。`Project checks` 独立验证提交，按影响范围执行文档检查、`check.sh --fast` 或 Full。Full 执行双运行时全量回归、隔离 GIL 构建与回读、模拟器复验及分层验收，历史原生探针按影响触发。CI 结论、评审和待验项记录在 GitHub PR。合并条件以 GitHub 的实际配置为准。
+
+需在 PR 上执行全部原生探针时，在正文单列 `CI-Profile: Full`。创建 PR、推送提交、重新打开或标记为 Ready for review 时读取该字段。修改目标分支后，通过同样的 PR 事件触发目标分支上的提交验证。
 
 ## 持续交付验收
 
-`Game delivery` 在 `develop` 更新后对该次提交构建、回读并核对 `SHA256SUMS`。工作流以 `super-auto-pets-v<版本>-<短提交号>.gil` 上传原始 GIL，优先通过 GitHub 的工件 ID 下载接口验证匿名下载。匿名下载失败时，使用 GitHub 授权下载。散列校验和原生回读通过后，Summary 提供下载链接、同一版本与短提交号，并注明是否需要登录。同次运行的 `game-evidence-<short-sha>` 工件保留 `BUILD.json`、`ACCEPTANCE.json`、`SHA256SUMS`、下载回执 `DOWNLOAD.json`、各层验证记录和夹具许可。工程全量校验时，将同次下载的 GIL 复制为工程证据目录根部的 `super-auto-pets.gil`，再运行 `sha256sum --strict -c SHA256SUMS`。涉及交付工作流或回下载检查的同仓 PR 会运行同一套传输验证。[固定下载入口](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/actions/workflows/game-delivery.yml?query=branch%3Adevelop)
+`Game delivery` 在 `develop` 更新后对该次提交构建、回读并核对 `SHA256SUMS`。工作流以 `super-auto-pets-v<版本>-<短提交号>.gil` 上传原始 GIL，优先通过 GitHub 的工件 ID 下载接口验证匿名下载。匿名下载失败时，使用 GitHub 授权下载。散列校验和原生回读通过后，Summary 提供下载链接、同一版本与短提交号，并注明是否需要登录。同次运行的 `game-evidence-<short-sha>` 工件保留 `BUILD.json`、`ACCEPTANCE.json`、`SHA256SUMS`、下载回执 `DOWNLOAD.json`、各层验证记录和夹具许可。工程全量校验时，将同次下载的 GIL 复制为工程证据目录根部的 `super-auto-pets.gil`，再运行 `sha256sum --strict -c SHA256SUMS`。涉及交付工作流或回下载检查的同仓 PR 在 `Project checks` 中复用本次构建的 GIL，执行同一套传输验证。[固定下载入口](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/actions/workflows/game-delivery.yml?query=branch%3Adevelop)
 
 项目最早采用 ZIP 托管交付。合入提交 `a23f1bef22a5595528ce7333c852892e77547cc9` 的工件回下载后校验了 GitHub 归档散列、五项根目录文件、包内四项校验和与 `BUILD.json` 的 Git SHA。[首次成功运行](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/actions/runs/45324002378)
 
