@@ -41,13 +41,18 @@ assert.match(versions[0], /Lua 5\.3\./);
 assert.match(versions[1], /Lua 5\.4\./);
 
 const loadTool = module => import(pathToFileURL(path.join(checkout, 'src', module)).href);
-const [{ Service }, scene, { toolRegistry }] = await Promise.all([
-  loadTool('core.mjs'), loadTool('scene-save.mjs'), loadTool('tool-registry.mjs'),
+const [{ Service }, scene, { toolRegistry }, { fields, container, one }] = await Promise.all([
+  loadTool('core.mjs'), loadTool('scene-save.mjs'), loadTool('tool-registry.mjs'), loadTool('scene/wire.mjs'),
 ]);
 const requireTool = createRequire(path.join(checkout, 'package.json'));
 const parse = requireTool('luaparse').parse;
 const ts = requireTool('typescript');
 const readListCapacity = await gilListAudit(requireTool);
+const loadInjector = name => import(pathToFileURL(requireTool.resolve(`genshin-ts/injector/${name}`)).href);
+const [{ parseMessage }, { buildNodeGraphFieldIndex }, { loadGiaProto }] = await Promise.all(
+  ['binary', 'node_graph', 'proto'].map(loadInjector),
+);
+const { nodeGraphMessage } = loadGiaProto();
 
 const bundle = nativeTurtle(parse);
 const allScriptSpecs = [
@@ -107,22 +112,6 @@ for (const [name, parameters] of Object.entries(online.signals)) {
 for (const { graphId, code } of online.graphs) assertAssemblySourceLimits(graphId, code, ts);
 await stage('write_graphs', { graphs: online.graphs.map(({ graphId, code }) => ({ graphId, code })) });
 
-// Inspect compiled server node graphs & GIL list capacities (<= 100) right after write_graphs,
-// before adding the 849-control client UI tree (which does not mutate section-10 server graphs).
-const graphStageBytes = fs.readFileSync(mapPath);
-const inspectedGraphs = service.inspectMap({ mapPath });
-const listCapacity = readListCapacity(graphStageBytes);
-assert.deepEqual(listCapacity.map(g => g.id).sort(), Object.values(ids).sort());
-const graphs = Object.values(ids).map(id => inspectedGraphs.graphs.find(g => g.id === id));
-assert.equal(inspectedGraphs.graphs.length, graphs.length);
-assert.ok(graphs.every(g => g && g.nodeCount > 0 && g.nodeCount < 3000 && g.editorCount < 3000),
-  `Graph node budget check failed: ${JSON.stringify(graphs)}`);
-for (const [key, name, role] of online.signalLinks) {
-  const graph = graphs.find(entry => entry.id === ids[key]);
-  assert.ok(graph.signalReferences.some(ref => ref.name === name && ref.role === role),
-    `Missing signal link ${key}:${role}:${name}`);
-}
-
 for (const s of allScriptSpecs) {
   await stage('scene_set_client_script', s);
 }
@@ -137,6 +126,8 @@ assert.ok(builtControlCount <= 850, `Built control count exceeds 850: ${builtCon
 
 const { players } = scene.listRespawnPoints({ mapPath });
 assert.deepEqual(players, { min: 1, max: 8 });
+const spawnPoints = scene.listPresetPoints({ mapPath }).points.filter(point => point.spawn);
+assert.equal(spawnPoints.length, 1, 'Expected the fixture entry spawn point');
 const registered = await call('scene_list_signals');
 for (const [name, fields] of Object.entries(online.signals)) {
   assert.ok(registered.signals.includes(name), `Missing registered signal ${name}`);
@@ -151,8 +142,115 @@ const gilBytes = fs.readFileSync(mapPath);
 const inspected = { bytes: gilBytes.length, sha256: sha256(gilBytes) };
 assert.ok(inspected.bytes <= 4 * 1024 * 1024, `GIL exceeds 4MB budget (${inspected.bytes} B)`);
 
+// Read the shipped graph sections after all UI and Lua writes.
+const inspectedGraphs = service.inspectMap({ mapPath });
+const listCapacity = readListCapacity(gilBytes);
+assert.deepEqual(listCapacity.map(g => g.id).sort(), Object.values(ids).sort());
+const graphs = Object.values(ids).map(id => inspectedGraphs.graphs.find(g => g.id === id));
+assert.equal(inspectedGraphs.graphs.length, graphs.length);
+assert.ok(graphs.every(g => g && g.nodeCount > 0 && g.nodeCount < 3000 && g.editorCount < 3000),
+  `Graph node budget check failed: ${JSON.stringify(graphs)}`);
+for (const [key, name, role] of online.signalLinks) {
+  const graph = graphs.find(entry => entry.id === ids[key]);
+  assert.ok(graph.signalReferences.some(ref => ref.name === name && ref.role === role),
+    `Missing signal link ${key}:${role}:${name}`);
+}
+
 const attached = scene.listComponents({ mapPath, entity: 'stage' }).found.find(c => c.where === 'placed');
 assert.deepEqual([...attached.graphs].sort(), Object.values(ids).sort());
+const variableTypes = names => names.map(name => ({ name, type: 'integer' }));
+assert.deepEqual(attached.variables, variableTypes(online.stageVariables));
+const playerComponents = scene.listComponents({ mapPath, prefab: 'player' }).found;
+const playerPrefabs = playerComponents.filter(c => c.where === 'prefab');
+assert.equal(playerPrefabs.length, 1);
+const playerSlots = playerComponents.filter(c => c.where === 'placed' && c.guid !== playerPrefabs[0].prefabId);
+assert.equal(playerSlots.length, players.max);
+for (const player of playerComponents) assert.deepEqual(player.variables, variableTypes(online.playerVariables));
+
+const payload = container(gilBytes);
+const graphFields = [];
+parseMessage(payload, 0, payload.length, 0, 0, 0, 0, 0, 0, 0, graphFields);
+const graphIndex = buildNodeGraphFieldIndex(payload, graphFields);
+const decodedGraphs = new Map(Object.entries(ids).map(([key, id]) => {
+  const [{ field }] = graphIndex.get(id);
+  return [key, nodeGraphMessage.decode(payload.subarray(field.dataStart, field.dataEnd)).nodes];
+}));
+const lobbyNodes = decodedGraphs.get('lobby');
+const lobbyNodesByIndex = new Map(lobbyNodes.map(node => [node.nodeIndex, node]));
+const inPin = (node, index) => node.pins.find(pin => pin.i1?.kind === 3 && pin.i1.index === index);
+const signalDefinition = new Map(fields(one(payload, 10)).filter(f => f.id === 2)
+  .flatMap(group => fields(group.data).filter(f => f.id === 1).map(({ data }) =>
+    [Number(one(one(one(data, 4), 1), 5, 0)), data])));
+const getSignal = name => inspectedGraphs.signals.find(signal => signal.name === name);
+
+// Raw encodings observed in the fixed editor-2026-10-13-signaltypes.gil.
+// The client Boolean enum number differs from the server number.
+const wireTypes = {
+  integer: { server: '080218032003', client: '080218032003' },
+  boolean: { server: '080618042004aa06020801', client: '080618052005aa060408c19a0c' },
+};
+function readDefinitionPins(nodeId, fieldId, skip = 0) {
+  return fields(signalDefinition.get(nodeId)).filter(f => f.id === fieldId).slice(skip).map(({ data }) => {
+    const index = fields(one(data, 3)).find(f => f.id === 2)?.value ?? 0n;
+    return { name: one(data, 1).toString('utf8'), index: Number(index), type: one(data, 4).toString('hex') };
+  });
+}
+
+const uplink = {};
+for (const [name, key] of Object.entries({
+  AP_GameChooseMode: 'lobby', AP_AudioBgm: 'lobby', AP_StageExit: 'lobby', AP_DuelRequest: 'duel', AP_RoomRequest: 'room',
+})) {
+  const { monitor, sendServer } = getSignal(name).nodeIds;
+  const parameters = online.signals[name];
+  const sendPins = readDefinitionPins(sendServer.nodeId, 102);
+  const monitorPins = readDefinitionPins(monitor.nodeId, 103, 3);
+  for (const [pins, side, offset] of [[sendPins, 'client', 0], [monitorPins, 'server', 3]]) {
+    assert.deepEqual(pins, parameters.map(({ name: pin, type }, index) =>
+      ({ name: pin, index: index + offset, type: wireTypes[type][side] })), `${name} ${side} pin contract`);
+  }
+  const nodes = decodedGraphs.get(key);
+  const listener = nodes.find(node => node.genericId?.nodeId === monitor.nodeId);
+  assert.ok(listener, `Missing compiled listener for ${name}`);
+  const wiredOutputs = new Set(nodes.flatMap(node => node.pins).flatMap(pin => pin.connects)
+    .filter(connection => connection.id === listener.nodeIndex && connection.connect?.kind === 4)
+    .map(connection => connection.connect.index));
+  assert.ok(wiredOutputs.has(2), `Missing compiled signalSourceEntity consumer connection for ${name}`);
+  for (const { index } of monitorPins) assert.ok(wiredOutputs.has(index), `Unwired ${name} output ${index}`);
+  uplink[name] = { listener: listener.nodeIndex, signalSourcePin: 2, sendPins, monitorPins };
+}
+
+const replyName = 'AP_GameLobby';
+const replyId = scene.clientScriptSignalHeads(gilBytes).get(replyName).nodeId;
+const replyPins = readDefinitionPins(replyId, 102);
+assert.deepEqual(replyPins, [{ name: '目标玩家', index: 0, type: '18012001' },
+  ...online.signals[replyName].map(({ name }, index) => ({ name, index: index + 1, type: wireTypes.integer.server }))]);
+const replyNodes = lobbyNodes.filter(node => node.genericId?.nodeId === replyId);
+assert.equal(replyNodes.length, 3, 'Expected compiled status reply, rejection reply, and per-player start reply');
+for (const reply of replyNodes) {
+  assert.equal(reply.pins.filter(pin => pin.i1?.kind === 3).length, replyPins.length);
+  assert.equal(inPin(reply, 0)?.type, 1, 'Dedicated player entity target');
+  assert.equal(inPin(reply, 0)?.connects.length, 1, 'Player target must be wired');
+  for (const { index } of replyPins.slice(1)) assert.equal(inPin(reply, index)?.type, 3);
+  const requestPin = replyPins.find(pin => pin.name === 'requestId').index;
+  assert.equal(inPin(reply, requestPin)?.connects.length, 1, 'Request ID must be wired');
+}
+
+const serverTrace = {};
+for (const marker of [
+  'SERVER_RECEIVE', 'SERVER_AUTH invalid_request', 'SERVER_AUTH accepted', 'SERVER_AUTH rejected_source', 'SERVER_REPLY',
+]) {
+  const markers = lobbyNodes.filter(node => node.genericId?.nodeId === 1
+    && inPin(node, 0)?.value?.bString?.val === `AUTO_PETS_LOBBY ${marker} requestId=`);
+  assert.equal(markers.length, marker === 'SERVER_REPLY' ? replyNodes.length : 1, marker);
+  serverTrace[marker] = markers.map(node => {
+    const flow = node.pins.find(pin => pin.i1?.kind === 2);
+    const idLog = lobbyNodesByIndex.get(flow?.connects[0]?.id);
+    assert.equal(idLog?.genericId?.nodeId, 1, `Missing native printString for ${marker} request ID`);
+    const convertId = inPin(idLog, 0)?.connects[0]?.id;
+    assert.equal(lobbyNodesByIndex.get(convertId)?.genericId?.nodeId, 180, `Missing native conversion for ${marker} request ID`);
+    return { labelNode: node.nodeIndex, requestIdNode: idLog.nodeIndex };
+  });
+}
 
 const { scripts } = await call('scene_list_client_scripts', { includeSource: true });
 const expectedScriptNames = allScriptSpecs.map(s => s.name);
@@ -201,6 +299,35 @@ assert(type(client_pkg.load("turtle_portrait_renderer")) == "table")
 assert(type(client_pkg.online_bridge) == "table" and type(client_pkg.online_bridge.new) == "function")
 assert(type(client_pkg.ui_online) == "table" and type(client_pkg.ui_online.create) == "function")
 assert(type(client_pkg.ui_shop.ingest_feedback) == "function" and client_pkg.ui_shop.has_active_juice() == false)
+
+-- Execute the read-back bridge via the native API shape, including void SendSignal().
+local logs, wires, handlers = {}, {}, {}
+local native_script = {
+    RegisterServerSignalHandler = function(_, name, callback) handlers[name] = callback end,
+    UnregisterServerSignalHandler = function(_, name) handlers[name] = nil end,
+}
+local native_game = {ServerSignal = function(name)
+    assert(name == "AP_GameChooseMode")
+    return {
+        AddInt = function(_, value) wires[#wires + 1] = value end,
+        AddBool = function(_, value) wires[#wires + 1] = value end,
+        SendSignal = function() assert(#wires == 3) end,
+    }
+end}
+local saved_print = print
+print = function(line) logs[#logs + 1] = line end
+local bridge = client_pkg.online_bridge.new({script = native_script, game = native_game})
+assert(bridge.connect())
+assert(wires[1] == 0 and wires[2] == false and wires[3] == 1)
+handlers.AP_GameLobby("AP_GameLobby", {0, 2, 0, 0, 0, wires[3], 2, 0, 0, 0})
+assert(bridge.lobby_state().synced and bridge.lobby_state().present == 2)
+bridge.detach()
+print = saved_print
+local client_trace = table.concat(logs, " ")
+assert(client_trace:find("CLIENT_SEND requestId=1 mode=0 fill=false", 1, true))
+assert(client_trace:find("CLIENT_SEND_RESULT requestId=1 status=invoked", 1, true))
+assert(client_trace:find("CLIENT_RECEIVE requestId=1 mode=0 present=2", 1, true))
+assert(client_trace:find("CLIENT_RECEIVE_RESULT requestId=1 status=accepted", 1, true))
 
 local catalog = client_pkg.load("autopets.turtle.catalog")
 local release_data = client_pkg.load("autopets.release_data")
@@ -301,6 +428,7 @@ fs.copyFileSync(path.join(checkout, 'LICENSE'), path.join(output, 'MCP-FIXTURE-L
 const build = {
   buildProfile: 'turtle-v4-golden',
   gameVersion: 'turtle-v4-candidate',
+  candidateId: `turtle-v4-native-p0-${sourceRevision.slice(0, 12)}`,
   sourceRevision,
   toolRevision,
   fixtureHash,
@@ -313,6 +441,7 @@ const build = {
   totalLuaBytes,
   scriptSizes,
   players,
+  spawnPoints,
   stageVariables: online.stageVariables,
   playerVariables: online.playerVariables,
   signals: Object.keys(online.signals).sort(),
@@ -320,6 +449,7 @@ const build = {
     id, name, nodeCount, editorCount, signalReferences,
   })),
   listCapacity,
+  lobbyPins: { uplink, reply: { nodes: replyNodes.map(node => node.nodeIndex), pins: replyPins }, serverTrace },
   modules: turtleModules,
   clientModules: bundle.clientModules,
   readback: run53,

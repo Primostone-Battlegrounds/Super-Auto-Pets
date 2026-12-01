@@ -152,7 +152,8 @@ export function nativeGame(lua53, lua54, parse, ids, { profile = 'formal', relea
   const roomSource = gated(room.roomSource, [
     ".on('whenTimerIsTriggered', (event, f) => {", '.onSignal(roomRequest, (event, f) => {',
   ], 8);
-  const lobbySource = selectSource(read('./game_lobby.ts'), internal).replace('id: 1073741825,', `id: ${ids.lobby},`);
+  const lobbySource = selectSource(selectSource(read('./game_lobby.ts'), false, 'turtle-lobby-trace'), internal)
+    .replace('id: 1073741825,', `id: ${ids.lobby},`);
   const clientLayout = gameLayout(shop.rules, internal, buildLabel, previewLobbyGuide);
   const render = convert => {
     const wrap = (name, code, callbacks, argument = '') => [
