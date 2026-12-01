@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { checkFormalBuild } from './product-release.mjs';
+import { checkFormalBuild, checkTurtleDelivery } from './product-release.mjs';
 
 const manifestPath = 'docs/design/manifest.json';
 const designVersion = /^v\d+\.\d+\.\d+$/;
@@ -195,9 +195,11 @@ export function checkPullRequest(root, body, base) {
 
 export function checkBuild(root, build, gil, options) {
   const design = readDesign(root, { ...options, forBuild: true });
-  if (build.buildProfile === 'formal' || options?.delivery) checkFormalBuild(root, build);
+  const turtleDelivery = build.buildProfile === 'turtle-v4-delivery';
+  if (turtleDelivery || options?.delivery) checkTurtleDelivery(root, build);
+  else if (build.buildProfile === 'formal') checkFormalBuild(root, build);
   for (const [key, value] of Object.entries(design)) {
-    if (key !== 'gameVersion' || build.buildProfile !== 'formal') assert.equal(build[key], value, `Build ${key} mismatch`);
+    if (key !== 'gameVersion' || (!turtleDelivery && build.buildProfile !== 'formal')) assert.equal(build[key], value, `Build ${key} mismatch`);
   }
   assert.equal(build.sourceRevision, git(root, ['rev-parse', 'HEAD']).toString().trim(), 'Build Git SHA mismatch');
   assert.match(build.sha256, sha256);

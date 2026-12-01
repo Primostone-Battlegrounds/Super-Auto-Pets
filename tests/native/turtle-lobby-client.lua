@@ -56,6 +56,13 @@ for command in io.lines() do
         local values = {}
         for i = 4, #words do values[i - 3] = tonumber(words[i]) or words[i] end
         assert(client.handlers[words[3]], words[3])(nil, values)
+    elseif verb == "duel_shop_fixture" then
+        local round = assert(math.tointeger(tonumber(words[3]))) * 65536 + 1
+        local seat = player == "A" and 1 or 2
+        local stock = {1, 1, 10, 0, 0, 0, 1, 2, 3, 1, 2}
+        for i = #stock + 1, 41 do stock[i] = 0 end
+        client.handlers.AP_DuelSnapshot(nil, {2, seat, round, 0, false, false, 0, 1, 1, 0, 0, 60, 0, 5, 5, 0})
+        client.handlers.AP_DuelMarket(nil, {round, 1, stock})
     elseif verb == "update" then
         client.bridge.update(assert(tonumber(words[3])))
     elseif verb == "choose" then

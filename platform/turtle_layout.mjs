@@ -178,6 +178,11 @@ function buildLobbyFront() {
       background: PALETTE.woodDockLip, backgroundOpacity: 0.9,
     }),
     ...btnFlat('BtnRoom', [0, -112], [352, 72], '开始对局 · 八人吃鸡', IMG.whitePlate, PALETTE.ctaPrimary, PALETTE.creamText, 24),
+    ...btnFlat('BtnAbandon', [308, -112], [176, 52], '放弃本局', IMG.whitePlate, PALETTE.ctaDanger, PALETTE.creamText, 17, {
+      bgOpts: { visible: false, active: false },
+      txtOpts: { visible: false, active: false },
+      hitOpts: { visible: false, active: false },
+    }),
     ...btnFlat('BtnArena', [-170, -202], [248, 60], '单人竞技场', IMG.whitePlate, PALETTE.ctaWalnutLight, PALETTE.woodText, 20),
     ...btnFlat('BtnDuel', [170, -202], [248, 60], '好友 1v1', IMG.whitePlate, PALETTE.ctaWalnutLight, PALETTE.woodText, 20),
     ...btnFlat('BtnContinue', [290, -202], [248, 60], '继续对局', IMG.whitePlate, PALETTE.ctaHoney, PALETTE.creamText, 20, {

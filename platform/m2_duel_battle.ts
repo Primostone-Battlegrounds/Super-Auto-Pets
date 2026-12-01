@@ -10,6 +10,12 @@ const request = defineSignal('AP_DuelRequest', [
   ['from', 'int'], ['to', 'int'], ['flag', 'int'],
 ] as const);
 const fightClock = 'AP_DuelFightClock';
+// @turtle-duel begin
+const fightReset = defineSignal('AP_DuelFightReset', [['matchId', 'int'], ['ticket', 'int']] as const);
+const matchUpdate = defineSignal('AP_MatchUpdate', [
+  ['matchId', 'int'], ['phase', 'int'], ['ticket', 'int'],
+] as const);
+// @turtle-duel end
 
 function gstsServerDuelBoard(f: BattleFlow, first: bigint[], second: bigint[]): bigint[] {
   const board = f.assemblyList([0n], 'int'); // AP_DUEL_BOARD
@@ -37,10 +43,21 @@ g.server({
   name: '_GSTS_AP_DuelBattle',
   variables: {
     attempt: 0n, active: false, round: 0n, outcome: 0n, openingDone: false, board: [0n], openingState: [0n],
+    // @turtle-duel begin
+    closedMatch: 0n,
+    // @turtle-duel end
     // AP_FAINT_DEFAULTS
     metadata: [0n], // AP_DUEL_OPENING
   },
 }).onSignal(fightStart, (event, f) => {
+  // @turtle-duel begin
+  const stage = f.getSelfEntity();
+  const matchId = f.getCustomVariable(stage, 'AP_MatchId').asType('int');
+  const ticket = f.getCustomVariable(stage, 'AP_AuthTicket').asType('int');
+  if (ticket < 1000n || event.params.ticket !== ticket || !f.equal(event.eventSourceEntity, stage)
+      || matchId <= 0n || f.get('closedMatch') === matchId || event.params.round / 65536n !== matchId
+      || f.getCustomVariable(stage, 'AP_MatchPhase').asType('int') !== 2n) return;
+  // @turtle-duel end
   const priorAttempt = f.get('attempt');
   if (!f.equal(f.getSelfEntity(), event.signalSourceEntity) || event.params.attempt < priorAttempt) return;
   if (event.params.attempt === priorAttempt) {
@@ -64,13 +81,47 @@ g.server({
   f.set('active', true);
   f.startTimer(f.getSelfEntity(), fightClock, true, [1]);
 }).onSignal(fightCancel, (event, f) => {
+  // @turtle-duel begin
+  const stage = f.getSelfEntity();
+  const ticket = f.getCustomVariable(stage, 'AP_AuthTicket').asType('int');
+  if (ticket < 1000n || event.params.ticket !== ticket || !f.equal(event.eventSourceEntity, stage)
+      || event.params.attempt / 65536n !== f.getCustomVariable(stage, 'AP_MatchId').asType('int')) return;
+  // @turtle-duel end
   if (!f.equal(f.getSelfEntity(), event.signalSourceEntity) || event.params.attempt < f.get('attempt')) return;
   f.set('attempt', event.params.attempt);
   f.set('outcome', 0n);
   if (f.get('active')) f.stopTimer(f.getSelfEntity(), fightClock);
   f.set('active', false);
+// @turtle-duel begin
+}).onSignal(fightReset, (event, f) => {
+  const stage = f.getSelfEntity();
+  const ticket = f.getCustomVariable(stage, 'AP_AuthTicket').asType('int');
+  const matchId = event.params.matchId;
+  if (ticket < 1000n || event.params.ticket !== ticket || !f.equal(event.eventSourceEntity, stage)
+      || !f.equal(event.signalSourceEntity, stage) || matchId <= 0n
+      || matchId !== f.getCustomVariable(stage, 'AP_MatchId').asType('int')
+      || f.getCustomVariable(stage, 'AP_GameMode').asType('int') !== 2n) return;
+  if (f.get('closedMatch') !== matchId) {
+    if (f.get('active')) f.stopTimer(stage, fightClock);
+    f.set('closedMatch', matchId);
+    f.set('active', false);
+    f.set('attempt', 0n);
+    f.set('round', 0n);
+    f.set('outcome', 0n);
+    f.set('openingDone', false);
+    f.set('board', f.assemblyList([0n], 'int'));
+    f.set('openingState', f.assemblyList([0n], 'int'));
+  }
+  f.sendSignal(matchUpdate, matchId, 0n, ticket);
+// @turtle-duel end
 }).on('whenTimerIsTriggered', (event, f) => {
   if (event.timerName !== fightClock || !f.get('active')) return;
+  // @turtle-duel begin
+  const stage = f.getSelfEntity();
+  if (f.get('round') / 65536n !== f.getCustomVariable(stage, 'AP_MatchId').asType('int')
+      || f.getCustomVariable(stage, 'AP_MatchPhase').asType('int') !== 2n
+      || f.getListLength(f.getListOfPlayerEntitiesOnTheField()) === 0n) return;
+  // @turtle-duel end
   const board = f.get('board');
   // AP_FAINT_READS
   const metadata = f.get('metadata');

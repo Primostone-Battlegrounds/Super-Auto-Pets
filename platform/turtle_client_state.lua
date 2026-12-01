@@ -38,6 +38,7 @@ local function fail(self, reason, custom_msg)
 end
 local function clear_overlays(self)
     self.settings_open, self.guide_open, self.exit_open, self.confirm_lobby_open, self.mode_intro_open = false, false, false, false, nil
+    self.confirm_abandon = nil
 end
 local function new_battle_ctrl(self)
     return battle_ctrl_mod.new({
@@ -98,7 +99,19 @@ function client:restart(opts)
     return self:start_mode(mode, merged)
 end
 function client:return_to_lobby() clear_overlays(self); self.screen = "lobby"; return true end
-function client:can_continue() return self.session ~= nil and not session_mod.is_ended(self.session) end
+function client:can_continue() return session_mod.can_resume(self.session) end
+function client:open_abandon(target, fill)
+    clear_overlays(self)
+    self.confirm_abandon = {target = target, fill = fill == true}
+    return true
+end
+function client:close_abandon() self.confirm_abandon = nil; return true end
+function client:abandon_match()
+    self.session, self.last_settlement = nil, nil
+    self.shop_ctrl:reset_round()
+    self.battle_ctrl = new_battle_ctrl(self)
+    return self:return_to_lobby()
+end
 function client:continue_match()
     if not self:can_continue() then return fail(self, "no_active_match", "当前没有可继续的对局。") end
     clear_overlays(self)
@@ -107,8 +120,9 @@ function client:continue_match()
         self.screen = ses.run.phase == "preparation" and "shop" or ses.run.phase == "battle" and "battle" or "settlement"
     else
         local snap = session_mod.room_snapshot(ses)
-        self.screen = (snap and snap.phase == "preparation") and "shop"
-            or (self.battle_ctrl:has_battle() and not self.battle_ctrl.finished) and "battle" or "settlement"
+        local watching = self.battle_ctrl:has_battle() and not self.battle_ctrl.finished
+        self.screen = watching and "battle"
+            or (snap and snap.active ~= false and (snap.phase == "preparation" or snap.phase == "battle")) and "shop" or "settlement"
     end
     return true
 end
@@ -457,14 +471,16 @@ function client:view_model()
             kind = "petpedia", id = self.petpedia_state.selected_id, entry_kind = self.petpedia_state.selected_kind,
         }, self.catalog, self.art, self.pet_index)
     end
-    local ov = self.settings_open and "settings" or (self.confirm_lobby_open and "confirm_lobby")
+    local ov = self.settings_open and "settings" or (self.confirm_abandon and "confirm_abandon")
+        or (self.confirm_lobby_open and "confirm_lobby")
         or (self.exit_open and "exit") or (self.guide_open and "guide")
         or (self.mode_intro_open and "mode_intro") or nil
     local st = self.settings
     return {
         screen = self.screen, effective_screen = self.settings_open and "settings" or self.screen,
         active_overlay = ov, settings_open = self.settings_open, guide_open = self.guide_open,
-        exit_open = self.exit_open, confirm_lobby_open = self.confirm_lobby_open, mode_intro_open = self.mode_intro_open,
+        exit_open = self.exit_open, confirm_lobby_open = self.confirm_lobby_open, confirm_abandon = self.confirm_abandon,
+        mode_intro_open = self.mode_intro_open,
         overlays = {mode_intro = self.mode_intro_open, active = ov},
         settings = {audio_mode = st.audio_mode, sound_enabled = st.sound_enabled, bgm_enabled = st.bgm_enabled,
             screen_shake = st.screen_shake, default_speed = st.default_speed, beginner_tips = st.beginner_tips},

@@ -31,10 +31,11 @@ const setList = (source, marker, values) =>
 const initialize = (source, marker, length) =>
   replace(source, `[0n], 'int'); // AP_ROOM_${marker}`, `[${literals(Array(length).fill(0))}], 'int');`);
 
-export function nativeRoom(lua53, lua54, parse, roomId, fightId, seed, cadence = 1, wait, profile = 'compatibility') {
+export function nativeRoom(lua53, lua54, parse, roomId, fightId, seed, cadence = 1, wait, profile = 'compatibility', roomBotId) {
   assert.ok(Number.isInteger(cadence) && cadence >= 1 && cadence <= 3, 'Cadence must be 1–3 seconds');
   assert.ok(wait === undefined || Number.isInteger(wait) && wait >= 0 && wait <= 60, 'Room wait must be 0–60 seconds');
   assert.ok(profile === 'compatibility' || profile === 'release');
+  const lifecycle = roomBotId !== undefined;
   const sources = executable => execFileSync(executable, ['-E', 'platform/m3_room_data.lua', String(seed), profile], {
     cwd: project, timeout: 30_000, encoding: 'utf8',
   });
@@ -88,6 +89,10 @@ export function nativeRoom(lua53, lua54, parse, roomId, fightId, seed, cadence =
   const initialTable = Array(92).fill(0);
   for (let seat = 0; seat < 8; seat += 1) initialTable[seat] = settings.STARTING_LIVES;
   for (const index of [74, 75, 79, 80, 81]) initialTable[index] = -1;
+  if (lifecycle) {
+    room = setList(room, 'INITIAL_TABLE', initialTable);
+    room = setList(room, 'INITIAL_RANDOM', random);
+  }
   room = setList(room, 'TABLE', initialTable);
   room = setList(room, 'PRIORITY', ranks);
   room = setList(room, 'SEEDS', seeds);
@@ -103,10 +108,62 @@ export function nativeRoom(lua53, lua54, parse, roomId, fightId, seed, cadence =
     : `f, board, ${faintArguments}, false`;
   fight = replace(fight, '// AP_ROOM_COLLISION',
     `if (outcome === 0n) outcome = ${battle.collisionFunction}(${collisionArguments});`);
+  let matchDeclarations = '';
+  let botSource;
+  if (lifecycle) {
+    room = room.replace(/^.*\/\/ AP_ROOM_LEGACY_.*\n/gm, '')
+      .replace(/^ *\/\/ @room-legacy begin\n[\s\S]*?^ *\/\/ @room-legacy end\n/gm, '')
+      .replace(`const soloDirect = present === 1n && platform.playerCount === 1n
+        && f.enumerationsEqual(platform.playMode, GameplayMode.Play);`,
+        'const soloDirect = present >= platform.playerCount;')
+      .replaceAll('/* match round */ round', '(generation * 65536n + round)')
+      .replace('/* match input */ event.params.round',
+        '(bot ? event.params.round : event.params.round % 65536n)');
+    matchDeclarations = `
+const matchUpdate = defineSignal('AP_MatchUpdate', [
+  ['matchId', 'int'], ['phase', 'int'], ['ticket', 'int'],
+] as const);
+const roomFightReset = defineSignal('AP_RoomFightReset', [['matchId', 'int'], ['ticket', 'int']] as const);
+const roomBotPlan = defineSignal('AP_RoomBotPlan', [
+  ['ticket', 'int'], ['round', 'int'], ['seat', 'int'], ['attempt', 'int'], ['stock', 'int_list'],
+] as const);
+`;
+    // Share the same planner with the standalone room. The isolated graph
+    // leaves room below the editor weight limit for the lifecycle controller.
+    const start = room.indexOf('function gstsServerRoomBotPlan(');
+    const end = room.indexOf('function gstsServerRoomPair(', start);
+    assert.ok(start > 0 && end > start);
+    const plan = room.slice(start, end);
+    const constants = room.split('\n').filter(line =>
+      /^const room(BotLimit|Capacity|CompatibilityTier|CompatibilityPets) = /.test(line));
+    botSource = [shop.source, "import { g } from 'genshin-ts/runtime/core';", declarations, matchDeclarations,
+      ...constants, plan, `
+g.server({ id: ${roomBotId}, name: '_GSTS_AP_EightBot', variables: {} })
+.onSignal(roomBotPlan, (event, f) => {
+  const stage = f.getSelfEntity();
+  const ticket = f.getCustomVariable(stage, 'AP_RoomTicket').asType('int');
+  if (ticket <= 0n || ticket !== event.params.ticket || !f.equal(stage, event.signalSourceEntity)
+      || !f.equal(stage, event.eventSourceEntity)
+      || f.getCustomVariable(stage, 'AP_MatchPhase').asType('int') !== 2n) return;
+  const seat = event.params.seat;
+  const attempt = event.params.attempt;
+  if (seat < 0n || seat >= roomCapacity || attempt < 0n || attempt > roomBotLimit + 1n) return;
+  const plan = gstsServerRoomBotPlan(f, event.params.stock, seat, attempt);
+  f.sendSignal(roomRequest, f.getCorrespondingValueFromList(plan, 0n), event.params.round, seat + 1n,
+    f.getCorrespondingValueFromList(plan, 1n), f.getCorrespondingValueFromList(plan, 2n), 0n - ticket, attempt + 1n);
+});
+`].join('\n');
+    room = room.slice(0, start) + room.slice(end);
+  } else {
+    const standalone = input => input.replace(/^ *\/\/ @room-match begin\n[\s\S]*?^ *\/\/ @room-match end\n/gm, '')
+      .replace(/ \/\/ AP_ROOM_LEGACY_\w+/g, '');
+    room = standalone(room);
+    fight = standalone(fight);
+  }
   assert.doesNotMatch(room + fight, /\/\/ AP_ROOM_/);
   return {
-    roomSource: [shop.source, declarations, room].join('\n'),
-    fightSource: [shop.source, battle.source, declarations, fight].join('\n'),
-    configuration, shopCatalog: { ...shop.catalog, battle: battleCatalog }, settings,
+    roomSource: [shop.source, declarations, matchDeclarations, room].join('\n'),
+    fightSource: [shop.source, battle.source, declarations, matchDeclarations, fight].join('\n'),
+    botSource, configuration, shopCatalog: { ...shop.catalog, battle: battleCatalog }, settings,
   };
 }

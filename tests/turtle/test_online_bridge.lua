@@ -1015,6 +1015,101 @@ function tests.decoupled_playback_non_truncation_spectator_and_reconnect()
     br.destroy()
 end
 
+function tests.preserves_explicit_bgm_preference_until_authentication()
+    local bus = make_bus()
+    local b = bridge_mod.new({transport = bus.transport_for("p")})
+    assert(b.connect())
+    assert(b.set_bgm(true, false))
+    assert(b.set_bgm(false))
+    assert(bus.sent[#bus.sent].name == "AP_AudioBgm")
+    bus.deliver("p", "AP_SessionToken", {1, 2, 3})
+    local function authenticated_bgm_count()
+        local count = 0
+        for _, packet in ipairs(bus.sent) do
+            if packet.name == "AP_AuthAction" and packet.values[4] == 4 then
+                assert(packet.values[5] == 0, "authentication must apply the user's pending mute")
+                count = count + 1
+            end
+        end
+        return count
+    end
+    assert(authenticated_bgm_count() == 1)
+    bus.deliver("p", "AP_SessionToken", {1, 2, 3})
+    assert(authenticated_bgm_count() == 1)
+end
+
+function tests.authoritative_lifecycle_waits_for_shop_and_rejects_old_generations()
+    local bus, entered = make_bus(), {}
+    local b = bridge_mod.new({
+        transport = bus.transport_for("p"),
+        on_mode_started = function(mode) entered[#entered + 1] = mode end,
+    })
+    assert(b.connect())
+    local function last_id()
+        local pkt = bus.sent[#bus.sent]
+        assert(pkt.name == "AP_GameChooseMode")
+        return pkt.values[3]
+    end
+    local function lobby(mode, command, requested_id, id, phase, participant, reason)
+        bus.deliver("p", "AP_GameLobby", {mode, 1, 0, command, reason or 0, requested_id, 1, 1, 0,
+            command == 0 and 0 or requested_id, id, phase, participant})
+    end
+    local stock = pack_shop_wire({round = 1, tier = 1, gold = 10})
+    local function room(id, revision, phase, raw, life)
+        bus.deliver("p", "AP_RoomView", {revision, phase, id * 65536 + 1, 1, 1, 1, 0, false,
+            {life or 5,5,5,5,5,5,5,5}, {}, {}, {}, raw, 0, 60})
+    end
+    lobby(0, 0, last_id(), 0, 0, 0)
+    assert(b.request_mode("room"))
+    assert(bus.sent[#bus.sent].values[4] == 0)
+    lobby(8, 8, last_id(), 1, 1, 1)
+    assert(b.lobby_state().starting and #entered == 0)
+    room(1, 1, 1, {})
+    assert(#entered == 0 and not b.send_shop_action("reroll"))
+    assert(b.cancel_pending())
+    assert(bus.sent[#bus.sent].values[1] == 3 and bus.sent[#bus.sent].values[4] == 1)
+    lobby(8, 3, last_id(), 1, 3, 2)
+    assert(b.query_lobby())
+    lobby(0, 0, last_id(), 1, 0, 0)
+    assert(b.request_mode("room"))
+    assert(bus.sent[#bus.sent].values[4] == 1)
+    lobby(8, 8, last_id(), 2, 1, 1)
+    room(2, 1, 2, stock)
+    assert(#entered == 0, "shop alone does not prove a RUNNING generation")
+    assert(b.query_lobby())
+    lobby(8, 0, last_id(), 2, 2, 1)
+    assert(#entered == 1 and b.shop_snapshot().round == 1)
+    room(1, 99, 5, stock)
+    assert(b.match_state().revision == 1, "last generation's high revisions must be ignored")
+    assert(b.send_shop_action("reroll"))
+    assert(bus.sent[#bus.sent].values[2] == 2 * 65536 + 1)
+    local c = require("turtle_client_state").new()
+    assert(c:start_mode("room", {online_bridge = b, require_online = true}))
+    room(2, 2, 4, stock, 0)
+    assert(c:sync_server_state("match") and c.screen == "settlement")
+    c:return_to_lobby()
+    assert(c:can_continue() and b.lobby_state().can_resume)
+    assert(c:continue_match() and c.screen == "settlement", "eliminated player can resume watching an ongoing room")
+    assert(b.leave_match())
+    assert(bus.sent[#bus.sent].values[1] == 4 and bus.sent[#bus.sent].values[4] == 2)
+    lobby(8, 4, last_id(), 2, 2, 2)
+    assert(b.lobby_state().participant == 2 and b.match_state() == nil)
+    room(2, 100, 2, stock)
+    assert(b.match_state() == nil, "late view cannot restore a released participant")
+    assert(b.query_lobby())
+    lobby(0, 0, last_id(), 2, 0, 0)
+    assert(b.request_mode("room"))
+    lobby(8, 8, last_id(), 3, 1, 1)
+    room(3, 1, 2, stock)
+    assert(b.query_lobby())
+    lobby(8, 0, last_id(), 3, 2, 1)
+    assert(b.match_state().match_id == 3)
+    local before = #bus.sent
+    local ok, reason = adapter.apply_shop(c.session, "reroll", {})
+    assert(not ok and reason == "wrong_phase" and #bus.sent == before,
+        "a stale view session must not act on a newer match through the same bridge")
+end
+
 local names = {}
 for k in pairs(tests) do names[#names + 1] = k end
 table.sort(names)

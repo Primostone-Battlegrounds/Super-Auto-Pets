@@ -176,7 +176,7 @@ export function turtleLayout() {
   return buildTurtleLayout(turtleInterface, turtleScript);
 }
 
-export function bundleTurtlePackages(parse) {
+export function bundleTurtlePackages(parse, buildStartupLog) {
   const artSet = new Set(artModules);
   const engineStateSet = new Set([...engineAndStateModules, ...artModules]);
   const allSet = new Set([...engineAndStateModules, ...artModules, ...uiModules]);
@@ -287,7 +287,12 @@ export function bundleTurtlePackages(parse) {
     ].join('\n'),
   );
 
-  const entrySource = fs.readFileSync(new URL('./turtle_ui.lua', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  let entrySource = fs.readFileSync(new URL('./turtle_ui.lua', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  if (buildStartupLog) {
+    const start = 'function OnStart()';
+    assert.equal(entrySource.split(start).length, 2, 'Expected one Turtle client startup');
+    entrySource = entrySource.replace(start, `${start}\n    print(${JSON.stringify(buildStartupLog)})`);
+  }
   parse(entrySource, { luaVersion: '5.3' });
 
   const libraryScripts = [
@@ -304,12 +309,12 @@ export function bundleTurtlePackages(parse) {
   return { libraryScripts, entrySource };
 }
 
-export function nativeTurtle(parse) {
+export function nativeTurtle(parse, { buildStartupLog } = {}) {
   const layout = turtleLayout();
   const layoutMetrics = countLayoutMetrics(layout);
   assert.ok(layoutMetrics.total <= 850, `Layout exceeds 850 control budget (${layoutMetrics.total})`);
   assert.ok(layoutMetrics.maxChildren <= 48, `Container exceeds 48 child budget (${layoutMetrics.maxChildren})`);
-  const { libraryScripts, entrySource } = bundleTurtlePackages(parse);
+  const { libraryScripts, entrySource } = bundleTurtlePackages(parse, buildStartupLog);
   return {
     interface: turtleInterface,
     script: turtleScript,

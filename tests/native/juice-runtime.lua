@@ -638,6 +638,112 @@ for _, missing in ipairs({"controller", "transport"}) do
     end)
 end
 
+test("mounted Turtle authenticates and preserves authoritative lifecycle across menu actions", function()
+    local env, node, _, receive, _, _, requests, handlers, _, _, app_ref =
+        host("platform/turtle_ui.lua", "", nil, true)
+    local old_color, old_enum, old_game = _G.Color, _G.Enum, _G.game
+    _G.Color, _G.Enum, _G.game = env.Color, env.Enum, env.game
+    local ok, err = pcall(function()
+        env.OnStart()
+        local app = app_ref()
+        local function press(path) assert(node("Stage/" .. path).click)({touchId = 1}) end
+        local function last_auth(kind, command, match_id)
+            local req = requests[#requests]
+            assert(req.signal == "AP_AuthAction" and req[4] == kind and req[5] == command)
+            if match_id then assert(req[8] == match_id) end
+            return req[7]
+        end
+        local stock = {1, 1, 10, 0, 0, 0, 1, 2, 3, 1, 2}
+        for i = #stock + 1, 41 do stock[i] = 0 end
+        local function lobby(mode, cmd, req, id, phase, participant, reason)
+            receive("AP_GameLobby", {mode, 1, 0, cmd, reason or 0, req, 1, 1, 0, cmd == 0 and 0 or req,
+                id, phase, participant})
+        end
+        local function view(id, revision)
+            receive("AP_RoomView", {revision, 2, id * 65536 + 1, 1, 1, 1, 0, false, {5,5,5,5,5,5,5,5},
+                {}, {}, {}, stock, 0, 60})
+        end
+        assert(handlers.AP_SessionToken and requests[1].signal == "AP_GameChooseMode" and #requests[1] == 4)
+        receive("AP_SessionToken", {123456, 789012, 42})
+        local poll = last_auth(1, 0, 0)
+        lobby(0, 0, poll, 0, 0, 0)
+        press("LobbyFront/BtnRoomHit")
+        lobby(8, 8, last_auth(1, 8, 0), 1, 1, 1)
+        assert(app.raw.session == nil and node("Stage/LobbyFront/BtnContinueLabel").text == "取消开局")
+        press("LobbyFront/BtnContinueHit")
+        lobby(8, 3, last_auth(1, 3, 1), 1, 3, 1)
+        env.OnUpdate(2)
+        lobby(0, 0, last_auth(1, 0, 0), 1, 0, 0)
+
+        press("LobbyFront/BtnRoomHit")
+        lobby(8, 8, last_auth(1, 8, 1), 2, 1, 1)
+        view(2, 1)
+        assert(app.raw.session == nil, "do not expose the shop before RUNNING")
+        env.OnUpdate(2)
+        lobby(8, 0, last_auth(1, 0, 0), 2, 2, 1)
+        local current = assert(app.raw.session)
+        assert(current.match_id == 2 and app.raw.screen == "shop")
+        press("Overlays/BtnCloseHit")
+        press("TopHud/BtnLobbyHit")
+        press("Overlays/BtnConfirmHit")
+        assert(app.raw.session == current and app.raw.screen == "lobby")
+        view(2, 2)
+        assert(app.raw.screen == "lobby", "new server state must not navigate away from the lobby")
+        press("LobbyFront/BtnContinueHit")
+        assert(app.raw.session == current and app.raw.screen == "shop")
+        last_auth(3, 0)
+        press("TopHud/BtnLobbyHit")
+        press("Overlays/BtnConfirmHit")
+        press("LobbyFront/BtnDuelHit")
+        assert(app.raw.session == current and not app.raw.confirm_abandon)
+        assert(node("Stage/LobbyFront/LobbyTip").text:find("等待好友", 1, true))
+
+        press("LobbyFront/BtnArenaHit")
+        assert(node("Stage/Overlays/ModalTitle").text == "放弃本局")
+        press("Overlays/BtnCloseHit")
+        assert(app.raw.session == current)
+        press("LobbyFront/BtnArenaHit")
+        press("Overlays/BtnConfirmHit")
+        lobby(8, 4, last_auth(1, 4, 2), 2, 3, 2)
+        assert(app.raw.session == current and app.raw.screen == "lobby", "wait for authoritative cleanup")
+        env.OnUpdate(2)
+        lobby(0, 0, last_auth(1, 0, 0), 2, 0, 0)
+        assert(app.raw.session and app.raw.session.mode == "arena" and app.raw.screen == "shop")
+        view(2, 99)
+        assert(app.raw.session.mode == "arena" and app.raw.screen == "shop")
+
+        local arena = app.raw.session
+        press("Overlays/BtnCloseHit")
+        press("TopHud/BtnLobbyHit")
+        press("Overlays/BtnConfirmHit")
+        lobby(0, 0, last_auth(1, 0, 0), 2, 0, 0)
+        press("LobbyFront/BtnRoomHit")
+        press("Overlays/BtnConfirmHit")
+        assert(app.raw.session == arena, "keep Arena until the requested online shop is ready")
+        lobby(0, 8, last_auth(1, 8, 2), 2, 0, 0, 9)
+        assert(app.raw.session == arena and app.can_continue(), "a refused request must preserve Arena")
+        press("LobbyFront/BtnRoomHit")
+        press("Overlays/BtnConfirmHit")
+        env.OnUpdate(6.1)
+        assert(app.raw.session == arena and app.can_continue(), "a timed-out request must preserve Arena")
+        lobby(0, 0, last_auth(1, 0, 0), 2, 0, 0)
+        press("LobbyFront/BtnRoomHit")
+        press("Overlays/BtnConfirmHit")
+        lobby(8, 8, last_auth(1, 8, 2), 3, 1, 1)
+        view(3, 1)
+        assert(app.raw.session == arena)
+        env.OnUpdate(2)
+        lobby(8, 0, last_auth(1, 0, 0), 3, 2, 1)
+        assert(app.raw.session.match_id == 3 and app.raw.screen == "shop", "RUNNING completes the confirmed switch")
+
+        env.OnDisable()
+        assert(not handlers.AP_SessionToken)
+        env.OnDestroy()
+    end)
+    _G.Color, _G.Enum, _G.game = old_color, old_enum, old_game
+    assert(ok, err)
+end)
+
 test("formal game_ui OnDisable and show_section stop room audio and unbind AP_RoomView", function()
     local env, node, click, receive, audio, active, requests, handlers, register_counts = host("platform/game_ui.lua", "")
     env.online_portrait_home = "PortraitPool"

@@ -3,10 +3,10 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { gameInterface, gameScript } from '../platform/game-native.mjs';
+import { turtleInterface, turtleScript, turtleSeed } from '../platform/turtle-native.mjs';
 import { checkBuild } from './design-contract.mjs';
 import { nativeSimulatorSave } from './simulator-native.mjs';
-import { checkFormalClient, formalDeliveryFilename } from './product-release.mjs';
+import { formalDeliveryFilename, turtleBuildStartupLog } from './product-release.mjs';
 
 const [mcpCheckout, downloadedGil, buildManifest, artifactId, artifactDigest] = process.argv.slice(2);
 assert.ok(mcpCheckout && downloadedGil && buildManifest && artifactId && artifactDigest,
@@ -33,26 +33,34 @@ const [{ Service }, { listRespawnPoints }] = await Promise.all([loadTool('core.m
 
 const service = new Service({ workspace: path.dirname(mapPath), saveRoots: [], allowLive: false });
 const inspected = service.inspectMap({ mapPath });
-const graphs = items => items.map(({ id, name, nodeCount, editorCount }) => ({ id, name, nodeCount, editorCount }))
+const graphs = items => items.map(({ id, name, nodeCount, editorCount, nodePayloadHash }) => ({
+  id, name, nodeCount, editorCount, nodePayloadHash,
+}))
   .sort((a, b) => a.id - b.id);
 assert.equal(inspected.sha256, build.sha256);
 assert.deepEqual(graphs(inspected.graphs), graphs(build.graphs));
+assert.deepEqual(inspected.signals.map(({ name }) => name).filter(name => name.startsWith('AP_')).sort(), build.signals);
 assert.deepEqual(listRespawnPoints({ mapPath }).players, build.players);
-const { readback, receipt, save } = await nativeSimulatorSave(checkout, mapPath, gameInterface);
-assert.equal(receipt.controls, build.controls + 1); // Simulator includes the interface root.
-assert.deepEqual(receipt.scripts.map(({ name }) => name), [gameScript]);
-assert.deepEqual(readback.interface.scripts, [gameScript]);
-assert.deepEqual(receipt.scriptParameters, { [gameScript]: {} });
-checkFormalClient(readback.interface, save.assets.scripts[0].source, build);
+const { readback, receipt, save } = await nativeSimulatorSave(checkout, mapPath, turtleInterface);
+assert.equal(receipt.controls, build.controlCount);
+assert.deepEqual(receipt.scripts.map(({ name }) => name).sort(), Object.keys(build.scriptSizes).sort());
+assert.deepEqual(readback.interface.scripts, [{ name: turtleScript, values: { seed: turtleSeed } }]);
+const entryScript = save.assets.scripts.find(script => script.path === `${turtleScript}.lua`);
+assert.ok(entryScript?.source.includes(`function OnStart()\n    print(${JSON.stringify(turtleBuildStartupLog(build))})`),
+  'Downloaded Turtle client has a different startup identity');
+const stage = readback.interface.controls.find(control => control.name === 'Stage');
+const lobby = stage.children.find(control => control.name === 'LobbyFront');
+const lobbyChoices = ['BtnArenaHit', 'BtnDuelHit', 'BtnRoomHit'];
+for (const name of lobbyChoices) assert.ok(lobby.children.some(control => control.name === name && control.kind === 'cursorArea'), name);
 
 console.log(JSON.stringify({
   sourceRevision: build.sourceRevision,
+  buildId: build.buildId,
   artifactId,
   filename: path.basename(mapPath),
   sha256: build.sha256,
   bytes: gil.length,
   gameVersion: build.gameVersion,
   modes: build.modes,
-  nativeReadback: { graphs: inspected.graphs.length, controls: build.controls, scripts: receipt.scripts,
-    lobbyChoices: ['Room'] },
+  nativeReadback: { graphs: inspected.graphs.length, controls: receipt.controls, scripts: receipt.scripts, lobbyChoices },
 }, null, 2));

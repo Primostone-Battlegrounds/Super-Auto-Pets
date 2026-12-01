@@ -15,7 +15,36 @@ export function formalBuildLabel({ gameVersion, sourceRevision }) {
 }
 
 export function formalDeliveryFilename(build) {
-  return `super-auto-pets-${formalBuildLabel(build).replace(' · ', '-')}.gil`;
+  const versionedRevision = formalBuildLabel(build).replace(' · ', '-');
+  if (!build.buildId) return `super-auto-pets-${versionedRevision}.gil`;
+  turtleBuildStartupLog(build);
+  return `super-auto-pets-v${build.gameVersion}-${build.buildId}.gil`;
+}
+
+export const turtleDeliveryModes = ['arena', 'duel', 'eight-player'];
+
+export function turtleBuildStartupLog({ sourceRevision, buildId }) {
+  assert.match(sourceRevision, /^[a-f0-9]{40}$/u);
+  const short = sourceRevision.slice(0, 12);
+  assert.match(buildId, new RegExp(`^${short}-[a-f0-9]{32}$`, 'u'), 'Invalid build ID for source revision');
+  return `AUTO_PETS_BUILD sha=${short} build=${buildId}`;
+}
+
+export function checkTurtleDelivery(root, build) {
+  const { scope, releaseScopeSha256 } = readProductRelease(root);
+  assert.equal(build.buildProfile, 'turtle-v4-delivery', 'Required Turtle delivery profile');
+  assert.equal(build.releaseScopeSha256, releaseScopeSha256, 'Build used a different online core scope');
+  assert.equal(build.gameVersion, scope.gameVersion);
+  assert.equal(build.deliveryFilename, formalDeliveryFilename(build), 'Delivery filename must identify the build ID');
+  assert.deepEqual(build.modes, turtleDeliveryModes, 'Missing Turtle modes');
+  assert.deepEqual(build.graphs.map(graph => graph.name).sort(), [
+    '_GSTS_AP_DuelBattle', '_GSTS_AP_DuelProbe', '_GSTS_AP_EightBot', '_GSTS_AP_EightFight',
+    '_GSTS_AP_EightRoom', '_GSTS_AP_GameLobby',
+  ], 'Missing Turtle graphs');
+  assert.deepEqual(Object.keys(build.scriptSizes).sort(), [
+    'auto_pets_turtle_v3', 'turtle_art_pkg', 'turtle_client_pkg', 'turtle_engine_pkg',
+  ], 'Missing Turtle Lua scripts');
+  checkReleaseCatalog(scope, build.catalog);
 }
 
 export function checkFormalClient(ui, source, build) {

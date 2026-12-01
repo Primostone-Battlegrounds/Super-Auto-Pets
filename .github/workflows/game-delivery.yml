@@ -52,14 +52,19 @@ jobs:
       - name: Prepare pinned Beyond Simulator
         run: sh scripts/simulator-setup.sh "$RUNNER_TEMP/beyond-simulator" "$RUNNER_TEMP/simulator-setup"
       - name: Build and verify the game package
+        shell: bash
         env:
-          SIMULATOR_REQUIRE_TEXT: '1'
+          MILIASTRA_MCP_CHECKOUT: ${{ runner.temp }}/miliastra-mcp
+          MILIASTRA_MCP_ROOT: ${{ runner.temp }}/miliastra-mcp
+          MILIASTRA_SIM_ROOT: ${{ runner.temp }}/beyond-simulator
+          MILIASTRA_SIM_SCRATCH: ${{ runner.temp }}/simulator-runtime
+          TURTLE_CANDIDATE_DIR: ${{ runner.temp }}/game-package
         run: |
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
-          package="$RUNNER_TEMP/game-package"
-          node tests/native/verify-game.mjs "$RUNNER_TEMP/miliastra-mcp" "$RUNNER_TEMP/game-validation" lua5.3 "$package"
-          node scripts/simulator-verify.mjs "$RUNNER_TEMP/miliastra-mcp" "$RUNNER_TEMP/beyond-simulator" \
-            "$package/super-auto-pets.gil" "$RUNNER_TEMP/simulator-evidence"
+          package="$TURTLE_CANDIDATE_DIR"
+          node tests/native/verify-turtle-native.mjs "$MILIASTRA_MCP_CHECKOUT" "$RUNNER_TEMP/game-validation" lua5.3 "$package" --delivery
+          node --test tests/native/turtle-lobby.test.mjs tests/native/multiplayer-session-auth.test.mjs tests/native/duel-lifecycle.test.mjs
+          node scripts/verify-turtle-v4-sim.mjs --gil "$package/super-auto-pets.gil" --out "$RUNNER_TEMP/simulator-evidence"
           node scripts/record-acceptance.mjs "$package" "$RUNNER_TEMP/sap-rules.log" "$RUNNER_TEMP/simulator-evidence"
       - name: Test GitHub delivery of the verified game package
         uses: ./.github/actions/game-transfer

@@ -73,6 +73,7 @@ local function make_literal_transport(script)
                 s:AddInt(fields[1][2] or 0)
                 s:AddBool(fields[2][2] == true)
                 s:AddInt(fields[3][2] or 0)
+                s:AddInt(fields[4][2] or 0)
                 s:SendSignal()
             elseif name == "AP_DuelRequest" then
                 local s = game.ServerSignal("AP_DuelRequest")
@@ -113,20 +114,63 @@ function M.create(opts)
     local on_refresh = opts.on_refresh
     local on_mode_enter = opts.on_mode_enter
     local transport = opts.transport or make_literal_transport(opts.script)
-    local bridge
+    local bridge, queued_switch, arena_switch
+
+    local function enter(mode)
+        if on_mode_enter then on_mode_enter(mode) end
+        if mode == "arena" then return app.start_mode(mode) end
+        local ok, reason = app.start_mode(mode, {online_bridge = bridge, require_online = true})
+        if ok then app.sync_server_state("lobby") end
+        return ok, reason
+    end
+
+    local function start(mode, fill)
+        if mode == "arena" then return enter(mode) end
+        return bridge.request_mode(mode, {fill = fill})
+    end
+
+    local function apply_leave()
+        if not queued_switch then return end
+        local lb = bridge.lobby_state()
+        if lb.pending then return end
+        if lb.last_reason > 0 then queued_switch = nil; return end
+        if lb.ending then return end
+        if lb.phase == 0 or lb.participant == 2 or lb.match_id > queued_switch.match_id then
+            local target, fill = queued_switch.target, queued_switch.fill
+            local can_start = target == "arena" or lb.phase == 0
+            if target and not can_start and (lb.mode == "duel" or lb.phase ~= 2) then return end
+            queued_switch = nil
+            app.abandon_match()
+            if target and can_start then
+                start(target, fill)
+            elseif target then
+                bridge.set_feedback("其他玩家仍在对局，暂时无法开始新的联机对局。")
+            end
+        elseif lb.phase == 2 then
+            queued_switch = nil
+        end
+    end
 
     bridge = bridge_mod.new({
         transport = transport,
+        require_lifecycle = opts.require_lifecycle,
         on_mode_started = function(mode, lb)
-            if on_mode_enter then on_mode_enter(mode) end
-            app.start_mode(mode, { online_bridge = bridge, require_online = true })
-            app.sync_server_state("lobby", lb)
+            local confirmed = arena_switch and arena_switch.source == raw_client.session
+                and arena_switch.mode == mode and arena_switch.match_id == lb.match_id
+            if confirmed then arena_switch = nil end
+            if lb.lifecycle and ((app.can_continue() and not confirmed) or raw_client.exit_open or raw_client.settings_open
+                or (raw_client.screen and raw_client.screen ~= "lobby")) then return end
+            enter(mode)
             if on_refresh then on_refresh() end
         end,
         on_update = function(kind, payload)
             if kind == "action_timeout" then
                 if app.report_online_error then app.report_online_error(payload) end
-            elseif kind ~= "lobby" then
+            elseif kind == "lobby" then
+                if arena_switch and not payload.pending and (payload.last_reason > 0 or payload.phase == 0
+                    or payload.match_id ~= arena_switch.match_id) then arena_switch = nil end
+                apply_leave()
+            else
                 app.sync_server_state(kind, payload)
             end
             if on_refresh then on_refresh() end
@@ -137,10 +181,6 @@ function M.create(opts)
             if on_refresh then on_refresh() end
         end,
     })
-
-    if transport then
-        bridge.connect()
-    end
 
     local ctl = { bridge = bridge }
 
@@ -154,37 +194,89 @@ function M.create(opts)
     end
 
     function ctl.request_mode(mode)
-        if bridge and bridge.is_connected() then
-            local st = bridge.lobby_state()
-            if st.mode == mode then
-                if app.can_continue() and raw_client.session and raw_client.session.mode == mode then
-                    app.continue_match()
-                else
-                    if on_mode_enter then on_mode_enter(mode) end
-                    app.start_mode(mode, { online_bridge = bridge, require_online = true })
-                    bridge.sync(false)
-                end
-                return true
+        local st = bridge.lobby_state()
+        local fill
+        if mode ~= "arena" then
+            if not st.connected then
+                local message = "千星联机暂不可用，请重新进入关卡后重试。"
+                if app.report_online_error then app.report_online_error(message) end
+                return nil, "no_transport", message
             end
-            if mode == "room" and st.confirm_fill then
-                return bridge.confirm_bot_fill()
+            if not st.lifecycle and st.mode == mode then
+                if app.can_continue() and raw_client.session and raw_client.session.mode == mode then return app.continue_match() end
+                local ok, reason = enter(mode)
+                bridge.sync(false)
+                return ok, reason
             end
-            return bridge.request_mode(mode)
+            local ok, detail, message = bridge.check_mode(mode)
+            if not ok then
+                if message and detail == "action_in_progress" then bridge.set_feedback(message) end
+                return ok, detail, message
+            end
+            fill = detail
         end
-        local message = "千星联机暂不可用，请重新进入关卡后重试。"
-        if app.report_online_error then app.report_online_error(message) end
-        return nil, "no_transport", message
+        if st.starting or st.pending or st.ending then
+            bridge.set_feedback("正在处理对局请求，请稍候。")
+            return nil, "action_in_progress"
+        end
+        if app.can_continue() or (st.lifecycle and st.phase == 2 and st.participant == 1) then
+            return app.open_abandon(mode, fill)
+        end
+        return start(mode, fill)
+    end
+
+    function ctl.request_abandon()
+        local st = bridge.lobby_state()
+        if st.pending or st.starting or st.ending then
+            bridge.set_feedback("正在处理对局请求，请稍候。")
+            return nil, "action_in_progress"
+        end
+        if app.can_continue() or (st.lifecycle and st.phase == 2 and st.participant == 1) then
+            return app.open_abandon()
+        end
+        return nil, "no_active_match"
+    end
+
+    function ctl.confirm_abandon(selection)
+        local target, fill = selection.target, selection.fill
+        if target and target ~= "arena" then
+            local ok, detail, message = bridge.check_mode(target, {fill = fill})
+            if not ok then return ok, detail, message end
+            fill = detail
+        end
+        local st = bridge.lobby_state()
+        if st.lifecycle and st.phase == 2 and st.participant == 1 then
+            queued_switch = {target = target, fill = fill, match_id = st.match_id}
+            local ok, reason = bridge.leave_match(target, fill)
+            if not ok then queued_switch = nil end
+            return ok, reason
+        end
+        if st.lifecycle and (st.starting or st.ending or st.pending) then return nil, "action_in_progress" end
+        local source = raw_client.session
+        if st.lifecycle and target and target ~= "arena" and source and source.mode == "arena" then
+            arena_switch = {source = source, mode = target, match_id = st.match_id + 1}
+            local ok, reason, message = start(target, fill)
+            if not ok then arena_switch = nil end
+            return ok, reason, message
+        end
+        app.abandon_match()
+        if target then return start(target, fill) end
+        return true
     end
 
     function ctl.handle_continue_or_cancel()
-        if bridge and bridge.is_connected() then
-            local st = bridge.lobby_state()
-            if st.pending then
-                return bridge.cancel_pending()
-            end
-        end
+        local st = bridge.lobby_state()
+        if st.starting and not st.pending then return bridge.cancel_pending() end
         if app.can_continue() then
-            return app.continue_match()
+            arena_switch = nil
+            local ok = app.continue_match()
+            if raw_client.session and raw_client.session.authority == "server" then bridge.sync(false) end
+            return ok
+        end
+        if st.can_resume then
+            local ok, reason = enter(st.mode)
+            bridge.sync(false)
+            return ok, reason
         end
         return false
     end
@@ -203,9 +295,9 @@ function M.create(opts)
         return false
     end
 
-    function ctl.set_bgm(enabled)
+    function ctl.set_bgm(enabled, explicit)
         if bridge and bridge.is_connected() then
-            return bridge.set_bgm(enabled == true)
+            return bridge.set_bgm(enabled == true, explicit)
         end
         return false
     end
@@ -229,7 +321,7 @@ function M.create(opts)
 
     function ctl.update(dt)
         if bridge and bridge.is_connected() then
-            bridge.update(dt)
+            bridge.update(dt, raw_client.screen == "lobby")
         end
     end
 
@@ -237,6 +329,7 @@ function M.create(opts)
         if bridge then bridge.destroy() end
     end
 
+    if transport then bridge.connect() end
     return ctl
 end
 

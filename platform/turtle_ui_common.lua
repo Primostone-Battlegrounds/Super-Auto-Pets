@@ -71,7 +71,7 @@ M.STRETCH_PLATES = {
     "PetpediaBase/Card4", "PetpediaBase/Card5", "PetpediaBase/Card6",
     "TopHud/GoldBg", "TopHud/LivesBg", "TopHud/WinsBg", "TopHud/RoundBg",
     "TopHud/BtnStandingsBg", "TopHud/BtnCodexBg", "TopHud/BtnSettingsBg", "TopHud/BtnLobbyBg",
-    "LobbyFront/BtnRoomBg", "LobbyFront/BtnArenaBg", "LobbyFront/BtnDuelBg", "LobbyFront/BtnContinueBg",
+    "LobbyFront/BtnRoomBg", "LobbyFront/BtnArenaBg", "LobbyFront/BtnDuelBg", "LobbyFront/BtnContinueBg", "LobbyFront/BtnAbandonBg",
     "LobbyFront/BtnCodexBg", "LobbyFront/BtnGuideBg", "LobbyFront/BtnSettingsBg", "LobbyFront/BtnExitBg",
     "ShopFront/Tooltip/Paper", "ShopFront/Tooltip/TipTierBg", "ShopFront/BtnRerollBg", "ShopFront/BtnFreezeBg", "ShopFront/BtnSellBg", "ShopFront/BtnBattleBg",
     "BattleFront/PlayBg", "BattleFront/EventBg",
