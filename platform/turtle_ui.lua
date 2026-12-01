@@ -4,7 +4,9 @@ local client_pkg = require("turtle_client_pkg")
 local common, ui_shop = client_pkg.ui_common, client_pkg.ui_shop
 local ui_battle, ui_overlays, ui_online = client_pkg.ui_battle, client_pkg.ui_overlays, client_pkg.ui_online
 
-local CLICK, DOWN, UP = Enum.CursorEventType.CursorClick, Enum.CursorEventType.CursorDown, Enum.CursorEventType.CursorUp
+local EV = Enum.CursorEventType
+local CLICK, DOWN = EV.CursorClick, EV.CursorDown
+local BEGIN_DRAG, DRAG, END_DRAG = EV.CursorBeginDrag, EV.CursorDrag, EV.CursorEndDrag
 local HIDE_GROUPS = {
     "LobbyBase", "LobbyFront", "UnitBases", "TeamFront", "OfferFront", "ShopFront",
     "BattleFront", "SettlementBase", "SettlementFront", "PetpediaBase", "PetpediaFront",
@@ -14,7 +16,7 @@ local CODEX_TABS = {{"Pets", "pets"}, {"Rare", "rare"}, {"Tokens", "tokens"}, {"
 
 local root, stage, app, raw_client, pool, audio, online_ctl
 local lobby_unavailable
-local bindings, standings_open, idle_clock, drag_src = {}, false, 0, nil
+local bindings, standings_open, idle_clock, press, drag = {}, false, 0, nil, nil
 local food_offset, last_shop_round, last_fb_seq, feedback_ttl = 0, nil, 0, 0
 
 local function log_err(tag, err)
@@ -119,7 +121,7 @@ local function refresh_all()
     if scr ~= "battle" then stage:SetAnchoredPosition(0, 0) end
 
     for i = 1, #HIDE_GROUPS do common.set_vis(stage:GetChild(HIDE_GROUPS[i]), false) end
-    if scr ~= "shop" then ui_shop.reset_juice(pool, stage); drag_src = nil end
+    if scr ~= "shop" then ui_shop.reset_juice(pool, stage); press, drag = nil, nil end
     ui_shop.render_hud(stage, vm)
 
     if scr == "lobby" then
@@ -157,34 +159,152 @@ local function on_click(path, fn)
     bind_ev(stage:FindChild(path), CLICK, function()
         if not is_overlay and overlay_open() then return end
         if not is_overlay and raw_client and raw_client.mode_intro_open then app.close_mode_intro() end
-        drag_src = nil; fn(); refresh_all()
+        press, drag = nil, nil; fn(); refresh_all()
     end)
+end
+
+local function event_to_stage_pos(event)
+    if not event or type(event.GetUIPos) ~= "function" then return nil, nil end
+    local ok_p, ux, uy = pcall(event.GetUIPos, event)
+    if not ok_p or type(ux) ~= "number" or type(uy) ~= "number" then return nil, nil end
+    local cw, ch = 1280, 720
+    if game and type(game.GetUICanvasSize) == "function" then
+        local ok_c, w, h = pcall(game.GetUICanvasSize)
+        if ok_c and type(w) == "number" and type(h) == "number" and w > 0 and h > 0 then cw, ch = w, h end
+    end
+    local sx, sy = nil, nil
+    if stage and type(stage.GetLocalScale) == "function" then
+        local ok_s, lsx, lsy = pcall(stage.GetLocalScale, stage)
+        if ok_s and type(lsx) == "number" and lsx > 0 then
+            sx, sy = lsx, (type(lsy) == "number" and lsy > 0) and lsy or lsx
+        end
+    end
+    if not sx then
+        local s = math.min(cw / 1280, ch / 720)
+        if s <= 0 then s = 1 end
+        sx, sy = s, s
+    end
+    return (ux - cw * 0.5) / sx, (uy - ch * 0.5) / sy
+end
+
+local function drag_source_info(vm, kind, ri, slot_idx)
+    local shop_vm = vm and vm.shop
+    if not shop_vm then return nil end
+    local item, tag, bx, by
+    if kind == "team" then
+        item = shop_vm.team_slots and shop_vm.team_slots[ri]
+        tag, bx, by = "team_" .. tostring(slot_idx), common.COORDS.shop_team_x[slot_idx], common.COORDS.shop_team_y + 10
+    elseif kind == "pet" then
+        item = shop_vm.pets and shop_vm.pets[ri]
+        tag, bx, by = "pet_" .. tostring(slot_idx), common.COORDS.shop_offer_x[slot_idx], common.COORDS.shop_shelf_y + 16
+    elseif kind == "food" then
+        item = shop_vm.foods and shop_vm.foods[ri]
+        tag, bx, by = "food_" .. tostring(slot_idx), common.COORDS.shop_food_x[slot_idx], common.COORDS.shop_shelf_y + 18
+    elseif kind == "reward" then
+        item = shop_vm.rewards and shop_vm.rewards[ri]
+        tag, bx, by = "reward_1", common.COORDS.shop_reward_x, common.COORDS.shop_shelf_y + 16
+    end
+    if not item or item.empty then return nil end
+    return {item = item, tag = tag, base_x = bx, base_y = by}
+end
+
+local function hit_test_drop(lx, ly, src_kind, src_item)
+    if type(lx) ~= "number" or type(ly) ~= "number" then return nil, nil end
+    local ty = common.COORDS.shop_team_y
+    if math.abs(ly - ty) <= 104 then
+        local best_i, best_d = nil, 72
+        for i = 1, 5 do
+            local d = math.abs(lx - common.COORDS.shop_team_x[i])
+            if d <= best_d then best_i, best_d = i, d end
+        end
+        if best_i then return "team", best_i end
+        if src_kind == "food" and src_item and src_item.auto_target and lx >= -600 and lx <= 260 then
+            return "board", nil
+        end
+    end
+    if src_kind == "team" and math.abs(lx - (-170)) <= 84 and math.abs(ly - (-314)) <= 44 then
+        return "sell", nil
+    end
+    if (src_kind == "pet" or src_kind == "food" or src_kind == "reward")
+        and math.abs(lx - (-340)) <= 82 and math.abs(ly - (-314)) <= 44 then
+        return "freeze", nil
+    end
+    return nil, nil
 end
 
 local function wire_shop_slot(path, kind, idx)
     local hit = stage:FindChild(path)
     local function real_idx() return kind == "food" and (food_offset + idx) or idx end
-    bind_ev(hit, DOWN, function()
-        if overlay_open() then drag_src = nil; return end
-        if raw_client and raw_client.mode_intro_open then app.close_mode_intro() end
-        if raw_client and raw_client.screen == "shop" then drag_src = {kind = kind, index = real_idx()} end
+    bind_ev(hit, DOWN, function(event)
+        if overlay_open() or not raw_client or raw_client.screen ~= "shop" then press = nil; return end
+        if raw_client.mode_intro_open then app.close_mode_intro() end
+        press = {touch = event and event.touchId, kind = kind, idx = idx, moved = false}
     end)
-    bind_ev(hit, UP, function()
-        if overlay_open() then drag_src = nil; return end
-        if raw_client and raw_client.screen == "shop" and drag_src then
+    if BEGIN_DRAG then
+        bind_ev(hit, BEGIN_DRAG, function(event)
+            if overlay_open() or not raw_client or raw_client.screen ~= "shop" or drag then return end
+            if raw_client.mode_intro_open then app.close_mode_intro() end
             local ri = real_idx()
-            if drag_src.kind ~= kind or drag_src.index ~= ri then
-                local opts = (drag_src.kind == "team" and kind == "team") and {prefer_merge = true} or nil
-                app.drop_shop_item(drag_src.kind, drag_src.index, kind, ri, opts)
-                drag_src = nil; refresh_all(); return
+            local vm = app.view_model()
+            local src = drag_source_info(vm, kind, ri, idx)
+            if not src then return end
+            if press and press.kind == kind and press.idx == idx then press.moved = true end
+            local lx, ly = event_to_stage_pos(event)
+            lx, ly = lx or src.base_x, ly or src.base_y
+            local tk, ti = hit_test_drop(lx, ly, kind, src.item)
+            drag = {
+                touch = event and event.touchId, kind = kind, index = ri, slot_idx = idx,
+                tag = src.tag, base_x = src.base_x, base_y = src.base_y, item = src.item,
+                x = lx, y = ly, target_kind = tk, target_idx = ti,
+            }
+            if audio then audio.play("select", raw_client.settings.sound_enabled) end
+            ui_shop.render_drag_preview(stage, pool, vm, drag)
+        end)
+    end
+    if DRAG then
+        bind_ev(hit, DRAG, function(event)
+            if not drag or overlay_open() or not raw_client or raw_client.screen ~= "shop" then return end
+            if event and drag.touch ~= nil and event.touchId ~= nil and event.touchId ~= drag.touch then return end
+            local lx, ly = event_to_stage_pos(event)
+            if lx and ly then
+                drag.x, drag.y = lx, ly
+                drag.target_kind, drag.target_idx = hit_test_drop(lx, ly, drag.kind, drag.item)
             end
-        end
-        drag_src = nil
-    end)
+            ui_shop.render_drag_preview(stage, pool, app.view_model(), drag)
+        end)
+    end
+    if END_DRAG then
+        bind_ev(hit, END_DRAG, function(event)
+            if not drag then return end
+            if event and drag.touch ~= nil and event.touchId ~= nil and event.touchId ~= drag.touch then return end
+            local d = drag
+            drag = nil
+            if press then press.moved = true end
+            local lx, ly = event_to_stage_pos(event)
+            if lx and ly then
+                d.target_kind, d.target_idx = hit_test_drop(lx, ly, d.kind, d.item)
+            end
+            local vm = app.view_model()
+            ui_shop.clear_drag_preview(stage, pool, vm, {show_fb = feedback_ttl > 0})
+            if not overlay_open() and raw_client and raw_client.screen == "shop" and d.target_kind then
+                local same_team = d.kind == "team" and d.target_kind == "team" and d.index == d.target_idx
+                if not same_team then
+                    local opts = (d.kind == "team" and d.target_kind == "team") and {prefer_merge = true} or nil
+                    app.drop_shop_item(d.kind, d.index, d.target_kind, d.target_idx, opts)
+                    refresh_all()
+                    return
+                end
+            end
+            if audio then audio.play("cancel", raw_client.settings.sound_enabled) end
+            refresh_all()
+        end)
+    end
     bind_ev(hit, CLICK, function()
+        if press and press.moved then press = nil; return end
+        press = nil
         if overlay_open() or not raw_client or raw_client.screen ~= "shop" then return end
         if raw_client.mode_intro_open then app.close_mode_intro() end
-        local ok, tag = app.click_shop_slot(kind, real_idx())
+        local ok, tag = app.click_shop_slot(kind, real_idx(), {prefer_merge = true})
         if ok and tag == "selected" then audio.play("select", raw_client.settings.sound_enabled)
         elseif ok and tag == "deselected" then audio.play("cancel", raw_client.settings.sound_enabled) end
         refresh_all()
@@ -366,7 +486,7 @@ end
 function OnDisable()
     if audio then audio.stop() end
     if online_ctl and online_ctl.detach then online_ctl.detach() end
-    ui_shop.reset_juice(pool, stage); drag_src = nil; script:EnableUpdate(false)
+    ui_shop.reset_juice(pool, stage); press, drag = nil, nil; script:EnableUpdate(false)
 end
 
 function OnUpdate(dt)
@@ -386,12 +506,14 @@ function OnUpdate(dt)
             if raw_client.screen ~= prev_scr then refresh_all()
             else ui_battle.render(stage, pool, vm, raw_client.pet_index, idle_clock) end
         elseif raw_client.screen == "shop" then
-            if ui_shop.has_active_juice() then ui_shop.tick_juice(stage, pool, nil, delta) end
+            if not drag and ui_shop.has_active_juice() then ui_shop.tick_juice(stage, pool, nil, delta) end
             if feedback_ttl > 0 then
                 feedback_ttl = feedback_ttl - delta
                 if feedback_ttl <= 0 then
                     feedback_ttl = 0
-                    ui_shop.render(stage, pool, app.view_model(), {food_offset = food_offset, show_fb = false})
+                    if not drag then
+                        ui_shop.render(stage, pool, app.view_model(), {food_offset = food_offset, show_fb = false})
+                    end
                 end
             end
         elseif raw_client.screen == "lobby" then

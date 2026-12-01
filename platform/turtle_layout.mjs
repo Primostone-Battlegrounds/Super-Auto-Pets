@@ -276,8 +276,8 @@ function buildShopFront() {
     ...btnFlat('BtnFreeze', [-340, -314], [150, 62], '冻结', IMG.whitePlate, PALETTE.ctaParchment, PALETTE.inkText, 20, { outline: false }),
     ...btnFlat('BtnSell', [-170, -314], [156, 62], '出售', IMG.whitePlate, PALETTE.ctaDanger, PALETTE.creamText, 19),
     img('BtnSellCoin', [-216, -314], [22, 22], '#FFFFFF', IMG.coin, { visible: false }),
-    txt('ToastBar', [132, -314], [412, 48], '点选下方小动物上阵，准备好即可出战！', 16, PALETTE.woodText, {
-      background: PALETTE.woodDockLip, backgroundOpacity: 0.9,
+    txt('ToastBar', [132, -314], [412, 48], '', 16, PALETTE.woodText, {
+      background: PALETTE.woodDockLip, backgroundOpacity: 0.9, visible: false,
     }),
     ...btnFlat('BtnBattle', [502, -314], [224, 66], '出战!', IMG.whitePlate, PALETTE.ctaPrimary, PALETTE.creamText, 24),
   ], { visible: false, active: false });

@@ -5,12 +5,13 @@ local shop_juice = require("turtle_shop_juice")
 local M = {}
 
 local C = {
-    pad_n = common.hex("#D4CEB8"), pad_s = common.hex("#FFCF48"),
+    pad_n = common.hex("#D4CEB8"), pad_s = common.hex("#FFCF48"), pad_m = common.hex("#6FD65C"),
     frm_w = common.hex("#6A391C"), frm_g = common.hex("#F5BC38"),
     frm_f = common.hex("#5BA9C7"), frm_r = common.hex("#D89128"),
     pap_w = common.hex("#F5DFB0"), pap_f = common.hex("#D6F3FF"), pap_r = common.hex("#FFF8E6"),
     btn_pri = common.hex("#4C9346"), btn_parch = common.hex("#F5DFB0"),
-    btn_danger = common.hex("#A84436"), btn_dis = common.hex("#8A7869"),
+    btn_danger = common.hex("#A84436"), btn_danger_hi = common.hex("#D94B38"),
+    btn_frz_hi = common.hex("#5BA9C7"), btn_dis = common.hex("#8A7869"),
     ink = common.hex("#3A2010"), cream = common.hex("#FFFDF5"),
     parch = common.hex("#FFF8E6"), toast_bg = common.hex("#3A1D0D", 230),
     coin_on = common.hex("#FFFFFF"), coin_off = common.hex("#C8B8A2"),
@@ -26,7 +27,7 @@ local SHOP_BADGE_GEOM = {
 local sj = shop_juice.new()
 local dirty_slots, ghost_placed = {}, {}
 local last_stage, last_vm, last_food_offset = nil, nil, 0
-local pending_sound, toast_dirty, toast_saved_text = nil, false, nil
+local pending_sound, toast_dirty, toast_saved_text, toast_saved_vis = nil, false, nil, false
 
 local function show_slot_stats(slot, visible)
     for i = 1, #STAT_NODES do common.set_img_vis(slot:GetChild(STAT_NODES[i]), visible) end
@@ -93,12 +94,16 @@ local function apply_toast_fx(stage, use_vm, dx, popup_text, popup_color, popup_
     if not toast then return end
     local has_pop = popup_color ~= nil and (popup_alpha or 0) > 0.05
     if (dx and dx ~= 0) or has_pop then
+        if not toast_dirty then
+            toast_saved_text = toast.text
+            toast_saved_vis = toast.visible == true
+        end
+        common.set_img_vis(toast, true)
         local lift = popup_y and math.min(4, math.max(0, popup_y * 0.12)) or 0
         toast:SetAnchoredPosition(132 + (dx or 0), -314 + lift)
         if has_pop then pcall(function() toast.bgColor = common.hex(popup_color, 232) end) end
         local has_fb = use_vm and use_vm.last_feedback and use_vm.last_feedback.text and use_vm.last_feedback.text ~= ""
         if popup_text and popup_text ~= "" and not has_fb then
-            if not toast_dirty then toast_saved_text = toast.text end
             toast.text = popup_text
         end
         toast_dirty = true
@@ -106,6 +111,8 @@ local function apply_toast_fx(stage, use_vm, dx, popup_text, popup_color, popup_
         toast:SetAnchoredPosition(132, -314)
         pcall(function() toast.bgColor = C.toast_bg end)
         if toast_saved_text ~= nil then toast.text = toast_saved_text; toast_saved_text = nil end
+        common.set_img_vis(toast, toast_saved_vis == true and (toast.text or "") ~= "")
+        toast_saved_vis = false
         toast_dirty = false
     end
 end
@@ -190,7 +197,7 @@ function M.reset_juice(pool, stage)
         reset_pool_tag(pool, "reward_1", false)
     end
     if st then apply_toast_fx(st, last_vm, 0, nil, nil, 0, 0) end
-    dirty_slots, ghost_placed, pending_sound, toast_dirty, toast_saved_text = {}, {}, nil, false, nil
+    dirty_slots, ghost_placed, pending_sound, toast_dirty, toast_saved_text, toast_saved_vis = {}, {}, nil, false, nil, false
 end
 
 function M.render_hud(stage, vm)
@@ -271,17 +278,136 @@ local function render_dock(shop_front, vm, shop_vm, show_fb)
     local waiting = vm.waiting_opponent == true
     shop_front:GetChild("BtnBattleLabel").text = waiting and "等待对手…" or "出战!"
     shop_front:GetChild("BtnBattleBg").imageColor = (shop_vm.can_battle and not waiting) and C.btn_pri or C.btn_dis
-    local fb, tips_on = vm.last_feedback, (not vm.settings or vm.settings.beginner_tips ~= false)
-    local r1_tip = nil
-    if tips_on and (shop_vm.round or (vm.hud and vm.hud.round) or 1) == 1 then
-        local n_team, gold = #(shop_vm.team or {}), shop_vm.gold or 0
-        r1_tip = n_team == 0 and "新手 1/3：点下方商店动物，再点草地空位即可上阵！"
-            or (gold >= 3 and "新手 2/3：继续买宠或点「刷新」，把同种动物拖到一起可合体升星！"
-                or "新手 3/3：金币花完啦！点右下角绿色「出战!」观看自动战斗！")
+    local fb = vm.last_feedback
+    local wait_msg = vm.mode == "room" and "已就绪，等待其他玩家…" or "已就绪，等待对手…"
+    local toast = shop_front:GetChild("ToastBar")
+    local msg = waiting and wait_msg or ((show_fb and fb and fb.text ~= "") and fb.text or "")
+    toast.text = msg
+    common.set_img_vis(toast, msg ~= "")
+end
+
+local function drag_offer(shop_vm, kind, index)
+    if not shop_vm then return nil end
+    if kind == "pet" then return shop_vm.pets and shop_vm.pets[index]
+    elseif kind == "food" then return shop_vm.foods and shop_vm.foods[index]
+    elseif kind == "reward" then return shop_vm.rewards and shop_vm.rewards[index]
+    elseif kind == "team" then return shop_vm.team_slots and shop_vm.team_slots[index] end
+    return nil
+end
+
+function M.render_drag_preview(stage, pool, vm, drag)
+    if not stage or not drag then return end
+    local shop_vm = vm and vm.shop or (last_vm and last_vm.shop)
+    if not shop_vm then return end
+    local bases = stage:GetChild("UnitBases")
+    local sf = stage:GetChild("ShopFront")
+    local src_item = drag_offer(shop_vm, drag.kind, drag.index)
+    local is_shop_src = drag.kind == "pet" or drag.kind == "food" or drag.kind == "reward"
+    local is_server = vm and vm.hud and vm.hud.authority == "server"
+    local can_frz_drag = src_item and not src_item.empty
+        and (drag.kind == "pet" or drag.kind == "food" or (drag.kind == "reward" and not is_server))
+    local can_sell_drag = drag.kind == "team" and src_item and not src_item.empty
+
+    -- Move dragged portrait smoothly under cursor & bring to front
+    if pool and drag.tag and drag.x ~= nil and drag.y ~= nil then
+        local key = type(pool.get_key) == "function" and pool.get_key(drag.tag) or nil
+        if key then
+            local holder = common.opt_child(stage:GetChild("PortraitPool"), key)
+            if holder and type(holder.SetAsLastSibling) == "function" then pcall(holder.SetAsLastSibling, holder) end
+        end
+        apply_pool_pose(pool, drag.tag, {
+            dx = drag.x - (drag.base_x or 0),
+            dy = (drag.y + 14) - (drag.base_y or 0),
+            scaleX = 1.12, scaleY = 1.12, rotZ = 0, flash = 0, opacity = 1, mirrored = false, visible = true,
+        })
     end
-    local wait_msg = vm.mode == "room" and "已就绪，正在等待其他玩家提交阵容…" or "已就绪，正在等待对手提交阵容…"
-    shop_front:GetChild("ToastBar").text = waiting and wait_msg
-        or ((show_fb and fb and fb.text ~= "") and fb.text or (r1_tip or "点选或拖拽小动物上阵，准备好即可出战！"))
+
+    -- Highlight hovered team pad (green for merge/combine, gold for place/swap/feed)
+    local hint_text = ""
+    for i = 1, 5 do
+        local pad = bases and bases:GetChild("TeamPad" .. i)
+        if pad then
+            local sv = shop_vm.team_slots and shop_vm.team_slots[i]
+            local hovered = drag.target_kind == "team" and drag.target_idx == i
+            if hovered then
+                local is_merge = false
+                if src_item and sv and not sv.empty and src_item.id == sv.id and (sv.level or 1) < 3 then
+                    if drag.kind == "pet" or drag.kind == "reward" then is_merge = true
+                    elseif drag.kind == "team" and drag.index ~= i then is_merge = true end
+                end
+                pad.imageColor = is_merge and C.pad_m or C.pad_s
+                pad:SetSizeDelta(124, 30)
+                if drag.kind == "pet" or drag.kind == "reward" then
+                    hint_text = is_merge and "松手合体" or "松手购买"
+                elseif drag.kind == "food" then
+                    hint_text = (sv and not sv.empty or (src_item and src_item.auto_target)) and "松手喂食" or ""
+                elseif drag.kind == "team" and drag.index ~= i then
+                    hint_text = is_merge and "松手合体" or "松手换位"
+                end
+            else
+                pad.imageColor = (sv and sv.selected) and C.pad_s or C.pad_n
+                pad:SetSizeDelta(108, 24)
+            end
+        end
+    end
+    if drag.target_kind == "board" and drag.kind == "food" and src_item and src_item.auto_target then
+        hint_text = "松手使用"
+    end
+
+    -- Highlight Freeze / Sell dock buttons as drop zones while dragging
+    if sf then
+        local frz_bg, frz_lbl = sf:GetChild("BtnFreezeBg"), sf:GetChild("BtnFreezeLabel")
+        local sell_bg, sell_lbl = sf:GetChild("BtnSellBg"), sf:GetChild("BtnSellLabel")
+        if can_frz_drag then
+            local hov_frz = drag.target_kind == "freeze"
+            local is_frz = src_item.frozen == true
+            frz_bg.imageColor = hov_frz and C.btn_frz_hi or C.btn_parch
+            frz_lbl.text = is_frz and "解冻" or "冻结"
+            pcall(function() frz_lbl.fontColor = hov_frz and C.cream or C.ink end)
+            if hov_frz then hint_text = is_frz and "松手解冻" or "松手冻结" end
+        elseif is_shop_src then
+            frz_bg.imageColor = C.btn_dis
+        end
+        if can_sell_drag then
+            local hov_sell = drag.target_kind == "sell"
+            local sv = src_item.sell_value or 1
+            common.set_img_vis(common.opt_child(sf, "BtnSellCoin"), true)
+            sell_lbl:SetAnchoredPosition(-156, -313)
+            sell_lbl.text = string.format("出售 +%d", sv)
+            sell_bg.imageColor = hov_sell and C.btn_danger_hi or C.btn_danger
+            if hov_sell then hint_text = string.format("松手出售 +%d", sv) end
+        end
+        local toast = sf:GetChild("ToastBar")
+        if toast then
+            toast.text = hint_text
+            common.set_img_vis(toast, hint_text ~= "")
+        end
+    end
+end
+
+function M.clear_drag_preview(stage, pool, vm, opts)
+    local st = stage or last_stage
+    local use_vm = vm or last_vm
+    if pool then
+        for i = 1, 5 do
+            reset_pool_tag(pool, "team_" .. i, false)
+            reset_pool_tag(pool, "pet_" .. i, false)
+        end
+        for i = 1, 2 do reset_pool_tag(pool, "food_" .. i, false) end
+        reset_pool_tag(pool, "reward_1", false)
+    end
+    if st and use_vm and use_vm.shop then
+        local bases = st:GetChild("UnitBases")
+        for i = 1, 5 do
+            local pad = bases and bases:GetChild("TeamPad" .. i)
+            if pad then
+                local sv = use_vm.shop.team_slots and use_vm.shop.team_slots[i]
+                pad.imageColor = (sv and sv.selected) and C.pad_s or C.pad_n
+                pad:SetSizeDelta(108, 24)
+            end
+        end
+        render_dock(st:GetChild("ShopFront"), use_vm, use_vm.shop, opts and opts.show_fb ~= false)
+    end
 end
 
 function M.render(stage, pool, vm, opts)

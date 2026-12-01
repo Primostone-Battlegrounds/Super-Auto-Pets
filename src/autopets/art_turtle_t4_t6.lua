@@ -550,26 +550,26 @@ return {
         C(7, 6, 5, 6, glint), C(8, 6, 4, 5, ink), C(8, 7, 2, 2, glint),
         C(13, 6, 5, 6, glint), C(14, 6, 4, 5, ink), C(14, 7, 2, 2, glint),
     },
-    leopard = portrait { -- Sleek golden leopard with dark-tipped tail, rosettes, muzzle & 3/4 twin eyes.
+    leopard = portrait { -- Bright lemon-gold leopard with bold dark rosettes, long spotted tail & 3/4 twin eyes.
         -- Warm-white sticker rim (#FFFDF5)
         C(-15, 1, 12, 18, rim, 14), C(-3, -13, 23, 11, rim),
         C(-4, -5, 29, 19, rim), C(11, 1, 22, 20, rim), C(8, 9, 20, 9, rim),
         -- Smoothly connected dark-tipped tail & agile legs
         C(-15, -1, 7, 12, ink, 22), C(-14, 6, 8, 5, ink, -18),
-        C(-15, -1, 4, 9, 0xE89F38, 22), C(-14, 6, 5, 3, 0x6E412F, -18),
-        C(-10, -13, 6, 9, ink, 6), C(-10, -12, 3, 6, 0xE89F38, 6),
-        C(4, -13, 6, 9, ink, -6), C(4, -12, 3, 6, 0xE89F38, -6),
-        -- Lithe golden-amber body, cream belly & organic cocoa rosettes (strictly inside outline)
-        C(-4, -5, 25, 15, ink), C(-4, -5, 21, 11, 0xE89F38), C(-4, -8, 17, 5, 0xFFEBC2),
-        C(-7, -1, 10, 4, 0xFFC966, 12),
-        C(-10, -4, 4, 4, 0x6E3D2A), C(-5, -2, 4, 4, 0x6E3D2A), C(0, -5, 4, 3, 0x6E3D2A),
+        C(-15, -1, 4, 9, 0xF6C945, 22), C(-14, 6, 5, 3, 0x5A301F, -18),
+        C(-10, -13, 6, 9, ink, 6), C(-10, -12, 3, 6, 0xF6C945, 6),
+        C(4, -13, 6, 9, ink, -6), C(4, -12, 3, 6, 0xF6C945, -6),
+        -- Lithe sunny lemon-gold body, cream belly & bold cocoa rosettes
+        C(-4, -5, 25, 15, ink), C(-4, -5, 21, 11, 0xF6C945), C(-4, -8, 17, 5, 0xFFF5D1),
+        C(-7, -1, 10, 4, 0xFFE680, 12),
+        C(-10, -4, 5, 5, 0x5A301F), C(-5, -2, 5, 4, 0x5A301F), C(0, -5, 5, 4, 0x5A301F),
         -- Snug rounded feline ears
-        C(3, 9, 6, 6, ink, 16), C(3, 9, 3, 3, 0xFFEBC2, 16),
-        C(14, 9, 6, 6, ink, -16), C(14, 9, 3, 3, 0xFFEBC2, -16),
+        C(3, 9, 6, 6, ink, 16), C(3, 9, 3, 3, 0xFFF5D1, 16),
+        C(14, 9, 6, 6, ink, -16), C(14, 9, 3, 3, 0xFFF5D1, -16),
         -- Round head, forehead rosette, ink-framed cream muzzle, pink nose, blush & 3/4 twin eyes
         C(10, 2, 18, 15, ink), C(14, -2, 12, 9, ink),
-        C(10, 2, 15, 12, 0xE89F38), C(10, 7, 4, 2, 0x6E3D2A),
-        C(14, -2, 9, 6, 0xFFEBC2), T(15, -1, 4, 3, blush, 180),
+        C(10, 2, 15, 12, 0xF6C945), C(10, 7, 5, 3, 0x5A301F),
+        C(14, -2, 9, 6, 0xFFF5D1), T(15, -1, 4, 3, blush, 180),
         C(6, -1, 4, 2, blush),
         C(6, 4, 4, 5, ink), C(7, 5, 2, 2, glint),
         C(13, 4, 4, 5, ink), C(14, 5, 2, 2, glint),
@@ -614,25 +614,25 @@ return {
         C(13, 10, 2, 2, 0x2F632C), C(6, 7, 4, 2, blush),
         C(9, 11, 5, 6, ink), C(10, 12, 2, 2, glint),
     },
-    tiger = portrait { -- Proud vibrant tangerine tiger with crisp stripes, tail, muzzle & 3/4 twin eyes.
+    tiger = portrait { -- Vivid fiery vermilion-orange tiger with bold black stripes, fluffy white cheek ruffs & 3/4 twin eyes.
         -- Warm-white sticker rim (#FFFDF5)
         C(-15, 2, 12, 19, rim, 12), C(-2, -13, 25, 10, rim),
         C(-4, -5, 28, 19, rim), C(10, 2, 24, 22, rim), C(8, 11, 21, 9, rim),
         -- Swishing connected dark-tipped tail & sturdy paws
         C(-15, 0, 6, 13, ink, 18), C(-14, 7, 8, 5, ink, -16),
-        C(-15, 0, 3, 10, 0xF29438, 18), C(-14, 7, 5, 3, 0x4D2A22, -16),
-        C(-10, -13, 7, 8, ink), C(-10, -13, 4, 5, 0xF29438),
+        C(-15, 0, 3, 10, 0xE8641C, 18), C(-14, 7, 5, 3, 0x3A1E18, -16),
+        C(-10, -13, 7, 8, ink), C(-10, -13, 4, 5, 0xE8641C),
         C(5, -13, 7, 8, ink), C(5, -13, 4, 5, 0xFFF4E0),
-        -- Muscular tangerine body, cream belly & tapered stripes strictly inside outline
-        C(-4, -5, 24, 15, ink), C(-4, -5, 20, 11, 0xF29438), C(-4, -9, 16, 5, 0xFFF4E0),
-        T(-8, -1, 4, 7, 0x4D2A22, 180), T(-2, -1, 4, 7, 0x4D2A22, 180),
+        -- Muscular fiery-orange body, white belly & bold black stripes
+        C(-4, -5, 24, 15, ink), C(-4, -5, 20, 11, 0xE8641C), C(-4, -9, 16, 5, 0xFFF4E0),
+        T(-8, -1, 5, 8, 0x3A1E18, 180), T(-2, -1, 5, 8, 0x3A1E18, 180),
         -- Snug rounded tiger ears
         C(2, 11, 6, 6, ink, 18), C(2, 11, 3, 3, 0xFFF4E0, 18),
         C(14, 11, 6, 6, ink, -18), C(14, 11, 3, 3, 0xFFF4E0, -18),
-        -- Broad tiger head, ink-framed white muzzle, forehead stripes, pink nose, blush & 3/4 twin eyes
+        -- Broad tiger head, ink-framed white muzzle, bold forehead stripes, pink nose, blush & 3/4 twin eyes
         C(9, 3, 19, 17, ink), C(13, -1, 14, 9, ink),
-        C(9, 3, 16, 14, 0xF29438), C(6, 7, 8, 4, 0xFFB866, 14),
-        T(9, 8, 3, 5, 0x4D2A22, 180), T(3, 2, 4, 3, 0x4D2A22, -90),
+        C(9, 3, 16, 14, 0xE8641C), C(6, 7, 8, 4, 0xFF9442, 14),
+        T(9, 8, 4, 6, 0x3A1E18, 180), T(3, 2, 5, 4, 0x3A1E18, -90),
         C(13, -1, 11, 6, 0xFFF4E0), T(15, 0, 4, 3, blush, 180),
         C(6, 0, 4, 2, blush),
         C(6, 5, 4, 5, ink), C(7, 6, 2, 2, glint),
