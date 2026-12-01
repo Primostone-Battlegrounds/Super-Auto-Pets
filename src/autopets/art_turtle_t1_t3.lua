@@ -26,24 +26,24 @@ return {
         C(13, -1, 4, 2, blush), R(16, -3, 3, 1, ink, 20),
         C(12, 3, 6, 7, light), C(13, 3, 4, 5, ink), C(14, 4, 2, 2, light),
     },
-    beaver = portrait { -- Plump chestnut beaver with broad cross-hatched paddle tail, cute 3/4 dual eyes and neat buck teeth (35L).
+    beaver = portrait { -- Chunky reddish-chestnut beaver with big cross-hatched paddle tail & oversized white buck teeth (35L).
         -- Seamless warm-white sticker rim
-        C(-13, -7, 18, 14, rim, 24), C(-2, -7, 28, 24, rim),
-        C(9, 3, 24, 22, rim), C(7, 12, 19, 10, rim), C(14, -4, 15, 12, rim),
-        -- Broad cross-textured beaver paddle tail and stubby rounded paws
-        C(-13, -7, 15, 11, ink, 24), C(-13, -7, 11, 8, 0x6E3B25, 24),
-        R(-14, -7, 8, 1, 0x995B3C, 24), R(-14, -7, 1, 6, 0x995B3C, 24),
+        C(-13, -3, 19, 14, rim, 24), C(-1, -7, 28, 24, rim),
+        C(9, 3, 24, 22, rim), C(7, 12, 19, 10, rim), C(14, -6, 15, 13, rim),
+        -- Huge broad cross-hatched paddle tail & stubby rounded paws
+        C(-13, -3, 16, 11, ink, 24), C(-13, -3, 12, 8, 0x592A18, 24),
+        R(-13, -3, 9, 1, 0x995B3C, 24), R(-13, -3, 1, 6, 0x995B3C, 24),
         C(-8, -15, 8, 5, ink), C(-8, -15, 5, 3, 0x6E3B25),
         C(5, -15, 8, 5, ink), C(5, -15, 5, 3, 0x6E3B25),
-        -- Chubby chestnut body & soft cream belly
-        C(-2, -6, 24, 18, ink), C(-2, -6, 20, 14, 0xAB633D),
-        C(-4, -9, 16, 7, 0x824428), C(1, -8, 13, 10, 0xF6D09B), C(-6, -1, 10, 5, 0xCE8459, 14),
+        -- Chubby reddish-chestnut body & soft cream belly
+        C(-1, -6, 24, 18, ink), C(-1, -6, 20, 14, 0xAB633D),
+        C(-3, -9, 16, 7, 0x75351A), C(2, -8, 13, 10, 0xF6D09B), C(-5, -1, 10, 5, 0xCF784A, 14),
         -- Snug round ears
         C(2, 11, 7, 7, ink), C(2, 11, 4, 4, 0xF6D09B),
         C(13, 12, 6, 6, ink), C(13, 12, 3, 3, 0xF6D09B),
-        -- Big friendly head, puffy cheeks, cute buck teeth, button nose & 3/4 sparkling dual eyes
-        C(9, 3, 20, 18, ink), C(9, 3, 16, 14, 0xAB633D), C(7, 8, 9, 4, 0xCE8459, 10),
-        C(13, -5, 10, 7, ink), R(11, -5, 3, 4, warm), R(15, -5, 3, 4, warm),
+        -- Big friendly head, oversized bright-white buck teeth, puffy cheeks & 3/4 sparkling dual eyes
+        C(9, 3, 20, 18, ink), C(9, 3, 16, 14, 0xAB633D), C(7, 8, 9, 4, 0xCF784A, 10),
+        C(13, -7, 12, 9, ink), R(11, -7, 4, 6, warm), R(15, -7, 4, 6, warm),
         C(13, -1, 13, 7, 0xF6D09B),
         C(12, 1, 5, 4, ink), C(5, 1, 4, 2, blush),
         C(6, 6, 4, 5, ink), C(7, 7, 2, 2, light),
@@ -155,27 +155,28 @@ return {
         C(9, 0, 5, 3, warm), C(8, 0, 3, 2, blush),
         C(10, 4, 7, 7, light), C(11, 4, 4, 5, ink), C(12, 5, 2, 2, light),
     },
-    otter = portrait { -- Sleek river otter with long sweeping tail, spaced round ears, broad cream cheeks & 3/4 dual eyes (34L).
+    otter = portrait { -- Sleek river-slate blue-grey otter hugging a coral clam shell with long sweeping tail & crisp whiskers (35L).
         -- Seamless warm-white sticker rim
-        C(-15, -9, 14, 9, rim, 12), C(-3, -7, 29, 21, rim),
-        C(9, 3, 24, 22, rim), C(0, 10, 9, 9, rim), C(15, 11, 9, 9, rim),
-        -- Long sleek otter tail & rounded webbed paws
-        C(-15, -9, 12, 6, ink, 12), C(-15, -9, 8, 3, 0x8F5A31, 12),
-        C(-8, -14, 8, 5, ink), C(-8, -14, 5, 3, 0x8F5A31),
-        C(6, -14, 8, 5, ink), C(6, -14, 5, 3, 0x8F5A31),
-        -- Sleek warm-brown body & lush cream belly
-        C(-3, -6, 25, 16, ink), C(-3, -6, 21, 12, 0xB77B47),
-        C(-4, -9, 16, 5, 0x8F5A31), C(2, -7, 14, 9, 0xFFE0AB), C(-6, -2, 10, 4, 0xD99E66, 10),
-        -- Spaced round otter ears with light inner ears & friendly fuller head
-        C(0, 10, 6, 6, ink), C(0, 10, 3, 3, 0xFFE0AB),
-        C(15, 11, 6, 6, ink), C(15, 11, 3, 3, 0xFFE0AB),
-        C(9, 4, 20, 17, ink), C(9, 4, 16, 13, 0xB77B47), C(7, 8, 8, 4, 0xD99E66, 12),
-        -- Iconic broad creamy cheeks, triangle nose, tucked whiskers & 3/4 sparkling dual eyes
-        C(12, -2, 14, 9, ink), C(12, -2, 11, 6, 0xFFE0AB), C(12, -3, 7, 3, warm),
-        T(12, 0, 5, 4, ink, 180), C(5, 2, 4, 2, blush),
-        R(16, -2, 4, 1, ink, 8), R(16, -4, 4, 1, ink, -10),
-        C(7, 6, 4, 5, ink), C(8, 7, 2, 2, light),
-        C(14, 6, 4, 5, ink), C(15, 7, 2, 2, light),
+        C(-14, -5, 15, 10, rim, 22), C(-3, -7, 29, 20, rim),
+        C(8, 4, 24, 21, rim), C(-1, 9, 8, 8, rim), C(15, 10, 8, 8, rim),
+        -- Long tapered slate-grey otter tail & webbed river paws
+        C(-14, -5, 13, 6, ink, 22), C(-14, -5, 9, 3, 0x556B7A, 22),
+        C(-9, -14, 8, 5, ink), C(-9, -14, 5, 3, 0x556B7A),
+        C(5, -14, 8, 5, ink), C(5, -14, 5, 3, 0x556B7A),
+        -- Sleek cool slate-blue body, warm-cream belly & coral-pink scallop clam prop
+        C(-3, -6, 25, 15, ink), C(-3, -6, 21, 11, 0x768D9E),
+        C(-4, -9, 17, 5, 0x556B7A), C(2, -7, 14, 9, warm), C(-6, -2, 10, 4, 0x9EB6C7, 10),
+        C(4, -8, 10, 9, ink), C(4, -8, 7, 6, 0xF2798F), C(5, -7, 4, 3, 0xFFB8C6),
+        -- Low-set neat ears & friendly rounded slate-grey head
+        C(-1, 9, 5, 5, ink), C(-1, 9, 2, 2, warm),
+        C(15, 10, 5, 5, ink), C(15, 10, 2, 2, warm),
+        C(8, 4, 20, 16, ink), C(8, 4, 16, 12, 0x768D9E), C(6, 8, 8, 4, 0x9EB6C7, 12),
+        -- Broad cream cheeks, triangle nose, crisp whiskers & 3/4 sparkling dual eyes
+        C(12, -1, 13, 8, ink), C(12, -1, 10, 5, warm),
+        T(12, 1, 5, 4, ink, 180),
+        R(17, -1, 5, 1, ink, 10), R(17, -3, 5, 1, ink, -12),
+        C(6, 6, 4, 5, ink), C(7, 7, 2, 2, light),
+        C(13, 6, 4, 5, ink), C(14, 7, 2, 2, light),
     },
     pig = portrait { -- Chubby rosy piglet with pink curled tail, floppy ears, oval snout & 3/4 dual eyes (34L).
         -- Seamless warm-white sticker rim
@@ -601,26 +602,27 @@ return {
         C(11, 8, 4, 2, blush),
         C(10, 12, 5, 5, ink), C(11, 13, 2, 2, light),
     },
-    ox = portrait { -- Mighty lovable chestnut ox with proud pointed ivory bull horns, ears, muzzle & 3/4 dual eyes (35L).
+    ox = portrait { -- Warm honey-tan ox with wide sweeping ivory bull horns, gold nose ring & 3/4 dual eyes (35L).
         -- Seamless warm-white sticker rim
         C(-6, -3, 32, 22, rim), C(-5, -13, 22, 11, rim),
         C(9, 0, 24, 24, rim), C(7, 6, 28, 10, rim),
         T(1, 12, 9, 13, rim, 38), T(14, 12, 9, 13, rim, -38),
         -- Swishing tail & sturdy hooved legs
-        C(-17, -4, 6, 7, ink, 30), C(-17, -4, 3, 4, 0x703620, 30),
-        C(-11, -13, 7, 9, ink), C(-11, -12, 4, 6, 0xA85937),
-        C(2, -13, 7, 9, ink), C(2, -12, 4, 6, 0xA85937),
-        -- Muscular rounded terracotta-chestnut body
-        C(-4, -3, 24, 18, ink), C(-4, -3, 20, 14, 0xA85937),
-        C(-4, -7, 17, 6, 0x753922), C(-6, 2, 12, 6, 0xCF7D55, 12),
-        -- Proud sweeping pointed ivory bull horns & angled ears (with clear breathing gap)
-        T(1, 12, 6, 9, ink, 38), T(2, 11, 4, 6, 0xF8DBA1, 38),
-        T(14, 12, 6, 9, ink, -38), T(13, 11, 4, 6, 0xF8DBA1, -38),
+        C(-17, -4, 6, 7, ink, 30), C(-17, -4, 3, 4, 0x995B22, 30),
+        C(-11, -13, 7, 9, ink), C(-11, -12, 4, 6, 0xD68B42),
+        C(2, -13, 7, 9, ink), C(2, -12, 4, 6, 0xD68B42),
+        -- Muscular warm honey-tan body (distinct from dark espresso bison)
+        C(-4, -3, 24, 18, ink), C(-4, -3, 20, 14, 0xD68B42),
+        C(-4, -7, 17, 6, 0xA36124), C(-6, 2, 12, 6, 0xF2B26B, 12),
+        -- Wide sweeping pointed ivory bull horns & angled ears
+        T(1, 12, 7, 10, ink, 38), T(2, 11, 4, 7, 0xFFF3C8, 38),
+        T(14, 12, 7, 10, ink, -38), T(13, 11, 4, 7, 0xFFF3C8, -38),
         C(-2, 6, 7, 5, ink, 32), C(16, 6, 6, 4, ink, -32),
-        -- Broad friendly ox head, wide ivory muzzle, nostrils, blush & 3/4 sparkling dual eyes
-        C(9, 2, 19, 17, ink), C(9, 2, 15, 13, 0xA85937), C(8, 7, 8, 4, 0xCF7D55),
-        C(12, -5, 14, 10, ink), C(12, -5, 11, 7, 0xF8DBA1), C(12, -3, 6, 2, warm),
-        C(9, -5, 2, 3, 0x753922, 15), C(15, -5, 2, 3, 0x753922, -15),
+        -- Broad friendly ox head, wide ivory muzzle, gold nose ring, blush & 3/4 sparkling dual eyes
+        C(9, 2, 19, 17, ink), C(9, 2, 15, 13, 0xD68B42), C(8, 7, 8, 4, 0xF2B26B),
+        C(12, -5, 14, 10, ink), C(12, -5, 11, 7, warm),
+        C(9, -5, 2, 3, 0xA36124, 15), C(15, -5, 2, 3, 0xA36124, -15),
+        Ring(12, -8, 6, 6, 0xF5C23B),
         C(4, 0, 4, 2, blush),
         C(5, 4, 4, 5, ink), C(6, 5, 2, 2, light),
         C(12, 4, 4, 5, ink), C(13, 5, 2, 2, light),

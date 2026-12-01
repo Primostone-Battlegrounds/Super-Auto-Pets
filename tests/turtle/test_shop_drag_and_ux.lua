@@ -1,0 +1,316 @@
+package.path = "./src/?.lua;./platform/?.lua;" .. package.path
+
+-- End-to-end Lua 5.3/5.4 test for native Miliastra shop drag-and-drop (CursorBeginDrag/Drag/EndDrag),
+-- click-to-select compatibility, and clean ToastBar (no beginner 1/3..3/3 clutter).
+
+_G.Enum = {
+    ImageSource = { StaticReference = "StaticReference" },
+    ImageType = { Stretch = "Stretch", Basic = "Basic" },
+    CursorEventType = {
+        CursorClick = "CursorClick",
+        CursorDown = "CursorDown",
+        CursorUp = "CursorUp",
+        CursorBeginDrag = "CursorBeginDrag",
+        CursorDrag = "CursorDrag",
+        CursorEndDrag = "CursorEndDrag",
+    },
+}
+_G.Color = function(r, g, b, a) return { r = r, g = g, b = b, a = a or 255 } end
+
+local canvas_w, canvas_h, stage_scale = 1600, 900, 1.25
+_G.game = {
+    GetUICanvasSize = function() return canvas_w, canvas_h end,
+}
+
+local common = require("turtle_ui_common")
+
+local function make_node(name, x, y, w, h, children)
+    local node = {
+        name = name, x = x or 0, y = y or 0, w = w or 0, h = h or 0,
+        sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0,
+        active = true, visible = true, alive = true,
+        text = "", imageColor = nil, bgColor = nil, fontColor = nil,
+        children = {}, listeners = {}, last_sibling_calls = 0,
+    }
+    for _, ch in ipairs(children or {}) do node.children[ch.name] = ch end
+    function node:GetChild(cname) return self.children[cname] end
+    function node:FindChild(path)
+        local cur = self
+        for part in string.gmatch(path, "[^/]+") do
+            if not cur then return nil end
+            cur = cur.children[part]
+        end
+        return cur
+    end
+    function node:SetAnchoredPosition(nx, ny) self.x, self.y = nx, ny end
+    function node:GetAnchoredPosition() return self.x, self.y end
+    function node:SetSizeDelta(nw, nh) self.w, self.h = nw, nh end
+    function node:SetLocalScale(sx, sy, sz) self.sx, self.sy, self.sz = sx, sy, sz or 1 end
+    function node:GetLocalScale() return self.sx, self.sy, self.sz end
+    function node:SetLocalRotation(rx, ry, rz) self.rx, self.ry, self.rz = rx, ry, rz end
+    function node:SetVisible(v) self.visible = v == true end
+    function node:SetActive(a) self.active = a == true end
+    function node:SetImage(_, id) self.imageId = id end
+    function node:SetAsLastSibling() self.last_sibling_calls = self.last_sibling_calls + 1 end
+    function node:AddCursorEventListener(ev, fn)
+        self.listeners[ev] = self.listeners[ev] or {}
+        table.insert(self.listeners[ev], fn)
+    end
+    function node:RemoveCursorEventListener(ev, fn)
+        local list = self.listeners[ev]
+        if not list then return end
+        for i = #list, 1, -1 do if list[i] == fn then table.remove(list, i) end end
+    end
+    function node:fire(ev, payload)
+        for _, fn in ipairs(self.listeners[ev] or {}) do fn(payload) end
+    end
+    return node
+end
+
+local function make_btn(prefix)
+    return { make_node(prefix .. "Bg"), make_node(prefix .. "Label"), make_node(prefix .. "Hit") }
+end
+
+local function add_all(dst, list)
+    for _, item in ipairs(list) do dst[#dst + 1] = item end
+end
+
+local function build_mock_root()
+    local slots = {}
+    for i = 1, 13 do
+        local layers = {}
+        for l = 1, common.SLOT_CAPS[i] do layers[#layers + 1] = make_node("Layer" .. l) end
+        layers[#layers + 1] = make_node("FlashOverlay")
+        slots[#slots + 1] = make_node("Slot" .. i, 0, 0, 96, 96, layers)
+    end
+
+    local bases = {}
+    for i = 1, 5 do
+        bases[#bases + 1] = make_node("TeamPad" .. i, common.COORDS.shop_team_x[i], common.COORDS.shop_team_y - 28, 108, 24)
+        bases[#bases + 1] = make_node("OfferFrame" .. i)
+        bases[#bases + 1] = make_node("OfferPaper" .. i)
+    end
+    for i = 1, 2 do
+        bases[#bases + 1] = make_node("FoodFrame" .. i)
+        bases[#bases + 1] = make_node("FoodPaper" .. i)
+    end
+    bases[#bases + 1] = make_node("RewardFrame")
+    bases[#bases + 1] = make_node("RewardPaper")
+
+    local team_cards = {}
+    for i = 1, 5 do
+        team_cards[#team_cards + 1] = make_node("Team" .. i, 0, 0, 132, 174, {
+            make_node("LvPill"), make_node("PerkTag"),
+            make_node("AtkFace"), make_node("AtkVal"),
+            make_node("HpRim"), make_node("HpFace"), make_node("HpVal"),
+            make_node("Name"), make_node("Hit"),
+        })
+    end
+    local offer_cards = {}
+    for i = 1, 5 do
+        offer_cards[#offer_cards + 1] = make_node("Offer" .. i, 0, 0, 134, 202, {
+            make_node("TopLeft"), make_node("TopRight"), make_node("CoinIcon"), make_node("FreezeIcon"),
+            make_node("AtkFace"), make_node("AtkVal"),
+            make_node("HpRim"), make_node("HpFace"), make_node("HpVal"),
+            make_node("Name"), make_node("Hit"),
+        })
+    end
+    for i = 1, 2 do
+        offer_cards[#offer_cards + 1] = make_node("Food" .. i, 0, 0, 134, 202, {
+            make_node("TopRight"), make_node("CoinIcon"), make_node("FreezeIcon"),
+            make_node("EffectTag"), make_node("Name"), make_node("Hit"),
+        })
+    end
+    offer_cards[#offer_cards + 1] = make_node("Reward1", 0, 0, 136, 202, {
+        make_node("TopTag"), make_node("CoinIcon"),
+        make_node("AtkFace"), make_node("AtkVal"),
+        make_node("HpRim"), make_node("HpFace"), make_node("HpVal"),
+        make_node("Name"), make_node("Hit"),
+    })
+
+    local hud_ch = {
+        make_node("GoldBg"), make_node("GoldIcon"), make_node("GoldVal"),
+        make_node("LivesBg"), make_node("LivesIcon"), make_node("LivesVal"),
+        make_node("WinsBg"), make_node("WinsIcon"), make_node("WinsVal"),
+        make_node("RoundBg"), make_node("RoundIcon"), make_node("RoundVal"),
+    }
+    add_all(hud_ch, make_btn("BtnStandings"))
+    add_all(hud_ch, make_btn("BtnCodex"))
+    add_all(hud_ch, make_btn("BtnSettings"))
+    add_all(hud_ch, make_btn("BtnLobby"))
+
+    local lobby_ch = { make_node("TitleText"), make_node("Subtitle"), make_node("LobbyTip") }
+    for _, b in ipairs({"BtnRoom", "BtnArena", "BtnDuel", "BtnContinue", "BtnCodex", "BtnGuide", "BtnSettings", "BtnExit"}) do
+        add_all(lobby_ch, make_btn(b))
+    end
+
+    local sf_ch = {
+        make_node("FrontSign"), make_node("ShelfSign"),
+        make_node("BtnFoodNextLabel"), make_node("BtnFoodNextHit"),
+        make_node("Tooltip", 392, 214, 464, 152, {
+            make_node("Paper"), make_node("Header"),
+            make_node("TipTierBg"), make_node("TipTierVal"),
+            make_node("TipCoinIcon"), make_node("TipCoinVal"),
+            make_node("Body"),
+        }),
+        make_node("BtnRerollCoin"), make_node("BtnSellCoin"),
+        make_node("ToastBar", 132, -314, 412, 48),
+    }
+    for _, b in ipairs({"BtnReroll", "BtnFreeze", "BtnSell", "BtnBattle"}) do add_all(sf_ch, make_btn(b)) end
+
+    local ov_ch = {
+        make_node("Scrim"), make_node("ModalPaper"), make_node("ModalTitle"),
+        make_node("SettingsBody", 0, 0, 0, 0, {
+            make_node("ToggleSoundLabel"), make_node("ToggleSoundHit"),
+            make_node("ToggleShakeLabel"), make_node("ToggleShakeHit"),
+            make_node("ToggleSpeedLabel"), make_node("ToggleSpeedHit"),
+            make_node("ToggleTipsLabel"), make_node("ToggleTipsHit"),
+        }),
+        make_node("StandingsBody", 0, 0, 0, 0, { make_node("ColLeft"), make_node("ColRight") }),
+        make_node("GuideBody"),
+    }
+    add_all(ov_ch, make_btn("BtnClose"))
+    add_all(ov_ch, make_btn("BtnConfirm"))
+
+    local stage = make_node("Stage", 0, 0, 1280, 720, {
+        make_node("SceneBg", 0, 0, 1280, 720, { make_node("BattleRightBg"), make_node("WoodShelfBg") }),
+        make_node("LobbyBase"),
+        make_node("UnitBases", 0, 0, 1280, 720, bases),
+        make_node("SettlementBase"),
+        make_node("PetpediaBase"),
+        make_node("PortraitPool", 0, 0, 1280, 720, slots),
+        make_node("TopHud", 0, 322, 1280, 56, hud_ch),
+        make_node("LobbyFront", 0, 0, 1280, 720, lobby_ch),
+        make_node("TeamFront", 0, 0, 1280, 720, team_cards),
+        make_node("OfferFront", 0, 0, 1280, 720, offer_cards),
+        make_node("ShopFront", 0, 0, 1280, 720, sf_ch),
+        make_node("BattleFront"),
+        make_node("SettlementFront"),
+        make_node("PetpediaFront"),
+        make_node("Overlays", 0, 0, 1280, 720, ov_ch),
+    })
+    stage:SetLocalScale(stage_scale, stage_scale, 1)
+    return make_node("AutoPetsTurtleV3", 0, 0, 1280, 720, { stage }), stage
+end
+
+-- Provide turtle_client_pkg shim for platform/turtle_ui.lua
+local client_state = require("turtle_client_state")
+package.loaded["turtle_client_pkg"] = {
+    ui_common = common,
+    ui_shop = require("turtle_ui_shop"),
+    ui_battle = require("turtle_ui_battle"),
+    ui_overlays = require("turtle_ui_overlays"),
+    ui_online = nil,
+    online_bridge = nil,
+    create_client = function(opts)
+        local c = client_state.new(opts)
+        local wrap = { raw = c }
+        for k, v in pairs(client_state) do
+            if type(v) == "function" and k ~= "new" then
+                wrap[k] = function(...) return v(c, ...) end
+            end
+        end
+        return wrap
+    end,
+}
+
+local root, stage = build_mock_root()
+_G.script = {
+    object = root,
+    EnableUpdate = function() end,
+    GetParam = function(_, k) if k == "seed" then return 7 end end,
+}
+
+dofile("./platform/turtle_ui.lua")
+OnStart()
+
+local function ui_ev(stage_x, stage_y, touch_id)
+    local ux = canvas_w * 0.5 + stage_x * stage_scale
+    local uy = canvas_h * 0.5 + stage_y * stage_scale
+    return {
+        touchId = touch_id or 1,
+        GetUIPos = function() return ux, uy end,
+    }
+end
+
+local function drag_between(hit_node, x0, y0, x1, y1, touch_id)
+    local ev0 = ui_ev(x0, y0, touch_id)
+    local ev1 = ui_ev(x1, y1, touch_id)
+    hit_node:fire("CursorDown", ev0)
+    hit_node:fire("CursorBeginDrag", ev0)
+    hit_node:fire("CursorDrag", ev1)
+    hit_node:fire("CursorEndDrag", ev1)
+    -- Trailing click from mouse release must be ignored after a drag
+    hit_node:fire("CursorClick", ev1)
+end
+
+-- Enter Arena shop
+stage:FindChild("LobbyFront/BtnArenaHit"):fire("CursorClick")
+local toast = stage:FindChild("ShopFront/ToastBar")
+assert(not string.find(toast.text or "", "新手", 1, true), "ToastBar must not show cluttered beginner 1/3..3/3 text")
+assert(toast.visible == false, "ToastBar must be hidden when idle on round 1")
+assert(stage:FindChild("TopHud/GoldVal").text == "10", "started with 10 gold")
+
+-- 1. Drag Offer1 -> Team1 (Desktop 1600x900 @ 1.25x scale)
+local offer1_hit = stage:FindChild("OfferFront/Offer1/Hit")
+drag_between(offer1_hit, common.COORDS.shop_offer_x[1], common.COORDS.shop_shelf_y,
+    common.COORDS.shop_team_x[1], common.COORDS.shop_team_y, 10)
+assert(stage:FindChild("TopHud/GoldVal").text == "7", "dragging Offer1 onto Team1 must buy pet (10 -> 7 gold)")
+assert(stage:FindChild("TeamFront/Team1/Name").visible == true, "Team1 must now hold the dragged pet")
+
+-- 2. Drag Offer2 -> Team2
+local offer2_hit = stage:FindChild("OfferFront/Offer2/Hit")
+drag_between(offer2_hit, common.COORDS.shop_offer_x[2], common.COORDS.shop_shelf_y,
+    common.COORDS.shop_team_x[2], common.COORDS.shop_team_y, 11)
+assert(stage:FindChild("TopHud/GoldVal").text == "4", "dragging Offer2 onto Team2 must buy second pet (7 -> 4 gold)")
+local name1_before = stage:FindChild("TeamFront/Team1/Name").text
+local name2_before = stage:FindChild("TeamFront/Team2/Name").text
+
+-- 3. Drag Team1 -> Team2 (swap or merge if same species)
+local team1_hit = stage:FindChild("TeamFront/Team1/Hit")
+drag_between(team1_hit, common.COORDS.shop_team_x[1], common.COORDS.shop_team_y,
+    common.COORDS.shop_team_x[2], common.COORDS.shop_team_y, 12)
+if name1_before ~= name2_before then
+    assert(stage:FindChild("TeamFront/Team1/Name").text == name2_before, "dragging Team1 -> Team2 must swap positions")
+    assert(stage:FindChild("TeamFront/Team2/Name").text == name1_before, "dragging Team1 -> Team2 must move Team1 to Team2")
+else
+    assert(stage:FindChild("TeamFront/Team2/Name").visible == false, "dragging same-species Team1 -> Team2 must merge")
+end
+
+-- 4. Drag Offer3 -> Freeze button (freezes offer)
+local offer3_hit = stage:FindChild("OfferFront/Offer3/Hit")
+drag_between(offer3_hit, common.COORDS.shop_offer_x[3], common.COORDS.shop_shelf_y, -340, -314, 13)
+assert(stage:FindChild("OfferFront/Offer3/FreezeIcon").visible == true, "dragging Offer3 onto Freeze button must freeze it")
+
+-- 5. Drag Offer3 -> Freeze button again (unfreezes offer)
+drag_between(offer3_hit, common.COORDS.shop_offer_x[3], common.COORDS.shop_shelf_y, -340, -314, 14)
+assert(stage:FindChild("OfferFront/Offer3/FreezeIcon").visible == false, "dragging frozen Offer3 onto Freeze button must unfreeze it")
+
+-- 6. Drag Food1 -> Team1 (Mobile 1280x720 @ 1.0x scale)
+canvas_w, canvas_h, stage_scale = 1280, 720, 1.0
+stage:SetLocalScale(1.0, 1.0, 1.0)
+local food1_hit = stage:FindChild("OfferFront/Food1/Hit")
+drag_between(food1_hit, common.COORDS.shop_food_x[1], common.COORDS.shop_shelf_y,
+    common.COORDS.shop_team_x[1], common.COORDS.shop_team_y, 15)
+assert(stage:FindChild("TopHud/GoldVal").text == "1", "dragging Food1 onto Team1 must feed pet (4 -> 1 gold)")
+
+-- 7. Drag Team1 -> Sell button (sells pet & earns +1 gold)
+drag_between(team1_hit, common.COORDS.shop_team_x[1], common.COORDS.shop_team_y, -170, -314, 16)
+assert(stage:FindChild("TopHud/GoldVal").text == "2", "dragging Team1 onto Sell button must sell pet (1 -> 2 gold)")
+
+-- 8. Drag & release on empty area cancels cleanly without leaving selection
+drag_between(offer3_hit, common.COORDS.shop_offer_x[3], common.COORDS.shop_shelf_y, 500, 200, 17)
+assert(stage:FindChild("ShopFront/Tooltip").visible == false, "cancelled drag must not trigger trailing click/selection")
+
+-- 9. Feedback TTL expires -> ToastBar hides cleanly (no idle clutter)
+OnUpdate(5.0)
+assert(toast.visible == false, "ToastBar must hide cleanly after transient feedback expires")
+assert(toast.text == "", "ToastBar text must be empty when idle")
+
+-- 10. Click-to-select still works seamlessly
+offer3_hit:fire("CursorDown", ui_ev(common.COORDS.shop_offer_x[3], common.COORDS.shop_shelf_y, 18))
+offer3_hit:fire("CursorClick", ui_ev(common.COORDS.shop_offer_x[3], common.COORDS.shop_shelf_y, 18))
+assert(stage:FindChild("ShopFront/Tooltip").visible == true, "normal click on Offer3 still selects and shows tooltip")
+
+OnDestroy()
+print("shop drag-and-drop & clean UX tests passed (" .. _VERSION .. ")")
