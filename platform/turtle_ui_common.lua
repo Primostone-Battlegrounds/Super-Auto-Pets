@@ -1,0 +1,387 @@
+-- Shared visual helpers, 9-slice plate setup, Best-Fit 13-slot PortraitPool (11x35L + 2x24L),
+-- warm FFT-verified SFX table, and 2-voice natural-tail audio pool.
+local portrait_renderer = require("turtle_portrait_renderer")
+local petpedia = require("turtle_petpedia")
+
+local M = {}
+
+M.COORDS = {
+    shop_team_x = {48, -96, -240, -384, -528}, shop_team_y = 76,
+    shop_offer_x = {-536, -390, -244, -98, 48}, shop_food_x = {208, 354},
+    shop_reward_x = 512, shop_shelf_y = -146,
+    battle_player_x = {-80, -198, -316, -434, -552}, battle_enemy_x = {80, 198, 316, 434, 552}, battle_y = -18,
+    lobby_mascot_x = {-196, 0, 196}, lobby_mascot_y = 42,
+    settlement_x = {-240, -120, 0, 120, 240}, settlement_y = 16,
+    codex_grid_x = {-376, -184, 8, -376, -184, 8}, codex_grid_y = {88, 88, 88, -88, -88, -88},
+    codex_preview_x = 336, codex_preview_y = 92,
+}
+
+M.SLOT_CAPS = {35, 35, 35, 35, 35, 35, 35, 35, 35, 35, 35, 24, 24}
+
+-- Owner's hand-picked 12-slot Miliastra SFX table (zero substitutions)
+M.SOUND_IDS = {
+    ui_click = 50884, select = 50884, swap = 50884, cancel = 50884, open = 50884, close = 50884,
+    buy = 10034, feed = 10034, eat = 10034, buff = 10034, boost = 10034,
+    reroll = 50899, refresh = 50899, freeze = 50017, unfreeze = 50017, sell = 50871, discard = 50871,
+    level_up = 50222, levelup = 50222, merge = 50222, reward = 50222,
+    impact = 40113, melee_hit = 40113, heavy_impact = 40113, hurt = 40113,
+    skill = 50867, summon = 50867,
+    guard = 40320, shield_block = 40320, shield_break = 40320, snipe = 40320, debuff = 40320,
+    faint = 50622, victory = 50920, defeat = 50055, draw = 50055, error = 50055,
+}
+
+local SOUND_PRIO = {
+    victory = 9, defeat = 9, draw = 9, level_up = 8, levelup = 8,
+    faint = 6, reward = 6, heavy_impact = 6, shield_break = 6,
+    buy = 5, merge = 5, sell = 5, discard = 5, feed = 5, eat = 5, reroll = 5, refresh = 5,
+    guard = 5, shield_block = 5, summon = 5, error = 5,
+    impact = 4, melee_hit = 4, hurt = 4, snipe = 4, freeze = 4, unfreeze = 4, swap = 4,
+    skill = 3, buff = 3, boost = 3, debuff = 3, select = 2, ui_click = 2, cancel = 2, open = 2, close = 2,
+}
+
+local KEY_GAP = {
+    impact = 0.14, melee_hit = 0.14, heavy_impact = 0.15, hurt = 0.14, snipe = 0.14,
+    buff = 0.14, boost = 0.13, skill = 0.14, faint = 0.15, summon = 0.13,
+    guard = 0.13, shield_block = 0.13, shield_break = 0.15, debuff = 0.14,
+}
+
+M.PERK_SHORT = {
+    honey = "蜜蜂", meat_bone = "骨+3", cake = "蛋糕", garlic = "蒜甲", bread = "面包",
+    chili = "辣椒", melon = "瓜甲", mushroom = "蘑菇", steak = "牛排", peanut = "花生", coconut = "椰盾",
+}
+
+M.FOOD_TAG = {
+    apple = "+1/+1", honey = "亡语蜜蜂", cupcake = "+3/+3临", meat_bone = "+3攻",
+    sleeping_pill = "触发阵亡", cake = "售+1", garlic = "减伤2", salad_bowl = "2友+1/+1",
+    bread = "回合+7命", canned_food = "商店+1/+1", pear = "+2/+2", chili = "后排5伤",
+    chocolate = "+1经验", sushi = "3友+1/+1", melon = "免伤20", mushroom = "复活1/1",
+    pizza = "2友+2/+2", steak = "+20攻", milk = "+1/+2", better_milk = "+2/+4",
+    best_milk = "+3/+6", chocolate_milk = "+1攻", better_chocolate_milk = "+2攻",
+    best_chocolate_milk = "+3攻", bread_crumbs = "+1攻", better_apple = "+2/+2", best_apple = "+3/+3",
+    -- Miliastra release server 12 foods
+    dew_berry = "+1/+1", sun_seed = "+2攻", stone_jelly = "+3命", glow_bun = "+2/+1",
+    wind_rice = "+2/+2", golden_reed = "+1/+3", clear_plum = "+2/+3", fennel_twist = "+2/+1邻",
+    honeyed_taro = "+3/+3", pearl_broth = "+1/+3邻", winter_roselle = "+4/+3", night_orchard = "+2/+3邻",
+}
+
+M.STRETCH_PLATES = {
+    "LobbyBase/TitleBoard", "SettlementBase/CardPaper", "SettlementBase/Showcase",
+    "PetpediaBase/BookPaper", "PetpediaBase/DetailStage",
+    "PetpediaBase/Card1", "PetpediaBase/Card2", "PetpediaBase/Card3",
+    "PetpediaBase/Card4", "PetpediaBase/Card5", "PetpediaBase/Card6",
+    "TopHud/GoldBg", "TopHud/LivesBg", "TopHud/WinsBg", "TopHud/RoundBg",
+    "TopHud/BtnStandingsBg", "TopHud/BtnCodexBg", "TopHud/BtnSettingsBg", "TopHud/BtnLobbyBg",
+    "LobbyFront/BtnRoomBg", "LobbyFront/BtnArenaBg", "LobbyFront/BtnDuelBg", "LobbyFront/BtnContinueBg",
+    "LobbyFront/BtnCodexBg", "LobbyFront/BtnGuideBg", "LobbyFront/BtnSettingsBg", "LobbyFront/BtnExitBg",
+    "ShopFront/Tooltip/Paper", "ShopFront/Tooltip/TipTierBg", "ShopFront/BtnRerollBg", "ShopFront/BtnFreezeBg", "ShopFront/BtnSellBg", "ShopFront/BtnBattleBg",
+    "BattleFront/PlayBg", "BattleFront/EventBg",
+    "SettlementFront/SelfRowBg", "SettlementFront/BtnReplayBg", "SettlementFront/BtnNextRoundBg", "SettlementFront/BtnToLobbyBg",
+    "PetpediaFront/BtnCloseBg", "PetpediaFront/DetailTierBg", "Overlays/ModalPaper", "Overlays/BtnCloseBg", "Overlays/BtnConfirmBg",
+    "UnitBases/FoodFrame1", "UnitBases/FoodFrame2", "UnitBases/FoodPaper1", "UnitBases/FoodPaper2",
+    "UnitBases/OfferFrame1", "UnitBases/OfferFrame2", "UnitBases/OfferFrame3", "UnitBases/OfferFrame4", "UnitBases/OfferFrame5",
+    "UnitBases/OfferPaper1", "UnitBases/OfferPaper2", "UnitBases/OfferPaper3", "UnitBases/OfferPaper4", "UnitBases/OfferPaper5",
+    "UnitBases/RewardFrame", "UnitBases/RewardPaper",
+}
+
+function M.apply_9slice_plates(stage)
+    local stretch = stage and Enum and Enum.ImageType and Enum.ImageType.Stretch
+    if not stretch then return end
+    for i = 1, #M.STRETCH_PLATES do
+        local node = stage:FindChild(M.STRETCH_PLATES[i])
+        if node then pcall(function() node.imageType = stretch end) end
+    end
+end
+
+local color_cache = {}
+function M.rgba(r, g, b, a)
+    a = a or 255
+    local key = ((a & 0xFF) << 24) | ((r & 0xFF) << 16) | ((g & 0xFF) << 8) | (b & 0xFF)
+    if color_cache[key] ~= nil then return color_cache[key] end
+    local ctor = _G and rawget(_G, "Color")
+    local v = (type(ctor) == "table" and type(ctor.FromRGBA) == "function") and ctor.FromRGBA(r, g, b, a)
+        or (type(ctor) == "function" and ctor(r, g, b, a) or key)
+    color_cache[key] = v; return v
+end
+
+function M.hex(s, a)
+    local n = tonumber(string.gsub(s or "#FFFFFF", "#", ""), 16) or 0xFFFFFF
+    return M.rgba((n >> 16) & 0xFF, (n >> 8) & 0xFF, n & 0xFF, a or 255)
+end
+
+M.TIER_HEX = {"#5A8F4A", "#3E82A8", "#8B59B0", "#C87424", "#C04538", "#B8861B"}
+function M.tier_badge_info(tier, entry_kind, generated, rare)
+    if entry_kind == "perk" then return "装备", M.hex("#6F4020") end
+    if entry_kind == "token" then return "召唤", M.hex("#6F4020") end
+    if generated then return "衍生", M.hex("#6F4020") end
+    local t = math.max(1, math.min(6, tonumber(tier) or 1))
+    return "★" .. tostring(t), M.hex(rare and "#B8861B" or M.TIER_HEX[t])
+end
+
+function M.opt_child(parent, name)
+    if not parent then return nil end
+    local ok, ch = pcall(parent.GetChild, parent, name)
+    return ok and ch or nil
+end
+function M.set_vis(node, on)
+    if not node then return end
+    if on then node:SetActive(true); node:SetVisible(true) else node:SetVisible(false); node:SetActive(false) end
+end
+function M.set_img_vis(node, on) if node then node:SetVisible(on == true) end end
+function M.set_btn_vis(parent, prefix, on)
+    M.set_vis(M.opt_child(parent, prefix .. "Bg"), on)
+    M.set_vis(M.opt_child(parent, prefix .. "Label"), on)
+    M.set_vis(M.opt_child(parent, prefix .. "Hit"), on)
+end
+function M.set_btn_pos(parent, prefix, x, y)
+    local bg, lbl, hit_n = M.opt_child(parent, prefix .. "Bg"), M.opt_child(parent, prefix .. "Label"), M.opt_child(parent, prefix .. "Hit")
+    if bg then bg:SetAnchoredPosition(x, y) end
+    if lbl then lbl:SetAnchoredPosition(x, y + 1) end
+    if hit_n then hit_n:SetAnchoredPosition(x, y) end
+end
+
+function M.level_text(level, xp)
+    level, xp = level or 1, xp or 0
+    if level >= 3 then return "Lv3 ★★★" end
+    if level == 2 then
+        local prog = math.max(0, math.min(3, xp - 2))
+        return "Lv2 " .. string.rep("●", prog) .. string.rep("○", 3 - prog)
+    end
+    local prog = math.max(0, math.min(2, xp))
+    return "Lv1 " .. string.rep("●", prog) .. string.rep("○", 2 - prog)
+end
+
+local function has_baked_rim(raw)
+    local lim = math.min(#raw, 12)
+    for i = 1, lim do
+        local L = raw[i]
+        local r, g, b = L[6] or 0, L[7] or 0, L[8] or 0
+        if r >= 252 and g >= 250 and b >= 242 then return true end
+    end
+    return false
+end
+
+-- Sticker contour lookup with P0-1 token fallback & baked-rim skip (zero eye truncation).
+function M.make_sticker_lookup(art)
+    local cache = {}
+    return function(id, kind)
+        if not id then return nil end
+        local key = tostring(kind or "") .. ":" .. tostring(id)
+        local hit = cache[key]
+        if hit then return hit end
+        local resolved_kind = kind
+        local raw = art.get(id, resolved_kind)
+        if type(raw) ~= "table" and resolved_kind == "pet" then
+            raw = art.get(id, "token")
+            if type(raw) == "table" then resolved_kind = "token" end
+        end
+        if type(raw) ~= "table" and petpedia.RELEASE_ART_MAP then
+            local mapped = petpedia.RELEASE_ART_MAP[id]
+            if mapped then
+                resolved_kind = mapped[2]
+                raw = art.get(mapped[1], resolved_kind)
+            end
+        end
+        if type(raw) ~= "table" or #raw == 0 then return nil end
+        if has_baked_rim(raw) then
+            cache[key] = raw
+            return raw
+        end
+        local raw_n = #raw
+        local target_cap = (resolved_kind == "food" or resolved_kind == "perk") and 24 or 35
+        local headroom = math.max(0, target_cap - raw_n)
+        if headroom <= 0 then
+            cache[key] = raw
+            return raw
+        end
+        local candidates = {}
+        for i = 1, raw_n do
+            local L = raw[i]
+            local r, g, b = L[6] or 255, L[7] or 255, L[8] or 255
+            local w, h = L[4] or 0, L[5] or 0
+            if r <= 50 and g <= 38 and b <= 32 and (w >= 4 or h >= 4) then
+                candidates[#candidates + 1] = {area = w * h, layer = L}
+            end
+        end
+        if #candidates > headroom then
+            table.sort(candidates, function(a, b) return a.area > b.area end)
+        end
+        local take, pad, out = math.min(#candidates, headroom), (resolved_kind == "perk") and 4 or 5, {}
+        for i = 1, take do
+            local L = candidates[i].layer
+            out[#out + 1] = {
+                L[1], L[2] or 0, L[3] or 0, (L[4] or 0) + pad, (L[5] or 0) + pad,
+                255, 253, 245, L[9] or 0, 255, L[11] or 1, L[12] or 1,
+            }
+        end
+        for i = 1, raw_n do out[#out + 1] = raw[i] end
+        cache[key] = out
+        return out
+    end
+end
+
+-- Shared 13-slot Best-Fit PortraitPool scheduler (11x35L + 2x24L).
+function M.new_portrait_pool(stage, art)
+    local holder_root = stage:GetChild("PortraitPool")
+    local lookup = M.make_sticker_lookup(art)
+    local renderer = portrait_renderer.new({
+        lookup = lookup, scale = 1.65, max_layers = 35,
+        mirror_mode = "scale", flash_mode = "overlay",
+        fade_mode = "quantized_alpha", alpha_step = 32, flash_color = {255, 253, 245},
+    })
+    local slot_keys = {}
+    for i = 1, 13 do
+        local key = "Slot" .. i
+        slot_keys[i] = key
+        renderer.bind_slot(key, holder_root:GetChild(key), {max_layers = M.SLOT_CAPS[i], scale = 1.65})
+    end
+
+    local used, tag_to_slot = {}, {}
+    local pool = {renderer = renderer, lookup = lookup}
+
+    function pool.clear_all()
+        for i = 1, 13 do
+            used[i] = false
+            renderer.clear_slot(slot_keys[i])
+        end
+        tag_to_slot = {}
+    end
+
+    -- Strict Best-Fit: pick smallest free slot with cap >= need_layers
+    local function pick_slot(need_layers)
+        local best_i, best_cap = nil, math.huge
+        for i = 1, 13 do
+            local cap = M.SLOT_CAPS[i]
+            if not used[i] and cap >= need_layers and cap < best_cap then
+                best_i, best_cap = i, cap
+            end
+        end
+        if best_i then return best_i end
+        local max_i, max_cap = nil, -1
+        for i = 1, 13 do
+            if not used[i] and M.SLOT_CAPS[i] > max_cap then
+                max_i, max_cap = i, M.SLOT_CAPS[i]
+            end
+        end
+        return max_i
+    end
+
+    function pool.place(tag, art_id, art_kind, x, y, opts)
+        opts = opts or {}
+        if not art_id then return nil end
+        local layers = lookup(art_id, art_kind)
+        if type(layers) ~= "table" or #layers == 0 then return nil end
+        local idx = pick_slot(#layers)
+        if not idx then return nil end
+        used[idx] = true
+        local key = slot_keys[idx]
+        tag_to_slot[tag] = key
+        renderer.set_base_position(key, x, y)
+        renderer.set_portrait(key, art_id, {kind = art_kind, mirrored = opts.mirrored == true, scale = opts.scale or 1.65})
+        renderer.set_pose(key, {
+            dx = opts.dx or 0, dy = opts.dy or 0,
+            scaleX = opts.scaleX or 1, scaleY = opts.scaleY or 1,
+            rotZ = opts.rotZ or 0, mirrored = opts.mirrored == true,
+            flash = opts.flash or 0, opacity = opts.opacity or 1, visible = true,
+        })
+        return key
+    end
+
+    function pool.pose(tag, pose)
+        local key = tag_to_slot[tag]
+        if key then renderer.set_pose(key, pose) end
+    end
+
+    function pool.get_key(tag) return tag_to_slot[tag] end
+    return pool
+end
+
+-- 2-voice natural-tail SFX pool with IsAudioAlive reclaim, 110ms global / 130-150ms per-key throttle, & priority protection.
+function M.new_audio()
+    local voices, key_last_t = {}, {}
+    local clock, last_t = 0, -10
+    local audio = {}
+
+    function audio.tick(dt) clock = clock + math.max(0, dt or 0) end
+
+    function audio.stop()
+        for i = 1, #voices do
+            local v = voices[i]
+            if v and v.inst ~= nil and type(v.stop_fn) == "function" then pcall(v.stop_fn, v.inst) end
+        end
+        voices = {}
+    end
+    audio.stop_all = audio.stop
+
+    local function resolve_api()
+        local g = _G and rawget(_G, "game")
+        if type(g) ~= "table" then return nil end
+        local ga = g["audio"]
+        local play, stop, alive
+        if type(ga) == "table" then play, stop, alive = ga.play, ga.stop, ga.is_alive end
+        if type(play) ~= "function" or type(stop) ~= "function" then
+            play, stop, alive = g.PlayAudio2D, g.StopAudio, g.IsAudioAlive
+        end
+        if type(play) ~= "function" or type(stop) ~= "function" then return nil end
+        return play, stop, alive
+    end
+
+    function audio.play(key_or_id, enabled, prio_override)
+        if enabled == false then return end
+        local is_str = type(key_or_id) == "string"
+        local sid = type(key_or_id) == "number" and key_or_id or M.SOUND_IDS[key_or_id]
+        if not sid then return end
+        local key_tag = is_str and key_or_id or tostring(sid)
+        local prio = prio_override or (is_str and SOUND_PRIO[key_or_id]) or 4
+        local high_prio = prio >= 7
+
+        if not high_prio and (clock - last_t) < 0.11 then return end
+        local min_gap = (is_str and KEY_GAP[key_or_id]) or 0.08
+        local prev_k = key_last_t[key_tag]
+        if prev_k and (clock - prev_k) < min_gap then return end
+
+        local play, stop, alive = resolve_api()
+        if not play then return end
+
+        -- Reclaim naturally finished voices via IsAudioAlive (or 1.2s fallback on headless mocks)
+        local kept = {}
+        for i = 1, #voices do
+            local v = voices[i]
+            local still_on
+            if type(alive) == "function" then
+                local ok_a, res_a = pcall(alive, v.inst)
+                still_on = ok_a and res_a == true
+            else
+                still_on = (clock - v.started_at) < 1.2
+            end
+            if still_on then kept[#kept + 1] = v end
+        end
+        voices = kept
+
+        if #voices >= 2 then
+            local victim = nil
+            for i = 1, #voices do
+                local v = voices[i]
+                local protected = v.prio >= 7 and (clock - v.started_at) < 0.8 and not high_prio
+                if not protected then
+                    if not victim or v.prio < voices[victim].prio
+                        or (v.prio == voices[victim].prio and v.started_at < voices[victim].started_at) then
+                        victim = i
+                    end
+                end
+            end
+            if not victim then return end
+            local old = table.remove(voices, victim)
+            if old and old.inst ~= nil and type(old.stop_fn) == "function" then pcall(old.stop_fn, old.inst) end
+        end
+
+        local ok, handle = pcall(play, sid)
+        if ok then
+            voices[#voices + 1] = {inst = handle, stop_fn = stop, key = key_tag, prio = prio, started_at = clock}
+            last_t, key_last_t[key_tag] = clock, clock
+        end
+    end
+
+    return audio
+end
+
+return M

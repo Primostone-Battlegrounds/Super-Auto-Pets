@@ -1,0 +1,719 @@
+package.path = "src/?.lua;" .. package.path
+package.preload["autopets.shop_input"] = function() return dofile("platform/shop-input.lua") end
+
+local data = require("autopets.data")
+local battle = require("autopets.battle")
+local juice = require("autopets.juice")
+local run = require("autopets.run")
+local function near(actual, expected)
+    assert(math.abs(actual - expected) < 1e-6, ("expected %.6f, got %.6f"):format(expected, actual))
+end
+
+local native_color = setmetatable({
+    ToRGBA = function(value) return (value >> 16) & 255, (value >> 8) & 255, value & 255, (value >> 24) & 255 end,
+}, {
+    __call = function(_, r, g, b, a) return ((a or 255) << 24) | (r << 16) | (g << 8) | b end,
+})
+
+local function host(file, prefix, source, withTurtleOnline)
+    local ui, handlers, audio, requests = {}, {}, {}, {}
+    local active, register_counts, ticking = nil, {}, false
+    local turtleApp
+    local function node(path)
+        if not ui[path] then
+            ui[path] = {
+                alive = true, x = 0, y = 27, w = 100, h = 100, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0, active = true, children = {},
+                imageColor = native_color(62, 99, 136, 255),
+                FindChild = function(_, name) return node(path .. "/" .. name) end,
+                GetChild = function(_, name) return node(path .. "/" .. name) end,
+                GetChildren = function(self) return self.children end,
+                SetActive = function(self, value) self.active = value end,
+                SetVisible = function(self, value) self.visible = value end,
+                GetAnchoredPosition = function(self) return self.x, self.y end,
+                GetSizeDelta = function(self) return self.w, self.h end,
+                SetAnchoredPosition = function(self, x, y) self.x, self.y = x, y end,
+                SetSizeDelta = function(self, w, h) self.w, self.h = w, h end,
+                SetLocalScale = function(self, sx, sy, sz) self.sx, self.sy, self.sz = sx, sy, sz end,
+                SetLocalRotation = function(self, rx, ry, rz) self.rx, self.ry, self.rz = rx, ry, rz end,
+                GetSiblingIndex = function(self) return self.sibling or 1 end,
+                SetSiblingIndex = function(self, idx) self.sibling = idx end,
+                SetAsLastSibling = function(self) self.sibling = 99 end,
+                SetImage = function() end,
+                AddCursorEventListener = function(self, event, click) self[event] = click end,
+                RemoveCursorEventListener = function(self, event) self[event] = nil end,
+                AddKeyEventListener = function() end,
+                RemoveKeyEventListener = function() end,
+            }
+        end
+        return ui[path]
+    end
+    local env = setmetatable({
+        native_catalog = data, portrait_layers = 16, formal_room_ui = true,
+        set_visual_plates = function() end, Color = native_color,
+        loadAutoPetsModule = require,
+        Enum = {CursorEventType = {CursorClick = "click", CursorDown = "down", CursorUp = "up", CursorBeginDrag = "begin",
+            CursorDrag = "drag", CursorEndDrag = "finish"}, KeyEventType = {},
+            ImageSource = {StaticReference = 1}, ImageType = {Stretch = 1, Basic = 2}},
+        standings = {bind = function() return function() end end},
+        pets = data.pets, foods = data.foods,
+        bind_online_badges = function() end,
+        script = {
+            object = {FindChild = function(_, path) return node(path) end, GetChild = function(_, path) return node(path) end},
+            EnableUpdate = function(_, value) ticking = value end, GetParam = function() return 7 end,
+            RegisterServerSignalHandler = function(_, key, callback)
+                assert(not handlers[key], "duplicate signal handler registration: " .. key)
+                handlers[key] = callback
+                register_counts[key] = (register_counts[key] or 0) + 1
+            end,
+            UnregisterServerSignalHandler = function(_, key)
+                assert(handlers[key], "unregistering absent signal handler: " .. key)
+                handlers[key] = nil
+            end,
+        },
+        game = {
+            PlayAudio2D = function(id)
+                assert(not active, "PlayAudio2D must stop the previous instance first")
+                audio[#audio + 1] = id
+                active = #audio
+                return active
+            end,
+            StopAudio = function(handle)
+                assert(active == handle, "StopAudio must address the active instance")
+                active = nil
+            end,
+            ServerSignal = function(name)
+                local values = {signal = name}
+                return {
+                    AddInt = function(_, v) values[#values + 1] = v end,
+                    AddBool = function(_, v) values[#values + 1] = v end,
+                    SendSignal = function() requests[#requests + 1] = values end,
+                }
+            end,
+        },
+        print = function() end,
+    }, {__index = _G})
+    env.require = function(name)
+        if name == "autopets.native_portrait" then return assert(loadfile("platform/native_portrait.lua", "t", env))() end
+        if name == "autopets.shop_input" then return assert(loadfile("platform/shop-input.lua", "t", env))() end
+        if name == "turtle_client_pkg" then
+            local saved_path = package.path
+            package.path = "platform/?.lua;src/?.lua;" .. saved_path
+            local old_color, old_enum, old_game = _G.Color, _G.Enum, _G.game
+            _G.Color, _G.Enum, _G.game = env.Color, env.Enum, env.game
+            local ok, pkg_or_err = pcall(function()
+                local cs = require("turtle_client_state")
+                local function wrap_client(raw)
+                    local api = {raw = raw}
+                    local mt = getmetatable(raw)
+                    if type(mt) == "table" then
+                        for k, fn in pairs(mt) do
+                            if type(fn) == "function" then
+                                api[k] = function(...) return fn(raw, ...) end
+                            end
+                        end
+                    end
+                    return api
+                end
+                return {
+                    create_client = function(opts)
+                        turtleApp = wrap_client(cs.new(opts))
+                        return turtleApp
+                    end,
+                    ui_common = require("turtle_ui_common"),
+                    ui_shop = require("turtle_ui_shop"),
+                    ui_battle = require("turtle_ui_battle"),
+                    ui_overlays = require("turtle_ui_overlays"),
+                    ui_online = withTurtleOnline and require("turtle_ui_online") or nil,
+                    online_bridge = withTurtleOnline and require("turtle_online_bridge") or nil,
+                }
+            end)
+            package.path = saved_path
+            _G.Color, _G.Enum, _G.game = old_color, old_enum, old_game
+            assert(ok, pkg_or_err)
+            return pkg_or_err
+        end
+        return require(name)
+    end
+    local entry = source and assert(load(source, "@" .. file, "t", env)) or assert(loadfile(file, "t", env))
+    entry()
+    return env, function(path) return node(prefix .. path) end, function(path)
+        local hit, event = node(prefix .. path .. "/Hit"), {touchId = 1}
+        if hit.down then hit.down(event) end
+        hit.click(event)
+    end,
+        function(name, values) assert(handlers[name], "missing handler: " .. name)(name, values) end,
+        audio, function() return active end, requests, handlers, register_counts, function() return ticking end,
+        function() return turtleApp end
+end
+
+local function practice()
+    local env, node, click, _, audio, active = host("platform/m1_ui.lua", "")
+    env.OnStart()
+    click("Menu/Continue")
+    click("Shop/Pet1")
+    click("Shop/Buy")
+    assert(audio[1] == juice.SOUND_HOOKS.buy.staticId)
+    click("Primary")
+    local session = run.new(7, "standard", data)
+    assert(session:shop_action("buy", 1))
+    assert(session:submit())
+    return env, node, click, audio, active, juice.compile(session:snapshot().battle.events)
+end
+
+local function formation(id, uid, attack, health)
+    local code
+    for index, pet in ipairs(data.pets) do if pet.id == id then code = index end end
+    return {id = id, uid = uid, attack = attack, health = health, level = 1}, {1, assert(code), uid, attack, health, 1, 0}
+end
+
+local function room(left_id, right_id, seat, with_badges)
+    local env, node, click, receive, audio, active = host("platform/m3_room_ui.lua", "Match/")
+    local picture = {}
+    for _, name in ipairs({"Own", "Enemy"}) do
+        for slot = 1, 5 do
+            local label = node("Replay/" .. name .. slot)
+            label.x, label.y = (name == "Own" and -1 or 1) * (50 + 100 * (slot - 1)), -35
+            local image = node("Replay/Picture" .. name .. slot)
+            image.name, image.x, image.y = "Portrait", label.x, label.y + 74
+            table.insert(node("Replay").children, image)
+            picture[name .. slot] = image
+        end
+    end
+    if with_badges then
+        local path = "platform/multiplayer-standings.mjs"
+        local file = assert(io.open(path))
+        local source = assert(file:read("*a"):match("export const onlineBadgeSource = `(.-)`;"))
+        file:close()
+        env.bind_online_badges = assert(load(source .. "\nreturn bind_online_badges", "@" .. path, "t", env))()
+    end
+    env.OnStart(nil, {view = function() end, replay = function() end},
+        with_badges and env.script.object:GetChild("BadgePool"))
+    receive("AP_RoomView", {1, 3, 1, seat, 1, 2, 0, true, {5,5,5,5,5,5,5,5}, {0,0,0,0,0,0,0,0},
+        {2,1,4,3,6,5,8,7}, {0,0,0,0,0,0,0,0}, {}, 0, 0})
+    local left, first = formation(left_id, 11, 4, 14)
+    local right, second = formation(right_id, 22, 1, 5)
+    local result = battle.resolve({left}, {right}, 7, data)
+    receive("AP_RoomReplay", {1, 1, 2, ({win = 1, loss = 2, draw = 3})[result.outcome], 7, first, second})
+    return env, node, click, picture, audio, active, juice.compile(result.events), receive
+end
+
+local function check_motion(update, plan, side, picture, origin, speed)
+    local attack
+    for _, beat in ipairs(plan.beats) do
+        if beat.commit[1].event.type == "attack" then attack = beat; break end
+    end
+    local actor = assert(attack).commit[1].board[side][1]
+    local origin_y = picture.y
+    local t = 0
+    for _, offset in ipairs({40, 140, 240, 319}) do
+        local at = attack.startMs + offset
+        update((at - t) / (1000 * speed))
+        local frame = juice.sample(plan, at)
+        local pose = frame.poses[actor.uid]
+        near(picture.x - origin, (side == "player" and 1 or -1) * (pose.dx + frame.shake.x))
+        near(picture.y - origin_y, pose.dy + frame.shake.y)
+        t = at
+    end
+end
+
+local failed = false
+local function test(name, check)
+    local ok, problem = pcall(check)
+    if not ok then failed = true; io.stderr:write(name, ": ", problem, "\n") end
+end
+
+test("practice keeps a single clock at all three speeds", function()
+    for speed = 1, 3 do
+        local env, node, click, _, _, plan = practice()
+        for _ = 2, speed do click("Battle/Fast") end
+        assert(node("Battle/Fast/Title").text == ("速度：%d 倍"):format(speed))
+        check_motion(env.OnUpdate, plan, "player", node("Team1/Portrait"), 0, speed)
+        for _ = speed, 3 do click("Battle/Fast") end
+        assert(node("Battle/Fast/Title").text == "速度：1 倍")
+        env.OnDestroy()
+    end
+end)
+
+test("practice stops audio on pause, disable and destroy", function()
+    local env, _, click, audio, active = practice()
+    for _ = 1, 120 do
+        env.OnUpdate(0.02)
+        if active() then break end
+    end
+    assert(active() and #audio > 1, "expected replay audio after the shop sound")
+    click("Battle/Auto")
+    assert(not active())
+    click("Battle/Auto")
+    for _ = 1, 120 do
+        env.OnUpdate(0.02)
+        if active() then break end
+    end
+    assert(active(), "expected audio after resuming")
+    env.OnDisable()
+    assert(not active())
+    local count = #audio
+    env.OnUpdate(10)
+    assert(#audio == count)
+    env.OnDestroy()
+    assert(not active())
+end)
+
+test("room mirrors the second seat and samples the same poses at 3x", function()
+    local env, node, click, picture, audio, _, plan = room("alder_marmot", "alder_marmot", 2)
+    click("Replay/Speed")
+    click("Replay/Speed")
+    assert(node("Replay/Speed/Text").text == "倍速 · 3x")
+    check_motion(env.OnUpdate, plan, "enemy", picture.Own1, -50, 3)
+    click("Replay/Speed")
+    assert(node("Replay/Speed/Text").text == "倍速 · 1x")
+    env.OnUpdate(10)
+    assert(audio[#audio] == 50931, "a left-side win is defeat for the right seat")
+    env.OnDestroy()
+end)
+
+test("room shows both reciprocal damage popups at 481 ms", function()
+    local env, node, click, _, _, _, plan = room("alder_marmot", "alder_marmot", 1, true)
+    local pool = env.script.object:GetChild("BadgePool")
+    local primary, target = pool:GetChild("Price1"), pool:GetChild("Price3")
+    local sampled = juice.sample(plan, 481)
+    assert(#sampled.popups == 2, "expected both reciprocal popups in the sampled frame")
+    env.OnUpdate(0.481)
+    for _, cue in ipairs({primary, target}) do
+        assert(cue.active and cue.visible, "both damage badges must be visible")
+    end
+    assert(primary.text == "−4" or primary.text == "-4", "enemy badge must show 4 damage")
+    assert(target.text == "−1" or target.text == "-1", "player badge must show 1 damage")
+    near(primary.x, node("Replay/Enemy1").x)
+    near(target.x, node("Replay/Own1").x)
+    env.OnUpdate(0.298) -- 779 ms, just before the popups expire.
+    assert(primary.visible and target.visible and (target.text == "-1" or target.text == "−1"))
+    assert(juice.sample(plan, 779).cursorSeq == juice.sample(plan, 781).cursorSeq)
+    env.OnUpdate(0.002)
+    assert(not primary.visible and (not target.visible or target.text == "目标"),
+        "expired damage must clear between event commits")
+    env.OnUpdate(0.020)
+    assert(primary.visible and target.visible, "expected the next impact's damage badges")
+    click("Replay/Follow")
+    assert(not primary.visible and not target.visible, "skipping playback must clear the damage badges")
+    env.OnDestroy()
+end)
+
+test("room preempts a skill with a guard and a guard with victory", function()
+    local env, _, click, _, audio, active, plan = room("reed_turtle", "alder_marmot", 1)
+    local guard, result
+    for _, cue in ipairs(plan.sounds) do
+        if not guard and cue.soundKey == "guard" then guard = cue end
+        if cue.soundKey == "victory" then result = cue end
+    end
+    assert(guard and result, "battle fixture must include shield absorption and victory")
+    env.OnUpdate((guard.atMs - 1) / 1000)
+    assert(active() and audio[#audio] == 50937, "expected the opening skill transient")
+    env.OnUpdate(0.002)
+    assert(active() and audio[#audio] == 51044, "guard must win the update's arbitration")
+    env.OnUpdate((result.atMs - guard.atMs) / 1000)
+    assert(active() and audio[#audio] == 50915, "victory must replace the guard instance")
+    click("Replay/Previous")
+    assert(not active(), "manual steps must clear audio")
+    click("Replay/Auto")
+    env.OnUpdate(10)
+    assert(#audio == 3, "victory must be heard once per battle")
+    env.OnDestroy()
+
+    env, _, _, _, audio, active, plan = room("ember_swift", "alder_marmot", 1)
+    local t = 0
+    for _, cue in ipairs(plan.sounds) do
+        if cue.soundKey == "hurt" then
+            t = cue.atMs + 1
+            env.OnUpdate(t / 1000)
+            break
+        end
+    end
+    assert(t > 0 and audio[#audio] == 50936 and active(), "standalone damage must play hurt")
+    for _, cue in ipairs(plan.sounds) do
+        if cue.soundKey == "impact" then env.OnUpdate((cue.atMs + 1 - t) / 1000); break end
+    end
+    assert(#audio == 2 and audio[#audio] == 50936 and active(), "impact must supply the paired hurt transient once")
+    env.OnDestroy()
+    assert(not active(), "room teardown must stop replay audio")
+end)
+
+test("room gates distinct confirmed shop requests by occupancy and per-key gap", function()
+    local env, _, click, receive, audio, active, requests = host("platform/m3_room_ui.lua", "Match/")
+    env.OnStart()
+    local stock = {1, 1, 10, 0, 0, 2, 1, 2, 3, 1, 2}
+    for i = #stock + 1, 41 do stock[i] = 0 end
+    local function view(revision, ack)
+        receive("AP_RoomView", {revision, 2, 1, 1, revision, 2, 0, false, {5,5,5,5,5,5,5,5},
+            {0,0,0,0,0,0,0,0}, {2,1,4,3,6,5,8,7}, {0,0,0,0,0,0,0,0}, stock, ack, 10})
+    end
+    view(1, 0)
+    click("Shop/Reroll")
+    assert(requests[#requests][1] == 10 and not active(), "requests are silent before confirmation")
+    local first_ack = requests[#requests][7]
+    view(2, first_ack)
+    assert(audio[1] == 50929 and active(), "confirmed reroll must play its native hook")
+    view(2, first_ack)
+    assert(#audio == 1)
+    click("Shop/Reroll")
+    assert(requests[#requests][7] ~= first_ack, "expected a distinct reroll request")
+    view(3, requests[#requests][7])
+    assert(#audio == 1, "two rerolls confirmed in the same update must share the minimum gap")
+    click("Shop/Freeze1")
+    assert(requests[#requests][1] == 17, "expected a distinct equal-priority hook")
+    view(4, requests[#requests][7])
+    assert(#audio == 1, "an equal-priority hook must respect the active occupancy")
+    env.OnUpdate(0.129)
+    click("Shop/Reroll")
+    view(5, requests[#requests][7])
+    assert(#audio == 1, "reroll remains gated after occupancy ends and before 130 ms")
+    env.OnUpdate(0.001)
+    click("Shop/Reroll")
+    view(6, requests[#requests][7])
+    assert(#audio == 2 and audio[2] == 50929 and active(), "reroll may play again at 130 ms")
+    env.OnDisable()
+    assert(not active(), "room OnDisable must stop audio")
+    env.OnDestroy()
+end)
+
+test("practice advances and gates confirmed shop audio outside battle", function()
+    local env, _, click, _, audio, active, _, _, _, ticking = host("platform/m1_ui.lua", "")
+    env.OnStart()
+    click("Menu/Continue")
+    assert(ticking(), "standalone shop needs updates for its audio clock")
+    click("Shop/Reroll")
+    click("Shop/Reroll")
+    assert(#audio == 1 and audio[1] == 50929 and active())
+    env.OnUpdate(0.130)
+    click("Shop/Reroll")
+    assert(#audio == 2 and audio[2] == 50929)
+    env.OnDisable()
+    assert(not active() and not ticking())
+    env.OnDestroy()
+end)
+
+local function first_cue(plan, kind, side)
+    for _, beat in ipairs(plan.beats) do
+        for _, cue in ipairs(beat.cues) do
+            if cue.kind == kind and cue.side == side and (kind ~= "damage" or cue.value > 0) then return cue end
+        end
+    end
+    error("fixture is missing " .. kind .. " for " .. side)
+end
+
+local function assert_tint(layer, original, flash, opacity)
+    local r, g, b, a = native_color.ToRGBA(original)
+    assert(layer.imageColor == native_color(
+        math.floor(r + (255 - r) * flash + 0.5),
+        math.floor(g + (255 - g) * flash + 0.5),
+        math.floor(b + (255 - b) * flash + 0.5),
+        math.floor(a * opacity + 0.5)), "portrait tint must match the sampled flash and opacity")
+end
+
+test("practice brightens the hit portrait and returns its original tint", function()
+    local env, node, _, _, _, plan = practice()
+    local cue = first_cue(plan, "damage", "player")
+    local layer = node("Team1/Portrait/Layer1")
+    local original = layer.imageColor
+    local t = cue.atMs + 45
+    local pose = assert(juice.sample(plan, t).poses[cue.uid])
+    assert(pose.flashAlpha > 0 and pose.flashAlpha < 1)
+    env.OnUpdate(t / 1000)
+    assert_tint(layer, original, pose.flashAlpha, 1)
+    env.OnUpdate(0.055)
+    assert(layer.imageColor == original, "flash must restore the original practice tint")
+    env.OnDestroy()
+end)
+
+test("room applies flash and summon fade and restores both base colors", function()
+    local env, _, _, pictures, _, _, plan = room("alder_marmot", "cottontail_rabbit", 1)
+    local own, enemy = pictures.Own1:GetChild("Layer1"), pictures.Enemy1:GetChild("Layer1")
+    local own_color = native_color(40, 80, 120, 193)
+    local enemy_color = native_color(90, 120, 150, 255)
+    own.imageColor, enemy.imageColor = own_color, enemy_color
+
+    local damage = first_cue(plan, "damage", "player")
+    local flash_t = damage.atMs + 45
+    local hit = assert(juice.sample(plan, flash_t).poses[damage.uid])
+    assert(hit.flashAlpha > 0 and hit.flashAlpha < 1)
+    env.OnUpdate(flash_t / 1000)
+    assert_tint(own, own_color, hit.flashAlpha, 1)
+    env.OnUpdate(0.055)
+    assert(own.imageColor == own_color, "room flash must restore RGB and original alpha")
+
+    local summon = first_cue(plan, "summon", "enemy")
+    local fade_t = summon.atMs + 40
+    local fading = assert(juice.sample(plan, fade_t).poses[summon.uid])
+    assert(fading.alpha < 1)
+    env.OnUpdate((fade_t - flash_t - 55) / 1000)
+    assert_tint(enemy, enemy_color, 0, fading.alpha)
+    local _, _, _, faded_alpha = native_color.ToRGBA(enemy.imageColor)
+    assert(faded_alpha < 255, "room summon must fade in")
+    env.OnUpdate(0.090)
+    assert(enemy.imageColor == enemy_color, "alpha must return to 255 while the summon settles")
+    env.OnDestroy()
+end)
+
+test("practice consumes juice scaleX/scaleY and stage shake without moving HUD", function()
+    local env, node, _, _, _, plan = practice()
+    local attack
+    for _, beat in ipairs(plan.beats) do
+        if beat.commit[1].event.type == "attack" then attack = beat; break end
+    end
+    local actor = assert(attack).commit[1].board.player[1]
+    local picture = node("Team1/Portrait")
+    local layer1 = node("Team1/Portrait/Layer1")
+    local field = node("Field")
+    local primary = node("Primary")
+    local auto_btn = node("Battle/Auto")
+    local base_w, base_h = picture.w, picture.h
+    local base_lw, base_lh = layer1.w, layer1.h
+    local field_x, field_y = field.x, field.y
+    local primary_x, primary_y = primary.x, primary.y
+    local auto_x, auto_y = auto_btn.x, auto_btn.y
+
+    local lunge_t = attack.startMs + 140
+    env.OnUpdate(lunge_t / 1000)
+    local lunge_pose = juice.sample(plan, lunge_t).poses[actor.uid]
+    assert(lunge_pose.scaleX ~= 1 and lunge_pose.scaleY ~= 1, "expected non-unit scale during lunge")
+    near(picture.w, base_w * lunge_pose.scaleX)
+    near(picture.h, base_h * lunge_pose.scaleY)
+    near(layer1.w, base_lw * lunge_pose.scaleX)
+    near(layer1.h, base_lh * lunge_pose.scaleY)
+
+    local impact_t = attack.startMs + 196
+    env.OnUpdate((impact_t - lunge_t) / 1000)
+    local impact_frame = juice.sample(plan, impact_t)
+    assert(impact_frame.shake.x ~= 0 or impact_frame.shake.y ~= 0, "expected nonzero stage shake at impact")
+    near(field.x - field_x, impact_frame.shake.x)
+    near(field.y - field_y, impact_frame.shake.y)
+    near(primary.x, primary_x)
+    near(primary.y, primary_y)
+    near(auto_btn.x, auto_x)
+    near(auto_btn.y, auto_y)
+
+    env.OnUpdate(10)
+    near(field.x, field_x)
+    near(field.y, field_y)
+    near(picture.w, base_w)
+    near(picture.h, base_h)
+    near(layer1.w, base_lw)
+    near(layer1.h, base_lh)
+    env.OnDestroy()
+end)
+
+test("room consumes juice scaleX/scaleY and stage shake without moving buttons", function()
+    local env, node, _, picture, _, _, plan = room("alder_marmot", "alder_marmot", 1)
+    local attack
+    for _, beat in ipairs(plan.beats) do
+        if beat.commit[1].event.type == "attack" then attack = beat; break end
+    end
+    local actor = assert(attack).commit[1].board.player[1]
+    local own = picture.Own1
+    local layer1 = own:GetChild("Layer1")
+    layer1.x, layer1.y, layer1.w, layer1.h = 6, -4, 30, 20
+    local stage = node("Replay/Stage")
+    local auto_btn = node("Replay/Auto")
+    local status = node("Status")
+    local base_w, base_h = own.w, own.h
+    local stage_x, stage_y = stage.x, stage.y
+    local auto_x, auto_y = auto_btn.x, auto_btn.y
+    local status_x, status_y = status.x, status.y
+
+    local lunge_t = attack.startMs + 140
+    env.OnUpdate(lunge_t / 1000)
+    local lunge_pose = juice.sample(plan, lunge_t).poses[actor.uid]
+    assert(lunge_pose.scaleX ~= 1 and lunge_pose.scaleY ~= 1, "expected non-unit scale during room lunge")
+    near(own.w, base_w * lunge_pose.scaleX)
+    near(own.h, base_h * lunge_pose.scaleY)
+    near(layer1.w, 30 * lunge_pose.scaleX)
+    near(layer1.h, 20 * lunge_pose.scaleY)
+    near(layer1.x, 6 * lunge_pose.scaleX)
+    near(layer1.y, -4 * lunge_pose.scaleY)
+
+    local impact_t = attack.startMs + 196
+    env.OnUpdate((impact_t - lunge_t) / 1000)
+    local impact_frame = juice.sample(plan, impact_t)
+    assert(impact_frame.shake.x ~= 0 or impact_frame.shake.y ~= 0, "expected nonzero stage shake at room impact")
+    near(stage.x - stage_x, impact_frame.shake.x)
+    near(stage.y - stage_y, impact_frame.shake.y)
+    near(auto_btn.x, auto_x)
+    near(auto_btn.y, auto_y)
+    near(status.x, status_x)
+    near(status.y, status_y)
+
+    env.OnUpdate(10)
+    near(stage.x, stage_x)
+    near(stage.y, stage_y)
+    near(own.w, base_w)
+    near(own.h, base_h)
+    near(layer1.w, 30)
+    near(layer1.h, 20)
+    near(layer1.x, 6)
+    near(layer1.y, -4)
+    env.OnDestroy()
+end)
+
+test("standalone Turtle updates its sample battle and stops audio on disable and destroy", function()
+    local env, node, _, _, audio, active, _, _, _, ticking = host("platform/turtle_ui.lua", "")
+    local old_color, old_enum, old_game = _G.Color, _G.Enum, _G.game
+    env.game.audio = {play = env.game.PlayAudio2D, stop = env.game.StopAudio}
+    env.game.PlayAudio2D, env.game.StopAudio = nil, nil
+    _G.Color, _G.Enum, _G.game = env.Color, env.Enum, env.game
+    local ok, err = pcall(function()
+        local stage = node("Stage")
+        local slot1 = node("Stage/PortraitPool/Slot1")
+        local function press(path)
+            local h = node(path)
+            assert(type(h.click) == "function", "missing click binding on " .. path)
+            h.click({touchId = 1})
+        end
+        env.OnStart()
+        assert(ticking(), "Turtle v4 must enable updates on start")
+        -- Lobby -> Arena Shop -> Buy 1 pet -> Start Battle
+        press("Stage/LobbyFront/BtnArenaHit")
+        press("Stage/OfferFront/Offer1/Hit")
+        press("Stage/TeamFront/Team1/Hit")
+        press("Stage/ShopFront/BtnBattleHit")
+
+        local base_x, base_y = slot1.x, slot1.y
+        local moved, scaled, shaken = false, false, false
+        for _ = 1, 200 do
+            env.OnUpdate(0.016)
+            moved = moved or slot1.x ~= base_x or slot1.y ~= base_y
+            scaled = scaled or slot1.sx ~= 1 or slot1.sy ~= 1
+            shaken = shaken or stage.x ~= 0 or stage.y ~= 0
+            if moved and scaled and shaken and #audio > 0 and active() then break end
+        end
+        assert(moved and scaled and #audio > 0, "Turtle v4 must animate parent portrait and play sampled cues")
+        env.OnDisable()
+        assert(not ticking() and not active(), "OnDisable must stop updates and active audio")
+        env.OnEnable()
+        assert(ticking(), "OnEnable must resume updates")
+        -- Skip to settlement, start a fresh round, buy & battle again
+        press("Stage/BattleFront/BtnSkipHit")
+        press("Stage/SettlementFront/BtnNextRoundHit")
+        press("Stage/ShopFront/BtnBattleHit")
+        for _ = 1, 150 do
+            env.OnUpdate(0.016)
+            if active() then break end
+        end
+        assert(ticking() and active(), "Turtle v4 next round battle must play fresh audio cues")
+        env.OnDestroy()
+        assert(not ticking() and not active(), "OnDestroy must stop updates and active audio")
+    end)
+    _G.Color, _G.Enum, _G.game = old_color, old_enum, old_game
+    assert(ok, err)
+end)
+
+for _, missing in ipairs({"controller", "transport"}) do
+    test("Turtle native online entry remains in the lobby without its " .. missing, function()
+        local env, node, _, _, _, _, requests, _, _, _, app_ref =
+            host("platform/turtle_ui.lua", "", nil, missing == "transport")
+        if missing == "transport" then env.game.ServerSignal = nil end
+        local old_color, old_enum, old_game = _G.Color, _G.Enum, _G.game
+        _G.Color, _G.Enum, _G.game = env.Color, env.Enum, env.game
+        local ok, err = pcall(function()
+            env.OnStart()
+            local app, calls = assert(app_ref()), 0
+            local start_mode = app.start_mode
+            app.start_mode = function(...)
+                calls = calls + 1
+                return start_mode(...)
+            end
+            local tip = node("Stage/LobbyFront/LobbyTip")
+            local initial_tip = tip.text
+            for _, button in ipairs({"BtnDuelHit", "BtnRoomHit"}) do
+                assert(node("Stage/LobbyFront/" .. button).click)({touchId = 1})
+                assert(calls == 0 and app.raw.session == nil, "online click must not start an offline session")
+                assert(node("Stage/LobbyFront").visible and not node("Stage/ShopFront").visible)
+                assert(tip.text ~= initial_tip and tip.text:find("联机", 1, true), "show a visible online error in the lobby")
+            end
+            assert(#requests == 0)
+            assert(node("Stage/LobbyFront/BtnArenaHit").click)({touchId = 1})
+            assert(calls == 1 and app.raw.session and app.raw.session.mode == "arena")
+            env.OnDestroy()
+        end)
+        _G.Color, _G.Enum, _G.game = old_color, old_enum, old_game
+        assert(ok, err)
+    end)
+end
+
+test("formal game_ui OnDisable and show_section stop room audio and unbind AP_RoomView", function()
+    local env, node, click, receive, audio, active, requests, handlers, register_counts = host("platform/game_ui.lua", "")
+    env.online_portrait_home = "PortraitPool"
+    env.online_badge_home = "BadgePool"
+    env.shared_portrait_homes = {"Shop/Pet1", "Shop/Pet2", "Shop/Pet3", "Shop/Food1", "Shop/Food2"}
+    env.room_view = function()
+        local room_env = setmetatable({}, {__index = env})
+        assert(loadfile("platform/m3_room_ui.lua", "t", room_env))()
+        return {
+            start = room_env.OnStart,
+            enable = room_env.OnEnable,
+            disable = room_env.OnDisable,
+            update = room_env.OnUpdate,
+            destroy = room_env.OnDestroy,
+            refresh = function() end,
+        }
+    end
+    env.OnStart()
+    -- Sync lobby and enter formal eight-player room (broadcast token = 0)
+    receive("AP_GameLobby", {8, 2, 0, 8, 0, 0, 2, 4, 4, 0})
+    assert(handlers["AP_RoomView"] ~= nil, "entering Room must register AP_RoomView")
+    assert(register_counts["AP_RoomView"] == 1)
+
+    receive("AP_RoomView", {1, 3, 1, 1, 1, 2, 0, true, {5,5,5,5,5,5,5,5}, {0,0,0,0,0,0,0,0},
+        {2,1,4,3,6,5,8,7}, {0,0,0,0,0,0,0,0}, {}, 0, 0})
+    local left, first = formation("reed_turtle", 11, 4, 14)
+    local right, second = formation("alder_marmot", 22, 1, 5)
+    local result = battle.resolve({left}, {right}, 7, data)
+    receive("AP_RoomReplay", {1, 1, 2, ({win = 1, loss = 2, draw = 3})[result.outcome], 7, first, second})
+    for _ = 1, 60 do
+        env.OnUpdate(0.02)
+        if active() then break end
+    end
+    assert(active() ~= nil, "expected active replay audio in formal room")
+
+    -- Root OnDisable must stop audio and unbind AP_RoomView
+    env.OnDisable()
+    assert(active() == nil, "root OnDisable must clear active room audio handle")
+    assert(handlers["AP_RoomView"] == nil, "root OnDisable must unregister AP_RoomView")
+    assert(handlers["AP_RoomBattle"] == nil and handlers["AP_RoomReplay"] == nil)
+    local played = #audio
+    env.OnUpdate(2)
+    assert(#audio == played, "disabled room must not emit replay audio")
+
+    -- Root OnEnable must re-register AP_RoomView once and request a fresh snapshot
+    local req_before = #requests
+    env.OnEnable()
+    env.OnEnable()
+    assert(handlers["AP_RoomView"] ~= nil, "root OnEnable must re-register AP_RoomView")
+    assert(register_counts["AP_RoomView"] == 2, "AP_RoomView must register once on resume")
+    assert(#requests > req_before and requests[#requests].signal == "AP_RoomRequest")
+
+    -- Trigger audio again via a confirmed reroll in shop phase, then return to Lobby (show_section)
+    local stock = {2, 1, 10, 0, 0, 2, 1, 2, 3, 1, 2}
+    for i = #stock + 1, 41 do stock[i] = 0 end
+    receive("AP_RoomView", {2, 2, 2, 1, 2, 2, 0, false, {5,5,5,5,5,5,5,5}, {0,0,0,0,0,0,0,0},
+        {2,1,4,3,6,5,8,7}, {0,0,0,0,0,0,0,0}, stock, 0, 30})
+    click("Room/Match/Shop/Reroll")
+    local reroll_ack = requests[#requests][7]
+    receive("AP_RoomView", {3, 2, 2, 1, 3, 2, 0, false, {5,5,5,5,5,5,5,5}, {0,0,0,0,0,0,0,0},
+        {2,1,4,3,6,5,8,7}, {0,0,0,0,0,0,0,0}, stock, reroll_ack, 29})
+    assert(active() ~= nil, "expected active reroll audio before returning to Lobby")
+
+    click("Room/Back")
+    assert(active() == nil, "returning to Lobby must stop active room audio")
+    assert(handlers["AP_RoomView"] == nil, "returning to Lobby must unregister AP_RoomView")
+
+    local req_reenter = #requests
+    click("Lobby/Continue")
+    assert(handlers["AP_RoomView"] ~= nil, "re-entering Room must re-register AP_RoomView")
+    assert(register_counts["AP_RoomView"] == 3, "re-entering Room must register AP_RoomView exactly once")
+    assert(#requests > req_reenter and requests[#requests].signal == "AP_RoomRequest")
+
+    env.OnDestroy()
+    assert(active() == nil and handlers["AP_RoomView"] == nil and handlers["AP_GameLobby"] == nil)
+end)
+
+assert(not failed, "native juice runtime checks failed")
+print("Native juice runtime passed")

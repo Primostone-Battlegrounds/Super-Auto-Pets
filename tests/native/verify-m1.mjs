@@ -166,7 +166,7 @@ function verifyFrameHitAreas(name, items) {
 
 function readFrames(file, records) {
   const frames = new Map();
-  for (const line of fs.readFileSync(file, 'utf8').split('\n').filter(Boolean)) {
+  for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/).filter(Boolean)) {
     const [name, key, active, visible, x, y, width, height, image, colour, textColour, content, parent] = line.split('\t');
     if (!frames.has(name)) frames.set(name, new Map());
     const frame = frames.get(name);
@@ -185,7 +185,9 @@ function readFrames(file, records) {
     canvases,
     frames: Object.fromEntries([...frames].map(([name, dynamic]) => {
       assert.equal(dynamic.size, records.length);
+      const positions = new Map();
       const sizes = new Map();
+      const animatedBattleFrame = ['battle_attack', 'battle_damage', 'battle_summon', 'release_summon'].includes(name);
       const items = records.map(base => {
         const patch = dynamic.get(base.path);
         const item = {
@@ -203,8 +205,22 @@ function readFrames(file, records) {
             content: patch.content === '~' ? base.text.content : decodeURIComponent(patch.content),
           } : undefined,
         };
-        assertBounds(`${name}/${item.path}`, item.position, item.size,
-          item.parent ? { [item.parent]: sizes.get(item.parent) } : screens);
+        const animatedBattlePortrait = animatedBattleFrame && item.parent !== null
+          && /^(Team|Enemy)[1-5]\/Portrait$/.test(item.path);
+        if (animatedBattlePortrait) {
+          // Battle juice lunges, hitstop squash, and slot-shift slides move the portrait
+          // beyond its static card container while keeping it inside the Field stage and screen.
+          const parentPos = positions.get(item.parent);
+          const worldPos = item.position.map((offset, axis) => offset + parentPos[axis]);
+          const fieldPos = positions.get('Field');
+          const fieldRel = worldPos.map((coord, axis) => coord - fieldPos[axis]);
+          assertBounds(`${name}/${item.path}`, fieldRel, item.size, { Field: sizes.get('Field') });
+          assertBounds(`${name}/${item.path}`, worldPos, item.size, screens);
+        } else {
+          assertBounds(`${name}/${item.path}`, item.position, item.size,
+            item.parent ? { [item.parent]: sizes.get(item.parent) } : screens);
+        }
+        positions.set(item.path, item.position);
         sizes.set(item.path, item.size);
         return item;
       });

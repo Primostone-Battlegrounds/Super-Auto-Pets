@@ -5,6 +5,7 @@ local bind_portrait = require("autopets.native_portrait")
 local animal_ability = require("autopets.animal_ability")
 local shop_input = require("autopets.shop_input")
 local replay_view = require("autopets.replay_view")
+local juice = require("autopets.juice")
 local root
 local view_enabled = false
 local rules = rules_data.rules
@@ -33,14 +34,16 @@ local listeners, controls = {}, {}
 local portrait, shared_portraits
 local parked_portraits = {}
 local visibility, displayed_text, displayed_colour = {}, {}, {}
-local playing, elapsed, replay_speed = false, 0, 1
+local playing, replay_speed = false, 1
+local player, replay_frame, heard
 local replay_complete, reviewing = false, false
 local muted, sound_instance = false, nil
--- Built-in 千星 sound catalog, from the pinned MCP tooling.
-local action_sounds = {buy = 50916, combine = 50917, merge = 50917, feed = 50882, freeze = 50937, reroll = 50929}
-local result_sounds = {win = 50915, loss = 50931, draw = 50916}
+local audio_clock_ms, audio_last_ms = 0, {}
+local audio_active_key, audio_occupied_until = nil, 0
+local action_sounds = {buy = "buy", combine = "merge", merge = "merge", feed = "feed", freeze = "freeze",
+    reroll = "reroll", sell = "sell"}
 local preparing_layout
-local lunging
+local posed, shaken = {}, nil
 local accents = {win = 0x286452, loss = 0x984434, draw = 0x89591e}
 local drop_labels = {buy = "购买", combine = "购买并合并", feed = "喂食", move = "换位", merge = "合并"}
 
@@ -53,6 +56,39 @@ local function portrait_control(path)
     local enemy, suffix = path:match("^Enemy(%d+)(/Portrait.*)$")
     if shared_portraits and enemy then return control(shared_portrait_homes[tonumber(enemy)] .. suffix) end
     return control(path)
+end
+
+local function restore_portrait(picture, offset)
+    if not picture.alive then return end
+    picture:SetAnchoredPosition(offset.x, offset.y)
+    local scaled = offset.sx ~= 1 or offset.sy ~= 1
+    if scaled then picture:SetSizeDelta(offset.w, offset.h) end
+    for _, layer in pairs(offset.layers) do
+        if layer.node.alive then
+            if scaled then
+                layer.node:SetAnchoredPosition(layer.x, layer.y)
+                layer.node:SetSizeDelta(layer.w, layer.h)
+            end
+            if layer.r and (offset.flash ~= 0 or offset.opacity ~= 1) then layer.node.imageColor = layer.colour end
+        end
+    end
+end
+
+local function restore_portrait_poses()
+    for picture, offset in pairs(posed) do restore_portrait(picture, offset) end
+    posed = {}
+end
+
+local function restore_shake()
+    if shaken and shaken.node.alive then
+        shaken.node:SetAnchoredPosition(shaken.x, shaken.y)
+    end
+    shaken = nil
+end
+
+local function restore_poses()
+    restore_portrait_poses()
+    restore_shake()
 end
 
 local function restore_portraits()
@@ -79,7 +115,6 @@ local function arrange_portraits(preparing)
         end
     end
     portrait = bind_portrait(portrait_control, 1.68)
-    lunging = nil
 end
 
 local function clear_drag()
@@ -123,14 +158,27 @@ local function stop_sound()
     if sound_instance and type(game.StopAudio) == "function" then
         pcall(game.StopAudio, sound_instance)
     end
-    sound_instance = nil
+    sound_instance, audio_active_key, audio_occupied_until = nil, nil, 0
 end
 
-local function play_sound(sound)
-    if muted or not sound or type(game.PlayAudio2D) ~= "function" then return end
+local function play_sound(key)
+    local hook = juice.SOUND_HOOKS[key]
+    if muted or not hook or type(game.PlayAudio2D) ~= "function" or type(game.StopAudio) ~= "function" then return end
+    if audio_clock_ms - (audio_last_ms[key] or -math.huge) < hook.minGapMs then return end
+    if audio_active_key and audio_clock_ms < audio_occupied_until
+        and hook.priority <= juice.SOUND_HOOKS[audio_active_key].priority then return end
     stop_sound()
-    local ok, instance = pcall(game.PlayAudio2D, sound)
-    if ok and math.type(instance) == "integer" then sound_instance = instance end
+    local ok, instance = pcall(game.PlayAudio2D, hook.staticId)
+    if ok and math.type(instance) == "integer" then
+        sound_instance, audio_active_key = instance, key
+        audio_last_ms[key], audio_occupied_until = audio_clock_ms, audio_clock_ms + hook.occupancyMs
+    else print("AUTO_PETS_AUDIO failed " .. key .. " " .. hook.staticId) end
+end
+
+local function sync_replay_sound()
+    local cue = player.active_sound()
+    if cue and cue ~= heard then play_sound(cue.soundKey) end
+    heard = cue
 end
 
 local function card(path, title, selected, id, face, rim, mirrored)
@@ -313,7 +361,9 @@ local function draw_tooltip(preparing)
     local tooltip = control("Tooltip")
     local _, tooltip_height = tooltip:GetSizeDelta()
     local _, hit_height = control(path .. "/Hit"):GetSizeDelta()
-    tooltip:SetAnchoredPosition(x, beside_team and card_y - (tooltip_height + hit_height) / 2 - 6 or -2)
+    local clearance = (tooltip_height + hit_height) / 2 + 6
+    local _, shop_y = control("Shop"):GetAnchoredPosition()
+    tooltip:SetAnchoredPosition(x, beside_team and card_y - clearance or shop_y + card_y + clearance)
     control("Tooltip/Pointer"):SetAnchoredPosition(card_x - x, beside_team and 40 or -40)
     local heading, body = selected_info(picked)
     text("Tooltip/Heading", heading)
@@ -345,20 +395,104 @@ local function unit_path(side, slot)
     return (side == "player" and "Team" or "Enemy") .. slot
 end
 
-local function draw_battle_cue(event, passed, cue)
+local function capture_pose(picture)
+    local x, y = picture:GetAnchoredPosition()
+    local w, h = picture:GetSizeDelta()
+    local layers = {}
+    if picture.GetChild then
+        for i = 1, portrait_layers or 16 do
+            local layer = picture:GetChild("Layer" .. i)
+            if layer and layer.alive then
+                local lx, ly = layer:GetAnchoredPosition()
+                local lw, lh = layer:GetSizeDelta()
+                local original = layer.imageColor
+                local entry = {node = layer, x = lx, y = ly, w = lw, h = lh, colour = original}
+                if original ~= nil and type(Color) ~= "function" then
+                    entry.r, entry.g, entry.b, entry.a = Color.ToRGBA(original)
+                end
+                layers[i] = entry
+            end
+        end
+    end
+    return {x = x, y = y, w = w, h = h, dx = 0, dy = 0, sx = 1, sy = 1, flash = 0, opacity = 1, layers = layers}
+end
+
+local function apply_shake(shake)
+    local dx = shake and shake.x or 0
+    local dy = shake and shake.y or 0
+    if dx == 0 and dy == 0 then restore_shake(); return end
+    if not shaken then
+        local stage = control("Field")
+        local x, y = stage:GetAnchoredPosition()
+        shaken = {node = stage, x = x, y = y, dx = 0, dy = 0}
+    end
+    if shaken.node.alive and (shaken.dx ~= dx or shaken.dy ~= dy) then
+        shaken.node:SetAnchoredPosition(shaken.x + dx, shaken.y + dy)
+        shaken.dx, shaken.dy = dx, dy
+    end
+end
+
+local function paint_poses(frame)
+    if not frame then restore_poses(); return end
+    local visible_poses = {}
+    -- The team cards are siblings of Field, so their portraits need their own shake.
+    local shake_x, shake_y = frame.shake.x, frame.shake.y
+    for _, side in ipairs({"player", "enemy"}) do
+        for slot, unit in ipairs(frame.board[side] or {}) do
+            local pose = frame.poses[unit.uid]
+            local dx = shake_x + (pose and pose.dx or 0)
+            local dy = shake_y + (pose and pose.dy or 0)
+            local sx = pose and pose.scaleX or 1
+            local sy = pose and pose.scaleY or 1
+            local flash = pose and pose.flashAlpha or 0
+            local opacity = pose and (pose.opacity or pose.alpha) or 1
+            if dx ~= 0 or dy ~= 0 or sx ~= 1 or sy ~= 1 or flash > 0 or opacity < 1 then
+                local picture = portrait_control(unit_path(side, slot) .. "/Portrait")
+                local offset = posed[picture] or capture_pose(picture)
+                if offset.dx ~= dx or offset.dy ~= dy then
+                    picture:SetAnchoredPosition(offset.x + dx, offset.y + dy)
+                    offset.dx, offset.dy = dx, dy
+                end
+                local scale_changed = offset.sx ~= sx or offset.sy ~= sy
+                local tint_changed = offset.flash ~= flash or offset.opacity ~= opacity
+                if scale_changed then picture:SetSizeDelta(offset.w * sx, offset.h * sy) end
+                if scale_changed or tint_changed then
+                    for _, layer in pairs(offset.layers) do
+                        if layer.node.alive then
+                            if scale_changed then
+                                layer.node:SetAnchoredPosition(layer.x * sx, layer.y * sy)
+                                layer.node:SetSizeDelta(layer.w * sx, layer.h * sy)
+                            end
+                            if tint_changed and layer.r then
+                                layer.node.imageColor = flash == 0 and opacity == 1 and layer.colour or Color(
+                                    math.floor(layer.r + (255 - layer.r) * flash + 0.5),
+                                    math.floor(layer.g + (255 - layer.g) * flash + 0.5),
+                                    math.floor(layer.b + (255 - layer.b) * flash + 0.5),
+                                    math.floor(layer.a * opacity + 0.5))
+                            end
+                        end
+                    end
+                    offset.sx, offset.sy, offset.flash, offset.opacity = sx, sy, flash, opacity
+                end
+                visible_poses[picture], posed[picture] = offset, nil
+            end
+        end
+    end
+    restore_portrait_poses()
+    posed = visible_poses
+    apply_shake(frame.shake)
+end
+
+local function draw_battle_cue(event, cue)
     local strike = cue and cue.kind == "attack"
     local impact = cue and (cue.kind == "damage" or cue.kind == "guard" or cue.kind == "shield")
     local actor = strike and unit_path(cue.side, cue.slot)
-    if lunging and lunging ~= actor then portrait_control(lunging .. "/Portrait"):SetAnchoredPosition(0, 27) end
-    lunging = actor
-    local intensity = math.max(0, 1 - (passed or 0) / 0.28)
-    show("BattleFX", impact == true or (strike == true and intensity > 0))
-    show("BattleFX/Strike", strike == true and intensity > 0)
+    show("BattleFX", impact == true or strike == true)
+    show("BattleFX/Strike", strike == true)
     show("BattleFX/Impact", impact == true)
     if strike then
-        local direction = cue.side == "player" and 1 or -1
-        local lunge = direction * 10 * intensity
-        portrait_control(actor .. "/Portrait"):SetAnchoredPosition(lunge, 27 + 2 * intensity)
+        local picture = portrait_control(actor .. "/Portrait")
+        local lunge = posed[picture] and select(1, picture:GetAnchoredPosition()) - posed[picture].x or 0
         local x, y = control(actor):GetAnchoredPosition()
         local target_x, target_y = control(unit_path(event.target_side, event.target_slot)):GetAnchoredPosition()
         control("BattleFX/Strike"):SetAnchoredPosition((x + lunge + target_x) / 2, (y + target_y) / 2 + 27 - 118)
@@ -369,7 +503,7 @@ local function draw_battle_cue(event, passed, cue)
         local above = cue.slot == 1 and 52 or 70
         control("BattleFX/Impact"):SetAnchoredPosition(x + lateral, y + above - 118)
         local burst = control("BattleFX/Impact/Burst")
-        burst:SetSizeDelta(52 + 12 * intensity, 34 + 7 * intensity)
+        burst:SetSizeDelta(64, 41)
         burst.imageColor = colour(cue.face)
         local has_shield = cue.kind == "shield" or (event.absorbed or 0) > 0
         show("BattleFX/Impact/Spark", has_shield)
@@ -398,9 +532,14 @@ local function draw_menu()
     text("Menu/Audio/Title", muted and "音效：关闭" or "音效：开启")
 end
 
+local function sync_updates()
+    script:EnableUpdate(view_enabled and not menu_open and (playing or state ~= nil and state.phase == "preparation"))
+end
+
 local function draw(refresh)
     if refresh ~= false then state = session:snapshot() end
     local preparing = state.phase == "preparation"
+    restore_poses()
     local battle = state.battle
     local event = battle and replay_view.event(battle.events, event_index, rules_data)
     local player, enemy = state.shop.team, state.opponent and state.opponent.team
@@ -455,7 +594,8 @@ local function draw(refresh)
         text("Restart/Cancel/Title", in_menu and "返回菜单" or "继续本局")
         text("Restart/Confirm/Title", in_menu and "确认放弃" or "确认重开")
     end
-    draw_battle_cue(event, elapsed, first_cue)
+    paint_poses(replay_frame)
+    draw_battle_cue(event, first_cue)
     local title = primary[state.phase]
     local hint = "拖动商品或队员到阵容，也可点击选择"
     if preparing then
@@ -505,6 +645,7 @@ local function draw(refresh)
         drag_hint = string.format("%s。点高亮站位确认，或点「取消拖放」。", drag_hint)
     end
     text("Hint", drag_hint or message or hint)
+    sync_updates()
 end
 
 local function log_state()
@@ -518,11 +659,21 @@ local function command(action, ...)
     if ok then
         message = nil
         if action ~= "freeze" then selection = nil end
-        play_sound(action_sounds[action])
+        local key = action_sounds[action]
+        local before = state.shop.team
+        state = session:snapshot()
+        if key == "buy" or key == "merge" or key == "feed" then
+            for _, unit in ipairs(state.shop.team) do
+                for _, previous in ipairs(before) do
+                    if unit.uid == previous.uid and unit.level > previous.level then key = "level_up" end
+                end
+            end
+        end
+        play_sound(key)
     else
         message = errors[error_code] or error_code
     end
-    draw()
+    draw(false)
 end
 
 local function choose_offer(kind, index)
@@ -668,17 +819,14 @@ local function next_reward()
     draw()
 end
 
-local function sync_updates()
-    script:EnableUpdate(view_enabled and playing and not menu_open)
-end
-
 local function set_playing(value)
+    if player and playing ~= value then player.toggle_pause() end
     playing = value
     sync_updates()
 end
 
 local function reach_result()
-    event_index, elapsed = #state.battle.events, 0
+    event_index, replay_frame = #state.battle.events, nil
     replay_complete, reviewing = true, false
     set_playing(false)
 end
@@ -687,8 +835,8 @@ local function replay()
     if not replay_pending() then return end
     set_playing(false)
     stop_sound()
-    event_index = event_index + 1
-    elapsed = 0
+    event_index = player.step_next().cursorSeq
+    replay_frame = nil
     if event_index == #state.battle.events then reach_result() end
     draw(false)
 end
@@ -702,13 +850,16 @@ end
 
 local function toggle_speed()
     if not replay_pending() then return end
-    replay_speed = replay_speed == 1 and 3 or 1
+    replay_speed = replay_speed % 3 + 1
+    player.set_speed(replay_speed)
     draw(false)
 end
 
 local function rewatch()
     if not state.battle or not replay_complete or reviewing then return end
-    event_index, elapsed, reviewing = 1, 0, true
+    stop_sound()
+    player.restart()
+    event_index, replay_speed, reviewing = player.step_next().cursorSeq, 1, true
     set_playing(true)
     draw(false)
 end
@@ -720,7 +871,9 @@ end
 local function reset_view()
     clear_drag()
     press, selection, message, pending_drop = nil, nil, nil, nil
-    reward_index, event_index, elapsed = 1, 1, 0
+    reward_index, event_index = 1, 1
+    player, replay_frame, heard = nil, nil, nil
+    stop_sound()
     replay_complete, reviewing = false, false
     set_playing(false)
 end
@@ -728,6 +881,8 @@ end
 local function advance(new_seed)
     if replay_pending() then
         stop_sound()
+        player.skip_to_end()
+        sync_replay_sound()
         reach_result()
         draw(false)
         return
@@ -745,11 +900,18 @@ local function advance(new_seed)
     end
     if ok then
         if old == "battle" then
+            player.skip_to_end()
+            sync_replay_sound()
             reach_result()
-            play_sound(result_sounds[state.battle.outcome])
         else
             reset_view()
-            set_playing(old == "preparation")
+            if old == "preparation" then
+                state = session:snapshot()
+                player = juice.player(juice.compile(state.battle.events))
+                event_index = player.step_next().cursorSeq
+                player.set_speed(replay_speed)
+                set_playing(true)
+            end
         end
     else
         message = errors[error_code] or error_code
@@ -762,13 +924,11 @@ local function open_menu()
     clear_drag()
     menu_open = true
     stop_sound()
-    sync_updates()
     draw(false)
 end
 
 local function continue_game()
     has_started, menu_open = true, false
-    sync_updates()
     draw(false)
 end
 
@@ -828,26 +988,21 @@ local function confirm_restart()
 end
 
 function OnUpdate(dt)
-    if not view_enabled or not playing or menu_open then return end
-    local battle = state.battle
-    local event = replay_view.event(battle.events, event_index, rules_data)
-    local delay = replay_view.duration(event)
-    elapsed = elapsed + dt * replay_speed
-    if elapsed < delay then
-        if event.type == "attack" or event.type == "damage" or event.type == "shield" then
-            local cue = replay_view.cues(event, replay_view.board(battle.events, event_index))
-            draw_battle_cue(event, elapsed, cue)
-        end
-        return
+    if not view_enabled then return end
+    audio_clock_ms = audio_clock_ms + math.max(0, dt) * 1000
+    if not playing or menu_open then return end
+    replay_frame = player.update(dt)
+    sync_replay_sound()
+    local previous = event_index
+    event_index = replay_frame.cursorSeq
+    if event_index == #state.battle.events then reach_result() end
+    if event_index ~= previous then draw(false)
+    else
+        paint_poses(replay_frame)
+        local events = state.battle.events
+        local event = replay_view.event(events, event_index, rules_data)
+        draw_battle_cue(event, replay_view.cues(event, replay_frame.board))
     end
-    event_index, elapsed = event_index + 1, 0
-    local upcoming = replay_view.event(battle.events, event_index, rules_data)
-    if upcoming.type == "damage" then
-        if (upcoming.health_loss or upcoming.amount) > 0 then play_sound(50936)
-        elseif upcoming.absorbed > 0 then play_sound(51044) end
-    end
-    if event_index == #battle.events then reach_result() end
-    draw(false)
 end
 
 local function allows_input(path)
@@ -940,6 +1095,7 @@ end
 local function release_view()
     view_enabled = false
     clear_drag()
+    restore_poses()
     restore_portraits()
     set_playing(false)
     stop_sound()
@@ -948,14 +1104,13 @@ local function release_view()
             for event, handler in pairs(bound) do hit:RemoveCursorEventListener(event, handler) end
         end
     end
-    local old_portrait = lunging and controls[lunging .. "/Portrait"]
-    if old_portrait and old_portrait.alive then old_portrait:SetAnchoredPosition(0, 27) end
+    player, replay_frame, heard = nil, nil, nil
     root, session, state = nil, nil, nil
     press, selection, message, pending_drop = nil, nil, nil, nil
     listeners, controls, portrait = {}, {}, nil
     drop_targets = {}
     visibility, displayed_text, displayed_colour = {}, {}, {}
-    preparing_layout, lunging = nil, nil
+    preparing_layout = nil
 end
 
 function OnStart(view_root, back_to_game_menu)
@@ -1029,7 +1184,6 @@ end
 function OnEnable()
     view_enabled = true
     if session then
-        sync_updates()
         draw(false)
     end
 end
@@ -1037,6 +1191,7 @@ end
 function OnDisable()
     view_enabled = false
     clear_drag()
+    restore_poses()
     restore_portraits()
     preparing_layout = nil
     press, pending_drop = nil, nil

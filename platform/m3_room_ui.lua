@@ -3,6 +3,7 @@ local phase_names = {[0] = "等待入席", "分配席位", "经营准备", "自�
 local result_names = {"本轮获胜", "本轮落败", "本轮平局", "本轮未分胜负"}
 local battle = require("autopets.battle")
 local replay_view = require("autopets.replay_view")
+local juice = require("autopets.juice")
 local decode_shop = require("autopets.shop_wire")
 local shop_input = require("autopets.shop_input")
 local shop_rules = {pet_slots = 3, food_slots = 2, team_size = 5}
@@ -14,13 +15,218 @@ local render_standings, panel, portrait, badges, unified_layout
 local shop_drag
 local controls, bindings, keys, content, visibility = {}, {}, {}, {}, {}
 local frames, frame_round, frame_index, following, canonical_round, seconds
-local replay_playing, replay_elapsed, replay_speed = false, 0, 1
+local replay_playing, replay_speed = false, 1
+local player, replay_frame, heard, sound_instance
+local audio_clock_ms, audio_last_ms = 0, {}
+local audio_active_key, audio_occupied_until = nil, 0
+local replay_pictures = {}
+local posed, shaken = {}, {}
+local shop_sounds = {[10] = "reroll", [11] = "buy", [12] = "merge", [13] = "sell", [14] = "merge", [16] = "feed", [17] = "freeze"}
 local token = 0
-local source_ready = false
+local source_ready, signals_registered = false, false
 
 local function object(path)
     if not controls[path] then controls[path] = assert(panel:FindChild(path), path) end
     return controls[path]
+end
+
+local function optional_object(path)
+    if controls[path] ~= nil then return controls[path] or nil end
+    local ok, found = pcall(panel.FindChild, panel, path)
+    controls[path] = (ok and found) or false
+    return controls[path] or nil
+end
+
+local function stop_sound()
+    if sound_instance and type(game.StopAudio) == "function" then pcall(game.StopAudio, sound_instance) end
+    sound_instance, audio_active_key, audio_occupied_until = nil, nil, 0
+end
+
+local function play_sound(key)
+    local hook = juice.SOUND_HOOKS[key]
+    if not hook or type(game.PlayAudio2D) ~= "function" or type(game.StopAudio) ~= "function" then return end
+    if audio_clock_ms - (audio_last_ms[key] or -math.huge) < hook.minGapMs then return end
+    if audio_active_key and audio_clock_ms < audio_occupied_until
+        and hook.priority <= juice.SOUND_HOOKS[audio_active_key].priority then return end
+    stop_sound()
+    local ok, instance = pcall(game.PlayAudio2D, hook.staticId)
+    if ok and math.type(instance) == "integer" then
+        sound_instance, audio_active_key = instance, key
+        audio_last_ms[key], audio_occupied_until = audio_clock_ms, audio_clock_ms + hook.occupancyMs
+    else print("AUTO_PETS_AUDIO failed " .. key .. " " .. hook.staticId) end
+end
+
+local function sync_replay_sound()
+    local cue = player.active_sound()
+    if cue and cue ~= heard then play_sound(cue.soundKey) end
+    heard = cue
+end
+
+local function set_replay_playing(value)
+    if player and value ~= replay_playing then player.toggle_pause() end
+    replay_playing = value
+    if not value then stop_sound() end
+end
+
+local function bind_replay_pictures()
+    local stage = object("Replay")
+    if not portrait or not stage.GetChildren then return end
+    local children = stage:GetChildren()
+    for _, side in ipairs({"Own", "Enemy"}) do
+        for slot = 1, 5 do
+            local name = side .. slot
+            local x, y = object("Replay/" .. name):GetAnchoredPosition()
+            for _, picture in ipairs(children) do
+                if picture.name == "Portrait" then
+                    local px, py = picture:GetAnchoredPosition()
+                    -- The shared room painter lowers the label by 35 and parks
+                    -- the portrait 39 above the original label position.
+                    if math.abs(px - x) < 0.01 and math.abs(py - y - 74) < 0.01 then
+                        replay_pictures[name] = {node = picture, x = px, y = py, slot = slot, own = side == "Own"}
+                        break
+                    end
+                end
+            end
+        end
+    end
+end
+
+local function capture_pose(picture)
+    local node = picture.node
+    local w, h
+    if node.GetSizeDelta then w, h = node:GetSizeDelta() end
+    local layers = {}
+    if node.GetChild and w then
+        for i = 1, portrait_layers or 16 do
+            local layer = node:GetChild("Layer" .. i)
+            if layer and layer.alive and layer.GetAnchoredPosition and layer.GetSizeDelta then
+                local lx, ly = layer:GetAnchoredPosition()
+                local lw, lh = layer:GetSizeDelta()
+                local original = layer.imageColor
+                local entry = {node = layer, x = lx, y = ly, w = lw, h = lh, colour = original}
+                if original ~= nil and type(Color) ~= "function" then
+                    entry.r, entry.g, entry.b, entry.a = Color.ToRGBA(original)
+                end
+                layers[i] = entry
+            end
+        end
+    end
+    return {x = picture.x, y = picture.y, w = w, h = h, dx = 0, dy = 0, sx = 1, sy = 1, flash = 0, opacity = 1, layers = layers}
+end
+
+local function restore_portrait(node, offset)
+    if not node.alive then return end
+    if node.SetAnchoredPosition then node:SetAnchoredPosition(offset.x, offset.y) end
+    local scaled = offset.w and node.SetSizeDelta and (offset.sx ~= 1 or offset.sy ~= 1)
+    if scaled then node:SetSizeDelta(offset.w, offset.h) end
+    for _, layer in pairs(offset.layers) do
+        if layer.node.alive then
+            if scaled then
+                layer.node:SetAnchoredPosition(layer.x, layer.y)
+                layer.node:SetSizeDelta(layer.w, layer.h)
+            end
+            if layer.r and (offset.flash ~= 0 or offset.opacity ~= 1) then layer.node.imageColor = layer.colour end
+        end
+    end
+end
+
+local function restore_portrait_poses()
+    for node, offset in pairs(posed) do restore_portrait(node, offset) end
+    posed = {}
+end
+
+local function restore_shake()
+    for node, base in pairs(shaken) do
+        if node.alive and node.SetAnchoredPosition then node:SetAnchoredPosition(base.x, base.y) end
+    end
+    shaken = {}
+end
+
+local function restore_poses()
+    restore_portrait_poses()
+    restore_shake()
+end
+
+local function apply_shake(shake, mirrored)
+    local dx = shake and (mirrored and -shake.x or shake.x) or 0
+    local dy = shake and shake.y or 0
+    if dx == 0 and dy == 0 then restore_shake(); return end
+    for _, path in ipairs({"Replay/Stage", "Replay/Ally", "Replay/Enemy"}) do
+        local node = optional_object(path)
+        if node and node.alive and node.GetAnchoredPosition and node.SetAnchoredPosition then
+            local base = shaken[node]
+            if not base then
+                local x, y = node:GetAnchoredPosition()
+                base = {x = x, y = y, dx = 0, dy = 0}
+                shaken[node] = base
+            end
+            if base.dx ~= dx or base.dy ~= dy then
+                node:SetAnchoredPosition(base.x + dx, base.y + dy)
+                base.dx, base.dy = dx, dy
+            end
+        end
+    end
+end
+
+local function paint_poses(frame)
+    if not frame then restore_poses(); return end
+    local current = frames[frame_index]
+    local mirrored = current ~= nil and current.left ~= match.seat
+    local direction = mirrored and -1 or 1
+    local visible_poses = {}
+    -- Borrowed portraits sit directly under Replay beside the stage and lane art.
+    for _, picture in pairs(replay_pictures) do
+        local side = picture.own ~= mirrored and "player" or "enemy"
+        local team = frame.board[side]
+        local unit = team and team[picture.slot]
+        local pose = unit and frame.poses[unit.uid]
+        local dx = unit and direction * (frame.shake.x + (pose and pose.dx or 0)) or 0
+        local dy = unit and (frame.shake.y + (pose and pose.dy or 0)) or 0
+        local sx = pose and pose.scaleX or 1
+        local sy = pose and pose.scaleY or 1
+        local flash = pose and pose.flashAlpha or 0
+        local opacity = pose and (pose.opacity or pose.alpha) or 1
+        if picture.node.alive and (dx ~= 0 or dy ~= 0 or sx ~= 1 or sy ~= 1 or flash > 0 or opacity < 1) then
+            local offset = posed[picture.node] or capture_pose(picture)
+            if offset.dx ~= dx or offset.dy ~= dy then
+                picture.node:SetAnchoredPosition(offset.x + dx, offset.y + dy)
+                offset.dx, offset.dy = dx, dy
+            end
+            local scale_changed = offset.w and picture.node.SetSizeDelta and (offset.sx ~= sx or offset.sy ~= sy)
+            local tint_changed = offset.flash ~= flash or offset.opacity ~= opacity
+            if scale_changed then picture.node:SetSizeDelta(offset.w * sx, offset.h * sy) end
+            if scale_changed or tint_changed then
+                for _, layer in pairs(offset.layers) do
+                    if layer.node.alive then
+                        if scale_changed then
+                            layer.node:SetAnchoredPosition(layer.x * sx, layer.y * sy)
+                            layer.node:SetSizeDelta(layer.w * sx, layer.h * sy)
+                        end
+                        if tint_changed and layer.r then
+                            layer.node.imageColor = flash == 0 and opacity == 1 and layer.colour or Color(
+                                math.floor(layer.r + (255 - layer.r) * flash + 0.5),
+                                math.floor(layer.g + (255 - layer.g) * flash + 0.5),
+                                math.floor(layer.b + (255 - layer.b) * flash + 0.5),
+                                math.floor(layer.a * opacity + 0.5))
+                        end
+                    end
+                end
+                offset.sx, offset.sy, offset.flash, offset.opacity = sx, sy, flash, opacity
+            end
+            visible_poses[picture.node], posed[picture.node] = offset, nil
+        end
+    end
+    restore_portrait_poses()
+    posed = visible_poses
+    apply_shake(frame.shake, mirrored)
+end
+
+local function restart_replay()
+    stop_sound()
+    player.restart()
+    frame_index, replay_speed, replay_frame = player.step_next().cursorSeq, 1, nil
+    replay_playing = false
+    set_replay_playing(#frames > 1)
 end
 
 local function text(path, value)
@@ -59,7 +265,7 @@ local function alive()
 end
 
 local function editable()
-    return not pending and alive() and match.phase == 2 and not match.ready and preview and preview.round == match.round
+    return source_ready and not pending and alive() and match.phase == 2 and not match.ready and preview and preview.round == match.round
 end
 
 local function send(action, from, to, flag)
@@ -133,7 +339,9 @@ local function paint_shop()
             local card = object("Shop/" .. (team and ("Team" .. slot) or ("Offer" .. offer)))
             local x, y = card:GetAnchoredPosition()
             local tx, ty = card:GetChild("Text"):GetAnchoredPosition()
-            return x + tx, y + ty - (team and 28 or 25), x + (offer <= 3 and 42 or 47), y + 27
+            if team then return x + tx, y + ty - 28 end
+            local _, height = card:GetSizeDelta()
+            return x + tx + 5, y - height / 2 + 18, x + (offer <= 3 and 42 or 47), y + 27
         end)
     end
     for slot = 1, 5 do
@@ -194,7 +402,7 @@ local function paint_shop()
     if formal_room_ui then visible("Shop/RewardNext", #preview.rewards > 1) end
     if unified_layout then
         text("Shop/Reroll/Text", shop_drag.waiting() and "取消拖放"
-            or string.format("刷新 · %d 金", native_catalog.rules.reroll_cost))
+            or string.format("刷新货架 · %d 金", native_catalog.rules.reroll_cost))
     end
 end
 
@@ -203,14 +411,70 @@ local function current_frame()
     return frame and (frame.left == match.seat or frame.right == match.seat) and frame or nil
 end
 
+local function popup_cues(frame, sample)
+    if frame and frame.event and (frame.event.type == "faint" or frame.event.type == "result") then return end
+    local popups = sample.popups
+    if not popups then return end
+    local board = sample.board or frame.teams or {}
+    local ordered = {}
+    for _, popup in ipairs(popups) do
+        -- Absorbed hits and shield gains both use the sampled "shield" label.
+        local source = popup.seq and frames[popup.seq]
+        local guard = popup.label == "guard" or (source and source.event and source.event.type == "damage"
+            and popup.label == "shield")
+        if #popups >= 2 or guard or popup.label == "loss" or popup.label == "damage" then
+            local cue = source and source.event and source.event.type == "damage"
+                and select(1, replay_view.cues(source.event, source.teams))
+            if not cue then
+                local side, slot = popup.side, popup.slot or popup.fromSlot
+                for i, unit in ipairs(board[side] or {}) do
+                    if unit.uid == popup.uid then slot = i; break end
+                end
+                if side and slot then
+                    local label = (popup.text or ""):gsub("\226\136\146", "-")
+                    cue = {side = side, slot = slot, label = label, kind = guard and "guard" or "damage",
+                        face = guard and 0xc5dee6 or 0xfbd096, ink = guard and 0x29485a or 0x742e23}
+                end
+            end
+            if cue then
+                local dup = false
+                for _, existing in ipairs(ordered) do
+                    if existing.side == cue.side and existing.slot == cue.slot then dup = true; break end
+                end
+                if not dup then ordered[#ordered + 1] = cue end
+            end
+        end
+    end
+    local primary, secondary
+    for _, cue in ipairs(ordered) do
+        if not primary and cue.kind == "damage" then primary = cue
+        elseif not secondary then secondary = cue end
+    end
+    if not primary then primary, secondary = ordered[1], ordered[2] end
+    return primary, secondary
+end
+
+local function paint_replay_feedback(frame)
+    if not badges then return end
+    local primary, target
+    if replay_frame and replay_playing then primary, target = popup_cues(frame, replay_frame) end
+    if not primary then
+        primary, target = replay_view.cues(frame.event, frame.teams)
+        -- Sampled damage cues expire independently of the last committed event.
+        if replay_frame and primary and (primary.kind == "damage" or primary.kind == "guard") then primary = nil end
+    end
+    badges.feedback(primary, target, frame.left == match.seat and "player" or "enemy")
+end
+
 local function paint_battle()
+    restore_portrait_poses()
     local frame = current_frame()
     local has_frame = frame ~= nil
     for _, name in ipairs({"Previous", "Forward", "Follow", "Ally", "Enemy"}) do
         visible("Replay/" .. name, has_frame)
     end
     visible("Replay/Auto", has_frame and frame.event ~= nil)
-    if formal_room_ui then
+    if unified_layout or formal_room_ui then
         visible("Replay/Speed", has_frame and frame.event ~= nil and frame_index < #frames)
         text("Replay/Speed/Text", "倍速 · " .. replay_speed .. "x")
     end
@@ -254,10 +518,7 @@ local function paint_battle()
     end
     local allied_side = frame.left == match.seat and 0 or 1
     local opposing_seat = allied_side == 0 and frame.right or frame.left
-    if badges then
-        local primary, target = replay_view.cues(frame.event, frame.teams)
-        badges.feedback(primary, target, allied_side == 0 and "player" or "enemy")
-    end
+    paint_replay_feedback(frame)
     local board = frame.board
     for slot = 1, 5 do
         for side = 0, 1 do
@@ -298,7 +559,8 @@ local function paint_battle()
             end
             text("Replay/" .. name .. slot, display)
             if badges then badges.paint(name == "Own" and slot or 5 + slot, attack, life) end
-            if portrait then portrait.replay(name .. slot, id, name == "Enemy", attacking, true) end
+            if portrait then portrait.replay(name .. slot, id, name == "Enemy",
+                attacking and not replay_pictures[name .. slot], true) end
         end
     end
     local sides = allied_side == 0 and {player = "我方", enemy = "对方"} or {player = "对方", enemy = "我方"}
@@ -345,6 +607,10 @@ local function redraw()
     local shop_open = match.phase == 2 and preview ~= nil and alive()
     local settled = formal_room_ui and match.phase == 5
     local replay_open = match.phase >= 3 and match.seat > 0 and (not settled or reviewing_result)
+    if not replay_open then
+        paint_poses(nil)
+        replay_frame = nil
+    end
     if portrait then portrait.view(shop_open and "shop" or (replay_open or not formal_room_ui) and "replay" or nil) end
     visible("Shop", shop_open)
     visible("Replay", replay_open)
@@ -359,7 +625,10 @@ local function redraw()
     visible("Forfeit", alive() and match.phase > 0 and match.phase < 5)
     text("Forfeit/Text", forfeiting and "确认认输" or "认输")
     if shop_open then paint_shop() end
-    if replay_open then paint_battle() elseif badges and not shop_open then badges.hide() end
+    if replay_open then
+        paint_battle()
+        paint_poses(replay_frame)
+    elseif badges and not shop_open then badges.hide() end
     local message = hint or (formal_room_ui and "" or "等待服务端推进")
     if pending then
         message = "正在确认操作，可点「同步」查看进度"
@@ -411,6 +680,7 @@ local function receive_view(_, values)
     end
     local transitioned = not match or round ~= match.round or phase ~= match.phase
     if transitioned then
+        stop_sound()
         selected, merge, reward, hint, inspected = nil, false, 1, nil, nil
         reviewing_result = false
     elseif acknowledged and sequence == pending[3] then
@@ -419,11 +689,13 @@ local function receive_view(_, values)
         hint = nil
     end
     if frame_round < round then
+        if replay_frame then paint_poses(nil) end
         frames, frame_round, frame_index, following = {}, round, 0, true
-        replay_playing, replay_elapsed = false, 0
+        replay_playing, player, replay_frame, heard = false, nil, nil, nil
     end
     if not match or round ~= match.round then round_start_lives = nil end
     if phase == 1 or phase == 2 or phase == 3 then round_start_lives = round_start_lives or lives[seat] end
+    local confirmed_sound = not transitioned and acknowledged and sequence > pending[3] and shop_sounds[pending[1]]
     if transitioned or acknowledged or pending and sequence > pending[3] then pending = nil end
     latest, forfeiting = revision, false
     match = {phase = phase, round = round, seat = seat, sequence = sequence, ready = ready, lives = lives,
@@ -431,7 +703,11 @@ local function receive_view(_, values)
     seconds = (phase == 2 or phase == 4) and remaining or nil
     local previous = preview
     preview = decode_shop(raw, shop_rules)
-    if formal_room_ui and phase == 2 then hint = level_up_message(previous, preview) or hint end
+    if phase == 2 then
+        local level_up = level_up_message(previous, preview)
+        if formal_room_ui then hint = level_up or hint end
+        if confirmed_sound then play_sound(level_up and "level_up" or confirmed_sound) end
+    end
     local playing_seats = phase >= 1
     local view = {revision = revision, phase = phase == 0 and "lobby" or phase == 5 and "ended" or "preparation",
         phase_name = phase_names[phase], round = round, seat = seat, human_count = humans,
@@ -458,8 +734,10 @@ local function receive_battle(_, values)
     if #board < 66 or round <= canonical_round or round < frame_round or match and round < match.round then return end
     if match and round == match.round and match.seat ~= left and match.seat ~= right then return end
     if round > frame_round then
+        if replay_frame then paint_poses(nil) end
         frames, frame_round, frame_index, following = {}, round, 0, true
-        replay_playing, replay_elapsed = false, 0
+        stop_sound()
+        replay_playing, player, replay_frame, heard = false, nil, nil, nil
     end
     local at = #frames + 1
     while at > 1 and frames[at - 1].stamp > stamp do at = at - 1 end
@@ -504,8 +782,18 @@ local function receive_replay(_, values)
         resolved[#resolved + 1] = {left = left, right = right, outcome = event.type == "result" and outcome or 0,
             teams = board, event = event}
     end
+    if replay_frame then paint_poses(nil) end
     frames, frame_round, frame_index, following, canonical_round = resolved, round, 1, false, round
-    replay_playing, replay_elapsed, replay_speed = #resolved > 1, 0, 1
+    local terminal = result.events[#result.events]
+    if match.seat == right and (terminal.outcome == "win" or terminal.outcome == "loss") then
+        -- The authoritative wire is left-relative. Only the sound plan is local.
+        local event = {}
+        for key, value in pairs(terminal) do event[key] = value end
+        event.outcome = terminal.outcome == "win" and "loss" or "win"
+        result.events[#result.events] = event
+    end
+    player = juice.player(juice.compile(result.events))
+    restart_replay()
     print(string.format("AUTO_PETS_M3 replay round=%d events=%d outcome=%d", round, #result.events, outcome))
     if match.round == round and match.phase >= 3 then redraw() end
 end
@@ -585,9 +873,59 @@ end
 
 local function scrub(offset)
     if not match or frame_round ~= match.round or #frames == 0 then return end
-    replay_playing, replay_elapsed = false, 0
+    set_replay_playing(false)
+    replay_frame = nil
     following = offset == 0
-    frame_index = following and #frames or math.min(#frames, math.max(1, frame_index + offset))
+    if player and not following then
+        if offset > 0 then frame_index = player.step_next().cursorSeq
+        elseif frame_index > 1 then frame_index = player.step_prev().cursorSeq end
+    else
+        frame_index = following and #frames or math.min(#frames, math.max(1, frame_index + offset))
+        if player then
+            player.skip_to_end()
+            sync_replay_sound()
+        end
+    end
+end
+
+local function disable_replay()
+    set_replay_playing(false)
+    paint_poses(nil)
+    replay_frame = nil
+    if badges then badges.feedback(nil, nil) end
+end
+
+local function register_signals()
+    if signals_registered then return end
+    script:RegisterServerSignalHandler("AP_RoomView", receive_view)
+    script:RegisterServerSignalHandler("AP_RoomBattle", receive_battle)
+    script:RegisterServerSignalHandler("AP_RoomReplay", receive_replay)
+    signals_registered = true
+end
+
+local function unregister_signals()
+    if not signals_registered then return end
+    script:UnregisterServerSignalHandler("AP_RoomView")
+    script:UnregisterServerSignalHandler("AP_RoomBattle")
+    script:UnregisterServerSignalHandler("AP_RoomReplay")
+    signals_registered = false
+end
+
+function OnDisable()
+    source_ready = false
+    if not unified_layout then script:EnableUpdate(false) end
+    stop_sound()
+    if shop_drag then shop_drag.cancel() end
+    disable_replay()
+    unregister_signals()
+end
+
+function OnEnable()
+    if not panel then return end
+    source_ready = true
+    if not unified_layout then script:EnableUpdate(true) end
+    register_signals()
+    refresh()
 end
 
 function OnStart(view_root, painter, badge_pool)
@@ -602,7 +940,9 @@ function OnStart(view_root, painter, badge_pool)
     frames, frame_round, frame_index, following, canonical_round = {}, -1, 0, true, -1
     controls, bindings, keys, content, visibility = {}, {}, {}, {}, {}
     inspected, round_start_lives, reviewing_result = nil, nil, false
-    source_ready = true
+    source_ready, signals_registered = true, false
+    replay_pictures, posed, shaken = {}, {}, {}
+    bind_replay_pictures()
     if unified_layout then
         if game.GetUICanvasSize then
             local width, height = game.GetUICanvasSize()
@@ -623,10 +963,10 @@ function OnStart(view_root, painter, badge_pool)
                 return shop_input.plan(editable() and preview, native_catalog.rules, kind, index, target)
             end,
             apply = function(action) send(table.unpack(action, 1, 4)) end,
-            changed = function(message) hint = message; redraw() end,
+            changed = function(message) hint = message; if source_ready then redraw() end end,
         })
     end
-    replay_playing, replay_elapsed, replay_speed = false, 0, 1
+    replay_playing, replay_speed = false, 1
     visible("Ready", false)
     visible("Forfeit", false)
     button("Shop/InspectReward", function() inspected = {kind = "reward", slot = reward} end)
@@ -672,18 +1012,24 @@ function OnStart(view_root, painter, badge_pool)
     button("Replay/Auto", function()
         local frame = frames[frame_index]
         if not match or frame_round ~= match.round or not frame or not frame.event then return end
-        if frame_index == #frames then frame_index = 1; replay_playing = true
-        else replay_playing = not replay_playing end
-        following, replay_elapsed = false, 0
+        if frame_index == #frames then restart_replay()
+        else set_replay_playing(not replay_playing) end
+        following = false
     end)
     button("Replay/Follow", function() scrub(0) end)
+    if unified_layout or formal_room_ui then
+        button("Replay/Speed", function()
+            if not player or frame_index == #frames then return end
+            replay_speed = replay_speed % 3 + 1
+            player.set_speed(replay_speed)
+        end)
+    end
     if formal_room_ui then
-        button("Replay/Speed", function() replay_speed = replay_speed == 1 and 2 or 1 end)
         button("ResultReplay", function()
             local frame = match and match.phase == 5 and current_frame()
             if not frame or not frame.event then return end
             reviewing_result = not reviewing_result
-            if reviewing_result then frame_index, replay_playing, replay_elapsed, replay_speed = 1, #frames > 1, 0, 1 end
+            if reviewing_result then restart_replay() else disable_replay() end
         end)
     end
     button("Refresh", refresh)
@@ -695,37 +1041,44 @@ function OnStart(view_root, painter, badge_pool)
     key(Enum.KeyEventType.KeyboardCharacterSkill1KeyDown, refresh)
     key(Enum.KeyEventType.KeyboardInteractKeyDown, ready_up)
     key(Enum.KeyEventType.KeyboardCharacterSkill2KeyDown, reroll)
-    script:RegisterServerSignalHandler("AP_RoomView", receive_view)
-    script:RegisterServerSignalHandler("AP_RoomBattle", receive_battle)
-    script:RegisterServerSignalHandler("AP_RoomReplay", receive_replay)
+    register_signals()
     refresh()
+    if not unified_layout then script:EnableUpdate(true) end
 end
 
 function OnUpdate(dt)
     if not source_ready then return end
+    audio_clock_ms = audio_clock_ms + math.max(0, dt) * 1000
     if seconds then
         seconds = math.max(0, seconds - dt)
         draw_status()
     end
     if not replay_playing or not match or match.phase < 3 or frame_round ~= match.round then return end
     if formal_room_ui and match.phase == 5 and not reviewing_result then return end
-    local frame = frames[frame_index]
-    if not frame or not frame.event then return end
-    replay_elapsed = replay_elapsed + dt * replay_speed
-    if replay_elapsed < replay_view.duration(frame.event) then return end
-    replay_elapsed = 0
-    frame_index = math.min(#frames, frame_index + 1)
-    replay_playing = frame_index < #frames
-    paint_battle()
+    replay_frame = player.update(dt)
+    sync_replay_sound()
+    local previous = frame_index
+    frame_index = replay_frame.cursorSeq
+    if frame_index == #frames then
+        replay_playing, replay_frame = false, nil
+        player.toggle_pause()
+    end
+    if frame_index ~= previous then
+        paint_battle()
+    elseif badges then
+        local frame = current_frame()
+        if frame then paint_replay_feedback(frame) end
+    end
+    paint_poses(replay_frame)
 end
 
 function OnDestroy()
     source_ready = false
-    replay_playing, replay_elapsed = false, 0
+    stop_sound()
+    disable_replay()
+    player, heard, replay_pictures, posed, shaken = nil, nil, {}, {}, {}
     seconds = nil
-    script:UnregisterServerSignalHandler("AP_RoomView")
-    script:UnregisterServerSignalHandler("AP_RoomBattle")
-    script:UnregisterServerSignalHandler("AP_RoomReplay")
+    unregister_signals()
     if shop_drag then shop_drag.destroy(); shop_drag = nil end
     for _, item in ipairs(bindings) do
         if item[1].alive then item[1]:RemoveCursorEventListener(click, item[2]) end

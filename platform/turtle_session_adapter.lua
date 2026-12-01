@@ -1,0 +1,370 @@
+-- Authoritative mode session adapter (Arena / 1v1 Duel / 8-Player Room), standings, and settlement ViewModels.
+-- Explicitly distinguishes authority = "server" (Miliastra native node graphs via turtle_online_bridge)
+-- from authority = "local_arena" (single-player Arena) and authority = "local_offline" (offline simulation only).
+local run_mod = require("autopets.turtle.run")
+local mp_mod = require("autopets.turtle.multiplayer")
+local bridge_mod = require("turtle_online_bridge")
+
+local adapter = {}
+
+adapter.MODES = {
+    {id = "arena", title = "单人竞技场", subtitle = "10 胜夺冠 · 5 命容错 · 异步镜像对决", seats = 1},
+    {id = "duel", title = "好友 1v1 决斗", subtitle = "双人实时私密商店 · 5 命决胜 · 千星原生联机", seats = 2},
+    {id = "room", title = "八人吃鸡锦标赛", subtitle = "8 席淘汰排名 · 实时榜单 · 显式确认机器人补位", seats = 8},
+}
+
+adapter.GUIDE_STEPS = {
+    "1. 购买与站位：每回合获得 10 金币，购入宠物并拖拽调整 1~5 号位（1 号位最先交锋）。",
+    "2. 合并升星：将同类宠物合并累计经验升至 Lv2/Lv3，技能倍增并解锁高一阶升级奖励。",
+    "3. 食物与装备：单点食物喂给指定友军，沙拉/寿司/披萨与罐头自动生效；可冻结货位留到下回合。",
+    "4. 自动战斗：点击出战后全自动结算，支持 1x/2x/3x 倍速、暂停、逐拍回看与跳过直达结算。",
+}
+
+adapter.OUTCOME_LABELS = {
+    win = "本轮胜利", loss = "本轮落败", draw = "本轮平局", bye = "本轮轮空",
+}
+
+adapter.AUTHORITY_LABELS = {
+    server = "千星原生联机",
+    local_arena = "单人竞技场",
+    local_offline = "本地离线演练",
+}
+
+local BOT_STYLES = {"召唤流机器人", "养成流机器人", "狙击流机器人", "均衡流机器人"}
+
+function adapter.seat_name(seat_info, my_seat, player_name)
+    if seat_info.seat == my_seat then return player_name or "我" end
+    if seat_info.kind == "human" then return "好友 " .. tostring(seat_info.seat) .. " 号" end
+    return string.format("%s #%d", BOT_STYLES[(seat_info.seat - 1) % #BOT_STYLES + 1], seat_info.seat)
+end
+
+function adapter.find_seat(seats, index)
+    for _, s in ipairs(seats or {}) do
+        if s.seat == index then return s end
+    end
+end
+
+function adapter.authority(ses)
+    if not ses then return "local_offline" end
+    return ses.authority or (ses.mode == "arena" and "local_arena" or (ses.online_bridge and "server" or "local_offline"))
+end
+
+function adapter.is_server_authoritative(ses)
+    return adapter.authority(ses) == "server"
+end
+
+function adapter.build_standings(pub, my_seat, player_name)
+    if not pub or not pub.seats then return {} end
+    local rows = {}
+    for _, s in ipairs(pub.seats) do
+        rows[#rows + 1] = {
+            seat = s.seat, name = adapter.seat_name(s, my_seat, player_name),
+            is_self = s.seat == my_seat, kind = s.kind, lives = s.lives or 0, wins = s.wins or 0,
+            place = s.place, active = s.active == true, ready = s.ready == true,
+            byes = s.byes or 0, outcome = s.outcome, opponent = s.opponent,
+            elimination_reason = s.elimination_reason, disconnected = s.disconnected == true,
+        }
+    end
+    table.sort(rows, function(a, b)
+        if a.active ~= b.active then return a.active end
+        if a.place and b.place and a.place ~= b.place then return a.place < b.place end
+        if a.lives ~= b.lives then return a.lives > b.lives end
+        if a.wins ~= b.wins then return a.wins > b.wins end
+        return a.seat < b.seat
+    end)
+    for i, row in ipairs(rows) do row.rank = row.place or i end
+    return rows
+end
+
+local function resolve_online_bridge(opts, catalog, engine)
+    if opts.online_bridge then return opts.online_bridge end
+    if opts.transport or opts.script then
+        local wp = opts.wire_profile or "release"
+        return bridge_mod.new({
+            transport = opts.transport, script = opts.script, game = opts.game,
+            wire_profile = wp,
+            catalog = opts.bridge_catalog or (wp == "turtle" and catalog or nil),
+            resolver = opts.resolver or (wp == "turtle" and engine and engine.resolve or nil),
+            codec = opts.codec, shop_rules = opts.shop_rules,
+            on_update = opts.on_update, on_replay = opts.on_replay,
+            on_replay_mismatch = opts.on_replay_mismatch, on_mode_started = opts.on_mode_started,
+        })
+    end
+    return nil
+end
+
+function adapter.create(mode, seed, player_id, catalog, engine, opts)
+    opts = opts or {}
+    local grace = opts.grace_seconds or 30
+    local ses = {
+        mode = mode, seed = seed, player_id = player_id, opts = opts,
+        waiting_opponent = false, room_clock = 0, authority = "local_offline",
+    }
+    if mode == "arena" then
+        ses.authority = "local_arena"
+        ses.ghost_pool = opts.ghost_pool or mp_mod.new_ghost_pool(seed, catalog)
+        ses.run = run_mod.new(seed, catalog, engine, {
+            ghosts = ses.ghost_pool, damage_mode = opts.damage_mode or "flat",
+        })
+        return ses
+    end
+    if mode ~= "duel" and mode ~= "room" then
+        return nil, "invalid_mode"
+    end
+
+    -- Server-authoritative Miliastra path (never silently downgraded to local room)
+    local bridge = resolve_online_bridge(opts, catalog, engine)
+    if bridge then
+        if not bridge.is_connected() then
+            local ok, err = bridge.connect()
+            if not ok then return nil, err or "no_transport" end
+        end
+        ses.authority = "server"
+        ses.online_bridge = bridge
+        ses.starting_lives = opts.starting_lives or 5
+        local active_mode = bridge.mode()
+        if active_mode and active_mode ~= mode then return nil, "wrong_mode" end
+        if active_mode == nil and opts.auto_request_mode == true then
+            local req_ok, req_reason = bridge.request_mode(mode, {fill = opts.fill == true})
+            if not req_ok then return nil, req_reason end
+        elseif active_mode == mode then
+            bridge.sync(false)
+        elseif opts.require_online == true then
+            return nil, "lobby_unsynced"
+        end
+        return ses
+    end
+    if opts.require_online == true then
+        return nil, "no_transport"
+    end
+
+    -- Explicit local offline simulation (pure Lua rules testing / offline preview only)
+    ses.authority = "local_offline"
+    if mode == "duel" then
+        local room = mp_mod.new_room(seed, {
+            seats = 2, starting_lives = opts.starting_lives or 5,
+            grace_seconds = grace, on_timeout = "bot_takeover", catalog = catalog,
+        })
+        ses.seat = assert(room:join(player_id))
+        ses.opponent_id = opts.opponent_id or "rival_bot"
+        ses.remote_opponent = opts.remote_opponent == true
+        assert(room:join(ses.opponent_id))
+        assert(room:start())
+        if not ses.remote_opponent then
+            assert(room:disconnect(2, 0))
+            assert(room:advance_clock(grace))
+            ses.room_clock = grace
+        end
+        ses.room = room
+    else
+        local room = mp_mod.new_room(seed, {
+            seats = 8, starting_lives = opts.starting_lives or 5,
+            grace_seconds = grace, on_timeout = "bot_takeover", catalog = catalog,
+        })
+        ses.seat = assert(room:join(player_id))
+        for _, pid in ipairs(opts.human_players or {}) do
+            if pid ~= player_id then room:join(pid) end
+        end
+        assert(room:start())
+        ses.room = room
+    end
+    return ses
+end
+
+function adapter.room_snapshot(ses)
+    if not ses then return nil end
+    if ses.authority == "server" and ses.online_bridge then
+        return ses.online_bridge.room_snapshot()
+    end
+    if ses.remote_snapshot then return ses.remote_snapshot end
+    if ses.room then return ses.room:snapshot(ses.player_id) end
+    return nil
+end
+
+function adapter.shop_snapshot(ses)
+    if not ses then return nil end
+    if ses.mode == "arena" then return ses.run:snapshot().shop end
+    if ses.authority == "server" and ses.online_bridge then
+        return ses.online_bridge.shop_snapshot()
+    end
+    local snap = adapter.room_snapshot(ses)
+    return snap and snap.shop or nil
+end
+
+function adapter.lobby_state(ses_or_bridge)
+    local bridge = ses_or_bridge and (ses_or_bridge.online_bridge or (ses_or_bridge.lobby_state and ses_or_bridge))
+    if bridge then return bridge.lobby_state() end
+    return {authority = "local_offline", connected = false, synced = false, mode = nil}
+end
+
+function adapter.is_ended(ses)
+    if not ses then return true end
+    if ses.mode == "arena" then return ses.run.phase == "ended" end
+    local snap = adapter.room_snapshot(ses)
+    if not snap then
+        return ses.authority ~= "server"
+    end
+    return snap.phase == "ended" or snap.active == false
+end
+
+function adapter.apply_shop(ses, action, cmd)
+    if not ses then return nil, "wrong_phase" end
+    if ses.mode == "arena" then
+        if ses.run.phase ~= "preparation" then return nil, "wrong_phase" end
+        if action == "buy" then return ses.run:shop_action("buy", cmd.offer, cmd.target, cmd.reward)
+        elseif action == "combine" then return ses.run:shop_action("combine", cmd.offer, cmd.target, cmd.reward)
+        elseif action == "merge" then return ses.run:shop_action("merge", cmd.from, cmd.to)
+        elseif action == "sell" then return ses.run:shop_action("sell", cmd.target)
+        elseif action == "move" then return ses.run:shop_action("move", cmd.from, cmd.to)
+        elseif action == "reroll" then return ses.run:shop_action("reroll")
+        elseif action == "feed" then return ses.run:shop_action("feed", cmd.offer, cmd.target)
+        elseif action == "freeze" then return ses.run:shop_action("freeze", cmd.kind, cmd.offer, cmd.frozen) end
+        return nil, "invalid_action"
+    end
+    if ses.authority == "server" and ses.online_bridge then
+        return ses.online_bridge.send_shop_action(action, cmd)
+    end
+    local snap = ses.room:snapshot(ses.player_id)
+    if not snap or snap.phase ~= "preparation" then return nil, "wrong_phase" end
+    local req_cmd = {action = action}
+    for k, v in pairs(cmd or {}) do req_cmd[k] = v end
+    return ses.room:request(ses.player_id, {
+        round = snap.round, sequence = snap.next_sequence, action = "shop", command = req_cmd,
+    })
+end
+
+function adapter.submit_ready(ses)
+    if not ses then return nil, "wrong_phase" end
+    if ses.authority == "server" and ses.online_bridge then
+        local ok, res = ses.online_bridge.send_ready()
+        if ok then ses.waiting_opponent = true end
+        return ok, res
+    end
+    if not ses.room then return nil, "wrong_phase" end
+    local snap = ses.room:snapshot(ses.player_id)
+    return ses.room:request(ses.player_id, {round = snap.round, sequence = snap.next_sequence, action = "ready"})
+end
+
+function adapter.advance_round(ses)
+    if not ses then return nil, "wrong_phase" end
+    if ses.authority == "server" and ses.online_bridge then return ses.online_bridge.send_advance() end
+    if ses.mode == "arena" then return ses.run:advance() end
+    if ses.room then return ses.room:advance() end
+    return nil, "wrong_phase"
+end
+
+function adapter.forfeit(ses)
+    if not ses then return nil, "wrong_phase" end
+    if ses.authority == "server" and ses.online_bridge then return ses.online_bridge.send_forfeit() end
+    return nil, "unsupported_offline"
+end
+
+function adapter.sync(ses, retransmit)
+    if ses and ses.authority == "server" and ses.online_bridge then return ses.online_bridge.sync(retransmit) end
+    return true
+end
+
+function adapter.disconnect(ses, now)
+    if not ses then return nil, "wrong_phase" end
+    if ses.authority == "server" and ses.online_bridge then return ses.online_bridge.mark_disconnected() end
+    if not ses.room then return nil, "wrong_phase" end
+    local t = now or ses.room_clock
+    ses.room_clock = math.max(ses.room_clock, t)
+    return ses.room:disconnect(ses.seat, t)
+end
+
+function adapter.reconnect(ses, now)
+    if not ses then return nil, "wrong_phase" end
+    if ses.authority == "server" and ses.online_bridge then return ses.online_bridge.reconnect() end
+    if not ses.room then return nil, "wrong_phase" end
+    local t = now or ses.room_clock
+    ses.room_clock = math.max(ses.room_clock, t)
+    return ses.room:reconnect(ses.seat, t)
+end
+
+function adapter.update(ses, dt)
+    if ses and ses.authority == "server" and ses.online_bridge then ses.online_bridge.update(dt) end
+end
+
+function adapter.build_settlement(ses, battle_ctrl, player_name, bye_flag)
+    local final_board = battle_ctrl:has_battle() and battle_ctrl:final_board() or {player = {}, enemy = {}}
+    local auth = adapter.authority(ses)
+    if ses.mode == "arena" then
+        local snap = ses.run:snapshot()
+        local outcome = snap.battle and snap.battle.outcome or "draw"
+        local ended = snap.phase == "ended"
+        local title = ended and (snap.wins >= 10 and "十胜夺冠！" or "征程结束") or adapter.OUTCOME_LABELS[outcome]
+        return {
+            mode = "arena", authority = auth, authority_label = adapter.AUTHORITY_LABELS[auth],
+            round = snap.round, outcome = outcome,
+            outcome_label = adapter.OUTCOME_LABELS[outcome] or tostring(outcome),
+            final_title = title, bye = false, ended = ended, victory = ended and snap.wins >= 10,
+            wins = snap.wins, max_wins = 10, lives = snap.lives, max_lives = 5,
+            place = ended and (snap.wins >= 10 and 1 or nil) or nil,
+            surviving_team = final_board.player, enemy_surviving_team = final_board.enemy,
+            standings = {}, can_replay_battle = battle_ctrl:has_battle(),
+            can_next_round = not ended, can_fast_forward = false, can_restart = true,
+        }
+    end
+    local snap = adapter.room_snapshot(ses) or {round = 1, seats = {}, seat = 0, lives = 0, phase = "settlement"}
+    local me = adapter.find_seat(snap.seats, snap.seat) or {}
+    local outcome = bye_flag and "bye" or me.outcome or "draw"
+    local standings = adapter.build_standings(snap, snap.seat, player_name)
+    local room_ended = snap.phase == "ended"
+    local player_ended = room_ended or snap.active == false
+    local title = player_ended
+        and (snap.place == 1 and (ses.mode == "duel" and "1v1 决斗获胜！" or "大吉大利 · 吃鸡夺冠！")
+            or string.format("止步第 %d 名", snap.place or #standings))
+        or adapter.OUTCOME_LABELS[outcome]
+    local is_server = auth == "server"
+    local can_next = not player_ended and (not is_server or (ses.mode == "duel" and not snap.continued))
+    return {
+        mode = ses.mode, authority = auth, authority_label = adapter.AUTHORITY_LABELS[auth],
+        round = snap.round, outcome = outcome,
+        outcome_label = adapter.OUTCOME_LABELS[outcome] or tostring(outcome),
+        final_title = title, bye = outcome == "bye", ended = player_ended,
+        room_ended = room_ended, victory = player_ended and snap.place == 1,
+        wins = me.wins or 0, lives = snap.lives or 0,
+        max_lives = ses.room and ses.room.starting_lives or ses.starting_lives or 5,
+        place = snap.place, winner_seat = snap.winner, reason = snap.reason,
+        remaining = snap.remaining,
+        surviving_team = outcome == "bye" and {} or final_board.player,
+        enemy_surviving_team = outcome == "bye" and {} or final_board.enemy,
+        standings = standings, can_replay_battle = outcome ~= "bye" and battle_ctrl:has_battle(),
+        can_next_round = can_next, can_fast_forward = (not is_server) and player_ended and not room_ended,
+        can_restart = not is_server,
+    }
+end
+
+function adapter.build_hud(ses, shop_vm, player_name)
+    if not ses then return nil, {} end
+    local auth = adapter.authority(ses)
+    if ses.mode == "arena" then
+        local snap = ses.run:snapshot()
+        return {
+            mode = "arena", authority = auth, authority_label = adapter.AUTHORITY_LABELS[auth],
+            round = snap.round, tier = snap.shop.tier, gold = snap.shop.gold,
+            wins = snap.wins, max_wins = 10, lives = snap.lives, max_lives = 5, capacity = 1,
+        }, {}
+    end
+    local snap = adapter.room_snapshot(ses)
+    local me = snap and adapter.find_seat(snap.seats, snap.seat) or {}
+    local standings = adapter.build_standings(snap, snap and snap.seat, player_name)
+    local alive = 0
+    for _, row in ipairs(standings) do if row.active then alive = alive + 1 end end
+    local bridge = ses.online_bridge
+    return {
+        mode = ses.mode, authority = auth, authority_label = adapter.AUTHORITY_LABELS[auth],
+        round = snap and snap.round or 1, tier = shop_vm and shop_vm.tier or 1,
+        gold = shop_vm and shop_vm.gold or 0, wins = me.wins or 0, lives = snap and snap.lives or 0,
+        max_lives = ses.room and ses.room.starting_lives or ses.starting_lives or 5,
+        place = snap and snap.place, alive_count = alive,
+        capacity = snap and snap.capacity or (ses.mode == "room" and 8 or 2),
+        remaining = snap and snap.remaining or nil,
+        pending_action = bridge and (bridge.pending_action() ~= nil) or false,
+        replay_mismatch_count = bridge and bridge.replay_mismatch_count() or 0,
+        disconnected = (bridge and bridge.is_disconnected()) or me.disconnected == true,
+    }, standings
+end
+
+return adapter

@@ -21,6 +21,7 @@ function node_methods:SetAnchoredPosition(x, y) self.x, self.y = x, y end
 function node_methods:SetSizeDelta(width, height) self.width, self.height = width, height end
 function node_methods:GetAnchoredPosition() return self.x, self.y end
 function node_methods:GetSizeDelta() return self.width, self.height end
+function node_methods:GetChild(name) return nodes[self.path .. "/" .. name] end
 function node_methods:GetSiblingIndex() return self.sibling or 0 end
 function node_methods:SetSiblingIndex(index) self.sibling = index end
 function node_methods:SetAsLastSibling() self.sibling = 99 end
@@ -46,7 +47,7 @@ for line in io.lines(bindings_path) do
     local path, kind, x, y, width, height = line:match("^([^\t]+)\t([^\t]+)\t([^\t]+)\t([^\t]+)\t([^\t]+)\t([^\t]+)$")
     assert(path and not nodes[path], "invalid control path " .. line)
     local parent = path:match("^(.*)/[^/]+$")
-    nodes[path] = setmetatable({ kind = kind, alive = true, parent = parent and assert(nodes[parent]), callbacks = {},
+    nodes[path] = setmetatable({ path = path, kind = kind, alive = true, parent = parent and assert(nodes[parent]), callbacks = {},
         x = assert(tonumber(x)), y = assert(tonumber(y)), width = assert(tonumber(width)), height = assert(tonumber(height)) },
         { __index = node_methods })
 end
@@ -352,8 +353,8 @@ local function finish(outcome, terminal, inspect_playback, observe_event)
         click("Battle/Auto")
         assert(ticking)
         local saw_damage, saw_attack, saw_block, saw_summon
-        for _ = 1, 160 do
-            sandbox.OnUpdate(0.6)
+        for _ = 1, 1800 do
+            sandbox.OnUpdate(1 / 60)
             if not ticking then break end
             local impact = nodes["BattleFX/Impact"]
             local value = impact.active and label("BattleFX/Impact/Value")
@@ -383,12 +384,12 @@ local function finish(outcome, terminal, inspect_playback, observe_event)
                 local portrait = nodes[actor .. "/Portrait"]
                 local target = actor:find("^Team") and nodes.Enemy1 or nodes.Team1
                 local strike = nodes["BattleFX/Strike"]
-                assert(strike.active and portrait.x ~= 0 and portrait.x * nodes[actor].x < 0)
+                assert(strike.active and portrait.x * nodes[actor].x > 0, "strike must begin with a windup")
+                assert(strike.x == (nodes[actor].x + portrait.x + target.x) / 2)
+                sandbox.OnUpdate(0.14)
+                assert(strike.active and portrait.x * nodes[actor].x < 0, "strike must lunge toward the opponent")
                 assert(strike.x == (nodes[actor].x + portrait.x + target.x) / 2)
                 capture("battle_attack")
-                local original_x = math.abs(portrait.x)
-                sandbox.OnUpdate(0.14)
-                assert(math.abs(portrait.x) < original_x and strike.active)
                 saw_attack = true
             end
             if value == "格挡" then
@@ -427,11 +428,15 @@ local function finish(outcome, terminal, inspect_playback, observe_event)
         blocked_click("Primary")
         click("Menu/Continue")
         assert(ticking and label("Battle/Event") == replaying)
+        assert(label("Battle/Fast/Title") == "速度：1 倍")
+        click("Battle/Fast")
+        assert(label("Battle/Fast/Title") == "速度：2 倍")
         click("Battle/Fast")
         assert(label("Battle/Fast/Title") == "速度：3 倍")
         sandbox.OnUpdate(0.2)
         assert(label("Battle/Event") ~= replaying)
         click("Battle/Fast")
+        assert(label("Battle/Fast/Title") == "速度：1 倍")
         click("Primary")
         assert(label("Battle/Event") == result and label("Battle/Outcome") == battle_outcome)
         assert(label("Wins/Value") == wins and label("Lives/Value") == lives)
@@ -757,7 +762,7 @@ shop("buy", 1)
 click("Primary")
 local initial_audio = audio_plays
 for _ = 1, 80 do
-    sandbox.OnUpdate(0.6)
+    sandbox.OnUpdate(1 / 60)
     if audio_plays > initial_audio then break end
 end
 assert(ticking and next(active_audio) ~= nil)
@@ -769,7 +774,10 @@ click("Primary")
 assert(label("Battle/Event") == suspended_event)
 sandbox.OnEnable()
 assert(ticking and label("Battle/Event") == suspended_event)
-sandbox.OnUpdate(0.6)
+for _ = 1, 60 do
+    sandbox.OnUpdate(1 / 60)
+    if label("Battle/Event") ~= suspended_event then break end
+end
 assert(label("Battle/Event") ~= suspended_event)
 
 restart_script(interaction_seed)
