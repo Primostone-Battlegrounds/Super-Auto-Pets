@@ -12,6 +12,8 @@
 
 八人房对关卡来源的人类指令使用相同的单人会话限制，并核对其已分配席位。人类指令的 `flag` 非负。服务器机器人保留关卡来源、私有票据、机器人席位及操作序号校验，内部指令使用负值票据区分。多人 Lua 来源需要能绑定真实交互玩家的原生传输。[Lua ServerSignal](https://haminpants.github.io/miliastra-lua-api/class/ServerSignal.html#SendSignal) · [官方对局人数查询](https://act.mihoyo.com/ys/ugc/tutorial/detail/mhwbqlrw655q)
 
+八人战斗图先在新回合清空图变量中的棋盘与开场字典，再读取当前回合的图变量引用。官方 GIA 曾记录首次工作回执成功，续算因编译后的字典读取和保存引脚未接线而丢失棋盘。GIL 回读检查字典查询、更新和保存的实线连接。官方回归核对首轮续算与结果回执。
+
 ## A · 故障处理
 
 无有效回执时继续按客户端的同步节奏重试。丢弃过期、未知、业务字段冲突或已被更新回执取代的查询结果。重试期间仍可接受有效期内的慢回包。原生联机入口缺少传输时保留在大厅并显示原因。无合法在场来源时服务端拒绝操作，并使用节点图日志留下认证结果。引脚、Lua 参数包装及节点图签名须使用同一传输类型。验证 GIL 时按各角色的原生类型编码读取引脚，客户端与服务端的枚举值各自独立。
@@ -32,7 +34,7 @@
 
 1. 从 PR #66 对应提交的 Project checks 下载候选，核对 `BUILD.json` 中的 `sourceRevision` 和 `SHA256SUMS`，再把 GIL 导入千星编辑器的隔离副本。
 2. 沙箱打开【窗口】→【日志】。选择 `_GSTS_AP_GameLobby` 和 `_GSTS_AP_EightRoom`，清空搜索后滚至列表底部，勾选【客户端脚本】，点击【确认选择】。MCP 可订阅相同的日志。新导入后核对图挂载、信号引脚及 `external_lua_file` 中的每份脚本。[编辑器日志订阅](https://act.mihoyo.com/ys/ugc/tutorial/course/detail/mhxmm9r879a6) · [客户端脚本日志](https://act.mihoyo.com/ys/ugc/tutorial/detail/mhbgxf0nynww) · [节点图日志](https://act.mihoyo.com/ys/ugc/tutorial/detail/mhu951iz7wz8)
-3. 同一次试玩中等大厅加载，从日志回看最初的 `mode=0` 查询，以同一个 `requestId` 追到 `CLIENT_RECEIVE_RESULT status=accepted synced=true`。若漏订阅启动日志，重新开始试玩或等第 16 个请求。记录好友 1v1 的人数不足提示，再进入八人模式，核对 `mode=8` 回执、七个机器人席位及至少一次服务端确认的商店或就绪操作。
+3. 同一次试玩中等大厅加载，从日志回看最初的 `mode=0` 查询，以同一个 `requestId` 追到 `CLIENT_RECEIVE_RESULT status=accepted synced=true`。若漏订阅启动日志，重新开始试玩或等第 16 个请求。记录好友 1v1 的人数不足提示，再进入八人模式，核对 `mode=8` 回执、七个机器人席位、服务端确认的商店操作和就绪，以及首轮战斗结果。
 4. 若停在某一段，保存候选 SHA-256、客户端版本及同次原始日志。`CLIENT_SEND` 后缺入口时核对信号注册与参数绑定。`SERVER_AUTH` 拒绝时核对两个实体引脚及在场匹配。`SERVER_REPLY` 后缺接收时核对目标和客户端监听。接收后仍未同步时检查过滤结果及查询序号。Windows 中国服 7.1 的日志原件在 `%USERPROFILE%\AppData\LocalLow\miHoYo\原神\BeyondLocal\<UID>\Beyond_Debug_Log` 下，取试玩结束后新生成的 `.gia`。[上游 7.1 取证路径](https://github.com/FurinyaWorks/genshin-miliastra-mcp/blob/59c576e41632a6bf6781bbca83a676d0da0374ec/src/playtest_runner.py#L448-L463)
 
 ## N · 边界

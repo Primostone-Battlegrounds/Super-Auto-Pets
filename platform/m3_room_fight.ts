@@ -41,13 +41,15 @@ g.server({
   const pair = event.params.pair;
   if (ticket <= 0n || ticket !== event.params.ticket || !f.equal(self, event.signalSourceEntity)
       || round < f.get('round') || frame <= f.get('frame') || pair < 0n || pair >= 4n) return;
-  let fights = f.get('fights');
-  let openers = f.get('openers');
   if (round > f.get('round')) {
-    fights = dict('int', 'int_list', 0);
-    openers = dict('int', 'int_list', 0);
+    f.set('fights', dict('int', 'int_list', 0));
+    f.set('openers', dict('int', 'int_list', 0));
     f.set('round', round);
   }
+  // Read graph dictionaries after the reset so the compiler binds their pins
+  // to native variable nodes on both the initial and continuation events.
+  const fights = f.get('fights');
+  const openers = f.get('openers');
   f.set('frame', frame);
 
   let board = f.emptyList('int');

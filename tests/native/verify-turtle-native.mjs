@@ -178,6 +178,20 @@ const decodedGraphs = new Map(Object.entries(ids).map(([key, id]) => {
 const lobbyNodes = decodedGraphs.get('lobby');
 const lobbyNodesByIndex = new Map(lobbyNodes.map(node => [node.nodeIndex, node]));
 const inPin = (node, index) => node.pins.find(pin => pin.i1?.kind === 3 && pin.i1.index === index);
+const fightNodes = decodedGraphs.get('roomFight');
+// The native worker resumes a pair on seedless dispatches. A dictionary pin
+// with only its empty literal can work on the initial dispatch and drop every continuation.
+for (const name of ['fights', 'openers']) {
+  const named = fightNodes.filter(node => inPin(node, 0)?.value?.bString?.val === name);
+  assert.ok(named.some(node => node.genericId?.nodeId === 337), `Missing native graph variable read for ${name}`);
+  assert.equal(named.filter(node => node.genericId?.nodeId === 323 && inPin(node, 1)?.connects.length === 1).length,
+    1, `Missing native graph variable persistence for ${name}`);
+}
+const dictionaryOperations = fightNodes.filter(node => inPin(node, 0)?.type === 27);
+assert.ok(dictionaryOperations.length > 0, 'Expected native fight dictionary operations');
+for (const node of dictionaryOperations) {
+  assert.equal(inPin(node, 0).connects.length, 1, `Fight dictionary input unwired at node ${node.nodeIndex}`);
+}
 const signalDefinition = new Map(fields(one(payload, 10)).filter(f => f.id === 2)
   .flatMap(group => fields(group.data).filter(f => f.id === 1).map(({ data }) =>
     [Number(one(one(one(data, 4), 1), 5, 0)), data])));
