@@ -207,3 +207,5 @@ export function nativeGame(lua53, lua54, parse, ids, { profile = 'formal', relea
     shopCatalog: room.shopCatalog, graphs,
   };
 }
+
+// Hosted verification for a platform source change.
