@@ -126,6 +126,8 @@ test('Turtle lobby graph authenticates players and rejects invalid or replayed m
 
   assert.deepEqual(choose(lobby, 'A', 0n, 2n).map(row => [row.target, ...row.values]),
     [['A', 0n, 2n, 0n, 0n, 0n, 2n, 2n, 0n, 0n, 0n]]);
+  assert.deepEqual(choose(lobby, 'A', 8n, 2147483648n), [], 'an oversized request cannot set the active mode');
+  assert.equal(lobby.mode(), 0n);
   const guest = choose(lobby, 'B', 2n, 3n, false, { eventSourceEntity: 'A' });
   assert.deepEqual(guest.map(row => [row.target, row.values[4]]), [['B', 6n]]);
   const unsupported = choose(lobby, 'A', 99n, 4n, true);
@@ -213,6 +215,8 @@ for (const lua of luaBins) {
       ['non-numeric token', replaceField(5, 'not-an-int')],
       ['non-integer player count', replaceField(1, 2.5)],
       ['unknown token', replaceField(5, reply.values[5] + 1n)],
+      ['last choice would overflow the next request ID', replaceField(9, 9223372036854775807n)],
+      ['attendance sum would overflow', [0n, 9223372036854775807n, 2n, 0n, 0n, reply.values[5], 2n, 1n, 3n, 0n]],
       ['wrong requested mode', replaceField(3, 8n)],
       ['unsupported platform entry', replaceField(6, 99n)],
       ['room-only reason on a Duel choice', replaceField(7, 3n)],
@@ -226,6 +230,21 @@ for (const lua of luaBins) {
     }
     await receive(client, reply);
     await expectLobby(client, 'A', { synced: true, canStartDuel: true, canStartRoom: true });
+  });
+
+  test(`${lua}: the final supported request ID never wraps`, async t => {
+    const lobby = makeLobby(['A', 'B'], 2n);
+    const client = startClient(t, lua);
+    const [rejected] = choose(lobby, 'A', 99n, 2147483646n);
+    assert.equal(rejected.values[9], 2147483646n, 'server remembers the last rejected choice');
+
+    const [initial] = await client('connect', 'A');
+    await receive(client, roundTrip(lobby, initial)[0]);
+    const [last] = await client('update', 'A', 2.1);
+    assert.deepEqual(last, request('A', 0, false, 2147483647));
+    await receive(client, roundTrip(lobby, last)[0]);
+    assert.deepEqual(await client('choose', 'A', 'duel'), [['choice', '-', 'request_exhausted']]);
+    assert.equal(lobby.mode(), 0n);
   });
 
   test(`${lua}: a late in-flight query can sync, but cannot overwrite a newer receipt`, async t => {
