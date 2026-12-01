@@ -231,3 +231,5 @@ assert(exhausted.battle_random.state == prior_rng)
 assert(exhausted:shop_action("reroll"), "an exhausted battle must reopen the shop without scoring")
 
 print("run tests passed (10 wins, 0 lives, draw, local AI, restart, stalled prep recovery, deterministic replay)")
+
+-- Hosted verification of the Fast route.

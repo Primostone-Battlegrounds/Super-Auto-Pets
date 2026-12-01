@@ -75,5 +75,3 @@ python3 scripts/render-native-previews.py /path/to/frames.json /tmp/auto-pets-pc
 独立评审者用同一候选的图鉴、商店、有效伤害、胜利和落败画面逐项给出结论，并附对应帧、提交 SHA 与完整单局日志。官方设备的输入和实际渲染另行验收。
 
 以下样例图为历史 PR #7 的 `4149416`。当前提交用候选中的 `frames.json` 及对应生成画面验收。[移动画布商店、召唤、战斗和结算](media/m1-visual-proof.webp) · [PC 画布五对五](media/m1-desktop-battle.webp)
-
-<!-- Hosted verification of the docs-only route. -->
