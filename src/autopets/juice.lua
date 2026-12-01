@@ -385,7 +385,7 @@ function M.player(plan, opts)
     end
     p.step_next, p.step_prev = function() return step(1) end, function() return step(-1) end
     function p.skip_to_end() active, clock, paused = nil, plan.endMs, true; play(true); return render(plan.endSeq) end
-    function p.restart() clock, speed, paused, position, next_sound, active, heard_impact = 0, 1, false, 0, 1, nil, nil; return render(0) end
+    function p.restart() clock, speed, paused, position, next_sound, active, heard_impact, settled = 0, 1, false, 0, 1, nil, nil, {}; return render(0) end
     function p.update(a, b)
         local dt = math.max(0, b or a) * 1000; real = real + dt
         if paused then return frame end

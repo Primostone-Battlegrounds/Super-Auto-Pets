@@ -235,7 +235,7 @@ function M.new_portrait_pool(stage, art)
         renderer.bind_slot(key, holder_root:GetChild(key), {max_layers = M.SLOT_CAPS[i], scale = 1.65})
     end
 
-    local used, tag_to_slot = {}, {}
+    local used, tag_to_slot, tag_to_idx, frame_touched, pool_scope = {}, {}, {}, nil, nil
     local pool = {renderer = renderer, lookup = lookup}
 
     function pool.clear_all()
@@ -243,7 +243,43 @@ function M.new_portrait_pool(stage, art)
             used[i] = false
             renderer.clear_slot(slot_keys[i])
         end
-        tag_to_slot = {}
+        tag_to_slot, tag_to_idx, frame_touched, pool_scope = {}, {}, nil, nil
+    end
+
+    function pool.begin_frame(scope, keep_tags)
+        if scope and pool_scope ~= scope then
+            pool.clear_all()
+            pool_scope = scope
+        elseif keep_tags then
+            for tag, idx in pairs(tag_to_idx) do
+                if not keep_tags[tag] then
+                    used[idx] = false
+                    renderer.clear_slot(slot_keys[idx])
+                    tag_to_idx[tag] = nil
+                    tag_to_slot[tag] = nil
+                end
+            end
+        end
+        frame_touched = {}
+    end
+
+    function pool.end_frame()
+        if not frame_touched then return end
+        for tag, idx in pairs(tag_to_idx) do
+            if not frame_touched[idx] then
+                used[idx] = false
+                renderer.clear_slot(slot_keys[idx])
+                tag_to_idx[tag] = nil
+                tag_to_slot[tag] = nil
+            end
+        end
+        for i = 1, 13 do
+            if used[i] and not frame_touched[i] then
+                used[i] = false
+                renderer.clear_slot(slot_keys[i])
+            end
+        end
+        frame_touched = nil
     end
 
     -- Strict Best-Fit: pick smallest free slot with cap >= need_layers
@@ -270,11 +306,23 @@ function M.new_portrait_pool(stage, art)
         if not art_id then return nil end
         local layers = lookup(art_id, art_kind)
         if type(layers) ~= "table" or #layers == 0 then return nil end
-        local idx = pick_slot(#layers)
-        if not idx then return nil end
-        used[idx] = true
+        local idx = tag_to_idx[tag]
+        if idx and M.SLOT_CAPS[idx] < #layers then
+            used[idx] = false
+            renderer.clear_slot(slot_keys[idx])
+            tag_to_idx[tag] = nil
+            tag_to_slot[tag] = nil
+            idx = nil
+        end
+        if not idx then
+            idx = pick_slot(#layers)
+            if not idx then return nil end
+            used[idx] = true
+            tag_to_idx[tag] = idx
+            tag_to_slot[tag] = slot_keys[idx]
+        end
+        if frame_touched then frame_touched[idx] = true end
         local key = slot_keys[idx]
-        tag_to_slot[tag] = key
         renderer.set_base_position(key, x, y)
         renderer.set_portrait(key, art_id, {kind = art_kind, mirrored = opts.mirrored == true, scale = opts.scale or 1.65})
         renderer.set_pose(key, {

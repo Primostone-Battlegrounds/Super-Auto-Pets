@@ -212,10 +212,32 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
         stage:SetAnchoredPosition(0, 0)
     end
 
-    pool.clear_all()
+    local p_units = bvm.board and bvm.board.player or {}
+    local e_units = bvm.board and bvm.board.enemy or {}
+    local ghosts = frame and frame.ghosts or nil
+    if pool.begin_frame then
+        local keep = {}
+        for i = 1, 5 do
+            if p_units[i] then keep["bp_" .. tostring(p_units[i].uid or i)] = true end
+            if e_units[i] then keep["be_" .. tostring(e_units[i].uid or i)] = true end
+        end
+        if ghosts then
+            local gc = 0
+            for uid, old in pairs(ghosts) do
+                if gc >= 3 then break end
+                local pose = poses[uid]
+                if old and old.unit and pose and (pose.alpha or 0) > 0.03 then
+                    gc = gc + 1
+                    keep["bg_" .. tostring(uid)] = true
+                end
+            end
+        end
+        pool.begin_frame("battle", keep)
+    else
+        pool.clear_all()
+    end
 
     -- 1. Render Player 5 battle units (left half, facing right)
-    local p_units = bvm.board and bvm.board.player or {}
     for i = 1, 5 do
         local u, bx = p_units[i], common.COORDS.battle_player_x[i]
         local pad, card = bases:GetChild("TeamPad" .. i), team_front:GetChild("Team" .. i)
@@ -236,7 +258,7 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
             local perk_node = card:GetChild("PerkTag")
             common.set_img_vis(perk_node, u.perk ~= nil)
             if u.perk then perk_node.text = common.PERK_SHORT[u.perk] or u.perk_name or "装" end
-            pool.place("bp_" .. i, u.art_id, u.art_kind, bx, by + 10, {
+            pool.place("bp_" .. tostring(u.uid or i), u.art_id, u.art_kind, bx, by + 10, {
                 scale = 1.65, mirrored = false, dx = dx, dy = dy,
                 scaleX = (pose.scaleX or 1) - breath * 0.6, scaleY = (pose.scaleY or 1) + breath,
                 rotZ = pose.rotZ or 0, flash = pose.flashAlpha or 0, opacity = pose.alpha or 1,
@@ -247,7 +269,6 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
     end
 
     -- 2. Render Enemy 5 battle units (right half, mirrored facing left)
-    local e_units = bvm.board and bvm.board.enemy or {}
     for i = 1, 5 do
         local u, bx = e_units[i], common.COORDS.battle_enemy_x[i]
         local pad, paper, card = bases:GetChild("OfferFrame" .. i), bases:GetChild("OfferPaper" .. i), offer_front:GetChild("Offer" .. i)
@@ -277,7 +298,7 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
             end
             show_stats(card, true); sync_battle_badges(card)
             card:GetChild("AtkVal").text, card:GetChild("HpVal").text = tostring(u.attack or 0), tostring(u.health or 0)
-            pool.place("be_" .. i, u.art_id, u.art_kind, bx, by + 10, {
+            pool.place("be_" .. tostring(u.uid or i), u.art_id, u.art_kind, bx, by + 10, {
                 scale = 1.65, mirrored = true, dx = dx, dy = dy,
                 scaleX = (pose.scaleX or 1) - breath * 0.6, scaleY = (pose.scaleY or 1) + breath,
                 rotZ = pose.rotZ or 0, flash = pose.flashAlpha or 0, opacity = pose.alpha or 1,
@@ -288,7 +309,7 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
     end
 
     -- 3. P1-1: Render faint / swallow departing ghosts using spare PortraitPool slots (up to 3)
-    local ghosts, gcount = frame and frame.ghosts or nil, 0
+    local gcount = 0
     if ghosts then
         for uid, old in pairs(ghosts) do
             if gcount >= 3 then break end
@@ -299,7 +320,7 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
                 if bx then
                     gcount = gcount + 1
                     local entry = pet_index and pet_index.by_id and pet_index.by_id[u.id]
-                    pool.place("bg_" .. gcount, entry and entry.art_id or u.id, entry and entry.art_kind or nil, bx, by + 10, {
+                    pool.place("bg_" .. tostring(uid), entry and entry.art_id or u.id, entry and entry.art_kind or nil, bx, by + 10, {
                         scale = 1.65, mirrored = side == "enemy",
                         dx = (pose.dx or 0) * 1.25, dy = pose.dy or 0,
                         scaleX = pose.scaleX or 1, scaleY = pose.scaleY or 1,
@@ -309,6 +330,7 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
             end
         end
     end
+    if pool.end_frame then pool.end_frame() end
 
     -- 4. Playback bar, narrative banner, bottom team pills, and VFX
     battle_front:GetChild("BtnPauseLabel").text = bvm.paused and "继续" or "暂停"

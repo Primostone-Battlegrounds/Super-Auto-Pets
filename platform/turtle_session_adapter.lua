@@ -181,6 +181,23 @@ function adapter.room_snapshot(ses)
     return nil
 end
 
+function adapter.round_snapshot(ses, round)
+    if not ses then return nil end
+    if ses.authority == "server" and ses.online_bridge and ses.online_bridge.round_snapshot then
+        return ses.online_bridge.round_snapshot(round)
+    end
+    return adapter.room_snapshot(ses)
+end
+
+function adapter.replay_for_round(ses, round)
+    if not ses or not round then return nil end
+    if ses.authority == "server" and ses.online_bridge and ses.online_bridge.replay_for_round then
+        return ses.online_bridge.replay_for_round(round)
+    end
+    local snap = adapter.room_snapshot(ses)
+    return snap and snap.battle and snap.battle.round == round and snap.battle or nil
+end
+
 function adapter.shop_snapshot(ses)
     if not ses then return nil end
     if ses.mode == "arena" then return ses.run:snapshot().shop end
@@ -286,7 +303,7 @@ function adapter.update(ses, dt)
     if ses and ses.authority == "server" and ses.online_bridge then ses.online_bridge.update(dt) end
 end
 
-function adapter.build_settlement(ses, battle_ctrl, player_name, bye_flag)
+function adapter.build_settlement(ses, battle_ctrl, player_name, bye_flag, round_hint)
     local final_board = battle_ctrl:has_battle() and battle_ctrl:final_board() or {player = {}, enemy = {}}
     local auth = adapter.authority(ses)
     if ses.mode == "arena" then
@@ -306,28 +323,38 @@ function adapter.build_settlement(ses, battle_ctrl, player_name, bye_flag)
             can_next_round = not ended, can_fast_forward = false, can_restart = true,
         }
     end
-    local snap = adapter.room_snapshot(ses) or {round = 1, seats = {}, seat = 0, lives = 0, phase = "settlement"}
+    local latest = adapter.room_snapshot(ses) or {round = 1, seats = {}, seat = 0, lives = 0, phase = "settlement"}
+    local snap = (round_hint and adapter.round_snapshot(ses, round_hint)) or latest
     local me = adapter.find_seat(snap.seats, snap.seat) or {}
-    local outcome = bye_flag and "bye" or me.outcome or "draw"
-    local standings = adapter.build_standings(snap, snap.seat, player_name)
-    local room_ended = snap.phase == "ended"
-    local player_ended = room_ended or snap.active == false
+    local replay = adapter.replay_for_round(ses, snap.round)
+    local replay_out = replay and replay.outcome_name or nil
+    if replay_out and replay.right == snap.seat then
+        replay_out = replay_out == "win" and "loss" or (replay_out == "loss" and "win" or replay_out)
+    end
+    local outcome = bye_flag and "bye" or me.outcome or replay_out or "draw"
+    local standings = adapter.build_standings(latest, latest.seat, player_name)
+    local room_ended = latest.phase == "ended"
+    local player_ended = room_ended or latest.active == false
+    local place = latest.place or snap.place
     local title = player_ended
-        and (snap.place == 1 and (ses.mode == "duel" and "1v1 决斗获胜！" or "大吉大利 · 吃鸡夺冠！")
-            or string.format("止步第 %d 名", snap.place or #standings))
+        and (place == 1 and (ses.mode == "duel" and "1v1 决斗获胜！" or "大吉大利 · 吃鸡夺冠！")
+            or string.format("止步第 %d 名", place or #standings))
         or adapter.OUTCOME_LABELS[outcome]
     local is_server = auth == "server"
-    local can_next = not player_ended and (not is_server or (ses.mode == "duel" and not snap.continued))
+    local room_can_next = ses.mode == "room"
+        and ((latest.phase == "preparation" and latest.round > snap.round)
+            or (latest.phase == "settlement" and not latest.ready))
+    local can_next = not player_ended and (not is_server or (ses.mode == "duel" and not latest.continued) or room_can_next)
     return {
         mode = ses.mode, authority = auth, authority_label = adapter.AUTHORITY_LABELS[auth],
         round = snap.round, outcome = outcome,
         outcome_label = adapter.OUTCOME_LABELS[outcome] or tostring(outcome),
         final_title = title, bye = outcome == "bye", ended = player_ended,
-        room_ended = room_ended, victory = player_ended and snap.place == 1,
-        wins = me.wins or 0, lives = snap.lives or 0,
+        room_ended = room_ended, victory = player_ended and place == 1,
+        wins = me.wins or 0, lives = latest.lives or snap.lives or 0,
         max_lives = ses.room and ses.room.starting_lives or ses.starting_lives or 5,
-        place = snap.place, winner_seat = snap.winner, reason = snap.reason,
-        remaining = snap.remaining,
+        place = place, winner_seat = latest.winner or snap.winner, reason = latest.reason or snap.reason,
+        remaining = latest.remaining,
         surviving_team = outcome == "bye" and {} or final_board.player,
         enemy_surviving_team = outcome == "bye" and {} or final_board.enemy,
         standings = standings, can_replay_battle = outcome ~= "bye" and battle_ctrl:has_battle(),

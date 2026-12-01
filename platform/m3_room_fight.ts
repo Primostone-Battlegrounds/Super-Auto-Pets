@@ -70,13 +70,40 @@ g.server({
     // AP_FAINT_READS
     const metadata = f.get('startEffects');
     const openingState = f.copyList(f.queryDictionaryValueByKey(openers, pair));
+    let acted = false;
     if (f.getCorrespondingValueFromList(openingState, openingCursorAt) < 2n * battleSlots) {
-      if (gstsServerOpeningStep(f, board, faintEffect, faintPower, faintTarget, faintAttack, faintHealth, metadata, openingState, false)) {
-        f.modifyValueInList(openingState, openingCursorAt, 2n * battleSlots);
+      for (let scan = 0n; scan < 2n * battleSlots; scan += 1n) {
+        const cur = f.getCorrespondingValueFromList(openingState, openingCursorAt);
+        if (cur >= 2n * battleSlots) break;
+        const side = (f.getCorrespondingValueFromList(board, battleFirstAt) + cur % 2n) % 2n;
+        const offset = side * battleSlots;
+        const currentSize = f.getCorrespondingValueFromList(board, battleCountAt + side);
+        const original = offset + cur / 2n + 1n;
+        let hasEffect = false;
+        for (let slot = 0n; slot < currentSize; slot += 1n) {
+          if (f.getCorrespondingValueFromList(openingState, openingIdsAt + offset + slot) === original) {
+            const code = f.getCorrespondingValueFromList(board, (offset + slot) * battleUnitSize);
+            if (f.getCorrespondingValueFromList(metadata, (code - 1n) * 3n) > 0n) hasEffect = true;
+          }
+        }
+        if (hasEffect) {
+          if (gstsServerOpeningStep(f, board, faintEffect, faintPower, faintTarget, faintAttack, faintHealth, metadata, openingState, false)) {
+            f.modifyValueInList(openingState, openingCursorAt, 2n * battleSlots);
+          }
+          acted = true;
+          break;
+        }
+        f.modifyValueInList(openingState, openingCursorAt, cur + 1n);
       }
-    } else {
+    }
+    if (f.getCorrespondingValueFromList(openingState, openingCursorAt) >= 2n * battleSlots) {
       outcome = gstsServerBattleOutcome(f, board);
-      // AP_ROOM_COLLISION
+      if (!acted && outcome === 0n) {
+        for (let step = 0n; step < 2n; step += 1n) {
+          // AP_ROOM_COLLISION
+          if (outcome !== 0n) break;
+        }
+      }
     }
     f.setOrAddKeyValuePairsToDictionary(openers, pair, openingState);
   }
