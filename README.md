@@ -14,7 +14,7 @@
 
 - 从仓库根目录运行 `lua5.4 scripts/play.lua 7 --release --beginner` 进入六阶练习，输入 `help` 查看操作。省略选项可进入兼容目录和默认难度。
 - 运行 `lua5.4 scripts/play.lua 7 --expanded` 体验六阶 60 只动物的命令行预览。
-- 安装 Backlog.md 1.53.0 后运行 `LUA=lua5.4 sh scripts/check.sh` 进行回归。
+- 按 QA 准备当前分支的依赖后，运行 `sh scripts/check.sh`。Turtle 候选还需要固定版 Miliastra MCP。 [回归依赖与命令](docs/QA.md)
 - 用 `lua5.4 -E scripts/audit-room.lua 32 release host` 复验八席六阶权威宿主。覆盖 1 至 8 个真人席位，按输出报告核对排名、回放和消息数。[八席负载记录](docs/design/ROOM-LOAD.md)
 
 ## 千星内部验证候选

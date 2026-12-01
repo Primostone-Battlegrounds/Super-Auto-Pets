@@ -52,8 +52,11 @@ jobs:
         run: sh platform/setup-tools.sh "$RUNNER_TEMP/miliastra-mcp"
       - name: Verify Active implementation before delivery
         run: node scripts/check-design.mjs active-implementation
-      - name: Verify both Lua rule runtimes
+      - name: Run full project regressions on Lua 5.3 and Lua 5.4
         shell: bash
+        env:
+          MILIASTRA_ALLOW_LIVE_WRITE: '0'
+          MILIASTRA_MCP_CHECKOUT: ${{ runner.temp }}/miliastra-mcp
         run: sh scripts/check-rules.sh | tee "$RUNNER_TEMP/sap-rules.log"
       - name: Prepare pinned Beyond Simulator
         run: sh scripts/simulator-setup.sh "$RUNNER_TEMP/beyond-simulator" "$RUNNER_TEMP/simulator-setup"

@@ -36,4 +36,10 @@
 
 > 我希望用户在完成【关键流程】后感到【具体体验】，并愿意【下一步行动】。当前已有【成熟底座】，最大的缺口是【体验落差】。请先用真实运行的代表性样板验证体验和平台预算，评审通过后再推广。常规实现和设计选择由主控决定，涉及【重大变更或硬约束】时找 Owner。用同一份冻结候选给出功能、体验和性能证据，把未完成范围和真实环境待验项写清楚。
 
-当轮任务编号、迭代上限和数值预算见原文。长期规约按现行治理维护，具体产品契约以适用的已批准设计为准。[SPDD 治理规约](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/blob/6c6c953f879892ed952ba2812934354eb2dbbe2e/docs/specs/workflow/spdd-governance.md)
+当轮任务编号、迭代上限和数值预算见原文。项目长期事实以产品文档、设计、源码和验收证据为准。
+
+## v3 研发底座与工具依赖
+
+`c7931ee` 的交付记录显示，纯 Lua 目录与模块注册、商店和战斗事件、权威多人状态以及固定种子回放能分别验证，再通过 GIL 回读和 Beyond Simulator 核对原生装配。该基线已有 106 项矩阵、500 场组合回归、双 Lua 64 种子逐字节比对和原生 Juice 验证。后续共用了这套底座，先做原生样板和容量测量，再扩大视觉与交互覆盖。具体轮数、角色编排及 Skill 品牌只记录为当轮做法。 [v3 交付索引](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/blob/c7931ee/docs/evidence/v3-delivery-summary.md)
+
+历史 OpenHarness cooperative 配置只指向 `check.sh`，此入口当时只跑顶层 Lua 用例的 5.4 版本及少量 Node 检查。Turtle 套件与原生回读由仓库脚本直接执行，GitHub Actions 直接调用现有工具链。这些配置与回执能确认项目测试和构建的实际执行路径。历史记录没有完整的会话工具日志，OpenHarness 在个别会话是否被调用无法逐一核实。 [历史配置](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/blob/c7931ee/.harness/config.json) · [历史 CI](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/blob/c7931ee/.github/workflows/project-checks.yml)
