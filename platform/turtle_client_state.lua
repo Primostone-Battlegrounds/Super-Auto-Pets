@@ -677,7 +677,7 @@ end
 
 function client:view_model()
     local ses = self.session
-    local shop_vm = ses and self.shop_ctrl:build_view_model(session_mod.shop_snapshot(ses)) or nil
+    local shop_vm = ses and self.shop_ctrl:build_view_model(session_mod.shop_snapshot(ses, true)) or nil
     local hud, standings = session_mod.build_hud(ses, shop_vm, self.player_name)
     if hud then hud.beginner_tip = beginner_tip(self, shop_vm) end
     local ped_vm = petpedia.list(self.petpedia_state, self.pet_index)

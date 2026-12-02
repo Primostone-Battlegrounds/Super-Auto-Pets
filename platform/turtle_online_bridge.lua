@@ -20,7 +20,7 @@ local CODE_TO_OUTCOME = {[1] = "win", [2] = "loss", [3] = "draw", [4] = "draw"}
 local DUEL_PHASES = {[0] = "preparation", [1] = "settlement", [2] = "ended", [3] = "battle"}
 local ROOM_PHASES = {[0] = "lobby", [1] = "preparation", [2] = "preparation", [3] = "battle", [4] = "settlement", [5] = "ended", [6] = "settlement"}
 local LOBBY_TIMEOUT = 6
-local ROUND_RADIX = 65536
+local ROUND_RADIX, REROLL_ACTION = 65536, 10
 local CANCEL_START, LEAVE_MATCH = 3, 4
 local LEAVE_TO_MODE = {duel = 5, room = 6}
 local IDLE, STARTING, RUNNING, ENDING = 0, 1, 2, 3
@@ -162,7 +162,7 @@ end
 
 function M.encode_shop_action(action, cmd)
     cmd = cmd or {}
-    if action == "reroll" then return 10, 0, 0, 0
+    if action == "reroll" then return REROLL_ACTION, 0, 0, 0
     elseif action == "buy" then return 11, cmd.offer or 0, cmd.target or 0, cmd.reward and 1 or 0
     elseif action == "combine" then return 12, cmd.offer or 0, cmd.target or 0, cmd.reward and 1 or 0
     elseif action == "sell" then return 13, 0, cmd.target or 0, 0
@@ -550,6 +550,18 @@ function M.new(opts)
         maybe_enter()
         notify("shop", decoded)
     end
+    local function assign_room_offer_identity(decoded, previous, revision, rerolled)
+        for _, shelf in ipairs({"pets", "foods"}) do
+            for index, offer in pairs(decoded[shelf]) do
+                local old = previous and previous[shelf][index]
+                if old and old.id == offer.id and (not rerolled or (old.frozen and offer.frozen)) then
+                    offer.offer_uid = old.offer_uid
+                else
+                    offer.offer_uid = revision
+                end
+            end
+        end
+    end
     local function on_room_view(_, v)
         local revision, phase_id, round, seat, next_seq, humans, winner, is_ready, lives, places, opponents, results, raw, ack, remaining = table.unpack(v)
         round = accept_round("room", round, phase_id == 5)
@@ -565,11 +577,20 @@ function M.new(opts)
             if acked or ready_accepted then notify("match", match) end
             return
         end
+        -- The private sequence can confirm this submitted command before its ACK arrives.
+        local rerolled = pending_act and pending_act.action == REROLL_ACTION
+            and match and seat == match.seat and round == pending_act.round and next_seq > pending_act.sequence
         local rejected = acked and next_seq == pending_act.sequence and match and match.phase_id == phase_id
         if acked or (pending_act and (next_seq > pending_act.sequence or (match and (round ~= match.round or phase_id ~= match.phase_id)))) then pending_act = nil end
         last_rej, last_rev, disconnected = rejected and {round = round, reason = "action_rejected"} or nil, revision, false
         local decoded = M.decode_shop_wire(raw, codec, shop_rules, catalog)
-        if decoded then decoded.round, shop_snap = round, decoded end
+        local previous = match and match.seat == seat and shop_snap and shop_snap.round == round and shop_snap or nil
+        if decoded then
+            assign_room_offer_identity(decoded, previous, revision, rerolled or (previous and previous.reroll_pending))
+            decoded.round, shop_snap = round, decoded
+        elseif rerolled and previous then
+            previous.reroll_pending = true
+        end
         local seats, count = {}, phase_id >= 1 and 8 or humans
         for i = 1, count do
             local lf, pl, opp, rc = lives and lives[i] or 0, places and places[i] or 0, opponents and opponents[i] or 0, results and results[i] or 0

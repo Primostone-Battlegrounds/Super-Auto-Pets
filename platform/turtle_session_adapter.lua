@@ -207,9 +207,32 @@ function adapter.replay_for_round(ses, round)
     return snap and snap.battle and snap.battle.round == round and snap.battle or nil
 end
 
-function adapter.shop_snapshot(ses)
+-- Mark the live Arena offers only in the UI snapshot. Weak keys let replaced offers be collected.
+local arena_offer_uids, next_arena_offer_uid = setmetatable({}, {__mode = "k"}), 1
+local function arena_shop_snapshot(store)
+    local snap = store:snapshot()
+    for _, shelf in ipairs({"pets", "foods", "rewards"}) do
+        for index, offer in pairs(snap[shelf]) do
+            if offer then
+                local live = store[shelf][index]
+                local uid = arena_offer_uids[live]
+                if not uid then
+                    uid, next_arena_offer_uid = next_arena_offer_uid, next_arena_offer_uid + 1
+                    arena_offer_uids[live] = uid
+                end
+                offer.offer_uid = uid
+            end
+        end
+    end
+    return snap
+end
+
+function adapter.shop_snapshot(ses, for_view)
     if not ses then return nil end
-    if ses.mode == "arena" then return ses.run:snapshot().shop end
+    if ses.mode == "arena" then
+        local store = ses.run.shop
+        return for_view and arena_shop_snapshot(store) or store:snapshot()
+    end
     if ses.authority == "server" and ses.online_bridge then
         if not ses.match_id then return ses.online_bridge.shop_snapshot() end
         local snap = adapter.room_snapshot(ses)
