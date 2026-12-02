@@ -421,6 +421,27 @@ local function switch_arena_food_group()
             assert(label.text == "切换食物 >", "unexpected food switch label: " .. tostring(label.text))
         end
     end
+    -- Select a base offer before returning to the group that shows slots 2 and 3.
+    click("OfferFront/Food2/Hit")
+    click("ShopFront/BtnFoodNextHit")
+    click("ShopFront/BtnFoodNextHit")
+    click("OfferFront/Food2/Hit")
+    click("TeamFront/Team1/Hit")
+
+    local shop = app.view_model().shop
+    assert(shop.foods[3].empty, "feeding must consume the third food")
+    assert(not label.visible and not hit.active, "a consumed bonus food must hide and disable the switch")
+    assert(node("OfferFront/Food1").visible and node("OfferFront/Food1/Name").text == "纸杯蛋糕",
+        "consuming the bonus food must restore the first base slot")
+    assert(node("OfferFront/Food2").visible and node("OfferFront/Food2/Name").text == "蜂蜜",
+        "consuming the bonus food must restore the second base slot")
+
+    local gold = shop.gold
+    click("OfferFront/Food2/Hit")
+    click("TeamFront/Team1/Hit")
+    shop = app.view_model().shop
+    assert(shop.foods[1].id == "cupcake" and shop.foods[2].empty and shop.gold == gold - 3,
+        "feeding from the restored second slot must buy honey and leave the first slot intact")
     print("PASS arena food group switch")
 end
 

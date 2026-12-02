@@ -410,6 +410,13 @@ function M.clear_drag_preview(stage, pool, vm, opts)
     end
 end
 
+function M.food_slot_count(foods)
+    local count = #foods
+    -- Consumed bonus offers leave empty slots at the end of the view model.
+    while count > 2 and foods[count].empty do count = count - 1 end
+    return count
+end
+
 function M.render(stage, pool, vm, opts)
     opts = opts or {}
     local shop_vm = vm.shop
@@ -477,9 +484,9 @@ function M.render(stage, pool, vm, opts)
         end
     end
 
-    local total_foods = #(shop_vm.foods or {})
+    local total_foods = M.food_slot_count(shop_vm.foods or {})
     local has_more_foods = total_foods > 2
-    if food_offset >= total_foods then food_offset = 0 end
+    if not has_more_foods or food_offset >= total_foods then food_offset = 0 end
     local btn_fnext_lbl, btn_fnext_hit = shop_front:GetChild("BtnFoodNextLabel"), shop_front:GetChild("BtnFoodNextHit")
     common.set_img_vis(btn_fnext_lbl, has_more_foods)
     if btn_fnext_hit then btn_fnext_hit:SetActive(has_more_foods) end

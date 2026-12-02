@@ -140,7 +140,8 @@ local function refresh_all()
         local cur_round = vm.hud and vm.hud.round or nil
         if cur_round ~= last_shop_round then last_shop_round, food_offset = cur_round, 0 end
         local foods = vm.shop and vm.shop.foods or {}
-        if food_offset >= #foods then food_offset = 0
+        local total_foods = ui_shop.food_slot_count(foods)
+        if total_foods <= 2 or food_offset >= total_foods then food_offset = 0
         elseif food_offset > 0 then
             local f1, f2 = foods[food_offset + 1], foods[food_offset + 2]
             if (not f1 or f1.empty) and (not f2 or f2.empty) then food_offset = 0 end
@@ -381,7 +382,8 @@ local function wire_all()
     for i = 1, 2 do wire_shop_slot("OfferFront/Food" .. i .. "/Hit", "food", i) end
     wire_shop_slot("OfferFront/Reward1/Hit", "reward", 1)
     on_click("ShopFront/BtnFoodNextHit", function()
-        local total = app.view_model().shop and #(app.view_model().shop.foods or {}) or 0
+        local shop = app.view_model().shop
+        local total = ui_shop.food_slot_count(shop and shop.foods or {})
         food_offset = total > 2 and ((food_offset + 2) % total) or 0
     end)
     on_click("ShopFront/BtnRerollHit", function() food_offset = 0; app.reroll() end)
