@@ -143,6 +143,11 @@ local function refresh_all()
         local total_foods = ui_shop.food_slot_count(foods)
         if total_foods <= 2 or food_offset >= total_foods then food_offset = 0
         elseif food_offset > 0 then
+            if total_foods % 2 == 0 and food_offset % 2 == 1 then
+                -- Align to the even cycle while keeping an occupied neighbor in view.
+                local first = foods[food_offset + 1]
+                food_offset = (first and not first.empty) and food_offset - 1 or (food_offset + 1) % total_foods
+            end
             local f1, f2 = foods[food_offset + 1], foods[food_offset + 2]
             if (not f1 or f1.empty) and (not f2 or f2.empty) then food_offset = 0 end
         end
@@ -226,8 +231,9 @@ local function same_drag_source(vm, d)
     if d.kind == "team" then
         return item.uid and item.uid ~= 0 and item.uid == d.item.uid
     end
-    return item.id == d.item.id and item.cost == d.item.cost
-        and item.attack == d.item.attack and item.health == d.item.health
+    if item.id ~= d.item.id or item.offer_uid ~= d.item.offer_uid or item.refreshing then return false end
+    if vm.mode == "arena" and item.offer_uid then return true end
+    return item.cost == d.item.cost and item.attack == d.item.attack and item.health == d.item.health
 end
 
 local function hit_test_drop(lx, ly, src_kind, src_item)
@@ -308,7 +314,7 @@ local function wire_shop_slot(path, kind, idx)
             local vm = app.view_model()
             ui_shop.clear_drag_preview(stage, pool, vm, {show_fb = feedback_ttl > 0})
             if not overlay_open() and raw_client and raw_client.screen == "shop" and target_kind
-                and (d.kind == "reward" or same_drag_source(vm, d)) then
+                and ((d.kind == "reward" and vm.mode ~= "arena") or same_drag_source(vm, d)) then
                 local same_team = d.kind == "team" and target_kind == "team" and d.index == target_idx
                 if not same_team then
                     local opts = (d.kind == "team" and target_kind == "team") and {prefer_merge = true} or nil

@@ -89,6 +89,8 @@ local function build_offer(snap, kind, index, offer, selection, pet_index)
         art_id = entry and entry.art_id or offer.id, art_kind = art_kind,
         tier = entry and entry.tier or 1, attack = atk, health = hp,
         cost = offer.cost, base_cost = offer.base_cost or offer.cost,
+        offer_uid = offer.offer_uid,
+        refreshing = snap.reroll_pending and kind ~= "reward" and not offer.frozen,
         discounted = offer.base_cost ~= nil and offer.cost < offer.base_cost,
         frozen = offer.frozen == true, affordable = (snap.gold or 0) >= offer.cost,
         can_combine = can_combine,

@@ -502,9 +502,75 @@ local function skip_empty_arena_food_group()
     print("PASS arena food switch skips an empty group and targets slot 5")
 end
 
+local function align_even_arena_food_group()
+    local app, node, _, _, _, click = mount(12)
+    local function buy(offer, slot)
+        click("OfferFront/Offer" .. offer .. "/Hit")
+        click("TeamFront/Team" .. slot .. "/Hit")
+    end
+    local function sell(slot)
+        click("TeamFront/Team" .. slot .. "/Hit")
+        click("ShopFront/BtnSellHit")
+    end
+    local function advance()
+        click("ShopFront/BtnBattleHit")
+        click("BattleFront/BtnSkipHit")
+        click("SettlementFront/BtnNextRoundHit")
+    end
+    local function select_food(visible, logical)
+        click("OfferFront/Food" .. visible .. "/Hit")
+        assert(app.raw.shop_ctrl.selection.index == logical)
+    end
+    local next_food = "ShopFront/BtnFoodNextHit"
+
+    click("LobbyFront/BtnArenaHit")
+    click("Overlays/BtnCloseHit")
+    buy(1, 1)
+    click("ShopFront/BtnRerollHit"); buy(1, 2)
+    advance()
+    click("ShopFront/BtnRerollHit"); buy(3, 3)
+    click("ShopFront/BtnRerollHit"); buy(2, 4)
+    advance(); buy(2, 5)
+    for slot = 5, 3, -1 do sell(slot) end
+    local foods = app.view_model().shop.foods
+    assert(#foods == 5 and foods[1].id == "cupcake" and foods[2].id == "meat_bone")
+    local first, second = foods[1].name, foods[2].name
+
+    for _ = 1, 3 do click(next_food) end
+    assert(node("OfferFront/Food1/Name").text == second)
+    sell(2)
+    assert(app.view_model().shop.foods[6].id == "bread_crumbs")
+    assert(node("OfferFront/Food1").visible and node("OfferFront/Food1/Name").text == first
+        and node("OfferFront/Food2").visible and node("OfferFront/Food2/Name").text == second,
+        "five to six slots must preserve access to slot 1")
+
+    click(next_food); click(next_food)
+    select_food(2, 6)
+    click("TeamFront/Team1/Hit")
+    click(next_food); click(next_food)
+    select_food(2, 5)
+    click("TeamFront/Team1/Hit")
+    foods = app.view_model().shop.foods
+    assert(foods[5].empty and foods[6].empty and foods[4].id == "bread_crumbs")
+    select_food(2, 4)
+    click("ShopFront/BtnFreezeHit")
+    assert(app.view_model().shop.foods[4].frozen, "after five to four slots, visible slot 2 must still freeze original slot 4")
+
+    click(next_food)
+    assert(node("OfferFront/Food1").visible and node("OfferFront/Food1/Name").text == first,
+        "five to four slots must preserve access to slot 1")
+    select_food(1, 1)
+    click("TeamFront/Team1/Hit")
+    foods = app.view_model().shop.foods
+    assert(foods[1].empty and foods[2].id == "meat_bone" and foods[4].frozen)
+    print("PASS arena food switch keeps slot 1 reachable across even shelf sizes")
+end
+
 local selected = arg and arg[1]
 if selected then
-    if selected == "food-skip-empty" then
+    if selected == "food-even-resize" then
+        align_even_arena_food_group()
+    elseif selected == "food-skip-empty" then
         skip_empty_arena_food_group()
     elseif selected == "food-group-switch" then
         switch_arena_food_group()
@@ -555,3 +621,4 @@ missed_settlement(true)
 ended_while_waiting()
 switch_arena_food_group()
 skip_empty_arena_food_group()
+align_even_arena_food_group()
