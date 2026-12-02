@@ -31,7 +31,8 @@ const compiled = turtleOnlineGraphs(lua53, lua54, parse, ids, { includeDuel: tru
  *    ensuring zero reliance on synchronous signal execution or mutable stage-level actor handoff.
  *  - Every server-to-client f.sendSignal('client:...', player, ...) is strictly targeted to `player`.
  */
-function createMultiGraphServer(initialPlayers, expectedCount = BigInt(initialPlayers.length), entry = GameplayMode.RoomPlay) {
+function createMultiGraphServer(initialPlayers, expectedCount = BigInt(initialPlayers.length),
+  entry = GameplayMode.RoomPlay, faults = {}) {
   const stage = Symbol('stage');
   let field = initialPlayers.slice();
   let expected = expectedCount;
@@ -49,6 +50,7 @@ function createMultiGraphServer(initialPlayers, expectedCount = BigInt(initialPl
   const clientInbox = [];
   const logs = [];
   const effects = [];
+  const stageSettlements = [];
   const timers = [];
   const activeTimers = new Set();
 
@@ -117,8 +119,26 @@ function createMultiGraphServer(initialPlayers, expectedCount = BigInt(initialPl
     dataTypeConversion: val => String(val),
     modifyPlayerBackgroundMusic: (...args) => effects.push(['modifyBgm', ...args]),
     startPausePlayerBackgroundMusic: (...args) => effects.push(['toggleBgm', ...args]),
-    setPlayerSettlementSuccessStatus: (...args) => effects.push(['setSettlement', ...args]),
-    settleStage: () => effects.push(['settleStage']),
+    setPlayerSettlementSuccessStatus: (...args) => {
+      faults.beforeSettlement?.();
+      effects.push(['setSettlement', ...args]);
+    },
+    settleStage: () => {
+      effects.push(['settleStage']);
+      const room = graphs.get('_GSTS_AP_EightRoom');
+      const fight = graphs.get('_GSTS_AP_EightFight');
+      stageSettlements.push({
+        mode: stageVars.get('AP_GameMode') ?? 0n,
+        phase: stageVars.get('AP_MatchPhase') ?? 0n,
+        ticket: stageVars.get('AP_RoomTicket'),
+        owners: room.owners.length,
+        stocks: room.stocks.size,
+        replays: room.replayTeams.size,
+        fights: fight.fights.size,
+        openers: fight.openers.size,
+      });
+      faults.platformSettlement?.();
+    },
     sendSignal(signal, ...args) {
       const name = typeof signal === 'string' ? signal : signal.name;
       if (name.startsWith('client:')) {
@@ -127,7 +147,7 @@ function createMultiGraphServer(initialPlayers, expectedCount = BigInt(initialPl
         clientInbox.push({ name: name.slice('client:'.length), target, values: structuredClone(values) });
       } else {
         const params = Object.fromEntries(signal.params.map(([key], idx) => [key, structuredClone(args[idx])]));
-        serverQueue.push({ name, params, actor: stage, eventSourceEntity: stage });
+        if (!faults.dropSignal?.(name, params)) serverQueue.push({ name, params, actor: stage, eventSourceEntity: stage });
       }
     },
   };
@@ -234,7 +254,7 @@ function createMultiGraphServer(initialPlayers, expectedCount = BigInt(initialPl
   fireEvent('whenEntityIsCreated');
 
   return {
-    stage, graphs, stageVars, playerVars, logs, effects, timers, activeTimers,
+    stage, graphs, stageVars, playerVars, logs, effects, stageSettlements, timers, activeTimers,
     setTime: s => { now = BigInt(s); },
     setPresence(players, count = BigInt(players.length), mode = GameplayMode.RoomPlay) {
       field = players.slice();
@@ -512,6 +532,136 @@ test('Concurrent 3-human + 5-bot 8-Player Room over stage-origin AP_AuthAction: 
     ['settleStage'],
   ]);
 });
+
+function startSoloRoomFight(faults) {
+  const srv = createMultiGraphServer(['Solo'], 1n, GameplayMode.Play, faults);
+  const { tokens: { Solo } } = srv.issueTokens();
+  srv.authSignal(Solo, 1n, 0n, 0n, 1n);
+  srv.authSignal(Solo, 1n, 8n, 0n, 2n);
+  const match = srv.stageVars.get('AP_MatchId');
+  const room = srv.graphs.get('_GSTS_AP_EightRoom');
+  const fight = srv.graphs.get('_GSTS_AP_EightFight');
+  let now = 2;
+  const tick = () => srv.tick(++now, ['AP_RoomClock']);
+  while (room.phase !== 2n && now < 16) tick();
+  assert.equal(room.phase, 2n);
+  assert.equal(room.owners.length, 1);
+  assert.equal(room.stocks.size, 8);
+  const round = match * 65536n + 1n;
+  srv.authSignal(Solo, 3n, 1n, round, 1n, 0n, 0n, 0n, 1n);
+  while (fight.fights.size === 0 && now < 90) tick();
+  assert.equal(room.phase, 3n);
+  assert.ok(fight.fights.size > 0, 'room has live fight work to clear');
+  return { srv, Solo, match, room, fight, tick };
+}
+
+for (const first of ['authenticated', 'direct']) {
+  test(`Solo eight-seat room stage exit cleans up before settling once (${first} first)`, () => {
+    const { srv, Solo, match, tick } = startSoloRoomFight();
+
+    // The client-only return leaves the room active. Query its state from the lobby.
+    const lobby = srv.authSignal(Solo, 1n, 0n, 0n, 3n, match).find(msg => msg.name === 'AP_GameLobby');
+    assert.equal(lobby.values[0], 8n);
+    assert.deepEqual(lobby.values.slice(10), [match, 2n, 1n]);
+
+    const requests = {
+      authenticated: () => srv.enqueueAuth(Solo, 5n),
+      direct: () => srv.enqueueLuaSignal('AP_StageExit', {}),
+    };
+    const other = first === 'authenticated' ? 'direct' : 'authenticated';
+    const effectsBefore = srv.effects.length;
+    requests[first]();
+    requests[other]();
+    requests[first]();
+    srv.flushAll();
+    const beforeCleanup = srv.stageSettlements.length;
+
+    tick();
+    const afterCleanup = srv.stageSettlements.length;
+    requests[first]();
+    requests[other]();
+    srv.flushAll();
+
+    assert.deepEqual({ beforeCleanup, afterCleanup, settlements: srv.stageSettlements }, {
+      beforeCleanup: 0,
+      afterCleanup: 1,
+      settlements: [{
+        mode: 0n, phase: 0n, ticket: 0n,
+        owners: 0, stocks: 0, replays: 0, fights: 0, openers: 0,
+      }],
+    });
+    assert.equal(srv.activeTimers.has('AP_MATCH_START'), false);
+    assert.deepEqual(srv.effects.slice(effectsBefore).filter(([effect]) => effect !== 'stopTimer'), [
+      ['toggleBgm', 'Solo', false], ['setSettlement', 'Solo', 'undefined'], ['settleStage'],
+    ]);
+  });
+}
+
+test('Fault injection: a preparation failure before the platform call permits a fresh exit request', () => {
+  let fail = true;
+  const { srv, Solo, tick } = startSoloRoomFight({
+    beforeSettlement() {
+      if (fail) throw Error('fixture failed before calling settleStage');
+    },
+  });
+  srv.authSignal(Solo, 5n);
+  assert.throws(tick, /fixture failed before calling settleStage/);
+  assert.equal(srv.stageVars.get('AP_MatchPhase'), 0n);
+  assert.equal(srv.stageSettlements.length, 0);
+
+  fail = false;
+  srv.sendLuaSignal('AP_StageExit', {});
+  srv.authSignal(Solo, 5n);
+  assert.equal(srv.stageSettlements.length, 1);
+});
+
+test('Fault injection: a platform call with an unknown outcome is not repeated', () => {
+  const { srv, Solo, tick } = startSoloRoomFight({
+    platformSettlement() { throw Error('fixture lost the result after entering settleStage'); },
+  });
+  srv.sendLuaSignal('AP_StageExit', {});
+  assert.throws(tick, /fixture lost the result after entering settleStage/);
+  assert.equal(srv.stageVars.get('AP_MatchPhase'), 0n);
+  srv.authSignal(Solo, 5n);
+  srv.sendLuaSignal('AP_StageExit', {});
+  assert.equal(srv.stageSettlements.length, 1);
+});
+
+for (const missingSignal of ['AP_RoomFightReset', 'AP_MatchUpdate']) {
+  for (const request of ['abandon match', 'exit stage']) {
+    test(`Fault injection: ${request} holds the mode lock while ${missingSignal} is missing`, () => {
+      let drop = true;
+      let dropped = 0;
+      const { srv, Solo, match, room, fight, tick } = startSoloRoomFight({
+        dropSignal(name, params) {
+          if (!drop || name !== missingSignal || (name === 'AP_MatchUpdate' && params.phase !== 0n)) return false;
+          dropped += 1;
+          return true;
+        },
+      });
+      if (request === 'abandon match') srv.authSignal(Solo, 1n, 4n, 0n, 3n, match);
+      else srv.authSignal(Solo, 5n);
+      for (let attempt = 0; attempt < 4; attempt += 1) tick();
+
+      assert.equal(dropped, 4, 'the existing room timer keeps sending fight resets');
+      assert.equal(srv.stageVars.get('AP_MatchPhase'), 3n);
+      assert.equal(srv.stageVars.get('AP_GameMode'), 8n);
+      assert.equal(srv.stageVars.get('AP_RoomTicket'), 0n);
+      assert.equal(room.stocks.size, 0);
+      assert.equal(fight.fights.size > 0, missingSignal === 'AP_RoomFightReset');
+      const [start] = srv.authSignal(Solo, 1n, 8n, 0n, 4n, match);
+      assert.equal(start.values[4], 4n, 'an unconfirmed cleanup must block a new match');
+      assert.equal(srv.stageSettlements.length, 0);
+
+      drop = false;
+      tick();
+      assert.equal(srv.stageVars.get('AP_MatchPhase'), 0n);
+      assert.equal(srv.stageVars.get('AP_GameMode'), 0n);
+      assert.equal(fight.fights.size, 0);
+      assert.equal(srv.stageSettlements.length, request === 'exit stage' ? 1 : 0);
+    });
+  }
+}
 
 test('Room lifecycle releases only after cleanup, rejects stale generations, and survives ten starts', () => {
   const srv = createMultiGraphServer(['Solo'], 1n, GameplayMode.Play);

@@ -176,11 +176,41 @@ function extendTurtleLobbyWithBgm(source, includeDuel, buildStartupLog) {
   );
   out = out.replace(
     varsAnchor,
-    "variables: { starter: list('entity', []), logged: false, nextSlot: 0n },",
+    "variables: { starter: list('entity', []), logged: false, nextSlot: 0n, stageExitRequester: list('entity', []), stageExitAttempted: false },",
   );
   out = out.replace(
     sigAnchor,
-    "const audioBgm = defineSignal('AP_AudioBgm', [\n  ['enabled', 'bool'],\n] as const);\n"
+    `function gstsServerSettleStageExit(f: LobbyTraceFlow, actor: EntityValue): void {
+  f.set('stageExitRequester', f.emptyList('entity'));
+  const player = actor as unknown as PlayerEntity;
+  f.startPausePlayerBackgroundMusic(player, false);
+  f.setPlayerSettlementSuccessStatus(player, SettlementStatus.Undefined);
+  f.printString('AUTO_PETS_EXIT settle_stage');
+  // Settlement has no result callback here. Guard the attempt before calling the platform.
+  f.set('stageExitAttempted', true);
+  f.settleStage();
+}
+
+function gstsServerRequestStageExit(f: LobbyTraceFlow, actor: EntityValue): void {
+  const exitRequester = f.get('stageExitRequester') as unknown as EntityValue[];
+  if (!f.get('stageExitAttempted') && f.getListLength(exitRequester) === 0n) {
+    const stage = f.getSelfEntity();
+    if (f.getCustomVariable(stage, 'AP_MatchRemaining').asType('int') > 1n) {
+      f.printString('AUTO_PETS_EXIT blocked_multiplayer');
+    } else if (f.getCustomVariable(stage, 'AP_MatchPhase').asType('int') === 0n) {
+      gstsServerSettleStageExit(f, actor);
+    } else {
+      f.set('stageExitRequester', f.assemblyList([actor], 'entity'));
+      f.setCustomVariable(stage, 'AP_MatchPhase', 3n, false);
+      if (f.getCustomVariable(stage, 'AP_GameMode').asType('int') === 8n) {
+        f.setCustomVariable(stage, 'AP_RoomTicket', 0n, false);
+      }
+    }
+  }
+}
+
+`
+      + "const audioBgm = defineSignal('AP_AudioBgm', [\n  ['enabled', 'bool'],\n] as const);\n"
       + "const stageExit = defineSignal('AP_StageExit', [] as const);\n"
       + "const sessionToken = defineSignal('client:AP_SessionToken', [\n"
       + "  ['player', 'entity'], ['tokA', 'int'], ['tokB', 'int'], ['epoch', 'int'],\n"
@@ -344,11 +374,7 @@ ${includeDuel ? `    if (event.params.p1 < 0n || event.params.p7 < 0n || event.p
       f.printString('AUTO_PETS_EXIT blocked_multiplayer');
       return;
     }
-    const player = actor as unknown as PlayerEntity;
-    f.startPausePlayerBackgroundMusic(player, false);
-    f.setPlayerSettlementSuccessStatus(player, SettlementStatus.Undefined);
-    f.printString('AUTO_PETS_EXIT settle_stage');
-    f.settleStage();
+    gstsServerRequestStageExit(f, actor);
   }
 }).onSignal(audioBgm, (event, f) => {
   const stage = f.getSelfEntity();
@@ -408,11 +434,7 @@ ${includeDuel ? `    if (event.params.p1 < 0n || event.params.p7 < 0n || event.p
     f.printString('AUTO_PETS_EXIT rejected_source');
     return;
   }
-  const player = actor as unknown as PlayerEntity;
-  f.startPausePlayerBackgroundMusic(player, false);
-  f.setPlayerSettlementSuccessStatus(player, SettlementStatus.Undefined);
-  f.printString('AUTO_PETS_EXIT settle_stage');
-  f.settleStage();
+  gstsServerRequestStageExit(f, actor);
 });\n`;
   return out;
 }
@@ -539,6 +561,20 @@ const lobbyView = defineSignal`)
     f.set('starter', f.emptyList('entity'));
     f.printString('AUTO_PETS_MATCH phase=idle matchId=');
     f.printString(f.dataTypeConversion(matchId, 'str'));
+
+    const exitRequester = f.get('stageExitRequester');
+    if (f.getListLength(exitRequester) > 0n) {
+      const players = f.getListOfPlayerEntitiesOnTheField();
+      const platform = f.queryGameModeAndPlayerNumber();
+      if (f.getListLength(players) === 1n && platform.playerCount <= 1n) {
+        const actor = f.getCorrespondingValueFromList(players, 0n);
+        if (f.equal(actor, f.getCorrespondingValueFromList(exitRequester, 0n))) {
+          gstsServerSettleStageExit(f, actor);
+          return;
+        }
+      }
+      f.set('stageExitRequester', f.emptyList('entity'));
+    }
   }
 });
 `;
