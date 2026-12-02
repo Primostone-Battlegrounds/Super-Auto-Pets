@@ -209,7 +209,7 @@ function M.new(opts)
     }
     local match, shop_snap, last_replay, last_mismatch, pending_act, last_rej, handlers
     local mismatch_count, act_token, last_rev, last_ver, replays_by_round, snapshots_by_round = 0, 0, 0, 0, {}, {}
-    local session_tok, pending_bgm, announced, terminal_mode
+    local session_tok, pending_bgm, announced, terminal_mode, retired_match_id
     local maybe_enter
     local function notify(kind, payload) if opts.on_update then opts.on_update(kind, payload) end end
     local function reg_sig(name) if connected and transport and not reg_sigs[name] then reg_sigs[name] = true; transport.register(name, handlers[name]) end end
@@ -243,7 +243,7 @@ function M.new(opts)
         if retransmit and pending_act then local p = pending_act; return send_req(m, p.action, p.round, p.sequence, p.token, p.from, p.to, p.flag) end
         return send_req(m, 0, m == "duel" and (match and match.round or 0) or 0, 0, 0, 0, 0, 0)
     end
-    local function send_lobby(requested, fill)
+    local function send_lobby(requested, fill, on_leave_ack)
         local generation = requested ~= 0 and lb.match_id or 0
         if not connected then return nil, "not_connected" end
         if lb.request_id >= LOBBY_MAX_ID then return nil, "request_exhausted" end
@@ -258,7 +258,9 @@ function M.new(opts)
             print(string.format("AUTO_PETS_LOBBY CLIENT_SEND requestId=%d mode=%d fill=%s matchId=%d", id, requested, tostring(fill), generation))
         end
         if requested ~= 0 then
-            lb.pending, lb.last_reason = {choice = requested, token = id, elapsed = 0}, 0
+            lb.pending = {choice = requested, token = id, match_id = generation, elapsed = 0,
+                on_leave_ack = on_leave_ack}
+            lb.last_reason = 0
             lb.feedback_text = MODE_LABELS[requested] and ("正在发起" .. MODE_LABELS[requested] .. "…")
                 or (requested == CANCEL_START and "正在取消开局…" or "正在放弃本局…")
             notify("lobby", lb)
@@ -304,7 +306,7 @@ function M.new(opts)
         local wire = type(value) == "number" and math.tointeger(value)
         if not wire or wire < 0 then return nil end
         if not lb.lifecycle then return wire end
-        if wire // ROUND_RADIX ~= lb.match_id then return nil end
+        if wire // ROUND_RADIX ~= lb.match_id or retired_match_id == lb.match_id then return nil end
         local live = MODE_NAMES[lb.mode_id] == mode and lb.participant == 1 and lb.phase ~= IDLE
         if not live and not (final and terminal_mode == mode) then return nil end
         return wire % ROUND_RADIX
@@ -344,7 +346,10 @@ function M.new(opts)
             return
         end
         local request = lobby_requests[token]
-        local matched = lb.pending and token == lb.pending.token
+        local pending = lb.pending
+        local matched = pending and token == pending.token
+        local leave_ack = matched and (requested == LEAVE_MATCH or requested == LEAVE_TO_MODE.duel
+            or requested == LEAVE_TO_MODE.room)
         local fresh = token > lb.last_view
         if token ~= 0 then
             if not request or request.expires <= lobby_time or request.requested ~= requested then
@@ -355,31 +360,49 @@ function M.new(opts)
                 trace_lobby_filter(trace, token, "invalid_state", lb.synced)
                 return
             end
+            if leave_ack and (not life or (generation ~= pending.match_id and reason ~= 9)) then
+                trace_lobby_filter(trace, token, "wrong_leave_generation", lb.synced)
+                return
+            end
             lobby_requests[token] = nil
         elseif not (lb.synced and MODE_LABELS[sel] and requested == sel and reason == 0) then
             trace_lobby_filter(trace, token, "unsolicited", lb.synced)
             return
         end
-        local progressed = false
+        -- Only the matched ACK can resolve a leave. Its snapshot can still be stale.
+        local left = leave_ack and reason == 0
+        if leave_ack then
+            lb.pending, lb.last_reason = nil, reason
+            lb.feedback_text = left and "" or (REFUSAL[reason] or REFUSAL[7])
+            if left and generation == lb.match_id then
+                retired_match_id = generation
+                if match then match.phase, match.active = "ended", false end
+                reset_match()
+            end
+            if pending.on_leave_ack then pending.on_leave_ack(left) end
+        end
+        local progressed, stale_generation = false, false
         if life then
             local before = lb.phase == IDLE and lb.match_id > 0 and 4 or lb.phase
             local after = phase == IDLE and generation > 0 and 4 or phase
             local same = generation == lb.match_id
-            if generation < lb.match_id or (same and (after < before or (after == before and lb.participant == 2 and participant == 1))) then
-                trace_lobby_filter(trace, token, "stale_generation", lb.synced)
-                return
-            end
+            stale_generation = generation < lb.match_id
+                or (same and (after < before or (after == before and lb.participant == 2 and participant == 1)))
             progressed = not same or after ~= before or participant ~= lb.participant
         end
-        if token == 0 and life and not progressed then return end
-        if token ~= 0 and not fresh and not progressed and not (not life and matched and MODE_LABELS[sel]) then
-            if matched and reason ~= 0 then
+        local stale_view = token ~= 0 and not fresh and (leave_ack or not progressed)
+            and not (not life and matched and MODE_LABELS[sel])
+        if stale_generation or stale_view then
+            if leave_ack then
+                notify("lobby", lb)
+            elseif not stale_generation and matched and reason ~= 0 then
                 lb.pending, lb.last_reason, lb.feedback_text = nil, reason, REFUSAL[reason] or REFUSAL[7]
                 notify("lobby", lb)
             end
-            trace_lobby_filter(trace, token, "stale_view", lb.synced)
+            trace_lobby_filter(trace, token, stale_generation and "stale_generation" or "stale_view", lb.synced)
             return
         end
+        if token == 0 and life and not progressed then return end
         if fresh then lb.last_view = token end
         lb.request_id = math.max(lb.request_id, latest)
         if lb.confirm_fill and (r_reason ~= 3 or lb.waiting ~= waiting) then lb.confirm_fill = false end
@@ -394,7 +417,8 @@ function M.new(opts)
         if terminal or superseded then match.phase, match.active = "ended", false end
         if terminal then
             terminal_mode, pending_act, shop_snap = match.mode, nil, nil
-        elseif life and (generation ~= lb.match_id or (participant == 2 and prev_participant ~= 2) or (phase == IDLE and progressed)) then
+        elseif life and not left and (generation ~= lb.match_id
+            or (participant == 2 and prev_participant ~= 2) or (phase == IDLE and progressed)) then
             reset_match()
         end
         lb.synced, lb.snapshot_age, lb.mode_id, lb.present, lb.waiting, lb.entry = true, 0, sel, present, waiting, entry
@@ -631,9 +655,9 @@ function M.new(opts)
         lb.confirm_fill = false
         return send_lobby(MODE_IDS[mode_in], fill)
     end
-    function api.leave_match(target, fill)
+    function api.leave_match(target, fill, on_ack)
         if lb.pending or lb.phase ~= RUNNING or lb.participant ~= 1 then return nil, "wrong_phase" end
-        return send_lobby(LEAVE_TO_MODE[target] or LEAVE_MATCH, fill == true)
+        return send_lobby(LEAVE_TO_MODE[target] or LEAVE_MATCH, fill == true, on_ack)
     end
     function api.send_shop_action(action, cmd)
         if not match or match.phase ~= "preparation" or match.ready or not match.active then return nil, "wrong_phase" end
