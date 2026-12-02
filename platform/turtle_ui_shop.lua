@@ -18,7 +18,7 @@ local C = {
 }
 
 local STAT_NODES = {"AtkFace", "AtkVal", "HpRim", "HpFace", "HpVal"}
-local HUD_SHOP_NODES = {"GoldBg", "GoldIcon", "GoldVal", "LivesBg", "LivesIcon", "LivesVal", "WinsBg", "WinsIcon", "WinsVal"}
+local HUD_SHOP_NODES = {"GoldBg", "GoldIcon", "GoldVal", "LivesIcon", "WinsBg", "WinsIcon", "WinsVal"}
 local SHOP_BADGE_GEOM = {
     {"AtkFace", -30, -56, 44, 44}, {"AtkVal", -30, -55},
     {"HpRim", 30, -56, 42, 40}, {"HpFace", 30, -56, 36, 34}, {"HpVal", 30, -55},
@@ -206,7 +206,15 @@ function M.render_hud(stage, vm)
     common.set_vis(hud, true)
     local in_shop = vm.screen == "shop"
     for i = 1, #HUD_SHOP_NODES do common.set_img_vis(hud:GetChild(HUD_SHOP_NODES[i]), in_shop) end
-    hud:GetChild("GoldVal").text, hud:GetChild("LivesVal").text = tostring(h.gold or 0), tostring(h.lives or 0)
+    hud:GetChild("GoldVal").text = tostring(h.gold or 0)
+    local lives = h.lives or 0
+    local show_lives = in_shop or math.max(h.max_lives or 0, lives) <= common.LIFE_HEART_SLOTS
+    local lives_bg, lives_val = hud:GetChild("LivesBg"), hud:GetChild("LivesVal")
+    lives_bg:SetAnchoredPosition(in_shop and -456 or -426, 0)
+    lives_val:SetAnchoredPosition(in_shop and -440 or -426, 0)
+    lives_val.text = in_shop and tostring(lives) or string.format("命 %d", lives)
+    common.set_img_vis(lives_bg, show_lives)
+    common.set_img_vis(lives_val, show_lives)
     hud:GetChild("WinsVal").text = h.mode == "arena"
         and string.format("%d/%d", h.wins or 0, h.max_wins or 10) or string.format("%d胜", h.wins or 0)
     local rx, round_val = in_shop and -214 or -542, hud:GetChild("RoundVal")
