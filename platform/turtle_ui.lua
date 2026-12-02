@@ -383,8 +383,16 @@ local function wire_all()
     wire_shop_slot("OfferFront/Reward1/Hit", "reward", 1)
     on_click("ShopFront/BtnFoodNextHit", function()
         local shop = app.view_model().shop
-        local total = ui_shop.food_slot_count(shop and shop.foods or {})
-        food_offset = total > 2 and ((food_offset + 2) % total) or 0
+        local foods = shop and shop.foods or {}
+        local total = ui_shop.food_slot_count(foods)
+        if total > 2 then
+            for _ = 1, total do
+                food_offset = (food_offset + 2) % total
+                local first, second = foods[food_offset + 1], foods[food_offset + 2]
+                if (first and not first.empty) or (second and not second.empty) then return end
+            end
+        end
+        food_offset = 0
     end)
     on_click("ShopFront/BtnRerollHit", function() food_offset = 0; app.reroll() end)
     on_click("ShopFront/BtnFreezeHit", function()
