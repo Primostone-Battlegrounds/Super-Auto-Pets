@@ -1,0 +1,317 @@
+package.path = "./src/?.lua;./platform/?.lua;" .. package.path
+
+local client_mod = require("turtle_client_state")
+
+local function noop() end
+
+local Node = {}
+Node.__index = Node
+
+function Node.new()
+    return setmetatable({children = {}, listeners = {}, alive = true}, Node)
+end
+
+function Node:GetChild(name)
+    if not self.children[name] then self.children[name] = Node.new() end
+    return self.children[name]
+end
+
+function Node:FindChild(path)
+    local node = self
+    for part in path:gmatch("[^/]+") do node = node:GetChild(part) end
+    return node
+end
+
+function Node:SetActive(value) self.active = value end
+function Node:SetVisible(value) self.visible = value end
+function Node:SetAnchoredPosition(x, y) self.x, self.y = x, y end
+function Node:SetSizeDelta(w, h) self.w, self.h = w, h end
+function Node:AddCursorEventListener(event, callback) self.listeners[event] = callback end
+function Node:RemoveCursorEventListener(event) self.listeners[event] = nil end
+
+local function test_native_first_battle_button()
+    local root, seed, rendered_battles = Node.new(), 17, 0
+    local stage = root:GetChild("Stage")
+    local common = setmetatable({
+        apply_9slice_plates = noop,
+        new_portrait_pool = function() return {clear_all = noop} end,
+        new_audio = noop,
+    }, {__index = require("turtle_ui_common")})
+    local overlays = setmetatable({render_lobby = noop, render_settlement = noop},
+        {__index = require("turtle_ui_overlays")})
+    local client
+    local package_mock = {
+        ui_common = common,
+        ui_shop = {
+            render_hud = noop,
+            render = noop,
+            reset_juice = noop,
+            food_slot_count = require("turtle_ui_shop").food_slot_count,
+        },
+        ui_overlays = overlays,
+        ui_battle = {render = function() rendered_battles = rendered_battles + 1 end},
+        create_client = function(opts)
+            client = client_mod.new(opts)
+            local wrapped = {raw = client}
+            for name, method in pairs(client_mod) do
+                if type(method) == "function" then
+                    wrapped[name] = function(...) return method(client, ...) end
+                end
+            end
+            return wrapped
+        end,
+    }
+
+    local native = setmetatable({
+        Enum = {CursorEventType = {CursorClick = "click", CursorDown = "down"}},
+        script = {object = root, EnableUpdate = noop, GetParam = function() return seed end},
+        require = function(name)
+            assert(name == "turtle_client_pkg")
+            return package_mock
+        end,
+        printerr = error,
+    }, {__index = _G})
+    assert(loadfile("./platform/turtle_ui.lua", "t", native))()
+    native.OnStart()
+    local function click(path)
+        assert(stage:FindChild(path).listeners.click, "missing CursorClick handler: " .. path)()
+    end
+    local function overlay(path) return stage:FindChild("Overlays/" .. path) end
+
+    click("LobbyFront/BtnArenaHit")
+    click("ShopFront/BtnBattleHit")
+    assert(client.screen == "shop" and not stage:GetChild("Overlays").visible)
+    assert(client:buy_pet(1))
+    local rng_before = client.session.run.battle_rng.state
+    click("ShopFront/BtnBattleHit")
+    assert(client.screen == "shop" and stage:GetChild("Overlays").visible,
+        "the first battle button must open naming before starting combat")
+    local picker = assert(client:team_name_picker())
+    assert(#picker.prefixes == 3 and #picker.suffixes == 3 and rendered_battles == 0)
+    for _, words in ipairs({picker.prefixes, picker.suffixes}) do
+        assert(words[1].id ~= words[2].id and words[1].id ~= words[3].id and words[2].id ~= words[3].id)
+    end
+
+    assert(not overlay("NameCommitHit").active)
+    click("Overlays/NameCommitHit")
+    click("ShopFront/BtnBattleHit")
+    assert(client:team_name_picker() == picker and rendered_battles == 0)
+    local audio_mode = client.settings.audio_mode
+    click("Overlays/SettingsBody/ToggleSoundHit")
+    assert(client.settings.audio_mode == audio_mode and not overlay("NameCommitHit").active)
+    click("Overlays/BtnConfirmHit")
+    local chosen = picker.prefixes[1].text .. picker.suffixes[3].text
+    assert(overlay("ModalTitle").text == chosen and overlay("NameCommitHit").active)
+    assert(client.session.run.battle_rng.state == rng_before)
+    click("Overlays/NameCommitHit")
+    click("Overlays/NameCommitHit")
+    assert(rendered_battles == 1 and client.screen == "battle")
+    assert(client:battle_frame_view_model().team_name == chosen)
+
+    local direct = client_mod.new({seed = seed})
+    assert(direct:start_mode("arena") and direct:buy_pet(1) and direct:submit_turn())
+    assert(client.session.run.battle_rng.state == direct.session.run.battle_rng.state)
+    assert(client:skip_battle() and client:return_to_lobby() and client:continue_match())
+    assert(client:view_model().team_name == chosen and client:next_round())
+    click("TopHud/BtnSettingsHit")
+    assert(overlay("SettingsBody/ToggleSoundHit").w == 420)
+    click("Overlays/BtnCloseHit")
+    click("ShopFront/BtnBattleHit")
+    assert(rendered_battles == 2 and client:view_model().team_name == chosen)
+
+    assert(client:restart() and client:buy_pet(1))
+    click("ShopFront/BtnBattleHit")
+    assert(client:team_name_picker() ~= picker and client:team_name_picker().preview == nil)
+    assert(client.session.prefixId == nil and client.session.suffixId == nil)
+    native.OnDestroy()
+end
+
+local function test_authoritative_ready_receipts()
+    local bridge_mod = require("turtle_online_bridge")
+    local catalog = require("autopets.turtle.catalog")
+    local engine = require("autopets.turtle.engine")
+    local codec = bridge_mod.build_wire_codec(catalog, "turtle")
+    local left = {{id = "bison", uid = 1, attack = 12, health = 12, level = 1, xp = 0}}
+    local right = {{id = "ant", uid = 2, attack = 2, health = 1, level = 1, xp = 0}}
+    local red = assert(bridge_mod.encode_formation(left, "room", codec))
+    local blue = assert(bridge_mod.encode_formation(right, "room", codec))
+    assert(engine.resolve(left, right, 777, catalog).outcome == "win")
+    local raw = {1, 1, 7, 0, 0, 1, 0, 0, 0, 0, 0, codec.pet_to_wire.bison, 1, 12, 12,
+        bridge_mod.pack_level_perk(1, nil, codec), 0}
+    for _ = 1, 24 do raw[#raw + 1] = 0 end
+
+    local function connected_room()
+        local match_id, handlers, packets, ready = 1, {}, {}, {}
+        local client = client_mod.new({seed = 17})
+        local bridge = bridge_mod.new({
+            wire_profile = "turtle",
+            require_lifecycle = true,
+            transport = {
+                register = function(name, cb) handlers[name] = cb end,
+                unregister = function(name) handlers[name] = nil end,
+                send = function(name, fields)
+                    local packet = {}
+                    for i, field in ipairs(fields) do packet[i] = field[2] end
+                    packets[#packets + 1] = packet
+                    if name == "AP_RoomRequest" and packet[1] == 1 then ready[#ready + 1] = packet end
+                end,
+            },
+            on_update = function(kind)
+                if client.session and kind ~= "lobby" and kind ~= "action_timeout" then client:sync_server_state(kind) end
+            end,
+        })
+        local function lobby(mode, requested, id, phase, participant)
+            local token = packets[#packets][3]
+            handlers.AP_GameLobby(nil, {mode, 1, 0, requested, 0, token, 1, 1, 0,
+                requested == 0 and 0 or token, id, phase, participant})
+        end
+        local function view(revision, phase, sequence, is_ready, ack, remaining, id, seat)
+            handlers.AP_RoomView(nil, {revision, phase, (id or match_id) * 65536 + 1, seat or 1, sequence, 1, 0, is_ready,
+                {5, 5, 5, 5, 5, 5, 5, 5}, {}, {2, 1}, {1, 2}, raw, ack or 0, remaining or 60})
+        end
+        assert(bridge.connect())
+        lobby(0, 0, 0, 0, 0)
+        assert(bridge.request_mode("room"))
+        lobby(8, 8, match_id, 1, 1)
+        assert(bridge.query_lobby())
+        lobby(8, 0, match_id, 2, 1)
+        view(1, 2, 1, false)
+        assert(client:start_mode("room", {online_bridge = bridge, require_online = true}))
+        return {
+            client = client, bridge = bridge, ready = ready, view = view, lobby = lobby,
+            replay = function() handlers.AP_RoomReplay(nil, {match_id * 65536 + 1, 1, 2, 1, 777, red, blue}) end,
+        }
+    end
+
+    local function choose(room)
+        local c = room.client
+        assert(c:request_battle())
+        assert(c:select_team_name_word("prefix", 2) and c:select_team_name_word("suffix", 3))
+        return assert(c:team_name_picker().preview)
+    end
+
+    local late = connected_room()
+    local c = late.client
+    local wanted = choose(late)
+    assert(#late.ready == 0 and c:confirm_team_name() and #late.ready == 1)
+    assert(not c:confirm_team_name() and c:view_model().team_name_busy)
+    local packet = late.ready[1]
+    assert(packet[3] == 1)
+    late.replay()
+    late.view(4, 4, 2, false, 0)
+    assert(not c:team_name_picker() and not c:view_model().team_name)
+    late.view(3, 2, 2, true, packet[7] + 1)
+    late.view(3, 2, 2, true, packet[7], 60, 2)
+    late.view(3, 2, 2, true, packet[7], 60, 1, 2)
+    late.view(3, 2, 3, true, packet[7])
+    assert(not c:view_model().team_name and late.bridge.match_state().revision == 4)
+    late.view(3, 2, 2, true, packet[7])
+    assert(c:battle_frame_view_model().team_name == wanted and late.bridge.match_state().phase == "settlement")
+    assert(late.bridge.match_state().revision == 4 and #late.ready == 1 and not c:confirm_team_name())
+    assert(c:skip_battle() and c:return_to_lobby() and c:reconnect_player() and c:continue_match())
+    assert(c:view_model().team_name == wanted)
+
+    local retry = connected_room()
+    c = retry.client
+    wanted = choose(retry)
+    assert(c:disconnect_player())
+    local ok, reason = c:confirm_team_name()
+    assert(not ok and reason == "disconnected" and #retry.ready == 0)
+    assert(c:team_name_picker().preview == wanted and not c:view_model().team_name_busy)
+    assert(c:reconnect_player())
+    retry.view(2, 2, 1, false)
+    assert(c:confirm_team_name() and #retry.ready == 1)
+    retry.view(3, 2, 1, false, retry.ready[1][7])
+    assert(c:team_name_picker().preview == wanted and not c:view_model().team_name_busy)
+    assert(c:select_team_name_word("prefix", 1))
+    local edited = c:team_name_picker().preview
+    assert(edited ~= wanted and c:confirm_team_name() and #retry.ready == 2)
+    retry.view(3, 2, 1, false, retry.ready[1][7])
+    assert(c:view_model().team_name_busy and not c:view_model().team_name)
+    retry.view(4, 2, 2, true, retry.ready[2][7])
+    assert(c:view_model().team_name == edited and not c:team_name_picker())
+
+    local wrong_seat = connected_room()
+    c = wrong_seat.client
+    wanted = choose(wrong_seat)
+    assert(c:confirm_team_name() and #wrong_seat.ready == 1)
+    local pending = assert(wrong_seat.bridge.pending_action())
+    local token = wrong_seat.ready[1][7]
+    wrong_seat.view(2, 2, 1, false, token, 60, 1, 2)
+    assert(wrong_seat.bridge.pending_action() == pending)
+    assert(not c:confirm_team_name() and #wrong_seat.ready == 1)
+    wrong_seat.view(4, 4, 2, true, 0, 60, 1, 2)
+    assert(wrong_seat.bridge.pending_action() == pending)
+    local view = wrong_seat.bridge.match_state()
+    assert(view.seat == 1 and view.revision == 1 and view.phase == "preparation")
+    assert(c:team_name_picker().preview == wanted and not c:view_model().team_name)
+    wrong_seat.view(3, 2, 2, true, token)
+    assert(c:view_model().team_name == wanted and not wrong_seat.bridge.pending_action())
+
+    assert(wrong_seat.bridge.leave_match())
+    wrong_seat.lobby(8, 4, 1, 2, 2)
+    assert(c:abandon_match() and wrong_seat.bridge.query_lobby())
+    wrong_seat.lobby(0, 0, 1, 0, 0)
+    assert(wrong_seat.bridge.request_mode("room"))
+    wrong_seat.lobby(8, 8, 2, 1, 1)
+    assert(wrong_seat.bridge.query_lobby())
+    wrong_seat.lobby(8, 0, 2, 2, 1)
+    wrong_seat.view(1, 2, 1, false, 0, 60, 2)
+    assert(c:start_mode("room", {online_bridge = wrong_seat.bridge, require_online = true}))
+    assert(c.session.match_id == 2 and not c:view_model().team_name)
+    wanted = choose(wrong_seat)
+    assert(c:confirm_team_name() and #wrong_seat.ready == 2)
+    wrong_seat.view(2, 2, 2, true, wrong_seat.ready[2][7], 60, 2)
+    assert(c:view_model().team_name == wanted)
+
+    local observer = connected_room()
+    observer.view(2, 2, 1, false, 0, 60, 1, 0)
+    assert(observer.bridge.match_state().seat == 0 and not observer.bridge.pending_action())
+
+    local reordered = connected_room()
+    c = reordered.client
+    choose(reordered)
+    assert(c:confirm_team_name())
+    reordered.bridge.update(5.6, false)
+    assert(c:confirm_team_name() and #reordered.ready == 2)
+    reordered.view(2, 2, 1, false, reordered.ready[2][7])
+    assert(c:select_team_name_word("prefix", 1))
+    assert(c:confirm_team_name() and #reordered.ready == 3)
+    reordered.view(2, 2, 1, false, reordered.ready[2][7])
+    assert(c:view_model().team_name_busy)
+    reordered.view(3, 2, 2, true, reordered.ready[1][7])
+    assert(not c:view_model().team_name)
+    reordered.view(4, 2, 2, true, reordered.ready[3][7])
+    assert(not c:view_model().team_name, "the newer token may echo an older accepted READY")
+
+    local resumed = connected_room()
+    c = resumed.client
+    wanted = choose(resumed)
+    assert(c:confirm_team_name() and #resumed.ready == 1)
+    assert(c:disconnect_player() and c:reconnect_player())
+    assert(not c:view_model().team_name)
+    resumed.view(3, 4, 2, false)
+    resumed.view(2, 2, 2, true, resumed.ready[1][7])
+    assert(c:view_model().team_name == wanted and resumed.bridge.match_state().revision == 3)
+
+    local timed = connected_room()
+    c = timed.client
+    choose(timed)
+    timed.view(2, 2, 1, false, 0, 0)
+    assert(c:team_name_picker() and #timed.ready == 0)
+    timed.replay()
+    timed.view(3, 4, 1, false)
+    assert(not c:team_name_picker() and not c:view_model().team_name and #timed.ready == 0)
+    assert(not c:confirm_team_name() and c:skip_battle())
+    assert(c:view_model().settlement.round == 1)
+
+    local unsolicited = connected_room()
+    c = unsolicited.client
+    choose(unsolicited)
+    unsolicited.view(2, 2, 2, true, 0)
+    assert(not c:confirm_team_name() and not c:view_model().team_name and #unsolicited.ready == 0)
+end
+
+test_native_first_battle_button()
+test_authoritative_ready_receipts()
+print("team naming tests passed (" .. _VERSION .. ")")

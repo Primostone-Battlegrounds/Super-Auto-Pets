@@ -45,6 +45,7 @@ export const engineAndStateModules = [
   'turtle_battle_controller',
   'turtle_online_bridge',
   'turtle_session_adapter',
+  'turtle_team_name',
   'turtle_client_state',
 ];
 
@@ -73,6 +74,7 @@ export const clientModules = [
   'turtle_battle_controller',
   'turtle_online_bridge',
   'turtle_session_adapter',
+  'turtle_team_name',
   'turtle_client_state',
   ...uiModules,
 ];

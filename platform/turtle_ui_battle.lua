@@ -8,6 +8,7 @@ local C_SHADOW_MEADOW = common.hex("#4A6E38", 110)
 local C_SHADOW_MESA = common.hex("#7A4A33", 125)
 local C_LV_BG = common.hex("#462512", 240)
 local C_LV_GOLD = common.hex("#F5DFB0")
+local C_LIFE_COUNT = common.hex("#FFFDF5")
 
 local POP_HEX = {
     loss = "#FF4D5E",
@@ -183,6 +184,46 @@ local function render_vfx(battle_front, frame)
     end
 end
 
+local function render_life_count(stage, name, index, count, filled, x, width)
+    local node = stage:GetChild(name)
+    if count > 0 then
+        node:SetAnchoredPosition(x + 15 + width / 2, -322); node:SetSizeDelta(width, 39)
+        node.fontColor = C_LIFE_COUNT
+        node.text = "x" .. tostring(count)
+        common.set_life_heart(stage, index, filled, x, -322, 22)
+    else
+        common.set_life_heart(stage, index, nil)
+    end
+    common.set_img_vis(node, count > 0)
+end
+
+local function render_player_tag(stage, tag, hud, team_name)
+    local lives = hud.lives or 0
+    local capacity = math.max(hud.max_lives or 0, lives)
+    local grouped = capacity > common.LIFE_HEART_SLOTS
+    -- Reserve room for the six-character name and the win count before the first heart.
+    local extra_width = team_name and 88 or 0
+    local width = (grouped and 656 or 284) + extra_width
+    local heart_x = -446 + extra_width
+    tag:SetAnchoredPosition(-602 + width / 2, -322); tag:SetSizeDelta(width, 38)
+    tag.text = string.format(" %s · 胜 %d", team_name or "我方阵容", hud.wins or 0)
+
+    if grouped then
+        render_life_count(stage, "WinVal", 1, lives, true, heart_x, 230)
+        render_life_count(stage, "Summary", 2, capacity - lives, false, -183 + extra_width, 220)
+        for i = 3, common.LIFE_HEART_SLOTS do common.set_life_heart(stage, i, nil) end
+        return
+    end
+
+    common.set_img_vis(stage:GetChild("WinVal"), false)
+    common.set_img_vis(stage:GetChild("Summary"), false)
+    for i = 1, common.LIFE_HEART_SLOTS do
+        local filled
+        if i <= capacity then filled = i <= lives end
+        common.set_life_heart(stage, i, filled, heart_x + (i - 1) * 27, -322, 22)
+    end
+end
+
 function M.render(stage, pool, vm, pet_index, idle_clock)
     local bvm = vm.battle
     if not bvm or not bvm.active then return end
@@ -336,8 +377,7 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
     battle_front:GetChild("BtnPauseLabel").text = bvm.paused and "继续" or "暂停"
     battle_front:GetChild("BtnSpeedLabel").text = tostring(bvm.speed or 1) .. "x"
     battle_front:GetChild("EventText").text = format_event_banner(bvm, pet_index)
-    local h = vm.hud or {}
-    battle_front:GetChild("PlayerTag").text = string.format("我方阵容 · 胜 %d · 命 %d", h.wins or 0, h.lives or 0)
+    render_player_tag(stage, battle_front:GetChild("PlayerTag"), vm.hud or {}, vm.team_name)
     battle_front:GetChild("EnemyTag").text = "对手 · " .. tostring(bvm.opponent_label or "镜像战队")
 
     render_vfx(battle_front, frame)

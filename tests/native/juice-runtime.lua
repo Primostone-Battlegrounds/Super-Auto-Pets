@@ -40,7 +40,10 @@ local function host(file, prefix, source, withTurtleOnline)
                 SetAsLastSibling = function(self) self.sibling = 99 end,
                 SetImage = function() end,
                 AddCursorEventListener = function(self, event, click) self[event] = click end,
-                RemoveCursorEventListener = function(self, event) self[event] = nil end,
+                RemoveCursorEventListener = function(self, event, listener)
+                    assert(self[event] == listener, "must remove the registered cursor listener")
+                    self[event] = nil
+                end,
                 AddKeyEventListener = function() end,
                 RemoveKeyEventListener = function() end,
             }
@@ -554,7 +557,7 @@ test("room consumes juice scaleX/scaleY and stage shake without moving buttons",
 end)
 
 test("standalone Turtle updates its sample battle and stops audio on disable and destroy", function()
-    local env, node, _, _, audio, active, _, _, _, ticking = host("platform/turtle_ui.lua", "")
+    local env, node, _, _, audio, active, _, _, _, ticking, app_ref = host("platform/turtle_ui.lua", "")
     local old_color, old_enum, old_game = _G.Color, _G.Enum, _G.game
     env.game.audio = {play = env.game.PlayAudio2D, stop = env.game.StopAudio}
     env.game.PlayAudio2D, env.game.StopAudio = nil, nil
@@ -569,11 +572,60 @@ test("standalone Turtle updates its sample battle and stops audio on disable and
         end
         env.OnStart()
         assert(ticking(), "Turtle v4 must enable updates on start")
-        -- Lobby -> Arena Shop -> Buy 1 pet -> Start Battle
+        -- Lobby -> Arena Shop -> Buy 1 pet -> Name the team -> Start Battle
         press("Stage/LobbyFront/BtnArenaHit")
         press("Stage/OfferFront/Offer1/Hit")
         press("Stage/TeamFront/Team1/Hit")
         press("Stage/ShopFront/BtnBattleHit")
+        local picker = assert(app_ref().team_name_picker())
+        local settings_body = "Stage/Overlays/SettingsBody/"
+        local settings_hits = {
+            {"ToggleSoundHit", "audio_mode"},
+            {"ToggleShakeHit", "screen_shake"},
+            {"ToggleSpeedHit", "default_speed"},
+            {"ToggleTipsHit", "beginner_tips"},
+        }
+        local queued_settings_clicks = {}
+        for i, hit in ipairs(settings_hits) do
+            queued_settings_clicks[i] = assert(node(settings_body .. hit[1]).click)
+        end
+        press("Stage/Overlays/SettingsBody/ToggleSoundHit")
+        local queued_suffix_click = assert(node("Stage/Overlays/BtnConfirmHit").click)
+        queued_suffix_click({touchId = 1})
+        assert(picker.suffixId == picker.suffixes[3].id, "third suffix must remain selectable")
+        press("Stage/Overlays/NameCommitHit")
+        assert(app_ref().raw.screen == "battle" and not app_ref().team_name_picker())
+        queued_suffix_click({touchId = 1})
+        assert(app_ref().raw.screen == "battle", "queued third suffix click must not return to lobby")
+        local client = app_ref().raw
+        local settings_regressions = {}
+        local function check_closed_settings(context)
+            assert(not client.settings_open)
+            local settings = client.settings
+            for i, hit in ipairs(settings_hits) do
+                local field = hit[2]
+                local before = settings[field]
+                queued_settings_clicks[i]({touchId = 1})
+                if settings[field] ~= before then
+                    settings_regressions[#settings_regressions + 1] = context .. ": " .. field
+                end
+            end
+        end
+        check_closed_settings("after naming")
+        press("Stage/TopHud/BtnSettingsHit")
+        assert(client.settings_open)
+        local tips = client.settings.beginner_tips
+        press("Stage/Overlays/SettingsBody/ToggleTipsHit")
+        assert(client.settings.beginner_tips ~= tips)
+        queued_suffix_click({touchId = 1})
+        assert(client.settings_open and client.screen == "battle", "queued third suffix click must leave settings open")
+        press("Stage/Overlays/BtnCloseHit")
+        assert(not client.settings_open)
+        press("Stage/TopHud/BtnLobbyHit")
+        assert(client.confirm_lobby_open)
+        check_closed_settings("during lobby confirmation")
+        assert(#settings_regressions == 0, "queued settings clicks changed " .. table.concat(settings_regressions, ", "))
+        press("Stage/Overlays/BtnCloseHit")
 
         local base_x, base_y = slot1.x, slot1.y
         local moved, scaled, shaken = false, false, false
@@ -646,7 +698,12 @@ test("mounted Turtle authenticates and preserves authoritative lifecycle across 
     local ok, err = pcall(function()
         env.OnStart()
         local app = app_ref()
-        local function press(path) assert(node("Stage/" .. path).click)({touchId = 1}) end
+        local function press(path, touch)
+            local hit, event = node("Stage/" .. path), {touchId = touch or 1}
+            if hit.down then hit.down(event) end
+            if hit.up then hit.up(event) end
+            assert(hit.click, path)(event)
+        end
         local function last_auth(kind, command, match_id)
             local req = requests[#requests]
             assert(req.signal == "AP_AuthAction" and req[4] == kind and req[5] == command)
@@ -700,10 +757,66 @@ test("mounted Turtle authenticates and preserves authoritative lifecycle across 
 
         press("LobbyFront/BtnArenaHit")
         assert(node("Stage/Overlays/ModalTitle").text == "放弃本局")
+        local queued_confirm = assert(node("Stage/Overlays/BtnConfirmHit").click)
+        local request_count = #requests
+        app.close_abandon()
+        queued_confirm({touchId = 1})
+        assert(app.raw.session == current and #requests == request_count, "cleared abandon must not confirm")
+        press("LobbyFront/BtnArenaHit")
+        app.open_abandon("arena", true)
+        local replacement = assert(app.raw.confirm_abandon)
+        queued_confirm({touchId = 1})
+        assert(app.raw.confirm_abandon == replacement and app.raw.session == current and #requests == request_count,
+            "queued confirm must not consume a replacement abandon")
         press("Overlays/BtnCloseHit")
         assert(app.raw.session == current)
+
+        local function leave_count()
+            local count = 0
+            for _, req in ipairs(requests) do
+                if req.signal == "AP_AuthAction" and req[4] == 1 and req[5] == 4 then count = count + 1 end
+            end
+            return count
+        end
         press("LobbyFront/BtnArenaHit")
-        press("Overlays/BtnConfirmHit")
+        local hit = node("Stage/Overlays/BtnConfirmHit")
+        local switch_confirm = assert(hit.click)
+        assert(app.raw.confirm_abandon.target == "arena")
+        local held, ax, ay = {touchId = 71}, hit.x, hit.y
+        assert(hit.down, "confirmation must listen for presses")(held)
+        press("Overlays/BtnCloseHit", 72)
+        assert(not hit.click, "cancel must unregister the old confirmation listener")
+        press("LobbyFront/BtnAbandonHit", 72)
+        assert(hit.active and hit.visible and hit.x == ax and hit.y == ay)
+        local abandon = assert(app.raw.confirm_abandon)
+        assert(abandon.target == nil)
+        assert(node("Stage/Overlays/GuideBody").text == "确认放弃后，就不能继续当前对局。")
+        assert(hit.click and hit.click ~= switch_confirm, "replacement must register its own listener")
+        local before = leave_count()
+        switch_confirm(held)
+        local stale_leaves = leave_count() - before
+        assert(stale_leaves == 0, ("stale Arena confirmation sent %d LEAVE(s) for replacement dialog"):format(stale_leaves))
+        assert(app.raw.confirm_abandon == abandon)
+        -- Start a fresh press on B while A's press is still held.
+        local fresh = {touchId = 72}
+        assert(hit.down, "confirmation must listen for presses")(fresh)
+        -- A late physical release can invoke the newly registered click listener.
+        if hit.up then hit.up(held) end
+        assert(hit.click)(held)
+        local held_leaves = leave_count() - before
+        assert(held_leaves == 0, ("press on A and release on B sent %d LEAVE(s)"):format(held_leaves))
+        assert(app.raw.confirm_abandon == abandon)
+        if hit.up then hit.up(fresh) end
+        assert(hit.click)(fresh)
+        local current_leaves = leave_count() - before
+        assert(current_leaves == 1, "current abandon must send exactly one LEAVE")
+        print(("confirm generations: stale=%d held=%d current=%d"):format(stale_leaves, held_leaves, current_leaves))
+        lobby(8, 4, last_auth(1, 4, 2), 2, 2, 1, 9)
+        assert(app.raw.session == current and app.raw.screen == "lobby")
+
+        press("LobbyFront/BtnArenaHit")
+        -- Retain the existing callback-only activation path.
+        assert(hit.click)()
         lobby(8, 4, last_auth(1, 4, 2), 2, 3, 2)
         assert(app.raw.session == current and app.raw.screen == "lobby", "wait for authoritative cleanup")
         env.OnUpdate(2)

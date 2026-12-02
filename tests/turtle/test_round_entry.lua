@@ -15,6 +15,10 @@ local function mount()
                 GetChild = function(_, name) return node(path .. "/" .. name) end,
                 FindChild = function(_, name) return node(path .. "/" .. name) end,
                 AddCursorEventListener = function(self, event, cb) self[event] = cb end,
+                RemoveCursorEventListener = function(self, event, cb)
+                    assert(self[event] == cb, "must remove the registered cursor listener")
+                    self[event] = nil
+                end,
                 SetActive = function(self, active) self.active = active end,
                 SetVisible = function(self, visible) self.visible = visible end,
                 SetAnchoredPosition = function(self, x, y) self.x, self.y = x, y end,
@@ -386,6 +390,11 @@ local function switch_arena_food_group()
 
     for round = 2, 3 do
         click("ShopFront/BtnBattleHit")
+        if app.view_model().team_name_picker then
+            click("Overlays/SettingsBody/ToggleSoundHit")
+            click("Overlays/SettingsBody/ToggleShakeHit")
+            click("Overlays/NameCommitHit")
+        end
         click("BattleFront/BtnSkipHit")
         click("SettlementFront/BtnNextRoundHit")
         local shop = app.view_model().shop

@@ -127,6 +127,26 @@ function M.set_vis(node, on)
     if on then node:SetActive(true); node:SetVisible(true) else node:SetVisible(false); node:SetActive(false) end
 end
 function M.set_img_vis(node, on) if node then node:SetVisible(on == true) end end
+M.LIFE_HEART_SLOTS = 5
+local C_HEART_ON = M.hex("#E03A4A", 255)
+local C_HEART_OFF = M.hex("#B5A594", 115)
+
+function M.set_life_heart(stage, index, filled, x, y, size)
+    local heart = stage:GetChild("Heart" .. index)
+    M.set_img_vis(heart, filled ~= nil)
+    if filled ~= nil then
+        heart:SetAnchoredPosition(x, y)
+        heart:SetSizeDelta(size, size)
+        heart.imageColor = filled and C_HEART_ON or C_HEART_OFF
+    end
+end
+
+function M.hide_life_stats(stage)
+    for i = 1, M.LIFE_HEART_SLOTS do M.set_life_heart(stage, i, nil) end
+    M.set_img_vis(stage:GetChild("WinVal"), false)
+    M.set_img_vis(stage:GetChild("Summary"), false)
+end
+
 function M.set_btn_vis(parent, prefix, on)
     M.set_vis(M.opt_child(parent, prefix .. "Bg"), on)
     M.set_vis(M.opt_child(parent, prefix .. "Label"), on)
