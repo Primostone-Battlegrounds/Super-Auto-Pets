@@ -15,6 +15,10 @@ local function mount(seed)
                 GetChild = function(_, name) return node(path .. "/" .. name) end,
                 FindChild = function(_, name) return node(path .. "/" .. name) end,
                 AddCursorEventListener = function(self, event, cb) self[event] = cb end,
+                RemoveCursorEventListener = function(self, event, cb)
+                    assert(self[event] == cb, "must remove the registered cursor listener")
+                    self[event] = nil
+                end,
                 SetActive = function(self, active) self.active = active end,
                 SetVisible = function(self, visible) self.visible = visible end,
                 SetAnchoredPosition = function(self, x, y) self.x, self.y = x, y end,
@@ -386,6 +390,11 @@ local function switch_arena_food_group()
 
     for round = 2, 3 do
         click("ShopFront/BtnBattleHit")
+        if app.view_model().team_name_picker then
+            click("Overlays/SettingsBody/ToggleSoundHit")
+            click("Overlays/SettingsBody/ToggleShakeHit")
+            click("Overlays/NameCommitHit")
+        end
         click("BattleFront/BtnSkipHit")
         click("SettlementFront/BtnNextRoundHit")
         local shop = app.view_model().shop
@@ -445,6 +454,15 @@ local function switch_arena_food_group()
     print("PASS arena food group switch")
 end
 
+local function start_food_test_battle(app, click)
+    click("ShopFront/BtnBattleHit")
+    if app.view_model().team_name_picker then
+        click("Overlays/SettingsBody/ToggleSoundHit")
+        click("Overlays/SettingsBody/ToggleShakeHit")
+        click("Overlays/NameCommitHit")
+    end
+end
+
 local function skip_empty_arena_food_group()
     local app, node, _, _, _, click = mount(8)
     local function buy(offer, slot, id)
@@ -462,7 +480,7 @@ local function skip_empty_arena_food_group()
     buy(1, 1, "beaver")
     buy(2, 2, "pigeon")
     for round = 2, 3 do
-        click("ShopFront/BtnBattleHit")
+        start_food_test_battle(app, click)
         click("BattleFront/BtnSkipHit")
         click("SettlementFront/BtnNextRoundHit")
         assert(app.view_model().shop.round == round)
@@ -513,7 +531,7 @@ local function align_even_arena_food_group()
         click("ShopFront/BtnSellHit")
     end
     local function advance()
-        click("ShopFront/BtnBattleHit")
+        start_food_test_battle(app, click)
         click("BattleFront/BtnSkipHit")
         click("SettlementFront/BtnNextRoundHit")
     end

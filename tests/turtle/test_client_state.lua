@@ -839,6 +839,76 @@ function tests.p8a_final_polish_regressions()
     assert(tip and tip.hints[1] and not string.find(tip.hints[1], "金币）", 1, true), "tooltip hint must not repeat (N 金币)")
 end
 
+function tests.battle_uses_current_lives_and_mode_capacity()
+    local c = client_mod.new({seed = 7})
+    local battle_ui = require("turtle_ui_battle")
+    local common = require("turtle_ui_common")
+    local function node()
+        local children = {}
+        return {
+            GetChild = function(_, name)
+                if not children[name] then children[name] = node() end
+                return children[name]
+            end,
+            SetActive = function() end,
+            SetVisible = function(self, value) self.visible = value end,
+            SetAnchoredPosition = function() end,
+            SetSizeDelta = function() end,
+            SetImage = function() end,
+        }
+    end
+    local stage, pool = node(), {clear_all = function() end, place = function() end}
+    local previous_enum = _G.Enum
+    _G.Enum = {ImageSource = {StaticReference = 0}}
+    local red, grey = common.hex("#E03A4A"), common.hex("#B5A594", 115)
+    local function render(lives, capacity)
+        local vm = c:battle_frame_view_model()
+        assert(c.screen == "battle" and vm.battle.active and #vm.battle.board.player > 0)
+        assert(vm.hud.lives == lives and vm.hud.max_lives == capacity)
+        battle_ui.render(stage, pool, vm, c.pet_index)
+    end
+    local function check_individual_hearts(lives, capacity)
+        for i = 1, 5 do
+            local heart = stage:GetChild("Heart" .. i)
+            assert(heart.visible == (i <= capacity))
+            if heart.visible then assert(heart.imageColor == (i <= lives and red or grey)) end
+        end
+        assert(not stage:GetChild("WinVal").visible and not stage:GetChild("Summary").visible)
+    end
+
+    assert(c:start_mode("arena") and c:buy_pet(1) and c:submit_turn())
+    c.session.run.lives = 4
+    render(4, 5)
+    check_individual_hearts(4, 5)
+
+    for _, mode in ipairs({"room", "duel"}) do
+        local capacity = mode == "duel" and 3 or 9
+        assert(c:start_mode(mode, {starting_lives = capacity}))
+        assert(c:buy_pet(1) and c:submit_turn())
+        local snapshot = c.session.room:snapshot(c.session.player_id)
+        assert(snapshot.battle and snapshot.phase ~= "preparation")
+        for _, lives in ipairs({capacity, 2, 0}) do
+            snapshot.lives, snapshot.seats[snapshot.seat].lives = lives, lives
+            assert(c:apply_remote_snapshot(snapshot))
+            render(lives, capacity)
+            if capacity == 3 then
+                check_individual_hearts(lives, capacity)
+            else
+                local full, empty = stage:GetChild("Heart1"), stage:GetChild("Heart2")
+                assert(full.visible == (lives > 0) and (lives == 0 or full.imageColor == red))
+                assert(empty.visible == (lives < capacity) and (lives == capacity or empty.imageColor == grey))
+                for i = 3, 5 do assert(not stage:GetChild("Heart" .. i).visible) end
+                local full_count, empty_count = stage:GetChild("WinVal"), stage:GetChild("Summary")
+                assert(full_count.visible == (lives > 0))
+                assert(empty_count.visible == (lives < capacity))
+                if full_count.visible then assert(full_count.text == "x" .. lives) end
+                if empty_count.visible then assert(empty_count.text == "x" .. (capacity - lives)) end
+            end
+        end
+    end
+    _G.Enum = previous_enum
+end
+
 local names = {}
 for name in pairs(tests) do names[#names + 1] = name end
 table.sort(names)
