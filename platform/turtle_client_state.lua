@@ -127,6 +127,53 @@ function client:abandon_match()
     self.battle_ctrl = new_battle_ctrl(self)
     return self:return_to_lobby()
 end
+
+local function completed_settlement_round(self)
+    local settlement = self.last_settlement
+    if settlement and not settlement.waiting_for_shop then return settlement.round end
+end
+
+local function room_shop_ready(ses, snap)
+    if snap.phase_id ~= 2 or not snap.shop then return false end
+    local bridge = ses.online_bridge
+    local pending = bridge.pending_action()
+    if pending and pending.action == 2 then return false end
+    local entry = ses.room_shop_entry
+    if not entry or entry.round ~= snap.round or not entry.sequence then return true end
+
+    -- A stale receipt can clear the bridge's pending action without updating the view.
+    local rejection = bridge.last_rejection()
+    return snap.revision > entry.revision and (snap.next_sequence > entry.sequence
+        or (rejection and rejection.round == snap.round))
+end
+
+local function open_room_shop(self, ses, snap)
+    local settled_round = completed_settlement_round(self)
+    if settled_round and settled_round < snap.round then self:ack_settlement() end
+    ses.room_shop_entry, ses.last_seen_round = nil, snap.round
+    self.shop_ctrl:reset_round()
+    self.last_settlement, self.screen = nil, "shop"
+    return true
+end
+
+local function enter_room_shop(self, ses, snap, retry)
+    local bridge, entry = ses.online_bridge, ses.room_shop_entry
+    local ready = room_shop_ready(ses, snap)
+    if ready and (entry.sequence or entry.resume or entry.sent_in_settlement or snap.human_count ~= 1 or snap.ready) then
+        return open_room_shop(self, ses, snap)
+    end
+    if (not ready and not retry) or snap.phase_id ~= 2 or not snap.shop or bridge.pending_action() then
+        return true, "waiting_next_round"
+    end
+
+    local ok, reason = session_mod.advance_round(ses)
+    if not ok then return nil, reason end
+    -- Legacy rooms without a match ID keep their immediate entry.
+    if not ses.match_id then return open_room_shop(self, ses, snap) end
+    entry.sequence, entry.revision = snap.next_sequence, snap.revision
+    return true, "waiting_next_round"
+end
+
 function client:continue_match()
     if not self:can_continue() then return fail(self, "no_active_match", "当前没有可继续的对局。") end
     clear_overlays(self)
@@ -136,6 +183,30 @@ function client:continue_match()
     else
         local snap = session_mod.room_snapshot(ses)
         local watching = self.battle_ctrl:has_battle() and not self.battle_ctrl.finished
+        if not watching and ses.mode == "room" and ses.online_bridge and snap and snap.active ~= false
+            and snap.phase == "preparation" then
+            local entry = ses.room_shop_entry
+            local same_round = entry and entry.round == snap.round
+            if same_round or not room_shop_ready(ses, snap) then
+                if not same_round then
+                    entry = {round = snap.round, resume = true}
+                    local pending = ses.online_bridge.pending_action()
+                    if pending and pending.action == 2 and pending.round == snap.round then
+                        entry.sequence, entry.revision = pending.sequence, snap.revision
+                    end
+                    ses.room_shop_entry = entry
+                end
+                if not self.last_settlement then
+                    self:enter_settlement()
+                    local waiting = self.last_settlement
+                    waiting.waiting_for_shop = true
+                    waiting.final_title, waiting.outcome = "正在准备商店", nil
+                    waiting.can_next_round = entry.sequence ~= nil
+                end
+                self.screen = "settlement"
+                return enter_room_shop(self, ses, snap, false)
+            end
+        end
         self.screen = watching and "battle"
             or (snap and snap.active ~= false and (snap.phase == "preparation" or snap.phase == "battle")) and "shop" or "settlement"
     end
@@ -426,9 +497,9 @@ function client:update(dt)
     return frame
 end
 function client:ack_settlement()
-    local ses = self.session
-    if ses and self.last_settlement and self.last_settlement.round then
-        ses.ack_settlement_round = math.max(ses.ack_settlement_round or 0, self.last_settlement.round)
+    local ses, round = self.session, completed_settlement_round(self)
+    if ses and round then
+        ses.ack_settlement_round = math.max(ses.ack_settlement_round or 0, round)
     end
     return true
 end
@@ -444,19 +515,26 @@ function client:next_round()
         ok, reason = ses.run:advance()
     elseif session_mod.is_server_authoritative(ses) then
         local snap = session_mod.room_snapshot(ses)
-        local settled_round = self.last_settlement and self.last_settlement.round or (snap and snap.round or 0)
-        if ses.mode == "room" and settled_round > 0 then
-            ses.ack_settlement_round = math.max(ses.ack_settlement_round or 0, settled_round)
-        end
-        if ses.mode == "room" and snap and snap.phase == "preparation" and snap.active ~= false
-            and snap.round and snap.round > settled_round then
-            ses.last_seen_round = snap.round
-            self.shop_ctrl:reset_round(); self.last_settlement = nil; self.screen = "shop"
-            session_mod.advance_round(ses)
-            return true
+        local settled_round = completed_settlement_round(self)
+        local entry = ses.room_shop_entry
+        if ses.mode == "room" and self.screen == "settlement" and snap and snap.active ~= false
+            and snap.phase == "preparation"
+            and ((settled_round and snap.round > settled_round) or (entry and entry.round == snap.round)) then
+            if not entry or entry.round ~= snap.round then
+                ses.room_shop_entry = {round = snap.round}
+            end
+            ok, reason = enter_room_shop(self, ses, snap, true)
+            if not ok then return fail(self, reason) end
+            return ok, reason
         end
         ok, reason = session_mod.advance_round(ses)
         if not ok then return fail(self, reason) end
+        if ses.mode == "room" and settled_round and snap and snap.phase == "settlement" and snap.round == settled_round then
+            self:ack_settlement()
+            if self.screen == "settlement" then
+                ses.room_shop_entry = {round = settled_round + 1, sent_in_settlement = true}
+            end
+        end
         return true, "waiting_next_round"
     else ok, reason = ses.room:advance() end
     if not ok then return fail(self, reason) end
@@ -522,24 +600,33 @@ function client:sync_server_state(kind)
         return true
     end
     if snap.phase == "ended" or snap.active == false then
-        local round_hint = (self.last_settlement and self.last_settlement.round)
+        local round_hint = completed_settlement_round(self)
             or (self.battle_ctrl:has_battle() and self.battle_ctrl.round) or snap.round
         self.last_settlement = session_mod.build_settlement(ses, self.battle_ctrl, self.player_name, false, round_hint)
         if not watching_battle and not keep then self.screen = "settlement" end
         return true
     end
     if snap.phase == "preparation" then
-        local viewing_old_settlement = self.screen == "settlement" and self.last_settlement
-            and self.last_settlement.round and snap.round and self.last_settlement.round < snap.round
-            and not self.last_settlement.ended
-            and (ses.ack_settlement_round or 0) < self.last_settlement.round
+        local settled_round = completed_settlement_round(self)
+        local viewing_old_settlement = self.screen == "settlement" and settled_round and snap.round
+            and settled_round < snap.round and not self.last_settlement.ended
         if watching_battle then
             return true
         end
-        if viewing_old_settlement then
-            self.last_settlement = session_mod.build_settlement(ses, self.battle_ctrl, self.player_name, self.last_settlement.bye == true, self.last_settlement.round)
+        local ready = true
+        if ses.mode == "room" then
+            local entry = ses.room_shop_entry
+            if entry and entry.round == snap.round then
+                if keep then return true end
+                if self.screen == "settlement" then return enter_room_shop(self, ses, snap, false) end
+            end
+            ready = room_shop_ready(ses, snap)
+        end
+        if viewing_old_settlement and (not ready or (ses.ack_settlement_round or 0) < settled_round) then
+            self.last_settlement = session_mod.build_settlement(ses, self.battle_ctrl, self.player_name, self.last_settlement.bye == true, settled_round)
             return true
         end
+        if not ready then return true end
         if ses.last_seen_round ~= snap.round then
             ses.last_seen_round = snap.round; self.shop_ctrl:reset_round(); self.last_settlement = nil
         end

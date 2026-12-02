@@ -133,21 +133,32 @@ function M.create(opts)
         if not queued_switch then return end
         local lb = bridge.lobby_state()
         if lb.pending then return end
-        if lb.last_reason > 0 then queued_switch = nil; return end
+        local session = raw_client.session
+        if not queued_switch.accepted
+            or (session and session.match_id ~= queued_switch.match_id) then
+            queued_switch = nil
+            return
+        end
         if lb.ending then return end
+        if lb.match_id > queued_switch.match_id and lb.participant == 1 then
+            -- STARTING reports provisional participation before the server assigns seats.
+            if lb.starting then return end
+            if lb.phase == 2 then
+                queued_switch = nil
+                return
+            end
+        end
+        if session then app.abandon_match() end
         if lb.phase == 0 or lb.participant == 2 or lb.match_id > queued_switch.match_id then
             local target, fill = queued_switch.target, queued_switch.fill
             local can_start = target == "arena" or lb.phase == 0
             if target and not can_start and (lb.mode == "duel" or lb.phase ~= 2) then return end
             queued_switch = nil
-            app.abandon_match()
             if target and can_start then
                 start(target, fill)
             elseif target then
                 bridge.set_feedback("其他玩家仍在对局，暂时无法开始新的联机对局。")
             end
-        elseif lb.phase == 2 then
-            queued_switch = nil
         end
     end
 
@@ -245,13 +256,18 @@ function M.create(opts)
             fill = detail
         end
         local st = bridge.lobby_state()
+        if st.lifecycle and (st.starting or st.ending or st.pending) then return nil, "action_in_progress" end
         if st.lifecycle and st.phase == 2 and st.participant == 1 then
-            queued_switch = {target = target, fill = fill, match_id = st.match_id}
-            local ok, reason = bridge.leave_match(target, fill)
-            if not ok then queued_switch = nil end
+            local switch = {target = target, fill = fill, match_id = st.match_id}
+            queued_switch = switch
+            local ok, reason = bridge.leave_match(target, fill, function(accepted)
+                if queued_switch ~= switch then return end
+                if not accepted then queued_switch = nil; return end
+                switch.accepted = true
+            end)
+            if not ok and queued_switch == switch then queued_switch = nil end
             return ok, reason
         end
-        if st.lifecycle and (st.starting or st.ending or st.pending) then return nil, "action_in_progress" end
         local source = raw_client.session
         if st.lifecycle and target and target ~= "arena" and source and source.mode == "arena" then
             arena_switch = {source = source, mode = target, match_id = st.match_id + 1}

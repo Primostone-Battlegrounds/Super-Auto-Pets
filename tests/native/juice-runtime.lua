@@ -554,7 +554,7 @@ test("room consumes juice scaleX/scaleY and stage shake without moving buttons",
 end)
 
 test("standalone Turtle updates its sample battle and stops audio on disable and destroy", function()
-    local env, node, _, _, audio, active, _, _, _, ticking = host("platform/turtle_ui.lua", "")
+    local env, node, _, _, audio, active, _, _, _, ticking, app_ref = host("platform/turtle_ui.lua", "")
     local old_color, old_enum, old_game = _G.Color, _G.Enum, _G.game
     env.game.audio = {play = env.game.PlayAudio2D, stop = env.game.StopAudio}
     env.game.PlayAudio2D, env.game.StopAudio = nil, nil
@@ -574,9 +574,25 @@ test("standalone Turtle updates its sample battle and stops audio on disable and
         press("Stage/OfferFront/Offer1/Hit")
         press("Stage/TeamFront/Team1/Hit")
         press("Stage/ShopFront/BtnBattleHit")
+        local picker = assert(app_ref().team_name_picker())
         press("Stage/Overlays/SettingsBody/ToggleSoundHit")
-        press("Stage/Overlays/SettingsBody/ToggleShakeHit")
+        local queued_suffix_click = assert(node("Stage/Overlays/BtnConfirmHit").click)
+        queued_suffix_click({touchId = 1})
+        assert(picker.suffixId == picker.suffixes[3].id, "third suffix must remain selectable")
         press("Stage/Overlays/NameCommitHit")
+        assert(app_ref().raw.screen == "battle" and not app_ref().team_name_picker())
+        queued_suffix_click({touchId = 1})
+        assert(app_ref().raw.screen == "battle", "queued third suffix click must not return to lobby")
+        press("Stage/TopHud/BtnSettingsHit")
+        local client = app_ref().raw
+        assert(client.settings_open)
+        local tips = client.settings.beginner_tips
+        press("Stage/Overlays/SettingsBody/ToggleTipsHit")
+        assert(client.settings.beginner_tips ~= tips)
+        queued_suffix_click({touchId = 1})
+        assert(client.settings_open and client.screen == "battle", "queued third suffix click must leave settings open")
+        press("Stage/Overlays/BtnCloseHit")
+        assert(not client.settings_open)
 
         local base_x, base_y = slot1.x, slot1.y
         local moved, scaled, shaken = false, false, false
@@ -703,6 +719,17 @@ test("mounted Turtle authenticates and preserves authoritative lifecycle across 
 
         press("LobbyFront/BtnArenaHit")
         assert(node("Stage/Overlays/ModalTitle").text == "放弃本局")
+        local queued_confirm = assert(node("Stage/Overlays/BtnConfirmHit").click)
+        local request_count = #requests
+        app.close_abandon()
+        queued_confirm({touchId = 1})
+        assert(app.raw.session == current and #requests == request_count, "cleared abandon must not confirm")
+        press("LobbyFront/BtnArenaHit")
+        app.open_abandon("arena", true)
+        local replacement = assert(app.raw.confirm_abandon)
+        queued_confirm({touchId = 1})
+        assert(app.raw.confirm_abandon == replacement and app.raw.session == current and #requests == request_count,
+            "queued confirm must not consume a replacement abandon")
         press("Overlays/BtnCloseHit")
         assert(app.raw.session == current)
         press("LobbyFront/BtnArenaHit")

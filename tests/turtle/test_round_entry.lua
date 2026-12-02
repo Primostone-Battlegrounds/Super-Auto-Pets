@@ -1,0 +1,425 @@
+-- Run from the repository root with lua5.4 -E tests/turtle/test_round_entry.lua.
+package.path = "platform/?.lua;src/?.lua;" .. package.path
+local client = require("turtle_client_state")
+local online = require("turtle_online_bridge")
+local release = require("autopets.release_data")
+local codec = online.build_wire_codec("release")
+
+local function noop() end
+local function mount()
+    local nodes, handlers, requests, errors, app = {}, {}, {}, {}, nil
+    local function node(path)
+        if not nodes[path] then
+            nodes[path] = {
+                alive = true, active = true, visible = true,
+                GetChild = function(_, name) return node(path .. "/" .. name) end,
+                FindChild = function(_, name) return node(path .. "/" .. name) end,
+                AddCursorEventListener = function(self, event, cb) self[event] = cb end,
+                SetActive = function(self, active) self.active = active end,
+                SetVisible = function(self, visible) self.visible = visible end,
+                SetAnchoredPosition = function(self, x, y) self.x, self.y = x, y end,
+                GetAnchoredPosition = function(self) return self.x or 0, self.y or 0 end,
+                SetImage = noop, SetSizeDelta = noop, SetLocalRotation = noop, SetLocalScale = noop,
+            }
+        end
+        return nodes[path]
+    end
+    -- Mount the actual entry and give its generated package name the source modules.
+    package.preload.turtle_client_pkg = function()
+        local pkg = {online_bridge = online}
+        for _, name in ipairs({"ui_common", "ui_shop", "ui_battle", "ui_overlays", "ui_online"}) do
+            pkg[name] = require("turtle_" .. name)
+        end
+        function pkg.create_client(opts)
+            local raw = client.new(opts)
+            app = {raw = raw}
+            for name, fn in pairs(getmetatable(raw)) do
+                if type(fn) == "function" then app[name] = function(...) return fn(raw, ...) end end
+            end
+            return app
+        end
+        return pkg
+    end
+    package.loaded.turtle_client_pkg = nil
+    Enum = {CursorEventType = {CursorClick = "click", CursorDown = "down", CursorBeginDrag = "begin",
+        CursorDrag = "drag", CursorEndDrag = "finish"}, ImageType = {Stretch = 1}, ImageSource = {StaticReference = 1}}
+    script = {
+        object = node("root"), EnableUpdate = noop, GetParam = function() return 7 end,
+        RegisterServerSignalHandler = function(_, name, cb) assert(not handlers[name]); handlers[name] = cb end,
+    }
+    game = {ServerSignal = function(name)
+        local values = {signal = name}
+        local function add(_, value) values[#values + 1] = value end
+        return {AddInt = add, AddBool = add, SendSignal = function() requests[#requests + 1] = values end}
+    end}
+    function printerr(message) errors[#errors + 1] = message end
+    dofile("platform/turtle_ui.lua")
+    OnStart()
+    local function check_errors() assert(#errors == 0, errors[1]) end
+    check_errors()
+    return assert(app), function(path) return node("root/Stage/" .. path) end, handlers, requests, check_errors
+end
+
+local function unit(code, uid)
+    local def = assert(release.pet_by_id[codec.wire_to_pet[code]])
+    return {code, uid, def.attack, def.health, 1, 0}
+end
+
+local function stock(round, gold, offers, team)
+    local raw = {round, round > 2 and 2 or 1, gold, 0, 0, #team, offers[1], offers[2], offers[3], 1, 2}
+    for i = 1, 5 do
+        for j = 1, 6 do raw[#raw + 1] = team[i] and team[i][j] or 0 end
+    end
+    return raw
+end
+
+local function setup(humans, observer, seat)
+    seat = seat or 1
+    local app, node, handlers, requests, check_errors = mount()
+    local function receive(name, values) assert(handlers[name], name)(name, values) end
+    local function last()
+        return assert(requests[#requests])
+    end
+    local function click(path)
+        assert(node(path).click, path)({touchId = 1})
+        check_errors()
+    end
+    local function lobby(command, request, match, phase, participant, latest)
+        receive("AP_GameLobby", {match > 0 and 8 or 0, humans, 0, command, 0, request, 2,
+            match > 0 and 4 or (humans == 1 and 1 or 0), match > 0 and 4 or 0, latest, match, phase, participant})
+        check_errors()
+    end
+    receive("AP_SessionToken", {17, 23, 1})
+    assert(last()[4] == 1 and last()[5] == 0)
+    if observer then
+        lobby(0, last()[7], 1, 2, 2, 0)
+        assert(not handlers.AP_RoomView and not app.raw.session and app.raw.screen == "lobby")
+        assert(not node("ShopFront").visible)
+        return
+    end
+    lobby(0, last()[7], 0, 0, 0, 0)
+    click("LobbyFront/BtnRoomHit")
+    assert(last()[4] == 1 and last()[5] == 8)
+    local choose = last()[7]
+    lobby(8, choose, 1, 1, 1, choose)
+    OnUpdate(3.5)
+    assert(last()[4] == 1 and last()[5] == 0)
+    lobby(0, last()[7], 1, 2, 1, choose)
+
+    local revision = 0
+    local function view(round, phase, seq, market, ack, left, ready, repeat_revision)
+        if not repeat_revision then revision = revision + 1 end
+        receive("AP_RoomView", {revision, phase, 65536 + round, seat, seq, humans, 0, ready == true,
+            {5,5,5,5,5,5,5,5}, {}, {2,1,4,3,6,5,8,7}, {3,3,0,0,0,0,0,0}, market, ack or 0, left or 0})
+        check_errors()
+    end
+    local function signal(action)
+        local count, packet = 0
+        for _, req in ipairs(requests) do
+            if req.signal == "AP_AuthAction" and req[4] == 3 and req[5] == action then
+                count, packet = count + 1, req
+            end
+        end
+        return count, packet
+    end
+    return {
+        app = app, node = node, click = click, view = view, signal = signal,
+        update = function(dt) OnUpdate(dt); check_errors() end,
+        bridge = function() return assert(app.raw.session.online_bridge) end,
+    }
+end
+
+local function open_round(f, name, humans, round, team, previous, offers)
+    local before_advance, before_buy = f.signal(2), f.signal(11)
+    local old = stock(round - 1, 7, previous, team)
+    local previous_seq = f.bridge().room_snapshot().next_sequence
+    f.view(round - 1, 4, previous_seq, old, 0, 1)
+    assert(f.app.raw.screen == "settlement")
+    if name == "settlement" then
+        f.click("SettlementFront/BtnNextRoundHit")
+        local count, packet = f.signal(2)
+        assert(count == before_advance + 1 and packet[6] == 65536 + round - 1)
+    end
+
+    f.view(round, 1, previous_seq, old)
+    if name == "opening" then f.click("SettlementFront/BtnNextRoundHit") end
+    assert(f.app.raw.screen == "settlement", "room opening exposed the previous market")
+    for _, control in ipairs({"OfferFront", "TeamFront", "ShopFront", "TopHud"}) do
+        local group = f.node(control)
+        assert(group.visible == false and group.active == false, control .. " exposed on room opening")
+    end
+    assert(f.signal(2) == before_advance + (name == "settlement" and 1 or 0),
+        "opening must not issue a preparation advance")
+    local offer, target = round == 2 and 2 or 1, #team + 1
+    local offer_hit, team_hit = "OfferFront/Offer" .. offer .. "/Hit", "TeamFront/Team" .. target .. "/Hit"
+    -- Deliberately invoke old callbacks despite hidden controls.
+    f.click(offer_hit)
+    f.click(team_hit)
+    assert(f.signal(11) == before_buy and not f.app.raw.shop_ctrl.selection)
+
+    local new = stock(round, 10, offers, team)
+    f.view(round, 2, 1, new, 0, 38)
+    if name == "preparation" or name == "recovery" then
+        assert(f.app.raw.screen == "settlement", "automatic open navigated without local confirmation")
+        f.click("SettlementFront/BtnNextRoundHit")
+    end
+
+    local seq, expected_remaining = 1, 38
+    if humans == 1 and name ~= "settlement" then
+        local count, packet = f.signal(2)
+        assert(count == before_advance + 1 and packet[6] == 65536 + round and packet[7] == 1)
+        local advance = f.bridge().pending_action()
+        assert(advance and advance.token == packet[11])
+        assert(f.app.raw.screen == "settlement" and not f.node("OfferFront").visible)
+        f.click(offer_hit)
+        f.click(team_hit)
+        assert(f.signal(11) == before_buy and not f.app.raw.shop_ctrl.selection)
+        f.update(0.25)
+        assert(f.bridge().room_snapshot().remaining == 37.75, "countdown paused while on settlement")
+        if name == "recovery" and round == 2 then
+            f.view(round, 2, 1, new, packet[11], 37)
+            assert(f.bridge().last_rejection().reason == "action_rejected")
+            expected_remaining = 37
+        else
+            if name == "recovery" then
+                f.update(2.5)
+                local resent, same = f.signal(2)
+                assert(resent == count + 1 and same[11] == packet[11])
+                local before_sync = f.signal(0)
+                f.update(3.1)
+                assert(not f.bridge().pending_action() and f.signal(0) == before_sync + 1)
+                f.view(round, 2, 1, new, 0, 31)
+                assert(f.app.raw.screen == "settlement", "timeout opened shop without a receipt")
+                assert(f.node("SettlementFront/BtnNextRoundLabel").text == "确认下一轮")
+                f.click("SettlementFront/BtnNextRoundHit")
+                local retried, retry = f.signal(2)
+                assert(retried == count + 2 and retry[7] == 1 and retry[11] ~= packet[11])
+                packet = retry
+            else
+                f.view(round, 2, 1, new, packet[11], 38, false, true)
+                assert(f.app.raw.screen == "settlement", "stale receipt opened shop without sequence consumption")
+            end
+            f.view(round, 2, 2, new, (round == 2 or name == "recovery") and packet[11] or 0, 60)
+            seq, expected_remaining = 2, 60
+        end
+    end
+
+    local snap = f.bridge().room_snapshot()
+    assert(f.app.raw.screen == "shop", "authoritative market did not open")
+    assert(snap.remaining == expected_remaining and snap.bot_count == 8 - humans and not snap.ready)
+    assert(f.signal(11) == before_buy and not f.app.raw.shop_ctrl.selection, "hidden click was saved")
+    assert(f.node("TopHud/GoldVal").text == "10" and f.node("OfferFront").visible)
+    local offer_name = release.pet_by_id[codec.wire_to_pet[offers[offer]]].name
+    local team_label = f.node("TeamFront/Team" .. target .. "/Name")
+    assert(f.node("OfferFront/Offer" .. offer .. "/Name").text == offer_name and not team_label.visible)
+    for i, existing in ipairs(team) do assert(snap.shop.team[i].uid == existing[2], "team slot changed during transition") end
+    f.click(offer_hit)
+    f.click(team_hit)
+    local count, buy = f.signal(11)
+    assert(count == before_buy + 1 and buy[6] == 65536 + round and buy[7] == seq and buy[8] == offer and buy[9] == target)
+    assert(f.bridge().pending_action().token == buy[11] and f.bridge().shop_snapshot().gold == 10)
+    team[target], offers[offer] = unit(offers[offer], target), 0
+    f.view(round, 2, seq + 1, stock(round, 7, offers, team), buy[11], 42)
+    assert(not f.bridge().pending_action() and f.node("TopHud/GoldVal").text == "7")
+    assert(f.bridge().shop_snapshot().team[target].uid == target and not f.bridge().shop_snapshot().pets[offer])
+    assert(team_label.visible and team_label.text == offer_name and not f.node("OfferFront/Offer" .. offer).visible)
+    local before_ready = f.signal(1)
+    f.click("ShopFront/BtnBattleHit")
+    local readies, ready = f.signal(1)
+    assert(readies == before_ready + 1 and ready[7] == seq + 1)
+    f.view(round, 2, seq + 2, stock(round, 7, offers, team), ready[11], 41, true)
+    assert(f.bridge().room_snapshot().ready and f.bridge().room_snapshot().remaining == 41)
+    print(("PASS %s humans=%d seat=%d round=%d buy=%d ack=%d gold=10->7 offer=%d team=%d")
+        :format(name, humans, snap.seat, round, buy[11], buy[11], offer, target))
+end
+
+local function return_to_lobby(f)
+    local path = f.app.raw.screen == "shop" and "TopHud/BtnLobbyHit" or "SettlementFront/BtnToLobbyHit"
+    f.click(path)
+    f.click("Overlays/BtnConfirmHit")
+    assert(f.app.raw.screen == "lobby")
+end
+
+local function continue_round(which)
+    local f = setup(1)
+    local team, offers = {unit(1, 1)}, {3, 2, 0}
+    local old = stock(1, 7, offers, team)
+    f.view(1, 2, 3, old, 0, 38)
+    if which == "continue-normal" then
+        return_to_lobby(f)
+        f.view(1, 2, 3, old, 0, 37)
+        assert(f.app.raw.screen == "lobby")
+        f.click("LobbyFront/BtnContinueHit")
+        assert(f.app.raw.screen == "shop" and f.node("TopHud/GoldVal").text == "7")
+        assert(f.signal(2) == 0 and f.signal(11) == 0)
+        f.click("OfferFront/Offer2/Hit")
+        f.click("TeamFront/Team2/Hit")
+        local count, buy = f.signal(11)
+        assert(count == 1 and buy[8] == 2 and buy[9] == 2)
+        return_to_lobby(f)
+        f.click("LobbyFront/BtnContinueHit")
+        assert(f.app.raw.screen == "shop" and f.signal(11) == 1 and f.signal(2) == 0)
+        team[2], offers[2] = unit(2, 2), 0
+        f.view(1, 2, 4, stock(1, 4, offers, team), buy[11], 36)
+        assert(f.node("TopHud/GoldVal").text == "4" and f.node("TeamFront/Team2/Name").visible)
+        local settled = stock(1, 4, offers, team)
+        f.view(1, 4, 4, settled)
+        return_to_lobby(f)
+        f.view(2, 1, 4, settled)
+        f.view(2, 2, 1, stock(2, 10, {3, 4, 5}, team), 0, 38)
+        assert(f.app.raw.screen == "lobby", "automatic room advance must keep the lobby open")
+        f.click("LobbyFront/BtnContinueHit")
+        assert(f.app.raw.screen == "shop" and f.node("TopHud/GoldVal").text == "10" and f.signal(2) == 0)
+        print("PASS " .. which)
+        return
+    end
+
+    f.view(1, 4, 3, old, 0, 1)
+    assert(f.app.raw.screen == "settlement")
+    local new_offers = {3, 4, 5}
+    local new = stock(2, 10, new_offers, team)
+    local advance
+    if which == "continue-pending" then
+        f.view(2, 2, 1, new, 0, 38)
+        f.click("SettlementFront/BtnNextRoundHit")
+        local count, packet = f.signal(2)
+        assert(count == 1 and f.bridge().pending_action().token == packet[11])
+        advance = packet[11]
+        return_to_lobby(f)
+        f.view(2, 2, 1, new, 0, 37)
+    else
+        return_to_lobby(f)
+        f.view(2, 1, 3, old)
+    end
+    assert(f.app.raw.screen == "lobby")
+    f.click("LobbyFront/BtnContinueHit")
+    local pending = f.bridge().pending_action()
+    assert(f.app.raw.screen == "settlement" and not f.node("OfferFront").visible and not f.node("TopHud").visible,
+        ("%s: Continue exposed a market before it was ready (gold=%s, pending=%s)"):format(
+            which, tostring(f.node("TopHud/GoldVal").text), tostring(pending and pending.action)))
+    assert(f.app.raw.last_settlement.round == 1)
+    f.click("OfferFront/Offer2/Hit")
+    f.click("TeamFront/Team2/Hit")
+    assert(f.signal(11) == 0 and not f.app.raw.shop_ctrl.selection)
+    if advance then
+        f.view(2, 2, 1, new, advance, 37, false, true)
+        assert(f.app.raw.screen == "settlement" and not f.bridge().pending_action())
+        return_to_lobby(f)
+        f.click("LobbyFront/BtnContinueHit")
+        assert(f.app.raw.screen == "settlement" and f.signal(2) == 1)
+        f.view(2, 2, 2, new, 0, 60)
+    else
+        f.view(2, 2, 1, new, 0, 38)
+        assert(f.signal(2) == 0, "Continue must not request a countdown extension")
+    end
+
+    assert(f.app.raw.screen == "shop" and f.node("TopHud/GoldVal").text == "10")
+    local label = release.pet_by_id[codec.wire_to_pet[4]].name
+    assert(f.node("OfferFront/Offer2/Name").text == label and f.signal(11) == 0)
+    f.click("OfferFront/Offer2/Hit")
+    f.click("TeamFront/Team2/Hit")
+    local count, buy = f.signal(11)
+    local seq = advance and 2 or 1
+    assert(count == 1 and buy[7] == seq and buy[8] == 2 and buy[9] == 2)
+    team[2], new_offers[2] = unit(4, 2), 0
+    f.view(2, 2, seq + 1, stock(2, 7, new_offers, team), buy[11], 36)
+    assert(f.node("TopHud/GoldVal").text == "7" and not f.node("OfferFront/Offer2").visible)
+    assert(f.node("TeamFront/Team2/Name").text == label)
+    print("PASS " .. which)
+end
+
+local function missed_settlement(click_while_waiting)
+    local f = setup(1)
+    local old = stock(1, 7, {3, 2, 0}, {unit(1, 1)})
+    f.view(1, 2, 3, old, 0, 38)
+    return_to_lobby(f)
+    f.view(2, 1, 3, old)
+    f.click("LobbyFront/BtnContinueHit")
+    if click_while_waiting and f.app.raw.screen == "settlement" then
+        f.click("SettlementFront/BtnNextRoundHit")
+        assert((f.app.raw.session.ack_settlement_round or 0) < 2, "waiting button acknowledged unfinished round 2")
+    end
+
+    local round_two = stock(2, 10, {3, 4, 5}, {unit(1, 1)})
+    f.view(2, 2, 1, round_two, 0, 38)
+    assert(f.app.raw.screen == "shop")
+    f.view(2, 4, 1, round_two)
+    assert(f.app.raw.screen == "settlement" and f.app.raw.last_settlement.round == 2)
+
+    local round_three = stock(3, 10, {5, 6, 7}, {unit(1, 1)})
+    f.view(3, 2, 1, round_three, 0, 38)
+    local ack = f.app.raw.session.ack_settlement_round or 0
+    assert(f.app.raw.screen == "settlement" and f.app.raw.last_settlement.round == 2 and ack < 2,
+        ("real round 2 settlement was skipped (screen=%s, acknowledged=%d)"):format(f.app.raw.screen, ack))
+    assert(not f.node("OfferFront").visible)
+    f.click("SettlementFront/BtnNextRoundHit")
+    local count, packet = f.signal(2)
+    assert(count == 1 and packet[6] == 65536 + 3)
+    f.view(3, 2, 2, round_three, packet[11], 60)
+    assert(f.app.raw.screen == "shop" and f.app.raw.session.ack_settlement_round == 2)
+    print(click_while_waiting and "PASS missed-settlement-wait-click" or "PASS missed-settlement")
+end
+
+local function ended_while_waiting()
+    local f = setup(1)
+    local old = stock(1, 7, {3, 2, 0}, {unit(1, 1)})
+    f.view(1, 2, 3, old, 0, 38)
+    return_to_lobby(f)
+    f.view(2, 1, 3, old)
+    f.click("LobbyFront/BtnContinueHit")
+    f.view(3, 5, 1, stock(3, 10, {5, 6, 7}, {unit(1, 1)}))
+    local last = f.app.raw.last_settlement
+    assert(last.round == 3, ("terminal view reused the waiting round (round=%d)"):format(last.round))
+    assert(f.app.raw.screen == "settlement" and last.ended and not last.can_next_round)
+    assert(not f.node("OfferFront").visible and not f.app.can_continue())
+    assert(f.signal(2) == 0 and f.signal(11) == 0)
+    print("PASS ended-while-waiting")
+end
+
+local selected = arg and arg[1]
+if selected then
+    if selected == "missed-settlement" or selected == "missed-settlement-wait-click" then
+        missed_settlement(selected == "missed-settlement-wait-click")
+    elseif selected == "ended-while-waiting" then
+        ended_while_waiting()
+    else
+        assert(selected == "continue-opening" or selected == "continue-pending" or selected == "continue-normal")
+        continue_round(selected)
+    end
+    return
+end
+
+for _, scenario in ipairs({
+    {"opening", 1}, {"preparation", 1}, {"settlement", 1}, {"opening", 2, 1}, {"opening", 2, 2}, {"recovery", 1},
+}) do
+    local name, humans, seat = table.unpack(scenario)
+    local f = setup(humans, false, seat)
+    local team, previous = {unit(1, 1)}, {3, 2, 0}
+    f.view(1, 2, 3, stock(1, 7, previous, team), 0, 38)
+    local offers = {3, 4, 5}
+    open_round(f, name, humans, 2, team, previous, offers)
+    open_round(f, name, humans, 3, team, offers, {5, 6, 7})
+end
+setup(2, true)
+print("PASS observer remains in lobby without a room subscription")
+
+for _, mode in ipairs({"arena", "room"}) do
+    local preview = client.new({seed = 7})
+    assert(preview:start_mode(mode))
+    assert(preview:buy_pet(1, 1))
+    assert(preview:submit_turn())
+    assert(preview:skip_battle())
+    assert(preview:next_round())
+    local vm = preview:view_model()
+    assert(vm.screen == "shop" and vm.hud.round == 2 and vm.hud.gold == 10)
+    assert(not vm.shop.team[1].empty)
+    print("PASS " .. mode .. " offline preview")
+end
+
+for _, which in ipairs({"continue-opening", "continue-pending", "continue-normal"}) do
+    continue_round(which)
+end
+
+missed_settlement(false)
+missed_settlement(true)
+ended_while_waiting()
