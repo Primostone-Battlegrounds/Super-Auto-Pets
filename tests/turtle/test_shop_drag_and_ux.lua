@@ -195,6 +195,7 @@ end
 
 -- Provide turtle_client_pkg shim for platform/turtle_ui.lua
 local client_state = require("turtle_client_state")
+local test_client
 package.loaded["turtle_client_pkg"] = {
     ui_common = common,
     ui_shop = require("turtle_ui_shop"),
@@ -204,6 +205,7 @@ package.loaded["turtle_client_pkg"] = {
     online_bridge = nil,
     create_client = function(opts)
         local c = client_state.new(opts)
+        test_client = c
         local wrap = { raw = c }
         for k, v in pairs(client_state) do
             if type(v) == "function" and k ~= "new" then
@@ -381,6 +383,114 @@ for _, case in ipairs(cases) do
         drag_to(hit, case.x, case.y, 500, 200, 21)
         hit:fire("CursorEndDrag", ui_ev(case.target_x, case.target_y, 21))
         assert(read_shop_state() ~= before, "a subsequent release with valid coordinates must commit")
+    end)
+    OnDestroy()
+    if not ok then failures[#failures + 1] = case.name .. ": " .. tostring(err) end
+end
+assert(#failures == 0, table.concat(failures, "\n"))
+
+
+-- Replay native room signals while a real Team1 drag is in progress.
+local bridge = require("turtle_online_bridge")
+local codec = bridge.build_wire_codec(require("autopets.release_data"), "release")
+local pkg = package.loaded["turtle_client_pkg"]
+pkg.ui_online, pkg.online_bridge = require("turtle_ui_online"), bridge
+dofile("./platform/turtle_ui.lua")
+
+local handlers, sent
+function script:RegisterServerSignalHandler(name, handler) handlers[name] = handler end
+function script:UnregisterServerSignalHandler(name) handlers[name] = nil end
+function game.ServerSignal(name)
+    local fields, signal = {}, {}
+    function signal:AddInt(value) fields[#fields + 1] = value end
+    signal.AddBool = signal.AddInt
+    function signal:SendSignal() sent[#sent + 1] = {name = name, fields = fields} end
+    return signal
+end
+
+local function last_lobby_request()
+    for i = #sent, 1, -1 do
+        if sent[i].name == "AP_GameChooseMode" then return sent[i].fields end
+    end
+    error("expected a lobby request")
+end
+
+local function room_view(revision, round, sequence, uid, remaining, ack)
+    local team = {{id = "reed_turtle", uid = uid}, {id = "reed_turtle", uid = 2}}
+    local formation = assert(bridge.encode_formation(team, "room", codec))
+    local wire = {round, 1, 4, 0, 0, formation[1], 0, 0, 0, 0, 0}
+    for i = 2, #formation do wire[#wire + 1] = formation[i] end
+    for i = #wire + 1, 41 do wire[i] = 0 end
+    handlers.AP_RoomView(nil, {revision, 2, 65536 + round, 1, sequence, 1, 0, false,
+        {5,5,5,5,5,5,5,5}, {}, {}, {}, wire, ack or 0, remaining})
+end
+
+local function shop_packets()
+    local out = {}
+    for _, packet in ipairs(sent) do
+        local fields = packet.fields
+        if packet.name == "AP_AuthAction" and fields[4] == 3 and fields[5] >= 10 then
+            out[#out + 1] = fields
+        end
+    end
+    return out
+end
+
+local room_cases = {
+    {name = "replaced source cannot merge", uid = 3, x = team_x[2], y = team_y},
+    {name = "replaced source cannot sell", uid = 3, x = -170, y = -358},
+    {name = "new round cannot use old drag", round = 2, x = team_x[2], y = team_y},
+    {name = "same source merges at pocket edge", x = team_x[2] + 72, y = team_y, action = 15},
+    {name = "same source sells at boundary", x = -170, y = -358, action = 13},
+    {name = "release outside sell boundary cancels", x = -170, y = -359},
+    {name = "release offscreen cancels", x = -170, y = -361},
+    {name = "release without coordinates cancels"},
+}
+for _, case in ipairs(room_cases) do
+    sent, handlers = {}, {}
+    root, stage = build_mock_root()
+    script.object = root
+    OnStart()
+    local ok, err = pcall(function()
+        handlers.AP_GameLobby(nil, {0,1,0,0,0,last_lobby_request()[3],1,1,0,0,0,0,0})
+        stage:FindChild("LobbyFront/BtnRoomHit"):fire("CursorClick")
+        local request = last_lobby_request()
+        assert(request[1] == 8, "expected room mode request")
+        handlers.AP_GameLobby(nil, {8,1,0,8,0,request[3],1,1,0,request[3],1,2,1})
+        handlers.AP_SessionToken(nil, {1,2,3})
+        room_view(1, 1, 1, 1, 60)
+        local hit = stage:FindChild(team1_path .. "/Hit")
+        local toast = stage:FindChild("ShopFront/ToastBar")
+        local hover = drag_to(hit, team_x[1], team_y, team_x[2], team_y, 30)
+        assert(toast.visible and toast.text == "松手合体", "expected same-species drag preview")
+        local round, uid = case.round or 1, case.uid or 1
+        local sequence = (case.uid or case.round) and 2 or 1
+        room_view(2, round, sequence, uid, 59)
+        local online = test_client.session.online_bridge
+        local match = online.match_state()
+        assert(match.revision == 2 and match.round == round and match.remaining == 59
+            and match.shop.team[1].uid == uid, "expected updated room snapshot")
+
+        local release = case.x and ui_ev(case.x, case.y, 30) or {touchId = hover.touchId}
+        hit:fire("CursorEndDrag", release)
+        local sent_shop = shop_packets()
+        local expected = case.action and 1 or 0
+        assert(#sent_shop == expected, string.format("expected %d shop packets, got %d (action %s)",
+            expected, #sent_shop, tostring(sent_shop[1] and sent_shop[1][5])))
+        if case.action then
+            local packet = sent_shop[1]
+            assert(packet[5] == case.action and packet[6] == 65537 and packet[7] == sequence)
+            assert(packet[8] == (case.action == 15 and 1 or 0) and packet[9] == (case.action == 15 and 2 or 1))
+            room_view(3, round, sequence + 1, uid, 58, packet[11])
+            assert(online.pending_action() == nil, "fixture must acknowledge the first operation")
+        else
+            assert(not toast.visible, "cancellation must clear the drop preview")
+            assert(stage:FindChild("TopHud/GoldVal").text == "4", "cancellation must leave gold unchanged")
+        end
+        hit:fire("CursorEndDrag", release)
+        hit:fire("CursorClick", hover)
+        assert(#shop_packets() == expected, "duplicate release or trailing click sent another operation")
+        assert(not stage:FindChild("ShopFront/Tooltip").visible, "trailing click must not select")
     end)
     OnDestroy()
     if not ok then failures[#failures + 1] = case.name .. ": " .. tostring(err) end
