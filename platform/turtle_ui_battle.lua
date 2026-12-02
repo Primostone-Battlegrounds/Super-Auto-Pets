@@ -197,17 +197,20 @@ local function render_life_count(stage, name, index, count, filled, x, width)
     common.set_img_vis(node, count > 0)
 end
 
-local function render_player_tag(stage, tag, hud)
+local function render_player_tag(stage, tag, hud, team_name)
     local lives = hud.lives or 0
     local capacity = math.max(hud.max_lives or 0, lives)
     local grouped = capacity > common.LIFE_HEART_SLOTS
-    local width = grouped and 656 or 284
+    -- Reserve room for the six-character name and the win count before the first heart.
+    local extra_width = team_name and 88 or 0
+    local width = (grouped and 656 or 284) + extra_width
+    local heart_x = -446 + extra_width
     tag:SetAnchoredPosition(-602 + width / 2, -322); tag:SetSizeDelta(width, 38)
-    tag.text = string.format(" 我方阵容 · 胜 %d", hud.wins or 0)
+    tag.text = string.format(" %s · 胜 %d", team_name or "我方阵容", hud.wins or 0)
 
     if grouped then
-        render_life_count(stage, "WinVal", 1, lives, true, -446, 230)
-        render_life_count(stage, "Summary", 2, capacity - lives, false, -183, 220)
+        render_life_count(stage, "WinVal", 1, lives, true, heart_x, 230)
+        render_life_count(stage, "Summary", 2, capacity - lives, false, -183 + extra_width, 220)
         for i = 3, common.LIFE_HEART_SLOTS do common.set_life_heart(stage, i, nil) end
         return
     end
@@ -217,7 +220,7 @@ local function render_player_tag(stage, tag, hud)
     for i = 1, common.LIFE_HEART_SLOTS do
         local filled
         if i <= capacity then filled = i <= lives end
-        common.set_life_heart(stage, i, filled, -446 + (i - 1) * 27, -322, 22)
+        common.set_life_heart(stage, i, filled, heart_x + (i - 1) * 27, -322, 22)
     end
 end
 
@@ -374,7 +377,7 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
     battle_front:GetChild("BtnPauseLabel").text = bvm.paused and "继续" or "暂停"
     battle_front:GetChild("BtnSpeedLabel").text = tostring(bvm.speed or 1) .. "x"
     battle_front:GetChild("EventText").text = format_event_banner(bvm, pet_index)
-    render_player_tag(stage, battle_front:GetChild("PlayerTag"), vm.hud or {})
+    render_player_tag(stage, battle_front:GetChild("PlayerTag"), vm.hud or {}, vm.team_name)
     battle_front:GetChild("EnemyTag").text = "对手 · " .. tostring(bvm.opponent_label or "镜像战队")
 
     render_vfx(battle_front, frame)

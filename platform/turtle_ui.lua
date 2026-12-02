@@ -87,7 +87,7 @@ local function make_entry_transport()
 end
 
 local function overlay_open()
-    return standings_open or (raw_client ~= nil and (raw_client.settings_open or raw_client.guide_open
+    return standings_open or (app and app.team_name_picker()) or (raw_client ~= nil and (raw_client.settings_open or raw_client.guide_open
         or raw_client.exit_open or raw_client.confirm_lobby_open or raw_client.confirm_abandon))
 end
 local function close_all_overlays()
@@ -164,13 +164,21 @@ local function bind_ev(node, ev_type, fn)
     bindings[#bindings + 1] = {node, ev_type, fn}
 end
 
-local function on_click(path, fn)
+local function on_click(path, fn, name_action)
     local is_overlay = string.sub(path, 1, 9) == "Overlays/"
     bind_ev(stage:FindChild(path), CLICK, function()
-        if not is_overlay and overlay_open() then return end
+        if app.team_name_picker() then
+            if name_action then name_action(); refresh_all() end
+            return
+        end
+        if not fn or (not is_overlay and overlay_open()) then return end
         if not is_overlay and raw_client and raw_client.mode_intro_open then app.close_mode_intro() end
         press, drag = nil, nil; fn(); refresh_all()
     end)
+end
+
+local function name_word(kind, index)
+    return function() app.select_team_name_word(kind, index) end
 end
 
 local function event_to_stage_pos(event)
@@ -380,7 +388,7 @@ local function wire_all()
         local sel = raw_client.shop_ctrl and raw_client.shop_ctrl.selection
         if sel and sel.kind == "team" then app.sell_pet(sel.index) end
     end)
-    on_click("ShopFront/BtnBattleHit", function() standings_open = false; app.submit_turn() end)
+    on_click("ShopFront/BtnBattleHit", function() standings_open = false; app.request_battle() end)
 
     -- Battle Playback
     on_click("BattleFront/BtnPrevHit", function() app.step_battle_prev() end)
@@ -445,7 +453,8 @@ local function wire_all()
     end
 
     -- Overlays (Settings 3-state audio / Standings / Guide / Exit / Confirm Lobby)
-    on_click("Overlays/BtnCloseHit", close_all_overlays)
+    on_click("Overlays/BtnCloseHit", close_all_overlays, name_word("prefix", 3))
+    on_click("Overlays/NameCommitHit", nil, function() app.confirm_team_name() end)
     on_click("Overlays/BtnConfirmHit", function()
         if raw_client and raw_client.exit_open then
             app.toggle_exit(false); if audio then audio.stop() end
@@ -459,19 +468,23 @@ local function wire_all()
                 if selection.target == "arena" then start_arena() end
             end
         else close_all_overlays(); return_to_lobby() end
-    end)
+    end, name_word("suffix", 3))
     on_click("Overlays/SettingsBody/ToggleSoundHit", function()
         local nxt = AUDIO_CYCLE[raw_client.settings.audio_mode or "all"] or "all"
         app.update_settings({audio_mode = nxt})
         if not raw_client.settings.sound_enabled and audio then audio.stop() end
         sync_bgm(true)
-    end)
-    on_click("Overlays/SettingsBody/ToggleShakeHit", function() app.update_settings({screen_shake = not raw_client.settings.screen_shake}) end)
+    end, name_word("prefix", 1))
+    on_click("Overlays/SettingsBody/ToggleShakeHit", function()
+        app.update_settings({screen_shake = not raw_client.settings.screen_shake})
+    end, name_word("suffix", 1))
     on_click("Overlays/SettingsBody/ToggleSpeedHit", function()
         local sp = raw_client.settings.default_speed or 1
         app.update_settings({default_speed = sp == 1 and 2 or sp == 2 and 3 or 1})
-    end)
-    on_click("Overlays/SettingsBody/ToggleTipsHit", function() app.update_settings({beginner_tips = not raw_client.settings.beginner_tips}) end)
+    end, name_word("prefix", 2))
+    on_click("Overlays/SettingsBody/ToggleTipsHit", function()
+        app.update_settings({beginner_tips = not raw_client.settings.beginner_tips})
+    end, name_word("suffix", 2))
 end
 
 function OnStart()

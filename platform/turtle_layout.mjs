@@ -386,9 +386,12 @@ function buildOverlays() {
     img('Scrim', [0, 0], [1280, 720], PALETTE.scrim, IMG.rect, { opacity: 0.52 }),
     img('ModalPaper', [0, 0], [720, 430], PALETTE.parchment, IMG.parchment),
     txt('ModalTitle', [0, 174], [640, 46], '游戏设置', 25, PALETTE.inkText),
-    ...btnFlat('BtnClose', [0, -162], [186, 50], '返回', IMG.whitePlate, PALETTE.ctaPrimary, PALETTE.creamText, 19),
-    ...btnFlat('BtnConfirm', [118, -162], [186, 50], '返回大厅', IMG.whitePlate, PALETTE.ctaDanger, PALETTE.creamText, 19, {
-      bgOpts: { visible: false, active: false },
+    ...pillFlat('BtnClose', [0, -162], [186, 50], '返回', PALETTE.ctaPrimary, PALETTE.creamText, 19),
+    ...pillFlat('BtnConfirm', [118, -162], [186, 50], '返回大厅', PALETTE.ctaDanger, PALETTE.creamText, 19, {
+      txtOpts: { visible: false, active: false },
+      hitOpts: { visible: false, active: false },
+    }),
+    ...pillFlat('NameCommit', [0, -162], [224, 50], '确认并出战', PALETTE.ctaPrimary, PALETTE.creamText, 20, {
       txtOpts: { visible: false, active: false },
       hitOpts: { visible: false, active: false },
     }),

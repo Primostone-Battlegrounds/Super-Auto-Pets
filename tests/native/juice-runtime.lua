@@ -569,11 +569,14 @@ test("standalone Turtle updates its sample battle and stops audio on disable and
         end
         env.OnStart()
         assert(ticking(), "Turtle v4 must enable updates on start")
-        -- Lobby -> Arena Shop -> Buy 1 pet -> Start Battle
+        -- Lobby -> Arena Shop -> Buy 1 pet -> Name the team -> Start Battle
         press("Stage/LobbyFront/BtnArenaHit")
         press("Stage/OfferFront/Offer1/Hit")
         press("Stage/TeamFront/Team1/Hit")
         press("Stage/ShopFront/BtnBattleHit")
+        press("Stage/Overlays/SettingsBody/ToggleSoundHit")
+        press("Stage/Overlays/SettingsBody/ToggleShakeHit")
+        press("Stage/Overlays/NameCommitHit")
 
         local base_x, base_y = slot1.x, slot1.y
         local moved, scaled, shaken = false, false, false

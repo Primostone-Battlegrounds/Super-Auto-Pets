@@ -210,6 +210,7 @@ function M.new(opts)
     local match, shop_snap, last_replay, last_mismatch, pending_act, last_rej, handlers
     local mismatch_count, act_token, last_rev, last_ver, replays_by_round, snapshots_by_round = 0, 0, 0, 0, {}, {}
     local session_tok, pending_bgm, announced, terminal_mode
+    local ready_receipts = {}
     local maybe_enter
     local function notify(kind, payload) if opts.on_update then opts.on_update(kind, payload) end end
     local function reg_sig(name) if connected and transport and not reg_sigs[name] then reg_sigs[name] = true; transport.register(name, handlers[name]) end end
@@ -240,7 +241,12 @@ function M.new(opts)
         local m = MODE_NAMES[lb.mode_id] or (match and match.mode)
         if not m then return nil, "not_in_room" end
         ensure_mode_sigs(m)
-        if retransmit and pending_act then local p = pending_act; return send_req(m, p.action, p.round, p.sequence, p.token, p.from, p.to, p.flag) end
+        if retransmit and pending_act then
+            local p = pending_act
+            local receipt = ready_receipts[p.token]
+            if receipt then receipt.retransmitted = true end
+            return send_req(m, p.action, p.round, p.sequence, p.token, p.from, p.to, p.flag)
+        end
         return send_req(m, 0, m == "duel" and (match and match.round or 0) or 0, 0, 0, 0, 0, 0)
     end
     local function send_lobby(requested, fill)
@@ -299,6 +305,7 @@ function M.new(opts)
         match, shop_snap, last_replay, last_mismatch, pending_act, last_rej = nil, nil, nil, nil, nil, nil
         last_rev, last_ver, replays_by_round, snapshots_by_round = 0, 0, {}, {}
         announced, terminal_mode = nil, nil
+        ready_receipts = {}
     end
     local function accept_round(mode, value, final)
         local wire = type(value) == "number" and math.tointeger(value)
@@ -447,15 +454,44 @@ function M.new(opts)
         if opts.on_replay then opts.on_replay(rec) end
         notify("replay", rec)
     end
+    local function wrong_pending_ready_seat(mode, seat)
+        if not lb.lifecycle or lb.match_id <= 0 or lb.phase ~= RUNNING or lb.participant ~= 1 then return false end
+        local receipt = pending_act and ready_receipts[pending_act.token]
+        return receipt and receipt.callback and receipt.mode == mode and receipt.match_id == lb.match_id
+            and seat ~= receipt.seat
+    end
+
+    -- Resolve an exact READY receipt without letting an old packet roll back the view.
+    local function accept_ready_receipt(mode, round, seat, revision, ack, sequence, ready, ready_phase)
+        local receipt = ready_receipts[ack]
+        if not receipt or not receipt.callback or receipt.mode ~= mode or round ~= 1 or seat ~= receipt.seat
+            or receipt.match_id ~= lb.match_id or revision <= receipt.revision then return false end
+        local callback = receipt.callback
+        if ready == true and ready_phase and sequence == receipt.sequence + 1 then
+            receipt.callback = nil
+            -- An earlier choice at the same sequence may have set READY before this echo.
+            return not receipt.ambiguous and callback(true)
+        end
+        if ready == false and sequence == receipt.sequence then
+            receipt.callback = nil
+            if not receipt.retransmitted then ready_receipts[ack] = nil end
+            return callback(false)
+        end
+        return false
+    end
+
     local function on_duel_snapshot(_, v)
         local players, seat, round, phase_id, is_ready, continued, settlements, version, next_seq, winner, reason, remaining, ack, lives, opp_lives, outcome = table.unpack(v)
         round = accept_round("duel", round, phase_id == 2)
-        if not round then return end
+        if not round or wrong_pending_ready_seat("duel", seat) then return end
+        local ready_accepted = accept_ready_receipt("duel", round, seat, version, ack, next_seq, is_ready,
+            phase_id == 0 or phase_id == 3)
         local acked = pending_act and pending_act.token == ack
         local rejected = acked and round == pending_act.round and next_seq == pending_act.sequence
         if acked then pending_act = nil end
         if match and (round < match.round or version <= last_ver) then
-            if rejected then last_rej = {round = round, reason = "action_rejected"}; notify("rejected", last_rej) end
+            if rejected then last_rej = {round = round, reason = "action_rejected"}; notify("rejected", last_rej)
+            elseif ready_accepted then notify("match", match) end
             return
         end
         if pending_act and (round > pending_act.round or next_seq > pending_act.sequence or phase_id == 2) then pending_act = nil end
@@ -493,9 +529,18 @@ function M.new(opts)
     local function on_room_view(_, v)
         local revision, phase_id, round, seat, next_seq, humans, winner, is_ready, lives, places, opponents, results, raw, ack, remaining = table.unpack(v)
         round = accept_round("room", round, phase_id == 5)
-        if not round or (match and round < match.round) then return end
+        if not round or wrong_pending_ready_seat("room", seat) then return end
+        local ready_accepted = accept_ready_receipt("room", round, seat, revision, ack, next_seq, is_ready, phase_id == 2)
+        if match and round < match.round then
+            if ready_accepted then notify("match", match) end
+            return
+        end
         local acked = pending_act and round == pending_act.round and ack == pending_act.token
-        if revision <= last_rev then if acked then pending_act = nil; notify("match", match) end; return end
+        if revision <= last_rev then
+            if acked then pending_act = nil end
+            if acked or ready_accepted then notify("match", match) end
+            return
+        end
         local rejected = acked and next_seq == pending_act.sequence and match and match.phase_id == phase_id
         if acked or (pending_act and (next_seq > pending_act.sequence or (match and (round ~= match.round or phase_id ~= match.phase_id)))) then pending_act = nil end
         last_rej, last_rev, disconnected = rejected and {round = round, reason = "action_rejected"} or nil, revision, false
@@ -550,14 +595,29 @@ function M.new(opts)
             if r then verify_replay("room", r, l, rt, o, s, a, b) end
         end,
     }
-    local function send_mutating(action, from, to, flag)
+    local function send_mutating(action, from, to, flag, ready_request)
         if not match or match.seat <= 0 then return nil, "not_in_room" end
         if disconnected then return nil, "disconnected" elseif pending_act then return nil, "action_in_progress" elseif match.next_sequence == 0 then return nil, "wrong_phase" end
         act_token = act_token % 2147483646 + 1
         pending_act = {action = action, round = match.round, sequence = match.next_sequence, token = act_token, from = from or 0, to = to or 0, flag = flag or 0, age = 0, retried = false}
-        local ok, err = send_req(match.mode, action, pending_act.round, pending_act.sequence, act_token, pending_act.from, pending_act.to, pending_act.flag)
-        if not ok then pending_act = nil; return nil, err end
-        return true, act_token
+        local token = act_token
+        if ready_request then
+            local scope, sequence = ready_request.scope, pending_act.sequence
+            local ambiguous = false
+            for _, earlier in pairs(ready_receipts) do
+                if earlier.match_id == scope.match_id and earlier.seat == scope.seat and earlier.sequence == sequence
+                    and earlier.choice ~= ready_request.choice then
+                    ambiguous = true
+                    break
+                end
+            end
+            ready_receipts[token] = {mode = match.mode, match_id = scope.match_id, seat = scope.seat,
+                sequence = sequence, revision = match.mode == "room" and last_rev or last_ver,
+                choice = ready_request.choice, callback = ready_request.on_result, ambiguous = ambiguous}
+        end
+        local ok, err = send_req(match.mode, action, pending_act.round, pending_act.sequence, token, pending_act.from, pending_act.to, pending_act.flag)
+        if not ok then pending_act, ready_receipts[token] = nil, nil; return nil, err end
+        return true, token
     end
     local api = {}
     local function bind_active()
@@ -640,10 +700,16 @@ function M.new(opts)
         local code, from, to, flag = M.encode_shop_action(action, cmd); if not code then return nil, from, to end
         return send_mutating(code, from, to, flag)
     end
-    function api.send_ready()
+    function api.send_ready(ready_request)
         if not match or match.phase ~= "preparation" or match.ready or not match.active then return nil, "wrong_phase" end
+        if ready_request then
+            local scope = ready_request.scope
+            if match.round ~= 1 or not scope or match.match_id ~= scope.match_id or match.seat ~= scope.seat then
+                return nil, "wrong_phase"
+            end
+        end
         if not shop_snap or #(shop_snap.team or {}) == 0 then return nil, "empty_team" end
-        return send_mutating(1, 0, 0, 0)
+        return send_mutating(1, 0, 0, 0, ready_request)
     end
     function api.send_advance()
         if not match then return nil, "not_in_room" end

@@ -402,6 +402,33 @@ function makeHelpers(session) {
 
   const readText = trail => findControl(trail).text;
 
+  const startNamedBattle = () => {
+    const readyCount = () => session.server.inbound().filter(({ name, values }) =>
+      (name === 'AP_DuelRequest' || name === 'AP_RoomRequest') && values[0] === 1).length;
+    const readyBefore = readyCount();
+    const overlay = 'Stage/Overlays/';
+    click('Stage/ShopFront/BtnBattleHit');
+    assert.equal(findControl('Stage/Overlays').visible, true, 'First battle must open the team name picker');
+    const readWords = controls => controls.map(control => readText(overlay + control + 'Label'));
+    const prefixes = readWords(['SettingsBody/ToggleSound', 'SettingsBody/ToggleSpeed', 'BtnClose']);
+    const suffixes = readWords(['SettingsBody/ToggleShake', 'SettingsBody/ToggleTips', 'BtnConfirm']);
+    for (const column of [prefixes, suffixes]) {
+      assert.equal(new Set(column).size, 3);
+      assert.ok(column.every(word => /^\p{Script=Han}{2,3}$/u.test(word)));
+    }
+    const commit = findControl(overlay + 'NameCommitHit');
+    const active = () => simSession.runtimeLayout(session).get(commit.Id)?.activeInHierarchy === true;
+    assert.equal(active(), false);
+    click(overlay + 'SettingsBody/ToggleSoundHit');
+    assert.equal(active(), false);
+    click(overlay + 'SettingsBody/ToggleShakeHit');
+    const selected = prefixes[0] + suffixes[0];
+    assert.equal(readText(overlay + 'ModalTitle'), selected);
+    assert.equal(readyCount(), readyBefore);
+    click(overlay + 'NameCommitHit');
+    return selected;
+  };
+
   const auditAndCapture = async (filename, label) => {
     const paths = new Map();
     const activeHits = [];
@@ -488,7 +515,7 @@ function makeHelpers(session) {
     assert.ok(!paint.some(item => ids.includes(item.id)), 'Battle/settlement stats must stay hidden');
   };
 
-  return { findControl, screenRect, click, readText, auditAndCapture, assertLifeStatsHidden };
+  return { findControl, screenRect, click, readText, startNamedBattle, auditAndCapture, assertLifeStatsHidden };
 }
 
 const report = [];
@@ -506,7 +533,7 @@ for (const cfg of [
   }
   assert.equal(session.mountError, null, `Arena mountError (${cfg.tag}): ${session.mountError}`);
   for (let i = 0; i < 6; i++) simSession.stepPlay(session, 1 / 60);
-  const { findControl, click, readText, auditAndCapture, assertLifeStatsHidden } = makeHelpers(session);
+  const { findControl, click, readText, startNamedBattle, auditAndCapture, assertLifeStatsHidden } = makeHelpers(session);
 
   // Capture Lobby (clean initial state)
   report.push(await auditAndCapture(`sim-lobby-${cfg.tag}.png`, `Lobby (${cfg.tag})`));
@@ -561,7 +588,8 @@ for (const cfg of [
   }
 
   // Arena Battle + playback controls (speed, pause, step, skip)
-  click('Stage/ShopFront/BtnBattleHit');
+  const arenaName = startNamedBattle();
+  assert.equal(readText('Stage/BattleFront/PlayerTag').trim(), arenaName + ' · 胜 0');
   click('Stage/BattleFront/BtnSpeedHit');
   assert.equal(readText('Stage/BattleFront/BtnSpeedLabel'), '2x');
   click('Stage/BattleFront/BtnPauseHit');
@@ -569,6 +597,7 @@ for (const cfg of [
   click('Stage/BattleFront/BtnNextHit');
   click('Stage/BattleFront/BtnSkipHit');
   assert.match(readText('Stage/SettlementFront/ModeBadge'), /单人竞技场/);
+  assert.equal(readText('Stage/Summary'), '第 1 轮 · ' + arenaName);
 
   // Mid-settlement SettlementFront/BtnToLobbyHit -> unified 返回大厅 confirm modal -> Cancel stays -> Confirm returns to Lobby -> Continue resumes Settlement
   click('Stage/SettlementFront/BtnToLobbyHit');
@@ -677,7 +706,7 @@ for (const cfg of [
   assertLifeStatsHidden();
   click('Stage/OfferFront/Offer1/Hit');
   click('Stage/TeamFront/Team1/Hit');
-  click('Stage/ShopFront/BtnBattleHit');
+  startNamedBattle();
   const { paint: freshBattlePaint } = simSession.playSnapshot(session, { paint: true });
   for (let i = 1; i <= 5; i++) {
     const heart = findControl(`Stage/Heart${i}`);
@@ -714,7 +743,7 @@ modeReceipts.arena = {
   });
   assert.equal(session.mountError, null, `Duel mountError: ${session.mountError}`);
   for (let i = 0; i < 4; i++) simSession.stepPlay(session, 1 / 60);
-  const { findControl, click, readText } = makeHelpers(session);
+  const { findControl, click, readText, startNamedBattle } = makeHelpers(session);
 
   // (a) Unsynced click-to-retry: clicking BtnRoomHit / BtnDuelHit BEFORE AP_GameLobby must fire retry AP_GameChooseMode(mode=0) and show /重试同步/!
   for (const [btn, forbiddenMode] of [['Stage/LobbyFront/BtnRoomHit', 8], ['Stage/LobbyFront/BtnDuelHit', 2]]) {
@@ -837,18 +866,22 @@ modeReceipts.arena = {
   simSession.stepPlay(session, 1 / 60);
   assert.equal(readText('Stage/TopHud/GoldVal'), '7');
 
-  // Player 1 clicks Battle (ready) -> real AP_DuelRequest(action=1)
+  // Player 1 confirms the team name and transmits AP_DuelRequest(action=1).
   simSession.setPlayView(session, 1);
-  click('Stage/ShopFront/BtnBattleHit');
+  const duelName = startNamedBattle();
   const p1Ready = session.server.inbound().filter(e => e.playerIndex === 1 && e.name === 'AP_DuelRequest' && e.values[0] === 1).at(-1);
   assert.ok(p1Ready, 'P1 must transmit real AP_DuelRequest(action=1 ready)');
 
-  // Server settles round 1 (phase=1)
+  // The token-bearing READY receipt and later settlement are separate views.
+  const duelNext = p1Ready.values[2] + 1;
+  session.server.sendToClient('AP_DuelSnapshot',
+    [2, 1, duelGeneration + 1, 0, true, false, 0, ++duelVer, duelNext, 0, 0, 30, p1Ready.values[3], 5, 5, 0],
+    { target: 'Player1' });
   duelVer++;
   const dOut = wireOracle.duel.outcome;
   const p1Lives = dOut === 2 ? 4 : 5;
   const p2Lives = dOut === 1 ? 4 : 5;
-  session.server.sendToClient('AP_DuelSnapshot', [2, 1, duelGeneration + 1, 1, true, false, 1, duelVer, 1, 0, 0, 30, p1Ready.values[3], p1Lives, p2Lives, dOut], { target: 'Player1' });
+  session.server.sendToClient('AP_DuelSnapshot', [2, 1, duelGeneration + 1, 1, true, false, 1, duelVer, duelNext, 0, 0, 30, 0, p1Lives, p2Lives, dOut], { target: 'Player1' });
   session.server.sendToClient('AP_DuelSnapshot', [2, 2, duelGeneration + 1, 1, true, false, 1, duelVer, 1, 0, 0, 30, 0, p2Lives, p1Lives, dOut], { target: 'Player2' });
   simSession.stepPlay(session, 1 / 60);
 
@@ -865,6 +898,7 @@ modeReceipts.arena = {
   for (let f = 0; f < 30; f++) simSession.stepPlay(session, 1 / 60);
   click('Stage/BattleFront/BtnSkipHit');
   assert.match(readText('Stage/SettlementFront/ModeBadge'), /好友 1v1/);
+  assert.equal(readText('Stage/Summary'), '第 1 轮 · ' + duelName);
   assert.equal(readText('Stage/SettlementFront/BtnNextRoundLabel'), '确认下一轮', 'Duel mid-match settlement CTA must say 确认下一轮');
   click('Stage/SettlementFront/BtnNextRoundHit');
   const p1Cont = session.server.inbound().filter(e => e.playerIndex === 1 && e.name === 'AP_DuelRequest' && e.values[0] === 2).at(-1);
@@ -930,7 +964,7 @@ for (const cfg of [
   });
   assert.equal(session.mountError, null, `Room mountError (${cfg.tag}): ${session.mountError}`);
   for (let i = 0; i < 4; i++) simSession.stepPlay(session, 1 / 60);
-  const { findControl, screenRect, click, readText, auditAndCapture } = makeHelpers(session);
+  const { findControl, screenRect, click, readText, startNamedBattle, auditAndCapture } = makeHelpers(session);
 
   const initIn = session.server.inbound();
   const p1Poll = initIn.findLast(e => e.playerIndex === 1 && e.name === 'AP_GameChooseMode');
@@ -1021,32 +1055,37 @@ for (const cfg of [
     simSession.setPlayView(session, 1);
   }
 
-  // Player 1 clicks Battle (ready) -> real AP_RoomRequest(action=1)
-  click('Stage/ShopFront/BtnBattleHit');
+  // Player 1 confirms the team name and transmits AP_RoomRequest(action=1).
+  const roomName = startNamedBattle();
   const rReady = session.server.inbound().filter(e => e.playerIndex === 1 && e.name === 'AP_RoomRequest' && e.values[0] === 1).at(-1);
   assert.ok(rReady, 'P1 must send real AP_RoomRequest(action=1 ready)');
 
-  // Server delivers authoritative Round 1 battle view + verified AP_RoomReplay (3v3 release pets) -> capture Clash VFX!
-  rev++;
+  // The replay and newer settlement arrive before the token-bearing READY receipt.
+  const readyRevision = ++rev;
+  const roomNext = rReady.values[2] + 1;
   const rOut = wireOracle.room.outcome;
   const r1Lives = [rOut === 2 ? 4 : 5, rOut === 1 ? 4 : 5, 5, 4, 5, 4, 5, 4];
   const r1Opps = [2, 1, 4, 3, 6, 5, 8, 7];
   const r1Res = [rOut, rOut === 1 ? 2 : (rOut === 2 ? 1 : 3), 1, 2, 1, 2, 1, 2];
-  session.server.sendToClient('AP_RoomView', [rev, 4, roomGeneration + 1, 1, 1, 2, 0, true, r1Lives, zeros8, r1Opps, r1Res, r1P1After, rReady.values[6], 20], { target: 'Player1' });
   session.server.sendToClient('AP_RoomReplay', [roomGeneration + 1, 1, 2, rOut, wireOracle.room.seed, wireOracle.room.first, wireOracle.room.second], { target: 'Player1' });
+  session.server.sendToClient('AP_RoomView', [++rev, 4, roomGeneration + 1, 1, roomNext, 2, 0, false, r1Lives, zeros8, r1Opps, r1Res, r1P1After, 0, 20], { target: 'Player1' });
+  simSession.stepPlay(session, 1 / 60);
+  assert.match(readText('Stage/BattleFront/PlayerTag'), /我方阵容/);
+  session.server.sendToClient('AP_RoomView', [readyRevision, 2, roomGeneration + 1, 1, roomNext, 2, 0, true, r1Lives, zeros8, r1Opps, zeros8, r1P1After, rReady.values[6], 30], { target: 'Player1' });
 
   const assertLifeHearts = lives => {
     const tag = findControl('Stage/BattleFront/PlayerTag');
-    assert.match(tag.text.trim(), /^我方阵容 · 胜 \d+$/, `Battle player tag (${cfg.tag})`);
+    assert.equal(tag.text.trim(), roomName + ' · 胜 0', `Battle player tag (${cfg.tag})`);
     const rect = screenRect(tag);
     const stageRect = screenRect(findControl('Stage'));
     const { paint } = simSession.playSnapshot(session, { paint: true });
     const tagIndex = paint.findIndex(item => item.id === tag.Id);
     assert.ok(tagIndex >= 0, `Player tag must paint (${cfg.tag})`);
-    assert.ok(Math.abs(rect.w - (cfg.tag === '1600x900' ? 355 : 284)) < 0.01);
+    const scale = cfg.tag === '1600x900' ? 1.25 : 1;
+    assert.ok(Math.abs(rect.w - 372 * scale) < 0.01);
     assert.ok(rect.left > stageRect.left && rect.right < stageRect.right &&
       rect.bottom > stageRect.bottom && rect.top < stageRect.top);
-    let left = rect.left + 144 * (rect.w / 284);
+    let left = rect.left + [...tag.text].length * 16 * scale;
     for (let i = 1; i <= 5; i++) {
       const heart = findControl(`Stage/Heart${i}`);
       const box = screenRect(heart);
@@ -1062,7 +1101,7 @@ for (const cfg of [
   };
   const sendBattleLives = lives => {
     const changed = [lives, ...r1Lives.slice(1)];
-    session.server.sendToClient('AP_RoomView', [++rev, 4, roomGeneration + 1, 1, 1, 2, 0, true, changed, zeros8, r1Opps, r1Res, r1P1After, rReady.values[6], 20], { target: 'Player1' });
+    session.server.sendToClient('AP_RoomView', [++rev, 4, roomGeneration + 1, 1, roomNext, 2, 0, false, changed, zeros8, r1Opps, r1Res, r1P1After, 0, 20], { target: 'Player1' });
     simSession.stepPlay(session, 1 / 60);
   };
   simSession.stepPlay(session, 1 / 60);
@@ -1094,6 +1133,7 @@ for (const cfg of [
   // Skip battle -> Round 1 settlement (verify P1-1: button says 等待下一轮 and sends AP_RoomRequest(0), never app.restart!)
   click('Stage/BattleFront/BtnSkipHit');
   assert.match(readText('Stage/SettlementFront/ModeBadge'), /八人吃鸡锦标赛/);
+  assert.equal(readText('Stage/Summary'), '第 1 轮 · ' + roomName);
   const { paint: settlementPaint } = simSession.playSnapshot(session, { paint: true });
   const settlementPaper = findControl('Stage/SettlementBase/CardPaper');
   const paperIndex = settlementPaint.findIndex(item => item.id === settlementPaper.Id);

@@ -282,10 +282,10 @@ function adapter.apply_shop(ses, action, cmd)
     })
 end
 
-function adapter.submit_ready(ses)
+function adapter.submit_ready(ses, on_ready_receipt)
     if not ses then return nil, "wrong_phase" end
     if ses.authority == "server" and ses.online_bridge then
-        local ok, res = server_action(ses, "send_ready")
+        local ok, res = server_action(ses, "send_ready", on_ready_receipt)
         if ok then ses.waiting_opponent = true end
         return ok, res
     end

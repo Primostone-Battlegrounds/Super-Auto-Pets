@@ -181,9 +181,10 @@ function M.render_settlement(stage, pool, vm)
         common.set_life_heart(stage, i, i <= lives, -64 + (i - 1) * 32, 122, 26)
     end
     local summary = stage:GetChild("Summary")
-    summary:SetAnchoredPosition(236, 122); summary:SetSizeDelta(182, 36)
+    local width = vm.team_name and 280 or 182
+    summary:SetAnchoredPosition(145 + width / 2, 122); summary:SetSizeDelta(width, 36)
     summary.fontColor = C_TEXT_MUTED
-    local showcase_lbl = s.victory and "夺冠阵容" or (s.ended and "淘汰阵容" or "本轮阵容")
+    local showcase_lbl = vm.team_name or (s.victory and "夺冠阵容" or (s.ended and "淘汰阵容" or "本轮阵容"))
     summary.text = string.format("第 %d 轮 · %s", s.round or 1, showcase_lbl)
     common.set_img_vis(summary, true)
 
@@ -326,8 +327,63 @@ function M.render_petpedia(stage, pool, vm)
     end
 end
 
+local NAME_WORDS = {
+    {"ToggleSound", "ToggleShake"}, {"ToggleSpeed", "ToggleTips"},
+}
+local SETTINGS_BUTTONS = {"ToggleSound", "ToggleShake", "ToggleSpeed", "ToggleTips"}
+local C_MODAL_TEXT = common.hex("#FFFDF5")
+
+local function style_choice(parent, key, text, selected)
+    local label = parent:GetChild(key .. "Label")
+    label.text, label.fontColor = text, C_TEXT_INK
+    label.bgColor = selected and C_CARD_SEL or C_CARD_IDLE
+end
+
+local function size_button(parent, key, w, h)
+    parent:GetChild(key .. "Label"):SetSizeDelta(w, h)
+    parent:GetChild(key .. "Hit"):SetSizeDelta(w, h)
+end
+
+local function render_team_name(ov, picker, busy)
+    local sb = ov:GetChild("SettingsBody")
+    common.set_vis(sb, true)
+    common.set_vis(ov:GetChild("StandingsBody"), false)
+    common.set_vis(ov:GetChild("GuideBody"), false)
+    for row, buttons in ipairs(NAME_WORDS) do
+        local y = 79 - (row - 1) * 58
+        local prefix, suffix = picker.prefixes[row], picker.suffixes[row]
+        size_button(sb, buttons[1], 186, 48)
+        size_button(sb, buttons[2], 186, 48)
+        common.set_btn_pos(sb, buttons[1], -118, y)
+        common.set_btn_pos(sb, buttons[2], 118, y)
+        style_choice(sb, buttons[1], prefix.text, picker.prefixId == prefix.id)
+        style_choice(sb, buttons[2], suffix.text, picker.suffixId == suffix.id)
+    end
+    local prefix, suffix = picker.prefixes[3], picker.suffixes[3]
+    common.set_btn_vis(ov, "BtnClose", true)
+    common.set_btn_vis(ov, "BtnConfirm", true)
+    common.set_btn_pos(ov, "BtnClose", -118, -25)
+    common.set_btn_pos(ov, "BtnConfirm", 118, -25)
+    style_choice(ov, "BtnClose", prefix.text, picker.prefixId == prefix.id)
+    style_choice(ov, "BtnConfirm", suffix.text, picker.suffixId == suffix.id)
+    ov:GetChild("ModalTitle").text = picker.preview
+        or (picker.timed and "各选一个词 · 超时沿用席位名" or "给队伍起名")
+    local commit = ov:GetChild("NameCommitLabel")
+    local available = picker.preview ~= nil and not busy
+    commit.text = busy and "等待就绪确认…" or ((picker.retry or picker.submission) and "重试出战" or "确认并出战")
+    commit.bgColor = available and C_BTN_PRIMARY or C_BTN_DISABLED
+    ov:GetChild("NameCommitHit"):SetActive(available)
+end
+
 function M.render_overlays(stage, vm, standings_open, online_lb)
     local ov = stage:GetChild("Overlays")
+    local picker = vm.team_name_picker
+    common.set_btn_vis(ov, "NameCommit", picker ~= nil)
+    if picker then
+        common.set_vis(ov, true)
+        render_team_name(ov, picker, vm.team_name_busy)
+        return
+    end
     local show_settings = vm.settings_open == true
     local abandon = vm.confirm_abandon
     local show_abandon = not show_settings and abandon ~= nil
@@ -345,7 +401,9 @@ function M.render_overlays(stage, vm, standings_open, online_lb)
     common.set_vis(sb, show_settings); common.set_vis(st, show_standings)
     common.set_vis(gb, show_guide or show_exit or show_confirm or (mi ~= nil))
 
-    local close_lbl = ov:GetChild("BtnCloseLabel")
+    local close_lbl, confirm_lbl = ov:GetChild("BtnCloseLabel"), ov:GetChild("BtnConfirmLabel")
+    close_lbl.bgColor, close_lbl.fontColor = C_BTN_PRIMARY, C_MODAL_TEXT
+    confirm_lbl.bgColor, confirm_lbl.fontColor = C_BTN_DANGER, C_MODAL_TEXT
     local is_multi = online_lb and online_lb.connected and (online_lb.present or 0) > 1
     local show_solo_exit = show_exit and not is_multi
     common.set_btn_vis(ov, "BtnConfirm", show_confirm or show_solo_exit)
@@ -372,6 +430,13 @@ function M.render_overlays(stage, vm, standings_open, online_lb)
     else
         common.set_btn_pos(ov, "BtnClose", 0, -162)
         if show_settings then
+            for i, key in ipairs(SETTINGS_BUTTONS) do
+                size_button(sb, key, 420, 44)
+                common.set_btn_pos(sb, key, 0, 150 - 60 * i)
+                local label = sb:GetChild(key .. "Label")
+                label.bgColor = i == 3 and C_CARD_IDLE or C_BTN_WALNUT
+                label.fontColor = i == 3 and C_TEXT_INK or C_TEXT_WOOD
+            end
             ov:GetChild("ModalTitle").text, close_lbl.text = "游戏设置", "返回"
             local cfg = vm.settings or {}
             local am = cfg.audio_mode or (cfg.sound_enabled == false and "mute" or (cfg.bgm_enabled == false and "sfx" or "all"))
