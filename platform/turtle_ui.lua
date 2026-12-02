@@ -263,6 +263,7 @@ local function wire_shop_slot(path, kind, idx)
             local tk, ti = hit_test_drop(lx, ly, kind, src.item)
             drag = {
                 touch = event and event.touchId, kind = kind, index = ri, slot_idx = idx,
+                session = raw_client.session, round = vm.shop.round,
                 tag = src.tag, base_x = src.base_x, base_y = src.base_y, item = src.item,
                 x = lx, y = ly, target_kind = tk, target_idx = ti,
             }
@@ -293,7 +294,10 @@ local function wire_shop_slot(path, kind, idx)
             local target_kind, target_idx = hit_test_drop(lx, ly, d.kind, d.item)
             local vm = app.view_model()
             ui_shop.clear_drag_preview(stage, pool, vm, {show_fb = feedback_ttl > 0})
-            if not overlay_open() and raw_client and raw_client.screen == "shop" and target_kind then
+            local source = d.kind == "team" and vm.shop and vm.shop.team_slots[d.index]
+            local same_source = d.kind ~= "team" or (raw_client and d.session == raw_client.session
+                and source and d.round == vm.shop.round and source.uid and source.uid ~= 0 and source.uid == d.item.uid)
+            if not overlay_open() and raw_client and raw_client.screen == "shop" and target_kind and same_source then
                 local same_team = d.kind == "team" and target_kind == "team" and d.index == target_idx
                 if not same_team then
                     local opts = (d.kind == "team" and target_kind == "team") and {prefer_merge = true} or nil
