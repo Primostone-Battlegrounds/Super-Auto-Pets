@@ -415,10 +415,11 @@ local function last_lobby_request()
     error("expected a lobby request")
 end
 
-local function room_view(revision, round, sequence, uid, remaining, ack)
+local function room_view(revision, round, sequence, uid, remaining, ack, market)
     local team = {{id = "reed_turtle", uid = uid}, {id = "reed_turtle", uid = 2}}
     local formation = assert(bridge.encode_formation(team, "room", codec))
-    local wire = {round, 1, 4, 0, 0, formation[1], 0, 0, 0, 0, 0}
+    local wire = {round, 1, 4, 0, 0, formation[1], market and market.pet or 0, 0, 0,
+        market and market.food or 0, 0}
     for i = 2, #formation do wire[#wire + 1] = formation[i] end
     for i = #wire + 1, 41 do wire[i] = 0 end
     handlers.AP_RoomView(nil, {revision, 2, 65536 + round, 1, sequence, 1, 0, false,
@@ -489,6 +490,75 @@ for _, case in ipairs(room_cases) do
         end
         hit:fire("CursorEndDrag", release)
         hit:fire("CursorClick", hover)
+        assert(#shop_packets() == expected, "duplicate release or trailing click sent another operation")
+        assert(not stage:FindChild("ShopFront/Tooltip").visible, "trailing click must not select")
+    end)
+    OnDestroy()
+    if not ok then failures[#failures + 1] = case.name .. ": " .. tostring(err) end
+end
+assert(#failures == 0, table.concat(failures, "\n"))
+
+local function start_room_market_drag()
+    sent, handlers = {}, {}
+    root, stage = build_mock_root()
+    script.object = root
+    OnStart()
+    handlers.AP_GameLobby(nil, {0,1,0,0,0,last_lobby_request()[3],1,1,0,0,0,0,0})
+    stage:FindChild("LobbyFront/BtnRoomHit"):fire("CursorClick")
+    local request = last_lobby_request()
+    assert(request[1] == 8, "expected room mode request")
+    handlers.AP_GameLobby(nil, {8,1,0,8,0,request[3],1,1,0,request[3],1,2,1})
+    handlers.AP_SessionToken(nil, {1,2,3})
+end
+
+local berry, seed = assert(codec.food_to_wire.dew_berry), assert(codec.food_to_wire.sun_seed)
+local original_market = {pet = 1, food = berry}
+local market_cases = {
+    {name = "replacement pet cannot be bought", kind = "pet", replacement = 2, target = 3},
+    {name = "replacement food cannot be fed", kind = "food", replacement = seed, target = 2},
+    {name = "unchanged pet can be bought at Team3", kind = "pet", target = 3, action = 11},
+    {name = "unchanged food can be fed at Team2", kind = "food", target = 2, action = 16},
+    {name = "unchanged food freezes at the boundary", kind = "food", x = -340, y = -358, action = 17},
+}
+for _, case in ipairs(market_cases) do
+    start_room_market_drag()
+    local ok, err = pcall(function()
+        room_view(1, 1, 1, 1, 60, nil, original_market)
+        local is_pet = case.kind == "pet"
+        local path = is_pet and offer1_path or "OfferFront/Food1"
+        local src_x = is_pet and offer_x[1] or common.COORDS.shop_food_x[1]
+        local target_x, target_y = case.x or team_x[case.target], case.y or team_y
+        local hit = assert(stage:FindChild(path .. "/Hit"))
+        local toast = stage:FindChild("ShopFront/ToastBar")
+        local release = drag_to(hit, src_x, shelf_y, target_x, target_y, 40)
+        assert(toast.visible, "expected an active shop drag preview")
+        local market = {pet = original_market.pet, food = original_market.food}
+        market[case.kind] = case.replacement or market[case.kind]
+        local sequence = case.replacement and 2 or 1
+        room_view(2, 1, sequence, 1, 59, nil, market)
+        local online = test_client.session.online_bridge
+        local match = online.match_state()
+        local goods = is_pet and match.shop.pets or match.shop.foods
+        local wire_to_id = is_pet and codec.wire_to_pet or codec.wire_to_food
+        assert(match.revision == 2 and match.round == 1 and match.remaining == 59
+            and goods[1].id == wire_to_id[market[case.kind]], "expected updated shop contents and countdown")
+
+        hit:fire("CursorEndDrag", release)
+        local packets = shop_packets()
+        local expected = case.action and 1 or 0
+        assert(#packets == expected, string.format("expected %d shop packets, got %d (action %s)",
+            expected, #packets, tostring(packets[1] and packets[1][5])))
+        if case.action then
+            local packet = packets[1]
+            assert(packet[5] == case.action and packet[6] == 65537 and packet[7] == sequence)
+            assert(packet[8] == 1 and packet[9] == (case.target or 1), "wrong offer or target slot")
+            room_view(3, 1, sequence + 1, 1, 58, packet[11], market)
+            assert(not online.pending_action(), "fixture must acknowledge the first operation")
+        else
+            assert(not toast.visible and not online.pending_action(), "stale drag must clear the preview")
+        end
+        hit:fire("CursorEndDrag", release)
+        hit:fire("CursorClick", release)
         assert(#shop_packets() == expected, "duplicate release or trailing click sent another operation")
         assert(not stage:FindChild("ShopFront/Tooltip").visible, "trailing click must not select")
     end)
