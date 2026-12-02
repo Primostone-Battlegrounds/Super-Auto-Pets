@@ -1023,13 +1023,11 @@ for (const cfg of [
   click('Stage/Overlays/BtnCloseHit');
   assert.equal(findControl('Stage/Overlays').visible, false, 'BtnCloseHit must dismiss P1 Room mode_intro modal');
 
-  // The targeted room market carries wins + 1 in slot 5; zero is the legacy format.
-  for (const [winsSlot, expected] of [[1, '0胜'], [2, '1胜'], [0, '1胜']]) {
-    const shop = packShopWire({ ...r1P1ShopFields, winsSlot });
-    session.server.sendToClient('AP_RoomView', [++rev, 2, roomGeneration + 1, 1, 1, 2, 0, false, lives8, zeros8, zeros8, zeros8, shop, 0, 45], { target: 'Player1' });
-    simSession.stepPlay(session, 1 / 60);
-    assert.equal(readText('Stage/TopHud/WinsVal'), expected, `Room P1 wins after market slot ${winsSlot}`);
-  }
+  // Publish authoritative zero before the first battle; slot 5 encodes wins + 1.
+  const r1P1ZeroWins = packShopWire({ ...r1P1ShopFields, winsSlot: 1 });
+  session.server.sendToClient('AP_RoomView', [++rev, 2, roomGeneration + 1, 1, 1, 2, 0, false, lives8, zeros8, zeros8, zeros8, r1P1ZeroWins, 0, 45], { target: 'Player1' });
+  simSession.stepPlay(session, 1 / 60);
+  assert.equal(readText('Stage/TopHud/WinsVal'), '0胜', 'Room P1 starts with zero wins');
 
   // Verify 8-seat Standings drawer opens & closes cleanly
   if (cfg.fullVerify) {
@@ -1168,18 +1166,28 @@ for (const cfg of [
   }
 
   // Simulate disconnect/reconnect recovery into Round 2 authoritative AP_RoomView!
+  const r2P1ShopFields = {
+    round: 2, tier: 1, gold: 10,
+    pets: [{ code: wireOracle.pets.river_otter }, { code: wireOracle.pets.alder_marmot }, { code: wireOracle.pets.reed_turtle }],
+    foods: [{ code: wireOracle.foods.dew_berry }, { code: wireOracle.foods.sun_seed }],
+    team: [{ code: wireOracle.pets.ember_swift, uid: 11, atk: 2, hp: 2, lv: 1, xp: 0 }],
+  };
   if (cfg.fullVerify) {
-    rev++;
-    const r2P1Shop = packShopWire({
-      round: 2, tier: 1, gold: 10,
-      pets: [{ code: wireOracle.pets.river_otter }, { code: wireOracle.pets.alder_marmot }, { code: wireOracle.pets.reed_turtle }],
-      foods: [{ code: wireOracle.foods.dew_berry }, { code: wireOracle.foods.sun_seed }],
-      team: [{ code: wireOracle.pets.ember_swift, uid: 11, atk: 2, hp: 2, lv: 1, xp: 0 }],
-    });
-    session.server.sendToClient('AP_RoomView', [rev, 2, roomGeneration + 2, 1, 1, 2, 0, false, r1Lives, zeros8, zeros8, zeros8, r2P1Shop, 0, 45], { target: 'Player1' });
+    session.server.sendToClient('AP_RoomView', [++rev, 2, roomGeneration + 2, 1, 1, 2, 0, false, r1Lives, zeros8, zeros8, zeros8, packShopWire(r2P1ShopFields), 0, 45], { target: 'Player1' });
     simSession.stepPlay(session, 1 / 60);
     assert.match(readText('Stage/TopHud/RoundVal'), /第2轮/, 'Reconnect AP_RoomView must seamlessly restore Round 2 shop');
     assert.equal(readText('Stage/TopHud/GoldVal'), '10');
+  }
+
+  // Round 1 was a loss; the next settlement supplies P1's first win.
+  const r2Lives = [r1Lives[0], r1Lives[1] - 1, ...r1Lives.slice(2)];
+  const r2Results = [1, 2, ...r1Res.slice(2)];
+  for (const winsSlot of [2, 0]) {
+    const market = packShopWire({ ...r2P1ShopFields, winsSlot });
+    session.server.sendToClient('AP_RoomView', [++rev, 4, roomGeneration + 2, 1, 1, 2, 0, false, r2Lives, zeros8, r1Opps, r2Results, market, 0, 20], { target: 'Player1' });
+    simSession.stepPlay(session, 1 / 60);
+    assert.equal(readText('Stage/SettlementFront/ResultTitle'), '本轮胜利');
+    assert.equal(readText('Stage/WinVal'), '1 胜', `Room P1 wins after Round 2 market slot ${winsSlot}`);
   }
 
   // Terminal 8-seat champion settlement (phase=5, winner=1, places=[1..8], self row highlight, CTA = 返回大厅!)
