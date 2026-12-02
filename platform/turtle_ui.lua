@@ -288,18 +288,16 @@ local function wire_shop_slot(path, kind, idx)
             if event and drag.touch ~= nil and event.touchId ~= nil and event.touchId ~= drag.touch then return end
             local d = drag
             drag = nil
-            if press then press.moved = true end
+            press = {moved = true}
             local lx, ly = event_to_stage_pos(event)
-            if lx and ly then
-                d.target_kind, d.target_idx = hit_test_drop(lx, ly, d.kind, d.item)
-            end
+            local target_kind, target_idx = hit_test_drop(lx, ly, d.kind, d.item)
             local vm = app.view_model()
             ui_shop.clear_drag_preview(stage, pool, vm, {show_fb = feedback_ttl > 0})
-            if not overlay_open() and raw_client and raw_client.screen == "shop" and d.target_kind then
-                local same_team = d.kind == "team" and d.target_kind == "team" and d.index == d.target_idx
+            if not overlay_open() and raw_client and raw_client.screen == "shop" and target_kind then
+                local same_team = d.kind == "team" and target_kind == "team" and d.index == target_idx
                 if not same_team then
-                    local opts = (d.kind == "team" and d.target_kind == "team") and {prefer_merge = true} or nil
-                    app.drop_shop_item(d.kind, d.index, d.target_kind, d.target_idx, opts)
+                    local opts = (d.kind == "team" and target_kind == "team") and {prefer_merge = true} or nil
+                    app.drop_shop_item(d.kind, d.index, target_kind, target_idx, opts)
                     refresh_all()
                     return
                 end
