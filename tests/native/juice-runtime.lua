@@ -668,7 +668,12 @@ test("mounted Turtle authenticates and preserves authoritative lifecycle across 
     local ok, err = pcall(function()
         env.OnStart()
         local app = app_ref()
-        local function press(path) assert(node("Stage/" .. path).click)({touchId = 1}) end
+        local function press(path, touch)
+            local hit, event = node("Stage/" .. path), {touchId = touch or 1}
+            if hit.down then hit.down(event) end
+            if hit.up then hit.up(event) end
+            assert(hit.click, path)(event)
+        end
         local function last_auth(kind, command, match_id)
             local req = requests[#requests]
             assert(req.signal == "AP_AuthAction" and req[4] == kind and req[5] == command)
@@ -747,27 +752,41 @@ test("mounted Turtle authenticates and preserves authoritative lifecycle across 
         local hit = node("Stage/Overlays/BtnConfirmHit")
         local switch_confirm = assert(hit.click)
         assert(app.raw.confirm_abandon.target == "arena")
-        press("Overlays/BtnCloseHit")
+        local held, ax, ay = {touchId = 71}, hit.x, hit.y
+        assert(hit.down, "confirmation must listen for presses")(held)
+        press("Overlays/BtnCloseHit", 72)
         assert(not hit.click, "cancel must unregister the old confirmation listener")
-        press("LobbyFront/BtnAbandonHit")
+        press("LobbyFront/BtnAbandonHit", 72)
+        assert(hit.active and hit.visible and hit.x == ax and hit.y == ay)
         local abandon = assert(app.raw.confirm_abandon)
         assert(abandon.target == nil)
         assert(node("Stage/Overlays/GuideBody").text == "确认放弃后，就不能继续当前对局。")
         assert(hit.click and hit.click ~= switch_confirm, "replacement must register its own listener")
         local before = leave_count()
-        switch_confirm({touchId = 1})
+        switch_confirm(held)
         local stale_leaves = leave_count() - before
         assert(stale_leaves == 0, ("stale Arena confirmation sent %d LEAVE(s) for replacement dialog"):format(stale_leaves))
         assert(app.raw.confirm_abandon == abandon)
-        press("Overlays/BtnConfirmHit")
+        -- Start a fresh press on B while A's press is still held.
+        local fresh = {touchId = 72}
+        assert(hit.down, "confirmation must listen for presses")(fresh)
+        -- A late physical release can invoke the newly registered click listener.
+        if hit.up then hit.up(held) end
+        assert(hit.click)(held)
+        local held_leaves = leave_count() - before
+        assert(held_leaves == 0, ("press on A and release on B sent %d LEAVE(s)"):format(held_leaves))
+        assert(app.raw.confirm_abandon == abandon)
+        if hit.up then hit.up(fresh) end
+        assert(hit.click)(fresh)
         local current_leaves = leave_count() - before
         assert(current_leaves == 1, "current abandon must send exactly one LEAVE")
-        print(("confirm generations: stale=%d current=%d"):format(stale_leaves, current_leaves))
+        print(("confirm generations: stale=%d held=%d current=%d"):format(stale_leaves, held_leaves, current_leaves))
         lobby(8, 4, last_auth(1, 4, 2), 2, 2, 1, 9)
         assert(app.raw.session == current and app.raw.screen == "lobby")
 
         press("LobbyFront/BtnArenaHit")
-        press("Overlays/BtnConfirmHit")
+        -- Retain the existing callback-only activation path.
+        assert(hit.click)()
         lobby(8, 4, last_auth(1, 4, 2), 2, 3, 2)
         assert(app.raw.session == current and app.raw.screen == "lobby", "wait for authoritative cleanup")
         env.OnUpdate(2)

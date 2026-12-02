@@ -16,6 +16,7 @@ local CODEX_TABS = {{"Pets", "pets"}, {"Rare", "rare"}, {"Tokens", "tokens"}, {"
 
 local root, stage, app, raw_client, pool, audio, online_ctl
 local lobby_unavailable, confirm_binding, update_confirm_hit
+local confirm_generation, confirm_down = 0, {}
 local bindings, standings_open, idle_clock, press, drag = {}, false, 0, nil, nil
 local food_offset, last_shop_round, last_fb_seq, feedback_ttl = 0, nil, 0, 0
 
@@ -359,9 +360,16 @@ update_confirm_hit = function(kind, owner)
     if not hit then return end
 
     -- Keep the rendered owner in this listener even if delivery is queued past removal.
-    local binding = {hit = hit, kind = kind, owner = owner}
-    function binding.click()
+    confirm_generation = confirm_generation + 1
+    local binding = {hit = hit, kind = kind, owner = owner, generation = confirm_generation}
+    function binding.click(event)
         if confirm_binding ~= binding then return end
+        local touch = event and event.touchId
+        local pressed = touch ~= nil and confirm_down[touch] or nil
+        if pressed ~= nil then
+            if pressed ~= binding.generation then return end
+            confirm_down[touch] = nil
+        end
         local picker = app.team_name_picker()
         if kind == "suffix" then
             if picker ~= owner then return end
@@ -517,6 +525,10 @@ local function wire_all()
     end
 
     -- Overlays (Settings 3-state audio / Standings / Guide / Exit / Confirm Lobby)
+    bind_ev(stage:FindChild("Overlays/BtnConfirmHit"), DOWN, function(event)
+        local touch = event and event.touchId
+        if confirm_binding and touch ~= nil then confirm_down[touch] = confirm_binding.generation end
+    end)
     on_click("Overlays/BtnCloseHit", close_all_overlays, name_word("prefix", 3))
     on_click("Overlays/NameCommitHit", nil, function() app.confirm_team_name() end)
     on_click("Overlays/SettingsBody/ToggleSoundHit", function()
@@ -622,7 +634,7 @@ function OnDestroy()
     for _, b in ipairs(bindings) do
         if b[1] and b[1].alive then pcall(function() b[1]:RemoveCursorEventListener(b[2], b[3]) end) end
     end
-    bindings = {}
+    bindings, confirm_down = {}, {}
     if pool then pool.clear_all() end
     app, raw_client, pool, audio, online_ctl, stage, root = nil, nil, nil, nil, nil, nil, nil
 end
