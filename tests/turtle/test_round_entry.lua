@@ -15,6 +15,10 @@ local function mount()
                 GetChild = function(_, name) return node(path .. "/" .. name) end,
                 FindChild = function(_, name) return node(path .. "/" .. name) end,
                 AddCursorEventListener = function(self, event, cb) self[event] = cb end,
+                RemoveCursorEventListener = function(self, event, cb)
+                    assert(self[event] == cb, "must remove the registered cursor listener")
+                    self[event] = nil
+                end,
                 SetActive = function(self, active) self.active = active end,
                 SetVisible = function(self, visible) self.visible = visible end,
                 SetAnchoredPosition = function(self, x, y) self.x, self.y = x, y end,

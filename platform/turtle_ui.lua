@@ -15,7 +15,7 @@ local AUDIO_CYCLE = {all = "sfx", sfx = "mute", mute = "all"}
 local CODEX_TABS = {{"Pets", "pets"}, {"Rare", "rare"}, {"Tokens", "tokens"}, {"Foods", "foods"}, {"Perks", "perks"}}
 
 local root, stage, app, raw_client, pool, audio, online_ctl
-local lobby_unavailable, confirm_overlay, confirm_abandon_selection
+local lobby_unavailable, confirm_binding, update_confirm_hit
 local bindings, standings_open, idle_clock, press, drag = {}, false, 0, nil, nil
 local food_offset, last_shop_round, last_fb_seq, feedback_ttl = 0, nil, 0, 0
 
@@ -154,7 +154,7 @@ local function refresh_all()
     elseif scr == "settlement" then ui_overlays.render_settlement(stage, pool, vm)
     elseif scr == "petpedia" then ui_overlays.render_petpedia(stage, pool, vm) end
 
-    confirm_overlay, confirm_abandon_selection = ui_overlays.render_overlays(stage, vm, standings_open, online_ctl and online_ctl.lobby_view() or nil)
+    update_confirm_hit(ui_overlays.render_overlays(stage, vm, standings_open, online_ctl and online_ctl.lobby_view() or nil))
     play_feedback_sounds(scr)
 end
 
@@ -224,6 +224,18 @@ local function drag_source_info(vm, kind, ri, slot_idx)
     end
     if not item or item.empty then return nil end
     return {item = item, tag = tag, base_x = bx, base_y = by}
+end
+
+local function same_drag_source(vm, d)
+    if d.session ~= raw_client.session or not vm.shop or d.round ~= vm.shop.round then return false end
+    local current = drag_source_info(vm, d.kind, d.index, d.slot_idx)
+    if not current then return false end
+    local item = current.item
+    if d.kind == "team" then
+        return item.uid and item.uid ~= 0 and item.uid == d.item.uid
+    end
+    return item.id == d.item.id and item.cost == d.item.cost
+        and item.attack == d.item.attack and item.health == d.item.health
 end
 
 local function hit_test_drop(lx, ly, src_kind, src_item)
@@ -303,10 +315,8 @@ local function wire_shop_slot(path, kind, idx)
             local target_kind, target_idx = hit_test_drop(lx, ly, d.kind, d.item)
             local vm = app.view_model()
             ui_shop.clear_drag_preview(stage, pool, vm, {show_fb = feedback_ttl > 0})
-            local source = d.kind == "team" and vm.shop and vm.shop.team_slots[d.index]
-            local same_source = d.kind ~= "team" or (raw_client and d.session == raw_client.session
-                and source and d.round == vm.shop.round and source.uid and source.uid ~= 0 and source.uid == d.item.uid)
-            if not overlay_open() and raw_client and raw_client.screen == "shop" and target_kind and same_source then
+            if not overlay_open() and raw_client and raw_client.screen == "shop" and target_kind
+                and (d.kind == "reward" or same_drag_source(vm, d)) then
                 local same_team = d.kind == "team" and target_kind == "team" and d.index == target_idx
                 if not same_team then
                     local opts = (d.kind == "team" and target_kind == "team") and {prefer_merge = true} or nil
@@ -332,6 +342,56 @@ local function wire_shop_slot(path, kind, idx)
 end
 
 local function start_arena() standings_open, food_offset, last_shop_round = false, 0, nil; app.start_mode("arena") end
+
+local function clear_confirm_hit()
+    local binding = confirm_binding
+    confirm_binding = nil
+    if binding and binding.hit.alive then
+        binding.hit:RemoveCursorEventListener(CLICK, binding.click)
+    end
+end
+
+update_confirm_hit = function(kind, owner)
+    if confirm_binding and confirm_binding.kind == kind and confirm_binding.owner == owner then return end
+    clear_confirm_hit()
+    if not kind then return end
+    local hit = stage:FindChild("Overlays/BtnConfirmHit")
+    if not hit then return end
+
+    -- Keep the rendered owner in this listener even if delivery is queued past removal.
+    local binding = {hit = hit, kind = kind, owner = owner}
+    function binding.click()
+        if confirm_binding ~= binding then return end
+        local picker = app.team_name_picker()
+        if kind == "suffix" then
+            if picker ~= owner then return end
+            app.select_team_name_word("suffix", 3)
+        else
+            if picker then return end
+            press, drag = nil, nil
+            if kind == "abandon" then
+                if raw_client.confirm_abandon ~= owner then return end
+                app.close_abandon()
+                if online_ctl then online_ctl.confirm_abandon(owner)
+                else
+                    app.abandon_match()
+                    if owner.target == "arena" then start_arena() end
+                end
+            elseif kind == "exit" then
+                if not raw_client.exit_open then return end
+                app.toggle_exit(false); if audio then audio.stop() end
+                if online_ctl and online_ctl.request_exit_stage then online_ctl.request_exit_stage() end
+            elseif kind == "lobby" then
+                if not raw_client.confirm_lobby_open then return end
+                close_all_overlays(); return_to_lobby()
+            end
+        end
+        refresh_all()
+    end
+    hit:AddCursorEventListener(CLICK, binding.click)
+    confirm_binding = binding
+end
+
 
 local function request_online_mode(mode)
     if online_ctl then
@@ -459,23 +519,6 @@ local function wire_all()
     -- Overlays (Settings 3-state audio / Standings / Guide / Exit / Confirm Lobby)
     on_click("Overlays/BtnCloseHit", close_all_overlays, name_word("prefix", 3))
     on_click("Overlays/NameCommitHit", nil, function() app.confirm_team_name() end)
-    on_click("Overlays/BtnConfirmHit", function()
-        if confirm_overlay == "exit" then
-            app.toggle_exit(false); if audio then audio.stop() end
-            if online_ctl and online_ctl.request_exit_stage then online_ctl.request_exit_stage() end
-        elseif confirm_overlay == "abandon" then
-            local selection = raw_client.confirm_abandon
-            if not selection or selection ~= confirm_abandon_selection then return end
-            app.close_abandon()
-            if online_ctl then online_ctl.confirm_abandon(selection)
-            else
-                app.abandon_match()
-                if selection.target == "arena" then start_arena() end
-            end
-        elseif confirm_overlay == "lobby" then
-            close_all_overlays(); return_to_lobby()
-        end
-    end, name_word("suffix", 3))
     on_click("Overlays/SettingsBody/ToggleSoundHit", function()
         local nxt = AUDIO_CYCLE[raw_client.settings.audio_mode or "all"] or "all"
         app.update_settings({audio_mode = nxt})
@@ -529,6 +572,7 @@ function OnEnable()
 end
 
 function OnDisable()
+    clear_confirm_hit()
     if audio then audio.stop() end
     if online_ctl and online_ctl.detach then online_ctl.detach() end
     ui_shop.reset_juice(pool, stage); press, drag = nil, nil; script:EnableUpdate(false)

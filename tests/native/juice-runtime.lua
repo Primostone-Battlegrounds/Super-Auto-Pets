@@ -40,7 +40,10 @@ local function host(file, prefix, source, withTurtleOnline)
                 SetAsLastSibling = function(self) self.sibling = 99 end,
                 SetImage = function() end,
                 AddCursorEventListener = function(self, event, click) self[event] = click end,
-                RemoveCursorEventListener = function(self, event) self[event] = nil end,
+                RemoveCursorEventListener = function(self, event, listener)
+                    assert(self[event] == listener, "must remove the registered cursor listener")
+                    self[event] = nil
+                end,
                 AddKeyEventListener = function() end,
                 RemoveKeyEventListener = function() end,
             }
@@ -732,6 +735,37 @@ test("mounted Turtle authenticates and preserves authoritative lifecycle across 
             "queued confirm must not consume a replacement abandon")
         press("Overlays/BtnCloseHit")
         assert(app.raw.session == current)
+
+        local function leave_count()
+            local count = 0
+            for _, req in ipairs(requests) do
+                if req.signal == "AP_AuthAction" and req[4] == 1 and req[5] == 4 then count = count + 1 end
+            end
+            return count
+        end
+        press("LobbyFront/BtnArenaHit")
+        local hit = node("Stage/Overlays/BtnConfirmHit")
+        local switch_confirm = assert(hit.click)
+        assert(app.raw.confirm_abandon.target == "arena")
+        press("Overlays/BtnCloseHit")
+        assert(not hit.click, "cancel must unregister the old confirmation listener")
+        press("LobbyFront/BtnAbandonHit")
+        local abandon = assert(app.raw.confirm_abandon)
+        assert(abandon.target == nil)
+        assert(node("Stage/Overlays/GuideBody").text == "确认放弃后，就不能继续当前对局。")
+        assert(hit.click and hit.click ~= switch_confirm, "replacement must register its own listener")
+        local before = leave_count()
+        switch_confirm({touchId = 1})
+        local stale_leaves = leave_count() - before
+        assert(stale_leaves == 0, ("stale Arena confirmation sent %d LEAVE(s) for replacement dialog"):format(stale_leaves))
+        assert(app.raw.confirm_abandon == abandon)
+        press("Overlays/BtnConfirmHit")
+        local current_leaves = leave_count() - before
+        assert(current_leaves == 1, "current abandon must send exactly one LEAVE")
+        print(("confirm generations: stale=%d current=%d"):format(stale_leaves, current_leaves))
+        lobby(8, 4, last_auth(1, 4, 2), 2, 2, 1, 9)
+        assert(app.raw.session == current and app.raw.screen == "lobby")
+
         press("LobbyFront/BtnArenaHit")
         press("Overlays/BtnConfirmHit")
         lobby(8, 4, last_auth(1, 4, 2), 2, 3, 2)

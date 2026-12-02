@@ -382,7 +382,7 @@ function M.render_overlays(stage, vm, standings_open, online_lb)
     if picker then
         common.set_vis(ov, true)
         render_team_name(ov, picker, vm.team_name_busy)
-        return
+        return "suffix", picker
     end
     local show_settings = vm.settings_open == true
     local abandon = vm.confirm_abandon

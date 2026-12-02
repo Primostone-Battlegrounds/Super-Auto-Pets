@@ -1163,7 +1163,7 @@ for (const cfg of [
 
   if (r1Lives[0] !== 4) sendBattleLives(r1Lives[0]);
 
-  // Skip battle -> Round 1 settlement (verify P1-1: button says 等待下一轮 and sends AP_RoomRequest(0), never app.restart!)
+  // Skip battle -> confirm Round 1 settlement, then verify waiting sync after the server receipt.
   click('Stage/BattleFront/BtnSkipHit');
   assert.match(readText('Stage/SettlementFront/ModeBadge'), /八人吃鸡锦标赛/);
   assert.equal(readText('Stage/Summary'), '第 1 轮 · ' + roomName);
@@ -1178,12 +1178,20 @@ for (const cfg of [
       `${name} must paint above the settlement paper (${cfg.tag})`);
     assert.ok(Math.abs(screenRect(control).cy - ribbonY) < 0.01, `${name} must align with the settlement ribbon (${cfg.tag})`);
   }
-  assert.equal(readText('Stage/SettlementFront/BtnNextRoundLabel'), '等待下一轮', 'Mid-match server room settlement must say 等待下一轮');
+  assert.equal(readText('Stage/SettlementFront/BtnNextRoundLabel'), '确认下一轮', 'Unconfirmed room settlement must say 确认下一轮');
   if (cfg.fullVerify) {
-    const syncBefore = session.server.inbound().filter(e => e.playerIndex === 1 && e.name === 'AP_RoomRequest' && e.values[0] === 0).length;
+    const roomRequestsSince = index => session.server.inbound().slice(index).filter(e => e.playerIndex === 1 && e.name === 'AP_RoomRequest');
+    const advanceBefore = session.server.inbound().length;
     click('Stage/SettlementFront/BtnNextRoundHit');
-    const syncAfter = session.server.inbound().filter(e => e.playerIndex === 1 && e.name === 'AP_RoomRequest' && e.values[0] === 0).length;
-    assert.equal(syncAfter, syncBefore + 1, 'Clicking 等待下一轮 must send AP_RoomRequest(action=0) sync, not restart');
+    const advances = roomRequestsSince(advanceBefore);
+    assert.deepEqual(advances.map(e => e.values[0]), [2], 'Clicking 确认下一轮 must send one room advance request');
+    const [advance] = advances;
+    session.server.sendToClient('AP_RoomView', [++rev, 4, roomGeneration + 1, 1, advance.values[2] + 1, 2, 0, true, r1Lives, zeros8, r1Opps, r1Res, r1P1After, advance.values[6], 20], { target: 'Player1' });
+    simSession.stepPlay(session, 1 / 60);
+    assert.equal(readText('Stage/SettlementFront/BtnNextRoundLabel'), '等待下一轮', 'Confirmed room settlement must say 等待下一轮');
+    const syncBefore = session.server.inbound().length;
+    click('Stage/SettlementFront/BtnNextRoundHit');
+    assert.deepEqual(roomRequestsSince(syncBefore).map(e => e.values[0]), [0], 'Clicking 等待下一轮 must send one room sync request');
     assert.equal(findControl('Stage/SettlementFront').visible, true, 'Must stay on settlement until server advances round');
   }
 
