@@ -483,7 +483,7 @@ function M.render(stage, pool, vm, opts)
     local btn_fnext_lbl, btn_fnext_hit = shop_front:GetChild("BtnFoodNextLabel"), shop_front:GetChild("BtnFoodNextHit")
     common.set_img_vis(btn_fnext_lbl, has_more_foods)
     if btn_fnext_hit then btn_fnext_hit:SetActive(has_more_foods) end
-    if has_more_foods then btn_fnext_lbl.text = string.format("食物 %d/%d >", food_offset + 1, total_foods) end
+    if has_more_foods then btn_fnext_lbl.text = "切换食物 >" end
     for i = 1, 2 do
         local x, offer = common.COORDS.shop_food_x[i], shop_vm.foods[food_offset + i]
         local frame, paper, card = bases:GetChild("FoodFrame" .. i), bases:GetChild("FoodPaper" .. i), offer_front:GetChild("Food" .. i)
