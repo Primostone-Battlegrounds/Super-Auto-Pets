@@ -215,10 +215,11 @@ package.loaded["turtle_client_pkg"] = {
 }
 
 local root, stage = build_mock_root()
+local seed = 7
 _G.script = {
     object = root,
     EnableUpdate = function() end,
-    GetParam = function(_, k) if k == "seed" then return 7 end end,
+    GetParam = function(_, k) if k == "seed" then return seed end end,
 }
 
 dofile("./platform/turtle_ui.lua")
@@ -233,12 +234,17 @@ local function ui_ev(stage_x, stage_y, touch_id)
     }
 end
 
-local function drag_between(hit_node, x0, y0, x1, y1, touch_id)
+local function drag_to(hit_node, x0, y0, x1, y1, touch_id, skip_down)
     local ev0 = ui_ev(x0, y0, touch_id)
     local ev1 = ui_ev(x1, y1, touch_id)
-    hit_node:fire("CursorDown", ev0)
+    if not skip_down then hit_node:fire("CursorDown", ev0) end
     hit_node:fire("CursorBeginDrag", ev0)
     hit_node:fire("CursorDrag", ev1)
+    return ev1
+end
+
+local function drag_between(hit_node, x0, y0, x1, y1, touch_id)
+    local ev1 = drag_to(hit_node, x0, y0, x1, y1, touch_id)
     hit_node:fire("CursorEndDrag", ev1)
     -- Trailing click from mouse release must be ignored after a drag
     hit_node:fire("CursorClick", ev1)
@@ -313,4 +319,72 @@ offer3_hit:fire("CursorClick", ui_ev(common.COORDS.shop_offer_x[3], common.COORD
 assert(stage:FindChild("ShopFront/Tooltip").visible == true, "normal click on Offer3 still selects and shows tooltip")
 
 OnDestroy()
+
+-- A valid hover is only a preview. A matching release with no coordinates cancels it.
+local offer_x, team_x = common.COORDS.shop_offer_x, common.COORDS.shop_team_x
+local shelf_y, team_y = common.COORDS.shop_shelf_y, common.COORDS.shop_team_y
+local offer1_path, team1_path = "OfferFront/Offer1", "TeamFront/Team1"
+
+local function read_shop_state()
+    local team1 = stage:FindChild(team1_path .. "/Name")
+    local team2 = stage:FindChild("TeamFront/Team2/Name")
+    local offer = stage:FindChild(offer1_path)
+    return string.format("gold=%s, team1=%s, team2=%s, offer1=%s, frozen=%s",
+        stage:FindChild("TopHud/GoldVal").text,
+        team1.visible and team1.text or "empty",
+        team2.visible and team2.text or "empty",
+        offer.visible and offer:GetChild("Name").text or "empty",
+        tostring(offer.visible and offer:GetChild("FreezeIcon").visible))
+end
+
+local cases = {
+    {name = "buy", team_size = 0, source = offer1_path, x = offer_x[1], y = shelf_y,
+        target_x = team_x[1], target_y = team_y, hint = "松手购买"},
+    {name = "merge", team_size = 2, source = team1_path, x = team_x[1], y = team_y,
+        target_x = team_x[2], target_y = team_y, hint = "松手合体"},
+    {name = "sell", team_size = 1, source = team1_path, x = team_x[1], y = team_y,
+        target_x = -170, target_y = -314, hint = "松手出售 +1"},
+    {name = "freeze", team_size = 0, source = offer1_path, x = offer_x[1], y = shelf_y,
+        target_x = -340, target_y = -314, hint = "松手冻结"},
+    {name = "freeze without CursorDown", team_size = 0, source = offer1_path, x = offer_x[1], y = shelf_y,
+        target_x = -340, target_y = -314, hint = "松手冻结", skip_down = true},
+}
+
+local failures = {}
+for _, case in ipairs(cases) do
+    seed = 11 -- The first two offers are the same species, so Team1 -> Team2 is a merge.
+    root, stage = build_mock_root()
+    script.object = root
+    OnStart()
+    local ok, err = pcall(function()
+        stage:FindChild("LobbyFront/BtnArenaHit"):fire("CursorClick")
+        for i = 1, case.team_size do
+            drag_between(stage:FindChild("OfferFront/Offer" .. i .. "/Hit"),
+                offer_x[i], shelf_y, team_x[i], team_y, i)
+        end
+        OnUpdate(5.0) -- Clear feedback from fixture purchases before starting the drag.
+        local before = read_shop_state()
+        local hit = stage:FindChild(case.source .. "/Hit")
+        local release = drag_to(hit, case.x, case.y, case.target_x, case.target_y, 20, case.skip_down)
+        local drag_toast = stage:FindChild("ShopFront/ToastBar")
+        assert(drag_toast.visible and drag_toast.text == case.hint,
+            "fixture must preview " .. case.hint .. ", got " .. tostring(drag_toast.text))
+        hit:fire("CursorEndDrag", {touchId = release.touchId})
+        local after = read_shop_state()
+        local preview_cleared = not drag_toast.visible
+        hit:fire("CursorClick", release)
+        assert(after == before, "coordinate-less release must cancel (" .. before .. " -> " .. after .. ")")
+        assert(preview_cleared, "cancellation must clear the drop preview")
+        assert(not stage:FindChild("ShopFront/Tooltip").visible, "trailing click must not select")
+        assert(read_shop_state() == before, "trailing click must not commit")
+
+        drag_to(hit, case.x, case.y, 500, 200, 21)
+        hit:fire("CursorEndDrag", ui_ev(case.target_x, case.target_y, 21))
+        assert(read_shop_state() ~= before, "a subsequent release with valid coordinates must commit")
+    end)
+    OnDestroy()
+    if not ok then failures[#failures + 1] = case.name .. ": " .. tostring(err) end
+end
+assert(#failures == 0, table.concat(failures, "\n"))
+
 print("shop drag-and-drop & clean UX tests passed (" .. _VERSION .. ")")
