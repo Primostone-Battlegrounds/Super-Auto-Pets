@@ -192,8 +192,8 @@ print(string.format(
 
 const wireOracle = queryWireOracle();
 
-function packShopWire({ round = 1, tier = 1, gold = 10, pets = [], foods = [], team = [], rewards = [] }) {
-  const raw = [round, tier, gold, 0, 0, team.length];
+function packShopWire({ round = 1, tier = 1, gold = 10, pets = [], foods = [], team = [], rewards = [], winsSlot = 0 }) {
+  const raw = [round, tier, gold, 0, winsSlot, team.length];
   for (let i = 0; i < 3; i++) {
     const o = pets[i];
     const code = o ? (o.frozen ? -o.code : o.code) : 0;
@@ -997,12 +997,13 @@ for (const cfg of [
   relay.poll();
 
   let rev = 1;
-  const r1P1Shop = packShopWire({
+  const r1P1ShopFields = {
     round: 1, tier: 1, gold: 10,
     pets: [{ code: wireOracle.pets.ember_swift }, { code: wireOracle.pets.reed_turtle }, { code: wireOracle.pets.dawn_tapir }],
     foods: [{ code: wireOracle.foods.dew_berry }, { code: wireOracle.foods.wind_rice }],
     team: [],
-  });
+  };
+  const r1P1Shop = packShopWire(r1P1ShopFields);
   const r1P2Shop = packShopWire({
     round: 1, tier: 1, gold: 10,
     pets: [{ code: wireOracle.pets.cottontail_rabbit }, { code: wireOracle.pets.alder_marmot }, { code: wireOracle.pets.river_otter }],
@@ -1022,12 +1023,24 @@ for (const cfg of [
   click('Stage/Overlays/BtnCloseHit');
   assert.equal(findControl('Stage/Overlays').visible, false, 'BtnCloseHit must dismiss P1 Room mode_intro modal');
 
+  // The targeted room market carries wins + 1 in slot 5; zero is the legacy format.
+  for (const [winsSlot, expected] of [[1, '0胜'], [2, '1胜'], [0, '1胜']]) {
+    const shop = packShopWire({ ...r1P1ShopFields, winsSlot });
+    session.server.sendToClient('AP_RoomView', [++rev, 2, roomGeneration + 1, 1, 1, 2, 0, false, lives8, zeros8, zeros8, zeros8, shop, 0, 45], { target: 'Player1' });
+    simSession.stepPlay(session, 1 / 60);
+    assert.equal(readText('Stage/TopHud/WinsVal'), expected, `Room P1 wins after market slot ${winsSlot}`);
+  }
+
   // Verify 8-seat Standings drawer opens & closes cleanly
   if (cfg.fullVerify) {
     click('Stage/TopHud/BtnStandingsHit');
     assert.match(readText('Stage/Overlays/ModalTitle'), /实时榜单/);
     assert.match(readText('Stage/Overlays/StandingsBody/ColLeft'), /#1/);
     assert.match(readText('Stage/Overlays/StandingsBody/ColRight'), /#8/);
+    const rows = ['ColLeft', 'ColRight'].flatMap(col => readText(`Stage/Overlays/StandingsBody/${col}`).split('\n'));
+    const opponents = rows.filter(row => !row.includes('★ '));
+    assert.equal(opponents.length, 7);
+    for (const row of opponents) assert.match(row, /命·—$/u, 'Room opponent wins must remain unknown');
     click('Stage/Overlays/BtnCloseHit');
   }
 
