@@ -407,10 +407,17 @@ function makeHelpers(session) {
 
   const readText = trail => findControl(trail).text;
 
-  const startNamedBattle = () => {
-    const readyCount = () => session.server.inbound().filter(({ name, values }) =>
-      (name === 'AP_DuelRequest' || name === 'AP_RoomRequest') && values[0] === 1).length;
-    const readyBefore = readyCount();
+  const startNamedBattle = (mode = 'arena') => {
+    const inboundStart = session.server.inbound().length;
+    const readyMode = ({ name, values }) => {
+      if (name === 'AP_DuelRequest' && values[0] === 1) return 'duel';
+      if (name === 'AP_RoomRequest' && values[0] === 1) return 'room';
+      if (name === 'AP_AuthAction' && values[4] === 1) {
+        if (values[3] === 2) return 'duel';
+        if (values[3] === 3) return 'room';
+      }
+    };
+    const readyRequests = () => session.server.inbound().slice(inboundStart).filter(readyMode);
     const overlay = 'Stage/Overlays/';
     click('Stage/ShopFront/BtnBattleHit');
     assert.equal(findControl('Stage/Overlays').visible, true, 'First battle must open the team name picker');
@@ -429,8 +436,14 @@ function makeHelpers(session) {
     click(overlay + 'SettingsBody/ToggleShakeHit');
     const selected = prefixes[0] + suffixes[0];
     assert.equal(readText(overlay + 'ModalTitle'), selected);
-    assert.equal(readyCount(), readyBefore);
+    assert.equal(readyRequests().length, 0, 'Naming must not send READY before confirmation');
     click(overlay + 'NameCommitHit');
+    const ready = readyRequests();
+    assert.equal(ready.length, mode === 'arena' ? 0 : 1, `Unexpected READY count after ${mode} name confirmation`);
+    if (mode !== 'arena') {
+      assert.equal(readyMode(ready[0]), mode, 'READY must target the selected online mode');
+      assert.equal(ready[0].playerIndex, 1, 'READY must come from Player 1');
+    }
     return selected;
   };
 
@@ -888,7 +901,7 @@ modeReceipts.arena = {
 
   // Player 1 confirms the team name and transmits AP_DuelRequest(action=1).
   simSession.setPlayView(session, 1);
-  const duelName = startNamedBattle();
+  const duelName = startNamedBattle('duel');
   const p1Ready = session.server.inbound().filter(e => e.playerIndex === 1 && e.name === 'AP_DuelRequest' && e.values[0] === 1).at(-1);
   assert.ok(p1Ready, 'P1 must transmit real AP_DuelRequest(action=1 ready)');
 
@@ -1076,7 +1089,7 @@ for (const cfg of [
   }
 
   // Player 1 confirms the team name and transmits AP_RoomRequest(action=1).
-  const roomName = startNamedBattle();
+  const roomName = startNamedBattle('room');
   const rReady = session.server.inbound().filter(e => e.playerIndex === 1 && e.name === 'AP_RoomRequest' && e.values[0] === 1).at(-1);
   assert.ok(rReady, 'P1 must send real AP_RoomRequest(action=1 ready)');
 
