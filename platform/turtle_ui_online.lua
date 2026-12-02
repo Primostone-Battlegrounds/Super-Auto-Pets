@@ -140,6 +140,7 @@ function M.create(opts)
             return
         end
         if lb.ending then return end
+        if session then app.abandon_match() end
         if lb.phase == 0 or lb.participant == 2 or lb.match_id > queued_switch.match_id then
             local target, fill = queued_switch.target, queued_switch.fill
             local can_start = target == "arena" or lb.phase == 0
@@ -254,8 +255,6 @@ function M.create(opts)
             local ok, reason = bridge.leave_match(target, fill, function(accepted)
                 if queued_switch ~= switch then return end
                 if not accepted then queued_switch = nil; return end
-                local session = raw_client.session
-                if session and session.match_id == switch.match_id then app.abandon_match() end
                 switch.accepted = true
             end)
             if not ok and queued_switch == switch then queued_switch = nil end
