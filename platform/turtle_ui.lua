@@ -217,6 +217,18 @@ local function drag_source_info(vm, kind, ri, slot_idx)
     return {item = item, tag = tag, base_x = bx, base_y = by}
 end
 
+local function same_drag_source(vm, d)
+    if d.session ~= raw_client.session or not vm.shop or d.round ~= vm.shop.round then return false end
+    local current = drag_source_info(vm, d.kind, d.index, d.slot_idx)
+    if not current then return false end
+    local item = current.item
+    if d.kind == "team" then
+        return item.uid and item.uid ~= 0 and item.uid == d.item.uid
+    end
+    return item.id == d.item.id and item.cost == d.item.cost
+        and item.attack == d.item.attack and item.health == d.item.health
+end
+
 local function hit_test_drop(lx, ly, src_kind, src_item)
     if type(lx) ~= "number" or type(ly) ~= "number" then return nil, nil end
     local ty = common.COORDS.shop_team_y
@@ -294,10 +306,8 @@ local function wire_shop_slot(path, kind, idx)
             local target_kind, target_idx = hit_test_drop(lx, ly, d.kind, d.item)
             local vm = app.view_model()
             ui_shop.clear_drag_preview(stage, pool, vm, {show_fb = feedback_ttl > 0})
-            local source = d.kind == "team" and vm.shop and vm.shop.team_slots[d.index]
-            local same_source = d.kind ~= "team" or (raw_client and d.session == raw_client.session
-                and source and d.round == vm.shop.round and source.uid and source.uid ~= 0 and source.uid == d.item.uid)
-            if not overlay_open() and raw_client and raw_client.screen == "shop" and target_kind and same_source then
+            if not overlay_open() and raw_client and raw_client.screen == "shop" and target_kind
+                and (d.kind == "reward" or same_drag_source(vm, d)) then
                 local same_team = d.kind == "team" and target_kind == "team" and d.index == target_idx
                 if not same_team then
                     local opts = (d.kind == "team" and target_kind == "team") and {prefer_merge = true} or nil
