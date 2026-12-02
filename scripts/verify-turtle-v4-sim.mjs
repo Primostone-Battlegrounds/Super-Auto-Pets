@@ -367,6 +367,11 @@ LuaRuntime.prototype.mountScript = function mountWithParams(options) {
 
 const imageAssets = new ImageAssetStore({ cacheDir: path.join(scratchRoot, 'image-cache') });
 
+function countExitRequests(session) {
+  return session.server.inbound().filter(({ name, values }) =>
+    name === 'AP_StageExit' || (name === 'AP_AuthAction' && Number(values[3]) === 5)).length;
+}
+
 function makeHelpers(session) {
   const findControl = trail => {
     let node = session.runtime.roots[0];
@@ -538,24 +543,24 @@ for (const cfg of [
   // Capture Lobby (clean initial state)
   report.push(await auditAndCapture(`sim-lobby-${cfg.tag}.png`, `Lobby (${cfg.tag})`));
 
-  // Lobby Solo Exit modal verification (Confirm emits real AP_StageExit -> server f.settleStage())
-  const exitBefore = session.server.inbound().filter(e => e.name === 'AP_StageExit').length;
+  // Lobby Solo Exit modal verification (Confirm sends one stage exit request)
+  const exitBefore = countExitRequests(session);
   click('Stage/LobbyFront/BtnExitHit');
   assert.equal(findControl('Stage/Overlays').visible, true, 'BtnExitHit must open Exit modal');
   assert.equal(readText('Stage/Overlays/ModalTitle'), '退出游戏');
   assert.match(readText('Stage/Overlays/GuideBody'), /千星官方退出结算/);
   assert.match(readText('Stage/Overlays/GuideBody'), /ESC/);
   assert.equal(readText('Stage/Overlays/BtnCloseLabel'), '留在这里');
-  assert.equal(findControl('Stage/Overlays/BtnConfirmBg').visible, true, 'Solo exit modal must show BtnConfirm');
+  assert.equal(findControl('Stage/Overlays/BtnConfirmLabel').visible, true, 'Solo exit modal must show BtnConfirm');
   assert.equal(readText('Stage/Overlays/BtnConfirmLabel'), '确认退出');
   click('Stage/Overlays/BtnCloseHit');
   assert.equal(findControl('Stage/Overlays').visible, false, 'BtnCloseHit must close Solo Exit modal');
   assert.equal(findControl('Stage/LobbyFront').visible, true, 'BtnCloseHit must keep player in Lobby');
-  assert.equal(session.server.inbound().filter(e => e.name === 'AP_StageExit').length, exitBefore, 'Cancel must NOT emit AP_StageExit');
+  assert.equal(countExitRequests(session), exitBefore, 'Cancel must not send an exit request');
   click('Stage/LobbyFront/BtnExitHit');
   click('Stage/Overlays/BtnConfirmHit');
   assert.equal(findControl('Stage/Overlays').visible, false, 'BtnConfirmHit must close Solo Exit modal');
-  assert.equal(session.server.inbound().filter(e => e.name === 'AP_StageExit').length, exitBefore + 1, 'Solo Confirm Exit must emit AP_StageExit');
+  assert.equal(countExitRequests(session), exitBefore + 1, 'Solo Confirm Exit must send one exit request');
 
   // Arena Shop: verify first-entry mode_intro modal, dismiss cleanly, then buy, reroll, freeze, feed
   click('Stage/LobbyFront/BtnArenaHit');
@@ -743,7 +748,7 @@ modeReceipts.arena = {
   });
   assert.equal(session.mountError, null, `Duel mountError: ${session.mountError}`);
   for (let i = 0; i < 4; i++) simSession.stepPlay(session, 1 / 60);
-  const { findControl, click, readText, startNamedBattle } = makeHelpers(session);
+  const { findControl, screenRect, click, readText, startNamedBattle } = makeHelpers(session);
 
   // (a) Unsynced click-to-retry: clicking BtnRoomHit / BtnDuelHit BEFORE AP_GameLobby must fire retry AP_GameChooseMode(mode=0) and show /重试同步/!
   for (const [btn, forbiddenMode] of [['Stage/LobbyFront/BtnRoomHit', 8], ['Stage/LobbyFront/BtnDuelHit', 2]]) {
@@ -767,17 +772,32 @@ modeReceipts.arena = {
   assert.match(readText('Stage/LobbyFront/Subtitle'), /已进入 2 人/);
 
   // Multiplayer-safe Lobby Exit modal verification (present > 1 must hide BtnConfirm and show ESC guidance)
-  const mpExitBefore = session.server.inbound().filter(e => e.name === 'AP_StageExit').length;
+  const mpExitBefore = countExitRequests(session);
   click('Stage/LobbyFront/BtnExitHit');
   assert.equal(findControl('Stage/Overlays').visible, true, 'BtnExitHit must open Multiplayer Exit modal');
   assert.equal(readText('Stage/Overlays/ModalTitle'), '退出游戏');
   assert.match(readText('Stage/Overlays/GuideBody'), /多人房间/);
   assert.match(readText('Stage/Overlays/GuideBody'), /退出奇域/);
+  assert.equal(findControl('Stage/Overlays/BtnCloseLabel').visible, true, 'Multiplayer exit modal must show BtnClose');
   assert.equal(readText('Stage/Overlays/BtnCloseLabel'), '知道了');
-  assert.equal(findControl('Stage/Overlays/BtnConfirmBg').visible, false, 'Multiplayer exit modal must hide BtnConfirm');
+  assert.equal(findControl('Stage/Overlays/BtnConfirmLabel').visible, false, 'Multiplayer exit modal must hide BtnConfirm');
+  assert.equal(findControl('Stage/Overlays/BtnConfirmHit').visible, false, 'Multiplayer exit modal must hide the confirm hit area');
+  assert.equal(findControl('Stage/Overlays/NameCommitLabel').visible, false, 'Multiplayer exit modal must hide NameCommit');
+
+  // The old confirm center was 118 units right of the centered close button on the 720-unit modal.
+  const { cx, cy } = screenRect(findControl('Stage/Overlays/BtnCloseHit'));
+  const confirmX = cx + 118 * screenRect(findControl('Stage/Overlays/ModalPaper')).w / 720;
+  const hit = simSession.hitPlayControl(session, confirmX, cy);
+  assert.notEqual(hit?.Id, findControl('Stage/Overlays/BtnConfirmHit').Id, 'The old confirm position must not hit BtnConfirm');
+  assert.notEqual(hit?.Id, findControl('Stage/Overlays/NameCommitHit').Id, 'The old confirm position must not hit NameCommit');
+  simSession.injectPlayPointer(session, 'down', confirmX, cy);
+  simSession.injectPlayPointer(session, 'up', confirmX, cy);
+  simSession.stepPlay(session, 1 / 60);
+  assert.equal(findControl('Stage/Overlays').visible, true, 'Clicking the old confirm position must keep the modal open');
+  assert.equal(countExitRequests(session), mpExitBefore, 'Clicking the old confirm position must not send an exit request');
   click('Stage/Overlays/BtnCloseHit');
   assert.equal(findControl('Stage/Overlays').visible, false, 'BtnCloseHit must close Multiplayer Exit modal');
-  assert.equal(session.server.inbound().filter(e => e.name === 'AP_StageExit').length, mpExitBefore, 'Multiplayer exit modal must NOT emit AP_StageExit');
+  assert.equal(countExitRequests(session), mpExitBefore, 'Multiplayer exit modal must not send an exit request');
 
   // (c) Player 1 clicks BtnDuelHit -> real AP_GameChooseMode(2, false, reqId) sent!
   click('Stage/LobbyFront/BtnDuelHit');
