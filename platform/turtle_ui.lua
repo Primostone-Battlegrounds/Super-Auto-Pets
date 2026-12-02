@@ -130,6 +130,7 @@ local function refresh_all()
     if scr ~= "battle" then stage:SetAnchoredPosition(0, 0) end
 
     for i = 1, #HIDE_GROUPS do common.set_vis(stage:GetChild(HIDE_GROUPS[i]), false) end
+    common.hide_life_stats(stage)
     if scr ~= "shop" then ui_shop.reset_juice(pool, stage); press, drag = nil, nil end
     ui_shop.render_hud(stage, vm)
 

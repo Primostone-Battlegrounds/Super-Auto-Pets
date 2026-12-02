@@ -4,6 +4,7 @@
 local run_mod = require("autopets.turtle.run")
 local mp_mod = require("autopets.turtle.multiplayer")
 local bridge_mod = require("turtle_online_bridge")
+local native_starting_lives = require("autopets.data").rules.start_lives
 
 local adapter = {}
 
@@ -123,7 +124,7 @@ function adapter.create(mode, seed, player_id, catalog, engine, opts)
         ses.online_bridge = bridge
         local lobby = bridge.lobby_state and bridge.lobby_state()
         if lobby and lobby.lifecycle then ses.match_id = lobby.match_id end
-        ses.starting_lives = opts.starting_lives or 5
+        ses.starting_lives = opts.starting_lives or native_starting_lives
         local active_mode = bridge.mode()
         if active_mode and active_mode ~= mode then return nil, "wrong_mode" end
         if active_mode == nil and opts.auto_request_mode == true then
@@ -394,6 +395,11 @@ function adapter.build_settlement(ses, battle_ctrl, player_name, bye_flag, round
     }
 end
 
+function adapter.max_lives(ses)
+    if ses.mode == "arena" then return 5 end
+    return ses.room and ses.room.starting_lives or ses.starting_lives or native_starting_lives
+end
+
 function adapter.build_hud(ses, shop_vm, player_name)
     if not ses then return nil, {} end
     local auth = adapter.authority(ses)
@@ -402,7 +408,7 @@ function adapter.build_hud(ses, shop_vm, player_name)
         return {
             mode = "arena", authority = auth, authority_label = adapter.AUTHORITY_LABELS[auth],
             round = snap.round, tier = snap.shop.tier, gold = snap.shop.gold,
-            wins = snap.wins, max_wins = 10, lives = snap.lives, max_lives = 5, capacity = 1,
+            wins = snap.wins, max_wins = 10, lives = snap.lives, max_lives = adapter.max_lives(ses), capacity = 1,
         }, {}
     end
     local snap = adapter.room_snapshot(ses)
@@ -415,7 +421,7 @@ function adapter.build_hud(ses, shop_vm, player_name)
         mode = ses.mode, authority = auth, authority_label = adapter.AUTHORITY_LABELS[auth],
         round = snap and snap.round or 1, tier = shop_vm and shop_vm.tier or 1,
         gold = shop_vm and shop_vm.gold or 0, wins = me.wins or 0, lives = snap and snap.lives or 0,
-        max_lives = ses.room and ses.room.starting_lives or ses.starting_lives or 5,
+        max_lives = adapter.max_lives(ses),
         place = snap and snap.place, alive_count = alive,
         capacity = snap and snap.capacity or (ses.mode == "room" and 8 or 2),
         remaining = snap and snap.remaining or nil,

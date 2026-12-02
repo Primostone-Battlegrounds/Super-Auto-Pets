@@ -481,7 +481,14 @@ function makeHelpers(session) {
     };
   };
 
-  return { findControl, click, readText, auditAndCapture };
+  const assertLifeStatsHidden = () => {
+    const ids = ['WinVal', 'Summary', ...Array.from({ length: 5 }, (_, i) => 'Heart' + (i + 1))]
+      .map(name => findControl('Stage/' + name).Id);
+    const { paint } = simSession.playSnapshot(session, { paint: true });
+    assert.ok(!paint.some(item => ids.includes(item.id)), 'Battle/settlement stats must stay hidden');
+  };
+
+  return { findControl, screenRect, click, readText, auditAndCapture, assertLifeStatsHidden };
 }
 
 const report = [];
@@ -499,7 +506,7 @@ for (const cfg of [
   }
   assert.equal(session.mountError, null, `Arena mountError (${cfg.tag}): ${session.mountError}`);
   for (let i = 0; i < 6; i++) simSession.stepPlay(session, 1 / 60);
-  const { findControl, click, readText, auditAndCapture } = makeHelpers(session);
+  const { findControl, click, readText, auditAndCapture, assertLifeStatsHidden } = makeHelpers(session);
 
   // Capture Lobby (clean initial state)
   report.push(await auditAndCapture(`sim-lobby-${cfg.tag}.png`, `Lobby (${cfg.tag})`));
@@ -574,11 +581,13 @@ for (const cfg of [
   click('Stage/SettlementFront/BtnToLobbyHit');
   click('Stage/Overlays/BtnConfirmHit');
   assert.equal(findControl('Stage/LobbyFront').visible, true, 'Settlement BtnConfirmHit must return to Lobby');
+  assertLifeStatsHidden();
   click('Stage/LobbyFront/BtnContinueHit');
   assert.equal(findControl('Stage/SettlementFront').visible, true, 'Continue must resume Settlement');
 
   click('Stage/SettlementFront/BtnNextRoundHit');
   assert.match(readText('Stage/TopHud/RoundVal'), /第2轮/, 'Arena must advance to Round 2');
+  assertLifeStatsHidden();
 
   // In-match TopHud/BtnLobbyHit -> Pause Confirmation modal -> Cancel stays in shop -> Confirm returns to Lobby with BtnContinue!
   click('Stage/TopHud/BtnLobbyHit');
@@ -664,6 +673,16 @@ for (const cfg of [
   assert.equal(readText('Stage/Overlays/ModalTitle'), '放弃本局');
   click('Stage/Overlays/BtnConfirmHit');
   assert.equal(findControl('Stage/Overlays').visible, false, 'Subsequent Arena entry must NOT reopen mode_intro');
+  assert.match(readText('Stage/TopHud/RoundVal'), /第1轮/, 'Abandon must start a fresh Arena run');
+  assertLifeStatsHidden();
+  click('Stage/OfferFront/Offer1/Hit');
+  click('Stage/TeamFront/Team1/Hit');
+  click('Stage/ShopFront/BtnBattleHit');
+  const { paint: freshBattlePaint } = simSession.playSnapshot(session, { paint: true });
+  for (let i = 1; i <= 5; i++) {
+    const heart = findControl(`Stage/Heart${i}`);
+    assert.ok(freshBattlePaint.some(item => item.id === heart.Id), `Fresh Arena battle must paint heart ${i}`);
+  }
 
   const finalSnap = simSession.playSnapshot(session, { inspect: true, paint: false });
   assert.deepEqual(finalSnap.logs.filter(l => /error/i.test(l.level)), [], `Arena errors (${cfg.tag})`);
@@ -911,7 +930,7 @@ for (const cfg of [
   });
   assert.equal(session.mountError, null, `Room mountError (${cfg.tag}): ${session.mountError}`);
   for (let i = 0; i < 4; i++) simSession.stepPlay(session, 1 / 60);
-  const { findControl, click, readText, auditAndCapture } = makeHelpers(session);
+  const { findControl, screenRect, click, readText, auditAndCapture } = makeHelpers(session);
 
   const initIn = session.server.inbound();
   const p1Poll = initIn.findLast(e => e.playerIndex === 1 && e.name === 'AP_GameChooseMode');
@@ -1016,6 +1035,43 @@ for (const cfg of [
   session.server.sendToClient('AP_RoomView', [rev, 4, roomGeneration + 1, 1, 1, 2, 0, true, r1Lives, zeros8, r1Opps, r1Res, r1P1After, rReady.values[6], 20], { target: 'Player1' });
   session.server.sendToClient('AP_RoomReplay', [roomGeneration + 1, 1, 2, rOut, wireOracle.room.seed, wireOracle.room.first, wireOracle.room.second], { target: 'Player1' });
 
+  const assertLifeHearts = lives => {
+    const tag = findControl('Stage/BattleFront/PlayerTag');
+    assert.match(tag.text.trim(), /^我方阵容 · 胜 \d+$/, `Battle player tag (${cfg.tag})`);
+    const rect = screenRect(tag);
+    const stageRect = screenRect(findControl('Stage'));
+    const { paint } = simSession.playSnapshot(session, { paint: true });
+    const tagIndex = paint.findIndex(item => item.id === tag.Id);
+    assert.ok(tagIndex >= 0, `Player tag must paint (${cfg.tag})`);
+    assert.ok(Math.abs(rect.w - (cfg.tag === '1600x900' ? 355 : 284)) < 0.01);
+    assert.ok(rect.left > stageRect.left && rect.right < stageRect.right &&
+      rect.bottom > stageRect.bottom && rect.top < stageRect.top);
+    let left = rect.left + 144 * (rect.w / 284);
+    for (let i = 1; i <= 5; i++) {
+      const heart = findControl(`Stage/Heart${i}`);
+      const box = screenRect(heart);
+      assert.ok(paint.findIndex(item => item.id === heart.Id) > tagIndex,
+        `Heart ${i} must paint above the player tag (${cfg.tag})`);
+      assert.equal(Number(heart.imageId), 102018);
+      assert.equal(Number(heart.imageColor) >>> 0, i <= lives ? 0xffe03a4a : 0x73b5a594);
+      assert.ok(box.left >= left - 0.01 && box.right <= rect.right + 0.01 &&
+        box.bottom >= rect.bottom - 0.01 && box.top <= rect.top + 0.01,
+        `Heart ${i} overlaps another heart or clips the tag (${cfg.tag})`);
+      left = box.right;
+    }
+  };
+  const sendBattleLives = lives => {
+    const changed = [lives, ...r1Lives.slice(1)];
+    session.server.sendToClient('AP_RoomView', [++rev, 4, roomGeneration + 1, 1, 1, 2, 0, true, changed, zeros8, r1Opps, r1Res, r1P1After, rReady.values[6], 20], { target: 'Player1' });
+    simSession.stepPlay(session, 1 / 60);
+  };
+  simSession.stepPlay(session, 1 / 60);
+  assertLifeHearts(r1Lives[0]);
+  for (const lives of [2, 0, 4]) {
+    sendBattleLives(lives);
+    assertLifeHearts(lives);
+  }
+
   let capturedClash = false;
   let frames = 0;
   for (let f = 0; f < 240; f++) {
@@ -1033,9 +1089,22 @@ for (const cfg of [
   if (cfg.fullVerify) roomClashFrames = frames;
   report.push(await auditAndCapture(`sim-battle-${cfg.tag}.png`, `Battle Room (${cfg.tag})`));
 
+  if (r1Lives[0] !== 4) sendBattleLives(r1Lives[0]);
+
   // Skip battle -> Round 1 settlement (verify P1-1: button says 等待下一轮 and sends AP_RoomRequest(0), never app.restart!)
   click('Stage/BattleFront/BtnSkipHit');
   assert.match(readText('Stage/SettlementFront/ModeBadge'), /八人吃鸡锦标赛/);
+  const { paint: settlementPaint } = simSession.playSnapshot(session, { paint: true });
+  const settlementPaper = findControl('Stage/SettlementBase/CardPaper');
+  const paperIndex = settlementPaint.findIndex(item => item.id === settlementPaper.Id);
+  assert.ok(paperIndex >= 0, `Settlement paper must paint (${cfg.tag})`);
+  const ribbonY = screenRect(findControl('Stage/SettlementFront/WinIcon')).cy;
+  for (const name of ['WinVal', 'Heart1', 'Heart2', 'Heart3', 'Heart4', 'Heart5', 'Summary']) {
+    const control = findControl('Stage/' + name);
+    assert.ok(settlementPaint.findIndex(item => item.id === control.Id) > paperIndex,
+      `${name} must paint above the settlement paper (${cfg.tag})`);
+    assert.ok(Math.abs(screenRect(control).cy - ribbonY) < 0.01, `${name} must align with the settlement ribbon (${cfg.tag})`);
+  }
   assert.equal(readText('Stage/SettlementFront/BtnNextRoundLabel'), '等待下一轮', 'Mid-match server room settlement must say 等待下一轮');
   if (cfg.fullVerify) {
     const syncBefore = session.server.inbound().filter(e => e.playerIndex === 1 && e.name === 'AP_RoomRequest' && e.values[0] === 0).length;
@@ -1072,7 +1141,7 @@ for (const cfg of [
   ], { target: 'Player1' });
   simSession.stepPlay(session, 1 / 60);
   assert.match(readText('Stage/SettlementFront/ResultTitle'), /吃鸡夺冠/);
-  assert.equal(readText('Stage/SettlementFront/WinVal'), '第 1 名', 'Room champion stats ribbon must show 第 1 名 instead of 0 胜');
+  assert.equal(readText('Stage/WinVal'), '第 1 名', 'Room champion stats ribbon must show 第 1 名 instead of 0 胜');
   assert.equal(readText('Stage/SettlementFront/BtnNextRoundLabel'), '返回大厅', 'Ended server settlement primary CTA must say 返回大厅');
   assert.equal(findControl('Stage/SettlementFront/SelfRowBg').visible, true, 'SelfRowBg must highlight player row');
   report.push(await auditAndCapture(`sim-settlement-${cfg.tag}.png`, `Settlement Room (${cfg.tag})`));

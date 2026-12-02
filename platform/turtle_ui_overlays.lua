@@ -16,8 +16,7 @@ local C_BTN_HONEY = common.hex("#D89128")
 local C_BTN_WALNUT = common.hex("#6F4020")
 local C_BTN_DANGER = common.hex("#A84436")
 local C_BTN_DISABLED = common.hex("#8A7869")
-local C_HEART_ON = common.hex("#E03A4A", 255)
-local C_HEART_OFF = common.hex("#B5A594", 115)
+local C_TEXT_MUTED = common.hex("#6A4B35")
 local C_WIN = common.hex("#4C9346")
 local C_LOSS = common.hex("#A84436")
 local C_DRAW = common.hex("#B57424")
@@ -166,22 +165,27 @@ function M.render_settlement(stage, pool, vm)
     end)
 
     -- Graphical Stats Ribbon: Trophy + Wins/Place | 5 Crimson/Grey Hearts | Hourglass + Dynamic Showcase Heading
-    local win_val = common.opt_child(front, "WinVal")
-    if win_val then
-        if s.mode == "room" and s.place and ((s.wins or 0) == 0 or s.ended or s.is_final) then
-            win_val.text = string.format("第 %d 名", s.place)
-        else
-            win_val.text = s.max_wins and string.format("%d / %d", s.wins or 0, s.max_wins)
-                or string.format("%d 胜", s.wins or 0)
-        end
+    local win_val = stage:GetChild("WinVal")
+    win_val:SetAnchoredPosition(-196, 122); win_val:SetSizeDelta(78, 39)
+    win_val.fontColor = C_TEXT_INK
+    if s.mode == "room" and s.place and ((s.wins or 0) == 0 or s.ended or s.is_final) then
+        win_val.text = string.format("第 %d 名", s.place)
+    else
+        win_val.text = s.max_wins and string.format("%d / %d", s.wins or 0, s.max_wins)
+            or string.format("%d 胜", s.wins or 0)
     end
+    common.set_img_vis(win_val, true)
+
     local lives = s.lives or 0
-    for i = 1, 5 do
-        local hnode = common.opt_child(front, "Heart" .. i)
-        if hnode then hnode.imageColor = (i <= lives) and C_HEART_ON or C_HEART_OFF end
+    for i = 1, common.LIFE_HEART_SLOTS do
+        common.set_life_heart(stage, i, i <= lives, -64 + (i - 1) * 32, 122, 26)
     end
+    local summary = stage:GetChild("Summary")
+    summary:SetAnchoredPosition(236, 122); summary:SetSizeDelta(182, 36)
+    summary.fontColor = C_TEXT_MUTED
     local showcase_lbl = s.victory and "夺冠阵容" or (s.ended and "淘汰阵容" or "本轮阵容")
-    front:GetChild("Summary").text = string.format("第 %d 轮 · %s", s.round or 1, showcase_lbl)
+    summary.text = string.format("第 %d 轮 · %s", s.round or 1, showcase_lbl)
+    common.set_img_vis(summary, true)
 
     local self_bg = front:GetChild("SelfRowBg")
     local rl, rr = front:GetChild("RanksLeft"), front:GetChild("RanksRight")

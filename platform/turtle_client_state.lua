@@ -456,7 +456,7 @@ function client:battle_frame_view_model()
         paused = self.battle_ctrl and self.battle_ctrl.paused == true,
         battle = self.battle_ctrl:view_model(),
         settings = self.settings,
-        hud = {wins = wins, lives = lives},
+        hud = {wins = wins, lives = lives, max_lives = ses and session_mod.max_lives(ses) or 0},
     }
 end
 
