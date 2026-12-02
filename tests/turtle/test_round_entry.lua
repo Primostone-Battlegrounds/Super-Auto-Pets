@@ -61,7 +61,12 @@ local function mount()
     OnStart()
     local function check_errors() assert(#errors == 0, errors[1]) end
     check_errors()
-    return assert(app), function(path) return node("root/Stage/" .. path) end, handlers, requests, check_errors
+    local function stage_node(path) return node("root/Stage/" .. path) end
+    local function click(path)
+        assert(stage_node(path).click, path)({touchId = 1})
+        check_errors()
+    end
+    return assert(app), stage_node, handlers, requests, check_errors, click
 end
 
 local function unit(code, uid)
@@ -79,14 +84,10 @@ end
 
 local function setup(humans, observer, seat)
     seat = seat or 1
-    local app, node, handlers, requests, check_errors = mount()
+    local app, node, handlers, requests, check_errors, click = mount()
     local function receive(name, values) assert(handlers[name], name)(name, values) end
     local function last()
         return assert(requests[#requests])
-    end
-    local function click(path)
-        assert(node(path).click, path)({touchId = 1})
-        check_errors()
     end
     local function lobby(command, request, match, phase, participant, latest)
         receive("AP_GameLobby", {match > 0 and 8 or 0, humans, 0, command, 0, request, 2,
@@ -380,9 +381,84 @@ local function ended_while_waiting()
     print("PASS ended-while-waiting")
 end
 
+local function switch_arena_food_group()
+    local app, node, _, _, _, click = mount()
+    click("LobbyFront/BtnArenaHit")
+    click("Overlays/BtnCloseHit")
+    click("OfferFront/Offer1/Hit")
+    click("TeamFront/Team1/Hit")
+
+    for round = 2, 3 do
+        click("ShopFront/BtnBattleHit")
+        if app.view_model().team_name_picker then
+            click("Overlays/SettingsBody/ToggleSoundHit")
+            click("Overlays/SettingsBody/ToggleShakeHit")
+            click("Overlays/NameCommitHit")
+        end
+        click("BattleFront/BtnSkipHit")
+        click("SettlementFront/BtnNextRoundHit")
+        local shop = app.view_model().shop
+        assert(shop.round == round)
+        if round == 2 then
+            assert(shop.pets[3].id == "pigeon", "seed 7 must offer a pigeon in round 2")
+            click("OfferFront/Offer3/Hit")
+            click("TeamFront/Team2/Hit")
+        end
+    end
+
+    local label = node("ShopFront/BtnFoodNextLabel")
+    local hit = node("ShopFront/BtnFoodNextHit")
+    assert(not label.visible and not hit.active, "two foods must not show the switch")
+    click("TeamFront/Team2/Hit")
+    click("ShopFront/BtnSellHit")
+
+    for index, names in ipairs({
+        {"纸杯蛋糕", "蜂蜜"}, {"面包屑"}, {"蜂蜜", "面包屑"}, {"纸杯蛋糕", "蜂蜜"},
+    }) do
+        if index > 1 then click("ShopFront/BtnFoodNextHit") end
+        assert(hit.active and label.visible, "selling the pigeon must enable the food switch")
+        for slot = 1, 2 do
+            local path = "OfferFront/Food" .. slot
+            local expected = names[slot]
+            assert(node(path).visible == (expected ~= nil), path .. " visibility in group " .. index)
+            if expected then assert(node(path .. "/Name").text == expected, path .. " text in group " .. index) end
+        end
+        if index == 3 then
+            click("OfferFront/Food2/Hit")
+            assert(node("ShopFront/Tooltip/Header").text == "面包屑 · 食物",
+                "the second visible slot must select the third food")
+            assert(label.text == "切换食物 >", "unexpected food switch label: " .. tostring(label.text))
+        end
+    end
+    -- Select a base offer before returning to the group that shows slots 2 and 3.
+    click("OfferFront/Food2/Hit")
+    click("ShopFront/BtnFoodNextHit")
+    click("ShopFront/BtnFoodNextHit")
+    click("OfferFront/Food2/Hit")
+    click("TeamFront/Team1/Hit")
+
+    local shop = app.view_model().shop
+    assert(shop.foods[3].empty, "feeding must consume the third food")
+    assert(not label.visible and not hit.active, "a consumed bonus food must hide and disable the switch")
+    assert(node("OfferFront/Food1").visible and node("OfferFront/Food1/Name").text == "纸杯蛋糕",
+        "consuming the bonus food must restore the first base slot")
+    assert(node("OfferFront/Food2").visible and node("OfferFront/Food2/Name").text == "蜂蜜",
+        "consuming the bonus food must restore the second base slot")
+
+    local gold = shop.gold
+    click("OfferFront/Food2/Hit")
+    click("TeamFront/Team1/Hit")
+    shop = app.view_model().shop
+    assert(shop.foods[1].id == "cupcake" and shop.foods[2].empty and shop.gold == gold - 3,
+        "feeding from the restored second slot must buy honey and leave the first slot intact")
+    print("PASS arena food group switch")
+end
+
 local selected = arg and arg[1]
 if selected then
-    if selected == "missed-settlement" or selected == "missed-settlement-wait-click" then
+    if selected == "food-group-switch" then
+        switch_arena_food_group()
+    elseif selected == "missed-settlement" or selected == "missed-settlement-wait-click" then
         missed_settlement(selected == "missed-settlement-wait-click")
     elseif selected == "ended-while-waiting" then
         ended_while_waiting()
@@ -427,3 +503,4 @@ end
 missed_settlement(false)
 missed_settlement(true)
 ended_while_waiting()
+switch_arena_food_group()
