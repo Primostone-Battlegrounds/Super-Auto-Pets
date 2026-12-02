@@ -140,6 +140,14 @@ function M.create(opts)
             return
         end
         if lb.ending then return end
+        if lb.match_id > queued_switch.match_id and lb.participant == 1 then
+            -- STARTING reports provisional participation before the server assigns seats.
+            if lb.starting then return end
+            if lb.phase == 2 then
+                queued_switch = nil
+                return
+            end
+        end
         if session then app.abandon_match() end
         if lb.phase == 0 or lb.participant == 2 or lb.match_id > queued_switch.match_id then
             local target, fill = queued_switch.target, queued_switch.fill
