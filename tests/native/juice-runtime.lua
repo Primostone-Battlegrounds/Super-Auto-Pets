@@ -578,6 +578,17 @@ test("standalone Turtle updates its sample battle and stops audio on disable and
         press("Stage/TeamFront/Team1/Hit")
         press("Stage/ShopFront/BtnBattleHit")
         local picker = assert(app_ref().team_name_picker())
+        local settings_body = "Stage/Overlays/SettingsBody/"
+        local settings_hits = {
+            {"ToggleSoundHit", "audio_mode"},
+            {"ToggleShakeHit", "screen_shake"},
+            {"ToggleSpeedHit", "default_speed"},
+            {"ToggleTipsHit", "beginner_tips"},
+        }
+        local queued_settings_clicks = {}
+        for i, hit in ipairs(settings_hits) do
+            queued_settings_clicks[i] = assert(node(settings_body .. hit[1]).click)
+        end
         press("Stage/Overlays/SettingsBody/ToggleSoundHit")
         local queued_suffix_click = assert(node("Stage/Overlays/BtnConfirmHit").click)
         queued_suffix_click({touchId = 1})
@@ -586,8 +597,22 @@ test("standalone Turtle updates its sample battle and stops audio on disable and
         assert(app_ref().raw.screen == "battle" and not app_ref().team_name_picker())
         queued_suffix_click({touchId = 1})
         assert(app_ref().raw.screen == "battle", "queued third suffix click must not return to lobby")
-        press("Stage/TopHud/BtnSettingsHit")
         local client = app_ref().raw
+        local settings_regressions = {}
+        local function check_closed_settings(context)
+            assert(not client.settings_open)
+            local settings = client.settings
+            for i, hit in ipairs(settings_hits) do
+                local field = hit[2]
+                local before = settings[field]
+                queued_settings_clicks[i]({touchId = 1})
+                if settings[field] ~= before then
+                    settings_regressions[#settings_regressions + 1] = context .. ": " .. field
+                end
+            end
+        end
+        check_closed_settings("after naming")
+        press("Stage/TopHud/BtnSettingsHit")
         assert(client.settings_open)
         local tips = client.settings.beginner_tips
         press("Stage/Overlays/SettingsBody/ToggleTipsHit")
@@ -596,6 +621,11 @@ test("standalone Turtle updates its sample battle and stops audio on disable and
         assert(client.settings_open and client.screen == "battle", "queued third suffix click must leave settings open")
         press("Stage/Overlays/BtnCloseHit")
         assert(not client.settings_open)
+        press("Stage/TopHud/BtnLobbyHit")
+        assert(client.confirm_lobby_open)
+        check_closed_settings("during lobby confirmation")
+        assert(#settings_regressions == 0, "queued settings clicks changed " .. table.concat(settings_regressions, ", "))
+        press("Stage/Overlays/BtnCloseHit")
 
         local base_x, base_y = slot1.x, slot1.y
         local moved, scaled, shaken = false, false, false

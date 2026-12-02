@@ -167,12 +167,14 @@ end
 
 local function on_click(path, fn, name_action)
     local is_overlay = string.sub(path, 1, 9) == "Overlays/"
+    local is_settings = path:find("Overlays/SettingsBody/", 1, true) == 1
     bind_ev(stage:FindChild(path), CLICK, function()
         if app.team_name_picker() then
             if name_action then name_action(); refresh_all() end
             return
         end
         if not fn or (not is_overlay and overlay_open()) then return end
+        if is_settings and not (raw_client and raw_client.settings_open == true) then return end
         if not is_overlay and raw_client and raw_client.mode_intro_open then app.close_mode_intro() end
         press, drag = nil, nil; fn(); refresh_all()
     end)
