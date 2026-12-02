@@ -135,12 +135,16 @@ function M.animate_lobby(pool, clock)
     end
 end
 
-local function format_standings_pair(rows)
+local function format_standings_pair(rows, view)
+    local server_room = view and view.mode == "room" and view.authority == "server"
     local left, right = {}, {}
     for i, r in ipairs(rows or {}) do
         local mark = r.is_self and "★ " or ""
+        local wins = r.wins or 0
+        if server_room then wins = r.is_self and view.own_wins or nil end
+        local wins_text = wins and string.format("%d胜", wins) or "—"
         local state = r.place == 1 and string.format("冠军 · %d命", r.lives or 0)
-            or ((r.active or (r.lives or 0) > 0) and string.format("%d命·%d胜", r.lives or 0, r.wins or 0) or "已淘汰")
+            or ((r.active or (r.lives or 0) > 0) and string.format("%d命·%s", r.lives or 0, wins_text) or "已淘汰")
         local line = string.format("#%d %s%s · %s", r.rank or i, mark, r.name or "", state)
         if i <= 4 then left[#left + 1] = line else right[#right + 1] = line end
     end
@@ -168,8 +172,10 @@ function M.render_settlement(stage, pool, vm)
     local win_val = stage:GetChild("WinVal")
     win_val:SetAnchoredPosition(-196, 122); win_val:SetSizeDelta(78, 39)
     win_val.fontColor = C_TEXT_INK
-    if s.mode == "room" and s.place and ((s.wins or 0) == 0 or s.ended or s.is_final) then
+    if s.mode == "room" and s.place and (s.ended or s.is_final or (not s.wins_unknown and (s.wins or 0) == 0)) then
         win_val.text = string.format("第 %d 名", s.place)
+    elseif s.wins_unknown then
+        win_val.text = "—"
     else
         win_val.text = s.max_wins and string.format("%d / %d", s.wins or 0, s.max_wins)
             or string.format("%d 胜", s.wins or 0)
@@ -193,7 +199,8 @@ function M.render_settlement(stage, pool, vm)
     if s.standings and #s.standings > 0 then
         rl:SetAnchoredPosition(-184, -112); rl:SetSizeDelta(344, 112)
         common.set_img_vis(rr, true)
-        local r_left, r_right = format_standings_pair(s.standings)
+        local room_hud = s.mode == "room" and s.authority == "server" and vm.hud
+        local r_left, r_right = format_standings_pair(s.standings, room_hud or s)
         rl.text, rr.text = r_left, r_right
         local self_idx = nil
         for i, r in ipairs(s.standings) do if r.is_self then self_idx = i; break end end
@@ -448,7 +455,7 @@ function M.render_overlays(stage, vm, standings_open, online_lb)
             ov:GetChild("ModalTitle").text, gb.text, close_lbl.text = "退出游戏", EXIT_MULTI_TEXT, "知道了"
         elseif show_standings then
             ov:GetChild("ModalTitle").text, close_lbl.text = "本局实时榜单", "返回"
-            local left, right = format_standings_pair(vm.standings)
+            local left, right = format_standings_pair(vm.standings, vm.hud)
             st:GetChild("ColLeft").text, st:GetChild("ColRight").text = left ~= "" and left or "当前为单人竞技场模式", right
         elseif show_guide then
             ov:GetChild("ModalTitle").text, close_lbl.text = "《小动物自走棋》快速上手", "返回"

@@ -201,6 +201,7 @@ function M.new(opts)
     local transport = opts.transport or make_native_transport(opts.script, opts.game)
     local connected, disconnected, reg_sigs, saw_malformed = false, false, {}, false
     local lobby_time, lobby_requests = 0, {}
+    local room_wins_by_seat = {}
     local lb = {
         synced = false, mode_id = 0, present = 0, waiting = 0, entry = 0, duel_reason = 0, room_reason = 0,
         last_choice = 0, request_id = 0, last_view = 0, pending = nil, confirm_fill = false,
@@ -306,6 +307,7 @@ function M.new(opts)
         last_rev, last_ver, replays_by_round, snapshots_by_round = 0, 0, {}, {}
         announced, terminal_mode = nil, nil
         ready_receipts = {}
+        room_wins_by_seat = {}
     end
     local function accept_round(mode, value, final)
         local wire = type(value) == "number" and math.tointeger(value)
@@ -546,6 +548,29 @@ function M.new(opts)
         last_rej, last_rev, disconnected = rejected and {round = round, reason = "action_rejected"} or nil, revision, false
         local decoded = M.decode_shop_wire(raw, codec, shop_rules, catalog)
         if decoded then decoded.round, shop_snap = round, decoded end
+        local own_wins, own_wins_unknown
+        if seat >= 1 and seat <= 8 then
+            -- nil is unknown, false is confirmed legacy, a number is authoritative.
+            local cached = room_wins_by_seat[seat]
+            if decoded then
+                local stock_round = type(raw[1]) == "number" and math.tointeger(raw[1])
+                -- Opening and forced ranking can send the prior stock. Eliminated seats keep their last stock.
+                local prior_stock = (lives and lives[seat] == 0)
+                    or (stock_round == round - 1 and (phase_id == 1 or phase_id == 5 or phase_id == 6))
+                if stock_round and stock_round >= 1
+                    and (stock_round == round or (stock_round < round and prior_stock)) then
+                    local encoded = type(raw[5]) == "number" and math.tointeger(raw[5])
+                    if encoded == 0 and cached == nil then
+                        cached = false
+                    elseif encoded and encoded >= 1 and encoded <= stock_round + 1 then
+                        cached = math.max(cached or 0, encoded - 1)
+                    end
+                end
+            end
+            room_wins_by_seat[seat] = cached
+            own_wins = cached or nil
+            own_wins_unknown = cached == nil or nil
+        end
         local seats, count = {}, phase_id >= 1 and 8 or humans
         for i = 1, count do
             local lf, pl, opp, rc = lives and lives[i] or 0, places and places[i] or 0, opponents and opponents[i] or 0, results and results[i] or 0
@@ -558,6 +583,7 @@ function M.new(opts)
             phase_id = phase_id, revision = revision, next_sequence = next_seq, human_count = humans, bot_count = phase_id >= 1 and (8 - humans) or 0,
             ready = is_ready == true, lives = my_life, place = my_place > 0 and my_place or nil, active = seat > 0 and my_life > 0 and phase_id ~= 5,
             winner = winner > 0 and winner or nil, remaining = remaining, seats = seats,
+            own_wins = own_wins, own_wins_unknown = own_wins_unknown,
             shop = decoded or (shop_snap and shop_snap.round == round and shop_snap or nil), battle = replays_by_round[round],
         }
         snapshots_by_round[round] = match

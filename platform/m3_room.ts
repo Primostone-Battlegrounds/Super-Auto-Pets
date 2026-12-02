@@ -77,10 +77,20 @@ function gstsServerRoomOpponents(f: ShopFlow, table: bigint[]): bigint[] {
   ], 'int');
 }
 
-function gstsServerRoomPrivate(f: ShopFlow, stock: bigint[]): bigint[] {
+function gstsServerRoomPrivate(f: ShopFlow, stock: bigint[],
+  // @room-match begin
+  wins: bigint,
+  // @room-match end
+): bigint[] {
   const packed = f.copyList(stock);
   f.modifyValueInList(packed, shopRandomAt, 0n);
+  // @room-legacy begin
   f.modifyValueInList(packed, shopUidAt, 0n);
+  // @room-legacy end
+  // @room-match begin
+  // Zero still identifies the legacy wire format. The allocator stays in stock.
+  f.modifyValueInList(packed, shopUidAt, wins + 1n);
+  // @room-match end
   return packed;
 }
 
@@ -639,7 +649,11 @@ g.server({
       if (f.queryIfEntityIsOnTheField(player)) {
         let market = f.emptyList('int');
         if (f.queryIfDictionaryContainsSpecificKey(stocks, seat)) {
-          market = gstsServerRoomPrivate(f, f.queryDictionaryValueByKey(stocks, seat));
+          market = gstsServerRoomPrivate(f, f.queryDictionaryValueByKey(stocks, seat),
+            // @room-match begin
+            f.getCorrespondingValueFromList(table, roomWinsAt + seat),
+            // @room-match end
+          );
         }
         const next = f.getCorrespondingValueFromList(table, roomSequenceAt + seat) + 1n;
         const ready = f.getCorrespondingValueFromList(table, roomReadyAt + seat) === 1n;
@@ -809,7 +823,11 @@ g.server({
       next += 1n;
     }
     if (!bot && f.queryIfDictionaryContainsSpecificKey(stocks, seat)) {
-      market = gstsServerRoomPrivate(f, f.queryDictionaryValueByKey(stocks, seat));
+      market = gstsServerRoomPrivate(f, f.queryDictionaryValueByKey(stocks, seat),
+        // @room-match begin
+        f.getCorrespondingValueFromList(table, roomWinsAt + seat),
+        // @room-match end
+      );
     }
     if (!bot) ready = f.getCorrespondingValueFromList(table, roomReadyAt + seat) === 1n;
   }

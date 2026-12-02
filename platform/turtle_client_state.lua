@@ -566,7 +566,7 @@ end
 
 function client:battle_frame_view_model()
     local ses = self.session
-    local wins, lives = 0, 0
+    local wins, lives, wins_unknown = 0, 0, nil
     if ses then
         if ses.mode == "arena" and ses.run then
             wins, lives = ses.run.wins or 0, ses.run.lives or 0
@@ -574,7 +574,7 @@ function client:battle_frame_view_model()
             local snap = session_mod.room_snapshot(ses)
             if snap then
                 local me = session_mod.find_seat(snap.seats, snap.seat)
-                wins = me and me.wins or 0
+                wins, wins_unknown = session_mod.own_wins(ses, snap, me and me.wins or 0)
                 lives = snap.lives or 0
             end
         end
@@ -583,7 +583,7 @@ function client:battle_frame_view_model()
         paused = self.battle_ctrl and self.battle_ctrl.paused == true,
         battle = self.battle_ctrl:view_model(),
         settings = self.settings,
-        hud = {wins = wins, lives = lives, max_lives = ses and session_mod.max_lives(ses) or 0},
+        hud = {wins = wins, wins_unknown = wins_unknown, lives = lives, max_lives = ses and session_mod.max_lives(ses) or 0},
         team_name = ses and team_name.label(ses.prefixId, ses.suffixId),
     }
 end
@@ -593,6 +593,13 @@ function client:view_model()
     local shop_vm = ses and self.shop_ctrl:build_view_model(session_mod.shop_snapshot(ses)) or nil
     local hud, standings = session_mod.build_hud(ses, shop_vm, self.player_name)
     if hud then hud.beginner_tip = beginner_tip(self, shop_vm) end
+    local settlement = self.last_settlement
+    if settlement and hud and ses.mode == "room" and session_mod.is_server_authoritative(ses)
+        and (settlement.wins ~= hud.wins or settlement.wins_unknown ~= hud.wins_unknown) then
+        settlement = {}
+        for k, v in pairs(self.last_settlement) do settlement[k] = v end
+        settlement.wins, settlement.wins_unknown = hud.wins, hud.wins_unknown
+    end
     local ped_vm = petpedia.list(self.petpedia_state, self.pet_index)
     if self.petpedia_state.selected_id then
         ped_vm.selected = petpedia.build_tooltip({
@@ -620,7 +627,7 @@ function client:view_model()
         lobby = {modes = session_mod.MODES, can_continue = self:can_continue(),
             guide_steps = session_mod.GUIDE_STEPS, tip = beginner_tip(self, shop_vm), petpedia_total = ped_vm.counts.all},
         hud = hud, shop = shop_vm, battle = self.battle_ctrl:view_model(),
-        settlement = self.last_settlement, standings = standings, petpedia = ped_vm,
+        settlement = settlement, standings = standings, petpedia = ped_vm,
         ui_feedback_events = self.shop_ctrl:peek_feedback(), last_feedback = self.shop_ctrl.last_feedback,
     }
 end

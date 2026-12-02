@@ -207,8 +207,8 @@ function M.render_hud(stage, vm)
     local in_shop = vm.screen == "shop"
     for i = 1, #HUD_SHOP_NODES do common.set_img_vis(hud:GetChild(HUD_SHOP_NODES[i]), in_shop) end
     hud:GetChild("GoldVal").text, hud:GetChild("LivesVal").text = tostring(h.gold or 0), tostring(h.lives or 0)
-    hud:GetChild("WinsVal").text = h.mode == "arena"
-        and string.format("%d/%d", h.wins or 0, h.max_wins or 10) or string.format("%d胜", h.wins or 0)
+    hud:GetChild("WinsVal").text = h.wins_unknown and "—" or (h.mode == "arena"
+        and string.format("%d/%d", h.wins or 0, h.max_wins or 10) or string.format("%d胜", h.wins or 0))
     local rx, round_val = in_shop and -214 or -542, hud:GetChild("RoundVal")
     local r_ico = common.opt_child(hud, "RoundIcon")
     hud:GetChild("RoundBg"):SetAnchoredPosition(rx, 0)
