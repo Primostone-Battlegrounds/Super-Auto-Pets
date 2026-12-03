@@ -1,29 +1,29 @@
--- Native Miliastra online signal bridge for Turtle Pack v4 (Lobby / 1v1 Duel / 8-Player Room).
+-- Native Miliastra online signal bridge for Turtle Pack v4 Friend 1v1 Duel.
 -- Pure Lua 5.3/5.4, dot-call facade (0 cross-script warnings).
--- Default wire_profile="release" matches GIL compiled server graphs (autopets.release_data + autopets.battle);
--- optional wire_profile="turtle" supports full 1..106 Turtle Pack wire codec & engine.
+-- Only bundled when compile-time switch friendDuel = true.
+-- Public 8-player online matchmaking is permanently removed; arena and solo_room run 100% locally.
 local catalog_mod, engine_mod = require("autopets.turtle.catalog"), require("autopets.turtle.engine")
 local release_data_mod, release_battle_mod = require("autopets.release_data"), require("autopets.battle")
 
 local M = {}
-local MODE_SIGNALS = {room = {"AP_RoomView", "AP_RoomBattle", "AP_RoomReplay"}}
-local MODE_IDS, MODE_NAMES = {room = 8, [8] = 8}, {[8] = "room"}
-local LEAVE_TO_MODE = {room = 6}
--- BEGIN DIAGNOSTIC DUEL
-MODE_SIGNALS.duel = {"AP_DuelSnapshot", "AP_DuelMarket", "AP_DuelReplay"}
-MODE_IDS.duel, MODE_IDS[2], MODE_NAMES[2], LEAVE_TO_MODE.duel = 2, 2, "duel", 5
+local MODE_SIGNALS = {friend_duel = {"AP_DuelSnapshot", "AP_DuelMarket", "AP_DuelReplay"}}
+local MODE_IDS, MODE_NAMES = {friend_duel = 2, [2] = 2}, {[2] = "friend_duel"}
+local LEAVE_TO_MODE = {friend_duel = 5}
 local DUEL_PHASES = {[0] = "preparation", [1] = "settlement", [2] = "ended", [3] = "battle"}
--- END DIAGNOSTIC DUEL
-local MODE_LABELS, ENTRY_LABELS = {[2] = "好友 1v1", [8] = "八人吃鸡"}, {[2] = "房间", [3] = "匹配"}
+local MODE_LABELS, ENTRY_LABELS = {[2] = "好友 1v1"}, {[2] = "房间", [3] = "匹配"}
 local REFUSAL = {
-    [1] = "等待好友进入关卡，两人到齐后再开局。", [2] = "好友 1v1 需要恰好两名玩家，请调整千星房间人数。",
-    [3] = "部分玩家仍在加载，可以等待或确认机器人补位。", [4] = "其他玩家仍在对局，暂时无法开始新的联机对局。",
-    [5] = "当前人数无法开始这场对局。", [6] = "等待关卡内的发起者开始对局。", [7] = "这次请求已失效，请重新选择。",
-    [8] = "开局未完成，已返回大厅，可以重试。", [9] = "对局状态已经变化，请重新选择。",
+    [1] = "等待好友进入关卡，两人到齐后再开局。",
+    [2] = "好友 1v1 需要恰好两名玩家，请调整千星房间人数。",
+    [3] = "等待好友加载完成。",
+    [4] = "当前已有进行中的联机对局。",
+    [5] = "当前模式或人数不可用。",
+    [6] = "等待双方确认准备。",
+    [7] = "这次请求已失效，请重新选择。",
+    [8] = "开局未完成，已返回大厅，可以重试。",
+    [9] = "对局状态已经变化，请重新选择。",
+    [10] = "已准备，等待好友确认 1v1 准备。",
 }
 local OUTCOME_TO_CODE = {win = 1, loss = 2, draw = 3}
-local CODE_TO_OUTCOME = {[1] = "win", [2] = "loss", [3] = "draw", [4] = "draw"}
-local ROOM_PHASES = {[0] = "lobby", [1] = "preparation", [2] = "preparation", [3] = "battle", [4] = "settlement", [5] = "ended", [6] = "settlement"}
 local LOBBY_TIMEOUT = 6
 local ROUND_RADIX, REROLL_ACTION = 65536, 10
 local CANCEL_START, LEAVE_MATCH = 3, 4
@@ -38,36 +38,32 @@ local function trace_lobby_filter(trace, id, result, synced)
     if trace then print(string.format("AUTO_PETS_LOBBY CLIENT_RECEIVE_RESULT requestId=%s status=%s synced=%s", tostring(id), result, tostring(synced))) end
 end
 
-local function valid_lobby_reply(sel, present, waiting, requested, reason, token, entry, duel, room, latest)
+local function valid_lobby_reply(sel, present, waiting, requested, reason, token, entry, duel, _room, latest)
     if (sel ~= 0 and not MODE_NAMES[sel]) or (requested ~= 0 and not MODE_NAMES[requested])
         or present < 1 or waiting < 0 or entry < 0 or entry > 3
         or token < 0 or token > LOBBY_MAX_ID or latest < 0 or latest > LOBBY_MAX_ID then return false end
     if sel ~= 0 then
-        if duel ~= 4 or room ~= 4 then return false end
-    elseif duel == 6 or room == 6 then
-        if duel ~= room then return false end
-    else
-        local duel_reason = waiting > 2 - present and 2 or (present == 2 and 0 or 1)
-        local room_reason = waiting > 8 - present and 5 or (waiting > 0 and 3 or 0)
-        if duel ~= duel_reason or room ~= room_reason then return false end
+        if duel ~= 4 then return false end
+    elseif duel ~= 6 then
+        local duel_reason = waiting > 2 - present and 2 or ((present == 2 and waiting == 0) and 0 or 1)
+        if duel ~= duel_reason then return false end
     end
     if requested == 0 then return token > 0 and reason == 0 end
     if reason == 0 then
         if sel ~= requested or (token > 0 and latest ~= token) then return false end
-        if sel == 2 then return present == 2 and waiting == 0 end
-        return waiting <= 8 - present
+        return sel == 2 and present == 2 and waiting == 0
     end
     return token > 0 and ((reason == 7 and latest >= token)
-        or (latest == token and reason == (requested == 2 and duel or room)))
+        or (latest == token and (reason == duel or reason == 10)))
 end
 
 local function valid_lifecycle(sel, requested, reason, token, latest, id, phase, participant)
     if not id or not phase or not participant or id < 0 or participant < 0 or participant > 2
         or phase < IDLE or phase > ENDING or (phase ~= IDLE and id == 0) then return false end
     if (phase == IDLE and sel ~= 0) or (phase ~= IDLE and not MODE_NAMES[sel]) then return false end
-    if not MODE_NAMES[requested] and requested ~= 0 and requested ~= CANCEL_START and requested ~= LEAVE_MATCH
-        and requested ~= LEAVE_TO_MODE.duel and requested ~= LEAVE_TO_MODE.room then return false end
-    if token < 0 or token > LOBBY_MAX_ID or latest < 0 or latest > LOBBY_MAX_ID or reason < 0 or reason > 9 then return false end
+    if not MODE_NAMES[requested] and requested ~= 0 and requested ~= CANCEL_START
+        and requested ~= LEAVE_MATCH and requested ~= LEAVE_TO_MODE.friend_duel then return false end
+    if token < 0 or token > LOBBY_MAX_ID or latest < 0 or latest > LOBBY_MAX_ID or reason < 0 or reason > 10 then return false end
     if token == 0 then return requested == sel and MODE_NAMES[sel] ~= nil and reason == 0 end
     if requested == 0 then return reason == 0 or reason == 8 end
     if reason ~= 7 and latest ~= token then return false end
@@ -133,33 +129,37 @@ function M.decode_shop_wire(raw, codec, rules, catalog)
     local p_cost, f_cost = r.pet_cost or 3, r.food_cost or 3
     local reward_at = 7 + p_slots + f_slots + t_size * 6
     if #raw < reward_at - 1 then return nil end
-    local cat = catalog or catalog_mod
+    local cat = catalog or (codec and codec.profile == "release" and release_data_mod or catalog_mod)
     local snap = {round = raw[1], tier = raw[2], gold = raw[3], shop_buff_atk = 0, shop_buff_hp = 0, pet_slots = p_slots, food_slots = f_slots, pets = {}, foods = {}, team = {}, rewards = {}}
     local at = 7
     for i = 1, p_slots do
-        local code = raw[at]; at = at + 1
-        local id = code ~= 0 and codec.wire_to_pet[math.abs(code)] or nil
-        if id then snap.pets[i] = {id = id, cost = p_cost, base_cost = p_cost, frozen = code < 0} end
+        local c = raw[at]; at = at + 1
+        if c and c ~= 0 then
+            local id = codec.wire_to_pet[math.abs(c)]; if not id then return nil, "unknown_pet_code" end
+            snap.pets[i] = {id = id, cost = p_cost, base_cost = p_cost, frozen = c < 0}
+        end
     end
     for i = 1, f_slots do
-        local code = raw[at]; at = at + 1
-        local id = code ~= 0 and codec.wire_to_food[math.abs(code)] or nil
-        if id then
+        local c = raw[at]; at = at + 1
+        if c and c ~= 0 then
+            local id = codec.wire_to_food[math.abs(c)]; if not id then return nil, "unknown_food_code" end
             local cost = (cat.food_by_id and cat.food_by_id[id] and cat.food_by_id[id].cost) or f_cost
-            snap.foods[i] = {id = id, cost = cost, base_cost = cost, frozen = code < 0}
+            snap.foods[i] = {id = id, cost = cost, base_cost = cost, frozen = c < 0}
         end
     end
     for i = 1, math.min(raw[6] or 0, t_size) do
-        local id = codec.wire_to_pet[raw[at]]
-        if id then
-            local lv, perk = M.unpack_level_perk(raw[at + 4], codec)
-            snap.team[i] = {uid = raw[at + 1], id = id, attack = raw[at + 2], health = raw[at + 3], base_atk = raw[at + 2], base_hp = raw[at + 3], temp_atk = 0, temp_hp = 0, level = lv, xp = raw[at + 5], perk = perk}
-        end
+        local c = raw[at]; local id = c and c > 0 and codec.wire_to_pet[c] or nil
+        if not id then return nil, "unknown_team_pet_code" end
+        local lv, perk = M.unpack_level_perk(raw[at + 4], codec)
+        snap.team[i] = {uid = raw[at + 1], id = id, attack = raw[at + 2], health = raw[at + 3], base_atk = raw[at + 2], base_hp = raw[at + 3], temp_atk = 0, temp_hp = 0, level = lv, xp = raw[at + 5], perk = perk}
         at = at + 6
     end
     for i = reward_at, #raw do
-        local id = codec.wire_to_pet[math.abs(raw[i] or 0)]
-        if id then snap.rewards[#snap.rewards + 1] = {id = id, cost = p_cost, base_cost = p_cost, frozen = false} end
+        local c = raw[i]
+        if c and c ~= 0 then
+            local id = codec.wire_to_pet[math.abs(c)]; if not id then return nil, "unknown_reward_pet_code" end
+            snap.rewards[#snap.rewards + 1] = {id = id, cost = p_cost, base_cost = p_cost, frozen = false}
+        end
     end
     return snap
 end
@@ -205,18 +205,18 @@ function M.new(opts)
     local transport = opts.transport or make_native_transport(opts.script, opts.game)
     local connected, disconnected, reg_sigs, saw_malformed = false, false, {}, false
     local lobby_time, lobby_requests = 0, {}
-    local room_wins_by_seat = {}
     local lb = {
-        synced = false, mode_id = 0, present = 0, waiting = 0, entry = 0, duel_reason = 0, room_reason = 0,
-        last_choice = 0, request_id = 0, last_view = 0, pending = nil, confirm_fill = false,
+        synced = false, mode_id = 0, present = 0, waiting = 0, entry = 0, duel_reason = 0, room_reason = 4,
+        last_choice = 0, request_id = 0, last_view = 0, pending = nil, friend_ready = false,
         lifecycle = false, match_id = 0, phase = IDLE, participant = 0,
         snapshot_age = 0, poll_elapsed = 0, status_text = "正在连接千星关卡", feedback_text = "", last_reason = 0,
     }
     local match, shop_snap, last_replay, last_mismatch, pending_act, last_rej, handlers
-    local mismatch_count, act_token, last_rev, last_ver, replays_by_round, snapshots_by_round = 0, 0, 0, 0, {}, {}
-    local session_tok, pending_bgm, announced, terminal_mode, retired_match_id
+    local mismatch_count, act_token, last_ver, replays_by_round, snapshots_by_round = 0, 0, 0, {}, {}
+    local session_tok, pending_bgm, announced, terminal_mode, retired_match_id, ci, is_starter
     local ready_receipts = {}
     local maybe_enter
+    local function ci_hit(g) return ci ~= nil and g ~= nil and g > 0 and (ci.id and g == ci.id or (ci.after and g > ci.after) or false) end
     local function notify(kind, payload) if opts.on_update then opts.on_update(kind, payload) end end
     local function reg_sig(name) if connected and transport and not reg_sigs[name] then reg_sigs[name] = true; transport.register(name, handlers[name]) end end
     local function ensure_mode_sigs(m)
@@ -234,22 +234,17 @@ function M.new(opts)
         })
     end
     local function send_req(m, act, rnd, seq, tok, from, to, flag)
+        if m ~= "friend_duel" then return nil, "invalid_mode" end
         if lb.lifecycle then
             if lb.phase ~= RUNNING or lb.participant ~= 1 or MODE_NAMES[lb.mode_id] ~= m then return nil, "wrong_phase" end
             rnd = lb.match_id * ROUND_RADIX + rnd
         end
-        -- BEGIN DIAGNOSTIC DUEL
-        if m == "duel" then
-            if session_tok then return send_auth(2, act, rnd, seq, tok, from, to, flag) end
-            return transmit("AP_DuelRequest", {{"int", act}, {"int", rnd}, {"int", seq}, {"int", tok}, {"int", from}, {"int", to}, {"int", flag}})
-        end
-        -- END DIAGNOSTIC DUEL
-        if session_tok then return send_auth(3, act, rnd, seq, from, to, flag, tok) end
-        return transmit("AP_RoomRequest", {{"int", act}, {"int", rnd}, {"int", seq}, {"int", from}, {"int", to}, {"int", flag}, {"int", tok}})
+        if session_tok then return send_auth(2, act, rnd, seq, tok, from, to, flag) end
+        return transmit("AP_DuelRequest", {{"int", act}, {"int", rnd}, {"int", seq}, {"int", tok}, {"int", from}, {"int", to}, {"int", flag}})
     end
     local function sync_now(retransmit)
         local m = MODE_NAMES[lb.mode_id] or (match and match.mode)
-        if not m then return nil, "not_in_room" end
+        if m ~= "friend_duel" then return nil, "not_in_room" end
         ensure_mode_sigs(m)
         if retransmit and pending_act then
             local p = pending_act
@@ -257,9 +252,9 @@ function M.new(opts)
             if receipt then receipt.retransmitted = true end
             return send_req(m, p.action, p.round, p.sequence, p.token, p.from, p.to, p.flag)
         end
-        return send_req(m, 0, m == "duel" and (match and match.round or 0) or 0, 0, 0, 0, 0, 0)
+        return send_req(m, 0, match and match.round or 0, 0, 0, 0, 0, 0)
     end
-    local function send_lobby(requested, fill, on_leave_ack)
+    local function send_lobby(requested, fill, on_leave_ack, from_cancel)
         local generation = requested ~= 0 and lb.match_id or 0
         if not connected then return nil, "not_connected" end
         if lb.request_id >= LOBBY_MAX_ID then return nil, "request_exhausted" end
@@ -268,17 +263,17 @@ function M.new(opts)
         end
         lb.request_id = lb.request_id + 1
         local id = lb.request_id
-        lobby_requests[id] = {requested = requested, fill = fill, expires = lobby_time + LOBBY_TIMEOUT}
+        lobby_requests[id] = {requested = requested, fill = fill == true, expires = lobby_time + LOBBY_TIMEOUT}
         local trace = trace_lobby(id, requested)
         if trace then
-            print(string.format("AUTO_PETS_LOBBY CLIENT_SEND requestId=%d mode=%d fill=%s matchId=%d", id, requested, tostring(fill), generation))
+            print(string.format("AUTO_PETS_LOBBY CLIENT_SEND requestId=%d mode=%d fill=%s matchId=%d", id, requested, tostring(fill == true), generation))
         end
         if requested ~= 0 then
             lb.pending = {choice = requested, token = id, match_id = generation, elapsed = 0,
-                on_leave_ack = on_leave_ack}
+                on_leave_ack = on_leave_ack, from_cancel = from_cancel == true}
             lb.last_reason = 0
             lb.feedback_text = MODE_LABELS[requested] and ("正在发起" .. MODE_LABELS[requested] .. "…")
-                or (requested == CANCEL_START and "正在取消开局…" or "正在放弃本局…")
+                or ((requested == CANCEL_START or from_cancel) and (lb.phase == IDLE and "正在取消准备…" or "正在取消开局…") or "正在放弃本局…")
             notify("lobby", lb)
         end
         local invoked, result
@@ -290,7 +285,7 @@ function M.new(opts)
             })
         else
             invoked, result = pcall(transport.send, "AP_GameChooseMode",
-                {{"int", requested}, {"bool", fill}, {"int", id}, {"int", generation}})
+                {{"int", requested}, {"bool", fill == true}, {"int", id}, {"int", generation}})
         end
         if invoked and result ~= false then
             if trace then print(string.format("AUTO_PETS_LOBBY CLIENT_SEND_RESULT requestId=%d status=invoked", id)) end
@@ -307,6 +302,29 @@ function M.new(opts)
     local function query_lobby()
         return send_lobby(0, false)
     end
+    local function resolve_ci()
+        if not ci or not lb.lifecycle then return end
+        if lb.phase == IDLE then
+            if lb.friend_ready and not lb.pending then
+                lb.friend_ready = false
+                send_lobby(CANCEL_START, false, nil, true)
+                return
+            end
+            if not lb.pending then ci = nil; notify("lobby", lb) end
+            return
+        end
+        if not ci_hit(lb.match_id) then return end
+        if lb.phase == ENDING or lb.participant == 2 then
+            ci = nil; notify("lobby", lb); return
+        end
+        if lb.participant == 1 then
+            ci.id = lb.match_id
+            if not lb.pending then
+                if lb.phase == STARTING then send_lobby(CANCEL_START, false)
+                elseif lb.phase == RUNNING then send_lobby(LEAVE_MATCH, false, nil, true) end
+            end
+        end
+    end
     local function malformed_lobby(values)
         if saw_malformed then return end
         saw_malformed = true
@@ -315,10 +333,9 @@ function M.new(opts)
     end
     local function reset_match()
         match, shop_snap, last_replay, last_mismatch, pending_act, last_rej = nil, nil, nil, nil, nil, nil
-        last_rev, last_ver, replays_by_round, snapshots_by_round = 0, 0, {}, {}
+        last_ver, replays_by_round, snapshots_by_round = 0, {}, {}
         announced, terminal_mode = nil, nil
         ready_receipts = {}
-        room_wins_by_seat = {}
     end
     local function accept_round(mode, value, final)
         local wire = type(value) == "number" and math.tointeger(value)
@@ -331,7 +348,7 @@ function M.new(opts)
     end
     maybe_enter = function()
         if not lb.lifecycle or announced or lb.phase ~= RUNNING or lb.participant ~= 1
-            or not match or match.seat <= 0 or not match.shop then return end
+            or ci_hit(lb.match_id) or not match or match.seat <= 0 or not match.shop then return end
         announced = true
         if opts.on_mode_started then opts.on_mode_started(match.mode, lb) end
     end
@@ -366,16 +383,11 @@ function M.new(opts)
         local request = lobby_requests[token]
         local pending = lb.pending
         local matched = pending and token == pending.token
-        local leave_ack = matched and (requested == LEAVE_MATCH or requested == LEAVE_TO_MODE.duel
-            or requested == LEAVE_TO_MODE.room)
+        local leave_ack = matched and (requested == LEAVE_MATCH or requested == LEAVE_TO_MODE.friend_duel)
         local fresh = token > lb.last_view
         if token ~= 0 then
             if not request or request.expires <= lobby_time or request.requested ~= requested then
                 trace_lobby_filter(trace, token, "no_matching_request", lb.synced)
-                return
-            end
-            if requested == 8 and reason == 0 and waiting > 0 and not request.fill then
-                trace_lobby_filter(trace, token, "invalid_state", lb.synced)
                 return
             end
             if leave_ack and (not life or (generation ~= pending.match_id and reason ~= 9)) then
@@ -387,11 +399,11 @@ function M.new(opts)
             trace_lobby_filter(trace, token, "unsolicited", lb.synced)
             return
         end
-        -- Only the matched ACK can resolve a leave. Its snapshot can still be stale.
         local left = leave_ack and reason == 0
         if leave_ack then
             lb.pending, lb.last_reason = nil, reason
-            lb.feedback_text = left and "" or (REFUSAL[reason] or REFUSAL[7])
+            if ci and (pending.from_cancel or ci_hit(generation)) then ci = nil end
+            lb.feedback_text = left and (pending.from_cancel and "已取消开局。" or "") or (REFUSAL[reason] or REFUSAL[7])
             if left and generation == lb.match_id then
                 retired_match_id = generation
                 if match then match.phase, match.active = "ended", false end
@@ -413,9 +425,18 @@ function M.new(opts)
         if stale_generation or stale_view then
             if leave_ack then
                 notify("lobby", lb)
-            elseif not stale_generation and matched and reason ~= 0 then
-                lb.pending, lb.last_reason, lb.feedback_text = nil, reason, REFUSAL[reason] or REFUSAL[7]
-                notify("lobby", lb)
+            elseif matched then
+                lb.pending = nil
+                if not stale_generation and reason ~= 0 then
+                    lb.last_reason, lb.feedback_text = reason, REFUSAL[reason] or REFUSAL[7]
+                end
+                if requested == CANCEL_START then
+                    if not (reason ~= 0 and lb.phase == RUNNING) then ci = nil end
+                    if reason ~= 0 and lb.phase == STARTING then is_starter = false end
+                elseif ci and MODE_NAMES[requested] and lb.phase == IDLE then
+                    ci = nil
+                end
+                notify("lobby", lb); resolve_ci()
             end
             trace_lobby_filter(trace, token, stale_generation and "stale_generation" or "stale_view", lb.synced)
             return
@@ -423,12 +444,11 @@ function M.new(opts)
         if token == 0 and life and not progressed then return end
         if fresh then lb.last_view = token end
         lb.request_id = math.max(lb.request_id, latest)
-        if lb.confirm_fill and (r_reason ~= 3 or lb.waiting ~= waiting) then lb.confirm_fill = false end
         local prev_phase, prev_participant = lb.phase, lb.participant
         local changed_generation = life and generation ~= lb.match_id
         local failed_start = reason == 8 and (progressed or not lb.synced)
         local changed = not lb.synced or progressed or lb.mode_id ~= sel or lb.present ~= present
-            or lb.waiting ~= waiting or lb.entry ~= entry or lb.duel_reason ~= d_reason or lb.room_reason ~= r_reason or matched
+            or lb.waiting ~= waiting or lb.entry ~= entry or lb.duel_reason ~= d_reason or matched
         local legacy_entering = not life and lb.mode_id == 0 and MODE_NAMES[sel] ~= nil
         local terminal = life and phase == IDLE and generation == lb.match_id and prev_phase ~= IDLE
             and prev_participant == 1 and match and announced
@@ -441,18 +461,50 @@ function M.new(opts)
             reset_match()
         end
         lb.synced, lb.snapshot_age, lb.mode_id, lb.present, lb.waiting, lb.entry = true, 0, sel, present, waiting, entry
-        lb.duel_reason, lb.room_reason, lb.last_choice = d_reason, r_reason, latest
+        lb.duel_reason, lb.room_reason, lb.last_choice = d_reason, 4, latest
         if life then
             lb.lifecycle, lb.match_id, lb.phase, lb.participant = true, generation, phase, participant
         end
-        if matched or (MODE_NAMES[sel] and lb.pending and MODE_NAMES[lb.pending.choice]) then lb.pending = nil end
+        if matched and requested == 2 and reason == 10 then
+            lb.friend_ready = true
+        elseif present ~= 2 or waiting > 0 or (life and phase ~= IDLE) or (matched and requested == CANCEL_START and reason == 0)
+            or (matched and requested == 2 and reason == 0) then
+            lb.friend_ready = false
+        end
+        if phase == IDLE then
+            is_starter = d_reason ~= 6
+        elseif matched and MODE_NAMES[requested] and reason == 0 then
+            is_starter = true
+        elseif changed_generation and prev_phase ~= IDLE then
+            is_starter = nil
+        end
+        if matched or (lb.pending and ((MODE_NAMES[sel] and MODE_NAMES[lb.pending.choice])
+            or (lb.pending.choice == CANCEL_START and (phase == ENDING or phase == IDLE)))) then
+            lb.pending = nil
+        end
+        if life and ci then
+            local prev_ci = ci
+            if matched and requested == CANCEL_START then
+                if reason == 0 or phase ~= RUNNING then ci = nil end
+                if reason ~= 0 and phase == STARTING then is_starter = false end
+            elseif matched and MODE_NAMES[requested] and reason ~= 0 and reason ~= 10 and phase == IDLE then
+                ci = nil
+            elseif (phase == IDLE and not lb.pending and not lb.friend_ready)
+                or (ci_hit(generation) and (phase == ENDING or participant == 2)) then
+                ci = nil
+            end
+            if prev_ci and not ci then changed = true end
+        end
         local cnt = string.format("已进入 %d 人", present) .. (waiting > 0 and string.format(" · %d 人加载中", waiting) or "")
         if ENTRY_LABELS[entry] then cnt = ENTRY_LABELS[entry] .. " · " .. cnt end
         lb.status_text = phase == STARTING and "正在开局…"
             or (phase == ENDING and "正在清理对局…")
+            or (lb.friend_ready and "已准备 · 等待好友确认 1v1")
             or (MODE_LABELS[sel] and ("当前对局 · " .. MODE_LABELS[sel])) or cnt
         if (matched and reason > 0) or failed_start then
             lb.feedback_text, lb.last_reason = REFUSAL[reason] or REFUSAL[7], reason
+        elseif left and pending.from_cancel then
+            lb.feedback_text, lb.last_reason = "已取消开局。", 0
         elseif matched or progressed or (not life and MODE_NAMES[sel]) then
             lb.feedback_text, lb.last_reason = "", 0
         end
@@ -463,11 +515,12 @@ function M.new(opts)
         if legacy_entering then
             sync_now(false)
             if opts.on_mode_started then opts.on_mode_started(MODE_NAMES[sel], lb) end
-        elseif life and phase == RUNNING and participant == 1
+        elseif life and phase == RUNNING and participant == 1 and not ci_hit(generation)
             and (changed_generation or prev_phase ~= RUNNING or prev_participant ~= 1) then
             maybe_enter()
             if not announced then sync_now(false) end
         end
+        resolve_ci()
     end
     local function record_mismatch(mode_name, round, reason, outcome, computed, seed)
         mismatch_count = mismatch_count + 1
@@ -477,9 +530,7 @@ function M.new(opts)
     end
     local function verify_replay(mode_name, round, left, right, outcome, seed, first, second)
         if not match or round < match.round - 1 or replays_by_round[round] then return end
-        if mode_name == "room" and match.seat ~= left and match.seat ~= right then return end
-        local style = mode_name == "room" and "room" or "duel"
-        local lt, rt = M.decode_formation(first, style, codec, shop_rules.team_size), M.decode_formation(second, style, codec, shop_rules.team_size)
+        local lt, rt = M.decode_formation(first, "duel", codec, shop_rules.team_size), M.decode_formation(second, "duel", codec, shop_rules.team_size)
         if not lt or not rt then record_mismatch(mode_name, round, "invalid_formation", outcome, nil, seed); return end
         local ok, res = pcall(resolver, lt, rt, seed, catalog)
         local computed = ok and res and (res.status == "strike_limit" and 4 or OUTCOME_TO_CODE[res.outcome]) or nil
@@ -497,8 +548,6 @@ function M.new(opts)
         return receipt and receipt.callback and receipt.mode == mode and receipt.match_id == lb.match_id
             and seat ~= receipt.seat
     end
-
-    -- Resolve an exact READY receipt without letting an old packet roll back the view.
     local function accept_ready_receipt(mode, round, seat, revision, ack, sequence, ready, ready_phase)
         local receipt = ready_receipts[ack]
         if not receipt or not receipt.callback or receipt.mode ~= mode or round ~= 1 or seat ~= receipt.seat
@@ -506,7 +555,6 @@ function M.new(opts)
         local callback = receipt.callback
         if ready == true and ready_phase and sequence == receipt.sequence + 1 then
             receipt.callback = nil
-            -- An earlier choice at the same sequence may have set READY before this echo.
             return not receipt.ambiguous and callback(true)
         end
         if ready == false and sequence == receipt.sequence then
@@ -517,14 +565,28 @@ function M.new(opts)
         return false
     end
 
-    -- BEGIN DIAGNOSTIC DUEL
+    local function assign_duel_offer_identity(decoded, previous, version, rerolled)
+        for _, shelf in ipairs({"pets", "foods"}) do
+            for index, offer in pairs(decoded[shelf]) do
+                local old = previous and previous[shelf][index]
+                if old and old.id == offer.id and (not rerolled or (old.frozen and offer.frozen)) then
+                    offer.offer_uid = old.offer_uid
+                else
+                    offer.offer_uid = version
+                end
+            end
+        end
+    end
+
     local function on_duel_snapshot(_, v)
         local players, seat, round, phase_id, is_ready, continued, settlements, version, next_seq, winner, reason, remaining, ack, lives, opp_lives, outcome = table.unpack(v)
-        round = accept_round("duel", round, phase_id == 2)
-        if not round or wrong_pending_ready_seat("duel", seat) then return end
-        local ready_accepted = accept_ready_receipt("duel", round, seat, version, ack, next_seq, is_ready,
+        round = accept_round("friend_duel", round, phase_id == 2)
+        if not round or wrong_pending_ready_seat("friend_duel", seat) then return end
+        local ready_accepted = accept_ready_receipt("friend_duel", round, seat, version, ack, next_seq, is_ready,
             phase_id == 0 or phase_id == 3)
         local acked = pending_act and pending_act.token == ack
+        local rerolled = pending_act and pending_act.action == REROLL_ACTION
+            and match and seat == match.seat and round == pending_act.round and next_seq > pending_act.sequence
         local rejected = acked and round == pending_act.round and next_seq == pending_act.sequence
         if acked then pending_act = nil end
         if match and (round < match.round or version <= last_ver) then
@@ -533,6 +595,13 @@ function M.new(opts)
             return
         end
         if pending_act and (round > pending_act.round or next_seq > pending_act.sequence or phase_id == 2) then pending_act = nil end
+        if rerolled and shop_snap and shop_snap.round == round then
+            if shop_snap.version and shop_snap.version >= version then
+                assign_duel_offer_identity(shop_snap, shop_snap, version, true)
+            else
+                shop_snap.reroll_pending = true
+            end
+        end
         last_rej, last_ver, disconnected = rejected and {round = round, reason = "action_rejected"} or nil, version, false
         local phase, seats = DUEL_PHASES[phase_id] or "preparation", {}
         if seat > 0 then
@@ -543,112 +612,29 @@ function M.new(opts)
             seats[opp] = {seat = opp, kind = "human", lives = opp_lives, wins = 0, active = opp_lives > 0 and phase ~= "ended", ready = false, opponent = seat, outcome = opp_out, place = phase == "ended" and (winner == opp and 1 or 2) or nil}
         end
         match = {
-            authority = "server", mode = "duel", match_id = lb.match_id, capacity = 2, players = players, seat = seat, round = round, phase = phase,
+            authority = "server", mode = "friend_duel", match_id = lb.match_id, capacity = 2, players = players, seat = seat, round = round, phase = phase,
             phase_id = phase_id, version = version, next_sequence = next_seq, ready = is_ready, continued = continued,
             settlements = settlements, lives = lives, opponent_lives = opp_lives, active = seat > 0 and lives > 0 and phase ~= "ended",
             winner = winner > 0 and winner or nil, place = phase == "ended" and (winner == seat and 1 or 2) or nil, reason = reason,
             remaining = remaining, seats = seats, shop = shop_snap and shop_snap.round == round and shop_snap or nil, battle = replays_by_round[round],
         }
+        snapshots_by_round[round] = match
         maybe_enter()
         notify("match", match)
     end
     local function on_duel_market(_, v)
         local m_round, version, raw = table.unpack(v)
-        m_round = accept_round("duel", m_round)
+        m_round = accept_round("friend_duel", m_round)
         if not m_round then return end
         if (match and m_round < match.round) or (shop_snap and shop_snap.version and version <= shop_snap.version) then return end
         local decoded = M.decode_shop_wire(raw, codec, shop_rules, catalog)
         if not decoded then return end
+        local previous = shop_snap and shop_snap.round == m_round and shop_snap or nil
+        assign_duel_offer_identity(decoded, previous, version, previous and previous.reroll_pending)
         decoded.round, decoded.version, shop_snap = m_round, version, decoded
         if match and match.round == m_round then match.shop = decoded end
         maybe_enter()
         notify("shop", decoded)
-    end
-    -- END DIAGNOSTIC DUEL
-    local function assign_room_offer_identity(decoded, previous, revision, rerolled)
-        for _, shelf in ipairs({"pets", "foods"}) do
-            for index, offer in pairs(decoded[shelf]) do
-                local old = previous and previous[shelf][index]
-                if old and old.id == offer.id and (not rerolled or (old.frozen and offer.frozen)) then
-                    offer.offer_uid = old.offer_uid
-                else
-                    offer.offer_uid = revision
-                end
-            end
-        end
-    end
-    local function on_room_view(_, v)
-        local revision, phase_id, round, seat, next_seq, humans, winner, is_ready, lives, places, opponents, results, raw, ack, remaining = table.unpack(v)
-        round = accept_round("room", round, phase_id == 5)
-        if not round or wrong_pending_ready_seat("room", seat) then return end
-        local ready_accepted = accept_ready_receipt("room", round, seat, revision, ack, next_seq, is_ready, phase_id == 2)
-        if match and round < match.round then
-            if ready_accepted then notify("match", match) end
-            return
-        end
-        local acked = pending_act and round == pending_act.round and ack == pending_act.token
-        if revision <= last_rev then
-            if acked then pending_act = nil end
-            if acked or ready_accepted then notify("match", match) end
-            return
-        end
-        -- The private sequence can confirm this submitted command before its ACK arrives.
-        local rerolled = pending_act and pending_act.action == REROLL_ACTION
-            and match and seat == match.seat and round == pending_act.round and next_seq > pending_act.sequence
-        local rejected = acked and next_seq == pending_act.sequence and match and match.phase_id == phase_id
-        if acked or (pending_act and (next_seq > pending_act.sequence or (match and (round ~= match.round or phase_id ~= match.phase_id)))) then pending_act = nil end
-        last_rej, last_rev, disconnected = rejected and {round = round, reason = "action_rejected"} or nil, revision, false
-        local decoded = M.decode_shop_wire(raw, codec, shop_rules, catalog)
-        local previous = match and match.seat == seat and shop_snap and shop_snap.round == round and shop_snap or nil
-        -- Prior stock may carry wins, but only current stock can populate this round's market.
-        if decoded and decoded.round == round then
-            assign_room_offer_identity(decoded, previous, revision, rerolled or (previous and previous.reroll_pending))
-            shop_snap = decoded
-        else
-            shop_snap = previous
-            if rerolled and previous then previous.reroll_pending = true end
-        end
-        local own_wins, own_wins_unknown
-        if seat >= 1 and seat <= 8 then
-            -- nil is unknown, false is confirmed legacy, a number is authoritative.
-            local cached = room_wins_by_seat[seat]
-            if decoded then
-                local stock_round = type(raw[1]) == "number" and math.tointeger(raw[1])
-                -- Opening and forced ranking can send the prior stock. Eliminated seats keep their last stock.
-                local prior_stock = (lives and lives[seat] == 0)
-                    or (stock_round == round - 1 and (phase_id == 1 or phase_id == 5 or phase_id == 6))
-                if stock_round and stock_round >= 1
-                    and (stock_round == round or (stock_round < round and prior_stock)) then
-                    local encoded = type(raw[5]) == "number" and math.tointeger(raw[5])
-                    if encoded == 0 and cached == nil then
-                        cached = false
-                    elseif encoded and encoded >= 1 and encoded <= stock_round + 1 then
-                        cached = math.max(cached or 0, encoded - 1)
-                    end
-                end
-            end
-            room_wins_by_seat[seat] = cached
-            own_wins = cached or nil
-            own_wins_unknown = cached == nil or nil
-        end
-        local seats, count = {}, phase_id >= 1 and 8 or humans
-        for i = 1, count do
-            local lf, pl, opp, rc = lives and lives[i] or 0, places and places[i] or 0, opponents and opponents[i] or 0, results and results[i] or 0
-            local out = CODE_TO_OUTCOME[rc] or ((phase_id == 3 or phase_id == 4) and lf > 0 and opp == 0 and "bye" or nil)
-            seats[i] = {seat = i, kind = i <= humans and "human" or "bot", lives = lf, wins = 0, place = pl > 0 and pl or nil, active = lf > 0 and phase_id ~= 5, ready = i == seat and is_ready == true, opponent = opp > 0 and opp or nil, outcome = out}
-        end
-        local my_life, my_place = seat > 0 and lives and lives[seat] or 0, seat > 0 and places and places[seat] or 0
-        match = {
-            authority = "server", mode = "room", match_id = lb.match_id, capacity = 8, seat = seat, round = round, phase = ROOM_PHASES[phase_id] or "preparation",
-            phase_id = phase_id, revision = revision, next_sequence = next_seq, human_count = humans, bot_count = phase_id >= 1 and (8 - humans) or 0,
-            ready = is_ready == true, lives = my_life, place = my_place > 0 and my_place or nil, active = seat > 0 and my_life > 0 and phase_id ~= 5,
-            winner = winner > 0 and winner or nil, remaining = remaining, seats = seats,
-            own_wins = own_wins, own_wins_unknown = own_wins_unknown,
-            shop = shop_snap, battle = replays_by_round[round],
-        }
-        snapshots_by_round[round] = match
-        maybe_enter()
-        notify("match", match)
     end
     local function on_session_token(_, v)
         if not connected or type(v) ~= "table" then return end
@@ -658,7 +644,8 @@ function M.new(opts)
         session_tok = {a = a, b = b, epoch = ep}
         if changed then
             print(string.format("AUTO_PETS_AUTH CLIENT_TOKEN_READY epoch=%d", ep))
-            if lb.mode_id == 0 and not lb.synced then query_lobby() elseif lb.mode_id ~= 0 then sync_now(false) end
+            if lb.lifecycle or (lb.mode_id == 0 and not lb.synced) then query_lobby() end
+            if lb.mode_id ~= 0 then sync_now(false) end
             if pending_bgm ~= nil then
                 local enabled = pending_bgm
                 pending_bgm = nil
@@ -669,19 +656,12 @@ function M.new(opts)
     handlers = {
         AP_SessionToken = on_session_token,
         AP_GameLobby = on_lobby,
-        -- BEGIN DIAGNOSTIC DUEL
-        AP_DuelSnapshot = on_duel_snapshot, AP_DuelMarket = on_duel_market,
+        AP_DuelSnapshot = on_duel_snapshot,
+        AP_DuelMarket = on_duel_market,
         AP_DuelReplay = function(_, v)
             local r, s, o, a, b = table.unpack(v)
-            r = accept_round("duel", r, true)
-            if r then verify_replay("duel", r, 1, 2, o, s, a, b) end
-        end,
-        -- END DIAGNOSTIC DUEL
-        AP_RoomView = on_room_view, AP_RoomBattle = function() end,
-        AP_RoomReplay = function(_, v)
-            local r, l, rt, o, s, a, b = table.unpack(v)
-            r = accept_round("room", r, true)
-            if r then verify_replay("room", r, l, rt, o, s, a, b) end
+            r = accept_round("friend_duel", r, true)
+            if r then verify_replay("friend_duel", r, 1, 2, o, s, a, b) end
         end,
     }
     local function send_mutating(action, from, to, flag, ready_request)
@@ -701,7 +681,7 @@ function M.new(opts)
                 end
             end
             ready_receipts[token] = {mode = match.mode, match_id = scope.match_id, seat = scope.seat,
-                sequence = sequence, revision = match.mode == "room" and last_rev or last_ver,
+                sequence = sequence, revision = last_ver,
                 choice = ready_request.choice, callback = ready_request.on_result, ambiguous = ambiguous}
         end
         local ok, err = send_req(match.mode, action, pending_act.round, pending_act.sequence, token, pending_act.from, pending_act.to, pending_act.flag)
@@ -723,14 +703,14 @@ function M.new(opts)
     api.attach = bind_active
     function api.detach()
         unreg_all()
-        connected, lb.pending, pending_act = false, nil, nil
-        -- An active Room waits for a fresh view after the handlers are rebound.
-        if match and match.mode == "room" and match.active then disconnected = true end
+        connected, lb.pending, pending_act, ci, is_starter = false, nil, nil, nil, nil
+        -- An active Friend Duel waits for a fresh snapshot after the handlers are rebound.
+        if match and match.mode == "friend_duel" and match.active then disconnected = true end
         -- Reattaching to the same generation must still reject older or duplicate views.
-        if not lb.lifecycle then last_rev, last_ver = 0, 0 end
+        if not lb.lifecycle then last_ver = 0 end
         lobby_requests = {}
         if lb.mode_id == 0 then
-            lb.synced, lb.confirm_fill, lb.snapshot_age, lb.poll_elapsed = false, false, 0, 0
+            lb.synced, lb.friend_ready, lb.snapshot_age, lb.poll_elapsed = false, false, 0, 0
         end
     end
     api.destroy = api.detach
@@ -751,7 +731,7 @@ function M.new(opts)
         lb.feedback_text = message or ""
         notify("lobby", lb)
     end
-    function api.check_mode(mode_in, req_opts)
+    function api.check_mode(mode_in, _req_opts)
         local choice = MODE_IDS[mode_in]
         if not choice then return nil, "invalid_mode" end
         if lb.pending or lb.phase == ENDING then return nil, "action_in_progress", "正在处理对局请求，请稍候。" end
@@ -761,18 +741,16 @@ function M.new(opts)
             query_lobby()
             return nil, "lobby_unsynced", lb.feedback_text
         end
-        local reason = choice == 2 and lb.duel_reason or lb.room_reason
-        local want_fill, explicit_fill = choice == 8 and reason == 3, req_opts and req_opts.fill == true
-        if want_fill and not explicit_fill and not lb.confirm_fill then
-            lb.confirm_fill = true
-            api.set_feedback("部分玩家仍在加载，再点一次确认由机器人补位开局。")
-            return false, "confirm_bot_fill", lb.feedback_text
-        end
-        if reason ~= 0 and not want_fill then
-            api.set_feedback(REFUSAL[reason] or REFUSAL[5])
+        if lb.present ~= 2 or lb.waiting > 0 then
+            local reason = lb.present > 2 and 2 or 1
+            api.set_feedback(REFUSAL[reason])
             return nil, "lobby_rejected", lb.feedback_text
         end
-        return true, want_fill
+        if lb.duel_reason ~= 0 then
+            api.set_feedback(REFUSAL[lb.duel_reason] or REFUSAL[5])
+            return nil, "lobby_rejected", lb.feedback_text
+        end
+        return true, false
     end
     function api.request_mode(mode_in, req_opts)
         local ok, fill, message = api.check_mode(mode_in, req_opts)
@@ -781,12 +759,12 @@ function M.new(opts)
             api.set_feedback("请先结束当前对局，再开始新的一局。")
             return nil, "match_active", lb.feedback_text
         end
-        lb.confirm_fill = false
-        return send_lobby(MODE_IDS[mode_in], fill)
+        ci = nil
+        return send_lobby(MODE_IDS[mode_in], false)
     end
-    function api.leave_match(target, fill, on_ack)
+    function api.leave_match(target, _fill, on_ack)
         if lb.pending or lb.phase ~= RUNNING or lb.participant ~= 1 then return nil, "wrong_phase" end
-        return send_lobby(LEAVE_TO_MODE[target] or LEAVE_MATCH, fill == true, on_ack)
+        return send_lobby(LEAVE_TO_MODE[target] or LEAVE_MATCH, false, on_ack)
     end
     function api.send_shop_action(action, cmd)
         if not match or match.phase ~= "preparation" or match.ready or not match.active then return nil, "wrong_phase" end
@@ -806,22 +784,18 @@ function M.new(opts)
     end
     function api.send_advance()
         if not match then return nil, "not_in_room" end
-        if match.mode == "duel" and match.phase == "settlement" and not match.continued then return send_mutating(2, 0, 0, 0) end
-        if match.mode == "room" and match.active and not match.ready
-            and (match.phase == "settlement" or (match.phase == "preparation" and match.human_count == 1)) then
-            return send_mutating(2, 0, 0, 0)
-        end
+        if match.mode == "friend_duel" and match.phase == "settlement" and not match.continued then return send_mutating(2, 0, 0, 0) end
         return sync_now(false)
     end
     function api.send_forfeit()
         if lb.lifecycle then return api.leave_match() end
         if not match or not match.active then return nil, "wrong_phase" end
-        return send_mutating(match.mode == "duel" and 6 or 3, 0, 0, 0)
+        return send_mutating(6, 0, 0, 0)
     end
     function api.update(dt, poll_live)
         local delta = math.max(0, tonumber(dt) or 0)
         lobby_time = lobby_time + delta
-        local monitor = lb.lifecycle and (lb.phase ~= RUNNING or not announced or lb.pending or poll_live ~= false)
+        local monitor = lb.lifecycle and (lb.phase ~= RUNNING or not announced or lb.pending or lb.friend_ready or ci ~= nil or poll_live ~= false)
         if connected and (lb.mode_id == 0 or monitor) then
             lb.poll_elapsed, lb.snapshot_age = lb.poll_elapsed + delta, lb.snapshot_age + delta
             if lb.pending then
@@ -830,7 +804,7 @@ function M.new(opts)
             end
             if lb.snapshot_age >= LOBBY_TIMEOUT then
                 local msg = "正在连接千星关卡（自动重试中）"
-                if lb.synced or lb.status_text ~= msg then lb.synced, lb.confirm_fill, lb.status_text = false, false, msg; notify("lobby", lb) end
+                if lb.synced or lb.status_text ~= msg then lb.synced, lb.friend_ready, lb.status_text = false, false, msg; notify("lobby", lb) end
             end
             local interval = lb.phase == RUNNING and 3 or (lb.synced and 2 or 1)
             if lb.lifecycle and session_tok and lb.present > 1 then interval = interval + (session_tok.a % 7) * 0.29 end
@@ -846,33 +820,50 @@ function M.new(opts)
     function api.lobby_state()
         return {
             authority = "server", connected = connected, synced = lb.synced, mode = MODE_NAMES[lb.mode_id], mode_id = lb.mode_id,
-            present = lb.present, waiting = lb.waiting, entry = lb.entry, duel_reason = lb.duel_reason, room_reason = lb.room_reason,
-            can_start_duel = lb.synced and lb.mode_id == 0 and lb.duel_reason == 0,
-            can_start_room = lb.synced and lb.mode_id == 0 and (lb.room_reason == 0 or lb.room_reason == 3),
-            needs_fill_confirm = lb.synced and lb.room_reason == 3,
+            present = lb.present, waiting = lb.waiting, entry = lb.entry, duel_reason = lb.duel_reason, room_reason = 4,
+            can_start_duel = lb.synced and lb.mode_id == 0 and lb.duel_reason == 0 and lb.present == 2 and lb.waiting == 0,
+            can_start_room = false,
+            needs_fill_confirm = false,
+            friend_ready = lb.friend_ready == true,
             match_id = lb.match_id, phase = lb.phase, participant = lb.participant, lifecycle = lb.lifecycle,
             starting = lb.phase == STARTING, ending = lb.phase == ENDING,
             can_resume = lb.lifecycle and lb.phase == RUNNING and lb.participant == 1 and announced == true
-                and match and (match.active == true or (match.mode == "room" and match.phase ~= "ended")) or false,
+                and not ci_hit(lb.match_id)
+                and match and match.active == true or false,
             start_pending = lb.pending ~= nil and MODE_NAMES[lb.pending.choice] ~= nil,
-            confirm_fill = lb.confirm_fill, pending = lb.pending ~= nil, status_text = lb.status_text, feedback_text = lb.feedback_text, last_reason = lb.last_reason,
+            pending_mode = lb.pending and MODE_NAMES[lb.pending.choice] or nil,
+            can_cancel_start = (lb.phase == STARTING and lb.participant == 1 and is_starter ~= false)
+                or (lb.pending ~= nil and MODE_NAMES[lb.pending.choice] ~= nil),
+            cancel_pending = ci ~= nil or (lb.pending ~= nil and lb.pending.choice == CANCEL_START),
+            confirm_fill = false, pending = lb.pending ~= nil, status_text = lb.status_text, feedback_text = lb.feedback_text, last_reason = lb.last_reason,
         }
     end
     api.is_connected, api.authority, api.codec, api.query_lobby = function() return connected end, function() return "server" end, function() return codec end, query_lobby
     api.wire_profile = function() return wire_profile end
+    api.has_session_token = function() return session_tok ~= nil end
     api.mode = function()
         if lb.lifecycle and (lb.phase ~= RUNNING or lb.participant ~= 1) then return nil end
         return MODE_NAMES[lb.mode_id] or (match and match.mode)
     end
     function api.cancel_pending()
         if not lb.lifecycle then
-            lb.pending, lb.feedback_text = nil, "已停止等待。"; notify("lobby", lb); return true
+            lb.pending, lb.friend_ready, lb.feedback_text = nil, false, "已停止等待。"; notify("lobby", lb); return true
         end
-        if lb.phase == STARTING and lb.participant == 1 and not lb.pending then return send_lobby(CANCEL_START, false) end
-        api.set_feedback("正在确认开局状态，请稍候。")
-        return query_lobby()
+        if lb.pending and MODE_NAMES[lb.pending.choice] then ci = {after = lb.pending.match_id}; api.set_feedback("正在取消开局…"); return true end
+        if lb.phase == IDLE and lb.friend_ready and not lb.pending then
+            lb.friend_ready = false
+            return send_lobby(CANCEL_START, false)
+        end
+        if lb.phase == STARTING and lb.participant == 1 and is_starter == false then
+            api.set_feedback(REFUSAL[6]); return false
+        end
+        if lb.phase == STARTING and lb.participant == 1 and not lb.pending then ci = {id = lb.match_id}; return send_lobby(CANCEL_START, false) end
+        if (lb.pending and lb.pending.choice == CANCEL_START) or (lb.phase == STARTING and lb.participant == 1) then
+            ci = ci or {id = lb.pending and lb.pending.match_id or lb.match_id}; api.set_feedback("正在取消开局…"); return true
+        end
+        api.set_feedback("正在确认开局状态，请稍候。"); return query_lobby()
     end
-    api.confirm_bot_fill, api.sync = function() return api.request_mode("room", {fill = true}) end, function(r) return sync_now(r == true) end
+    api.sync = function(r) return sync_now(r == true) end
     api.mark_disconnected, api.reconnect = function() disconnected, pending_act = true, nil; notify("disconnected", true); return true end,
         function() if lb.lifecycle then query_lobby() end; return sync_now(false) end
     api.match_state, api.room_snapshot, api.shop_snapshot = function() return match end, function() return match end, function() return match and match.shop or shop_snap end

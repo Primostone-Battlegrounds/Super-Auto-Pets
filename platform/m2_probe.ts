@@ -137,12 +137,16 @@ g.server({
     f.sendSignal(fightReset, matchId, ticket);
     return;
   }
-  if (matchPhase === 1n && (!fromStage || action !== -1n)) return;
+  if (matchPhase === 1n) {
+    if (!fromStage || action !== -1n) return;
+    const matchDeadline = f.getCustomVariable(stage, 'AP_MatchDeadline').asType('int');
+    if (matchDeadline > 0n && f.queryGameTimeElapsed() >= matchDeadline) return;
+  }
   // @turtle-duel end
   const players = f.getListOfPlayerEntitiesOnTheField();
   if (!fromStage) {
     let authSlot = 0n;
-    if (action >= 0n && f.equal(stage, actor) && rawFlag >= 64000n) {
+    if (action >= 0n && f.equal(stage, actor) && f.equal(event.eventSourceEntity, stage) && rawFlag >= 64000n) {
       const authTicket = f.getCustomVariable(stage, 'AP_AuthTicket').asType('int');
       if (authTicket < 1000n || rawFlag / 64n !== authTicket) {
         f.printString('AUTO_PETS_M2 missing_player_source');
@@ -151,6 +155,10 @@ g.server({
       const packed = rawFlag % 64n;
       authSlot = packed / 4n;
       rawFlag = packed % 4n;
+      if (authSlot <= 0n || authSlot > 15n) {
+        f.printString('AUTO_PETS_M2 missing_player_source');
+        return;
+      }
     }
     let fromPlayer = false;
     for (const player of players) {
@@ -168,13 +176,18 @@ g.server({
       return;
     }
     // @turtle-duel begin
+    const actorSeat = f.getCustomVariable(actor, 'AP_shopSeat').asType('int');
     if (f.getCustomVariable(actor, 'AP_MatchSeat').asType('int') !== matchId
-        || f.getCustomVariable(actor, 'AP_LeftMatch').asType('int') === matchId) return;
+        || f.getCustomVariable(actor, 'AP_LeftMatch').asType('int') === matchId
+        || (actorSeat !== 1n && actorSeat !== 2n)) return;
     // @turtle-duel end
   }
   const now = f.queryGameTimeElapsed();
   let changed = false;
-  if (!f.get('enrolled') && players.length === 2) {
+  if (!f.get('enrolled') && f.getListLength(players) === 2n) {
+    const firstPlayer = f.getCorrespondingValueFromList(players, 0n);
+    const secondPlayer = f.getCorrespondingValueFromList(players, 1n);
+    if (f.equal(firstPlayer, secondPlayer)) return;
     // @turtle-duel begin
     for (const player of players) {
       if (f.getCustomVariable(player, 'AP_LeftMatch').asType('int') === matchId) return;
@@ -410,6 +423,9 @@ g.server({
   if (phase === 2n || phase === 3n || remaining < 0n) remaining = 0n;
   if (phase === 2n && previousPhase === 3n) f.sendSignal(fightCancel, f.get('battleAttempt'));
   const outcome = f.get('battleOutcome');
+  // @turtle-duel begin
+  if (matchPhase === 1n && roomReady) f.sendSignal(matchUpdate, matchId, 2n, ticket);
+  // @turtle-duel end
   for (const player of players) {
     // @turtle-duel begin
     if (f.getCustomVariable(player, 'AP_MatchSeat').asType('int') !== matchId
@@ -459,7 +475,4 @@ g.server({
       }
     }
   }
-  // @turtle-duel begin
-  if (matchPhase === 1n && roomReady) f.sendSignal(matchUpdate, matchId, 2n, ticket);
-  // @turtle-duel end
 });

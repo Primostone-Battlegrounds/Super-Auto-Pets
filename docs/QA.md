@@ -22,27 +22,33 @@
 
 ## 持续交付验收
 
-`Game delivery` 在 `develop` 合入实际代码或资产变更后以 `--delivery` 自动构建一次包含单人竞技场、好友 1v1 和八人吃鸡的诊断 GIL（纯文档与治理配置变更通过 `paths-ignore` 跳过冗余构建），使用同一份文件做原生回读、模拟器验证和下载校验。工作流以 `super-auto-pets-v<版本>-<buildId>.gil` 上传原始 GIL，并用同次工件 ID 回下载。Summary 提供下载链接、Git SHA、GIL SHA-256、`buildId` 和登录要求。同次运行的 `game-evidence-<buildId>` 工件保留 `BUILD.json`、`ACCEPTANCE.json`、`SHA256SUMS`、下载回执 `DOWNLOAD.json`、各层验证记录和夹具许可。工程全量校验时，将同次下载的 GIL 复制为工程证据目录根部的 `super-auto-pets.gil`，再运行 `sha256sum --strict -c SHA256SUMS`。[固定下载入口](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/actions/workflows/game-delivery.yml?query=branch%3Adevelop)
+> **范围说明**：原公共 8 人在线匹配（`AP_EightRoom` / `AP_EightBot` / `AP_EightFight`）已停用并在所有构建中裁剪。`Game delivery` 现与 [`platform/product-release.json`](../platform/product-release.json) 的单一编译期开关 `friendDuel` 保持完全一致（默认 `friendDuel: false` -> `--solo` 1–1 人候选，仅 `arena` + `solo_room`；需验证可选好友 1v1 时切换 `friendDuel: true` 或通过 `workflow_dispatch` 传入 `friend_duel=true` 构建 `--with-friend` 1–2 人候选），避免默认交付与正式候选分叉。
 
-单模式正式候选按 [`platform/product-release.json`](../platform/product-release.json) 当前范围（八人吃鸡），另在隔离环境执行 `MILIASTRA_ALLOW_LIVE_WRITE=0 node tests/native/verify-turtle-native.mjs <MCP> <隔离工作目录> lua5.3 <新候选目录> --formal`。
+`Game delivery` 在 `develop` 合入实际代码或资产变更后按 `platform/product-release.json` 自动构建一次隔离 GIL（纯文档与治理配置变更通过 `paths-ignore` 跳过冗余构建），使用同一份文件做原生回读与下载校验。工作流以 `super-auto-pets-v<版本>-<buildId>.gil` 上传原始 GIL，并用同次工件 ID 回下载。Summary 提供下载链接、Git SHA、GIL SHA-256、`buildId` 和登录要求。同次运行的 `game-evidence-<buildId>` 工件保留 `BUILD.json`、`ACCEPTANCE.json`、`SHA256SUMS`、下载回执 `DOWNLOAD.json`、各层验证记录和夹具许可。工程全量校验时，将同次下载的 GIL 复制为工程证据目录根部的 `super-auto-pets.gil`，再运行 `sha256sum --strict -c SHA256SUMS`。[固定下载入口](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/actions/workflows/game-delivery.yml?query=branch%3Adevelop)
 
-发布 PR 的 [`Project checks`](../.github/workflows/project-checks.yml) 在 Full 档仍构建并校验候选，回下载步骤只匹配目标为 `develop` 的同仓 PR，因此发布 PR 和手动 `workflow_dispatch` 均会跳过该步骤。GitHub 上传与回下载由 `develop` 上符合触发条件的 `Game delivery` 运行验证。已有同次工件时，可按上述方法校验 SHA-256，或用 `node scripts/verify-delivery.mjs <MCP> <下载的GIL> <同次BUILD.json> <工件ID> <工件SHA-256>` 复验下载的三模式包。
+在隔离环境可分别构建并回读校验两档配置（共享同一关卡 GUID）：
+- 单人正式候选（`friendDuel: false`，`1..1` 人，`arena` + `solo_room`）：`MILIASTRA_ALLOW_LIVE_WRITE=0 node tests/native/verify-turtle-native.mjs <MCP> <隔离工作目录> lua5.3 <新候选目录> --solo`（兼容别名 `--formal`）。
+- 含好友 1v1 候选（`friendDuel: true`，`1..2` 人，`arena` + `solo_room` + `friend_duel`）：`MILIASTRA_ALLOW_LIVE_WRITE=0 node tests/native/verify-turtle-native.mjs <MCP> <隔离工作目录> lua5.3 <新候选目录> --with-friend`（兼容别名 `--delivery`）。
+
+发布 PR 的 [`Project checks`](../.github/workflows/project-checks.yml) 在 Full 档仍构建并校验候选，回下载步骤只匹配目标为 `develop` 的同仓 PR，因此发布 PR 和手动 `workflow_dispatch` 均会跳过该步骤。GitHub 上传与回下载由 `develop` 上符合触发条件的 `Game delivery` 运行验证。已有同次工件时，可按上述方法校验 SHA-256，或用 `node scripts/verify-delivery.mjs <MCP> <下载的GIL> <同次BUILD.json> <工件ID> <工件SHA-256>` 复验下载的包。
 
 项目最早采用 ZIP 托管交付。合入提交 `a23f1bef22a5595528ce7333c852892e77547cc9` 的工件回下载后校验了 GitHub 归档散列、五项根目录文件、包内四项校验和与 `BUILD.json` 的 Git SHA。[首次成功运行](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/actions/runs/45324002378)
 
 有 Actions 写权限的维护者可从已有运行手动重跑，按原始提交构建并以新工件替换同名旧工件。当前默认分支为 `main`，网页新建 `workflow_dispatch` 运行需要在默认分支注册工作流。[历史 ZIP 重跑记录](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/actions/runs/45324002378/attempts/2) · [GitHub 触发说明](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch)
 
-## 多人和六阶复验
+## 单人八席性能与好友 1v1 复验
 
-双人、八席 Lua 套件从空阵容执行经营和权威结算，验证异步请求、定向商店、相同对局回放及终局。八席按 1 至 8 个真人席位运行固定种子，记录逻辑机器人数、轮空、中途退出、同轮淘汰和排名。用 `lua5.4 -E scripts/audit-room.lua 32 release host` 核对实际宿主生成的定向帧和资源指标。[八席负载记录](design/ROOM-LOAD.md) · [双人复验](../platform/M2-host.md) · [八席复验](../platform/M3-host.md)
+- 本地 1 人 + 7 AI 八席吃鸡（`solo_room`）由 `tests/turtle/test_solo_room_perf.lua` 在 Lua 5.3 / 5.4 双版本连跑 10 局完整对局，核对真实 8 队经济、配对、淘汰、最终 1–8 名次、完整 106 项 Turtle 目录、每轮 AI 耗时与 Lua 峰值内存零泄漏。
+- 单人隔离与防抢占由 `tests/turtle/test_solo_isolation.lua` 核对：`arena` / `solo_room` 启动先于任何联机桥，且在运行期注入 `present == 2`、好友请求、`STARTING`/`ENDING`、鉴权失败、超时与迟到联机包均不得切换或阻塞单人会话。
+- 历史 M1–M4 八席在线节点图记录归档在 [八席负载记录](design/ROOM-LOAD.md) · [双人复验](../platform/M2-host.md) · [八席复验](../platform/M3-host.md)（公共 8 人在线匹配已停用，仅作历史参照）。
 
-千星原生证据在各包内记录图的挂载、节点数量、信号来源与接收者、读取的控件和模拟轨迹。实机分别记录客户端版本、设备、GIL SHA-256、账号权限、日志和实测耗时。[双人验收](../platform/M2.md) · [八席对局验收](../platform/M3-native-room.md) · [八席平台能力](../platform/M3.md) · [六阶 PC 与手机验收](../platform/M4.md)
+千星原生证据在各包内记录图的挂载、节点数量、信号来源与接收者、读取的控件和模拟轨迹。实机分别记录客户端版本、设备、GIL SHA-256、账号权限、日志和实测耗时。[双人验收](../platform/M2.md) · [六阶 PC 与手机验收](../platform/M4.md)
 
 ## 项目负责人验收顺序
 
-用同次下载的 GIL 完成官方八人验证并核对实际运行的 `buildId`。 [验收步骤](../platform/GAME.md#官方客户端验收)
+用同次下载的 GIL 完成官方验证并核对实际运行的 `buildId`（以及 `players: 1..1` 或 `1..2`）。 [验收步骤](../platform/GAME.md#官方客户端验收)
 
-`MILIASTRA_ALLOW_LIVE_WRITE=0 node tests/native/verify-turtle-native.mjs <MCP> <隔离工作目录> lua5.3 <新候选目录> --delivery` 从干净提交构建完整隔离候选。构建在两版 Lua 核对内容 ID，回读挂载图、信号、UI、嵌入脚本和两端启动构建标识。发布流水线校验 Turtle 交付 profile。`tests/native/verify-game.mjs` 保留早期八人候选和内部技术构建入口。 [产品范围](../docs/PRODUCT.md) · [内部技术构建](../platform/INTERNAL-GAME.md)
+`MILIASTRA_ALLOW_LIVE_WRITE=0 node tests/native/verify-turtle-native.mjs <MCP> <隔离工作目录> lua5.3 <新候选目录> --solo`（或 `--with-friend`）从干净提交构建完整隔离候选。构建在两版 Lua 核对内容 ID 与完整 106 项 Turtle 图鉴，回读挂载图、信号、UI、玩家数、关卡 GUID、嵌入脚本和两端启动构建标识。`tests/native/verify-game.mjs` 保留早期历史技术构建入口。 [产品范围](../docs/PRODUCT.md) · [内部技术构建](../platform/INTERNAL-GAME.md)
 
 ## 单局成品复核
 

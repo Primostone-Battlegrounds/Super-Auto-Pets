@@ -82,7 +82,7 @@ assert(tag.text == " " .. name .. " · 胜 —")
 assert(heart1.imageColor == red and heart5.imageColor == gray)
 
 local vm = c:view_model()
-vm.settlement.mode, vm.settlement.max_wins = "room", nil
+vm.settlement.mode, vm.settlement.max_wins = "solo_room", nil
 vm.settlement.wins, vm.settlement.wins_unknown = 3, true
 overlays.render_settlement(stage, pool, vm)
 assert(wins.text == "—" and summary.text:find(name, 1, true))
@@ -90,54 +90,24 @@ vm.settlement.wins_unknown = nil
 overlays.render_settlement(stage, pool, vm)
 assert(wins.text == "3 胜" and heart1.imageColor == red and heart5.imageColor == gray)
 
-local bridge_mod = require("turtle_online_bridge")
-local adapter = require("turtle_session_adapter")
-local handlers, sent = {}, nil
-local bridge = bridge_mod.new({require_lifecycle = true, transport = {
-    register = function(signal, handler) handlers[signal] = handler end,
-    unregister = function(signal) handlers[signal] = nil end,
-    send = function(_, fields) sent = fields end,
-}})
-assert(bridge.connect())
-handlers.AP_GameLobby(nil, {8, 2, 0, 0, 0, sent[3][2], 2, 4, 4, 0, 1, 2, 1})
-local function room_view(revision, slot)
-    local market = {}
-    if slot ~= nil then
-        for i = 1, 41 do market[i] = 0 end
-        market[1], market[2], market[5] = 2, 1, slot
-    end
-    handlers.AP_RoomView(nil, {revision, 4, 65538, 2, 1, 2, 0, false,
-        {5, 5, 0, 0, 0, 0, 0, 0}, {}, {}, {2, 1}, market, 0, 60})
-end
-room_view(1, 0)
-local online = client_state.new({player_name = "本席"})
-assert(online:start_mode("room", {online_bridge = bridge, require_online = true}))
-online.last_settlement = adapter.build_settlement(online.session, online.battle_ctrl, "本席", false)
-local function assert_rank_wins(self_wins)
-    local view = online:view_model()
-    assert(view.standings[1].seat == 1 and view.standings[2].seat == 2)
-    local peer = "#1 " .. view.standings[1].name .. " · 5命·—"
-    local self = "#2 ★ " .. view.standings[2].name .. " · 5命·" .. self_wins
-    overlays.render_settlement(stage, pool, view)
-    local settlement_ranks = stage:GetChild("SettlementFront"):GetChild("RanksLeft").text
-    assert(settlement_ranks:find(peer, 1, true) and settlement_ranks:find(self, 1, true), settlement_ranks)
-    assert(heart1.imageColor == red)
-    view.mode_intro_open, view.overlays.mode_intro = nil, nil
-    overlays.render_overlays(stage, view, true)
-    local shop_ranks = stage:GetChild("Overlays"):GetChild("StandingsBody"):GetChild("ColLeft").text
-    assert(shop_ranks:find(peer, 1, true) and shop_ranks:find(self, 1, true), shop_ranks)
-end
-assert_rank_wins("—")
-room_view(2, 1)
-assert_rank_wins("0胜")
-room_view(3, 2)
-assert_rank_wins("1胜")
-room_view(4, nil)
-assert_rank_wins("1胜")
-assert(online.last_settlement.wins == 0 and bridge.room_snapshot().seats[2].wins == 0)
+-- Verify solo_room displays real wins & lives across all 8 seats in settlement and standings overlay
+local solo = client_state.new({seed = 10, player_name = "本席"})
+assert(solo:start_mode("solo_room"))
+solo:close_mode_intro()
+assert(solo:buy_pet(1) and solo:submit_turn())
+if solo:view_model().screen == "battle" then assert(solo:skip_battle()) end
+local solo_vm = solo:view_model()
+assert(#solo_vm.standings == 8)
+overlays.render_settlement(stage, pool, solo_vm)
+local settlement_ranks = stage:GetChild("SettlementFront"):GetChild("RanksLeft").text
+assert(settlement_ranks:find("★ 本席", 1, true) or stage:GetChild("SettlementFront"):GetChild("RanksRight").text:find("★ 本席", 1, true))
+overlays.render_overlays(stage, solo_vm, true)
+local shop_ranks = stage:GetChild("Overlays"):GetChild("StandingsBody"):GetChild("ColLeft").text
+    .. "\n" .. stage:GetChild("Overlays"):GetChild("StandingsBody"):GetChild("ColRight").text
+assert(shop_ranks:find("★ 本席", 1, true), shop_ranks)
 
 overlays.render_overlays(stage, {
-    hud = {mode = "duel", authority = "server"},
+    hud = {mode = "friend_duel", authority = "server"},
     standings = {{rank = 1, name = "好友 1 号", lives = 5, wins = 0, active = true}},
 }, true)
 assert(stage:GetChild("Overlays"):GetChild("StandingsBody"):GetChild("ColLeft").text:find("5命·0胜", 1, true))

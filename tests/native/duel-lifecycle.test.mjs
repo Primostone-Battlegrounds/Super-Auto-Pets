@@ -236,3 +236,54 @@ test('reconnect preserves the duel and fight cleanup rejects work from the prece
   assert.deepEqual(updates(final), []);
   assert.deepEqual(updates(game.tick()), [['AP_MatchUpdate', 2n, 0n, ticket]]);
 });
+
+test('AP_MatchUpdate(2n) is emitted before initial duel snapshots/markets and AP_MatchDeadline blocks expired starts', () => {
+  const game = runtime();
+  // Expired AP_MatchDeadline in STARTING must block enrollment, AP_MatchUpdate(2n), and snapshots.
+  game.values.get(stage).AP_MatchDeadline = 5n;
+  game.start(1n);
+  const expired = game.tick(5n);
+  assert.deepEqual(expired, [], 'expired AP_MatchDeadline must not emit AP_MatchUpdate or snapshots');
+  assert.equal(game.graphs[0].enrolled, false);
+  assert.equal(game.values.get(a).AP_MatchSeat ?? 0n, 0n);
+
+  // Duplicate entity list cannot enroll a 2-player duel.
+  game.values.get(stage).AP_MatchDeadline = 30n;
+  game.setPlayers([a, a]);
+  assert.deepEqual(game.tick(1n), []);
+  assert.equal(game.graphs[0].enrolled, false);
+
+  // Valid 2 distinct players before deadline emit AP_MatchUpdate(2n) BEFORE any snapshot/market.
+  game.setPlayers([a, b]);
+  const started = game.tick(1n);
+  const updateIdx = started.findIndex(([name]) => name === 'AP_MatchUpdate');
+  const firstSnapIdx = started.findIndex(([name]) => name === 'client:AP_DuelSnapshot');
+  const firstMktIdx = started.findIndex(([name]) => name === 'client:AP_DuelMarket');
+  assert.equal(updateIdx, 0, 'AP_MatchUpdate(2n) must be emitted before client snapshots/markets');
+  assert.ok(firstSnapIdx > updateIdx && firstMktIdx > updateIdx);
+  assert.equal(game.values.get(stage).AP_MatchPhase, 2n);
+});
+
+test('duel rejects spoofed authSlot/ticket flags, wrong eventSourceEntity, and unenrolled seat requests', () => {
+  const game = runtime();
+  game.values.get(a).AP_AuthSlot = 1n;
+  game.values.get(b).AP_AuthSlot = 2n;
+  game.values.get('C').AP_AuthSlot = 3n;
+  game.values.get(stage).AP_MatchDeadline = 50n;
+  game.start(1n);
+  game.tick();
+
+  // Spoofed ticket in rawFlag must be rejected
+  assert.deepEqual(game.request(stage, 1n, 11n, { from: 1n, flag: (ticket + 1n) * 64n + 4n }), []);
+  // authSlot == 0 in packed rawFlag must be rejected
+  assert.deepEqual(game.request(stage, 1n, 11n, { from: 1n, flag: ticket * 64n }), []);
+  // Unenrolled player C with valid AP_AuthSlot == 3 must be rejected even with valid stage ticket
+  game.setPlayers([a, b, 'C']);
+  assert.deepEqual(game.request(stage, 1n, 11n, { from: 1n, flag: ticket * 64n + 3n * 4n }), []);
+  // Player with AP_MatchSeat == 1 but AP_shopSeat == 0 must be rejected
+  game.values.get('C').AP_MatchSeat = 1n;
+  assert.deepEqual(game.request(stage, 1n, 0n, { sequence: 0n, flag: ticket * 64n + 3n * 4n }), []);
+  // Valid authenticated ticket+slot handoff for P1 (authSlot=1) succeeds
+  const valid = game.request(stage, 1n, 11n, { from: 1n, to: 1n, flag: ticket * 64n + 1n * 4n });
+  assert.equal(snapshots(valid).find(s => s[1] === a)[9], 2n);
+});

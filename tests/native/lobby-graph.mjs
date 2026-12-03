@@ -56,7 +56,7 @@ export function createLobbyGraph(source, ts, id) {
   }
 
   const knownPlayerVars = new Set([
-    'AP_LobbyRequest', 'AP_BgmState', 'AP_TokA', 'AP_TokB', 'AP_TokExp', 'AP_AuthSlot', 'AP_MatchSeat', 'AP_LeftMatch', 'AP_RoomSeatFlag',
+    'AP_LobbyRequest', 'AP_BgmState', 'AP_TokA', 'AP_TokB', 'AP_TokExp', 'AP_AuthSlot', 'AP_MatchSeat', 'AP_LeftMatch', 'AP_RoomSeatFlag', 'AP_FriendReady',
   ]);
   const knownStageVars = new Set([
     'AP_GameMode', 'AP_AuthTicket', 'AP_SessionEpoch', 'AP_MatchId', 'AP_MatchPhase', 'AP_MatchDeadline',

@@ -259,15 +259,21 @@ jobs:
           TURTLE_CANDIDATE_DIR: ${{ runner.temp }}/verified-game
         run: |
           package="$TURTLE_CANDIDATE_DIR"
+          friend_duel=$(node -p 'Boolean(require("./platform/product-release.json").friendDuel)')
+          if [ "$friend_duel" = "true" ]; then
+            build_flag="--with-friend"
+          else
+            build_flag="--solo"
+          fi
           node tests/native/verify-turtle-native.mjs "$MILIASTRA_MCP_CHECKOUT" \
-            "$RUNNER_TEMP/native-validation" lua5.3 "$package" --delivery
+            "$RUNNER_TEMP/native-validation" lua5.3 "$package" "$build_flag"
           node --test tests/native/turtle-lobby.test.mjs tests/native/multiplayer-session-auth.test.mjs tests/native/duel-lifecycle.test.mjs
           (cd "$package" && sha256sum --strict -c SHA256SUMS)
           node scripts/acceptance-gate.mjs "$package"
       - name: Prepare pinned Beyond Simulator
         if: steps.route.outputs.tier == 'full'
         run: sh scripts/simulator-setup.sh "$RUNNER_TEMP/beyond-simulator" "$RUNNER_TEMP/simulator-setup"
-      - name: Run actual Turtle client Lua and render three mode flows
+      - name: Run actual Turtle client Lua and render active mode flows
         if: steps.route.outputs.tier == 'full'
         env:
           MILIASTRA_MCP_ROOT: ${{ runner.temp }}/miliastra-mcp

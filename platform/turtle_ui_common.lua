@@ -1,4 +1,4 @@
--- Shared visual helpers, 9-slice plate setup, Best-Fit 13-slot PortraitPool (6x44L + 4x40L + 1x36L + 2x24L),
+-- Shared visual helpers, 9-slice plate setup, strict Best-Fit 13-slot PortraitPool (11x44L + 2x24L),
 -- warm FFT-verified SFX table, and 2-voice natural-tail audio pool.
 local portrait_renderer = require("turtle_portrait_renderer")
 local petpedia = require("turtle_petpedia")
@@ -16,7 +16,7 @@ M.COORDS = {
     codex_preview_x = 336, codex_preview_y = 92,
 }
 
-M.SLOT_CAPS = {44, 44, 44, 44, 44, 44, 40, 40, 40, 40, 36, 24, 24}
+M.SLOT_CAPS = {44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 24, 24}
 
 -- Owner's hand-picked 12-slot Miliastra SFX table (zero substitutions)
 M.SOUND_IDS = {
@@ -70,17 +70,14 @@ M.STRETCH_PLATES = {
     "PetpediaBase/Card1", "PetpediaBase/Card2", "PetpediaBase/Card3",
     "PetpediaBase/Card4", "PetpediaBase/Card5", "PetpediaBase/Card6",
     "TopHud/GoldBg", "TopHud/LivesBg", "TopHud/WinsBg", "TopHud/RoundBg",
-    "TopHud/BtnStandingsBg", "TopHud/BtnCodexBg", "TopHud/BtnSettingsBg", "TopHud/BtnLobbyBg",
-    "LobbyFront/BtnRoomBg", "LobbyFront/BtnArenaBg", "LobbyFront/BtnDuelBg", "LobbyFront/BtnContinueBg", "LobbyFront/BtnAbandonBg",
-    "LobbyFront/BtnCodexBg", "LobbyFront/BtnGuideBg", "LobbyFront/BtnSettingsBg", "LobbyFront/BtnExitBg",
+    "LobbyFront/BtnRoomBg", "LobbyFront/BtnContinueBg",
     "ShopFront/Tooltip/Paper", "ShopFront/Tooltip/TipTierBg", "ShopFront/BtnRerollBg", "ShopFront/BtnFreezeBg", "ShopFront/BtnSellBg", "ShopFront/BtnBattleBg",
     "BattleFront/PlayBg", "BattleFront/EventBg",
     "SettlementFront/SelfRowBg", "SettlementFront/BtnReplayBg", "SettlementFront/BtnNextRoundBg", "SettlementFront/BtnToLobbyBg",
-    "PetpediaFront/BtnCloseBg", "PetpediaFront/DetailTierBg", "Overlays/ModalPaper", "Overlays/BtnCloseBg", "Overlays/BtnConfirmBg",
-    "UnitBases/FoodFrame1", "UnitBases/FoodFrame2", "UnitBases/FoodPaper1", "UnitBases/FoodPaper2",
+    "PetpediaFront/DetailTierBg", "Overlays/ModalPaper",
+    "UnitBases/FoodFrame1", "UnitBases/FoodFrame2",
     "UnitBases/OfferFrame1", "UnitBases/OfferFrame2", "UnitBases/OfferFrame3", "UnitBases/OfferFrame4", "UnitBases/OfferFrame5",
-    "UnitBases/OfferPaper1", "UnitBases/OfferPaper2", "UnitBases/OfferPaper3", "UnitBases/OfferPaper4", "UnitBases/OfferPaper5",
-    "UnitBases/RewardFrame", "UnitBases/RewardPaper",
+    "UnitBases/RewardFrame",
 }
 
 function M.apply_9slice_plates(stage)
@@ -245,7 +242,40 @@ function M.make_sticker_lookup(art)
     end
 end
 
--- Shared 13-slot Best-Fit PortraitPool scheduler (6x44L + 4x40L + 1x36L + 2x24L).
+-- Complete, visually-designed 12-layer faint/knockout spirit portrait (canvas=100, v5, <= 24L).
+-- Used ONLY for concurrent overflow exiting ghosts when all 44L slots are occupied by live actors
+-- (never truncates ordinary 44L animal art).
+M.EXIT_GHOST_LAYERS = setmetatable({
+    {106056,   0,   2, 92, 92, 255, 229, 152,   0, 120, 1, 1, "basic"},
+    {100002,   0,   4, 62, 66,  59,  30,  14,   0, 220},
+    {100003,   0, -28, 48, 28,  59,  30,  14, 180, 220},
+    {100002,   0,   4, 54, 58, 255, 253, 245,   0, 245},
+    {100003,   0, -26, 40, 24, 255, 253, 245, 180, 245},
+    {100002, -13,   0, 11,  8, 245, 150, 168,   0, 165},
+    {100002,  13,   0, 11,  8, 245, 150, 168,   0, 165},
+    {106084, -10,   9, 13, 10,  59,  30,  14,  90, 245, 1, 1, "basic"},
+    {106084,  10,   9, 13, 10,  59,  30,  14,  90, 245, 1, 1, "basic"},
+    {100002,   0,  -3,  7,  8,  90,  52,  34,   0, 220},
+    {100004, -28,  30, 18, 18, 255, 214,  94,  18, 245},
+    {100005,  30,  24, 15, 15, 255, 253, 245, -20, 245},
+}, {__index = {canvas = 100, v5 = true, no_auto_rim = true}})
+
+local function new_pool_stats()
+    return {
+        capacity_rejections = 0,
+        exit_fallbacks = 0,
+        exit_demotions = 0,
+        evictions = 0,
+        last_error = nil,
+    }
+end
+
+-- Shared 13-slot strict Best-Fit PortraitPool scheduler (11x44L + 2x24L).
+-- Invariants:
+--   1. NEVER assigns an asset of N layers into a slot with capacity < N (zero silent truncation).
+--   2. Reuses assigned slots stably across frames with zero eviction/rebuild thrash.
+--   3. Live actors have priority over exiting ghosts for 44L slots; overflow exiting ghosts
+--      (opts.allow_exit_fallback = true) render the complete 12L M.EXIT_GHOST_LAYERS into a free 24L slot.
 function M.new_portrait_pool(stage, art)
     local holder_root = stage:GetChild("PortraitPool")
     local lookup = M.make_sticker_lookup(art)
@@ -254,22 +284,48 @@ function M.new_portrait_pool(stage, art)
         mirror_mode = "scale", flash_mode = "overlay",
         fade_mode = "quantized_alpha", alpha_step = 32, flash_color = {255, 253, 245},
     })
-    local slot_keys = {}
-    for i = 1, 13 do
+    local slot_count = #M.SLOT_CAPS
+    local slot_keys, slot_caps = {}, {}
+    for i = 1, slot_count do
         local key = "Slot" .. i
         slot_keys[i] = key
-        renderer.bind_slot(key, holder_root:GetChild(key), {max_layers = M.SLOT_CAPS[i], scale = 2.15})
+        local bound = renderer.bind_slot(key, holder_root:GetChild(key), {max_layers = M.SLOT_CAPS[i], scale = 2.15})
+        slot_caps[i] = bound and bound.capacity or M.SLOT_CAPS[i]
     end
 
-    local used, tag_to_slot, tag_to_idx, frame_touched, pool_scope = {}, {}, {}, nil, nil
+    local used, tag_to_slot, tag_to_idx, idx_to_tag = {}, {}, {}, {}
+    local tag_is_exit, tag_fallback = {}, {}
+    local frame_touched, pool_scope = nil, nil
+    local stats_data = new_pool_stats()
     local pool = {renderer = renderer, lookup = lookup}
 
-    function pool.clear_all()
-        for i = 1, 13 do
-            used[i] = false
-            renderer.clear_slot(slot_keys[i])
+    local function unbind_slot(idx)
+        local prev_tag = idx_to_tag[idx]
+        if prev_tag ~= nil then
+            tag_to_idx[prev_tag] = nil
+            tag_to_slot[prev_tag] = nil
+            tag_is_exit[prev_tag] = nil
+            tag_fallback[prev_tag] = nil
+            idx_to_tag[idx] = nil
         end
-        tag_to_slot, tag_to_idx, frame_touched, pool_scope = {}, {}, nil, nil
+        used[idx] = false
+        renderer.clear_slot(slot_keys[idx])
+    end
+
+    function pool.release(tag)
+        local idx = tag_to_idx[tag]
+        if not idx then return false end
+        unbind_slot(idx)
+        return true
+    end
+
+    function pool.clear_all()
+        for i = 1, slot_count do
+            unbind_slot(i)
+        end
+        tag_to_slot, tag_to_idx, idx_to_tag = {}, {}, {}
+        tag_is_exit, tag_fallback = {}, {}
+        frame_touched, pool_scope = nil, nil
     end
 
     function pool.begin_frame(scope, keep_tags)
@@ -277,12 +333,15 @@ function M.new_portrait_pool(stage, art)
             pool.clear_all()
             pool_scope = scope
         elseif keep_tags then
-            for tag, idx in pairs(tag_to_idx) do
-                if not keep_tags[tag] then
-                    used[idx] = false
-                    renderer.clear_slot(slot_keys[idx])
-                    tag_to_idx[tag] = nil
-                    tag_to_slot[tag] = nil
+            for i = 1, slot_count do
+                local tag = idx_to_tag[i]
+                if tag ~= nil then
+                    local mode = keep_tags[tag]
+                    if not mode then
+                        unbind_slot(i)
+                    elseif mode == "exit" then
+                        tag_is_exit[tag] = true
+                    end
                 end
             end
         end
@@ -291,66 +350,114 @@ function M.new_portrait_pool(stage, art)
 
     function pool.end_frame()
         if not frame_touched then return end
-        for tag, idx in pairs(tag_to_idx) do
-            if not frame_touched[idx] then
-                used[idx] = false
-                renderer.clear_slot(slot_keys[idx])
-                tag_to_idx[tag] = nil
-                tag_to_slot[tag] = nil
-            end
-        end
-        for i = 1, 13 do
-            if used[i] and not frame_touched[i] then
-                used[i] = false
-                renderer.clear_slot(slot_keys[i])
+        for i = 1, slot_count do
+            if (used[i] or idx_to_tag[i] ~= nil) and not frame_touched[i] then
+                unbind_slot(i)
             end
         end
         frame_touched = nil
     end
 
-    -- Strict Best-Fit: pick smallest free slot with cap >= need_layers
-    local function pick_slot(need_layers)
+    -- Strict Best-Fit: pick smallest free slot with cap >= need_layers.
+    -- NEVER falls back to a slot with cap < need_layers.
+    -- Live (non-exit) actors prefer demoting an exiting ghost in a tighter >= need_layers slot
+    -- before spilling into an oversized slot (e.g., preventing a 20L food from consuming a 44L slot).
+    local function pick_slot(need_layers, is_exit)
         local best_i, best_cap = nil, math.huge
-        for i = 1, 13 do
-            local cap = M.SLOT_CAPS[i]
+        for i = 1, slot_count do
+            local cap = slot_caps[i]
             if not used[i] and cap >= need_layers and cap < best_cap then
                 best_i, best_cap = i, cap
             end
         end
-        if best_i then return best_i end
-        local max_i, max_cap = nil, -1
-        for i = 1, 13 do
-            if not used[i] and M.SLOT_CAPS[i] > max_cap then
-                max_i, max_cap = i, M.SLOT_CAPS[i]
+        if not is_exit and (not best_i or best_cap > need_layers) then
+            local demote_i, demote_cap = nil, best_cap
+            for i = slot_count, 1, -1 do
+                local cap = slot_caps[i]
+                local owner = idx_to_tag[i]
+                if used[i] and owner and tag_is_exit[owner] and cap >= need_layers and cap < demote_cap then
+                    demote_i, demote_cap = i, cap
+                end
+            end
+            if demote_i then
+                stats_data.exit_demotions = stats_data.exit_demotions + 1
+                unbind_slot(demote_i)
+                return demote_i
             end
         end
-        return max_i
+        return best_i
     end
 
     function pool.place(tag, art_id, art_kind, x, y, opts)
         opts = opts or {}
-        if not art_id then return nil end
-        local layers = lookup(art_id, art_kind)
+        if not art_id and not opts.layers then return nil end
+        local layers = opts.layers or lookup(art_id, art_kind)
         if type(layers) ~= "table" or #layers == 0 then return nil end
+        local need_layers = #layers
+        local is_exit = opts.allow_exit_fallback == true
+        local use_layers = opts.layers
+        local use_fallback = false
+
         local idx = tag_to_idx[tag]
-        if idx and M.SLOT_CAPS[idx] < #layers then
-            used[idx] = false
-            renderer.clear_slot(slot_keys[idx])
-            tag_to_idx[tag] = nil
-            tag_to_slot[tag] = nil
-            idx = nil
+        if idx then
+            if tag_fallback[tag] and is_exit then
+                local exit_layers = opts.exit_layers or M.EXIT_GHOST_LAYERS
+                if slot_caps[idx] >= #exit_layers then
+                    use_fallback = true
+                    use_layers = exit_layers
+                else
+                    stats_data.evictions = stats_data.evictions + 1
+                    unbind_slot(idx)
+                    idx = nil
+                end
+            elseif slot_caps[idx] < need_layers then
+                stats_data.evictions = stats_data.evictions + 1
+                unbind_slot(idx)
+                idx = nil
+            end
         end
+
         if not idx then
-            idx = pick_slot(#layers)
-            if not idx then return nil end
+            idx = pick_slot(need_layers, is_exit)
+            if not idx and is_exit then
+                local exit_layers = opts.exit_layers or M.EXIT_GHOST_LAYERS
+                idx = pick_slot(#exit_layers, true)
+                if idx then
+                    use_fallback = true
+                    use_layers = exit_layers
+                    stats_data.exit_fallbacks = stats_data.exit_fallbacks + 1
+                end
+            end
+            if not idx then
+                stats_data.capacity_rejections = stats_data.capacity_rejections + 1
+                local msg = string.format(
+                    "portrait pool capacity exhausted: tag=%s art=%s:%s need=%dL (no free >=%dL slot)",
+                    tostring(tag), tostring(art_kind or "default"), tostring(art_id), need_layers, need_layers
+                )
+                stats_data.last_error = msg
+                if opts.strict == true then error(msg, 2) end
+                return nil, msg
+            end
             used[idx] = true
             tag_to_idx[tag] = idx
             tag_to_slot[tag] = slot_keys[idx]
+            idx_to_tag[idx] = tag
+            tag_is_exit[tag] = is_exit or nil
+            tag_fallback[tag] = use_fallback or nil
+        else
+            tag_is_exit[tag] = is_exit or nil
+            tag_fallback[tag] = use_fallback or nil
         end
+
         if frame_touched then frame_touched[idx] = true end
         local key = slot_keys[idx]
         renderer.set_base_position(key, x, y)
-        renderer.set_portrait(key, art_id, {kind = art_kind, mirrored = opts.mirrored == true, scale = opts.scale or 1.65})
+        renderer.set_portrait(key, art_id, {
+            kind = art_kind,
+            layers = use_layers,
+            mirrored = opts.mirrored == true,
+            scale = opts.scale or 1.65,
+        })
         renderer.set_pose(key, {
             dx = opts.dx or 0, dy = opts.dy or 0,
             scaleX = opts.scaleX or 1, scaleY = opts.scaleY or 1,
@@ -366,6 +473,17 @@ function M.new_portrait_pool(stage, art)
     end
 
     function pool.get_key(tag) return tag_to_slot[tag] end
+    function pool.slot_capacity(tag)
+        local idx = tag_to_idx[tag]
+        return idx and slot_caps[idx] or nil
+    end
+    function pool.is_exit_fallback(tag) return tag_fallback[tag] == true end
+    function pool.stats()
+        local out = {}
+        for k, v in pairs(stats_data) do out[k] = v end
+        return out
+    end
+    function pool.reset_stats() stats_data = new_pool_stats() end
     return pool
 end
 

@@ -128,13 +128,14 @@ local function new_stats()
         overlay_writes = 0,
         total_writes = 0,
         skipped_writes = 0,
+        capacity_errors = 0,
     }
 end
 
 local function bump(stats, field, amount)
     local delta = amount or 1
     stats[field] = stats[field] + delta
-    if field ~= "skipped_writes" then
+    if field ~= "skipped_writes" and field ~= "capacity_errors" then
         stats.total_writes = stats.total_writes + delta
     end
 end
@@ -154,6 +155,7 @@ function M.new(opts)
         color_fn = opts.color_fn,
         slots = {},
         stats_data = new_stats(),
+        last_error = nil,
     }
 
     local img_source_static = get_enum("ImageSource", "StaticReference", "StaticReference")
@@ -354,6 +356,7 @@ function M.new(opts)
             cur_vis = true,
             mirrored = false,
             species_key = false,
+            layers_ref = nil,
             cur_layer_flash = 0,
             cur_layer_alpha = 255,
             flash_overlay = flash_overlay,
@@ -396,6 +399,7 @@ function M.new(opts)
         set_overlay_state(slot.veil_overlay, slot.veil_cache, false)
         slot.active_count = 0
         slot.species_key = false
+        slot.layers_ref = nil
         slot.mirrored = false
         slot.cur_layer_flash = 0
         slot.cur_layer_alpha = 255
@@ -493,16 +497,26 @@ function M.new(opts)
             return clear_slot_impl(slot_key)
         end
 
-        local species_key = p_opts.layers and p_opts.layers
+        local layers_ref = p_opts.layers
+        local species_key = layers_ref
+            and (tostring(layers_ref) .. ":" .. tostring(scale))
             or ((kind or "") .. ":" .. tostring(id) .. ":" .. tostring(scale))
 
-        if slot.species_key ~= species_key then
+        if slot.species_key ~= species_key or slot.layers_ref ~= layers_ref then
             local defs = assert(
-                resolve_layers(self.lookup, id, kind, p_opts.layers),
+                resolve_layers(self.lookup, id, kind, layers_ref),
                 "missing portrait art: " .. tostring(kind or "default") .. ":" .. tostring(id)
             )
             local used = #defs
-            if used > slot.capacity then used = slot.capacity end
+            if used > slot.capacity then
+                bump(self.stats_data, "capacity_errors")
+                local msg = string.format(
+                    "portrait layer overflow: slot=%s capacity=%d required=%d art=%s:%s",
+                    tostring(slot_key), slot.capacity, used, tostring(kind or "default"), tostring(id)
+                )
+                self.last_error = msg
+                error(msg, 2)
+            end
             local canvas = (type(defs.canvas) == "number" and defs.canvas > 0) and defs.canvas or 44
             local eff_scale = scale * (44.0 / canvas)
             local is_v5 = defs.v5 == true or canvas ~= 44
@@ -598,6 +612,7 @@ function M.new(opts)
 
             slot.active_count = used
             slot.species_key = species_key
+            slot.layers_ref = layers_ref
             slot.cur_layer_flash = 0
             slot.cur_layer_alpha = 255
         end
@@ -643,8 +658,10 @@ function M.new(opts)
         for k, v in pairs(self.stats_data) do out[k] = v end
         return out
     end)
+    self.get_last_error = dual(function() return self.last_error end)
     self.reset_stats = dual(function()
         self.stats_data = new_stats()
+        self.last_error = nil
     end)
 
     return self

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { gameLayout } from '../../platform/game-native.mjs';
 import { turtleLayout } from '../../platform/turtle-native.mjs';
-import { WIDGET_BUDGET_CAP, countLayoutMetrics } from '../../platform/turtle_layout.mjs';
+import { PORTRAIT_CAPACITIES, WIDGET_BUDGET_CAP, countLayoutMetrics } from '../../platform/turtle_layout.mjs';
 import { formalBuildLabel, readProductRelease } from '../../scripts/product-release.mjs';
 
 const duelRules = { PET_SLOTS: 3, FOOD_SLOTS: 2, TEAM_SIZE: 5 };
@@ -322,20 +322,52 @@ test('each eight-seat layout has a comfortable replay speed hit area', () => {
   }
 });
 
-test('Turtle formal assembly selects eight seats and the two release Petpedia tabs', () => {
-  const formal = turtleLayout({ formal: true });
-  const diagnostic = turtleLayout();
+test('Turtle compile-time friendDuel switch controls BtnDuel while preserving solo modes and full 5-tab Petpedia', () => {
+  const solo = turtleLayout({ friendDuel: false });
+  const withFriend = turtleLayout({ friendDuel: true });
   function names(layout, screen, match) {
     return at(layout, `Stage/${screen}`).children.map(control => control.name).filter(name => match.test(name));
   }
   const modes = /^Btn(?:Room|Arena|Duel)Hit$/u;
   const tabs = /^Tab\w+Hit$/u;
-  assert.deepEqual(names(formal, 'LobbyFront', modes), ['BtnRoomHit']);
-  assert.deepEqual(names(formal, 'PetpediaFront', tabs), ['TabPetsHit', 'TabFoodsHit']);
-  const metrics = countLayoutMetrics(formal);
-  assert.ok(metrics.total <= WIDGET_BUDGET_CAP);
-  assert.ok(metrics.maxChildren <= 48);
-  assert.deepEqual(names(diagnostic, 'LobbyFront', modes), ['BtnRoomHit', 'BtnArenaHit', 'BtnDuelHit']);
-  assert.deepEqual(names(diagnostic, 'PetpediaFront', tabs),
-    ['TabPetsHit', 'TabRareHit', 'TabTokensHit', 'TabFoodsHit', 'TabPerksHit']);
+  const allTabs = ['TabPetsHit', 'TabRareHit', 'TabTokensHit', 'TabFoodsHit', 'TabPerksHit'];
+  assert.deepEqual(names(solo, 'LobbyFront', modes), ['BtnRoomHit', 'BtnArenaHit']);
+  assert.deepEqual(names(solo, 'PetpediaFront', tabs), allTabs);
+  const soloMetrics = countLayoutMetrics(solo);
+  assert.ok(soloMetrics.total <= WIDGET_BUDGET_CAP);
+  assert.ok(soloMetrics.maxChildren <= 48);
+  assert.deepEqual(names(withFriend, 'LobbyFront', modes), ['BtnRoomHit', 'BtnArenaHit', 'BtnDuelHit']);
+  assert.deepEqual(names(withFriend, 'PetpediaFront', tabs), allTabs);
+  const friendMetrics = countLayoutMetrics(withFriend);
+  assert.ok(friendMetrics.total <= WIDGET_BUDGET_CAP);
+  assert.ok(friendMetrics.maxChildren <= 48);
+});
+
+test('Turtle A5 PortraitPool provides 11x44L + 2x24L within 920-widget and 48-children budgets', () => {
+  assert.deepEqual(PORTRAIT_CAPACITIES, [44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 24, 24]);
+  for (const [label, layout] of [
+    ['diagnostic', turtleLayout()],
+    ['formal', turtleLayout({ formal: true })],
+  ]) {
+    const metrics = countLayoutMetrics(layout);
+    assert.ok(metrics.total <= WIDGET_BUDGET_CAP, `${label} exceeds ${WIDGET_BUDGET_CAP} widgets: ${metrics.total}`);
+    assert.ok(metrics.maxChildren <= 48, `${label} exceeds 48 direct children: ${metrics.maxChildren}`);
+
+    const pool = at(layout, 'Stage/PortraitPool');
+    assert.equal(pool.children.length, PORTRAIT_CAPACITIES.length, `${label} slot count`);
+    PORTRAIT_CAPACITIES.forEach((cap, idx) => {
+      const slot = pool.children[idx];
+      assert.equal(slot.name, `Slot${idx + 1}`);
+      const layerCount = slot.children.filter(c => /^Layer\d+$/u.test(c.name)).length;
+      assert.equal(layerCount, cap, `${label} ${slot.name} layer capacity`);
+      assert.ok(slot.children.length <= 48, `${label} ${slot.name} direct children <= 48`);
+    });
+
+    // Reclaimed obsolete/redundant controls must stay absent
+    assert.equal(at(layout, 'Stage/TopHud').children.some(c => c.name === 'LivesIcon'), false, `${label} LivesIcon reclaimed`);
+    const unitBaseNames = new Set(at(layout, 'Stage/UnitBases').children.map(c => c.name));
+    for (const removed of ['OfferPaper1', 'OfferPaper5', 'FoodPaper1', 'FoodPaper2', 'RewardPaper']) {
+      assert.equal(unitBaseNames.has(removed), false, `${label} ${removed} reclaimed`);
+    }
+  }
 });

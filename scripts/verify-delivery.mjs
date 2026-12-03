@@ -50,8 +50,11 @@ assert.ok(entryScript?.source.includes(`function OnStart()\n    print(${JSON.str
   'Downloaded Turtle client has a different startup identity');
 const stage = readback.interface.controls.find(control => control.name === 'Stage');
 const lobby = stage.children.find(control => control.name === 'LobbyFront');
-const lobbyChoices = ['BtnArenaHit', 'BtnDuelHit', 'BtnRoomHit'];
+const lobbyChoices = build.friendDuel ? ['BtnArenaHit', 'BtnDuelHit', 'BtnRoomHit'] : ['BtnArenaHit', 'BtnRoomHit'];
 for (const name of lobbyChoices) assert.ok(lobby.children.some(control => control.name === name && control.kind === 'cursorArea'), name);
+if (!build.friendDuel) {
+  assert.ok(!lobby.children.some(control => control.name === 'BtnDuelHit'), 'BtnDuelHit must be stripped when friendDuel=false');
+}
 
 console.log(JSON.stringify({
   sourceRevision: build.sourceRevision,

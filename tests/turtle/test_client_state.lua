@@ -105,50 +105,27 @@ function tests.petpedia_106_complete()
     assert(c:view_model().screen == "lobby")
 end
 
-function tests.formal_mode_and_petpedia()
-    local c = client_mod.new({formal = true})
-    local release = require("autopets.release_data")
-    local petpedia = require("turtle_petpedia")
+function tests.solo_switch_and_full_petpedia()
+    local c = client_mod.new({friend_duel = false})
     local modes = c:view_model().lobby.modes
-    assert(#modes == 1 and modes[1].id == "room")
-    assert_chinese_error("mode_unavailable", c:start_mode("arena"))
-    assert_chinese_error("mode_unavailable", c:start_mode("duel"))
+    assert(#modes == 2 and modes[1].id == "arena" and modes[2].id == "solo_room")
+    assert_chinese_error("mode_unavailable", c:start_mode("friend_duel"))
+    assert_chinese_error("invalid_mode", c:start_mode("room"))
     assert(c:view_model().screen == "lobby" and c.session == nil)
 
+    -- Both Friend OFF and Friend ON MUST retain full 106-entry Turtle Pack Petpedia
     assert(c:open_petpedia({page_size = 6}))
     local ped = c:view_model().petpedia
-    assert(ped.category == "pets" and ped.counts.all == 30 and ped.counts.pets == 18 and ped.counts.foods == 12)
-    assert(#ped.category_tabs == 2)
-    assert(ped.category_tabs[1].id == "pets" and ped.category_tabs[2].id == "foods")
-    assert(ped.counts.rare == 0 and ped.counts.tokens == 0 and ped.counts.perks == 0)
-    for _, category in ipairs({"pets", "foods"}) do
-        assert(c:set_petpedia_filter({category = category, page = 1}))
-        ped = c:view_model().petpedia
-        assert(ped.total_pages == (category == "pets" and 3 or 2))
-        local visited = 0
-        for page = 1, ped.total_pages do
-            c:set_petpedia_filter({page = page})
-            for _, item in ipairs(c:view_model().petpedia.items) do
-                visited = visited + 1
-                assert(item.id == release[category][visited].id)
-                assert(item.art_layer_count > 0 and item.desc_lv1 ~= "")
-                assert(c:select_petpedia_item(item.id, item.kind))
-                assert(c:view_model().petpedia.selected.id == item.id)
-            end
-        end
-        assert(visited == #release[category])
-    end
-    assert(c:set_petpedia_filter({category = "pets", tier = 6}))
-    ped = c:view_model().petpedia
-    assert(ped.page == 1 and ped.total == 3 and ped.selected == nil)
-    for _, item in ipairs(ped.items) do assert(item.tier == 6) end
-    assert(not c:select_petpedia_item("sloth", "pet"))
-    for id in pairs(release.token_by_id) do
-        assert(not c:select_petpedia_item(id, "token"))
-        local tooltip = petpedia.build_tooltip({kind = "token", id = id}, nil, nil, c.pet_index)
-        assert(tooltip and tooltip.id == id and tooltip.art_layer_count > 0)
-    end
+    assert(ped.counts.all == 106 and ped.counts.pets == 60 and ped.counts.rare == 1
+        and ped.counts.tokens == 7 and ped.counts.foods == 27 and ped.counts.perks == 11)
+    assert(c:select_petpedia_item("sloth", "pet"))
+    assert(c:view_model().petpedia.selected.id == "sloth")
     assert(c:close_petpedia() and c:view_model().screen == "lobby")
+
+    assert(c:start_mode("solo_room", {seed = 77}))
+    assert(c:view_model().mode == "solo_room" and c:view_model().hud.authority == "local_solo_room")
+    assert(c:start_mode("arena", {seed = 78}))
+    assert(c:view_model().mode == "arena" and c:view_model().hud.authority == "local_arena")
 end
 
 -- 2. Settings modal overlay, lobby guide, and error handling / lobby continue recovery
@@ -477,9 +454,9 @@ end
 -- 5. Friend 1v1 Duel mode (both bot-backed local duel AND remote 2-human hook)
 function tests.duel_1v1_lifecycle()
     local c = client_mod.new({seed = 303})
-    assert(c:start_mode("duel", {seed = 303}))
+    assert(c:start_mode("friend_duel", {seed = 303}))
     local vm = c:view_model()
-    assert(vm.mode == "duel" and vm.screen == "shop")
+    assert(vm.mode == "friend_duel" and vm.screen == "shop")
     assert(#vm.standings == 2 and vm.hud.lives == 5 and vm.hud.capacity == 2)
 
     local rounds = 0
@@ -512,7 +489,7 @@ function tests.duel_1v1_lifecycle()
 
     -- Remote 2-human duel hook test
     local remote = client_mod.new({seed = 404, player_id = "host_p1"})
-    assert(remote:start_mode("duel", {seed = 404, remote_opponent = true, opponent_id = "friend_p2"}))
+    assert(remote:start_mode("friend_duel", {seed = 404, remote_opponent = true, opponent_id = "friend_p2"}))
     assert(remote:buy_pet(1))
     local ok, wait_tag = remote:submit_turn()
     assert(ok and wait_tag == "waiting_opponent" and remote:view_model().waiting_opponent == true)
@@ -527,9 +504,9 @@ end
 -- 6. 8-Player Battle Royale Room: 7 bots, leaderboard sync, disconnect/reconnect, eliminations & final rank
 function tests.room_8p_lifecycle()
     local c = client_mod.new({seed = 505, player_id = "royale_me", player_name = "测试玩家"})
-    assert(c:start_mode("room", {seed = 505}))
+    assert(c:start_mode("solo_room", {seed = 505}))
     local vm = c:view_model()
-    assert(vm.mode == "room" and vm.screen == "shop")
+    assert(vm.mode == "solo_room" and vm.screen == "shop")
     assert(#vm.standings == 8 and vm.hud.capacity == 8 and vm.hud.alive_count == 8)
 
     -- Disconnect / blocked shop / reconnect recovery hook
@@ -827,16 +804,16 @@ function tests.p8a_final_polish_regressions()
     assert(c:start_mode("arena", {seed = 809}))
     assert(c:view_model().overlays.mode_intro == nil, "second arena entry must not reopen mode_intro")
 
-    assert(c:start_mode("duel", {seed = 810}))
-    assert(c:view_model().overlays.mode_intro == "duel", "first duel entry must open duel mode_intro")
+    assert(c:start_mode("friend_duel", {seed = 810}))
+    assert(c:view_model().overlays.mode_intro == "friend_duel", "first friend_duel entry must open friend_duel mode_intro")
     assert(c:return_to_lobby() and c:view_model().overlays.mode_intro == nil, "return_to_lobby must clear mode_intro")
 
-    assert(c:start_mode("room", {seed = 811}))
-    assert(c:view_model().overlays.mode_intro == "room", "first room entry must open room mode_intro")
+    assert(c:start_mode("solo_room", {seed = 811}))
+    assert(c:view_model().overlays.mode_intro == "solo_room", "first solo_room entry must open solo_room mode_intro")
     assert(c:update_settings({beginner_tips = false}) and c:view_model().overlays.mode_intro == nil, "turning off beginner_tips must close mode_intro")
 
     local c_off = client_mod.new({seed = 812, settings = {beginner_tips = false}})
-    for _, mode in ipairs({"arena", "duel", "room"}) do
+    for _, mode in ipairs({"arena", "friend_duel", "solo_room"}) do
         assert(c_off:start_mode(mode))
         assert(c_off:view_model().overlays.mode_intro == nil, "beginner_tips=false must suppress mode_intro for " .. mode)
     end
@@ -929,15 +906,19 @@ function tests.battle_uses_current_lives_and_mode_capacity()
     render(4, 5)
     check_individual_hearts(4, 5)
 
-    for _, mode in ipairs({"room", "duel"}) do
-        local capacity = mode == "duel" and 3 or 9
+    for _, mode in ipairs({"solo_room", "friend_duel"}) do
+        local capacity = mode == "friend_duel" and 3 or 9
         assert(c:start_mode(mode, {starting_lives = capacity}))
         assert(c:buy_pet(1) and c:submit_turn())
         local snapshot = c.session.room:snapshot(c.session.player_id)
         assert(snapshot.battle and snapshot.phase ~= "preparation")
         for _, lives in ipairs({capacity, 2, 0}) do
-            snapshot.lives, snapshot.seats[snapshot.seat].lives = lives, lives
-            assert(c:apply_remote_snapshot(snapshot))
+            if mode == "solo_room" then
+                c.session.room.seats[c.session.seat].lives = lives
+            else
+                snapshot.lives, snapshot.seats[snapshot.seat].lives = lives, lives
+                assert(c:apply_remote_snapshot(snapshot))
+            end
             render(lives, capacity)
             if capacity == 3 then
                 check_individual_hearts(lives, capacity)

@@ -195,7 +195,7 @@ export function checkPullRequest(root, body, base) {
 
 export function checkBuild(root, build, gil, options) {
   const design = readDesign(root, { ...options, forBuild: true });
-  const turtleDelivery = build.buildProfile === 'turtle-v4-delivery';
+  const turtleDelivery = build.buildProfile === 'turtle-v4-delivery' || build.buildProfile === 'turtle-v4-solo';
   if (turtleDelivery || options?.delivery) checkTurtleDelivery(root, build);
   else if (build.buildProfile === 'formal') checkFormalBuild(root, build);
   for (const [key, value] of Object.entries(design)) {

@@ -51,7 +51,7 @@ local function apply_badge_geom(card, geom)
 end
 local function offer_frame_col(o, fallback)
     if o and o.selected then return C.frm_g end
-    return (o and o.frozen) and C.frm_f or (fallback or C.frm_w)
+    return (o and o.frozen) and C.pap_f or (fallback or C.pap_w)
 end
 local function apply_pool_pose(pool, tag, pose)
     if not pool then return false end
@@ -67,7 +67,8 @@ local function reset_pool_tag(pool, tag, is_ghost)
     local key = type(pool.get_key) == "function" and pool.get_key(tag) or nil
     if type(pool.get_key) == "function" and not key then return end
     if is_ghost then
-        if key and pool.renderer and type(pool.renderer.clear_slot) == "function" then pool.renderer.clear_slot(key)
+        if type(pool.release) == "function" then pool.release(tag)
+        elseif key and pool.renderer and type(pool.renderer.clear_slot) == "function" then pool.renderer.clear_slot(key)
         elseif type(pool.clear_slot) == "function" then pool.clear_slot(tag)
         else apply_pool_pose(pool, tag, {dx = 0, dy = 0, scaleX = 1, scaleY = 1, rotZ = 0, flash = 0, opacity = 1, visible = false}) end
         return
@@ -100,17 +101,17 @@ local function apply_slot_glow(stage, shop_vm, bucket, idx, glow_color, glow_alp
     local frame = node_name and bases:GetChild(node_name)
     if not frame then return end
     if glowing then frame.imageColor = common.hex(glow_color)
-    elseif bucket == "pet" then frame.imageColor = offer_frame_col(shop_vm and shop_vm.pets and shop_vm.pets[idx], C.frm_w)
-    elseif bucket == "food" then frame.imageColor = offer_frame_col(shop_vm and shop_vm.foods and shop_vm.foods[last_food_offset + idx], C.frm_w)
-    else frame.imageColor = offer_frame_col(shop_vm and shop_vm.rewards and shop_vm.rewards[1], C.frm_r) end
+    elseif bucket == "pet" then frame.imageColor = offer_frame_col(shop_vm and shop_vm.pets and shop_vm.pets[idx], C.pap_w)
+    elseif bucket == "food" then frame.imageColor = offer_frame_col(shop_vm and shop_vm.foods and shop_vm.foods[last_food_offset + idx], C.pap_w)
+    else frame.imageColor = offer_frame_col(shop_vm and shop_vm.rewards and shop_vm.rewards[1], C.pap_r) end
 end
 
 local function room_syncing(vm)
-    return vm and vm.mode == "room" and vm.hud and vm.hud.disconnected == true
+    return vm and vm.hud and vm.hud.authority == "server" and vm.hud.disconnected == true
 end
 
 local function room_dock_status(vm, show_fb)
-    if not vm or vm.mode ~= "room" then return nil end
+    if not vm or not vm.hud or vm.hud.authority ~= "server" then return nil end
     if room_syncing(vm) then return "连接已断开，等待重新同步…" end
     local fb = vm.last_feedback
     if show_fb and fb and fb.text and fb.text ~= ""
@@ -185,7 +186,9 @@ function M.tick_juice(stage, pool, vm, dt)
                     local x = common.COORDS.shop_team_x[idx]
                     if x then
                         -- P0-1: pass nil kind so both pet & summon token ghosts resolve cleanly
-                        pool.place(tag, ghost.item_id, nil, x, common.COORDS.shop_team_y + 8, {scale = 2.28, mirrored = false})
+                        pool.place(tag, ghost.item_id, nil, x, common.COORDS.shop_team_y + 8, {
+                            scale = 2.28, mirrored = false, allow_exit_fallback = true,
+                        })
                         ghost_placed[tag] = true
                     end
                 end
@@ -260,7 +263,7 @@ function M.render_hud(stage, vm)
     if has_standings then
         local my_rank = 1
         for _, row in ipairs(vm.standings or {}) do if row.is_self then my_rank = row.rank or 1; break end end
-        hud:GetChild("BtnStandingsLabel").text = string.format("%s·%d存活·第%d名", h.mode == "room" and "八席" or "1v1", h.alive_count or 1, my_rank)
+        hud:GetChild("BtnStandingsLabel").text = string.format("%s·%d存活·第%d名", h.mode == "solo_room" and "八席" or "1v1", h.alive_count or 1, my_rank)
     end
     common.set_btn_vis(hud, "BtnCodex", in_shop)
 end
@@ -325,8 +328,8 @@ local function render_dock(shop_front, vm, shop_vm, show_fb)
         and C.btn_pri or C.btn_dis
     shop_front:GetChild("BtnBattleHit"):SetActive(not starting and not syncing)
     local fb = vm.last_feedback
-    if vm.mode == "room" and fb and fb.reason == "disconnected" then fb = nil end
-    local wait_msg = vm.mode == "room" and "已就绪，等待其他玩家…" or "已就绪，等待对手…"
+    if is_server and fb and fb.reason == "disconnected" then fb = nil end
+    local wait_msg = "已就绪，等待对手…"
     local toast = shop_front:GetChild("ToastBar")
     local novice_hint = shop_vm.team_size == 0 and not vm.mode_intro_open and vm.hud and vm.hud.beginner_tip
     local msg = room_dock_status(vm, show_fb) or (waiting and wait_msg)
@@ -479,7 +482,29 @@ function M.render(stage, pool, vm, opts)
     common.set_vis(offer_front, true); common.set_vis(shop_front, true)
     shop_front:GetChild("FrontSign").text = vm.team_name
         and ("我方·" .. vm.team_name .. " 前排 >>") or "我方阵容 · 前排 >>"
-    pool.clear_all()
+    local total_foods = M.food_slot_count(shop_vm.foods or {})
+    local has_more_foods = total_foods > 2
+    if not has_more_foods or food_offset >= total_foods then food_offset = 0 end
+    local rw_count, rw = #(shop_vm.rewards or {}), shop_vm.rewards and shop_vm.rewards[1]
+    local rw_active = rw ~= nil and not rw.empty
+
+    if pool.begin_frame then
+        local keep = {}
+        for i = 1, 5 do
+            local sv = shop_vm.team_slots and shop_vm.team_slots[i]
+            if sv and not sv.empty then keep["team_" .. i] = true end
+            local pv = shop_vm.pets and shop_vm.pets[i]
+            if pv and not pv.empty then keep["pet_" .. i] = true end
+        end
+        if rw_active then keep["reward_1"] = true end
+        for i = 1, 2 do
+            local fv = shop_vm.foods and shop_vm.foods[food_offset + i]
+            if fv and not fv.empty then keep["food_" .. i] = true end
+        end
+        pool.begin_frame("shop", keep)
+    else
+        pool.clear_all()
+    end
 
     local ty = common.COORDS.shop_team_y
     for i = 1, 5 do
@@ -510,15 +535,16 @@ function M.render(stage, pool, vm, opts)
     local sy = common.COORDS.shop_shelf_y
     for i = 1, 5 do
         local x, offer = common.COORDS.shop_offer_x[i], shop_vm.pets[i]
-        local frame, paper, card = bases:GetChild("OfferFrame" .. i), bases:GetChild("OfferPaper" .. i), offer_front:GetChild("Offer" .. i)
+        local frame, paper, card = bases:GetChild("OfferFrame" .. i), common.opt_child(bases, "OfferPaper" .. i), offer_front:GetChild("Offer" .. i)
         local active = offer ~= nil and not offer.empty
-        frame:SetImage(Enum.ImageSource.StaticReference, 107370); frame.imageType = Enum.ImageType.Stretch
-        frame:SetAnchoredPosition(x, sy + 12); frame:SetSizeDelta(136, 166); paper:SetAnchoredPosition(x, sy + 12)
-        common.set_img_vis(frame, active); common.set_img_vis(paper, active)
+        frame:SetImage(Enum.ImageSource.StaticReference, 107102); frame.imageType = Enum.ImageType.Stretch
+        frame:SetAnchoredPosition(x, sy + 12); frame:SetSizeDelta(134, 164)
+        common.set_img_vis(frame, active)
+        if paper then common.set_img_vis(paper, false) end
         card:SetAnchoredPosition(x, sy); common.set_vis(card, active)
         if active then
             card:GetChild("Hit"):SetActive(true)
-            frame.imageColor, paper.imageColor = offer_frame_col(offer, C.frm_w), offer.frozen and C.pap_f or C.pap_w
+            frame.imageColor = offer_frame_col(offer, C.pap_w)
             local tl, tr = card:GetChild("TopLeft"), card:GetChild("TopRight")
             tl:SetAnchoredPosition(-36, 80); tl:SetSizeDelta(48, 34)
             tr:SetAnchoredPosition(34, 80); tr:SetSizeDelta(54, 34)
@@ -536,20 +562,34 @@ function M.render(stage, pool, vm, opts)
         end
     end
 
-    local total_foods = M.food_slot_count(shop_vm.foods or {})
-    local has_more_foods = total_foods > 2
-    if not has_more_foods or food_offset >= total_foods then food_offset = 0 end
+    -- Place reward_1 (44L) before food_1..2 (<=20L) so all 11x44L animal slots are claimed before foods.
+    local rw_frame, rw_paper, rw_card = bases:GetChild("RewardFrame"), common.opt_child(bases, "RewardPaper"), offer_front:GetChild("Reward1")
+    common.set_img_vis(rw_frame, rw_active); common.set_vis(rw_card, rw_active)
+    if rw_paper then common.set_img_vis(rw_paper, false) end
+    common.set_img_vis(shop_front:GetChild("ShelfSign"), not rw_active)
+    shop_front:GetChild("ShelfSign").text = string.format("<< 商店 · ★%d", shop_vm.tier or 1)
+    if rw_active then
+        rw_frame.imageColor = offer_frame_col(rw, C.pap_r)
+        rw_card:GetChild("TopTag").text = rw_count > 1 and string.format(" 奖×%d     %d", rw_count, rw.cost or 3)
+            or string.format(" 奖励      %d", rw.cost or 3)
+        common.set_img_vis(common.opt_child(rw_card, "CoinIcon"), true)
+        rw_card:GetChild("AtkVal").text, rw_card:GetChild("HpVal").text = tostring(rw.attack or 1), tostring(rw.health or 1)
+        rw_card:GetChild("Name").text = rw.name or ""
+        pool.place("reward_1", rw.art_id, "pet", common.COORDS.shop_reward_x, sy + 14, {scale = 2.18, mirrored = false})
+    end
+
     local btn_fnext_lbl, btn_fnext_hit = shop_front:GetChild("BtnFoodNextLabel"), shop_front:GetChild("BtnFoodNextHit")
     common.set_img_vis(btn_fnext_lbl, has_more_foods)
     if btn_fnext_hit then btn_fnext_hit:SetActive(has_more_foods) end
     if has_more_foods then btn_fnext_lbl.text = "切换食物 >" end
     for i = 1, 2 do
         local x, offer = common.COORDS.shop_food_x[i], shop_vm.foods[food_offset + i]
-        local frame, paper, card = bases:GetChild("FoodFrame" .. i), bases:GetChild("FoodPaper" .. i), offer_front:GetChild("Food" .. i)
+        local frame, paper, card = bases:GetChild("FoodFrame" .. i), common.opt_child(bases, "FoodPaper" .. i), offer_front:GetChild("Food" .. i)
         local active = offer ~= nil and not offer.empty
-        common.set_img_vis(frame, active); common.set_img_vis(paper, active); common.set_vis(card, active)
+        common.set_img_vis(frame, active); common.set_vis(card, active)
+        if paper then common.set_img_vis(paper, false) end
         if active then
-            frame.imageColor, paper.imageColor = offer_frame_col(offer, C.frm_w), offer.frozen and C.pap_f or C.pap_w
+            frame.imageColor = offer_frame_col(offer, C.pap_w)
             card:GetChild("TopRight").text = string.format("%d ", offer.cost or 3)
             common.set_img_vis(common.opt_child(card, "CoinIcon"), true)
             common.set_img_vis(card:GetChild("FreezeIcon"), offer.frozen == true)
@@ -559,22 +599,7 @@ function M.render(stage, pool, vm, opts)
         end
     end
 
-    local rw_count, rw = #(shop_vm.rewards or {}), shop_vm.rewards and shop_vm.rewards[1]
-    local rw_active = rw ~= nil and not rw.empty
-    local rw_frame, rw_paper, rw_card = bases:GetChild("RewardFrame"), bases:GetChild("RewardPaper"), offer_front:GetChild("Reward1")
-    common.set_img_vis(rw_frame, rw_active); common.set_img_vis(rw_paper, rw_active); common.set_vis(rw_card, rw_active)
-    common.set_img_vis(shop_front:GetChild("ShelfSign"), not rw_active)
-    shop_front:GetChild("ShelfSign").text = string.format("<< 商店 · ★%d", shop_vm.tier or 1)
-    if rw_active then
-        rw_frame.imageColor, rw_paper.imageColor = offer_frame_col(rw, C.frm_r), C.pap_r
-        rw_card:GetChild("TopTag").text = rw_count > 1 and string.format(" 奖×%d     %d", rw_count, rw.cost or 3)
-            or string.format(" 奖励      %d", rw.cost or 3)
-        common.set_img_vis(common.opt_child(rw_card, "CoinIcon"), true)
-        rw_card:GetChild("AtkVal").text, rw_card:GetChild("HpVal").text = tostring(rw.attack or 1), tostring(rw.health or 1)
-        rw_card:GetChild("Name").text = rw.name or ""
-        pool.place("reward_1", rw.art_id, "pet", common.COORDS.shop_reward_x, sy + 14, {scale = 2.18, mirrored = false})
-    end
-
+    if pool.end_frame then pool.end_frame() end
     render_tooltip(shop_front, shop_vm)
     render_dock(shop_front, vm, shop_vm, show_fb)
     last_stage, last_vm, last_food_offset, ghost_placed = stage, vm, food_offset, {}

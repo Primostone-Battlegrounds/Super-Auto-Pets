@@ -241,11 +241,11 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
 
     for i = 1, 2 do
         common.set_img_vis(bases:GetChild("FoodFrame" .. i), false)
-        common.set_img_vis(bases:GetChild("FoodPaper" .. i), false)
+        common.set_img_vis(common.opt_child(bases, "FoodPaper" .. i), false)
         common.set_vis(offer_front:GetChild("Food" .. i), false)
     end
     common.set_img_vis(bases:GetChild("RewardFrame"), false)
-    common.set_img_vis(bases:GetChild("RewardPaper"), false)
+    common.set_img_vis(common.opt_child(bases, "RewardPaper"), false)
     common.set_vis(offer_front:GetChild("Reward1"), false)
 
     local frame = bvm.frame
@@ -262,23 +262,62 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
     local p_units = bvm.board and bvm.board.player or {}
     local e_units = bvm.board and bvm.board.enemy or {}
     local ghosts = frame and frame.ghosts or nil
-    if pool.begin_frame then
-        local keep = {}
-        for i = 1, 5 do
-            if p_units[i] then keep["bp_" .. tostring(p_units[i].uid or i)] = true end
-            if e_units[i] then keep["be_" .. tostring(e_units[i].uid or i)] = true end
+
+    local function unit_tag(side, unit, slot_index)
+        if unit and unit.uid ~= nil then
+            return "bu_" .. side .. "_" .. tostring(unit.uid)
         end
-        if ghosts then
-            local gc = 0
-            for uid, old in pairs(ghosts) do
-                if gc >= 3 then break end
-                local pose = poses[uid]
-                if old and old.unit and pose and (pose.alpha or 0) > 0.03 then
-                    gc = gc + 1
-                    keep["bg_" .. tostring(uid)] = true
-                end
+        return (side == "enemy" and "be_slot_" or "bp_slot_") .. tostring(slot_index)
+    end
+
+    local live_uids, live_count = {}, 0
+    local keep = {}
+    for i = 1, 5 do
+        local pu = p_units[i]
+        if pu then
+            local pose = pu.uid ~= nil and poses[pu.uid] or nil
+            if not (pose and pose.offscreen) then
+                live_count = live_count + 1
+                if pu.uid ~= nil then live_uids[pu.uid] = true end
+                keep[unit_tag("player", pu, i)] = (pose and pose.knockback == true) and "exit" or true
             end
         end
+        local eu = e_units[i]
+        if eu then
+            local pose = eu.uid ~= nil and poses[eu.uid] or nil
+            if not (pose and pose.offscreen) then
+                live_count = live_count + 1
+                if eu.uid ~= nil then live_uids[eu.uid] = true end
+                keep[unit_tag("enemy", eu, i)] = (pose and pose.knockback == true) and "exit" or true
+            end
+        end
+    end
+
+    local ghost_list = {}
+    if ghosts then
+        for uid, old in pairs(ghosts) do
+            local pose = poses[uid]
+            if not live_uids[uid] and old and old.unit and pose and not pose.offscreen and (pose.alpha or 0) > 0.03 then
+                ghost_list[#ghost_list + 1] = {uid = uid, old = old, pose = pose}
+            end
+        end
+        table.sort(ghost_list, function(a, b)
+            local la, lb = a.pose.launchMs or 0, b.pose.launchMs or 0
+            if la ~= lb then return la > lb end
+            local na, nb = tonumber(a.uid), tonumber(b.uid)
+            if na and nb and na ~= nb then return na < nb end
+            return tostring(a.uid) < tostring(b.uid)
+        end)
+    end
+
+    local pool_cap = common.SLOT_CAPS and #common.SLOT_CAPS or 13
+    local ghost_limit = math.min(#ghost_list, math.max(0, pool_cap - live_count))
+    for i = 1, ghost_limit do
+        local g = ghost_list[i]
+        keep[unit_tag(g.old.side or "player", g.old.unit, g.old.slot or 1)] = "exit"
+    end
+
+    if pool.begin_frame then
         pool.begin_frame("battle", keep)
     else
         pool.clear_all()
@@ -288,28 +327,34 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
     for i = 1, 5 do
         local u, bx = p_units[i], common.COORDS.battle_player_x[i]
         local pad, card = bases:GetChild("TeamPad" .. i), team_front:GetChild("Team" .. i)
-        if u then
-            local pose = poses[u.uid] or {}
+        local pose = u and (u.uid ~= nil and poses[u.uid] or {}) or nil
+        if u and not pose.offscreen then
             local dx, dy = (pose.dx or 0) * 1.25, pose.dy or 0
-            local breath = (dx == 0 and dy == 0) and (0.02 * math.sin(t_idle * 5 + i)) or 0
-            pad:SetAnchoredPosition(bx + dx, by - 36); pad:SetSizeDelta(100, 22)
-            pad.imageColor = C_SHADOW_MEADOW; common.set_img_vis(pad, true)
+            local airborne = pose.knockback == true
+            local breath = (not airborne and dx == 0 and dy == 0) and (0.02 * math.sin(t_idle * 5 + i)) or 0
+            if airborne then
+                common.set_img_vis(pad, false)
+                common.set_vis(card, false)
+            else
+                pad:SetAnchoredPosition(bx + dx, by - 36); pad:SetSizeDelta(100, 22)
+                pad.imageColor = C_SHADOW_MEADOW; common.set_img_vis(pad, true)
 
-            card:SetAnchoredPosition(bx + dx, by + dy); common.set_vis(card, true)
-            card:GetChild("Hit"):SetActive(false)
-            local lv = card:GetChild("LvPill")
-            lv:SetAnchoredPosition(0, 74); lv:SetSizeDelta(86, 34)
-            common.set_img_vis(lv, true)
-            lv.text = common.level_text(u.level, u.xp)
-            show_stats(card, true); sync_battle_badges(card)
-            card:GetChild("AtkVal").text, card:GetChild("HpVal").text = tostring(u.attack or 0), tostring(u.health or 0)
-            common.set_img_vis(card:GetChild("Name"), false)
-            local perk_node = card:GetChild("PerkTag")
-            perk_node:SetAnchoredPosition(-42, 38)
-            common.set_img_vis(perk_node, u.perk ~= nil)
-            if u.perk then perk_node.text = common.PERK_SHORT[u.perk] or u.perk_name or "装" end
-            pool.place("bp_" .. tostring(u.uid or i), u.art_id, u.art_kind, bx, by + 10, {
-                scale = 2.15, mirrored = false, dx = dx, dy = dy,
+                card:SetAnchoredPosition(bx + dx, by + dy); common.set_vis(card, true)
+                card:GetChild("Hit"):SetActive(false)
+                local lv = card:GetChild("LvPill")
+                lv:SetAnchoredPosition(0, 74); lv:SetSizeDelta(86, 34)
+                common.set_img_vis(lv, true)
+                lv.text = common.level_text(u.level, u.xp)
+                show_stats(card, true); sync_battle_badges(card)
+                card:GetChild("AtkVal").text, card:GetChild("HpVal").text = tostring(u.attack or 0), tostring(u.health or 0)
+                common.set_img_vis(card:GetChild("Name"), false)
+                local perk_node = card:GetChild("PerkTag")
+                perk_node:SetAnchoredPosition(-42, 38)
+                common.set_img_vis(perk_node, u.perk ~= nil)
+                if u.perk then perk_node.text = common.PERK_SHORT[u.perk] or u.perk_name or "装" end
+            end
+            pool.place(unit_tag("player", u, i), u.art_id, u.art_kind, bx, by + 10, {
+                scale = 2.15, mirrored = false, allow_exit_fallback = airborne, dx = dx, dy = dy,
                 scaleX = (pose.scaleX or 1) - breath * 0.6, scaleY = (pose.scaleY or 1) + breath,
                 rotZ = pose.rotZ or 0, flash = pose.flashAlpha or 0, opacity = pose.alpha or 1,
             })
@@ -321,36 +366,42 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
     -- 2. Render Enemy 5 battle units (right half, mirrored facing left)
     for i = 1, 5 do
         local u, bx = e_units[i], common.COORDS.battle_enemy_x[i]
-        local pad, paper, card = bases:GetChild("OfferFrame" .. i), bases:GetChild("OfferPaper" .. i), offer_front:GetChild("Offer" .. i)
-        common.set_img_vis(paper, false)
-        if u then
-            local pose = poses[u.uid] or {}
+        local pad, paper, card = bases:GetChild("OfferFrame" .. i), common.opt_child(bases, "OfferPaper" .. i), offer_front:GetChild("Offer" .. i)
+        if paper then common.set_img_vis(paper, false) end
+        local pose = u and (u.uid ~= nil and poses[u.uid] or {}) or nil
+        if u and not pose.offscreen then
             local dx, dy = (pose.dx or 0) * 1.25, pose.dy or 0
-            local breath = (dx == 0 and dy == 0) and (0.02 * math.sin(t_idle * 5 + i + 3)) or 0
-            pad:SetImage(Enum.ImageSource.StaticReference, 100002)
-            pad:SetAnchoredPosition(bx + dx, by - 36); pad:SetSizeDelta(100, 22)
-            pad.imageColor = C_SHADOW_MESA; common.set_img_vis(pad, true)
-
-            card:SetAnchoredPosition(bx + dx, by + dy); common.set_vis(card, true)
-            card:GetChild("Hit"):SetActive(false)
-            common.set_img_vis(card:GetChild("FreezeIcon"), false)
-            common.set_img_vis(common.opt_child(card, "CoinIcon"), false)
-            common.set_img_vis(card:GetChild("Name"), false)
-            local tl, tr = card:GetChild("TopLeft"), card:GetChild("TopRight")
-            tl:SetAnchoredPosition(0, 74); tl:SetSizeDelta(86, 34)
-            pcall(function() tl.bgColor = C_LV_BG; tl.fontColor = C_LV_GOLD end)
-            common.set_img_vis(tl, true); tl.text = common.level_text(u.level, u.xp)
-            if u.perk then
-                tr:SetAnchoredPosition(42, 38); tr:SetSizeDelta(46, 34)
-                pcall(function() tr.bgColor = C_PERK_BG; tr.fontColor = C_PERK_TXT end)
-                common.set_img_vis(tr, true); tr.text = common.PERK_SHORT[u.perk] or u.perk_name or "装"
+            local airborne = pose.knockback == true
+            local breath = (not airborne and dx == 0 and dy == 0) and (0.02 * math.sin(t_idle * 5 + i + 3)) or 0
+            if airborne then
+                common.set_img_vis(pad, false)
+                common.set_vis(card, false)
             else
-                common.set_img_vis(tr, false)
+                pad:SetImage(Enum.ImageSource.StaticReference, 100002)
+                pad:SetAnchoredPosition(bx + dx, by - 36); pad:SetSizeDelta(100, 22)
+                pad.imageColor = C_SHADOW_MESA; common.set_img_vis(pad, true)
+
+                card:SetAnchoredPosition(bx + dx, by + dy); common.set_vis(card, true)
+                card:GetChild("Hit"):SetActive(false)
+                common.set_img_vis(card:GetChild("FreezeIcon"), false)
+                common.set_img_vis(common.opt_child(card, "CoinIcon"), false)
+                common.set_img_vis(card:GetChild("Name"), false)
+                local tl, tr = card:GetChild("TopLeft"), card:GetChild("TopRight")
+                tl:SetAnchoredPosition(0, 74); tl:SetSizeDelta(86, 34)
+                pcall(function() tl.bgColor = C_LV_BG; tl.fontColor = C_LV_GOLD end)
+                common.set_img_vis(tl, true); tl.text = common.level_text(u.level, u.xp)
+                if u.perk then
+                    tr:SetAnchoredPosition(42, 38); tr:SetSizeDelta(46, 34)
+                    pcall(function() tr.bgColor = C_PERK_BG; tr.fontColor = C_PERK_TXT end)
+                    common.set_img_vis(tr, true); tr.text = common.PERK_SHORT[u.perk] or u.perk_name or "装"
+                else
+                    common.set_img_vis(tr, false)
+                end
+                show_stats(card, true); sync_battle_badges(card)
+                card:GetChild("AtkVal").text, card:GetChild("HpVal").text = tostring(u.attack or 0), tostring(u.health or 0)
             end
-            show_stats(card, true); sync_battle_badges(card)
-            card:GetChild("AtkVal").text, card:GetChild("HpVal").text = tostring(u.attack or 0), tostring(u.health or 0)
-            pool.place("be_" .. tostring(u.uid or i), u.art_id, u.art_kind, bx, by + 10, {
-                scale = 2.15, mirrored = true, dx = dx, dy = dy,
+            pool.place(unit_tag("enemy", u, i), u.art_id, u.art_kind, bx, by + 10, {
+                scale = 2.15, mirrored = true, allow_exit_fallback = airborne, dx = dx, dy = dy,
                 scaleX = (pose.scaleX or 1) - breath * 0.6, scaleY = (pose.scaleY or 1) + breath,
                 rotZ = pose.rotZ or 0, flash = pose.flashAlpha or 0, opacity = pose.alpha or 1,
             })
@@ -359,26 +410,21 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
         end
     end
 
-    -- 3. P1-1: Render faint / swallow departing ghosts using spare PortraitPool slots (up to 3)
-    local gcount = 0
-    if ghosts then
-        for uid, old in pairs(ghosts) do
-            if gcount >= 3 then break end
-            local u, pose = old and old.unit, poses[uid]
-            if u and pose and (pose.alpha or 0) > 0.03 then
-                local side, slot_i = old.side, old.slot or 1
-                local bx = side == "enemy" and common.COORDS.battle_enemy_x[slot_i] or common.COORDS.battle_player_x[slot_i]
-                if bx then
-                    gcount = gcount + 1
-                    local entry = pet_index and pet_index.by_id and pet_index.by_id[u.id]
-                    pool.place("bg_" .. tostring(uid), entry and entry.art_id or u.id, entry and entry.art_kind or nil, bx, by + 10, {
-                        scale = 2.15, mirrored = side == "enemy",
-                        dx = (pose.dx or 0) * 1.25, dy = pose.dy or 0,
-                        scaleX = pose.scaleX or 1, scaleY = pose.scaleY or 1,
-                        rotZ = pose.rotZ or 0, flash = pose.flashAlpha or 0, opacity = pose.alpha or 1,
-                    })
-                end
-            end
+    -- 3. Render faint / knockback / swallow departing ghosts in deterministic order using all spare PortraitPool slots
+    for i = 1, ghost_limit do
+        local g = ghost_list[i]
+        local old, pose = g.old, g.pose
+        local u = old.unit
+        local side, slot_i = old.side or "player", old.slot or 1
+        local bx = side == "enemy" and common.COORDS.battle_enemy_x[slot_i] or common.COORDS.battle_player_x[slot_i]
+        if bx then
+            local entry = pet_index and pet_index.by_id and pet_index.by_id[u.id]
+            pool.place(unit_tag(side, u, slot_i), entry and entry.art_id or u.id, entry and entry.art_kind or nil, bx, by + 10, {
+                scale = 2.15, mirrored = side == "enemy", allow_exit_fallback = true,
+                dx = (pose.dx or 0) * 1.25, dy = pose.dy or 0,
+                scaleX = pose.scaleX or 1, scaleY = pose.scaleY or 1,
+                rotZ = pose.rotZ or 0, flash = pose.flashAlpha or 0, opacity = pose.alpha or 1,
+            })
         end
     end
     if pool.end_frame then pool.end_frame() end
