@@ -1,6 +1,7 @@
 -- Entry lifecycle script for AutoPetsTurtleV3 (Turtle Pack v4 native Miliastra UI).
 -- Mounted ONLY on root AutoPetsTurtleV3; heavy modules load via native require().
 local client_pkg = require("turtle_client_pkg")
+local formal = client_pkg.formal == true
 local common, ui_shop = client_pkg.ui_common, client_pkg.ui_shop
 local ui_battle, ui_overlays, ui_online = client_pkg.ui_battle, client_pkg.ui_overlays, client_pkg.ui_online
 
@@ -13,7 +14,8 @@ local HIDE_GROUPS = {
 }
 local CANCELLED_CLICK_TTL, CANCELLED_CONTACTS_PER_HIT = 2, 16
 local AUDIO_CYCLE = {all = "sfx", sfx = "mute", mute = "all"}
-local CODEX_TABS = {{"Pets", "pets"}, {"Rare", "rare"}, {"Tokens", "tokens"}, {"Foods", "foods"}, {"Perks", "perks"}}
+local CODEX_TABS = formal and {{"Pets", "pets"}, {"Foods", "foods"}}
+    or {{"Pets", "pets"}, {"Rare", "rare"}, {"Tokens", "tokens"}, {"Foods", "foods"}, {"Perks", "perks"}}
 
 local root, stage, app, raw_client, pool, audio, online_ctl
 local lobby_unavailable, confirm_binding, update_confirm_hit
@@ -45,9 +47,11 @@ local function make_entry_transport()
             cbs[name] = cb
             if name == "AP_SessionToken" then script:RegisterServerSignalHandler("AP_SessionToken", function(s, v) dispatch("AP_SessionToken", s, v) end)
             elseif name == "AP_GameLobby" then script:RegisterServerSignalHandler("AP_GameLobby", function(s, v) dispatch("AP_GameLobby", s, v) end)
+            -- BEGIN DIAGNOSTIC DUEL
             elseif name == "AP_DuelSnapshot" then script:RegisterServerSignalHandler("AP_DuelSnapshot", function(s, v) dispatch("AP_DuelSnapshot", s, v) end)
             elseif name == "AP_DuelMarket" then script:RegisterServerSignalHandler("AP_DuelMarket", function(s, v) dispatch("AP_DuelMarket", s, v) end)
             elseif name == "AP_DuelReplay" then script:RegisterServerSignalHandler("AP_DuelReplay", function(s, v) dispatch("AP_DuelReplay", s, v) end)
+            -- END DIAGNOSTIC DUEL
             elseif name == "AP_RoomView" then script:RegisterServerSignalHandler("AP_RoomView", function(s, v) dispatch("AP_RoomView", s, v) end)
             elseif name == "AP_RoomBattle" then script:RegisterServerSignalHandler("AP_RoomBattle", function(s, v) dispatch("AP_RoomBattle", s, v) end)
             elseif name == "AP_RoomReplay" then script:RegisterServerSignalHandler("AP_RoomReplay", function(s, v) dispatch("AP_RoomReplay", s, v) end)
@@ -57,9 +61,11 @@ local function make_entry_transport()
             cbs[name] = nil
             if name == "AP_SessionToken" then script:UnregisterServerSignalHandler("AP_SessionToken")
             elseif name == "AP_GameLobby" then script:UnregisterServerSignalHandler("AP_GameLobby")
+            -- BEGIN DIAGNOSTIC DUEL
             elseif name == "AP_DuelSnapshot" then script:UnregisterServerSignalHandler("AP_DuelSnapshot")
             elseif name == "AP_DuelMarket" then script:UnregisterServerSignalHandler("AP_DuelMarket")
             elseif name == "AP_DuelReplay" then script:UnregisterServerSignalHandler("AP_DuelReplay")
+            -- END DIAGNOSTIC DUEL
             elseif name == "AP_RoomView" then script:UnregisterServerSignalHandler("AP_RoomView")
             elseif name == "AP_RoomBattle" then script:UnregisterServerSignalHandler("AP_RoomBattle")
             elseif name == "AP_RoomReplay" then script:UnregisterServerSignalHandler("AP_RoomReplay")
@@ -75,10 +81,12 @@ local function make_entry_transport()
                 local s = game.ServerSignal("AP_GameChooseMode")
                 s:AddInt(fields[1][2] or 0); s:AddBool(fields[2][2] == true)
                 s:AddInt(fields[3][2] or 0); s:AddInt(fields[4][2] or 0); s:SendSignal()
+            -- BEGIN DIAGNOSTIC DUEL
             elseif name == "AP_DuelRequest" then
                 local s = game.ServerSignal("AP_DuelRequest")
                 s:AddInt(fields[1][2] or 0); s:AddInt(fields[2][2] or 0); s:AddInt(fields[3][2] or 0); s:AddInt(fields[4][2] or 0)
                 s:AddInt(fields[5][2] or 0); s:AddInt(fields[6][2] or 0); s:AddInt(fields[7][2] or 0); s:SendSignal()
+            -- END DIAGNOSTIC DUEL
             elseif name == "AP_RoomRequest" then
                 local s = game.ServerSignal("AP_RoomRequest")
                 s:AddInt(fields[1][2] or 0); s:AddInt(fields[2][2] or 0); s:AddInt(fields[3][2] or 0); s:AddInt(fields[4][2] or 0)
@@ -664,12 +672,14 @@ end
 local function wire_all()
     -- Lobby
     on_click("LobbyFront/BtnRoomHit", function() request_online_mode("room") end)
-    on_click("LobbyFront/BtnArenaHit", function()
-        if online_ctl then request_online_mode("arena")
-        elseif app.can_continue() then app.open_abandon("arena")
-        else start_arena() end
-    end)
-    on_click("LobbyFront/BtnDuelHit", function() request_online_mode("duel") end)
+    if not formal then
+        on_click("LobbyFront/BtnArenaHit", function()
+            if online_ctl then request_online_mode("arena")
+            elseif app.can_continue() then app.open_abandon("arena")
+            else start_arena() end
+        end)
+        on_click("LobbyFront/BtnDuelHit", function() request_online_mode("duel") end)
+    end
     on_click("LobbyFront/BtnContinueHit", function()
         if online_ctl then online_ctl.handle_continue_or_cancel() elseif app.can_continue() then app.continue_match() end
     end)
@@ -826,7 +836,7 @@ function OnStart()
     print("AUTO_PETS_LOBBY client_start")
     safe_call("OnStart:9slice", function() common.apply_9slice_plates(stage) end)
     local seed = math.tointeger(script:GetParam("seed")) or 7
-    app = client_pkg.create_client({seed = seed, auto_enter_settlement = true})
+    app = client_pkg.create_client({seed = seed, auto_enter_settlement = true, formal = formal})
     raw_client = app.raw
     app.set_petpedia_filter({category = "pets", tier = 0, page_size = 6, page = 1})
     pool, audio = common.new_portrait_pool(stage, raw_client.art), common.new_audio()

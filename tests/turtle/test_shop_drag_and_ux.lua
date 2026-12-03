@@ -144,6 +144,21 @@ local function build_mock_root()
         add_all(lobby_ch, make_btn(b))
     end
 
+    local codex_base = {}
+    local codex_front = {
+        make_node("Counts"), make_node("PageInfo"), make_node("DetailHeader"),
+        make_node("DetailStats"), make_node("DetailSkills"),
+    }
+    for _, b in ipairs({"BtnClose", "TabPets", "TabRare", "TabTokens", "TabFoods", "TabPerks",
+        "BtnTierFilter", "BtnPrevPage", "BtnNextPage"}) do
+        add_all(codex_front, make_btn(b))
+    end
+    for i = 1, 6 do
+        codex_base[i] = make_node("Card" .. i)
+        codex_front[#codex_front + 1] = make_node("CardHit" .. i)
+        codex_front[#codex_front + 1] = make_node("CardLabel" .. i)
+    end
+
     local sf_ch = {
         make_node("FrontSign"), make_node("ShelfSign"),
         make_node("BtnFoodNextLabel"), make_node("BtnFoodNextHit"),
@@ -177,7 +192,7 @@ local function build_mock_root()
         make_node("LobbyBase"),
         make_node("UnitBases", 0, 0, 1280, 720, bases),
         make_node("SettlementBase"),
-        make_node("PetpediaBase"),
+        make_node("PetpediaBase", 0, 0, 1280, 720, codex_base),
         make_node("PortraitPool", 0, 0, 1280, 720, slots),
         make_node("TopHud", 0, 322, 1280, 56, hud_ch),
         make_node("LobbyFront", 0, 0, 1280, 720, lobby_ch),
@@ -186,7 +201,7 @@ local function build_mock_root()
         make_node("ShopFront", 0, 0, 1280, 720, sf_ch),
         make_node("BattleFront"),
         make_node("SettlementFront"),
-        make_node("PetpediaFront"),
+        make_node("PetpediaFront", 0, 0, 1280, 720, codex_front),
         make_node("Overlays", 0, 0, 1280, 720, ov_ch),
     })
     stage:SetLocalScale(stage_scale, stage_scale, 1)
@@ -226,6 +241,10 @@ _G.script = {
 
 dofile("./platform/turtle_ui.lua")
 OnStart()
+
+for _, mode in ipairs({"Room", "Arena", "Duel"}) do
+    assert(#stage:FindChild("LobbyFront/Btn" .. mode .. "Hit").listeners.CursorClick == 1)
+end
 
 local function ui_ev(stage_x, stage_y, touch_id)
     local ux = canvas_w * 0.5 + stage_x * stage_scale
@@ -1134,3 +1153,49 @@ check_held_contact_limit()
 assert(#failures == 0, table.concat(failures, "\n"))
 
 print("shop drag-and-drop & clean UX tests passed (" .. _VERSION .. ")")
+
+local pkg = package.loaded["turtle_client_pkg"]
+local requested
+pkg.formal = true
+pkg.online_bridge = {}
+pkg.ui_online = {create = function()
+    return {
+        request_mode = function(mode) requested = mode end,
+        lobby_view = function() return {connected = true, synced = true, phase = 2, participant = 2} end,
+        detach = function() end, destroy = function() end,
+    }
+end}
+root, stage = build_mock_root()
+script.object = root
+dofile("./platform/turtle_ui.lua")
+local function path(name) return stage:FindChild(name) end
+local function click(name) path(name):fire("CursorClick") end
+OnStart()
+assert(path("LobbyFront/LobbyTip").text == "其他玩家仍在对局，请等待本局结束。")
+for _, mode in ipairs({"Arena", "Duel"}) do
+    assert(path("LobbyFront/Btn" .. mode .. "Hit").listeners.CursorClick == nil)
+end
+click("LobbyFront/BtnRoomHit")
+assert(requested == "room")
+for _, tab in ipairs({"Rare", "Tokens", "Perks"}) do
+    local prefix = "Tab" .. tab
+    assert(path("PetpediaFront/" .. prefix .. "Hit").listeners.CursorClick == nil)
+    local front = path("PetpediaFront")
+    front.children[prefix .. "Hit"], front.children[prefix .. "Label"] = nil, nil
+end
+click("LobbyFront/BtnCodexHit")
+assert(path("PetpediaFront/Counts").text == "18宠物 · 12食物")
+assert(path("PetpediaFront/TabPetsLabel").text == "宠物 (18)")
+assert(path("PetpediaFront/PageInfo").text == "第 1 / 3 页")
+click("PetpediaFront/BtnNextPageHit")
+assert(path("PetpediaFront/PageInfo").text == "第 2 / 3 页")
+click("PetpediaFront/CardHit2")
+click("PetpediaFront/TabFoodsHit")
+assert(path("PetpediaFront/TabFoodsLabel").text == "食物 (12)")
+assert(path("PetpediaFront/PageInfo").text == "第 1 / 2 页")
+assert(path("PetpediaFront/DetailHeader").text == require("autopets.release_data").foods[1].name)
+assert(not path("PetpediaFront/BtnTierFilterHit").active)
+click("PetpediaFront/BtnCloseHit")
+assert(path("LobbyFront").visible)
+OnDestroy()
+print("formal Turtle lobby and Petpedia bindings passed (" .. _VERSION .. ")")

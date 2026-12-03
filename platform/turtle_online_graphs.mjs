@@ -440,7 +440,7 @@ ${includeDuel ? `    if (event.params.p1 < 0n || event.params.p7 < 0n || event.p
 }
 
 // Extend the retained legacy lobby without changing its standalone wire contract.
-function lobbyWithMatch(source) {
+function lobbyWithMatch(source, includeDuel) {
   let out = source.replace("['requestId', 'int'],\n] as const);",
     "['requestId', 'int'], ['matchId', 'int'],\n] as const);")
     .replace("['lastChoice', 'int'],", "['lastChoice', 'int'], ['matchId', 'int'], ['matchPhase', 'int'], ['participant', 'int'],")
@@ -533,6 +533,12 @@ const lobbyView = defineSignal`)
   f.printString('AUTO_PETS_MATCH phase=starting matchId=');
   f.printString(f.dataTypeConversion(matchId, 'str'));`)
     .replace("      replyId, entry, 4n, 4n, playerChoice);\n    // @turtle-lobby-trace begin", "      replyId, entry, 4n, 4n, playerChoice, matchId, matchPhase, 1n);\n    // @turtle-lobby-trace begin");
+  if (!includeDuel) {
+    const statusAnchor = "  if (!f.get('logged')) {";
+    assert.equal(out.split(statusAnchor).length, 2, 'Expected lobby availability anchor');
+    // Keep the lifecycle wire's existing unavailable code for clients.
+    out = out.replace(statusAnchor, `  duelReason = 4n;\n${statusAnchor}`);
+  }
   return out.trimEnd().slice(0, -3) + `}).onSignal(matchUpdate, (event, f) => {
   const stage = f.getSelfEntity();
   const matchId = f.getCustomVariable(stage, 'AP_MatchId').asType('int');
@@ -602,7 +608,7 @@ export function turtleOnlineGraphs(lua53, lua54, parse, ids, {
   ], 8);
   const lobbySource = extendTurtleLobbyWithBgm(
     lobbyWithMatch(selectSource(read('./game_lobby.ts'), includeDuel)
-      .replace('id: 1073741825,', `id: ${ids.lobby},`)),
+      .replace('id: 1073741825,', `id: ${ids.lobby},`), includeDuel),
     includeDuel, buildStartupLog,
   );
   assert.ok(lobbySource.includes(`id: ${ids.lobby},`), 'Failed to bind lobby graph ID');
@@ -669,6 +675,13 @@ export function turtleOnlineGraphs(lua53, lua54, parse, ids, {
     shopRules: shop.rules,
     shopLevelThresholds: shop.levelThresholds,
     shopCatalog: room.shopCatalog,
-    capabilities: turtleServerAuthorityCapabilities,
+    capabilities: includeDuel ? turtleServerAuthorityCapabilities : {
+      ...turtleServerAuthorityCapabilities,
+      authoritativeGraphs: Object.values(turtleRoomGraphNames),
+      modes: {
+        arena: turtleServerAuthorityCapabilities.modes.arena,
+        room: turtleServerAuthorityCapabilities.modes.room,
+      },
+    },
   };
 }

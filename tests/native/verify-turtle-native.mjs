@@ -15,6 +15,7 @@ import {
   turtleSeed,
   turtleStageVariables,
 } from '../../platform/turtle-native.mjs';
+import { turtleRoomGraphNames } from '../../platform/turtle_online_graphs.mjs';
 import { assertAssemblySourceLimits, gilListAudit } from './gil-list-limits.mjs';
 import { initialAcceptance } from '../../scripts/acceptance-gate.mjs';
 import { readDesign } from '../../scripts/design-contract.mjs';
@@ -22,20 +23,23 @@ import { checkTurtleDelivery, formalDeliveryFilename, readProductRelease, turtle
   turtleDeliveryModes, verifyReleaseCatalog } from '../../scripts/product-release.mjs';
 
 const [checkoutArg, scratch, lua53, output, flag, ...extra] = process.argv.slice(2);
-assert.ok(!extra.length && (flag === undefined || flag === '--delivery') && checkoutArg && scratch && lua53 && output,
-  'Usage: node tests/native/verify-turtle-native.mjs <MCP checkout> <scratch> <Lua 5.3> <new Turtle package dir> [--delivery]');
+assert.ok(!extra.length && (flag === undefined || flag === '--delivery' || flag === '--formal') && checkoutArg && scratch && lua53 && output,
+  'Usage: node tests/native/verify-turtle-native.mjs <MCP checkout> <scratch> <Lua 5.3> <new Turtle package dir> [--delivery|--formal]');
 const delivery = flag === '--delivery';
+const formal = flag === '--formal';
+const identified = delivery || formal;
 assert.equal(process.env.MILIASTRA_ALLOW_LIVE_WRITE, '0', 'Set MILIASTRA_ALLOW_LIVE_WRITE=0');
 assert.ok(!fs.existsSync(output), 'Use a new Turtle package directory');
 
 const project = fileURLToPath(new URL('../../', import.meta.url));
 const git = (directory, args) => execFileSync('git', ['-C', directory, ...args], { encoding: 'utf8' }).trim();
 const sourceRevision = git(project, ['rev-parse', 'HEAD']);
-if (delivery) assert.equal(git(project, ['status', '--porcelain', '--untracked-files=all']), '', 'Build delivery from a clean checkout');
-const buildId = delivery ? `${sourceRevision.slice(0, 12)}-${randomBytes(16).toString('hex')}` : undefined;
-const buildStartupLog = delivery ? turtleBuildStartupLog({ sourceRevision, buildId }) : undefined;
-const design = delivery ? readDesign(project, { selected: process.env.SAP_DESIGN_VERSION, forBuild: true }) : undefined;
-const release = delivery ? readProductRelease(project) : undefined;
+if (identified) assert.equal(git(project, ['status', '--porcelain', '--untracked-files=all']), '', 'Build from a clean checkout');
+const sourceTree = git(project, ['rev-parse', 'HEAD^{tree}']);
+const buildId = identified ? `${sourceRevision.slice(0, 12)}-${randomBytes(16).toString('hex')}` : undefined;
+const buildStartupLog = identified ? turtleBuildStartupLog({ sourceRevision, buildId }) : undefined;
+const design = identified ? readDesign(project, { selected: process.env.SAP_DESIGN_VERSION, forBuild: true }) : undefined;
+const release = identified ? readProductRelease(project) : undefined;
 const checkout = fs.realpathSync(checkoutArg);
 const toolRevision = git(checkout, ['rev-parse', 'HEAD']);
 assert.equal(toolRevision, '59c576e41632a6bf6781bbca83a676d0da0374ec', 'Use the pinned MCP revision');
@@ -65,7 +69,7 @@ const [{ parseMessage }, { buildNodeGraphFieldIndex }, { loadGiaProto }] = await
 );
 const { nodeGraphMessage } = loadGiaProto();
 
-const bundle = nativeTurtle(parse, { buildStartupLog });
+const bundle = nativeTurtle(parse, { buildProfile: formal ? 'formal' : undefined, buildStartupLog });
 const allScriptSpecs = [
   ...bundle.libraryScripts.map(s => ({ name: s.name, source: s.source })),
   { name: turtleScript, source: bundle.source, variables: [{ name: 'seed', type: 'integer', value: turtleSeed, public: true }] },
@@ -112,10 +116,15 @@ await stage('scene_remove_entities', { names: ['积木样本'] });
 await stage('scene_set_player_count', { min: 1, max: 8 });
 await stage('scene_add_components', { entity: 'stage', variables: integers(turtleStageVariables) });
 const ids = {};
-for (const [key, name] of Object.entries(turtleGraphNames)) {
+for (const [key, name] of Object.entries(formal ? turtleRoomGraphNames : turtleGraphNames)) {
   ids[key] = (await stage('scene_add_graph', { name, attachTo: 'stage' })).graphId;
 }
-const online = turtleOnlineGraphs(lua53, lua54, parse, ids, { includeDuel: true, catalogProfile: 'release', buildStartupLog });
+const online = turtleOnlineGraphs(lua53, lua54, parse, ids, { includeDuel: !formal, catalogProfile: 'release', buildStartupLog });
+if (formal) {
+  assert.deepEqual(online.shopCatalog.battle.map(row => row.id), [...catalog.pets, ...catalog.tokens]);
+  assert.equal(online.shopCatalog.pet.length, catalog.pets.length);
+  assert.equal(online.shopCatalog.food.length, catalog.foods.length);
+}
 await stage('scene_add_components', { prefab: 'player', variables: integers(online.playerVariables) });
 for (const [name, parameters] of Object.entries(online.signals)) {
   await stage('scene_add_signal', { name, parameters });
@@ -189,7 +198,7 @@ const decodedGraphs = new Map(Object.entries(ids).map(([key, id]) => {
 const lobbyNodes = decodedGraphs.get('lobby');
 const lobbyNodesByIndex = new Map(lobbyNodes.map(node => [node.nodeIndex, node]));
 const inPin = (node, index) => node.pins.find(pin => pin.i1?.kind === 3 && pin.i1.index === index);
-if (delivery) {
+if (identified) {
   assert.equal(lobbyNodes.filter(node => node.genericId?.nodeId === 1 && inPin(node, 0)?.value?.bString?.val === buildStartupLog).length,
     1, 'Expected one build-identity print in the native startup graph');
 }
@@ -257,7 +266,8 @@ function readDefinitionPins(nodeId, fieldId, skip = 0) {
 
 const uplink = {};
 for (const [name, key] of Object.entries({
-  AP_GameChooseMode: 'lobby', AP_AudioBgm: 'lobby', AP_StageExit: 'lobby', AP_DuelRequest: 'duel', AP_RoomRequest: 'room',
+  AP_GameChooseMode: 'lobby', AP_AudioBgm: 'lobby', AP_StageExit: 'lobby',
+  ...(formal ? {} : { AP_DuelRequest: 'duel' }), AP_RoomRequest: 'room',
 })) {
   const { monitor, sendServer } = getSignal(name).nodeIds;
   const parameters = online.signals[name];
@@ -345,7 +355,19 @@ for (const spec of allScriptSpecs) {
   assert.equal(found?.source, spec.source, `GIL readback mismatch for ${spec.name}`);
 }
 
-const { interface: ui } = await call('scene_get_client_ui', { ui: turtleInterface });
+const { interface: ui, ids: controlIds } = await call('scene_get_client_ui', { ui: turtleInterface });
+const modeHits = Object.keys(controlIds).filter(name => /^Stage\/LobbyFront\/Btn(?:Arena|Duel|Room)Hit$/u.test(name)).sort();
+assert.deepEqual(modeHits, (formal ? ['Room'] : ['Arena', 'Duel', 'Room']).map(mode => 'Stage/LobbyFront/Btn' + mode + 'Hit'));
+if (formal) {
+  const tabs = Object.keys(controlIds).filter(name => /^Stage\/PetpediaFront\/Tab\w+Hit$/u.test(name)).sort();
+  assert.deepEqual(tabs, ['Stage/PetpediaFront/TabFoodsHit', 'Stage/PetpediaFront/TabPetsHit']);
+  for (const { source } of scripts) assert.doesNotMatch(source, /AP_Duel/u);
+  for (const signal of registered.signals) assert.doesNotMatch(signal, /^AP_Duel/u);
+  for (const graph of graphs) {
+    for (const ref of graph.signalReferences) assert.doesNotMatch(ref.name, /^AP_Duel/u);
+  }
+  assert.ok(scripts.find(s => s.name === turtleScript).source.includes(buildStartupLog), 'Client build identity missing');
+}
 assert.deepEqual(ui.scripts, [{ name: turtleScript, values: { seed: turtleSeed } }]);
 for (const flag of ['showCursor', 'blockCursor', 'blockKeys']) assert.equal(ui[flag], bundle.layout[flag], flag);
 
@@ -478,6 +500,39 @@ assert(c:skip_battle())
 assert(c:view_model().screen == "settlement")
 assert(c:open_petpedia({category = "pets", page_size = 6, page = 1}))
 assert(c:view_model().petpedia.counts.all == 106)
+if client_pkg.formal then
+    local formal_client = client_pkg.create_client({seed = ${turtleSeed}, formal = true})
+    local modes = formal_client.view_model().lobby.modes
+    assert(#modes == 1 and modes[1].id == "room")
+    assert(not formal_client.start_mode("arena") and not formal_client.start_mode("duel"))
+    assert(formal_client.open_petpedia({category = "pets", page_size = 6, page = 1}))
+    local counts = formal_client.view_model().petpedia.counts
+    assert(counts.pets == 18 and counts.foods == 12 and counts.all == 30)
+    local approved = {
+        pets = {${(formal ? catalog.pets : []).map(id => JSON.stringify(id)).join(', ')}},
+        foods = {${(formal ? catalog.foods : []).map(id => JSON.stringify(id)).join(', ')}},
+        tokens = {${(formal ? catalog.tokens : []).map(id => JSON.stringify(id)).join(', ')}},
+    }
+    for _, kind in ipairs({"pets", "foods"}) do
+        local native_stock_names = kind == "pets"
+            and {${(formal ? online.shopCatalog.pet : []).map(row => JSON.stringify(row.name)).join(', ')}}
+            or {${(formal ? online.shopCatalog.food : []).map(row => JSON.stringify(row.name)).join(', ')}}
+        assert(formal_client.set_petpedia_filter({category = kind, page = 1}))
+        local visited = 0
+        for page = 1, formal_client.view_model().petpedia.total_pages do
+            assert(formal_client.set_petpedia_filter({page = page}))
+            for _, item in ipairs(formal_client.view_model().petpedia.items) do
+                visited = visited + 1
+                assert(item.id == approved[kind][visited] and item.name == native_stock_names[visited]
+                    and item.art_layer_count > 0)
+            end
+        end
+        assert(visited == #approved[kind])
+    end
+    for i, id in ipairs(approved.tokens) do
+        assert(rel_codec.wire_to_pet[#approved.pets + i] == id)
+    end
+end
 
 -- Also smoke test raw run + juice compilation
 local run_instance = turtle_run.new(${turtleSeed}, catalog, engine)
@@ -508,7 +563,8 @@ assert.match(run53, new RegExp(`^TURTLE_READBACK_OK modules=25 client=${bundle.c
 assert.equal(sha256(fs.readFileSync(fixture)), fixtureHash);
 assert.equal(sha256(fs.readFileSync(input)), fixtureHash);
 
-const gil = delivery ? 'super-auto-pets.gil' : 'super-auto-pets-turtle-v3.gil';
+const installFilename = identified ? formalDeliveryFilename({ gameVersion: release.scope.gameVersion, sourceRevision, buildId }) : undefined;
+const gil = formal ? installFilename : delivery ? 'super-auto-pets.gil' : 'super-auto-pets-turtle-v3.gil';
 const hash = sha256(fs.readFileSync(mapPath));
 assert.equal(inspected.sha256, hash);
 
@@ -517,11 +573,12 @@ fs.copyFileSync(mapPath, path.join(output, gil), fs.constants.COPYFILE_EXCL);
 fs.copyFileSync(path.join(checkout, 'LICENSE'), path.join(output, 'MCP-FIXTURE-LICENSE.txt'));
 const build = {
   ...design,
-  buildProfile: delivery ? 'turtle-v4-delivery' : 'turtle-v4-golden',
+  buildProfile: formal ? 'turtle-v4-formal' : delivery ? 'turtle-v4-delivery' : 'turtle-v4-golden',
   gameVersion: release?.scope.gameVersion ?? 'turtle-v4-candidate',
   candidateId: buildId ?? `turtle-v4-native-p0-${sourceRevision.slice(0, 12)}`,
-  ...(delivery && { buildId, modes: turtleDeliveryModes, catalog, releaseScopeSha256: release.releaseScopeSha256,
-    deliveryFilename: formalDeliveryFilename({ gameVersion: release.scope.gameVersion, sourceRevision, buildId }) }),
+  ...(identified && { buildId, modes: formal ? release.scope.modes : turtleDeliveryModes,
+    catalog, releaseScopeSha256: release.releaseScopeSha256, deliveryFilename: installFilename }),
+  ...(formal && { sourceTree, modeHits, officialAcceptance: 'pending' }),
   sourceRevision,
   toolRevision,
   fixtureHash,
@@ -551,6 +608,7 @@ if (delivery) checkTurtleDelivery(project, build);
 const buildJson = JSON.stringify(build, null, 2) + '\n';
 fs.writeFileSync(path.join(output, 'BUILD.json'), buildJson);
 const files = [gil, 'BUILD.json', 'MCP-FIXTURE-LICENSE.txt'];
+if (formal) console.log(buildStartupLog);
 if (delivery) {
   fs.copyFileSync(new URL('../../platform/GAME.md', import.meta.url), path.join(output, 'README.md'));
   fs.writeFileSync(path.join(output, 'ACCEPTANCE.json'), JSON.stringify(initialAcceptance(build, buildJson), null, 2) + '\n');

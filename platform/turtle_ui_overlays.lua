@@ -78,10 +78,12 @@ function M.render_lobby(stage, pool, vm, clock, online_lb, unavailable_message)
     local show_leave = lb.can_continue == true or (ol and ol.phase == 2 and ol.participant == 1)
     common.set_btn_vis(front, "BtnContinue", show_cont)
     common.set_btn_vis(front, "BtnAbandon", show_leave and not (ol and (ol.pending or ol.ending)))
+    if not lb.formal then
+        common.set_btn_pos(front, "BtnArena", show_cont and -290 or -170, -202)
+        common.set_btn_pos(front, "BtnDuel", show_cont and 0 or 170, -202)
+    end
     if show_cont then
-        common.set_btn_pos(front, "BtnArena", -290, -202)
-        common.set_btn_pos(front, "BtnDuel", 0, -202)
-        common.set_btn_pos(front, "BtnContinue", 290, -202)
+        common.set_btn_pos(front, "BtnContinue", lb.formal and 0 or 290, -202)
         if cancel_start then
             front:GetChild("BtnContinueBg").imageColor = C_BTN_DANGER
             front:GetChild("BtnContinueLabel").text = "取消开局"
@@ -89,12 +91,10 @@ function M.render_lobby(stage, pool, vm, clock, online_lb, unavailable_message)
             front:GetChild("BtnContinueBg").imageColor = C_BTN_HONEY
             front:GetChild("BtnContinueLabel").text = "继续对局"
         end
-    else
-        common.set_btn_pos(front, "BtnArena", -170, -202)
-        common.set_btn_pos(front, "BtnDuel", 170, -202)
     end
 
-    local tip_text = (not ol and unavailable_message) or lb.tip or "欢迎来到小动物自走棋，选择模式开启你的动物梦之队之旅！"
+    local tip_text = (not ol and unavailable_message) or lb.tip
+        or (lb.formal and "点击「开始对局」进入八人淘汰赛。" or "欢迎来到小动物自走棋，选择模式开启你的动物梦之队之旅！")
     if ol then
         if ol.feedback_text and ol.feedback_text ~= "" then
             tip_text = ol.feedback_text
@@ -105,7 +105,7 @@ function M.render_lobby(stage, pool, vm, clock, online_lb, unavailable_message)
         elseif ol.starting then
             tip_text = "正在准备本局商店，完成后即可游玩。"
         elseif ol.phase == 2 and ol.participant == 2 then
-            tip_text = "其他玩家仍在对局，暂时可以游玩单人竞技场。"
+            tip_text = lb.formal and "其他玩家仍在对局，请等待本局结束。" or "其他玩家仍在对局，暂时可以游玩单人竞技场。"
         elseif ol.synced then
             tip_text = string.format("千星联机在线 %d 人", ol.present or 0)
         end
@@ -270,17 +270,20 @@ function M.render_petpedia(stage, pool, vm)
     local ped = vm.petpedia
     if not ped then return end
     local c = ped.counts or {}
-    front:GetChild("Counts").text = string.format(
+    front:GetChild("Counts").text = ped.formal and string.format("%d宠物 · %d食物", c.pets, c.foods) or string.format(
         "%d宠物 · %d树懒 · %d召唤 · %d食物 · %d装备",
         c.pets or 60, c.rare or 1, c.tokens or 7, c.foods or 27, c.perks or 11
     )
     for _, t in ipairs(TAB_META) do
-        local lbl, active = front:GetChild(t.name .. "Label"), ped.category == t.cat
-        lbl.text = string.format("%s (%d)", t.label, c[t.cat] or 0)
-        pcall(function()
-            lbl.bgColor = active and C_TAB_ACTIVE or C_TAB_IDLE
-            lbl.fontColor = active and C_TEXT_WOOD or C_TEXT_INK
-        end)
+        local lbl = common.opt_child(front, t.name .. "Label")
+        if lbl then
+            local active = ped.category == t.cat
+            lbl.text = string.format("%s (%d)", t.label, c[t.cat] or 0)
+            pcall(function()
+                lbl.bgColor = active and C_TAB_ACTIVE or C_TAB_IDLE
+                lbl.fontColor = active and C_TEXT_WOOD or C_TEXT_INK
+            end)
+        end
     end
 
     local tier_lbl, tier_hit = front:GetChild("BtnTierFilterLabel"), front:GetChild("BtnTierFilterHit")
@@ -459,7 +462,8 @@ function M.render_overlays(stage, vm, standings_open, online_lb)
         elseif show_standings then
             ov:GetChild("ModalTitle").text, close_lbl.text = "本局实时榜单", "返回"
             local left, right = format_standings_pair(vm.standings, vm.hud)
-            st:GetChild("ColLeft").text, st:GetChild("ColRight").text = left ~= "" and left or "当前为单人竞技场模式", right
+            local empty = vm.lobby and vm.lobby.formal and "暂无排名" or "当前为单人竞技场模式"
+            st:GetChild("ColLeft").text, st:GetChild("ColRight").text = left ~= "" and left or empty, right
         elseif show_guide then
             ov:GetChild("ModalTitle").text, close_lbl.text = "《小动物自走棋》快速上手", "返回"
             gb.text = table.concat((vm.lobby and vm.lobby.guide_steps) or {}, "\n\n")

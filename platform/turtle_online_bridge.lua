@@ -6,8 +6,14 @@ local catalog_mod, engine_mod = require("autopets.turtle.catalog"), require("aut
 local release_data_mod, release_battle_mod = require("autopets.release_data"), require("autopets.battle")
 
 local M = {}
-local DUEL_SIGS, ROOM_SIGS = {"AP_DuelSnapshot", "AP_DuelMarket", "AP_DuelReplay"}, {"AP_RoomView", "AP_RoomBattle", "AP_RoomReplay"}
-local MODE_IDS, MODE_NAMES = {duel = 2, room = 8, [2] = 2, [8] = 8}, {[2] = "duel", [8] = "room"}
+local MODE_SIGNALS = {room = {"AP_RoomView", "AP_RoomBattle", "AP_RoomReplay"}}
+local MODE_IDS, MODE_NAMES = {room = 8, [8] = 8}, {[8] = "room"}
+local LEAVE_TO_MODE = {room = 6}
+-- BEGIN DIAGNOSTIC DUEL
+MODE_SIGNALS.duel = {"AP_DuelSnapshot", "AP_DuelMarket", "AP_DuelReplay"}
+MODE_IDS.duel, MODE_IDS[2], MODE_NAMES[2], LEAVE_TO_MODE.duel = 2, 2, "duel", 5
+local DUEL_PHASES = {[0] = "preparation", [1] = "settlement", [2] = "ended", [3] = "battle"}
+-- END DIAGNOSTIC DUEL
 local MODE_LABELS, ENTRY_LABELS = {[2] = "好友 1v1", [8] = "八人吃鸡"}, {[2] = "房间", [3] = "匹配"}
 local REFUSAL = {
     [1] = "等待好友进入关卡，两人到齐后再开局。", [2] = "好友 1v1 需要恰好两名玩家，请调整千星房间人数。",
@@ -17,12 +23,10 @@ local REFUSAL = {
 }
 local OUTCOME_TO_CODE = {win = 1, loss = 2, draw = 3}
 local CODE_TO_OUTCOME = {[1] = "win", [2] = "loss", [3] = "draw", [4] = "draw"}
-local DUEL_PHASES = {[0] = "preparation", [1] = "settlement", [2] = "ended", [3] = "battle"}
 local ROOM_PHASES = {[0] = "lobby", [1] = "preparation", [2] = "preparation", [3] = "battle", [4] = "settlement", [5] = "ended", [6] = "settlement"}
 local LOBBY_TIMEOUT = 6
 local ROUND_RADIX, REROLL_ACTION = 65536, 10
 local CANCEL_START, LEAVE_MATCH = 3, 4
-local LEAVE_TO_MODE = {duel = 5, room = 6}
 local IDLE, STARTING, RUNNING, ENDING = 0, 1, 2, 3
 local LOBBY_MAX_ID = 2147483647
 
@@ -215,7 +219,10 @@ function M.new(opts)
     local maybe_enter
     local function notify(kind, payload) if opts.on_update then opts.on_update(kind, payload) end end
     local function reg_sig(name) if connected and transport and not reg_sigs[name] then reg_sigs[name] = true; transport.register(name, handlers[name]) end end
-    local function ensure_mode_sigs(m) local list = m == "duel" and DUEL_SIGS or (m == "room" and ROOM_SIGS or nil); if list then for _, n in ipairs(list) do reg_sig(n) end end end
+    local function ensure_mode_sigs(m)
+        local signals = MODE_SIGNALS[m]
+        if signals then for _, name in ipairs(signals) do reg_sig(name) end end
+    end
     local function unreg_all() if transport then for n in pairs(reg_sigs) do transport.unregister(n) end end; reg_sigs = {} end
     local function transmit(name, fields) if not transport then return nil, "no_transport" end transport.send(name, fields); return true end
     local function send_auth(kind, p1, p2, p3, p4, p5, p6, p7)
@@ -231,10 +238,12 @@ function M.new(opts)
             if lb.phase ~= RUNNING or lb.participant ~= 1 or MODE_NAMES[lb.mode_id] ~= m then return nil, "wrong_phase" end
             rnd = lb.match_id * ROUND_RADIX + rnd
         end
+        -- BEGIN DIAGNOSTIC DUEL
         if m == "duel" then
             if session_tok then return send_auth(2, act, rnd, seq, tok, from, to, flag) end
             return transmit("AP_DuelRequest", {{"int", act}, {"int", rnd}, {"int", seq}, {"int", tok}, {"int", from}, {"int", to}, {"int", flag}})
         end
+        -- END DIAGNOSTIC DUEL
         if session_tok then return send_auth(3, act, rnd, seq, from, to, flag, tok) end
         return transmit("AP_RoomRequest", {{"int", act}, {"int", rnd}, {"int", seq}, {"int", from}, {"int", to}, {"int", flag}, {"int", tok}})
     end
@@ -508,6 +517,7 @@ function M.new(opts)
         return false
     end
 
+    -- BEGIN DIAGNOSTIC DUEL
     local function on_duel_snapshot(_, v)
         local players, seat, round, phase_id, is_ready, continued, settlements, version, next_seq, winner, reason, remaining, ack, lives, opp_lives, outcome = table.unpack(v)
         round = accept_round("duel", round, phase_id == 2)
@@ -554,6 +564,7 @@ function M.new(opts)
         maybe_enter()
         notify("shop", decoded)
     end
+    -- END DIAGNOSTIC DUEL
     local function assign_room_offer_identity(decoded, previous, revision, rerolled)
         for _, shelf in ipairs({"pets", "foods"}) do
             for index, offer in pairs(decoded[shelf]) do
@@ -657,12 +668,15 @@ function M.new(opts)
     end
     handlers = {
         AP_SessionToken = on_session_token,
-        AP_GameLobby = on_lobby, AP_DuelSnapshot = on_duel_snapshot, AP_DuelMarket = on_duel_market,
+        AP_GameLobby = on_lobby,
+        -- BEGIN DIAGNOSTIC DUEL
+        AP_DuelSnapshot = on_duel_snapshot, AP_DuelMarket = on_duel_market,
         AP_DuelReplay = function(_, v)
             local r, s, o, a, b = table.unpack(v)
             r = accept_round("duel", r, true)
             if r then verify_replay("duel", r, 1, 2, o, s, a, b) end
         end,
+        -- END DIAGNOSTIC DUEL
         AP_RoomView = on_room_view, AP_RoomBattle = function() end,
         AP_RoomReplay = function(_, v)
             local r, l, rt, o, s, a, b = table.unpack(v)

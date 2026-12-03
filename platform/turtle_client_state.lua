@@ -10,6 +10,15 @@ local team_name = require("turtle_team_name")
 
 local client = {}
 client.__index = client
+local FORMAL_MODES = {}
+for _, mode in ipairs(session_mod.MODES) do
+    if mode.id == "room" then FORMAL_MODES[1] = mode end
+end
+local FORMAL_GUIDE_STEPS = {
+    session_mod.GUIDE_STEPS[1], session_mod.GUIDE_STEPS[2],
+    "3. 食物：选择食物后指定友军。部分食物也会强化相邻友军；可冻结货位留到下回合。",
+    session_mod.GUIDE_STEPS[4],
+}
 
 local function normalize_audio_mode(s_in)
     local m = s_in.audio_mode == "sfx_only" and "sfx" or s_in.audio_mode
@@ -21,7 +30,9 @@ end
 
 local function beginner_tip(self, shop_vm)
     if not self.settings.beginner_tips then return nil end
-    if self.screen == "lobby" then return "欢迎来到小动物自走棋，选择模式开启你的动物梦之队之旅！" end
+    if self.screen == "lobby" then
+        return self.formal and "点击「开始对局」进入八人淘汰赛。" or "欢迎来到小动物自走棋，选择模式开启你的动物梦之队之旅！"
+    end
     if self.screen == "shop" and shop_vm then
         if shop_vm.team_size == 0 then return "点选宠物后点空位，或拖宠物入阵。空阵容无法出战。" end
         if #shop_vm.rewards > 0 then return "提示：升级奖励货位已解锁更高阶宠物，点击即可查看或购买！" end
@@ -51,11 +62,13 @@ end
 function client.new(opts)
     opts = opts or {}
     local catalog, art = opts.catalog or catalog_mod, opts.art or art_mod
-    local pet_index, s_in = petpedia.build_index(catalog, art), opts.settings or {}
+    local formal = opts.formal == true
+    local pet_index, s_in = petpedia.build_index(catalog, art, formal), opts.settings or {}
     local speed = (s_in.default_speed == 1 or s_in.default_speed == 2 or s_in.default_speed == 3) and s_in.default_speed or 1
     local amode = normalize_audio_mode(s_in)
     local self = setmetatable({
         catalog = catalog, engine = opts.engine or engine_mod, art = art, pet_index = pet_index,
+        formal = formal,
         player_id = opts.player_id or "player_1", player_name = opts.player_name or "我",
         next_seed = opts.seed or 7, auto_enter_settlement = opts.auto_enter_settlement ~= false,
         screen = "lobby", previous_screen = "lobby",
@@ -65,7 +78,7 @@ function client.new(opts)
             audio_mode = amode, sound_enabled = amode ~= "mute", bgm_enabled = amode == "all",
             screen_shake = s_in.screen_shake ~= false, default_speed = speed, beginner_tips = s_in.beginner_tips ~= false,
         },
-        petpedia_state = {category = "all", tier = 0, search = "", page = 1, page_size = 12, selected_id = nil, selected_kind = nil},
+        petpedia_state = {category = formal and "pets" or "all", tier = 0, search = "", page = 1, page_size = 12, selected_id = nil, selected_kind = nil},
         session = nil, last_settlement = nil,
         shop_ctrl = shop_ctrl_mod.new({catalog = catalog, art = art, pet_index = pet_index}),
     }, client)
@@ -92,6 +105,7 @@ local function name_scope_matches(ses, snap)
 end
 
 function client:start_mode(mode, opts)
+    if self.formal and mode ~= "room" then return fail(self, "mode_unavailable", "正式版仅开放八人吃鸡。") end
     opts = opts or {}
     local seed = opts.seed or self.next_seed
     local ses, reason = session_mod.create(mode, seed, opts.player_id or self.player_id, self.catalog, self.engine, opts)
@@ -224,16 +238,22 @@ end
 function client:set_petpedia_filter(opts)
     opts = opts or {}
     local st, reset = self.petpedia_state, false
+    local previous_page, previous_size = st.page, st.page_size
     if opts.category ~= nil and opts.category ~= st.category then st.category, reset = opts.category, true end
     if opts.tier ~= nil and opts.tier ~= st.tier then st.tier, reset = opts.tier, true end
     if opts.search ~= nil and opts.search ~= st.search then st.search, reset = opts.search, true end
     if opts.page_size ~= nil then st.page_size = math.max(1, math.tointeger(opts.page_size) or st.page_size) end
     if opts.page ~= nil then st.page = math.max(1, math.tointeger(opts.page) or 1) elseif reset then st.page = 1 end
+    if self.formal and (reset or st.page ~= previous_page or st.page_size ~= previous_size) then
+        st.selected_id, st.selected_kind = nil, nil
+    end
     return true
 end
 function client:select_petpedia_item(id, kind)
+    local entry = petpedia.get(id, kind, self.pet_index)
+    if self.formal and (not entry or (entry.kind ~= "pet" and entry.kind ~= "food")) then return false end
     self.petpedia_state.selected_id, self.petpedia_state.selected_kind = id, kind
-    return petpedia.get(id, kind, self.pet_index) ~= nil
+    return entry ~= nil
 end
 local function toggle_flag(self, field, open)
     local next_on = open == nil and (not self[field]) or (open == true)
@@ -711,8 +731,9 @@ function client:view_model()
         team_name_picker = picker,
         team_name_busy = picker and name_ready_pending(ses, picker) or false,
         waiting_opponent = ses and ses.waiting_opponent == true or false,
-        lobby = {modes = session_mod.MODES, can_continue = self:can_continue(),
-            guide_steps = session_mod.GUIDE_STEPS, tip = beginner_tip(self, shop_vm), petpedia_total = ped_vm.counts.all},
+        lobby = {modes = self.formal and FORMAL_MODES or session_mod.MODES, formal = self.formal, can_continue = self:can_continue(),
+            guide_steps = self.formal and FORMAL_GUIDE_STEPS or session_mod.GUIDE_STEPS,
+            tip = beginner_tip(self, shop_vm), petpedia_total = ped_vm.counts.all},
         hud = hud, shop = shop_vm, battle = self.battle_ctrl:view_model(),
         settlement = settlement, standings = standings, petpedia = ped_vm,
         ui_feedback_events = self.shop_ctrl:peek_feedback(), last_feedback = self.shop_ctrl.last_feedback,
