@@ -129,7 +129,7 @@ end
 function M.set_img_vis(node, on) if node then node:SetVisible(on == true) end end
 M.LIFE_HEART_SLOTS = 5
 local C_HEART_ON = M.hex("#E03A4A", 255)
-local C_HEART_OFF = M.hex("#B5A594", 115)
+local C_HEART_OFF = M.hex("#756552", 255)
 
 function M.set_life_heart(stage, index, filled, x, y, size)
     local heart = stage:GetChild("Heart" .. index)

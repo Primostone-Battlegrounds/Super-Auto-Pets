@@ -152,9 +152,9 @@ function buildTopHud() {
     img('GoldIcon', [-596, 0], [26, 26], '#FFFFFF', IMG.coin),
     txt('GoldVal', [-548, 0], [58, 36], '10', 20, PALETTE.inkText),
 
-    img('LivesBg', [-456, 0], [96, 44], PALETTE.parchment, IMG.parchment),
-    img('LivesIcon', [-484, 0], [24, 24], PALETTE.hpCrimson, IMG.heart),
-    txt('LivesVal', [-440, 0], [54, 36], '5', 20, PALETTE.inkText),
+    img('LivesBg', [-456, 0], [112, 44], PALETTE.parchment, IMG.parchment),
+    img('LivesIcon', [-484, 0], [24, 24], PALETTE.hpCrimson, IMG.heart, { visible: false }),
+    txt('LivesVal', [-440, 0], [54, 36], '', 20, PALETTE.inkText, { visible: false }),
 
     img('WinsBg', [-342, 0], [112, 44], PALETTE.parchment, IMG.parchment),
     img('WinsIcon', [-378, 0], [24, 24], '#FFFFFF', IMG.trophyIcon),
@@ -273,7 +273,7 @@ function makeRewardSlot() {
 
 function buildShopFront() {
   return container('ShopFront', [0, 0], [1280, 720], [
-    txt('FrontSign', [196, 82], [124, 36], '出战前排 >>', 16, PALETTE.woodText, { background: PALETTE.woodWalnut }),
+    txt('FrontSign', [250, 82], [260, 36], '我方阵容 · 前排 >>', 16, PALETTE.woodText, { background: PALETTE.woodWalnut }),
     txt('ShelfSign', [512, -138], [148, 38], '<< 商店 · ★1', 16, PALETTE.woodText, { background: PALETTE.woodWalnut }),
     ...pillFlat('BtnFoodNext', [440, -56], [116, 34], '更多食物 >', PALETTE.ctaParchment, PALETTE.inkText, 16, { txtOpts: { visible: false }, hitOpts: { active: false } }),
 
@@ -314,7 +314,7 @@ function buildBattleFront() {
     txt('EventText', [-388, 244], [434, 58], '战斗开始！双方小动物列阵交锋', 17, PALETTE.inkText, { align: 'left', lines: 2 }),
 
     // Bottom team labels
-    txt('PlayerTag', [-460, -322], [284, 38], ' 我方阵容 · 胜 0', 16, PALETTE.creamText, { align: 'left', background: PALETTE.bushDark }),
+    txt('PlayerTag', [-460, -322], [284, 38], ' 我方阵容 · 胜 0', 16, PALETTE.creamText, { align: 'left', background: PALETTE.woodDockLip }),
     txt('EnemyTag', [460, -322], [284, 38], '对手阵容', 16, PALETTE.creamText, { background: PALETTE.woodDock }),
 
     // Battle VFX pool (2 glows, clash starburst, projectile/arc, 2 summon dusts, 4 borderless wide outlined popups)

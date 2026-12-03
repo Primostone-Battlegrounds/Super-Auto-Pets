@@ -204,6 +204,10 @@ local function build_mock_root()
         make_node("PetpediaFront", 0, 0, 1280, 720, codex_front),
         make_node("Overlays", 0, 0, 1280, 720, ov_ch),
     })
+    for i = 1, common.LIFE_HEART_SLOTS do
+        local name = "Heart" .. i
+        stage.children[name] = make_node(name)
+    end
     stage:SetLocalScale(stage_scale, stage_scale, 1)
     return make_node("AutoPetsTurtleV3", 0, 0, 1280, 720, { stage }), stage
 end

@@ -527,14 +527,33 @@ function makeHelpers(session) {
     };
   };
 
-  const assertLifeStatsHidden = () => {
-    const ids = ['WinVal', 'Summary', ...Array.from({ length: 5 }, (_, i) => 'Heart' + (i + 1))]
-      .map(name => findControl('Stage/' + name).Id);
+  const assertLifeRibbon = (inShop = false) => {
     const { paint } = simSession.playSnapshot(session, { paint: true });
-    assert.ok(!paint.some(item => ids.includes(item.id)), 'Battle/settlement stats must stay hidden');
+    const painted = path => paint.some(item => item.id === findControl(path).Id);
+    for (const name of ['WinVal', 'Summary']) assert.equal(painted('Stage/' + name), false);
+    for (let i = 1; i <= 5; i++) assert.equal(painted('Stage/Heart' + i), inShop);
+    if (inShop) {
+      assert.equal(painted('Stage/TopHud/LivesIcon'), false);
+      assert.equal(painted('Stage/TopHud/LivesVal'), false);
+    }
   };
 
-  return { findControl, screenRect, click, readText, startNamedBattle, auditAndCapture, assertLifeStatsHidden };
+  const assertFrontSignPaint = expected => {
+    const path = 'Stage/ShopFront/FrontSign';
+    const id = findControl(path).Id;
+    const { paint } = simSession.playSnapshot(session, { paint: true });
+    const sign = paint.find(item => item.id === id && item.kind === 'textbox');
+    if (expected === undefined) {
+      assert.equal(sign, undefined, 'Shop FrontSign must not paint outside the shop');
+      return;
+    }
+    assert.ok(sign, 'Shop FrontSign is missing from paint');
+    assert.equal(sign.text, expected);
+    assert.ok(sign.textLayout?.fits && sign.textLayout.visibleLineCount === 1,
+      'Shop FrontSign must paint the full label on one line');
+  };
+
+  return { findControl, screenRect, click, readText, startNamedBattle, auditAndCapture, assertLifeRibbon, assertFrontSignPaint };
 }
 
 const report = [];
@@ -552,7 +571,7 @@ for (const cfg of [
   }
   assert.equal(session.mountError, null, `Arena mountError (${cfg.tag}): ${session.mountError}`);
   for (let i = 0; i < 6; i++) simSession.stepPlay(session, 1 / 60);
-  const { findControl, click, readText, startNamedBattle, auditAndCapture, assertLifeStatsHidden } = makeHelpers(session);
+  const { findControl, click, readText, startNamedBattle, auditAndCapture, assertLifeRibbon, assertFrontSignPaint } = makeHelpers(session);
 
   // Capture Lobby (clean initial state)
   report.push(await auditAndCapture(`sim-lobby-${cfg.tag}.png`, `Lobby (${cfg.tag})`));
@@ -599,6 +618,8 @@ for (const cfg of [
   click('Stage/TeamFront/Team1/Hit');
   for (let i = 0; i < 24; i++) simSession.stepPlay(session, 1 / 60);
   click('Stage/OfferFront/Offer2/Hit');
+  assertLifeRibbon(true);
+  assertFrontSignPaint('我方阵容 · 前排 >>');
   report.push(await auditAndCapture(`sim-shop-${cfg.tag}.png`, `Shop Arena (${cfg.tag})`));
   if (cfg.canvasId === 'pc-16-9') {
     // Freeze Offer3 (Pigeon, keyword-bearing pet) so Round 2 has Pigeon available to buy onto team
@@ -617,6 +638,7 @@ for (const cfg of [
   click('Stage/BattleFront/BtnSkipHit');
   assert.match(readText('Stage/SettlementFront/ModeBadge'), /单人竞技场/);
   assert.equal(readText('Stage/Summary'), '第 1 轮 · ' + arenaName);
+  assertFrontSignPaint();
 
   // Mid-settlement SettlementFront/BtnToLobbyHit -> unified 返回大厅 confirm modal -> Cancel stays -> Confirm returns to Lobby -> Continue resumes Settlement
   click('Stage/SettlementFront/BtnToLobbyHit');
@@ -629,13 +651,15 @@ for (const cfg of [
   click('Stage/SettlementFront/BtnToLobbyHit');
   click('Stage/Overlays/BtnConfirmHit');
   assert.equal(findControl('Stage/LobbyFront').visible, true, 'Settlement BtnConfirmHit must return to Lobby');
-  assertLifeStatsHidden();
+  assertLifeRibbon();
+  assertFrontSignPaint();
   click('Stage/LobbyFront/BtnContinueHit');
   assert.equal(findControl('Stage/SettlementFront').visible, true, 'Continue must resume Settlement');
 
   click('Stage/SettlementFront/BtnNextRoundHit');
   assert.match(readText('Stage/TopHud/RoundVal'), /第2轮/, 'Arena must advance to Round 2');
-  assertLifeStatsHidden();
+  assertLifeRibbon(true);
+  assertFrontSignPaint(`我方·${arenaName} 前排 >>`);
 
   // In-match TopHud/BtnLobbyHit -> Pause Confirmation modal -> Cancel stays in shop -> Confirm returns to Lobby with BtnContinue!
   click('Stage/TopHud/BtnLobbyHit');
@@ -722,7 +746,7 @@ for (const cfg of [
   click('Stage/Overlays/BtnConfirmHit');
   assert.equal(findControl('Stage/Overlays').visible, false, 'Subsequent Arena entry must NOT reopen mode_intro');
   assert.match(readText('Stage/TopHud/RoundVal'), /第1轮/, 'Abandon must start a fresh Arena run');
-  assertLifeStatsHidden();
+  assertLifeRibbon(true);
   click('Stage/OfferFront/Offer1/Hit');
   click('Stage/TeamFront/Team1/Hit');
   startNamedBattle();
@@ -1139,7 +1163,7 @@ for (const cfg of [
       assert.ok(paint.findIndex(item => item.id === heart.Id) > tagIndex,
         `Heart ${i} must paint above the player tag (${cfg.tag})`);
       assert.equal(Number(heart.imageId), 102018);
-      assert.equal(Number(heart.imageColor) >>> 0, i <= lives ? 0xffe03a4a : 0x73b5a594);
+      assert.equal(Number(heart.imageColor) >>> 0, i <= lives ? 0xffe03a4a : 0xff756552);
       assert.ok(box.left >= left - 0.01 && box.right <= rect.right + 0.01 &&
         box.bottom >= rect.bottom - 0.01 && box.top <= rect.top + 0.01,
         `Heart ${i} overlaps another heart or clips the tag (${cfg.tag})`);

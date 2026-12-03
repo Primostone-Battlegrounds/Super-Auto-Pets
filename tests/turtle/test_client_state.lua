@@ -908,7 +908,7 @@ function tests.battle_uses_current_lives_and_mode_capacity()
     local stage, pool = node(), {clear_all = function() end, place = function() end}
     local previous_enum = _G.Enum
     _G.Enum = {ImageSource = {StaticReference = 0}}
-    local red, grey = common.hex("#E03A4A"), common.hex("#B5A594", 115)
+    local red, grey = common.hex("#E03A4A"), common.hex("#756552", 255)
     local function render(lives, capacity)
         local vm = c:battle_frame_view_model()
         assert(c.screen == "battle" and vm.battle.active and #vm.battle.board.player > 0)
