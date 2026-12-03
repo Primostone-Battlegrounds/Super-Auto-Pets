@@ -16,7 +16,7 @@
 
 沿用主仓 `develop` 隔离短分支与同仓 PR 集成流程（以线上 `Core branch protection` Ruleset 为准：保留 PR 集成、防强推与防删除，`develop` 无强制 CI 状态检查）：
 
-1. 从最新 `origin/develop` 切短分支，在隔离环境按影响范围运行必要验证（文档/配置跑 `git diff --check`、`node scripts/check-design.mjs pr <BASE>`、`sh scripts/check-frozen-design.sh`；规则与原生改动跑 `sh scripts/check-turtle.sh --fast` 或 `sh scripts/check.sh`，高风险/交付改动补跑隔离 GIL 回读与 Beyond Simulator 复验）。
+1. 从最新 `origin/develop` 切短分支，在隔离环境按影响范围运行必要验证（文档/配置跑 `git diff --check`、`SAP_PR_BODY="<PR正文>" node scripts/check-design.mjs pr <BASE>` 或 `node scripts/check-design.mjs implementation <BASE>`、`sh scripts/check-frozen-design.sh`；规则与原生改动跑 `sh scripts/check-turtle.sh --fast` 或 `sh scripts/check.sh`，高风险/交付改动补跑隔离 GIL 回读与 Beyond Simulator 复验）。
 2. PR 正文附 `Work-Item: TASK-…` 与 `Design-Version: v…`，记录精确 `HEAD`、`BASE`、候选树、执行命令、结果与未验项，并由独立只读会话审查实际组合及证据。
 3. **日常 `develop` PR 无需等待 GitHub Actions 状态或 Full CI**（`PR metadata` 与 `Project checks` 仅对 `main` / `release` / `releases/**` 的 PR 自动触发，`Project checks` 保留手动 `workflow_dispatch` 诊断入口）。核对身份与独立评审后使用 `gh pr merge <PR> --squash --match-head-commit <HEAD> --delete-branch` 正常合并，合后核对实际源码树并清理干净短分支。缺必要验证记 BLOCKED，不适用记 N/A。
 
