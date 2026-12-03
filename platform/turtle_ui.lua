@@ -307,13 +307,13 @@ local function drag_source_info(vm, kind, ri, slot_idx)
     if not item then return nil end
     local tag, bx, by
     if kind == "team" then
-        tag, bx, by = "team_" .. tostring(slot_idx), common.COORDS.shop_team_x[slot_idx], common.COORDS.shop_team_y + 10
+        tag, bx, by = "team_" .. tostring(slot_idx), common.COORDS.shop_team_x[slot_idx], common.COORDS.shop_team_y + 8
     elseif kind == "pet" then
-        tag, bx, by = "pet_" .. tostring(slot_idx), common.COORDS.shop_offer_x[slot_idx], common.COORDS.shop_shelf_y + 16
+        tag, bx, by = "pet_" .. tostring(slot_idx), common.COORDS.shop_offer_x[slot_idx], common.COORDS.shop_shelf_y + 14
     elseif kind == "food" then
-        tag, bx, by = "food_" .. tostring(slot_idx), common.COORDS.shop_food_x[slot_idx], common.COORDS.shop_shelf_y + 18
+        tag, bx, by = "food_" .. tostring(slot_idx), common.COORDS.shop_food_x[slot_idx], common.COORDS.shop_shelf_y + 16
     elseif kind == "reward" then
-        tag, bx, by = "reward_1", common.COORDS.shop_reward_x, common.COORDS.shop_shelf_y + 16
+        tag, bx, by = "reward_1", common.COORDS.shop_reward_x, common.COORDS.shop_shelf_y + 14
     end
     return {item = item, tag = tag, base_x = bx, base_y = by}
 end

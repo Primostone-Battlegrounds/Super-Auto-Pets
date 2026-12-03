@@ -344,9 +344,9 @@ function M.create(opts)
     function ctl.update(dt)
         if bridge and bridge.is_connected() then
             local watch_start = on_refresh and raw_client.screen == "shop"
-            local was_starting = watch_start and raw_client:room_battle_starting()
+            local was_starting = watch_start and app.room_battle_starting()
             bridge.update(dt, raw_client.screen == "lobby")
-            if watch_start and not was_starting and raw_client:room_battle_starting() then on_refresh() end
+            if watch_start and not was_starting and app.room_battle_starting() then on_refresh() end
         end
     end
 

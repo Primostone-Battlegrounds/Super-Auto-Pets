@@ -3,12 +3,14 @@
 //   - Unified IMG.whitePlate (107370) button family in 4 harmonious semantic roles
 //   - Amber Attack Fist (110018) + Crimson Heart (102018) + Gold Coin (105077)
 //   - Graphical Settlement Stats Ribbon (Trophy 105115 + 5 Hearts + Hourglass 103139)
-//   - Shared 13-slot PortraitPool: 11x35L + 2x24L (433 layers, 0% eye truncation)
-//   - Hard platform budgets enforced: Total controls <= 850, max children/container <= 48
+//   - Shared 13-slot PortraitPool: 6x44L + 4x40L + 1x36L + 2x24L (508 layers, maxChildren 45 <= 48)
+//   - Widget Budget Displacement (A4.4): removed 10 redundant HpRim layers (Team1..5 + Offer1..5)
+//     -> Total controls = 915 <= 920 (>= 85 safety margin below official 1,000 hard limit)
 
 import { IMG, PALETTE, btnFlat, container, hit, img, pillFlat, txt } from './turtle_theme.mjs';
 
-export const PORTRAIT_CAPACITIES = [35, 35, 35, 35, 35, 35, 35, 35, 35, 35, 35, 24, 24];
+export const PORTRAIT_CAPACITIES = [44, 44, 44, 44, 44, 44, 40, 40, 40, 40, 36, 24, 24];
+export const WIDGET_BUDGET_CAP = 920;
 
 export const LAYOUT_COORDS = {
   shopTeamX: [48, -96, -240, -384, -528],
@@ -50,11 +52,11 @@ function makePortraitSlot(index, layers) {
     colour: PALETTE.vfxWhite,
     opacity: 0,
     position: [0, 0],
-    size: [78, 78],
+    size: [94, 94],
     active: true,
     visible: false,
   });
-  return container(`Slot${index}`, [0, 0], [96, 96], children, { visible: false });
+  return container(`Slot${index}`, [0, 0], [108, 108], children, { visible: false });
 }
 
 function buildSceneBg() {
@@ -87,26 +89,26 @@ function buildBases() {
   const unitBases = [];
   for (let i = 1; i <= 5; i++) {
     unitBases.push(
-      img(`TeamPad${i}`, [LAYOUT_COORDS.shopTeamX[i - 1], LAYOUT_COORDS.shopTeamY - 28], [108, 24], PALETTE.padStone, IMG.circle, { visible: false }),
+      img(`TeamPad${i}`, [LAYOUT_COORDS.shopTeamX[i - 1], LAYOUT_COORDS.shopTeamY - 34], [116, 22], PALETTE.padStone, IMG.circle, { visible: false }),
     );
   }
   for (let i = 1; i <= 5; i++) {
     const x = LAYOUT_COORDS.shopOfferX[i - 1];
     unitBases.push(
-      img(`OfferFrame${i}`, [x, LAYOUT_COORDS.shopShelfY + 12], [134, 156], PALETTE.slotFrame, IMG.whitePlate, { visible: false }),
-      img(`OfferPaper${i}`, [x, LAYOUT_COORDS.shopShelfY + 12], [122, 144], PALETTE.parchmentWarm, IMG.parchment, { visible: false }),
+      img(`OfferFrame${i}`, [x, LAYOUT_COORDS.shopShelfY + 12], [136, 166], PALETTE.slotFrame, IMG.whitePlate, { visible: false }),
+      img(`OfferPaper${i}`, [x, LAYOUT_COORDS.shopShelfY + 12], [126, 156], PALETTE.parchmentWarm, IMG.parchment, { visible: false }),
     );
   }
   for (let i = 1; i <= 2; i++) {
     const x = LAYOUT_COORDS.shopFoodX[i - 1];
     unitBases.push(
-      img(`FoodFrame${i}`, [x, LAYOUT_COORDS.shopShelfY + 12], [134, 156], PALETTE.slotFrame, IMG.whitePlate, { visible: false }),
-      img(`FoodPaper${i}`, [x, LAYOUT_COORDS.shopShelfY + 12], [122, 144], PALETTE.parchmentWarm, IMG.parchment, { visible: false }),
+      img(`FoodFrame${i}`, [x, LAYOUT_COORDS.shopShelfY + 12], [136, 166], PALETTE.slotFrame, IMG.whitePlate, { visible: false }),
+      img(`FoodPaper${i}`, [x, LAYOUT_COORDS.shopShelfY + 12], [126, 156], PALETTE.parchmentWarm, IMG.parchment, { visible: false }),
     );
   }
   unitBases.push(
-    img('RewardFrame', [LAYOUT_COORDS.shopRewardX, LAYOUT_COORDS.shopShelfY + 12], [136, 156], PALETTE.slotReward, IMG.whitePlate, { visible: false }),
-    img('RewardPaper', [LAYOUT_COORDS.shopRewardX, LAYOUT_COORDS.shopShelfY + 12], [124, 144], PALETTE.parchment, IMG.parchment, { visible: false }),
+    img('RewardFrame', [LAYOUT_COORDS.shopRewardX, LAYOUT_COORDS.shopShelfY + 12], [138, 166], PALETTE.slotReward, IMG.whitePlate, { visible: false }),
+    img('RewardPaper', [LAYOUT_COORDS.shopRewardX, LAYOUT_COORDS.shopShelfY + 12], [128, 156], PALETTE.parchment, IMG.parchment, { visible: false }),
   );
 
   const lobbyBase = container('LobbyBase', [0, 0], [1280, 720], [
@@ -203,15 +205,20 @@ function buildLobbyFront(formal) {
 function makeTeamSlot(i) {
   const x = LAYOUT_COORDS.shopTeamX[i - 1];
   const y = LAYOUT_COORDS.shopTeamY;
-  return container(`Team${i}`, [x, y], [132, 174], [
-    txt('LvPill', [0, 66], [98, 34], 'Lv1 ○○', 16, PALETTE.priceGold, { background: PALETTE.lvBg, backgroundOpacity: 0.94 }),
-    txt('PerkTag', [-48, 30], [48, 30], '', 16, PALETTE.inkText, { background: PALETTE.perkBg, backgroundOpacity: 0.96, visible: false }),
-    img('AtkFace', [-28, -44], [44, 44], '#DE7A14', IMG.atkFist),
-    txt('AtkVal', [-28, -43], [44, 36], '2', 18, PALETTE.creamText, { outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1 }),
-    img('HpRim', [28, -44], [44, 42], PALETTE.inkOutline, IMG.heart),
-    img('HpFace', [28, -44], [38, 36], PALETTE.hpCrimson, IMG.heart),
-    txt('HpVal', [28, -43], [44, 36], '3', 18, PALETTE.creamText, { outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1 }),
-    txt('Name', [0, -76], [116, 34], '', 16, PALETTE.inkText, { background: PALETTE.parchment, backgroundOpacity: 0.95 }),
+  return container(`Team${i}`, [x, y], [132, 180], [
+    txt('LvPill', [0, 74], [86, 34], 'Lv1 ○○', 16, '#FFF5CC', {
+      background: '#2B150A', backgroundOpacity: 0.44,
+      outline: true, outlineColour: '#1A0C05', outlineOpacity: 1,
+    }),
+    txt('PerkTag', [-52, 42], [46, 34], '', 16, '#FFFDF5', {
+      background: '#4E7A38', backgroundOpacity: 0.94,
+      outline: true, outlineColour: '#2B150A', outlineOpacity: 1, visible: false,
+    }),
+    img('AtkFace', [-36, -44], [36, 36], '#B84D06', IMG.atkFist),
+    txt('AtkVal', [-36, -43], [40, 36], '2', 17, '#FFFDF5', { outline: true, outlineColour: '#1A0A04', outlineOpacity: 1 }),
+    img('HpFace', [36, -44], [36, 34], PALETTE.hpCrimson, IMG.heart),
+    txt('HpVal', [36, -43], [40, 36], '3', 17, PALETTE.creamText, { outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1 }),
+    txt('Name', [0, -78], [112, 34], '', 16, PALETTE.inkText, { background: PALETTE.parchment, backgroundOpacity: 0.92 }),
     hit('Hit', [0, 0], [132, 174]),
   ], { visible: false });
 }
@@ -219,17 +226,19 @@ function makeTeamSlot(i) {
 function makeOfferSlot(i) {
   const x = LAYOUT_COORDS.shopOfferX[i - 1];
   const y = LAYOUT_COORDS.shopShelfY;
-  return container(`Offer${i}`, [x, y], [134, 202], [
-    txt('TopLeft', [-33, 76], [52, 30], '★1', 16, PALETTE.creamText, { background: '#5A8F4A', backgroundOpacity: 0.96 }),
-    txt('TopRight', [32, 76], [56, 30], '3 ', 16, PALETTE.priceInk, { align: 'right', background: PALETTE.priceGold, backgroundOpacity: 0.98 }),
-    img('CoinIcon', [17, 76], [20, 20], '#FFFFFF', IMG.coin),
-    img('FreezeIcon', [-44, 46], [24, 24], PALETTE.freezeTint, IMG.snowflake, { visible: false }),
-    img('AtkFace', [-30, -56], [44, 44], '#DE7A14', IMG.atkFist),
-    txt('AtkVal', [-30, -55], [44, 36], '2', 18, PALETTE.creamText, { outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1 }),
-    img('HpRim', [30, -56], [42, 40], PALETTE.inkOutline, IMG.heart),
-    img('HpFace', [30, -56], [36, 34], PALETTE.hpCrimson, IMG.heart),
-    txt('HpVal', [30, -55], [42, 36], '2', 18, PALETTE.creamText, { outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1 }),
-    txt('Name', [0, -88], [122, 34], '', 16, PALETTE.woodText, { background: PALETTE.woodWalnut, backgroundOpacity: 0.94 }),
+  return container(`Offer${i}`, [x, y], [136, 206], [
+    txt('TopLeft', [-36, 80], [48, 34], '★1', 16, PALETTE.creamText, {
+      background: '#5A8F4A', backgroundOpacity: 0.94,
+      outline: true, outlineColour: '#1A0C05', outlineOpacity: 1,
+    }),
+    txt('TopRight', [34, 80], [54, 34], '3 ', 16, PALETTE.priceInk, { align: 'right', background: PALETTE.priceGold, backgroundOpacity: 0.96 }),
+    img('CoinIcon', [20, 80], [18, 18], '#FFFFFF', IMG.coin),
+    img('FreezeIcon', [-48, 48], [22, 22], PALETTE.freezeTint, IMG.snowflake, { visible: false }),
+    img('AtkFace', [-37, -52], [36, 36], '#B84D06', IMG.atkFist),
+    txt('AtkVal', [-37, -51], [40, 36], '2', 17, '#FFFDF5', { outline: true, outlineColour: '#1A0A04', outlineOpacity: 1 }),
+    img('HpFace', [37, -52], [36, 34], PALETTE.hpCrimson, IMG.heart),
+    txt('HpVal', [37, -51], [40, 36], '2', 17, PALETTE.creamText, { outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1 }),
+    txt('Name', [0, -88], [124, 34], '', 16, PALETTE.woodText, { background: PALETTE.woodWalnut, backgroundOpacity: 0.92 }),
     hit('Hit', [0, 0], [134, 202]),
   ], { visible: false });
 }
@@ -237,12 +246,12 @@ function makeOfferSlot(i) {
 function makeFoodSlot(i) {
   const x = LAYOUT_COORDS.shopFoodX[i - 1];
   const y = LAYOUT_COORDS.shopShelfY;
-  return container(`Food${i}`, [x, y], [134, 202], [
-    txt('TopRight', [32, 76], [56, 30], '3 ', 16, PALETTE.priceInk, { align: 'right', background: PALETTE.priceGold, backgroundOpacity: 0.98 }),
-    img('CoinIcon', [17, 76], [20, 20], '#FFFFFF', IMG.coin),
-    img('FreezeIcon', [-44, 46], [24, 24], PALETTE.freezeTint, IMG.snowflake, { visible: false }),
-    txt('EffectTag', [0, -54], [108, 34], '+1/+1', 16, PALETTE.creamText, { background: PALETTE.perkGreen, backgroundOpacity: 0.96 }),
-    txt('Name', [0, -88], [122, 34], '', 16, PALETTE.woodText, { background: PALETTE.woodWalnut, backgroundOpacity: 0.94 }),
+  return container(`Food${i}`, [x, y], [136, 206], [
+    txt('TopRight', [34, 80], [54, 34], '3 ', 16, PALETTE.priceInk, { align: 'right', background: PALETTE.priceGold, backgroundOpacity: 0.96 }),
+    img('CoinIcon', [20, 80], [18, 18], '#FFFFFF', IMG.coin),
+    img('FreezeIcon', [-48, 48], [22, 22], PALETTE.freezeTint, IMG.snowflake, { visible: false }),
+    txt('EffectTag', [0, -52], [110, 34], '+1/+1', 16, PALETTE.creamText, { background: PALETTE.perkGreen, backgroundOpacity: 0.94 }),
+    txt('Name', [0, -88], [124, 34], '', 16, PALETTE.woodText, { background: PALETTE.woodWalnut, backgroundOpacity: 0.92 }),
     hit('Hit', [0, 0], [134, 202]),
   ], { visible: false });
 }
@@ -250,14 +259,14 @@ function makeFoodSlot(i) {
 function makeRewardSlot() {
   const x = LAYOUT_COORDS.shopRewardX;
   const y = LAYOUT_COORDS.shopShelfY;
-  return container('Reward1', [x, y], [136, 202], [
-    txt('TopTag', [0, 76], [118, 30], ' 奖励      3', 16, PALETTE.priceInk, { align: 'left', background: PALETTE.priceGold, backgroundOpacity: 0.98 }),
-    img('CoinIcon', [26, 76], [18, 18], '#FFFFFF', IMG.coin),
-    img('AtkFace', [-30, -56], [44, 44], '#DE7A14', IMG.atkFist),
-    txt('AtkVal', [-30, -55], [44, 34], '3', 17, PALETTE.creamText, { outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1 }),
-    img('HpFace', [30, -56], [36, 34], PALETTE.hpCrimson, IMG.heart),
-    txt('HpVal', [30, -55], [42, 34], '3', 17, PALETTE.creamText, { outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1 }),
-    txt('Name', [0, -88], [122, 34], '', 16, PALETTE.woodText, { background: PALETTE.woodWalnut, backgroundOpacity: 0.94 }),
+  return container('Reward1', [x, y], [138, 206], [
+    txt('TopTag', [0, 80], [118, 34], ' 奖励      3', 16, PALETTE.priceInk, { align: 'left', background: PALETTE.priceGold, backgroundOpacity: 0.96 }),
+    img('CoinIcon', [26, 80], [18, 18], '#FFFFFF', IMG.coin),
+    img('AtkFace', [-37, -52], [36, 36], '#B84D06', IMG.atkFist),
+    txt('AtkVal', [-37, -51], [40, 36], '3', 17, '#FFFDF5', { outline: true, outlineColour: '#1A0A04', outlineOpacity: 1 }),
+    img('HpFace', [37, -52], [36, 34], PALETTE.hpCrimson, IMG.heart),
+    txt('HpVal', [37, -51], [40, 36], '3', 17, PALETTE.creamText, { outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1 }),
+    txt('Name', [0, -88], [124, 34], '', 16, PALETTE.woodText, { background: PALETTE.woodWalnut, backgroundOpacity: 0.92 }),
     hit('Hit', [0, 0], [136, 202]),
   ], { visible: false });
 }

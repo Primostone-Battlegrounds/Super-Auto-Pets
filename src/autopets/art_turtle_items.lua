@@ -1,16 +1,12 @@
 -- Turtle Pack item portraits (27 foods + 11 perks), ordered back to front on a 44x44 canvas with Y up.
--- Upgraded to Gate 2 v4 Pure 2D Storybook Sticker spec (apple 9.3/10 benchmark).
+-- Unified crisp dark-outlined storybook style (legacy thick white sticker halos removed).
 local palette = require("autopets.art_palette")
 local R, C, T, S4 = palette.R, palette.C, palette.T, palette.S4
 local ink, light, warm = palette.ink, palette.highlight, palette.warm
-local rim = palette.sticker_rim
 local food_def, perk_def = palette.food, palette.perk
 
 local food = {
     apple = food_def { -- Gate 2 golden R2 (9.3/10 benchmark): glassy soft specular, warm bounce light, separated stem & leaf.
-        -- Warm-white sticker rim (#FFFDF5)
-        C(-6, -4, 23, 28, rim, 8), C(6, -4, 23, 28, rim, -8), C(0, -8, 22, 18, rim),
-        C(-1, 13, 7, 12, rim, 16), C(9, 13, 16, 10, rim, 28),
         -- Curved woody stem and tilted leaf with vein
         C(-1, 13, 4, 10, ink, 16), C(-1, 13, 2, 8, 0x7D4D32, 16),
         C(9, 13, 13, 7, ink, 28), C(9, 13, 10, 4, 0x75AA49, 28),
@@ -23,8 +19,6 @@ local food = {
         C(-10, 5, 3, 5, light, 22), C(-8, -2, 2, 2, light),
     },
     honey = food_def { -- Plump glass honey pot with cork lid, oozing golden honey drip & soft jar shine.
-        -- Warm-white sticker rim
-        C(0, -5, 36, 26, rim), C(0, 6, 24, 14, rim), C(0, 12, 28, 9, rim), C(0, 16, 22, 8, rim),
         -- Pot ink contours
         C(0, -5, 32, 22, ink), C(0, 6, 20, 11, ink), C(0, 12, 24, 6, ink), C(0, 16, 18, 5, ink),
         -- Amber honey body, shade, lip & cork lid
@@ -37,9 +31,6 @@ local food = {
         C(-8, -3, 7, 10, warm, 18, 160), C(-9, -1, 4, 6, light, 18), C(-8, -7, 2, 2, light), C(6, 0, 2, 4, light, 0, 190),
     },
     cupcake = food_def { -- Fluted golden baking cup, twin-tier berry buttercream swirl & glossy cherry.
-        -- Warm-white sticker rim
-        C(0, -10, 29, 18, rim), C(0, 3, 36, 19, rim),
-        C(0, 10, 25, 16, rim), C(-2, 16, 11, 10, rim),
         -- Fluted paper cup with smooth rounded base
         R(0, -8, 23, 12, ink), C(0, -13, 23, 8, ink),
         R(0, -8, 19, 10, 0xEDB86E), C(0, -13, 19, 5, 0xEDB86E),
@@ -54,8 +45,6 @@ local food = {
         C(7, 5, 3, 2, warm, -25), C(-1, 3, 3, 2, 0xF2996E, 20),
     },
     meat_bone = food_def { -- Plump anime roast ham-on-the-bone with marbled cut end & protruding bone.
-        -- Warm-white sticker rim
-        C(-5, 0, 31, 28, rim, 6), R(10, 0, 14, 12, rim), C(15, 5, 12, 12, rim), C(15, -5, 12, 12, rim),
         -- Protruding twin-knob bone
         R(10, 0, 12, 9, ink), C(15, 5, 9, 9, ink), C(15, -5, 9, 9, ink),
         R(10, 0, 12, 5, 0xFFF0C9), C(15, 5, 6, 6, 0xFFF0C9), C(15, -5, 6, 6, warm), C(15, 6, 3, 2, light),
@@ -67,8 +56,6 @@ local food = {
         C(-11, 6, 3, 4, light, 20), C(-9, 1, 2, 2, light), C(-5, -8, 9, 3, 0xE48266, 8, 130),
     },
     sleeping_pill = food_def { -- Tilted glossy two-tone gelatin capsule (lavender + warm pearl cream).
-        -- Warm-white sticker rim
-        C(-6, -4, 22, 22, rim), C(6, 4, 22, 22, rim), R(0, 0, 15, 22, rim, 32),
         -- Capsule ink contour
         C(-6, -4, 18, 18, ink), C(6, 4, 18, 18, ink), R(0, 0, 15, 18, ink, 32),
         -- Lavender lower-left half
@@ -82,9 +69,6 @@ local food = {
         C(-9, -3, 2, 2, light), C(3, -3, 12, 2, warm, 32, 130),
     },
     cake = food_def { -- Whole festive frosted berry-cream layer cake with dripping icing & ruby cherry.
-        -- Warm-white sticker rim
-        R(0, -6, 38, 22, rim), C(0, -14, 38, 12, rim), C(0, 4, 40, 20, rim),
-        C(0, 14, 13, 13, rim), C(6, 15, 10, 7, rim, 25),
         -- Cake sponge body & berry stripes
         R(0, -6, 34, 18, ink), C(0, -14, 34, 9, ink), C(0, 4, 36, 16, ink),
         R(0, -6, 30, 15, 0xE1849E), C(0, -14, 30, 6, 0xE1849E),
@@ -97,9 +81,6 @@ local food = {
         C(0, 14, 9, 9, ink), C(0, 14, 6, 6, 0xB44662), C(-1, 15, 2, 2, light),
     },
     garlic = food_def { -- Whole plump 3-clove storybook garlic bulb with papery lavender furrows & curled stem.
-        -- Warm-white sticker rim
-        C(-8, -5, 21, 25, rim, 12), C(8, -5, 21, 25, rim, -12), C(0, -3, 24, 29, rim),
-        C(0, 11, 11, 14, rim, -12), C(3, 15, 10, 8, rim, 22),
         -- Curled papery stem
         C(0, 11, 7, 11, ink, -12), C(3, 15, 7, 5, ink, 22),
         C(0, 11, 4, 9, 0xA997BC, -12), C(3, 15, 4, 2, 0xC8B8D8, 22),
@@ -113,9 +94,6 @@ local food = {
         C(-10, -2, 3, 6, light, 14, 190), C(0, -13, 5, 2, 0x7A5F52),
     },
     salad_bowl = food_def { -- Warm flared wooden salad bowl piled with crisp lettuce leaves, cherry tomato & crouton.
-        -- Warm-white sticker rim (tight uniform bowl rim)
-        C(-11, 7, 16, 17, rim, 24), C(0, 10, 17, 18, rim), C(11, 7, 16, 15, rim, -24),
-        C(0, -1, 42, 12, rim), C(0, -7, 35, 19, rim),
         -- Crisp three-leaf salad pile & garnishes
         C(-11, 7, 12, 14, ink, 24), C(11, 7, 12, 12, ink, -24), C(0, 10, 13, 15, ink),
         C(-11, 7, 9, 10, 0x519142, 24), C(11, 7, 9, 8, 0x68AC56, -24), C(0, 10, 10, 12, 0x68AC56),
@@ -127,8 +105,6 @@ local food = {
         C(0, -1, 34, 5, 0xE9A960), C(-6, -1, 16, 2, warm), C(-9, -6, 6, 4, warm, 18, 150), C(-11, -1, 5, 2, light),
     },
     bread = food_def { -- Crusty artisan bakery boule loaf with 3 diagonal golden-butter slash scores.
-        -- Warm-white sticker rim (uniform oval bakery loaf)
-        C(0, 0, 42, 27, rim), C(0, -6, 40, 17, rim),
         -- Baked loaf ink & warm crust volume
         C(0, 0, 38, 23, ink), C(0, -6, 36, 13, ink),
         C(0, 0, 34, 19, 0xB9723D), C(0, -6, 32, 10, 0xB9723D),
@@ -142,8 +118,6 @@ local food = {
         C(8, 5, 3, 2, warm), C(0, -10, 14, 2, 0xD28A4E, 0, 120),
     },
     canned_food = food_def { -- Glossy steel-blue tin can with golden wrap label & lifted pull-tab ring.
-        -- Warm-white sticker rim
-        R(0, -2, 30, 29, rim), C(0, -14, 30, 12, rim), C(0, 10, 30, 12, rim), C(5, 15, 14, 10, rim, -12),
         -- Cylinder body & shadow
         C(0, -14, 26, 9, ink), R(0, -2, 26, 25, ink),
         C(0, -14, 22, 6, 0x3A6B8F), R(0, -2, 22, 23, 0x5890BB), R(6, -2, 8, 22, 0x3A6B8F, 0, 150),
@@ -156,9 +130,6 @@ local food = {
         R(-7, -2, 3, 20, light, 0, 180), C(-7, 11, 5, 2, light, 8), C(3, 16, 3, 1, light, -12), C(0, -15, 10, 2, 0x7BAED0, 0, 140),
     },
     pear = food_def { -- Lush storybook green-gold pear with woody stem, tilted veined leaf & juicy specular.
-        -- Warm-white sticker rim
-        C(0, -7, 30, 25, rim), C(-1, 4, 21, 22, rim, 8), C(-1, 15, 7, 11, rim, 15),
-        C(8, 14, 15, 9, rim, 26),
         -- Curved stem & tilted veined leaf
         C(-1, 15, 4, 9, ink, 15), C(-1, 15, 2, 7, 0x7D4D32, 15),
         C(8, 14, 12, 6, ink, 26), C(8, 14, 9, 3, 0x728944, 26),
@@ -172,9 +143,6 @@ local food = {
         C(-3, 7, 3, 4, warm, 12, 150), C(0, -15, 4, 2, 0x5A412A),
     },
     chili = food_def { -- Glossy curved red chili pepper with green calyx, bent stem & fiery highlight.
-        -- Warm-white sticker rim
-        C(-11, 10, 11, 12, rim, 26), C(-8, 2, 22, 21, rim, 20), C(1, -5, 22, 16, rim, -10),
-        C(10, -5, 16, 11, rim, 24), T(13, -1, 11, 13, rim, -30),
         -- Bent stem & leafy green calyx
         C(-12, 10, 5, 10, ink, 28), C(-12, 10, 3, 7, 0x64A055, 28),
         C(-9, 7, 13, 8, ink, 24), C(-9, 7, 9, 5, 0x64A055, 24), C(-10, 8, 5, 2, 0x92CC74, 24),
@@ -186,8 +154,6 @@ local food = {
         C(-10, 3, 5, 5, warm, 20, 175), C(-11, 4, 3, 3, light, 20), C(2, -2, 8, 2, light, -12, 175),
     },
     chocolate = food_def { -- Chunky bitten chocolate bar with beveled squares & golden foil wrapper cuff.
-        -- Warm-white sticker rim
-        R(-5, 2, 24, 36, rim), R(7, -6, 18, 20, rim), R(3, 5, 16, 16, rim), R(0, -11, 34, 15, rim),
         -- Bitten cocoa bar ink & fill
         R(-5, 2, 20, 32, ink), R(7, -6, 14, 16, ink), R(3, 5, 12, 12, ink),
         R(-5, 2, 16, 28, 0x80523E), R(7, -6, 10, 12, 0x80523E), R(3, 5, 8, 8, 0x80523E),
@@ -200,8 +166,6 @@ local food = {
         R(0, -7, 26, 2, warm), R(-8, -11, 5, 7, warm, 0, 160), R(-9, -9, 2, 4, light),
     },
     sushi = food_def { -- Plump nori maki roll with fluffy white rice crown, marbled salmon & avocado core.
-        -- Warm-white sticker rim
-        C(0, -7, 32, 18, rim), R(0, -1, 32, 16, rim), C(0, 6, 34, 20, rim),
         -- Dark nori seaweed roll body
         C(0, -7, 28, 14, ink), R(0, -1, 28, 14, ink),
         C(0, -7, 24, 10, 0x4E725B), R(0, -1, 24, 12, 0x4E725B),
@@ -214,8 +178,6 @@ local food = {
         C(-5, 8, 3, 2, light), C(-9, 7, 3, 2, light), C(-7, -8, 6, 2, 0x719477, 10, 150), C(2, -10, 12, 2, 0x2A4133, 0, 140),
     },
     melon = food_def { -- Fresh upright triangular watermelon wedge slice (seamless curved green rind, distinct from perk.melon).
-        -- Warm-white sticker rim
-        T(0, 3, 38, 30, rim), C(0, -10, 38, 15, rim), C(0, 14, 8, 8, rim),
         -- Ink outline (triangle sides flow seamlessly into curved rind)
         C(0, -10, 34, 11, ink), T(0, 3, 34, 26, ink), C(0, 14, 4, 4, ink),
         -- Curved green outer rind & cream inner pith
@@ -229,8 +191,6 @@ local food = {
         C(-6, -4, 2, 3, ink, 24), C(0, -4, 2, 3, ink), C(6, -4, 2, 3, ink, -24),
     },
     mushroom = food_def { -- Classic storybook terracotta-red toadstool with wide polka-dot cap & plump cream stem.
-        -- Warm-white sticker rim
-        C(0, -9, 20, 20, rim), R(0, -10, 18, 14, rim), C(0, 5, 40, 25, rim), C(0, 0, 38, 13, rim),
         -- Plump cream stem
         C(0, -8, 16, 19, ink), C(0, -13, 17, 10, ink),
         C(0, -8, 12, 15, 0xFFE0AA), C(0, -13, 13, 7, 0xFFE0AA),
@@ -244,8 +204,6 @@ local food = {
         C(10, 4, 4, 3, warm, -18), C(-9, 10, 4, 3, light, 16), C(-11, 4, 3, 2, light, 20, 180),
     },
     pizza = food_def { -- Appetizing triangular pepperoni pizza slice with puffed golden crust, melty cheese & basil.
-        -- Warm-white sticker rim (crisp pointed slice tip, zero bottom knob)
-        T(0, -2, 36, 32, rim, 180), C(0, 11, 40, 14, rim),
         -- Ink outline
         T(0, -2, 32, 28, ink, 180), C(0, 11, 36, 10, ink),
         -- Golden crust & melty mozzarella wedge
@@ -259,8 +217,6 @@ local food = {
         C(1, 6, 4, 2, 0x68AC56, 28), C(-3, -1, 3, 2, light, 20, 180),
     },
     steak = food_def { -- Sizzling seared ribeye slab with cream T-marbling, diagonal grill marks & butter glaze.
-        -- Warm-white sticker rim
-        C(-7, -2, 26, 24, rim, 10), C(7, 2, 27, 26, rim, -8), C(1, -7, 24, 15, rim, -6), C(0, 4, 22, 18, rim),
         -- Seared steak ink & rich caramelized meat body
         C(-7, -2, 22, 20, ink, 10), C(7, 2, 23, 22, ink, -8), C(1, -7, 20, 11, ink, -6),
         C(-7, -2, 18, 16, 0xB65B57, 10), C(7, 2, 19, 18, 0xB65B57, -8), C(1, -7, 16, 8, 0xB65B57, -6),
@@ -273,9 +229,6 @@ local food = {
 
     -- Generated foods: leaf crowns (1/2/3) and cap/silhouette steps make tiers instantly readable.
     better_apple = food_def { -- Tier 2 vibrant warm tangerine-orange deluxe apple with TWO splayed leaves.
-        -- Warm-white sticker rim
-        C(-6, -4, 25, 27, rim, 8), C(6, -4, 25, 27, rim, -8),
-        C(0, 13, 7, 11, rim), C(-9, 13, 15, 9, rim, -28), C(9, 13, 15, 9, rim, 28),
         -- Center stem & twin splayed leaves
         C(0, 13, 4, 9, ink), C(0, 13, 2, 7, 0x7D4D32),
         C(-9, 13, 12, 6, ink, -28), C(-9, 13, 9, 3, 0x91B44B, -28), C(-8, 14, 5, 2, 0xC4E26D, -28),
@@ -287,9 +240,6 @@ local food = {
         C(0, 5, 7, 4, 0xB85424), C(-8, 1, 10, 12, 0xFFB854, 16), C(-9, 3, 5, 7, warm, 22, 180), C(-10, 5, 3, 5, light, 22),
     },
     best_apple = food_def { -- Tier 3 radiant golden royal apple with THREE crown leaves & star sparkle.
-        -- Warm-white sticker rim
-        C(-6, -5, 25, 26, rim, 8), C(6, -5, 25, 26, rim, -8),
-        C(-10, 12, 14, 9, rim, -34), C(0, 14, 10, 14, rim), C(10, 12, 14, 9, rim, 34),
         -- Three-leaf emerald crown
         C(-10, 12, 11, 6, ink, -34), C(-10, 12, 8, 3, 0x789D46, -34), C(-9, 13, 4, 2, 0xB4DA68, -34),
         C(10, 12, 11, 6, ink, 34), C(10, 12, 8, 3, 0x789D46, 34),
@@ -302,9 +252,6 @@ local food = {
         S4(7, 1, 7, 7, light),
     },
     bread_crumbs = food_def { -- Tightly clustered 1-large + 3-small golden toasted bread crumbs with fused warm-white rim.
-        -- Warm-white sticker rim (cohesive bakery crumb cluster)
-        C(4, -3, 22, 21, rim, 12), C(-6, 7, 16, 15, rim, -18),
-        C(-9, -6, 14, 13, rim, 20), C(10, 7, 12, 11, rim, -25),
         -- Small lower-left crumb
         C(-9, -6, 10, 9, ink, 20), C(-9, -6, 6, 5, 0xC78744, 20), C(-10, -5, 4, 2, 0xF7CC80, 20),
         -- Medium upper-left crumb
@@ -318,8 +265,6 @@ local food = {
         C(1, 3, 2, 2, light), C(6, -4, 2, 2, 0x995A2A),
     },
     milk = food_def { -- Tier 1 classic slim glass milk bottle with 1-tier sky-blue cap & single stripe.
-        -- Warm-white sticker rim
-        R(0, -10, 26, 20, rim), C(0, -3, 26, 22, rim), R(0, 9, 14, 14, rim), R(0, 16, 19, 9, rim),
         -- Classic bottle silhouette & creamy fill
         R(0, 9, 10, 13, ink), C(0, -3, 22, 19, ink), R(0, -10, 22, 16, ink),
         R(0, 9, 6, 12, 0xF6EDDC), C(0, -3, 18, 15, 0xF6EDDC), R(0, -10, 18, 13, 0xF6EDDC),
@@ -332,8 +277,6 @@ local food = {
         C(-2, 10, 2, 5, light, 0, 190), R(0, -15, 12, 2, warm, 0, 140),
     },
     better_milk = food_def { -- Tier 2 stout twin-handled ceramic milk jug with rounded shoulders & 2-step blue cap.
-        -- Warm-white sticker rim (merged shoulder/handles & 2-step cap rims)
-        C(0, -6, 27, 26, rim), C(0, -14, 26, 11, rim), C(0, 3, 39, 15, rim), C(0, 12, 23, 18, rim),
         -- Twin side jug handles
         C(-13, 3, 9, 9, ink), C(13, 3, 9, 9, ink), C(-13, 3, 5, 5, 0x4F9EC9), C(13, 3, 5, 5, 0x4F9EC9),
         -- Rounded cream ceramic jug body
@@ -349,8 +292,6 @@ local food = {
         C(-2, 16, 4, 2, light, 0, 200),
     },
     best_milk = food_def { -- Tier 3 footed royal dairy carafe with 3-stepped crown cap & star medallion.
-        -- Warm-white sticker rim (merged 3-step crown cap rim)
-        C(-8, -15, 11, 10, rim), C(8, -15, 11, 10, rim), C(0, -4, 34, 27, rim), C(0, 11, 25, 21, rim),
         -- Footed royal dairy urn body
         C(-8, -15, 8, 7, ink), C(8, -15, 8, 7, ink), C(-8, -15, 5, 4, 0xFFF1D5), C(8, -15, 5, 4, 0xFFF1D5),
         C(0, -4, 30, 24, ink), C(0, -4, 26, 20, 0xFFF1D5), C(6, -8, 15, 12, 0xE2CFAF, -12, 170),
@@ -363,8 +304,6 @@ local food = {
         R(-5, 9, 5, 2, light, 0, 190), C(-2, 18, 3, 1, light),
     },
     chocolate_milk = food_def { -- Tier 1 milk-chocolate bottle with softly curved C-handle & rounded plum-cocoa cap.
-        -- Warm-white sticker rim (soft curved rim around handle, base & cap)
-        C(9, -1, 16, 19, rim), C(-3, -4, 24, 26, rim), C(-3, -13, 23, 12, rim), C(-3, 15, 20, 10, rim),
         -- Rounded right C-handle
         C(10, 4, 9, 4, ink), C(10, -6, 9, 4, ink), C(12, -1, 5, 14, ink), C(12, -1, 2, 10, 0x684754),
         -- Milk-chocolate bottle body with soft rounded bottom
@@ -379,8 +318,6 @@ local food = {
         C(-6, -11, 4, 3, warm, 0, 150), C(-6, 7, 2, 4, light, 0, 180),
     },
     better_chocolate_milk = food_def { -- Tier 2 stout cocoa pitcher with tall handle, 2-step caramel cap & plum band.
-        -- Warm-white sticker rim (merged neck & cap tier-1 rim)
-        R(10, 0, 15, 22, rim), C(-4, -6, 27, 28, rim), C(-4, 11, 24, 15, rim), R(-4, 17, 16, 7, rim),
         -- Tall pitcher handle
         R(8, 7, 12, 4, ink), R(8, -7, 12, 4, ink), R(13, 0, 4, 18, ink), R(13, 0, 2, 14, 0xE8B27C),
         -- Plump cocoa pitcher body
@@ -394,8 +331,6 @@ local food = {
         R(-7, 12, 5, 2, light, 0, 190), C(-4, -14, 8, 2, 0xD29B7B, 0, 130),
     },
     best_chocolate_milk = food_def { -- Tier 3 grand royal dark-cocoa carafe with spout, 3-step gold crown cap & star crest.
-        -- Warm-white sticker rim (merged 3-step crown cap rim)
-        R(10, -1, 16, 23, rim), C(-14, 6, 11, 9, rim, -20), C(-3, -6, 30, 29, rim), C(-3, 11, 25, 21, rim),
         -- Grand golden handle & left pouring spout
         R(9, 7, 13, 4, ink), R(9, -8, 13, 4, ink), R(14, -1, 4, 19, ink), R(14, -1, 2, 15, 0xF3C088),
         C(-14, 6, 8, 6, ink, -20), C(-14, 6, 5, 3, 0xF3C088, -20),
@@ -413,8 +348,6 @@ local food = {
 
 local perk = {
     honey = perk_def { -- Plump golden honey teardrop badge (smooth tangent silhouette, instant 24px read).
-        -- Warm-white sticker rim
-        C(0, -4, 34, 32, rim), T(0, 10, 32, 22, rim),
         -- Smooth tangent teardrop ink & golden honey volume
         C(0, -4, 30, 28, ink), T(0, 10, 27, 16, ink),
         C(0, -4, 26, 24, 0xFFCE65), T(0, 9, 23, 14, 0xFFCE65), C(4, -9, 18, 11, 0xE5A238, -10),
@@ -425,9 +358,6 @@ local perk = {
         C(-7, 4, 3, 6, light, 20), C(-5, -4, 2, 3, light), C(5, -2, 2, 3, warm, -15, 160),
     },
     meat_bone = perk_def { -- Tilted classic symmetric dog bone with terracotta meat band (distinct from ham food).
-        -- Warm-white sticker rim
-        R(0, 0, 28, 13, rim, 24), C(-13, 0, 14, 14, rim), C(-9, -9, 14, 14, rim),
-        C(9, 9, 14, 14, rim), C(13, 0, 14, 14, rim),
         -- Bone ink silhouette
         R(0, 0, 26, 9, ink, 24), C(-13, 0, 10, 10, ink), C(-9, -9, 10, 10, ink),
         C(9, 9, 10, 10, ink), C(13, 0, 10, 10, ink),
@@ -438,8 +368,6 @@ local perk = {
         C(-13, 1, 3, 2, light), C(8, 10, 3, 2, light),
     },
     garlic = perk_def { -- Single sleek curved pearly garlic clove shield (deepened #B8A890 clove furrow for crisp 24px read).
-        -- Warm-white sticker rim
-        C(-4, -4, 28, 30, rim, 15), T(3, 5, 25, 22, rim, -38),
         -- Curved clove ink & ivory body
         C(-4, -4, 24, 26, ink, 15), T(3, 5, 22, 20, ink, -38),
         C(-4, -4, 20, 22, 0xFFF0D1, 15), T(2, 4, 18, 16, 0xFFF0D1, -38),
@@ -452,9 +380,6 @@ local perk = {
         C(1, 5, 3, 5, light, -25, 200),
     },
     cake = perk_def { -- Birthday cake slice with soft plush icing, glowing lit candle & teardrop flame.
-        -- Warm-white sticker rim (softened storybook cake & icing contours)
-        R(0, -8, 35, 16, rim), C(0, -14, 35, 11, rim), C(0, 0, 39, 13, rim),
-        C(0, 7, 11, 14, rim), C(0, 14, 13, 13, rim), T(0, 17, 11, 10, rim),
         -- Softly rounded frosted pink cake base
         R(0, -8, 31, 14, ink), C(0, -14, 31, 8, ink),
         R(0, -8, 27, 12, 0xF69FC1), C(0, -14, 27, 5, 0xD47595), R(0, -6, 27, 3, warm),
@@ -465,8 +390,6 @@ local perk = {
         C(0, 14, 6, 6, 0xFF8C42), T(0, 16, 5, 6, 0xFFC570), C(0, 14, 4, 5, 0xFFC570), C(-1, 14, 2, 3, light),
     },
     bread = perk_def { -- Iconic upright sandwich toast slice (distinct from horizontal artisan bread loaf).
-        -- Warm-white sticker rim
-        R(0, -6, 28, 26, rim), C(-6, 7, 21, 21, rim), C(6, 7, 21, 21, rim),
         -- Toasted brown crust
         R(0, -6, 24, 22, ink), C(-6, 7, 17, 17, ink), C(6, 7, 17, 17, ink),
         R(0, -6, 20, 18, 0xB1744A), C(-6, 7, 13, 13, 0xB1744A), C(6, 7, 13, 13, 0xB1744A),
@@ -476,8 +399,6 @@ local perk = {
         C(-5, 6, 4, 4, light, 15), C(4, -5, 3, 2, 0xC88A52), C(-3, -7, 2, 2, 0xC88A52),
     },
     chili = perk_def { -- Blazing 3-tongue splash-damage flame emblem (distinct from curved chili pepper food).
-        -- Warm-white sticker rim
-        C(0, -4, 30, 29, rim), T(1, 7, 26, 27, rim, -6), T(-9, 3, 14, 18, rim, 20), T(10, 1, 12, 16, rim, -22),
         -- Flame ink contour
         C(0, -4, 26, 25, ink), T(1, 7, 22, 23, ink, -6), T(-9, 3, 10, 14, ink, 20), T(10, 1, 9, 12, ink, -22),
         -- Coral-red outer flame
@@ -487,8 +408,6 @@ local perk = {
         C(0, -8, 10, 10, warm), T(0, -3, 8, 9, warm), C(-1, -7, 5, 6, light), C(2, 6, 3, 4, 0xFFE08A, -8, 190),
     },
     melon = perk_def { -- T07 FIXED: smooth rounded watermelon bowl armor, stripes strictly inside green arc (zero 6 o'clock spike).
-        -- Warm-white sticker rim (pure smooth round bowl, no downward triangle spike)
-        C(0, 4, 38, 22, rim), C(0, -3, 35, 29, rim),
         -- Smooth watermelon bowl silhouette & dark green stripes strictly inside arc
         C(0, 4, 34, 18, ink), C(0, -3, 31, 25, ink),
         C(0, 4, 30, 14, 0x75CA7B), C(0, -3, 27, 21, 0x75CA7B), C(4, -8, 18, 10, 0x4EA35A, -8, 150),
@@ -500,8 +419,6 @@ local perk = {
         C(-8, -2, 5, 8, warm, 22, 180), C(-9, 0, 2, 4, light, 22), S4(8, 9, 6, 6, light),
     },
     mushroom = perk_def { -- Magic 1-Up revive mushroom badge with peach cap, rose aura cloud & star sparkle.
-        -- Warm-white sticker rim
-        C(0, 7, 32, 23, rim), R(0, -4, 15, 21, rim), C(-8, -11, 18, 13, rim, 12), C(8, -11, 18, 13, rim, -12),
         -- Rose revive cloud base & glowing cream stem
         C(-8, -11, 14, 10, ink, 12), C(8, -11, 14, 10, ink, -12),
         C(-8, -11, 10, 6, 0xD97580, 12), C(8, -11, 10, 6, 0xD97580, -12),
@@ -512,8 +429,6 @@ local perk = {
         C(-9, -10, 4, 2, 0xF5AD87, 12, 180), C(9, -10, 4, 2, 0xF5AD87, -12, 180), S4(0, 8, 6, 6, light),
     },
     steak = perk_def { -- T07 P1 FIXED: deep seared crimson-brown prime T-bone chop, all details strictly inside ink outline.
-        -- Warm-white sticker rim (clean organic prime chop silhouette)
-        C(2, 2, 34, 28, rim, 16), C(-7, -5, 25, 23, rim, 16),
         -- Ink outline & deep seared mahogany-crimson steak body
         C(2, 2, 30, 24, ink, 16), C(-7, -5, 21, 19, ink, 16),
         C(2, 2, 26, 20, 0x9E3D3A, 16), C(-7, -5, 17, 15, 0x9E3D3A, 16),
@@ -526,8 +441,6 @@ local perk = {
         C(-9, -2, 4, 3, light, 18, 210), C(2, 8, 5, 2, light, 16, 220), S4(8, 7, 5, 5, light),
     },
     peanut = perk_def { -- Iconic tilted figure-8 peanut-in-shell with toasted shell grooves & gloss.
-        -- Warm-white sticker rim
-        C(5, 7, 22, 21, rim), C(-5, -7, 24, 22, rim), C(0, 0, 17, 20, rim, -35),
         -- Peanut shell ink & golden tan body
         C(5, 7, 18, 17, ink), C(-5, -7, 20, 18, ink), C(0, 0, 13, 17, ink, -35),
         C(5, 7, 14, 13, 0xFFE0A4), C(-5, -7, 16, 14, 0xFFE0A4), C(0, 0, 9, 15, 0xFFE0A4, -35),
@@ -539,8 +452,6 @@ local perk = {
         C(-8, -4, 5, 4, warm, -25, 175), C(-9, -4, 3, 2, light, -25),
     },
     coconut = perk_def { -- Half-cracked armored coconut shield with gleaming white meat ring & star sparkle.
-        -- Warm-white sticker rim
-        C(0, -3, 36, 29, rim), C(0, 5, 38, 22, rim),
         -- Sturdy brown outer coconut shell
         C(0, -3, 32, 25, ink), C(0, 5, 34, 18, ink),
         C(0, -3, 28, 21, 0xC38A58), C(0, 5, 30, 14, 0xC38A58),

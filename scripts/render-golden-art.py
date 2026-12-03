@@ -64,6 +64,56 @@ PRIMITIVE_POLYS_YUP = {
     ],
 }
 
+# Sprite PNG cache directories (Beyond Simulator image-cache + probe cache)
+SPRITE_CACHE_DIRS = [
+    TOOLS_ROOT / "sim-scratch" / "image-cache" / "sprite-v1",
+    Path("/tmp/sap-prim-probe"),
+]
+
+_SPRITE_CACHE: dict[int, Image.Image | None] = {}
+
+
+def load_sprite_mask(img_id: int) -> Image.Image | None:
+    if img_id in _SPRITE_CACHE:
+        return _SPRITE_CACHE[img_id]
+    for d in SPRITE_CACHE_DIRS:
+        p = d / f"{img_id}.png"
+        if p.exists():
+            im = Image.open(p).convert("RGBA")
+            _SPRITE_CACHE[img_id] = im
+            return im
+    _SPRITE_CACHE[img_id] = None
+    return None
+
+
+def tint_sprite(src: Image.Image, r: int, g: int, b: int, a: int) -> Image.Image:
+    sr, sg, sb, sa = src.split()
+    out_r = sr.point(lambda v: (v * r) // 255)
+    out_g = sg.point(lambda v: (v * g) // 255)
+    out_b = sb.point(lambda v: (v * b) // 255)
+    out_a = sa.point(lambda v: (v * a) // 255)
+    return Image.merge("RGBA", (out_r, out_g, out_b, out_a))
+
+
+def rotation_matrix_2d(
+    rz_deg: float, rx_deg: float = 0.0, ry_deg: float = 0.0, sx_val: float = 1.0, sy_val: float = 1.0
+) -> tuple[float, float, float, float]:
+    """Exact Beyond Simulator Z-X-Y (Ry * Rx * Rz) 2D orthographic projection (studio/ui/layout.js:182-207)."""
+    rad_z = math.radians(rz_deg)
+    cos_z, sin_z = math.cos(rad_z), math.sin(rad_z)
+    rad_x = math.radians(rx_deg % 360.0) if rx_deg else 0.0
+    rad_y = math.radians(ry_deg % 360.0) if ry_deg else 0.0
+    cx = math.cos(rad_x) if rad_x else 1.0
+    sx = math.sin(rad_x) if rad_x else 0.0
+    cy = math.cos(rad_y) if rad_y else 1.0
+    sy = math.sin(rad_y) if rad_y else 0.0
+    a = (cy * cos_z + sy * sx * sin_z) * sx_val
+    b = (cx * sin_z) * sx_val
+    c = (-cy * sin_z + sy * sx * cos_z) * sy_val
+    d = (cx * cos_z) * sy_val
+    return a, b, c, d
+
+
 LUA_DUMP_SCRIPT = r"""
 local art = require("autopets.art_turtle")
 local specs = {
@@ -75,9 +125,13 @@ local specs = {
     {"apple", "food"},
     {"melon", "perk"},
 }
+local function enc_val(v)
+    if type(v) == "string" then return string.format("%q", v) end
+    return tostring(v)
+end
 local function enc_layer(l)
     local parts = {}
-    for i = 1, #l do parts[i] = tostring(l[i]) end
+    for i = 1, #l do parts[i] = enc_val(l[i]) end
     return "[" .. table.concat(parts, ",") .. "]"
 end
 local entries = {}
@@ -86,7 +140,8 @@ for _, s in ipairs(specs) do
     local layers = assert(art.get(id, kind), "missing " .. kind .. ":" .. id)
     local rows = {}
     for i, l in ipairs(layers) do rows[i] = enc_layer(l) end
-    entries[#entries + 1] = string.format('"%s:%s":[%s]', kind, id, table.concat(rows, ","))
+    local canvas = (type(layers.canvas) == "number" and layers.canvas > 0) and layers.canvas or 44
+    entries[#entries + 1] = string.format('"%s:%s":{"canvas":%s,"layers":[%s]}', kind, id, tostring(canvas), table.concat(rows, ","))
 end
 io.write("{" .. table.concat(entries, ",") .. "}")
 """
@@ -101,7 +156,7 @@ def find_lua54() -> str:
     raise RuntimeError("lua5.4 executable not found")
 
 
-def dump_art_from_src(src_dir: Path) -> dict[str, list[list[int]]]:
+def dump_art_from_src(src_dir: Path) -> dict[str, Any]:
     lua = find_lua54()
     src_posix = str(src_dir).replace("\\", "/")
     script = f'package.path = {json.dumps(src_posix + "/?.lua;")} .. package.path\n' + LUA_DUMP_SCRIPT
@@ -114,7 +169,7 @@ def dump_art_from_src(src_dir: Path) -> dict[str, list[list[int]]]:
     return json.loads(proc.stdout)
 
 
-def dump_art_from_git_head() -> dict[str, list[list[int]]]:
+def dump_art_from_git_head() -> dict[str, Any]:
     with tempfile.TemporaryDirectory(prefix="sap-head-art-") as tmp:
         tmp_src = Path(tmp) / "src" / "autopets"
         tmp_src.mkdir(parents=True, exist_ok=True)
@@ -151,40 +206,96 @@ def transform_points(
     scale: float,
     canvas_px: int,
     mirrored: bool,
+    rx_deg: float = 0.0,
+    ry_deg: float = 0.0,
+    sx_val: float = 1.0,
+    sy_val: float = 1.0,
 ) -> list[tuple[float, float]]:
-    # Unity/Beyond Simulator Y-up CCW rotation by rot_deg, then optional X-mirror (-scaleX)
-    rad = math.radians(rot_deg)
-    c, s = math.cos(rad), math.sin(rad)
+    a, b, c, d = rotation_matrix_2d(rot_deg, rx_deg, ry_deg, sx_val, sy_val)
     half = canvas_px / 2.0
     out: list[tuple[float, float]] = []
     for lx, ly in pts:
-        wx = cx + (lx * c - ly * s)
-        wy = cy + (lx * s + ly * c)
+        wx = cx + a * lx + c * ly
+        wy = cy + b * lx + d * ly
         if mirrored:
             wx = -wx
         out.append((half + wx * scale, half - wy * scale))
     return out
 
 
+def unpack_asset(asset: Any, default_canvas: float = 44.0) -> tuple[list[list[Any]], float]:
+    if isinstance(asset, dict):
+        return asset["layers"], float(asset.get("canvas", default_canvas))
+    return asset, float(default_canvas)
+
+
+def render_sprite_layer(
+    sprite: Image.Image,
+    cx: float,
+    cy: float,
+    w: float,
+    h: float,
+    fill_rgba: tuple[int, int, int, int],
+    rz: float,
+    rx: float,
+    ry: float,
+    sx_val: float,
+    sy_val: float,
+    scale: float,
+    hi: int,
+    mirrored: bool,
+) -> Image.Image | None:
+    a, b, c, d = rotation_matrix_2d(rz, rx, ry, sx_val, sy_val)
+    m = -1.0 if mirrored else 1.0
+    half = hi / 2.0
+    sw, sh = float(sprite.width), float(sprite.height)
+    # Forward map from source sprite pixel (u, v) -> output pixel (px, py)
+    a00 = m * scale * a * (w / sw)
+    a01 = m * scale * c * (-h / sh)
+    t0 = half + m * scale * (cx - 0.5 * a * w + 0.5 * c * h)
+    a10 = -scale * b * (w / sw)
+    a11 = scale * d * (h / sh)
+    t1 = half - scale * (cy - 0.5 * b * w + 0.5 * d * h)
+    det = a00 * a11 - a01 * a10
+    if abs(det) < 1e-9:
+        return None
+    inv = (
+        a11 / det, -a01 / det, (a01 * t1 - a11 * t0) / det,
+        -a10 / det, a00 / det, (a10 * t0 - a00 * t1) / det,
+    )
+    tinted = tint_sprite(sprite, fill_rgba[0], fill_rgba[1], fill_rgba[2], fill_rgba[3])
+    return tinted.transform((hi, hi), Image.Transform.AFFINE, inv, resample=Image.Resampling.BILINEAR)
+
+
 def render_portrait(
-    layers: list[list[int]],
+    layers_or_asset: Any,
     size_px: int,
     bg_rgba: tuple[int, int, int, int] = (0, 0, 0, 0),
     mirrored: bool = False,
     silhouette_color: tuple[int, int, int] | None = None,
     skip_sticker_rim: bool = False,
     supersample: int = 4,
+    canvas_units: float | None = None,
 ) -> Image.Image:
+    layers, detected_canvas = unpack_asset(layers_or_asset, 44.0)
+    c_units = float(canvas_units) if canvas_units is not None else detected_canvas
     hi = size_px * supersample
-    scale = hi / 44.0
+    scale = hi / c_units
     canvas = Image.new("RGBA", (hi, hi), bg_rgba)
 
     for layer in layers:
-        img_id = layer[0]
-        x, y, w, h = layer[1], layer[2], layer[3], layer[4]
-        r, g, b = layer[5], layer[6], layer[7]
-        rot = layer[8] if len(layer) >= 9 else 0
-        alpha = layer[9] if len(layer) >= 10 else 255
+        img_id = int(layer[0])
+        x, y, w, h = float(layer[1]), float(layer[2]), float(layer[3]), float(layer[4])
+        r, g, b = int(layer[5]), int(layer[6]), int(layer[7])
+        rot = float(layer[8]) if len(layer) >= 9 and layer[8] is not None else 0.0
+        alpha = int(round(float(layer[9]))) if len(layer) >= 10 and layer[9] is not None else 255
+        sx_val = float(layer[10]) if len(layer) >= 11 and layer[10] is not None else 1.0
+        sy_val = float(layer[11]) if len(layer) >= 12 and layer[11] is not None else 1.0
+        rx = float(layer[13]) if len(layer) >= 14 and layer[13] is not None else 0.0
+        ry = float(layer[14]) if len(layer) >= 15 and layer[14] is not None else 0.0
+
+        if w <= 0 or h <= 0 or alpha <= 0:
+            continue
 
         if skip_sticker_rim and (r, g, b) == (0xFF, 0xFD, 0xF5):
             continue
@@ -194,24 +305,32 @@ def render_portrait(
         else:
             fill = (r, g, b, alpha)
 
+        if img_id > 100006:
+            sprite = load_sprite_mask(img_id)
+            if sprite is not None:
+                warped = render_sprite_layer(sprite, x, y, w, h, fill, rot, rx, ry, sx_val, sy_val, scale, hi, mirrored)
+                if warped is not None:
+                    canvas = Image.alpha_composite(canvas, warped)
+                continue
+
         overlay = Image.new("RGBA", (hi, hi), (0, 0, 0, 0))
         draw = ImageDraw.Draw(overlay)
 
         if img_id in (100002, 106025):
-            pts = transform_points(ellipse_polygon(w, h, 72), x, y, rot, scale, hi, mirrored)
+            pts = transform_points(ellipse_polygon(w, h, 72), x, y, rot, scale, hi, mirrored, rx, ry, sx_val, sy_val)
             draw.polygon(pts, fill=fill)
         elif img_id == 100006:
-            outer = transform_points(ellipse_polygon(w, h, 72), x, y, rot, scale, hi, mirrored)
-            inner = transform_points(ellipse_polygon(w * 0.8, h * 0.8, 72), x, y, rot, scale, hi, mirrored)
+            outer = transform_points(ellipse_polygon(w, h, 72), x, y, rot, scale, hi, mirrored, rx, ry, sx_val, sy_val)
+            inner = transform_points(ellipse_polygon(w * 0.8, h * 0.8, 72), x, y, rot, scale, hi, mirrored, rx, ry, sx_val, sy_val)
             draw.polygon(outer, fill=fill)
             draw.polygon(inner, fill=(0, 0, 0, 0))
         elif img_id in PRIMITIVE_POLYS_YUP:
             unit = [(ux * w, uy * h) for ux, uy in PRIMITIVE_POLYS_YUP[img_id]]
-            pts = transform_points(unit, x, y, rot, scale, hi, mirrored)
+            pts = transform_points(unit, x, y, rot, scale, hi, mirrored, rx, ry, sx_val, sy_val)
             draw.polygon(pts, fill=fill)
         else:
             unit = [(ux * w, uy * h) for ux, uy in PRIMITIVE_POLYS_YUP[100001]]
-            pts = transform_points(unit, x, y, rot, scale, hi, mirrored)
+            pts = transform_points(unit, x, y, rot, scale, hi, mirrored, rx, ry, sx_val, sy_val)
             draw.polygon(pts, fill=fill)
 
         canvas = Image.alpha_composite(canvas, overlay)
@@ -273,8 +392,10 @@ def build_comparison_sheet(
 
     for row_idx, (asset_id, kind, label) in enumerate(GOLDEN_SPECS):
         key = f"{kind}:{asset_id}"
-        before_layers = before_data[key]
-        after_layers = after_data[key]
+        before_asset = before_data[key]
+        after_asset = after_data[key]
+        before_layers, _ = unpack_asset(before_asset)
+        after_layers, after_canvas = unpack_asset(after_asset)
         y0 = header_h + row_idx * row_h
 
         row_bg = (0xF5, 0xED, 0xDC, 255) if row_idx % 2 == 0 else (0xEE, 0xE4, 0xCF, 255)
@@ -284,10 +405,10 @@ def build_comparison_sheet(
         # Col 0: Metadata
         draw.text((x0 + 10, y0 + 18), label, fill=(0x24, 0x18, 0x12, 255), font=font_head)
         draw.text((x0 + 10, y0 + 44), f"Before: {len(before_layers)}L", fill=(0x7A, 0x5B, 0x45, 255), font=font_label)
-        draw.text((x0 + 10, y0 + 64), f"After:  {len(after_layers)}L", fill=(0x25, 0x6F, 0x3E, 255), font=font_head)
+        draw.text((x0 + 10, y0 + 64), f"After:  {len(after_layers)}L (c{int(after_canvas)})", fill=(0x25, 0x6F, 0x3E, 255), font=font_head)
         has_rot = any(len(l) >= 9 and l[8] != 0 for l in after_layers)
-        prims = sorted({l[0] for l in after_layers})
-        prim_short = ",".join(str(p)[-1] if p < 100010 else "dot" for p in prims)
+        prims = sorted({int(l[0]) for l in after_layers})
+        prim_short = ",".join(str(p)[-1] if p < 100010 else str(p)[-3:] for p in prims)
         draw.text((x0 + 10, y0 + 88), f"Prims: {prim_short}", fill=(0x5E, 0x4A, 0x3B, 255), font=font_small)
         draw.text((x0 + 10, y0 + 106), f"rotZ: {'YES' if has_rot else 'no'}", fill=(0x5E, 0x4A, 0x3B, 255), font=font_small)
         x0 += col_widths[0]
@@ -305,20 +426,20 @@ def build_comparison_sheet(
             sheet.alpha_composite(sprite, (ox, oy))
 
         # Col 1: Before @ 110px on Warm Wood
-        b_img = render_portrait(before_layers, 110)
+        b_img = render_portrait(before_asset, 110)
         paste_tile(x0 + 8, y0 + 12, 120, BACKGROUNDS[1][1], b_img)
         x0 += col_widths[1]
 
         # Col 2, 3, 4: After @ 110px on Grass, Wood, Canyon
-        a_110 = render_portrait(after_layers, 110)
+        a_110 = render_portrait(after_asset, 110)
         for bg_idx, (_, bg_rgb) in enumerate(BACKGROUNDS):
             paste_tile(x0 + 8, y0 + 12, 120, bg_rgb, a_110)
             x0 += col_widths[2 + bg_idx]
 
         # Col 5: Sizes 44px, 66px + Mirrored 88px on Canyon/Grass
-        a_44 = render_portrait(after_layers, 44)
-        a_66 = render_portrait(after_layers, 66)
-        a_mir = render_portrait(after_layers, 88, mirrored=True)
+        a_44 = render_portrait(after_asset, 44)
+        a_66 = render_portrait(after_asset, 66)
+        a_mir = render_portrait(after_asset, 88, mirrored=True)
         paste_tile(x0 + 8, y0 + 16, 52, BACKGROUNDS[0][1], a_44)
         draw.text((x0 + 18, y0 + 72), "44px", fill=(0x4A, 0x36, 0x27, 255), font=font_small)
         paste_tile(x0 + 68, y0 + 16, 74, BACKGROUNDS[2][1], a_66)
@@ -328,8 +449,8 @@ def build_comparison_sheet(
         x0 += col_widths[5]
 
         # Col 6: Monochrome silhouette (Before vs After without sticker rim)
-        sil_b = render_portrait(before_layers, 88, silhouette_color=(0x23, 0x1B, 0x18), skip_sticker_rim=True)
-        sil_a = render_portrait(after_layers, 88, silhouette_color=(0x23, 0x1B, 0x18), skip_sticker_rim=True)
+        sil_b = render_portrait(before_asset, 88, silhouette_color=(0x23, 0x1B, 0x18), skip_sticker_rim=True)
+        sil_a = render_portrait(after_asset, 88, silhouette_color=(0x23, 0x1B, 0x18), skip_sticker_rim=True)
         paste_tile(x0 + 8, y0 + 18, 92, (0xFC, 0xFA, 0xF4), sil_b, border=(0x9E, 0x8F, 0x7A, 255))
         draw.text((x0 + 38, y0 + 114), "Old", fill=(0x5E, 0x4A, 0x3B, 255), font=font_small)
         paste_tile(x0 + 108, y0 + 18, 92, (0xFC, 0xFA, 0xF4), sil_a, border=(0x3C, 0x6E, 0x47, 255))
@@ -359,6 +480,7 @@ const baseGil = path.join(mcpRoot, 'tests/fixtures/editor-2026-10-13-clientkinds
 const sceneSave = await import(pathToFileURL(path.join(mcpRoot, 'src/scene-save.mjs')));
 const simSession = await import(pathToFileURL(path.join(simRoot, 'studio/play/session.js')));
 const { renderPaintPng } = await import(pathToFileURL(path.join(simRoot, 'studio/host-png.js')));
+const { ImageAssetStore } = await import(pathToFileURL(path.join(simRoot, 'studio/host/image-assets.js')));
 
 const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sap-golden-sim-'));
 
@@ -399,7 +521,7 @@ local stage = root:GetChild("Stage")
 
 local r = renderer.new({
   scale = 2.5,
-  max_layers = 40,
+  max_layers = 44,
   lookup = art,
   mirror_mode = "scale",
   flash_mode = "overlay",
@@ -419,16 +541,16 @@ function OnStart()
   for i = 1, #specs do
     local id, kind = specs[i][1], specs[i][2]
     local layers = art.get(id, kind)
-    r.bind_slot("G" .. i, stage:GetChild("G" .. i), { scale = 2.5, max_layers = 40 })
+    r.bind_slot("G" .. i, stage:GetChild("G" .. i), { scale = 2.5, max_layers = 44 })
     r.set_portrait("G" .. i, id, { kind = kind, mirrored = false })
 
-    r.bind_slot("W" .. i, stage:GetChild("W" .. i), { scale = 2.5, max_layers = 40 })
+    r.bind_slot("W" .. i, stage:GetChild("W" .. i), { scale = 2.5, max_layers = 44 })
     r.set_portrait("W" .. i, id, { kind = kind, mirrored = false })
 
-    r.bind_slot("C" .. i, stage:GetChild("C" .. i), { scale = 2.5, max_layers = 40 })
+    r.bind_slot("C" .. i, stage:GetChild("C" .. i), { scale = 2.5, max_layers = 44 })
     r.set_portrait("C" .. i, id, { kind = kind, mirrored = true })
 
-    r.bind_slot("S" .. i, stage:GetChild("S" .. i), { scale = 1.5, max_layers = 40 })
+    r.bind_slot("S" .. i, stage:GetChild("S" .. i), { scale = 1.5, max_layers = 44 })
     r.set_portrait("S" .. i, id, { kind = kind, mirrored = false })
 
     print("SIM_SLOT_OK:" .. kind .. ":" .. id .. ":" .. tostring(#layers))
@@ -574,21 +696,20 @@ end
   const okLines = logs.filter(t => t.startsWith('SIM_SLOT_OK:'));
   assert.equal(okLines.length, 7, 'Expected 7 SIM_SLOT_OK logs, got: ' + JSON.stringify(logs));
 
-  // Verify zero missing sprites (confirming all 7 golden assets use pure vector primitives 100001..100006!)
-  const missingSprites = snap.paint.filter(p => p.primitive === 'missing' || p.primitive === 'sprite');
+  const missingSprites = snap.paint.filter(p => p.primitive === 'missing');
+  const imageAssets = new ImageAssetStore({ cacheDir: path.join(toolsRoot, 'sim-scratch', 'image-cache') });
+  const prepared = await imageAssets.prepare(snap.paint);
   console.log(JSON.stringify({
     ok: true,
     checkErrors: check.errors,
     checkWarnings: check.warnings,
     controls: uiRes.controls.length + 1,
     slots: okLines,
-    nonPrimitiveSpriteCount: missingSprites.length,
+    missingSpriteCount: missingSprites.length,
     outPngPath,
   }));
 
-  const png = renderPaintPng(snap.paint, snap.canvasWidth, snap.canvasHeight, {
-    images: new Map(), imageMetadata: new Map(), tints: new Map(),
-  }).data;
+  const png = renderPaintPng(snap.paint, snap.canvasWidth, snap.canvasHeight, prepared).data;
   fs.mkdirSync(path.dirname(outPngPath), { recursive: true });
   fs.writeFileSync(outPngPath, png);
 } finally {

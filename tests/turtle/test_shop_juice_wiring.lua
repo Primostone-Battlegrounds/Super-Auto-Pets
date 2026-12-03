@@ -63,7 +63,7 @@ local function make_mock_stage()
 
     local bases = {}
     for i = 1, 5 do
-        bases[#bases + 1] = make_node("TeamPad" .. i, common.COORDS.shop_team_x[i], common.COORDS.shop_team_y - 28, 108, 24)
+        bases[#bases + 1] = make_node("TeamPad" .. i, common.COORDS.shop_team_x[i], common.COORDS.shop_team_y - 34, 116, 22)
         bases[#bases + 1] = make_node("OfferFrame" .. i, common.COORDS.shop_offer_x[i], common.COORDS.shop_shelf_y + 12, 134, 156)
         bases[#bases + 1] = make_node("OfferPaper" .. i, common.COORDS.shop_offer_x[i], common.COORDS.shop_shelf_y + 12, 122, 144)
     end
@@ -182,7 +182,7 @@ local h_team1, sl_team1 = slot_holder(pool, "team_1")
 assert(h_team1, "team_1 holder bound")
 assert(h_team1.sx > 1.08 and h_team1.sy < 0.92, "buy touchdown squash on portrait holder")
 assert(math.abs(h_team1.rz) > 0.5, "buy touchdown tilt")
-assert(stage:GetChild("UnitBases"):GetChild("TeamPad1").w > 110, "buy pad glow widens TeamPad1")
+assert(stage:GetChild("UnitBases"):GetChild("TeamPad1").w > 118, "buy pad glow widens TeamPad1")
 
 ui_shop.tick_juice(stage, pool, vm_buy, 0.100) -- rebound stretch (~195ms)
 assert(h_team1.sx < 0.95 and h_team1.sy > 1.05 and h_team1.y > sl_team1.base_y + 5, "buy rebound stretch")
@@ -190,7 +190,7 @@ assert(h_team1.sx < 0.95 and h_team1.sy > 1.05 and h_team1.y > sl_team1.base_y +
 ui_shop.tick_juice(stage, pool, vm_buy, 0.25) -- finish > 320ms
 eq(ui_shop.has_active_juice(), false, "buy settled")
 assert_all_slots_at_rest(pool, "after buy")
-near(stage:GetChild("UnitBases"):GetChild("TeamPad1").w, 108, 0.01, "TeamPad1 size restored")
+near(stage:GetChild("UnitBases"):GetChild("TeamPad1").w, 116, 0.01, "TeamPad1 size restored")
 near(stage:GetChild("ShopFront"):GetChild("ToastBar").x, 132, 0.01, "ToastBar x restored")
 pool.renderer.reset_stats()
 ui_shop.tick_juice(stage, pool, vm_buy, 0.016)

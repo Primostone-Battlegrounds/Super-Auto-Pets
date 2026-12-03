@@ -41,6 +41,18 @@ local function get_enum(name, member, fallback)
     return fallback
 end
 
+-- Sprites empirically verified to carry 9-slice m_Border metadata (Task 1 probe).
+-- When rendered as v5 art without an explicit image_type, default to Basic so they stretch smoothly.
+local BORDER_DEFAULT_BASIC = {
+    [100182] = true,
+    [106025] = true,
+    [106026] = true,
+    [106055] = true,
+    [106056] = true,
+    [106081] = true,
+    [106084] = true,
+}
+
 -- Empirically verified against Beyond Simulator (catalog.js imageTypeAccess) and
 -- real device IMGGEOM probe: 100001 and >100006 accept imageType writes ('rw');
 -- 100002 is read-only ('ro') and 100003..100006 have no imageType field (throws).
@@ -71,11 +83,12 @@ local function pack_rgba(r, g, b, a)
 end
 
 local function unpack_layer(layer)
-    -- Dense array format (backward compatible with v3 8-element format):
-    -- {image, x, y, w, h, r, g, b [, rot [, a [, sx [, sy [, image_type]]]]]}
+    -- Dense array format (backward compatible with v3/v4 8..13-element format):
+    -- {image, x, y, w, h, r, g, b [, rz [, a [, sx [, sy [, image_type [, rx [, ry]]]]]]]}
     return layer[1], layer[2] or 0, layer[3] or 0, layer[4] or 0, layer[5] or 0,
         layer[6] or 255, layer[7] or 255, layer[8] or 255,
-        layer[9] or 0, layer[10] or 255, layer[11] or 1, layer[12] or 1, layer[13]
+        layer[9] or 0, layer[10] or 255, layer[11] or 1, layer[12] or 1,
+        layer[13], layer[14] or 0, layer[15] or 0
 end
 
 local function resolve_layers(lookup, id, kind, explicit_layers)
@@ -131,7 +144,7 @@ function M.new(opts)
     local self = {
         lookup = opts.lookup or opts.catalog,
         default_scale = opts.scale or 1.0,
-        default_max_layers = opts.max_layers or 36,
+        default_max_layers = opts.max_layers or 44,
         mirror_mode = opts.mirror_mode or "scale",        -- "scale" (recommended) | "rotation_y"
         flash_mode = opts.flash_mode or "overlay",        -- "overlay" (recommended) | "tint"
         fade_mode = opts.fade_mode or "quantized_alpha",  -- "quantized_alpha" | "veil" | "transform_only"
@@ -289,6 +302,8 @@ function M.new(opts)
                 y = nil,
                 w = nil,
                 h = nil,
+                rx = nil,
+                ry = nil,
                 rot = nil,
                 sx = nil,
                 sy = nil,
@@ -488,13 +503,16 @@ function M.new(opts)
             )
             local used = #defs
             if used > slot.capacity then used = slot.capacity end
+            local canvas = (type(defs.canvas) == "number" and defs.canvas > 0) and defs.canvas or 44
+            local eff_scale = scale * (44.0 / canvas)
+            local is_v5 = defs.v5 == true or canvas ~= 44
 
             for i = 1, used do
                 local lc = slot.layers[i]
                 local node = lc.node
-                local img, lx, ly, lw, lh, r, g, b, rot, a, lsx, lsy, itype = unpack_layer(defs[i])
-                local px, py = lx * scale, ly * scale
-                local pw, ph = lw * scale, lh * scale
+                local img, lx, ly, lw, lh, r, g, b, rot, a, lsx, lsy, itype, rx, ry = unpack_layer(defs[i])
+                local px, py = lx * eff_scale, ly * eff_scale
+                local pw, ph = lw * eff_scale, lh * eff_scale
 
                 if lc.active ~= true then
                     node:SetActive(true)
@@ -508,7 +526,16 @@ function M.new(opts)
                     bump(self.stats_data, "layer_setup")
                 end
                 if M.supports_image_type_write(img) then
-                    local want_type = itype == "basic" and img_type_basic or img_type_stretch
+                    local want_type
+                    if itype == "basic" then
+                        want_type = img_type_basic
+                    elseif itype == "stretch" then
+                        want_type = img_type_stretch
+                    elseif is_v5 and BORDER_DEFAULT_BASIC[img] then
+                        want_type = img_type_basic
+                    else
+                        want_type = img_type_stretch
+                    end
                     if lc.image_type ~= want_type then
                         node.imageType = want_type
                         lc.image_type = want_type
@@ -525,11 +552,11 @@ function M.new(opts)
                     lc.w, lc.h = pw, ph
                     bump(self.stats_data, "layer_setup")
                 end
-                if not near(lc.rot, rot, EPS_ROT) then
+                if not near(lc.rx, rx, EPS_ROT) or not near(lc.ry, ry, EPS_ROT) or not near(lc.rot, rot, EPS_ROT) then
                     if type(node.SetLocalRotation) == "function" then
-                        node:SetLocalRotation(0, 0, rot)
+                        node:SetLocalRotation(rx, ry, rot)
                     end
-                    lc.rot = rot
+                    lc.rx, lc.ry, lc.rot = rx, ry, rot
                     bump(self.stats_data, "layer_setup")
                 end
                 if not near(lc.sx, lsx, EPS_SCALE) or not near(lc.sy, lsy, EPS_SCALE) then

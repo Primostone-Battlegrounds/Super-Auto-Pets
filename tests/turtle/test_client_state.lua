@@ -743,15 +743,17 @@ function tests.p5a_polish_regressions()
     assert(has_feedback(c2:drain_feedback(), "swap") ~= nil, "same-species drag onto Lv3 must swap instead of error")
     assert(#shop.team == 2 and shop.team[2].level == 3)
 
-    -- (d) P0-1: token art fallback when requested as "pet" + rim-skip keeps layers <= 35L
+    -- (d) P0-1: token art fallback when requested as "pet" + rim-skip keeps layers within pool cap (35L v4 / 44L v5)
     local lookup = common.make_sticker_lookup(art_turtle)
     for _, tok_id in ipairs({"bee", "bus", "chick", "dirty_rat", "ram", "zombie_cricket", "zombie_fly"}) do
         local layers = lookup(tok_id, "pet")
-        assert(type(layers) == "table" and #layers > 0 and #layers <= 35, "token fallback failed for " .. tok_id)
+        local max_l = (type(layers) == "table" and (layers.v5 or layers.canvas == 100)) and 44 or 35
+        assert(type(layers) == "table" and #layers > 0 and #layers <= max_l, "token fallback failed for " .. tok_id)
     end
     for _, p in ipairs(catalog.pets) do
         local layers = lookup(p.id, "pet")
-        assert(type(layers) == "table" and #layers > 0 and #layers <= 35, "creature exceeds 35L: " .. p.id .. " (" .. tostring(layers and #layers) .. ")")
+        local max_l = (type(layers) == "table" and (layers.v5 or layers.canvas == 100)) and 44 or 35
+        assert(type(layers) == "table" and #layers > 0 and #layers <= max_l, "creature exceeds cap: " .. p.id .. " (" .. tostring(layers and #layers) .. ")")
     end
     for _, f in ipairs(catalog.foods) do
         local layers = lookup(f.id, "food")

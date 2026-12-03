@@ -85,9 +85,9 @@ local palette = require("autopets.art_palette")
 
 -- 2. Verify all 106 IDs across the 4 catalogs, layer budgets, bounds, primitives, colours & uniqueness
 local categories = {
-    {name = "pet", min_layers = 10, max_layers = 40, ids = {to_set(expected.pet_regular, expected.pet_rare)}},
-    {name = "token", min_layers = 10, max_layers = 40, ids = {to_set(expected.token)}},
-    {name = "food", min_layers = 8, max_layers = 32, ids = {to_set(expected.food_regular, expected.food_generated)}},
+    {name = "pet", min_layers = 10, max_layers = 44, ids = {to_set(expected.pet_regular, expected.pet_rare)}},
+    {name = "token", min_layers = 10, max_layers = 44, ids = {to_set(expected.token)}},
+    {name = "food", min_layers = 8, max_layers = 36, ids = {to_set(expected.food_regular, expected.food_generated)}},
     {name = "perk", min_layers = 5, max_layers = 24, ids = {to_set(expected.perk)}},
 }
 
@@ -114,43 +114,76 @@ for _, cat in ipairs(categories) do
         assert(size >= cat.min_layers and size <= cat.max_layers,
             string.format("%s layer count %d outside %d..%d", label, size, cat.min_layers, cat.max_layers))
 
+        local is_v5 = layers.v5 == true or layers.canvas == 100
+        local canvas = (type(layers.canvas) == "number" and layers.canvas > 0) and layers.canvas or 44
+        local half = canvas * 0.5
+        if not is_v5 then
+            local v4_max = (cat.name == "food") and 32 or (cat.name == "perk" and 24 or 40)
+            assert(size <= v4_max, string.format("%s v4 layer count %d > %d", label, size, v4_max))
+        end
+
         local colours, geometry, painted = {}, {}, {}
+        local min_luma, max_luma = 255, 0
         for i, layer in ipairs(layers) do
             local where = label .. "[" .. i .. "]"
             local nfields = dense_size(layer, where)
-            assert(nfields >= 8 and nfields <= 10, where .. " must have 8 to 10 integers")
-            for _, value in ipairs(layer) do
-                assert(math.type(value) == "integer", where .. " must contain integers only")
-            end
-            local image, x, y, w, h, r, g, b, rot, alpha = table.unpack(layer)
-            rot = rot or 0
-            alpha = alpha or 255
-            assert(palette.valid_primitives[image], where .. " unsupported primitive " .. tostring(image))
-            assert(w > 0 and h > 0, where .. " non-positive dimensions")
-            assert(rot >= -360 and rot <= 360, where .. " rotation outside -360..360")
-            assert(alpha >= 0 and alpha <= 255, where .. " alpha outside 0..255")
-            assert(x >= -22 and x <= 22 and y >= -22 and y <= 22 and w <= 44 and h <= 44,
-                where .. " exceeds 44x44 bounds")
-            if rot == 0 then
-                assert(2 * math.abs(x) + w <= 44 and 2 * math.abs(y) + h <= 44,
-                    where .. " exceeds 44x44 bounds")
+            if is_v5 then
+                assert(nfields >= 8 and nfields <= 15, where .. " v5 layer must have 8 to 15 fields")
             else
-                local bw, bh = palette.rotated_bounds(image, w, h, rot)
-                assert(2 * math.abs(x) + bw <= 45.0 and 2 * math.abs(y) + bh <= 45.0,
-                    where .. " rotated layer exceeds 44x44 safe bounds")
+                assert(nfields >= 8 and nfields <= 10, where .. " must have 8 to 10 integers")
+                for _, value in ipairs(layer) do
+                    assert(math.type(value) == "integer", where .. " must contain integers only")
+                end
+            end
+            local image, x, y, w, h, r, g, b = layer[1], layer[2], layer[3], layer[4], layer[5], layer[6], layer[7], layer[8]
+            local rot = layer[9] or 0
+            local alpha = layer[10] or 255
+            local sx, sy = layer[11] or 1, layer[12] or 1
+            local itype = layer[13]
+            local rx, ry = layer[14] or 0, layer[15] or 0
+            assert(palette.valid_primitives[image], where .. " unsupported primitive " .. tostring(image))
+            assert(type(x) == "number" and type(y) == "number" and type(w) == "number" and type(h) == "number",
+                where .. " geometry must be numeric")
+            assert(w > 0 and h > 0, where .. " non-positive dimensions")
+            assert(rot >= -360 and rot <= 360 and rx >= -360 and rx <= 360 and ry >= -360 and ry <= 360,
+                where .. " rotation outside -360..360")
+            assert(alpha >= 0 and alpha <= 255, where .. " alpha outside 0..255")
+            assert(sx ~= 0 and sy ~= 0, where .. " zero scale")
+            if itype ~= nil then
+                assert(itype == "" or itype == "basic" or itype == "stretch", where .. " invalid image_type")
+            end
+            assert(x >= -half and x <= half and y >= -half and y <= half and w <= canvas and h <= canvas,
+                where .. " exceeds canvas bounds")
+            if not is_v5 then
+                if rot == 0 then
+                    assert(2 * math.abs(x) + w <= 44 and 2 * math.abs(y) + h <= 44,
+                        where .. " exceeds 44x44 bounds")
+                else
+                    local bw, bh = palette.rotated_bounds(image, w, h, rot)
+                    assert(2 * math.abs(x) + bw <= 45.0 and 2 * math.abs(y) + bh <= 45.0,
+                        where .. " rotated layer exceeds 44x44 safe bounds")
+                end
             end
             assert(r >= 0 and r <= 255 and g >= 0 and g <= 255 and b >= 0 and b <= 255,
                 where .. " invalid RGB channel")
-            colours[(r << 16) | (g << 8) | b] = true
-            geometry[i] = string.format("%d,%d,%d,%d,%d,%d", image, x, y, w, h, rot)
+            local luma = 0.299 * r + 0.587 * g + 0.114 * b
+            if luma < min_luma then min_luma = luma end
+            if luma > max_luma then max_luma = luma end
+            colours[(math.floor(r) << 16) | (math.floor(g) << 8) | math.floor(b)] = true
+            geometry[i] = string.format("%d,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f", image, x, y, w, h, rot, rx, ry)
             painted[i] = table.concat(layer, ",")
         end
 
         local colour_count = 0
         for _ in pairs(colours) do colour_count = colour_count + 1 end
         assert(colour_count >= 5, label .. " must use at least 5 distinct colours")
-        assert(colours[0x1E1512], label .. " missing outline colour #1E1512")
-        assert(colours[0xFFF9E8], label .. " missing highlight colour #FFF9E8")
+        if is_v5 then
+            assert(min_luma <= 75, label .. " v5 portrait missing dark outline tone")
+            assert(max_luma >= 180, label .. " v5 portrait missing bright highlight tone")
+        else
+            assert(colours[0x1E1512], label .. " missing outline colour #1E1512")
+            assert(colours[0xFFF9E8], label .. " missing highlight colour #FFF9E8")
+        end
 
         local geom_sig = table.concat(geometry, "/")
         local paint_sig = table.concat(painted, "/")
@@ -195,7 +228,7 @@ local legacy_art = require("autopets.art")
 local saved_enum, saved_color, saved_layers = _G.Enum, _G.Color, _G.portrait_layers
 _G.Enum = {ImageSource = {StaticReference = 1}, ImageType = {Stretch = 2}}
 _G.Color = function(r, g, b, a) return {r, g, b, a} end
-_G.portrait_layers = 40
+_G.portrait_layers = 45
 
 local ok_np, err_np = pcall(function()
     local bind_portrait = require("native_portrait")
@@ -250,9 +283,9 @@ local ok_np, err_np = pcall(function()
     assert(nodes["Slot3/Portrait/Layer1"].w == art_turtle.perk.honey[1][4] * 1.5)
     assert(not nodes["Slot3/Portrait/Layer" .. (#art_turtle.perk.honey + 1)].visible)
 
-    -- 4d. Clearing hides all 40 layers
+    -- 4d. Clearing hides all 45 layers
     draw("Slot3/Portrait", nil)
-    for i = 1, 40 do
+    for i = 1, 45 do
         assert(not nodes["Slot3/Portrait/Layer" .. i].visible and not nodes["Slot3/Portrait/Layer" .. i].active)
     end
 end)
