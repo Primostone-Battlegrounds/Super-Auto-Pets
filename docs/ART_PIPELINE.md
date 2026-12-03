@@ -8,9 +8,11 @@
 
 | 实体 | 存储位置 / 载体 | 职责 |
 |---|---|---|
-| **Master Artwork** | `art_work/masters/master_<id>_v1*.jpg` | 通过审美评审的精品 2D 原创设计稿（美术意图 SSOT） |
-| **Asset Manifest** | `art_work/asset_manifest.json` | 单份轻量 JSON 清单，记录全部 68 项动物/召唤物的设计稿 SHA-256、生图模型、拟合路线、指标与验收状态 |
-| **Fit-ready & Fitted JSON** | `art_work/rollout/<id>.json` | 预处理及配对描边拟合中间产物（`canvas = 100`，`[-50, 50]` 浮点坐标） |
+| **Master Artwork** | `art_work/masters/master_<id>_v7.jpg` | 通过审美评审的精品 2D 原创设计稿（512×512 紧凑 JPEG，随常规 Git 持久化，不含 Git LFS） |
+| **Semantic Anchors** | `art_work/anchors/<id>.json` | 轻量语义锚点（`head_bbox`、`visible_eyes`、`eye_style`、`snout_or_beak_bbox`、`anatomy_hints`），防止身体高光劫持、鼻吻误判为眼、斜眼偏移与断肢 |
+| **Prompts** | `art_work/prompts/` | 各批次生图提示词与风格模板记录 |
+| **Asset Manifest** | `art_work/asset_manifest.json` | 单份轻量 JSON 清单，记录全部 68 项动物/召唤物的设计稿与拟合 JSON 双 SHA-256、真实溯源状态（历史未回收资产与 M1 重制资产分明）、指标与验收状态 |
+| **Fitted JSON** | `art_work/rollout/<id>.json` | 配对描边拟合产物与独立 QA 审计结果（`canvas = 100`，`[-50, 50]` 浮点坐标，`qa_pass`） |
 | **Native Portrait (运行时 SSOT)** | `src/autopets/art_turtle_t1_t3.lua`、`src/autopets/art_turtle_t4_t6.lua`、`src/autopets/art_turtle_items.lua` | 商店、编队、五对五战斗、图鉴共享的唯一原生图元定义 |
 | **Frozen Candidate GIL** | `build/super-auto-pets-v5-art-candidate.gil` | 冻结可交付包，所有验证必须绑定同一候选 GIL 及其 SHA-256 |
 
@@ -23,7 +25,7 @@
 ### 统一风格提示词模板
 > Cute 2D storybook casual game character illustration of a **[SPECIES + KEY TRAITS]**, full body, facing right in 3/4 side view, charming expressive dark eyes with white specular dot, clean consistent warm dark-brown outline (`#231712`), soft 2-tone cel shading, pure flat solid white background (`#FFFFFF`), centered with ~15% padding, no cast shadow, no text, no frame, no props except species signature trait.
 
-- **参考图锚定**：除首批基准样本（`beaver`、`otter`）外，每批生图均附带 `master_beaver_v1` 与 `master_otter_v1` 作为风格参考，确保全库描边粗细、配色饱和度、头身比例与右向朝向严格统一。
+- **参考图锚定**：除首批基准样本（`beaver`、`otter`）外，每批生图均附带风格参考或统一模板，确保全库描边粗细、配色饱和度、头身比例与右向朝向严格统一。
 - **质量硬门槛**：必须纯白底、完整剪影不裁边、右向、物种特征清晰（门牙/贝壳/条纹/鹿角/尾羽/翅膀/绷带等）、无多余文字或地面投影。
 
 ---
@@ -56,34 +58,39 @@
 
 ---
 
-## 4. 拟合管线与标准命令（Route B2 · v6.5 Paired-Outline）
+## 4. 拟合管线与标准命令（Route B2 · v7.0 Anchored Paired-Outline）
 
-核心拟合器位于 `scripts/art_fit/`：
-- `preprocess.py`：白底抠图、轮廓归一化、物种特征与面部 ROI 检测（含深色+彩色双路径眼睛检测）。
-- `primitives.py`：与 Beyond Simulator 完全对齐的官方图元光栅化器（`Ry * Rx * Rz` 旋转顺序与缓存官方 PNG）。
-- `fitter.py`（v6.5 配对描边结构化拟合）：
-  1. **配对描边主干**：每个有机部位以成对 `(深色 +2T 描边底图元, 彩色填充图元)` 同步放置，彻底消除断线与黑色锯齿碎渣；
-  2. **连通剪影不变量与亮边外溢墙**：防止高对比亮色边缘/条纹外溢到背景；
-  3. **尾段预算封顶（<=4 段）**：防止长尾物种（如 `cat`）挤占五官层数；
-  4. **Z 顶层五官保底**：确保眼睛（黑瞳+白色高光或特色彩眼）、鼻吻与核心物种特征位于最高图层，避免被身体色块吞没。
-- `batch_fit.py`：批量拟合与自动 QA 拼图生成（检测 `MISSING_EYE`、IoU、Bleed、wPSNR、Face PSNR）。
-- `scripts/emit-v5-lua.py`：超紧凑 Lua 代码发射器，自动按 ID 路由至 `art_turtle_t1_t3.lua`（37 项）与 `art_turtle_t4_t6.lua`（31 项）。
+核心拟合器与硬门禁位于 `scripts/art_fit/`：
+- `anchors.py`：加载并校验 `art_work/anchors/<id>.json` 语义锚点。
+- `preprocess.py`：白底抠图、轮廓归一化、语义锚点引导的 Head ROI 与重要度权重图生成。
+- `primitives.py`：与 Beyond Simulator 完全对齐的官方图元光栅化器（`Ry * Rx * Rz`），自动从 `SAP_PRIM_CACHE_DIR` / `QXQY_IMAGE_CACHE_DIR` / `~/.cache/beyond-simulator/images/` 解析缓存并在缺失时自动从 `https://oss.070077.xyz/images/{sprite,border}/<id>.{png,json}` 拉取（不再依赖 `/tmp/sap-prim-probe`）。
+- `render_utils.py`：共享字体、背景与对比拼图渲染工具。
+- `fitter.py`（v7.0 配对描边结构化拟合）：
+  1. **黑眼+彩眼联合头部打分**：彻底修复早期深色眼优先劫持彩眼（如僵尸蟋蟀复眼）的缺陷，并结合 `head_bbox` 与 `snout_or_beak_bbox` 防止身体高光或鼻吻误判为眼；
+  2. **配对描边主干 + 前沿连通生长（Connected Frontier Growth）**：以 `alpha >= 0.55` 实体重叠约束保证四肢、弯曲尾巴与躯干无缝连通（`CC = 1`），无悬空断肢；
+  3. **眼睛对齐与无杂弧保护**：限制双眼高度差（`max_eye_dy`）与单眼侧视数量（`visible_eyes`），避免斜眼偏移与企鹅喙下杂弧；
+  4. **Z 顶层五官保底**：确保眼睛（黑瞳/彩眼+高光）、鼻吻与核心物种特征位于最高图层。
+- `qa_gate.py`：独立语义锚点 QA 审计与导出硬门禁（校验眼位/头区/彩眼/鼻吻排错/连通性/指标一致性）。
+- `batch_fit.py`：并行批量拟合与 QA 拼图生成，QA 未通过时标记 `qa_pass: false` 并默认返回非零退出码。
+- `scripts/emit-v5-lua.py`：紧凑 Lua 代码发射器，内置硬 QA 门禁，拒绝导出任何 `qa_pass != true` 或清单拒收的资产（仅显式传入 `--unsafe-allow-qa-fail` 调试开关可绕过）。
 
 ### 新增或重做单只/批量动物的标准命令
 
 ```bash
-# 1. 对单只或整批 Master Artwork 执行 v6.5 配对描边拟合（44 层预算，canvas=100）
+# 1. 对单只或整批 Master Artwork 执行 v7.0 锚点引导配对描边拟合（44 层预算，canvas=100）
 python3 scripts/art_fit/batch_fit.py \
+  --batch m1_rep7 \
   --masters-dir art_work/masters \
+  --anchors-dir art_work/anchors \
   --out-dir art_work/rollout \
   --budget 44 \
-  --ids cat,beaver,otter
+  --ids skunk,penguin,zombie_cricket,gorilla,boar,elephant,leopard
 
-# 2. 将拟合产物发射为紧凑 Lua 定义并写回源码
+# 2. 通过硬 QA 门禁校验并将拟合产物发射为紧凑 Lua 定义写回源码
 python3 scripts/emit-v5-lua.py --batch-dir art_work/rollout
 
-# 3. 离线渲染 106 项统一图鉴（草地 66px + 木纹 44px）并目检
-python3 scripts/render-turtle-atlas.py --out docs/media/turtle-v5-atlas.png
+# 3. 运行反例与洁净环境可复现性单元测试
+python3 -m unittest discover -s tests/art -v
 
 # 4. 全量自动化单元测试与代码体积/预算校验（Lua 5.4 + 5.3 + 原生布局）
 sh scripts/check-turtle.sh --fast

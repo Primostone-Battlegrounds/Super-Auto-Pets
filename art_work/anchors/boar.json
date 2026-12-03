@@ -1,0 +1,50 @@
+{
+  "animal_id": "boar",
+  "version": 1,
+  "head_bbox": [
+    0.0,
+    -18.0,
+    44.0,
+    24.0
+  ],
+  "visible_eyes": 2,
+  "eye_style": "dark",
+  "eye_centers_hint": [
+    [
+      14.5,
+      5.0
+    ],
+    [
+      32.0,
+      6.5
+    ]
+  ],
+  "max_eye_dy": 4.0,
+  "snout_or_beak_bbox": [
+    28.0,
+    -14.0,
+    44.0,
+    1.0
+  ],
+  "anatomy_hints": {
+    "no_stray_arcs": true,
+    "connect_limbs": true,
+    "key_parts": [
+      "snout",
+      "tusks",
+      "mane_crest",
+      "legs"
+    ],
+    "occlusion_order": [
+      "tail",
+      "far_legs",
+      "body",
+      "mane_crest",
+      "near_legs",
+      "head",
+      "snout",
+      "tusks"
+    ],
+    "render_nostrils": true
+  }
+}

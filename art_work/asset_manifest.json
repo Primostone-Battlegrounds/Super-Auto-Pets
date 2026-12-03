@@ -1,7 +1,7 @@
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "baseline_commit": "9459f589",
-  "feature_branch": "feat/art-v5-breakthrough",
+  "feature_branch": "wt/art-pipeline",
   "channel_audit": {
     "codex_native_image": {
       "status": "unavailable",
@@ -60,7 +60,11 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t1_t3.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.armadillo": {
       "id": "armadillo",
@@ -87,7 +91,11 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t4_t6.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.badger": {
       "id": "badger",
@@ -114,8 +122,12 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t1_t3.lua",
-      "status": "gate3_approved_p2_polish",
-      "gate3_note": "P2 non-blocking: eye sits inside dark facial stripe at 44px"
+      "status": "historical_pr104_unverified",
+      "gate3_note": "P2 non-blocking: eye sits inside dark facial stripe at 44px",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.beaver": {
       "id": "beaver",
@@ -139,7 +151,11 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t1_t3.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "token.bee": {
       "id": "bee",
@@ -166,7 +182,11 @@
       },
       "remediated_round": "v6.5_remediation",
       "target_lua": "src/autopets/art_turtle_t1_t3.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.bison": {
       "id": "bison",
@@ -193,7 +213,11 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t4_t6.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.blowfish": {
       "id": "blowfish",
@@ -220,34 +244,50 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t4_t6.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.boar": {
       "id": "boar",
       "kind": "pet",
       "role": "rollout",
-      "master_artwork": "art_work/masters/master_boar_v1.jpg",
-      "master_sha256": "2579c18e86744911d4a0b9fc201b78dc2c89e0b96d3bcb7d0a95c41fb98169b5",
+      "master_artwork": "art_work/masters/master_boar_v7.jpg",
+      "master_sha256": "f0decafc6351059ce2ac0f095a446ca07165e1d6e909e170ae641277083753b0",
       "generator_channel": "antigravity_generate_image",
       "generator_model": "gemini-3.1-flash-image",
-      "style_reference": [
-        "art_work/masters/master_beaver_v1_1796225227095.jpg",
-        "art_work/masters/master_otter_v1_1796225226449.jpg"
-      ],
-      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fit_route": "Route_B2_v7.0_paired_outline_anchored",
       "fitted_json": "art_work/rollout/boar.json",
       "layer_count": 44,
       "canvas": 100,
       "no_auto_rim": true,
       "metrics": {
-        "silhouette_iou": 0.9462,
-        "bleed_ratio": 0.0165,
-        "weighted_psnr": 21.89,
-        "face_roi_psnr": 14.76
+        "silhouette_iou": 0.9345,
+        "bleed_ratio": 0.0132,
+        "weighted_psnr": 21.69,
+        "face_roi_psnr": 15.28,
+        "fg_psnr": 16.49,
+        "rendered_components": 1,
+        "eyes_rendered": 2,
+        "eyes_in_master": 2,
+        "thin_appendage_recall": 0.7685
       },
-      "remediated_round": "none",
+      "remediated_round": "m1_v7_rep7_r2",
       "target_lua": "src/autopets/art_turtle_t4_t6.lua",
-      "status": "gate3_approved"
+      "status": "m1_rep7_verified",
+      "source": "regenerated_m1_v7",
+      "master_recovery_status": "committed_in_repo",
+      "review_status": "m1_verified",
+      "anchor_file": "art_work/anchors/boar.json",
+      "anchor_sha256": "9b704b9a372ad32d35d6e8e9ba2b35af78e04a62884c6ab4de6ba65028c52948",
+      "fitted_json_sha256": "705d89ccb8bd90399c63c4eaa7b64a61568f5a2b29ce0caf22fc4bb2e1d1b129",
+      "prompt_ref": "art_work/prompts/m1_rep7_prompts.json",
+      "fitter_version": "v7.0_anchored_paired_outline",
+      "fitter_sha256": "57f6ae69497c63fa566644256bf94f305cc42611fd6b1f1f94620bc9307a57e0",
+      "qa_pass": true,
+      "qa_flags": []
     },
     "token.bus": {
       "id": "bus",
@@ -274,7 +314,11 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t1_t3.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.camel": {
       "id": "camel",
@@ -301,7 +345,11 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t1_t3.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.cat": {
       "id": "cat",
@@ -328,7 +376,11 @@
       },
       "remediated_round": "v6.4_cat_tail_and_eyes",
       "target_lua": "src/autopets/art_turtle_t4_t6.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "token.chick": {
       "id": "chick",
@@ -355,7 +407,11 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t1_t3.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.cow": {
       "id": "cow",
@@ -382,7 +438,11 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t4_t6.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.crab": {
       "id": "crab",
@@ -409,7 +469,11 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t1_t3.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.cricket": {
       "id": "cricket",
@@ -436,8 +500,12 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t1_t3.lua",
-      "status": "gate3_approved_p2_polish",
-      "gate3_note": "P2 non-blocking: slightly thick white curved antenna highlight at zoom"
+      "status": "historical_pr104_unverified",
+      "gate3_note": "P2 non-blocking: slightly thick white curved antenna highlight at zoom",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.crocodile": {
       "id": "crocodile",
@@ -464,7 +532,11 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t4_t6.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.deer": {
       "id": "deer",
@@ -491,7 +563,11 @@
       },
       "remediated_round": "v6.5_remediation",
       "target_lua": "src/autopets/art_turtle_t4_t6.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "token.dirty_rat": {
       "id": "dirty_rat",
@@ -518,7 +594,11 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t1_t3.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.dodo": {
       "id": "dodo",
@@ -545,7 +625,11 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t1_t3.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.dog": {
       "id": "dog",
@@ -572,7 +656,11 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t1_t3.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.dolphin": {
       "id": "dolphin",
@@ -599,7 +687,11 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t1_t3.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.dragon": {
       "id": "dragon",
@@ -626,7 +718,11 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t4_t6.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.duck": {
       "id": "duck",
@@ -653,34 +749,49 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t1_t3.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.elephant": {
       "id": "elephant",
       "kind": "pet",
       "role": "rollout",
-      "master_artwork": "art_work/masters/master_elephant_v1.jpg",
-      "master_sha256": "059a60cb04c5e839737cef5df186162e1b48aa5d6782ea17dd5e155f470eae27",
+      "master_artwork": "art_work/masters/master_elephant_v7.jpg",
+      "master_sha256": "8fd048af865ed2777597bb0c37f0739ee978b21ef21a49fba7d5f09dbcead579",
       "generator_channel": "antigravity_generate_image",
       "generator_model": "gemini-3.1-flash-image",
-      "style_reference": [
-        "art_work/masters/master_beaver_v1_1796225227095.jpg",
-        "art_work/masters/master_otter_v1_1796225226449.jpg"
-      ],
-      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fit_route": "Route_B2_v7.0_paired_outline_anchored",
       "fitted_json": "art_work/rollout/elephant.json",
       "layer_count": 44,
       "canvas": 100,
       "no_auto_rim": true,
       "metrics": {
-        "silhouette_iou": 0.953,
-        "bleed_ratio": 0.0222,
-        "weighted_psnr": 18.13,
-        "face_roi_psnr": 14.41
+        "silhouette_iou": 0.9609,
+        "bleed_ratio": 0.013,
+        "weighted_psnr": 18.36,
+        "face_roi_psnr": 13.64,
+        "fg_psnr": 13.57,
+        "rendered_components": 1,
+        "eyes_rendered": 1,
+        "eyes_in_master": 1
       },
-      "remediated_round": "none",
+      "remediated_round": "m1_v7_rep7",
       "target_lua": "src/autopets/art_turtle_t1_t3.lua",
-      "status": "gate3_approved"
+      "status": "m1_rep7_verified",
+      "source": "regenerated_m1_v7",
+      "master_recovery_status": "committed_in_repo",
+      "review_status": "m1_verified",
+      "anchor_file": "art_work/anchors/elephant.json",
+      "anchor_sha256": "844e488d9c7017a6e7457ee95d6ed69b0b3d6139da7e6862e520cd1d0ad3ad83",
+      "fitted_json_sha256": "73280221bdd514987b01cff351b7aaf4eb83843a7c797751bfa4e0555c5ee7b8",
+      "prompt_ref": "art_work/prompts/m1_rep7_prompts.json",
+      "fitter_version": "v7.0",
+      "fitter_sha256": "468de2ab8b0af8d5be505e7161953d6a41782ec1d6016436793ab57cda782b40",
+      "qa_pass": true,
+      "qa_flags": []
     },
     "pet.fish": {
       "id": "fish",
@@ -707,7 +818,11 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t1_t3.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.flamingo": {
       "id": "flamingo",
@@ -734,7 +849,11 @@
       },
       "remediated_round": "v6.5_remediation",
       "target_lua": "src/autopets/art_turtle_t1_t3.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.fly": {
       "id": "fly",
@@ -761,7 +880,11 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t4_t6.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.giraffe": {
       "id": "giraffe",
@@ -788,34 +911,50 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t1_t3.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.gorilla": {
       "id": "gorilla",
       "kind": "pet",
       "role": "rollout",
-      "master_artwork": "art_work/masters/master_gorilla_v1.jpg",
-      "master_sha256": "afd60864008c50bd5c51ec988d0417658f264449b1e9d7c92eb33ff60e8447de",
+      "master_artwork": "art_work/masters/master_gorilla_v7.jpg",
+      "master_sha256": "5a5ed292b913dfa5515e9d4c286da849a989002cd54e73320382012c63953828",
       "generator_channel": "antigravity_generate_image",
       "generator_model": "gemini-3.1-flash-image",
-      "style_reference": [
-        "art_work/masters/master_beaver_v1_1796225227095.jpg",
-        "art_work/masters/master_otter_v1_1796225226449.jpg"
-      ],
-      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fit_route": "Route_B2_v7.0_paired_outline_anchored",
       "fitted_json": "art_work/rollout/gorilla.json",
       "layer_count": 44,
       "canvas": 100,
       "no_auto_rim": true,
       "metrics": {
-        "silhouette_iou": 0.9698,
-        "bleed_ratio": 0.0135,
-        "weighted_psnr": 22.08,
-        "face_roi_psnr": 15.75
+        "silhouette_iou": 0.9703,
+        "bleed_ratio": 0.0086,
+        "weighted_psnr": 21.37,
+        "face_roi_psnr": 14.27,
+        "fg_psnr": 16.17,
+        "rendered_components": 1,
+        "eyes_rendered": 2,
+        "eyes_in_master": 2,
+        "thin_appendage_recall": 1.0
       },
-      "remediated_round": "none",
+      "remediated_round": "m1_v7_rep7_r3",
       "target_lua": "src/autopets/art_turtle_t4_t6.lua",
-      "status": "gate3_approved"
+      "status": "m1_rep7_verified",
+      "source": "regenerated_m1_v7",
+      "master_recovery_status": "committed_in_repo",
+      "review_status": "m1_verified",
+      "anchor_file": "art_work/anchors/gorilla.json",
+      "anchor_sha256": "e9dfa16c6081f84aab5c93e629cdd51b7d1779d781acf93a98d2f69821af41e5",
+      "fitted_json_sha256": "d42b3b8bd7272aff4daa79c29065022ffbe17e0a1d1f3b145b90697c85c68293",
+      "prompt_ref": "art_work/prompts/m1_rep7_prompts.json",
+      "fitter_version": "v7.0_anchored_paired_outline",
+      "fitter_sha256": "f7686e4cc4b7620c785b810932ae2b2c1c6164938e84c3fb4e13bbeb78832ab7",
+      "qa_pass": true,
+      "qa_flags": []
     },
     "pet.hedgehog": {
       "id": "hedgehog",
@@ -842,7 +981,11 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t1_t3.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.hippo": {
       "id": "hippo",
@@ -869,7 +1012,11 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t4_t6.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.horse": {
       "id": "horse",
@@ -896,7 +1043,11 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t1_t3.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.kangaroo": {
       "id": "kangaroo",
@@ -923,34 +1074,49 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t1_t3.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.leopard": {
       "id": "leopard",
       "kind": "pet",
       "role": "rollout",
-      "master_artwork": "art_work/masters/master_leopard_v1.jpg",
-      "master_sha256": "29808a5444c41f143fe9c9fd3b5ac72120f8539077b9d1ff40e473444838ac53",
+      "master_artwork": "art_work/masters/master_leopard_v7.jpg",
+      "master_sha256": "e189a67e50250da50f7ad3b927021538bbfe030bbe36a56365230c733805c3a9",
       "generator_channel": "antigravity_generate_image",
       "generator_model": "gemini-3.1-flash-image",
-      "style_reference": [
-        "art_work/masters/master_beaver_v1_1796225227095.jpg",
-        "art_work/masters/master_otter_v1_1796225226449.jpg"
-      ],
-      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fit_route": "Route_B2_v7.0_paired_outline_anchored",
       "fitted_json": "art_work/rollout/leopard.json",
       "layer_count": 44,
       "canvas": 100,
       "no_auto_rim": true,
       "metrics": {
-        "silhouette_iou": 0.9034,
-        "bleed_ratio": 0.029,
-        "weighted_psnr": 17.23,
-        "face_roi_psnr": 11.34
+        "silhouette_iou": 0.9587,
+        "bleed_ratio": 0.0121,
+        "weighted_psnr": 18.84,
+        "face_roi_psnr": 13.49,
+        "fg_psnr": 12.74,
+        "rendered_components": 1,
+        "eyes_rendered": 2,
+        "eyes_in_master": 2
       },
-      "remediated_round": "v6.5_remediation",
+      "remediated_round": "m1_v7_rep7",
       "target_lua": "src/autopets/art_turtle_t4_t6.lua",
-      "status": "gate3_approved"
+      "status": "m1_rep7_verified",
+      "source": "regenerated_m1_v7",
+      "master_recovery_status": "committed_in_repo",
+      "review_status": "m1_verified",
+      "anchor_file": "art_work/anchors/leopard.json",
+      "anchor_sha256": "6b10fe2adab985efed5d76b77fcef05015c71880cde8ded824cb5630d7464a35",
+      "fitted_json_sha256": "35f9200c5d1b15657718fb65bc03174718de0bf5a36de703f3b62ec8ff795e71",
+      "prompt_ref": "art_work/prompts/m1_rep7_prompts.json",
+      "fitter_version": "v7.0",
+      "fitter_sha256": "468de2ab8b0af8d5be505e7161953d6a41782ec1d6016436793ab57cda782b40",
+      "qa_pass": true,
+      "qa_flags": []
     },
     "pet.mammoth": {
       "id": "mammoth",
@@ -977,7 +1143,11 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t4_t6.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.monkey": {
       "id": "monkey",
@@ -1004,7 +1174,11 @@
       },
       "remediated_round": "v6.5_remediation",
       "target_lua": "src/autopets/art_turtle_t4_t6.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.mosquito": {
       "id": "mosquito",
@@ -1031,7 +1205,11 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t1_t3.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.otter": {
       "id": "otter",
@@ -1055,7 +1233,11 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t1_t3.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.ox": {
       "id": "ox",
@@ -1082,7 +1264,11 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t1_t3.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.parrot": {
       "id": "parrot",
@@ -1109,7 +1295,11 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t4_t6.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.peacock": {
       "id": "peacock",
@@ -1136,34 +1326,49 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t1_t3.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.penguin": {
       "id": "penguin",
       "kind": "pet",
       "role": "holdout",
-      "master_artwork": "art_work/masters/master_penguin_v1.jpg",
-      "master_sha256": "d23e41d4d195b9588302c9f934f7248c7c008422497af75e90004e40bff14072",
+      "master_artwork": "art_work/masters/master_penguin_v7.jpg",
+      "master_sha256": "8ad79f1cde9e4793c58e5534850653eee693d9cad8e9ed3de938ca5243cb1cf8",
       "generator_channel": "antigravity_generate_image",
       "generator_model": "gemini-3.1-flash-image",
-      "style_reference": [
-        "art_work/masters/master_beaver_v1_1796225227095.jpg",
-        "art_work/masters/master_otter_v1_1796225226449.jpg"
-      ],
-      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fit_route": "Route_B2_v7.0_paired_outline_anchored",
       "fitted_json": "art_work/rollout/penguin.json",
       "layer_count": 44,
       "canvas": 100,
       "no_auto_rim": true,
       "metrics": {
-        "silhouette_iou": 0.9762,
-        "bleed_ratio": 0.007,
-        "weighted_psnr": 21.21,
-        "face_roi_psnr": 13.14
+        "silhouette_iou": 0.9574,
+        "bleed_ratio": 0.0079,
+        "weighted_psnr": 19.94,
+        "face_roi_psnr": 12.97,
+        "fg_psnr": 13.86,
+        "rendered_components": 1,
+        "eyes_rendered": 2,
+        "eyes_in_master": 2
       },
-      "remediated_round": "none",
+      "remediated_round": "m1_v7_rep7",
       "target_lua": "src/autopets/art_turtle_t4_t6.lua",
-      "status": "gate3_approved"
+      "status": "m1_rep7_verified",
+      "source": "regenerated_m1_v7",
+      "master_recovery_status": "committed_in_repo",
+      "review_status": "m1_verified",
+      "anchor_file": "art_work/anchors/penguin.json",
+      "anchor_sha256": "70912f2a9cde45e866840b60c4c088b4bda93b0ff2b8077fe0a217c561aa1743",
+      "fitted_json_sha256": "181ab9a59ba941393d2e23fde046651c1c0686be8f7913e8d87a341a662fe202",
+      "prompt_ref": "art_work/prompts/m1_rep7_prompts.json",
+      "fitter_version": "v7.0",
+      "fitter_sha256": "468de2ab8b0af8d5be505e7161953d6a41782ec1d6016436793ab57cda782b40",
+      "qa_pass": true,
+      "qa_flags": []
     },
     "pet.pig": {
       "id": "pig",
@@ -1190,7 +1395,11 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t1_t3.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.pigeon": {
       "id": "pigeon",
@@ -1217,7 +1426,11 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t1_t3.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.rabbit": {
       "id": "rabbit",
@@ -1244,7 +1457,11 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t1_t3.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "token.ram": {
       "id": "ram",
@@ -1271,7 +1488,11 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t1_t3.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.rat": {
       "id": "rat",
@@ -1298,7 +1519,11 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t1_t3.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.rhino": {
       "id": "rhino",
@@ -1325,7 +1550,11 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t4_t6.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.rooster": {
       "id": "rooster",
@@ -1352,7 +1581,11 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t4_t6.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.scorpion": {
       "id": "scorpion",
@@ -1379,7 +1612,11 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t4_t6.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.seal": {
       "id": "seal",
@@ -1406,7 +1643,11 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t4_t6.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.shark": {
       "id": "shark",
@@ -1433,7 +1674,11 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t4_t6.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.sheep": {
       "id": "sheep",
@@ -1460,34 +1705,49 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t1_t3.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.skunk": {
       "id": "skunk",
       "kind": "pet",
       "role": "rollout",
-      "master_artwork": "art_work/masters/master_skunk_v1.jpg",
-      "master_sha256": "388069f70dad69da4046ab22fa094bda89706c27220b0470d594adec295156fb",
+      "master_artwork": "art_work/masters/master_skunk_v7.jpg",
+      "master_sha256": "1a705ab4b9db373e785404fbb126a175adcd7b0b748acea3835e37fdb48a01ff",
       "generator_channel": "antigravity_generate_image",
       "generator_model": "gemini-3.1-flash-image",
-      "style_reference": [
-        "art_work/masters/master_beaver_v1_1796225227095.jpg",
-        "art_work/masters/master_otter_v1_1796225226449.jpg"
-      ],
-      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fit_route": "Route_B2_v7.0_paired_outline_anchored",
       "fitted_json": "art_work/rollout/skunk.json",
       "layer_count": 44,
       "canvas": 100,
       "no_auto_rim": true,
       "metrics": {
-        "silhouette_iou": 0.9477,
-        "bleed_ratio": 0.0292,
-        "weighted_psnr": 18.56,
-        "face_roi_psnr": 14.46
+        "silhouette_iou": 0.9449,
+        "bleed_ratio": 0.0123,
+        "weighted_psnr": 19.52,
+        "face_roi_psnr": 13.79,
+        "fg_psnr": 11.36,
+        "rendered_components": 1,
+        "eyes_rendered": 2,
+        "eyes_in_master": 2
       },
-      "remediated_round": "none",
+      "remediated_round": "m1_v7_rep7",
       "target_lua": "src/autopets/art_turtle_t4_t6.lua",
-      "status": "gate3_approved"
+      "status": "m1_rep7_verified",
+      "source": "regenerated_m1_v7",
+      "master_recovery_status": "committed_in_repo",
+      "review_status": "m1_verified",
+      "anchor_file": "art_work/anchors/skunk.json",
+      "anchor_sha256": "ae024e34782e9002fd442d93108e0b3f9ff0628e7aba5d224ff93a2fbba32343",
+      "fitted_json_sha256": "7c5e325abdd2c67ad8adc7a4787f1f99159fb4c5aed5fc99f191a894128efad1",
+      "prompt_ref": "art_work/prompts/m1_rep7_prompts.json",
+      "fitter_version": "v7.0",
+      "fitter_sha256": "468de2ab8b0af8d5be505e7161953d6a41782ec1d6016436793ab57cda782b40",
+      "qa_pass": true,
+      "qa_flags": []
     },
     "rare.sloth": {
       "id": "sloth",
@@ -1514,7 +1774,11 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t4_t6.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.snail": {
       "id": "snail",
@@ -1541,7 +1805,11 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t1_t3.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.snake": {
       "id": "snake",
@@ -1568,7 +1836,11 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t4_t6.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.spider": {
       "id": "spider",
@@ -1595,8 +1867,12 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t1_t3.lua",
-      "status": "gate3_approved_p2_polish",
-      "gate3_note": "P2 non-blocking: legs tucked close to body; future polish could splay legs wider"
+      "status": "historical_pr104_unverified",
+      "gate3_note": "P2 non-blocking: legs tucked close to body; future polish could splay legs wider",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.squirrel": {
       "id": "squirrel",
@@ -1623,7 +1899,11 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t4_t6.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.swan": {
       "id": "swan",
@@ -1650,7 +1930,11 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t1_t3.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.tiger": {
       "id": "tiger",
@@ -1677,7 +1961,11 @@
       },
       "remediated_round": "v6.5_remediation",
       "target_lua": "src/autopets/art_turtle_t4_t6.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.turkey": {
       "id": "turkey",
@@ -1704,8 +1992,12 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t4_t6.lua",
-      "status": "gate3_approved_p2_polish",
-      "gate3_note": "P2 non-blocking: reddish-brown head/body values close at 44px"
+      "status": "historical_pr104_unverified",
+      "gate3_note": "P2 non-blocking: reddish-brown head/body values close at 44px",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.turtle": {
       "id": "turtle",
@@ -1732,7 +2024,11 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t4_t6.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.whale": {
       "id": "whale",
@@ -1759,7 +2055,11 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t4_t6.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.wolverine": {
       "id": "wolverine",
@@ -1786,7 +2086,11 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t4_t6.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "pet.worm": {
       "id": "worm",
@@ -1813,34 +2117,50 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t1_t3.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     },
     "token.zombie_cricket": {
       "id": "zombie_cricket",
       "kind": "token",
       "role": "rollout",
-      "master_artwork": "art_work/masters/master_zombie_cricket_v1.jpg",
-      "master_sha256": "82e14a201ac58adaf0dc3caf369de733ac8fd7eac10ee7775bc1b014a7a0aebd",
+      "master_artwork": "art_work/masters/master_zombie_cricket_v7.jpg",
+      "master_sha256": "de710e967f3d0d703e031f22f62c4674f4797cc2970694f91f9c1cae3431286a",
       "generator_channel": "antigravity_generate_image",
       "generator_model": "gemini-3.1-flash-image",
-      "style_reference": [
-        "art_work/masters/master_beaver_v1_1796225227095.jpg",
-        "art_work/masters/master_otter_v1_1796225226449.jpg"
-      ],
-      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fit_route": "Route_B2_v7.0_paired_outline_anchored",
       "fitted_json": "art_work/rollout/zombie_cricket.json",
       "layer_count": 44,
       "canvas": 100,
       "no_auto_rim": true,
       "metrics": {
-        "silhouette_iou": 0.9124,
-        "bleed_ratio": 0.0222,
-        "weighted_psnr": 18.58,
-        "face_roi_psnr": 11.78
+        "silhouette_iou": 0.9366,
+        "bleed_ratio": 0.012,
+        "weighted_psnr": 19.65,
+        "face_roi_psnr": 13.22,
+        "fg_psnr": 13.18,
+        "rendered_components": 1,
+        "eyes_rendered": 1,
+        "eyes_in_master": 1,
+        "thin_appendage_recall": 0.8129
       },
-      "remediated_round": "none",
+      "remediated_round": "m1_v7_rep7_r2",
       "target_lua": "src/autopets/art_turtle_t1_t3.lua",
-      "status": "gate3_approved"
+      "status": "m1_rep7_verified",
+      "source": "regenerated_m1_v7",
+      "master_recovery_status": "committed_in_repo",
+      "review_status": "m1_verified",
+      "anchor_file": "art_work/anchors/zombie_cricket.json",
+      "anchor_sha256": "4ee589fb4849ee381e21a96fc4e960c2c88e5d1760fd5846c595a8560760f75d",
+      "fitted_json_sha256": "92bb9be107b2d1faa479c7b4baff4ba46eaee5e0350f930a4c563ccc12328595",
+      "prompt_ref": "art_work/prompts/m1_rep7_prompts.json",
+      "fitter_version": "v7.0_anchored_paired_outline",
+      "fitter_sha256": "57f6ae69497c63fa566644256bf94f305cc42611fd6b1f1f94620bc9307a57e0",
+      "qa_pass": true,
+      "qa_flags": []
     },
     "token.zombie_fly": {
       "id": "zombie_fly",
@@ -1867,12 +2187,16 @@
       },
       "remediated_round": "none",
       "target_lua": "src/autopets/art_turtle_t1_t3.lua",
-      "status": "gate3_approved"
+      "status": "historical_pr104_unverified",
+      "source": "historical_pr104",
+      "master_recovery_status": "unrecovered_historical_session",
+      "review_status": "pending_m2_review",
+      "fitted_json_sha256": null
     }
   },
-  "fitter_version": "v6.3_paired_outline",
-  "fitter_sha256": "4e63c7beaaaa3a2289b4566bb1153fbf757e8c580aad3594b3dc85f5eb8c5db7",
-  "preprocess_sha256": "0e4d19e11091b7dc1e56037a9766ddb0208e17996387a3b0f4e66bec0c861d84",
+  "fitter_version": "v7.0_anchored_paired_outline",
+  "fitter_sha256": "f7686e4cc4b7620c785b810932ae2b2c1c6164938e84c3fb4e13bbeb78832ab7",
+  "preprocess_sha256": "179dcd612cf22d994371ec9d04ed96b62a8dd915405c074736445563e562b22c",
   "selected_route": "B2_expanded_official_primitives_paired_outline_100x100_float",
   "layer_budget_cap": 44,
   "holdout_samples": [
@@ -1965,5 +2289,18 @@
     "missing_eyes": 0,
     "lookalike_groups_passed": "7/7",
     "report": "docs/evidence/v5-gate3-blind-review.md"
-  }
+  },
+  "provenance_policy": {
+    "m1_regenerated_ids": [
+      "boar",
+      "elephant",
+      "gorilla",
+      "leopard",
+      "penguin",
+      "skunk",
+      "zombie_cricket"
+    ],
+    "historical_unrecovered_note": "Historical PR #104 master images and intermediate rollout JSONs were gitignored in an unattached earlier session and are truthfully recorded as master_recovery_status='unrecovered_historical_session' and review_status='pending_m2_review'. Milestone 1 results apply ONLY to the 7 explicitly regenerated & verified representative pets."
+  },
+  "qa_gate_sha256": "438f611e4104d95684c556649c11ed74f355d67d5d1591a7fa1a1e226bdfe22e"
 }

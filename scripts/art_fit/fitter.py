@@ -56,6 +56,13 @@ import numpy as np
 from PIL import Image
 from skimage.morphology import skeletonize
 
+from anchors import (
+    bbox_world_to_mask,
+    parse_hex_rgb,
+    point_in_bbox,
+    visible_eye_bounds,
+    world_to_px,
+)
 from primitives import (
     MODE_B1_PRIMITIVES,
     MODE_B2_PRIMITIVES,
@@ -324,11 +331,11 @@ def extract_appendage_skeleton_segments(
 
         for path in branch_paths:
             pts_arr = np.array(path, dtype=np.float32).reshape(-1, 1, 2)
-            approx = cv2.approxPolyDP(pts_arr, epsilon=1.6, closed=False).reshape(-1, 2)
+            approx = cv2.approxPolyDP(pts_arr, epsilon=1.4, closed=False).reshape(-1, 2)
             if len(approx) < 2:
                 continue
-            if len(approx) > 4:
-                idxs = np.linspace(0, len(approx) - 1, 4).round().astype(int)
+            if len(approx) > 6:
+                idxs = np.linspace(0, len(approx) - 1, 6).round().astype(int)
                 approx = approx[idxs]
 
             for si in range(len(approx) - 1):
@@ -345,7 +352,7 @@ def extract_appendage_skeleton_segments(
                     for t in ts
                 ]
                 r_px = float(np.median(radii))
-                if r_px < 1.45:
+                if r_px < 1.35:
                     continue
 
                 wx0, wy0 = px_to_world(float(p0[0]), float(p0[1]), size_px)
@@ -354,13 +361,16 @@ def extract_appendage_skeleton_segments(
                 seg_len_u = math.hypot(wx1 - wx0, wy1 - wy0)
                 rz = math.degrees(math.atan2(wy1 - wy0, wx1 - wx0))
                 r_u = r_px * unit_per_px
-                is_thin = r_u < 4.0
+                # Skip giant torso/core slabs so curved tails/legs/antennae are never crowded out
+                if r_u > 6.5 or seg_len_u > 48.0:
+                    continue
+                is_thin = r_u < 4.5
                 t_seg = max(2.2, outline_t_u * 0.90) if is_thin else outline_t_u
                 total_diam_u = r_u * 2.0
                 if is_thin:
-                    fill_h = max(1.6, min(total_diam_u * 0.45, max(1.6, total_diam_u - 2.0 * t_seg * 0.92)))
+                    fill_h = max(1.6, min(total_diam_u * 0.48, max(1.6, total_diam_u - 2.0 * t_seg * 0.90)))
                     # Bridge cleanly into torso and down to feet/hooves without overshooting silhouette
-                    fill_w = seg_len_u + fill_h * 1.08 + 1.0
+                    fill_w = seg_len_u + fill_h * 1.12 + 1.4
                 else:
                     fill_h = max(2.2, total_diam_u - 2.0 * t_seg)
                     fill_w = seg_len_u + fill_h * 1.18
@@ -377,15 +387,14 @@ def extract_appendage_skeleton_segments(
                     "outline_t": t_seg,
                 })
 
-    # Allow up to 8 well-separated major limb/tail/neck segments (enables deer 4 legs+antlers,
-    # flamingo S-neck+bent legs, monkey curly tail+arms without starving body/face!)
-    if len(segments) > 8:
+    # Allow up to 12 well-separated thin limb/tail/antenna segments
+    if len(segments) > 12:
         segments.sort(key=lambda s: s["len_u"] * (1.25 if s["is_thin"] else 1.0), reverse=True)
         kept: list[dict[str, Any]] = []
         for s in segments:
-            if all(math.hypot(s["cx"] - k["cx"], s["cy"] - k["cy"]) >= 5.5 for k in kept):
+            if all(math.hypot(s["cx"] - k["cx"], s["cy"] - k["cy"]) >= 4.5 for k in kept):
                 kept.append(s)
-                if len(kept) >= 8:
+                if len(kept) >= 12:
                     break
         segments = kept
 
@@ -534,19 +543,17 @@ def extract_eye_groups(
     rgba_256: np.ndarray,
     catchlights: list[dict[str, Any]],
     face_roi_meta: dict[str, Any] | None = None,
+    anchor: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """
-    Bulletproof 100% image-driven eye group extractor (zero species hardcoding):
-      1. Direct bright-catchlight scan (down to 1px glint & dist_in > 0.8px for far 3/4 eyes!)
-         merged with preprocess catchlights, with head-front scoring (body sheens never hijack eyes!).
-      2. Colored high-saturation eye detection (ruby-crimson insect eyes like fly, chartreuse/yellow
-         undead/reptile eyes like zombie_cricket/zombie_fly) enclosing a catchlight OR dark pupil.
-      3. Far-side 3/4 eye recovery: if 1 eye found, scans along the same eye-line (|dy| <= 9.5u)
-         for a genuine second compact dark oval iris (even if its tiny catchlight was lost) and
-         synthesizes a matching catchlight — while respecting true 1-eye side profiles!
-      4. Zero-catchlight fallback: if 0 catchlights survive, scans upper-front head for compact
-         dark oval eyes surrounded by lighter face pixels.
-      5. Commercial game-icon readability floor (primary >= 6.4u, far >= 5.0u + sparkling catchlight).
+    v7.0 Joint Dark + Colored Eye Extractor (fixes dark-eye-first hijack & supports semantic anchors):
+      1. Evaluates BOTH dark-glossy eye candidates AND colored eye candidates (red/chartreuse/amber/cyan
+         or anchor `eye_color_hex`) JOINTLY in a single head-region-scored pool — NEVER skips colored
+         eyes just because a dark+white highlight exists elsewhere on the body!
+      2. Respects optional semantic anchor `head_bbox`, `snout_or_beak_bbox` (hard exclusion so snout/
+         nostrils/beak NEVER hijack eyes!), `visible_eyes` (1 eye respected for true side profiles!),
+         `eye_style`, `eye_centers_hint`, and `max_eye_dy` vertical alignment constraint.
+      3. Preserves commercial game-icon readability floor (primary >= 6.4u, far >= 5.0u + crisp glint).
     """
     rgb = rgba_256[..., :3]
     alpha = rgba_256[..., 3]
@@ -559,8 +566,22 @@ def extract_eye_groups(
     x_min, x_max = float(xs_fg.min()), float(xs_fg.max())
     fg_h = max(1.0, y_max - y_min)
     fg_w = max(1.0, x_max - x_min)
-    # Allow up to 78% down from top so tall-antler/tall-wing/low-head species keep their eyes!
     upper_y_limit = y_min + 0.78 * fg_h
+
+    head_bbox = anchor.get("head_bbox") if anchor else None
+    snout_bbox = anchor.get("snout_or_beak_bbox") if anchor else None
+    min_eyes_cfg, max_eyes_cfg = visible_eye_bounds(anchor)
+    max_eyes = 2 if max_eyes_cfg is None else max(0, int(max_eyes_cfg))
+    if max_eyes == 0:
+        return []
+    eye_style_cfg = str(anchor.get("eye_style", "")).strip().lower() if anchor and anchor.get("eye_style") else None
+    eye_color_hex = anchor.get("eye_color_hex") if anchor else None
+    eye_hints = [
+        (float(pt[0]), float(pt[1]))
+        for pt in (anchor.get("eye_centers_hint") or [])
+        if isinstance(pt, (list, tuple)) and len(pt) == 2
+    ] if anchor else []
+    max_eye_dy = float(anchor.get("max_eye_dy", 5.8)) if anchor and anchor.get("max_eye_dy") is not None else 5.8
 
     hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)
     hue = hsv[..., 0]
@@ -568,22 +589,39 @@ def extract_eye_groups(
     val = hsv[..., 2]
     dark = fg & (val < 88)
     dist_in = cv2.distanceTransform(fg.astype(np.uint8), cv2.DIST_L2, 5)
-    # Relax dist_in to > 0.8 so far-side 3/4 eyes right near the right contour edge aren't erased!
     inner_dark = dark & (dist_in > 0.8)
 
-    # Head-front anchor for scoring (SAP pets face right; use face_roi if available)
-    if face_roi_meta:
+    # Head-front anchor for scoring (prefer anchor head_bbox center, then face_roi, then right-front default)
+    if head_bbox is not None:
+        hx0, hy0, hx1, hy1 = [float(v) for v in head_bbox]
+        fcx_p, fcy_p = world_to_px(0.5 * (hx0 + hx1), 0.5 * (hy0 + hy1), w)
+    elif face_roi_meta:
         fcx_p = float(face_roi_meta.get("cx_px", x_min + 0.65 * fg_w))
         fcy_p = float(face_roi_meta.get("cy_px", y_min + 0.35 * fg_h))
     else:
         fcx_p = x_min + 0.65 * fg_w
         fcy_p = y_min + 0.35 * fg_h
 
+    def _in_head_region(wx: float, wy: float, px: float, py: float, margin_u: float = 3.0) -> bool:
+        if head_bbox is not None:
+            return point_in_bbox(wx, wy, head_bbox, margin_u=margin_u)
+        # Right-facing default head heuristic: front 62% horizontally, upper 68% vertically
+        return (px >= x_min + 0.38 * fg_w) and (py <= y_min + 0.68 * fg_h)
+
+    def _in_snout(wx: float, wy: float) -> bool:
+        return point_in_bbox(wx, wy, snout_bbox, margin_u=0.5)
+
+    def _hint_bonus(wx: float, wy: float) -> float:
+        if not eye_hints:
+            return 1.0
+        d_min = min(math.hypot(wx - hx, wy - hy) for hx, hy in eye_hints)
+        return 1.0 + 3.5 / (1.0 + (d_min / 6.0) ** 2)
+
     white_glint = fg & (val >= 195) & (sat <= 65) & (dist_in > 0.8)
 
-    # --- Step A: Standard dark glossy eyes with catchlights FIRST! ---
-    # Running dark catchlight detection before colored-eye detection prevents yellow bee stripes or
-    # reddish-brown monkey fur from hijacking real black glossy cartoon eyes!
+    # ==================================================================
+    # Pool A: Standard dark glossy eye candidates with catchlights
+    # ==================================================================
     all_cls: list[dict[str, Any]] = list(catchlights)
     num_w, lbl_w, stats_w, cent_w = cv2.connectedComponentsWithStats(white_glint.astype(np.uint8), connectivity=8)
     for wi in range(1, num_w):
@@ -609,10 +647,14 @@ def extract_eye_groups(
 
     valid_cls: list[dict[str, Any]] = []
     for cl in all_cls:
-        # Strict <= 58 px^2 cap prevents large white buck teeth (e.g. 75px) from hijacking eyes!
         if not (1 <= cl["area_px"] <= 58):
             continue
         if float(cl["y_px"]) > upper_y_limit:
+            continue
+        wx_c, wy_c = float(cl["x_norm"]), float(cl["y_norm"])
+        if _in_snout(wx_c, wy_c):
+            continue
+        if head_bbox is not None and not point_in_bbox(wx_c, wy_c, head_bbox, margin_u=3.0):
             continue
         cx_p, cy_p = int(round(cl["x_px"])), int(round(cl["y_px"]))
         r_win = 5 if cl["area_px"] <= 6 else 6
@@ -633,36 +675,11 @@ def extract_eye_groups(
         if not placed:
             clusters.append([cl])
 
-    def _cluster_priority(grp: list[dict[str, Any]]) -> float:
-        mc = max(grp, key=lambda c: c["area_px"])
-        px, py = float(mc["x_px"]), float(mc["y_px"])
-        wx, wy = float(mc["x_norm"]), float(mc["y_norm"])
-        d_face = math.hypot(px - fcx_p, py - fcy_p) / max(fg_w, fg_h)
-        front_bonus = 1.45 if wx >= -2.0 else (0.70 if px >= x_min + 0.38 * fg_w else 0.30)
-        head_y_bonus = 1.0 + 0.025 * max(0.0, wy + 15.0)
-        # Universal vertebrate eye-pair bonus: two horizontally aligned eye clusters (|dy|<=6.5u, 7.5<=|dx|<=26u)
-        # with real catchlight size (area>=4) ALWAYS outrank an isolated hand/tail/cheek specular highlight!
-        has_partner = False
-        for other in clusters:
-            if other is grp:
-                continue
-            omc = max(other, key=lambda c: c["area_px"])
-            if int(omc["area_px"]) < 4:
-                continue
-            if abs(float(omc["y_norm"]) - wy) <= 6.5 and 7.5 <= abs(float(omc["x_norm"]) - wx) <= 26.0:
-                has_partner = True
-                break
-        pair_bonus = 3.2 if has_partner else 1.0
-        return pair_bonus * front_bonus * head_y_bonus * (math.sqrt(float(mc["area_px"])) + 2.0) / (0.35 + d_face)
+    unified_candidates: list[dict[str, Any]] = []
 
-    clusters.sort(key=_cluster_priority, reverse=True)
-    eye_groups: list[dict[str, Any]] = []
-
-    for grp in clusters[:6]:
+    for grp in clusters:
         main_cl = max(grp, key=lambda c: c["area_px"])
         cx_p, cy_p = int(round(main_cl["x_px"])), int(round(main_cl["y_px"]))
-        if float(main_cl["x_px"]) < x_min + 0.30 * fg_w and len(clusters) > 1:
-            continue
         win = np.zeros((h, w), dtype=np.uint8)
         cv2.circle(win, (cx_p, cy_p), 9, 1, -1)
         local_dark = (inner_dark & (win > 0)).astype(np.uint8)
@@ -679,7 +696,6 @@ def extract_eye_groups(
         iris_area = int(iris_mask.sum())
         if iris_area < 14:
             continue
-        # Dark iris must clearly enclose the catchlight (prevents white teeth/cheek glints with thin outline!)
         dark_only_px = iris_area - int(main_cl["area_px"])
         if dark_only_px < max(10, int(main_cl["area_px"] * 1.4)):
             continue
@@ -687,153 +703,250 @@ def extract_eye_groups(
         if rect is None:
             continue
         ecx, ecy, ew, eh, erz = rect
-        # Keep iris center anchored near its catchlight (prevents near-edge outline bleed sliding eye onto nose!)
         ecx = float(np.clip(ecx, main_cl["x_norm"] - 3.0, main_cl["x_norm"] + 3.0))
         ecy = float(np.clip(ecy, main_cl["y_norm"] - 3.0, main_cl["y_norm"] + 3.0))
+        if _in_snout(ecx, ecy):
+            continue
+        if head_bbox is not None and not point_in_bbox(ecx, ecy, head_bbox, margin_u=3.0):
+            continue
         iris_fill_ratio = (iris_area * (100.0 / 256.0) ** 2) / max(ew * eh, 1.0)
         if iris_fill_ratio < 0.38:
             continue
-        if eye_groups:
-            p0x, p0y = eye_groups[0]["iris_rect"][0], eye_groups[0]["iris_rect"][1]
-            p0_cl_y = eye_groups[0]["main_catchlight"]["y"]
-            if abs(ecy - p0y) > 10.5 or math.hypot(ecx - p0x, ecy - p0y) > 27.0:
-                continue
-            # Reject snout nostrils significantly below the primary eye line on side-profile animals
-            if (ecy < p0y - 3.5 or main_cl["y_norm"] < p0_cl_y - 4.8) and main_cl["area_px"] < 14:
-                continue
-            if ecy < p0y - 6.0 and iris_area < 45:
-                continue
-        is_primary = (len(eye_groups) == 0)
-        min_d = 6.6 if is_primary else 5.2
-        ew = float(np.clip(ew, min_d, 9.8))
-        eh = float(np.clip(eh, min_d if is_primary else 5.6, 9.8))
-        if ew / max(eh, 1.0) > 1.55:
-            ew = eh * 1.45
-        raw_cl_d = math.sqrt(float(main_cl["area_px"])) * (100.0 / 256.0) * 1.25
-        cl_diam = float(np.clip(raw_cl_d, 2.7 if is_primary else 2.2, 3.8))
-        cl_x = float(np.clip(main_cl["x_norm"], ecx - ew * 0.28, ecx + ew * 0.28))
-        cl_y = float(np.clip(main_cl["y_norm"], ecy - eh * 0.28, ecy + eh * 0.28))
 
-        eye_groups.append({
-            "is_primary": is_primary,
+        px_e, py_e = world_to_px(ecx, ecy, w)
+        in_head = _in_head_region(ecx, ecy, px_e, py_e)
+        d_face = math.hypot(px_e - fcx_p, py_e - fcy_p) / max(fg_w, fg_h)
+        # Check for horizontally aligned partner within head region
+        has_partner = False
+        for other in clusters:
+            if other is grp:
+                continue
+            omc = max(other, key=lambda c: c["area_px"])
+            if int(omc["area_px"]) < 3:
+                continue
+            if abs(float(omc["y_norm"]) - ecy) <= max_eye_dy and 6.5 <= abs(float(omc["x_norm"]) - ecx) <= 26.0:
+                if _in_head_region(float(omc["x_norm"]), float(omc["y_norm"]), float(omc["x_px"]), float(omc["y_px"])):
+                    has_partner = True
+                    break
+
+        head_mul = 2.6 if in_head else 0.14
+        pair_mul = 2.4 if (has_partner and in_head) else 1.0
+        style_mul = 0.08 if eye_style_cfg == "colored" else (2.2 if eye_style_cfg == "dark" else 1.0)
+        score = (
+            head_mul
+            * pair_mul
+            * style_mul
+            * _hint_bonus(ecx, ecy)
+            * (math.sqrt(float(main_cl["area_px"])) + 2.2)
+            / (0.35 + d_face)
+        )
+
+        raw_cl_d = math.sqrt(float(main_cl["area_px"])) * (100.0 / 256.0) * 1.25
+        unified_candidates.append({
+            "style": "dark",
+            "score": score,
+            "in_head": in_head,
+            "iris_area": iris_area,
             "iris_mask_256": iris_mask > 0,
             "iris_rect": (ecx, ecy, ew, eh, erz),
             "iris_rgb": None,
             "pupil_rect": None,
             "main_catchlight": {
-                "x": cl_x,
-                "y": cl_y,
-                "diam": cl_diam,
-                "x_px": main_cl["x_px"],
-                "y_px": main_cl["y_px"],
+                "x": float(main_cl["x_norm"]),
+                "y": float(main_cl["y_norm"]),
+                "diam": float(np.clip(raw_cl_d, 2.2, 3.8)),
+                "x_px": float(main_cl["x_px"]),
+                "y_px": float(main_cl["y_px"]),
+                "area_px": int(main_cl["area_px"]),
             },
         })
-        if len(eye_groups) >= 2:
+
+    # ==================================================================
+    # Pool B: Colored insect / undead / reptile eyes (ALWAYS evaluated jointly!)
+    # ==================================================================
+    color_masks: list[np.ndarray] = [
+        fg & (dist_in > 1.0) & ((hue <= 10) | (hue >= 168)) & (sat >= 120) & (val >= 85),
+        fg & (dist_in > 1.0) & (hue >= 20) & (hue <= 68) & (sat >= 85) & (val >= 115),
+        fg & (dist_in > 1.0) & (hue >= 78) & (hue <= 115) & (sat >= 110) & (val >= 120),
+    ]
+    if eye_color_hex:
+        tr, tg, tb = parse_hex_rgb(str(eye_color_hex))
+        target_lab = cv2.cvtColor(np.array([[[tr, tg, tb]]], dtype=np.uint8), cv2.COLOR_RGB2LAB).reshape(3).astype(np.float32)
+        img_lab = cv2.cvtColor(rgb, cv2.COLOR_RGB2LAB).astype(np.float32)
+        de = np.linalg.norm(img_lab - target_lab[None, None, :], axis=-1)
+        color_masks.insert(0, fg & (dist_in > 0.8) & (de <= 42.0))
+
+    seen_colored_centers: list[tuple[float, float]] = []
+    for col_mask in color_masks:
+        num_cm, lbl_cm, stats_cm, _ = cv2.connectedComponentsWithStats(col_mask.astype(np.uint8), connectivity=8)
+        for ci in range(1, num_cm):
+            area = int(stats_cm[ci, cv2.CC_STAT_AREA])
+            if not (35 <= area <= 2400):
+                continue
+            comp = (lbl_cm == ci).astype(np.uint8)
+            rect = min_area_rect_world(comp, 256)
+            if rect is None:
+                continue
+            ecx, ecy, ew, eh, erz = rect
+            if any(math.hypot(ecx - sx, ecy - sy) < 4.5 for sx, sy in seen_colored_centers):
+                continue
+            if _in_snout(ecx, ecy):
+                continue
+            if head_bbox is not None and not point_in_bbox(ecx, ecy, head_bbox, margin_u=3.0):
+                continue
+            px_c, py_c = world_to_px(ecx, ecy, w)
+            if py_c > upper_y_limit:
+                continue
+            if head_bbox is None and px_c < x_min + 0.35 * fg_w:
+                continue
+            if max(ew, eh) / max(min(ew, eh), 0.5) > 2.2:
+                continue
+            fill_ratio = (area * (100.0 / 256.0) ** 2) / max(ew * eh, 1.0)
+            if fill_ratio < 0.42:
+                continue
+
+            comp_dil = cv2.dilate(comp, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))) > 0
+            encl_glint = comp_dil & white_glint
+            encl_pupil = comp_dil & dark & (dist_in > 2.0)
+
+            has_glint = False
+            cl_info = None
+            if encl_glint.sum() >= 2:
+                ng, lg, sg, cg = cv2.connectedComponentsWithStats(encl_glint.astype(np.uint8), connectivity=8)
+                for gi in range(1, ng):
+                    ga = int(sg[gi, cv2.CC_STAT_AREA])
+                    if 2 <= ga <= 120:
+                        gcomp = (lg == gi).astype(np.uint8)
+                        gring = (cv2.dilate(gcomp, np.ones((5, 5), np.uint8)) > 0) & (gcomp == 0)
+                        if float((gring & (comp > 0)).sum()) / max(int(gring.sum()), 1) >= 0.35:
+                            has_glint = True
+                            cl_info = (float(cg[gi][0]), float(cg[gi][1]), ga)
+                            break
+
+            pupil_rect = None
+            if encl_pupil.sum() >= 6:
+                npu, lpu, spu, _ = cv2.connectedComponentsWithStats(encl_pupil.astype(np.uint8), connectivity=8)
+                for pi in range(1, npu):
+                    pa = int(spu[pi, cv2.CC_STAT_AREA])
+                    if 6 <= pa <= int(area * 0.65):
+                        pcomp = (lpu == pi).astype(np.uint8)
+                        pring = (cv2.dilate(pcomp, np.ones((5, 5), np.uint8)) > 0) & (pcomp == 0)
+                        if float((pring & (comp > 0)).sum()) / max(int(pring.sum()), 1) >= 0.40:
+                            pupil_rect = min_area_rect_world(pcomp, 256)
+                            break
+
+            # Also check dark rim framing the colored eye (common on stylized undead/insect eyes)
+            outer_ring = (cv2.dilate(comp, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))) > 0) & (comp == 0) & fg
+            dark_rim_frac = float((outer_ring & dark).sum()) / max(int(outer_ring.sum()), 1)
+
+            if not has_glint and pupil_rect is None:
+                if not (eye_style_cfg == "colored" and dark_rim_frac >= 0.35):
+                    continue
+
+            iris_col = np.median(rgb[comp > 0], axis=0).astype(np.float32)
+            if cl_info is not None:
+                cl_wx, cl_wy = px_to_world(cl_info[0], cl_info[1], 256)
+                cl_d = float(np.clip(math.sqrt(float(cl_info[2])) * (100.0 / 256.0) * 1.25, 2.3, 3.8))
+                cl_px = (cl_info[0], cl_info[1])
+            else:
+                cl_wx, cl_wy = ecx - ew * 0.16, ecy + eh * 0.16
+                cl_d = 2.6
+                cl_px = world_to_px(cl_wx, cl_wy, w)
+
+            in_head = _in_head_region(ecx, ecy, px_c, py_c)
+            d_face = math.hypot(px_c - fcx_p, py_c - fcy_p) / max(fg_w, fg_h)
+            head_mul = 2.8 if in_head else 0.12
+            feat_mul = 1.15 + (0.65 if has_glint else 0.0) + (0.75 if pupil_rect is not None else 0.0) + (0.45 if dark_rim_frac >= 0.35 else 0.0)
+            style_mul = 3.2 if eye_style_cfg == "colored" else (0.06 if eye_style_cfg == "dark" else 1.0)
+            # Cap area factor so huge yellow stripes/bellies don't outscore compact eyes
+            area_factor = min(math.sqrt(float(area)) * 0.55 + 2.5, 11.0)
+            score = head_mul * feat_mul * style_mul * _hint_bonus(ecx, ecy) * area_factor / (0.35 + d_face)
+
+            seen_colored_centers.append((ecx, ecy))
+            unified_candidates.append({
+                "style": "colored",
+                "score": score,
+                "in_head": in_head,
+                "iris_area": area,
+                "iris_mask_256": comp > 0,
+                "iris_rect": (ecx, ecy, ew, eh, erz),
+                "iris_rgb": iris_col,
+                "pupil_rect": pupil_rect,
+                "main_catchlight": {
+                    "x": cl_wx,
+                    "y": cl_wy,
+                    "diam": cl_d,
+                    "x_px": cl_px[0],
+                    "y_px": cl_px[1],
+                    "area_px": int(cl_info[2]) if cl_info else 8,
+                },
+            })
+
+    # ==================================================================
+    # Joint Selection: pick highest-scoring eye(s) respecting style, head ROI & alignment
+    # ==================================================================
+    unified_candidates.sort(key=lambda c: c["score"], reverse=True)
+    eye_groups: list[dict[str, Any]] = []
+    chosen_style: str | None = None
+
+    for cand in unified_candidates:
+        ecx, ecy, ew, eh, erz = cand["iris_rect"]
+        # Prevent rear-body specular highlight when a head-region candidate exists
+        if (not cand["in_head"]) and any(c["in_head"] for c in unified_candidates):
+            continue
+        if eye_groups:
+            if cand["style"] != chosen_style:
+                continue
+            p0 = eye_groups[0]
+            p0x, p0y = p0["iris_rect"][0], p0["iris_rect"][1]
+            dist_pair = math.hypot(ecx - p0x, ecy - p0y)
+            if abs(ecy - p0y) > max_eye_dy or dist_pair > 28.0 or dist_pair < 5.5:
+                continue
+            if cand["style"] == "dark":
+                p0_cl_y = p0["main_catchlight"]["y"]
+                cl_area = int(cand["main_catchlight"].get("area_px", 10))
+                if (ecy < p0y - 3.5 or cand["main_catchlight"]["y"] < p0_cl_y - 4.8) and cl_area < 14:
+                    continue
+                if ecy < p0y - 5.5 and cand["iris_area"] < 45:
+                    continue
+
+        is_primary = len(eye_groups) == 0
+        chosen_style = cand["style"]
+        min_d = (6.6 if cand["style"] == "dark" else 6.4) if is_primary else 5.6
+        max_d = 9.8 if cand["style"] == "dark" else 14.5
+        ew = float(np.clip(ew, min_d, max_d))
+        eh = float(np.clip(eh, min_d if is_primary else 5.6, max_d))
+        if cand["style"] == "dark":
+            # Keep cartoon dark eyes plump & upright (prevent contour-edge diagonal stretched slits!)
+            if ew / max(eh, 1.0) > 1.22:
+                ew = eh * 1.18
+            elif eh / max(ew, 1.0) > 1.28:
+                eh = ew * 1.22
+            erz = float(np.clip(erz, -14.0, 14.0)) if abs(erz) <= 25.0 else 0.0
+
+        cl = dict(cand["main_catchlight"])
+        cl["diam"] = float(np.clip(cl["diam"], 2.7 if is_primary else 2.2, 3.8))
+        cl["x"] = float(np.clip(cl["x"], ecx - ew * 0.28, ecx + ew * 0.28))
+        cl["y"] = float(np.clip(cl["y"], ecy - eh * 0.28, ecy + eh * 0.28))
+
+        eye_groups.append({
+            "is_primary": is_primary,
+            "iris_mask_256": cand["iris_mask_256"],
+            "iris_rect": (ecx, ecy, ew, eh, erz),
+            "iris_rgb": cand["iris_rgb"],
+            "pupil_rect": cand["pupil_rect"],
+            "main_catchlight": cl,
+        })
+        if len(eye_groups) >= max_eyes:
             break
 
-    # --- Step B: Colored insect/undead/reptile eyes (ONLY when no standard dark catchlight eyes found!) ---
-    # Preserves fly ruby-crimson compound eyes (up to 2400px!) and zombie_cricket / zombie_fly chartreuse eyes!
-    if len(eye_groups) == 0:
-        colored_eye_groups: list[dict[str, Any]] = []
-        red_iris_mask = fg & (dist_in > 1.0) & ((hue <= 8) | (hue >= 170)) & (sat >= 135) & (val >= 90)
-        yg_iris_mask = fg & (dist_in > 1.0) & (hue >= 24) & (hue <= 58) & (sat >= 90) & (val >= 120)
-
-        for col_mask in (red_iris_mask, yg_iris_mask):
-            num_cm, lbl_cm, stats_cm, _ = cv2.connectedComponentsWithStats(col_mask.astype(np.uint8), connectivity=8)
-            for ci in range(1, num_cm):
-                area = int(stats_cm[ci, cv2.CC_STAT_AREA])
-                if not (35 <= area <= 2400):
-                    continue
-                comp = (lbl_cm == ci).astype(np.uint8)
-                rect = min_area_rect_world(comp, 256)
-                if rect is None:
-                    continue
-                ecx, ecy, ew, eh, erz = rect
-                py_c = (0.5 - ecy / 100.0) * h
-                px_c = (ecx / 100.0 + 0.5) * w
-                if py_c > upper_y_limit or px_c < x_min + 0.35 * fg_w:
-                    continue
-                if max(ew, eh) / max(min(ew, eh), 0.5) > 2.2:
-                    continue
-                fill_ratio = (area * (100.0 / 256.0) ** 2) / max(ew * eh, 1.0)
-                if fill_ratio < 0.42:
-                    continue
-                comp_dil = cv2.dilate(comp, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))) > 0
-                encl_glint = comp_dil & white_glint
-                encl_pupil = comp_dil & dark & (dist_in > 2.5)
-                has_glint = False
-                cl_info = None
-                if encl_glint.sum() >= 2:
-                    ng, lg, sg, cg = cv2.connectedComponentsWithStats(encl_glint.astype(np.uint8), connectivity=8)
-                    for gi in range(1, ng):
-                        ga = int(sg[gi, cv2.CC_STAT_AREA])
-                        if 2 <= ga <= 120:
-                            gcomp = (lg == gi).astype(np.uint8)
-                            gring = (cv2.dilate(gcomp, np.ones((5, 5), np.uint8)) > 0) & (gcomp == 0)
-                            if float((gring & (comp > 0)).sum()) / max(int(gring.sum()), 1) >= 0.40:
-                                has_glint = True
-                                gx, gy = float(cg[gi][0]), float(cg[gi][1])
-                                cl_info = (gx, gy, ga)
-                                break
-                pupil_rect = None
-                if encl_pupil.sum() >= 8:
-                    npu, lpu, spu, _ = cv2.connectedComponentsWithStats(encl_pupil.astype(np.uint8), connectivity=8)
-                    for pi in range(1, npu):
-                        pa = int(spu[pi, cv2.CC_STAT_AREA])
-                        if 8 <= pa <= int(area * 0.65):
-                            pcomp = (lpu == pi).astype(np.uint8)
-                            pring = (cv2.dilate(pcomp, np.ones((5, 5), np.uint8)) > 0) & (pcomp == 0)
-                            if float((pring & (comp > 0)).sum()) / max(int(pring.sum()), 1) >= 0.45:
-                                pupil_rect = min_area_rect_world(pcomp, 256)
-                                break
-                if not has_glint and pupil_rect is None:
-                    continue
-                iris_col = np.median(rgb[comp > 0], axis=0).astype(np.float32)
-                if cl_info is not None:
-                    cl_wx, cl_wy = px_to_world(cl_info[0], cl_info[1], 256)
-                    cl_d = float(np.clip(math.sqrt(float(cl_info[2])) * (100.0 / 256.0) * 1.25, 2.3, 3.8))
-                    cl_px = (cl_info[0], cl_info[1])
-                else:
-                    cl_wx, cl_wy = ecx - ew * 0.16, ecy + eh * 0.16
-                    cl_d = 2.6
-                    cl_px = ((cl_wx / 100.0 + 0.5) * w, (0.5 - cl_wy / 100.0) * h)
-                colored_eye_groups.append({
-                    "area": area,
-                    "head_dist": math.hypot(px_c - fcx_p, py_c - fcy_p),
-                    "iris_mask_256": comp > 0,
-                    "iris_rect": (ecx, ecy, ew, eh, erz),
-                    "iris_rgb": iris_col,
-                    "pupil_rect": pupil_rect,
-                    "main_catchlight": {"x": cl_wx, "y": cl_wy, "diam": cl_d, "x_px": cl_px[0], "y_px": cl_px[1]},
-                })
-
-        if colored_eye_groups:
-            colored_eye_groups.sort(key=lambda e: (e["head_dist"] - 0.15 * e["area"]))
-            for ce in colored_eye_groups:
-                ecx, ecy, ew, eh, erz = ce["iris_rect"]
-                if eye_groups:
-                    p0x, p0y = eye_groups[0]["iris_rect"][0], eye_groups[0]["iris_rect"][1]
-                    if abs(ecy - p0y) > 10.5 or math.hypot(ecx - p0x, ecy - p0y) > 30.0:
-                        continue
-                is_primary = len(eye_groups) == 0
-                min_d = 6.4 if is_primary else 5.0
-                ew = float(np.clip(ew, min_d, 14.5))
-                eh = float(np.clip(eh, min_d if is_primary else 5.4, 14.5))
-                ce["is_primary"] = is_primary
-                ce["iris_rect"] = (ecx, ecy, ew, eh, erz)
-                eye_groups.append(ce)
-                if len(eye_groups) >= 2:
-                    break
-            if eye_groups:
-                return eye_groups
-
-    # --- Step C: Recover missed far-side 3/4 eye OR zero-catchlight cartoon dot eye ---
-    # Only adds an eye if a genuine compact dark oval blob actually exists in Master Artwork!
-    if len(eye_groups) == 1:
+    # ==================================================================
+    # Step C: Recover missed far-side 3/4 dark eye (ONLY if allowed by max_eyes!)
+    # ==================================================================
+    if len(eye_groups) == 1 and max_eyes >= 2 and eye_groups[0].get("iris_rgb") is None:
         p0 = eye_groups[0]
         p0x, p0y, p0w, p0h, _ = p0["iris_rect"]
         p0_excl = cv2.dilate(p0["iris_mask_256"].astype(np.uint8), np.ones((11, 11), np.uint8)) > 0
-        # Scan compact inner dark blobs on the exact same eye-line (never grabs nostrils below!)
         cand_dark = inner_dark & (~p0_excl)
         num_d, lbl_d, stats_d, _ = cv2.connectedComponentsWithStats(cand_dark.astype(np.uint8), connectivity=8)
         best_far = None
@@ -847,22 +960,24 @@ def extract_eye_groups(
             if rect is None:
                 continue
             ecx, ecy, ew, eh, erz = rect
-            # Strict eye-line consistency: near horizontal alignment (|dy| <= 6.0u, NOT down on muzzle!)
-            if abs(ecy - p0y) > 6.0 or ecy < p0y - 4.5:
+            if _in_snout(ecx, ecy):
+                continue
+            if head_bbox is not None and not point_in_bbox(ecx, ecy, head_bbox, margin_u=3.0):
+                continue
+            if abs(ecy - p0y) > min(max_eye_dy, 5.5) or ecy < p0y - 4.2:
                 continue
             hdist = abs(ecx - p0x)
-            if not (8.5 <= hdist <= 25.0):
+            if not (8.0 <= hdist <= 25.0):
                 continue
             aspect = max(ew, eh) / max(min(ew, eh), 0.5)
             fill_ratio = (area * (100.0 / 256.0) ** 2) / max(ew * eh, 1.0)
             if aspect > 2.0 or fill_ratio < 0.50:
                 continue
-            # Must be surrounded mainly by lighter face fill (not a dark ear tip or dark mane lump!)
             ring = (cv2.dilate(cm, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9))) > 0) & (cm == 0) & fg
             light_ring = float((ring & (val >= 115)).sum()) / max(int(ring.sum()), 1)
             if light_ring < 0.52:
                 continue
-            sc = float(area) * fill_ratio * light_ring
+            sc = float(area) * fill_ratio * light_ring * _hint_bonus(ecx, ecy)
             if sc > best_far_sc:
                 best_far_sc = sc
                 best_far = (cm > 0, ecx, ecy, ew, eh, erz)
@@ -870,7 +985,6 @@ def extract_eye_groups(
             fmask, ecx, ecy, ew, eh, erz = best_far
             ew = float(np.clip(ew, 5.0, 9.2))
             eh = float(np.clip(eh, 5.4, 9.2))
-            # Synthesize matching specular catchlight offset from primary eye
             cl0 = p0["main_catchlight"]
             dx_rel = float(np.clip((cl0["x"] - p0x) / max(p0w, 1.0), -0.25, 0.25))
             dy_rel = float(np.clip((cl0["y"] - p0y) / max(p0h, 1.0), -0.25, 0.25))
@@ -892,7 +1006,7 @@ def extract_eye_groups(
             })
 
     elif len(eye_groups) == 0:
-        # Zero-catchlight fallback: scan upper-front head for compact dark oval eyes!
+        # Zero-catchlight fallback: scan head ROI for compact dark oval eyes
         num_d, lbl_d, stats_d, _ = cv2.connectedComponentsWithStats(inner_dark.astype(np.uint8), connectivity=8)
         fb_cands: list[tuple[float, np.ndarray, tuple[float, float, float, float, float]]] = []
         for di in range(1, num_d):
@@ -904,9 +1018,12 @@ def extract_eye_groups(
             if rect is None:
                 continue
             ecx, ecy, ew, eh, erz = rect
-            px_c = (ecx / 100.0 + 0.5) * w
-            py_c = (0.5 - ecy / 100.0) * h
-            if py_c > y_min + 0.65 * fg_h or px_c < x_min + 0.35 * fg_w:
+            if _in_snout(ecx, ecy):
+                continue
+            if head_bbox is not None and not point_in_bbox(ecx, ecy, head_bbox, margin_u=3.0):
+                continue
+            px_c, py_c = world_to_px(ecx, ecy, w)
+            if head_bbox is None and (py_c > y_min + 0.65 * fg_h or px_c < x_min + 0.35 * fg_w):
                 continue
             aspect = max(ew, eh) / max(min(ew, eh), 0.5)
             fill_ratio = (area * (100.0 / 256.0) ** 2) / max(ew * eh, 1.0)
@@ -917,13 +1034,13 @@ def extract_eye_groups(
             if light_ring < 0.58:
                 continue
             d_face = math.hypot(px_c - fcx_p, py_c - fcy_p) / max(fg_w, fg_h)
-            sc = float(area) * fill_ratio * light_ring / (0.3 + d_face)
+            sc = float(area) * fill_ratio * light_ring * _hint_bonus(ecx, ecy) / (0.3 + d_face)
             fb_cands.append((sc, cm > 0, rect))
         fb_cands.sort(key=lambda t: t[0], reverse=True)
         for _, fmask, (ecx, ecy, ew, eh, erz) in fb_cands:
             if eye_groups:
                 p0x, p0y = eye_groups[0]["iris_rect"][0], eye_groups[0]["iris_rect"][1]
-                if abs(ecy - p0y) > 7.5 or not (8.0 <= abs(ecx - p0x) <= 25.0):
+                if abs(ecy - p0y) > max_eye_dy or not (7.5 <= abs(ecx - p0x) <= 25.0):
                     continue
             is_primary = len(eye_groups) == 0
             min_d = 6.4 if is_primary else 5.0
@@ -945,7 +1062,7 @@ def extract_eye_groups(
                     "y_px": (0.5 - cl_y / 100.0) * h,
                 },
             })
-            if len(eye_groups) >= 2:
+            if len(eye_groups) >= max_eyes:
                 break
 
     return eye_groups
@@ -955,13 +1072,14 @@ def extract_face_features(
     rgba_256: np.ndarray,
     meta: dict[str, Any],
     eye_groups: list[dict[str, Any]],
+    anchor: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """
-    Purely image-driven anatomical face feature detector (zero species hardcoding):
+    Anatomical face feature detector (+ optional semantic anchor guards):
       - Rosy cheek blushes near/below the eye line
       - Compact nose blob below/forward of the eye line (dark oval OR pink heart/oval)
       - Curved smile arc searched STRICTLY inside the lower muzzle ROI BELOW the eyes/nose
-        (mathematically impossible to place a forehead unibrow!)
+        and bounded by lighter face fill (never hijacked by beaks or dark plumage boundaries!)
     """
     h, w = rgba_256.shape[:2]
     rgb = rgba_256[..., :3].astype(np.float32)
@@ -971,12 +1089,19 @@ def extract_face_features(
     val = hsv[..., 2].astype(np.float32)
     dist_in = cv2.distanceTransform(fg.astype(np.uint8), cv2.DIST_L2, 5)
 
+    anchor = anchor if anchor is not None else meta.get("anchor")
+    snout_bbox = anchor.get("snout_or_beak_bbox") if anchor else None
+    anatomy_hints = (anchor.get("anatomy_hints") or {}) if anchor else {}
+    no_stray_arcs = bool(anatomy_hints.get("no_stray_arcs", False))
+
     fr = meta.get("semantic", {}).get("face_roi", {})
     fcx = float(fr.get("cx_px", 160))
     fcy = float(fr.get("cy_px", 96))
     frad = float(fr.get("r_px", 60))
     yy, xx = np.mgrid[0:h, 0:w]
     face_mask = (((xx - fcx) ** 2 + (yy - fcy) ** 2) <= (frad * 1.15) ** 2) & fg
+
+    snout_mask = bbox_world_to_mask(snout_bbox, h, margin_u=1.0) if snout_bbox is not None else np.zeros((h, w), dtype=bool)
 
     # Build eye exclusion mask
     eye_excl = np.zeros((h, w), dtype=bool)
@@ -989,9 +1114,29 @@ def extract_face_features(
     min_eye_y = min(eye_ys_world) if eye_ys_world else ((0.5 - fcy / h) * 100.0 + 4.0)
     mean_eye_x = float(np.mean(eye_xs_world)) if eye_xs_world else ((fcx / w - 0.5) * 100.0)
 
-    # 1. Rosy cheek blushes (warm pink/coral blobs below/beside eyes, area 18..550 px^2)
+    # 1. Rosy cheek blushes (strict rosy-pink/coral chroma: exclude orange-tan skin where g_f - b_f > 20
+    # and exclude the dominant non-ink face skin color!)
     r_f, g_f, b_f = rgb[..., 0], rgb[..., 1], rgb[..., 2]
-    blush_pix = face_mask & (~eye_excl) & (dist_in > 3.5) & (r_f > 180.0) & ((r_f - g_f) > 34.0) & (b_f > 65.0) & (b_f < 215.0) & (g_f < 185.0)
+    face_non_ink = face_mask & (~eye_excl) & (dist_in > 4.0) & (val >= 90.0)
+    dom_skin_mask = np.zeros((h, w), dtype=bool)
+    if int(face_non_ink.sum()) >= 120:
+        f_pix = rgb[face_non_ink]
+        med_skin = np.median(f_pix, axis=0)
+        near_med = np.sum(np.abs(rgb - med_skin[None, None, :]), axis=-1) <= 45.0
+        if float((near_med & face_non_ink).mean() / max(float(face_non_ink.mean()), 1e-6)) >= 0.30:
+            dom_skin_mask = near_med
+
+    pink_chroma = (
+        (r_f > 185.0)
+        & ((r_f - g_f) >= 36.0)
+        & ((g_f - b_f) <= 20.0)
+        & ((r_f - b_f) >= 20.0)
+        & (b_f > 70.0)
+        & (b_f < 215.0)
+        & (g_f < 175.0)
+        & (~dom_skin_mask)
+    )
+    blush_pix = face_mask & (~eye_excl) & (~snout_mask) & (dist_in > 3.5) & pink_chroma
     num_b, lbl_b, stats_b, _ = cv2.connectedComponentsWithStats(blush_pix.astype(np.uint8), connectivity=8)
     blushes: list[dict[str, Any]] = []
     for bi in range(1, num_b):
@@ -1025,10 +1170,10 @@ def extract_face_features(
             continue
         cx, cy, bw, bh, rz = rect
         aspect = bw / max(bh, 0.5)
-        # Compact oval/heart nose sits near or slightly below eye line, never above eyes
+        if eye_xs_world and cx < min(eye_xs_world) - 1.5:
+            continue
         if cy > min_eye_y + 1.5 or cy < min_eye_y - 16.0 or aspect > 2.3:
             continue
-        # Compactness check (fill ratio inside minAreaRect > 0.48 distinguishes solid nose from thin smile line!)
         fill_ratio = (area * (100.0 / 256.0) ** 2) / max(bw * bh, 1.0)
         if fill_ratio < 0.45:
             continue
@@ -1039,7 +1184,7 @@ def extract_face_features(
 
     # 2b. Compact pink/coral nose (cat, rabbit, pig, tiger, leopard, rat!) when no dark nose exists!
     if nose is None and len(eye_groups) >= 1:
-        pink_nose_pix = face_mask & (~eye_excl) & (dist_in > 4.0) & (r_f > 180.0) & ((r_f - g_f) > 28.0) & (b_f > 65.0) & (b_f < 215.0) & (g_f < 185.0)
+        pink_nose_pix = face_mask & (~eye_excl) & (dist_in > 4.0) & pink_chroma
         num_pn, lbl_pn, stats_pn, _ = cv2.connectedComponentsWithStats(pink_nose_pix.astype(np.uint8), connectivity=8)
         best_pn_sc = 0.0
         for pni in range(1, num_pn):
@@ -1051,7 +1196,6 @@ def extract_face_features(
             if rect is None:
                 continue
             cx, cy, bw, bh, rz = rect
-            # Pink nose sits centrally between/near eyes & slightly below eye line
             if cy > min_eye_y + 0.5 or cy < min_eye_y - 10.5:
                 continue
             if len(eye_groups) == 2:
@@ -1064,53 +1208,91 @@ def extract_face_features(
             fill_ratio = (area * (100.0 / 256.0) ** 2) / max(bw * bh, 1.0)
             if fill_ratio < 0.42 or bw / max(bh, 0.5) > 2.2:
                 continue
-            # Prefer centrally located compact pink nose (not lateral cheek blushes!)
             cent_bonus = 1.0 / (1.0 + abs(cx - (mean_eye_x + 2.0)) * 0.25)
             sc = float(area) * fill_ratio * cent_bonus
             if sc > best_pn_sc:
                 best_pn_sc = sc
                 pn_col = np.median(rgb[lbl_pn == pni], axis=0).astype(np.float32)
                 nose = {"rect": (cx, cy, min(bw, 7.2), min(bh, 5.5), rz), "mask_256": lbl_pn == pni, "rgb": pn_col}
-        # Remove the detected pink nose from cheek blushes so it isn't double-drawn as a blush!
         if nose is not None:
             nx, ny = nose["rect"][0], nose["rect"][1]
             blushes = [b for b in blushes if math.hypot(b["rect"][0] - nx, b["rect"][1] - ny) > 3.5]
 
-    # 3. Smile curve strictly in LOWER MUZZLE ROI (below nose/eyes — NEVER forehead!)
-    smile: dict[str, Any] | None = None
-    smile_y_max = (nose["rect"][1] - 1.5) if nose is not None else (min_eye_y - 4.0)
-    smile_y_min = smile_y_max - 14.0
-    # Pixel y range (Y-down!)
-    py_top = int(np.clip((0.5 - smile_y_max / 100.0) * h, 0, h - 1))
-    py_bot = int(np.clip((0.5 - smile_y_min / 100.0) * h, 0, h - 1))
-    lower_muzzle = np.zeros((h, w), dtype=bool)
-    if py_bot > py_top + 4:
-        lower_muzzle[py_top:py_bot, :] = True
-    smile_dark = face_mask & lower_muzzle & (~eye_excl) & (dist_in > 4.0) & (val < 88.0)
-    if nose is not None:
-        smile_dark &= ~(cv2.dilate(nose["mask_256"].astype(np.uint8), np.ones((5, 5), np.uint8)) > 0)
-
-    if smile_dark.sum() >= 18:
-        # Take largest connected dark stroke in lower muzzle
-        num_s, lbl_s, stats_s, _ = cv2.connectedComponentsWithStats(smile_dark.astype(np.uint8), connectivity=8)
-        best_si = -1
-        best_sa = 0
-        for si in range(1, num_s):
-            a_s = int(stats_s[si, cv2.CC_STAT_AREA])
-            if 18 <= a_s <= 450 and a_s > best_sa:
-                best_sa = a_s
-                best_si = si
-        if best_si > 0:
-            cm = (lbl_s == best_si).astype(np.uint8)
+    # 2c. Compact dark snout nostrils (e.g. Boar snout nostrils, Gorilla broad nostrils) inside snout_or_beak_bbox!
+    nostrils: list[dict[str, Any]] = []
+    if snout_bbox is not None and bool(anatomy_hints.get("render_nostrils", False)):
+        snout_inner = bbox_world_to_mask(snout_bbox, h, margin_u=0.0) & fg & (~eye_excl) & (dist_in > 3.2) & (val < 95.0)
+        num_ns, lbl_ns, stats_ns, _ = cv2.connectedComponentsWithStats(snout_inner.astype(np.uint8), connectivity=8)
+        for nsi in range(1, num_ns):
+            area = int(stats_ns[nsi, cv2.CC_STAT_AREA])
+            if not (10 <= area <= 180):
+                continue
+            cm = (lbl_ns == nsi).astype(np.uint8)
             rect = min_area_rect_world(cm, 256)
-            if rect is not None:
-                cx, cy, bw, bh, rz = rect
-                if 4.0 <= bw <= 20.0 and bw / max(bh, 0.5) >= 1.5:
-                    smile = {"rect": rect}
+            if rect is None:
+                continue
+            cx, cy, bw, bh, rz = rect
+            if max(bw, bh) / max(min(bw, bh), 0.5) > 2.6:
+                continue
+            ring = (cv2.dilate(cm, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))) > 0) & (cm == 0) & fg
+            light_ring = float((ring & (val >= 120.0)).sum()) / max(int(ring.sum()), 1)
+            if light_ring < 0.48:
+                continue
+            nostrils.append({"rect": (cx, cy, float(np.clip(bw, 2.2, 4.2)), float(np.clip(bh, 2.2, 4.6)), rz), "area": area})
+        nostrils.sort(key=lambda n: n["area"], reverse=True)
+        nostrils = nostrils[:2]
+        if nostrils:
+            # Don't double-render a generic nose blob on top of crisp dual nostrils
+            nose = None
+
+    # 3. Smile curve strictly in LOWER MUZZLE ROI (below nose/eyes — NEVER forehead!)
+    # Note: do NOT mask out smile with snout_mask when no_stray_arcs is False (allows Gorilla smile under nose!)
+    smile: dict[str, Any] | None = None
+    if not no_stray_arcs:
+        if nose is not None:
+            smile_y_max = nose["rect"][1] - 1.5
+        elif nostrils:
+            smile_y_max = min(n["rect"][1] for n in nostrils) - 1.5
+        else:
+            smile_y_max = min_eye_y - 4.0
+        smile_y_min = smile_y_max - 15.0
+        py_top = int(np.clip((0.5 - smile_y_max / 100.0) * h, 0, h - 1))
+        py_bot = int(np.clip((0.5 - smile_y_min / 100.0) * h, 0, h - 1))
+        lower_muzzle = np.zeros((h, w), dtype=bool)
+        if py_bot > py_top + 4:
+            lower_muzzle[py_top:py_bot, :] = True
+        smile_dark = face_mask & lower_muzzle & (~eye_excl) & (dist_in > 4.5) & (val < 86.0)
+        if nose is not None:
+            smile_dark &= ~(cv2.dilate(nose["mask_256"].astype(np.uint8), np.ones((5, 5), np.uint8)) > 0)
+
+        if smile_dark.sum() >= 18:
+            num_s, lbl_s, stats_s, _ = cv2.connectedComponentsWithStats(smile_dark.astype(np.uint8), connectivity=8)
+            best_si = -1
+            best_sa = 0
+            for si in range(1, num_s):
+                a_s = int(stats_s[si, cv2.CC_STAT_AREA])
+                if not (18 <= a_s <= 400):
+                    continue
+                cm = (lbl_s == si).astype(np.uint8)
+                ring = (cv2.dilate(cm, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9))) > 0) & (cm == 0) & fg
+                light_ring = float((ring & (val >= 115.0)).sum()) / max(int(ring.sum()), 1)
+                if light_ring < 0.50:
+                    continue
+                if a_s > best_sa:
+                    best_sa = a_s
+                    best_si = si
+            if best_si > 0:
+                cm = (lbl_s == best_si).astype(np.uint8)
+                rect = min_area_rect_world(cm, 256)
+                if rect is not None:
+                    cx, cy, bw, bh, rz = rect
+                    if 4.0 <= bw <= 20.0 and bw / max(bh, 0.5) >= 1.5:
+                        smile = {"rect": rect}
 
     return {
         "blushes": blushes[:2],
         "nose": nose,
+        "nostrils": nostrils,
         "smile": smile,
         "min_eye_y": min_eye_y,
         "mean_eye_x": mean_eye_x,
@@ -1164,8 +1346,15 @@ def extract_interior_cel_components(
         col = pal[p_idx]
         lum = float(0.299 * col[0] + 0.587 * col[1] + 0.114 * col[2])
         delta_e = float(np.linalg.norm(pal_lab[p_idx] - dom_lab))
-        is_blush = (col[0] > 175.0) and ((col[0] - col[1]) > 32.0) and (col[2] > 65.0) and (col[1] < 185.0)
-        is_white = (lum > 218.0) and (float(col.max() - col.min()) < 40.0)
+        is_blush = (
+            (col[0] > 185.0)
+            and ((col[0] - col[1]) >= 36.0)
+            and ((col[1] - col[2]) <= 20.0)
+            and ((col[0] - col[2]) >= 20.0)
+            and (col[2] > 70.0)
+            and (col[1] < 175.0)
+        )
+        is_white = (lum > 210.0) and (float(col.max() - col.min()) < 52.0)
         is_distinct = (p_idx != dom_idx) and (delta_e >= 22.0 or is_blush or is_white)
 
         rmask = fg & (lbl_map == p_idx) & (~outer_outline) & (~eye_iris_mask)
@@ -1195,10 +1384,10 @@ def extract_interior_cel_components(
                 ring_sum = max(int(ring.sum()), 1)
                 int_ink_frac = float((ring & internal_ink).sum()) / ring_sum
                 any_ink_frac = float((ring & all_dark_ink).sum()) / ring_sum
-                # Wants a paired foreground outline iff separated by internal dark ink OR compact white tooth/tusk!
+                # Wants a paired foreground outline iff separated by internal dark ink OR compact white/ivory tooth/tusk!
                 wants_fg_outline = (
-                    ((int_ink_frac >= 0.24) and (any_ink_frac >= 0.45) and (14 <= area <= 900))
-                    or (is_white and (any_ink_frac >= 0.35) and (10 <= area <= 260))
+                    ((int_ink_frac >= 0.24) and (any_ink_frac >= 0.45) and (14 <= area <= 1600))
+                    or (is_white and (any_ink_frac >= 0.32) and (8 <= area <= 280))
                 )
                 cel_features.append({
                     "mask": comp > 0,
@@ -1278,12 +1467,19 @@ class PairedOutlineStructuralFitter:
             self.non_ink_pal = self.pal_arr
 
         self.catchlights = meta.get("semantic", {}).get("catchlights", [])
+        self.anchor = meta.get("anchor")
         self.rgba_256 = rgba_256
         self.weights_256 = weights_256.astype(np.float32)
 
         # Extract eyes & anatomical face features at full 256px resolution
-        self.eye_groups = extract_eye_groups(rgba_256, self.catchlights, face_roi_meta=meta.get("semantic", {}).get("face_roi"))
-        self.face_feats = extract_face_features(rgba_256, meta, self.eye_groups)
+        self.eye_groups = extract_eye_groups(
+            rgba_256,
+            self.catchlights,
+            face_roi_meta=meta.get("semantic", {}).get("face_roi"),
+            anchor=self.anchor,
+        )
+        self.face_feats = extract_face_features(rgba_256, meta, self.eye_groups, anchor=self.anchor)
+        self.rendered_eyes: list[dict[str, Any]] = []
 
         # Downsample target to fit_size
         rgba_s = cv2.resize(rgba_256, (fit_size, fit_size), interpolation=cv2.INTER_AREA)
@@ -1385,7 +1581,7 @@ class PairedOutlineStructuralFitter:
         w_ba = np.where(self.T_a < 0.12, 54.0, 14.0).astype(np.float32)
         w_ba = np.where((self.T_a < 0.12) & (dist_out > 1.8), 150.0, w_ba)
         if self.thin_limb_mask.any():
-            # Boost thin limbs/legs/ossicones inside silhouette while keeping strict cavity wall outside!
+            # Boost thin limbs/legs/antennae/tails inside silhouette while keeping strict cavity wall outside!
             w_ba = np.where(self.thin_limb_mask, 28.0, w_ba)
         if self.spiky_peaks:
             spike_tip_mask = np.zeros((fit_size, fit_size), dtype=np.uint8)
@@ -1397,6 +1593,7 @@ class PairedOutlineStructuralFitter:
         # Stage 2 Interior Cel Patches & Paired Foreground Parts weight map:
         # HARD >=260x wall against touching outer_outline or exterior so fills stay strictly inside outline!
         w_cel = np.where(self.T_a >= 0.12, np.clip(w_area, 1.5, 6.0), 0.0).astype(np.float32)
+        w_cel = np.where(self.face_roi & (~self.outer_outline), np.maximum(w_cel, 9.0), w_cel)
         w_cel = np.where(self.high_contrast_mask, np.maximum(w_cel, 16.0), w_cel)
         compact_hc = np.zeros((fit_size, fit_size), dtype=bool)
         compact_dark_marks = np.zeros((fit_size, fit_size), dtype=bool)
@@ -1425,6 +1622,10 @@ class PairedOutlineStructuralFitter:
         idx = int(np.argmin(dists))
         if dists[idx] < 45.0:
             return (0.78 * self.non_ink_pal[idx] + 0.22 * col).astype(np.float32)
+        ink_dist = float(np.linalg.norm(self.ink_rgb - col))
+        if min(float(dists[idx]), ink_dist) > 75.0:
+            nearest = self.ink_rgb if ink_dist < float(dists[idx]) else self.non_ink_pal[idx]
+            return (0.88 * nearest + 0.12 * col).astype(np.float32)
         return col
 
     def _composite_layer_inplace(self, prgb: np.ndarray, alpha: np.ndarray, layer: dict[str, Any]) -> None:
@@ -1505,11 +1706,16 @@ class PairedOutlineStructuralFitter:
                 mf[iy0 - y0:iy1 - y0, ix0 - x0:ix1 - x0] = m_sub[iy0 - fy0:iy1 - fy0, ix0 - fx0:ix1 - fx0]
 
         oa0 = o_a[y0:y1, x0:x1]
-        # Connected-Silhouette Invariant: once base[0] is laid, every subsequent Stage 1 part MUST connect
-        # to the existing outline buffer (eliminates floating bee antenna specks & detached monkey tail tips!)
-        if float(o_a.max()) > 0.35:
-            if int(((mo > 0.30) & (oa0 > 0.30)).sum()) < 5:
-                return 0.0, np.array([128.0, 128.0, 128.0], dtype=np.float32)
+        # Connected-Silhouette Invariant: thin protruding limbs/antennae need >=3px opaque overlap (>=0.50),
+        # bulk parts need >=6px (>=0.55) so thin antennae/legs attach cleanly while keeping CC=1!
+        is_thin_part = bool(cand.get("_is_thin")) or (min(float(cand["w"]), float(cand["h"])) <= 5.5)
+        if float(o_a.max()) > 0.50:
+            if is_thin_part:
+                if int(((mo >= 0.50) & (oa0 >= 0.50)).sum()) < 3:
+                    return 0.0, np.array([128.0, 128.0, 128.0], dtype=np.float32)
+            else:
+                if int(((mo >= 0.55) & (oa0 >= 0.55)).sum()) < 6:
+                    return 0.0, np.array([128.0, 128.0, 128.0], dtype=np.float32)
         fp0 = f_prgb[y0:y1, x0:x1]
         fa0 = f_a[y0:y1, x0:x1]
         tp = self.T_prgb[y0:y1, x0:x1]
@@ -1538,6 +1744,9 @@ class PairedOutlineStructuralFitter:
             good_px = (mf > 0.25) & (tl_loc >= 65.0)
             if good_px.any():
                 col = self._regularize_cel_color(np.median(t_loc[good_px], axis=0).astype(np.float32))
+            elif (mf > 0.25).any():
+                # Dark-furred tail tuft / hoof / dark ear tip: fill with actual dark tone instead of rejecting!
+                col = self.ink_rgb.copy()
             else:
                 return 0.0, np.array([128.0, 128.0, 128.0], dtype=np.float32)
         else:
@@ -1610,6 +1819,10 @@ class PairedOutlineStructuralFitter:
 
         bp = cur_prgb[y0:y1, x0:x1]
         ba = cur_a[y0:y1, x0:x1]
+        # Connected-Silhouette Invariant for foreground depth parts: must solidly overlap existing base silhouette!
+        if float(cur_a.max()) > 0.55:
+            if int(((mo >= 0.55) & (ba >= 0.55)).sum()) < 8:
+                return 0.0, np.array([128.0, 128.0, 128.0], dtype=np.float32)
         tp = self.T_prgb[y0:y1, x0:x1]
         ta = self.T_a[y0:y1, x0:x1]
         wr = w_rgb[y0:y1, x0:x1]
@@ -1731,8 +1944,11 @@ class PairedOutlineStructuralFitter:
                 match_frac = float((np.sum(np.abs(t_loc - col[None, :]), axis=-1) <= 95.0).mean())
                 if match_frac < 0.30:
                     return 0.0, col
-            # v6.4 Light-Colored Outer Edge Protection: enforce outer_outline_wall >= 280x for bright/pale fills (lum > 170)
-            if col_lum > 170.0:
+            is_warm_tan = (float(col[0]) - float(col[2])) > 35.0
+            bright_lim = 192.0 if is_warm_tan else 170.0
+            crown_lim = 188.0 if is_warm_tan else 155.0
+            # v6.4 Light-Colored Outer Edge Protection: enforce outer_outline_wall >= 280x for bright/pale fills
+            if col_lum > bright_lim:
                 oo_roi = self.outer_outline[y0:y1, x0:x1]
                 wr_eff = np.where(oo_roi, np.maximum(wr, 280.0), wr)
                 rim_roi = self.bright_outline_guard[y0:y1, x0:x1] & (self.rendered_outline_rim[y0:y1, x0:x1] | oo_roi)
@@ -1741,7 +1957,7 @@ class PairedOutlineStructuralFitter:
                     extra_pen += 280.0 * 3.0 * ((col_lum - 55.0) ** 2) * float(np.sum((m_hard * m_hard)[rim_roi]))
             # v6.4 Dark Crown Split Protection: block pale interior highlight/face patches from intruding
             # within 3.5u of a dark crown boundary (T_lum < 95)!
-            if col_lum > 155.0:
+            if col_lum > crown_lim:
                 dc_roi = self.dark_crown_guard[y0:y1, x0:x1]
                 if dc_roi.any():
                     m_hard = np.where(eff_m >= 0.20, eff_m, 0.0)
@@ -1926,6 +2142,11 @@ class PairedOutlineStructuralFitter:
             # 4. Connected components of uncovered silhouette (ears, feet, bills, duck crest, thin leg tips!)
             num_c, lbl_c, stats_c, _ = cv2.connectedComponentsWithStats(uncov_sil, connectivity=8)
             cids = sorted(range(1, num_c), key=lambda i: int(stats_c[i, cv2.CC_STAT_AREA]), reverse=True)[:5]
+            o_bin = (o_a >= 0.35).astype(np.uint8)
+            has_base = bool(o_bin.any())
+            frontier_zone = cv2.dilate(o_bin, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (23, 23))) > 0 if has_base else None
+            touch_zone = cv2.dilate(o_bin, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))) > 0 if has_base else None
+
             for ci in cids:
                 if int(stats_c[ci, cv2.CC_STAT_AREA]) < 6:
                     continue
@@ -1954,19 +2175,100 @@ class PairedOutlineStructuralFitter:
                             c_u["_is_thin"] = is_thin_c
                             proposals.append(c_u)
 
-            # Screen all paired proposals
-            scored: list[tuple[float, dict[str, Any]]] = []
+                # 4b. Connected Frontier Growth for long curved appendages (e.g. leopard S-tail, cricket legs/antennae):
+                if frontier_zone is not None and touch_zone is not None:
+                    f_sub = (cm > 0) & frontier_zone
+                    if int(f_sub.sum()) >= 6 and (int(f_sub.sum()) < int((cm > 0).sum()) * 0.85 or max(bw, bh) > 14.0):
+                        bridge = (cv2.dilate(f_sub.astype(np.uint8), np.ones((7, 7), np.uint8)) > 0) & (o_bin > 0)
+                        f_comb = (f_sub | bridge).astype(np.uint8)
+                        f_rect = min_area_rect_world(f_comb, self.fit_size)
+                        if f_rect is not None:
+                            fcx, fcy, fbw, fbh, frz = f_rect
+                            ft = max(1.9, self.outline_t * 0.82)
+                            ffw = max(1.6, fbw - ft * 1.30)
+                            ffh = max(1.6, fbh - ft * 1.30)
+                            for pid_f in ((100157, 100002) if self.mode == "B2" else (100002,)):
+                                c_f = make_candidate_from_rect(pid_f, fcx, fcy, ffw, ffh, frz)
+                                if c_f is not None:
+                                    c_f["_outline_t"] = ft
+                                    c_f["_is_thin"] = True
+                                    proposals.append(c_f)
+
+            # 4c. Dedicated Connected Thin-Appendage Priority Pass (antennae, bent cricket legs, boar legs/tail):
+            # Computes minAreaRect on t_front ALONE (preserving exact thin thickness, no T-shape bloat!)
+            # then extends length by +2.8u and shifts 1.3u toward the nearest o_bin anchor pixel!
+            thin_cov_cur = 1.0
+            if int(self.thin_limb_mask.sum()) >= 350 and has_base and len(parts) >= 3:
+                thin_cov_cur = float(((cur_a >= 0.5) & self.thin_limb_mask).sum()) / max(1.0, float(self.thin_limb_mask.sum()))
+                short_frontier = cv2.dilate(o_bin, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (13, 13))) > 0
+                uncov_thin = ((uncov_sil > 0) & self.thin_limb_mask).astype(np.uint8)
+                nt_c, lt_c, st_c, _ = cv2.connectedComponentsWithStats(uncov_thin, connectivity=8)
+                thin_cids = sorted(range(1, nt_c), key=lambda i: int(st_c[i, cv2.CC_STAT_AREA]), reverse=True)[:6]
+                for tci in thin_cids:
+                    if int(st_c[tci, cv2.CC_STAT_AREA]) < 10:
+                        continue
+                    tcm = (lt_c == tci)
+                    for fz in (short_frontier, frontier_zone):
+                        if fz is None:
+                            continue
+                        t_front = tcm & fz
+                        if int(t_front.sum()) < 5:
+                            continue
+                        t_bridge = (cv2.dilate(t_front.astype(np.uint8), np.ones((7, 7), np.uint8)) > 0) & (o_bin > 0)
+                        if not t_bridge.any():
+                            continue
+                        # Variant A: pure t_front axis-pulled into o_bin (nails skinny curved antennae without T-bloat!)
+                        t_rect = min_area_rect_world(t_front.astype(np.uint8), self.fit_size)
+                        if t_rect is not None:
+                            tcx, tcy, tbw, tbh, trz = t_rect
+                            bys, bxs = np.where(t_bridge)
+                            bwx, bwy = px_to_world(float(bxs.mean()), float(bys.mean()), self.fit_size)
+                            dx_b, dy_b = bwx - tcx, bwy - tcy
+                            dist_b = max(math.hypot(dx_b, dy_b), 1e-3)
+                            pull = min(1.8, dist_b * 0.35)
+                            tcx_p = tcx + (dx_b / dist_b) * pull
+                            tcy_p = tcy + (dy_b / dist_b) * pull
+                            ft = max(1.85, self.outline_t * 0.78)
+                            tfw = max(2.2, tbw - ft * 1.15 + pull * 1.6)
+                            tfh = max(1.5, min(tbh - ft * 1.25, 5.5))
+                            for pid_t in ((100002, 100157) if self.mode == "B2" else (100002,)):
+                                c_t = make_candidate_from_rect(pid_t, tcx_p, tcy_p, tfw, tfh, trz)
+                                if c_t is not None:
+                                    c_t["_outline_t"] = ft
+                                    c_t["_is_thin"] = True
+                                    c_t["_thin_priority"] = True
+                                    proposals.append(c_t)
+                        # Variant B: bridged t_front | t_bridge (nails thicker curved tails & sturdy legs!)
+                        t_comb_rect = min_area_rect_world((t_front | t_bridge).astype(np.uint8), self.fit_size)
+                        if t_comb_rect is not None:
+                            ccx, ccy, cbw, cbh, crz = t_comb_rect
+                            ft_b = max(1.9, self.outline_t * 0.82)
+                            cfw = max(1.6, cbw - ft_b * 1.25)
+                            cfh = max(1.6, cbh - ft_b * 1.25)
+                            for pid_t in ((100157, 100002) if self.mode == "B2" else (100002,)):
+                                c_b = make_candidate_from_rect(pid_t, ccx, ccy, cfw, cfh, crz)
+                                if c_b is not None:
+                                    c_b["_outline_t"] = ft_b
+                                    c_b["_is_thin"] = True
+                                    c_b["_thin_priority"] = True
+                                    proposals.append(c_b)
+
+            # Screen all paired proposals (boost uncovered thin appendages when thin_cov < 0.85 so they aren't starved!)
+            scored: list[tuple[float, float, dict[str, Any]]] = []
+            thin_boost = 1.85 if (thin_cov_cur < 0.85 and len(parts) >= 4) else 1.0
             for cand in proposals:
                 d, _ = self._eval_paired_base_add(o_a, f_prgb, f_a, cand, self.W_base_rgb, self.W_base_alpha)
-                if d < -4000.0:
-                    scored.append((d, cand))
+                min_d_thr = -1200.0 if cand.get("_thin_priority") else -4000.0
+                if d < min_d_thr:
+                    eff_d = d * thin_boost if (cand.get("_is_thin") or cand.get("_thin_priority")) else d
+                    scored.append((eff_d, d, cand))
             if not scored:
                 break
             scored.sort(key=lambda t: t[0])
 
-            # Refine top-3 diverse candidates
+            # Refine top-3 diverse candidates (ensure at least 1 thin-priority candidate is refined when available!)
             picked: list[dict[str, Any]] = []
-            for _, cand in scored:
+            for _, _, cand in scored:
                 if all(
                     int(cand["image"]) != int(p["image"])
                     or math.hypot(cand["x"] - p["x"], cand["y"] - p["y"]) > 5.0
@@ -1977,7 +2279,7 @@ class PairedOutlineStructuralFitter:
                         break
 
             best_part = None
-            best_d = 0.0
+            best_eff = 0.0
             best_col = None
 
             def _eval_p(c: dict[str, Any]) -> tuple[float, np.ndarray]:
@@ -1987,8 +2289,9 @@ class PairedOutlineStructuralFitter:
                 ref_c, ref_d, ref_col = self._refine_geom(
                     cand, _eval_p, steps_pos=(4.0, 1.8, 0.8, 0.35), steps_ang=(16.0, 7.0, 3.0, 1.2),
                 )
-                if ref_d < best_d:
-                    best_d, best_part, best_col = ref_d, ref_c, ref_col
+                eff_r = ref_d * thin_boost if (cand.get("_is_thin") or cand.get("_thin_priority")) else ref_d
+                if eff_r < best_eff:
+                    best_eff, best_part, best_col = eff_r, ref_c, ref_col
 
             if best_part is None or best_col is None:
                 break
@@ -2088,9 +2391,15 @@ class PairedOutlineStructuralFitter:
                         mf[iy0 - y0:iy1 - y0, ix0 - x0:ix1 - x0] = m_sub[iy0 - fy0:iy1 - fy0, ix0 - fx0:ix1 - fx0]
 
                 oo = o_other[y0:y1, x0:x1]
-                # Keep every base part connected to the rest of the character during joint refinement!
-                if k > 1 and int(((mo > 0.30) & (oo > 0.30)).sum()) < 5:
-                    return 1e9, np.array([cand["r"], cand["g"], cand["b"]], dtype=np.float32)
+                # Keep every base part solidly connected (thin limbs >=3px @ 0.50, bulk parts >=6px @ 0.55)!
+                is_thin_p = bool(cand.get("_is_thin")) or (min(float(cand["w"]), float(cand["h"])) <= 5.5)
+                if k > 1:
+                    if is_thin_p:
+                        if int(((mo >= 0.50) & (oo >= 0.50)).sum()) < 3:
+                            return 1e9, np.array([cand["r"], cand["g"], cand["b"]], dtype=np.float32)
+                    else:
+                        if int(((mo >= 0.55) & (oo >= 0.55)).sum()) < 6:
+                            return 1e9, np.array([cand["r"], cand["g"], cand["b"]], dtype=np.float32)
                 bp = fbp[y0:y1, x0:x1]
                 ba = fba[y0:y1, x0:x1]
                 ap = f_above_p[y0:y1, x0:x1]
@@ -2131,7 +2440,8 @@ class PairedOutlineStructuralFitter:
 
                 wr_col = np.where(self.outer_outline[y0:y1, x0:x1] | self.internal_ink[y0:y1, x0:x1], 0.0, wr)
                 denom = float(np.sum(wr_col * eff_m * eff_m))
-                if denom < 1e-4:
+                vis_px = int(((eff_m >= 0.40) & (wr_col > 0.0)).sum())
+                if denom < 1e-4 or vis_px < 12:
                     col = np.array([cand["r"], cand["g"], cand["b"]], dtype=np.float32)
                 else:
                     num = np.sum((wr_col * eff_m)[..., None] * (tp - final_base_p), axis=(0, 1))
@@ -2276,7 +2586,8 @@ class PairedOutlineStructuralFitter:
                     continue
                 cx, cy, bw, bh, rz = cf["rect"]
                 # Offer paired foreground (Outline + Fill) if bounded by internal dark ink and budget >= 2!
-                if cf["wants_fg_outline"] and rem >= 2 and fg_paired_used < 3:
+                fg_cap = 4 if (self.anchor and (self.anchor.get("snout_or_beak_bbox") or (self.anchor.get("anatomy_hints") or {}).get("key_parts"))) else 3
+                if cf["wants_fg_outline"] and rem >= 2 and fg_paired_used < fg_cap:
                     fw = max(2.0, bw - self.fg_outline_t * 0.7)
                     fh = max(2.0, bh - self.fg_outline_t * 0.7)
                     _add(proposals, make_candidate_from_rect(100002, cx, cy, fw, fh, rz), True)
@@ -2496,6 +2807,20 @@ class PairedOutlineStructuralFitter:
                     face_layers.append(ref_n)
                     self._composite_layer_inplace(work_p, work_a, ref_n)
 
+        # 2b. Compact Dark Snout Nostrils (e.g. Boar pig snout, Gorilla broad nostrils)
+        for ns in (self.face_feats.get("nostrils") or []):
+            if len(face_layers) >= extra_face_cap:
+                break
+            cx, cy, bw, bh, rz = ns["rect"]
+            cand_ns = make_candidate_from_rect(100002, cx, cy, max(bw, 2.2), max(bh, 2.2), rz)
+            if cand_ns is not None:
+                cand_ns["r"] = int(round(self.ink_rgb[0]))
+                cand_ns["g"] = int(round(self.ink_rgb[1]))
+                cand_ns["b"] = int(round(self.ink_rgb[2]))
+                cand_ns["_stage"] = 51
+                face_layers.append(cand_ns)
+                self._composite_layer_inplace(work_p, work_a, cand_ns)
+
         # 3. Smile Curve strictly inside Lower Muzzle ROI (106084 C-arc or thin 100157 — NEVER forehead!)
         if self.face_feats["smile"] is not None and len(face_layers) < extra_face_cap:
             cx, cy, bw, bh, rz = self.face_feats["smile"]["rect"]
@@ -2535,9 +2860,15 @@ class PairedOutlineStructuralFitter:
                 self._composite_layer_inplace(work_p, work_a, best_s)
 
         # 4. Guaranteed Big Sparkling Pure-Vector 100002 Eyes + White Catchlights (VERY TOP of Z-stack!)
+        self.rendered_eyes = []
+        head_bbox = self.anchor.get("head_bbox") if self.anchor else None
+        snout_bbox = self.anchor.get("snout_or_beak_bbox") if self.anchor else None
+        max_eye_dy = float(self.anchor.get("max_eye_dy", 5.8)) if self.anchor and self.anchor.get("max_eye_dy") is not None else 5.8
+        primary_eye_y: float | None = None
+
         for eg in self.eye_groups:
             ecx, ecy, ew, eh, erz = eg["iris_rect"]
-            min_d = 6.4 if eg["is_primary"] else 5.0
+            min_d = 6.4 if eg["is_primary"] else 5.6
             iris_rgb_custom = eg.get("iris_rgb")
             iris_col = iris_rgb_custom if iris_rgb_custom is not None else self.ink_rgb
             cand_i = make_candidate_from_rect(100002, ecx, ecy, ew, eh, erz)
@@ -2549,6 +2880,20 @@ class PairedOutlineStructuralFitter:
                     lambda c: self._eval_single_layer_delta(work_p, work_a, c, w_eye, self.W_cel_alpha, fixed_rgb=iris_col),
                     steps_pos=(0.6, 0.25), steps_ang=(4.0, 1.5),
                 )
+                # Keep refined eye anchored within 1.5u of detected eye center and obey head/snout/alignment invariants
+                ref_i["x"] = float(np.clip(ref_i["x"], ecx - 1.5, ecx + 1.5))
+                ref_i["y"] = float(np.clip(ref_i["y"], ecy - 1.5, ecy + 1.5))
+                if head_bbox is not None:
+                    hx0, hy0, hx1, hy1 = [float(v) for v in head_bbox]
+                    ref_i["x"] = float(np.clip(ref_i["x"], min(hx0, hx1) - 1.5, max(hx0, hx1) + 1.5))
+                    ref_i["y"] = float(np.clip(ref_i["y"], min(hy0, hy1) - 1.5, max(hy0, hy1) + 1.5))
+                if primary_eye_y is not None:
+                    ref_i["y"] = float(np.clip(ref_i["y"], primary_eye_y - max_eye_dy, primary_eye_y + max_eye_dy))
+                if point_in_bbox(ref_i["x"], ref_i["y"], snout_bbox, margin_u=0.2):
+                    ref_i["x"], ref_i["y"] = ecx, ecy
+                if primary_eye_y is None:
+                    primary_eye_y = float(ref_i["y"])
+
                 ref_i["w"] = max(float(ref_i["w"]), min_d)
                 ref_i["h"] = max(float(ref_i["h"]), min_d if eg["is_primary"] else 5.4)
                 # For colored insect/undead eyes (fly, zombie_cricket, zombie_fly), place dark rim behind colored iris!
@@ -2613,6 +2958,15 @@ class PairedOutlineStructuralFitter:
                 }
                 face_layers.append(cl_l)
                 self._composite_layer_inplace(work_p, work_a, cl_l)
+                self.rendered_eyes.append({
+                    "x": round(float(ref_i["x"]), 2),
+                    "y": round(float(ref_i["y"]), 2),
+                    "w": round(float(ref_i["w"]), 2),
+                    "h": round(float(ref_i["h"]), 2),
+                    "style": "colored" if iris_rgb_custom is not None else "dark",
+                    "iris_rgb": [ref_i["r"], ref_i["g"], ref_i["b"]],
+                    "catchlight": [round(cl_x, 2), round(cl_y, 2), round(cl_d, 2)],
+                })
 
         # Optional tiny secondary specular sparkle on the primary eye if budget still has 1 slot!
         if self.eye_groups and len(face_layers) < max_face_layers:
@@ -2719,17 +3073,24 @@ class PairedOutlineStructuralFitter:
             eye_slots
             + len(self.face_feats["blushes"])
             + (1 if self.face_feats["nose"] is not None else 0)
+            + len(self.face_feats.get("nostrils") or [])
             + (1 if self.face_feats["smile"] is not None else 0)
             + (1 if self.eye_groups else 0),
         )
         face_budget = max(face_budget, eye_slots + 2)
 
-        # Stage 1: Paired (Outline +2T, Fill) core structural anatomy (8..13 parts = 16..26L)
+        # Stage 1: Paired (Outline +2T, Fill) core structural anatomy (8..16 parts = 16..32L)
         thin_px = int(self.thin_limb_mask.sum())
+        has_multi_limb = thin_px >= 600
         has_very_complex_sil = bool(self.spiky_peaks) or (thin_px >= 260)
         has_complex_sil = has_very_complex_sil or (thin_px >= 200)
-        cap_base = 13 if has_very_complex_sil else (12 if has_complex_sil else 11)
-        max_base_parts = max(8, min(cap_base, int(round((max_layers - face_budget) * (0.37 if has_very_complex_sil else (0.35 if has_complex_sil else 0.31))))))
+        if has_multi_limb and face_budget <= 6:
+            cap_base = 16
+            ratio_base = 0.44
+        else:
+            cap_base = 14 if has_multi_limb else (13 if has_very_complex_sil else (12 if has_complex_sil else 11))
+            ratio_base = 0.39 if has_multi_limb else (0.37 if has_very_complex_sil else (0.35 if has_complex_sil else 0.31))
+        max_base_parts = max(8, min(cap_base, int(round((max_layers - face_budget) * ratio_base))))
         base_parts = self._run_stage1_paired_anatomy(max_parts=max_base_parts)
         base_layer_count = len(base_parts) * 2
 
@@ -2738,23 +3099,72 @@ class PairedOutlineStructuralFitter:
         self.rendered_outline_rim = (o_a >= 0.35) & (f_a < 0.65)
         cur_prgb, cur_a = self._compose_base_from_buffers(o_a, f_prgb, f_a)
 
+        # If anchor explicitly marks a contrasting interior face_mask (e.g. Gorilla's warm-tan face mask
+        # framed by dark slate fur), reserve 1 Stage 2 slot to place it cleanly at the TOP of cel_layers
+        # (above head/shoulder shading patches, directly beneath Stage 3 eyes/nostrils/smile!).
+        face_mask_cf = None
+        if self.anchor:
+            kp = (self.anchor.get("anatomy_hints") or {}).get("key_parts") or []
+            if "face_mask" in kp:
+                fm_cands = []
+                for cf in self.cel_features:
+                    if cf.get("is_dark_mark", False) or cf["area"] < 120 or cf["delta_e"] < 55.0:
+                        continue
+                    ov = int((cf["mask"] & self.face_roi).sum())
+                    if ov >= max(80, int(0.45 * cf["area"])):
+                        fm_cands.append((ov, cf))
+                if fm_cands:
+                    fm_cands.sort(key=lambda t: t[0], reverse=True)
+                    face_mask_cf = fm_cands[0][1]
+
+        fm_reserve = 1 if face_mask_cf is not None else 0
+
         # Stage 2: Ink-aware foreground paired depth parts + crisp flat cel patches
-        cel_budget = max(4, max_layers - base_layer_count - face_budget)
+        cel_budget = max(4, max_layers - base_layer_count - face_budget - fm_reserve)
         cel_layers = self._run_stage2_cel_and_fg(cur_prgb, cur_a, layer_budget=cel_budget)
 
         # Stage 3: Expressive Game-Icon Cartoon Face Pass (Z-Top! Always guaranteed >= eye_slots!)
-        rem_for_face = max_layers - base_layer_count - len(cel_layers)
+        rem_for_face = max_layers - base_layer_count - len(cel_layers) - fm_reserve
         if rem_for_face < eye_slots and len(cel_layers) > 0:
             trim = min(len(cel_layers), eye_slots - rem_for_face)
             cel_layers = cel_layers[:-trim]
-            rem_for_face = max_layers - base_layer_count - len(cel_layers)
+            rem_for_face = max_layers - base_layer_count - len(cel_layers) - fm_reserve
         face_layers = self._build_stage3_face_layers(cur_prgb, cur_a, max_face_layers=rem_for_face)
 
         # If face used fewer slots than reserved, reinvest leftover slots into crisp cel patches UNDER face!
-        leftover = max_layers - base_layer_count - len(cel_layers) - len(face_layers)
+        leftover = max_layers - base_layer_count - len(cel_layers) - len(face_layers) - fm_reserve
         if leftover > 0:
             extra = self._run_stage2_cel_and_fg(cur_prgb, cur_a, layer_budget=leftover)
             cel_layers.extend(extra)
+
+        # Place anchored face_mask at the VERY TOP of cel_layers (right underneath Stage 3 eyes/nostrils/smile)
+        if face_mask_cf is not None and (base_layer_count + len(cel_layers) + len(face_layers)) < max_layers:
+            cx, cy, bw, bh, rz = face_mask_cf["rect"]
+            w_fm = np.where(face_mask_cf["mask"], np.maximum(self.W_cel_rgb, 64.0), self.W_cel_rgb).astype(np.float32)
+            fm_rgb = np.array(face_mask_cf["rgb"], dtype=np.float32)
+            best_fm = None
+            best_fm_d = 0.0
+            for img_id in (100002, 100157):
+                c0 = make_candidate_from_rect(img_id, cx, cy, max(bw, 8.0), max(bh, 8.0), rz)
+                if c0 is None:
+                    continue
+                rc, rd, _ = self._refine_geom(
+                    c0,
+                    lambda c: self._eval_single_layer_delta(
+                        cur_prgb, cur_a, c, w_fm, self.W_cel_alpha, fixed_rgb=fm_rgb,
+                    ),
+                    steps_pos=(2.0, 0.9, 0.35), steps_ang=(10.0, 4.0, 1.5),
+                )
+                if rd < best_fm_d:
+                    best_fm_d = rd
+                    best_fm = rc
+            if best_fm is not None:
+                best_fm["r"] = int(np.clip(round(float(fm_rgb[0])), 0, 255))
+                best_fm["g"] = int(np.clip(round(float(fm_rgb[1])), 0, 255))
+                best_fm["b"] = int(np.clip(round(float(fm_rgb[2])), 0, 255))
+                best_fm["_stage"] = 26  # anchored face mask: stays crisp & cleanly above head shading!
+                cel_layers.append(best_fm)
+                self._composite_layer_inplace(cur_prgb, cur_a, best_fm)
 
         # Stage 4: Lockstep Joint Refinement!
         # 4a. Refine paired base_parts in full context (under cel_layers + face_layers)
@@ -2787,10 +3197,11 @@ class PairedOutlineStructuralFitter:
         metrics["runtime_sec"] = round(elapsed, 2)
         metrics["mode"] = self.mode
         metrics["budget"] = max_layers
-        metrics["fitter_version"] = "v6.4"
+        metrics["fitter_version"] = "v7.0"
         metrics["outline_t_u"] = round(self.outline_t, 2)
         metrics["eyes_in_master"] = len(self.eye_groups)
         metrics["eyes_rendered"] = eyes_rendered
+        metrics["rendered_eyes"] = list(self.rendered_eyes)
         metrics["spiky_peaks_detected"] = len(self.spiky_peaks)
         metrics["pass_counts"] = {
             "base_paired_parts": len(base_parts),

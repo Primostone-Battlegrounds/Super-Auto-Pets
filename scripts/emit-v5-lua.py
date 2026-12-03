@@ -137,6 +137,36 @@ def emit_layer_lua(layer: dict) -> str:
     return f"{fn}(" + ",".join(args) + ")"
 
 
+def _load_qa_gate():
+    art_fit_dir = Path(__file__).resolve().parent / "art_fit"
+    if str(art_fit_dir) not in sys.path:
+        sys.path.insert(0, str(art_fit_dir))
+    from qa_gate import load_manifest_if_exists, validate_export_gate
+    return load_manifest_if_exists, validate_export_gate
+
+
+def enforce_qa_gate(
+    entries: list[tuple[Path, dict]],
+    manifest_path: Path | None,
+    allow_qa_fail: bool = False,
+) -> None:
+    """Hard export gate: refuse to emit/patch any portrait failing QA (unless explicit debug flag set)."""
+    load_manifest_if_exists, validate_export_gate = _load_qa_gate()
+    manifest = load_manifest_if_exists(manifest_path)
+    failures: list[str] = []
+    for jp, data in entries:
+        ok, reasons = validate_export_gate(data, manifest=manifest)
+        if not ok:
+            aid = data.get("animal_id", jp.stem)
+            failures.append(f"  - {aid} ({jp.name}): " + "; ".join(reasons))
+    if failures:
+        msg = "EXPORT BLOCKED BY ART QA GATE (qa_pass != true):\n" + "\n".join(failures)
+        if allow_qa_fail:
+            print(f"WARNING [--unsafe-allow-qa-fail]: bypassing QA gate!\n{msg}", file=sys.stderr)
+            return
+        raise RuntimeError(msg)
+
+
 def emit_portrait_lua(data: dict, indent: str = "    ") -> str:
     animal_id = data["animal_id"]
     layers = data["layers"]
@@ -144,7 +174,8 @@ def emit_portrait_lua(data: dict, indent: str = "    ") -> str:
     metrics = data.get("metrics") or {}
     iou = metrics.get("silhouette_iou")
     wpsnr = metrics.get("weighted_psnr")
-    tag = "v6.3" if metrics.get("outline_t_u") is not None else "v5"
+    fver = metrics.get("fitter_version")
+    tag = str(fver) if fver else ("v6.3" if metrics.get("outline_t_u") is not None else "v5")
     meta_parts = [f"{tag} {len(layers)}L"]
     if iou is not None:
         meta_parts.append(f"IoU={iou:.3f}")
@@ -324,7 +355,12 @@ def print_size_report(repo_root: Path) -> None:
         print("WARNING: turtle_art_pkg exceeds 320 KB redline!", file=sys.stderr)
 
 
-def run_batch_dir(batch_dir: Path, repo_root: Path) -> int:
+def run_batch_dir(
+    batch_dir: Path,
+    repo_root: Path,
+    manifest_path: Path | None = None,
+    allow_qa_fail: bool = False,
+) -> int:
     t13_path = repo_root / "src/autopets/art_turtle_t1_t3.lua"
     t46_path = repo_root / "src/autopets/art_turtle_t4_t6.lua"
     t13_ids = discover_ids(t13_path)
@@ -354,6 +390,14 @@ def run_batch_dir(batch_dir: Path, repo_root: Path) -> int:
         else:
             skipped.append(f"{jp.name} ({aid})")
 
+    all_entries = t13_batch + t46_batch
+    if not all_entries:
+        print(f"No roster portrait JSONs found in {batch_dir}", file=sys.stderr)
+        return 1
+
+    # Hard QA Gate BEFORE mutating ANY Lua file!
+    enforce_qa_gate(all_entries, manifest_path=manifest_path, allow_qa_fail=allow_qa_fail)
+
     n13 = patch_lua_file(t13_path, t13_batch) if t13_batch else 0
     n46 = patch_lua_file(t46_path, t46_batch) if t46_batch else 0
     print(
@@ -370,7 +414,7 @@ def run_batch_dir(batch_dir: Path, repo_root: Path) -> int:
 def main() -> int:
     default_repo = Path(__file__).resolve().parent.parent
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("json_files", nargs="*", type=Path, help="Input v5 portrait JSON files")
+    parser.add_argument("json_files", nargs="*", type=Path, help="Input v5/v7 portrait JSON files")
     parser.add_argument("--patch-file", type=Path, default=None, help="Target Lua art file to patch in place")
     parser.add_argument(
         "--batch-dir",
@@ -379,24 +423,49 @@ def main() -> int:
         help="Directory of fitted portrait JSONs to route and patch across art_turtle_t1_t3.lua & art_turtle_t4_t6.lua",
     )
     parser.add_argument("--repo", type=Path, default=default_repo, help="Repository root path")
+    parser.add_argument(
+        "--manifest",
+        type=Path,
+        default=None,
+        help="Optional asset_manifest.json path (defaults to <repo>/art_work/asset_manifest.json if present)",
+    )
+    parser.add_argument(
+        "--unsafe-allow-qa-fail",
+        action="store_true",
+        help="DEBUG ONLY: bypass hard QA export gate (never use for production rollout)",
+    )
     args = parser.parse_args()
 
-    if args.batch_dir is not None:
-        if not args.batch_dir.is_dir():
-            parser.error(f"--batch-dir is not a directory: {args.batch_dir}")
-        return run_batch_dir(args.batch_dir, args.repo.resolve())
+    repo_root = args.repo.resolve()
+    manifest_path = args.manifest if args.manifest is not None else (repo_root / "art_work" / "asset_manifest.json")
 
-    if not args.json_files:
-        parser.error("Provide json_files or --batch-dir <dir>")
+    try:
+        if args.batch_dir is not None:
+            if not args.batch_dir.is_dir():
+                parser.error(f"--batch-dir is not a directory: {args.batch_dir}")
+            return run_batch_dir(
+                args.batch_dir,
+                repo_root,
+                manifest_path=manifest_path,
+                allow_qa_fail=args.unsafe_allow_qa_fail,
+            )
 
-    entries = [(jp, json.loads(jp.read_text(encoding="utf-8"))) for jp in args.json_files]
-    if args.patch_file:
-        patch_lua_file(args.patch_file, entries)
-        print_size_report(args.repo.resolve())
-    else:
-        for _, data in entries:
-            print(emit_portrait_lua(data))
-    return 0
+        if not args.json_files:
+            parser.error("Provide json_files or --batch-dir <dir>")
+
+        entries = [(jp, json.loads(jp.read_text(encoding="utf-8"))) for jp in args.json_files]
+        enforce_qa_gate(entries, manifest_path=manifest_path, allow_qa_fail=args.unsafe_allow_qa_fail)
+
+        if args.patch_file:
+            patch_lua_file(args.patch_file, entries)
+            print_size_report(repo_root)
+        else:
+            for _, data in entries:
+                print(emit_portrait_lua(data))
+        return 0
+    except RuntimeError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

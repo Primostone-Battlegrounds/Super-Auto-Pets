@@ -64,10 +64,21 @@ PRIMITIVE_POLYS_YUP = {
     ],
 }
 
-# Sprite PNG cache directories (Beyond Simulator image-cache + probe cache)
+# Sprite PNG cache directories (env overrides + Beyond Simulator image-cache)
 SPRITE_CACHE_DIRS = [
+    *(
+        [Path(os.environ["SAP_PRIM_CACHE_DIR"]) / "sprite", Path(os.environ["SAP_PRIM_CACHE_DIR"])]
+        if os.environ.get("SAP_PRIM_CACHE_DIR")
+        else []
+    ),
+    *(
+        [Path(os.environ["QXQY_IMAGE_CACHE_DIR"]) / "sprite-v1", Path(os.environ["QXQY_IMAGE_CACHE_DIR"]) / "sprite"]
+        if os.environ.get("QXQY_IMAGE_CACHE_DIR")
+        else []
+    ),
     TOOLS_ROOT / "sim-scratch" / "image-cache" / "sprite-v1",
-    Path("/tmp/sap-prim-probe"),
+    Path.home() / ".cache" / "beyond-simulator" / "images" / "sap-prim-cache" / "sprite",
+    Path.home() / ".cache" / "beyond-simulator" / "images" / "sprite-v1",
 ]
 
 _SPRITE_CACHE: dict[int, Image.Image | None] = {}

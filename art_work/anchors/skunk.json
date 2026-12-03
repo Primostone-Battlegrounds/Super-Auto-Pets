@@ -1,0 +1,46 @@
+{
+  "animal_id": "skunk",
+  "version": 1,
+  "head_bbox": [
+    10.0,
+    -16.0,
+    46.0,
+    22.0
+  ],
+  "visible_eyes": 2,
+  "eye_style": "dark",
+  "eye_centers_hint": [
+    [
+      25.5,
+      0.0
+    ],
+    [
+      39.0,
+      2.0
+    ]
+  ],
+  "max_eye_dy": 4.0,
+  "snout_or_beak_bbox": [
+    34.0,
+    -10.0,
+    44.0,
+    -2.0
+  ],
+  "anatomy_hints": {
+    "no_stray_arcs": true,
+    "connect_limbs": true,
+    "key_parts": [
+      "head_stripe",
+      "fluffy_tail",
+      "face",
+      "paws"
+    ],
+    "occlusion_order": [
+      "tail",
+      "far_legs",
+      "body",
+      "near_legs",
+      "head"
+    ]
+  }
+}

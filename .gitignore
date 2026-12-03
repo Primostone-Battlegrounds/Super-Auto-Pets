@@ -1,5 +1,10 @@
 __pycache__/
 *.pyc
 build/*.gil
-art_work/masters/
-art_work/rollout/
+art_work/fit_ready/
+art_work/drafts/
+art_work/scratch/
+art_work/cache/
+art_work/rollout/_fit_ready/
+art_work/rollout/batch_*_qa.png
+art_work/rollout/batch_*_metrics.json

@@ -348,16 +348,21 @@ def simplify_cel_colors(rgba: np.ndarray, n_body_clusters: int = 8) -> tuple[np.
     return out, palette_out, ink_rgb_list
 
 
-def build_semantic_weight_map(rgba: np.ndarray) -> tuple[np.ndarray, dict[str, Any]]:
+def build_semantic_weight_map(
+    rgba: np.ndarray,
+    anchor: dict[str, Any] | None = None,
+) -> tuple[np.ndarray, dict[str, Any]]:
     """
-    Build Semantic Importance Weight Map W(x, y) purely from image features (zero species hardcoding):
+    Build Semantic Importance Weight Map W(x, y) from image features (+ optional semantic anchor):
       - Outside alpha mask: 16.0 (strict zero-bleed penalty)
       - Outer silhouette boundary: 4.5
       - Interior flat body base: 1.0
       - High-contrast small facial/eye/catchlight/tooth/blush/whisker/feature details: 8.0 - 16.0
       - Fine internal dark strokes (smile, whiskers, crosshatch, shell scutes): 5.0 - 10.0
-    Also returns detected eye catchlight coordinates and automatic face ROI bounding circle.
+    Also returns detected eye catchlight coordinates and face ROI bounding circle.
     """
+    from anchors import bbox_world_to_mask, point_in_bbox, world_to_px
+
     h, w = rgba.shape[:2]
     rgb = rgba[..., :3]
     alpha = rgba[..., 3].astype(np.float32) / 255.0
@@ -368,6 +373,9 @@ def build_semantic_weight_map(rgba: np.ndarray) -> tuple[np.ndarray, dict[str, A
     lab = cv2.cvtColor(rgb, cv2.COLOR_RGB2LAB).astype(np.float32)
     val = hsv[..., 2].astype(np.float32)
     sat = hsv[..., 1].astype(np.float32)
+
+    head_bbox = anchor.get("head_bbox") if anchor else None
+    snout_bbox = anchor.get("snout_or_beak_bbox") if anchor else None
 
     W = np.ones((h, w), dtype=np.float32)
     # 1. Very high bleed penalty outside foreground
@@ -388,7 +396,6 @@ def build_semantic_weight_map(rgba: np.ndarray) -> tuple[np.ndarray, dict[str, A
 
     # 4. Detect eye catchlights: small bright white blobs (area 2..160 px^2) surrounded by dark ink!
     white_fg = fg & (val >= 218.0) & (sat <= 45.0) & (dist_in > 3.0)
-    dark_dil = cv2.dilate(dark.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9))) > 0
 
     num_w, lbl_w, stats_w, cent_w = cv2.connectedComponentsWithStats(white_fg.astype(np.uint8), connectivity=8)
     catchlights: list[dict[str, float]] = []
@@ -401,19 +408,23 @@ def build_semantic_weight_map(rgba: np.ndarray) -> tuple[np.ndarray, dict[str, A
         # Check what fraction of a 3px ring around this white blob is dark ink
         ring = (cv2.dilate(comp.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))) > 0) & (~comp)
         dark_frac = float((ring & dark).sum()) / max(int(ring.sum()), 1)
-        if 2 <= area <= 180 and dark_frac >= 0.45:
+        cx, cy = float(cent_w[i][0]), float(cent_w[i][1])
+        wx = round((cx / w - 0.5) * 100.0, 2)
+        wy = round((0.5 - cy / h) * 100.0, 2)
+        in_snout = point_in_bbox(wx, wy, snout_bbox, margin_u=0.5)
+        in_head = True if head_bbox is None else point_in_bbox(wx, wy, head_bbox, margin_u=3.0)
+        if 2 <= area <= 180 and dark_frac >= 0.45 and (not in_snout) and in_head:
             # Classic eye catchlight / sclera crescent!
-            cx, cy = float(cent_w[i][0]), float(cent_w[i][1])
             catchlights.append({
                 "x_px": round(cx, 2),
                 "y_px": round(cy, 2),
-                "x_norm": round((cx / w - 0.5) * 100.0, 2),
-                "y_norm": round((0.5 - cy / h) * 100.0, 2),
+                "x_norm": wx,
+                "y_norm": wy,
                 "area_px": area,
             })
             catchlight_core_mask |= comp
         elif 8 <= area <= 1400 and dark_frac >= 0.25:
-            # Bright white signature feature (e.g., beaver buck teeth!)
+            # Bright white signature feature (e.g., beaver buck teeth, boar tusks!)
             white_features_mask |= comp
 
     # Boost eye dark blobs connected to detected catchlights
@@ -427,16 +438,25 @@ def build_semantic_weight_map(rgba: np.ndarray) -> tuple[np.ndarray, dict[str, A
         W = np.where(eye_region_mask & fg, np.maximum(W, 12.0), W)
         W = np.where(catchlight_core_mask, np.maximum(W, 16.0), W)
 
-    # Boost white signature features (buck teeth, etc.)
+    # Boost white signature features (buck teeth, tusks, stripes, etc.)
     if white_features_mask.any():
         wf_halo = cv2.dilate(white_features_mask.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))) > 0
         W = np.where(wf_halo & fg, np.maximum(W, 11.0), W)
 
-    # 5. Detect rosy cheek blush & pink accents
+    # 5. Detect rosy cheek blush & pink accents (exclude warm orange/tan skin where g_f - b_f > 20!)
     r_f = rgb[..., 0].astype(np.float32)
     g_f = rgb[..., 1].astype(np.float32)
     b_f = rgb[..., 2].astype(np.float32)
-    blush = fg & (r_f > 180.0) & ((r_f - g_f) > 35.0) & (b_f > 70.0) & (b_f < 215.0) & (g_f < 185.0)
+    blush = (
+        fg
+        & (r_f > 185.0)
+        & ((r_f - g_f) >= 36.0)
+        & ((g_f - b_f) <= 20.0)
+        & ((r_f - b_f) >= 20.0)
+        & (b_f > 70.0)
+        & (b_f < 215.0)
+        & (g_f < 175.0)
+    )
     num_b, lbl_b, stats_b, _ = cv2.connectedComponentsWithStats(blush.astype(np.uint8), connectivity=8)
     blush_mask = np.zeros((h, w), dtype=bool)
     for i in range(1, num_b):
@@ -446,23 +466,49 @@ def build_semantic_weight_map(rgba: np.ndarray) -> tuple[np.ndarray, dict[str, A
     if blush_mask.any():
         W = np.where(blush_mask, np.maximum(W, 9.0), W)
 
-    # 6. Automatic Face ROI estimation around detected eyes (biased slightly down/right toward nose/mouth)
+    # 6. Face ROI estimation: prefer semantic anchor head_bbox when provided;
+    # otherwise bias toward upper-front catchlights (so body highlights never drag face_roi to rear/legs!).
     ys_fg, xs_fg = np.where(fg)
-    fg_w = max(1.0, float(xs_fg.max() - xs_fg.min()))
-    fg_h = max(1.0, float(ys_fg.max() - ys_fg.min()))
-    if catchlights:
-        # Weight by area^0.5 and cluster to upper-half eye center
-        ecx = float(np.mean([c["x_px"] for c in catchlights]))
-        ecy = float(np.mean([c["y_px"] for c in catchlights]))
-        # Bias center slightly downward toward nose/mouth/blush/teeth
-        face_cx = ecx + 0.04 * fg_w
-        face_cy = ecy + 0.07 * fg_h
-        face_r = 0.28 * max(fg_w, fg_h)
+    x_min_fg, x_max_fg = float(xs_fg.min()), float(xs_fg.max())
+    y_min_fg, y_max_fg = float(ys_fg.min()), float(ys_fg.max())
+    fg_w = max(1.0, x_max_fg - x_min_fg)
+    fg_h = max(1.0, y_max_fg - y_min_fg)
+
+    if head_bbox is not None:
+        hx0, hy0, hx1, hy1 = [float(v) for v in head_bbox]
+        hcx_w = 0.5 * (hx0 + hx1)
+        hcy_w = 0.5 * (hy0 + hy1)
+        face_cx, face_cy = world_to_px(hcx_w, hcy_w, w)
+        face_r = max(24.0, 0.58 * max(abs(hx1 - hx0), abs(hy1 - hy0)) * (w / 100.0))
+        head_mask = bbox_world_to_mask(head_bbox, w, margin_u=1.5) & fg
+        W = np.where(head_mask, np.maximum(W, 4.0), W)
     else:
-        # Fallback: upper-right quadrant of foreground (all SAP pets face right)
-        face_cx = float(xs_fg.min()) + 0.68 * fg_w
-        face_cy = float(ys_fg.min()) + 0.32 * fg_h
-        face_r = 0.28 * max(fg_w, fg_h)
+        head_cls = [
+            c for c in catchlights
+            if c["x_px"] >= x_min_fg + 0.42 * fg_w and c["y_px"] <= y_min_fg + 0.62 * fg_h
+        ]
+        if head_cls:
+            ecx = float(np.mean([c["x_px"] for c in head_cls]))
+            ecy = float(np.mean([c["y_px"] for c in head_cls]))
+            face_cx = ecx + 0.04 * fg_w
+            face_cy = ecy + 0.07 * fg_h
+            face_r = 0.28 * max(fg_w, fg_h)
+        else:
+            # Fallback: upper-right quadrant of foreground (all SAP pets face right)
+            face_cx = x_min_fg + 0.68 * fg_w
+            face_cy = y_min_fg + 0.32 * fg_h
+            face_r = 0.28 * max(fg_w, fg_h)
+
+    if anchor and anchor.get("eye_centers_hint"):
+        for ex, ey in anchor["eye_centers_hint"]:
+            epx, epy = world_to_px(float(ex), float(ey), w)
+            ey_m = np.zeros((h, w), dtype=np.uint8)
+            cv2.circle(ey_m, (int(round(epx)), int(round(epy))), max(8, int(round(w * 0.045))), 1, -1)
+            W = np.where((ey_m > 0) & fg, np.maximum(W, 13.0), W)
+
+    if snout_bbox is not None:
+        snout_m = bbox_world_to_mask(snout_bbox, w, margin_u=1.0) & fg
+        W = np.where(snout_m, np.maximum(W, 9.5), W)
 
     yy, xx = np.mgrid[0:h, 0:w]
     face_roi = (((xx - face_cx) ** 2 + (yy - face_cy) ** 2) <= face_r ** 2) & fg
@@ -500,6 +546,7 @@ def preprocess_animal(
     src_path: Path | None = None,
     out_dir: Path = FIT_READY_DIR,
     out_size: int = 256,
+    anchor: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     out_dir.mkdir(parents=True, exist_ok=True)
     if src_path is None:
@@ -511,7 +558,7 @@ def preprocess_animal(
     rgba_raw = extract_foreground_rgba(rgb)
     rgba_norm, norm_info = normalize_to_canvas(rgba_raw, out_size=out_size)
     rgba_cel, palette, ink_rgb = simplify_cel_colors(rgba_norm)
-    weights, sem_meta = build_semantic_weight_map(rgba_cel)
+    weights, sem_meta = build_semantic_weight_map(rgba_cel, anchor=anchor)
 
     out_png = out_dir / f"{animal_id}.png"
     out_raw_png = out_dir / f"{animal_id}_norm_raw.png"
@@ -533,6 +580,8 @@ def preprocess_animal(
         "palette_count": len(palette),
         "semantic": sem_meta,
     }
+    if anchor is not None:
+        full_meta["anchor"] = anchor
     out_meta.write_text(json.dumps(full_meta, indent=2), encoding="utf-8")
     return full_meta
 
