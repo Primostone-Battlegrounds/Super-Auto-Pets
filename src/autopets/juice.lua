@@ -10,32 +10,53 @@ local function make_pace(a)
         snipeDur = a[9], snipeLag = a[30], summonDur = a[6], sum1 = a[31], sum2 = a[32], faintDur = a[7], faintPause = a[33],
         swalDur = a[34], transDur = a[35], transFade = a[36], shiftDur = a[37],
         popupDur = a[38], popIn = a[39], popSettle = a[40], popFadeAt = a[41], resDur = a[11], tailMs = a[42],
-        kbAtkDur = a[43], kbSlotDur = a[44]}
+        kbAtkDur = a[43], kbSlotDur = a[44], normalHitstopEnd = a[45], skillCastDur = a[46], emptyTailMs = a[47],
+        traumaShake = a[48]}
 end
 M.KNOCKBACK_EXIT_X = 660
 local PACES = {
-    legacy = make_pace({300, 320, 120, 180, 140, 240, 200, 160, 220, 180, 320, 220, 80, 180, 220, 270, 320, 112, 90, 96, 112, 16, 32, 140, 84, 48, 60, 120, 56, 24, 120, 180, 44, 100, 110, 70, 160, 300, 66, 74, 135, 300, 360, 280}),
-    comfortable = make_pace({520, 600, 260, 340, 280, 420, 360, 320, 400, 340, 440, 380, 140, 270, 345, 430, 500, 165, 165, 170, 160, 20, 64, 260, 124, 70, 110, 225, 110, 40, 200, 310, 80, 190, 210, 130, 260, 620, 110, 110, 380, 560, 520, 440}),
+    legacy = make_pace({300, 320, 120, 180, 140, 240, 200, 160, 220, 180, 320, 220, 80, 180, 220, 270, 320, 112, 90, 96, 112, 16, 32, 140, 84, 48, 60, 120, 56, 24, 120, 180, 44, 100, 110, 70, 160, 300, 66, 74, 135, 300, 360, 280, 220, 160, 300, false}),
+    comfortable = make_pace({520, 600, 260, 340, 280, 420, 360, 320, 400, 340, 440, 380, 140, 270, 345, 430, 500, 165, 165, 170, 160, 20, 64, 260, 124, 70, 110, 225, 110, 40, 200, 310, 80, 190, 210, 130, 260, 620, 110, 110, 380, 560, 520, 440, 315, 180, 180, true}),
 }
 local direct = {buy = true, sell = true, reroll = true, freeze = true, unfreeze = true, merge = true, level_up = true, feed = true, faint = true, summon = true, swap = true, error = true}
 local results = {win = {"victory", "胜利", "#25623A"}, loss = {"defeat", "落败", "#9C2D49"}, draw = {"draw", "平局", "#6F4B2A"}}
+local INTENT_COLORS = {
+    buff = "#5CE676", debuff = "#E84A6F", offense = "#FF7A3D",
+    summon = "#64C8FF", defense = "#5AC8FF", swallow = "#B67DFF",
+    transform = "#C084FF", skill = "#FFB84D",
+}
+local TRAUMA_BY_WEIGHT = {0.40, 0.64, 0.92}
+local TRAUMA_DECAY = 4.2 -- trauma lost per second (~95ms light / ~152ms mid / ~219ms heavy)
+local TRAUMA_MAX_X, TRAUMA_MAX_Y = 12, 7
 local sides, RAD2DEG = {"player", "enemy"}, 180 / math.pi
-local function fraction(t, d) return math.max(0, math.min(1, t / d)) end; local function lerp(a, b, u) return a + (b - a) * u end
-local function ease(u) return 1 - (1 - u) ^ 3 end; local function ease_io(u) return u < .5 and 4 * u * u * u or 1 - (2 - 2 * u) ^ 3 / 2 end
-local function smooth(u) return u * u * (3 - 2 * u) end; local function sign(x) return x > 0 and 1 or x < 0 and -1 or 0 end
-local function append(list, entry) list[#list + 1] = entry; return entry end; local function x_at(side, slot) return (side == "player" and -1 or 1) * (50 + 100 * (slot - 1)) end
+local function fraction(t, d) if d <= 0 then return 1 end; return math.max(0, math.min(1, t / d)) end
+local function lerp(a, b, u) return a + (b - a) * u end
+local function ease(u) return 1 - (1 - u) ^ 3 end
+local function ease_io(u) return u < .5 and 4 * u * u * u or 1 - (2 - 2 * u) ^ 3 / 2 end
+local function smooth(u) return u * u * (3 - 2 * u) end
+local function sign(x) return x > 0 and 1 or x < 0 and -1 or 0 end
+local function append(list, entry) list[#list + 1] = entry; return entry end
+local function x_at(side, slot) return (side == "player" and -1 or 1) * (50 + 100 * (slot - 1)) end
 local function index(board)
     local entries = {}
     for _, side in ipairs(sides) do for slot, unit in ipairs(board[side] or {}) do
         if unit.uid then entries[unit.uid] = {unit = unit, side = side, slot = slot, x = x_at(side, slot)} end
     end end; return entries
 end
-local function locate(board, side, slot) return ((board[side] or {})[slot] or {}).uid end; local function delta(old, key, new) return old and old.unit[key] and new and new - old.unit[key] end
+local function locate(board, side, slot) return ((board[side] or {})[slot] or {}).uid end
+local function delta(old, key, new) return old and old.unit[key] and new and new - old.unit[key] end
 local function shake_weight(loss, lethal) return (lethal or (loss or 0) >= 8) and 3 or (loss or 0) >= 4 and 2 or 1 end
 local function uid_lt(a, b)
     local na, nb = tonumber(a), tonumber(b)
     if na and nb and na ~= nb then return na < nb end
     return tostring(a) < tostring(b)
+end
+local function impact_squash(c, cfg)
+    if not (cfg and cfg.traumaShake) then return 1.22, 0.74 end
+    local w = c and c.weight or 1
+    if w >= 3 or (c and c.lethal) then return 1.32, 0.66 end
+    if w == 2 then return 1.24, 0.74 end
+    return 1.18, 0.80
 end
 local function normalize(events, opening)
     local records, history, board, before = {}, {}, opening, index(opening)
@@ -49,19 +70,28 @@ local function normalize(events, opening)
         end
         local target = e.target_uid or locate(board, e.target_side, e.target_slot)
         local source = e.source_uid or locate(board, e.source_side, e.source_slot)
+        local present_before = uid ~= nil and before[uid] ~= nil
+        local present_after = uid ~= nil and after[uid] ~= nil
         local old, new = before[uid] or history[uid], after[uid]
+        local tiger_uid = e.tiger_uid
+        local tiger_present_before = tiger_uid ~= nil and before[tiger_uid] ~= nil
+        local tiger = tiger_uid ~= nil and (before[tiger_uid] or history[tiger_uid]) or nil
         local health = delta(before[uid], "health", e.board and new and new.unit.health or e.health)
         local loss = e.type == "damage" and (e.amount or e.health_loss or (health and math.max(0, -health)))
         local after_hp = e.health ~= nil and e.health or (new and new.unit.health)
         local lethal = e.type == "damage" and (loss or 0) > 0
             and ((after_hp ~= nil and after_hp <= 0)
                 or (after_hp == nil and before[uid] and before[uid].unit.health and loss >= before[uid].unit.health))
+        local atk_delta = e.delta_attack or e.attack_amount or e.attack_delta or delta(before[uid], "attack", new and new.unit.attack)
+        local hp_delta = e.delta_health or e.health_amount or e.health_delta or (e.type == "buff" and e.amount) or health
         local r = append(records, {event = e, kind = e.type, seq = e.seq or (records[i - 1] and records[i - 1].seq + 1 or 1),
             uid = uid, target = target, source = source, actor = entry and new or old or new,
+            present_before = present_before, present_after = present_after,
+            target_present_before = target ~= nil and before[target] ~= nil,
+            tiger_uid = tiger_uid, tiger = tiger, tiger_present_before = tiger_present_before,
             aim = before[target] or history[target], origin = before[source] or history[source], old = old,
             board = next_board, moves = {}, removed = {}, loss = loss, lethal = lethal or false,
-            atk = e.delta_attack or e.attack_amount or delta(before[uid], "attack", new and new.unit.attack),
-            hp = e.delta_health or e.health_amount or (e.type == "buff" and e.amount) or health})
+            atk = atk_delta, hp = hp_delta})
         if e.board then
             for id, a in pairs(before) do
                 history[id] = a
@@ -79,6 +109,162 @@ local function normalize(events, opening)
     end
     return records
 end
+
+-- True causal analysis across battle events (zero engine/RNG changes).
+-- Classifies whether skill / knock_out / faint records produce concrete state changes or visible effects,
+-- anchors Tiger-copied skills to the live Tiger actor, and passes caster origin coordinates to caused buffs.
+local function is_perk_summon(skill_r, sum_r)
+    if sum_r.kind ~= "summon" or sum_r.source ~= skill_r.uid then return false end
+    if skill_r.event.trigger ~= "faint" then return false end
+    local perk = skill_r.old and skill_r.old.unit and skill_r.old.unit.perk
+    if perk == "honey" and sum_r.event.id == "bee" and skill_r.event.id ~= "whale" then return true end
+    if perk == "mushroom" and sum_r.event.id == skill_r.event.id then
+        local atk = sum_r.event.attack or (sum_r.actor and sum_r.actor.unit.attack)
+        local hp = sum_r.event.health or (sum_r.actor and sum_r.actor.unit.health)
+        if atk == 1 and hp == 1 then return true end
+    end
+    return false
+end
+
+local function analyze_causality(records)
+    local has_battle_envelope = false
+    for i = 1, #records do
+        local r = records[i]
+        local k, e = r.kind, r.event
+        if k == "start" or k == "result" or k == "attack" or k == "faint"
+            or e.strike ~= nil or e.trigger ~= nil or e.target_uid ~= nil then
+            has_battle_envelope = true
+            break
+        end
+    end
+
+    -- Pass 1: skill causality, semantic intent, live caster resolution, and buff origin propagation.
+    for i = 1, #records do
+        local r = records[i]
+        if r.kind == "skill" then
+            local e = r.event
+            local primary_intent, effect_count = nil, 0
+            local caster_x = (r.tiger_present_before and r.tiger and r.tiger.x)
+                or (r.present_before and r.actor and r.actor.x)
+                or (r.old and r.old.x)
+            for j = i + 1, #records do
+                local d = records[j]
+                local dk = d.kind
+                if (e.strike ~= nil and d.event.strike ~= nil and d.event.strike ~= e.strike)
+                    or dk == "attack" or dk == "result" or dk == "start"
+                    or dk == "knock_out" or dk == "skill" or dk == "faint" then
+                    break
+                end
+                local intent = nil
+                if dk == "snipe" and (d.uid == r.uid or d.source == r.uid or d.source == nil) then
+                    intent = "offense"
+                elseif dk == "damage" and (d.source == r.uid or d.source == nil)
+                    and ((d.loss or 0) > 0 or (d.event.blocked or d.event.absorbed or 0) > 0 or d.repositioned) then
+                    intent = "offense"
+                elseif dk == "buff" and ((d.atk or 0) ~= 0 or (d.hp or 0) ~= 0) then
+                    intent = ((d.atk or 0) < 0 or ((d.hp or 0) < 0 and (d.atk or 0) == 0)) and "debuff" or "buff"
+                    if caster_x and not d.origin_x then d.origin_x = caster_x end
+                elseif dk == "perk" and (d.event.perk ~= d.event.previous_perk or d.event.perk ~= nil or d.event.previous_perk ~= nil) then
+                    intent = "defense"
+                elseif dk == "shield" and (d.event.amount or 0) > 0 then
+                    intent = "defense"
+                elseif dk == "summon" and (d.source == r.uid or d.source == nil) and not is_perk_summon(r, d) then
+                    intent = "summon"
+                elseif dk == "swallow" and (d.source == r.uid or d.uid == r.uid) then
+                    intent = "swallow"
+                elseif dk == "transform" then
+                    intent = "transform"
+                end
+                if intent then
+                    effect_count = effect_count + 1
+                    if not primary_intent then primary_intent = intent end
+                end
+            end
+
+            local synthetic_standalone = (not has_battle_envelope) and e.trigger == nil and r.present_before
+            if effect_count > 0 then
+                r.causal_noop, r.has_effect, r.intent = false, true, primary_intent
+                if e.copied and r.tiger_present_before and r.tiger then
+                    r.cast_actor, r.cast_uid, r.live_caster = r.tiger, r.tiger_uid, true
+                elseif r.present_before and r.actor then
+                    r.cast_actor, r.cast_uid, r.live_caster = r.actor, r.uid, true
+                else
+                    r.live_caster = false
+                end
+            elseif synthetic_standalone then
+                r.causal_noop, r.has_effect, r.intent = false, true, "skill"
+                r.cast_actor, r.cast_uid, r.live_caster = r.actor, r.uid, true
+            else
+                r.causal_noop, r.has_effect, r.live_caster = true, false, false
+            end
+        end
+    end
+
+    -- Pass 2: knock_out causality (only real knock_out abilities like Hippo/Rhino/Tiger copies are causal).
+    for i = 1, #records do
+        local r = records[i]
+        if r.kind == "knock_out" then
+            local e = r.event
+            local synthetic_standalone = (not has_battle_envelope) and e.target_uid == nil and r.present_before
+            local found_skill, found_effect, intent = false, false, nil
+            for j = i + 1, #records do
+                local d = records[j]
+                local dk = d.kind
+                if (e.strike ~= nil and d.event.strike ~= nil and d.event.strike ~= e.strike)
+                    or dk == "attack" or dk == "result" or dk == "start" or dk == "knock_out" then
+                    break
+                end
+                if dk == "skill" and d.uid == r.uid and d.event.trigger == "knock_out" then
+                    if not d.causal_noop then
+                        found_skill, found_effect, intent = true, true, d.intent
+                    end
+                    break
+                elseif dk == "buff" and d.uid == r.uid and ((d.atk or 0) ~= 0 or (d.hp or 0) ~= 0) then
+                    found_effect, intent = true, ((d.atk or 0) < 0 or ((d.hp or 0) < 0 and (d.atk or 0) == 0)) and "debuff" or "buff"
+                    break
+                elseif (dk == "snipe" or dk == "damage") and (d.uid == r.uid or d.source == r.uid) then
+                    found_effect, intent = true, "offense"
+                    break
+                end
+            end
+            if found_effect then
+                r.causal_noop, r.has_effect, r.intent = false, true, intent
+                r.delegates_to_skill = found_skill
+                r.live_caster = r.present_before and not found_skill
+                if r.live_caster then r.cast_actor, r.cast_uid = r.actor, r.uid end
+            elseif synthetic_standalone then
+                r.causal_noop, r.has_effect, r.intent = false, true, "offense"
+                r.cast_actor, r.cast_uid, r.live_caster = r.actor, r.uid, true
+            else
+                r.causal_noop, r.has_effect, r.live_caster = true, false, false
+            end
+        end
+    end
+
+    -- Pass 3: faint effect annotation (so UI banner never falsely claims a faint ability on vanilla deaths).
+    for i = 1, #records do
+        local r = records[i]
+        if r.kind == "faint" and r.uid ~= nil then
+            local e = r.event
+            local has_faint_effect = false
+            for j = i + 1, #records do
+                local d = records[j]
+                local dk = d.kind
+                if (e.strike ~= nil and d.event.strike ~= nil and d.event.strike ~= e.strike)
+                    or dk == "attack" or dk == "result" or dk == "start" then
+                    break
+                end
+                if dk == "skill" and d.uid == r.uid and d.event.trigger == "faint" and not d.causal_noop then
+                    has_faint_effect = true; break
+                elseif dk == "summon" and d.source == r.uid then
+                    has_faint_effect = true; break
+                end
+            end
+            r.has_effect = has_faint_effect
+        end
+    end
+end
+
 local function reciprocal(a, b)
     return b and a.kind == "attack" and b.kind == "attack" and not (a.repositioned or b.repositioned or a.event.extra or b.event.extra)
         and a.event.strike ~= nil and a.event.strike == b.event.strike
@@ -89,9 +275,10 @@ local function follows(a, d)
         and d.event.strike == a.event.strike and a.uid == d.source
         and (a.target == d.uid or (d.actor and a.aim and d.actor.side == a.aim.side))
 end
-local function add_cue(beat, r, at, kind, duration, key)
-    local actor, target = r.actor, r.aim or r.origin
-    return append(beat.cues, {kind = kind, atMs = at, durMs = duration, seq = r.seq, uid = r.uid,
+local function add_cue(beat, r, at, kind, duration, key, override_actor, override_uid)
+    local actor = override_actor or r.actor
+    local target = r.aim or r.origin
+    return append(beat.cues, {kind = kind, atMs = at, durMs = duration, seq = r.seq, uid = override_uid or r.uid,
         targetUid = r.target or r.source, side = actor and actor.side or r.event.side,
         fromSlot = actor and actor.slot or r.event.slot, toSlot = target and target.slot or actor and actor.slot,
         x = actor and actor.x, targetX = target and target.x, soundKey = key})
@@ -111,28 +298,59 @@ local function popup(plan, beat, r, at, label, value, caption, atk, hp)
     c.label, c.value, c.text, c.atk, c.hp = label, value, caption, atk, hp
     c.color, c.priority, c.text = colors[label], priorities[label], popup_text(c)
 end
-local function emit(plan, beat, r, at, paired, impact)
+local function commit_record(plan, beat, r, at)
+    local meta = {noop = r.causal_noop == true or r.delegates_to_skill == true, hasEffect = r.has_effect == true,
+        intent = r.intent, copied = r.event.copied == true}
+    return append(plan.commits, append(beat.commit, {atMs = at, seq = r.seq, board = r.board, event = r.event, meta = meta}))
+end
+local function add_sound(plan, at, seq, key, e, result, impact_seq)
+    local hook = M.SOUND_HOOKS[key]
+    if not hook then return nil end
+    plan._soundOrder = (plan._soundOrder or 0) + 1
+    return append(plan.sounds, {atMs = at, seq = seq, soundKey = key, staticId = hook.staticId,
+        battleId = e.battleId or e.battle_id or plan.battleId, result = result and true or nil,
+        requestId = e.requestId, impactSeq = impact_seq, _order = plan._soundOrder})
+end
+local function emit(plan, beat, r, at, paired, impact, suppress_sound, dur_override)
     local e, k, cfg = r.event, r.kind, plan.cfg
+    local comfortable = plan.pace == "comfortable"
     local result, absorbed = k == "result" and results[e.outcome], e.blocked or e.absorbed or 0
     local has_arc = k == "snipe" and r.actor and r.aim and r.actor.x and r.aim.x
     local buff_key = k == "buff" and (((r.atk or 0) < 0 or ((r.hp or 0) < 0 and (r.atk or 0) == 0)) and "debuff"
         or ((r.atk or 0) ~= 0 or (r.hp or 0) ~= 0) and "buff") or nil
     local perk_break = k == "perk" and e.perk == nil and (e.previous_perk == "melon" or e.previous_perk == "coconut")
-    local key = result and result[1] or (has_arc and "snipe")
-        or ((k == "skill" or k == "knock_out" or k == "snipe") and "skill")
-        or (perk_break and "shield_break") or buff_key
-        or (k == "damage" and (absorbed > 0 and "guard" or (r.loss or 0) > 0 and (not impact or at > impact.atMs) and "hurt"))
-        or (direct[k] and k) or nil
-    append(plan.commits, append(beat.commit, {atMs = at, seq = r.seq, board = r.board, event = e}))
-    local c = add_cue(beat, r, at, k, k == "damage" and cfg.dmgCueDur or cfg.lengths[k] or 0, key)
+    local perk_grant = k == "perk" and e.perk ~= nil and e.perk ~= e.previous_perk
+    local key
+    if not suppress_sound then
+        if result then key = result[1]
+        elseif k == "start" and comfortable then key = "start_clash"
+        elseif has_arc then key = comfortable and "snipe_launch" or "snipe"
+        elseif k == "snipe" then key = "skill"
+        elseif (k == "skill" or k == "knock_out") and not r.causal_noop and r.live_caster then key = "skill"
+        elseif perk_break then key = "shield_break"
+        elseif buff_key then key = buff_key
+        elseif k == "damage" then
+            if absorbed > 0 then key = comfortable and "shield_block" or "guard"
+            elseif (r.loss or 0) > 0 and (not impact or at > impact.atMs) then key = "hurt" end
+        elseif direct[k] then key = k end
+    end
+    commit_record(plan, beat, r, at)
+    local cue_dur = dur_override or (k == "damage" and cfg.dmgCueDur or cfg.lengths[k] or 0)
+    local cast_actor, cast_uid = (k == "skill" or k == "knock_out") and r.cast_actor or nil, (k == "skill" or k == "knock_out") and r.cast_uid or nil
+    local c = add_cue(beat, r, at, k, cue_dur, key, cast_actor, cast_uid)
     c.paired, c.value, c.absorbed, c.old, c.lethal = paired, r.loss, absorbed, r.old, r.lethal
     c.atk, c.hp, c.weight = r.atk or 0, r.hp or 0, k == "damage" and shake_weight(r.loss, r.lethal) or nil
     c.splashFromX = k == "damage" and e.kind == "splash" and (c.side == "player" and -50 or 50) or nil
+    c.originX = r.origin_x
+    c.intent, c.noop, c.liveCaster = r.intent, r.causal_noop == true or r.delegates_to_skill == true, r.live_caster == true
+    c.castUid = cast_uid
+    c.presentBefore = r.present_before == true
+    c.shieldBreak, c.perkGranted, c.perkId = perk_break, perk_grant, e.perk or e.previous_perk
     c.text = e.text or e.reason or e.ability or e.trigger or prompts[k]
-    if k == "snipe" and not (c.x and c.targetX) then c.kind, c.durMs = "skill", cfg.skillDur end
-    if key then append(plan.sounds, {atMs = at, seq = r.seq, soundKey = key, staticId = M.SOUND_HOOKS[key].staticId,
-            battleId = e.battleId or e.battle_id or plan.battleId, result = result and true or nil,
-            requestId = e.requestId, impactSeq = key == "hurt" and impact and impact.seq or nil}) end
+    if k == "snipe" and not (c.x and c.targetX) then
+        c.kind, c.durMs, c.liveCaster, c.intent = "skill", cfg.skillDur, r.present_before == true, "offense"
+    end
+    if key then add_sound(plan, at, r.seq, key, e, result, key == "hurt" and impact and impact.seq or nil) end
     if k == "damage" then
         if (r.loss or 0) > 0 then popup(plan, beat, r, at, "loss", r.loss) end
         if absorbed > 0 then popup(plan, beat, r, at, "shield", absorbed) end
@@ -160,7 +378,9 @@ function M.compile(events, openingBoard, opts)
     local plan = {openingBoard = opening, beats = {}, sounds = {}, commits = {}, shifts = {}, knockbacks = {}, endMs = 0, endSeq = 0,
         pace = PACES[pace] and pace or "legacy", cfg = cfg, popupDur = cfg.popupDur, tailMs = cfg.tailMs}
     local records, i = normalize(events, opening), 1
+    analyze_causality(records)
     local first_removed, removed_order, swallowed, attack_lethal, last_attack_beat = {}, {}, {}, {}, {}
+    local hs_default = cfg.hitstopEnd - cfg.lungeEnd
     local function note_removals(r, at)
         if r.kind == "swallow" then
             if r.target ~= nil then swallowed[r.target] = true end
@@ -182,49 +402,140 @@ function M.compile(events, openingBoard, opts)
             append(removed_order, r.uid)
         end
     end
+    local function compute_max_kb_finish()
+        local max_finish = 0
+        for _, id in ipairs(removed_order) do
+            if not swallowed[id] then
+                local rem, al = first_removed[id], attack_lethal[id]
+                local from_atk = al ~= nil and rem.atMs >= al.beat.endMs
+                    and (last_attack_beat[id] == nil or last_attack_beat[id] == al.beat)
+                local finish
+                if from_atk and al.attackCue then finish = al.hitstopEnd + cfg.kbAtkDur
+                elseif from_atk then finish = al.dmgAt + (al.hitstopMs or hs_default) + cfg.kbSlotDur
+                else finish = rem.atMs + cfg.kbSlotDur end
+                if finish > max_finish then max_finish = finish end
+            end
+        end
+        for id, al in pairs(attack_lethal) do
+            if not first_removed[id] and not swallowed[id] and al and al.old then
+                local finish = al.attackCue and (al.hitstopEnd + cfg.kbAtkDur) or (al.dmgAt + (al.hitstopMs or hs_default) + cfg.kbSlotDur)
+                if finish > max_finish then max_finish = finish end
+            end
+        end
+        return max_finish
+    end
+    local function faint_already_handled(r)
+        local saw_unhandled = false
+        for _, old in ipairs(r.removed) do
+            local id = old.unit.uid
+            if id ~= nil and not swallowed[id] and not attack_lethal[id] and not first_removed[id] then
+                saw_unhandled = true; break
+            end
+        end
+        if not saw_unhandled and r.uid ~= nil and not swallowed[r.uid] and not attack_lethal[r.uid] and not first_removed[r.uid] then
+            saw_unhandled = true
+        end
+        return not saw_unhandled
+    end
     for _, e in ipairs(events) do plan.battleId = e.battleId or e.battle_id or plan.battleId end
+    local last_faint_sound_at = -math.huge
     while i <= #records do
         local a, b, at = records[i], records[i + 1], plan.endMs
         local paired = reciprocal(a, b)
-        local duration = a.kind == "snipe" and not (a.actor and a.aim) and cfg.skillDur or cfg.lengths[a.kind] or 0
-        local beat = append(plan.beats, {startMs = at, endMs = at + duration, commit = {}, cues = {}})
-        local a_cue = emit(plan, beat, a, at, paired); note_removals(a, at); i = i + 1
-        local b_cue
-        if paired then b_cue = emit(plan, beat, b, at, true); note_removals(b, at); i = i + 1 end
-        if a.kind == "attack" and a.actor and a.aim then
-            local atk_cues = {}
-            if a.uid ~= nil then atk_cues[a.uid], last_attack_beat[a.uid] = a_cue, beat end
-            if paired and b.uid ~= nil then atk_cues[b.uid], last_attack_beat[b.uid] = b_cue, beat end
-            local impact = add_cue(beat, a, at + cfg.lungeEnd, "impact", math.max(cfg.burstDur, cfg.shakeDur), "impact")
-            impact.paired, impact.weight = paired, 1
-            local snd = append(plan.sounds, {atMs = impact.atMs, seq = a.seq, soundKey = "impact", staticId = M.SOUND_HOOKS.impact.staticId})
-            local n, hit, first_d, max_loss, lethal = 0, impact.atMs, nil, 0, false
-            while follows(a, records[i]) or (paired and follows(b, records[i]))
-                or (records[i] and records[i].kind == "perk" and not records[i].repositioned
-                    and records[i].event.perk == nil and records[i].event.strike == a.event.strike) do
-                local d = records[i]
-                if d.kind == "perk" then emit(plan, beat, d, hit, nil, impact); note_removals(d, hit); i = i + 1
+        local duration, suppress_sound = cfg.lengths[a.kind] or 0, false
+        if a.kind == "snipe" and not (a.actor and a.aim) then
+            duration = cfg.skillDur
+        elseif a.kind == "knock_out" then
+            if a.causal_noop or a.delegates_to_skill then
+                duration, suppress_sound = 0, true
+            elseif plan.pace == "comfortable" and a.event.target_uid ~= nil then
+                duration = cfg.skillCastDur
+            end
+        elseif a.kind == "skill" then
+            if a.causal_noop or not a.live_caster then
+                duration, suppress_sound = 0, true
+            elseif plan.pace == "comfortable" and a.event.trigger ~= nil then
+                duration = cfg.skillCastDur
+            end
+        elseif a.kind == "faint" then
+            if faint_already_handled(a) then
+                local records_new = false
+                for _, old in ipairs(a.removed) do
+                    local id = old.unit.uid
+                    if id ~= nil and not swallowed[id] and not first_removed[id] then records_new = true; break end
+                end
+                if not records_new and a.uid ~= nil and a.old and not swallowed[a.uid] and not first_removed[a.uid] then
+                    records_new = true
+                end
+                -- 1ms micro-step on each new attack-lethal removal preserves staggered removeMs for classic replays
+                -- while eliminating 360ms*N sequential empty-stage faint waits on simultaneous kills.
+                duration = records_new and 1 or 0
+                if not records_new or (at - last_faint_sound_at) <= 2 then
+                    suppress_sound = true
                 else
-                    local mutual = n == 1 and paired and first_d.source == d.uid and first_d.uid == d.source
-                    if n > 0 and not mutual then hit = hit + cfg.splashStep end
-                    if (d.loss or 0) > max_loss then max_loss = d.loss end
-                    if d.lethal then
-                        lethal = true
-                        if d.uid ~= nil then
-                            attack_lethal[d.uid] = {uid = d.uid, beat = beat, hitstopEnd = at + cfg.hitstopEnd,
-                                dmgAt = hit, seq = d.seq, old = d.old or d.actor, attackCue = atk_cues[d.uid]}
+                    last_faint_sound_at = at
+                end
+            else
+                last_faint_sound_at = at
+            end
+        elseif a.kind == "result" then
+            local kb_done = compute_max_kb_finish()
+            if kb_done > at then at = kb_done end
+        end
+        local beat = append(plan.beats, {startMs = at, endMs = at + duration, commit = {}, cues = {}})
+        if (a.kind == "skill" or a.kind == "knock_out") and duration == 0 then
+            commit_record(plan, beat, a, at); note_removals(a, at); i = i + 1
+        else
+            local a_cue = emit(plan, beat, a, at, paired, nil, suppress_sound, duration); note_removals(a, at); i = i + 1
+            local b_cue
+            if paired then b_cue = emit(plan, beat, b, at, true); note_removals(b, at); i = i + 1 end
+            if a.kind == "attack" and a.actor and a.aim and (a.present_before or (paired and b.present_before)) then
+                local atk_cues, dmg_cues, pending_lethal = {}, {}, {}
+                if a.uid ~= nil then atk_cues[a.uid], last_attack_beat[a.uid] = a_cue, beat end
+                if paired and b.uid ~= nil then atk_cues[b.uid], last_attack_beat[b.uid] = b_cue, beat end
+                local impact = add_cue(beat, a, at + cfg.lungeEnd, "impact", math.max(cfg.burstDur, cfg.shakeDur), "impact")
+                impact.paired, impact.weight = paired, 1
+                local snd = add_sound(plan, impact.atMs, a.seq, "impact", a.event, false, nil)
+                local n, hit, first_d, max_loss, lethal = 0, impact.atMs, nil, 0, false
+                while follows(a, records[i]) or (paired and follows(b, records[i]))
+                    or (records[i] and records[i].kind == "perk" and not records[i].repositioned
+                        and records[i].event.perk == nil and records[i].event.strike == a.event.strike) do
+                    local d = records[i]
+                    if d.kind == "perk" then emit(plan, beat, d, hit, nil, impact); note_removals(d, hit); i = i + 1
+                    else
+                        local mutual = n == 1 and paired and first_d.source == d.uid and first_d.uid == d.source
+                        if n > 0 and not mutual then hit = hit + cfg.splashStep end
+                        if (d.loss or 0) > max_loss then max_loss = d.loss end
+                        if d.lethal then
+                            lethal = true
+                            if d.uid ~= nil then
+                                local entry = {uid = d.uid, beat = beat, hitstopEnd = at + cfg.hitstopEnd,
+                                    hitstopMs = hs_default, dmgAt = hit, seq = d.seq, old = d.old or d.actor, attackCue = atk_cues[d.uid]}
+                                attack_lethal[d.uid] = entry
+                                append(pending_lethal, entry)
+                            end
                         end
+                        local dc = emit(plan, beat, d, hit, nil, impact); append(dmg_cues, dc)
+                        note_removals(d, hit); first_d, n, i = first_d or d, n + 1, i + 1
+                        beat.endMs = math.max(beat.endMs, hit + cfg.splashTail)
                     end
-                    emit(plan, beat, d, hit, nil, impact); note_removals(d, hit); first_d, n, i = first_d or d, n + 1, i + 1
-                    beat.endMs = math.max(beat.endMs, hit + cfg.splashTail)
+                end
+                local weight = shake_weight(max_loss, lethal)
+                local is_heavy = weight == 3 or lethal or max_loss >= 10
+                local hitstop_end = (plan.pace == "comfortable" and not is_heavy) and cfg.normalHitstopEnd or cfg.hitstopEnd
+                local hitstop_ms = hitstop_end - cfg.lungeEnd
+                impact.value, impact.lethal, impact.weight, impact.heavy, impact.hitstopMs = max_loss, lethal, weight, is_heavy, hitstop_ms
+                a_cue.weight, a_cue.lethal, a_cue.heavy, a_cue.hitstopEnd = weight, lethal, is_heavy, hitstop_end
+                if b_cue then b_cue.weight, b_cue.lethal, b_cue.heavy, b_cue.hitstopEnd = weight, lethal, is_heavy, hitstop_end end
+                for _, dc in ipairs(dmg_cues) do dc.hitstopMs = hitstop_ms end
+                for _, pl in ipairs(pending_lethal) do pl.hitstopEnd, pl.hitstopMs = at + hitstop_end, hitstop_ms end
+                if max_loss >= 10 or (plan.pace == "comfortable" and lethal) then
+                    impact.soundKey, snd.soundKey, snd.staticId = "heavy_impact", "heavy_impact", M.SOUND_HOOKS.heavy_impact.staticId
                 end
             end
-            impact.value, impact.lethal, impact.weight = max_loss, lethal, shake_weight(max_loss, lethal)
-            if max_loss >= 10 then impact.soundKey, snd.soundKey, snd.staticId = "heavy_impact", "heavy_impact", M.SOUND_HOOKS.heavy_impact.staticId end
         end
         plan.endMs, plan.endSeq = beat.endMs, beat.commit[#beat.commit].seq
     end
-    local hs = cfg.hitstopEnd - cfg.lungeEnd
     for _, id in ipairs(removed_order) do
         if not swallowed[id] then
             local rem, al = first_removed[id], attack_lethal[id]
@@ -235,7 +546,7 @@ function M.compile(events, openingBoard, opts)
                 launchMs, flyDur, attackCue = al.hitstopEnd, cfg.kbAtkDur, al.attackCue
                 attackCue.lethalLaunchAt = launchMs
             elseif from_atk then
-                launchMs, flyDur = al.dmgAt + hs, cfg.kbSlotDur
+                launchMs, flyDur = al.dmgAt + (al.hitstopMs or hs_default), cfg.kbSlotDur
             else
                 launchMs, flyDur = rem.atMs, cfg.kbSlotDur
             end
@@ -254,7 +565,7 @@ function M.compile(events, openingBoard, opts)
         local al = attack_lethal[id]
         local still_alive = final_present[id] and (final_present[id].unit.health or 0) > 0
         if al and al.old and not swallowed[id] and not still_alive then
-            local launchMs = al.attackCue and al.hitstopEnd or (al.dmgAt + hs)
+            local launchMs = al.attackCue and al.hitstopEnd or (al.dmgAt + (al.hitstopMs or hs_default))
             local flyDur = al.attackCue and cfg.kbAtkDur or cfg.kbSlotDur
             if al.attackCue then al.attackCue.lethalLaunchAt = launchMs end
             append(plan.knockbacks, {uid = id, side = al.old.side, slot = al.old.slot, x = al.old.x, old = al.old,
@@ -267,7 +578,15 @@ function M.compile(events, openingBoard, opts)
         if a.seq ~= b.seq then return a.seq < b.seq end
         return uid_lt(a.uid, b.uid)
     end)
-    plan.shifts = nil; return plan
+    table.sort(plan.sounds, function(a, b)
+        if a.atMs ~= b.atMs then return a.atMs < b.atMs end
+        return (a._order or 0) < (b._order or 0)
+    end)
+    -- Trim excess empty-stage post-result wait when both sides are wiped (0 survivors).
+    if next(final_present) == nil and cfg.emptyTailMs and cfg.emptyTailMs < plan.tailMs then
+        plan.tailMs = cfg.emptyTailMs
+    end
+    plan.shifts, plan._soundOrder = nil, nil; return plan
 end
 local function pose() return {dx = 0, dy = 0, scaleX = 1, scaleY = 1, rotZ = 0, alpha = 1, flashAlpha = 0} end
 local function contact(c, width)
@@ -276,23 +595,44 @@ local function contact(c, width)
 end
 local function attack_pose(p, c, t, width, cfg)
     local d, dx = contact(c, width)
-    if t < cfg.windup then local u = (t / cfg.windup) ^ 2; p.dx, p.dy, p.scaleX, p.scaleY, p.rotZ = -11 * d * u, 3.5 * u, 1 - .10 * u, 1 + .10 * u, -8 * d * u
+    local hs_end = c.hitstopEnd or cfg.hitstopEnd
+    local isx, isy = impact_squash(c, cfg)
+    local heavy = cfg.traumaShake and (c.heavy or (c.weight or 1) >= 3)
+    if t < cfg.windup then
+        local u = (t / cfg.windup) ^ 2
+        local pull = heavy and 14 or 11
+        p.dx, p.dy, p.scaleX, p.scaleY, p.rotZ = -pull * d * u, 3.5 * u, 1 - .10 * u, 1 + .10 * u, -8 * d * u
     elseif t < cfg.lungeEnd then
         local u = ease_io((t - cfg.windup) / (cfg.lungeEnd - cfg.windup))
-        p.dx, p.dy, p.scaleX, p.scaleY, p.rotZ = lerp(-11 * d, dx, u), 3.5 * (1 - u), lerp(.90, 1.14, u), lerp(1.10, .88, u), lerp(-8 * d, 11 * d, u)
-        p.trail = {x = c.x + p.dx - 26 * d, y = 44 + p.dy, w = 52, h = 9, alpha = .68, color = "#FFD76B", shape = 106025}
-    elseif t < cfg.hitstopEnd then p.dx, p.dy, p.scaleX, p.scaleY, p.rotZ, p.hitstop = dx, -1.5, 1.22, .74, 6 * d, true
+        local pull = heavy and 14 or 11
+        p.dx, p.dy = lerp(-pull * d, dx, u), 3.5 * (1 - u)
+        p.scaleX, p.scaleY = lerp(.90, heavy and 1.18 or 1.14, u), lerp(1.10, heavy and .84 or .88, u)
+        p.rotZ = lerp(-8 * d, (heavy and 13 or 11) * d, u)
+        local tw = heavy and 68 or (cfg.traumaShake and c.weight == 2 and 58 or 52)
+        local th = heavy and 13 or (cfg.traumaShake and c.weight == 2 and 10 or 9)
+        local tcol = heavy and "#FF7D3B" or (cfg.traumaShake and c.weight == 2 and "#FFC247" or "#FFD76B")
+        p.trail = {x = c.x + p.dx - 26 * d, y = 44 + p.dy, w = tw, h = th, dir = d, alpha = heavy and .84 or .68, color = tcol, shape = 106025}
+    elseif t < hs_end then
+        p.dx, p.dy, p.scaleX, p.scaleY, p.rotZ, p.hitstop = dx, -1.5, isx, isy, 6 * d, true
     elseif c.lethalLaunchAt then return
-    elseif t < cfg.recoilEnd then local u = ease((t - cfg.hitstopEnd) / (cfg.recoilEnd - cfg.hitstopEnd)); p.dx, p.dy, p.scaleX, p.scaleY, p.rotZ = lerp(dx, -6 * d, u), lerp(-1.5, 2, math.sin(u * math.pi)), lerp(1.22, .94, u), lerp(.74, 1.07, u), lerp(6 * d, -4 * d, u)
-    elseif t < cfg.settleEnd then local u = 1 - smooth((t - cfg.recoilEnd) / (cfg.settleEnd - cfg.recoilEnd)); p.dx, p.dy, p.scaleX, p.scaleY, p.rotZ = -6 * d * u, 0, 1 - .06 * u, 1 + .07 * u, -4 * d * u end
+    elseif t < cfg.recoilEnd then
+        local u = ease(fraction(t - hs_end, cfg.recoilEnd - hs_end))
+        p.dx, p.dy = lerp(dx, -6 * d, u), lerp(-1.5, 2, math.sin(u * math.pi))
+        p.scaleX, p.scaleY = lerp(isx, .94, u), lerp(isy, 1.07, u)
+        p.rotZ = lerp(6 * d, -4 * d, u)
+    elseif t < cfg.settleEnd then
+        local u = 1 - smooth(fraction(t - cfg.recoilEnd, cfg.settleEnd - cfg.recoilEnd))
+        p.dx, p.dy, p.scaleX, p.scaleY, p.rotZ = -6 * d * u, 0, 1 - .06 * u, 1 + .07 * u, -4 * d * u
+    end
 end
-local function knockback_pose(p, kb, age, width)
+local function knockback_pose(p, kb, age, width, cfg)
     local u = fraction(age, kb.flyDur)
     local out_dir = kb.side == "player" and -1 or 1
     local start_dx, start_dy, start_rot, start_sx, start_sy = 0, 0, 0, 1, 1
     if kb.fromAttack and kb.attackCue then
         local d, cdx = contact(kb.attackCue, width)
-        start_dx, start_dy, start_rot, start_sx, start_sy = cdx, -1.5, 6 * d, 1.22, 0.74
+        start_dx, start_dy, start_rot = cdx, -1.5, 6 * d
+        start_sx, start_sy = impact_squash(kb.attackCue, cfg)
     end
     local end_dx = out_dir * M.KNOCKBACK_EXIT_X - kb.x
     local hx = u * (1.25 - 0.25 * u)
@@ -319,45 +659,147 @@ local waves = {{{0, 0}, {2, -1}, {-2, 1}, {1, -1}, {-1, 0}, {1, 0}, {0, 0}, {0, 
     {{0, 0}, {4, -2}, {-3, 2}, {2, -1}, {-2, 1}, {1, 0}, {-1, 0}, {0, 0}},
     {{0, 0}, {6, -3}, {-5, 3}, {4, -2}, {-3, 1}, {2, -1}, {-1, 0}, {0, 0}}}
 local function projectile(x0, x1, u) return lerp(x0, x1, u), 44 + 200 * u * (1 - u), math.atan(200 * (1 - 2 * u), x1 - x0) * RAD2DEG end
-local function effect(f, c, t, width, present, carry, active_atk, active_kb, cfg)
-    local k, x, uid, hs = c.kind, c.x, c.uid, cfg.hitstopEnd - cfg.lungeEnd
+local function push_glow(f, entry, reduce_flash)
+    if #f.glows >= 2 then return end
+    if reduce_flash and entry.alpha then entry.alpha = math.min(entry.alpha, 0.42) end
+    append(f.glows, entry)
+end
+local function effect(f, c, t, width, present, carry, active_atk, active_kb, cfg, reduce_flash)
+    local k, x, uid = c.kind, c.x, c.uid
+    local hs = c.hitstopMs or (cfg.hitstopEnd - cfg.lungeEnd)
     if k == "start" then f.frontAlpha = 1 - fraction(t - cfg.startFadeAt, cfg.lengths.start - cfg.startFadeAt); return end
     if not x and k ~= "shift" then return end
     local p, departing = f.poses[uid], k == "swallow" and t < cfg.swalDur
     if not p and c.old and (departing or carry and k == "damage" and (c.value or 0) > 0 and not present[uid]) then
         p = pose(); f.poses[uid], f.ghosts[uid] = p, c.old
     end
-    if k == "attack" and p and c.targetX then active_atk[uid] = t < cfg.settleEnd; attack_pose(p, c, t, width, cfg)
+    if k == "attack" and p and c.targetX and (present[uid] or c.presentBefore) then
+        active_atk[uid] = t < cfg.settleEnd; attack_pose(p, c, t, width, cfg)
     elseif k == "damage" and t < cfg.dmgCueDur then
         local fd = cfg.flashDur
-        if c.splashFromX and c.splashFromX ~= x and #f.arcs < 2 then append(f.arcs, {fromX = c.splashFromX, toX = x, y = 44, progress = ease(fraction(t, cfg.arcProg)), alpha = 1 - fraction(t - cfg.arcFade, cfg.dmgCueDur - cfg.arcFade), color = "#FF5A36", core = "#FFD166"}) end
-        if t < fd and p and (c.value or 0) > 0 then
-            p.flashColor, p.flashAlpha = "#FFFDF5", math.max(p.flashAlpha, t < hs and 1 or 1 - fraction(t - hs, fd - hs))
-            if not active_atk[uid] and not active_kb[uid] then local j, kd = 1 - t / fd, c.side == "player" and -1 or 1; p.dx, p.rotZ, p.scaleX, p.scaleY = p.dx + 4.5 * kd * math.sin(t * .16) * j, p.rotZ - 6 * kd * j, p.scaleX + .06 * j, p.scaleY - .06 * j end
+        if c.splashFromX and c.splashFromX ~= x and #f.arcs < 2 then
+            append(f.arcs, {kind = "splash", fromX = c.splashFromX, toX = x, y = 44,
+                progress = ease(fraction(t, cfg.arcProg)), alpha = 1 - fraction(t - cfg.arcFade, cfg.dmgCueDur - cfg.arcFade),
+                color = "#FF5A36", core = "#FFD166"})
         end
-        if t < fd and p and c.absorbed > 0 then local h = fd / 2; p.shieldColor, p.shieldScale = "#BCEBFF", 1 + .20 * (1 - math.abs(t - h) / h) end
+        if t < fd and p and (c.value or 0) > 0 then
+            local raw_fa = t < hs and 1 or 1 - fraction(t - hs, fd - hs)
+            local fa = reduce_flash and (raw_fa * 0.35) or raw_fa
+            p.flashColor = reduce_flash and "#FFD89B" or "#FFFDF5"
+            p.flashAlpha = math.max(p.flashAlpha, fa)
+            if not active_atk[uid] and not active_kb[uid] then
+                local j, kd = 1 - t / fd, c.side == "player" and -1 or 1
+                p.dx, p.rotZ = p.dx + 4.5 * kd * math.sin(t * .16) * j, p.rotZ - 6 * kd * j
+                p.scaleX, p.scaleY = p.scaleX + .06 * j, p.scaleY - .06 * j
+            end
+        end
+        if t < fd and p and c.absorbed > 0 then
+            local h = fd / 2
+            local u = 1 - math.abs(t - h) / h
+            p.shieldColor, p.shieldScale = "#BCEBFF", 1 + .20 * u
+            push_glow(f, {uid = uid, kind = "shield_block", x = x, y = 44, shape = 107012,
+                color = "#5AC8FF", scale = lerp(0.95, 1.32, u), alpha = 0.62 * u}, reduce_flash)
+        end
     elseif k == "impact" and t < cfg.burstDur and #f.impacts < 2 then
         local d, dx = contact(c, width)
-        local u, center, boost = ease(t / cfg.burstDur), x + dx + d * (width / 2 - 3), c.weight == 3 and 1.20 or 1
-        local alpha = t < hs and .58 or .50 * (1 - (t - hs) / (cfg.burstDur - hs))
-        append(f.impacts, {x = center, y = 44, weight = c.weight or 1, hitstop = t < hs, layer = "back", layers = {
-            {shape = 106025, w = lerp(22, 52 * boost, u), h = lerp(22, 38 * boost, u), color = "#FFD76B", alpha = alpha},
-            {shape = 106025, w = lerp(18, 38 * boost, u), h = lerp(18, 28 * boost, u), color = "#FFFDF5", alpha = alpha * .88}}})
+        local heavy = cfg.traumaShake and (c.heavy or c.weight == 3)
+        local u, center = ease(t / cfg.burstDur), x + dx + d * (width / 2 - 3)
+        local boost = heavy and 1.35 or (c.weight == 3 and 1.20 or 1)
+        local raw_alpha = t < hs and .58 or .50 * (1 - (t - hs) / (cfg.burstDur - hs))
+        local alpha = reduce_flash and (raw_alpha * 0.45) or raw_alpha
+        local outer_col = heavy and "#FF5E36" or "#FFD76B"
+        local inner_col = reduce_flash and "#FFE7B3" or "#FFFDF5"
+        append(f.impacts, {x = center, y = 44, weight = c.weight or 1, heavy = heavy or false, lethal = c.lethal or false,
+            hitstop = t < hs, reducedFlash = reduce_flash or nil, layer = "back", layers = {
+            {shape = 106025, w = lerp(22, 52 * boost, u), h = lerp(22, 38 * boost, u), color = outer_col, alpha = alpha},
+            {shape = 106025, w = lerp(18, 38 * boost, u), h = lerp(18, 28 * boost, u), color = inner_col, alpha = alpha * .88}}})
     elseif k == "buff" and p and not active_kb[uid] then
         local sd = c.side == "enemy" and -1 or 1
-        if (c.atk or 0) < 0 or ((c.hp or 0) < 0 and (c.atk or 0) == 0) then local u = fraction(t, cfg.buffDur); p.dy, p.rotZ = p.dy - 5 * math.sin(u * math.pi), p.rotZ - 5 * sd * (1 - u)
-        elseif t < cfg.buff1 then local u = ease(t / cfg.buff1); p.dy, p.scaleX, p.scaleY, p.rotZ, p.buffGlow = p.dy + 13 * u, lerp(1, 1.10, u), lerp(1, 1.15, u), p.rotZ + 5 * sd * u, u
-        elseif t < cfg.buff2 then local u = smooth((t - cfg.buff1) / (cfg.buff2 - cfg.buff1)); p.dy, p.scaleX, p.scaleY, p.rotZ, p.buffGlow = p.dy + lerp(13, -2, u), lerp(1.10, 1.05, u), lerp(1.15, .95, u), p.rotZ + lerp(5, -3, u) * sd, 1 - u
-        else local u = smooth((t - cfg.buff2) / (cfg.buffDur - cfg.buff2)); p.dy, p.scaleX, p.scaleY, p.rotZ = p.dy + lerp(-2, 0, u), lerp(1.05, 1, u), lerp(.95, 1, u), p.rotZ + lerp(-3, 0, u) * sd end
-    elseif (k == "skill" or k == "knock_out") and #f.glows < 2 then
-        local up, u = t < cfg.skillUp, t < cfg.skillUp and t / cfg.skillUp or (t - cfg.skillUp) / (cfg.skillDur - cfg.skillUp)
-        append(f.glows, {uid = uid, x = x, y = 44, shape = 107012, color = "#FFE08A",
-            scale = up and lerp(1, 1.42, u) or lerp(1.42, 1.10, u), alpha = up and lerp(.20, .68, u) or lerp(.68, 0, u)})
+        local is_debuff = (c.atk or 0) < 0 or ((c.hp or 0) < 0 and (c.atk or 0) == 0)
+        local dur = c.durMs > 0 and c.durMs or cfg.buffDur
+        if is_debuff then
+            local u = fraction(t, dur)
+            local pulse = math.sin(u * math.pi)
+            p.dy, p.rotZ = p.dy - 5 * pulse, p.rotZ - 5 * sd * (1 - u)
+            p.scaleX, p.scaleY = p.scaleX * (1 - .08 * pulse), p.scaleY * (1 - .10 * pulse)
+            p.debuffGlow = pulse
+            push_glow(f, {uid = uid, kind = "debuff", x = x, y = 44, shape = 107012,
+                color = "#E84A6F", scale = lerp(1.18, 0.90, u), alpha = 0.56 * pulse}, reduce_flash)
+            if c.originX and c.originX ~= x and t < cfg.buff2 and #f.arcs < 2 then
+                append(f.arcs, {kind = "debuff", fromX = c.originX, toX = x, y = 44,
+                    progress = ease(fraction(t, cfg.buff1)), alpha = 1 - fraction(t - cfg.buff1, cfg.buff2 - cfg.buff1),
+                    color = "#E84A6F", core = "#FFB3C6"})
+            end
+        else
+            if t < cfg.buff1 then
+                local u = ease(t / cfg.buff1)
+                p.dy, p.scaleX, p.scaleY, p.rotZ, p.buffGlow = p.dy + 13 * u, lerp(1, 1.10, u), lerp(1, 1.15, u), p.rotZ + 5 * sd * u, u
+            elseif t < cfg.buff2 then
+                local u = smooth((t - cfg.buff1) / (cfg.buff2 - cfg.buff1))
+                p.dy, p.scaleX, p.scaleY, p.rotZ, p.buffGlow = p.dy + lerp(13, -2, u), lerp(1.10, 1.05, u), lerp(1.15, .95, u), p.rotZ + lerp(5, -3, u) * sd, 1 - u
+            else
+                local u = smooth((t - cfg.buff2) / (cfg.buffDur - cfg.buff2))
+                p.dy, p.scaleX, p.scaleY, p.rotZ = p.dy + lerp(-2, 0, u), lerp(1.05, 1, u), lerp(.95, 1, u), p.rotZ + lerp(-3, 0, u) * sd
+            end
+            local g_alpha = (p.buffGlow or 0) * 0.58
+            if g_alpha > 0.04 then
+                push_glow(f, {uid = uid, kind = "buff", x = x, y = 44, shape = 107012,
+                    color = "#5CE676", scale = lerp(0.95, 1.34, p.buffGlow or 0), alpha = g_alpha}, reduce_flash)
+            end
+            if c.originX and c.originX ~= x and t < cfg.buff2 and #f.arcs < 2 then
+                append(f.arcs, {kind = "buff", fromX = c.originX, toX = x, y = 44,
+                    progress = ease(fraction(t, cfg.buff1)), alpha = 1 - fraction(t - cfg.buff1, cfg.buff2 - cfg.buff1),
+                    color = "#5CE676", core = "#FFF3A8"})
+            end
+        end
+    elseif k == "perk" then
+        local dur = c.durMs > 0 and c.durMs or cfg.lengths.perk
+        local u = fraction(t, dur)
+        if c.shieldBreak then
+            local fade = 1 - ease(u)
+            if p then
+                p.shieldColor, p.shieldScale, p.shieldBroken = "#8CE6FF", lerp(1.10, 1.48, ease(u)), true
+            end
+            push_glow(f, {uid = uid, kind = "shield_break", x = x, y = 44, shape = 107012,
+                color = "#8CE6FF", scale = lerp(1.05, 1.56, ease(u)), alpha = 0.70 * fade}, reduce_flash)
+            if u < 0.72 and #f.dusts <= 3 then
+                local eu = ease(u / 0.72)
+                for i = -1, 1, 2 do
+                    append(f.dusts, {x = x + (16 + 22 * eu) * i, y = 48 + 14 * eu - 18 * eu * eu,
+                        w = lerp(14, 7, eu), h = lerp(12, 6, eu), alpha = (1 - eu) * 0.9,
+                        shape = 106025, color = i < 0 and "#8CE6FF" or "#E6FAFF"})
+                end
+            end
+        elseif c.perkGranted and present[uid] then
+            local pulse = math.sin(u * math.pi)
+            if p and not active_kb[uid] then
+                p.scaleX, p.scaleY = p.scaleX * (1 + .08 * pulse), p.scaleY * (1 + .08 * pulse)
+            end
+            local is_def = c.perkId == "melon" or c.perkId == "coconut" or c.perkId == "garlic"
+            push_glow(f, {uid = uid, kind = "perk", x = x, y = 44, shape = 107012,
+                color = is_def and "#5AC8FF" or "#5CE676", scale = lerp(0.92, 1.28, pulse), alpha = 0.55 * pulse}, reduce_flash)
+        end
+    elseif (k == "skill" or k == "knock_out") and not c.noop and c.liveCaster and present[c.castUid or uid] then
+        local dur = c.durMs > 0 and c.durMs or cfg.skillDur
+        local up_t = math.min(cfg.skillUp, dur * 0.40)
+        local up = t < up_t
+        local u = up and fraction(t, up_t) or fraction(t - up_t, dur - up_t)
+        local col = INTENT_COLORS[c.intent] or INTENT_COLORS.skill
+        local cp = f.poses[c.castUid or uid]
+        if cp and not active_atk[c.castUid or uid] and not active_kb[c.castUid or uid] then
+            local lift = up and ease(u) or (1 - smooth(u))
+            cp.dy = cp.dy + 7 * lift
+            cp.scaleX = cp.scaleX * (1 + 0.06 * lift)
+            cp.scaleY = cp.scaleY * (1 + 0.08 * lift)
+        end
+        push_glow(f, {uid = c.castUid or uid, kind = c.intent or "skill", x = x, y = 44, shape = 107012, color = col,
+            scale = up and lerp(1, 1.42, u) or lerp(1.42, 1.10, u),
+            alpha = up and lerp(.20, .68, u) or lerp(.68, 0, u)}, reduce_flash)
     elseif k == "snipe" and #f.projectiles < 2 then
         local px, py, rot = projectile(x, c.targetX, t / cfg.snipeDur)
         local tx, ty, trot = projectile(x, c.targetX, fraction(t - cfg.snipeLag, cfg.snipeDur))
         local tx2, ty2 = projectile(x, c.targetX, fraction(t - 2 * cfg.snipeLag, cfg.snipeDur))
-        append(f.projectiles, {x = px, y = py, w = 13, h = 13, rotZ = rot, color = "#FFAA48",
+        append(f.projectiles, {x = px, y = py, w = 13, h = 13, rotZ = rot, color = "#FF8C3B",
             trail = {x = tx, y = ty, w = 22, h = 7, rotZ = trot}, tail = {x = tx2, y = ty2, alpha = .38}})
     elseif k == "summon" then
         local sd, up = c.side == "enemy" and -1 or 1, t < cfg.sum1
@@ -365,6 +807,10 @@ local function effect(f, c, t, width, present, carry, active_atk, active_kb, cfg
         if p and up then local eu = ease(u); p.alpha, p.dy, p.scaleX, p.scaleY, p.rotZ = lerp(.30, 1, u), lerp(18, -3, eu), lerp(.76, 1.12, eu), lerp(.68, .90, eu), lerp(-6, 4, eu) * sd
         elseif p and t < cfg.sum2 then local su = smooth(u); p.dy, p.scaleX, p.scaleY, p.rotZ = lerp(-3, 4, su), lerp(1.12, .96, su), lerp(.90, 1.06, su), lerp(4, -2, su) * sd
         elseif p and t < cfg.summonDur then local su = smooth(u); p.dy, p.scaleX, p.scaleY, p.rotZ = lerp(4, 0, su), lerp(.96, 1, su), lerp(1.06, 1, su), lerp(-2, 0, su) * sd end
+        if up then
+            push_glow(f, {uid = uid, kind = "summon", x = x, y = 44, shape = 107012,
+                color = "#64C8FF", scale = lerp(0.85, 1.30, ease(u)), alpha = 0.50 * (1 - u)}, reduce_flash)
+        end
         if (up or carry) and #f.dusts <= 3 then
             local du = carry and 0 or u; local eu = ease(du); local size = 1 + .85 * eu
             for i = -1, 1 do append(f.dusts, {x = x + (13 + 11 * eu) * i, y = 44 - (i == 0 and 9 or 6) + 5 * eu,
@@ -376,7 +822,11 @@ local function effect(f, c, t, width, present, carry, active_atk, active_kb, cfg
         p.dx, p.alpha, p.scaleX, p.rotZ = sign(distance) * math.min(22, math.abs(distance)) * ease(u), 1 - u, 1 - .40 * u, sign(distance) * 14 * u; p.scaleY = p.scaleX
         if present[uid] then p.dx = p.dx + x - present[uid].x end
     elseif k == "transform" and p then
-        p.scaleX = lerp(.80, 1, ease(fraction(t, cfg.transDur))); p.scaleY, p.previousId, p.previousAlpha = p.scaleX, c.old and c.old.unit.id, 1 - fraction(t, cfg.transFade)
+        local u = fraction(t, cfg.transDur)
+        p.scaleX = lerp(.80, 1, ease(u))
+        p.scaleY, p.previousId, p.previousAlpha = p.scaleX, c.old and c.old.unit.id, 1 - fraction(t, cfg.transFade)
+        push_glow(f, {uid = uid, kind = "transform", x = x, y = 44, shape = 107012,
+            color = "#C084FF", scale = lerp(0.95, 1.38, ease(u)), alpha = 0.60 * (1 - u)}, reduce_flash)
     end
 end
 local function popups(f, pending, cfg)
@@ -402,10 +852,15 @@ local function sample(plan, t, opts, limit, previous, anchors)
     local f = {cursorSeq = 0, board = plan.openingBoard, poses = {}, shake = {x = 0, y = 0}, frontAlpha = 0,
         ghosts = {}, glows = {}, projectiles = {}, impacts = {}, arcs = {}, dusts = {}, popups = {}}
     local pending, merged, active_atk, active_kb = {}, {}, {}, {}
-    local width, no_shake = (opts and opts.portraitWidth) or 66, opts and (opts.reduceMotion or opts.screen_shake == false)
+    local width = (opts and opts.portraitWidth) or 66
+    local no_shake = opts and (opts.reduceMotion or opts.screen_shake == false)
+    local reduce_flash = opts and (opts.reduceFlash == true or (opts.reduceFlash == nil and opts.reduceMotion == true)) or false
     for _, c in ipairs(plan.commits) do
         if c.atMs > t or (limit and c.seq > limit) then break end
-        f.cursorSeq, f.board, f.event = c.seq, c.board, c.event
+        f.cursorSeq, f.board, f.event, f.eventMeta = c.seq, c.board, c.event, c.meta
+        if not (c.meta and c.meta.noop) then
+            f.displayEvent, f.displayMeta = c.event, c.meta
+        end
         local outcome, result = c.event.outcome, results[c.event.outcome]
         if result and c.event.type == "result" then
             local age = limit and cfg.resDur or t - c.atMs
@@ -427,7 +882,7 @@ local function sample(plan, t, opts, limit, previous, anchors)
                 p = pose()
                 f.poses[kb.uid], f.ghosts[kb.uid] = p, kb.old
             end
-            knockback_pose(p, kb, age, width)
+            knockback_pose(p, kb, age, width, cfg)
             if present[kb.uid] and present[kb.uid].x ~= kb.x then p.dx = p.dx + kb.x - present[kb.uid].x end
         elseif age >= kb.flyDur and present[kb.uid] then
             active_kb[kb.uid] = true
@@ -437,6 +892,8 @@ local function sample(plan, t, opts, limit, previous, anchors)
         end
     end
     local pop_win = plan.popupDur or cfg.popupDur
+    local trauma, trauma_dir, trauma_age, trauma_best_rem = 0, 1, 0, 0
+    local trauma_seen_at = nil
     for _, beat in ipairs(plan.beats) do
         if beat.startMs > t then break end
         if beat.endMs + pop_win > t or (previous and beat.endMs > previous) then
@@ -455,23 +912,49 @@ local function sample(plan, t, opts, limit, previous, anchors)
                     end
                 elseif age >= 0 and (age < c.durMs or carry) then
                     local at = carry and c.kind ~= "summon" and 0 or age
-                    effect(f, c, at, width, present, carry, active_atk, active_kb, cfg)
-                    if age < cfg.shakeDur and not no_shake and (c.kind == "impact" or (c.kind == "damage" and (c.value or 0) > 0)) then
-                        local w = (waves[c.weight or 2] or waves[2])[math.floor(age / cfg.shakeStep) + 1]
+                    effect(f, c, at, width, present, carry, active_atk, active_kb, cfg, reduce_flash)
+                    if not no_shake and (c.kind == "impact" or (c.kind == "damage" and (c.value or 0) > 0)) then
                         local direction = c.targetX and (c.kind == "impact" and sign(c.targetX - c.x) or sign((c.x or 0) - c.targetX))
                             or (c.side == "player" and -1 or 1)
-                        if math.abs(w[1]) > math.abs(f.shake.x) then f.shake.x, f.shake.y = w[1] * direction, w[2] end
+                        if cfg.traumaShake then
+                            -- Avoid double-counting impact + its same-millisecond paired damage(s).
+                            local bucket = c.atMs
+                            if c.kind == "impact" or trauma_seen_at ~= bucket then
+                                local base = TRAUMA_BY_WEIGHT[c.weight or 2] or TRAUMA_BY_WEIGHT[2]
+                                local rem = math.max(0, base - TRAUMA_DECAY * (age / 1000))
+                                if rem > 0 then
+                                    if c.kind == "impact" then trauma_seen_at = bucket end
+                                    trauma = math.min(1, trauma + rem)
+                                    if rem >= trauma_best_rem then
+                                        trauma_best_rem, trauma_dir, trauma_age = rem, direction ~= 0 and direction or 1, age
+                                    end
+                                end
+                            end
+                        elseif age < cfg.shakeDur then
+                            local w = (waves[c.weight or 2] or waves[2])[math.floor(age / cfg.shakeStep) + 1]
+                            if math.abs(w[1]) > math.abs(f.shake.x) then f.shake.x, f.shake.y = w[1] * direction, w[2] end
+                        end
                     end
                 end
             end
         end
+    end
+    if cfg.traumaShake and not no_shake and trauma > 0 then
+        local shake = trauma * trauma
+        local phase = (trauma_age / 1000) * 34.0
+        local sx = TRAUMA_MAX_X * shake * math.sin(phase * 1.7 + 1.25) * trauma_dir
+        local sy = TRAUMA_MAX_Y * shake * math.sin(phase * 2.3 + 0.6)
+        f.shake.x = math.floor(sx * 10 + 0.5) / 10
+        f.shake.y = math.floor(sy * 10 + 0.5) / 10
+        f.shake.trauma = trauma
     end
     popups(f, pending, cfg); return f
 end
 function M.sample(plan, timeMs, opts) return sample(plan, math.max(0, timeMs), opts) end
 function M.player(plan, opts)
     local p, clock, vclock, real, speed, paused, position, next_sound = {}, 0, 0, 0, 1, false, 0, 1
-    local active, occupied, last, settled, requests, heard_impact, anchors = nil, 0, {}, {}, {}, nil, {}
+    local active, occupied, last, due_last, settled, requests, heard_impact, anchors = nil, 0, {}, {}, {}, {}, nil, {}
+    local due = {}
     local max_clock = (plan.endMs or 0) + (plan.tailMs or 300)
     for _, kb in ipairs(plan.knockbacks or {}) do
         if kb.finishMs and kb.finishMs > max_clock then max_clock = kb.finishMs end
@@ -484,24 +967,82 @@ function M.player(plan, opts)
         return frame
     end
     local function play(skip)
-        local best, confirmed = nil, {}
+        due = {}
+        local best, confirmed, batch = nil, {}, {}
+        local req_best = {}
         while plan.sounds[next_sound] and plan.sounds[next_sound].atMs <= clock do
             local s = plan.sounds[next_sound]; next_sound = next_sound + 1
             local h, battle = M.SOUND_HOOKS[s.soundKey], s.battleId or plan
-            if (not skip or s.result) and not (s.result and settled[battle]) and not requests[s.requestId]
-                and not (s.impactSeq and s.impactSeq == heard_impact) and real - (last[s.soundKey] or -math.huge) >= h.minGapMs
-                and (not active or real >= occupied or h.priority > M.SOUND_HOOKS[active.soundKey].priority)
-                and (not best or h.priority > M.SOUND_HOOKS[best.soundKey].priority) then best = s end
+            if h then
+                local allowed = (not skip or s.result) and not (s.result and settled[battle])
+                    and not requests[s.requestId] and not (s.impactSeq and s.impactSeq == heard_impact)
+                if allowed then
+                    append(batch, s)
+                    if s.requestId then
+                        local prev = req_best[s.requestId]
+                        if not prev or h.priority > M.SOUND_HOOKS[prev.soundKey].priority then
+                            req_best[s.requestId] = s
+                        end
+                    end
+                    if real - (last[s.soundKey] or -math.huge) >= h.minGapMs
+                        and (not active or real >= occupied or h.priority > M.SOUND_HOOKS[active.soundKey].priority)
+                        and (not best or h.priority > M.SOUND_HOOKS[best.soundKey].priority) then
+                        best = s
+                    end
+                end
+            end
             if s.requestId then confirmed[s.requestId] = true end
         end
         for id in pairs(confirmed) do requests[id] = true end
+
+        -- Build ordered due_sounds() queue without 1-voice occupancy swallowing complementary cues.
+        local batch_impact = heard_impact
+        for i = 1, #batch do
+            local s = batch[i]
+            if s.soundKey == "impact" or s.soundKey == "heavy_impact" then batch_impact = s.seq end
+        end
+        local due_candidates = {}
+        for i = 1, #batch do
+            local s = batch[i]
+            local h = M.SOUND_HOOKS[s.soundKey]
+            local req_ok = (not s.requestId) or req_best[s.requestId] == s
+            local imp_ok = not (s.impactSeq and s.impactSeq == batch_impact)
+            if req_ok and imp_ok and real - (due_last[s.soundKey] or -math.huge) >= h.minGapMs then
+                append(due_candidates, s)
+            end
+        end
+        table.sort(due_candidates, function(a, b)
+            if a.atMs ~= b.atMs then return a.atMs < b.atMs end
+            local pa, pb = M.SOUND_HOOKS[a.soundKey].priority, M.SOUND_HOOKS[b.soundKey].priority
+            if pa ~= pb then return pa > pb end
+            return (a.seq or 0) < (b.seq or 0)
+        end)
+        local seen_key = {}
+        for i = 1, #due_candidates do
+            local s = due_candidates[i]
+            local battle = s.battleId or plan
+            if not seen_key[s.soundKey] and not (s.result and settled[battle]) then
+                seen_key[s.soundKey] = true
+                due_last[s.soundKey] = real
+                append(due, s)
+                if s.soundKey == "impact" or s.soundKey == "heavy_impact" then heard_impact = s.seq end
+            end
+        end
         if best then
             active, last[best.soundKey], occupied = best, real, real + M.SOUND_HOOKS[best.soundKey].occupancyMs
             if best.result then settled[best.battleId or plan] = true end
             if best.soundKey == "impact" or best.soundKey == "heavy_impact" then heard_impact = best.seq end
         end
+        for i = 1, #due do
+            if due[i].result then settled[due[i].battleId or plan] = true end
+        end
     end
     function p.active_sound() return active end
+    function p.due_sounds()
+        local out = {}
+        for i = 1, #due do out[i] = due[i] end
+        return out
+    end
     function p.clock_ms() return clock end
     function p.is_paused() return paused end
     function p.get_speed() return speed end
@@ -514,20 +1055,20 @@ function M.player(plan, opts)
         return false
     end
     function p.set_speed(a, b) local n = b or a; assert(n == 1 or n == 2 or n == 3); speed = n end
-    function p.toggle_pause() paused, active = not paused, nil; return paused end
+    function p.toggle_pause() paused, active, due = not paused, nil, {}; return paused end
     local function step(offset)
-        paused, active, heard_impact, anchors = true, nil, nil, {}
+        paused, active, due, heard_impact, anchors = true, nil, {}, nil, {}
         position = math.max(0, math.min(#plan.commits, position + offset))
         local c = plan.commits[position]; clock, vclock, next_sound = c and c.atMs or 0, c and c.atMs or 0, 1
         while c and plan.sounds[next_sound] and plan.sounds[next_sound].atMs <= clock do next_sound = next_sound + 1 end
         return render(c and c.seq or 0)
     end
     p.step_next, p.step_prev = function() return step(1) end, function() return step(-1) end
-    function p.skip_to_end() active, clock, vclock, paused, anchors = nil, max_clock, max_clock, true, {}; play(true); return render(plan.endSeq) end
-    function p.restart() clock, vclock, speed, paused, position, next_sound, active, heard_impact, settled, anchors = 0, 0, 1, false, 0, 1, nil, nil, {}, {}; return render(0) end
+    function p.skip_to_end() active, due, clock, vclock, paused, anchors = nil, {}, max_clock, max_clock, true, {}; play(true); return render(plan.endSeq) end
+    function p.restart() clock, vclock, speed, paused, position, next_sound, active, due, heard_impact, settled, anchors = 0, 0, 1, false, 0, 1, nil, {}, nil, {}, {}; return render(0) end
     function p.update(a, b)
         local dt = math.max(0, b or a) * 1000; real = real + dt
-        if paused then return frame end
+        if paused then due = {}; return frame end
         local previous = position == 0 and -1 or clock
         local step_ms = dt * speed
         clock = math.min(max_clock, clock + step_ms)

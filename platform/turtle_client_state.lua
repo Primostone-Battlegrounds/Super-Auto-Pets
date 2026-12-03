@@ -48,7 +48,8 @@ end
 local function new_battle_ctrl(self)
     return battle_ctrl_mod.new({
         speed = self.settings.default_speed, sound_enabled = self.settings.sound_enabled,
-        screen_shake = self.settings.screen_shake, pet_index = self.pet_index,
+        screen_shake = self.settings.screen_shake, reduce_flash = self.settings.reduce_flash,
+        pet_index = self.pet_index,
     })
 end
 
@@ -67,6 +68,8 @@ function client.new(opts)
     local pet_index, s_in = petpedia.build_index(catalog, art, false), opts.settings or {}
     local speed = (s_in.default_speed == 1 or s_in.default_speed == 2 or s_in.default_speed == 3) and s_in.default_speed or 1
     local amode = normalize_audio_mode(s_in)
+    local reduce_flash = s_in.reduce_flash
+    if reduce_flash ~= nil then reduce_flash = reduce_flash == true end
     local self = setmetatable({
         catalog = catalog, engine = opts.engine or engine_mod, art = art, pet_index = pet_index,
         friend_duel = friend_duel,
@@ -77,7 +80,8 @@ function client.new(opts)
         seen_mode_intros = {arena = false, solo_room = false, friend_duel = false}, mode_intro_open = nil,
         settings = {
             audio_mode = amode, sound_enabled = amode ~= "mute", bgm_enabled = amode == "all",
-            screen_shake = s_in.screen_shake ~= false, default_speed = speed, beginner_tips = s_in.beginner_tips ~= false,
+            screen_shake = s_in.screen_shake ~= false, reduce_flash = reduce_flash,
+            default_speed = speed, beginner_tips = s_in.beginner_tips ~= false,
         },
         petpedia_state = {category = "all", tier = 0, search = "", page = 1, page_size = 12, selected_id = nil, selected_kind = nil},
         session = nil, last_settlement = nil,
@@ -228,6 +232,7 @@ function client:update_settings(patch)
         self.settings.audio_mode = not snd and "mute" or (bgm and "all" or "sfx")
     end
     if patch.screen_shake ~= nil then self.settings.screen_shake = patch.screen_shake == true end
+    if patch.reduce_flash ~= nil then self.settings.reduce_flash = patch.reduce_flash == true end
     if patch.beginner_tips ~= nil then
         self.settings.beginner_tips = patch.beginner_tips == true
         if not self.settings.beginner_tips then self.mode_intro_open = nil end
@@ -674,7 +679,8 @@ function client:view_model()
         mode_intro_open = self.mode_intro_open,
         overlays = {mode_intro = self.mode_intro_open, active = ov},
         settings = {audio_mode = st.audio_mode, sound_enabled = st.sound_enabled, bgm_enabled = st.bgm_enabled,
-            screen_shake = st.screen_shake, default_speed = st.default_speed, beginner_tips = st.beginner_tips},
+            screen_shake = st.screen_shake, reduce_flash = st.reduce_flash,
+            default_speed = st.default_speed, beginner_tips = st.beginner_tips},
         mode = ses and ses.mode or nil, can_continue = self:can_continue(),
         team_name = ses and team_name.label(ses.prefixId, ses.suffixId),
         team_name_picker = picker,

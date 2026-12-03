@@ -1687,6 +1687,99 @@ test("Turtle battle UI flies lethal knockbacks monotonically past full bbox and 
             local rk1 = assert(pool.get_key("bu_player_1"), "replay must render player knockback again")
             assert(get_node("Stage/PortraitPool/" .. rk1).x < -200, "replayed player must fly left")
         end
+
+        -- 5. A5.1 + A5.2 + WS3 + O1: zero empty-stage SkillGlow1/2, truthful EventText, lunge ProjTrail, rotated projectiles, shield VFX, sound_cues, reduce_flash
+        do
+            -- 5a. Vanilla mutual KO (fish 3/2 vs pig 3/2) & no-target faint (ant 2/2 vs ant 2/2)
+            for _, matchup in ipairs({
+                {{{id = "fish", attack = 3, health = 2}}, {{id = "pig", attack = 3, health = 2}}, "vanilla"},
+                {{{id = "ant", attack = 2, health = 2}}, {{id = "ant", attack = 2, health = 2}}, "no_target_ant"},
+            }) do
+                local stage, get_node = make_stage()
+                local pool = common.new_portrait_pool(stage, art)
+                local b = engine.resolve(matchup[1], matchup[2], 17, catalog)
+                local ctrl = ctrl_mod.new({speed = 1, pet_index = pet_index})
+                assert(ctrl:load(b.events))
+                local saw_lunge_trail = false
+                for _ = 1, 220 do
+                    ctrl:update(0.016)
+                    local bvm = ctrl:view_model()
+                    battle_ui.render(stage, pool, {battle = bvm, hud = {lives = 5, max_lives = 5, wins = 0}, settings = {screen_shake = true}}, pet_index, 0)
+                    assert(not get_node("Stage/BattleFront/SkillGlow1").visible, matchup[3] .. ": SkillGlow1 must NEVER show on empty-stage/no-op KO")
+                    assert(not get_node("Stage/BattleFront/SkillGlow2").visible, matchup[3] .. ": SkillGlow2 must NEVER show on empty-stage/no-op KO")
+                    local banner = get_node("Stage/BattleFront/EventText").text or ""
+                    assert(not banner:find("触发亡语效果", 1, true), matchup[3] .. ": banner must not falsely claim faint trigger: " .. banner)
+                    assert(not banner:find("触发连击效果", 1, true), matchup[3] .. ": banner must not falsely claim knockout trigger: " .. banner)
+                    for _, c in ipairs(bvm.sound_cues or {}) do
+                        assert(c.soundKey ~= "skill", matchup[3] .. ": sound_cues must emit ZERO ghost skill cues")
+                    end
+                    if get_node("Stage/BattleFront/ProjTrail").visible and not get_node("Stage/BattleFront/ProjCore").visible then
+                        saw_lunge_trail = true
+                    end
+                    if ctrl.finished then break end
+                end
+                assert(saw_lunge_trail, matchup[3] .. ": melee lunge must visibly render ProjTrail")
+            end
+
+            -- 5b. Ranged snipe directional rotZ on ProjCore & ProjTrail
+            do
+                local stage, get_node = make_stage()
+                local pool = common.new_portrait_pool(stage, art)
+                local b = engine.resolve({{id = "mosquito", attack = 2, health = 2}}, {{id = "fish", attack = 2, health = 5}}, 17, catalog)
+                local ctrl = ctrl_mod.new({speed = 1, pet_index = pet_index})
+                assert(ctrl:load(b.events))
+                local saw_up_rot, saw_down_rot = false, false
+                for _ = 1, 200 do
+                    ctrl:update(0.016)
+                    local bvm = ctrl:view_model()
+                    battle_ui.render(stage, pool, {battle = bvm, hud = {lives = 5, max_lives = 5, wins = 0}, settings = {screen_shake = true}}, pet_index, 0)
+                    local pc = get_node("Stage/BattleFront/ProjCore")
+                    if pc.visible then
+                        if pc.rz > 10 then saw_up_rot = true end
+                        if pc.rz < -10 then saw_down_rot = true end
+                    end
+                    if ctrl.finished then break end
+                end
+                assert(saw_up_rot and saw_down_rot, "snipe projectile must apply ascending and descending directional rotZ to ProjCore")
+            end
+
+            -- 5c. Melon shield block/shatter VFX + complementary sound_cues + reduce_flash attenuation
+            do
+                local stage, get_node = make_stage()
+                local pool = common.new_portrait_pool(stage, art)
+                local b = engine.resolve({{id = "fish", attack = 5, health = 10}}, {{id = "pig", attack = 3, health = 10, perk = "melon"}}, 17, catalog)
+                local ctrl_normal = ctrl_mod.new({speed = 1, pet_index = pet_index, screen_shake = true, reduce_flash = false})
+                local ctrl_rf = ctrl_mod.new({speed = 1, pet_index = pet_index, screen_shake = true, reduce_flash = true})
+                assert(ctrl_normal:load(b.events))
+                assert(ctrl_rf:load(b.events))
+                local saw_shield_glow, saw_shards, saw_multi_cues = false, false, false
+                local norm_imp_alpha, rf_imp_alpha = 0, 0
+                for _ = 1, 200 do
+                    ctrl_normal:update(0.016)
+                    ctrl_rf:update(0.016)
+                    local vm_n, vm_r = ctrl_normal:view_model(), ctrl_rf:view_model()
+                    if #(vm_n.sound_cues or {}) >= 2 then saw_multi_cues = true end
+                    battle_ui.render(stage, pool, {battle = vm_n, hud = {lives = 5, max_lives = 5, wins = 0}, settings = {screen_shake = true, reduce_flash = false}}, pet_index, 0)
+                    if get_node("Stage/BattleFront/SkillGlow1").visible then saw_shield_glow = true end
+                    if get_node("Stage/BattleFront/Dust1").visible then saw_shards = true end
+                    local imp_in = get_node("Stage/BattleFront/ImpactInner")
+                    if imp_in.visible then
+                        local _, _, _, a = native_color.ToRGBA(imp_in.imageColor)
+                        if a > norm_imp_alpha then norm_imp_alpha = a end
+                    end
+                    battle_ui.render(stage, pool, {battle = vm_r, hud = {lives = 5, max_lives = 5, wins = 0}, settings = {screen_shake = true, reduce_flash = true}}, pet_index, 0)
+                    if imp_in.visible then
+                        local _, _, _, a = native_color.ToRGBA(imp_in.imageColor)
+                        if a > rf_imp_alpha then rf_imp_alpha = a end
+                    end
+                    if ctrl_normal.finished then break end
+                end
+                assert(saw_shield_glow and saw_shards, "Melon hit must render shield glow and shatter shards in BattleFront")
+                assert(saw_multi_cues, "Melon hit must expose complementary cues in vm.sound_cues")
+                assert(norm_imp_alpha > 0 and rf_imp_alpha > 0 and rf_imp_alpha < norm_imp_alpha,
+                    ("reduce_flash must attenuate ImpactInner alpha: normal=%d rf=%d"):format(norm_imp_alpha, rf_imp_alpha))
+            end
+        end
     end)
     package.path = saved_path
     _G.Color, _G.Enum = old_color, old_enum
