@@ -33,36 +33,50 @@ for _, tier in ipairs(tiers) do
 
         local layers = assert(art[id], id .. " is missing")
         local size = dense_size(layers, id)
-        assert(size >= 10 and size <= 40, id .. " must have 10 to 40 layers")
+        local is_v5 = layers.v5 == true or layers.canvas == 100
+        local canvas = (type(layers.canvas) == "number" and layers.canvas > 0) and layers.canvas or 44
+        local half = canvas * 0.5
+        assert(size >= 10 and size <= (is_v5 and 44 or 40), id .. " layer count out of budget")
         local colours, serialized = {}, {}
+        local min_luma, max_luma = 255, 0
         for index, layer in ipairs(layers) do
             local label = id .. " layer " .. index
             local nfields = dense_size(layer, label)
-            assert(nfields >= 8 and nfields <= 10, label .. " must have 8 to 10 fields")
-            for _, value in ipairs(layer) do
-                assert(math.type(value) == "integer", label .. " contains a non-integer field")
+            if is_v5 then
+                assert(nfields >= 8 and nfields <= 15, label .. " v5 must have 8 to 15 fields")
+            else
+                assert(nfields >= 8 and nfields <= 10, label .. " must have 8 to 10 fields")
+                for _, value in ipairs(layer) do
+                    assert(math.type(value) == "integer", label .. " contains a non-integer field")
+                end
             end
 
-            local image, x, y, w, h, r, g, b, rot, alpha = table.unpack(layer)
-            rot = rot or 0
-            alpha = alpha or 255
+            local image, x, y, w, h, r, g, b = layer[1], layer[2], layer[3], layer[4], layer[5], layer[6], layer[7], layer[8]
+            local rot, alpha = layer[9] or 0, layer[10] or 255
+            local rx, ry = layer[14] or 0, layer[15] or 0
             assert(palette.valid_primitives[image], label .. " uses an unsupported image")
             assert(w > 0 and h > 0, label .. " has an empty shape")
-            assert(rot >= -360 and rot <= 360 and alpha >= 0 and alpha <= 255, label .. " invalid rot/alpha")
-            assert(x >= -22 and x <= 22 and y >= -22 and y <= 22 and w <= 44 and h <= 44,
-                label .. " exceeds the 44x44 canvas")
-            if rot == 0 then
-                assert(2 * math.abs(x) + w <= 44 and 2 * math.abs(y) + h <= 44,
-                    label .. " exceeds the 44x44 canvas")
-            else
-                local bw, bh = palette.rotated_bounds(image, w, h, rot)
-                assert(2 * math.abs(x) + bw <= 45.0 and 2 * math.abs(y) + bh <= 45.0,
-                    label .. " rotated layer exceeds the 44x44 safe canvas")
+            assert(rot >= -360 and rot <= 360 and rx >= -360 and rx <= 360 and ry >= -360 and ry <= 360
+                and alpha >= 0 and alpha <= 255, label .. " invalid rot/alpha")
+            assert(x >= -half and x <= half and y >= -half and y <= half and w <= canvas and h <= canvas,
+                label .. " exceeds the canvas")
+            if not is_v5 then
+                if rot == 0 then
+                    assert(2 * math.abs(x) + w <= 44 and 2 * math.abs(y) + h <= 44,
+                        label .. " exceeds the 44x44 canvas")
+                else
+                    local bw, bh = palette.rotated_bounds(image, w, h, rot)
+                    assert(2 * math.abs(x) + bw <= 45.0 and 2 * math.abs(y) + bh <= 45.0,
+                        label .. " rotated layer exceeds the 44x44 safe canvas")
+                end
             end
             for _, channel in ipairs({r, g, b}) do
                 assert(channel >= 0 and channel <= 255, label .. " has an invalid RGB channel")
             end
-            colours[(r << 16) | (g << 8) | b] = true
+            local luma = 0.299 * r + 0.587 * g + 0.114 * b
+            if luma < min_luma then min_luma = luma end
+            if luma > max_luma then max_luma = luma end
+            colours[(math.floor(r) << 16) | (math.floor(g) << 8) | math.floor(b)] = true
             serialized[index] = table.concat(layer, ",")
         end
 
@@ -71,8 +85,13 @@ for _, tier in ipairs(tiers) do
             colour_count = colour_count + 1
         end
         assert(colour_count >= 5, id .. " must use at least five colours")
-        assert(colours[0x1e1512], id .. " is missing the outline colour")
-        assert(colours[0xfff9e8], id .. " is missing the eye highlight colour")
+        if is_v5 then
+            assert(min_luma <= 75, id .. " v5 portrait missing dark ink tone")
+            assert(max_luma >= 180, id .. " v5 portrait missing bright highlight tone")
+        else
+            assert(colours[0x1e1512], id .. " is missing the outline colour")
+            assert(colours[0xfff9e8], id .. " is missing the eye highlight colour")
+        end
 
         local signature = table.concat(serialized, "/")
         assert(not signatures[signature], id .. " duplicates the layer sequence of " .. tostring(signatures[signature]))

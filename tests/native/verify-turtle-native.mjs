@@ -83,7 +83,8 @@ for (const s of allScriptSpecs) {
   totalLuaBytes += bytes;
 }
 assert.ok(totalLuaBytes <= 800_000, `Total multi-script Lua exceeds 800KB budget (${totalLuaBytes})`);
-assert.ok(bundle.layoutMetrics.total <= 850, `Control count exceeds 850 budget (${bundle.layoutMetrics.total})`);
+// A4.4 Widget Budget Ledger: 850 baseline + 75 pool layers (508L for 44L v5 art) - 10 HpRim displacement = 915 <= 920 (85 safety margin below 1,000 hard limit)
+assert.ok(bundle.layoutMetrics.total <= 920, `Control count exceeds 920 v5 budget (${bundle.layoutMetrics.total})`);
 assert.ok(bundle.layoutMetrics.maxChildren <= 48, `Max children exceeds 48 budget (${bundle.layoutMetrics.maxChildren})`);
 
 fs.mkdirSync(scratch, { recursive: true });
@@ -142,7 +143,7 @@ const built = await stage('scene_add_client_ui', {
 });
 assert.equal(built.offPhoneCanvas, undefined, `offPhoneCanvas detected: ${JSON.stringify(built.offPhoneCanvas)}`);
 const builtControlCount = (built.controls?.length ?? 0) + 1;
-assert.ok(builtControlCount <= 850, `Built control count exceeds 850: ${builtControlCount}`);
+assert.ok(builtControlCount <= 920, `Built control count exceeds 920 v5 budget: ${builtControlCount}`);
 
 const { players } = scene.listRespawnPoints({ mapPath });
 assert.deepEqual(players, { min: 1, max: 8 });
@@ -478,10 +479,11 @@ assert(art_counts.food == 18 and art_counts.generated_food == 9 and art_counts.p
 assert(art_counts.total == 106, "expected 106 art_turtle portraits, got " .. tostring(art_counts.total))
 
 local function check_art(list, kind)
-    local min_layers = kind == "perk" and 5 or 10
+    local min_layers = kind == "perk" and 5 or (kind == "food" and 8 or 10)
+    local max_layers = kind == "perk" and 24 or (kind == "food" and 36 or 44)
     for _, def in ipairs(list) do
         local layers = assert(art_turtle.get(def.id, kind), "missing art for " .. kind .. ":" .. def.id)
-        assert(#layers >= min_layers and #layers <= 40, "invalid layer count for " .. def.id .. ": " .. #layers)
+        assert(#layers >= min_layers and #layers <= max_layers, "invalid layer count for " .. def.id .. ": " .. #layers)
     end
 end
 check_art(catalog.pets, "pet")
@@ -619,7 +621,7 @@ fs.writeFileSync(path.join(output, 'SHA256SUMS'),
   files.map(file => `${sha256(fs.readFileSync(path.join(output, file)))}  ${file}`).join('\n') + '\n');
 
 console.log(`Turtle v4 GIL: ${path.join(output, gil)} (${hash})`);
-console.log(`Controls: ${builtControlCount}/850 (maxChildren=${bundle.layoutMetrics.maxChildren}/48), GIL=${(inspected.bytes / 1024).toFixed(1)}KB`);
+console.log(`Controls: ${builtControlCount}/920 (maxChildren=${bundle.layoutMetrics.maxChildren}/48), GIL=${(inspected.bytes / 1024).toFixed(1)}KB`);
 console.log(`Graphs (${graphs.length}):`, graphs.map(g => `${g.name}=${g.nodeCount}n/${g.editorCount}w`).join(', '));
 console.log(`Signals (${Object.keys(online.signals).length}): ${Object.keys(online.signals).sort().join(', ')}`);
 console.log(`Scripts (${totalLuaBytes} B):`, scriptSizes);

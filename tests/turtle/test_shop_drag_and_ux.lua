@@ -86,7 +86,7 @@ local function build_mock_root()
 
     local bases = {}
     for i = 1, 5 do
-        bases[#bases + 1] = make_node("TeamPad" .. i, common.COORDS.shop_team_x[i], common.COORDS.shop_team_y - 28, 108, 24)
+        bases[#bases + 1] = make_node("TeamPad" .. i, common.COORDS.shop_team_x[i], common.COORDS.shop_team_y - 34, 116, 22)
         bases[#bases + 1] = make_node("OfferFrame" .. i)
         bases[#bases + 1] = make_node("OfferPaper" .. i)
     end

@@ -14,14 +14,19 @@ local C = {
     btn_frz_hi = common.hex("#5BA9C7"), btn_dis = common.hex("#8A7869"),
     ink = common.hex("#3A2010"), cream = common.hex("#FFFDF5"),
     parch = common.hex("#FFF8E6"), toast_bg = common.hex("#3A1D0D", 230),
+    price_bg = common.hex("#F5DFB0", 245),
     coin_on = common.hex("#FFFFFF"), coin_off = common.hex("#C8B8A2"),
 }
 
 local STAT_NODES = {"AtkFace", "AtkVal", "HpRim", "HpFace", "HpVal"}
 local HUD_SHOP_NODES = {"GoldBg", "GoldIcon", "GoldVal", "LivesBg", "LivesIcon", "LivesVal", "WinsBg", "WinsIcon", "WinsVal"}
+local TEAM_BADGE_GEOM = {
+    {"AtkFace", -36, -44, 36, 36}, {"AtkVal", -36, -43},
+    {"HpFace", 36, -44, 36, 34}, {"HpVal", 36, -43},
+}
 local SHOP_BADGE_GEOM = {
-    {"AtkFace", -30, -56, 44, 44}, {"AtkVal", -30, -55},
-    {"HpRim", 30, -56, 42, 40}, {"HpFace", 30, -56, 36, 34}, {"HpVal", 30, -55},
+    {"AtkFace", -37, -52, 36, 36}, {"AtkVal", -37, -51},
+    {"HpFace", 37, -52, 36, 34}, {"HpVal", 37, -51},
 }
 
 local sj = shop_juice.new()
@@ -30,7 +35,17 @@ local last_stage, last_vm, last_food_offset = nil, nil, 0
 local pending_sound, toast_dirty, toast_saved_text, toast_saved_vis = nil, false, nil, false
 
 local function show_slot_stats(slot, visible)
-    for i = 1, #STAT_NODES do common.set_img_vis(slot:GetChild(STAT_NODES[i]), visible) end
+    for i = 1, #STAT_NODES do common.set_img_vis(common.opt_child(slot, STAT_NODES[i]), visible) end
+end
+local function apply_badge_geom(card, geom)
+    for j = 1, #geom do
+        local g = geom[j]
+        local n = common.opt_child(card, g[1])
+        if n then
+            n:SetAnchoredPosition(g[2], g[3])
+            if g[4] then n:SetSizeDelta(g[4], g[5]) end
+        end
+    end
 end
 local function offer_frame_col(o, fallback)
     if o and o.selected then return C.frm_g end
@@ -69,11 +84,11 @@ local function apply_slot_glow(stage, shop_vm, bucket, idx, glow_color, glow_alp
         if not pad then return end
         if glowing then
             pad.imageColor = common.hex(glow_color)
-            pad:SetSizeDelta(108 + 16 * glow_alpha, 24 + 6 * glow_alpha)
+            pad:SetSizeDelta(116 + 16 * glow_alpha, 22 + 6 * glow_alpha)
         else
             local sv = shop_vm and shop_vm.team_slots and shop_vm.team_slots[idx]
             pad.imageColor = (sv and sv.selected) and C.pad_s or C.pad_n
-            pad:SetSizeDelta(108, 24)
+            pad:SetSizeDelta(116, 22)
         end
         return
     end
@@ -151,7 +166,7 @@ function M.tick_juice(stage, pool, vm, dt)
                     local x = common.COORDS.shop_team_x[idx]
                     if x then
                         -- P0-1: pass nil kind so both pet & summon token ghosts resolve cleanly
-                        pool.place(tag, ghost.item_id, nil, x, common.COORDS.shop_team_y + 10, {scale = 1.75, mirrored = false})
+                        pool.place(tag, ghost.item_id, nil, x, common.COORDS.shop_team_y + 8, {scale = 2.28, mirrored = false})
                         ghost_placed[tag] = true
                     end
                 end
@@ -337,7 +352,7 @@ function M.render_drag_preview(stage, pool, vm, drag)
                     elseif drag.kind == "team" and drag.index ~= i then is_merge = true end
                 end
                 pad.imageColor = is_merge and C.pad_m or C.pad_s
-                pad:SetSizeDelta(124, 30)
+                pad:SetSizeDelta(130, 28)
                 if drag.kind == "pet" or drag.kind == "reward" then
                     hint_text = is_merge and "松手合体" or "松手购买"
                 elseif drag.kind == "food" then
@@ -347,7 +362,7 @@ function M.render_drag_preview(stage, pool, vm, drag)
                 end
             else
                 pad.imageColor = (sv and sv.selected) and C.pad_s or C.pad_n
-                pad:SetSizeDelta(108, 24)
+                pad:SetSizeDelta(116, 22)
             end
         end
     end
@@ -404,7 +419,7 @@ function M.clear_drag_preview(stage, pool, vm, opts)
             if pad then
                 local sv = use_vm.shop.team_slots and use_vm.shop.team_slots[i]
                 pad.imageColor = (sv and sv.selected) and C.pad_s or C.pad_n
-                pad:SetSizeDelta(108, 24)
+                pad:SetSizeDelta(116, 22)
             end
         end
         render_dock(st:GetChild("ShopFront"), use_vm, use_vm.shop, opts and opts.show_fb ~= false)
@@ -433,19 +448,22 @@ function M.render(stage, pool, vm, opts)
     for i = 1, 5 do
         local x, slot_vm = common.COORDS.shop_team_x[i], shop_vm.team_slots[i]
         local pad, card = bases:GetChild("TeamPad" .. i), team_front:GetChild("Team" .. i)
-        pad:SetAnchoredPosition(x, ty - 28); pad:SetSizeDelta(108, 24); common.set_img_vis(pad, true)
+        pad:SetAnchoredPosition(x, ty - 34); pad:SetSizeDelta(116, 22); common.set_img_vis(pad, true)
         pad.imageColor = (slot_vm and slot_vm.selected) and C.pad_s or C.pad_n
         card:SetAnchoredPosition(x, ty); common.set_vis(card, true); card:GetChild("Hit"):SetActive(true)
         if slot_vm and not slot_vm.empty then
-            common.set_img_vis(card:GetChild("LvPill"), true)
-            card:GetChild("LvPill").text = common.level_text(slot_vm.level, slot_vm.xp)
-            show_slot_stats(card, true)
+            local lv = card:GetChild("LvPill")
+            lv:SetAnchoredPosition(0, 74); lv:SetSizeDelta(86, 34)
+            common.set_img_vis(lv, true)
+            lv.text = common.level_text(slot_vm.level, slot_vm.xp)
+            show_slot_stats(card, true); apply_badge_geom(card, TEAM_BADGE_GEOM)
             card:GetChild("AtkVal").text, card:GetChild("HpVal").text = tostring(slot_vm.attack or 1), tostring(slot_vm.health or 1)
             common.set_img_vis(card:GetChild("Name"), true); card:GetChild("Name").text = slot_vm.name or ""
             local perk_node = card:GetChild("PerkTag")
+            perk_node:SetAnchoredPosition(-52, 42)
             common.set_img_vis(perk_node, slot_vm.perk ~= nil)
             if slot_vm.perk then perk_node.text = common.PERK_SHORT[slot_vm.perk] or slot_vm.perk_name or "装" end
-            pool.place("team_" .. i, slot_vm.art_id, slot_vm.art_kind, x, ty + 10, {scale = 1.75, mirrored = false})
+            pool.place("team_" .. i, slot_vm.art_id, slot_vm.art_kind, x, ty + 8, {scale = 2.28, mirrored = false})
         else
             common.set_img_vis(card:GetChild("LvPill"), false); common.set_img_vis(card:GetChild("PerkTag"), false)
             show_slot_stats(card, false); common.set_img_vis(card:GetChild("Name"), false)
@@ -458,30 +476,26 @@ function M.render(stage, pool, vm, opts)
         local frame, paper, card = bases:GetChild("OfferFrame" .. i), bases:GetChild("OfferPaper" .. i), offer_front:GetChild("Offer" .. i)
         local active = offer ~= nil and not offer.empty
         frame:SetImage(Enum.ImageSource.StaticReference, 107370); frame.imageType = Enum.ImageType.Stretch
-        frame:SetAnchoredPosition(x, sy + 12); frame:SetSizeDelta(134, 156); paper:SetAnchoredPosition(x, sy + 12)
+        frame:SetAnchoredPosition(x, sy + 12); frame:SetSizeDelta(136, 166); paper:SetAnchoredPosition(x, sy + 12)
         common.set_img_vis(frame, active); common.set_img_vis(paper, active)
         card:SetAnchoredPosition(x, sy); common.set_vis(card, active)
         if active then
             card:GetChild("Hit"):SetActive(true)
             frame.imageColor, paper.imageColor = offer_frame_col(offer, C.frm_w), offer.frozen and C.pap_f or C.pap_w
             local tl, tr = card:GetChild("TopLeft"), card:GetChild("TopRight")
-            tl:SetAnchoredPosition(-33, 76); tl:SetSizeDelta(52, 30)
-            tr:SetAnchoredPosition(32, 76); tr:SetSizeDelta(56, 30)
+            tl:SetAnchoredPosition(-36, 80); tl:SetSizeDelta(48, 34)
+            tr:SetAnchoredPosition(34, 80); tr:SetSizeDelta(54, 34)
             local t_txt, t_col = common.tier_badge_info(offer.tier)
             pcall(function() tl.bgColor = t_col; tl.fontColor = C.cream end)
+            pcall(function() tr.bgColor = C.price_bg; tr.fontColor = C.ink end)
             common.set_img_vis(tl, true); common.set_img_vis(tr, true)
             common.set_img_vis(common.opt_child(card, "CoinIcon"), true)
             tl.text, tr.text = t_txt, string.format("%d ", offer.cost or 3)
             common.set_img_vis(card:GetChild("FreezeIcon"), offer.frozen == true)
-            show_slot_stats(card, true)
-            for j = 1, #SHOP_BADGE_GEOM do
-                local g = SHOP_BADGE_GEOM[j]
-                local n = card:GetChild(g[1]); n:SetAnchoredPosition(g[2], g[3])
-                if g[4] then n:SetSizeDelta(g[4], g[5]) end
-            end
+            show_slot_stats(card, true); apply_badge_geom(card, SHOP_BADGE_GEOM)
             card:GetChild("AtkVal").text, card:GetChild("HpVal").text = tostring(offer.attack or 1), tostring(offer.health or 1)
             common.set_img_vis(card:GetChild("Name"), true); card:GetChild("Name").text = offer.name or ""
-            pool.place("pet_" .. i, offer.art_id, offer.art_kind, x, sy + 16, {scale = 1.68, mirrored = false})
+            pool.place("pet_" .. i, offer.art_id, offer.art_kind, x, sy + 14, {scale = 2.18, mirrored = false})
         end
     end
 
@@ -504,7 +518,7 @@ function M.render(stage, pool, vm, opts)
             common.set_img_vis(card:GetChild("FreezeIcon"), offer.frozen == true)
             card:GetChild("EffectTag").text = common.FOOD_TAG[offer.id] or "效果"
             card:GetChild("Name").text = offer.name or ""
-            pool.place("food_" .. i, offer.art_id, "food", x, sy + 18, {scale = 1.62, mirrored = false})
+            pool.place("food_" .. i, offer.art_id, "food", x, sy + 16, {scale = 2.05, mirrored = false})
         end
     end
 
@@ -521,7 +535,7 @@ function M.render(stage, pool, vm, opts)
         common.set_img_vis(common.opt_child(rw_card, "CoinIcon"), true)
         rw_card:GetChild("AtkVal").text, rw_card:GetChild("HpVal").text = tostring(rw.attack or 1), tostring(rw.health or 1)
         rw_card:GetChild("Name").text = rw.name or ""
-        pool.place("reward_1", rw.art_id, "pet", common.COORDS.shop_reward_x, sy + 16, {scale = 1.68, mirrored = false})
+        pool.place("reward_1", rw.art_id, "pet", common.COORDS.shop_reward_x, sy + 14, {scale = 2.18, mirrored = false})
     end
 
     render_tooltip(shop_front, shop_vm)

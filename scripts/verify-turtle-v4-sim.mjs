@@ -357,7 +357,8 @@ if (buildStartupLog) {
   assert.equal(git(['rev-parse', 'HEAD']), build.sourceRevision, 'Simulate from the delivered GIL source revision');
   assert.equal(git(['status', '--porcelain', '--untracked-files=all']), '', 'Simulate delivery from a clean checkout');
 }
-assert.ok(controlCount <= 850, `Control count ${controlCount} exceeds 850 budget!`);
+// A4.4 Widget Budget Ledger: 850 baseline + 75 pool layers (508L for 44L v5 art) - 10 HpRim displacement = 915 <= 920 (>= 85 safety margin below 1,000 official cap)
+assert.ok(controlCount <= 920, `Control count ${controlCount} exceeds 920 v5 budget!`);
 
 const origMount = LuaRuntime.prototype.mountScript;
 LuaRuntime.prototype.mountScript = function mountWithParams(options) {

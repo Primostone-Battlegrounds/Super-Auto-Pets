@@ -114,17 +114,23 @@ local function sorted_keys(tbl)
     return keys
 end
 
+local function enc_val(v)
+    if type(v) == "string" then return string.format("%q", v) end
+    return tostring(v)
+end
+
 local function encode_layers(layers)
     local parts = {}
     for i = 1, #layers do
         local l = layers[i]
         local fields = {}
         for j = 1, #l do
-            fields[j] = tostring(l[j])
+            fields[j] = enc_val(l[j])
         end
         parts[i] = "[" .. table.concat(fields, ",") .. "]"
     end
-    return "[" .. table.concat(parts, ",") .. "]"
+    local canvas = (type(layers.canvas) == "number" and layers.canvas > 0) and layers.canvas or 44
+    return string.format('{"canvas":%s,"layers":[%s]}', tostring(canvas), table.concat(parts, ","))
 end
 
 local function encode_catalog(cat)
@@ -240,6 +246,63 @@ def load_font(size: int, bold: bool = False, override: Path | None = None):
     return ImageFont.load_default()
 
 
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+_SPRITE_CACHE_DIRS = [
+    _REPO_ROOT.parent / ".tools" / "sim-scratch" / "image-cache" / "sprite-v1",
+    Path("/tmp/sap-prim-probe"),
+]
+_SPRITE_CACHE: dict[int, Image.Image | None] = {}
+
+
+def _load_sprite_mask(img_id: int) -> Image.Image | None:
+    if img_id in _SPRITE_CACHE:
+        return _SPRITE_CACHE[img_id]
+    for d in _SPRITE_CACHE_DIRS:
+        p = d / f"{img_id}.png"
+        if p.exists():
+            im = Image.open(p).convert("RGBA")
+            _SPRITE_CACHE[img_id] = im
+            return im
+    _SPRITE_CACHE[img_id] = None
+    return None
+
+
+def _tint_sprite(src: Image.Image, r: int, g: int, b: int, a: int) -> Image.Image:
+    sr, sg, sb, sa = src.split()
+    return Image.merge("RGBA", (
+        sr.point(lambda v: (v * r) // 255),
+        sg.point(lambda v: (v * g) // 255),
+        sb.point(lambda v: (v * b) // 255),
+        sa.point(lambda v: (v * a) // 255),
+    ))
+
+
+def _rotation_matrix_2d(
+    rz_deg: float, rx_deg: float = 0.0, ry_deg: float = 0.0, sx_val: float = 1.0, sy_val: float = 1.0
+) -> tuple[float, float, float, float]:
+    """Exact Beyond Simulator Z-X-Y (Ry * Rx * Rz) 2D orthographic projection (studio/ui/layout.js:182-207)."""
+    rad_z = math.radians(rz_deg)
+    cos_z, sin_z = math.cos(rad_z), math.sin(rad_z)
+    rad_x = math.radians(rx_deg % 360.0) if rx_deg else 0.0
+    rad_y = math.radians(ry_deg % 360.0) if ry_deg else 0.0
+    cx = math.cos(rad_x) if rad_x else 1.0
+    sx = math.sin(rad_x) if rad_x else 0.0
+    cy = math.cos(rad_y) if rad_y else 1.0
+    sy = math.sin(rad_y) if rad_y else 0.0
+    return (
+        (cy * cos_z + sy * sx * sin_z) * sx_val,
+        (cx * sin_z) * sx_val,
+        (-cy * sin_z + sy * sx * cos_z) * sy_val,
+        (cx * cos_z) * sy_val,
+    )
+
+
+def _unpack_asset(asset, default_canvas: float = 44.0):
+    if isinstance(asset, dict):
+        return asset["layers"], float(asset.get("canvas", default_canvas))
+    return asset, float(default_canvas)
+
+
 def _ellipse_polygon(w: float, h: float, steps: int = 64) -> list[tuple[float, float]]:
     rx, ry = w / 2.0, h / 2.0
     return [
@@ -255,50 +318,107 @@ def _transform_points(
     rot_deg: float,
     scale: float,
     canvas_px: int,
+    rx_deg: float = 0.0,
+    ry_deg: float = 0.0,
+    sx_val: float = 1.0,
+    sy_val: float = 1.0,
+    mirrored: bool = False,
 ) -> list[tuple[float, float]]:
-    rad = math.radians(rot_deg)
-    c, s = math.cos(rad), math.sin(rad)
+    a, b, c, d = _rotation_matrix_2d(rot_deg, rx_deg, ry_deg, sx_val, sy_val)
     half = canvas_px / 2.0
     out: list[tuple[float, float]] = []
     for lx, ly in pts:
-        wx = cx + (lx * c - ly * s)
-        wy = cy + (lx * s + ly * c)
+        wx = cx + a * lx + c * ly
+        wy = cy + b * lx + d * ly
+        if mirrored:
+            wx = -wx
         out.append((half + wx * scale, half - wy * scale))
     return out
 
 
-def render_portrait(layers: list[list[int]], size: int) -> Image.Image:
+def _render_sprite_layer(
+    sprite: Image.Image,
+    cx: float,
+    cy: float,
+    w: float,
+    h: float,
+    fill_rgba: tuple[int, int, int, int],
+    rz: float,
+    rx: float,
+    ry: float,
+    sx_val: float,
+    sy_val: float,
+    scale: float,
+    hi: int,
+    mirrored: bool = False,
+) -> Image.Image | None:
+    a, b, c, d = _rotation_matrix_2d(rz, rx, ry, sx_val, sy_val)
+    m = -1.0 if mirrored else 1.0
+    half = hi / 2.0
+    sw, sh = float(sprite.width), float(sprite.height)
+    a00 = m * scale * a * (w / sw)
+    a01 = m * scale * c * (-h / sh)
+    t0 = half + m * scale * (cx - 0.5 * a * w + 0.5 * c * h)
+    a10 = -scale * b * (w / sw)
+    a11 = scale * d * (h / sh)
+    t1 = half - scale * (cy - 0.5 * b * w + 0.5 * d * h)
+    det = a00 * a11 - a01 * a10
+    if abs(det) < 1e-9:
+        return None
+    inv = (
+        a11 / det, -a01 / det, (a01 * t1 - a11 * t0) / det,
+        -a10 / det, a00 / det, (a10 * t0 - a00 * t1) / det,
+    )
+    tinted = _tint_sprite(sprite, fill_rgba[0], fill_rgba[1], fill_rgba[2], fill_rgba[3])
+    return tinted.transform((hi, hi), Image.Transform.AFFINE, inv, resample=Image.Resampling.BILINEAR)
+
+
+def render_portrait(layers_or_asset, size: int, mirrored: bool = False, canvas_units: float | None = None) -> Image.Image:
+    layers, detected_canvas = _unpack_asset(layers_or_asset, 44.0)
+    c_units = float(canvas_units) if canvas_units is not None else detected_canvas
     hi = size * SUPERSAMPLE
-    scale = hi / 44.0
+    scale = hi / c_units
     canvas = Image.new("RGBA", (hi, hi), (0, 0, 0, 0))
 
     for layer in layers:
-        img_id = layer[0]
-        x, y, w, h = layer[1], layer[2], layer[3], layer[4]
+        img_id = int(layer[0])
+        x, y, w, h = float(layer[1]), float(layer[2]), float(layer[3]), float(layer[4])
         r, g, b = int(layer[5]), int(layer[6]), int(layer[7])
         rot = float(layer[8]) if len(layer) >= 9 and layer[8] is not None else 0.0
-        alpha = int(layer[9]) if len(layer) >= 10 and layer[9] is not None else 255
+        alpha = int(round(float(layer[9]))) if len(layer) >= 10 and layer[9] is not None else 255
+        sx_val = float(layer[10]) if len(layer) >= 11 and layer[10] is not None else 1.0
+        sy_val = float(layer[11]) if len(layer) >= 12 and layer[11] is not None else 1.0
+        rx = float(layer[13]) if len(layer) >= 14 and layer[13] is not None else 0.0
+        ry = float(layer[14]) if len(layer) >= 15 and layer[14] is not None else 0.0
         if w <= 0 or h <= 0 or alpha <= 0:
             continue
 
         fill = (r, g, b, alpha)
+        if img_id > 100006:
+            sprite = _load_sprite_mask(img_id)
+            if sprite is not None:
+                warped = _render_sprite_layer(sprite, x, y, w, h, fill, rot, rx, ry, sx_val, sy_val, scale, hi, mirrored)
+                if warped is not None:
+                    canvas = Image.alpha_composite(canvas, warped)
+                continue
+
         overlay = Image.new("RGBA", (hi, hi), (0, 0, 0, 0))
         draw = ImageDraw.Draw(overlay, "RGBA")
 
         if img_id in (100002, 106025):
-            pts = _transform_points(_ellipse_polygon(w, h, 64), x, y, rot, scale, hi)
+            pts = _transform_points(_ellipse_polygon(w, h, 64), x, y, rot, scale, hi, rx, ry, sx_val, sy_val, mirrored)
             draw.polygon(pts, fill=fill)
         elif img_id == 100006:
-            outer = _transform_points(_ellipse_polygon(w, h, 64), x, y, rot, scale, hi)
-            inner = _transform_points(_ellipse_polygon(w * 0.8, h * 0.8, 64), x, y, rot, scale, hi)
+            outer = _transform_points(_ellipse_polygon(w, h, 64), x, y, rot, scale, hi, rx, ry, sx_val, sy_val, mirrored)
+            inner = _transform_points(_ellipse_polygon(w * 0.8, h * 0.8, 64), x, y, rot, scale, hi, rx, ry, sx_val, sy_val, mirrored)
             draw.polygon(outer, fill=fill)
             draw.polygon(inner, fill=(0, 0, 0, 0))
         elif img_id in PRIMITIVE_POLYS_YUP:
             unit = [(ux * w, uy * h) for ux, uy in PRIMITIVE_POLYS_YUP[img_id]]
-            pts = _transform_points(unit, x, y, rot, scale, hi)
+            pts = _transform_points(unit, x, y, rot, scale, hi, rx, ry, sx_val, sy_val, mirrored)
             draw.polygon(pts, fill=fill)
         else:
-            raise ValueError(f"Unsupported primitive image id: {img_id}")
+            raise ValueError(f"Unsupported primitive image id: {img_id} (and no cached PNG mask found)")
 
         canvas = Image.alpha_composite(canvas, overlay)
 
@@ -376,9 +496,10 @@ def draw_card(
         outline=fg,
         width=1,
     )
+    raw_layers, _ = _unpack_asset(layers)
     draw.text(
         (pill_x + pill_w / 2, pill_y + pill_h / 2),
-        f"{len(layers)}L · 44",
+        f"{len(raw_layers)}L · 44",
         font=fonts["micro"],
         fill=fg,
         anchor="mm",
@@ -413,7 +534,8 @@ def compute_stats(data: dict) -> dict:
     prims_used = set()
     for cat in ("pet", "token", "food", "perk"):
         cat_counts = []
-        for layers in data[cat].values():
+        for asset in data[cat].values():
+            layers, _ = _unpack_asset(asset)
             n = len(layers)
             all_layers.append(n)
             cat_counts.append(n)
@@ -424,7 +546,7 @@ def compute_stats(data: dict) -> dict:
             if any(l[5] == 0xFF and l[6] == 0xFD and l[7] == 0xF5 for l in layers):
                 rim_assets += 1
             for l in layers:
-                prims_used.add(l[0])
+                prims_used.add(int(l[0]))
         by_cat[cat] = {
             "count": len(cat_counts),
             "total": sum(cat_counts),
@@ -492,7 +614,7 @@ def build_atlas(data: dict, font_override: Path | None = None) -> tuple[Image.Im
     counts = data["counts"]
     draw.text(
         (hx0 + 18, hy0 + 24),
-        "Turtle Pack v4 · 106-Asset Storybook Vector Portrait Atlas (100001..100006 + rotZ + Sticker Rim)",
+        "Turtle Pack v5 · 106-Asset Native Storybook Portrait Atlas (17 Verified Primitives + Unified Dark Outlines)",
         font=fonts["title"],
         fill=TEXT_PRIMARY,
         anchor="lm",
@@ -526,7 +648,7 @@ def build_atlas(data: dict, font_override: Path | None = None) -> tuple[Image.Im
     for title, catalog_key, accent_key, ids in SECTIONS:
         fg, bg = SECTION_ACCENTS[accent_key]
         catalog = data[catalog_key]
-        sec_layers = [len(catalog[aid]) for aid in ids]
+        sec_layers = [len(_unpack_asset(catalog[aid])[0]) for aid in ids]
         sec_title = f"{title}  —  {min(sec_layers)}–{max(sec_layers)}L (avg {sum(sec_layers)/len(sec_layers):.1f}L)"
         # Section bar
         draw.rounded_rectangle(
