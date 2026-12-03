@@ -744,7 +744,9 @@ function tests.p5a_polish_regressions()
     _G.Color = old_color
     assert(type(col) == "table" and col.rgba == true and col.r == 12 and col.g == 34 and col.b == 56 and col.a == 200)
 
-    -- (f) 2-voice natural-tail SFX pool: 2 voices coexist without cutting voice 1; high-prio victory overrides throttle; stop clears all
+    -- (f) Unified 2-voice natural-tail audio arbiter: complementary cues overlap cleanly without 110ms global block;
+    -- per-key cooldown coalesces duplicates; high-prio victory preempts lowest-prio voice; stop clears all.
+    local audio_catalog = require("autopets.audio_catalog")
     local old_game = _G.game
     local played, stopped, alive_map, next_h = {}, {}, {}, 0
     _G.game = {
@@ -753,44 +755,37 @@ function tests.p5a_polish_regressions()
         IsAudioAlive = function(h) return alive_map[h] == true end,
     }
     local aud = common.new_audio()
-    aud.play("impact", true)
-    assert(#played == 1 and played[1] == 40113, "impact must play Owner-picked 40113")
-    aud.tick(0.05) -- inside 110ms global throttle -> normal cue dropped
-    aud.play("buff", true)
-    assert(#played == 1, "low-prio cue within 110ms must be throttled")
-    aud.tick(0.08) -- 130ms elapsed -> 2nd voice plays WITHOUT stopping voice 1!
-    aud.play("shield_break", true)
-    assert(#played == 2 and played[2] == 40320 and #stopped == 0, "2nd voice must coexist naturally without hard-cutting voice 1")
-    aud.tick(0.02) -- victory (prio 9) bypasses global throttle & reclaims lowest-prio voice
-    aud.play("victory", true)
-    assert(#played == 3 and played[3] == 50920 and #stopped == 1, "high-prio victory must bypass throttle and reclaim 1 voice")
+    assert(common.MAX_VOICES == 2 and aud.MAX_VOICES == 2, "MAX_VOICES must be exported as 2")
+    assert(aud.play("impact", true))
+    assert(#played == 1 and played[1] == audio_catalog.SOUND_IDS.impact, "impact must play SSOT staticId")
+    aud.tick(0.04) -- duplicate key inside minGapMs (120ms) coalesces
+    assert(not aud.play("impact", true), "duplicate impact within minGapMs must coalesce")
+    assert(#played == 1)
+    -- Complementary cue (faint) at +40ms coexists on voice #2 WITHOUT hard-cutting voice #1!
+    assert(aud.play("faint", true))
+    assert(#played == 2 and played[2] == audio_catalog.SOUND_IDS.faint and #stopped == 0,
+        "2nd complementary voice must coexist naturally without hard-cutting voice 1")
+    aud.tick(0.02) -- victory (prio 9) preempts lowest-prio/oldest voice
+    assert(aud.play("victory", true))
+    assert(#played == 3 and played[3] == audio_catalog.SOUND_IDS.victory and #stopped == 1,
+        "high-prio victory must preempt 1 voice cleanly")
     aud.stop()
     assert(#stopped == 3, "audio.stop must stop all active voices")
     _G.game = old_game
 end
 
--- 10. P8-A Final Polish checks: exact 12-slot Owner SFX, 3-mode onboarding, unified settlement confirm_lobby, graphical badges & R1 guidance
+-- 10. P8-A / WS3 Final Polish checks: SSOT warm SFX (zero forbidden IDs), 3-mode onboarding, unified settlement confirm_lobby, graphical badges & R1 guidance
 function tests.p8a_final_polish_regressions()
+    local audio_catalog = require("autopets.audio_catalog")
     local common = require("turtle_ui_common")
     local ui_overlays = require("turtle_ui_overlays")
     local ui_shop = require("turtle_ui_shop")
 
-    -- (a) Exact 12-slot Owner hand-picked SFX table (zero substitutions)
-    local expected_sfx = {
-        ui_click = 50884, select = 50884, swap = 50884, cancel = 50884, open = 50884, close = 50884,
-        buy = 10034, feed = 10034, eat = 10034, buff = 10034, boost = 10034,
-        reroll = 50899, refresh = 50899,
-        freeze = 50017, unfreeze = 50017,
-        sell = 50871, discard = 50871,
-        level_up = 50222, levelup = 50222, merge = 50222, reward = 50222,
-        impact = 40113, melee_hit = 40113, heavy_impact = 40113, hurt = 40113,
-        skill = 50867, summon = 50867,
-        guard = 40320, shield_block = 40320, shield_break = 40320, snipe = 40320, debuff = 40320,
-        faint = 50622,
-        victory = 50920,
-        defeat = 50055, draw = 50055, error = 50055,
-    }
-    for k, want_id in pairs(expected_sfx) do
+    -- (a) SSOT warm SFX table: 100% aligned with autopets.audio_catalog and ZERO forbidden IDs (50055/50867/50622)
+    local forbidden = {[50055] = true, [50867] = true, [50622] = true}
+    for _, k in ipairs(audio_catalog.all_keys()) do
+        local want_id = audio_catalog.SOUND_IDS[k]
+        assert(not forbidden[want_id], "forbidden legacy audio ID found on " .. k)
         assert(common.SOUND_IDS[k] == want_id,
             string.format("SOUND_IDS.%s expected %d, got %s", k, want_id, tostring(common.SOUND_IDS[k])))
     end

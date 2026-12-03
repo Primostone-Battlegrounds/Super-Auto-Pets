@@ -1,16 +1,5 @@
-local M = {SOUND_HOOKS = {}}
-for key, row in pairs({
-    buy = {50916, 0, 100, 90, 4}, sell = {50929, 0, 100, 90, 4}, reroll = {50929, 0, 130, 120, 4},
-    freeze = {50937, 0, 100, 90, 4}, merge = {50917, 0, 120, 100, 5}, level_up = {50915, 0, 200, 160, 7},
-    feed = {50882, 0, 120, 100, 5}, impact = {50936, 180, 100, 96, 6}, skill = {50937, 0, 120, 90, 3},
-    hurt = {50936, 0, 90, 90, 6}, guard = {51044, 0, 90, 90, 7}, faint = {50931, 0, 130, 100, 2},
-    summon = {50916, 0, 120, 100, 5}, victory = {50915, 0, 500, 320, 9}, defeat = {50931, 0, 500, 320, 9},
-    draw = {50916, 0, 500, 240, 9}, heavy_impact = {51049, 180, 120, 110, 7}, melee_hit = {40113, 180, 100, 96, 6},
-    snipe = {40203, 0, 100, 96, 5}, buff = {50935, 0, 120, 96, 4}, boost = {50940, 0, 90, 80, 4},
-    debuff = {50941, 0, 120, 96, 4}, shield_block = {40322, 0, 100, 96, 7}, shield_break = {40201, 0, 140, 120, 7},
-    unfreeze = {50864, 0, 100, 80, 4}, select = {50942, 0, 70, 60, 2}, swap = {51054, 0, 90, 80, 3},
-    error = {50934, 0, 140, 100, 6}, discard = {50930, 0, 100, 90, 4}, ui_click = {50888, 0, 70, 60, 2},
-}) do M.SOUND_HOOKS[key] = {staticId = row[1], offsetMs = row[2], minGapMs = row[3], occupancyMs = row[4], priority = row[5]} end
+local audio_catalog = require("autopets.audio_catalog")
+local M = {SOUND_HOOKS = audio_catalog.to_sound_hooks()}
 M.sounds = M.SOUND_HOOKS
 local function make_pace(a)
     return {lengths = {start = a[1], attack = a[2], damage = a[3], buff = a[4], perk = a[5], shield = a[5], summon = a[6],

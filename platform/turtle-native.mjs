@@ -20,6 +20,7 @@ export const turtleSeed = 7;
 
 export const soloEngineAndStateModules = [
   'autopets.rng',
+  'autopets.audio_catalog',
   'autopets.juice',
   'autopets.data',
   'autopets.animal_ability',
@@ -102,9 +103,10 @@ export const clientModules = [
   ...uiModules,
 ];
 
-// Backward-compatible list of all 25 core Turtle Pack modules
+// Backward-compatible list of all core Turtle Pack modules
 export const turtleModules = [
   'autopets.rng',
+  'autopets.audio_catalog',
   'autopets.juice',
   'autopets.art_palette',
   'autopets.art_turtle_t1_t3',

@@ -146,7 +146,7 @@ test('Solo compile-time graph (friendDuel=false) emits only 1 lifecycle graph an
   soloLobby.signal('AP_AudioBgm', { enabled: true }, { eventSourceEntity: soloLobby.stage, signalSourceEntity: soloLobby.stage });
   assert.deepEqual(soloLobby.effects.slice(afterBoot), [
     ['toggleBgm', 'Solo', false],
-    ['modifyBgm', 'Solo', 10006n, 0, 86, 70n, true, 0, 1, true],
+    ['modifyBgm', 'Solo', 10006n, 0, 86, 45n, true, 0, 1, true],
     ['toggleBgm', 'Solo', true],
   ]);
 
@@ -272,7 +272,7 @@ test('Turtle BGM and stage exit resolve stage-origin Lua signals only in solo di
   lobby.signal('AP_AudioBgm', { enabled: true }, { eventSourceEntity: lobby.stage, signalSourceEntity: lobby.stage });
   assert.deepEqual(lobby.effects.slice(afterBoot), [
     ['toggleBgm', 'A', false],
-    ['modifyBgm', 'A', 10006n, 0, 86, 70n, true, 0, 1, true],
+    ['modifyBgm', 'A', 10006n, 0, 86, 45n, true, 0, 1, true],
     ['toggleBgm', 'A', true],
   ]);
 

@@ -1,5 +1,6 @@
 package.path = "./src/?.lua;./platform/?.lua;" .. package.path
 
+local audio_catalog = require("autopets.audio_catalog")
 local juice = require("autopets.juice")
 local shop_juice = require("turtle_shop_juice")
 local turtle = require("autopets.turtle.engine")
@@ -142,7 +143,7 @@ end
 local mid_hit = compile({attack(1, 2), attack(2, 1), damage(2, 1, 5, 0, board(10, 5)), damage(1, 2, 2, 0, board(8, 5))})
 eq(juice.sample(mid_hit, 196).shake.x, 4)
 eq(juice.sample(mid_hit, 196).shake.y, -2)
--- Heavy hit (max_loss = 12) -> peak 6px + heavy_impact sound (51049)
+-- Heavy hit (max_loss = 12) -> peak 6px + heavy_impact sound
 local heavy_board = {player = {pet("bison", 1, 20, nil, 12)}, enemy = {pet("boar", 2, 20, nil, 10)}}
 local heavy_after = {player = {pet("bison", 1, 10, nil, 12)}, enemy = {pet("boar", 2, 8, nil, 10)}}
 local heavy_hit = compile({attack(1, 2), attack(2, 1), damage(2, 1, 12, 0, heavy_after, 8), damage(1, 2, 10, 0, heavy_after, 10)}, heavy_board)
@@ -150,7 +151,7 @@ eq(juice.sample(heavy_hit, 196).shake.x, 6)
 eq(juice.sample(heavy_hit, 196).shake.y, -3)
 same(juice.sample(heavy_hit, 196, {screen_shake = false}).shake, {x = 0, y = 0})
 eq(heavy_hit.sounds[1].soundKey, "heavy_impact")
-eq(heavy_hit.sounds[1].staticId, 51049)
+eq(heavy_hit.sounds[1].staticId, audio_catalog.SOUND_IDS.heavy_impact)
 -- Lethal KO hit (loss = 2, target HP drops to 0) -> peak 6px
 local ko_hit = compile({attack(1, 2), damage(2, 1, 2, 0, board(10, 0), 0)}, board(10, 2))
 eq(juice.sample(ko_hit, 196).shake.x, 6)
@@ -174,7 +175,7 @@ eq(interrupted.beats[3].commit[1].atMs, 480)
 local single = compile({attack(1, 2), damage(2, 1, 3)})
 near(juice.sample(single, 180).poses[1].dx, 40)
 
--- 4. Snipe projectile arc, tangent rotZ, trail + snipe audio (40203)
+-- 4. Snipe projectile arc, tangent rotZ, trail + snipe audio
 local shot = compile({{type = "snipe", uid = 1, target_uid = 2, strike = 1}, damage(2, 1, 1)})
 local p_early = juice.sample(shot, 40).projectiles[1]
 local p_mid = juice.sample(shot, 110).projectiles[1]
@@ -186,7 +187,7 @@ assert(p_early.rotZ > 20, "ascending snipe should tilt upward")
 assert(p_late.rotZ < -20, "descending snipe should tilt downward")
 assert(p_mid.trail.x < p_mid.x and p_mid.tail.x < p_mid.trail.x)
 eq(shot.sounds[1].soundKey, "snipe")
-eq(shot.sounds[1].staticId, 40203)
+eq(shot.sounds[1].staticId, audio_catalog.SOUND_IDS.snipe)
 eq(juice.sample(shot, 219).cursorSeq, 1)
 eq(#juice.sample(shot, 220).projectiles, 0)
 eq(juice.sample(shot, 220).cursorSeq, 2)
@@ -194,17 +195,17 @@ local glow = juice.sample(compile({{type = "snipe", uid = 1}}), 56).glows[1]
 near(glow.scale, 1.42)
 near(glow.alpha, .68)
 
--- 5. Buff 120ms elastic swell pulse + tilt rotZ + buff/debuff sound (50935 / 50941)
+-- 5. Buff 120ms elastic swell pulse + tilt rotZ + buff/debuff sound
 local buff_plan = compile({{type = "buff", uid = 1, delta_attack = 2, delta_health = 3}})
 local b_apex = juice.sample(buff_plan, 59).poses[1]
 local b_land = juice.sample(buff_plan, 119).poses[1]
 assert(b_apex.dy > 11 and b_apex.scaleX > 1.08 and b_apex.scaleY > 1.13 and b_apex.rotZ > 4 and b_apex.buffGlow > 0.8)
 assert(b_land.scaleX > 1.03 and b_land.scaleY < 0.97 and b_land.rotZ < -2)
 eq(buff_plan.sounds[1].soundKey, "buff")
-eq(buff_plan.sounds[1].staticId, 50935)
+eq(buff_plan.sounds[1].staticId, audio_catalog.SOUND_IDS.buff)
 local debuff_plan = compile({{type = "buff", uid = 1, delta_attack = -2, delta_health = 0}})
 eq(debuff_plan.sounds[1].soundKey, "debuff")
-eq(debuff_plan.sounds[1].staticId, 50941)
+eq(debuff_plan.sounds[1].staticId, audio_catalog.SOUND_IDS.debuff)
 
 -- 6. Guard, localized perk Chinese names, chili splash fire-arc, popup 0.80->1.12->1.00 + float rise
 local guard = compile({damage(2, 1, 0, 8)})
@@ -241,7 +242,7 @@ for pid, cn in pairs(perk_checks) do
 end
 local melon_break = compile({{type = "perk", uid = 1, perk = nil, previous_perk = "melon"}})
 eq(melon_break.sounds[1].soundKey, "shield_break")
-eq(melon_break.sounds[1].staticId, 40201)
+eq(melon_break.sounds[1].staticId, audio_catalog.SOUND_IDS.shield_break)
 -- Chili splash directional warm-red fire arc (frontline -> backline)
 local chili_splash = compile({attack(1, 2), damage(2, 1, 3),
     {type = "damage", kind = "splash", uid = 3, source_uid = 1, health_loss = 5, strike = 1}}, opening)
@@ -291,37 +292,19 @@ local swallowed = compile({{type = "swallow", uid = 3, source_uid = 2, board = b
 near(juice.sample(swallowed, 50).poses[3].dx, -22 * .875)
 eq(juice.sample(swallowed, 100).poses[3], nil)
 
--- 8. Audio Whitelist Audit (100% of SOUND_HOOKS must belong to the 23 verified IDs in ledger §6)
-local verified_whitelist = {
-    [50916] = true, [50929] = true, [50937] = true, [50917] = true, [50915] = true,
-    [50882] = true, [50936] = true, [51044] = true, [50931] = true, [50888] = true,
-    [50935] = true, [50940] = true, [50941] = true, [50930] = true, [50942] = true,
-    [50864] = true, [50934] = true, [40113] = true, [51049] = true, [40322] = true,
-    [40201] = true, [40203] = true, [51054] = true,
-}
+-- 8. Audio SSOT Audit (100% of SOUND_HOOKS must align with autopets.audio_catalog with zero forbidden IDs)
 eq(juice.sounds, juice.SOUND_HOOKS)
-local legacy_hooks = {
-    buy = {50916, 0, 100, 90, 4}, sell = {50929, 0, 100, 90, 4}, reroll = {50929, 0, 130, 120, 4},
-    freeze = {50937, 0, 100, 90, 4}, merge = {50917, 0, 120, 100, 5}, level_up = {50915, 0, 200, 160, 7},
-    feed = {50882, 0, 120, 100, 5}, impact = {50936, 180, 100, 96, 6}, skill = {50937, 0, 120, 90, 3},
-    hurt = {50936, 0, 90, 90, 6}, guard = {51044, 0, 90, 90, 7}, faint = {50931, 0, 130, 100, 2},
-    summon = {50916, 0, 120, 100, 5}, victory = {50915, 0, 500, 320, 9},
-    defeat = {50931, 0, 500, 320, 9}, draw = {50916, 0, 500, 240, 9},
-}
-for key, expected in pairs(legacy_hooks) do
+local hook_count = 0
+for key, cue in pairs(audio_catalog.CUES) do
     local hook = juice.SOUND_HOOKS[key]
-    same({hook.staticId, hook.offsetMs, hook.minGapMs, hook.occupancyMs, hook.priority}, expected)
-end
-local used_ids, hook_count = {}, 0
-for key, hook in pairs(juice.SOUND_HOOKS) do
+    assert(hook ~= nil, "missing hook in juice.SOUND_HOOKS: " .. key)
+    same({hook.staticId, hook.offsetMs, hook.minGapMs, hook.occupancyMs, hook.priority},
+        {cue.staticId, cue.offsetMs, cue.minGapMs, cue.occupancyMs, cue.priority})
+    assert(not audio_catalog.FORBIDDEN_IDS[hook.staticId],
+        ("forbidden audio ID %d on hook %s"):format(hook.staticId, key))
     hook_count = hook_count + 1
-    assert(verified_whitelist[hook.staticId], ("unverified audio ID %s for hook %s"):format(tostring(hook.staticId), key))
-    used_ids[hook.staticId] = true
 end
-assert(hook_count >= 28, "expected legacy + v4 sound hooks")
-for id in pairs(verified_whitelist) do
-    assert(used_ids[id], ("verified ledger audio ID %d missing from SOUND_HOOKS"):format(id))
-end
+assert(hook_count >= 48, "expected full-scene SSOT sound hooks")
 
 -- Audio arbitration
 eq(#hit.sounds, 1)
@@ -398,7 +381,7 @@ sj.push({kind = "buy", target_slot = 1, gold_delta = -3})
 local buy_start = sj.update(0.01)
 local p_buy = buy_start.slots["team:1"]
 assert(p_buy and p_buy.dy > 10 and p_buy.popupText == "-3金币" and p_buy.popupAlpha > 0)
-eq(buy_start.lastSound.staticId, 50916)
+eq(buy_start.lastSound.staticId, audio_catalog.SOUND_IDS.buy)
 local p_land = sj.update(0.089).slots["team:1"] -- 99ms: touchdown squash (1.14, 0.86)
 assert(p_land.scaleX > 1.13 and p_land.scaleY < 0.87 and p_land.dy < 0)
 local p_rebound = sj.update(0.10).slots["team:1"] -- 199ms: rebound vertical stretch (0.92, 1.10)
@@ -418,7 +401,7 @@ sj.update(0.5)
 sj.push({kind = "level_up", slot = 1})
 local lv_pop = sj.update(0.20).slots["team:1"]
 assert(lv_pop.scaleX > 1.20 and lv_pop.ringAlpha > 0.4 and lv_pop.glowColor == "#FFD24C" and lv_pop.popupText == "升级!")
-eq(sj.sample().lastSound.staticId, 50915)
+eq(sj.sample().lastSound.staticId, audio_catalog.SOUND_IDS.level_up)
 sj.update(0.6)
 
 -- freeze & unfreeze
@@ -429,7 +412,7 @@ sj.update(0.4)
 sj.push({kind = "unfreeze", offer_index = 2, shelf = "pet"})
 local uf = sj.update(0.08).slots["pet:2"]
 assert(uf.scaleX < 0.96 and uf.popupText == "解冻")
-eq(sj.sample().lastSound.staticId, 50864)
+eq(sj.sample().lastSound.staticId, audio_catalog.SOUND_IDS.unfreeze)
 sj.update(0.4)
 
 -- sell: lift + shrink + fade + +N金币
@@ -456,7 +439,7 @@ assert(multi.slots["team:1"].dy > 5 and multi.slots["team:2"].dy > 5)
 assert(multi.slots["reward:1"].popupText == "奖励!")
 assert(multi.slots["team:4"].rotZ < -4)
 assert(multi.slots["team:5"].dx ~= 0 and multi.slots["team:5"].popupText == "金币不足")
-eq(multi.lastSound.staticId, 50934)
+eq(multi.lastSound.staticId, audio_catalog.SOUND_IDS.error)
 -- Direct integration with platform/turtle_shop_controller.lua (fallback stub if art_turtle is mid-upgrade)
 local ok_ctrl, ctrl_mod = pcall(require, "turtle_shop_controller")
 local shop_ctrl
@@ -476,7 +459,7 @@ sj.ingest(shop_ctrl)
 eq(#shop_ctrl:peek_feedback(), 0)
 local ingested = sj.update(0.18)
 assert(ingested.slots["team:1"] and ingested.slots["team:1"].popupText == "升级!" and ingested.slots["team:1"].ringAlpha > 0)
-eq(ingested.lastSound.staticId, 50915)
+eq(ingested.lastSound.staticId, audio_catalog.SOUND_IDS.level_up)
 sj.reset()
 eq(sj.is_active(), false)
 
@@ -557,7 +540,7 @@ eq(juice.sample(c_hit, 430).shake.x, 0)
 local c_heavy = juice.compile({attack(1, 2), attack(2, 1), damage(2, 1, 12, 0, heavy_after, 8),
     damage(1, 2, 10, 0, heavy_after, 10)}, heavy_board, {pace = "comfortable"})
 eq(c_heavy.sounds[1].soundKey, "heavy_impact")
-eq(c_heavy.sounds[1].staticId, 51049)
+eq(c_heavy.sounds[1].staticId, audio_catalog.SOUND_IDS.heavy_impact)
 eq(c_heavy.sounds[1].atMs, 270)
 
 -- Popup 620ms: 0..110 pop-in, 110..380 solid hold (320ms still opaque), 380..620 fade, lookback beyond beat.endMs

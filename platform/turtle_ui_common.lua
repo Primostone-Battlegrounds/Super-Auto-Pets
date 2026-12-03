@@ -1,7 +1,8 @@
 -- Shared visual helpers, 9-slice plate setup, strict Best-Fit 13-slot PortraitPool (11x44L + 2x24L),
--- warm FFT-verified SFX table, and 2-voice natural-tail audio pool.
+-- SSOT warm FFT-verified SFX catalog delegation, and unified 2-voice natural-tail audio arbiter.
 local portrait_renderer = require("turtle_portrait_renderer")
 local petpedia = require("turtle_petpedia")
+local audio_catalog = require("autopets.audio_catalog")
 
 local M = {}
 
@@ -18,32 +19,10 @@ M.COORDS = {
 
 M.SLOT_CAPS = {44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 24, 24}
 
--- Owner's hand-picked 12-slot Miliastra SFX table (zero substitutions)
-M.SOUND_IDS = {
-    ui_click = 50884, select = 50884, swap = 50884, cancel = 50884, open = 50884, close = 50884,
-    buy = 10034, feed = 10034, eat = 10034, buff = 10034, boost = 10034,
-    reroll = 50899, refresh = 50899, freeze = 50017, unfreeze = 50017, sell = 50871, discard = 50871,
-    level_up = 50222, levelup = 50222, merge = 50222, reward = 50222,
-    impact = 40113, melee_hit = 40113, heavy_impact = 40113, hurt = 40113,
-    skill = 50867, summon = 50867,
-    guard = 40320, shield_block = 40320, shield_break = 40320, snipe = 40320, debuff = 40320,
-    faint = 50622, victory = 50920, defeat = 50055, draw = 50055, error = 50055,
-}
-
-local SOUND_PRIO = {
-    victory = 9, defeat = 9, draw = 9, level_up = 8, levelup = 8,
-    faint = 6, reward = 6, heavy_impact = 6, shield_break = 6,
-    buy = 5, merge = 5, sell = 5, discard = 5, feed = 5, eat = 5, reroll = 5, refresh = 5,
-    guard = 5, shield_block = 5, summon = 5, error = 5,
-    impact = 4, melee_hit = 4, hurt = 4, snipe = 4, freeze = 4, unfreeze = 4, swap = 4,
-    skill = 3, buff = 3, boost = 3, debuff = 3, select = 2, ui_click = 2, cancel = 2, open = 2, close = 2,
-}
-
-local KEY_GAP = {
-    impact = 0.14, melee_hit = 0.14, heavy_impact = 0.15, hurt = 0.14, snipe = 0.14,
-    buff = 0.14, boost = 0.13, skill = 0.14, faint = 0.15, summon = 0.13,
-    guard = 0.13, shield_block = 0.13, shield_break = 0.15, debuff = 0.14,
-}
+-- Single Source of Truth delegation (autopets.audio_catalog)
+M.AUDIO_CATALOG = audio_catalog
+M.SOUND_IDS = audio_catalog.SOUND_IDS
+M.MAX_VOICES = audio_catalog.MAX_VOICES
 
 M.PERK_SHORT = {
     honey = "蜜蜂", meat_bone = "骨+3", cake = "蛋糕", garlic = "蒜甲", bread = "面包",
@@ -487,22 +466,17 @@ function M.new_portrait_pool(stage, art)
     return pool
 end
 
--- 2-voice natural-tail SFX pool with IsAudioAlive reclaim, 110ms global / 130-150ms per-key throttle, & priority protection.
+-- Unified 2-voice natural-tail audio arbiter backed by autopets.audio_catalog SSOT.
+-- Supports complementary 2-voice overlap (e.g. impact+faint, merge+level_up), per-key minGapMs
+-- cooldown, IsAudioAlive natural-tail reclamation, priority preemption, and protected stingers.
 function M.new_audio()
+    local MAX_VOICES = audio_catalog.MAX_VOICES or 2
+    local PROTECT_WINDOW_S = audio_catalog.PROTECT_WINDOW_S or 0.8
     local voices, key_last_t = {}, {}
-    local clock, last_t = 0, -10
-    local audio = {}
+    local clock = 0
+    local audio = { MAX_VOICES = MAX_VOICES }
 
     function audio.tick(dt) clock = clock + math.max(0, dt or 0) end
-
-    function audio.stop()
-        for i = 1, #voices do
-            local v = voices[i]
-            if v and v.inst ~= nil and type(v.stop_fn) == "function" then pcall(v.stop_fn, v.inst) end
-        end
-        voices = {}
-    end
-    audio.stop_all = audio.stop
 
     local function resolve_api()
         local g = _G and rawget(_G, "game")
@@ -517,24 +491,7 @@ function M.new_audio()
         return play, stop, alive
     end
 
-    function audio.play(key_or_id, enabled, prio_override)
-        if enabled == false then return end
-        local is_str = type(key_or_id) == "string"
-        local sid = type(key_or_id) == "number" and key_or_id or M.SOUND_IDS[key_or_id]
-        if not sid then return end
-        local key_tag = is_str and key_or_id or tostring(sid)
-        local prio = prio_override or (is_str and SOUND_PRIO[key_or_id]) or 4
-        local high_prio = prio >= 7
-
-        if not high_prio and (clock - last_t) < 0.11 then return end
-        local min_gap = (is_str and KEY_GAP[key_or_id]) or 0.08
-        local prev_k = key_last_t[key_tag]
-        if prev_k and (clock - prev_k) < min_gap then return end
-
-        local play, stop, alive = resolve_api()
-        if not play then return end
-
-        -- Reclaim naturally finished voices via IsAudioAlive (or 1.2s fallback on headless mocks)
+    local function reclaim_finished(alive)
         local kept = {}
         for i = 1, #voices do
             local v = voices[i]
@@ -543,34 +500,121 @@ function M.new_audio()
                 local ok_a, res_a = pcall(alive, v.inst)
                 still_on = ok_a and res_a == true
             else
-                still_on = (clock - v.started_at) < 1.2
+                still_on = (clock - v.started_at) < (v.dur_s or 1.2)
             end
             if still_on then kept[#kept + 1] = v end
         end
         voices = kept
+    end
 
-        if #voices >= 2 then
+    function audio.stop()
+        for i = 1, #voices do
+            local v = voices[i]
+            if v and v.inst ~= nil and type(v.stop_fn) == "function" then pcall(v.stop_fn, v.inst) end
+        end
+        voices = {}
+    end
+    audio.stop_all = audio.stop
+
+    function audio.active_count()
+        local _, _, alive = resolve_api()
+        reclaim_finished(alive)
+        return #voices
+    end
+
+    local function resolve_cue(cue_or_key, prio_override)
+        local key_or_id = cue_or_key
+        local cue_prio = nil
+        if type(cue_or_key) == "table" then
+            key_or_id = cue_or_key.soundKey or cue_or_key.staticId
+            cue_prio = cue_or_key.priority
+        end
+        local sid, key_tag, entry = audio_catalog.resolve(key_or_id)
+        if not sid and type(cue_or_key) == "table" and type(cue_or_key.staticId) == "number" then
+            sid, key_tag, entry = audio_catalog.resolve(cue_or_key.staticId)
+        end
+        if not sid then return nil end
+        local prio = prio_override or (entry and entry.priority) or cue_prio or 4
+        local min_gap = entry and (entry.minGapMs / 1000) or 0.08
+        local preemptable = entry == nil or entry.preemptable ~= false
+        local dur_s = entry and (entry.durationMs / 1000) or 1.2
+        return sid, key_tag, prio, min_gap, preemptable, dur_s
+    end
+
+    function audio.play(key_or_id, enabled, prio_override)
+        if enabled == false then return false end
+        local sid, key_tag, prio, min_gap, preemptable, dur_s = resolve_cue(key_or_id, prio_override)
+        if not sid then return false end
+
+        local prev_k = key_last_t[key_tag]
+        if prev_k and (clock - prev_k) < min_gap then return false end
+
+        local play, stop, alive = resolve_api()
+        if not play then return false end
+
+        reclaim_finished(alive)
+
+        if #voices >= MAX_VOICES then
             local victim = nil
             for i = 1, #voices do
                 local v = voices[i]
-                local protected = v.prio >= 7 and (clock - v.started_at) < 0.8 and not high_prio
-                if not protected then
+                local protected = (not v.preemptable) and (clock - v.started_at) < PROTECT_WINDOW_S and prio <= v.prio
+                if not protected and prio >= v.prio then
                     if not victim or v.prio < voices[victim].prio
                         or (v.prio == voices[victim].prio and v.started_at < voices[victim].started_at) then
                         victim = i
                     end
                 end
             end
-            if not victim then return end
+            if not victim then return false end
             local old = table.remove(voices, victim)
             if old and old.inst ~= nil and type(old.stop_fn) == "function" then pcall(old.stop_fn, old.inst) end
         end
 
         local ok, handle = pcall(play, sid)
         if ok then
-            voices[#voices + 1] = {inst = handle, stop_fn = stop, key = key_tag, prio = prio, started_at = clock}
-            last_t, key_last_t[key_tag] = clock, clock
+            voices[#voices + 1] = {
+                inst = handle, stop_fn = stop, key = key_tag, sid = sid,
+                prio = prio, preemptable = preemptable, dur_s = dur_s, started_at = clock,
+            }
+            key_last_t[key_tag] = clock
+            return true
         end
+        return false
+    end
+
+    function audio.play_batch(cues, enabled)
+        if enabled == false or cues == nil then return 0 end
+        if type(cues) ~= "table" or cues.soundKey ~= nil or cues.staticId ~= nil then
+            return audio.play(cues, enabled) and 1 or 0
+        end
+        local by_key, ordered = {}, {}
+        for i = 1, #cues do
+            local sid, key_tag, prio = resolve_cue(cues[i])
+            if sid then
+                local existing = by_key[key_tag]
+                if not existing then
+                    local item = { cue = cues[i], key = key_tag, prio = prio, order = #ordered + 1 }
+                    by_key[key_tag] = item
+                    ordered[#ordered + 1] = item
+                elseif prio > existing.prio then
+                    existing.cue = cues[i]
+                    existing.prio = prio
+                end
+            end
+        end
+        table.sort(ordered, function(a, b)
+            if a.prio ~= b.prio then return a.prio > b.prio end
+            return a.order < b.order
+        end)
+        local played = 0
+        for i = 1, #ordered do
+            if played >= MAX_VOICES then break end
+            if audio.play(ordered[i].cue, enabled) then
+                played = played + 1
+            end
+        end
+        return played
     end
 
     return audio

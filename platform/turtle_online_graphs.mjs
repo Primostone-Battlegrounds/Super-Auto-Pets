@@ -176,7 +176,7 @@ g.server({
   const players = f.getListOfPlayerEntitiesOnTheField();
   for (const player of players) {
     if (f.getCustomVariable(player, 'AP_BgmState').asType('int') === 0n) {
-      f.modifyPlayerBackgroundMusic(player, 10006n, 0, 86, 70n, true, 0, 1, true);
+      f.modifyPlayerBackgroundMusic(player, 10006n, 0, 86, 45n, true, 0, 1, true);
       f.startPausePlayerBackgroundMusic(player, true);
       f.setCustomVariable(player, 'AP_BgmState', 1n, false);
       f.printString('AUTO_PETS_BGM started');
@@ -205,7 +205,7 @@ g.server({
   const bgmState = f.getCustomVariable(actor, 'AP_BgmState').asType('int');
   if (event.params.enabled) {
     if (bgmState !== 1n) {
-      f.modifyPlayerBackgroundMusic(player, 10006n, 0, 86, 70n, true, 0, 1, true);
+      f.modifyPlayerBackgroundMusic(player, 10006n, 0, 86, 45n, true, 0, 1, true);
       f.startPausePlayerBackgroundMusic(player, true);
       f.setCustomVariable(actor, 'AP_BgmState', 1n, false);
       f.printString('AUTO_PETS_BGM enabled');
@@ -318,7 +318,7 @@ function gstsServerRequestStageExit(f: LobbyTraceFlow, actor: EntityValue): void
     afterStatusReply,
     `    if (f.getCustomVariable(actor, 'AP_BgmState').asType('int') === 0n) {
       const player = actor as unknown as PlayerEntity;
-      f.modifyPlayerBackgroundMusic(player, 10006n, 0, 86, 70n, true, 0, 1, true);
+      f.modifyPlayerBackgroundMusic(player, 10006n, 0, 86, 45n, true, 0, 1, true);
       f.startPausePlayerBackgroundMusic(player, true);
       f.setCustomVariable(actor, 'AP_BgmState', 1n, false);
     }`,
@@ -364,7 +364,7 @@ function gstsServerRequestStageExit(f: LobbyTraceFlow, actor: EntityValue): void
       f.setCustomVariable(player, 'AP_FriendReady', 0n, false);
     }
     if (evt.timerName === 'AP_BGM_BOOT' && f.getCustomVariable(player, 'AP_BgmState').asType('int') === 0n) {
-      f.modifyPlayerBackgroundMusic(player, 10006n, 0, 86, 70n, true, 0, 1, true);
+      f.modifyPlayerBackgroundMusic(player, 10006n, 0, 86, 45n, true, 0, 1, true);
       f.startPausePlayerBackgroundMusic(player, true);
       f.setCustomVariable(player, 'AP_BgmState', 1n, false);
       f.printString('AUTO_PETS_BGM started');
@@ -440,7 +440,7 @@ function gstsServerRequestStageExit(f: LobbyTraceFlow, actor: EntityValue): void
     const bgmState = f.getCustomVariable(actor, 'AP_BgmState').asType('int');
     if (event.params.p1 !== 0n) {
       if (bgmState !== 1n) {
-        f.modifyPlayerBackgroundMusic(player, 10006n, 0, 86, 70n, true, 0, 1, true);
+        f.modifyPlayerBackgroundMusic(player, 10006n, 0, 86, 45n, true, 0, 1, true);
         f.startPausePlayerBackgroundMusic(player, true);
         f.setCustomVariable(actor, 'AP_BgmState', 1n, false);
         f.printString('AUTO_PETS_BGM enabled');
@@ -483,7 +483,7 @@ function gstsServerRequestStageExit(f: LobbyTraceFlow, actor: EntityValue): void
   const bgmState = f.getCustomVariable(actor, 'AP_BgmState').asType('int');
   if (event.params.enabled) {
     if (bgmState !== 1n) {
-      f.modifyPlayerBackgroundMusic(player, 10006n, 0, 86, 70n, true, 0, 1, true);
+      f.modifyPlayerBackgroundMusic(player, 10006n, 0, 86, 45n, true, 0, 1, true);
       f.startPausePlayerBackgroundMusic(player, true);
       f.setCustomVariable(actor, 'AP_BgmState', 1n, false);
       f.printString('AUTO_PETS_BGM enabled');

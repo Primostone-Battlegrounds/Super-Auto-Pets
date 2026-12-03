@@ -1,5 +1,5 @@
 -- Shop interaction state machine, drag/click router, and UI feedback emitter.
-local juice = require("autopets.juice")
+local audio_catalog = require("autopets.audio_catalog")
 local petpedia = require("turtle_petpedia")
 local shop_vm = require("turtle_shop_viewmodel")
 
@@ -26,10 +26,11 @@ function ctrl:reset_round() self.selection = nil; self.last_feedback = nil end
 
 function ctrl:emit_feedback(event)
     self.feedback_seq = self.feedback_seq + 1
-    local hook = event.soundKey and juice.SOUND_HOOKS[event.soundKey] or nil
+    local key = event.soundKey or (event.kind == "error" and "error" or nil)
+    local cue = key and audio_catalog.get(key) or nil
     local item = {
-        seq = self.feedback_seq, kind = event.kind, soundKey = event.soundKey,
-        staticId = hook and hook.staticId or nil, slot = event.slot,
+        seq = self.feedback_seq, kind = event.kind, soundKey = key,
+        staticId = cue and cue.staticId or nil, slot = event.slot,
         target_slot = event.target_slot, offer_index = event.offer_index,
         item_id = event.item_id, text = event.text or "", reason = event.reason,
         gold_delta = event.gold_delta or 0,

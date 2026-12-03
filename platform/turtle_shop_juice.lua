@@ -1,7 +1,6 @@
 -- Deterministic shop micro-animation engine for Turtle Pack v4 (pure Lua 5.3/5.4).
 -- Consumes `turtle_shop_controller` ui_feedback_events and samples per-slot spring poses.
-local ok_juice, juice = pcall(require, "autopets.juice")
-local SOUND_HOOKS = ok_juice and juice and juice.SOUND_HOOKS or {}
+local audio_catalog = require("autopets.audio_catalog")
 
 local M = {}
 local DURATIONS = {
@@ -12,10 +11,10 @@ local SOUND_FOR_KIND = {
     buy = "buy", sell = "sell", reroll = "reroll", freeze = "freeze", unfreeze = "unfreeze",
     feed = "feed", merge = "merge", level_up = "level_up", swap = "swap", reward = "reward", faint = "faint", error = "error",
 }
-M.SOUND_PRIORITY = {
-    level_up = 7, faint = 6, merge = 5, feed = 5, error = 5,
-    buy = 4, sell = 4, reroll = 4, freeze = 4, unfreeze = 4, reward = 4, swap = 3,
-}
+M.SOUND_PRIORITY = {}
+for kind, key in pairs(SOUND_FOR_KIND) do
+    M.SOUND_PRIORITY[kind] = audio_catalog.priority(key)
+end
 
 local function clamp(x, lo, hi) return x < lo and lo or (x > hi and hi or x) end
 local function frac(t, d) return clamp(d > 0 and t / d or 1, 0, 1) end
@@ -228,12 +227,43 @@ function M.sound_for_event(ev)
     if not ev then return nil end
     local key = ev.soundKey or SOUND_FOR_KIND[ev.kind]
     if not key then return nil end
-    local hook = SOUND_HOOKS[key] or (key == "reward" and SOUND_HOOKS.summon or nil)
+    local cue = audio_catalog.get(key)
     return {
         soundKey = key,
-        staticId = ev.staticId or (hook and hook.staticId or nil),
-        priority = M.SOUND_PRIORITY[ev.kind] or (hook and hook.priority or 3),
+        staticId = ev.staticId or (cue and cue.staticId or nil),
+        priority = cue and cue.priority or audio_catalog.priority(key),
     }
+end
+
+function M.pick_sounds(evs)
+    if type(evs) ~= "table" then return {} end
+    local list = evs.kind and {evs} or evs
+    local by_key, ordered = {}, {}
+    for i = 1, #list do
+        local snd = M.sound_for_event(list[i])
+        if snd and snd.soundKey then
+            local existing = by_key[snd.soundKey]
+            if not existing then
+                local item = {
+                    soundKey = snd.soundKey,
+                    staticId = snd.staticId,
+                    priority = snd.priority or 0,
+                    _order = #ordered + 1,
+                }
+                by_key[snd.soundKey] = item
+                ordered[#ordered + 1] = item
+            elseif (snd.priority or 0) > existing.priority then
+                existing.priority = snd.priority or 0
+                existing.staticId = snd.staticId or existing.staticId
+            end
+        end
+    end
+    table.sort(ordered, function(a, b)
+        if a.priority ~= b.priority then return a.priority > b.priority end
+        return a._order < b._order
+    end)
+    for i = 1, #ordered do ordered[i]._order = nil end
+    return ordered
 end
 
 function M.pick_sound(evs)

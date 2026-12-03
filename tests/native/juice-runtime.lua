@@ -271,7 +271,7 @@ test("room mirrors the second seat and samples the same poses at 3x", function()
     click("Replay/Speed")
     assert(node("Replay/Speed/Text").text == "倍速 · 1x")
     env.OnUpdate(10)
-    assert(audio[#audio] == 50931, "a left-side win is defeat for the right seat")
+    assert(audio[#audio] == juice.SOUND_HOOKS.defeat.staticId, "a left-side win is defeat for the right seat")
     env.OnDestroy()
 end)
 
@@ -311,11 +311,11 @@ test("room preempts a skill with a guard and a guard with victory", function()
     end
     assert(guard and result, "battle fixture must include shield absorption and victory")
     env.OnUpdate((guard.atMs - 1) / 1000)
-    assert(active() and audio[#audio] == 50937, "expected the opening skill transient")
+    assert(active() and audio[#audio] == juice.SOUND_HOOKS.skill.staticId, "expected the opening skill transient")
     env.OnUpdate(0.002)
-    assert(active() and audio[#audio] == 51044, "guard must win the update's arbitration")
+    assert(active() and audio[#audio] == juice.SOUND_HOOKS.guard.staticId, "guard must win the update's arbitration")
     env.OnUpdate((result.atMs - guard.atMs) / 1000)
-    assert(active() and audio[#audio] == 50915, "victory must replace the guard instance")
+    assert(active() and audio[#audio] == juice.SOUND_HOOKS.victory.staticId, "victory must replace the guard instance")
     click("Replay/Previous")
     assert(not active(), "manual steps must clear audio")
     click("Replay/Auto")
@@ -332,11 +332,11 @@ test("room preempts a skill with a guard and a guard with victory", function()
             break
         end
     end
-    assert(t > 0 and audio[#audio] == 50936 and active(), "standalone damage must play hurt")
+    assert(t > 0 and audio[#audio] == juice.SOUND_HOOKS.hurt.staticId and active(), "standalone damage must play hurt")
     for _, cue in ipairs(plan.sounds) do
         if cue.soundKey == "impact" then env.OnUpdate((cue.atMs + 1 - t) / 1000); break end
     end
-    assert(#audio == 2 and audio[#audio] == 50936 and active(), "impact must supply the paired hurt transient once")
+    assert(#audio == 2 and audio[#audio] == juice.SOUND_HOOKS.impact.staticId and active(), "impact must supply the paired hurt transient once")
     env.OnDestroy()
     assert(not active(), "room teardown must stop replay audio")
 end)
@@ -355,7 +355,7 @@ test("room gates distinct confirmed shop requests by occupancy and per-key gap",
     assert(requests[#requests][1] == 10 and not active(), "requests are silent before confirmation")
     local first_ack = requests[#requests][7]
     view(2, first_ack)
-    assert(audio[1] == 50929 and active(), "confirmed reroll must play its native hook")
+    assert(audio[1] == juice.SOUND_HOOKS.reroll.staticId and active(), "confirmed reroll must play its native hook")
     view(2, first_ack)
     assert(#audio == 1)
     click("Shop/Reroll")
@@ -373,7 +373,7 @@ test("room gates distinct confirmed shop requests by occupancy and per-key gap",
     env.OnUpdate(0.001)
     click("Shop/Reroll")
     view(6, requests[#requests][7])
-    assert(#audio == 2 and audio[2] == 50929 and active(), "reroll may play again at 130 ms")
+    assert(#audio == 2 and audio[2] == juice.SOUND_HOOKS.reroll.staticId and active(), "reroll may play again at 130 ms")
     env.OnDisable()
     assert(not active(), "room OnDisable must stop audio")
     env.OnDestroy()
@@ -386,10 +386,10 @@ test("practice advances and gates confirmed shop audio outside battle", function
     assert(ticking(), "standalone shop needs updates for its audio clock")
     click("Shop/Reroll")
     click("Shop/Reroll")
-    assert(#audio == 1 and audio[1] == 50929 and active())
+    assert(#audio == 1 and audio[1] == juice.SOUND_HOOKS.reroll.staticId and active())
     env.OnUpdate(0.130)
     click("Shop/Reroll")
-    assert(#audio == 2 and audio[2] == 50929)
+    assert(#audio == 2 and audio[2] == juice.SOUND_HOOKS.reroll.staticId)
     env.OnDisable()
     assert(not active() and not ticking())
     env.OnDestroy()
@@ -558,10 +558,30 @@ test("room consumes juice scaleX/scaleY and stage shake without moving buttons",
 end)
 
 test("standalone Turtle updates its sample battle and stops audio on disable and destroy", function()
-    local env, node, _, _, audio, active, _, _, _, ticking, app_ref = host("platform/turtle_ui.lua", "")
+    local env, node, _, _, audio, _, _, _, _, ticking, app_ref = host("platform/turtle_ui.lua", "")
     local old_color, old_enum, old_game = _G.Color, _G.Enum, _G.game
-    env.game.audio = {play = env.game.PlayAudio2D, stop = env.game.StopAudio}
-    env.game.PlayAudio2D, env.game.StopAudio = nil, nil
+    local live_handles, next_h = {}, 0
+    local function active_count()
+        local n = 0
+        for _, v in pairs(live_handles) do if v then n = n + 1 end end
+        return n
+    end
+    local function active() return active_count() > 0 end
+    env.game.audio = {
+        play = function(id)
+            next_h = next_h + 1
+            audio[#audio + 1] = id
+            live_handles[next_h] = true
+            assert(active_count() <= 2, "Turtle 2-voice pool must never exceed 2 concurrent voices")
+            return next_h
+        end,
+        stop = function(handle)
+            assert(live_handles[handle], "StopAudio must address a live instance")
+            live_handles[handle] = nil
+        end,
+        is_alive = function(handle) return live_handles[handle] == true end,
+    }
+    env.game.PlayAudio2D, env.game.StopAudio, env.game.IsAudioAlive = nil, nil, nil
     _G.Color, _G.Enum, _G.game = env.Color, env.Enum, env.game
     local ok, err = pcall(function()
         local stage = node("Stage")

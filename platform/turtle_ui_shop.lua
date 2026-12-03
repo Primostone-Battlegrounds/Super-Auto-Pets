@@ -163,6 +163,7 @@ end
 
 function M.pop_sound() local s = pending_sound; pending_sound = nil; return s end
 M.pick_sound = shop_juice.pick_sound
+M.pick_sounds = shop_juice.pick_sounds
 function M.has_active_juice() return sj.is_active() or next(dirty_slots) ~= nil or toast_dirty end
 
 function M.tick_juice(stage, pool, vm, dt)
