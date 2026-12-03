@@ -564,7 +564,8 @@ test("standalone Turtle updates its sample battle and stops audio on disable and
     _G.Color, _G.Enum, _G.game = env.Color, env.Enum, env.game
     local ok, err = pcall(function()
         local stage = node("Stage")
-        local slot1 = node("Stage/PortraitPool/Slot1")
+        local slots = {}
+        for i = 1, 13 do slots[i] = node("Stage/PortraitPool/Slot" .. i) end
         local function press(path)
             local h = node(path)
             assert(type(h.click) == "function", "missing click binding on " .. path)
@@ -627,12 +628,16 @@ test("standalone Turtle updates its sample battle and stops audio on disable and
         assert(#settings_regressions == 0, "queued settings clicks changed " .. table.concat(settings_regressions, ", "))
         press("Stage/Overlays/BtnCloseHit")
 
-        local base_x, base_y = slot1.x, slot1.y
+        local base_x, base_y = {}, {}
+        for i = 1, 13 do base_x[i], base_y[i] = slots[i].x, slots[i].y end
         local moved, scaled, shaken = false, false, false
         for _ = 1, 200 do
             env.OnUpdate(0.016)
-            moved = moved or slot1.x ~= base_x or slot1.y ~= base_y
-            scaled = scaled or slot1.sx ~= 1 or slot1.sy ~= 1
+            for i = 1, 13 do
+                local s = slots[i]
+                if s.x ~= base_x[i] or s.y ~= base_y[i] then moved = true end
+                if s.sx ~= 1 or s.sy ~= 1 then scaled = true end
+            end
             shaken = shaken or stage.x ~= 0 or stage.y ~= 0
             if moved and scaled and shaken and #audio > 0 and active() then break end
         end
@@ -1315,6 +1320,69 @@ test("Turtle food pagination returns to the base slots after the last bonus food
     _G.Color, _G.Enum, _G.game = old_color, old_enum, old_game
     assert(ok, err)
 end)
+
+for _, mode in ipairs({
+    {id = "arena", button = "Arena"},
+    {id = "duel", button = "Duel", wire = 2},
+    {id = "room", button = "Room", wire = 8},
+}) do
+    test("mounted Turtle " .. mode.id .. " shop renders the five-life ribbon down to zero", function()
+        local env, node, _, receive, _, _, requests, _, _, _, app_ref =
+            host("platform/turtle_ui.lua", "", nil, mode.wire ~= nil)
+        local old_color, old_enum, old_game = _G.Color, _G.Enum, _G.game
+        _G.Color, _G.Enum, _G.game = env.Color, env.Enum, env.game
+        local ok, err = pcall(function()
+            env.OnStart()
+            local function lobby(selection, match, phase)
+                local request = assert(requests[#requests])
+                assert(request.signal == "AP_AuthAction" and request[4] == 1 and request[5] == selection)
+                receive("AP_GameLobby", {selection, 2, 0, selection, 0, request[7], 1, 0, 0,
+                    selection == 0 and 0 or request[7], match, phase, selection == 0 and 0 or 1})
+            end
+            if mode.wire then
+                receive("AP_SessionToken", {123456, 789012, 42})
+                lobby(0, 0, 0)
+            end
+            node("Stage/LobbyFront/Btn" .. mode.button .. "Hit").click({touchId = 1})
+            if mode.wire then
+                lobby(mode.wire, 1, 2)
+                local stock = {1, 1, 10, 0, 0, 0, 1, 2, 3, 1, 2}
+                for i = #stock + 1, 41 do stock[i] = 0 end
+                local round = 65536 + 1
+                if mode.id == "duel" then
+                    receive("AP_DuelSnapshot", {2, 1, round, 0, false, false, 0, 1, 1, 0, 0, 60, 0, 5, 5, 0})
+                    receive("AP_DuelMarket", {round, 1, stock})
+                else
+                    receive("AP_RoomView", {1, 2, round, 1, 1, 2, 0, false, {5,5,5,5,5,5,5,5},
+                        {}, {}, {}, stock, 0, 60})
+                end
+            end
+
+            local vm = app_ref().view_model()
+            assert(vm.screen == "shop" and vm.hud.mode == mode.id)
+            assert(vm.hud.max_lives == 5 and vm.hud.lives == 5)
+            local function assert_hearts(filled)
+                for i = 1, 5 do
+                    local heart = node("Stage/Heart" .. i)
+                    assert(heart.visible == true)
+                    assert(heart.imageColor == (i <= filled and 0xffe03a4a or 0xff756552),
+                        ("heart %d has the wrong color at %d lives"):format(i, filled))
+                end
+            end
+            assert_hearts(5)
+            -- Project lower values through the shop renderer. Server elimination can leave the shop.
+            local shop_ui = require("turtle_ui_shop")
+            for _, lives in ipairs({1, 0}) do
+                vm.hud.lives = lives
+                shop_ui.render_hud(node("Stage"), vm)
+                assert_hearts(lives)
+            end
+            env.OnDestroy()
+        end)
+        _G.Color, _G.Enum, _G.game = old_color, old_enum, old_game
+        assert(ok, err)
+    end)
+end
 
 for _, canvas in ipairs({{1600, 900}, {1280, 720}, {960, 540}}) do
     local width, height = table.unpack(canvas)

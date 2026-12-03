@@ -6,8 +6,10 @@ local M = {}
 
 local C_SHADOW_MEADOW = common.hex("#4A6E38", 110)
 local C_SHADOW_MESA = common.hex("#7A4A33", 125)
-local C_LV_BG = common.hex("#462512", 240)
-local C_LV_GOLD = common.hex("#F5DFB0")
+local C_LV_BG = common.hex("#2B150A", 112)
+local C_LV_GOLD = common.hex("#FFF5CC")
+local C_PERK_BG = common.hex("#4E7A38", 240)
+local C_PERK_TXT = common.hex("#FFFDF5")
 local C_LIFE_COUNT = common.hex("#FFFDF5")
 
 local POP_HEX = {
@@ -27,22 +29,25 @@ local function map_x(jx)
 end
 
 local function show_stats(slot, on)
-    common.set_img_vis(slot:GetChild("AtkFace"), on)
-    common.set_img_vis(slot:GetChild("AtkVal"), on)
-    common.set_img_vis(slot:GetChild("HpRim"), on)
-    common.set_img_vis(slot:GetChild("HpFace"), on)
-    common.set_img_vis(slot:GetChild("HpVal"), on)
+    common.set_img_vis(common.opt_child(slot, "AtkFace"), on)
+    common.set_img_vis(common.opt_child(slot, "AtkVal"), on)
+    common.set_img_vis(common.opt_child(slot, "HpRim"), on)
+    common.set_img_vis(common.opt_child(slot, "HpFace"), on)
+    common.set_img_vis(common.opt_child(slot, "HpVal"), on)
 end
 
 local function sync_battle_badges(card)
-    card:GetChild("AtkFace"):SetAnchoredPosition(-28, -44)
-    card:GetChild("AtkFace"):SetSizeDelta(44, 44)
-    card:GetChild("AtkVal"):SetAnchoredPosition(-28, -43)
-    card:GetChild("HpRim"):SetAnchoredPosition(28, -44)
-    card:GetChild("HpRim"):SetSizeDelta(44, 42)
-    card:GetChild("HpFace"):SetAnchoredPosition(28, -44)
-    card:GetChild("HpFace"):SetSizeDelta(38, 36)
-    card:GetChild("HpVal"):SetAnchoredPosition(28, -43)
+    card:GetChild("AtkFace"):SetAnchoredPosition(-32, -48)
+    card:GetChild("AtkFace"):SetSizeDelta(36, 36)
+    card:GetChild("AtkVal"):SetAnchoredPosition(-32, -47)
+    local hp_rim = common.opt_child(card, "HpRim")
+    if hp_rim then
+        hp_rim:SetAnchoredPosition(32, -48)
+        hp_rim:SetSizeDelta(38, 36)
+    end
+    card:GetChild("HpFace"):SetAnchoredPosition(32, -48)
+    card:GetChild("HpFace"):SetSizeDelta(36, 34)
+    card:GetChild("HpVal"):SetAnchoredPosition(32, -47)
 end
 
 local function format_event_banner(bvm, pet_index)
@@ -171,7 +176,7 @@ local function render_vfx(battle_front, frame)
         local node, p = battle_front:GetChild("Pop" .. i), pops[i]
         if p and p.text and p.text ~= "" and (p.alpha or 1) > 0.04 then
             common.set_img_vis(node, true)
-            node:SetAnchoredPosition(map_x(p.x), common.COORDS.battle_y + (p.y or 96) + (p.floatY or 0) + 14)
+            node:SetAnchoredPosition(map_x(p.x), common.COORDS.battle_y + (p.y or 96) + (p.floatY or 0) + 22)
             local sc = p.scale or 1
             pcall(node.SetLocalScale, node, sc, sc, 1)
             node.text = p.text
@@ -287,21 +292,24 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
             local pose = poses[u.uid] or {}
             local dx, dy = (pose.dx or 0) * 1.25, pose.dy or 0
             local breath = (dx == 0 and dy == 0) and (0.02 * math.sin(t_idle * 5 + i)) or 0
-            pad:SetAnchoredPosition(bx + dx, by - 28); pad:SetSizeDelta(92, 22)
+            pad:SetAnchoredPosition(bx + dx, by - 36); pad:SetSizeDelta(100, 22)
             pad.imageColor = C_SHADOW_MEADOW; common.set_img_vis(pad, true)
 
             card:SetAnchoredPosition(bx + dx, by + dy); common.set_vis(card, true)
             card:GetChild("Hit"):SetActive(false)
-            common.set_img_vis(card:GetChild("LvPill"), true)
-            card:GetChild("LvPill").text = common.level_text(u.level, u.xp)
+            local lv = card:GetChild("LvPill")
+            lv:SetAnchoredPosition(0, 74); lv:SetSizeDelta(86, 34)
+            common.set_img_vis(lv, true)
+            lv.text = common.level_text(u.level, u.xp)
             show_stats(card, true); sync_battle_badges(card)
             card:GetChild("AtkVal").text, card:GetChild("HpVal").text = tostring(u.attack or 0), tostring(u.health or 0)
             common.set_img_vis(card:GetChild("Name"), false)
             local perk_node = card:GetChild("PerkTag")
+            perk_node:SetAnchoredPosition(-42, 38)
             common.set_img_vis(perk_node, u.perk ~= nil)
             if u.perk then perk_node.text = common.PERK_SHORT[u.perk] or u.perk_name or "装" end
             pool.place("bp_" .. tostring(u.uid or i), u.art_id, u.art_kind, bx, by + 10, {
-                scale = 1.65, mirrored = false, dx = dx, dy = dy,
+                scale = 2.15, mirrored = false, dx = dx, dy = dy,
                 scaleX = (pose.scaleX or 1) - breath * 0.6, scaleY = (pose.scaleY or 1) + breath,
                 rotZ = pose.rotZ or 0, flash = pose.flashAlpha or 0, opacity = pose.alpha or 1,
             })
@@ -320,7 +328,7 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
             local dx, dy = (pose.dx or 0) * 1.25, pose.dy or 0
             local breath = (dx == 0 and dy == 0) and (0.02 * math.sin(t_idle * 5 + i + 3)) or 0
             pad:SetImage(Enum.ImageSource.StaticReference, 100002)
-            pad:SetAnchoredPosition(bx + dx, by - 28); pad:SetSizeDelta(92, 22)
+            pad:SetAnchoredPosition(bx + dx, by - 36); pad:SetSizeDelta(100, 22)
             pad.imageColor = C_SHADOW_MESA; common.set_img_vis(pad, true)
 
             card:SetAnchoredPosition(bx + dx, by + dy); common.set_vis(card, true)
@@ -329,11 +337,12 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
             common.set_img_vis(common.opt_child(card, "CoinIcon"), false)
             common.set_img_vis(card:GetChild("Name"), false)
             local tl, tr = card:GetChild("TopLeft"), card:GetChild("TopRight")
-            tl:SetAnchoredPosition(0, 66); tl:SetSizeDelta(98, 34)
+            tl:SetAnchoredPosition(0, 74); tl:SetSizeDelta(86, 34)
             pcall(function() tl.bgColor = C_LV_BG; tl.fontColor = C_LV_GOLD end)
             common.set_img_vis(tl, true); tl.text = common.level_text(u.level, u.xp)
             if u.perk then
-                tr:SetAnchoredPosition(48, 30); tr:SetSizeDelta(48, 30)
+                tr:SetAnchoredPosition(42, 38); tr:SetSizeDelta(46, 34)
+                pcall(function() tr.bgColor = C_PERK_BG; tr.fontColor = C_PERK_TXT end)
                 common.set_img_vis(tr, true); tr.text = common.PERK_SHORT[u.perk] or u.perk_name or "装"
             else
                 common.set_img_vis(tr, false)
@@ -341,7 +350,7 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
             show_stats(card, true); sync_battle_badges(card)
             card:GetChild("AtkVal").text, card:GetChild("HpVal").text = tostring(u.attack or 0), tostring(u.health or 0)
             pool.place("be_" .. tostring(u.uid or i), u.art_id, u.art_kind, bx, by + 10, {
-                scale = 1.65, mirrored = true, dx = dx, dy = dy,
+                scale = 2.15, mirrored = true, dx = dx, dy = dy,
                 scaleX = (pose.scaleX or 1) - breath * 0.6, scaleY = (pose.scaleY or 1) + breath,
                 rotZ = pose.rotZ or 0, flash = pose.flashAlpha or 0, opacity = pose.alpha or 1,
             })
@@ -363,7 +372,7 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
                     gcount = gcount + 1
                     local entry = pet_index and pet_index.by_id and pet_index.by_id[u.id]
                     pool.place("bg_" .. tostring(uid), entry and entry.art_id or u.id, entry and entry.art_kind or nil, bx, by + 10, {
-                        scale = 1.65, mirrored = side == "enemy",
+                        scale = 2.15, mirrored = side == "enemy",
                         dx = (pose.dx or 0) * 1.25, dy = pose.dy or 0,
                         scaleX = pose.scaleX or 1, scaleY = pose.scaleY or 1,
                         rotZ = pose.rotZ or 0, flash = pose.flashAlpha or 0, opacity = pose.alpha or 1,

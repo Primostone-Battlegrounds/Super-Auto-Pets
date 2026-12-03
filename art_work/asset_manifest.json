@@ -1,0 +1,1969 @@
+{
+  "schema_version": 2,
+  "baseline_commit": "9459f589",
+  "feature_branch": "feat/art-v5-breakthrough",
+  "channel_audit": {
+    "codex_native_image": {
+      "status": "unavailable",
+      "reason": "Running in Antigravity VM environment, not Codex CLI"
+    },
+    "chatgpt_web_gui": {
+      "status": "circuit_broken",
+      "reason": "Headless VM without interactive ChatGPT account session; single-shot fast circuit-break per A2 without bypassing auth/anti-bot"
+    },
+    "openai_image_api": {
+      "status": "unavailable",
+      "reason": "No OPENAI_API_KEY configured in environment"
+    },
+    "antigravity_generate_image": {
+      "status": "active_primary",
+      "model": "gemini-3.1-flash-image",
+      "note": "Produced unified commercial-grade 2D storybook Master Artworks for all 68/68 pets, rare sloth, and summon tokens"
+    },
+    "owner_manual_handoff": {
+      "status": "standby_fallback",
+      "note": "Pipeline is 100% image-provider agnostic; Owner can drop in ChatGPT Images 2.6 PNGs at any time"
+    }
+  },
+  "golden_samples": [
+    "beaver",
+    "otter",
+    "duck",
+    "turtle",
+    "cat",
+    "giraffe"
+  ],
+  "holdout_sample": "hedgehog",
+  "assets": {
+    "pet.ant": {
+      "id": "ant",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_ant_v1_1796252108459.jpg",
+      "master_sha256": "dfc5c197f9fb429ad40a7ffab4cba1063b01640353581f079fe953209959ccca",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/ant.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9596,
+        "bleed_ratio": 0.013,
+        "weighted_psnr": 23.24,
+        "face_roi_psnr": 15.69
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t1_t3.lua",
+      "status": "gate3_approved"
+    },
+    "pet.armadillo": {
+      "id": "armadillo",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_armadillo_v1.jpg",
+      "master_sha256": "c104dc5f249c7f5b65152de0ea7497dfb0305d299dfc336e5100d2246df6a3f6",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/armadillo.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9718,
+        "bleed_ratio": 0.0074,
+        "weighted_psnr": 21.79,
+        "face_roi_psnr": 14.85
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t4_t6.lua",
+      "status": "gate3_approved"
+    },
+    "pet.badger": {
+      "id": "badger",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_badger_v1.jpg",
+      "master_sha256": "0ff79114a263ffa1d3cdb7c6f7cdb0d51b83312295ba8b42bc3369a85b39ed50",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/badger.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9681,
+        "bleed_ratio": 0.0114,
+        "weighted_psnr": 20.1,
+        "face_roi_psnr": 13.14
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t1_t3.lua",
+      "status": "gate3_approved_p2_polish",
+      "gate3_note": "P2 non-blocking: eye sits inside dark facial stripe at 44px"
+    },
+    "pet.beaver": {
+      "id": "beaver",
+      "kind": "pet",
+      "role": "golden",
+      "master_artwork": "art_work/masters/master_beaver_v1_1796225227095.jpg",
+      "master_sha256": "17c3a7f00bb362f229f173f9476ef06bcdca54e12aed0f9403f3f03358197f89",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/beaver.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9609,
+        "bleed_ratio": 0.009,
+        "weighted_psnr": 20.72,
+        "face_roi_psnr": 14.59
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t1_t3.lua",
+      "status": "gate3_approved"
+    },
+    "token.bee": {
+      "id": "bee",
+      "kind": "token",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_bee_v1.jpg",
+      "master_sha256": "cf84d46f327b9d0ba85a65e9822c8c94b28f46b8c0fc8aea95270ea4199ed713",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/bee.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9595,
+        "bleed_ratio": 0.0067,
+        "weighted_psnr": 18.61,
+        "face_roi_psnr": 15.18
+      },
+      "remediated_round": "v6.5_remediation",
+      "target_lua": "src/autopets/art_turtle_t1_t3.lua",
+      "status": "gate3_approved"
+    },
+    "pet.bison": {
+      "id": "bison",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_bison_v1.jpg",
+      "master_sha256": "bb38a1064233a816b11edfdc5593a341ab7feceee891beddabd4ca4d5e01fbb1",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/bison.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9534,
+        "bleed_ratio": 0.0112,
+        "weighted_psnr": 22.1,
+        "face_roi_psnr": 15.22
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t4_t6.lua",
+      "status": "gate3_approved"
+    },
+    "pet.blowfish": {
+      "id": "blowfish",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_blowfish_v1.jpg",
+      "master_sha256": "7a19b316cd202b1c978502f0b60e62f7a7c10448f4a0c2292af67a7662f9fcc7",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/blowfish.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9852,
+        "bleed_ratio": 0.0049,
+        "weighted_psnr": 20.7,
+        "face_roi_psnr": 15.53
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t4_t6.lua",
+      "status": "gate3_approved"
+    },
+    "pet.boar": {
+      "id": "boar",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_boar_v1.jpg",
+      "master_sha256": "2579c18e86744911d4a0b9fc201b78dc2c89e0b96d3bcb7d0a95c41fb98169b5",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/boar.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9462,
+        "bleed_ratio": 0.0165,
+        "weighted_psnr": 21.89,
+        "face_roi_psnr": 14.76
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t4_t6.lua",
+      "status": "gate3_approved"
+    },
+    "token.bus": {
+      "id": "bus",
+      "kind": "token",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_bus_v1.jpg",
+      "master_sha256": "f9db5724abb7b30f4ab997c648d1e03612a3edf52d7c278bbf44f7506d208f77",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/bus.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9799,
+        "bleed_ratio": 0.0052,
+        "weighted_psnr": 20.57,
+        "face_roi_psnr": 13.76
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t1_t3.lua",
+      "status": "gate3_approved"
+    },
+    "pet.camel": {
+      "id": "camel",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_camel_v1.jpg",
+      "master_sha256": "9f4c87a8bb201d4e75962ab0c2b95104eb1867d722ee44689eaf4f1ee00f459e",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/camel.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.8805,
+        "bleed_ratio": 0.026,
+        "weighted_psnr": 20.0,
+        "face_roi_psnr": 10.76
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t1_t3.lua",
+      "status": "gate3_approved"
+    },
+    "pet.cat": {
+      "id": "cat",
+      "kind": "pet",
+      "role": "golden",
+      "master_artwork": "art_work/masters/master_cat_v1_1796225277402.jpg",
+      "master_sha256": "82f5ba83d6dc7e92b1cb2c6c76bc5b496d7ae1c5b8b4a2422cae277702ef1f40",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/cat.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9528,
+        "bleed_ratio": 0.0132,
+        "weighted_psnr": 18.93,
+        "face_roi_psnr": 12.74
+      },
+      "remediated_round": "v6.4_cat_tail_and_eyes",
+      "target_lua": "src/autopets/art_turtle_t4_t6.lua",
+      "status": "gate3_approved"
+    },
+    "token.chick": {
+      "id": "chick",
+      "kind": "token",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_chick_v1.jpg",
+      "master_sha256": "7e7811b4456edfb81c2e7313956b34c2a7a14a3c0cf6b5de9106630dbd35130f",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/chick.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9524,
+        "bleed_ratio": 0.0113,
+        "weighted_psnr": 20.82,
+        "face_roi_psnr": 14.85
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t1_t3.lua",
+      "status": "gate3_approved"
+    },
+    "pet.cow": {
+      "id": "cow",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_cow_v1.jpg",
+      "master_sha256": "742ef798be114c3c8c06c44cbae7950c69839c3e2b3086ef1f43b70461349d89",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/cow.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9456,
+        "bleed_ratio": 0.0207,
+        "weighted_psnr": 17.09,
+        "face_roi_psnr": 11.82
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t4_t6.lua",
+      "status": "gate3_approved"
+    },
+    "pet.crab": {
+      "id": "crab",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_crab_v1.jpg",
+      "master_sha256": "731e3e760ac36aad9af5b336e708cea407a025b1b449f8fa3770f4ae76b20ea9",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/crab.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9544,
+        "bleed_ratio": 0.0135,
+        "weighted_psnr": 19.87,
+        "face_roi_psnr": 12.8
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t1_t3.lua",
+      "status": "gate3_approved"
+    },
+    "pet.cricket": {
+      "id": "cricket",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_cricket_v1_1796252107723.jpg",
+      "master_sha256": "90d15a70efd94e4406dc5524332c7a2a6846462b64a204f7ad85413df38965b7",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/cricket.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9203,
+        "bleed_ratio": 0.0185,
+        "weighted_psnr": 20.21,
+        "face_roi_psnr": 15.28
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t1_t3.lua",
+      "status": "gate3_approved_p2_polish",
+      "gate3_note": "P2 non-blocking: slightly thick white curved antenna highlight at zoom"
+    },
+    "pet.crocodile": {
+      "id": "crocodile",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_crocodile_v1.jpg",
+      "master_sha256": "15ec9b6f6a0bd9190bb40a6d7ed8cee022e03169ccf03f3b9b649c198224bd90",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/crocodile.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9482,
+        "bleed_ratio": 0.0132,
+        "weighted_psnr": 20.77,
+        "face_roi_psnr": 13.85
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t4_t6.lua",
+      "status": "gate3_approved"
+    },
+    "pet.deer": {
+      "id": "deer",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_deer_v1.jpg",
+      "master_sha256": "07f2df3d5bccc6d2db8ffde5445b808b24e19e4d13e3ef6d3f263b28a787c6cd",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/deer.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.8756,
+        "bleed_ratio": 0.0313,
+        "weighted_psnr": 21.57,
+        "face_roi_psnr": 11.88
+      },
+      "remediated_round": "v6.5_remediation",
+      "target_lua": "src/autopets/art_turtle_t4_t6.lua",
+      "status": "gate3_approved"
+    },
+    "token.dirty_rat": {
+      "id": "dirty_rat",
+      "kind": "token",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_dirty_rat_v1.jpg",
+      "master_sha256": "61a375163d09ead5ae3c278e1d1a93b7feff7b174b21c48ffc907e2f835e64a6",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/dirty_rat.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9434,
+        "bleed_ratio": 0.0137,
+        "weighted_psnr": 21.13,
+        "face_roi_psnr": 15.29
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t1_t3.lua",
+      "status": "gate3_approved"
+    },
+    "pet.dodo": {
+      "id": "dodo",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_dodo_v1.jpg",
+      "master_sha256": "767d22f9355b894519a7b680d895750c948c183627566a6d18342dae83ac70be",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/dodo.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9615,
+        "bleed_ratio": 0.0136,
+        "weighted_psnr": 20.57,
+        "face_roi_psnr": 12.76
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t1_t3.lua",
+      "status": "gate3_approved"
+    },
+    "pet.dog": {
+      "id": "dog",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_dog_v1.jpg",
+      "master_sha256": "2668cc760aacf041f9e5a112dde0b467d3971fd68d14ab4b2a207968702c519f",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/dog.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9469,
+        "bleed_ratio": 0.0213,
+        "weighted_psnr": 19.56,
+        "face_roi_psnr": 13.29
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t1_t3.lua",
+      "status": "gate3_approved"
+    },
+    "pet.dolphin": {
+      "id": "dolphin",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_dolphin_v1.jpg",
+      "master_sha256": "4fcd2162b52f516d27e0fb81ecd77153d3620b75f07ec6c76f01f8acb54bed44",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/dolphin.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9695,
+        "bleed_ratio": 0.0108,
+        "weighted_psnr": 22.64,
+        "face_roi_psnr": 15.37
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t1_t3.lua",
+      "status": "gate3_approved"
+    },
+    "pet.dragon": {
+      "id": "dragon",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_dragon_v1.jpg",
+      "master_sha256": "80dedc5e886d22afb3634764748241fe30a70b3c5e25884d95dd76ee68e46be0",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/dragon.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9324,
+        "bleed_ratio": 0.0142,
+        "weighted_psnr": 19.2,
+        "face_roi_psnr": 13.03
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t4_t6.lua",
+      "status": "gate3_approved"
+    },
+    "pet.duck": {
+      "id": "duck",
+      "kind": "pet",
+      "role": "golden",
+      "master_artwork": "art_work/masters/master_duck_v1_1796225268545.jpg",
+      "master_sha256": "b95bf0fd09468f2fe3d27904cd238fdf14fcc8e1f61f51b20cd47da907ac5e51",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/duck.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9749,
+        "bleed_ratio": 0.0103,
+        "weighted_psnr": 20.39,
+        "face_roi_psnr": 14.19
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t1_t3.lua",
+      "status": "gate3_approved"
+    },
+    "pet.elephant": {
+      "id": "elephant",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_elephant_v1.jpg",
+      "master_sha256": "059a60cb04c5e839737cef5df186162e1b48aa5d6782ea17dd5e155f470eae27",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/elephant.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.953,
+        "bleed_ratio": 0.0222,
+        "weighted_psnr": 18.13,
+        "face_roi_psnr": 14.41
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t1_t3.lua",
+      "status": "gate3_approved"
+    },
+    "pet.fish": {
+      "id": "fish",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_fish_v1_1796252111870.jpg",
+      "master_sha256": "697a986771c14fe43499131b71acf394a4555d0c4ef239024647014cbe917a11",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/fish.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9666,
+        "bleed_ratio": 0.0096,
+        "weighted_psnr": 21.28,
+        "face_roi_psnr": 14.54
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t1_t3.lua",
+      "status": "gate3_approved"
+    },
+    "pet.flamingo": {
+      "id": "flamingo",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_flamingo_v1.jpg",
+      "master_sha256": "07df56dd132072108062af7fd925215ad2730b2309cbc5accbc844ca7b344bdc",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/flamingo.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9349,
+        "bleed_ratio": 0.0274,
+        "weighted_psnr": 20.64,
+        "face_roi_psnr": 12.95
+      },
+      "remediated_round": "v6.5_remediation",
+      "target_lua": "src/autopets/art_turtle_t1_t3.lua",
+      "status": "gate3_approved"
+    },
+    "pet.fly": {
+      "id": "fly",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_fly_v1.jpg",
+      "master_sha256": "48acd0d7595b25c5e9eddfbfabb00b15b7661e3441c9edb55f7ad4168433661d",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/fly.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9658,
+        "bleed_ratio": 0.0083,
+        "weighted_psnr": 19.78,
+        "face_roi_psnr": 16.58
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t4_t6.lua",
+      "status": "gate3_approved"
+    },
+    "pet.giraffe": {
+      "id": "giraffe",
+      "kind": "pet",
+      "role": "golden",
+      "master_artwork": "art_work/masters/master_giraffe_v1_1796225327383.jpg",
+      "master_sha256": "7cb4c5269bbe8e29c36d3d0b924c45a677d4e321da74045c092d489794e83dfb",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/giraffe.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9359,
+        "bleed_ratio": 0.0151,
+        "weighted_psnr": 21.04,
+        "face_roi_psnr": 11.62
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t1_t3.lua",
+      "status": "gate3_approved"
+    },
+    "pet.gorilla": {
+      "id": "gorilla",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_gorilla_v1.jpg",
+      "master_sha256": "afd60864008c50bd5c51ec988d0417658f264449b1e9d7c92eb33ff60e8447de",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/gorilla.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9698,
+        "bleed_ratio": 0.0135,
+        "weighted_psnr": 22.08,
+        "face_roi_psnr": 15.75
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t4_t6.lua",
+      "status": "gate3_approved"
+    },
+    "pet.hedgehog": {
+      "id": "hedgehog",
+      "kind": "pet",
+      "role": "holdout",
+      "master_artwork": "art_work/masters/master_hedgehog_v1.jpg",
+      "master_sha256": "2cb24b36aca7b6fdc7a72ad0bd881d218e6875e912b6b26bd0ceb6ca84c33b2b",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/hedgehog.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9695,
+        "bleed_ratio": 0.009,
+        "weighted_psnr": 18.46,
+        "face_roi_psnr": 13.74
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t1_t3.lua",
+      "status": "gate3_approved"
+    },
+    "pet.hippo": {
+      "id": "hippo",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_hippo_v1.jpg",
+      "master_sha256": "4caed72d4dd6f1628c3181f2fc1e9946b6f0fe879e3f4f88ccbd7852cd680277",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/hippo.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9682,
+        "bleed_ratio": 0.0101,
+        "weighted_psnr": 20.38,
+        "face_roi_psnr": 14.05
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t4_t6.lua",
+      "status": "gate3_approved"
+    },
+    "pet.horse": {
+      "id": "horse",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_horse_v1_1796252110215.jpg",
+      "master_sha256": "29e692b5c0572f0b5feb24edf1c1cad4516ac5d8bc6f9104c354600518ba703c",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/horse.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9219,
+        "bleed_ratio": 0.0313,
+        "weighted_psnr": 21.54,
+        "face_roi_psnr": 13.48
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t1_t3.lua",
+      "status": "gate3_approved"
+    },
+    "pet.kangaroo": {
+      "id": "kangaroo",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_kangaroo_v1.jpg",
+      "master_sha256": "eaf1a4d78f715e6ec7d6e04cb371bacea2a0a4ff79b9b06a60145909a24f78dc",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/kangaroo.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9604,
+        "bleed_ratio": 0.0141,
+        "weighted_psnr": 20.07,
+        "face_roi_psnr": 12.91
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t1_t3.lua",
+      "status": "gate3_approved"
+    },
+    "pet.leopard": {
+      "id": "leopard",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_leopard_v1.jpg",
+      "master_sha256": "29808a5444c41f143fe9c9fd3b5ac72120f8539077b9d1ff40e473444838ac53",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/leopard.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9034,
+        "bleed_ratio": 0.029,
+        "weighted_psnr": 17.23,
+        "face_roi_psnr": 11.34
+      },
+      "remediated_round": "v6.5_remediation",
+      "target_lua": "src/autopets/art_turtle_t4_t6.lua",
+      "status": "gate3_approved"
+    },
+    "pet.mammoth": {
+      "id": "mammoth",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_mammoth_v1.jpg",
+      "master_sha256": "14aaf0a1a478f182b9acafc50a13b758e2058138a5ee4503b087de13a20f0d05",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/mammoth.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9531,
+        "bleed_ratio": 0.0246,
+        "weighted_psnr": 19.91,
+        "face_roi_psnr": 13.24
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t4_t6.lua",
+      "status": "gate3_approved"
+    },
+    "pet.monkey": {
+      "id": "monkey",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_monkey_v1.jpg",
+      "master_sha256": "bc81092a3d8b907750ecaacd48cf3ad82491fee3a189b2c946d51e540e265bca",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/monkey.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.8012,
+        "bleed_ratio": 0.0099,
+        "weighted_psnr": 19.7,
+        "face_roi_psnr": 13.05
+      },
+      "remediated_round": "v6.5_remediation",
+      "target_lua": "src/autopets/art_turtle_t4_t6.lua",
+      "status": "gate3_approved"
+    },
+    "pet.mosquito": {
+      "id": "mosquito",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_mosquito_v1.jpg",
+      "master_sha256": "09d029d1d583eaaeeff5524e8592bd74a0c81ccb3a18be05fabdd9837a731ee8",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/mosquito.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9489,
+        "bleed_ratio": 0.0225,
+        "weighted_psnr": 21.21,
+        "face_roi_psnr": 15.07
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t1_t3.lua",
+      "status": "gate3_approved"
+    },
+    "pet.otter": {
+      "id": "otter",
+      "kind": "pet",
+      "role": "golden",
+      "master_artwork": "art_work/masters/master_otter_v1_1796225226449.jpg",
+      "master_sha256": "41f6ae4becc4419a78bd1a790105ef4e003e9bdea98608d733ff40d82d3005c4",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/otter.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.96,
+        "bleed_ratio": 0.0103,
+        "weighted_psnr": 20.57,
+        "face_roi_psnr": 13.21
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t1_t3.lua",
+      "status": "gate3_approved"
+    },
+    "pet.ox": {
+      "id": "ox",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_ox_v1.jpg",
+      "master_sha256": "3e159abaa3ec95953a4542d76881b069ccf9ec8a5e665dea47818ca4b57bc8e1",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/ox.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9413,
+        "bleed_ratio": 0.0159,
+        "weighted_psnr": 19.58,
+        "face_roi_psnr": 12.55
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t1_t3.lua",
+      "status": "gate3_approved"
+    },
+    "pet.parrot": {
+      "id": "parrot",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_parrot_v1.jpg",
+      "master_sha256": "7c519cf99299c7a74fa2cf2f013625f9f8698c908f1312b22a7fe2bfa7cd5ec4",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/parrot.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9369,
+        "bleed_ratio": 0.0214,
+        "weighted_psnr": 18.98,
+        "face_roi_psnr": 14.06
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t4_t6.lua",
+      "status": "gate3_approved"
+    },
+    "pet.peacock": {
+      "id": "peacock",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_peacock_v1.jpg",
+      "master_sha256": "c9282cf41f73f7ab5fdb352dda004205e2b526e6632283266140d7262cb4e3a5",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/peacock.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9682,
+        "bleed_ratio": 0.0089,
+        "weighted_psnr": 19.79,
+        "face_roi_psnr": 15.14
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t1_t3.lua",
+      "status": "gate3_approved"
+    },
+    "pet.penguin": {
+      "id": "penguin",
+      "kind": "pet",
+      "role": "holdout",
+      "master_artwork": "art_work/masters/master_penguin_v1.jpg",
+      "master_sha256": "d23e41d4d195b9588302c9f934f7248c7c008422497af75e90004e40bff14072",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/penguin.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9762,
+        "bleed_ratio": 0.007,
+        "weighted_psnr": 21.21,
+        "face_roi_psnr": 13.14
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t4_t6.lua",
+      "status": "gate3_approved"
+    },
+    "pet.pig": {
+      "id": "pig",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_pig_v1.jpg",
+      "master_sha256": "a0b9c8604631d9758d39330e8405afa75d7e34f5659371dccd09287467558bdb",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/pig.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9562,
+        "bleed_ratio": 0.0151,
+        "weighted_psnr": 18.93,
+        "face_roi_psnr": 14.02
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t1_t3.lua",
+      "status": "gate3_approved"
+    },
+    "pet.pigeon": {
+      "id": "pigeon",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_pigeon_v1.jpg",
+      "master_sha256": "f6184b417aaa34b812943bbe7d4450214bd16721c9a436f293e60327dee5f2b9",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/pigeon.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9661,
+        "bleed_ratio": 0.0097,
+        "weighted_psnr": 21.65,
+        "face_roi_psnr": 13.74
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t1_t3.lua",
+      "status": "gate3_approved"
+    },
+    "pet.rabbit": {
+      "id": "rabbit",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_rabbit_v1.jpg",
+      "master_sha256": "9db8a09e8f11afef747dcb32e16bb37192980c1aea3902c0d7b96b743dbb8a83",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/rabbit.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9702,
+        "bleed_ratio": 0.0084,
+        "weighted_psnr": 18.48,
+        "face_roi_psnr": 11.95
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t1_t3.lua",
+      "status": "gate3_approved"
+    },
+    "token.ram": {
+      "id": "ram",
+      "kind": "token",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_ram_v1.jpg",
+      "master_sha256": "5b3a418349c55f21d5367a297f553db1cf99cf71cca9b64e1dc88a79978bf55d",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/ram.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9572,
+        "bleed_ratio": 0.0113,
+        "weighted_psnr": 17.1,
+        "face_roi_psnr": 12.23
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t1_t3.lua",
+      "status": "gate3_approved"
+    },
+    "pet.rat": {
+      "id": "rat",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_rat_v1.jpg",
+      "master_sha256": "ae58a0b72f83dec900b6ced82a829d5acab60393a00813298480c1a363271726",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/rat.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9326,
+        "bleed_ratio": 0.0145,
+        "weighted_psnr": 19.19,
+        "face_roi_psnr": 13.97
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t1_t3.lua",
+      "status": "gate3_approved"
+    },
+    "pet.rhino": {
+      "id": "rhino",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_rhino_v1.jpg",
+      "master_sha256": "ecda1b1e89a1f3dc661c34d7ff240c96a0377baac1fa8f1cbc13250106743eb6",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/rhino.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9429,
+        "bleed_ratio": 0.0132,
+        "weighted_psnr": 21.05,
+        "face_roi_psnr": 14.91
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t4_t6.lua",
+      "status": "gate3_approved"
+    },
+    "pet.rooster": {
+      "id": "rooster",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_rooster_v1.jpg",
+      "master_sha256": "14ff4c8f54d5f5ac6c71d9a0707fce81c5c7d282a4cb1cc0d4fdfe2fd5deff3b",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/rooster.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9483,
+        "bleed_ratio": 0.0195,
+        "weighted_psnr": 21.14,
+        "face_roi_psnr": 15.21
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t4_t6.lua",
+      "status": "gate3_approved"
+    },
+    "pet.scorpion": {
+      "id": "scorpion",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_scorpion_v1.jpg",
+      "master_sha256": "dd72bbbda1d852b05585b784bbdc9e58b46e9c1245e7ffb6539ea2964044f16c",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/scorpion.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9328,
+        "bleed_ratio": 0.0317,
+        "weighted_psnr": 20.41,
+        "face_roi_psnr": 15.35
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t4_t6.lua",
+      "status": "gate3_approved"
+    },
+    "pet.seal": {
+      "id": "seal",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_seal_v1.jpg",
+      "master_sha256": "94e52df8c82869f8986c57410b1de6d9c53d6d73e4a3ca1bd9bc3a29273d31bd",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/seal.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9657,
+        "bleed_ratio": 0.0099,
+        "weighted_psnr": 21.44,
+        "face_roi_psnr": 13.91
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t4_t6.lua",
+      "status": "gate3_approved"
+    },
+    "pet.shark": {
+      "id": "shark",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_shark_v1.jpg",
+      "master_sha256": "7702fa64564b37d8d9fb4073e5c3b9459da70faeafe60583907928d758f4b00c",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/shark.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9734,
+        "bleed_ratio": 0.0099,
+        "weighted_psnr": 20.79,
+        "face_roi_psnr": 12.67
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t4_t6.lua",
+      "status": "gate3_approved"
+    },
+    "pet.sheep": {
+      "id": "sheep",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_sheep_v1.jpg",
+      "master_sha256": "6a22a0b11e62923f0183d52b761d3ec6036696dc42af253eb2acee510501de86",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/sheep.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9621,
+        "bleed_ratio": 0.0114,
+        "weighted_psnr": 19.1,
+        "face_roi_psnr": 12.77
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t1_t3.lua",
+      "status": "gate3_approved"
+    },
+    "pet.skunk": {
+      "id": "skunk",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_skunk_v1.jpg",
+      "master_sha256": "388069f70dad69da4046ab22fa094bda89706c27220b0470d594adec295156fb",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/skunk.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9477,
+        "bleed_ratio": 0.0292,
+        "weighted_psnr": 18.56,
+        "face_roi_psnr": 14.46
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t4_t6.lua",
+      "status": "gate3_approved"
+    },
+    "rare.sloth": {
+      "id": "sloth",
+      "kind": "rare",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_sloth_v1.jpg",
+      "master_sha256": "cfea5a1e5cca7e7180aba552899721119cf3ad89f6a5e10f79428057acc48f05",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/sloth.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9637,
+        "bleed_ratio": 0.011,
+        "weighted_psnr": 20.9,
+        "face_roi_psnr": 15.99
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t4_t6.lua",
+      "status": "gate3_approved"
+    },
+    "pet.snail": {
+      "id": "snail",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_snail_v1.jpg",
+      "master_sha256": "f0c3552866a952329b0b873bd0a2c30255533db0adaded31d9f0fa047c78b903",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/snail.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9712,
+        "bleed_ratio": 0.0104,
+        "weighted_psnr": 19.17,
+        "face_roi_psnr": 12.98
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t1_t3.lua",
+      "status": "gate3_approved"
+    },
+    "pet.snake": {
+      "id": "snake",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_snake_v1.jpg",
+      "master_sha256": "672678fc4ebef6f2fc9dea8be2f137d58e9b0ce43919b3389e41268483eee626",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/snake.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.981,
+        "bleed_ratio": 0.0079,
+        "weighted_psnr": 22.68,
+        "face_roi_psnr": 15.42
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t4_t6.lua",
+      "status": "gate3_approved"
+    },
+    "pet.spider": {
+      "id": "spider",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_spider_v1.jpg",
+      "master_sha256": "a47f255dab91bd9de7b89e52c4bc53d1dd04656d0fca39edae709b8d4562d769",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/spider.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9721,
+        "bleed_ratio": 0.0072,
+        "weighted_psnr": 18.75,
+        "face_roi_psnr": 16.34
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t1_t3.lua",
+      "status": "gate3_approved_p2_polish",
+      "gate3_note": "P2 non-blocking: legs tucked close to body; future polish could splay legs wider"
+    },
+    "pet.squirrel": {
+      "id": "squirrel",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_squirrel_v1.jpg",
+      "master_sha256": "0cf9bbd41e4fac3c07cf05fa234b67746a93b8cfda4d0265ff1ac3d7e40d3217",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/squirrel.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9546,
+        "bleed_ratio": 0.0223,
+        "weighted_psnr": 18.96,
+        "face_roi_psnr": 13.05
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t4_t6.lua",
+      "status": "gate3_approved"
+    },
+    "pet.swan": {
+      "id": "swan",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_swan_v1.jpg",
+      "master_sha256": "9a54c7d6dc7c07ef3ea7ba94bcd9ecd74f289c79fc0b97b707d2fed4ee172d7d",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/swan.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9634,
+        "bleed_ratio": 0.0113,
+        "weighted_psnr": 18.49,
+        "face_roi_psnr": 10.46
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t1_t3.lua",
+      "status": "gate3_approved"
+    },
+    "pet.tiger": {
+      "id": "tiger",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_tiger_v1.jpg",
+      "master_sha256": "93b8b6d65d505c35eaa6478b3dbf9d4b0936b22876b2104e4124c61d67a59fa1",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/tiger.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9488,
+        "bleed_ratio": 0.0175,
+        "weighted_psnr": 16.65,
+        "face_roi_psnr": 10.33
+      },
+      "remediated_round": "v6.5_remediation",
+      "target_lua": "src/autopets/art_turtle_t4_t6.lua",
+      "status": "gate3_approved"
+    },
+    "pet.turkey": {
+      "id": "turkey",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_turkey_v1.jpg",
+      "master_sha256": "5dd663abc1e872ef904b18683cf52d09b765f2dc31b294e0cde2fb9b6ff5ca45",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/turkey.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9578,
+        "bleed_ratio": 0.0168,
+        "weighted_psnr": 19.36,
+        "face_roi_psnr": 18.38
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t4_t6.lua",
+      "status": "gate3_approved_p2_polish",
+      "gate3_note": "P2 non-blocking: reddish-brown head/body values close at 44px"
+    },
+    "pet.turtle": {
+      "id": "turtle",
+      "kind": "pet",
+      "role": "golden",
+      "master_artwork": "art_work/masters/master_turtle_v1_1796225372169.jpg",
+      "master_sha256": "f2087aee2c751b746dc3fb433bb0f29583aa75a052a272a5701a4f8a089ad7fc",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/turtle.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9677,
+        "bleed_ratio": 0.0082,
+        "weighted_psnr": 20.76,
+        "face_roi_psnr": 12.6
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t4_t6.lua",
+      "status": "gate3_approved"
+    },
+    "pet.whale": {
+      "id": "whale",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_whale_v1.jpg",
+      "master_sha256": "5af6b0d64a22d5be69ed333d8d872da62f872b861766330d096a2b09ab726b49",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/whale.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9668,
+        "bleed_ratio": 0.012,
+        "weighted_psnr": 21.82,
+        "face_roi_psnr": 16.03
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t4_t6.lua",
+      "status": "gate3_approved"
+    },
+    "pet.wolverine": {
+      "id": "wolverine",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_wolverine_v1.jpg",
+      "master_sha256": "1f7c71b28deedf742a560e3ebb1942dbafdb5868680a4dc3ed90966448d4fd2b",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/wolverine.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9655,
+        "bleed_ratio": 0.0077,
+        "weighted_psnr": 22.07,
+        "face_roi_psnr": 14.86
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t4_t6.lua",
+      "status": "gate3_approved"
+    },
+    "pet.worm": {
+      "id": "worm",
+      "kind": "pet",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_worm_v1.jpg",
+      "master_sha256": "ea42316c0191519013486a8f7cca53dc6eb56250344bf8d34d9f730b1b80eaed",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/worm.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9486,
+        "bleed_ratio": 0.0187,
+        "weighted_psnr": 20.35,
+        "face_roi_psnr": 11.97
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t1_t3.lua",
+      "status": "gate3_approved"
+    },
+    "token.zombie_cricket": {
+      "id": "zombie_cricket",
+      "kind": "token",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_zombie_cricket_v1.jpg",
+      "master_sha256": "82e14a201ac58adaf0dc3caf369de733ac8fd7eac10ee7775bc1b014a7a0aebd",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/zombie_cricket.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9124,
+        "bleed_ratio": 0.0222,
+        "weighted_psnr": 18.58,
+        "face_roi_psnr": 11.78
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t1_t3.lua",
+      "status": "gate3_approved"
+    },
+    "token.zombie_fly": {
+      "id": "zombie_fly",
+      "kind": "token",
+      "role": "rollout",
+      "master_artwork": "art_work/masters/master_zombie_fly_v1.jpg",
+      "master_sha256": "b7c2b5b5a34986221f749ea5f11cce0d430c40ea11e2b37769dc7315825375c6",
+      "generator_channel": "antigravity_generate_image",
+      "generator_model": "gemini-3.1-flash-image",
+      "style_reference": [
+        "art_work/masters/master_beaver_v1_1796225227095.jpg",
+        "art_work/masters/master_otter_v1_1796225226449.jpg"
+      ],
+      "fit_route": "Route_B2_v6.5_paired_outline",
+      "fitted_json": "art_work/rollout/zombie_fly.json",
+      "layer_count": 44,
+      "canvas": 100,
+      "no_auto_rim": true,
+      "metrics": {
+        "silhouette_iou": 0.9677,
+        "bleed_ratio": 0.0117,
+        "weighted_psnr": 20.9,
+        "face_roi_psnr": 13.83
+      },
+      "remediated_round": "none",
+      "target_lua": "src/autopets/art_turtle_t1_t3.lua",
+      "status": "gate3_approved"
+    }
+  },
+  "fitter_version": "v6.3_paired_outline",
+  "fitter_sha256": "4e63c7beaaaa3a2289b4566bb1153fbf757e8c580aad3594b3dc85f5eb8c5db7",
+  "preprocess_sha256": "0e4d19e11091b7dc1e56037a9766ddb0208e17996387a3b0f4e66bec0c861d84",
+  "selected_route": "B2_expanded_official_primitives_paired_outline_100x100_float",
+  "layer_budget_cap": 44,
+  "holdout_samples": [
+    "hedgehog",
+    "penguin"
+  ],
+  "total_animals_and_tokens": 68,
+  "food_and_perk_unification": {
+    "count": 38,
+    "regular_foods": 18,
+    "generated_foods": 9,
+    "perks": 11,
+    "target_lua": "src/autopets/art_turtle_items.lua",
+    "white_rim_layers_removed": 143,
+    "status": "unified_dark_outline_zero_white_halo"
+  },
+  "rollout_summary": {
+    "total_entities": 68,
+    "missing_eye_count": 0,
+    "zero_eye_non_bus_count": 0,
+    "averages": {
+      "silhouette_iou": 0.9511,
+      "bleed_ratio": 0.0146,
+      "weighted_psnr": 20.17,
+      "face_roi_psnr": 13.83
+    },
+    "remediation_6": {
+      "tiger": {
+        "silhouette_iou": 0.9488,
+        "bleed_ratio": 0.0175,
+        "weighted_psnr": 16.65,
+        "face_roi_psnr": 10.33,
+        "eyes_in_master": 2,
+        "eyes_rendered": 2
+      },
+      "leopard": {
+        "silhouette_iou": 0.9034,
+        "bleed_ratio": 0.029,
+        "weighted_psnr": 17.23,
+        "face_roi_psnr": 11.34,
+        "eyes_in_master": 2,
+        "eyes_rendered": 2
+      },
+      "monkey": {
+        "silhouette_iou": 0.8012,
+        "bleed_ratio": 0.0099,
+        "weighted_psnr": 19.7,
+        "face_roi_psnr": 13.05,
+        "eyes_in_master": 2,
+        "eyes_rendered": 2
+      },
+      "flamingo": {
+        "silhouette_iou": 0.9349,
+        "bleed_ratio": 0.0274,
+        "weighted_psnr": 20.64,
+        "face_roi_psnr": 12.95,
+        "eyes_in_master": 1,
+        "eyes_rendered": 1
+      },
+      "deer": {
+        "silhouette_iou": 0.8756,
+        "bleed_ratio": 0.0313,
+        "weighted_psnr": 21.57,
+        "face_roi_psnr": 11.88,
+        "eyes_in_master": 2,
+        "eyes_rendered": 2
+      },
+      "bee": {
+        "silhouette_iou": 0.9595,
+        "bleed_ratio": 0.0067,
+        "weighted_psnr": 18.61,
+        "face_roi_psnr": 15.18,
+        "eyes_in_master": 2,
+        "eyes_rendered": 2
+      }
+    }
+  },
+  "gate3_blind_review": {
+    "date": "2026-12-02",
+    "verdict": "APPROVE_WITH_MINOR_POLISH",
+    "commercial_score_v5_v6": 8.5,
+    "commercial_score_v4_baseline": 5.4,
+    "p1_blockers": 0,
+    "p2_asset_notes": [
+      "spider",
+      "badger",
+      "turkey",
+      "cricket"
+    ],
+    "missing_eyes": 0,
+    "lookalike_groups_passed": "7/7",
+    "report": "docs/evidence/v5-gate3-blind-review.md"
+  }
+}

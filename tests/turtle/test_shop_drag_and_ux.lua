@@ -86,7 +86,7 @@ local function build_mock_root()
 
     local bases = {}
     for i = 1, 5 do
-        bases[#bases + 1] = make_node("TeamPad" .. i, common.COORDS.shop_team_x[i], common.COORDS.shop_team_y - 28, 108, 24)
+        bases[#bases + 1] = make_node("TeamPad" .. i, common.COORDS.shop_team_x[i], common.COORDS.shop_team_y - 34, 116, 22)
         bases[#bases + 1] = make_node("OfferFrame" .. i)
         bases[#bases + 1] = make_node("OfferPaper" .. i)
     end
@@ -750,7 +750,7 @@ for _, case in ipairs(room_same_id) do
             end
             local release = drag_to(hit, case.x, shelf_y, case.to_x, case.to_y, 51)
             if case.preview then
-                assert(toast.visible and toast.text == "松手喂食" and pad.w == 124,
+                assert(toast.visible and toast.text == "松手喂食" and pad.w == 130,
                     "expected feed feedback before the host refresh")
             end
             if case.countdown then
@@ -786,11 +786,11 @@ for _, case in ipairs(room_same_id) do
                 assert(current.id == offer.id and (current.offer_uid ~= offer.offer_uid) == (case.stale == true),
                     "host must preserve identity only for continuing stock")
                 if case.stale then
-                    assert(toast.text ~= "松手喂食" and pad.w == 108, "rotated stock left stale drag feedback")
+                    assert(toast.text ~= "松手喂食" and pad.w == 116, "rotated stock left stale drag feedback")
                     hit:fire("CursorDrag", release)
-                    assert(toast.text ~= "松手喂食" and pad.w == 108, "stale movement brought back drag feedback")
+                    assert(toast.text ~= "松手喂食" and pad.w == 116, "stale movement brought back drag feedback")
                 else
-                    assert(toast.visible and toast.text == "松手喂食" and pad.w == 124,
+                    assert(toast.visible and toast.text == "松手喂食" and pad.w == 130,
                         "continuing stock must retain the drop prompt and highlight")
                 end
                 assert(#shop_packets() == (case.stale and 1 or 0), "stock refresh sent another operation")
