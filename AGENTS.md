@@ -1,8 +1,23 @@
-# 小动物自走棋
+# 项目协作
+
+《小动物自走棋》是原神千星奇域 UGC。日常从主仓最新 `origin/develop` 切隔离短分支，通过同仓 PR 集成。`main` / `release` / `releases/**` 仅承接发布。先核对用户目标、目标分支、在途 PR 与任务，保护他人工作树、唯一证据和已有成果。
 
 - [产品范围](docs/PRODUCT.md) · [Backlog.md 任务](backlog/tasks/)（CLI 1.53.0） · [架构](docs/ARCHITECTURE.md)
 - [规则与设计](docs/design/README.md) · [生效设计清单](docs/design/manifest.json) · [美术管线](docs/ART_PIPELINE.md)
 - **SPDD**：Lite 直接实现。Standard / Full 涉及需长期保留的设计知识时，沿用[现有设计](docs/design/README.md)或[规格](docs/specs/)维护活规格（Living Spec），记录设计意图、契约和验收条件。已冻结设计及证据按既有流程保留，任务沿用 Backlog.md。
-- [Lua 领域引擎](src/autopets/) · [千星适配](platform/) · [本地试玩](README.md#开发入口)
-- [源码回归](scripts/check.sh) · [QA 与验收](docs/QA.md) · [PR 检查](.github/workflows/project-checks.yml)
-- [隔离构建与回读](platform/TOOLCHAIN.md) · [GIL 交付](.github/workflows/game-delivery.yml) · [官方客户端验收](platform/GAME.md#官方客户端验收)
+- [Lua 领域引擎](src/autopets/) · [千星适配](platform/) · [本地试玩](README.md#开发入口) · [QA 与验收](docs/QA.md)
+
+## 隔离环境验证
+
+| 需要验证 | 现有入口 |
+| --- | --- |
+| 工具与环境 | Node.js 22、Lua 5.3/5.4、Backlog.md 1.53.0；固定 MCP 与模拟器准备见[工具链](platform/TOOLCHAIN.md)。 |
+| 文档、配置、设计绑定 | `git diff --check <BASE> HEAD`、`node scripts/check-design.mjs pr <BASE>`、`sh scripts/check-frozen-design.sh`。 |
+| 规则与 Turtle 定向回归 | `sh scripts/check-turtle.sh --fast`（16 种子双版本 Lua + 原生布局）或 `sh scripts/check.sh`（全量 64 种子）。 |
+| 原生 GIL 构建与模拟器复验 | `MILIASTRA_ALLOW_LIVE_WRITE=0 node tests/native/verify-turtle-native.mjs <MCP> <隔离目录> lua5.3 <新候选目录> --delivery` 与 `node scripts/verify-turtle-v4-sim.mjs --gil <GIL> --out <输出目录>`。 |
+
+## 合入与发布
+
+- 在 Codex Cloud、Dot VM 等隔离环境按影响验证。在 PR 正文附 `Work-Item: TASK-…` 与 `Design-Version: v…`，记录 PR HEAD、实际 BASE、合并树、执行命令、结果与未验项。由独立只读会话审查实际候选。等价验证复用一次，身份或影响变化时补验受影响部分。
+- 按[PR 集成](docs/QA.md#pr-集成)核对身份和独立评审后正常 Squash Merge（如 `gh pr merge <PR> --squash --match-head-commit <HEAD> --delete-branch`）。**日常 `develop` PR 无需等待 GitHub Actions 状态或 Full CI**。合后核对实际提交与源码树，确认源分支无新增工作再清理短分支。缺必要验证记 BLOCKED，不适用记 N/A。
+- 正式 GIL 交付见 [Game delivery](.github/workflows/game-delivery.yml)，官方客户端验收见 [官方客户端验收](platform/GAME.md#官方客户端验收)。千星 MCP 保持 `MILIASTRA_ALLOW_LIVE_WRITE=0`，只写副本；不得以模拟器冒充官方真机验收，正式发布由 Owner 人工确认并操作。

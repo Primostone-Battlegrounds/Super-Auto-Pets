@@ -14,13 +14,15 @@
 
 ## PR 集成
 
-向 `develop` 提交 PR 时，正文的 `Work-Item: TASK-…` 和 `Design-Version: v…` 绑定 Backlog 和当前实现生效的设计。`PR metadata` 核对这些绑定，编辑正文时仅复跑这项检查。`Project checks` 独立验证提交，按影响范围执行文档检查、`check.sh --fast` 或 Full。Full 执行双运行时全量回归、隔离 GIL 构建与回读、模拟器复验及分层验收，历史原生探针按影响触发。CI 结论、评审和待验项记录在 GitHub PR。合并条件以 GitHub 的实际配置为准。
+沿用主仓 `develop` 隔离短分支与同仓 PR 集成流程（以线上 `Core branch protection` Ruleset 为准：保留 PR 集成、防强推与防删除，`develop` 无强制 CI 状态检查）：
 
-需在 PR 上执行全部原生探针时，在正文单列 `CI-Profile: Full`。创建 PR、推送提交、重新打开或标记为 Ready for review 时读取该字段。修改目标分支后，通过同样的 PR 事件触发目标分支上的提交验证。
+1. 从最新 `origin/develop` 切短分支，在隔离环境按影响范围运行必要验证（文档/配置跑 `git diff --check`、`node scripts/check-design.mjs pr <BASE>`、`sh scripts/check-frozen-design.sh`；规则与原生改动跑 `sh scripts/check-turtle.sh --fast` 或 `sh scripts/check.sh`，高风险/交付改动补跑隔离 GIL 回读与 Beyond Simulator 复验）。
+2. PR 正文附 `Work-Item: TASK-…` 与 `Design-Version: v…`，记录精确 `HEAD`、`BASE`、候选树、执行命令、结果与未验项，并由独立只读会话审查实际组合及证据。
+3. **日常 `develop` PR 无需等待 GitHub Actions 状态或 Full CI**（`PR metadata` 与 `Project checks` 仅对 `main` / `release` / `releases/**` 的 PR 自动触发，`Project checks` 保留手动 `workflow_dispatch` 诊断入口）。核对身份与独立评审后使用 `gh pr merge <PR> --squash --match-head-commit <HEAD> --delete-branch` 正常合并，合后核对实际源码树并清理干净短分支。缺必要验证记 BLOCKED，不适用记 N/A。
 
 ## 持续交付验收
 
-`Game delivery` 在 `develop` 更新后构建一次完整 Turtle GIL，使用同一份文件做原生回读、模拟器验证和下载校验。工作流以 `super-auto-pets-v<版本>-<buildId>.gil` 上传原始 GIL，并用同次工件 ID 回下载。Summary 提供下载链接、Git SHA、GIL SHA-256、`buildId` 和登录要求。同次运行的 `game-evidence-<buildId>` 工件保留 `BUILD.json`、`ACCEPTANCE.json`、`SHA256SUMS`、下载回执 `DOWNLOAD.json`、各层验证记录和夹具许可。工程全量校验时，将同次下载的 GIL 复制为工程证据目录根部的 `super-auto-pets.gil`，再运行 `sha256sum --strict -c SHA256SUMS`。涉及交付工作流或回下载检查的同仓 PR 在 `Project checks` 中复用本次构建的 GIL，执行同一套传输验证。[固定下载入口](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/actions/workflows/game-delivery.yml?query=branch%3Adevelop)
+`Game delivery` 在 `develop` 合入实际代码或资产变更后自动构建一次完整 Turtle GIL（纯文档与治理配置变更通过 `paths-ignore` 跳过冗余构建），使用同一份文件做原生回读、模拟器验证和下载校验。工作流以 `super-auto-pets-v<版本>-<buildId>.gil` 上传原始 GIL，并用同次工件 ID 回下载。Summary 提供下载链接、Git SHA、GIL SHA-256、`buildId` 和登录要求。同次运行的 `game-evidence-<buildId>` 工件保留 `BUILD.json`、`ACCEPTANCE.json`、`SHA256SUMS`、下载回执 `DOWNLOAD.json`、各层验证记录和夹具许可。工程全量校验时，将同次下载的 GIL 复制为工程证据目录根部的 `super-auto-pets.gil`，再运行 `sha256sum --strict -c SHA256SUMS`。涉及交付工作流或回下载检查的发布 PR 在 `Project checks` 中复用本次构建的 GIL，执行同一套传输验证。[固定下载入口](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/actions/workflows/game-delivery.yml?query=branch%3Adevelop)
 
 项目最早采用 ZIP 托管交付。合入提交 `a23f1bef22a5595528ce7333c852892e77547cc9` 的工件回下载后校验了 GitHub 归档散列、五项根目录文件、包内四项校验和与 `BUILD.json` 的 Git SHA。[首次成功运行](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/actions/runs/45324002378)
 
