@@ -934,5 +934,277 @@ test("formal game_ui OnDisable and show_section stop room audio and unbind AP_Ro
     assert(active() == nil and handlers["AP_RoomView"] == nil and handlers["AP_GameLobby"] == nil)
 end)
 
+for _, phase in ipairs({"pressed", "dragging", "dragging without down", "unnumbered touch", "released", "without trailing click"}) do
+    test("Turtle food pagination cancels the old gesture: " .. phase, function()
+        local env, node, _, _, _, _, _, _, _, _, app_ref = host("platform/turtle_ui.lua", "Stage/")
+        local old_color, old_enum, old_game = _G.Color, _G.Enum, _G.game
+        _G.Color, _G.Enum, _G.game = env.Color, env.Enum, env.game
+        local ok, err = pcall(function()
+            local function event(touch, x, y)
+                return {touchId = touch, GetUIPos = function() return 640 + x, 360 + y end}
+            end
+            local touch = phase ~= "unnumbered touch" and 40 or nil
+            local start, freeze, empty = event(touch, 208, -146), event(touch, -340, -314), event(touch, 600, 200)
+            local food1, food2 = node("OfferFront/Food1/Hit"), node("OfferFront/Food2/Hit")
+            local pager, label = node("ShopFront/BtnFoodNextHit"), node("ShopFront/BtnFoodNextLabel")
+            local toast, name = node("ShopFront/ToastBar"), node("OfferFront/Food1/Name")
+            local function next_page() pager.click({touchId = 41}) end
+
+            env.OnStart()
+            node("LobbyFront/BtnArenaHit").click({touchId = 41})
+            local app = assert(app_ref())
+            local store = assert(app.raw.session.run.shop)
+            for _, id in ipairs({"honey", "cupcake", "meat_bone"}) do assert(store:add_food_offer(id)) end
+            env.OnEnable()
+            local shop = assert(app.view_model().shop)
+            assert(pager.active and #shop.foods == 4 and name.text == shop.foods[1].name)
+            if phase ~= "dragging without down" then food1.down(start) end
+            if phase ~= "pressed" then
+                food1.begin(start)
+                food1.drag(freeze)
+                assert(toast.visible and toast.text == "松手冻结")
+            end
+            if phase == "released" then food1.finish(empty) end
+
+            next_page()
+            assert(label.text == "切换食物 >" and name.text == shop.foods[3].name and not toast.visible)
+            if phase == "pressed" then food1.begin(start) end
+            if phase ~= "released" then
+                food1.drag(freeze)
+                food1.finish(freeze)
+            end
+            assert(not store.foods[1].frozen and not store.foods[3].frozen and store.gold == 10,
+                "the cancelled release must not change either page's stock")
+            if phase ~= "without trailing click" then
+                local other = event(42, 354, -146)
+                food2.down(other)
+                food1.click(freeze)
+                local stale = app.raw.shop_ctrl.selection
+                assert(not stale, stale and ("old click selected %s slot %d"):format(stale.kind, stale.index))
+                food2.click(other)
+                assert(app.raw.shop_ctrl.selection.index == 4, "a different touch must still select food")
+                food2.down(other)
+                food2.click(other)
+            end
+
+            food1.down(start)
+            food1.click(start)
+            assert(app.raw.shop_ctrl.selection.index == 3, "a new gesture can reuse the old touch ID")
+            food1.down(start)
+            food1.click(start)
+            food1.down(start)
+            food1.begin(start)
+            food1.drag(freeze)
+            food1.finish(freeze)
+            food1.click(freeze)
+            assert(store.foods[3].frozen and not store.foods[1].frozen, "a fresh drag uses the new page")
+            next_page()
+            assert(label.text == "切换食物 >" and name.text == shop.foods[1].name)
+            env.OnDestroy()
+        end)
+        _G.Color, _G.Enum, _G.game = old_color, old_enum, old_game
+        assert(ok, err)
+    end)
+end
+
+local function test_paged_food_interleave(name, scenario)
+    test("Turtle food pagination ownership: " .. name, function()
+        local env, node, _, _, _, _, _, _, _, _, app_ref = host("platform/turtle_ui.lua", "Stage/")
+        local old_color, old_enum, old_game = _G.Color, _G.Enum, _G.game
+        _G.Color, _G.Enum, _G.game = env.Color, env.Enum, env.game
+        local ok, err = pcall(function()
+            local function event(touch, x, y)
+                return {touchId = touch, GetUIPos = function() return 640 + x, 360 + y end}
+            end
+            env.OnStart()
+            node("LobbyFront/BtnArenaHit").click({touchId = 41})
+            local app = assert(app_ref())
+            local store = assert(app.raw.session.run.shop)
+            for _, id in ipairs({"honey", "cupcake", "meat_bone"}) do assert(store:add_food_offer(id)) end
+            env.OnEnable()
+
+            local food1, food2 = node("OfferFront/Food1/Hit"), node("OfferFront/Food2/Hit")
+            local pager, label = node("ShopFront/BtnFoodNextHit"), node("ShopFront/BtnFoodNextLabel")
+            local function next_page()
+                assert(pager.active)
+                pager.click({touchId = 41})
+                assert(label.text == "切换食物 >")
+            end
+            local function selection_index()
+                local selected = app.raw.shop_ctrl.selection
+                return selected and selected.index
+            end
+            scenario(food1, food2, next_page, selection_index, event, store, node("ShopFront/ToastBar"))
+            env.OnDestroy()
+        end)
+        _G.Color, _G.Enum, _G.game = old_color, old_enum, old_game
+        assert(ok, err)
+    end)
+end
+
+test_paged_food_interleave("presses on two different controls", function(food1, food2, next_page, selected, event)
+    local first, second = event(40, 208, -146), event(42, 354, -146)
+    food1.down(first)
+    food2.down(second)
+    next_page()
+
+    local independent = event(43, 354, -146)
+    food2.click(independent)
+    assert(selected() == 4, "a Click from a third touch needs no preceding Down")
+    food2.click(independent)
+    food1.click(first)
+    assert(not selected(), "the first touch's late Click must not select on the new page")
+    food2.click(second)
+    assert(not selected(), "the second touch's late Click must not select on the new page")
+    food1.down(first)
+    food1.click(first)
+    assert(selected() == 3, "the same touch ID can start a gesture on the new page")
+end)
+
+test_paged_food_interleave("numbered Down and unnumbered Click", function(food1, food2, next_page, selected, event)
+    food1.down(event(40, 208, -146))
+    next_page()
+
+    local independent = event(nil, 354, -146)
+    food2.click(independent)
+    assert(selected() == 4, "an unnumbered Click on a different control is independent")
+    food2.click(independent)
+    food1.click(event(nil, 208, -146))
+    assert(not selected(), "an unnumbered Click must match the old press by its control")
+    food1.down(event(40, 208, -146))
+    food1.click(event(nil, 208, -146))
+    assert(selected() == 3, "a fresh Down can finish through an unnumbered Click")
+end)
+
+for _, no_id in ipairs({"old EndDrag", "new drag"}) do
+    test_paged_food_interleave(no_id .. " without touchId", function(food1, food2, next_page, selected, event, store, toast)
+        local old_touch, old_end_touch, new_touch = 40, 40, 42
+        if no_id == "old EndDrag" then old_end_touch = nil else new_touch = nil end
+        local old_start, new_start = event(old_touch, 208, -146), event(new_touch, 354, -146)
+        local old_end, new_end = event(old_end_touch, -340, -314), event(new_touch, -340, -314)
+        food1.down(old_start)
+        food1.begin(old_start)
+        next_page()
+
+        food2.down(new_start)
+        food2.begin(new_start)
+        food2.drag(new_end)
+        assert(toast.visible and toast.text == "松手冻结")
+        food1.finish(old_end)
+        assert(not store.foods[1].frozen and not store.foods[4].frozen and toast.visible,
+            "a late EndDrag from the old hit node must leave the new drag active")
+        food2.finish(new_end)
+        food2.click(new_end)
+        assert(store.foods[4].frozen and not store.foods[1].frozen and not selected() and store.gold == 10,
+            "only the new drag's own EndDrag may freeze stock")
+    end)
+end
+
+test_paged_food_interleave("numbered release after an unnumbered drag", function(food1, _, _, selected, event, store)
+    local start, release = event(nil, 208, -146), event(40, -340, -314)
+    food1.down(start)
+    food1.begin(start)
+    food1.finish(release)
+    assert(store.foods[1].frozen and store.gold == 10, "the numbered EndDrag must freeze the food")
+    food1.click(release)
+    assert(not selected(), "the same numbered trailing Click must be suppressed")
+end)
+
+test_paged_food_interleave("numbered release after paging cancels an unnumbered drag",
+    function(food1, _, next_page, selected, event, store)
+        local start = event(nil, 208, -146)
+        local release = event(40, -340, -314)
+        local independent = event(42, 208, -146)
+        food1.down(start)
+        food1.begin(start)
+        next_page()
+        food1.finish(release)
+        assert(not store.foods[1].frozen and not store.foods[3].frozen and store.gold == 10)
+        food1.click(independent)
+        assert(selected() == 3, "a distinct numbered Click must still select on the new page")
+        food1.click(independent)
+        food1.click(release)
+        assert(not selected(), "the old drag's trailing Click must not select on the new page")
+        local fresh = event(40, 208, -146)
+        food1.down(fresh)
+        food1.click(fresh)
+        assert(selected() == 3, "a fresh Down can reuse the cancelled drag's ID")
+    end)
+
+test_paged_food_interleave("independent click and fresh Down after a numbered release", function(food1, _, _, selected, event, store)
+    local start, release = event(nil, 208, -146), event(40, -340, -314)
+    local independent = event(42, 208, -146)
+    food1.down(start)
+    food1.begin(start)
+    food1.finish(release)
+    assert(store.foods[1].frozen, "the first drag must freeze the food")
+    food1.click(independent)
+    assert(selected() == 1, "a distinct touch on the same hit node can click independently")
+    food1.click(independent)
+    food1.click(release)
+    assert(not selected(), "an independent Click must leave the trailing Click owned by its drag")
+
+    food1.down(start)
+    food1.begin(start)
+    food1.finish(release)
+    assert(not store.foods[1].frozen, "the second drag must unfreeze the food")
+    local fresh = event(40, 208, -146)
+    food1.down(fresh)
+    food1.click(fresh)
+    assert(selected() == 1, "a fresh Down can reuse the ID before the old trailing Click arrives")
+end)
+
+test("Turtle food pagination returns to the base slots after the last bonus food is used", function()
+    local env, node, _, _, _, _, _, _, _, _, app_ref = host("platform/turtle_ui.lua", "Stage/")
+    local old_color, old_enum, old_game = _G.Color, _G.Enum, _G.game
+    _G.Color, _G.Enum, _G.game = env.Color, env.Enum, env.game
+    local ok, err = pcall(function()
+        local function event(touch, x, y)
+            return {touchId = touch, GetUIPos = function() return 640 + x, 360 + y end}
+        end
+        env.OnStart()
+        node("LobbyFront/BtnArenaHit").click({touchId = 41})
+        local app = assert(app_ref())
+        local store = assert(app.raw.session.run.shop)
+        store.pets[1].id = "ant"
+        assert(app.buy_pet(1, 1))
+        for _, id in ipairs({"honey", "cupcake", "meat_bone"}) do assert(store:add_food_offer(id)) end
+        env.OnEnable()
+
+        local card1, card2 = node("OfferFront/Food1"), node("OfferFront/Food2")
+        local name1, name2 = card1:GetChild("Name"), card2:GetChild("Name")
+        local pager, label = node("ShopFront/BtnFoodNextHit"), node("ShopFront/BtnFoodNextLabel")
+        local food1, food2 = node("OfferFront/Food1/Hit"), node("OfferFront/Food2/Hit")
+        local foods = app.view_model().shop.foods
+        assert(pager.active and label.visible and label.text == "切换食物 >")
+        assert(name1.text == foods[1].name and name2.text == foods[2].name)
+        pager.click({touchId = 41})
+        assert(name1.text == foods[3].name and name2.text == foods[4].name)
+
+        local first, last = event(43, 208, -146), event(44, 354, -146)
+        food1.down(first)
+        food1.begin(first)
+        food1.finish(event(43, 48, 76))
+        food1.click(first)
+        assert(not store.foods[3] and store.foods[4] and pager.active and label.visible
+            and not card1.visible and card2.visible and name2.text == foods[4].name,
+            "a live fourth slot keeps the bonus page despite the empty third slot")
+
+        food2.down(last)
+        food2.begin(last)
+        food2.finish(event(44, 48, 76))
+        food2.click(last)
+        local after = app.view_model().shop.foods
+        assert(#after == 4 and after[3].empty and after[4].empty, "the view model retains the empty rows")
+        assert(not pager.active and not label.visible, "the effective slot count must hide the pager")
+        assert(card1.visible and name1.text == foods[1].name and card2.visible and name2.text == foods[2].name,
+            "the base food slots must reappear without a page click")
+        assert(not app.raw.shop_ctrl.selection, "the trailing Click must not select the visible base food")
+        env.OnDestroy()
+    end)
+    _G.Color, _G.Enum, _G.game = old_color, old_enum, old_game
+    assert(ok, err)
+end)
+
 assert(not failed, "native juice runtime checks failed")
 print("Native juice runtime passed")
