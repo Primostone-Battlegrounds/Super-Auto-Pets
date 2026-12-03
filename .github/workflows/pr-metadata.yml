@@ -2,7 +2,7 @@ name: PR metadata
 
 on:
   pull_request:
-    branches: [develop, feat/turtle-v3-miliastra]
+    branches: [main, release, 'releases/**']
     types: [opened, synchronize, reopened, ready_for_review, edited]
 
 permissions:
