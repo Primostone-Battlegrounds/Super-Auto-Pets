@@ -358,6 +358,13 @@ function adapter.update(ses, dt)
     if ses and ses.authority == "server" and ses.online_bridge then ses.online_bridge.update(dt) end
 end
 
+function adapter.own_wins(ses, current, fallback)
+    if ses.mode == "room" and adapter.is_server_authoritative(ses) and current then
+        return current.own_wins or fallback, current.own_wins_unknown, current.own_wins
+    end
+    return fallback
+end
+
 function adapter.build_settlement(ses, battle_ctrl, player_name, bye_flag, round_hint)
     local final_board = battle_ctrl:has_battle() and battle_ctrl:final_board() or {player = {}, enemy = {}}
     local auth = adapter.authority(ses)
@@ -399,6 +406,7 @@ function adapter.build_settlement(ses, battle_ctrl, player_name, bye_flag, round
     local room_can_next = ses.mode == "room"
         and ((latest.phase == "preparation" and latest.round > snap.round)
             or (latest.phase == "settlement" and not latest.ready))
+    local wins, wins_unknown, own_wins = adapter.own_wins(ses, latest, me.wins or 0)
     local can_next = not player_ended and (not is_server or (ses.mode == "duel" and not latest.continued) or room_can_next)
     return {
         mode = ses.mode, authority = auth, authority_label = adapter.AUTHORITY_LABELS[auth],
@@ -406,7 +414,7 @@ function adapter.build_settlement(ses, battle_ctrl, player_name, bye_flag, round
         outcome_label = adapter.OUTCOME_LABELS[outcome] or tostring(outcome),
         final_title = title, bye = outcome == "bye", ended = player_ended,
         room_ended = room_ended, victory = player_ended and place == 1,
-        wins = me.wins or 0, lives = latest.lives or snap.lives or 0,
+        wins = wins, wins_unknown = wins_unknown, own_wins = own_wins, lives = latest.lives or snap.lives or 0,
         max_lives = ses.room and ses.room.starting_lives or ses.starting_lives or 5,
         place = place, winner_seat = latest.winner or snap.winner, reason = latest.reason or snap.reason,
         remaining = latest.remaining,
@@ -440,10 +448,12 @@ function adapter.build_hud(ses, shop_vm, player_name)
     local alive = 0
     for _, row in ipairs(standings) do if row.active then alive = alive + 1 end end
     local bridge = ses.online_bridge
+    local wins, wins_unknown, own_wins = adapter.own_wins(ses, snap, me.wins or 0)
     return {
         mode = ses.mode, authority = auth, authority_label = adapter.AUTHORITY_LABELS[auth],
         round = snap and snap.round or 1, tier = shop_vm and shop_vm.tier or 1,
-        gold = shop_vm and shop_vm.gold or 0, wins = me.wins or 0, lives = snap and snap.lives or 0,
+        gold = shop_vm and shop_vm.gold or 0, lives = snap and snap.lives or 0,
+        wins = wins, wins_unknown = wins_unknown, own_wins = own_wins,
         max_lives = adapter.max_lives(ses),
         place = snap and snap.place, alive_count = alive,
         capacity = snap and snap.capacity or (ses.mode == "room" and 8 or 2),

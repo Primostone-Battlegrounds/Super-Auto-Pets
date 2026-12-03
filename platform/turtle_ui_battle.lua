@@ -206,7 +206,8 @@ local function render_player_tag(stage, tag, hud, team_name)
     local width = (grouped and 656 or 284) + extra_width
     local heart_x = -446 + extra_width
     tag:SetAnchoredPosition(-602 + width / 2, -322); tag:SetSizeDelta(width, 38)
-    tag.text = string.format(" %s · 胜 %d", team_name or "我方阵容", hud.wins or 0)
+    local wins_text = hud.wins_unknown and "—" or tostring(hud.wins or 0)
+    tag.text = string.format(" %s · 胜 %s", team_name or "我方阵容", wins_text)
 
     if grouped then
         render_life_count(stage, "WinVal", 1, lives, true, heart_x, 230)

@@ -192,8 +192,8 @@ print(string.format(
 
 const wireOracle = queryWireOracle();
 
-function packShopWire({ round = 1, tier = 1, gold = 10, pets = [], foods = [], team = [], rewards = [] }) {
-  const raw = [round, tier, gold, 0, 0, team.length];
+function packShopWire({ round = 1, tier = 1, gold = 10, pets = [], foods = [], team = [], rewards = [], winsSlot = 0 }) {
+  const raw = [round, tier, gold, 0, winsSlot, team.length];
   for (let i = 0; i < 3; i++) {
     const o = pets[i];
     const code = o ? (o.frozen ? -o.code : o.code) : 0;
@@ -1030,12 +1030,13 @@ for (const cfg of [
   relay.poll();
 
   let rev = 1;
-  const r1P1Shop = packShopWire({
+  const r1P1ShopFields = {
     round: 1, tier: 1, gold: 10,
     pets: [{ code: wireOracle.pets.ember_swift }, { code: wireOracle.pets.reed_turtle }, { code: wireOracle.pets.dawn_tapir }],
     foods: [{ code: wireOracle.foods.dew_berry }, { code: wireOracle.foods.wind_rice }],
     team: [],
-  });
+  };
+  const r1P1Shop = packShopWire(r1P1ShopFields);
   const r1P2Shop = packShopWire({
     round: 1, tier: 1, gold: 10,
     pets: [{ code: wireOracle.pets.cottontail_rabbit }, { code: wireOracle.pets.alder_marmot }, { code: wireOracle.pets.river_otter }],
@@ -1055,12 +1056,23 @@ for (const cfg of [
   click('Stage/Overlays/BtnCloseHit');
   assert.equal(findControl('Stage/Overlays').visible, false, 'BtnCloseHit must dismiss P1 Room mode_intro modal');
 
+  assert.equal(readText('Stage/TopHud/WinsVal'), '0胜', 'A legacy market keeps the old shop wins display');
+  // Publish authoritative zero before the first battle; slot 5 encodes wins + 1.
+  const r1P1ZeroWins = packShopWire({ ...r1P1ShopFields, winsSlot: 1 });
+  session.server.sendToClient('AP_RoomView', [++rev, 2, roomGeneration + 1, 1, 1, 2, 0, false, lives8, zeros8, zeros8, zeros8, r1P1ZeroWins, 0, 45], { target: 'Player1' });
+  simSession.stepPlay(session, 1 / 60);
+  assert.equal(readText('Stage/TopHud/WinsVal'), '0胜', 'Room P1 starts with zero wins');
+
   // Verify 8-seat Standings drawer opens & closes cleanly
   if (cfg.fullVerify) {
     click('Stage/TopHud/BtnStandingsHit');
     assert.match(readText('Stage/Overlays/ModalTitle'), /实时榜单/);
     assert.match(readText('Stage/Overlays/StandingsBody/ColLeft'), /#1/);
     assert.match(readText('Stage/Overlays/StandingsBody/ColRight'), /#8/);
+    const rows = ['ColLeft', 'ColRight'].flatMap(col => readText(`Stage/Overlays/StandingsBody/${col}`).split('\n'));
+    const opponents = rows.filter(row => !row.includes('★ '));
+    assert.equal(opponents.length, 7);
+    for (const row of opponents) assert.match(row, /命·—$/u, 'Room opponent wins must remain unknown');
     click('Stage/Overlays/BtnCloseHit');
   }
 
@@ -1097,6 +1109,7 @@ for (const cfg of [
   const readyRevision = ++rev;
   const roomNext = rReady.values[2] + 1;
   const rOut = wireOracle.room.outcome;
+  assert.equal(rOut, 2, 'Room Round 1 must be a loss so its authoritative total stays zero');
   const r1Lives = [rOut === 2 ? 4 : 5, rOut === 1 ? 4 : 5, 5, 4, 5, 4, 5, 4];
   const r1Opps = [2, 1, 4, 3, 6, 5, 8, 7];
   const r1Res = [rOut, rOut === 1 ? 2 : (rOut === 2 ? 1 : 3), 1, 2, 1, 2, 1, 2];
@@ -1167,6 +1180,7 @@ for (const cfg of [
   click('Stage/BattleFront/BtnSkipHit');
   assert.match(readText('Stage/SettlementFront/ModeBadge'), /八人吃鸡锦标赛/);
   assert.equal(readText('Stage/Summary'), '第 1 轮 · ' + roomName);
+  assert.equal(readText('Stage/WinVal'), '0 胜', 'Room Round 1 settlement must preserve authoritative zero');
   const { paint: settlementPaint } = simSession.playSnapshot(session, { paint: true });
   const settlementPaper = findControl('Stage/SettlementBase/CardPaper');
   const paperIndex = settlementPaint.findIndex(item => item.id === settlementPaper.Id);
@@ -1192,22 +1206,45 @@ for (const cfg of [
     const syncBefore = session.server.inbound().length;
     click('Stage/SettlementFront/BtnNextRoundHit');
     assert.deepEqual(roomRequestsSince(syncBefore).map(e => e.values[0]), [0], 'Clicking 等待下一轮 must send one room sync request');
-    assert.equal(findControl('Stage/SettlementFront').visible, true, 'Must stay on settlement until server advances round');
+    const assertWaiting = () => {
+      assert.equal(findControl('Stage/SettlementFront').visible, true, 'Must stay on settlement until server advances round');
+      assert.equal(readText('Stage/SettlementFront/BtnNextRoundLabel'), '等待下一轮');
+      assert.equal(readText('Stage/WinVal'), '0 胜', 'Waiting in Round 1 must preserve the confirmed total');
+    };
+    const idleBefore = session.server.inbound().length;
+    simSession.stepPlay(session, 3);
+    assert.deepEqual(roomRequestsSince(idleBefore), [], 'A confirmed advance must not be retried while waiting');
+    assertWaiting();
+    // A sync response can still report the confirmed Round 1, using a legacy market.
+    session.server.sendToClient('AP_RoomView', [++rev, 4, roomGeneration + 1, 1, advance.values[2] + 1, 2, 0, true, r1Lives, zeros8, r1Opps, r1Res, r1P1After, 0, 17], { target: 'Player1' });
+    simSession.stepPlay(session, 1 / 60);
+    assertWaiting();
   }
 
   // Simulate disconnect/reconnect recovery into Round 2 authoritative AP_RoomView!
+  const r2P1ShopFields = {
+    round: 2, tier: 1, gold: 10,
+    pets: [{ code: wireOracle.pets.river_otter }, { code: wireOracle.pets.alder_marmot }, { code: wireOracle.pets.reed_turtle }],
+    foods: [{ code: wireOracle.foods.dew_berry }, { code: wireOracle.foods.sun_seed }],
+    team: [{ code: wireOracle.pets.ember_swift, uid: 11, atk: 2, hp: 2, lv: 1, xp: 0 }],
+  };
   if (cfg.fullVerify) {
-    rev++;
-    const r2P1Shop = packShopWire({
-      round: 2, tier: 1, gold: 10,
-      pets: [{ code: wireOracle.pets.river_otter }, { code: wireOracle.pets.alder_marmot }, { code: wireOracle.pets.reed_turtle }],
-      foods: [{ code: wireOracle.foods.dew_berry }, { code: wireOracle.foods.sun_seed }],
-      team: [{ code: wireOracle.pets.ember_swift, uid: 11, atk: 2, hp: 2, lv: 1, xp: 0 }],
-    });
-    session.server.sendToClient('AP_RoomView', [rev, 2, roomGeneration + 2, 1, 1, 2, 0, false, r1Lives, zeros8, zeros8, zeros8, r2P1Shop, 0, 45], { target: 'Player1' });
+    session.server.sendToClient('AP_RoomView', [++rev, 2, roomGeneration + 2, 1, 1, 2, 0, false, r1Lives, zeros8, zeros8, zeros8, packShopWire(r2P1ShopFields), 0, 45], { target: 'Player1' });
     simSession.stepPlay(session, 1 / 60);
     assert.match(readText('Stage/TopHud/RoundVal'), /第2轮/, 'Reconnect AP_RoomView must seamlessly restore Round 2 shop');
     assert.equal(readText('Stage/TopHud/GoldVal'), '10');
+    assert.equal(readText('Stage/TopHud/WinsVal'), '0胜', 'Round 2 shop must still show zero before the first win');
+  }
+
+  // Round 1 was a loss; the next settlement supplies P1's first win.
+  const r2Lives = [r1Lives[0], r1Lives[1] - 1, ...r1Lives.slice(2)];
+  const r2Results = [1, 2, ...r1Res.slice(2)];
+  for (const winsSlot of [2, 0]) {
+    const market = packShopWire({ ...r2P1ShopFields, winsSlot });
+    session.server.sendToClient('AP_RoomView', [++rev, 4, roomGeneration + 2, 1, 1, 2, 0, false, r2Lives, zeros8, r1Opps, r2Results, market, 0, 20], { target: 'Player1' });
+    simSession.stepPlay(session, 1 / 60);
+    assert.equal(readText('Stage/SettlementFront/ResultTitle'), '本轮胜利');
+    assert.equal(readText('Stage/WinVal'), '1 胜', `Room P1 wins after Round 2 market slot ${winsSlot}`);
   }
 
   // Terminal 8-seat champion settlement (phase=5, winner=1, places=[1..8], self row highlight, CTA = 返回大厅!)

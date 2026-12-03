@@ -1110,6 +1110,77 @@ function tests.authoritative_lifecycle_waits_for_shop_and_rejects_old_generation
         "a stale view session must not act on a newer match through the same bridge")
 end
 
+local function room_win_fixture()
+    local bus = make_bus()
+    local bridge = bridge_mod.new({transport = bus.transport_for("p"), require_lifecycle = true})
+    assert(bridge.connect())
+    local match_id = 0
+    local function start()
+        match_id = match_id + 1
+        assert(bridge.query_lobby())
+        local request = bus.sent[#bus.sent]
+        bus.deliver("p", "AP_GameLobby", {8, 2, 0, 0, 0, request.values[3], 2, 4, 4, 0, match_id, 2, 1})
+    end
+    local function view(revision, round, slot, opts)
+        opts = opts or {}
+        local raw = slot == nil and {} or pack_shop_wire({round = opts.stock or round, tier = 1, gold = 10})
+        raw[5] = slot
+        bus.deliver("p", "AP_RoomView", {revision, opts.phase or 2, match_id * 65536 + round, opts.seat or 1,
+            1, 2, 0, false, {opts.life or 5, 5, 5, 5, 5, 5, 5, 5}, {}, {}, {1, 2}, raw, 0, 60})
+        local snap = assert(bridge.room_snapshot())
+        assert(snap.seats[1].wins == 0 and snap.seats[2].wins == 0)
+        return snap
+    end
+    start()
+    return bridge, view, start
+end
+
+function tests.room_win_cache_legacy_market_gap()
+    local _, view = room_win_fixture()
+    assert(view(1, 1, nil).own_wins_unknown == true)
+    for revision, slot in ipairs({0, false, 0}) do
+        local snap = view(revision + 1, 1, slot or nil)
+        assert(snap.own_wins == nil and snap.own_wins_unknown == nil)
+    end
+end
+
+function tests.room_win_cache_rejects_regression_and_wrong_stock_round()
+    local _, view = room_win_fixture()
+    assert(view(1, 2, 2).own_wins == 1)
+    assert(view(2, 2, 1).own_wins == 1)
+    assert(view(3, 2, 1, {stock = 1}).own_wins == 1)
+    assert(view(4, 3, 3, {stock = 2}).own_wins == 1)
+    assert(view(5, 3, 4, {stock = 4}).own_wins == 1)
+    assert(view(6, 3, 5).own_wins == 1)
+    assert(view(7, 3, 3).own_wins == 2)
+end
+
+function tests.room_win_cache_keeps_modern_format_and_resets_for_new_match()
+    local _, view, start = room_win_fixture()
+    assert(view(1, 1, 2).own_wins == 1)
+    assert(view(2, 1, 0).own_wins == 1 and view(3, 1, nil).own_wins == 1)
+    assert(view(4, 4, 4).own_wins == 3)
+    assert(view(5, 4, nil, {seat = 2}).own_wins_unknown == true)
+    start()
+    assert(view(1, 1, nil, {phase = 1}).own_wins_unknown == true)
+    assert(view(2, 1, 1).own_wins == 0)
+end
+
+function tests.room_wins_reach_the_current_consumer_views()
+    local bridge, view = room_win_fixture()
+    view(1, 2, 2, {stock = 1, phase = 1})
+    local c = require("turtle_client_state").new()
+    assert(c:start_mode("room", {online_bridge = bridge, require_online = true}))
+    c.last_settlement = adapter.build_settlement(c.session, c.battle_ctrl, "p", false)
+    assert(c.last_settlement.wins == 1)
+    view(2, 4, 4)
+    local vm = c:view_model()
+    assert(vm.hud.wins == 3 and vm.settlement.wins == 3 and c:battle_frame_view_model().hud.wins == 3)
+    assert(vm.settlement.round == 2 and c.last_settlement.wins == 1)
+    assert(view(3, 5, 4, {stock = 4, phase = 6}).own_wins == 3)
+    assert(view(4, 5, 4, {stock = 4, phase = 5}).own_wins == 3)
+end
+
 local names = {}
 for k in pairs(tests) do names[#names + 1] = k end
 table.sort(names)
