@@ -95,6 +95,16 @@ local function sync_commit(self)
     self.commit_index = idx
 end
 
+local function sync_clock(self)
+    if not self.player then return end
+    if self.player.clock_ms then
+        self.clock_ms = self.player.clock_ms()
+    end
+    if self.player.is_paused then
+        self.paused = self.player.is_paused()
+    end
+end
+
 local function capture_sound(self)
     if not self.player then return nil end
     local cue = self.player.active_sound()
@@ -155,12 +165,15 @@ function controller:load(raw_events, meta)
     self.player = juice.player(plan, self.juice_opts)
     self.frame = self.player.restart()
     self.player.set_speed(self.speed)
-    self.clock_ms = 0
-    self.total_ms = (plan.endMs or 0) + (plan.tailMs or 300)
-    self.paused = false
+    local total_ms = (plan.endMs or 0) + (plan.tailMs or 300)
+    for _, kb in ipairs(plan.knockbacks or {}) do
+        if kb.finishMs and kb.finishMs > total_ms then total_ms = kb.finishMs end
+    end
+    self.total_ms = total_ms
     self.finished = #events == 0
     self.last_sound = nil
     self.pending_sound = nil
+    sync_clock(self)
     sync_commit(self)
     return true
 end
@@ -181,6 +194,7 @@ end
 function controller:toggle_pause()
     if not self.player then return nil, "no_battle" end
     self.paused = self.player.toggle_pause()
+    sync_clock(self)
     return self.paused
 end
 
@@ -188,30 +202,27 @@ function controller:set_paused(paused)
     if not self.player then return nil, "no_battle" end
     local want = paused == true
     if self.paused ~= want then self.paused = self.player.toggle_pause() end
+    sync_clock(self)
     return self.paused
 end
 
 function controller:step_next()
     if not self.player then return nil, "no_battle" end
-    self.paused = true
     self.finished = false
     self.pending_sound = nil
     self.frame = self.player.step_next()
+    sync_clock(self)
     sync_commit(self)
-    local commit = self.plan.commits[self.commit_index]
-    self.clock_ms = commit and commit.atMs or 0
     return self.frame
 end
 
 function controller:step_prev()
     if not self.player then return nil, "no_battle" end
-    self.paused = true
     self.finished = false
     self.pending_sound = nil
     self.frame = self.player.step_prev()
+    sync_clock(self)
     sync_commit(self)
-    local commit = self.plan.commits[self.commit_index]
-    self.clock_ms = commit and commit.atMs or 0
     return self.frame
 end
 
@@ -219,6 +230,7 @@ function controller:skip_to_end()
     if not self.player then return nil, "no_battle" end
     self.pending_sound = nil
     self.frame = self.player.skip_to_end()
+    sync_clock(self)
     self.paused = true
     self.finished = true
     self.clock_ms = self.total_ms
@@ -237,9 +249,8 @@ function controller:restart(speed)
     self.last_sound = nil
     self.frame = self.player.restart()
     self.player.set_speed(self.speed)
-    self.clock_ms = 0
-    self.paused = false
-    self.finished = false
+    self.finished = #self.plan.commits == 0
+    sync_clock(self)
     sync_commit(self)
     return self.frame
 end
@@ -248,13 +259,13 @@ function controller:update(dt)
     if not self.player then return nil end
     local delta = math.max(0, tonumber(dt) or 0)
     self.pending_sound = nil
-    if not self.paused and not self.finished then
-        self.clock_ms = math.min(self.total_ms, self.clock_ms + delta * 1000 * self.speed)
-    end
+    if self.finished then return self.frame end
     self.frame = self.player:update(delta)
+    sync_clock(self)
     sync_commit(self)
     capture_sound(self)
-    if not self.paused and self.clock_ms >= self.total_ms then
+    local active_kb = self.player.has_active_knockbacks and self.player.has_active_knockbacks()
+    if not self.paused and self.clock_ms >= self.total_ms and not active_kb then
         self.finished = true
     end
     return self.frame

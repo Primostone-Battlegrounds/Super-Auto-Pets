@@ -3,13 +3,14 @@
 //   - Unified IMG.whitePlate (107370) button family in 4 harmonious semantic roles
 //   - Amber Attack Fist (110018) + Crimson Heart (102018) + Gold Coin (105077)
 //   - Graphical Settlement Stats Ribbon (Trophy 105115 + 5 Hearts + Hourglass 103139)
-//   - Shared 13-slot PortraitPool: 6x44L + 4x40L + 1x36L + 2x24L (508 layers, maxChildren 45 <= 48)
-//   - Widget Budget Displacement (A4.4): removed 10 redundant HpRim layers (Team1..5 + Offer1..5)
-//     -> Total controls = 915 <= 920 (>= 85 safety margin below official 1,000 hard limit)
+//   - Shared 13-slot PortraitPool: 11x44L + 2x24L (532 layers, maxChildren 45 <= 48)
+//   - Widget Budget Reclamation (A5): removed 1 dead LivesIcon + 8 redundant *Paper double-frames
+//     + 12 compact pill button *Bg plates (TopHud 4, LobbyFront 7/6, PetpediaFront 1)
+//     -> Total controls = 918 (--with-friend) / 916 (--solo) <= 920 (>= 82 safety margin below 1,000 hard limit)
 
 import { IMG, PALETTE, btnFlat, container, hit, img, pillFlat, txt } from './turtle_theme.mjs';
 
-export const PORTRAIT_CAPACITIES = [44, 44, 44, 44, 44, 44, 40, 40, 40, 40, 36, 24, 24];
+export const PORTRAIT_CAPACITIES = [44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 24, 24];
 export const WIDGET_BUDGET_CAP = 920;
 
 export const LAYOUT_COORDS = {
@@ -95,20 +96,17 @@ function buildBases() {
   for (let i = 1; i <= 5; i++) {
     const x = LAYOUT_COORDS.shopOfferX[i - 1];
     unitBases.push(
-      img(`OfferFrame${i}`, [x, LAYOUT_COORDS.shopShelfY + 12], [136, 166], PALETTE.slotFrame, IMG.whitePlate, { visible: false }),
-      img(`OfferPaper${i}`, [x, LAYOUT_COORDS.shopShelfY + 12], [126, 156], PALETTE.parchmentWarm, IMG.parchment, { visible: false }),
+      img(`OfferFrame${i}`, [x, LAYOUT_COORDS.shopShelfY + 12], [134, 164], PALETTE.parchmentWarm, IMG.parchment, { visible: false }),
     );
   }
   for (let i = 1; i <= 2; i++) {
     const x = LAYOUT_COORDS.shopFoodX[i - 1];
     unitBases.push(
-      img(`FoodFrame${i}`, [x, LAYOUT_COORDS.shopShelfY + 12], [136, 166], PALETTE.slotFrame, IMG.whitePlate, { visible: false }),
-      img(`FoodPaper${i}`, [x, LAYOUT_COORDS.shopShelfY + 12], [126, 156], PALETTE.parchmentWarm, IMG.parchment, { visible: false }),
+      img(`FoodFrame${i}`, [x, LAYOUT_COORDS.shopShelfY + 12], [134, 164], PALETTE.parchmentWarm, IMG.parchment, { visible: false }),
     );
   }
   unitBases.push(
-    img('RewardFrame', [LAYOUT_COORDS.shopRewardX, LAYOUT_COORDS.shopShelfY + 12], [138, 166], PALETTE.slotReward, IMG.whitePlate, { visible: false }),
-    img('RewardPaper', [LAYOUT_COORDS.shopRewardX, LAYOUT_COORDS.shopShelfY + 12], [128, 156], PALETTE.parchment, IMG.parchment, { visible: false }),
+    img('RewardFrame', [LAYOUT_COORDS.shopRewardX, LAYOUT_COORDS.shopShelfY + 12], [136, 164], PALETTE.parchment, IMG.parchment, { visible: false }),
   );
 
   const lobbyBase = container('LobbyBase', [0, 0], [1280, 720], [
@@ -153,7 +151,6 @@ function buildTopHud() {
     txt('GoldVal', [-548, 0], [58, 36], '10', 20, PALETTE.inkText),
 
     img('LivesBg', [-456, 0], [112, 44], PALETTE.parchment, IMG.parchment),
-    img('LivesIcon', [-484, 0], [24, 24], PALETTE.hpCrimson, IMG.heart, { visible: false }),
     txt('LivesVal', [-410, 0], [18, 36], '', 20, PALETTE.inkText, { visible: false }),
 
     img('WinsBg', [-342, 0], [112, 44], PALETTE.parchment, IMG.parchment),
@@ -164,14 +161,14 @@ function buildTopHud() {
     img('RoundIcon', [-250, 0], [22, 22], '#FFFFFF', IMG.hourglass),
     txt('RoundVal', [-196, 0], [76, 36], '第1轮', 18, PALETTE.inkText, { align: 'left' }),
 
-    ...btnFlat('BtnStandings', [266, 0], [204, 44], '八席 · 8存活', IMG.whitePlate, PALETTE.ctaWalnut, PALETTE.woodText, 16),
-    ...btnFlat('BtnCodex', [424, 0], [94, 44], '图鉴', IMG.whitePlate, PALETTE.ctaWalnut, PALETTE.woodText, 17),
-    ...btnFlat('BtnSettings', [514, 0], [72, 44], '设置', IMG.whitePlate, PALETTE.ctaWalnut, PALETTE.woodText, 16),
-    ...btnFlat('BtnLobby', [592, 0], [72, 44], '大厅', IMG.whitePlate, PALETTE.ctaWalnut, PALETTE.woodText, 16),
+    ...pillFlat('BtnStandings', [266, 0], [204, 44], '八席 · 8存活', PALETTE.ctaWalnut, PALETTE.woodText, 16, { outline: true }),
+    ...pillFlat('BtnCodex', [424, 0], [94, 44], '图鉴', PALETTE.ctaWalnut, PALETTE.woodText, 17, { outline: true }),
+    ...pillFlat('BtnSettings', [514, 0], [72, 44], '设置', PALETTE.ctaWalnut, PALETTE.woodText, 16, { outline: true }),
+    ...pillFlat('BtnLobby', [592, 0], [72, 44], '大厅', PALETTE.ctaWalnut, PALETTE.woodText, 16, { outline: true }),
   ], { visible: false, active: false });
 }
 
-function buildLobbyFront(formal) {
+function buildLobbyFront(friendDuel) {
   return container('LobbyFront', [0, 0], [1280, 720], [
     txt('TitleText', [0, 224], [500, 82], '小动物自走棋', 46, PALETTE.creamText, {
       outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1,
@@ -180,25 +177,25 @@ function buildLobbyFront(formal) {
       background: PALETTE.woodDockLip, backgroundOpacity: 0.9,
     }),
     ...btnFlat('BtnRoom', [0, -112], [352, 72], '开始对局 · 八人吃鸡', IMG.whitePlate, PALETTE.ctaPrimary, PALETTE.creamText, 24),
-    ...btnFlat('BtnAbandon', [308, -112], [176, 52], '放弃本局', IMG.whitePlate, PALETTE.ctaDanger, PALETTE.creamText, 17, {
+    ...pillFlat('BtnAbandon', [308, -112], [176, 52], '放弃本局', PALETTE.ctaDanger, PALETTE.creamText, 17, {
+      outline: true,
+      txtOpts: { visible: false, active: false },
+      hitOpts: { visible: false, active: false },
+    }),
+    ...pillFlat('BtnArena', [friendDuel ? -170 : 0, -202], [248, 60], '单人竞技场', PALETTE.ctaWalnutLight, PALETTE.woodText, 20, { outline: true }),
+    ...(friendDuel ? [
+      ...pillFlat('BtnDuel', [170, -202], [248, 60], '好友 1v1', PALETTE.ctaWalnutLight, PALETTE.woodText, 20, { outline: true }),
+    ] : []),
+    ...btnFlat('BtnContinue', [friendDuel ? 290 : 170, -202], [248, 60], '继续对局', IMG.whitePlate, PALETTE.ctaHoney, PALETTE.creamText, 20, {
       bgOpts: { visible: false, active: false },
       txtOpts: { visible: false, active: false },
       hitOpts: { visible: false, active: false },
     }),
-    ...(formal ? [] : [
-      ...btnFlat('BtnArena', [-170, -202], [248, 60], '单人竞技场', IMG.whitePlate, PALETTE.ctaWalnutLight, PALETTE.woodText, 20),
-      ...btnFlat('BtnDuel', [170, -202], [248, 60], '好友 1v1', IMG.whitePlate, PALETTE.ctaWalnutLight, PALETTE.woodText, 20),
-    ]),
-    ...btnFlat('BtnContinue', [formal ? 0 : 290, -202], [248, 60], '继续对局', IMG.whitePlate, PALETTE.ctaHoney, PALETTE.creamText, 20, {
-      bgOpts: { visible: false, active: false },
-      txtOpts: { visible: false, active: false },
-      hitOpts: { visible: false, active: false },
-    }),
-    ...btnFlat('BtnCodex', [-300, -294], [172, 44], '动物图鉴', IMG.whitePlate, PALETTE.ctaWalnut, PALETTE.woodText, 17),
-    ...btnFlat('BtnGuide', [-100, -294], [172, 44], '玩法引导', IMG.whitePlate, PALETTE.ctaWalnut, PALETTE.woodText, 17),
-    ...btnFlat('BtnSettings', [100, -294], [172, 44], '游戏设置', IMG.whitePlate, PALETTE.ctaWalnut, PALETTE.woodText, 17),
-    ...btnFlat('BtnExit', [300, -294], [172, 44], '退出游戏', IMG.whitePlate, PALETTE.ctaDanger, PALETTE.creamText, 17),
-    txt('LobbyTip', [0, -340], [760, 34], formal ? '点击「开始对局」进入八人淘汰赛。' : '欢迎来到小动物自走棋，选择模式开启你的动物梦之队之旅！', 16, PALETTE.woodText),
+    ...pillFlat('BtnCodex', [-300, -294], [172, 44], '动物图鉴', PALETTE.ctaWalnut, PALETTE.woodText, 17, { outline: true }),
+    ...pillFlat('BtnGuide', [-100, -294], [172, 44], '玩法引导', PALETTE.ctaWalnut, PALETTE.woodText, 17, { outline: true }),
+    ...pillFlat('BtnSettings', [100, -294], [172, 44], '游戏设置', PALETTE.ctaWalnut, PALETTE.woodText, 17, { outline: true }),
+    ...pillFlat('BtnExit', [300, -294], [172, 44], '退出游戏', PALETTE.ctaDanger, PALETTE.creamText, 17, { outline: true }),
+    txt('LobbyTip', [0, -340], [760, 34], '欢迎来到小动物自走棋，选择模式开启你的动物梦之队之旅！', 16, PALETTE.woodText),
   ]);
 }
 
@@ -333,9 +330,9 @@ function buildBattleFront() {
   ], { visible: false, active: false });
 }
 
-function buildSettlementFront(formal) {
+function buildSettlementFront() {
   return container('SettlementFront', [0, 0], [1280, 720], [
-    txt('ModeBadge', [0, 244], [320, 38], formal ? '八人吃鸡 · 第 1 轮' : '单人竞技场 · 第 1 轮', 18, PALETTE.priceInk, { background: PALETTE.priceGold }),
+    txt('ModeBadge', [0, 244], [320, 38], '单人竞技场 · 第 1 轮', 18, PALETTE.priceInk, { background: PALETTE.priceGold }),
     txt('ResultTitle', [0, 184], [640, 74], '本轮胜利！', 42, PALETTE.ctaPrimary, {
       outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 0.9,
     }),
@@ -357,21 +354,17 @@ function buildSettlementFront(formal) {
   ], { visible: false, active: false });
 }
 
-function buildPetpediaFront(formal) {
+function buildPetpediaFront() {
   const children = [
     txt('Heading', [-308, 266], [420, 48], '动物图鉴', 26, PALETTE.inkText, { align: 'left' }),
-    txt('Counts', [140, 266], [340, 38], formal ? '' : '60宠物 · 1树懒 · 7召唤 · 27食物 · 11装备', 16, PALETTE.priceInk, { background: PALETTE.priceGold }),
-    ...btnFlat('BtnClose', [492, 266], [76, 44], '返回', IMG.whitePlate, PALETTE.ctaDanger, PALETTE.creamText, 18),
-    ...pillFlat('TabPets', [-466, 208], [102, 38], formal ? '宠物' : '宠物 (60)', PALETTE.ctaWalnut, PALETTE.woodText, 16),
-    ...(formal ? [] : [
-      ...pillFlat('TabRare', [-359, 208], [96, 38], '树懒 (1)', PALETTE.ctaParchment, PALETTE.inkText, 16),
-      ...pillFlat('TabTokens', [-255, 208], [96, 38], '召唤 (7)', PALETTE.ctaParchment, PALETTE.inkText, 16),
-    ]),
-    ...pillFlat('TabFoods', [formal ? -359 : -148, 208], [102, 38], formal ? '食物' : '食物 (27)', PALETTE.ctaParchment, PALETTE.inkText, 16),
-    ...(formal ? [] : [
-      ...pillFlat('TabPerks', [-38, 208], [102, 38], '装备 (11)', PALETTE.ctaParchment, PALETTE.inkText, 16),
-    ]),
-    ...pillFlat('BtnTierFilter', [formal ? -255 : 69, 208], [96, 38], '全部阶位', PALETTE.ctaParchment, PALETTE.inkText, 16),
+    txt('Counts', [140, 266], [340, 38], '60宠物 · 1树懒 · 7召唤 · 27食物 · 11装备', 16, PALETTE.priceInk, { background: PALETTE.priceGold }),
+    ...pillFlat('BtnClose', [492, 266], [76, 44], '返回', PALETTE.ctaDanger, PALETTE.creamText, 18, { outline: true }),
+    ...pillFlat('TabPets', [-466, 208], [102, 38], '宠物 (60)', PALETTE.ctaWalnut, PALETTE.woodText, 16),
+    ...pillFlat('TabRare', [-359, 208], [96, 38], '树懒 (1)', PALETTE.ctaParchment, PALETTE.inkText, 16),
+    ...pillFlat('TabTokens', [-255, 208], [96, 38], '召唤 (7)', PALETTE.ctaParchment, PALETTE.inkText, 16),
+    ...pillFlat('TabFoods', [-148, 208], [102, 38], '食物 (27)', PALETTE.ctaParchment, PALETTE.inkText, 16),
+    ...pillFlat('TabPerks', [-38, 208], [102, 38], '装备 (11)', PALETTE.ctaParchment, PALETTE.inkText, 16),
+    ...pillFlat('BtnTierFilter', [69, 208], [96, 38], '全部阶位', PALETTE.ctaParchment, PALETTE.inkText, 16),
     txt('DetailHeader', [262, 208], [160, 44], '水獭', 22, PALETTE.inkText, { align: 'left' }),
     img('DetailTierBg', [378, 208], [60, 30], '#5A8F4A', IMG.whitePlate),
     txt('DetailTierVal', [378, 208], [56, 34], '★1', 16, PALETTE.creamText),
@@ -382,7 +375,7 @@ function buildPetpediaFront(formal) {
       align: 'left', valign: 'top', lines: 6, background: PALETTE.parchmentWarm, backgroundOpacity: 0.9,
     }),
     ...pillFlat('BtnPrevPage', [-330, -242], [116, 42], '< 上一页', PALETTE.ctaWalnut, PALETTE.woodText, 16),
-    txt('PageInfo', [-184, -242], [148, 38], formal ? '' : '第 1 / 10 页', 16, PALETTE.inkText),
+    txt('PageInfo', [-184, -242], [148, 38], '第 1 / 10 页', 16, PALETTE.inkText),
     ...pillFlat('BtnNextPage', [-38, -242], [116, 42], '下一页 >', PALETTE.ctaWalnut, PALETTE.woodText, 16),
   ];
   for (let i = 1; i <= 6; i++) {
@@ -449,13 +442,14 @@ export function countLayoutMetrics(layout) {
   return { total, maxChildren };
 }
 
-export function buildTurtleLayout(interfaceName, scriptName, { formal = false } = {}) {
+export function buildTurtleLayout(interfaceName, scriptName, { friendDuel, formal } = {}) {
+  const enableFriendDuel = typeof friendDuel === 'boolean' ? friendDuel : (formal === undefined ? false : !formal);
   const stageChildren = [
     buildSceneBg(),
     ...buildBases(),
     buildPortraitPool(),
     buildTopHud(),
-    buildLobbyFront(formal),
+    buildLobbyFront(enableFriendDuel),
     container('TeamFront', [0, 0], [1280, 720], [1, 2, 3, 4, 5].map(makeTeamSlot), { visible: false, active: false }),
     container('OfferFront', [0, 0], [1280, 720], [
       ...[1, 2, 3, 4, 5].map(makeOfferSlot),
@@ -465,8 +459,8 @@ export function buildTurtleLayout(interfaceName, scriptName, { formal = false } 
     ], { visible: false, active: false }),
     buildShopFront(),
     buildBattleFront(),
-    buildSettlementFront(formal),
-    buildPetpediaFront(formal),
+    buildSettlementFront(),
+    buildPetpediaFront(),
     // Battle and settlement share these controls within the native control budget.
     txt('WinVal', [-196, 122], [78, 36], '0 / 10', 19, PALETTE.inkText, { align: 'left', visible: false }),
     img('Heart1', [-64, 122], [26, 26], PALETTE.hpCrimson, IMG.heart, { visible: false }),

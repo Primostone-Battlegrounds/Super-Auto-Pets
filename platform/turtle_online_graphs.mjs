@@ -2,31 +2,44 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { duelGraphs, duelLifecycleSignals, duelSignals, duelVariables } from './m2-duel-native.mjs';
 import { nativeBattle } from './m3-battle-opening.mjs';
-import { nativeRoom, roomSignals } from './m3-room-native.mjs';
 import { nativeShop } from './versus-shop.mjs';
 
 const read = name => fs.readFileSync(new URL(name, import.meta.url), 'utf8');
 
-export const turtleStageVariables = ['AP_GameMode', 'AP_RoomTicket', 'AP_AuthTicket', 'AP_SessionEpoch',
-  'AP_MatchId', 'AP_MatchPhase', 'AP_MatchDeadline', 'AP_MatchResult', 'AP_MatchRemaining', 'AP_RoomDropped'];
-export const turtleLobbyVariables = ['AP_LobbyRequest', 'AP_BgmState', 'AP_TokA', 'AP_TokB', 'AP_TokExp', 'AP_AuthSlot',
-  'AP_MatchSeat', 'AP_LeftMatch', 'AP_RoomSeatFlag'];
+export const turtleSoloStageVariables = [];
+export const turtleSoloPlayerVariables = ['AP_BgmState'];
+
+export const turtleStageVariables = [
+  'AP_GameMode', 'AP_AuthTicket', 'AP_SessionEpoch',
+  'AP_MatchId', 'AP_MatchPhase', 'AP_MatchDeadline', 'AP_MatchResult', 'AP_MatchRemaining',
+];
+export const turtleLobbyVariables = [
+  'AP_LobbyRequest', 'AP_BgmState', 'AP_TokA', 'AP_TokB', 'AP_TokExp', 'AP_AuthSlot',
+  'AP_MatchSeat', 'AP_LeftMatch', 'AP_FriendReady',
+];
 export const turtlePlayerVariables = [...duelVariables, ...turtleLobbyVariables];
 
-export const turtleRoomGraphNames = {
+export const turtleSoloGraphNames = {
   lobby: 'AP_GameLobby',
-  room: 'AP_EightRoom',
-  roomFight: 'AP_EightFight',
-  roomBot: 'AP_EightBot',
 };
 
-export const turtleGraphNames = {
-  ...turtleRoomGraphNames,
+export const turtleFriendGraphNames = {
+  lobby: 'AP_GameLobby',
   duel: 'AP_Duel',
   duelFight: 'AP_DuelBattle',
 };
 
-const lobbySignals = {
+// Public 8-player online matchmaking graphs (AP_EightRoom/AP_EightFight/AP_EightBot) are permanently cancelled and stripped.
+export const turtleGraphNames = { ...turtleFriendGraphNames };
+
+export const turtleSoloSignals = {
+  AP_AudioBgm: [
+    { name: 'enabled', type: 'boolean' },
+  ],
+  AP_StageExit: [],
+};
+
+const friendLobbySignals = {
   AP_GameChooseMode: [
     { name: 'mode', type: 'integer' },
     { name: 'fill', type: 'boolean' },
@@ -34,19 +47,11 @@ const lobbySignals = {
     { name: 'matchId', type: 'integer' },
   ],
   AP_MatchUpdate: ['matchId', 'phase', 'ticket'].map(name => ({ name, type: 'integer' })),
-  AP_RoomFightReset: ['matchId', 'ticket'].map(name => ({ name, type: 'integer' })),
-  AP_RoomBotPlan: [
-    ...['ticket', 'round', 'seat', 'attempt'].map(name => ({ name, type: 'integer' })),
-    { name: 'stock', type: 'integerList' },
-  ],
   AP_GameLobby: [
     'mode', 'present', 'waiting', 'requested', 'reason', 'requestId', 'entry',
     'duelReason', 'roomReason', 'lastChoice', 'matchId', 'matchPhase', 'participant',
   ].map(name => ({ name, type: 'integer' })),
-  AP_AudioBgm: [
-    { name: 'enabled', type: 'boolean' },
-  ],
-  AP_StageExit: [],
+  ...turtleSoloSignals,
   AP_SessionToken: [
     { name: 'tokA', type: 'integer' },
     { name: 'tokB', type: 'integer' },
@@ -74,35 +79,29 @@ const normalizedDuelSignals = Object.fromEntries(
   ]),
 );
 
-export const turtleRoomAndLobbySignals = {
-  ...lobbySignals,
-  ...roomSignals,
-};
-
 export const turtleSignals = {
-  ...turtleRoomAndLobbySignals,
+  ...friendLobbySignals,
   ...normalizedDuelSignals,
 };
 
 export const turtleServerAuthorityCapabilities = {
-  authoritativeGraphs: Object.values(turtleGraphNames),
+  authoritativeGraphs: Object.values(turtleFriendGraphNames),
   modes: {
     arena: {
       modeId: 1,
-      authority: 'local_arena_ghost_pool',
-      description: 'Single-player 10-win Arena runs locally on autopets.turtle.run + Ghost Pool.',
+      authority: 'local_arena',
+      description: 'Single-player 10-win Arena runs locally on full Turtle Pack catalog (autopets.turtle.run + Ghost Pool).',
     },
-    duel: {
+    solo_room: {
+      modeId: 8,
+      authority: 'local_solo_room',
+      description: 'Local 1 human + 7 AI 8-seat Battle Royale runs locally on full Turtle Pack catalog (autopets.turtle.multiplayer + autopets.turtle.bot).',
+    },
+    friend_duel: {
       modeId: 2,
       authority: 'server_node_graph',
       graphs: ['AP_GameLobby', 'AP_Duel', 'AP_DuelBattle'],
-      description: '2-player real-time Friend 1v1 hosted by native Miliastra server node graphs.',
-    },
-    room: {
-      modeId: 8,
-      authority: 'server_node_graph',
-      graphs: ['AP_GameLobby', 'AP_EightRoom', 'AP_EightFight', 'AP_EightBot'],
-      description: '8-seat Battle Royale hosted by native Miliastra server node graphs with explicit starter bot-fill confirmation.',
+      description: 'Optional 2-player real-time Friend 1v1 hosted by native Miliastra server node graphs, requiring explicit mode choice, 2 real confirmed identities, and both players ready.',
     },
   },
   platformLimits: {
@@ -111,25 +110,20 @@ export const turtleServerAuthorityCapabilities = {
     maxGilBytes: 4 * 1024 * 1024,
   },
   authoritativeResponsibilities: [
-    'lobby_presence_and_loading_sync',
-    'in_level_starter_election',
-    'explicit_bot_fill_confirmation',
-    'private_per_seat_shop_isolation',
+    'solo_stage_lifecycle_bgm_and_exit',
+    'friend_duel_explicit_both_ready_handshake',
+    'private_per_seat_duel_shop_isolation',
     'anti_replay_round_sequence_token_validation',
-    'turn_timer_and_ready_locking',
-    'duel_and_eight_seat_pairing_with_byes',
-    'lives_elimination_ranking_and_winner_adjudication',
-    'disconnect_grace_and_reconnect_snapshot_restore',
+    'duel_turn_timer_and_ready_locking',
+    'duel_lives_winner_adjudication_and_reconnect_restore',
   ],
   catalogBoundary: {
     serverCoreProfile: 'release',
     serverCoreCounts: { tiers: 6, pets: 18, foods: 12, tokens: 5 },
     turtleClientCounts: { tiers: 6, regularPets: 60, rarePets: 1, tokens: 7, foods: 27, perks: 11, total: 106 },
-    reason: 'Miliastra server node graphs enforce hard 3,000-node and 100-list-element limits; '
-      + 'inlining all 106 Turtle Pack rules and abilities inside a single server graph exceeds platform limits. '
-      + 'Server graphs host the full authoritative multiplayer lifecycle and 6-tier core combat/shop tables, '
-      + 'while turtle_online_bridge.lua provides deterministic 1..106 wire codecs and strict replay outcome '
-      + 'verification (rejecting any mismatched receipt with replay_mismatch).',
+    reason: 'Both arena and solo_room run locally on the full 106-entry Turtle Pack catalog. '
+      + 'Optional friend_duel server node graphs stay within Miliastra 3,000-node and 100-list-element limits '
+      + 'using the 6-tier core server tables with deterministic client replay verification.',
   },
 };
 
@@ -157,7 +151,106 @@ function gated(source, anchors, mode) {
   return source;
 }
 
-function extendTurtleLobbyWithBgm(source, includeDuel, buildStartupLog) {
+function buildSoloLifecycleGraph(lobbyId, buildStartupLog) {
+  return `/// <reference types="genshin-ts" />
+import { defineSignal, g } from 'genshin-ts/runtime/core';
+import { SettlementStatus } from 'genshin-ts/definitions/enum';
+import type { PlayerEntity } from 'genshin-ts/definitions/entity_helpers';
+
+const audioBgm = defineSignal('AP_AudioBgm', [
+  ['enabled', 'bool'],
+] as const);
+const stageExit = defineSignal('AP_StageExit', [] as const);
+
+g.server({
+  id: ${lobbyId},
+  name: '_GSTS_AP_GameLobby',
+  variables: { stageExitAttempted: false },
+}).on('whenEntityIsCreated', (evt, f) => {
+  const stage = evt.eventSourceEntity;
+  ${buildStartupLog ? `f.printString(${JSON.stringify(buildStartupLog)});` : ''}
+  f.startTimer(stage, 'AP_BGM_BOOT', false, [2, 5, 10]);
+  f.printString('AUTO_PETS_BGM boot_timer');
+}).on('whenTimerIsTriggered', (evt, f) => {
+  if (evt.timerName !== 'AP_BGM_BOOT') return;
+  const players = f.getListOfPlayerEntitiesOnTheField();
+  for (const player of players) {
+    if (f.getCustomVariable(player, 'AP_BgmState').asType('int') === 0n) {
+      f.modifyPlayerBackgroundMusic(player, 10006n, 0, 86, 70n, true, 0, 1, true);
+      f.startPausePlayerBackgroundMusic(player, true);
+      f.setCustomVariable(player, 'AP_BgmState', 1n, false);
+      f.printString('AUTO_PETS_BGM started');
+    }
+  }
+}).onSignal(audioBgm, (event, f) => {
+  const stage = f.getSelfEntity();
+  const players = f.getListOfPlayerEntitiesOnTheField();
+  const present = f.getListLength(players);
+  const platform = f.queryGameModeAndPlayerNumber();
+  let actor = event.signalSourceEntity;
+  let authenticated = false;
+  for (const player of players) {
+    if (f.equal(player, actor)) authenticated = true;
+  }
+  if (!authenticated && present === 1n && platform.playerCount <= 1n
+    && f.equal(event.signalSourceEntity, stage) && f.equal(event.eventSourceEntity, stage)) {
+    actor = f.getCorrespondingValueFromList(players, 0n);
+    authenticated = true;
+  }
+  if (!authenticated) {
+    f.printString('AUTO_PETS_BGM rejected_source');
+    return;
+  }
+  const player = actor as unknown as PlayerEntity;
+  const bgmState = f.getCustomVariable(actor, 'AP_BgmState').asType('int');
+  if (event.params.enabled) {
+    if (bgmState !== 1n) {
+      f.modifyPlayerBackgroundMusic(player, 10006n, 0, 86, 70n, true, 0, 1, true);
+      f.startPausePlayerBackgroundMusic(player, true);
+      f.setCustomVariable(actor, 'AP_BgmState', 1n, false);
+      f.printString('AUTO_PETS_BGM enabled');
+    }
+  } else {
+    f.startPausePlayerBackgroundMusic(player, false);
+    f.setCustomVariable(actor, 'AP_BgmState', 2n, false);
+    f.printString('AUTO_PETS_BGM muted');
+  }
+}).onSignal(stageExit, (event, f) => {
+  const stage = f.getSelfEntity();
+  const players = f.getListOfPlayerEntitiesOnTheField();
+  const present = f.getListLength(players);
+  const platform = f.queryGameModeAndPlayerNumber();
+  if (present > 1n || platform.playerCount > 1n) {
+    f.printString('AUTO_PETS_EXIT blocked_multiplayer');
+    return;
+  }
+  let actor = event.signalSourceEntity;
+  let authenticated = false;
+  for (const player of players) {
+    if (f.equal(player, actor)) authenticated = true;
+  }
+  if (!authenticated && present === 1n && platform.playerCount <= 1n
+    && f.equal(event.signalSourceEntity, stage) && f.equal(event.eventSourceEntity, stage)) {
+    actor = f.getCorrespondingValueFromList(players, 0n);
+    authenticated = true;
+  }
+  if (!authenticated) {
+    f.printString('AUTO_PETS_EXIT rejected_source');
+    return;
+  }
+  if (!f.get('stageExitAttempted')) {
+    const player = actor as unknown as PlayerEntity;
+    f.startPausePlayerBackgroundMusic(player, false);
+    f.setPlayerSettlementSuccessStatus(player, SettlementStatus.Undefined);
+    f.printString('AUTO_PETS_EXIT settle_stage');
+    f.set('stageExitAttempted', true);
+    f.settleStage();
+  }
+});
+`;
+}
+
+function extendFriendLobbyWithBgm(source, buildStartupLog) {
   const enumAnchor = "import { GameplayMode } from 'genshin-ts/definitions/enum';";
   const sigAnchor = "const lobbyView = defineSignal('client:AP_GameLobby', [";
   const varsAnchor = "variables: { starter: list('entity', []), logged: false },";
@@ -186,7 +279,6 @@ function extendTurtleLobbyWithBgm(source, includeDuel, buildStartupLog) {
   f.startPausePlayerBackgroundMusic(player, false);
   f.setPlayerSettlementSuccessStatus(player, SettlementStatus.Undefined);
   f.printString('AUTO_PETS_EXIT settle_stage');
-  // Settlement has no result callback here. Guard the attempt before calling the platform.
   f.set('stageExitAttempted', true);
   f.settleStage();
 }
@@ -202,9 +294,6 @@ function gstsServerRequestStageExit(f: LobbyTraceFlow, actor: EntityValue): void
     } else {
       f.set('stageExitRequester', f.assemblyList([actor], 'entity'));
       f.setCustomVariable(stage, 'AP_MatchPhase', 3n, false);
-      if (f.getCustomVariable(stage, 'AP_GameMode').asType('int') === 8n) {
-        f.setCustomVariable(stage, 'AP_RoomTicket', 0n, false);
-      }
     }
   }
 }
@@ -219,15 +308,9 @@ function gstsServerRequestStageExit(f: LobbyTraceFlow, actor: EntityValue): void
       + "  ['tokA', 'int'], ['tokB', 'int'], ['epoch', 'int'], ['kind', 'int'],\n"
       + "  ['p1', 'int'], ['p2', 'int'], ['p3', 'int'], ['p4', 'int'], ['p5', 'int'], ['p6', 'int'], ['p7', 'int'],\n"
       + "] as const);\n"
-      + (includeDuel
-        ? "const duelReqFwd = defineSignal('AP_DuelRequest', [\n"
-          + "  ['action', 'int'], ['round', 'int'], ['sequence', 'int'], ['token', 'int'],\n"
-          + "  ['from', 'int'], ['to', 'int'], ['flag', 'int'],\n"
-          + "] as const);\n"
-        : '')
-      + "const roomReqFwd = defineSignal('AP_RoomRequest', [\n"
-      + "  ['action', 'int'], ['round', 'int'], ['sequence', 'int'], ['from', 'int'],\n"
-      + "  ['to', 'int'], ['flag', 'int'], ['token', 'int'],\n"
+      + "const duelReqFwd = defineSignal('AP_DuelRequest', [\n"
+      + "  ['action', 'int'], ['round', 'int'], ['sequence', 'int'], ['token', 'int'],\n"
+      + "  ['from', 'int'], ['to', 'int'], ['flag', 'int'],\n"
       + "] as const);\n"
       + sigAnchor,
   );
@@ -275,7 +358,11 @@ function gstsServerRequestStageExit(f: LobbyTraceFlow, actor: EntityValue): void
   }
   let nextSlot = f.get('nextSlot');
   const players = f.getListOfPlayerEntitiesOnTheField();
+  const present = f.getListLength(players);
   for (const player of players) {
+    if (present !== 2n && f.getCustomVariable(player, 'AP_FriendReady').asType('int') !== 0n) {
+      f.setCustomVariable(player, 'AP_FriendReady', 0n, false);
+    }
     if (evt.timerName === 'AP_BGM_BOOT' && f.getCustomVariable(player, 'AP_BgmState').asType('int') === 0n) {
       f.modifyPlayerBackgroundMusic(player, 10006n, 0, 86, 70n, true, 0, 1, true);
       f.startPausePlayerBackgroundMusic(player, true);
@@ -342,16 +429,12 @@ function gstsServerRequestStageExit(f: LobbyTraceFlow, actor: EntityValue): void
   if (kind === 1n) {
     let modeCode = 15n;
     if (event.params.p1 === 0n || event.params.p1 === 2n || event.params.p1 === 3n
-        || event.params.p1 === 4n || event.params.p1 === 5n || event.params.p1 === 6n || event.params.p1 === 8n) modeCode = event.params.p1;
+        || event.params.p1 === 4n || event.params.p1 === 5n) modeCode = event.params.p1;
     f.sendSignal(chooseMode, authTicket * 256n + slot * 16n + modeCode, event.params.p2 !== 0n, event.params.p3, event.params.p4);
   } else if (kind === 2n) {
-${includeDuel ? `    if (event.params.p1 < 0n || event.params.p7 < 0n || event.params.p7 > 3n) return;
+    if (event.params.p1 < 0n || event.params.p7 < 0n || event.params.p7 > 3n) return;
     f.sendSignal(duelReqFwd, event.params.p1, event.params.p2, event.params.p3,
-      event.params.p4, event.params.p5, event.params.p6, authTicket * 64n + slot * 4n + event.params.p7);` : '    return;'}
-  } else if (kind === 3n) {
-    if (event.params.p1 < 0n || event.params.p6 < 0n || event.params.p6 > 3n) return;
-    f.sendSignal(roomReqFwd, event.params.p1, event.params.p2, event.params.p3,
-      event.params.p4, event.params.p5, authTicket * 64n + slot * 4n + event.params.p6, event.params.p7);
+      event.params.p4, event.params.p5, event.params.p6, authTicket * 64n + slot * 4n + event.params.p7);
   } else if (kind === 4n) {
     const player = actor as unknown as PlayerEntity;
     const bgmState = f.getCustomVariable(actor, 'AP_BgmState').asType('int');
@@ -439,8 +522,11 @@ ${includeDuel ? `    if (event.params.p1 < 0n || event.params.p7 < 0n || event.p
   return out;
 }
 
-// Extend the retained legacy lobby without changing its standalone wire contract.
-function lobbyWithMatch(source, includeDuel) {
+// Extend the retained legacy lobby into the Friend 1v1-only lifecycle graph:
+// - Public 8-player online mode (mode 8) is permanently disabled (roomReason = 4n).
+// - Friend 1v1 (mode 2) requires present==2 && waiting==0, 2 confirmed real participant identities,
+//   AND both players explicitly choosing friend_duel (AP_FriendReady == 1n on both).
+function lobbyWithFriendDuelMatch(source) {
   let out = source.replace("['requestId', 'int'],\n] as const);",
     "['requestId', 'int'], ['matchId', 'int'],\n] as const);")
     .replace("['lastChoice', 'int'],", "['lastChoice', 'int'], ['matchId', 'int'], ['matchPhase', 'int'], ['participant', 'int'],")
@@ -455,58 +541,74 @@ const lobbyView = defineSignal`)
     if (f.getCustomVariable(actor, 'AP_LeftMatch').asType('int') === matchId) participant = 2n;
     else if (matchPhase === 1n || f.getCustomVariable(actor, 'AP_MatchSeat').asType('int') === matchId) {
       participant = 1n;
-      if (mode === 8n && matchPhase !== 1n) {
-        const flag = f.getCustomVariable(actor, 'AP_RoomSeatFlag').asType('int');
-        const dropped = f.getCustomVariable(stage, 'AP_RoomDropped').asType('int');
-        if (f.bitwiseAnd(dropped, flag) !== 0n) participant = 2n;
-      }
     }
   }
   let lastChoice = `)
     .replace("    mayStart = hasStarter &&", `    if (mode !== 0n && hasStarter && f.getCustomVariable(player, 'AP_LeftMatch').asType('int') === matchId) hasStarter = false;
-    if (mode === 8n && hasStarter) {
-      const flag = f.getCustomVariable(player, 'AP_RoomSeatFlag').asType('int');
-      if (f.bitwiseAnd(f.getCustomVariable(stage, 'AP_RoomDropped').asType('int'), flag) !== 0n) hasStarter = false;
-    }
     mayStart = hasStarter &&`)
     .replace("  if (mode === 0n && requested === 0n && !hasStarter) {",
       "  if ((mode === 0n || participant === 1n) && requested === 0n && !hasStarter) {")
-    .replace("  if (mode !== 0n) {\n    duelReason = 4n;", `  const otherRoomPlayers = mode === 8n && f.getCustomVariable(stage, 'AP_MatchRemaining').asType('int') > 1n;
-  if (mode !== 0n && (participant !== 1n || matchPhase !== 2n || otherRoomPlayers)) {
-    duelReason = 4n;`)
+    .replace(
+      `  let duelReason = 0n;
+  let roomReason = 0n;
+  if (mode !== 0n) {
+    duelReason = 4n;
+    roomReason = 4n;
+  } else if (!mayStart) {
+    duelReason = 6n;
+    roomReason = 6n;
+  } else {
+    if (expected > 2n) duelReason = 2n;
+    else if (present !== 2n) duelReason = 1n;
+    if (present < 1n || expected > 8n) roomReason = 5n;
+    else if (waiting > 0n) roomReason = 3n;
+  }`,
+      `  let duelReason = 0n;
+  const roomReason = 4n;
+  if (present !== 2n || waiting > 0n) {
+    for (const player of players) {
+      if (f.getCustomVariable(player, 'AP_FriendReady').asType('int') !== 0n) {
+        f.setCustomVariable(player, 'AP_FriendReady', 0n, false);
+      }
+    }
+  }
+  if (mode !== 0n && (participant !== 1n || matchPhase !== 2n)) {
+    duelReason = 4n;
+  } else if (expected > 2n) {
+    duelReason = 2n;
+  } else if (present !== 2n || waiting > 0n) {
+    duelReason = 1n;
+  }`,
+    )
     .replace(`    f.sendSignal(lobbyView, actor, mode, present, waiting, requested, 0n,
       requestId, entry, duelReason, roomReason, lastChoice);`, `    const result = f.getCustomVariable(stage, 'AP_MatchResult').asType('int');
     f.sendSignal(lobbyView, actor, mode, present, waiting, requested, result,
       requestId, entry, duelReason, roomReason, lastChoice, matchId, matchPhase, participant);`)
-    .replace("  if (reason !== 0n) {", `  if (requestId === lastChoice && (requested >= 3n && requested <= 6n) && reason !== 7n) {
+    .replace(
+      `    if (requested === 8n) {
+      reason = roomReason;
+      if (roomReason === 3n && event.params.fill) reason = 0n;
+    }`,
+      '    if (requested === 8n) reason = 5n;',
+    )
+    .replace("  if (reason !== 0n) {", `  if (requestId === lastChoice && (requested >= 3n && requested <= 5n) && reason !== 7n) {
     reason = 9n;
-    if (event.params.matchId === matchId && participant === 1n) {
-      if (requested === 3n && matchPhase === 1n && mayStart) {
+    if (requested === 3n && mode === 0n && matchPhase === 0n && event.params.matchId === matchId) {
+      reason = 0n;
+      f.setCustomVariable(actor, 'AP_FriendReady', 0n, false);
+    } else if (event.params.matchId === matchId && participant === 1n) {
+      if (requested === 3n && matchPhase === 1n) {
         reason = 0n;
         matchPhase = 3n;
         f.setCustomVariable(stage, 'AP_MatchPhase', matchPhase, false);
-      } else if (requested >= 4n && matchPhase === 2n) {
+        for (const player of players) f.setCustomVariable(player, 'AP_FriendReady', 0n, false);
+      } else if ((requested === 4n || requested === 5n) && matchPhase === 2n) {
         if (requested === 4n) reason = 0n;
         if (requested === 5n) reason = duelReason;
-        if (requested === 6n) {
-          reason = roomReason;
-          if (roomReason === 3n && event.params.fill) reason = 0n;
-        }
         if (reason === 0n) {
           participant = 2n;
           f.setCustomVariable(actor, 'AP_LeftMatch', matchId, false);
-          if (mode === 8n) {
-            const flag = f.getCustomVariable(actor, 'AP_RoomSeatFlag').asType('int');
-            const dropped = f.getCustomVariable(stage, 'AP_RoomDropped').asType('int');
-            f.setCustomVariable(stage, 'AP_RoomDropped', f.bitwiseOr(dropped, flag), false);
-            const remaining = f.getCustomVariable(stage, 'AP_MatchRemaining').asType('int') - 1n;
-            f.setCustomVariable(stage, 'AP_MatchRemaining', remaining, false);
-            if (remaining <= 0n) {
-              matchPhase = 3n;
-              f.setCustomVariable(stage, 'AP_MatchPhase', matchPhase, false);
-              f.setCustomVariable(stage, 'AP_RoomTicket', 0n, false);
-            }
-          }
+          f.setCustomVariable(actor, 'AP_FriendReady', 0n, false);
         }
       }
     }
@@ -514,10 +616,37 @@ const lobbyView = defineSignal`)
       requestId, entry, duelReason, roomReason, lastChoice, matchId, matchPhase, participant);
     return;
   }
-  if ((requested === 2n || requested === 8n) && reason !== 7n) {
+  if (requested === 2n && reason !== 7n) {
     if (event.params.matchId !== matchId) reason = 9n;
     else if (mode !== 0n) reason = 4n;
     else if (matchId >= 32767n) reason = 9n;
+    else if (reason === 0n) {
+      // Friend 1v1 requires 2 distinct confirmed participant identities AND both explicitly ready.
+      let distinctConfirmed = false;
+      if (present === 2n && waiting === 0n) {
+        const p0 = f.getCorrespondingValueFromList(players, 0n);
+        const p1 = f.getCorrespondingValueFromList(players, 1n);
+        const tokensIssued = f.get('nextSlot') > 0n;
+        const slotsOk = !tokensIssued
+          || (f.getCustomVariable(p0, 'AP_AuthSlot').asType('int') > 0n
+            && f.getCustomVariable(p1, 'AP_AuthSlot').asType('int') > 0n);
+        distinctConfirmed = !f.equal(p0, p1) && slotsOk;
+      }
+      if (!distinctConfirmed) {
+        reason = 1n;
+      } else {
+        f.setCustomVariable(actor, 'AP_FriendReady', 1n, false);
+        let readyCount = 0n;
+        for (const player of players) {
+          if (f.getCustomVariable(player, 'AP_FriendReady').asType('int') === 1n) readyCount += 1n;
+        }
+        if (readyCount < 2n) {
+          reason = 10n;
+        } else {
+          for (const player of players) f.setCustomVariable(player, 'AP_FriendReady', 0n, false);
+        }
+      }
+    }
   }
   if (reason !== 0n) {`)
     .replace("      requestId, entry, duelReason, roomReason, lastChoice);\n    // @turtle-lobby-trace begin", "      requestId, entry, duelReason, roomReason, lastChoice, matchId, matchPhase, participant);\n    // @turtle-lobby-trace begin")
@@ -527,18 +656,12 @@ const lobbyView = defineSignal`)
   f.setCustomVariable(stage, 'AP_MatchPhase', matchPhase, false);
   f.setCustomVariable(stage, 'AP_MatchDeadline', f.queryGameTimeElapsed() + 15n, false);
   f.setCustomVariable(stage, 'AP_MatchResult', 0n, false);
-  f.setCustomVariable(stage, 'AP_RoomDropped', 0n, false);
   f.setCustomVariable(stage, 'AP_GameMode', requested, false);
   f.startTimer(stage, 'AP_MATCH_START', false, [15]);
   f.printString('AUTO_PETS_MATCH phase=starting matchId=');
   f.printString(f.dataTypeConversion(matchId, 'str'));`)
     .replace("      replyId, entry, 4n, 4n, playerChoice);\n    // @turtle-lobby-trace begin", "      replyId, entry, 4n, 4n, playerChoice, matchId, matchPhase, 1n);\n    // @turtle-lobby-trace begin");
-  if (!includeDuel) {
-    const statusAnchor = "  if (!f.get('logged')) {";
-    assert.equal(out.split(statusAnchor).length, 2, 'Expected lobby availability anchor');
-    // Keep the lifecycle wire's existing unavailable code for clients.
-    out = out.replace(statusAnchor, `  duelReason = 4n;\n${statusAnchor}`);
-  }
+
   return out.trimEnd().slice(0, -3) + `}).onSignal(matchUpdate, (event, f) => {
   const stage = f.getSelfEntity();
   const matchId = f.getCustomVariable(stage, 'AP_MatchId').asType('int');
@@ -565,12 +688,13 @@ const lobbyView = defineSignal`)
     f.setCustomVariable(stage, 'AP_MatchPhase', 0n, false);
     f.setCustomVariable(stage, 'AP_GameMode', 0n, false);
     f.set('starter', f.emptyList('entity'));
+    const players = f.getListOfPlayerEntitiesOnTheField();
+    for (const player of players) f.setCustomVariable(player, 'AP_FriendReady', 0n, false);
     f.printString('AUTO_PETS_MATCH phase=idle matchId=');
     f.printString(f.dataTypeConversion(matchId, 'str'));
 
     const exitRequester = f.get('stageExitRequester');
     if (f.getListLength(exitRequester) > 0n) {
-      const players = f.getListOfPlayerEntitiesOnTheField();
       const platform = f.queryGameModeAndPlayerNumber();
       if (f.getListLength(players) === 1n && platform.playerCount <= 1n) {
         const actor = f.getCorrespondingValueFromList(players, 0n);
@@ -587,37 +711,66 @@ const lobbyView = defineSignal`)
 }
 
 export function turtleOnlineGraphs(lua53, lua54, parse, ids, {
-  includeDuel = true,
+  friendDuel,
+  includeDuel,
   catalogProfile = 'release',
-  seed = 1n,
-  cadence = 1,
-  wait,
+  startingLives = 5,
   buildStartupLog,
 } = {}) {
+  const enableFriendDuel = friendDuel !== undefined ? Boolean(friendDuel) : Boolean(includeDuel);
   assert.ok(catalogProfile === 'compatibility' || catalogProfile === 'release', 'Invalid server catalog profile');
-  assert.ok(ids && ids.lobby && ids.room && ids.roomFight && ids.roomBot, 'Missing required lobby/room graph IDs');
-  if (includeDuel) {
-    assert.ok(ids.duel && ids.duelFight, 'Missing required duel/duelFight graph IDs when includeDuel is true');
+  assert.ok(ids && ids.lobby, 'Missing required lobby graph ID');
+
+  if (!enableFriendDuel) {
+    const soloLobby = buildSoloLifecycleGraph(ids.lobby, buildStartupLog);
+    assert.ok(soloLobby.includes(`id: ${ids.lobby},`), 'Failed to bind solo lobby graph ID');
+    return {
+      friendDuel: false,
+      players: { min: 1, max: 1 },
+      stageVariables: [...turtleSoloStageVariables],
+      playerVariables: [...turtleSoloPlayerVariables],
+      signals: { ...turtleSoloSignals },
+      graphNames: { ...turtleSoloGraphNames },
+      graphs: [
+        { key: 'lobby', name: turtleSoloGraphNames.lobby, graphId: ids.lobby, code: soloLobby },
+      ],
+      signalLinks: [
+        ['lobby', 'AP_AudioBgm', 'monitor'],
+        ['lobby', 'AP_StageExit', 'monitor'],
+      ],
+      capabilities: {
+        ...turtleServerAuthorityCapabilities,
+        authoritativeGraphs: Object.values(turtleSoloGraphNames),
+        modes: {
+          arena: turtleServerAuthorityCapabilities.modes.arena,
+          solo_room: turtleServerAuthorityCapabilities.modes.solo_room,
+        },
+      },
+    };
   }
 
+  assert.ok(ids.duel && ids.duelFight, 'Missing required duel/duelFight graph IDs when friendDuel is true');
   const shop = nativeShop(lua53, lua54, catalogProfile);
-  const room = nativeRoom(lua53, lua54, parse, ids.room, ids.roomFight, seed, cadence, wait, catalogProfile, ids.roomBot);
-  const roomSource = gated(room.roomSource, [
-    ".on('whenTimerIsTriggered', (event, f) => {",
-    '.onSignal(roomRequest, (event, f) => {',
-  ], 8);
-  const lobbySource = extendTurtleLobbyWithBgm(
-    lobbyWithMatch(selectSource(read('./game_lobby.ts'), includeDuel)
-      .replace('id: 1073741825,', `id: ${ids.lobby},`), includeDuel),
-    includeDuel, buildStartupLog,
+  const battle = nativeBattle(lua53, lua54, parse, catalogProfile);
+  const lobbySource = extendFriendLobbyWithBgm(
+    lobbyWithFriendDuelMatch(selectSource(read('./game_lobby.ts'), true)
+      .replace('id: 1073741825,', `id: ${ids.lobby},`)),
+    buildStartupLog,
   );
   assert.ok(lobbySource.includes(`id: ${ids.lobby},`), 'Failed to bind lobby graph ID');
 
+  const [duelRaw, duelFight] = duelGraphs(
+    shop, battle, ids.duel, ids.duelFight, startingLives, catalogProfile === 'release', true,
+  );
+  const duelSource = gated(duelRaw, [
+    ".on('whenTimerIsTriggered', (event, f) => {",
+    '.onSignal(request, (event, f) => {',
+  ], 2);
+
   const graphs = [
-    { key: 'lobby', name: turtleGraphNames.lobby, graphId: ids.lobby, code: deduplicateTypeImports(lobbySource) },
-    { key: 'room', name: turtleGraphNames.room, graphId: ids.room, code: deduplicateTypeImports(roomSource) },
-    { key: 'roomFight', name: turtleGraphNames.roomFight, graphId: ids.roomFight, code: deduplicateTypeImports(room.fightSource) },
-    { key: 'roomBot', name: turtleGraphNames.roomBot, graphId: ids.roomBot, code: deduplicateTypeImports(room.botSource) },
+    { key: 'lobby', name: turtleFriendGraphNames.lobby, graphId: ids.lobby, code: deduplicateTypeImports(lobbySource) },
+    { key: 'duel', name: turtleFriendGraphNames.duel, graphId: ids.duel, code: deduplicateTypeImports(duelSource) },
+    { key: 'duelFight', name: turtleFriendGraphNames.duelFight, graphId: ids.duelFight, code: deduplicateTypeImports(duelFight) },
   ];
 
   const signalLinks = [
@@ -626,61 +779,29 @@ export function turtleOnlineGraphs(lua53, lua54, parse, ids, {
     ['lobby', 'AP_StageExit', 'monitor'],
     ['lobby', 'AP_AuthAction', 'monitor'],
     ['lobby', 'AP_MatchUpdate', 'monitor'],
-    ['room', 'AP_MatchUpdate', 'send'],
-    ['roomFight', 'AP_MatchUpdate', 'send'],
-    ['room', 'AP_RoomFightReset', 'send'],
-    ['roomFight', 'AP_RoomFightReset', 'monitor'],
-    ['room', 'AP_RoomBotPlan', 'send'],
-    ['roomBot', 'AP_RoomBotPlan', 'monitor'],
-    ['roomBot', 'AP_RoomRequest', 'send'],
-    ['room', 'AP_RoomRequest', 'monitor'],
-    ['room', 'AP_RoomFightWork', 'send'],
-    ['roomFight', 'AP_RoomFightWork', 'monitor'],
-    ['room', 'AP_RoomFightDone', 'monitor'],
-    ['roomFight', 'AP_RoomFightDone', 'send'],
+    ['duel', 'AP_DuelRequest', 'monitor'],
+    ['duel', 'AP_DuelFightStart', 'send'],
+    ['duelFight', 'AP_DuelFightStart', 'monitor'],
+    ['duel', 'AP_MatchUpdate', 'send'],
+    ['duel', 'AP_DuelFightReset', 'send'],
+    ['duelFight', 'AP_DuelFightReset', 'monitor'],
+    ['duelFight', 'AP_MatchUpdate', 'send'],
   ];
 
-  if (includeDuel) {
-    const battle = nativeBattle(lua53, lua54, parse, catalogProfile);
-    const [duelRaw, duelFight] = duelGraphs(
-      shop, battle, ids.duel, ids.duelFight, room.settings.STARTING_LIVES, catalogProfile === 'release', true,
-    );
-    const duelSource = gated(duelRaw, [
-      ".on('whenTimerIsTriggered', (event, f) => {",
-      '.onSignal(request, (event, f) => {',
-    ], 2);
-    graphs.push(
-      { key: 'duel', name: turtleGraphNames.duel, graphId: ids.duel, code: deduplicateTypeImports(duelSource) },
-      { key: 'duelFight', name: turtleGraphNames.duelFight, graphId: ids.duelFight, code: deduplicateTypeImports(duelFight) },
-    );
-    signalLinks.push(
-      ['duel', 'AP_DuelRequest', 'monitor'],
-      ['duel', 'AP_DuelFightStart', 'send'],
-      ['duelFight', 'AP_DuelFightStart', 'monitor'],
-      ['duel', 'AP_MatchUpdate', 'send'],
-      ['duel', 'AP_DuelFightReset', 'send'],
-      ['duelFight', 'AP_DuelFightReset', 'monitor'],
-      ['duelFight', 'AP_MatchUpdate', 'send'],
-    );
-  }
+  const duelCatalog = { pet: shop.catalog.pet, food: shop.catalog.food, battleIds: battle.ids };
 
   return {
+    friendDuel: true,
+    players: { min: 1, max: 2 },
     stageVariables: [...turtleStageVariables],
-    playerVariables: includeDuel ? [...turtlePlayerVariables] : [...turtleLobbyVariables],
-    signals: includeDuel ? { ...turtleSignals } : { ...turtleRoomAndLobbySignals },
-    graphNames: includeDuel ? { ...turtleGraphNames } : { ...turtleRoomGraphNames },
+    playerVariables: [...turtlePlayerVariables],
+    signals: { ...turtleSignals },
+    graphNames: { ...turtleFriendGraphNames },
     graphs,
     signalLinks,
-    roomSettings: room.settings,
     shopRules: shop.rules,
     shopLevelThresholds: shop.levelThresholds,
-    shopCatalog: room.shopCatalog,
-    capabilities: includeDuel ? turtleServerAuthorityCapabilities : {
-      ...turtleServerAuthorityCapabilities,
-      authoritativeGraphs: Object.values(turtleRoomGraphNames),
-      modes: {
-        room: turtleServerAuthorityCapabilities.modes.room,
-      },
-    },
+    duelCatalog,
+    capabilities: { ...turtleServerAuthorityCapabilities },
   };
 }

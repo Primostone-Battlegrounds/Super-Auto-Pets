@@ -1,11 +1,13 @@
-"""Render 4 engine-driven Game Juice GIFs and timestamped continuous frame strips."""
+"""Render engine-driven Game Juice GIFs, MP4s, and timestamped continuous frame strips."""
 
+import argparse
 from functools import lru_cache
 import json
 import math
 from pathlib import Path
 import random
 import runpy
+import shutil
 import subprocess
 
 from PIL import Image, ImageColor, ImageDraw, ImageFilter, ImageFont, ImageOps
@@ -53,9 +55,9 @@ local function index_map(tbl)
     return out
 end
 
-local function sample_battle_clip(player_team, enemy_team, seed, start_ms, end_ms, fps, strip_times)
+local function sample_battle_clip(player_team, enemy_team, seed, start_ms, end_ms, fps, strip_times, pace)
     local battle = engine.resolve(player_team, enemy_team, seed, catalog)
-    local plan = juice.compile(battle.events)
+    local plan = juice.compile(battle.events, nil, pace and {pace = pace} or nil)
     local replay = juice.player(plan)
     local clock, prev_snd, snd_at = 0, nil, -9999
     replay.update(0)
@@ -107,8 +109,7 @@ local function sample_battle_clip(player_team, enemy_team, seed, start_ms, end_m
     return {gifTimes = gif_times, stripTimes = strip_times, samples = by_t, endMs = plan.endMs}
 end
 
--- Clip 1: Heavy Melee Clash (Bison 12/22 vs Hippo 10/20, no start-of-battle skills!)
--- Beat 1: start (0..300), Beat 2: attack+heavy_impact (300..620, impact @ 480ms, hitstop 480..520ms)
+-- Clip 1: Heavy Melee Clash (Bison 12/22 vs Hippo 10/20, non-lethal recoil bounce!)
 local clip1 = sample_battle_clip(
     {{id='bison', level=2, attack=12, health=22}, {id='fish', level=1, attack=5, health=7}, {id='turtle', level=1, attack=3, health=6}},
     {{id='hippo', level=2, attack=10, health=20}, {id='pig', level=1, attack=4, health=6}, {id='beaver', level=1, attack=4, health=6}},
@@ -124,12 +125,31 @@ local clip2 = sample_battle_clip(
     {515, 570, 645, 920, 1185, 1790, 1868, 1925}
 )
 
--- Clip 3: Deer Faint Spin-Shrink -> Bus Dust Elastic Summon -> Turkey Buff 120ms Swell Hop
+-- Clip 3: Deer Lethal Knockback Off-Screen (LEFT) -> Bus Clean Same-Slot Summon -> Turkey Buff (comfortable pace)
 local clip3 = sample_battle_clip(
     {{id='deer', level=2, attack=4, health=4}, {id='turkey', level=2, attack=4, health=9}, {id='fish', level=1, attack=4, health=6}},
     {{id='badger', level=2, attack=7, health=10}, {id='mosquito', level=1, attack=3, health=5}},
-    23, 980, 2120, 25,
-    {1144, 1210, 1285, 1500, 1595, 1650, 1776, 1936}
+    23, 1500, 3920, 25,
+    {1785, 1910, 2060, 2240, 2380, 2810, 2970, 3620},
+    'comfortable'
+)
+
+-- Clip 5: Mutual Lethal Knockback Off-Screen (Ant flies LEFT + Pig flies RIGHT simultaneously, comfortable pace)
+local clip5 = sample_battle_clip(
+    {{id='ant', level=2, attack=5, health=4}, {id='fish', level=1, attack=4, health=6}},
+    {{id='pig', level=2, attack=5, health=4}, {id='beaver', level=1, attack=4, health=6}},
+    17, 520, 1520, 30,
+    {660, 790, 865, 945, 1050, 1170, 1300, 1410},
+    'comfortable'
+)
+
+-- Clip 6: Simultaneous 4-Unit Hedgehog AoE Multi-Death (Ant+Duck LEFT, Pig+Beaver RIGHT, zero flicker/eviction)
+local clip6 = sample_battle_clip(
+    {{id='hedgehog', level=2, attack=4, health=3}, {id='ant', level=1, attack=2, health=2}, {id='duck', level=1, attack=2, health=2}},
+    {{id='fish', level=1, attack=4, health=3}, {id='pig', level=1, attack=2, health=2}, {id='beaver', level=1, attack=2, health=2}},
+    17, 3050, 3760, 30,
+    {3140, 3210, 3270, 3340, 3420, 3500, 3580, 3660},
+    'comfortable'
 )
 
 -- Clip 4: Shop Juice (real turtle_shop_controller + turtle_shop_juice)
@@ -288,7 +308,7 @@ local function to_json(v)
 end
 
 io.write(to_json({
-    clip1 = clip1, clip2 = clip2, clip3 = clip3, clip4 = clip4,
+    clip1 = clip1, clip2 = clip2, clip3 = clip3, clip4 = clip4, clip5 = clip5, clip6 = clip6,
     portraits = portraits, foods = foods, perks = perks, names = names,
 }))
 """
@@ -582,7 +602,7 @@ def render_battle_frame(sample, data):
     frame = sample["frame"]
     world = battle_stage_bg().copy()
     entries = []
-    for ghost in (frame["ghosts"] or {}).values():
+    for uid_str, ghost in sorted((frame["ghosts"] or {}).items(), key=lambda kv: int(kv[0]) if kv[0].isdigit() else kv[0]):
         entries.append((ghost["unit"], ghost["x"], True))
     for side, team in frame["board"].items():
         for slot, unit in enumerate(team, 1):
@@ -594,10 +614,11 @@ def render_battle_frame(sample, data):
     fx = ImageDraw.Draw(back)
     for unit, wx, _ in entries:
         p = frame["poses"].get(str(unit["uid"]))
-        if not p:
+        if not p or p.get("offscreen"):
             continue
-        sx, sy = point(wx + p["dx"], 16)
-        fx.ellipse(box(sx, sy, 62 * p["scaleX"], 12), fill=rgba("#344D28", 0.34 * p["alpha"]))
+        if not p.get("knockback"):
+            sx, sy = point(wx + p["dx"], 16)
+            fx.ellipse(box(sx, sy, 62 * p["scaleX"], 12), fill=rgba("#344D28", 0.34 * p["alpha"]))
         if trail := p.get("trail"):
             tx, ty = point(trail["x"], trail["y"])
             fx.ellipse(box(tx, ty, trail["w"] * 1.15, trail["h"] * 1.3), fill=rgba("#FFD76B", trail["alpha"] * 0.55))
@@ -624,7 +645,7 @@ def render_battle_frame(sample, data):
     # Portraits with full scale + rotZ + crisp flash + alpha + sticker outline!
     for unit, wx, _ in entries:
         p = frame["poses"].get(str(unit["uid"]))
-        if not p:
+        if not p or p.get("offscreen"):
             continue
         x, y = point(wx + p["dx"], 46 + p["dy"])
         layers = data["portraits"].get(unit["id"])
@@ -710,7 +731,8 @@ def render_battle_frame(sample, data):
     for unit, wx, ghost in entries:
         if not ghost:
             p = frame["poses"].get(str(unit["uid"]), {})
-            draw_battle_stats(canvas, draw, unit, data, *point(wx, 0), shielded=("shieldScale" in p))
+            if not p.get("knockback") and not p.get("offscreen"):
+                draw_battle_stats(canvas, draw, unit, data, *point(wx, 0), shielded=("shieldScale" in p))
 
     pill(draw, 16, 22, f"己方阵容  ·  {len(frame['board']['player'])}", "#285B32", "#E6F8D8", size=13, outline="#A9DF8A")
     pill(draw, STAGE_W - 16, 22, f"敌方阵容  ·  {len(frame['board']['enemy'])}", "#7E3F21", "#FFE6CC", size=13, align="right", outline="#EAB98B")
@@ -943,22 +965,22 @@ def render_strip(title, subtitle, clip_frames, meta_rows, out_path):
     sheet.save(out_path, format="PNG", optimize=True)
 
 
-def battle_meta(sample, phase, t0):
+def battle_meta(sample, phase, t0, watch_uids=("1", "2", "3", "4", "5", "6", "7")):
     f = sample["frame"]
     sh = f["shake"]
     p_info = ""
-    for uid in ("1", "4", "6", "7"):
+    for uid in watch_uids:
         if uid in f["poses"]:
             p = f["poses"][uid]
-            if abs(p["dx"]) > 0.1 or abs(p["dy"]) > 0.1 or abs(p.get("rotZ", 0)) > 0.1 or p.get("hitstop"):
-                hs = " [HITSTOP]" if p.get("hitstop") else ""
-                p_info = f"dx={p['dx']:+.1f} rotZ={p.get('rotZ', 0):+.1f}° sc=({p['scaleX']:.2f},{p['scaleY']:.2f}){hs}"
+            if p.get("knockback") or abs(p["dx"]) > 0.1 or abs(p["dy"]) > 0.1 or abs(p.get("rotZ", 0)) > 0.1 or p.get("hitstop"):
+                tag = " [KB]" if p.get("knockback") else (" [HITSTOP]" if p.get("hitstop") else "")
+                p_info = f"u{uid}: dx={p['dx']:+.0f} dy={p['dy']:+.0f} rot={p.get('rotZ', 0):+.0f}° a={p.get('alpha', 1):.2f}{tag}"
                 break
     if not p_info and f["projectiles"]:
         pr = f["projectiles"][0]
         p_info = f"proj=({pr['x']:+.0f},{pr['y']:.0f}) rotZ={pr.get('rotZ', 0):+.1f}°"
     if not p_info:
-        p_info = f"seq={f['cursorSeq']} popups={len(f['popups'])}"
+        p_info = f"seq={f['cursorSeq']} ghosts={len(f['ghosts'])} popups={len(f['popups'])}"
     telem = f"{p_info}  |  shake=({sh['x']:+d},{sh['y']:+d})px"
     snd = sample.get("sound")
     audio = f"SFX {snd['soundKey']} ({snd['staticId']})" if snd else None
@@ -980,8 +1002,28 @@ def shop_meta(sample, phase, slot_key):
     return {"phase": phase, "time": f"t={sample['t']}ms", "telemetry": telem, "audio": audio}
 
 
+def save_mp4(gif_path, mp4_path):
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        return
+    subprocess.run(
+        [
+            ffmpeg, "-y", "-loglevel", "error", "-i", str(gif_path),
+            "-movflags", "faststart", "-pix_fmt", "yuv420p",
+            "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", str(mp4_path),
+        ],
+        check=True,
+    )
+
+
 def main():
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    parser = argparse.ArgumentParser(description="Render engine-driven Game Juice GIFs/MP4s and frame strips.")
+    parser.add_argument("--out", type=Path, default=OUT_DIR, help="Output directory for GIFs, MP4s, and PNG strips.")
+    parser.add_argument("--mp4", action="store_true", help="Also encode H.264 MP4 videos alongside GIFs using ffmpeg.")
+    args = parser.parse_args()
+    out_dir = args.out
+    out_dir.mkdir(parents=True, exist_ok=True)
+
     lua_bin = str(ROOT.parent / ".tools/bin/lua5.4.exe")
     if not Path(lua_bin).exists():
         lua_bin = ATLAS["find_lua54"](ROOT, None)
@@ -990,43 +1032,49 @@ def main():
         raise RuntimeError(proc.stderr.strip())
     data = json.loads(proc.stdout)
 
-    # Clip 1: Melee Clash
+    def emit_anim(frames, stem, fps):
+        gif_path = out_dir / f"{stem}.gif"
+        save_gif(frames, gif_path, fps)
+        if args.mp4:
+            save_mp4(gif_path, out_dir / f"{stem}.mp4")
+
+    # Clip 1: Melee Clash (Non-lethal recoil bounce)
     c1 = data["clip1"]
     gif1 = [render_battle_frame(c1["samples"][str(t)], data) for t in c1["gifTimes"]]
-    save_gif(gif1, OUT_DIR / "clip-01-melee-clash.gif", 30)
+    emit_anim(gif1, "clip-01-melee-clash", 30)
     phases1 = ["蓄力起手", "蓄力压身前倾", "冲锋加速拉伸", "Hitstop 顿帧定格 (0ms)", "Hitstop 末帧+重击震屏", "弹性过冲回弹", "回摆归位+飘字", "双侧结算落地"]
     s1_imgs = [render_battle_frame(c1["samples"][str(t)], data) for t in c1["stripTimes"]]
     s1_meta = [battle_meta(c1["samples"][str(t)], ph, 300) for t, ph in zip(c1["stripTimes"], phases1)]
-    render_strip("Clip 01 · 近战重击交锋（蓄力 → 冲锋 → 40ms Hitstop 顿帧 → 6px 震屏 → 弹性回弹）",
+    render_strip("Clip 01 · 近战重击交锋（非致死弹性回弹 · 蓄力 → 冲锋 → Hitstop → 震屏 → 归位）",
                  "野牛(12/22) vs 河马(10/20) · 真实引擎 30fps · rotZ 倾角 + 挤压拉伸 + 双层爆裂 + 加权震屏 + heavy_impact(51049)",
-                 s1_imgs, s1_meta, OUT_DIR / "strip-01-melee-clash.png")
+                 s1_imgs, s1_meta, out_dir / "strip-01-melee-clash.png")
 
     # Clip 2: Snipe & Perk
     c2 = data["clip2"]
     gif2 = [render_battle_frame(c2["samples"][str(t)], data) for t in c2["gifTimes"]]
-    save_gif(gif2, OUT_DIR / "clip-02-snipe-and-perk.gif", 25)
+    emit_anim(gif2, "clip-02-snipe-and-perk", 25)
     phases2 = ["开场狙击升弧", "弹道过顶切线", "俯冲命中鹿", "二发狙击龟西瓜甲", "西瓜甲护盾格挡脉冲", "近战撞击+大蒜格挡", "辣椒溅射后排龟", "双轨飘字清晰分轨"]
     s2_imgs = [render_battle_frame(c2["samples"][str(t)], data) for t in c2["stripTimes"]]
     s2_meta = [battle_meta(c2["samples"][str(t)], ph, 460) for t, ph in zip(c2["stripTimes"], phases2)]
     render_strip("Clip 02 · 远程抛物线狙击 & 护盾格挡 & 辣椒溅射",
                  "蚊子开场抛物线狙击(切线 rotZ + 彗尾) + 龟西瓜甲脉冲格挡 + 猪辣椒后排溅射 · snipe(40203) / guard(51044) / shield_break(40201)",
-                 s2_imgs, s2_meta, OUT_DIR / "strip-02-snipe-and-perk.png")
+                 s2_imgs, s2_meta, out_dir / "strip-02-snipe-and-perk.png")
 
-    # Clip 3: Summon & Faint
+    # Clip 3: Deer Lethal Knockback Off-Screen -> Bus Same-Slot Summon -> Turkey Buff
     c3 = data["clip3"]
     gif3 = [render_battle_frame(c3["samples"][str(t)], data) for t in c3["gifTimes"]]
-    save_gif(gif3, OUT_DIR / "clip-03-summon-and-faint.gif", 25)
-    phases3 = ["鹿阵亡前顿帧", "鹿旋缩退场 (-11°)", "鹿退场消散 (-17°)", "公交车三团暖尘落场", "公交车弹性压扁落地", "公交车过冲弹起", "火鸡光环触发", "火鸡增益弹跳+歪头"]
+    emit_anim(gif3, "clip-03-summon-and-faint", 25)
+    phases3 = ["致死撞击 Hitstop", "鹿击飞离位(向左抛物线)", "鹿翻滚飞越己方阵线", "鹿全包络飞出左边界", "鹿完整离场(獾已回弹)", "公交车同格独立召唤", "公交车落地零继承", "火鸡光环增益弹跳"]
     s3_imgs = [render_battle_frame(c3["samples"][str(t)], data) for t in c3["stripTimes"]]
-    s3_meta = [battle_meta(c3["samples"][str(t)], ph, 1120) for t, ph in zip(c3["stripTimes"], phases3)]
-    render_strip("Clip 03 · 阵亡旋缩退场 → 三团暖尘弹性召唤 → 火鸡增益欢快弹跳",
-                 "鹿阵亡旋缩(-18°) → 公交车尘团过冲落地 → 火鸡触发光环与增益弹跳(±5°歪头) · faint(50931) / summon(50916) / buff(50935)",
-                 s3_imgs, s3_meta, OUT_DIR / "strip-03-summon-and-faint.png")
+    s3_meta = [battle_meta(c3["samples"][str(t)], ph, 1770, watch_uids=("1", "6", "4")) for t, ph in zip(c3["stripTimes"], phases3)]
+    render_strip("Clip 03 · 致死击飞出屏（鹿向左翻滚飞出）→ 同格独立召唤公交车 → 火鸡增益",
+                 "comfortable 节奏 · 鹿从撞击点连续向左抛物线翻滚出屏(alpha=1) · 獾非致死回弹归位 · 公交车新 UID 零继承",
+                 s3_imgs, s3_meta, out_dir / "strip-03-summon-and-faint.png")
 
     # Clip 4: Shop Juice
     c4 = data["clip4"]
     gif4 = [render_shop_frame(c4["samples"][str(t)], data) for t in c4["gifTimes"]]
-    save_gif(gif4, OUT_DIR / "clip-04-shop-juice.gif", 25)
+    emit_anim(gif4, "clip-04-shop-juice", 25)
     phases4 = [
         ("购买落地压扁 (-3金)", "team:1"), ("购买弹起拉伸", "team:1"),
         ("喂食苹果 · 第一次咀嚼", "team:1"), ("喂食苹果 · 二次咀嚼", "team:1"),
@@ -1037,13 +1085,38 @@ def main():
     s4_meta = [shop_meta(c4["samples"][str(t)], ph, sk) for t, (ph, sk) in zip(c4["stripTimes"], phases4)]
     render_strip("Clip 04 · 商店经营微动效（购买落入 / 喂食咀嚼 / 升星金环 / 冻结冰晶 / 错峰刷新）",
                  "真实 turtle_shop_controller + turtle_shop_juice 驱动 · Direction B 暖木货架舞台 · 全量白名单音频映射",
-                 s4_imgs, s4_meta, OUT_DIR / "strip-04-shop-juice.png")
+                 s4_imgs, s4_meta, out_dir / "strip-04-shop-juice.png")
 
-    for name in sorted(p.name for p in OUT_DIR.iterdir()):
-        p = OUT_DIR / name
-        with Image.open(p) as im:
-            n_frames = getattr(im, "n_frames", 1)
-            print(f"OK {name:<32} {im.format:<4} {im.size[0]}x{im.size[1]}  frames={n_frames:<3}  {p.stat().st_size:>9,} B")
+    # Clip 5: Mutual Lethal Knockback Off-Screen (Player Left + Enemy Right)
+    c5 = data["clip5"]
+    gif5 = [render_battle_frame(c5["samples"][str(t)], data) for t in c5["gifTimes"]]
+    emit_anim(gif5, "clip-05-mutual-knockback", 30)
+    phases5 = ["双方蓄力冲锋", "致死撞击 Hitstop", "双向同时起飞(左/右)", "抛物线上升翻滚", "全清晰度横越场地", "同时逼近左右边界", "完整飞出可见边界", "双侧干净退场补位"]
+    s5_imgs = [render_battle_frame(c5["samples"][str(t)], data) for t in c5["stripTimes"]]
+    s5_meta = [battle_meta(c5["samples"][str(t)], ph, 790, watch_uids=("1", "3", "2", "4")) for t, ph in zip(c5["stripTimes"], phases5)]
+    render_strip("Clip 05 · 双向致死同归于尽（己方蚂蚁向左 + 敌方猪向右连续击飞出屏）",
+                 "comfortable 节奏 30fps · 撞击顿帧后立即双向起飞 · 零消失重现 · 出屏前 alpha=1 保持主体清晰",
+                 s5_imgs, s5_meta, out_dir / "strip-05-mutual-knockback.png")
+
+    # Clip 6: Simultaneous 4-Unit Hedgehog AoE Multi-Death
+    c6 = data["clip6"]
+    gif6 = [render_battle_frame(c6["samples"][str(t)], data) for t in c6["gifTimes"]]
+    emit_anim(gif6, "clip-06-aoe-multi-death", 30)
+    phases6 = ["刺猬 AoE 结算前", "4 单位同步起飞!", "左2右2抛物线上升", "四体同屏翻滚无闪烁", "后排先行接近边界", "全员高速穿越边缘", "四单位全包络离场", "全部干净回收零残留"]
+    s6_imgs = [render_battle_frame(c6["samples"][str(t)], data) for t in c6["stripTimes"]]
+    s6_meta = [battle_meta(c6["samples"][str(t)], ph, 3200, watch_uids=("2", "3", "5", "6")) for t, ph in zip(c6["stripTimes"], phases6)]
+    render_strip("Clip 06 · 刺猬 AoE 四单位同时阵亡击飞（左2右2并发离场 · 零驱逐 · 零闪烁）",
+                 "comfortable 节奏 30fps · 蚂蚁/鸭向左飞出 + 猪/海狸向右飞出 · 独立显示生命周期 + 确定性槽位排序",
+                 s6_imgs, s6_meta, out_dir / "strip-06-aoe-multi-death.png")
+
+    for name in sorted(p.name for p in out_dir.iterdir()):
+        p = out_dir / name
+        if p.suffix.lower() in (".png", ".gif"):
+            with Image.open(p) as im:
+                n_frames = getattr(im, "n_frames", 1)
+                print(f"OK {name:<34} {im.format:<4} {im.size[0]}x{im.size[1]}  frames={n_frames:<3}  {p.stat().st_size:>9,} B")
+        else:
+            print(f"OK {name:<34} {p.suffix.lstrip('.').upper():<4} {'':<11} {'':<10} {p.stat().st_size:>9,} B")
 
 
 if __name__ == "__main__":

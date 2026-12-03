@@ -8,6 +8,28 @@ const releasePath = 'platform/product-release.json';
 const contentKinds = ['pets', 'foods', 'tokens'];
 export const closedModeText = /(?:\bAI\s*练习|好友\s*1\s*v\s*1|单人\s*AI)/iu;
 
+export const turtleSoloModes = ['arena', 'solo_room'];
+export const turtleDeliveryModes = ['arena', 'solo_room', 'friend_duel'];
+export const turtleSoloGraphs = ['_GSTS_AP_GameLobby'];
+export const turtleFriendGraphs = ['_GSTS_AP_DuelBattle', '_GSTS_AP_DuelProbe', '_GSTS_AP_GameLobby'];
+export const turtleScriptNames = [
+  'auto_pets_turtle_v3', 'turtle_art_pkg', 'turtle_client_pkg', 'turtle_engine_pkg',
+];
+
+export function resolveTurtleBuildConfig({ friendDuel = false } = {}) {
+  const enabled = friendDuel === true;
+  return {
+    friendDuel: enabled,
+    buildProfile: enabled ? 'turtle-v4-delivery' : 'turtle-v4-solo',
+    players: { min: 1, max: enabled ? 2 : 1 },
+    modes: enabled ? [...turtleDeliveryModes] : [...turtleSoloModes],
+    graphs: enabled ? [...turtleFriendGraphs] : [...turtleSoloGraphs],
+    lobbyModeHits: enabled
+      ? ['Stage/LobbyFront/BtnArenaHit', 'Stage/LobbyFront/BtnDuelHit', 'Stage/LobbyFront/BtnRoomHit']
+      : ['Stage/LobbyFront/BtnArenaHit', 'Stage/LobbyFront/BtnRoomHit'],
+  };
+}
+
 export function formalBuildLabel({ gameVersion, sourceRevision }) {
   assert.match(gameVersion, /^\d+\.\d+\.\d+$/u);
   assert.match(sourceRevision, /^[a-f0-9]{40}$/u);
@@ -21,8 +43,6 @@ export function formalDeliveryFilename(build) {
   return `super-auto-pets-v${build.gameVersion}-${build.buildId}.gil`;
 }
 
-export const turtleDeliveryModes = ['arena', 'duel', 'eight-player'];
-
 export function turtleBuildStartupLog({ sourceRevision, buildId }) {
   assert.match(sourceRevision, /^[a-f0-9]{40}$/u);
   const short = sourceRevision.slice(0, 12);
@@ -32,18 +52,22 @@ export function turtleBuildStartupLog({ sourceRevision, buildId }) {
 
 export function checkTurtleDelivery(root, build) {
   const { scope, releaseScopeSha256 } = readProductRelease(root);
-  assert.equal(build.buildProfile, 'turtle-v4-delivery', 'Required Turtle delivery profile');
-  assert.equal(build.releaseScopeSha256, releaseScopeSha256, 'Build used a different online core scope');
+  const isSolo = build.buildProfile === 'turtle-v4-solo';
+  const isFriend = build.buildProfile === 'turtle-v4-delivery';
+  assert.ok(isSolo || isFriend, 'Required Turtle delivery profile (turtle-v4-solo or turtle-v4-delivery)');
+  const expected = resolveTurtleBuildConfig({ friendDuel: isFriend });
+  assert.equal(build.friendDuel, expected.friendDuel, 'Build friendDuel switch mismatch');
+  assert.equal(build.releaseScopeSha256, releaseScopeSha256, 'Build used a different product release scope');
   assert.equal(build.gameVersion, scope.gameVersion);
   assert.equal(build.deliveryFilename, formalDeliveryFilename(build), 'Delivery filename must identify the build ID');
-  assert.deepEqual(build.modes, turtleDeliveryModes, 'Missing Turtle modes');
-  assert.deepEqual(build.graphs.map(graph => graph.name).sort(), [
-    '_GSTS_AP_DuelBattle', '_GSTS_AP_DuelProbe', '_GSTS_AP_EightBot', '_GSTS_AP_EightFight',
-    '_GSTS_AP_EightRoom', '_GSTS_AP_GameLobby',
-  ], 'Missing Turtle graphs');
-  assert.deepEqual(Object.keys(build.scriptSizes).sort(), [
-    'auto_pets_turtle_v3', 'turtle_art_pkg', 'turtle_client_pkg', 'turtle_engine_pkg',
-  ], 'Missing Turtle Lua scripts');
+  assert.deepEqual(build.modes, expected.modes, 'Missing or mismatched Turtle modes');
+  if (build.players) {
+    assert.deepEqual(build.players, expected.players, 'Platform player count must match compile-time friendDuel switch');
+  }
+  const actualGraphs = build.graphs.map(graph => graph.name).sort();
+  assert.ok(actualGraphs.every(name => !/Eight/u.test(name)), 'Public 8-player online graphs must be stripped from all builds');
+  assert.deepEqual(actualGraphs, expected.graphs, 'Missing or unexpected Turtle graphs');
+  assert.deepEqual(Object.keys(build.scriptSizes).sort(), turtleScriptNames, 'Missing Turtle Lua scripts');
   checkReleaseCatalog(scope, build.catalog);
 }
 
@@ -67,10 +91,12 @@ export function checkFormalClient(ui, source, build) {
 }
 
 export function validateRelease(scope) {
-  assert.deepEqual(Object.keys(scope).sort(), ['catalogProfile', 'foods', 'gameVersion', 'modes', 'pets', 'tokens']);
+  assert.deepEqual(Object.keys(scope).sort(), ['catalogProfile', 'foods', 'friendDuel', 'gameVersion', 'modes', 'pets', 'tokens']);
   assert.match(scope.gameVersion, /^\d+\.\d+\.\d+$/u);
   assert.equal(scope.catalogProfile, 'release', 'Unsupported formal catalog profile');
-  assert.deepEqual(scope.modes, ['eight-player'], 'Unsupported formal mode');
+  assert.equal(typeof scope.friendDuel, 'boolean', 'friendDuel must be a boolean compile-time switch');
+  const expectedModes = scope.friendDuel ? turtleDeliveryModes : turtleSoloModes;
+  assert.deepEqual(scope.modes, expectedModes, 'Unsupported formal mode');
   if (scope.gameVersion === '0.6.0') {
     assert.equal(scope.pets?.length, 18, 'v0.6.0 requires 18 formal pets');
     assert.equal(scope.foods?.length, 12, 'v0.6.0 requires 12 formal foods');

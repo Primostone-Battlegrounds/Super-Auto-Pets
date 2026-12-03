@@ -20,11 +20,13 @@ local function make_pace(a)
         arcProg = a[25], arcFade = a[26], buffDur = a[4], buff1 = a[27], buff2 = a[28], skillDur = a[8], skillUp = a[29],
         snipeDur = a[9], snipeLag = a[30], summonDur = a[6], sum1 = a[31], sum2 = a[32], faintDur = a[7], faintPause = a[33],
         swalDur = a[34], transDur = a[35], transFade = a[36], shiftDur = a[37],
-        popupDur = a[38], popIn = a[39], popSettle = a[40], popFadeAt = a[41], resDur = a[11], tailMs = a[42]}
+        popupDur = a[38], popIn = a[39], popSettle = a[40], popFadeAt = a[41], resDur = a[11], tailMs = a[42],
+        kbAtkDur = a[43], kbSlotDur = a[44]}
 end
+M.KNOCKBACK_EXIT_X = 660
 local PACES = {
-    legacy = make_pace({300, 320, 120, 180, 140, 240, 200, 160, 220, 180, 320, 220, 80, 180, 220, 270, 320, 112, 90, 96, 112, 16, 32, 140, 84, 48, 60, 120, 56, 24, 120, 180, 44, 100, 110, 70, 160, 300, 66, 74, 135, 300}),
-    comfortable = make_pace({520, 600, 260, 340, 280, 420, 360, 320, 400, 340, 440, 380, 140, 270, 345, 430, 500, 165, 165, 170, 160, 20, 64, 260, 124, 70, 110, 225, 110, 40, 200, 310, 80, 190, 210, 130, 260, 620, 110, 110, 380, 560}),
+    legacy = make_pace({300, 320, 120, 180, 140, 240, 200, 160, 220, 180, 320, 220, 80, 180, 220, 270, 320, 112, 90, 96, 112, 16, 32, 140, 84, 48, 60, 120, 56, 24, 120, 180, 44, 100, 110, 70, 160, 300, 66, 74, 135, 300, 360, 280}),
+    comfortable = make_pace({520, 600, 260, 340, 280, 420, 360, 320, 400, 340, 440, 380, 140, 270, 345, 430, 500, 165, 165, 170, 160, 20, 64, 260, 124, 70, 110, 225, 110, 40, 200, 310, 80, 190, 210, 130, 260, 620, 110, 110, 380, 560, 520, 440}),
 }
 local direct = {buy = true, sell = true, reroll = true, freeze = true, unfreeze = true, merge = true, level_up = true, feed = true, faint = true, summon = true, swap = true, error = true}
 local results = {win = {"victory", "胜利", "#25623A"}, loss = {"defeat", "落败", "#9C2D49"}, draw = {"draw", "平局", "#6F4B2A"}}
@@ -41,12 +43,21 @@ local function index(board)
 end
 local function locate(board, side, slot) return ((board[side] or {})[slot] or {}).uid end; local function delta(old, key, new) return old and old.unit[key] and new and new - old.unit[key] end
 local function shake_weight(loss, lethal) return (lethal or (loss or 0) >= 8) and 3 or (loss or 0) >= 4 and 2 or 1 end
+local function uid_lt(a, b)
+    local na, nb = tonumber(a), tonumber(b)
+    if na and nb and na ~= nb then return na < nb end
+    return tostring(a) < tostring(b)
+end
 local function normalize(events, opening)
     local records, history, board, before = {}, {}, opening, index(opening)
     for i, e in ipairs(events) do
         local next_board, after = e.board or board, e.board and index(e.board) or before
         local entry = e.type == "summon" or e.type == "transform"
-        local uid = e.uid or locate(entry and next_board or board, e.side, e.slot)
+        local uid = e.uid
+        if uid == nil then
+            if e.type == "summon" then uid = e.board and locate(next_board, e.side, e.slot) or nil
+            else uid = locate(entry and next_board or board, e.side, e.slot) end
+        end
         local target = e.target_uid or locate(board, e.target_side, e.target_slot)
         local source = e.source_uid or locate(board, e.source_side, e.source_slot)
         local old, new = before[uid] or history[uid], after[uid]
@@ -54,15 +65,20 @@ local function normalize(events, opening)
         local loss = e.type == "damage" and (e.amount or e.health_loss or (health and math.max(0, -health)))
         local after_hp = e.health ~= nil and e.health or (new and new.unit.health)
         local lethal = e.type == "damage" and (loss or 0) > 0
-            and (after_hp ~= nil and after_hp <= 0 or (before[uid] and before[uid].unit.health and loss >= before[uid].unit.health))
+            and ((after_hp ~= nil and after_hp <= 0)
+                or (after_hp == nil and before[uid] and before[uid].unit.health and loss >= before[uid].unit.health))
         local r = append(records, {event = e, kind = e.type, seq = e.seq or (records[i - 1] and records[i - 1].seq + 1 or 1),
             uid = uid, target = target, source = source, actor = entry and new or old or new,
             aim = before[target] or history[target], origin = before[source] or history[source], old = old,
-            board = next_board, moves = {}, loss = loss, lethal = lethal or false,
+            board = next_board, moves = {}, removed = {}, loss = loss, lethal = lethal or false,
             atk = e.delta_attack or e.attack_amount or delta(before[uid], "attack", new and new.unit.attack),
             hp = e.delta_health or e.health_amount or (e.type == "buff" and e.amount) or health})
         if e.board then
-            for id, a in pairs(before) do history[id] = a; if not after[id] then r.repositioned = true end end
+            for id, a in pairs(before) do
+                history[id] = a
+                if not after[id] then r.repositioned = true; append(r.removed, a) end
+            end
+            table.sort(r.removed, function(a, b) return uid_lt(a.unit.uid, b.unit.uid) end)
             for id, b in pairs(after) do
                 local a = before[id]
                 if a and a.x ~= b.x then append(r.moves, {from = a, to = b}) end
@@ -146,23 +162,50 @@ local function emit(plan, beat, r, at, paired, impact)
         plan.shifts[to.unit.uid] = append(beat.cues, {kind = "shift", atMs = at, durMs = cfg.shiftDur, seq = r.seq,
             uid = to.unit.uid, side = to.side, fromSlot = from.slot, toSlot = to.slot, value = from.x - to.x})
     end
+    return c
 end
 function M.compile(events, openingBoard, opts)
     local first, pace = events[1], opts and opts.pace
     local cfg = PACES[pace] or PACES.legacy
     local opening = openingBoard or (first and first.type == "start" and first.board) or {}
-    local plan = {openingBoard = opening, beats = {}, sounds = {}, commits = {}, shifts = {}, endMs = 0, endSeq = 0,
+    local plan = {openingBoard = opening, beats = {}, sounds = {}, commits = {}, shifts = {}, knockbacks = {}, endMs = 0, endSeq = 0,
         pace = PACES[pace] and pace or "legacy", cfg = cfg, popupDur = cfg.popupDur, tailMs = cfg.tailMs}
     local records, i = normalize(events, opening), 1
+    local first_removed, removed_order, swallowed, attack_lethal, last_attack_beat = {}, {}, {}, {}, {}
+    local function note_removals(r, at)
+        if r.kind == "swallow" then
+            if r.target ~= nil then swallowed[r.target] = true end
+            for _, old in ipairs(r.removed) do
+                if old.unit.uid ~= nil then swallowed[old.unit.uid] = true end
+            end
+            if r.target == nil and #r.removed == 0 and r.uid ~= nil then swallowed[r.uid] = true end
+            return
+        end
+        for _, old in ipairs(r.removed) do
+            local id = old.unit.uid
+            if id ~= nil and not first_removed[id] and not swallowed[id] then
+                first_removed[id] = {uid = id, atMs = at, seq = r.seq, old = old}
+                append(removed_order, id)
+            end
+        end
+        if r.kind == "faint" and r.uid ~= nil and r.old and not first_removed[r.uid] and not swallowed[r.uid] then
+            first_removed[r.uid] = {uid = r.uid, atMs = at, seq = r.seq, old = r.old}
+            append(removed_order, r.uid)
+        end
+    end
     for _, e in ipairs(events) do plan.battleId = e.battleId or e.battle_id or plan.battleId end
     while i <= #records do
         local a, b, at = records[i], records[i + 1], plan.endMs
         local paired = reciprocal(a, b)
         local duration = a.kind == "snipe" and not (a.actor and a.aim) and cfg.skillDur or cfg.lengths[a.kind] or 0
         local beat = append(plan.beats, {startMs = at, endMs = at + duration, commit = {}, cues = {}})
-        emit(plan, beat, a, at, paired); i = i + 1
-        if paired then emit(plan, beat, b, at, true); i = i + 1 end
+        local a_cue = emit(plan, beat, a, at, paired); note_removals(a, at); i = i + 1
+        local b_cue
+        if paired then b_cue = emit(plan, beat, b, at, true); note_removals(b, at); i = i + 1 end
         if a.kind == "attack" and a.actor and a.aim then
+            local atk_cues = {}
+            if a.uid ~= nil then atk_cues[a.uid], last_attack_beat[a.uid] = a_cue, beat end
+            if paired and b.uid ~= nil then atk_cues[b.uid], last_attack_beat[b.uid] = b_cue, beat end
             local impact = add_cue(beat, a, at + cfg.lungeEnd, "impact", math.max(cfg.burstDur, cfg.shakeDur), "impact")
             impact.paired, impact.weight = paired, 1
             local snd = append(plan.sounds, {atMs = impact.atMs, seq = a.seq, soundKey = "impact", staticId = M.SOUND_HOOKS.impact.staticId})
@@ -171,12 +214,19 @@ function M.compile(events, openingBoard, opts)
                 or (records[i] and records[i].kind == "perk" and not records[i].repositioned
                     and records[i].event.perk == nil and records[i].event.strike == a.event.strike) do
                 local d = records[i]
-                if d.kind == "perk" then emit(plan, beat, d, hit, nil, impact); i = i + 1
+                if d.kind == "perk" then emit(plan, beat, d, hit, nil, impact); note_removals(d, hit); i = i + 1
                 else
                     local mutual = n == 1 and paired and first_d.source == d.uid and first_d.uid == d.source
                     if n > 0 and not mutual then hit = hit + cfg.splashStep end
-                    if (d.loss or 0) > max_loss then max_loss = d.loss end; if d.lethal then lethal = true end
-                    emit(plan, beat, d, hit, nil, impact); first_d, n, i = first_d or d, n + 1, i + 1
+                    if (d.loss or 0) > max_loss then max_loss = d.loss end
+                    if d.lethal then
+                        lethal = true
+                        if d.uid ~= nil then
+                            attack_lethal[d.uid] = {uid = d.uid, beat = beat, hitstopEnd = at + cfg.hitstopEnd,
+                                dmgAt = hit, seq = d.seq, old = d.old or d.actor, attackCue = atk_cues[d.uid]}
+                        end
+                    end
+                    emit(plan, beat, d, hit, nil, impact); note_removals(d, hit); first_d, n, i = first_d or d, n + 1, i + 1
                     beat.endMs = math.max(beat.endMs, hit + cfg.splashTail)
                 end
             end
@@ -185,6 +235,49 @@ function M.compile(events, openingBoard, opts)
         end
         plan.endMs, plan.endSeq = beat.endMs, beat.commit[#beat.commit].seq
     end
+    local hs = cfg.hitstopEnd - cfg.lungeEnd
+    for _, id in ipairs(removed_order) do
+        if not swallowed[id] then
+            local rem, al = first_removed[id], attack_lethal[id]
+            local from_atk = al ~= nil and rem.atMs >= al.beat.endMs
+                and (last_attack_beat[id] == nil or last_attack_beat[id] == al.beat)
+            local launchMs, flyDur, attackCue
+            if from_atk and al.attackCue then
+                launchMs, flyDur, attackCue = al.hitstopEnd, cfg.kbAtkDur, al.attackCue
+                attackCue.lethalLaunchAt = launchMs
+            elseif from_atk then
+                launchMs, flyDur = al.dmgAt + hs, cfg.kbSlotDur
+            else
+                launchMs, flyDur = rem.atMs, cfg.kbSlotDur
+            end
+            append(plan.knockbacks, {uid = id, side = rem.old.side, slot = rem.old.slot, x = rem.old.x, old = rem.old,
+                seq = rem.seq, launchMs = launchMs, removeMs = rem.atMs, flyDur = flyDur, finishMs = launchMs + flyDur,
+                fromAttack = attackCue ~= nil, attackCue = attackCue})
+            attack_lethal[id] = nil
+        end
+    end
+    local final_board = plan.commits[#plan.commits] and plan.commits[#plan.commits].board or opening
+    local final_present = index(final_board)
+    local leftover = {}
+    for id in pairs(attack_lethal) do append(leftover, id) end
+    table.sort(leftover, uid_lt)
+    for _, id in ipairs(leftover) do
+        local al = attack_lethal[id]
+        local still_alive = final_present[id] and (final_present[id].unit.health or 0) > 0
+        if al and al.old and not swallowed[id] and not still_alive then
+            local launchMs = al.attackCue and al.hitstopEnd or (al.dmgAt + hs)
+            local flyDur = al.attackCue and cfg.kbAtkDur or cfg.kbSlotDur
+            if al.attackCue then al.attackCue.lethalLaunchAt = launchMs end
+            append(plan.knockbacks, {uid = id, side = al.old.side, slot = al.old.slot, x = al.old.x, old = al.old,
+                seq = al.seq, launchMs = launchMs, removeMs = math.huge, flyDur = flyDur, finishMs = launchMs + flyDur,
+                fromAttack = al.attackCue ~= nil, attackCue = al.attackCue})
+        end
+    end
+    table.sort(plan.knockbacks, function(a, b)
+        if a.launchMs ~= b.launchMs then return a.launchMs < b.launchMs end
+        if a.seq ~= b.seq then return a.seq < b.seq end
+        return uid_lt(a.uid, b.uid)
+    end)
     plan.shifts = nil; return plan
 end
 local function pose() return {dx = 0, dy = 0, scaleX = 1, scaleY = 1, rotZ = 0, alpha = 1, flashAlpha = 0} end
@@ -200,21 +293,49 @@ local function attack_pose(p, c, t, width, cfg)
         p.dx, p.dy, p.scaleX, p.scaleY, p.rotZ = lerp(-11 * d, dx, u), 3.5 * (1 - u), lerp(.90, 1.14, u), lerp(1.10, .88, u), lerp(-8 * d, 11 * d, u)
         p.trail = {x = c.x + p.dx - 26 * d, y = 44 + p.dy, w = 52, h = 9, alpha = .68, color = "#FFD76B", shape = 106025}
     elseif t < cfg.hitstopEnd then p.dx, p.dy, p.scaleX, p.scaleY, p.rotZ, p.hitstop = dx, -1.5, 1.22, .74, 6 * d, true
+    elseif c.lethalLaunchAt then return
     elseif t < cfg.recoilEnd then local u = ease((t - cfg.hitstopEnd) / (cfg.recoilEnd - cfg.hitstopEnd)); p.dx, p.dy, p.scaleX, p.scaleY, p.rotZ = lerp(dx, -6 * d, u), lerp(-1.5, 2, math.sin(u * math.pi)), lerp(1.22, .94, u), lerp(.74, 1.07, u), lerp(6 * d, -4 * d, u)
     elseif t < cfg.settleEnd then local u = 1 - smooth((t - cfg.recoilEnd) / (cfg.settleEnd - cfg.recoilEnd)); p.dx, p.dy, p.scaleX, p.scaleY, p.rotZ = -6 * d * u, 0, 1 - .06 * u, 1 + .07 * u, -4 * d * u end
+end
+local function knockback_pose(p, kb, age, width)
+    local u = fraction(age, kb.flyDur)
+    local out_dir = kb.side == "player" and -1 or 1
+    local start_dx, start_dy, start_rot, start_sx, start_sy = 0, 0, 0, 1, 1
+    if kb.fromAttack and kb.attackCue then
+        local d, cdx = contact(kb.attackCue, width)
+        start_dx, start_dy, start_rot, start_sx, start_sy = cdx, -1.5, 6 * d, 1.22, 0.74
+    end
+    local end_dx = out_dir * M.KNOCKBACK_EXIT_X - kb.x
+    local hx = u * (1.25 - 0.25 * u)
+    local dist_ratio = math.min(1, math.abs(end_dx - start_dx) / 600)
+    local v_up, grav = 280 + 80 * dist_ratio, 320 + 95 * dist_ratio
+    local spin = 280 + 180 * dist_ratio
+    local rot_blend = ease(math.min(1, u * 4))
+    p.dx = lerp(start_dx, end_dx, hx)
+    p.dy = start_dy * (1 - u) + v_up * u - grav * u * u
+    p.rotZ = start_rot * (1 - rot_blend) + out_dir * spin * u
+    if kb.fromAttack then
+        local su = ease(math.min(1, u / 0.16))
+        p.scaleX, p.scaleY = lerp(start_sx, 0.98, su), lerp(start_sy, 0.98, su)
+    elseif u < 0.10 then
+        local su = ease(u / 0.10)
+        p.scaleX, p.scaleY = lerp(1, 1.08, su), lerp(1, 0.92, su)
+    else
+        local su = ease(math.min(1, (u - 0.10) / 0.18))
+        p.scaleX, p.scaleY = lerp(1.08, 0.98, su), lerp(0.92, 0.98, su)
+    end
+    p.alpha, p.knockback, p.launchMs, p.offscreen = 1, true, kb.launchMs, false
 end
 local waves = {{{0, 0}, {2, -1}, {-2, 1}, {1, -1}, {-1, 0}, {1, 0}, {0, 0}, {0, 0}},
     {{0, 0}, {4, -2}, {-3, 2}, {2, -1}, {-2, 1}, {1, 0}, {-1, 0}, {0, 0}},
     {{0, 0}, {6, -3}, {-5, 3}, {4, -2}, {-3, 1}, {2, -1}, {-1, 0}, {0, 0}}}
 local function projectile(x0, x1, u) return lerp(x0, x1, u), 44 + 200 * u * (1 - u), math.atan(200 * (1 - 2 * u), x1 - x0) * RAD2DEG end
-local function effect(f, c, t, width, present, carry, active_atk, cfg)
+local function effect(f, c, t, width, present, carry, active_atk, active_kb, cfg)
     local k, x, uid, hs = c.kind, c.x, c.uid, cfg.hitstopEnd - cfg.lungeEnd
     if k == "start" then f.frontAlpha = 1 - fraction(t - cfg.startFadeAt, cfg.lengths.start - cfg.startFadeAt); return end
     if not x and k ~= "shift" then return end
-    local p, departing = f.poses[uid], k == "faint" or k == "swallow" and t < cfg.swalDur
-    if not p and c.old and (departing or carry and k == "damage" and (c.value or 0) > 0
-        and not locate(f.board, c.side, c.fromSlot)) then
-        for id, old in pairs(f.ghosts) do if old.x == x then f.poses[id], f.ghosts[id] = nil, nil end end
+    local p, departing = f.poses[uid], k == "swallow" and t < cfg.swalDur
+    if not p and c.old and (departing or carry and k == "damage" and (c.value or 0) > 0 and not present[uid]) then
         p = pose(); f.poses[uid], f.ghosts[uid] = p, c.old
     end
     if k == "attack" and p and c.targetX then active_atk[uid] = t < cfg.settleEnd; attack_pose(p, c, t, width, cfg)
@@ -223,7 +344,7 @@ local function effect(f, c, t, width, present, carry, active_atk, cfg)
         if c.splashFromX and c.splashFromX ~= x and #f.arcs < 2 then append(f.arcs, {fromX = c.splashFromX, toX = x, y = 44, progress = ease(fraction(t, cfg.arcProg)), alpha = 1 - fraction(t - cfg.arcFade, cfg.dmgCueDur - cfg.arcFade), color = "#FF5A36", core = "#FFD166"}) end
         if t < fd and p and (c.value or 0) > 0 then
             p.flashColor, p.flashAlpha = "#FFFDF5", math.max(p.flashAlpha, t < hs and 1 or 1 - fraction(t - hs, fd - hs))
-            if not active_atk[uid] then local j, kd = 1 - t / fd, c.side == "player" and -1 or 1; p.dx, p.rotZ, p.scaleX, p.scaleY = p.dx + 4.5 * kd * math.sin(t * .16) * j, p.rotZ - 6 * kd * j, p.scaleX + .06 * j, p.scaleY - .06 * j end
+            if not active_atk[uid] and not active_kb[uid] then local j, kd = 1 - t / fd, c.side == "player" and -1 or 1; p.dx, p.rotZ, p.scaleX, p.scaleY = p.dx + 4.5 * kd * math.sin(t * .16) * j, p.rotZ - 6 * kd * j, p.scaleX + .06 * j, p.scaleY - .06 * j end
         end
         if t < fd and p and c.absorbed > 0 then local h = fd / 2; p.shieldColor, p.shieldScale = "#BCEBFF", 1 + .20 * (1 - math.abs(t - h) / h) end
     elseif k == "impact" and t < cfg.burstDur and #f.impacts < 2 then
@@ -233,7 +354,7 @@ local function effect(f, c, t, width, present, carry, active_atk, cfg)
         append(f.impacts, {x = center, y = 44, weight = c.weight or 1, hitstop = t < hs, layer = "back", layers = {
             {shape = 106025, w = lerp(22, 52 * boost, u), h = lerp(22, 38 * boost, u), color = "#FFD76B", alpha = alpha},
             {shape = 106025, w = lerp(18, 38 * boost, u), h = lerp(18, 28 * boost, u), color = "#FFFDF5", alpha = alpha * .88}}})
-    elseif k == "buff" and p then
+    elseif k == "buff" and p and not active_kb[uid] then
         local sd = c.side == "enemy" and -1 or 1
         if (c.atk or 0) < 0 or ((c.hp or 0) < 0 and (c.atk or 0) == 0) then local u = fraction(t, cfg.buffDur); p.dy, p.rotZ = p.dy - 5 * math.sin(u * math.pi), p.rotZ - 5 * sd * (1 - u)
         elseif t < cfg.buff1 then local u = ease(t / cfg.buff1); p.dy, p.scaleX, p.scaleY, p.rotZ, p.buffGlow = p.dy + 13 * u, lerp(1, 1.10, u), lerp(1, 1.15, u), p.rotZ + 5 * sd * u, u
@@ -260,16 +381,10 @@ local function effect(f, c, t, width, present, carry, active_atk, cfg)
             for i = -1, 1 do append(f.dusts, {x = x + (13 + 11 * eu) * i, y = 44 - (i == 0 and 9 or 6) + 5 * eu,
                 w = (i == 0 and 15 or 11) * size, h = (i == 0 and 11 or 8) * size, alpha = 1 - du, shape = 106025, color = i == 0 and "#FFF3D1" or "#F5D8A3"}) end
         end
-    elseif k == "shift" and p then p.dx = p.dx + c.value * (1 - smooth(t / cfg.shiftDur))
+    elseif k == "shift" and p and not active_kb[uid] then p.dx = p.dx + c.value * (1 - smooth(t / cfg.shiftDur))
     elseif departing and p and c.old then
-        if k == "faint" then
-            local dir = c.side == "player" and 1 or -1
-            if t < cfg.faintPause then local u = ease(t / cfg.faintPause); p.alpha, p.dy, p.scaleX, p.scaleY, p.rotZ = 1, 4 * u, lerp(1, 1.06, u), lerp(1, .92, u), -4 * dir * u
-            else local u = fraction(t - cfg.faintPause, cfg.faintDur - cfg.faintPause); local eu = ease(u); p.alpha, p.dy, p.scaleX, p.scaleY, p.rotZ = 1 - u, lerp(4, -14, eu), lerp(1.06, .62, eu), lerp(.92, .56, eu), lerp(-4 * dir, -18 * dir, eu) end
-        else
-            local u, distance = t / cfg.swalDur, (c.targetX or x) - x
-            p.dx, p.alpha, p.scaleX, p.rotZ = sign(distance) * math.min(22, math.abs(distance)) * ease(u), 1 - u, 1 - .40 * u, sign(distance) * 14 * u; p.scaleY = p.scaleX
-        end
+        local u, distance = t / cfg.swalDur, (c.targetX or x) - x
+        p.dx, p.alpha, p.scaleX, p.rotZ = sign(distance) * math.min(22, math.abs(distance)) * ease(u), 1 - u, 1 - .40 * u, sign(distance) * 14 * u; p.scaleY = p.scaleX
         if present[uid] then p.dx = p.dx + x - present[uid].x end
     elseif k == "transform" and p then
         p.scaleX = lerp(.80, 1, ease(fraction(t, cfg.transDur))); p.scaleY, p.previousId, p.previousAlpha = p.scaleX, c.old and c.old.unit.id, 1 - fraction(t, cfg.transFade)
@@ -293,11 +408,11 @@ local function popups(f, pending, cfg)
         end
     end
 end
-local function sample(plan, t, opts, limit, previous)
+local function sample(plan, t, opts, limit, previous, anchors)
     local cfg = plan.cfg or PACES.legacy
     local f = {cursorSeq = 0, board = plan.openingBoard, poses = {}, shake = {x = 0, y = 0}, frontAlpha = 0,
         ghosts = {}, glows = {}, projectiles = {}, impacts = {}, arcs = {}, dusts = {}, popups = {}}
-    local pending, merged, active_atk = {}, {}, {}
+    local pending, merged, active_atk, active_kb = {}, {}, {}, {}
     local width, no_shake = (opts and opts.portraitWidth) or 66, opts and (opts.reduceMotion or opts.screen_shake == false)
     for _, c in ipairs(plan.commits) do
         if c.atMs > t or (limit and c.seq > limit) then break end
@@ -313,6 +428,25 @@ local function sample(plan, t, opts, limit, previous)
     local present = index(f.board)
     for uid in pairs(present) do f.poses[uid] = pose() end
     if limit then return f end
+    for _, kb in ipairs(plan.knockbacks or {}) do
+        local anchored = anchors and anchors[kb.uid]
+        local age = anchored and ((anchors._vclock or t) - anchored) or (t - kb.launchMs)
+        if age >= 0 and age < kb.flyDur then
+            active_kb[kb.uid] = true
+            local p = f.poses[kb.uid]
+            if not p then
+                p = pose()
+                f.poses[kb.uid], f.ghosts[kb.uid] = p, kb.old
+            end
+            knockback_pose(p, kb, age, width)
+            if present[kb.uid] and present[kb.uid].x ~= kb.x then p.dx = p.dx + kb.x - present[kb.uid].x end
+        elseif age >= kb.flyDur and present[kb.uid] then
+            active_kb[kb.uid] = true
+            local p = f.poses[kb.uid]
+            local out_dir = kb.side == "player" and -1 or 1
+            p.dx, p.alpha, p.knockback, p.offscreen = out_dir * M.KNOCKBACK_EXIT_X - present[kb.uid].x, 0, true, true
+        end
+    end
     local pop_win = plan.popupDur or cfg.popupDur
     for _, beat in ipairs(plan.beats) do
         if beat.startMs > t then break end
@@ -332,7 +466,7 @@ local function sample(plan, t, opts, limit, previous)
                     end
                 elseif age >= 0 and (age < c.durMs or carry) then
                     local at = carry and c.kind ~= "summon" and 0 or age
-                    effect(f, c, at, width, present, carry, active_atk, cfg)
+                    effect(f, c, at, width, present, carry, active_atk, active_kb, cfg)
                     if age < cfg.shakeDur and not no_shake and (c.kind == "impact" or (c.kind == "damage" and (c.value or 0) > 0)) then
                         local w = (waves[c.weight or 2] or waves[2])[math.floor(age / cfg.shakeStep) + 1]
                         local direction = c.targetX and (c.kind == "impact" and sign(c.targetX - c.x) or sign((c.x or 0) - c.targetX))
@@ -347,11 +481,16 @@ local function sample(plan, t, opts, limit, previous)
 end
 function M.sample(plan, timeMs, opts) return sample(plan, math.max(0, timeMs), opts) end
 function M.player(plan, opts)
-    local p, clock, real, speed, paused, position, next_sound = {}, 0, 0, 1, false, 0, 1
-    local active, occupied, last, settled, requests, heard_impact = nil, 0, {}, {}, {}, nil
+    local p, clock, vclock, real, speed, paused, position, next_sound = {}, 0, 0, 0, 1, false, 0, 1
+    local active, occupied, last, settled, requests, heard_impact, anchors = nil, 0, {}, {}, {}, nil, {}
+    local max_clock = (plan.endMs or 0) + (plan.tailMs or 300)
+    for _, kb in ipairs(plan.knockbacks or {}) do
+        if kb.finishMs and kb.finishMs > max_clock then max_clock = kb.finishMs end
+    end
     local frame = sample(plan, 0, opts, 0)
     local function render(limit, previous)
-        frame = sample(plan, clock, opts, limit, previous)
+        anchors._vclock = vclock
+        frame = sample(plan, clock, opts, limit, previous, anchors)
         while plan.commits[position + 1] and plan.commits[position + 1].seq <= frame.cursorSeq do position = position + 1 end
         return frame
     end
@@ -374,23 +513,51 @@ function M.player(plan, opts)
         end
     end
     function p.active_sound() return active end
+    function p.clock_ms() return clock end
+    function p.is_paused() return paused end
+    function p.get_speed() return speed end
+    function p.has_active_knockbacks()
+        for _, kb in ipairs(plan.knockbacks or {}) do
+            local anchored = anchors[kb.uid]
+            local age = anchored and (vclock - anchored) or (clock - kb.launchMs)
+            if age >= 0 and age < kb.flyDur then return true end
+        end
+        return false
+    end
     function p.set_speed(a, b) local n = b or a; assert(n == 1 or n == 2 or n == 3); speed = n end
     function p.toggle_pause() paused, active = not paused, nil; return paused end
     local function step(offset)
-        paused, active, heard_impact = true, nil, nil
+        paused, active, heard_impact, anchors = true, nil, nil, {}
         position = math.max(0, math.min(#plan.commits, position + offset))
-        local c = plan.commits[position]; clock, next_sound = c and c.atMs or 0, 1
+        local c = plan.commits[position]; clock, vclock, next_sound = c and c.atMs or 0, c and c.atMs or 0, 1
         while c and plan.sounds[next_sound] and plan.sounds[next_sound].atMs <= clock do next_sound = next_sound + 1 end
         return render(c and c.seq or 0)
     end
     p.step_next, p.step_prev = function() return step(1) end, function() return step(-1) end
-    function p.skip_to_end() active, clock, paused = nil, plan.endMs, true; play(true); return render(plan.endSeq) end
-    function p.restart() clock, speed, paused, position, next_sound, active, heard_impact, settled = 0, 1, false, 0, 1, nil, nil, {}; return render(0) end
+    function p.skip_to_end() active, clock, vclock, paused, anchors = nil, max_clock, max_clock, true, {}; play(true); return render(plan.endSeq) end
+    function p.restart() clock, vclock, speed, paused, position, next_sound, active, heard_impact, settled, anchors = 0, 0, 1, false, 0, 1, nil, nil, {}, {}; return render(0) end
     function p.update(a, b)
         local dt = math.max(0, b or a) * 1000; real = real + dt
         if paused then return frame end
         local previous = position == 0 and -1 or clock
-        clock = math.min(plan.endMs + (plan.tailMs or 300), clock + dt * speed); play(false); return render(nil, previous)
+        local step_ms = dt * speed
+        clock = math.min(max_clock, clock + step_ms)
+        vclock = vclock + step_ms
+        if dt >= 2000 then
+            anchors = {}
+        elseif dt > 0 then
+            for _, kb in ipairs(plan.knockbacks or {}) do
+                if previous < kb.launchMs and clock >= kb.launchMs then
+                    local overshoot = clock - kb.launchMs
+                    if overshoot > kb.flyDur * 0.25 then
+                        anchors[kb.uid] = vclock - kb.flyDur * 0.12
+                    end
+                elseif anchors[kb.uid] and (vclock - anchors[kb.uid]) >= kb.flyDur then
+                    anchors[kb.uid] = nil
+                end
+            end
+        end
+        play(false); return render(nil, previous)
     end
     return p
 end

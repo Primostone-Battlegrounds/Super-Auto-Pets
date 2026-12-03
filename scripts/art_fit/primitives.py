@@ -14,8 +14,11 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import shutil
 import subprocess
+import urllib.error
+import urllib.request
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -25,7 +28,9 @@ import numpy as np
 from PIL import Image
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-PROBE_DIR = Path("/tmp/sap-prim-probe")
+OSS_SPRITE_BASE_URL = "https://oss.070077.xyz/images/sprite"
+OSS_BORDER_BASE_URL = "https://oss.070077.xyz/images/border"
+DEFAULT_SIM_CACHE_DIR = Path.home() / ".cache" / "beyond-simulator" / "images"
 
 # Primitive sets for controlled A/B experiments
 MODE_B1_PRIMITIVES = (100001, 100002, 100003)
@@ -180,6 +185,127 @@ def triangle_vertices_from_layer(layer: dict[str, Any]) -> np.ndarray:
     return np.stack([wx, wy], axis=-1)
 
 
+def resolve_primitive_cache_dirs() -> list[Path]:
+    """Return ordered list of candidate sprite/border cache roots (never hardcoding /tmp/sap-prim-probe)."""
+    dirs: list[Path] = []
+    for env_key in ("SAP_PRIM_CACHE_DIR", "QXQY_IMAGE_CACHE_DIR"):
+        raw = os.environ.get(env_key, "").strip()
+        if raw:
+            dirs.append(Path(raw).expanduser())
+    sim_scratch = os.environ.get("MILIASTRA_SIM_SCRATCH", "").strip()
+    if sim_scratch:
+        dirs.append(Path(sim_scratch).expanduser() / "image-cache")
+    dirs.append(DEFAULT_SIM_CACHE_DIR)
+    # Deduplicate while preserving priority order
+    seen: set[str] = set()
+    uniq: list[Path] = []
+    for d in dirs:
+        key = str(d)
+        if key not in seen:
+            seen.add(key)
+            uniq.append(d)
+    return uniq
+
+
+def _writable_cache_dir() -> Path:
+    for env_key in ("SAP_PRIM_CACHE_DIR", "QXQY_IMAGE_CACHE_DIR"):
+        raw = os.environ.get(env_key, "").strip()
+        if raw:
+            p = Path(raw).expanduser()
+            p.mkdir(parents=True, exist_ok=True)
+            return p
+    p = DEFAULT_SIM_CACHE_DIR / "sap-prim-cache"
+    p.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+def _find_cached_file(filename: str, kind: str) -> Path | None:
+    """Search known cache roots for a sprite PNG or border JSON (flat or Beyond Simulator nested layout)."""
+    sub_v1 = "sprite-v1" if kind == "sprite" else "border-v1"
+    for root in resolve_primitive_cache_dirs():
+        if not root.exists():
+            continue
+        direct_candidates = (
+            root / filename,
+            root / kind / filename,
+            root / sub_v1 / filename,
+            root / "sap-prim-cache" / kind / filename,
+            root / "sap-prim-cache" / filename,
+        )
+        for cand in direct_candidates:
+            if cand.is_file() and cand.stat().st_size > 0:
+                return cand
+        # Beyond Simulator nests hashed subdirs under sprite-v1/<hash>/<id>.png & border-v1/<hash>/<id>.json
+        v1_dir = root / sub_v1
+        if v1_dir.is_dir():
+            for nested in sorted(v1_dir.glob(f"*/{filename}")):
+                if nested.is_file() and nested.stat().st_size > 0:
+                    return nested
+    return None
+
+
+def _download_atomic(url: str, dest: Path, timeout: float = 15.0) -> bool:
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = dest.with_name(f".{dest.name}.tmp.{os.getpid()}")
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "SuperAutoPets-ArtFit/1.0"})
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            if getattr(resp, "status", 200) != 200:
+                return False
+            data = resp.read()
+        if not data:
+            return False
+        tmp_path.write_bytes(data)
+        os.replace(tmp_path, dest)
+        return True
+    except urllib.error.HTTPError as exc:
+        if tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
+        if exc.code == 404:
+            return False
+        raise
+    except Exception:
+        if tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
+        raise
+
+
+def ensure_sprite_assets(image_id: int, auto_fetch: bool = True) -> tuple[Path, Path | None]:
+    """
+    Locate cached `<image_id>.png` and `<image_id>.json` across configured cache directories,
+    auto-fetching any missing files from `https://oss.070077.xyz/images/{sprite,border}/<id>.{png,json}`.
+    """
+    png_name = f"{image_id}.png"
+    json_name = f"{image_id}.json"
+    png_path = _find_cached_file(png_name, "sprite")
+    json_path = _find_cached_file(json_name, "border")
+
+    if png_path is None and auto_fetch:
+        cache_dir = _writable_cache_dir()
+        dest_png = cache_dir / "sprite" / png_name
+        ok = _download_atomic(f"{OSS_SPRITE_BASE_URL}/{png_name}", dest_png)
+        if ok:
+            png_path = dest_png
+
+    if png_path is None:
+        raise FileNotFoundError(
+            f"Missing sprite PNG for primitive {image_id} (searched {[str(d) for d in resolve_primitive_cache_dirs()]})"
+        )
+
+    if json_path is None and auto_fetch:
+        cache_dir = _writable_cache_dir()
+        dest_json = cache_dir / "border" / json_name
+        try:
+            ok = _download_atomic(f"{OSS_BORDER_BASE_URL}/{json_name}", dest_json)
+            if ok:
+                json_path = dest_json
+        except Exception:
+            # Border metadata is optional for simple primitives if network fetch for JSON fails
+            json_path = None
+
+    return png_path, json_path
+
+
 @lru_cache(maxsize=64)
 def load_restored_sprite_alpha(image_id: int) -> np.ndarray:
     """
@@ -187,12 +313,9 @@ def load_restored_sprite_alpha(image_id: int) -> np.ndarray:
     matching Beyond Simulator studio/assets/raster.js:5-28.
     Returns float32 alpha array in [0, 1] of shape (H, W) in Y-down image orientation.
     """
-    png_path = PROBE_DIR / f"{image_id}.png"
-    json_path = PROBE_DIR / f"{image_id}.json"
-    if not png_path.exists():
-        raise FileNotFoundError(f"Missing sprite PNG: {png_path}")
+    png_path, json_path = ensure_sprite_assets(image_id, auto_fetch=True)
     img = Image.open(png_path).convert("RGBA")
-    if json_path.exists():
+    if json_path is not None and json_path.exists():
         meta = json.loads(json_path.read_text(encoding="utf-8"))
         rect = meta.get("m_Rect", {})
         off = meta.get("m_RD", {}).get("textureRectOffset", {})

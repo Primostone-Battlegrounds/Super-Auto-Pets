@@ -1,17 +1,29 @@
--- Authoritative mode session adapter (Arena / 1v1 Duel / 8-Player Room), standings, and settlement ViewModels.
--- Explicitly distinguishes authority = "server" (Miliastra native node graphs via turtle_online_bridge)
--- from authority = "local_arena" (single-player Arena) and authority = "local_offline" (offline simulation only).
+-- Authoritative mode session adapter (Arena / Solo 1+7 AI Room / Optional Friend 1v1 Duel),
+-- standings, and settlement ViewModels.
+-- Public 8-player online matchmaking is permanently disabled:
+--   - "arena": local 10-win Arena on full Turtle Pack catalog (authority = "local_arena")
+--   - "solo_room": local 1 human + 7 AI 8-seat Battle Royale on full Turtle Pack catalog (authority = "local_solo_room")
+--   - "friend_duel": optional 2-player real-time Friend 1v1 via native Miliastra graphs (authority = "server")
 local run_mod = require("autopets.turtle.run")
 local mp_mod = require("autopets.turtle.multiplayer")
-local bridge_mod = require("turtle_online_bridge")
 local native_starting_lives = require("autopets.data").rules.start_lives
+-- BEGIN FRIEND DUEL
+local bridge_mod
+-- END FRIEND DUEL
 
 local adapter = {}
 
-adapter.MODES = {
+adapter.SOLO_MODES = {
     {id = "arena", title = "单人竞技场", subtitle = "10 胜夺冠 · 5 命容错 · 异步镜像对决", seats = 1},
-    {id = "duel", title = "好友 1v1 决斗", subtitle = "双人实时私密商店 · 5 命决胜 · 千星原生联机", seats = 2},
-    {id = "room", title = "八人吃鸡锦标赛", subtitle = "8 席淘汰排名 · 实时榜单 · 显式确认机器人补位", seats = 8},
+    {id = "solo_room", title = "八人吃鸡锦标赛", subtitle = "1 人 + 7 AI 真实经营 · 8 席淘汰排名", seats = 8},
+}
+
+adapter.MODES = {
+    adapter.SOLO_MODES[1],
+    adapter.SOLO_MODES[2],
+    -- BEGIN FRIEND DUEL
+    {id = "friend_duel", title = "好友 1v1 决斗", subtitle = "双人实时私密商店 · 5 命决胜 · 千星原生联机", seats = 2},
+    -- END FRIEND DUEL
 }
 
 adapter.GUIDE_STEPS = {
@@ -26,12 +38,17 @@ adapter.OUTCOME_LABELS = {
 }
 
 adapter.AUTHORITY_LABELS = {
-    server = "千星原生联机",
+    server = "好友联机 1v1",
     local_arena = "单人竞技场",
+    local_solo_room = "单人八席锦标赛",
     local_offline = "本地离线演练",
 }
 
 local BOT_STYLES = {"召唤流机器人", "养成流机器人", "狙击流机器人", "均衡流机器人"}
+
+function adapter.is_solo_mode(mode)
+    return mode == "arena" or mode == "solo_room"
+end
 
 function adapter.seat_name(seat_info, my_seat, player_name)
     if seat_info.seat == my_seat then return player_name or "我" end
@@ -47,7 +64,10 @@ end
 
 function adapter.authority(ses)
     if not ses then return "local_offline" end
-    return ses.authority or (ses.mode == "arena" and "local_arena" or (ses.online_bridge and "server" or "local_offline"))
+    if ses.authority then return ses.authority end
+    if ses.mode == "arena" then return "local_arena" end
+    if ses.mode == "solo_room" then return "local_solo_room" end
+    return ses.online_bridge and "server" or "local_offline"
 end
 
 function adapter.is_server_authoritative(ses)
@@ -77,9 +97,16 @@ function adapter.build_standings(pub, my_seat, player_name)
     return rows
 end
 
+-- BEGIN FRIEND DUEL
 local function resolve_online_bridge(opts, catalog, engine)
     if opts.online_bridge then return opts.online_bridge end
     if opts.transport or opts.script then
+        if not bridge_mod then
+            local mod_name = "turtle_online_bridge"
+            local ok, loaded = pcall(require, mod_name)
+            if ok then bridge_mod = loaded end
+        end
+        if not bridge_mod then return nil end
         local wp = opts.wire_profile or "release"
         return bridge_mod.new({
             transport = opts.transport, script = opts.script, game = opts.game,
@@ -93,6 +120,7 @@ local function resolve_online_bridge(opts, catalog, engine)
     end
     return nil
 end
+-- END FRIEND DUEL
 
 function adapter.create(mode, seed, player_id, catalog, engine, opts)
     opts = opts or {}
@@ -101,6 +129,7 @@ function adapter.create(mode, seed, player_id, catalog, engine, opts)
         mode = mode, seed = seed, player_id = player_id, opts = opts,
         waiting_opponent = false, room_clock = 0, authority = "local_offline",
     }
+    -- 1. Single-player Arena: 100% local on full Turtle catalog, zero bridge consultation.
     if mode == "arena" then
         ses.authority = "local_arena"
         ses.ghost_pool = opts.ghost_pool or mp_mod.new_ghost_pool(seed, catalog)
@@ -109,41 +138,49 @@ function adapter.create(mode, seed, player_id, catalog, engine, opts)
         })
         return ses
     end
-    if mode ~= "duel" and mode ~= "room" then
-        return nil, "invalid_mode"
-    end
-
-    -- Server-authoritative Miliastra path (never silently downgraded to local room)
-    local bridge = resolve_online_bridge(opts, catalog, engine)
-    if bridge then
-        if not bridge.is_connected() then
-            local ok, err = bridge.connect()
-            if not ok then return nil, err or "no_transport" end
-        end
-        ses.authority = "server"
-        ses.online_bridge = bridge
-        local lobby = bridge.lobby_state and bridge.lobby_state()
-        if lobby and lobby.lifecycle then ses.match_id = lobby.match_id end
-        ses.starting_lives = opts.starting_lives or native_starting_lives
-        local active_mode = bridge.mode()
-        if active_mode and active_mode ~= mode then return nil, "wrong_mode" end
-        if active_mode == nil and opts.auto_request_mode == true then
-            local req_ok, req_reason = bridge.request_mode(mode, {fill = opts.fill == true})
-            if not req_ok then return nil, req_reason end
-        elseif active_mode == mode then
-            if not ses.match_id then bridge.sync(false) end
-        elseif opts.require_online == true then
-            return nil, "lobby_unsynced"
-        end
+    -- 2. Local 1 human + 7 AI 8-seat Battle Royale: 100% local on full Turtle catalog, zero bridge consultation.
+    if mode == "solo_room" then
+        ses.authority = "local_solo_room"
+        local room = mp_mod.new_room(seed, {
+            seats = 8, starting_lives = opts.starting_lives or 5,
+            grace_seconds = grace, on_timeout = "bot_takeover", catalog = catalog,
+        })
+        ses.seat = assert(room:join(player_id))
+        assert(room:start())
+        ses.room = room
         return ses
     end
-    if opts.require_online == true then
-        return nil, "no_transport"
-    end
-
-    -- Explicit local offline simulation (pure Lua rules testing / offline preview only)
-    ses.authority = "local_offline"
-    if mode == "duel" then
+    -- 3. Optional Friend 1v1 Duel (controlled by compile-time switch).
+    if mode == "friend_duel" then
+        -- BEGIN FRIEND DUEL
+        local bridge = resolve_online_bridge(opts, catalog, engine)
+        if bridge then
+            if not bridge.is_connected() then
+                local ok, err = bridge.connect()
+                if not ok then return nil, err or "no_transport" end
+            end
+            ses.authority = "server"
+            ses.online_bridge = bridge
+            local lobby = bridge.lobby_state and bridge.lobby_state()
+            if lobby and lobby.lifecycle then ses.match_id = lobby.match_id end
+            ses.starting_lives = opts.starting_lives or native_starting_lives
+            local active_mode = bridge.mode()
+            if active_mode and active_mode ~= "friend_duel" then return nil, "wrong_mode" end
+            if active_mode == nil and opts.auto_request_mode == true then
+                local req_ok, req_reason = bridge.request_mode("friend_duel")
+                if not req_ok then return nil, req_reason end
+            elseif active_mode == "friend_duel" then
+                if not ses.match_id then bridge.sync(false) end
+            elseif opts.require_online == true then
+                return nil, "lobby_unsynced"
+            end
+            return ses
+        end
+        if opts.require_online == true then
+            return nil, "no_transport"
+        end
+        -- Offline 2-seat simulation (pure Lua rules testing only)
+        ses.authority = "local_offline"
         local room = mp_mod.new_room(seed, {
             seats = 2, starting_lives = opts.starting_lives or 5,
             grace_seconds = grace, on_timeout = "bot_takeover", catalog = catalog,
@@ -159,19 +196,11 @@ function adapter.create(mode, seed, player_id, catalog, engine, opts)
             ses.room_clock = grace
         end
         ses.room = room
-    else
-        local room = mp_mod.new_room(seed, {
-            seats = 8, starting_lives = opts.starting_lives or 5,
-            grace_seconds = grace, on_timeout = "bot_takeover", catalog = catalog,
-        })
-        ses.seat = assert(room:join(player_id))
-        for _, pid in ipairs(opts.human_players or {}) do
-            if pid ~= player_id then room:join(pid) end
-        end
-        assert(room:start())
-        ses.room = room
+        if true then return ses end
+        -- END FRIEND DUEL
+        return nil, "mode_unavailable"
     end
-    return ses
+    return nil, "invalid_mode"
 end
 
 function adapter.room_snapshot(ses)
@@ -207,18 +236,18 @@ function adapter.replay_for_round(ses, round)
     return snap and snap.battle and snap.battle.round == round and snap.battle or nil
 end
 
--- Mark the live Arena offers only in the UI snapshot. Weak keys let replaced offers be collected.
-local arena_offer_uids, next_arena_offer_uid = setmetatable({}, {__mode = "k"}), 1
-local function arena_shop_snapshot(store)
+-- Mark live local shop offers only in the UI snapshot. Weak keys let replaced offers be collected.
+local local_offer_uids, next_local_offer_uid = setmetatable({}, {__mode = "k"}), 1
+local function local_shop_snapshot(store)
     local snap = store:snapshot()
     for _, shelf in ipairs({"pets", "foods", "rewards"}) do
         for index, offer in pairs(snap[shelf]) do
             if offer then
                 local live = store[shelf][index]
-                local uid = arena_offer_uids[live]
+                local uid = local_offer_uids[live]
                 if not uid then
-                    uid, next_arena_offer_uid = next_arena_offer_uid, next_arena_offer_uid + 1
-                    arena_offer_uids[live] = uid
+                    uid, next_local_offer_uid = next_local_offer_uid, next_local_offer_uid + 1
+                    local_offer_uids[live] = uid
                 end
                 offer.offer_uid = uid
             end
@@ -231,12 +260,16 @@ function adapter.shop_snapshot(ses, for_view)
     if not ses then return nil end
     if ses.mode == "arena" then
         local store = ses.run.shop
-        return for_view and arena_shop_snapshot(store) or store:snapshot()
+        return for_view and local_shop_snapshot(store) or store:snapshot()
     end
     if ses.authority == "server" and ses.online_bridge then
         if not ses.match_id then return ses.online_bridge.shop_snapshot() end
         local snap = adapter.room_snapshot(ses)
         return snap and snap.shop or nil
+    end
+    if ses.room and for_view then
+        local seat = ses.room.seats[ses.seat]
+        if seat and seat.store then return local_shop_snapshot(seat.store) end
     end
     local snap = adapter.room_snapshot(ses)
     return snap and snap.shop or nil
@@ -251,7 +284,7 @@ end
 function adapter.is_ended(ses)
     if not ses then return true end
     if ses.mode == "arena" then return ses.run.phase == "ended" end
-    if ses.match_id then
+    if ses.authority == "server" and ses.match_id then
         local lb = ses.online_bridge.lobby_state()
         if lb.match_id ~= ses.match_id or lb.participant ~= 1 or lb.phase ~= 2 then return true end
     end
@@ -264,12 +297,6 @@ end
 
 function adapter.can_resume(ses)
     if not ses then return false end
-    if ses.mode == "room" and ses.match_id then
-        local lb = ses.online_bridge.lobby_state()
-        local snapshot = adapter.room_snapshot(ses)
-        return lb.match_id == ses.match_id and lb.phase == 2 and lb.participant == 1
-            and snapshot ~= nil and snapshot.phase ~= "ended"
-    end
     return not adapter.is_ended(ses)
 end
 
@@ -358,10 +385,7 @@ function adapter.update(ses, dt)
     if ses and ses.authority == "server" and ses.online_bridge then ses.online_bridge.update(dt) end
 end
 
-function adapter.own_wins(ses, current, fallback)
-    if ses.mode == "room" and adapter.is_server_authoritative(ses) and current then
-        return current.own_wins or fallback, current.own_wins_unknown, current.own_wins
-    end
+function adapter.own_wins(_ses, _current, fallback)
     return fallback
 end
 
@@ -399,15 +423,12 @@ function adapter.build_settlement(ses, battle_ctrl, player_name, bye_flag, round
     local player_ended = room_ended or latest.active == false
     local place = latest.place or snap.place
     local title = player_ended
-        and (place == 1 and (ses.mode == "duel" and "1v1 决斗获胜！" or "大吉大利 · 吃鸡夺冠！")
+        and (place == 1 and (ses.mode == "friend_duel" and "1v1 决斗获胜！" or "大吉大利 · 吃鸡夺冠！")
             or string.format("止步第 %d 名", place or #standings))
         or adapter.OUTCOME_LABELS[outcome]
     local is_server = auth == "server"
-    local room_can_next = ses.mode == "room"
-        and ((latest.phase == "preparation" and latest.round > snap.round)
-            or (latest.phase == "settlement" and not latest.ready))
     local wins, wins_unknown, own_wins = adapter.own_wins(ses, latest, me.wins or 0)
-    local can_next = not player_ended and (not is_server or (ses.mode == "duel" and not latest.continued) or room_can_next)
+    local can_next = not player_ended and (not is_server or (ses.mode == "friend_duel" and not latest.continued))
     return {
         mode = ses.mode, authority = auth, authority_label = adapter.AUTHORITY_LABELS[auth],
         round = snap.round, outcome = outcome,
@@ -456,7 +477,7 @@ function adapter.build_hud(ses, shop_vm, player_name)
         wins = wins, wins_unknown = wins_unknown, own_wins = own_wins,
         max_lives = adapter.max_lives(ses),
         place = snap and snap.place, alive_count = alive,
-        capacity = snap and snap.capacity or (ses.mode == "room" and 8 or 2),
+        capacity = snap and snap.capacity or (ses.mode == "solo_room" and 8 or 2),
         remaining = snap and snap.remaining or nil,
         pending_action = bridge and (bridge.pending_action() ~= nil) or false,
         replay_mismatch_count = bridge and bridge.replay_mismatch_count() or 0,

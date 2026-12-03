@@ -1,0 +1,42 @@
+{
+  "animal_id": "leopard",
+  "version": 1,
+  "head_bbox": [
+    -2.0,
+    2.0,
+    42.0,
+    42.0
+  ],
+  "visible_eyes": 2,
+  "eye_style": "dark",
+  "eye_centers_hint": [
+    [
+      11.5,
+      20.5
+    ],
+    [
+      31.5,
+      21.0
+    ]
+  ],
+  "max_eye_dy": 3.5,
+  "anatomy_hints": {
+    "no_stray_arcs": false,
+    "connect_limbs": true,
+    "key_parts": [
+      "spots",
+      "cream_chest",
+      "muzzle",
+      "paws",
+      "curved_tail"
+    ],
+    "occlusion_order": [
+      "curved_tail",
+      "far_legs",
+      "body",
+      "cream_chest",
+      "near_legs",
+      "head"
+    ]
+  }
+}

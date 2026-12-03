@@ -39,10 +39,12 @@ SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+from anchors import DEFAULT_ANCHORS_DIR, load_anchor
 from fitter import PairedOutlineStructuralFitter
 from preprocess import preprocess_animal
 from primitives import render_layers_rgba
-from run_experiments import BACKGROUNDS, get_font, paste_tile
+from qa_gate import run_qa_audit
+from render_utils import BACKGROUNDS, get_font, paste_tile
 
 REPO_ROOT = SCRIPTS_DIR.parent.parent
 FITTER_PATH = SCRIPTS_DIR / "fitter.py"
@@ -192,129 +194,28 @@ def run_systematic_qa_audit(
     rgba_256: np.ndarray,
     meta: dict[str, Any],
     eye_groups: list[dict[str, Any]],
+    anchor: dict[str, Any] | None = None,
+    budget: int = 44,
 ) -> dict[str, Any]:
-    """
-    Systematic anomaly self-audit across all 68+ species:
-      1. MISSING_EYE: non-bus pet renders 0 eyes OR drops any Master eye (also verifies catchlight visibility!)
-      2. MISSING_BRIGHT_FEATURE: bright white non-eye teeth/tusks/bandages/paws lost >60% area in render
-      3. MISSING_SIGNATURE_SPOTS: high-contrast secondary color markings (deltaE>=28) lost >55% recall
-      4. BROKEN_THIN_LIMBS: silhouette_iou < 0.91 OR bleed_ratio > 2.0% OR face_roi_psnr < 11.5 dB
-    """
-    rendered_256 = np.asarray(
-        render_layers_rgba(layers, 256, bg_rgba=(0, 0, 0, 0), coord_span=100.0, supersample=2),
-        dtype=np.uint8,
+    """Delegate to independent semantic-anchor-aware `qa_gate.run_qa_audit`."""
+    return run_qa_audit(
+        animal_id=animal_id,
+        kind=kind,
+        layers=layers,
+        metrics=metrics,
+        rgba_256=rgba_256,
+        meta=meta,
+        eye_groups=eye_groups,
+        anchor=anchor,
+        budget=budget,
     )
-    t_rgb = rgba_256[..., :3]
-    t_fg = rgba_256[..., 3] >= 128
-    r_rgb = rendered_256[..., :3]
-    r_fg = rendered_256[..., 3] >= 128
 
-    t_hsv = cv2.cvtColor(t_rgb, cv2.COLOR_RGB2HSV)
-    r_hsv = cv2.cvtColor(r_rgb, cv2.COLOR_RGB2HSV)
-    t_lab = cv2.cvtColor(t_rgb, cv2.COLOR_RGB2LAB).astype(np.float32)
-    r_lab = cv2.cvtColor(r_rgb, cv2.COLOR_RGB2LAB).astype(np.float32)
 
-    dist_in = cv2.distanceTransform(t_fg.astype(np.uint8), cv2.DIST_L2, 5)
-    eye_mask = np.zeros((256, 256), dtype=bool)
-    for eg in eye_groups:
-        eye_mask |= eg["iris_mask_256"]
-    eye_dil = cv2.dilate(eye_mask.astype(np.uint8), np.ones((9, 9), np.uint8)) > 0
-
-    flags: list[str] = []
-
-    # 1. Eye Audit
-    eyes_in_master = int(metrics.get("eyes_in_master", len(eye_groups)))
-    eyes_rendered = int(metrics.get("eyes_rendered", 0))
-    # Also verify every rendered eye actually has visible bright catchlight pixels in rendered_256
-    eyes_visible_glints = 0
-    for eg in eye_groups:
-        ecx, ecy, ew, eh, _ = eg["iris_rect"]
-        px = int(np.clip(round((ecx / 100.0 + 0.5) * 256.0), 0, 255))
-        py = int(np.clip(round((0.5 - ecy / 100.0) * 256.0), 0, 255))
-        rad = max(6, int(round(max(ew, eh) * 2.56 * 0.65)))
-        y0, y1 = max(0, py - rad), min(256, py + rad + 1)
-        x0, x1 = max(0, px - rad), min(256, px + rad + 1)
-        patch_v = r_hsv[y0:y1, x0:x1, 2]
-        patch_s = r_hsv[y0:y1, x0:x1, 1]
-        if int(((patch_v >= 225) & (patch_s <= 45)).sum()) >= 4:
-            eyes_visible_glints += 1
-
-    eye_exempt = (kind not in ("pet", "token")) or (animal_id in ("bus",))
-    if not eye_exempt:
-        if eyes_rendered == 0 or eyes_rendered < eyes_in_master or eyes_visible_glints < eyes_in_master:
-            flags.append("MISSING_EYE")
-
-    # 2. Bright Feature Audit (white teeth, tusks, bandages, paws, bellies: >=50px true white)
-    bright_t = t_fg & (~eye_dil) & (dist_in > 3.0) & (t_hsv[..., 2] >= 228) & (t_hsv[..., 1] <= 38)
-    num_b, lbl_b, stats_b, _ = cv2.connectedComponentsWithStats(bright_t.astype(np.uint8), connectivity=8)
-    bright_sig = np.zeros((256, 256), dtype=bool)
-    for bi in range(1, num_b):
-        if int(stats_b[bi, cv2.CC_STAT_AREA]) >= 50:
-            bright_sig |= (lbl_b == bi)
-    bright_px = int(bright_sig.sum())
-    bright_recall = 1.0
-    if bright_px >= 50:
-        bright_r = r_fg & (r_hsv[..., 2] >= 190) & (r_hsv[..., 1] <= 78)
-        # Allow 2px spatial tolerance for crisp sub-unit alignment
-        bright_r_dil = cv2.dilate(bright_r.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
-        bright_recall = float((bright_sig & bright_r_dil).sum()) / float(bright_px)
-        if bright_recall < 0.40:
-            flags.append("MISSING_BRIGHT_FEATURE")
-
-    # 3. High-Contrast Signature Spots/Markings Audit (spots, stripes, beaks, shells)
-    pal = np.array(meta["palette_rgb"], dtype=np.float32)
-    ink = np.array(meta["outline_ink_rgb"], dtype=np.float32)
-    ink_idx = int(np.argmin(np.sum((pal - ink[None, :]) ** 2, axis=-1)))
-    t_rgb_f = t_rgb.astype(np.float32)
-    dists = np.sum((t_rgb_f[..., None, :] - pal[None, None, :, :]) ** 2, axis=-1)
-    lbl_map = np.argmin(dists, axis=-1)
-    inner_fg = t_fg & (dist_in > 4.0) & (~eye_dil)
-    non_ink_counts = [int((inner_fg & (lbl_map == p)).sum()) if p != ink_idx else 0 for p in range(len(pal))]
-    dom_idx = int(np.argmax(non_ink_counts))
-    pal_u8 = np.clip(np.round(pal), 0, 255).astype(np.uint8).reshape(1, -1, 3)
-    pal_lab = cv2.cvtColor(pal_u8, cv2.COLOR_RGB2LAB).reshape(-1, 3).astype(np.float32)
-    dom_lab = pal_lab[dom_idx]
-
-    sig_mask = np.zeros((256, 256), dtype=bool)
-    for p_idx in range(len(pal)):
-        if p_idx == ink_idx or p_idx == dom_idx:
-            continue
-        if float(np.linalg.norm(pal_lab[p_idx] - dom_lab)) < 28.0:
-            continue
-        pm = inner_fg & (lbl_map == p_idx)
-        num_p, lbl_p, stats_p, _ = cv2.connectedComponentsWithStats(pm.astype(np.uint8), connectivity=8)
-        for ci in range(1, num_p):
-            if int(stats_p[ci, cv2.CC_STAT_AREA]) >= 25:
-                sig_mask |= (lbl_p == ci)
-
-    sig_px = int(sig_mask.sum())
-    sig_recall = 1.0
-    if sig_px >= 40:
-        de_to_target = np.linalg.norm(r_lab - t_lab, axis=-1)
-        de_to_dom = np.linalg.norm(r_lab - dom_lab[None, None, :], axis=-1)
-        matched = r_fg & ((de_to_target <= 36.0) | (de_to_target < de_to_dom * 0.85))
-        sig_recall = float((sig_mask & matched).sum()) / float(sig_px)
-        if sig_recall < 0.45:
-            flags.append("MISSING_SIGNATURE_SPOTS")
-
-    # 4. Thin Limbs / Silhouette / Face Fidelity Audit
-    iou = float(metrics["silhouette_iou"])
-    bleed = float(metrics["bleed_ratio"])
-    face_psnr = float(metrics["face_roi_psnr"])
-    if iou < 0.91 or bleed > 0.020 or face_psnr < 11.5:
-        flags.append("BROKEN_THIN_LIMBS")
-
-    return {
-        "eyes_in_master": eyes_in_master,
-        "eyes_rendered": eyes_rendered,
-        "eyes_visible_glints": eyes_visible_glints,
-        "bright_feature_px": bright_px,
-        "bright_feature_recall": round(bright_recall, 4),
-        "signature_spots_px": sig_px,
-        "signature_spots_recall": round(sig_recall, 4),
-        "qa_flags": flags,
-        "qa_pass": len(flags) == 0,
-    }
+def _rel_or_str(path: Path) -> str:
+    try:
+        return path.resolve().relative_to(REPO_ROOT.resolve()).as_posix()
+    except ValueError:
+        return str(path)
 
 
 def _fit_one_worker(task: dict[str, Any]) -> dict[str, Any]:
@@ -324,22 +225,28 @@ def _fit_one_worker(task: dict[str, Any]) -> dict[str, Any]:
     master_path = Path(task["master_path"])
     out_dir = Path(task["out_dir"])
     fit_ready_dir = Path(task["fit_ready_dir"])
+    anchors_dir = Path(task["anchors_dir"]) if task.get("anchors_dir") else None
     budget: int = int(task["budget"])
     fitter_sha: str = task["fitter_sha256"]
 
+    anchor, anchor_path, anchor_sha = load_anchor(animal_id, anchors_dir=anchors_dir)
+
     t0 = time.perf_counter()
-    meta = preprocess_animal(animal_id, src_path=master_path, out_dir=fit_ready_dir, out_size=256)
+    meta = preprocess_animal(animal_id, src_path=master_path, out_dir=fit_ready_dir, out_size=256, anchor=anchor)
     rgba_256 = np.asarray(Image.open(fit_ready_dir / f"{animal_id}.png").convert("RGBA"), dtype=np.uint8)
     weights_256 = np.load(fit_ready_dir / f"{animal_id}_weights.npy")
 
     fitter = PairedOutlineStructuralFitter(rgba_256, weights_256, meta, mode="B2", fit_size=128)
     layers, metrics = fitter.fit(max_layers=budget)
-    qa_audit = run_systematic_qa_audit(animal_id, kind, layers, metrics, rgba_256, meta, fitter.eye_groups)
+    qa_audit = run_systematic_qa_audit(
+        animal_id, kind, layers, metrics, rgba_256, meta, fitter.eye_groups, anchor=anchor, budget=budget
+    )
     total_sec = round(time.perf_counter() - t0, 2)
     metrics["total_sec"] = total_sec
     metrics["qa_audit"] = qa_audit
 
-    payload = {
+    qa_pass = bool(qa_audit["qa_pass"])
+    payload: dict[str, Any] = {
         "id": animal_id,
         "animal_id": animal_id,
         "kind": kind,
@@ -347,9 +254,13 @@ def _fit_one_worker(task: dict[str, Any]) -> dict[str, Any]:
         "coord_span": 100.0,
         "mode": "B2",
         "budget": budget,
-        "master_path": str(master_path),
+        "master_path": _rel_or_str(master_path),
         "master_sha256": sha256_file(master_path),
+        "anchor_path": _rel_or_str(anchor_path) if anchor_path else None,
+        "anchor_sha256": anchor_sha,
         "fitter_sha256": fitter_sha,
+        "qa_pass": qa_pass,
+        "qa_flags": list(qa_audit["qa_flags"]),
         "metrics": metrics,
         "layers": layers,
     }
@@ -405,7 +316,7 @@ def render_batch_qa_sheet(
     avg_wpsnr = float(np.mean([results_by_id[aid]["metrics"]["weighted_psnr"] for aid in ordered_ids]))
     draw.text(
         (pad, 12),
-        f"Batch [{batch_name}] · v6.4 QA ({len(ordered_ids)} pets | PASS {n_pass}/{len(ordered_ids)} | IoU {avg_iou*100:.1f}% | wPSNR {avg_wpsnr:.2f}dB)",
+        f"Batch [{batch_name}] · v7.0 QA ({len(ordered_ids)} pets | PASS {n_pass}/{len(ordered_ids)} | IoU {avg_iou*100:.1f}% | wPSNR {avg_wpsnr:.2f}dB)",
         fill=(0xFF, 0xF5, 0xE1, 255),
         font=font_title,
     )
@@ -414,8 +325,8 @@ def render_batch_qa_sheet(
         "Species & Metrics",
         "Master",
         "Old v4 (9459f58)",
-        "v6.4 Grass 110",
-        "v6.4 Wood 110",
+        "v7.0 Grass 110",
+        "v7.0 Wood 110",
         "Canyon 66",
         "Mirrored 66",
     ]
@@ -516,15 +427,29 @@ def render_batch_qa_sheet(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Fast parallel v6.4 batch native portrait fitter & QA auditor")
-    parser.add_argument("--batch", required=True, help="Batch name (e.g. 0_verify, t1_pets)")
-    parser.add_argument("--masters", type=Path, default=DEFAULT_MASTERS_DIR, help="Directory containing master artworks")
+    parser = argparse.ArgumentParser(description="Fast parallel v7.0 batch native portrait fitter & QA auditor")
+    parser.add_argument("--batch", default="default", help="Batch name (e.g. m1_rep7, t1_pets)")
+    parser.add_argument(
+        "--masters", "--masters-dir", dest="masters", type=Path, default=DEFAULT_MASTERS_DIR,
+        help="Directory containing master artworks",
+    )
+    parser.add_argument(
+        "--anchors-dir", type=Path, default=DEFAULT_ANCHORS_DIR,
+        help="Directory containing optional per-animal semantic anchor JSONs",
+    )
     parser.add_argument("--ids", required=True, help="Comma-separated list of animal IDs")
-    parser.add_argument("--out", type=Path, required=True, help="Output directory for fitted JSONs, QA sheet, and metrics")
+    parser.add_argument(
+        "--out", "--out-dir", dest="out", type=Path, required=True,
+        help="Output directory for fitted JSONs, QA sheet, and metrics",
+    )
     parser.add_argument("--budget", type=int, default=44, help="Max native layers per portrait (default: 44)")
     parser.add_argument("--workers", type=int, default=0, help="Parallel worker count (0 = auto CPU count)")
-    parser.add_argument("--kind", type=str, default="pet", help="Entity kind (pet, token, food, or auto)")
+    parser.add_argument("--kind", type=str, default="auto", help="Entity kind (pet, token, food, or auto)")
     parser.add_argument("--v4-commit", type=str, default="9459f58", help="Git commit for Old v4 comparison column")
+    parser.add_argument(
+        "--no-fail-exit", action="store_true",
+        help="Do not exit non-zero when QA flags are present (JSON still records qa_pass=false)",
+    )
     args = parser.parse_args()
 
     ordered_ids = [s.strip() for s in args.ids.split(",") if s.strip()]
@@ -550,6 +475,7 @@ def main() -> int:
             "master_path": str(mp),
             "out_dir": str(args.out),
             "fit_ready_dir": str(fit_ready_dir),
+            "anchors_dir": str(args.anchors_dir) if args.anchors_dir else None,
             "budget": args.budget,
             "fitter_sha256": fitter_sha,
         })
@@ -562,34 +488,30 @@ def main() -> int:
     t_wall0 = time.perf_counter()
     results_by_id: dict[str, dict[str, Any]] = {}
 
+    def _log_result(res: dict[str, Any]) -> None:
+        m, qa = res["metrics"], res["qa_audit"]
+        status_tag = "PASS" if qa["qa_pass"] else "FAIL"
+        flag_str = "PASS" if qa["qa_pass"] else ",".join(qa["qa_flags"])
+        print(
+            f"  [{status_tag}] {res['id']:14s} | {m['layers']:2d}L | IoU={m['silhouette_iou']*100:5.1f}% "
+            f"Bleed={m['bleed_ratio']*100:4.2f}% wPSNR={m['weighted_psnr']:5.2f}dB "
+            f"Face={m['face_roi_psnr']:5.2f}dB Eyes={qa['eyes_rendered']}/{qa['eyes_in_master']} "
+            f"CC={qa.get('rendered_components', 1)} Time={m['runtime_sec']:4.1f}s QA={flag_str}",
+            flush=True,
+        )
+
     if n_workers == 1:
         for task in tasks:
             res = _fit_one_worker(task)
             results_by_id[res["id"]] = res
-            m, qa = res["metrics"], res["qa_audit"]
-            flag_str = "PASS" if qa["qa_pass"] else ",".join(qa["qa_flags"])
-            print(
-                f"  [OK] {res['id']:14s} | {m['layers']:2d}L | IoU={m['silhouette_iou']*100:5.1f}% "
-                f"Bleed={m['bleed_ratio']*100:4.2f}% wPSNR={m['weighted_psnr']:5.2f}dB "
-                f"Face={m['face_roi_psnr']:5.2f}dB Eyes={qa['eyes_rendered']}/{qa['eyes_in_master']} "
-                f"Time={m['runtime_sec']:4.1f}s QA={flag_str}",
-                flush=True,
-            )
+            _log_result(res)
     else:
         with ProcessPoolExecutor(max_workers=n_workers) as pool:
             fut_map = {pool.submit(_fit_one_worker, t): t["animal_id"] for t in tasks}
             for fut in as_completed(fut_map):
                 res = fut.result()
                 results_by_id[res["id"]] = res
-                m, qa = res["metrics"], res["qa_audit"]
-                flag_str = "PASS" if qa["qa_pass"] else ",".join(qa["qa_flags"])
-                print(
-                    f"  [OK] {res['id']:14s} | {m['layers']:2d}L | IoU={m['silhouette_iou']*100:5.1f}% "
-                    f"Bleed={m['bleed_ratio']*100:4.2f}% wPSNR={m['weighted_psnr']:5.2f}dB "
-                    f"Face={m['face_roi_psnr']:5.2f}dB Eyes={qa['eyes_rendered']}/{qa['eyes_in_master']} "
-                    f"Time={m['runtime_sec']:4.1f}s QA={flag_str}",
-                    flush=True,
-                )
+                _log_result(res)
 
     wall_sec = round(time.perf_counter() - t_wall0, 2)
 
@@ -619,6 +541,7 @@ def main() -> int:
             "eyes_in_master": qa["eyes_in_master"],
             "eyes_rendered": qa["eyes_rendered"],
             "eyes_visible_glints": qa["eyes_visible_glints"],
+            "rendered_components": qa.get("rendered_components", 1),
             "bright_feature_recall": qa["bright_feature_recall"],
             "signature_spots_recall": qa["signature_spots_recall"],
             "qa_pass": qa["qa_pass"],
@@ -638,12 +561,14 @@ def main() -> int:
         "batch": args.batch,
         "kind": args.kind,
         "budget": args.budget,
-        "fitter_version": "v6.4",
+        "fitter_version": "v7.0",
         "fitter_sha256": fitter_sha,
         "count": len(ordered_ids),
         "wall_time_sec": wall_sec,
         "workers": n_workers,
         "qa_pass_count": len(ordered_ids) - len(flagged),
+        "qa_fail_count": len(flagged),
+        "all_passed": len(flagged) == 0,
         "flagged_animals": flagged,
         "averages": {
             "silhouette_iou": round(float(np.mean(ious)), 4),
@@ -669,13 +594,15 @@ def main() -> int:
         f"wall={wall_sec:.1f}s"
     )
     if flagged:
-        print("FLAGGED ANIMALS REQUIRING ATTENTION:")
+        print("FLAGGED ANIMALS REQUIRING ATTENTION (NOT APPROVED FOR EXPORT):")
         for aid, fl in flagged.items():
             print(f"  - {aid}: {', '.join(fl)}")
     else:
-        print("ZERO ANOMALIES FLAGGED! All eyes, bright features, signature markings, and silhouettes verified clean.")
+        print("ZERO ANOMALIES FLAGGED! All eyes, anchors, connectivity, features, and silhouettes verified clean.")
     print(f"QA sheet:     {qa_png}")
     print(f"Metrics JSON: {metrics_json}")
+    if flagged and not args.no_fail_exit:
+        return 1
     return 0
 
 

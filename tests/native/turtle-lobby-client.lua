@@ -68,10 +68,13 @@ for command in io.lines() do
     elseif verb == "choose" then
         local ok, reason = client.bridge.request_mode(words[3])
         emit("choice", encode(ok), encode(reason))
+    elseif verb == "cancel" then
+        local ok, reason = client.bridge.cancel_pending()
+        emit("cancel", encode(ok), encode(reason))
     elseif verb == "state" then
         local state = client.bridge.lobby_state()
         emit("state", encode(state.synced), encode(state.mode), encode(state.pending),
-            encode(state.can_start_duel), encode(state.can_start_room), encode(state.needs_fill_confirm))
+            encode(state.can_start_duel), encode(state.can_start_room), encode(state.friend_ready))
     else
         error("unknown test command: " .. verb)
     end

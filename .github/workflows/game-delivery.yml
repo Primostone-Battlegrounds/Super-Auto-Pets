@@ -12,6 +12,16 @@ on:
       - '.github/workflows/pr-metadata.yml'
       - '.github/workflows/project-checks.yml'
   workflow_dispatch:
+    inputs:
+      friend_duel:
+        description: 'Override compile-time friendDuel switch (default: platform/product-release.json)'
+        required: false
+        type: choice
+        options:
+          - 'default'
+          - 'false'
+          - 'true'
+        default: 'default'
 
 permissions:
   contents: read
@@ -66,11 +76,27 @@ jobs:
           MILIASTRA_SIM_ROOT: ${{ runner.temp }}/beyond-simulator
           MILIASTRA_SIM_SCRATCH: ${{ runner.temp }}/simulator-runtime
           TURTLE_CANDIDATE_DIR: ${{ runner.temp }}/game-package
+          FRIEND_DUEL_INPUT: ${{ inputs.friend_duel || 'default' }}
         run: |
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
           package="$TURTLE_CANDIDATE_DIR"
-          node tests/native/verify-turtle-native.mjs "$MILIASTRA_MCP_CHECKOUT" "$RUNNER_TEMP/game-validation" lua5.3 "$package" --delivery
-          node --test tests/native/turtle-lobby.test.mjs tests/native/multiplayer-session-auth.test.mjs tests/native/duel-lifecycle.test.mjs
+          if [ "$FRIEND_DUEL_INPUT" = "true" ]; then
+            build_flag="--with-friend"
+          elif [ "$FRIEND_DUEL_INPUT" = "false" ]; then
+            build_flag="--solo"
+          else
+            friend_duel=$(node -p 'Boolean(require("./platform/product-release.json").friendDuel)')
+            if [ "$friend_duel" = "true" ]; then
+              build_flag="--with-friend"
+            else
+              build_flag="--solo"
+            fi
+          fi
+          echo "Using unified compile-time build flag: $build_flag"
+          node tests/native/verify-turtle-native.mjs "$MILIASTRA_MCP_CHECKOUT" "$RUNNER_TEMP/game-validation" lua5.3 "$package" "$build_flag"
+          if [ "$build_flag" = "--with-friend" ]; then
+            node --test tests/native/duel-lifecycle.test.mjs
+          fi
           node scripts/verify-turtle-v4-sim.mjs --gil "$package/super-auto-pets.gil" --out "$RUNNER_TEMP/simulator-evidence"
           node scripts/record-acceptance.mjs "$package" "$RUNNER_TEMP/sap-rules.log" "$RUNNER_TEMP/simulator-evidence"
       - name: Test GitHub delivery of the verified game package

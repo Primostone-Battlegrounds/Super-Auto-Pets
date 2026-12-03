@@ -1,0 +1,46 @@
+{
+  "animal_id": "camel",
+  "version": 1,
+  "head_bbox": [
+    6.0,
+    6.0,
+    46.0,
+    40.0
+  ],
+  "visible_eyes": 1,
+  "eye_style": "dark",
+  "eye_centers_hint": [
+    [
+      25.0,
+      23.6
+    ]
+  ],
+  "max_eye_dy": 4.0,
+  "snout_or_beak_bbox": [
+    31.0,
+    8.0,
+    46.0,
+    28.0
+  ],
+  "anatomy_hints": {
+    "no_stray_arcs": false,
+    "connect_limbs": true,
+    "key_parts": [
+      "hump",
+      "cream_muzzle",
+      "sturdy_legs",
+      "cushioned_feet",
+      "tufted_tail"
+    ],
+    "occlusion_order": [
+      "tail",
+      "far_legs",
+      "body",
+      "hump",
+      "near_legs",
+      "neck",
+      "head",
+      "cream_muzzle"
+    ]
+  }
+}

@@ -1,7 +1,8 @@
 {
   "gameVersion": "0.6.0",
   "catalogProfile": "release",
-  "modes": ["eight-player"],
+  "friendDuel": false,
+  "modes": ["arena", "solo_room"],
   "pets": [
     "reed_turtle", "ember_swift", "cottontail_rabbit",
     "alder_marmot", "maple_fox", "river_otter",

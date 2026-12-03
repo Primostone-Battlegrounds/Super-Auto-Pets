@@ -126,6 +126,7 @@ local function host(file, prefix, source, withTurtleOnline)
                     ui_shop = require("turtle_ui_shop"),
                     ui_battle = require("turtle_ui_battle"),
                     ui_overlays = require("turtle_ui_overlays"),
+                    friend_duel = withTurtleOnline == true,
                     ui_online = withTurtleOnline and require("turtle_ui_online") or nil,
                     online_bridge = withTurtleOnline and require("turtle_online_bridge") or nil,
                 }
@@ -679,15 +680,23 @@ for _, missing in ipairs({"controller", "transport"}) do
             end
             local tip = node("Stage/LobbyFront/LobbyTip")
             local initial_tip = tip.text
-            for _, button in ipairs({"BtnDuelHit", "BtnRoomHit"}) do
-                assert(node("Stage/LobbyFront/" .. button).click)({touchId = 1})
-                assert(calls == 0 and app.raw.session == nil, "online click must not start an offline session")
+            if missing == "controller" then
+                assert(node("Stage/LobbyFront/BtnDuelHit").click == nil, "BtnDuelHit must be unbound in solo build")
+            else
+                assert(node("Stage/LobbyFront/BtnDuelHit").click)({touchId = 1})
+                assert(calls == 0 and app.raw.session == nil, "online duel click must not start an offline session")
                 assert(node("Stage/LobbyFront").visible and not node("Stage/ShopFront").visible)
                 assert(tip.text ~= initial_tip and tip.text:find("联机", 1, true), "show a visible online error in the lobby")
             end
-            assert(#requests == 0)
+            for _, req in ipairs(requests) do
+                assert(req.signal == "AP_AudioBgm", "unexpected multiplayer signal: " .. tostring(req.signal))
+            end
+            -- Both solo_room (BtnRoomHit) and arena (BtnArenaHit) MUST start locally even without transport.
+            assert(node("Stage/LobbyFront/BtnRoomHit").click)({touchId = 1})
+            assert(calls == 1 and app.raw.session and app.raw.session.mode == "solo_room")
+            app.abandon_match()
             assert(node("Stage/LobbyFront/BtnArenaHit").click)({touchId = 1})
-            assert(calls == 1 and app.raw.session and app.raw.session.mode == "arena")
+            assert(calls == 2 and app.raw.session and app.raw.session.mode == "arena")
             env.OnDestroy()
         end)
         _G.Color, _G.Enum, _G.game = old_color, old_enum, old_game
@@ -717,32 +726,35 @@ test("mounted Turtle authenticates and preserves authoritative lifecycle across 
         end
         local stock = {1, 1, 10, 0, 0, 0, 1, 2, 3, 1, 2}
         for i = #stock + 1, 41 do stock[i] = 0 end
-        local function lobby(mode, cmd, req, id, phase, participant, reason)
-            receive("AP_GameLobby", {mode, 1, 0, cmd, reason or 0, req, 1, 1, 0, cmd == 0 and 0 or req,
+        local function lobby(mode, cmd, req, id, phase, participant, reason, present)
+            present = present or 2
+            local duel_reason = mode ~= 0 and 4 or (present == 2 and 0 or 1)
+            receive("AP_GameLobby", {mode, present, 0, cmd, reason or 0, req, 2, duel_reason, 4, cmd == 0 and 0 or req,
                 id, phase, participant})
         end
-        local function view(id, revision)
-            receive("AP_RoomView", {revision, 2, id * 65536 + 1, 1, 1, 1, 0, false, {5,5,5,5,5,5,5,5},
-                {}, {}, {}, stock, 0, 60})
+        local function view(id, version)
+            local wire_round = id * 65536 + 1
+            receive("AP_DuelMarket", {wire_round, version, stock})
+            receive("AP_DuelSnapshot", {2, 1, wire_round, 0, false, false, 0, version, 1, 0, 0, 60, 0, 5, 5, 0})
         end
         assert(handlers.AP_SessionToken and requests[1].signal == "AP_GameChooseMode" and #requests[1] == 4)
         receive("AP_SessionToken", {123456, 789012, 42})
         local poll = last_auth(1, 0, 0)
         lobby(0, 0, poll, 0, 0, 0)
-        press("LobbyFront/BtnRoomHit")
-        lobby(8, 8, last_auth(1, 8, 0), 1, 1, 1)
+        press("LobbyFront/BtnDuelHit")
+        lobby(2, 2, last_auth(1, 2, 0), 1, 1, 1)
         assert(app.raw.session == nil and node("Stage/LobbyFront/BtnContinueLabel").text == "取消开局")
         press("LobbyFront/BtnContinueHit")
-        lobby(8, 3, last_auth(1, 3, 1), 1, 3, 1)
-        env.OnUpdate(2)
+        lobby(2, 3, last_auth(1, 3, 1), 1, 3, 1)
+        env.OnUpdate(4)
         lobby(0, 0, last_auth(1, 0, 0), 1, 0, 0)
 
-        press("LobbyFront/BtnRoomHit")
-        lobby(8, 8, last_auth(1, 8, 1), 2, 1, 1)
+        press("LobbyFront/BtnDuelHit")
+        lobby(2, 2, last_auth(1, 2, 1), 2, 1, 1)
         view(2, 1)
         assert(app.raw.session == nil, "do not expose the shop before RUNNING")
-        env.OnUpdate(2)
-        lobby(8, 0, last_auth(1, 0, 0), 2, 2, 1)
+        env.OnUpdate(4)
+        lobby(2, 0, last_auth(1, 0, 0), 2, 2, 1)
         local current = assert(app.raw.session)
         assert(current.match_id == 2 and app.raw.screen == "shop")
         press("Overlays/BtnCloseHit")
@@ -753,12 +765,9 @@ test("mounted Turtle authenticates and preserves authoritative lifecycle across 
         assert(app.raw.screen == "lobby", "new server state must not navigate away from the lobby")
         press("LobbyFront/BtnContinueHit")
         assert(app.raw.session == current and app.raw.screen == "shop")
-        last_auth(3, 0)
+        last_auth(2, 0)
         press("TopHud/BtnLobbyHit")
         press("Overlays/BtnConfirmHit")
-        press("LobbyFront/BtnDuelHit")
-        assert(app.raw.session == current and not app.raw.confirm_abandon)
-        assert(node("Stage/LobbyFront/LobbyTip").text:find("等待好友", 1, true))
 
         press("LobbyFront/BtnArenaHit")
         assert(node("Stage/Overlays/ModalTitle").text == "放弃本局")
@@ -802,10 +811,8 @@ test("mounted Turtle authenticates and preserves authoritative lifecycle across 
         local stale_leaves = leave_count() - before
         assert(stale_leaves == 0, ("stale Arena confirmation sent %d LEAVE(s) for replacement dialog"):format(stale_leaves))
         assert(app.raw.confirm_abandon == abandon)
-        -- Start a fresh press on B while A's press is still held.
         local fresh = {touchId = 72}
         assert(hit.down, "confirmation must listen for presses")(fresh)
-        -- A late physical release can invoke the newly registered click listener.
         if hit.up then hit.up(held) end
         assert(hit.click)(held)
         local held_leaves = leave_count() - before
@@ -816,15 +823,14 @@ test("mounted Turtle authenticates and preserves authoritative lifecycle across 
         local current_leaves = leave_count() - before
         assert(current_leaves == 1, "current abandon must send exactly one LEAVE")
         print(("confirm generations: stale=%d held=%d current=%d"):format(stale_leaves, held_leaves, current_leaves))
-        lobby(8, 4, last_auth(1, 4, 2), 2, 2, 1, 9)
+        lobby(2, 4, last_auth(1, 4, 2), 2, 2, 1, 9)
         assert(app.raw.session == current and app.raw.screen == "lobby")
 
         press("LobbyFront/BtnArenaHit")
-        -- Retain the existing callback-only activation path.
         assert(hit.click)()
-        lobby(8, 4, last_auth(1, 4, 2), 2, 3, 2)
+        lobby(2, 4, last_auth(1, 4, 2), 2, 3, 2)
         assert(app.raw.session == current and app.raw.screen == "lobby", "wait for authoritative cleanup")
-        env.OnUpdate(2)
+        env.OnUpdate(4)
         lobby(0, 0, last_auth(1, 0, 0), 2, 0, 0)
         assert(app.raw.session and app.raw.session.mode == "arena" and app.raw.screen == "shop")
         view(2, 99)
@@ -834,24 +840,25 @@ test("mounted Turtle authenticates and preserves authoritative lifecycle across 
         press("Overlays/BtnCloseHit")
         press("TopHud/BtnLobbyHit")
         press("Overlays/BtnConfirmHit")
+        env.OnUpdate(4)
         lobby(0, 0, last_auth(1, 0, 0), 2, 0, 0)
-        press("LobbyFront/BtnRoomHit")
+        press("LobbyFront/BtnDuelHit")
         press("Overlays/BtnConfirmHit")
         assert(app.raw.session == arena, "keep Arena until the requested online shop is ready")
-        lobby(0, 8, last_auth(1, 8, 2), 2, 0, 0, 9)
+        lobby(0, 2, last_auth(1, 2, 2), 2, 0, 0, 9)
         assert(app.raw.session == arena and app.can_continue(), "a refused request must preserve Arena")
-        press("LobbyFront/BtnRoomHit")
+        press("LobbyFront/BtnDuelHit")
         press("Overlays/BtnConfirmHit")
         env.OnUpdate(6.1)
         assert(app.raw.session == arena and app.can_continue(), "a timed-out request must preserve Arena")
         lobby(0, 0, last_auth(1, 0, 0), 2, 0, 0)
-        press("LobbyFront/BtnRoomHit")
+        press("LobbyFront/BtnDuelHit")
         press("Overlays/BtnConfirmHit")
-        lobby(8, 8, last_auth(1, 8, 2), 3, 1, 1)
+        lobby(2, 2, last_auth(1, 2, 2), 3, 1, 1)
         view(3, 1)
         assert(app.raw.session == arena)
-        env.OnUpdate(2)
-        lobby(8, 0, last_auth(1, 0, 0), 3, 2, 1)
+        env.OnUpdate(4)
+        lobby(2, 0, last_auth(1, 0, 0), 3, 2, 1)
         assert(app.raw.session.match_id == 3 and app.raw.screen == "shop", "RUNNING completes the confirmed switch")
 
         env.OnDisable()
@@ -885,19 +892,22 @@ for _, scenario in ipairs({"stale snapshot", "new running generation", "retried 
                 error("missing lobby request " .. command)
             end
             local function lobby(id, participant, command, token)
-                receive("AP_GameLobby", {8, 2, 0, command, 0, token, 1, 4, 4, command == 0 and 0 or token,
+                receive("AP_GameLobby", {2, 2, 0, command, 0, token, 2, 4, 4, command == 0 and 0 or token,
                     id, 2, participant})
             end
             local stock = {1, 1, 10, 0, 0, 0, 1, 2, 3, 1, 2}
             for i = #stock + 1, 41 do stock[i] = 0 end
-            local function view(id, revision, terminal)
-                receive("AP_RoomView", {revision, terminal and 5 or 2, id * 65536 + 1, 1, 1, 2,
-                    terminal and 2 or 0, false, {terminal and 0 or 5,5,5,5,5,5,5,5},
-                    {terminal and 8 or 0,0,0,0,0,0,0,0}, {}, {}, terminal and {} or stock, 0, 60})
+            local function view(id, version, terminal)
+                local wire_round = id * 65536 + 1
+                if not terminal then receive("AP_DuelMarket", {wire_round, version, stock}) end
+                receive("AP_DuelSnapshot", {2, 1, wire_round, terminal and 2 or 0, false, false, 0,
+                    version, 1, terminal and 2 or 0, 0, 60, 0, terminal and 0 or 5, 5, terminal and 2 or 0})
             end
             receive("AP_SessionToken", {123456, 789012, 42})
             lobby(2, 1, 0, last_lobby_request(0))
             view(2, 8)
+            assert(app.raw.session == nil and app.raw.screen == "lobby", "boot must not auto-enter friend_duel without explicit choice")
+            press("LobbyFront/BtnContinueHit")
             local original = assert(app.raw.session)
             assert(original.match_id == 2 and app.raw.screen == "shop")
             press("Overlays/BtnCloseHit")
@@ -914,9 +924,9 @@ for _, scenario in ipairs({"stale snapshot", "new running generation", "retried 
                 leave_token = last_lobby_request(4)
             end
             env.OnDisable()
-            assert(not handlers.AP_RoomView)
+            assert(not handlers.AP_DuelSnapshot)
             env.OnEnable()
-            assert(handlers.AP_RoomView)
+            assert(handlers.AP_DuelSnapshot)
             local reconnect_poll = last_lobby_request(0)
 
             if scenario == "stale snapshot" then
@@ -924,10 +934,10 @@ for _, scenario in ipairs({"stale snapshot", "new running generation", "retried 
                 local settlement = app.raw.last_settlement
                 view(2, 8)
                 assert(original.online_bridge.room_snapshot().phase == "ended",
-                    "an older room snapshot after reconnect restored a finished match")
+                    "an older duel snapshot after reconnect restored a finished match")
                 view(2, 9, true)
                 assert(app.raw.last_settlement == settlement and not app.can_continue(),
-                    "a repeated terminal revision after reconnect reapplied settlement")
+                    "a repeated terminal version after reconnect reapplied settlement")
             elseif scenario == "new running generation" then
                 local before = #requests
                 lobby(3, 1, 0, reconnect_poll)
@@ -936,17 +946,17 @@ for _, scenario in ipairs({"stale snapshot", "new running generation", "retried 
                 local syncs = 0
                 for i = before + 1, #requests do
                     local req = requests[i]
-                    if req.signal == "AP_AuthAction" and req[4] == 3 and req[5] == 0 and req[6] == 3 * 65536 then
+                    if req.signal == "AP_AuthAction" and req[4] == 2 and req[5] == 0 and req[6] == 3 * 65536 then
                         syncs = syncs + 1
                     end
                 end
-                assert(syncs == 1, "reconnect must sync the newly observed running room exactly once")
+                assert(syncs == 1, "reconnect must sync the newly observed running duel exactly once")
                 assert(app.raw.session == original and app.raw.screen == "lobby" and not app.can_continue())
                 press("LobbyFront/BtnSettingsHit")
                 view(3, 1)
                 press("Overlays/BtnCloseHit")
                 press("LobbyFront/BtnContinueHit")
-                assert(app.raw.session.match_id == 3 and app.raw.session.mode == "room" and app.raw.screen == "shop")
+                assert(app.raw.session.match_id == 3 and app.raw.session.mode == "friend_duel" and app.raw.screen == "shop")
                 lobby(2, 2, 4, leave_token)
                 assert(app.raw.session.match_id == 3 and app.raw.screen == "shop")
             else
@@ -1323,8 +1333,8 @@ end)
 
 for _, mode in ipairs({
     {id = "arena", button = "Arena"},
-    {id = "duel", button = "Duel", wire = 2},
-    {id = "room", button = "Room", wire = 8},
+    {id = "solo_room", button = "Room"},
+    {id = "friend_duel", button = "Duel", wire = 2},
 }) do
     test("mounted Turtle " .. mode.id .. " shop renders the five-life ribbon down to zero", function()
         local env, node, _, receive, _, _, requests, _, _, _, app_ref =
@@ -1336,7 +1346,7 @@ for _, mode in ipairs({
             local function lobby(selection, match, phase)
                 local request = assert(requests[#requests])
                 assert(request.signal == "AP_AuthAction" and request[4] == 1 and request[5] == selection)
-                receive("AP_GameLobby", {selection, 2, 0, selection, 0, request[7], 1, 0, 0,
+                receive("AP_GameLobby", {selection, 2, 0, selection, 0, request[7], 2, selection == 0 and 0 or 4, 4,
                     selection == 0 and 0 or request[7], match, phase, selection == 0 and 0 or 1})
             end
             if mode.wire then
@@ -1349,13 +1359,8 @@ for _, mode in ipairs({
                 local stock = {1, 1, 10, 0, 0, 0, 1, 2, 3, 1, 2}
                 for i = #stock + 1, 41 do stock[i] = 0 end
                 local round = 65536 + 1
-                if mode.id == "duel" then
-                    receive("AP_DuelSnapshot", {2, 1, round, 0, false, false, 0, 1, 1, 0, 0, 60, 0, 5, 5, 0})
-                    receive("AP_DuelMarket", {round, 1, stock})
-                else
-                    receive("AP_RoomView", {1, 2, round, 1, 1, 2, 0, false, {5,5,5,5,5,5,5,5},
-                        {}, {}, {}, stock, 0, 60})
-                end
+                receive("AP_DuelSnapshot", {2, 1, round, 0, false, false, 0, 1, 1, 0, 0, 60, 0, 5, 5, 0})
+                receive("AP_DuelMarket", {round, 1, stock})
             end
 
             local vm = app_ref().view_model()
@@ -1461,6 +1466,212 @@ for _, canvas in ipairs({{1600, 900}, {1280, 720}, {960, 540}}) do
         assert(ok, problem)
     end)
 end
+
+test("Turtle battle UI flies lethal knockbacks monotonically past full bbox and isolates UIDs", function()
+    local saved_path = package.path
+    package.path = "platform/?.lua;src/?.lua;" .. saved_path
+    local old_color, old_enum = _G.Color, _G.Enum
+    _G.Color = native_color
+    _G.Enum = {ImageSource = {StaticReference = 1}, ImageType = {Stretch = 1, Basic = 2}}
+    local ok, problem = pcall(function()
+        local engine = require("autopets.turtle.engine")
+        local catalog = require("autopets.turtle.catalog")
+        local art = require("autopets.art_turtle")
+        local petpedia = require("turtle_petpedia")
+        local common = require("turtle_ui_common")
+        local battle_ui = require("turtle_ui_battle")
+        local ctrl_mod = require("turtle_battle_controller")
+        local pet_index = petpedia.build_index(catalog, art)
+
+        local function make_stage()
+            local nodes = {}
+            local function make_node(path)
+                if not nodes[path] then
+                    nodes[path] = {
+                        x = 0, y = 0, w = 100, h = 100, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0,
+                        active = true, visible = false, imageColor = native_color(255, 255, 255, 255), text = "",
+                        FindChild = function(_, name) return make_node(path .. "/" .. name) end,
+                        GetChild = function(_, name) return make_node(path .. "/" .. name) end,
+                        SetActive = function(self, v) self.active = v end,
+                        SetVisible = function(self, v) self.visible = v end,
+                        GetAnchoredPosition = function(self) return self.x, self.y end,
+                        SetAnchoredPosition = function(self, x, y) self.x, self.y = x, y end,
+                        SetSizeDelta = function(self, w, h) self.w, self.h = w, h end,
+                        SetLocalScale = function(self, sx, sy, sz) self.sx, self.sy, self.sz = sx, sy, sz end,
+                        SetLocalRotation = function(self, rx, ry, rz) self.rx, self.ry, self.rz = rx, ry, rz end,
+                        SetImage = function() end,
+                    }
+                end
+                return nodes[path]
+            end
+            return make_node("Stage"), make_node
+        end
+
+        local STAGE_HALF_W, HALF_BBOX = 640, 77
+
+        -- 1. Mutual lethal clash: continuous slot ownership, monotonic off-screen trajectory past full bbox, full alpha on-screen
+        do
+            local stage, get_node = make_stage()
+            local pool = common.new_portrait_pool(stage, art)
+            local b = engine.resolve({{id = "ant", attack = 3, health = 2}}, {{id = "fish", attack = 3, health = 2}}, 17, catalog)
+            local ctrl = ctrl_mod.new({speed = 1, pet_index = pet_index})
+            assert(ctrl:load(b.events))
+            local p_slot, e_slot
+            local prev_px, prev_ex, min_px, max_ex = nil, nil, 0, 0
+            local p_seen_kb, e_seen_kb = false, false
+            local p_retired, e_retired = false, false
+            for _ = 1, 200 do
+                ctrl:update(0.016)
+                local bvm = ctrl:view_model()
+                battle_ui.render(stage, pool, {battle = bvm, hud = {lives = 5, max_lives = 5, wins = 0}, settings = {screen_shake = false}}, pet_index, 0)
+                local pk = pool.get_key("bu_player_1")
+                local ek = pool.get_key("bu_enemy_2")
+                if pk then
+                    assert(not p_retired, "player portrait must not reappear after off-screen retirement")
+                    p_slot = p_slot or pk
+                    assert(pk == p_slot, "player portrait must keep same PortraitPool slot across live -> ghost")
+                    local sn = get_node("Stage/PortraitPool/" .. pk)
+                    assert(sn.visible, "active player portrait slot must be visible")
+                    local pose = bvm.frame.poses[1]
+                    if pose and pose.knockback then
+                        if p_seen_kb then assert(sn.x < prev_px, ("player slot x must move monotonically left: %f vs %f"):format(sn.x, prev_px)) end
+                        p_seen_kb, prev_px = true, sn.x
+                        if sn.x < min_px then min_px = sn.x end
+                        if math.abs(sn.x) <= STAGE_HALF_W then
+                            local slot_data = pool.renderer.get_slot(pk)
+                            assert(slot_data.cur_layer_alpha >= 230, "player portrait alpha must stay visible inside stage")
+                        end
+                    end
+                elseif p_seen_kb then
+                    p_retired = true
+                end
+                if ek then
+                    assert(not e_retired, "enemy portrait must not reappear after off-screen retirement")
+                    e_slot = e_slot or ek
+                    assert(ek == e_slot, "enemy portrait must keep same PortraitPool slot across live -> ghost")
+                    local sn = get_node("Stage/PortraitPool/" .. ek)
+                    local pose = bvm.frame.poses[2]
+                    if pose and pose.knockback then
+                        if e_seen_kb then assert(sn.x > prev_ex, ("enemy slot x must move monotonically right: %f vs %f"):format(sn.x, prev_ex)) end
+                        e_seen_kb, prev_ex = true, sn.x
+                        if sn.x > max_ex then max_ex = sn.x end
+                        if math.abs(sn.x) <= STAGE_HALF_W then
+                            local slot_data = pool.renderer.get_slot(ek)
+                            assert(slot_data.cur_layer_alpha >= 230, "enemy portrait alpha must stay visible inside stage")
+                        end
+                    end
+                elseif e_seen_kb then
+                    e_retired = true
+                end
+                if ctrl.finished then break end
+            end
+            assert(p_seen_kb and p_retired and (min_px + HALF_BBOX < -STAGE_HALF_W),
+                ("player full bbox must clear left edge before retirement: min_x=%f"):format(min_px))
+            assert(e_seen_kb and e_retired and (max_ex - HALF_BBOX > STAGE_HALF_W),
+                ("enemy full bbox must clear right edge before retirement: max_x=%f"):format(max_ex))
+        end
+
+        -- 2. Simultaneous 4+ AoE deaths: ALL 4 ghosts render simultaneously (no gc>=3 flicker, zero disappearance)
+        do
+            local stage, get_node = make_stage()
+            local pool = common.new_portrait_pool(stage, art)
+            local b = engine.resolve(
+                {{id = "hedgehog", attack = 3, health = 2}, {id = "ant", attack = 2, health = 2}, {id = "duck", attack = 2, health = 2}},
+                {{id = "fish", attack = 3, health = 2}, {id = "pig", attack = 2, health = 2}, {id = "beaver", attack = 2, health = 2}},
+                17, catalog
+            )
+            local ctrl = ctrl_mod.new({speed = 1, pet_index = pet_index})
+            assert(ctrl:load(b.events))
+            local max_simultaneous_ghosts = 0
+            local retired = {}
+            for _ = 1, 450 do
+                ctrl:update(0.016)
+                local bvm = ctrl:view_model()
+                battle_ui.render(stage, pool, {battle = bvm, hud = {lives = 5, max_lives = 5, wins = 0}, settings = {screen_shake = false}}, pet_index, 0)
+                local active_ghost_slots = 0
+                local seen_keys = {}
+                for uid, old in pairs(bvm.frame.ghosts or {}) do
+                    local tag = "bu_" .. old.side .. "_" .. tostring(uid)
+                    local key = pool.get_key(tag)
+                    assert(key, ("ghost uid %d must receive a PortraitPool slot without gc>=3 eviction"):format(uid))
+                    assert(not seen_keys[key], "two simultaneous ghosts must not share a PortraitPool slot")
+                    seen_keys[key] = true
+                    local sn = get_node("Stage/PortraitPool/" .. key)
+                    assert(sn.visible, "active ghost slot must be visible")
+                    active_ghost_slots = active_ghost_slots + 1
+                end
+                if active_ghost_slots > max_simultaneous_ghosts then max_simultaneous_ghosts = active_ghost_slots end
+                for _, kb in ipairs(ctrl.plan.knockbacks) do
+                    local tag = "bu_" .. kb.side .. "_" .. tostring(kb.uid)
+                    local key = pool.get_key(tag)
+                    if key then
+                        assert(not retired[kb.uid], ("uid %d flickered back after retirement"):format(kb.uid))
+                    elseif ctrl.clock_ms > kb.launchMs + 20 then
+                        retired[kb.uid] = true
+                    end
+                end
+                if ctrl.finished then break end
+            end
+            assert(max_simultaneous_ghosts >= 4, ("expected >= 4 simultaneous AoE ghosts rendered at once, got %d"):format(max_simultaneous_ghosts))
+        end
+
+        -- 3. Same-slot summon UID isolation: dying Cricket flies left while newly summoned Zombie Cricket stays neutral at slot 1
+        do
+            local stage, get_node = make_stage()
+            local pool = common.new_portrait_pool(stage, art)
+            local events = {
+                {type = "start", board = {player = {{id = "cricket", uid = 1, attack = 1, health = 2, side = "player"}}, enemy = {{id = "fish", uid = 2, attack = 3, health = 5, side = "enemy"}}}},
+                {type = "faint", uid = 1, side = "player", slot = 1, board = {player = {}, enemy = {{id = "fish", uid = 2, attack = 3, health = 5, side = "enemy"}}}},
+                {type = "summon", uid = 99, id = "zombie_cricket", side = "player", slot = 1, board = {player = {{id = "zombie_cricket", uid = 99, attack = 1, health = 1, side = "player"}}, enemy = {{id = "fish", uid = 2, attack = 3, health = 5, side = "enemy"}}}},
+            }
+            local ctrl = ctrl_mod.new({speed = 1, pet_index = pet_index})
+            assert(ctrl:load(events))
+            -- Advance in normal 16ms frames until right after summon starts while dying uid=1 is STILL flying off-screen!
+            local summon_at = ctrl.plan.commits[3].atMs
+            while ctrl.clock_ms < summon_at + 20 do
+                ctrl:update(0.016)
+            end
+            local bvm = ctrl:view_model()
+            battle_ui.render(stage, pool, {battle = bvm, hud = {lives = 5, max_lives = 5, wins = 0}, settings = {screen_shake = false}}, pet_index, 0)
+            local k_old = assert(pool.get_key("bu_player_1"), "dying cricket uid=1 must still be flying off-screen")
+            local k_new = assert(pool.get_key("bu_player_99"), "summoned zombie_cricket uid=99 must have its own slot")
+            assert(k_old ~= k_new, "summoned uid must never share or steal dying actor's PortraitPool slot")
+            local n_old = get_node("Stage/PortraitPool/" .. k_old)
+            local n_new = get_node("Stage/PortraitPool/" .. k_new)
+            assert(n_old.x < -500 and math.abs(n_old.rz) > 100, ("dying cricket must be flying left with tumble spin: x=%f rz=%f"):format(n_old.x, n_old.rz))
+            near(n_new.x, common.COORDS.battle_player_x[1])
+            assert(math.abs(n_new.rz) <= 7, ("summoned zombie_cricket must not inherit spin: %f"):format(n_new.rz))
+        end
+
+        -- 4. Skip cleans all ghost slots & Long-frame at 3x still renders visible knockback & Replay repeats identically
+        do
+            local stage, get_node = make_stage()
+            local pool = common.new_portrait_pool(stage, art)
+            local b = engine.resolve({{id = "ant", attack = 3, health = 2}}, {{id = "fish", attack = 3, health = 2}}, 17, catalog)
+            local ctrl = ctrl_mod.new({speed = 3, pet_index = pet_index})
+            assert(ctrl:load(b.events))
+            local launch_ms = ctrl.plan.knockbacks[1].launchMs
+            while ctrl.clock_ms < launch_ms - 30 do ctrl:update(0.016) end
+            ctrl:update(0.400) -- 400ms long frame at 3x (1200ms battle delta)
+            local bvm = ctrl:view_model()
+            battle_ui.render(stage, pool, {battle = bvm, hud = {lives = 5, max_lives = 5, wins = 0}, settings = {screen_shake = false}}, pet_index, 0)
+            local k1 = assert(pool.get_key("bu_player_1"), "400ms long frame at 3x must visibly launch player knockback")
+            assert(get_node("Stage/PortraitPool/" .. k1).visible)
+            ctrl:skip_to_end()
+            battle_ui.render(stage, pool, {battle = ctrl:view_model(), hud = {lives = 5, max_lives = 5, wins = 0}, settings = {screen_shake = false}}, pet_index, 0)
+            assert(pool.get_key("bu_player_1") == nil and pool.get_key("bu_enemy_2") == nil, "skip_to_end must leave zero stuck ghost slots")
+            -- Replay at 1x cleanly replays knockback
+            ctrl:restart(1)
+            while ctrl.clock_ms < launch_ms + 180 do ctrl:update(0.016) end
+            battle_ui.render(stage, pool, {battle = ctrl:view_model(), hud = {lives = 5, max_lives = 5, wins = 0}, settings = {screen_shake = false}}, pet_index, 0)
+            local rk1 = assert(pool.get_key("bu_player_1"), "replay must render player knockback again")
+            assert(get_node("Stage/PortraitPool/" .. rk1).x < -200, "replayed player must fly left")
+        end
+    end)
+    package.path = saved_path
+    _G.Color, _G.Enum = old_color, old_enum
+    assert(ok, problem)
+end)
 
 assert(not failed, "native juice runtime checks failed")
 print("Native juice runtime passed")

@@ -201,6 +201,20 @@ local function test_native_first_battle_button()
     native.OnDestroy()
 end
 
+local function test_solo_room_naming()
+    local client = client_mod.new({seed = 19})
+    assert(client:start_mode("solo_room"))
+    assert(client:buy_pet(1))
+    assert(client:request_battle())
+    local picker = assert(client:team_name_picker())
+    assert(client:select_team_name_word("prefix", 1) and client:select_team_name_word("suffix", 2))
+    local chosen = assert(client:team_name_picker().preview)
+    assert(client:confirm_team_name())
+    assert(client.screen == "battle" and client:battle_frame_view_model().team_name == chosen)
+    assert(client:skip_battle() and client:next_round())
+    assert(client:view_model().team_name == chosen)
+end
+
 local function test_authoritative_ready_receipts()
     local bridge_mod = require("turtle_online_bridge")
     local catalog = require("autopets.turtle.catalog")
@@ -208,16 +222,16 @@ local function test_authoritative_ready_receipts()
     local codec = bridge_mod.build_wire_codec(catalog, "turtle")
     local left = {{id = "bison", uid = 1, attack = 12, health = 12, level = 1, xp = 0}}
     local right = {{id = "ant", uid = 2, attack = 2, health = 1, level = 1, xp = 0}}
-    local red = assert(bridge_mod.encode_formation(left, "room", codec))
-    local blue = assert(bridge_mod.encode_formation(right, "room", codec))
+    local red = assert(bridge_mod.encode_formation(left, "duel", codec))
+    local blue = assert(bridge_mod.encode_formation(right, "duel", codec))
     assert(engine.resolve(left, right, 777, catalog).outcome == "win")
     local raw = {1, 1, 7, 0, 0, 1, 0, 0, 0, 0, 0, codec.pet_to_wire.bison, 1, 12, 12,
         bridge_mod.pack_level_perk(1, nil, codec), 0}
     for _ = 1, 24 do raw[#raw + 1] = 0 end
 
-    local function connected_room()
+    local function connected_duel()
         local match_id, handlers, packets, ready = 1, {}, {}, {}
-        local client = client_mod.new({seed = 17})
+        local client = client_mod.new({seed = 17, friend_duel = true})
         local bridge = bridge_mod.new({
             wire_profile = "turtle",
             require_lifecycle = true,
@@ -228,7 +242,7 @@ local function test_authoritative_ready_receipts()
                     local packet = {}
                     for i, field in ipairs(fields) do packet[i] = field[2] end
                     packets[#packets + 1] = packet
-                    if name == "AP_RoomRequest" and packet[1] == 1 then ready[#ready + 1] = packet end
+                    if name == "AP_DuelRequest" and packet[1] == 1 then ready[#ready + 1] = packet end
                 end,
             },
             on_update = function(kind)
@@ -237,35 +251,38 @@ local function test_authoritative_ready_receipts()
         })
         local function lobby(mode, requested, id, phase, participant)
             local token = packets[#packets][3]
-            handlers.AP_GameLobby(nil, {mode, 1, 0, requested, 0, token, 1, 1, 0,
+            handlers.AP_GameLobby(nil, {mode, 2, 0, requested, 0, token, 2, mode == 0 and 0 or 4, 4,
                 requested == 0 and 0 or token, id, phase, participant})
         end
-        local function view(revision, phase, sequence, is_ready, ack, remaining, id, seat)
-            handlers.AP_RoomView(nil, {revision, phase, (id or match_id) * 65536 + 1, seat or 1, sequence, 1, 0, is_ready,
-                {5, 5, 5, 5, 5, 5, 5, 5}, {}, {2, 1}, {1, 2}, raw, ack or 0, remaining or 60})
+        local function view(version, phase_id, sequence, is_ready, ack, remaining, id, seat)
+            local wire_round = (id or match_id) * 65536 + 1
+            handlers.AP_DuelMarket(nil, {wire_round, version, raw})
+            handlers.AP_DuelSnapshot(nil, {2, seat or 1, wire_round, phase_id, is_ready, false,
+                phase_id == 1 and 1 or 0, version, sequence, 0, 0, remaining or 60, ack or 0, 5, 5,
+                phase_id == 1 and 1 or 0})
         end
         assert(bridge.connect())
         lobby(0, 0, 0, 0, 0)
-        assert(bridge.request_mode("room"))
-        lobby(8, 8, match_id, 1, 1)
+        assert(bridge.request_mode("friend_duel"))
+        lobby(2, 2, match_id, 1, 1)
         assert(bridge.query_lobby())
-        lobby(8, 0, match_id, 2, 1)
-        view(1, 2, 1, false)
-        assert(client:start_mode("room", {online_bridge = bridge, require_online = true}))
+        lobby(2, 0, match_id, 2, 1)
+        view(1, 0, 1, false)
+        assert(client:start_mode("friend_duel", {online_bridge = bridge, require_online = true}))
         return {
             client = client, bridge = bridge, ready = ready, view = view, lobby = lobby,
-            replay = function() handlers.AP_RoomReplay(nil, {match_id * 65536 + 1, 1, 2, 1, 777, red, blue}) end,
+            replay = function() handlers.AP_DuelReplay(nil, {match_id * 65536 + 1, 777, 1, red, blue}) end,
         }
     end
 
-    local function choose(room)
-        local c = room.client
+    local function choose(duel)
+        local c = duel.client
         assert(c:request_battle())
         assert(c:select_team_name_word("prefix", 2) and c:select_team_name_word("suffix", 3))
         return assert(c:team_name_picker().preview)
     end
 
-    local late = connected_room()
+    local late = connected_duel()
     local c = late.client
     local wanted = choose(late)
     assert(#late.ready == 0 and c:confirm_team_name() and #late.ready == 1)
@@ -273,20 +290,20 @@ local function test_authoritative_ready_receipts()
     local packet = late.ready[1]
     assert(packet[3] == 1)
     late.replay()
-    late.view(4, 4, 2, false, 0)
+    late.view(4, 1, 2, false, 0)
     assert(not c:team_name_picker() and not c:view_model().team_name)
-    late.view(3, 2, 2, true, packet[7] + 1)
-    late.view(3, 2, 2, true, packet[7], 60, 2)
-    late.view(3, 2, 2, true, packet[7], 60, 1, 2)
-    late.view(3, 2, 3, true, packet[7])
-    assert(not c:view_model().team_name and late.bridge.match_state().revision == 4)
-    late.view(3, 2, 2, true, packet[7])
+    late.view(3, 0, 2, true, packet[4] + 1)
+    late.view(3, 0, 2, true, packet[4], 60, 2)
+    late.view(3, 0, 2, true, packet[4], 60, 1, 2)
+    late.view(3, 0, 3, true, packet[4])
+    assert(not c:view_model().team_name and late.bridge.match_state().version == 4)
+    late.view(3, 0, 2, true, packet[4])
     assert(c:battle_frame_view_model().team_name == wanted and late.bridge.match_state().phase == "settlement")
-    assert(late.bridge.match_state().revision == 4 and #late.ready == 1 and not c:confirm_team_name())
+    assert(late.bridge.match_state().version == 4 and #late.ready == 1 and not c:confirm_team_name())
     assert(c:skip_battle() and c:return_to_lobby() and c:reconnect_player() and c:continue_match())
     assert(c:view_model().team_name == wanted)
 
-    local retry = connected_room()
+    local retry = connected_duel()
     c = retry.client
     wanted = choose(retry)
     assert(c:disconnect_player())
@@ -294,99 +311,100 @@ local function test_authoritative_ready_receipts()
     assert(not ok and reason == "disconnected" and #retry.ready == 0)
     assert(c:team_name_picker().preview == wanted and not c:view_model().team_name_busy)
     assert(c:reconnect_player())
-    retry.view(2, 2, 1, false)
+    retry.view(2, 0, 1, false)
     assert(c:confirm_team_name() and #retry.ready == 1)
-    retry.view(3, 2, 1, false, retry.ready[1][7])
+    retry.view(3, 0, 1, false, retry.ready[1][4])
     assert(c:team_name_picker().preview == wanted and not c:view_model().team_name_busy)
     assert(c:select_team_name_word("prefix", 1))
     local edited = c:team_name_picker().preview
     assert(edited ~= wanted and c:confirm_team_name() and #retry.ready == 2)
-    retry.view(3, 2, 1, false, retry.ready[1][7])
+    retry.view(3, 0, 1, false, retry.ready[1][4])
     assert(c:view_model().team_name_busy and not c:view_model().team_name)
-    retry.view(4, 2, 2, true, retry.ready[2][7])
+    retry.view(4, 0, 2, true, retry.ready[2][4])
     assert(c:view_model().team_name == edited and not c:team_name_picker())
 
-    local wrong_seat = connected_room()
+    local wrong_seat = connected_duel()
     c = wrong_seat.client
     wanted = choose(wrong_seat)
     assert(c:confirm_team_name() and #wrong_seat.ready == 1)
     local pending = assert(wrong_seat.bridge.pending_action())
-    local token = wrong_seat.ready[1][7]
-    wrong_seat.view(2, 2, 1, false, token, 60, 1, 2)
+    local token = wrong_seat.ready[1][4]
+    wrong_seat.view(2, 0, 1, false, token, 60, 1, 2)
     assert(wrong_seat.bridge.pending_action() == pending)
     assert(not c:confirm_team_name() and #wrong_seat.ready == 1)
-    wrong_seat.view(4, 4, 2, true, 0, 60, 1, 2)
+    wrong_seat.view(4, 1, 2, true, 0, 60, 1, 2)
     assert(wrong_seat.bridge.pending_action() == pending)
     local view = wrong_seat.bridge.match_state()
-    assert(view.seat == 1 and view.revision == 1 and view.phase == "preparation")
+    assert(view.seat == 1 and view.version == 1 and view.phase == "preparation")
     assert(c:team_name_picker().preview == wanted and not c:view_model().team_name)
-    wrong_seat.view(3, 2, 2, true, token)
+    wrong_seat.view(3, 0, 2, true, token)
     assert(c:view_model().team_name == wanted and not wrong_seat.bridge.pending_action())
 
     assert(wrong_seat.bridge.leave_match())
-    wrong_seat.lobby(8, 4, 1, 2, 2)
+    wrong_seat.lobby(2, 4, 1, 2, 2)
     assert(c:abandon_match() and wrong_seat.bridge.query_lobby())
     wrong_seat.lobby(0, 0, 1, 0, 0)
-    assert(wrong_seat.bridge.request_mode("room"))
-    wrong_seat.lobby(8, 8, 2, 1, 1)
+    assert(wrong_seat.bridge.request_mode("friend_duel"))
+    wrong_seat.lobby(2, 2, 2, 1, 1)
     assert(wrong_seat.bridge.query_lobby())
-    wrong_seat.lobby(8, 0, 2, 2, 1)
-    wrong_seat.view(1, 2, 1, false, 0, 60, 2)
-    assert(c:start_mode("room", {online_bridge = wrong_seat.bridge, require_online = true}))
+    wrong_seat.lobby(2, 0, 2, 2, 1)
+    wrong_seat.view(1, 0, 1, false, 0, 60, 2)
+    assert(c:start_mode("friend_duel", {online_bridge = wrong_seat.bridge, require_online = true}))
     assert(c.session.match_id == 2 and not c:view_model().team_name)
     wanted = choose(wrong_seat)
     assert(c:confirm_team_name() and #wrong_seat.ready == 2)
-    wrong_seat.view(2, 2, 2, true, wrong_seat.ready[2][7], 60, 2)
+    wrong_seat.view(2, 0, 2, true, wrong_seat.ready[2][4], 60, 2)
     assert(c:view_model().team_name == wanted)
 
-    local observer = connected_room()
-    observer.view(2, 2, 1, false, 0, 60, 1, 0)
+    local observer = connected_duel()
+    observer.view(2, 0, 1, false, 0, 60, 1, 0)
     assert(observer.bridge.match_state().seat == 0 and not observer.bridge.pending_action())
 
-    local reordered = connected_room()
+    local reordered = connected_duel()
     c = reordered.client
     choose(reordered)
     assert(c:confirm_team_name())
     reordered.bridge.update(5.6, false)
     assert(c:confirm_team_name() and #reordered.ready == 2)
-    reordered.view(2, 2, 1, false, reordered.ready[2][7])
+    reordered.view(2, 0, 1, false, reordered.ready[2][4])
     assert(c:select_team_name_word("prefix", 1))
     assert(c:confirm_team_name() and #reordered.ready == 3)
-    reordered.view(2, 2, 1, false, reordered.ready[2][7])
+    reordered.view(2, 0, 1, false, reordered.ready[2][4])
     assert(c:view_model().team_name_busy)
-    reordered.view(3, 2, 2, true, reordered.ready[1][7])
+    reordered.view(3, 0, 2, true, reordered.ready[1][4])
     assert(not c:view_model().team_name)
-    reordered.view(4, 2, 2, true, reordered.ready[3][7])
+    reordered.view(4, 0, 2, true, reordered.ready[3][4])
     assert(not c:view_model().team_name, "the newer token may echo an older accepted READY")
 
-    local resumed = connected_room()
+    local resumed = connected_duel()
     c = resumed.client
     wanted = choose(resumed)
     assert(c:confirm_team_name() and #resumed.ready == 1)
     assert(c:disconnect_player() and c:reconnect_player())
     assert(not c:view_model().team_name)
-    resumed.view(3, 4, 2, false)
-    resumed.view(2, 2, 2, true, resumed.ready[1][7])
-    assert(c:view_model().team_name == wanted and resumed.bridge.match_state().revision == 3)
+    resumed.view(3, 1, 2, false)
+    resumed.view(2, 0, 2, true, resumed.ready[1][4])
+    assert(c:view_model().team_name == wanted and resumed.bridge.match_state().version == 3)
 
-    local timed = connected_room()
+    local timed = connected_duel()
     c = timed.client
     choose(timed)
-    timed.view(2, 2, 1, false, 0, 0)
+    timed.view(2, 0, 1, false, 0, 0)
     assert(c:team_name_picker() and #timed.ready == 0)
     timed.replay()
-    timed.view(3, 4, 1, false)
+    timed.view(3, 1, 1, false)
     assert(not c:team_name_picker() and not c:view_model().team_name and #timed.ready == 0)
     assert(not c:confirm_team_name() and c:skip_battle())
     assert(c:view_model().settlement.round == 1)
 
-    local unsolicited = connected_room()
+    local unsolicited = connected_duel()
     c = unsolicited.client
     choose(unsolicited)
-    unsolicited.view(2, 2, 2, true, 0)
+    unsolicited.view(2, 0, 2, true, 0)
     assert(not c:confirm_team_name() and not c:view_model().team_name and #unsolicited.ready == 0)
 end
 
 test_native_first_battle_button()
+test_solo_room_naming()
 test_authoritative_ready_receipts()
 print("team naming tests passed (" .. _VERSION .. ")")

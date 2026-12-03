@@ -1,0 +1,45 @@
+{
+  "animal_id": "shark",
+  "version": 1,
+  "head_bbox": [
+    0.0,
+    -26.0,
+    44.0,
+    6.0
+  ],
+  "visible_eyes": 1,
+  "eye_style": "dark",
+  "eye_centers_hint": [
+    [
+      19.0,
+      -6.5
+    ]
+  ],
+  "max_eye_dy": 4.0,
+  "snout_or_beak_bbox": [
+    28.0,
+    -26.0,
+    45.0,
+    -8.0
+  ],
+  "anatomy_hints": {
+    "no_stray_arcs": true,
+    "connect_limbs": true,
+    "key_parts": [
+      "dorsal_fin",
+      "toothy_grin",
+      "crescent_tail",
+      "pectoral_fin",
+      "pale_belly"
+    ],
+    "occlusion_order": [
+      "far_fin",
+      "tail",
+      "dorsal_fin",
+      "body",
+      "pale_belly",
+      "teeth",
+      "pectoral_fin"
+    ]
+  }
+}

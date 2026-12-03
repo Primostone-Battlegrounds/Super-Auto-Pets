@@ -29,12 +29,18 @@ runs:
         version=$(node -p 'require(process.argv[1]).gameVersion' "$PACKAGE/BUILD.json")
         build_id=$(node -p 'require(process.argv[1]).buildId' "$PACKAGE/BUILD.json")
         gil_sha256=$(node -p 'require(process.argv[1]).sha256' "$PACKAGE/BUILD.json")
+        friend_duel=$(node -p 'Boolean(require(process.argv[1]).friendDuel)' "$PACKAGE/BUILD.json")
+        if [ "$friend_duel" = "true" ]; then
+          profile_label="单人+好友 1v1 隔离候选（1–2人）"
+        else
+          profile_label="单人双模式隔离候选（1–1人）"
+        fi
         mkdir -p "$RUNNER_TEMP/game-upload"
         cp "$PACKAGE/super-auto-pets.gil" "$RUNNER_TEMP/game-upload/$filename"
         printf 'evidence=game-evidence-%s\n' "$build_id" >> "$GITHUB_OUTPUT"
         printf 'filename=%s\nversion=%s\n' "$filename" "$version" >> "$GITHUB_OUTPUT"
         printf 'build_id=%s\ngil_sha256=%s\n' "$build_id" "$gil_sha256" >> "$GITHUB_OUTPUT"
-        printf 'verdict=%s\n' "$verdict" >> "$GITHUB_OUTPUT"
+        printf 'verdict=%s\nprofile_label=%s\n' "$verdict" "$profile_label" >> "$GITHUB_OUTPUT"
     - name: Upload the verified GIL as a single file
       id: artifact
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -125,11 +131,12 @@ runs:
         GAME_VERSION: ${{ steps.prepare.outputs.version }}
         BUILD_ID: ${{ steps.prepare.outputs.build_id }}
         GIL_SHA256: ${{ steps.prepare.outputs.gil_sha256 }}
+        PROFILE_LABEL: ${{ steps.prepare.outputs.profile_label }}
       shell: bash
       run: |
         test -n "$ARTIFACT_URL"
         {
-          printf '## 小动物自走棋 v%s · Turtle 三模式隔离候选\n\n' "$GAME_VERSION"
+          printf '## 小动物自走棋 v%s · %s\n\n' "$GAME_VERSION" "$PROFILE_LABEL"
           printf '[下载 %s](%s)\n\n' "$GIL_FILENAME" "$ARTIFACT_URL"
           if [ "$ARTIFACT_REQUIRES_LOGIN" = true ]; then
             printf '此链接需要登录 GitHub。\n\n'

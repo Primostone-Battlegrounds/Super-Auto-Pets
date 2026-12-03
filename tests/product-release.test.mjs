@@ -77,24 +77,41 @@ test('the delivery gate rejects internal graphs, content and active modes', () =
   assert.throws(() => checkFormalBuild(root, { ...build, releaseScopeSha256: 'old' }), /different formal scope/);
 });
 
-test('current isolated delivery requires all Turtle modes and a build bound to its source', () => {
+test('compile-time friendDuel switch enforces solo 1-1 vs friend 1-2 profiles and strips public 8p online graphs', () => {
   const sourceRevision = 'fedcba9876543210fedcba9876543210fedcba98';
   const buildId = `fedcba987654-${'b'.repeat(32)}`;
-  const build = {
-    buildProfile: 'turtle-v4-delivery', gameVersion: scope.gameVersion, releaseScopeSha256,
-    sourceRevision, buildId, modes: ['arena', 'duel', 'eight-player'], catalog,
-    deliveryFilename: `super-auto-pets-v${scope.gameVersion}-${buildId}.gil`,
-    graphs: ['_GSTS_AP_GameLobby', '_GSTS_AP_EightRoom', '_GSTS_AP_EightFight', '_GSTS_AP_EightBot', '_GSTS_AP_DuelProbe',
-      '_GSTS_AP_DuelBattle'].map(name => ({ name })),
-    scriptSizes: { turtle_art_pkg: 1, turtle_engine_pkg: 1, turtle_client_pkg: 1, auto_pets_turtle_v3: 1 },
+  const scriptSizes = { turtle_art_pkg: 1, turtle_engine_pkg: 1, turtle_client_pkg: 1, auto_pets_turtle_v3: 1 };
+  const deliveryFilename = `super-auto-pets-v${scope.gameVersion}-${buildId}.gil`;
+
+  const soloBuild = {
+    buildProfile: 'turtle-v4-solo', friendDuel: false, gameVersion: scope.gameVersion, releaseScopeSha256,
+    sourceRevision, buildId, players: { min: 1, max: 1 }, modes: ['arena', 'solo_room'], catalog,
+    deliveryFilename, graphs: ['_GSTS_AP_GameLobby'].map(name => ({ name })), scriptSizes,
   };
-  assert.equal(release.turtleBuildStartupLog(build), `AUTO_PETS_BUILD sha=fedcba987654 build=${buildId}`);
-  assert.equal(formalDeliveryFilename(build), `super-auto-pets-v${scope.gameVersion}-${buildId}.gil`);
-  release.checkTurtleDelivery(root, build);
-  assert.throws(() => release.checkTurtleDelivery(root, { ...build, buildProfile: 'formal' }), /Turtle delivery profile/);
-  assert.throws(() => release.checkTurtleDelivery(root, { ...build, buildId: `000000000000-${'b'.repeat(32)}` }), /build ID/);
-  assert.throws(() => release.checkTurtleDelivery(root, { ...build, deliveryFilename: 'stale.gil' }), /filename/);
-  assert.throws(() => release.checkTurtleDelivery(root, { ...build, modes: ['eight-player'] }), /Turtle modes/);
-  assert.throws(() => release.checkTurtleDelivery(root, { ...build, graphs: build.graphs.slice(0, 3) }), /Turtle graphs/);
-  assert.throws(() => release.checkTurtleDelivery(root, { ...build, scriptSizes: { auto_pets_turtle_v3: 1 } }), /Turtle Lua scripts/);
+  const friendBuild = {
+    buildProfile: 'turtle-v4-delivery', friendDuel: true, gameVersion: scope.gameVersion, releaseScopeSha256,
+    sourceRevision, buildId, players: { min: 1, max: 2 }, modes: ['arena', 'solo_room', 'friend_duel'], catalog,
+    deliveryFilename,
+    graphs: ['_GSTS_AP_GameLobby', '_GSTS_AP_DuelProbe', '_GSTS_AP_DuelBattle'].map(name => ({ name })),
+    scriptSizes,
+  };
+
+  assert.equal(release.turtleBuildStartupLog(soloBuild), `AUTO_PETS_BUILD sha=fedcba987654 build=${buildId}`);
+  assert.equal(formalDeliveryFilename(soloBuild), deliveryFilename);
+  release.checkTurtleDelivery(root, soloBuild);
+  release.checkTurtleDelivery(root, friendBuild);
+
+  assert.throws(() => release.checkTurtleDelivery(root, { ...soloBuild, buildProfile: 'formal' }), /Turtle delivery profile/);
+  assert.throws(() => release.checkTurtleDelivery(root, { ...soloBuild, friendDuel: true }), /friendDuel switch mismatch/);
+  assert.throws(() => release.checkTurtleDelivery(root, { ...soloBuild, players: { min: 1, max: 2 } }), /Platform player count/);
+  assert.throws(() => release.checkTurtleDelivery(root, { ...friendBuild, players: { min: 1, max: 8 } }), /Platform player count/);
+  assert.throws(() => release.checkTurtleDelivery(root, { ...friendBuild, buildId: `000000000000-${'b'.repeat(32)}` }), /build ID/);
+  assert.throws(() => release.checkTurtleDelivery(root, { ...friendBuild, deliveryFilename: 'stale.gil' }), /filename/);
+  assert.throws(() => release.checkTurtleDelivery(root, { ...friendBuild, modes: ['eight-player'] }), /Turtle modes/);
+  assert.throws(() => release.checkTurtleDelivery(root, {
+    ...friendBuild,
+    graphs: [...friendBuild.graphs, { name: '_GSTS_AP_EightRoom' }],
+  }), /Public 8-player online graphs must be stripped/);
+  assert.throws(() => release.checkTurtleDelivery(root, { ...soloBuild, graphs: friendBuild.graphs }), /Turtle graphs/);
+  assert.throws(() => release.checkTurtleDelivery(root, { ...friendBuild, scriptSizes: { auto_pets_turtle_v3: 1 } }), /Turtle Lua scripts/);
 });

@@ -1,4 +1,6 @@
 -- Unified Turtle Pack client state machine and ViewModel generator (5 screens + Overlays).
+-- Business paths: "arena" (local), "solo_room" (local 1+7 AI), and optional "friend_duel" (compile-time switch).
+-- Both arena and solo_room ALWAYS use the full 106-entry Turtle Pack catalog and are strictly isolated from multiplayer events.
 local catalog_mod = require("autopets.turtle.catalog")
 local engine_mod = require("autopets.turtle.engine")
 local art_mod = require("autopets.art_turtle")
@@ -10,15 +12,6 @@ local team_name = require("turtle_team_name")
 
 local client = {}
 client.__index = client
-local FORMAL_MODES = {}
-for _, mode in ipairs(session_mod.MODES) do
-    if mode.id == "room" then FORMAL_MODES[1] = mode end
-end
-local FORMAL_GUIDE_STEPS = {
-    session_mod.GUIDE_STEPS[1], session_mod.GUIDE_STEPS[2],
-    "3. 食物：选择食物后指定友军。部分食物也会强化相邻友军；可冻结货位留到下回合。",
-    session_mod.GUIDE_STEPS[4],
-}
 
 local function normalize_audio_mode(s_in)
     local m = s_in.audio_mode == "sfx_only" and "sfx" or s_in.audio_mode
@@ -31,7 +24,7 @@ end
 local function beginner_tip(self, shop_vm)
     if not self.settings.beginner_tips then return nil end
     if self.screen == "lobby" then
-        return self.formal and "点击「开始对局」进入八人淘汰赛。" or "欢迎来到小动物自走棋，选择模式开启你的动物梦之队之旅！"
+        return "欢迎来到小动物自走棋，选择模式开启你的动物梦之队之旅！"
     end
     if self.screen == "shop" and shop_vm then
         if shop_vm.team_size == 0 then return "点选宠物后点空位，或拖宠物入阵。空阵容无法出战。" end
@@ -62,23 +55,31 @@ end
 function client.new(opts)
     opts = opts or {}
     local catalog, art = opts.catalog or catalog_mod, opts.art or art_mod
-    local formal = opts.formal == true
-    local pet_index, s_in = petpedia.build_index(catalog, art, formal), opts.settings or {}
+    local friend_duel
+    if opts.friend_duel ~= nil then
+        friend_duel = opts.friend_duel == true
+    elseif opts.formal ~= nil then
+        friend_duel = opts.formal ~= true
+    else
+        friend_duel = true
+    end
+    -- Always index the full 106-entry Turtle Pack catalog (never downgrade to 18-pet subset).
+    local pet_index, s_in = petpedia.build_index(catalog, art, false), opts.settings or {}
     local speed = (s_in.default_speed == 1 or s_in.default_speed == 2 or s_in.default_speed == 3) and s_in.default_speed or 1
     local amode = normalize_audio_mode(s_in)
     local self = setmetatable({
         catalog = catalog, engine = opts.engine or engine_mod, art = art, pet_index = pet_index,
-        formal = formal,
+        friend_duel = friend_duel,
         player_id = opts.player_id or "player_1", player_name = opts.player_name or "我",
         next_seed = opts.seed or 7, auto_enter_settlement = opts.auto_enter_settlement ~= false,
         screen = "lobby", previous_screen = "lobby",
         settings_open = false, guide_open = false, exit_open = false, confirm_lobby_open = false,
-        seen_mode_intros = {arena = false, duel = false, room = false}, mode_intro_open = nil,
+        seen_mode_intros = {arena = false, solo_room = false, friend_duel = false}, mode_intro_open = nil,
         settings = {
             audio_mode = amode, sound_enabled = amode ~= "mute", bgm_enabled = amode == "all",
             screen_shake = s_in.screen_shake ~= false, default_speed = speed, beginner_tips = s_in.beginner_tips ~= false,
         },
-        petpedia_state = {category = formal and "pets" or "all", tier = 0, search = "", page = 1, page_size = 12, selected_id = nil, selected_kind = nil},
+        petpedia_state = {category = "all", tier = 0, search = "", page = 1, page_size = 12, selected_id = nil, selected_kind = nil},
         session = nil, last_settlement = nil,
         shop_ctrl = shop_ctrl_mod.new({catalog = catalog, art = art, pet_index = pet_index}),
     }, client)
@@ -89,6 +90,10 @@ function client.new(opts)
         is_server_authoritative = function() return session_mod.is_server_authoritative(self.session) end,
     }
     return self
+end
+
+function client:is_solo_session()
+    return self.session ~= nil and session_mod.is_solo_mode(self.session.mode)
 end
 
 local function capture_name_scope(ses, snap)
@@ -105,7 +110,9 @@ local function name_scope_matches(ses, snap)
 end
 
 function client:start_mode(mode, opts)
-    if self.formal and mode ~= "room" then return fail(self, "mode_unavailable", "正式版仅开放八人吃鸡。") end
+    if mode == "friend_duel" and not self.friend_duel then
+        return fail(self, "mode_unavailable", "当前版本未开放好友 1v1。")
+    end
     opts = opts or {}
     local seed = opts.seed or self.next_seed
     local ses, reason = session_mod.create(mode, seed, opts.player_id or self.player_id, self.catalog, self.engine, opts)
@@ -147,47 +154,6 @@ local function completed_settlement_round(self)
     if settlement and not settlement.waiting_for_shop then return settlement.round end
 end
 
-local function room_shop_ready(ses, snap)
-    if snap.phase_id ~= 2 or not snap.shop then return false end
-    local bridge = ses.online_bridge
-    local pending = bridge.pending_action()
-    if pending and pending.action == 2 then return false end
-    local entry = ses.room_shop_entry
-    if not entry or entry.round ~= snap.round or not entry.sequence then return true end
-
-    -- A stale receipt can clear the bridge's pending action without updating the view.
-    local rejection = bridge.last_rejection()
-    return snap.revision > entry.revision and (snap.next_sequence > entry.sequence
-        or (rejection and rejection.round == snap.round))
-end
-
-local function open_room_shop(self, ses, snap)
-    local settled_round = completed_settlement_round(self)
-    if settled_round and settled_round < snap.round then self:ack_settlement() end
-    ses.room_shop_entry, ses.last_seen_round = nil, snap.round
-    self.shop_ctrl:reset_round()
-    self.last_settlement, self.screen = nil, "shop"
-    return true
-end
-
-local function enter_room_shop(self, ses, snap, retry)
-    local bridge, entry = ses.online_bridge, ses.room_shop_entry
-    local ready = room_shop_ready(ses, snap)
-    if ready and (entry.sequence or entry.resume or entry.sent_in_settlement or snap.human_count ~= 1 or snap.ready) then
-        return open_room_shop(self, ses, snap)
-    end
-    if (not ready and not retry) or snap.phase_id ~= 2 or not snap.shop or bridge.pending_action() then
-        return true, "waiting_next_round"
-    end
-
-    local ok, reason = session_mod.advance_round(ses)
-    if not ok then return nil, reason end
-    -- Legacy rooms without a match ID keep their immediate entry.
-    if not ses.match_id then return open_room_shop(self, ses, snap) end
-    entry.sequence, entry.revision = snap.next_sequence, snap.revision
-    return true, "waiting_next_round"
-end
-
 function client:continue_match()
     if not self:can_continue() then return fail(self, "no_active_match", "当前没有可继续的对局。") end
     clear_overlays(self)
@@ -197,30 +163,6 @@ function client:continue_match()
     else
         local snap = session_mod.room_snapshot(ses)
         local watching = self.battle_ctrl:has_battle() and not self.battle_ctrl.finished
-        if not watching and ses.mode == "room" and ses.online_bridge and snap and snap.active ~= false
-            and snap.phase == "preparation" then
-            local entry = ses.room_shop_entry
-            local same_round = entry and entry.round == snap.round
-            if same_round or not room_shop_ready(ses, snap) then
-                if not same_round then
-                    entry = {round = snap.round, resume = true}
-                    local pending = ses.online_bridge.pending_action()
-                    if pending and pending.action == 2 and pending.round == snap.round then
-                        entry.sequence, entry.revision = pending.sequence, snap.revision
-                    end
-                    ses.room_shop_entry = entry
-                end
-                if not self.last_settlement then
-                    self:enter_settlement()
-                    local waiting = self.last_settlement
-                    waiting.waiting_for_shop = true
-                    waiting.final_title, waiting.outcome = "正在准备商店", nil
-                    waiting.can_next_round = entry.sequence ~= nil
-                end
-                self.screen = "settlement"
-                return enter_room_shop(self, ses, snap, false)
-            end
-        end
         self.screen = watching and "battle"
             or (snap and snap.active ~= false and (snap.phase == "preparation" or snap.phase == "battle")) and "shop" or "settlement"
     end
@@ -244,14 +186,13 @@ function client:set_petpedia_filter(opts)
     if opts.search ~= nil and opts.search ~= st.search then st.search, reset = opts.search, true end
     if opts.page_size ~= nil then st.page_size = math.max(1, math.tointeger(opts.page_size) or st.page_size) end
     if opts.page ~= nil then st.page = math.max(1, math.tointeger(opts.page) or 1) elseif reset then st.page = 1 end
-    if self.formal and (reset or st.page ~= previous_page or st.page_size ~= previous_size) then
+    if reset or st.page ~= previous_page or st.page_size ~= previous_size then
         st.selected_id, st.selected_kind = nil, nil
     end
     return true
 end
 function client:select_petpedia_item(id, kind)
     local entry = petpedia.get(id, kind, self.pet_index)
-    if self.formal and (not entry or (entry.kind ~= "pet" and entry.kind ~= "food")) then return false end
     self.petpedia_state.selected_id, self.petpedia_state.selected_kind = id, kind
     return entry ~= nil
 end
@@ -362,7 +303,6 @@ local function sync_team_name(ses, snap)
         or snap.phase == "battle" or snap.phase == "settlement" or snap.phase == "ended") then
         local picker = ses.name_picker
         if picker and picker.submission then
-            -- Keep the submitted pair for a matching receipt that may arrive after this view.
             picker.closed = true
         else
             lock_team_name(ses, 0, 0)
@@ -383,12 +323,12 @@ end
 
 function client:room_battle_starting()
     local ses = self.session
-    if self.screen ~= "shop" or not ses or ses.mode ~= "room"
+    if self.screen ~= "shop" or not ses or session_mod.is_solo_mode(ses.mode)
         or not session_mod.is_server_authoritative(ses) then return false end
     local bridge = ses.online_bridge
-    if not bridge.is_connected() or bridge.is_disconnected() then return false end
+    if not bridge or not bridge.is_connected() or bridge.is_disconnected() then return false end
     local snap = bridge.room_snapshot()
-    if not snap or snap.mode ~= "room" or not snap.active
+    if not snap or snap.mode ~= ses.mode or not snap.active
         or (ses.match_id and snap.match_id ~= ses.match_id) then return false end
     return snap.phase == "battle" or (snap.phase == "preparation"
         and (snap.ready == true or ses.waiting_opponent == true)
@@ -398,7 +338,8 @@ end
 function client:room_battle_input_blocked()
     local ses = self.session
     if self.screen ~= "shop" or not ses then return true end
-    if ses.mode == "room" and ses.online_bridge and ses.online_bridge.is_disconnected() then return true end
+    if session_mod.is_solo_mode(ses.mode) then return false end
+    if ses.online_bridge and ses.online_bridge.is_disconnected() then return true end
     return self:room_battle_starting()
 end
 
@@ -415,7 +356,7 @@ function client:request_battle()
     if ses.prefixId == nil and not ses.name_picker and phase == "preparation" and shop and shop.round == 1
         and #(shop.team or {}) > 0 and (not snap or snap.active ~= false) then
         ses.name_picker = team_name.choices(ses.seed)
-        ses.name_picker.timed = snap ~= nil and type(snap.remaining) == "number"
+        ses.name_picker.timed = session_mod.is_server_authoritative(ses) and snap ~= nil and type(snap.remaining) == "number"
         return true
     end
     return self:submit_turn()
@@ -498,6 +439,8 @@ function client:submit_turn(ready_request)
         if not ok then return fail(self, reason) end
         return true, "waiting_opponent"
     end
+    -- Local solo_room (1+7 AI) and offline friend_duel: AI already finished economy during open_round,
+    -- so ready immediately settles and loads ONLY the human's battle (zero bot countdown, zero AI-vs-AI playback).
     local snap = ses.room:snapshot(ses.player_id)
     local ok, reason = ses.room:request(ses.player_id, {round = snap.round, sequence = snap.next_sequence, action = "ready"})
     if not ok then return fail(self, reason) end
@@ -557,27 +500,22 @@ function client:next_round()
     elseif session_mod.is_server_authoritative(ses) then
         local snap = session_mod.room_snapshot(ses)
         local settled_round = completed_settlement_round(self)
-        local entry = ses.room_shop_entry
-        if ses.mode == "room" and self.screen == "settlement" and snap and snap.active ~= false
-            and snap.phase == "preparation"
-            and ((settled_round and snap.round > settled_round) or (entry and entry.round == snap.round)) then
-            if not entry or entry.round ~= snap.round then
-                ses.room_shop_entry = {round = snap.round}
-            end
-            ok, reason = enter_room_shop(self, ses, snap, true)
-            if not ok then return fail(self, reason) end
-            return ok, reason
-        end
         ok, reason = session_mod.advance_round(ses)
         if not ok then return fail(self, reason) end
-        if ses.mode == "room" and settled_round and snap and snap.phase == "settlement" and snap.round == settled_round then
+        if self.screen == "settlement" and snap and snap.active ~= false
+            and snap.phase == "preparation" and settled_round and snap.round and snap.round > settled_round then
             self:ack_settlement()
-            if self.screen == "settlement" then
-                ses.room_shop_entry = {round = settled_round + 1, sent_in_settlement = true}
-            end
+            ses.last_seen_round = snap.round
+            self.shop_ctrl:reset_round(); self.last_settlement = nil; self.screen = "shop"
+            return true
+        end
+        if settled_round and snap and snap.phase == "settlement" and snap.round == settled_round then
+            self:ack_settlement()
         end
         return true, "waiting_next_round"
-    else ok, reason = ses.room:advance() end
+    else
+        ok, reason = ses.room:advance()
+    end
     if not ok then return fail(self, reason) end
     self.shop_ctrl:reset_round(); self.last_settlement = nil; self.screen = "shop"; return true
 end
@@ -612,12 +550,15 @@ function client:advance_room_clock(now)
     return ses.room:advance_clock(now)
 end
 function client:report_online_error(msg, reason)
+    -- Strict solo isolation: never overwrite or interrupt an active solo session with online error feedback.
+    if self:is_solo_session() and self.screen ~= "lobby" then return false end
     self.shop_ctrl:emit_feedback({kind = "error", reason = reason or "replay_mismatch", text = msg or "联机校验异常。"})
     return true
 end
 function client:sync_server_state(kind)
     local ses = self.session
-    if not ses or not session_mod.is_server_authoritative(ses) then return false end
+    -- Strict solo isolation: solo sessions (arena, solo_room) NEVER accept server state mutations.
+    if not ses or session_mod.is_solo_mode(ses.mode) or not session_mod.is_server_authoritative(ses) then return false end
     if kind == "rejected" then self.shop_ctrl:emit_feedback({kind = "error", reason = "action_rejected", text = "服务器已拒绝该操作，请以最新商店为准。"})
     elseif kind == "disconnected" then self.shop_ctrl:emit_feedback({kind = "error", reason = "disconnected", text = "连接已断开，等待重新同步…"}) end
     local snap = session_mod.room_snapshot(ses)
@@ -654,20 +595,10 @@ function client:sync_server_state(kind)
         if watching_battle then
             return true
         end
-        local ready = true
-        if ses.mode == "room" then
-            local entry = ses.room_shop_entry
-            if entry and entry.round == snap.round then
-                if keep then return true end
-                if self.screen == "settlement" then return enter_room_shop(self, ses, snap, false) end
-            end
-            ready = room_shop_ready(ses, snap)
-        end
-        if viewing_old_settlement and (not ready or (ses.ack_settlement_round or 0) < settled_round) then
+        if viewing_old_settlement and (ses.ack_settlement_round or 0) < settled_round then
             self.last_settlement = session_mod.build_settlement(ses, self.battle_ctrl, self.player_name, self.last_settlement.bye == true, settled_round)
             return true
         end
-        if not ready then return true end
         if ses.last_seen_round ~= snap.round then
             ses.last_seen_round = snap.round; self.shop_ctrl:reset_round(); self.last_settlement = nil
         end
@@ -680,7 +611,10 @@ function client:sync_server_state(kind)
     return true
 end
 function client:apply_remote_snapshot(remote_snap)
-    if not self.session or type(remote_snap) ~= "table" then return fail(self, "invalid_snapshot", "远程状态快照无效。") end
+    if self:is_solo_session() then return false, "wrong_phase" end
+    if not self.session or type(remote_snap) ~= "table" then
+        return fail(self, "invalid_snapshot", "远程状态快照无效。")
+    end
     self.session.remote_snapshot = remote_snap
     sync_team_name(self.session, remote_snap)
     if remote_snap.phase == "preparation" then self.shop_ctrl:reset_round(); self.screen = "shop"
@@ -722,12 +656,6 @@ function client:view_model()
     local hud, standings = session_mod.build_hud(ses, shop_vm, self.player_name)
     if hud then hud.beginner_tip = beginner_tip(self, shop_vm) end
     local settlement = self.last_settlement
-    if settlement and hud and ses.mode == "room" and session_mod.is_server_authoritative(ses)
-        and (settlement.wins ~= hud.wins or settlement.wins_unknown ~= hud.wins_unknown) then
-        settlement = {}
-        for k, v in pairs(self.last_settlement) do settlement[k] = v end
-        settlement.wins, settlement.wins_unknown = hud.wins, hud.wins_unknown
-    end
     local ped_vm = petpedia.list(self.petpedia_state, self.pet_index)
     if self.petpedia_state.selected_id then
         ped_vm.selected = petpedia.build_tooltip({
@@ -753,8 +681,9 @@ function client:view_model()
         team_name_busy = picker and name_ready_pending(ses, picker) or false,
         waiting_opponent = ses and ses.waiting_opponent == true or false,
         battle_starting = self:room_battle_starting(),
-        lobby = {modes = self.formal and FORMAL_MODES or session_mod.MODES, formal = self.formal, can_continue = self:can_continue(),
-            guide_steps = self.formal and FORMAL_GUIDE_STEPS or session_mod.GUIDE_STEPS,
+        lobby = {modes = self.friend_duel and session_mod.MODES or session_mod.SOLO_MODES,
+            friend_duel = self.friend_duel, can_continue = self:can_continue(),
+            guide_steps = session_mod.GUIDE_STEPS,
             tip = beginner_tip(self, shop_vm), petpedia_total = ped_vm.counts.all},
         hud = hud, shop = shop_vm, battle = self.battle_ctrl:view_model(),
         settlement = settlement, standings = standings, petpedia = ped_vm,

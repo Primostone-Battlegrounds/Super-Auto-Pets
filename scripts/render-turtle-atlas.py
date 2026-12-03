@@ -248,8 +248,19 @@ def load_font(size: int, bold: bool = False, override: Path | None = None):
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 _SPRITE_CACHE_DIRS = [
+    *(
+        [Path(os.environ["SAP_PRIM_CACHE_DIR"]) / "sprite", Path(os.environ["SAP_PRIM_CACHE_DIR"])]
+        if os.environ.get("SAP_PRIM_CACHE_DIR")
+        else []
+    ),
+    *(
+        [Path(os.environ["QXQY_IMAGE_CACHE_DIR"]) / "sprite-v1", Path(os.environ["QXQY_IMAGE_CACHE_DIR"]) / "sprite"]
+        if os.environ.get("QXQY_IMAGE_CACHE_DIR")
+        else []
+    ),
     _REPO_ROOT.parent / ".tools" / "sim-scratch" / "image-cache" / "sprite-v1",
-    Path("/tmp/sap-prim-probe"),
+    Path.home() / ".cache" / "beyond-simulator" / "images" / "sap-prim-cache" / "sprite",
+    Path.home() / ".cache" / "beyond-simulator" / "images" / "sprite-v1",
 ]
 _SPRITE_CACHE: dict[int, Image.Image | None] = {}
 

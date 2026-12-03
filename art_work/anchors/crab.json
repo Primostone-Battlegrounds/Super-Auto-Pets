@@ -1,0 +1,42 @@
+{
+  "animal_id": "crab",
+  "version": 1,
+  "head_bbox": [
+    -22.0,
+    -6.0,
+    26.0,
+    30.0
+  ],
+  "visible_eyes": 2,
+  "eye_style": "dark",
+  "eye_centers_hint": [
+    [
+      -8.1,
+      9.3
+    ],
+    [
+      10.5,
+      11.3
+    ]
+  ],
+  "max_eye_dy": 4.5,
+  "anatomy_hints": {
+    "no_stray_arcs": false,
+    "connect_limbs": true,
+    "key_parts": [
+      "broad_shell",
+      "left_pincer",
+      "right_pincer",
+      "cartoon_eyes",
+      "walking_legs"
+    ],
+    "occlusion_order": [
+      "walking_legs",
+      "pincer_arms",
+      "pincers",
+      "shell",
+      "underside",
+      "eyes"
+    ]
+  }
+}

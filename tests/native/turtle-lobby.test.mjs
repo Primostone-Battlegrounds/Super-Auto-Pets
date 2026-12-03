@@ -9,7 +9,9 @@ import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { nativeTurtle, turtleGraphNames, turtleOnlineGraphs } from '../../platform/turtle-native.mjs';
+import {
+  nativeTurtle, turtleFriendGraphNames, turtleOnlineGraphs, turtleSoloGraphNames,
+} from '../../platform/turtle-native.mjs';
 import { createLobbyGraph, GameplayMode } from './lobby-graph.mjs';
 
 assert.equal(process.env.MILIASTRA_ALLOW_LIVE_WRITE, '0', 'Set MILIASTRA_ALLOW_LIVE_WRITE=0');
@@ -23,7 +25,7 @@ const candidate = process.env.TURTLE_CANDIDATE_DIR;
 
 let readback;
 const build = candidate && JSON.parse(fs.readFileSync(path.join(candidate, 'BUILD.json')));
-if (build) {
+if (build && build.friendDuel === true) {
   assert.match(build.sourceRevision, /^[a-f0-9]{40}$/);
   const revision = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
   assert.equal(build.sourceRevision, revision, 'candidate must be built at the tested checkout SHA');
@@ -37,28 +39,27 @@ if (build) {
   process.once('exit', () => fs.rmSync(readback, { recursive: true, force: true }));
   for (const { name, source } of scripts) fs.writeFileSync(path.join(readback, `${name}.lua`), source);
 }
-const ids = Object.fromEntries(Object.entries(turtleGraphNames).map(([key, name], index) => {
-  if (!build) return [key, 1073741825 + index];
-  // The shared Duel graph retains its original compiled probe name.
+
+const friendIds = Object.fromEntries(Object.entries(turtleFriendGraphNames).map(([key, name], index) => {
+  if (!build || build.friendDuel !== true) return [key, 1073741825 + index];
   const graphNames = key === 'duel' ? [name, 'AP_DuelProbe'] : [name];
-  const graph = build.graphs.find(graph => graphNames.includes(graph.name.replace(/^_GSTS_/, '')));
+  const graph = build.graphs.find(g => graphNames.includes(g.name.replace(/^_GSTS_/, '')));
   assert.ok(graph, `candidate is missing the ${name} graph`);
   return [key, graph.id];
 }));
-const generated = turtleOnlineGraphs(...luaBins, parse, ids, { catalogProfile: 'release' });
-const lobbySource = generated.graphs.find(graph => graph.graphId === ids.lobby).code;
-const roomOnlyIds = { lobby: ids.lobby, room: ids.room, roomFight: ids.roomFight, roomBot: ids.roomBot };
-const roomOnly = turtleOnlineGraphs(...luaBins, parse, roomOnlyIds, { includeDuel: false });
-const roomOnlyLobbySource = roomOnly.graphs.find(graph => graph.key === 'lobby').code;
+const soloIds = Object.fromEntries(Object.keys(turtleSoloGraphNames).map((key, index) => [key, 1073741825 + index]));
+
+const generatedFriend = turtleOnlineGraphs(...luaBins, parse, friendIds, { friendDuel: true, catalogProfile: 'release' });
+const lobbySource = generatedFriend.graphs.find(graph => graph.graphId === friendIds.lobby).code;
+const generatedSolo = turtleOnlineGraphs(...luaBins, parse, soloIds, { friendDuel: false, catalogProfile: 'release' });
+const soloLobbySource = generatedSolo.graphs.find(graph => graph.graphId === soloIds.lobby).code;
 
 function makeLobby(players, expected, entry = GameplayMode.RoomPlay, source = lobbySource) {
-  const lobby = createLobbyGraph(source, ts, ids.lobby);
+  const lobby = createLobbyGraph(source, ts, friendIds.lobby);
   lobby.presence(players, expected, entry);
   return lobby;
 }
 
-// Signal transport is the only substitute in the client. The server callback
-// receives real Lua output and every round-trip reply comes from that callback.
 function startClient(t, lua) {
   const fixture = fileURLToPath(new URL('./turtle-lobby-client.lua', import.meta.url));
   const client = spawn(lua, ['-E', fixture, ...(readback ? [readback] : [])],
@@ -110,7 +111,7 @@ function request(actor, mode, fill, token) {
 }
 
 async function expectLobby(client, actor, expected = {}, message = `lobby state for ${actor}`) {
-  const [[type, synced, mode, pending, canStartDuel, canStartRoom, needsFillConfirm]] = await client('state', actor);
+  const [[type, synced, mode, pending, canStartDuel, canStartRoom, friendReady]] = await client('state', actor);
   assert.equal(type, 'state');
   assert.deepEqual({
     synced: synced === 'true',
@@ -118,107 +119,98 @@ async function expectLobby(client, actor, expected = {}, message = `lobby state 
     pending: pending === 'true',
     canStartDuel: canStartDuel === 'true',
     canStartRoom: canStartRoom === 'true',
-    needsFillConfirm: needsFillConfirm === 'true',
+    friendReady: friendReady === 'true',
   }, {
-    synced: false, mode: null, pending: false, canStartDuel: false, canStartRoom: false, needsFillConfirm: false,
+    synced: false, mode: null, pending: false, canStartDuel: false, canStartRoom: false, friendReady: false,
     ...expected,
   }, message);
 }
 
-test('Turtle lobby graph authenticates players and rejects invalid or replayed mode requests', () => {
+test('Solo compile-time graph (friendDuel=false) emits only 1 lifecycle graph and 2 signals (BGM & StageExit)', () => {
+  assert.deepEqual(generatedSolo.graphs.map(g => g.key), ['lobby']);
+  assert.deepEqual(Object.keys(generatedSolo.signals).sort(), ['AP_AudioBgm', 'AP_StageExit']);
+  assert.deepEqual(generatedSolo.stageVariables, []);
+  assert.deepEqual(generatedSolo.playerVariables, ['AP_BgmState']);
+  assert.deepEqual(Object.keys(generatedSolo.capabilities.modes).sort(), ['arena', 'solo_room']);
+  assert.deepEqual(generatedSolo.players, { min: 1, max: 1 });
+
+  const soloLobby = makeLobby(['Solo'], 1n, GameplayMode.Play, soloLobbySource);
+  assert.deepEqual(soloLobby.event('whenEntityIsCreated', { eventSourceEntity: soloLobby.stage }), []);
+  const [timer] = soloLobby.timers;
+  assert.deepEqual(timer, { target: soloLobby.stage, name: 'AP_BGM_BOOT', repeat: false, intervals: [2, 5, 10] });
+  soloLobby.event('whenTimerIsTriggered', { eventSourceEntity: soloLobby.stage, timerName: 'AP_BGM_BOOT' });
+  assert.deepEqual(soloLobby.effects.filter(([eff]) => eff === 'toggleBgm'), [['toggleBgm', 'Solo', true]]);
+
+  const afterBoot = soloLobby.effects.length;
+  soloLobby.signal('AP_AudioBgm', { enabled: false }, { eventSourceEntity: soloLobby.stage, signalSourceEntity: soloLobby.stage });
+  soloLobby.signal('AP_AudioBgm', { enabled: true }, { eventSourceEntity: soloLobby.stage, signalSourceEntity: soloLobby.stage });
+  assert.deepEqual(soloLobby.effects.slice(afterBoot), [
+    ['toggleBgm', 'Solo', false],
+    ['modifyBgm', 'Solo', 10006n, 0, 86, 70n, true, 0, 1, true],
+    ['toggleBgm', 'Solo', true],
+  ]);
+
+  const beforeExit = soloLobby.effects.length;
+  soloLobby.signal('AP_StageExit', {}, { eventSourceEntity: soloLobby.stage, signalSourceEntity: soloLobby.stage });
+  assert.deepEqual(soloLobby.effects.slice(beforeExit), [
+    ['toggleBgm', 'Solo', false], ['setSettlement', 'Solo', 'undefined'], ['settleStage'],
+  ]);
+});
+
+test('Friend 1v1 lobby graph authenticates players, rejects mode 8, and enforces symmetric both-ready handshake (reason=10)', () => {
+  assert.deepEqual(generatedFriend.graphs.map(g => g.key), ['lobby', 'duel', 'duelFight']);
+  assert.deepEqual(Object.keys(generatedFriend.capabilities.modes).sort(), ['arena', 'friend_duel', 'solo_room']);
+  assert.deepEqual(generatedFriend.players, { min: 1, max: 2 });
+  assert.ok(Object.keys(generatedFriend.signals).every(name => !/^AP_(?:Room|Eight)/.test(name)));
+
   const lobby = makeLobby(['A', 'B'], 2n);
-  assert.deepEqual(choose(lobby, 'absent', 8n, 1n, true, { eventSourceEntity: 'A' }), []);
-  assert.deepEqual(choose(lobby, lobby.stage, 8n, 1n, true, { eventSourceEntity: 'unrelated' }), []);
+  assert.deepEqual(choose(lobby, 'absent', 2n, 1n, false, { eventSourceEntity: 'A' }), []);
+  assert.deepEqual(choose(lobby, lobby.stage, 2n, 1n, false, { eventSourceEntity: 'unrelated' }), []);
   assert.deepEqual(choose(lobby, 'A', 0n, 0n), []);
   assert.deepEqual(choose(lobby, 'A', 0n, -1n), []);
   assert.equal(lobby.mode(), 0n);
   assert.deepEqual(lobby.effects, [], 'untrusted or invalid events must cause no BGM action');
 
+  // Query reports roomReason=4 (disabled) and duelReason=0 (available to both A and B)
   assert.deepEqual(choose(lobby, 'A', 0n, 2n).map(row => [row.target, ...row.values]),
-    [['A', 0n, 2n, 0n, 0n, 0n, 2n, 2n, 0n, 0n, 0n, 0n, 0n, 0n]]);
-  assert.deepEqual(choose(lobby, 'A', 8n, 2147483648n), [], 'an oversized request cannot set the active mode');
-  assert.equal(lobby.mode(), 0n);
-  const guest = choose(lobby, 'B', 2n, 3n, false, { eventSourceEntity: 'A' });
-  assert.deepEqual(guest.map(row => [row.target, row.values[4]]), [['B', 6n]]);
-  const unsupported = choose(lobby, 'A', 99n, 4n, true);
-  assert.deepEqual(unsupported.map(row => [row.target, row.values[3], row.values[4]]), [['A', 99n, 5n]]);
-  const replay = choose(lobby, 'A', 2n, 4n);
-  assert.deepEqual(replay.map(row => [row.target, row.values[4], row.values[9]]), [['A', 7n, 4n]]);
+    [['A', 0n, 2n, 0n, 0n, 0n, 2n, 2n, 0n, 4n, 0n, 0n, 0n, 0n]]);
+  assert.deepEqual(choose(lobby, 'B', 0n, 1n).map(row => [row.target, ...row.values]),
+    [['B', 0n, 2n, 0n, 0n, 0n, 1n, 2n, 0n, 4n, 0n, 0n, 0n, 0n]]);
+  assert.deepEqual(choose(lobby, 'A', 2n, 2147483648n), [], 'oversized request cannot set mode');
   assert.equal(lobby.mode(), 0n);
 
-  const eight = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
-  const full = makeLobby(eight, 8n, GameplayMode.MatchPlay);
-  choose(full, 'A', 0n, 1n);
-  assert.equal(choose(full, 'A', 2n, 2n)[0].values[4], 2n);
-  const fullReplies = choose(full, 'A', 8n, 3n);
-  assert.deepEqual(fullReplies.map(reply => [reply.target, ...reply.values.slice(0, 5)]),
-    eight.map(player => [player, 8n, 8n, 0n, 8n, 0n]), 'a full room may open without fill');
-  assert.equal(full.mode(), 8n);
+  // Public 8-player online mode (8) and unsupported mode (99) are permanently rejected (reason=5)
+  assert.deepEqual(choose(lobby, 'A', 8n, 3n, true).map(row => [row.target, row.values[3], row.values[4]]), [['A', 8n, 5n]]);
+  assert.deepEqual(choose(lobby, 'A', 99n, 4n, true).map(row => [row.target, row.values[3], row.values[4]]), [['A', 99n, 5n]]);
+  assert.deepEqual(choose(lobby, 'A', 2n, 4n).map(row => [row.target, row.values[4], row.values[9]]), [['A', 7n, 4n]], 'replayed requestId rejected');
+  assert.equal(lobby.mode(), 0n);
 
-  const tooMany = makeLobby(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'], 9n, GameplayMode.MatchPlay);
+  // Symmetric both-ready handshake: B readies first -> reason=10 (still IDLE!); B cancels -> reason=0 (IDLE)
+  const bReady1 = choose(lobby, 'B', 2n, 2n);
+  assert.deepEqual(bReady1.map(row => [row.target, row.values[0], row.values[4]]), [['B', 0n, 10n]]);
+  assert.equal(lobby.mode(), 0n, 'single player ready must NOT start friend_duel');
+  assert.equal(lobby.playerVar('B', 'AP_FriendReady'), 1n);
+  const bCancel = choose(lobby, 'B', 3n, 3n);
+  assert.deepEqual(bCancel.map(row => [row.target, row.values[3], row.values[4]]), [['B', 3n, 0n]]);
+  assert.equal(lobby.playerVar('B', 'AP_FriendReady'), 0n);
+
+  // A readies -> reason=10; B readies -> BOTH transition to mode=2, phase=1 (STARTING)!
+  const aReady = choose(lobby, 'A', 2n, 5n);
+  assert.deepEqual(aReady.map(row => [row.target, row.values[0], row.values[4]]), [['A', 0n, 10n]]);
+  assert.equal(lobby.mode(), 0n);
+  const bStarts = choose(lobby, 'B', 2n, 4n);
+  assert.deepEqual(bStarts.map(row => [row.target, row.values[0], row.values[4], row.values[11]]), [
+    ['A', 2n, 0n, 1n], ['B', 2n, 0n, 1n],
+  ]);
+  assert.equal(lobby.mode(), 2n);
+  assert.equal(lobby.playerVar('A', 'AP_FriendReady'), 0n, 'ready flag resets once match starts');
+  assert.equal(lobby.playerVar('B', 'AP_FriendReady'), 0n);
+
+  // 3 players present -> friend_duel refused with reason=2 (too many)
+  const tooMany = makeLobby(['A', 'B', 'C'], 3n, GameplayMode.RoomPlay);
   choose(tooMany, 'A', 0n, 1n);
-  assert.equal(choose(tooMany, 'A', 8n, 2n, true)[0].values[4], 5n, 'fill cannot bypass room capacity');
+  assert.equal(choose(tooMany, 'A', 2n, 2n)[0].values[4], 2n);
   assert.equal(tooMany.mode(), 0n);
-});
-
-test('eight-player assembly refuses an authenticated switch to Duel without abandoning the running room', () => {
-  assert.deepEqual(roomOnly.graphs.map(graph => graph.key), Object.keys(roomOnlyIds));
-  assert.deepEqual(roomOnly.capabilities.authoritativeGraphs, Object.values(roomOnly.graphNames));
-  assert.deepEqual(Object.keys(roomOnly.capabilities.modes), ['room']);
-  assert.deepEqual(Object.keys(generated.capabilities.modes).sort(), ['arena', 'duel', 'room']);
-  assert.ok(Object.keys(roomOnly.signals).every(name => !name.startsWith('AP_Duel')));
-  assert.deepEqual(roomOnly.signals.AP_GameChooseMode, generated.signals.AP_GameChooseMode);
-  assert.deepEqual(roomOnly.signals.AP_GameLobby, generated.signals.AP_GameLobby);
-
-  const lobby = makeLobby(['A', 'B'], 2n, GameplayMode.RoomPlay, roomOnlyLobbySource);
-  lobby.event('whenEntityIsCreated', { eventSourceEntity: lobby.stage });
-  const [{ values: [tokA, tokB, epoch] }] = lobby.event('whenTimerIsTriggered',
-    { eventSourceEntity: lobby.stage, timerName: 'AP_AUTH_PULSE' });
-  const authenticated = (mode, requestId, matchId) => lobby.signal('AP_AuthAction', {
-    tokA, tokB, epoch, kind: 1n, p1: mode, p2: 0n, p3: requestId, p4: matchId, p5: 0n, p6: 0n, p7: 0n,
-  }, { signalSourceEntity: lobby.stage });
-
-  const [idle] = authenticated(0n, 1n, 0n);
-  assert.equal(authenticated(2n, 2n, 0n)[0].values[4], 5n);
-  assert.equal(lobby.mode(), 0n);
-  assert.equal(authenticated(8n, 3n, 0n)[0].values[4], 0n);
-  assert.equal(lobby.mode(), 8n);
-  assert.equal(lobby.stageVar('AP_MatchId'), 1n);
-  lobby.setPlayerVar('A', 'AP_MatchSeat', 1n);
-  lobby.setStageVar('AP_MatchRemaining', 1n);
-  lobby.setStageVar('AP_RoomTicket', 123n);
-  lobby.signal('AP_MatchUpdate', { matchId: 1n, phase: 2n, ticket: lobby.stageVar('AP_AuthTicket') },
-    { signalSourceEntity: lobby.stage });
-
-  const [refused] = authenticated(5n, 4n, 1n);
-  assert.deepEqual(refused.values.slice(3, 5), [5n, 4n]);
-  assert.equal(idle.values[7], 4n, 'Duel is unavailable even with two players');
-  assert.deepEqual(refused.values.slice(10), [1n, 2n, 1n]);
-  assert.equal(lobby.stageVar('AP_MatchRemaining'), 1n);
-  assert.equal(lobby.stageVar('AP_RoomTicket'), 123n);
-  assert.equal(lobby.playerVar('A', 'AP_LeftMatch'), 0n);
-});
-
-test('Turtle lobby resolves a stage-origin Lua request only in a platform-confirmed solo session', () => {
-  const lobby = makeLobby(['A'], 1n, GameplayMode.Play);
-  assert.deepEqual(choose(lobby, 'absent', 0n, 1n), []);
-  assert.deepEqual(choose(lobby, lobby.stage, 0n, 1n, false, { eventSourceEntity: 'A' }), []);
-  assert.deepEqual(choose(lobby, lobby.stage, 0n, 1n).map(reply => [reply.target, ...reply.values]),
-    [['A', 0n, 1n, 0n, 0n, 0n, 1n, 1n, 1n, 0n, 0n, 0n, 0n, 0n]]);
-  assert.equal(choose(lobby, lobby.stage, 2n, 2n)[0].values[4], 1n, 'Duel still requires two players');
-
-  for (const [players, count] of [[[], 1n], [['A'], 0n], [['A'], 2n], [['A', 'B'], 1n]]) {
-    lobby.presence(players, count, GameplayMode.Play);
-    assert.deepEqual(choose(lobby, lobby.stage, 8n, 3n, true), []);
-  }
-  for (const mode of [GameplayMode.RoomPlay, GameplayMode.MatchPlay]) {
-    lobby.presence(['A'], 1n, mode);
-    assert.deepEqual(choose(lobby, lobby.stage, 8n, 3n, true), []);
-  }
-  assert.equal(lobby.mode(), 0n);
-  lobby.presence(['A'], 1n, GameplayMode.Play);
-  assert.deepEqual(choose(lobby, lobby.stage, 8n, 3n).map(reply => [reply.target, ...reply.values.slice(0, 6)]),
-    [['A', 8n, 1n, 0n, 8n, 0n, 3n]]);
 });
 
 test('Turtle stage events and signals keep BGM and exit effects scoped to the right players', () => {
@@ -291,28 +283,23 @@ test('Turtle BGM and stage exit resolve stage-origin Lua signals only in solo di
 });
 
 for (const lua of luaBins) {
-  test(`${lua}: retries recover from expired and missing query receipts`, async t => {
+  test(`${lua}: retries recover from expired and missing query receipts and reject legacy room`, async t => {
     const lobby = makeLobby(['A', 'B'], 2n);
     const client = startClient(t, lua);
     const initial = await client('connect', 'A');
     assert.deepEqual(initial, [request('A', 0, false, 1)]);
     const stale = roundTrip(lobby, initial[0]);
-    const duelRetry = await client('choose', 'A', 'duel');
+    const duelRetry = await client('choose', 'A', 'friend_duel');
     assert.deepEqual(duelRetry.filter(row => row[0] === 'signal'), [request('A', 0, false, 2)]);
-    const lost = roundTrip(lobby, duelRetry.find(row => row[0] === 'signal'));
-    assert.equal(lost.length, 1);
-    const roomRetry = await client('choose', 'A', 'room');
-    assert.deepEqual(roomRetry.filter(row => row[0] === 'signal'), [request('A', 0, false, 3)]);
-    const superseded = roundTrip(lobby, roomRetry.find(row => row[0] === 'signal'));
+    assert.deepEqual(await client('choose', 'A', 'room'), [['choice', '-', 'invalid_mode']]);
     const [freshPoll] = await client('update', 'A', 6.1);
-    assert.deepEqual(freshPoll, request('A', 0, false, 4));
+    assert.deepEqual(freshPoll, request('A', 0, false, 3));
     const current = roundTrip(lobby, freshPoll);
     await receive(client, stale[0]);
-    await receive(client, superseded[0]);
     await expectLobby(client, 'A');
 
     await receive(client, current[0]);
-    await expectLobby(client, 'A', { synced: true, canStartDuel: true, canStartRoom: true });
+    await expectLobby(client, 'A', { synced: true, canStartDuel: true });
     assert.equal(lobby.mode(), 0n, 'retry is a status query');
   });
 
@@ -321,7 +308,6 @@ for (const lua of luaBins) {
     const client = startClient(t, lua);
     const [packet] = await client('connect', 'A');
     const [reply] = roundTrip(lobby, packet);
-    // Alter only the delivery to Lua. The graph's real current reply remains intact.
     const replaceField = (index, replacement) => reply.values.map((value, i) => i === index ? replacement : value);
     for (const [defect, values] of [
       ['missing field', reply.values.slice(0, 9)],
@@ -329,20 +315,17 @@ for (const lua of luaBins) {
       ['non-integer player count', replaceField(1, 2.5)],
       ['unknown token', replaceField(5, reply.values[5] + 1n)],
       ['last choice would overflow the next request ID', replaceField(9, 9223372036854775807n)],
-      ['attendance sum would overflow', [0n, 9223372036854775807n, 2n, 0n, 0n, reply.values[5], 2n, 1n, 3n, 0n]],
       ['wrong requested mode', replaceField(3, 8n)],
       ['unsupported platform entry', replaceField(6, 99n)],
-      ['room-only reason on a Duel choice', replaceField(7, 3n)],
-      ['Duel-only reason on a Room choice', replaceField(8, 2n)],
+      ['invalid duel reason', replaceField(7, 3n)],
       ['query marked as a replayed choice', replaceField(4, 7n)],
-      ['active match with unlocked mode choices', replaceField(0, 8n)],
       ['impossible all-integer receipt', [8n, 2n, 0n, 0n, 7n, reply.values[5], 99n, 0n, 0n, 0n]],
     ]) {
       await receive(client, { ...reply, values });
       await expectLobby(client, 'A', {}, defect);
     }
     await receive(client, reply);
-    await expectLobby(client, 'A', { synced: true, canStartDuel: true, canStartRoom: true });
+    await expectLobby(client, 'A', { synced: true, canStartDuel: true });
   });
 
   test(`${lua}: the final supported request ID never wraps`, async t => {
@@ -356,7 +339,7 @@ for (const lua of luaBins) {
     const [last] = await client('update', 'A', 2.1);
     assert.deepEqual(last, request('A', 0, false, 2147483647));
     await receive(client, roundTrip(lobby, last)[0]);
-    assert.deepEqual(await client('choose', 'A', 'duel'), [['choice', '-', 'request_exhausted']]);
+    assert.deepEqual(await client('choose', 'A', 'friend_duel'), [['choice', '-', 'request_exhausted']]);
     assert.equal(lobby.mode(), 0n);
   });
 
@@ -370,43 +353,14 @@ for (const lua of luaBins) {
     const [newer] = roundTrip(lobby, next);
 
     await receive(client, original);
-    await expectLobby(client, 'A', { synced: true, canStartDuel: true, canStartRoom: true });
+    await expectLobby(client, 'A', { synced: true, canStartDuel: true });
     await receive(client, newer);
-    const waiting = { synced: true, canStartRoom: true, needsFillConfirm: true };
-    await expectLobby(client, 'A', waiting);
+    await expectLobby(client, 'A', { synced: true, canStartDuel: false });
     await receive(client, original);
-    await expectLobby(client, 'A', waiting);
+    await expectLobby(client, 'A', { synced: true, canStartDuel: false });
   });
 
-  test(`${lua}: an unsolicited match or a receipt from before detach cannot replace the handshake`, async t => {
-    const lobby = makeLobby(['A', 'B'], 2n);
-    const client = startClient(t, lua);
-    const [initialA] = await client('connect', 'A');
-    await receive(client, roundTrip(lobby, initialA)[0]);
-    const [initialB] = await client('connect', 'B');
-    const [beforeDetach] = roundTrip(lobby, initialB);
-    await client('detach', 'B');
-    const [attached] = await client('attach', 'B');
-    assert.deepEqual(attached, request('B', 0, false, 2));
-    await receive(client, beforeDetach);
-    await expectLobby(client, 'B');
-
-    const [start] = (await client('choose', 'A', 'duel')).filter(row => row[0] === 'signal');
-    const [direct, broadcast] = roundTrip(lobby, start);
-    assert.deepEqual(await receive(client, direct), [], 'STARTING never opens the shop');
-    assert.equal(broadcast.target, 'B');
-    assert.equal(broadcast.values[5], 0n);
-    assert.deepEqual(await receive(client, broadcast), []);
-    await expectLobby(client, 'B');
-
-    const [retry] = (await client('choose', 'B', 'duel')).filter(row => row[0] === 'signal');
-    assert.deepEqual(retry, request('B', 0, false, 3));
-    const [reply] = roundTrip(lobby, retry);
-    assert.deepEqual(await receive(client, reply), [], 'STARTING never opens the shop');
-    await expectLobby(client, 'B', { synced: true, mode: 'duel' });
-  });
-
-  test(`${lua}: a lost start reply recovers through an authentic status query and starts once per client`, async t => {
+  test(`${lua}: both-ready handshake (reason=10), cancel, lost-reply recovery, and single start per client`, async t => {
     const lobby = makeLobby(['A', 'B'], 2n);
     const client = startClient(t, lua);
     for (const actor of ['A', 'B']) {
@@ -414,22 +368,43 @@ for (const lua of luaBins) {
       const [reply] = roundTrip(lobby, packet);
       assert.equal(reply.target, actor);
       await receive(client, reply);
+      await expectLobby(client, actor, { synced: true, canStartDuel: true });
     }
-    await expectLobby(client, 'B', { synced: true });
-    assert.deepEqual((await client('choose', 'B', 'duel')).filter(row => row[0] === 'signal'), []);
-    const choice = await client('choose', 'A', 'duel');
-    assert.deepEqual(choice.filter(row => row[0] === 'signal'), [request('A', 2, false, 2)]);
-    const [direct, broadcast] = roundTrip(lobby, choice.find(row => row[0] === 'signal'));
-    assert.deepEqual([direct.target, direct.values[5], broadcast.target, broadcast.values[5]], ['A', 2n, 'B', 0n]);
-    assert.equal(lobby.mode(), 2n);
-    assert.deepEqual(await receive(client, broadcast), [], 'STARTING never opens the shop');
-    assert.deepEqual(await receive(client, broadcast), []);
-    await expectLobby(client, 'A', { synced: true, pending: true, canStartDuel: true, canStartRoom: true });
 
-    const [retry] = (await client('update', 'A', 6.1)).filter(row => row[0] === 'signal');
-    assert.deepEqual(retry, request('A', 0, false, 3));
-    const [recovery] = roundTrip(lobby, retry);
-    assert.deepEqual(await receive(client, recovery), [], 'the lost acceptance only recovers STARTING');
+    // Player A clicks friend_duel -> server returns reason=10 (waiting for B!)
+    const aChoice1 = await client('choose', 'A', 'friend_duel');
+    const [aSig1] = aChoice1.filter(row => row[0] === 'signal');
+    assert.deepEqual(aSig1, request('A', 2, false, 2));
+    const [aWaitReply] = roundTrip(lobby, aSig1);
+    assert.equal(aWaitReply.values[4], 10n);
+    assert.equal(lobby.mode(), 0n);
+    await receive(client, aWaitReply);
+    await expectLobby(client, 'A', { synced: true, canStartDuel: true, friendReady: true });
+
+    // Player A cancels ready -> server clears AP_FriendReady
+    const [aCancelSig] = (await client('cancel', 'A')).filter(row => row[0] === 'signal');
+    assert.deepEqual(aCancelSig, request('A', 3, false, 3));
+    const [aCancelReply] = roundTrip(lobby, aCancelSig);
+    await receive(client, aCancelReply);
+    await expectLobby(client, 'A', { synced: true, canStartDuel: true, friendReady: false });
+
+    // Now A readies (reason=10), then B readies -> BOTH enter STARTING (mode=2)!
+    const [aSig2] = (await client('choose', 'A', 'friend_duel')).filter(row => row[0] === 'signal');
+    await receive(client, roundTrip(lobby, aSig2)[0]);
+    await expectLobby(client, 'A', { synced: true, canStartDuel: true, friendReady: true });
+
+    const [bSig] = (await client('choose', 'B', 'friend_duel')).filter(row => row[0] === 'signal');
+    const [broadcastA, directB] = roundTrip(lobby, bSig);
+    assert.deepEqual([broadcastA.target, broadcastA.values[5], directB.target, directB.values[5]], ['A', 0n, 'B', 2n]);
+    assert.equal(lobby.mode(), 2n);
+    // Simulate B's direct reply lost, A receives broadcast -> A stays in STARTING
+    assert.deepEqual(await receive(client, broadcastA), [], 'STARTING never opens the shop');
+    await expectLobby(client, 'B', { synced: true, pending: true, canStartDuel: true });
+
+    // B recovers through timeout poll -> STARTING -> runDuel -> RUNNING + shop fixture -> starts ONCE per client!
+    const [retryB] = (await client('update', 'B', 6.1)).filter(row => row[0] === 'signal');
+    assert.deepEqual(retryB, request('B', 0, false, 3));
+    await receive(client, roundTrip(lobby, retryB)[0]);
     runDuel(lobby);
     for (const actor of ['A', 'B']) {
       const [poll] = await client('update', actor, 2.1);
@@ -437,84 +412,72 @@ for (const lua of luaBins) {
       assert.equal(authoritative.values[11], 2n);
       const replies = await receive(client, authoritative);
       assert.ok(replies.some(row => row[2] === 'AP_DuelRequest' && row[3] === '0'));
-      assert.deepEqual(await client('duel_shop_fixture', actor, 1), [['start', actor, 'duel']]);
+      assert.deepEqual(await client('duel_shop_fixture', actor, 1), [['start', actor, 'friend_duel']]);
       assert.deepEqual(await client('duel_shop_fixture', actor, 1), [], 'repeated receipts must not remount the mode');
     }
-    assert.deepEqual(await receive(client, direct), []);
-    await expectLobby(client, 'A', { synced: true, mode: 'duel' });
-    assert.equal(choose(lobby, 'B', 8n, 2n)[0].values[4], 4n);
-    assert.equal(lobby.mode(), 2n);
-  });
-
-  test(`${lua}: unchanged Turtle client syncs with eight-player-only lobby availability`, async t => {
-    const lobby = makeLobby(['A', 'B'], 2n, GameplayMode.RoomPlay, roomOnlyLobbySource);
-    const client = startClient(t, lua);
-    const [probe] = await client('connect', 'A');
-    await receive(client, roundTrip(lobby, probe)[0]);
-    await expectLobby(client, 'A', { synced: true, canStartRoom: true });
-    assert.deepEqual(await client('choose', 'A', 'duel'), [['choice', '-', 'lobby_rejected']]);
-    const packets = await client('choose', 'A', 'room');
-    const [packet] = packets.filter(row => row[0] === 'signal');
-    assert.deepEqual(packet, request('A', 8, false, 2));
-    assert.equal(roundTrip(lobby, packet)[0].values[4], 0n);
-    assert.equal(lobby.mode(), 8n);
-  });
-
-  test(`${lua}: eight-seat start with players loading requires explicit AI fill permission`, async t => {
-    const lobby = makeLobby(['A', 'B'], 3n);
-    const client = startClient(t, lua);
-    for (const actor of ['A', 'B']) {
-      const [packet] = await client('connect', actor);
-      const [reply] = roundTrip(lobby, packet);
-      await receive(client, reply);
-    }
-    assert.deepEqual((await client('choose', 'A', 'duel')).filter(row => row[0] === 'signal'), []);
-    assert.deepEqual(choose(lobby, 'B', 8n, 2n, true).map(row => [row.target, row.values[4]]), [['B', 6n]]);
-    assert.deepEqual(choose(lobby, 'A', 8n, 1n, false).map(row => [row.target, row.values[4]]), [['A', 3n]]);
-    assert.equal(lobby.mode(), 0n);
-    assert.deepEqual(await client('choose', 'A', 'room'), [['choice', 'false', 'confirm_bot_fill']]);
-    const confirm = await client('choose', 'A', 'room');
-    assert.deepEqual(confirm.filter(row => row[0] === 'signal'), [request('A', 8, true, 2)]);
-    const replies = roundTrip(lobby, confirm.find(row => row[0] === 'signal'));
-    assert.deepEqual(replies.map(row => [row.target, ...row.values.slice(0, 6)]), [
-      ['A', 8n, 2n, 1n, 8n, 0n, 2n], ['B', 8n, 2n, 1n, 8n, 0n, 0n],
-    ]);
-    for (const reply of replies) {
-      assert.deepEqual(await receive(client, reply), [], 'accepted fill is still STARTING');
-    }
-    assert.equal(lobby.mode(), 8n);
+    assert.deepEqual(await receive(client, directB), []);
+    await expectLobby(client, 'A', { synced: true, mode: 'friend_duel' });
+    await expectLobby(client, 'B', { synced: true, mode: 'friend_duel' });
   });
 }
 
-test('Turtle formal Lua excludes Duel signals from both native transports and the bridge', () => {
-  function scripts(buildProfile) {
-    const bundle = nativeTurtle(parse, { buildProfile });
+test('Compile-time friendDuel switch strips Friend 1v1 Lua/signals in solo builds and never ships AP_Room* anywhere', () => {
+  function scripts(opts) {
+    const bundle = nativeTurtle(parse, opts);
     return [{ name: bundle.script, source: bundle.source }, ...bundle.libraryScripts];
   }
-  const formalScripts = scripts('formal');
-  const diagnosticScripts = scripts();
+  const soloScripts = scripts({ friendDuel: false });
+  const friendScripts = scripts({ friendDuel: true });
   const clientPackage = rows => rows.find(script => script.name === 'turtle_client_pkg').source;
-  assert.match(clientPackage(formalScripts), /formal = true/u);
-  assert.doesNotMatch(clientPackage(diagnosticScripts), /formal = true/u);
-  for (const { name, source } of formalScripts) {
-    assert.doesNotMatch(source, /\bAP_Duel\w*/u, name);
+  assert.match(clientPackage(soloScripts), /friend_duel = false/u);
+  assert.match(clientPackage(friendScripts), /friend_duel = true/u);
+
+  for (const { name, source } of soloScripts) {
+    assert.doesNotMatch(source, /\bAP_Duel\w*/u, `solo build must strip AP_Duel* from ${name}`);
+    assert.doesNotMatch(source, /\bAP_Room\w*/u, `solo build must strip AP_Room* from ${name}`);
+    assert.doesNotMatch(source, /\bAP_GameLobby\b|\bAP_GameChooseMode\b|\bAP_AuthAction\b|\bAP_SessionToken\b/u,
+      `solo build must strip multiplayer signals from ${name}`);
   }
-  for (const buildProfile of [undefined, 'turtle-v4-delivery']) {
-    const onlineScripts = scripts(buildProfile).filter(({ name }) => name !== 'turtle_art_pkg');
-    assert.equal(onlineScripts.length, 3);
-    for (const { name, source } of onlineScripts) {
-      const duelSignals = [...new Set(source.match(/\bAP_Duel\w*/gu))].sort();
-      assert.deepEqual(duelSignals, ['AP_DuelMarket', 'AP_DuelReplay', 'AP_DuelRequest', 'AP_DuelSnapshot'], name);
+  for (const { name, source } of friendScripts) {
+    assert.doesNotMatch(source, /\bAP_Room\w*/u, `friend build must never include public 8p AP_Room* in ${name}`);
+  }
+  const onlineScripts = friendScripts.filter(({ name }) => name === 'auto_pets_turtle_v3' || name === 'turtle_client_pkg');
+  assert.equal(onlineScripts.length, 2);
+  for (const { name, source } of onlineScripts) {
+    const duelSignals = [...new Set(source.match(/\bAP_Duel\w*/gu))].sort();
+    assert.deepEqual(duelSignals, ['AP_DuelMarket', 'AP_DuelReplay', 'AP_DuelRequest', 'AP_DuelSnapshot'], name);
+  }
+  for (const { name, source } of friendScripts.filter(({ name }) => name === 'turtle_art_pkg' || name === 'turtle_engine_pkg')) {
+    assert.doesNotMatch(source, /\bAP_Duel\w*/u, `${name} must not embed AP_Duel* when online bridge is in turtle_client_pkg`);
+  }
+  const friendClient = clientPackage(friendScripts);
+  const friendEntry = friendScripts.find(s => s.name === 'auto_pets_turtle_v3').source;
+  for (const [label, src] of [['turtle_client_pkg', friendClient], ['auto_pets_turtle_v3', friendEntry]]) {
+    for (const sig of ['AP_SessionToken', 'AP_GameLobby', 'AP_DuelSnapshot', 'AP_DuelMarket', 'AP_DuelReplay']) {
+      assert.ok(src.includes(sig), `${label} must include ${sig}`);
     }
   }
-  const transports = formalScripts.filter(({ name }) => name === 'auto_pets_turtle_v3' || name === 'turtle_client_pkg');
-  assert.equal(transports.length, 2);
-  for (const { name, source } of transports) {
-    for (const signal of ['AP_SessionToken', 'AP_GameLobby', 'AP_RoomView', 'AP_RoomBattle', 'AP_RoomReplay']) {
-      assert.ok(source.includes(`RegisterServerSignalHandler("${signal}"`), `${name}: ${signal}`);
-    }
-    for (const signal of ['AP_AuthAction', 'AP_GameChooseMode', 'AP_RoomRequest']) {
-      assert.ok(source.includes(`ServerSignal("${signal}")`), `${name}: ${signal}`);
-    }
-  }
+});
+
+test('Duel server catalog aligns 100% with release catalog and supports P2-first symmetric handshake & cancel', () => {
+  const release = JSON.parse(fs.readFileSync(path.join(root, 'platform/product-release.json'), 'utf8'));
+  assert.ok(generatedFriend.duelCatalog, 'friendDuel build must expose duelCatalog');
+  assert.deepEqual(generatedFriend.duelCatalog.battleIds, [...release.pets, ...release.tokens]);
+  assert.equal(generatedFriend.duelCatalog.pet.length, release.pets.length);
+  assert.equal(generatedFriend.duelCatalog.food.length, release.foods.length);
+
+  // Verify P2 (B, second player on field) can initiate Friend 1v1 first, P1 (A) confirms, and P2 cancels STARTING.
+  const lobby = makeLobby(['A', 'B'], 2n);
+  const [bStatus] = choose(lobby, 'B', 0n, 1n);
+  const [aStatus] = choose(lobby, 'A', 0n, 1n);
+  assert.equal(bStatus.values[7], 0n, 'B may initiate Friend 1v1');
+  assert.equal(aStatus.values[7], 0n, 'A may also initiate Friend 1v1 symmetrically');
+  const [bReady] = choose(lobby, 'B', 2n, 2n);
+  assert.equal(bReady.values[4], 10n, 'first player B receives reason=10 waiting for friend');
+  assert.equal(lobby.mode(), 0n, 'match stays IDLE until both friends confirm');
+  const started = choose(lobby, 'A', 2n, 2n);
+  assert.equal(started.length, 2);
+  assert.equal(lobby.mode(), 2n);
+  assert.equal(lobby.stageVar('AP_MatchPhase'), 1n);
+  assert.equal(choose(lobby, 'B', 3n, 3n, false, {}, 1n)[0].values[11], 3n, 'P2 B cancels STARTING cleanly');
 });

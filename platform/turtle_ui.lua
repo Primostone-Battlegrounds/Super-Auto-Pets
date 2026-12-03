@@ -1,7 +1,7 @@
 -- Entry lifecycle script for AutoPetsTurtleV3 (Turtle Pack v4 native Miliastra UI).
 -- Mounted ONLY on root AutoPetsTurtleV3; heavy modules load via native require().
 local client_pkg = require("turtle_client_pkg")
-local formal = client_pkg.formal == true
+local friend_duel = client_pkg.friend_duel == true
 local common, ui_shop = client_pkg.ui_common, client_pkg.ui_shop
 local ui_battle, ui_overlays, ui_online = client_pkg.ui_battle, client_pkg.ui_overlays, client_pkg.ui_online
 
@@ -14,8 +14,7 @@ local HIDE_GROUPS = {
 }
 local CANCELLED_CLICK_TTL, CANCELLED_CONTACTS_PER_HIT = 2, 16
 local AUDIO_CYCLE = {all = "sfx", sfx = "mute", mute = "all"}
-local CODEX_TABS = formal and {{"Pets", "pets"}, {"Foods", "foods"}}
-    or {{"Pets", "pets"}, {"Rare", "rare"}, {"Tokens", "tokens"}, {"Foods", "foods"}, {"Perks", "perks"}}
+local CODEX_TABS = {{"Pets", "pets"}, {"Rare", "rare"}, {"Tokens", "tokens"}, {"Foods", "foods"}, {"Perks", "perks"}}
 
 local root, stage, app, raw_client, pool, audio, online_ctl
 local lobby_unavailable, confirm_binding, update_confirm_hit
@@ -35,6 +34,23 @@ local function safe_call(tag, fn)
     return ok
 end
 
+local function send_solo_bgm(enabled)
+    if not game or type(game.ServerSignal) ~= "function" then return false end
+    local s = game.ServerSignal("AP_AudioBgm")
+    s:AddBool(enabled == true)
+    s:SendSignal()
+    return true
+end
+
+local function send_solo_exit()
+    if not game or type(game.ServerSignal) ~= "function" then return false end
+    local s = game.ServerSignal("AP_StageExit")
+    s:SendSignal()
+    print("AUTO_PETS_LOBBY exit_stage_requested")
+    return true
+end
+
+-- BEGIN FRIEND DUEL
 local function make_entry_transport()
     if not script or not game or type(game.ServerSignal) ~= "function" then return nil end
     local cbs = {}
@@ -47,28 +63,18 @@ local function make_entry_transport()
             cbs[name] = cb
             if name == "AP_SessionToken" then script:RegisterServerSignalHandler("AP_SessionToken", function(s, v) dispatch("AP_SessionToken", s, v) end)
             elseif name == "AP_GameLobby" then script:RegisterServerSignalHandler("AP_GameLobby", function(s, v) dispatch("AP_GameLobby", s, v) end)
-            -- BEGIN DIAGNOSTIC DUEL
             elseif name == "AP_DuelSnapshot" then script:RegisterServerSignalHandler("AP_DuelSnapshot", function(s, v) dispatch("AP_DuelSnapshot", s, v) end)
             elseif name == "AP_DuelMarket" then script:RegisterServerSignalHandler("AP_DuelMarket", function(s, v) dispatch("AP_DuelMarket", s, v) end)
             elseif name == "AP_DuelReplay" then script:RegisterServerSignalHandler("AP_DuelReplay", function(s, v) dispatch("AP_DuelReplay", s, v) end)
-            -- END DIAGNOSTIC DUEL
-            elseif name == "AP_RoomView" then script:RegisterServerSignalHandler("AP_RoomView", function(s, v) dispatch("AP_RoomView", s, v) end)
-            elseif name == "AP_RoomBattle" then script:RegisterServerSignalHandler("AP_RoomBattle", function(s, v) dispatch("AP_RoomBattle", s, v) end)
-            elseif name == "AP_RoomReplay" then script:RegisterServerSignalHandler("AP_RoomReplay", function(s, v) dispatch("AP_RoomReplay", s, v) end)
             end
         end,
         unregister = function(name)
             cbs[name] = nil
             if name == "AP_SessionToken" then script:UnregisterServerSignalHandler("AP_SessionToken")
             elseif name == "AP_GameLobby" then script:UnregisterServerSignalHandler("AP_GameLobby")
-            -- BEGIN DIAGNOSTIC DUEL
             elseif name == "AP_DuelSnapshot" then script:UnregisterServerSignalHandler("AP_DuelSnapshot")
             elseif name == "AP_DuelMarket" then script:UnregisterServerSignalHandler("AP_DuelMarket")
             elseif name == "AP_DuelReplay" then script:UnregisterServerSignalHandler("AP_DuelReplay")
-            -- END DIAGNOSTIC DUEL
-            elseif name == "AP_RoomView" then script:UnregisterServerSignalHandler("AP_RoomView")
-            elseif name == "AP_RoomBattle" then script:UnregisterServerSignalHandler("AP_RoomBattle")
-            elseif name == "AP_RoomReplay" then script:UnregisterServerSignalHandler("AP_RoomReplay")
             end
         end,
         send = function(name, fields)
@@ -81,14 +87,8 @@ local function make_entry_transport()
                 local s = game.ServerSignal("AP_GameChooseMode")
                 s:AddInt(fields[1][2] or 0); s:AddBool(fields[2][2] == true)
                 s:AddInt(fields[3][2] or 0); s:AddInt(fields[4][2] or 0); s:SendSignal()
-            -- BEGIN DIAGNOSTIC DUEL
             elseif name == "AP_DuelRequest" then
                 local s = game.ServerSignal("AP_DuelRequest")
-                s:AddInt(fields[1][2] or 0); s:AddInt(fields[2][2] or 0); s:AddInt(fields[3][2] or 0); s:AddInt(fields[4][2] or 0)
-                s:AddInt(fields[5][2] or 0); s:AddInt(fields[6][2] or 0); s:AddInt(fields[7][2] or 0); s:SendSignal()
-            -- END DIAGNOSTIC DUEL
-            elseif name == "AP_RoomRequest" then
-                local s = game.ServerSignal("AP_RoomRequest")
                 s:AddInt(fields[1][2] or 0); s:AddInt(fields[2][2] or 0); s:AddInt(fields[3][2] or 0); s:AddInt(fields[4][2] or 0)
                 s:AddInt(fields[5][2] or 0); s:AddInt(fields[6][2] or 0); s:AddInt(fields[7][2] or 0); s:SendSignal()
             elseif name == "AP_AudioBgm" then local s = game.ServerSignal("AP_AudioBgm"); s:AddBool(fields[1][2] == true); s:SendSignal()
@@ -97,6 +97,7 @@ local function make_entry_transport()
         end,
     }
 end
+-- END FRIEND DUEL
 
 local function overlay_open()
     return standings_open or (app and app.team_name_picker()) or (raw_client ~= nil and (raw_client.settings_open or raw_client.guide_open
@@ -119,8 +120,12 @@ local function request_return_to_lobby()
     else return_to_lobby() end
 end
 local function sync_bgm(explicit)
-    if online_ctl and online_ctl.set_bgm and raw_client and raw_client.settings then
-        online_ctl.set_bgm(raw_client.settings.bgm_enabled ~= false, explicit == true)
+    if not (raw_client and raw_client.settings) then return end
+    local enabled = raw_client.settings.bgm_enabled ~= false
+    if online_ctl and online_ctl.set_bgm then
+        online_ctl.set_bgm(enabled, explicit == true)
+    else
+        send_solo_bgm(enabled)
     end
 end
 
@@ -184,7 +189,7 @@ end
 
 local same_drag_source
 local function is_room_stock_drag(vm, d)
-    return vm.mode == "room" and (d.kind == "pet" or d.kind == "food")
+    return vm.hud and vm.hud.authority == "server" and (d.kind == "pet" or d.kind == "food")
 end
 
 local function refresh_all()
@@ -327,7 +332,7 @@ same_drag_source = function(vm, d)
         return item.uid and item.uid ~= 0 and item.uid == d.item.uid
     end
     if item.id ~= d.item.id or item.offer_uid ~= d.item.offer_uid or item.refreshing then return false end
-    if vm.mode == "arena" and item.offer_uid then return true end
+    if (vm.mode == "arena" or vm.mode == "solo_room") and item.offer_uid then return true end
     return item.cost == d.item.cost and item.attack == d.item.attack and item.health == d.item.health
 end
 
@@ -500,7 +505,7 @@ local function wire_shop_slot(path, kind, idx)
             local vm = app.view_model()
             ui_shop.clear_drag_preview(stage, pool, vm, {show_fb = feedback_ttl > 0})
             if not overlay_open() and raw_client and raw_client.screen == "shop" and target_kind
-                and ((d.kind == "reward" and vm.mode ~= "arena") or same_drag_source(vm, d)) then
+                and ((d.kind == "reward" and vm.hud and vm.hud.authority == "server") or same_drag_source(vm, d)) then
                 local same_team = d.kind == "team" and target_kind == "team" and d.index == target_idx
                 if not same_team then
                     local opts = (d.kind == "team" and target_kind == "team") and {prefer_merge = true} or nil
@@ -546,7 +551,10 @@ local function wire_shop_slot(path, kind, idx)
     end)
 end
 
-local function start_arena() standings_open, food_offset, last_shop_round = false, 0, nil; app.start_mode("arena") end
+local function start_solo_mode(mode)
+    standings_open, food_offset, last_shop_round = false, 0, nil
+    return app.start_mode(mode)
+end
 
 local CLOSE_DUPLICATE_CLICK_TTL = 2
 
@@ -653,12 +661,13 @@ update_confirm_hit = function(kind, owner)
                 if online_ctl then online_ctl.confirm_abandon(owner)
                 else
                     app.abandon_match()
-                    if owner.target == "arena" then start_arena() end
+                    if owner.target == "arena" or owner.target == "solo_room" then start_solo_mode(owner.target) end
                 end
             elseif kind == "exit" then
                 if not raw_client.exit_open then return end
                 app.toggle_exit(false); if audio then audio.stop() end
-                if online_ctl and online_ctl.request_exit_stage then online_ctl.request_exit_stage() end
+                if online_ctl and online_ctl.request_exit_stage then online_ctl.request_exit_stage()
+                else send_solo_exit() end
             elseif kind == "lobby" then
                 if not raw_client.confirm_lobby_open then return end
                 close_all_overlays(); return_to_lobby()
@@ -670,10 +679,23 @@ update_confirm_hit = function(kind, owner)
     confirm_binding = binding
 end
 
-
-local function request_online_mode(mode)
+local function select_solo_mode(mode)
+    -- Solo mode selection completes locally without waiting on network; when online_ctl is present,
+    -- routing through it also clears friend_duel_intent and best-effort cancels stale AP_FriendReady.
     if online_ctl then
-        local _, reason, message = online_ctl.request_mode(mode)
+        online_ctl.request_mode(mode)
+        return
+    end
+    if app.can_continue() then
+        app.open_abandon(mode)
+        return
+    end
+    start_solo_mode(mode)
+end
+
+local function request_friend_duel()
+    if online_ctl then
+        local _, reason, message = online_ctl.request_mode("friend_duel")
         lobby_unavailable = reason == "no_transport" and message or nil
     else
         lobby_unavailable = "千星联机暂不可用，请重新进入关卡后重试。"
@@ -682,15 +704,11 @@ local function request_online_mode(mode)
 end
 
 local function wire_all()
-    -- Lobby
-    on_click("LobbyFront/BtnRoomHit", function() request_online_mode("room") end)
-    if not formal then
-        on_click("LobbyFront/BtnArenaHit", function()
-            if online_ctl then request_online_mode("arena")
-            elseif app.can_continue() then app.open_abandon("arena")
-            else start_arena() end
-        end)
-        on_click("LobbyFront/BtnDuelHit", function() request_online_mode("duel") end)
+    -- Lobby: solo_room and arena ALWAYS start locally; friend_duel only wired when compile-time switch is ON.
+    on_click("LobbyFront/BtnRoomHit", function() select_solo_mode("solo_room") end)
+    on_click("LobbyFront/BtnArenaHit", function() select_solo_mode("arena") end)
+    if friend_duel then
+        on_click("LobbyFront/BtnDuelHit", function() request_friend_duel() end)
     end
     on_click("LobbyFront/BtnContinueHit", function()
         if online_ctl then online_ctl.handle_continue_or_cancel() elseif app.can_continue() then app.continue_match() end
@@ -850,11 +868,12 @@ function OnStart()
     print("AUTO_PETS_LOBBY client_start")
     safe_call("OnStart:9slice", function() common.apply_9slice_plates(stage) end)
     local seed = math.tointeger(script:GetParam("seed")) or 7
-    app = client_pkg.create_client({seed = seed, auto_enter_settlement = true, formal = formal})
+    app = client_pkg.create_client({seed = seed, auto_enter_settlement = true, friend_duel = friend_duel})
     raw_client = app.raw
     app.set_petpedia_filter({category = "pets", tier = 0, page_size = 6, page = 1})
     pool, audio = common.new_portrait_pool(stage, raw_client.art), common.new_audio()
-    if ui_online and client_pkg.online_bridge then
+    -- BEGIN FRIEND DUEL
+    if friend_duel and ui_online and client_pkg.online_bridge then
         safe_call("OnStart:online", function()
             online_ctl = ui_online.create({
                 script = script, transport = make_entry_transport(), require_lifecycle = true,
@@ -864,6 +883,7 @@ function OnStart()
             })
         end)
     end
+    -- END FRIEND DUEL
     safe_call("OnStart:wire", wire_all); safe_call("OnStart:bgm", sync_bgm); safe_call("OnStart:refresh", refresh_all)
 end
 

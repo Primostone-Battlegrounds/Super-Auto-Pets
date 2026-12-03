@@ -4,16 +4,21 @@ import { buildTurtleLayout, countLayoutMetrics, WIDGET_BUDGET_CAP } from './turt
 export {
   turtleOnlineGraphs,
   turtleGraphNames,
+  turtleSoloGraphNames,
+  turtleFriendGraphNames,
   turtleStageVariables,
   turtlePlayerVariables,
+  turtleSoloStageVariables,
+  turtleSoloPlayerVariables,
   turtleSignals,
+  turtleSoloSignals,
 } from './turtle_online_graphs.mjs';
 
 export const turtleInterface = 'AutoPetsTurtleV3';
 export const turtleScript = 'auto_pets_turtle_v3';
 export const turtleSeed = 7;
 
-export const engineAndStateModules = [
+export const soloEngineAndStateModules = [
   'autopets.rng',
   'autopets.juice',
   'autopets.data',
@@ -43,10 +48,13 @@ export const engineAndStateModules = [
   'turtle_shop_viewmodel',
   'turtle_shop_controller',
   'turtle_battle_controller',
-  'turtle_online_bridge',
   'turtle_session_adapter',
   'turtle_team_name',
   'turtle_client_state',
+];
+
+export const engineAndStateModules = [
+  ...soloEngineAndStateModules,
 ];
 
 export const artModules = [
@@ -58,13 +66,29 @@ export const artModules = [
   'turtle_portrait_renderer',
 ];
 
-export const uiModules = [
+export const soloUiModules = [
   'turtle_ui_common',
   'turtle_shop_juice',
   'turtle_ui_shop',
   'turtle_ui_battle',
   'turtle_ui_overlays',
+];
+
+export const uiModules = [
+  'turtle_online_bridge',
+  ...soloUiModules,
   'turtle_ui_online',
+];
+
+export const soloClientModules = [
+  'turtle_petpedia',
+  'turtle_shop_viewmodel',
+  'turtle_shop_controller',
+  'turtle_battle_controller',
+  'turtle_session_adapter',
+  'turtle_team_name',
+  'turtle_client_state',
+  ...soloUiModules,
 ];
 
 export const clientModules = [
@@ -72,7 +96,6 @@ export const clientModules = [
   'turtle_shop_viewmodel',
   'turtle_shop_controller',
   'turtle_battle_controller',
-  'turtle_online_bridge',
   'turtle_session_adapter',
   'turtle_team_name',
   'turtle_client_state',
@@ -108,6 +131,13 @@ export const turtleModules = [
   'autopets.turtle.multiplayer',
 ];
 
+export function resolveFriendDuel({ friendDuel, buildProfile, formal } = {}) {
+  if (typeof friendDuel === 'boolean') return friendDuel;
+  if (buildProfile === 'delivery' || buildProfile === 'with-friend' || buildProfile === 'turtle-v4-delivery') return true;
+  if (buildProfile === 'formal' || buildProfile === 'solo' || buildProfile === 'turtle-v4-solo' || formal === true) return false;
+  return false;
+}
+
 function resolveModuleFile(name) {
   if (name.startsWith('autopets.')) {
     return `../src/${name.replaceAll('.', '/')}.lua`;
@@ -115,11 +145,14 @@ function resolveModuleFile(name) {
   return `./${name}.lua`;
 }
 
-function readLuaSource(relativePath, formal) {
+function readLuaSource(relativePath, friendDuel) {
   const source = fs.readFileSync(new URL(relativePath, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   // The scene checker reads native Lua signal calls statically, including unreachable branches.
-  return source.replace(/^[ \t]*-- BEGIN DIAGNOSTIC DUEL\n([\s\S]*?)^[ \t]*-- END DIAGNOSTIC DUEL\n/gmu,
-    (_, diagnosticCode) => formal ? '' : diagnosticCode);
+  return source
+    .replace(/^[ \t]*-- BEGIN FRIEND DUEL\n([\s\S]*?)^[ \t]*-- END FRIEND DUEL\n/gmu,
+      (_, friendCode) => friendDuel ? friendCode : '')
+    .replace(/^[ \t]*-- BEGIN DIAGNOSTIC DUEL\n([\s\S]*?)^[ \t]*-- END DIAGNOSTIC DUEL\n/gmu,
+      (_, diagnosticCode) => friendDuel ? diagnosticCode : '');
 }
 
 function rewriteRequires(source, relativePath, parse, validModules, loaderName) {
@@ -164,10 +197,10 @@ function stripLuaCommentsAndIndent(source, parse) {
   return compact;
 }
 
-function buildPackageScript(moduleList, validSet, parse, preamble, epilogue, { formal = false } = {}) {
+function buildPackageScript(moduleList, validSet, parse, preamble, epilogue, { friendDuel = false } = {}) {
   const factories = moduleList.map(name => {
     const rel = resolveModuleFile(name);
-    const raw = readLuaSource(rel, formal);
+    const raw = readLuaSource(rel, friendDuel);
     const converted = rewriteRequires(raw, rel, parse, validSet, 'loadPkgModule');
     const compact = stripLuaCommentsAndIndent(converted, parse);
     return `factories[${JSON.stringify(name)}] = function()\n${compact}\nend`;
@@ -181,14 +214,18 @@ function buildPackageScript(moduleList, validSet, parse, preamble, epilogue, { f
   return source;
 }
 
-export function turtleLayout({ formal = false } = {}) {
-  return buildTurtleLayout(turtleInterface, turtleScript, { formal });
+export function turtleLayout(opts = {}) {
+  const friendDuel = resolveFriendDuel(opts);
+  return buildTurtleLayout(turtleInterface, turtleScript, { friendDuel });
 }
 
-export function bundleTurtlePackages(parse, buildStartupLog, { formal = false } = {}) {
+export function bundleTurtlePackages(parse, buildStartupLog, opts = {}) {
+  const friendDuel = resolveFriendDuel(opts);
+  const activeEngineModules = friendDuel ? engineAndStateModules : soloEngineAndStateModules;
+  const activeUiModules = friendDuel ? uiModules : soloUiModules;
   const artSet = new Set(artModules);
-  const engineStateSet = new Set([...engineAndStateModules, ...artModules]);
-  const allSet = new Set([...engineAndStateModules, ...artModules, ...uiModules]);
+  const engineStateSet = new Set([...activeEngineModules, ...artModules]);
+  const allSet = new Set([...activeEngineModules, ...artModules, ...activeUiModules]);
 
   // 1. Art + parent-container portrait renderer package (dedicated 320KB budget for 32-40L art)
   const artPkgSource = buildPackageScript(
@@ -209,11 +246,12 @@ export function bundleTurtlePackages(parse, buildStartupLog, { formal = false } 
       'end',
     ].join('\n'),
     'return { load = loadPkgModule, has = function(name) return factories[name] ~= nil end }',
+    { friendDuel },
   );
 
   // 2. Engine + Juice + T01 Client State Machine (same script => 0 cross-script method warnings)
   const enginePkgSource = buildPackageScript(
-    engineAndStateModules,
+    activeEngineModules,
     engineStateSet,
     parse,
     [
@@ -249,16 +287,15 @@ export function bundleTurtlePackages(parse, buildStartupLog, { formal = false } 
       'return {',
       '    load = loadPkgModule,',
       '    has = function(name) return factories[name] ~= nil end,',
-      '    online_bridge = loadPkgModule("turtle_online_bridge"),',
       '    create_client = function(opts) return wrap_client(loadPkgModule("turtle_client_state").new(opts)) end,',
       '}',
     ].join('\n'),
-    { formal },
+    { friendDuel },
   );
 
   // 3. UI renderers package (Direction B + Scheme A/C)
   const clientPkgSource = buildPackageScript(
-    uiModules,
+    activeUiModules,
     allSet,
     parse,
     [
@@ -284,22 +321,22 @@ export function bundleTurtlePackages(parse, buildStartupLog, { formal = false } 
       'return {',
       '    load = loadPkgModule,',
       '    engine = engine_pkg,',
-      ...(formal ? ['    formal = true,'] : []),
+      `    friend_duel = ${friendDuel ? 'true' : 'false'},`,
       '    art = art_pkg,',
-      '    online_bridge = engine_pkg.online_bridge,',
+      ...(friendDuel ? ['    online_bridge = loadPkgModule("turtle_online_bridge"),'] : []),
       '    create_client = engine_pkg.create_client,',
       '    client_state = loadPkgModule("turtle_client_state"),',
       '    ui_common = loadPkgModule("turtle_ui_common"),',
       '    ui_shop = loadPkgModule("turtle_ui_shop"),',
       '    ui_battle = loadPkgModule("turtle_ui_battle"),',
       '    ui_overlays = loadPkgModule("turtle_ui_overlays"),',
-      '    ui_online = loadPkgModule("turtle_ui_online"),',
+      ...(friendDuel ? ['    ui_online = loadPkgModule("turtle_ui_online"),'] : []),
       '}',
     ].join('\n'),
-    { formal },
+    { friendDuel },
   );
 
-  let entrySource = readLuaSource('./turtle_ui.lua', formal);
+  let entrySource = readLuaSource('./turtle_ui.lua', friendDuel);
   if (buildStartupLog) {
     const start = 'function OnStart()';
     assert.equal(entrySource.split(start).length, 2, 'Expected one Turtle client startup');
@@ -321,20 +358,21 @@ export function bundleTurtlePackages(parse, buildStartupLog, { formal = false } 
   return { libraryScripts, entrySource };
 }
 
-export function nativeTurtle(parse, { buildProfile, buildStartupLog } = {}) {
-  const formal = buildProfile === 'formal';
-  const layout = turtleLayout({ formal });
+export function nativeTurtle(parse, { friendDuel, buildProfile, formal, buildStartupLog } = {}) {
+  const enableFriendDuel = resolveFriendDuel({ friendDuel, buildProfile, formal });
+  const layout = turtleLayout({ friendDuel: enableFriendDuel });
   const layoutMetrics = countLayoutMetrics(layout);
-  // A4.4 Widget Budget Ledger: 850 baseline + 75 pool layers (6x44+4x40+36+2x24=508) - 10 HpRim displacement = 915 <= 920 (85 margin below 1,000 hard limit)
+  // A5 Widget Budget Ledger: 11x44L + 2x24L PortraitPool (532 layers) with -21 reclaimed widgets = 916 (--solo) / 918 (--with-friend) <= 920
   assert.ok(layoutMetrics.total <= WIDGET_BUDGET_CAP, `Layout exceeds ${WIDGET_BUDGET_CAP} control budget (${layoutMetrics.total})`);
   assert.ok(layoutMetrics.maxChildren <= 48, `Container exceeds 48 child budget (${layoutMetrics.maxChildren})`);
-  const { libraryScripts, entrySource } = bundleTurtlePackages(parse, buildStartupLog, { formal });
+  const { libraryScripts, entrySource } = bundleTurtlePackages(parse, buildStartupLog, { friendDuel: enableFriendDuel });
   return {
     interface: turtleInterface,
     script: turtleScript,
     seed: turtleSeed,
+    friendDuel: enableFriendDuel,
     modules: [...turtleModules],
-    clientModules: [...clientModules],
+    clientModules: [...(enableFriendDuel ? clientModules : soloClientModules)],
     layout,
     layoutMetrics,
     libraryScripts,
