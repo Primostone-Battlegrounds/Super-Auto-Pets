@@ -587,11 +587,13 @@ function M.new(opts)
         last_rej, last_rev, disconnected = rejected and {round = round, reason = "action_rejected"} or nil, revision, false
         local decoded = M.decode_shop_wire(raw, codec, shop_rules, catalog)
         local previous = match and match.seat == seat and shop_snap and shop_snap.round == round and shop_snap or nil
-        if decoded then
+        -- Prior stock may carry wins, but only current stock can populate this round's market.
+        if decoded and decoded.round == round then
             assign_room_offer_identity(decoded, previous, revision, rerolled or (previous and previous.reroll_pending))
-            decoded.round, shop_snap = round, decoded
-        elseif rerolled and previous then
-            previous.reroll_pending = true
+            shop_snap = decoded
+        else
+            shop_snap = previous
+            if rerolled and previous then previous.reroll_pending = true end
         end
         local own_wins, own_wins_unknown
         if seat >= 1 and seat <= 8 then
@@ -629,7 +631,7 @@ function M.new(opts)
             ready = is_ready == true, lives = my_life, place = my_place > 0 and my_place or nil, active = seat > 0 and my_life > 0 and phase_id ~= 5,
             winner = winner > 0 and winner or nil, remaining = remaining, seats = seats,
             own_wins = own_wins, own_wins_unknown = own_wins_unknown,
-            shop = decoded or (shop_snap and shop_snap.round == round and shop_snap or nil), battle = replays_by_round[round],
+            shop = shop_snap, battle = replays_by_round[round],
         }
         snapshots_by_round[round] = match
         maybe_enter()

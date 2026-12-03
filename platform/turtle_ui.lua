@@ -17,9 +17,10 @@ local CODEX_TABS = {{"Pets", "pets"}, {"Rare", "rare"}, {"Tokens", "tokens"}, {"
 local root, stage, app, raw_client, pool, audio, online_ctl
 local lobby_unavailable, confirm_binding, update_confirm_hit
 local confirm_generation, confirm_down = 0, {}
-local bindings, standings_open, idle_clock, press, drag = {}, false, 0, nil, nil
+local close_binding, update_close_hit, close_down = nil, nil, {}
+local bindings, standings_open, idle_clock, drag = {}, false, 0, nil
+local shop_presses, cancelled_shop_presses = {}, {}
 local food_offset, last_shop_round, last_fb_seq, feedback_ttl = 0, nil, 0, 0
-local cancelled_drag
 
 local function log_err(tag, err)
     local msg = "AUTO_PETS_ERR [" .. tostring(tag) .. "] " .. tostring(err)
@@ -123,6 +124,36 @@ local function play_feedback_sounds(scr)
     if snd then audio.play(snd.soundKey or snd.staticId, enabled) end
 end
 
+local function expire_cancelled_shop_presses()
+    for hit, presses in pairs(cancelled_shop_presses) do
+        for key, press in pairs(presses) do
+            if press.expires <= idle_clock then presses[key] = nil end
+        end
+        if not next(presses) then cancelled_shop_presses[hit] = nil end
+    end
+end
+
+local function cancel_shop_input(show_feedback, vm)
+    for key, press in pairs(shop_presses) do
+        local cancelled = cancelled_shop_presses[press.hit] or {}
+        press.expires = idle_clock + 2
+        cancelled[key] = press
+        cancelled_shop_presses[press.hit] = cancelled
+    end
+    shop_presses = {}
+    if drag then
+        drag = nil
+        ui_shop.clear_drag_preview(stage, pool, vm or app.view_model(), {show_fb = show_feedback})
+    end
+end
+
+local function page_food(next_offset)
+    if next_offset == food_offset then return end
+    -- Retain the source and absolute slot while changing the offers under the hit nodes.
+    cancel_shop_input(feedback_ttl > 0)
+    food_offset = next_offset
+end
+
 local function refresh_all()
     if not app or not stage then return end
     local vm = app.view_model()
@@ -133,7 +164,10 @@ local function refresh_all()
 
     for i = 1, #HIDE_GROUPS do common.set_vis(stage:GetChild(HIDE_GROUPS[i]), false) end
     common.hide_life_stats(stage)
-    if scr ~= "shop" then ui_shop.reset_juice(pool, stage); press, drag = nil, nil end
+    if scr ~= "shop" then
+        cancel_shop_input(false, vm)
+        ui_shop.reset_juice(pool, stage)
+    end
     ui_shop.render_hud(stage, vm)
 
     if scr == "lobby" then
@@ -141,18 +175,26 @@ local function refresh_all()
     elseif scr == "shop" then
         -- P1-7: normalize food_offset on round change or empty food page
         local cur_round = vm.hud and vm.hud.round or nil
-        if cur_round ~= last_shop_round then last_shop_round, food_offset = cur_round, 0 end
+        local next_offset = cur_round == last_shop_round and food_offset or 0
+        last_shop_round = cur_round
         local foods = vm.shop and vm.shop.foods or {}
         local total_foods = ui_shop.food_slot_count(foods)
-        if total_foods <= 2 or food_offset >= total_foods then food_offset = 0
-        elseif food_offset > 0 then
-            if total_foods % 2 == 0 and food_offset % 2 == 1 then
+        if total_foods <= 2 or next_offset >= total_foods then next_offset = 0
+        elseif next_offset > 0 then
+            if total_foods % 2 == 0 and next_offset % 2 == 1 then
                 -- Align to the even cycle while keeping an occupied neighbor in view.
-                local first = foods[food_offset + 1]
-                food_offset = (first and not first.empty) and food_offset - 1 or (food_offset + 1) % total_foods
+                local first = foods[next_offset + 1]
+                next_offset = (first and not first.empty) and next_offset - 1 or (next_offset + 1) % total_foods
             end
-            local f1, f2 = foods[food_offset + 1], foods[food_offset + 2]
-            if (not f1 or f1.empty) and (not f2 or f2.empty) then food_offset = 0 end
+            local f1, f2 = foods[next_offset + 1], foods[next_offset + 2]
+            if (not f1 or f1.empty) and (not f2 or f2.empty) then next_offset = 0 end
+        end
+        page_food(next_offset)
+        local selection = vm.shop and vm.shop.selection
+        if selection and selection.kind == "food"
+            and (selection.index <= next_offset or selection.index > next_offset + 2) then
+            app.clear_selection()
+            vm = app.view_model()
         end
         if vm.last_feedback and (vm.last_feedback.seq or 0) > last_fb_seq then
             last_fb_seq, feedback_ttl = vm.last_feedback.seq, 4.0
@@ -163,6 +205,7 @@ local function refresh_all()
     elseif scr == "petpedia" then ui_overlays.render_petpedia(stage, pool, vm) end
 
     update_confirm_hit(ui_overlays.render_overlays(stage, vm, standings_open, online_ctl and online_ctl.lobby_view() or nil))
+    update_close_hit()
     play_feedback_sounds(scr)
 end
 
@@ -170,13 +213,6 @@ local function bind_ev(node, ev_type, fn)
     if not node then return end
     node:AddCursorEventListener(ev_type, fn)
     bindings[#bindings + 1] = {node, ev_type, fn}
-end
-
-local function cancel_shop_drag(show_feedback)
-    if not drag then return end
-    cancelled_drag = {hit = drag.hit, touch = drag.touch}
-    drag = nil
-    ui_shop.clear_drag_preview(stage, pool, app.view_model(), {show_fb = show_feedback})
 end
 
 local function on_click(path, fn, name_action)
@@ -190,8 +226,8 @@ local function on_click(path, fn, name_action)
         if not fn or (not is_overlay and overlay_open()) then return end
         if is_settings and not (raw_client and raw_client.settings_open == true) then return end
         if not is_overlay and raw_client and raw_client.mode_intro_open then app.close_mode_intro() end
-        cancel_shop_drag(feedback_ttl > 0)
-        press = nil; fn(); refresh_all()
+        cancel_shop_input(feedback_ttl > 0)
+        fn(); refresh_all()
     end)
 end
 
@@ -281,29 +317,73 @@ local function hit_test_drop(lx, ly, src_kind, src_item)
     return nil, nil
 end
 
+local function find_shop_press(presses, hit, touch)
+    local press = presses[touch or hit]
+    if press and press.hit == hit then return press end
+    if touch == nil then
+        -- Some callbacks omit touchId. Only consider an earlier gesture from this hit node.
+        for _, candidate in pairs(presses) do
+            if candidate.hit == hit then return candidate end
+        end
+    end
+end
+
+local function number_shop_press(presses, press, touch)
+    presses[press.key] = nil
+    press.key, press.touch = touch, touch
+    presses[touch] = press
+end
+
 local function wire_shop_slot(path, kind, idx)
     local hit = stage:FindChild(path)
     local function real_idx() return kind == "food" and (food_offset + idx) or idx end
+    local function new_press(touch)
+        local key = touch or hit
+        local press = {key = key, touch = touch, hit = hit, index = real_idx(), moved = false}
+        shop_presses[key] = press
+        return press
+    end
+    local function cancelled_press(touch)
+        local cancelled = cancelled_shop_presses[hit]
+        return cancelled and find_shop_press(cancelled, hit, touch)
+    end
+    local function owns_drag(event)
+        if not drag or drag.press.hit ~= hit then return false end
+        local touch = event and event.touchId
+        local owner = drag.press.touch
+        if touch == nil then return true end
+        if owner ~= nil then return touch == owner end
+        return not cancelled_press(touch)
+    end
+
     bind_ev(hit, DOWN, function(event)
-        if overlay_open() or not raw_client or raw_client.screen ~= "shop" then press = nil; return end
+        if overlay_open() or not raw_client or raw_client.screen ~= "shop" then
+            shop_presses = {}
+            return
+        end
         if raw_client.mode_intro_open then app.close_mode_intro() end
-        if cancelled_drag and cancelled_drag.hit == hit then cancelled_drag = nil end
-        press = {touch = event and event.touchId, kind = kind, idx = idx, moved = false}
+        local press = new_press(event and event.touchId)
+        local cancelled = cancelled_shop_presses[hit]
+        if cancelled then cancelled[press.key] = nil end
     end)
     if BEGIN_DRAG then
         bind_ev(hit, BEGIN_DRAG, function(event)
             if overlay_open() or not raw_client or raw_client.screen ~= "shop" or drag then return end
+            local touch = event and event.touchId
+            local press = find_shop_press(shop_presses, hit, touch)
+            if not press and cancelled_press(touch) then return end
             if raw_client.mode_intro_open then app.close_mode_intro() end
-            local ri = real_idx()
+            local ri = press and press.index or real_idx()
             local vm = app.view_model()
             local src = drag_source_info(vm, kind, ri, idx)
             if not src then return end
-            if press and press.kind == kind and press.idx == idx then press.moved = true end
+            press = press or new_press(touch)
+            press.moved = true
             local lx, ly = event_to_stage_pos(event)
             lx, ly = lx or src.base_x, ly or src.base_y
             local tk, ti = hit_test_drop(lx, ly, kind, src.item)
             drag = {
-                hit = hit, touch = event and event.touchId, kind = kind, index = ri, slot_idx = idx,
+                press = press, kind = kind, index = ri, slot_idx = idx,
                 session = raw_client.session, round = vm.shop.round,
                 tag = src.tag, base_x = src.base_x, base_y = src.base_y, item = src.item,
                 x = lx, y = ly, target_kind = tk, target_idx = ti,
@@ -314,8 +394,7 @@ local function wire_shop_slot(path, kind, idx)
     end
     if DRAG then
         bind_ev(hit, DRAG, function(event)
-            if not drag or overlay_open() or not raw_client or raw_client.screen ~= "shop" then return end
-            if event and drag.touch ~= nil and event.touchId ~= nil and event.touchId ~= drag.touch then return end
+            if not owns_drag(event) or overlay_open() or not raw_client or raw_client.screen ~= "shop" then return end
             local lx, ly = event_to_stage_pos(event)
             if lx and ly then
                 drag.x, drag.y = lx, ly
@@ -326,11 +405,27 @@ local function wire_shop_slot(path, kind, idx)
     end
     if END_DRAG then
         bind_ev(hit, END_DRAG, function(event)
-            if not drag then return end
-            if event and drag.touch ~= nil and event.touchId ~= nil and event.touchId ~= drag.touch then return end
+            local touch = event and event.touchId
+            if not owns_drag(event) then
+                local cancelled = cancelled_shop_presses[hit]
+                local anonymous = cancelled and cancelled[hit]
+                if anonymous and anonymous.moved then
+                    -- The ID may first arrive in the terminal callback or its trailing Click.
+                    if touch == nil then anonymous.ended = true
+                    elseif not shop_presses[touch] and not cancelled[touch] then
+                        number_shop_press(cancelled, anonymous, touch)
+                    end
+                end
+                return
+            end
             local d = drag
             drag = nil
-            press = {moved = true}
+            local press = d.press
+            -- An accepted release can supply the ID that Down and BeginDrag omitted.
+            if touch ~= nil and press.touch == nil and shop_presses[press.key] == press
+                and not shop_presses[touch] then
+                number_shop_press(shop_presses, press, touch)
+            end
             local lx, ly = event_to_stage_pos(event)
             local target_kind, target_idx = hit_test_drop(lx, ly, d.kind, d.item)
             local vm = app.view_model()
@@ -351,16 +446,31 @@ local function wire_shop_slot(path, kind, idx)
     end
     bind_ev(hit, CLICK, function(event)
         local touch = event and event.touchId
-        if cancelled_drag and cancelled_drag.hit == hit
-            and (touch == nil or cancelled_drag.touch == nil or touch == cancelled_drag.touch) then
-            cancelled_drag = nil
-            return
+        local press = find_shop_press(shop_presses, hit, touch)
+        if press then
+            if not drag or drag.press ~= press then shop_presses[press.key] = nil end
+            if press.moved then return end
+        else
+            local cancelled = cancelled_press(touch)
+            if not cancelled and touch ~= nil and not shop_presses[touch] then
+                local by_contact = cancelled_shop_presses[hit]
+                local anonymous = by_contact and by_contact[hit]
+                if anonymous and anonymous.ended then
+                    number_shop_press(by_contact, anonymous, touch)
+                    cancelled = anonymous
+                end
+            end
+            if cancelled then
+                -- Without an ID, only suppress the first ambiguous legacy callback.
+                if touch == nil then cancelled_shop_presses[hit][cancelled.key] = nil end
+                return
+            end
+            local other = touch ~= nil and find_shop_press(shop_presses, hit)
+            if other and not other.moved and other.touch ~= nil then return end
         end
-        if press and press.moved then press = nil; return end
-        press = nil
         if overlay_open() or not raw_client or raw_client.screen ~= "shop" then return end
         if raw_client.mode_intro_open then app.close_mode_intro() end
-        local ok, tag = app.click_shop_slot(kind, real_idx(), {prefer_merge = true})
+        local ok, tag = app.click_shop_slot(kind, press and press.index or real_idx(), {prefer_merge = true})
         if ok and tag == "selected" then audio.play("select", raw_client.settings.sound_enabled)
         elseif ok and tag == "deselected" then audio.play("cancel", raw_client.settings.sound_enabled) end
         refresh_all()
@@ -368,6 +478,42 @@ local function wire_shop_slot(path, kind, idx)
 end
 
 local function start_arena() standings_open, food_offset, last_shop_round = false, 0, nil; app.start_mode("arena") end
+
+local function clear_close_hit()
+    local binding = close_binding
+    close_binding = nil
+    if binding and binding.hit.alive then
+        binding.hit:RemoveCursorEventListener(CLICK, binding.click)
+    end
+end
+
+update_close_hit = function()
+    local picker = app.team_name_picker()
+    if close_binding and close_binding.picker == picker then return end
+    clear_close_hit()
+    local hit = stage:FindChild("Overlays/BtnCloseHit")
+    if not hit then return end
+
+    local binding = {hit = hit, picker = picker, generation = {}}
+    function binding.click(event)
+        if close_binding ~= binding then return end
+        local touch = event and event.touchId
+        local pressed = touch ~= nil and close_down[touch] or nil
+        if pressed and pressed ~= binding.generation then return end
+        if touch ~= nil then close_down[touch] = nil end
+        if app.team_name_picker() ~= picker then return end
+
+        if picker then
+            app.select_team_name_word("prefix", 3)
+        else
+            cancel_shop_input(feedback_ttl > 0)
+            close_all_overlays()
+        end
+        refresh_all()
+    end
+    hit:AddCursorEventListener(CLICK, binding.click)
+    close_binding = binding
+end
 
 local function clear_confirm_hit()
     local binding = confirm_binding
@@ -472,18 +618,26 @@ local function wire_all()
     end
     for i = 1, 2 do wire_shop_slot("OfferFront/Food" .. i .. "/Hit", "food", i) end
     wire_shop_slot("OfferFront/Reward1/Hit", "reward", 1)
-    on_click("ShopFront/BtnFoodNextHit", function()
+    bind_ev(stage:FindChild("ShopFront/BtnFoodNextHit"), CLICK, function()
+        if overlay_open() or not raw_client or raw_client.screen ~= "shop" then return end
+        if raw_client.mode_intro_open then app.close_mode_intro() end
         local shop = app.view_model().shop
         local foods = shop and shop.foods or {}
         local total = ui_shop.food_slot_count(foods)
+        local next_offset = 0
         if total > 2 then
+            local offset = food_offset
             for _ = 1, total do
-                food_offset = (food_offset + 2) % total
-                local first, second = foods[food_offset + 1], foods[food_offset + 2]
-                if (first and not first.empty) or (second and not second.empty) then return end
+                offset = (offset + 2) % total
+                local first, second = foods[offset + 1], foods[offset + 2]
+                if (first and not first.empty) or (second and not second.empty) then
+                    next_offset = offset
+                    break
+                end
             end
         end
-        food_offset = 0
+        page_food(next_offset)
+        refresh_all()
     end)
     on_click("ShopFront/BtnRerollHit", function() food_offset = 0; app.reroll() end)
     on_click("ShopFront/BtnFreezeHit", function()
@@ -563,7 +717,10 @@ local function wire_all()
         local touch = event and event.touchId
         if confirm_binding and touch ~= nil then confirm_down[touch] = confirm_binding.generation end
     end)
-    on_click("Overlays/BtnCloseHit", close_all_overlays, name_word("prefix", 3))
+    bind_ev(stage:FindChild("Overlays/BtnCloseHit"), DOWN, function(event)
+        local touch = event and event.touchId
+        if close_binding and touch ~= nil then close_down[touch] = close_binding.generation end
+    end)
     on_click("Overlays/NameCommitHit", nil, function() app.confirm_team_name() end)
     on_click("Overlays/SettingsBody/ToggleSoundHit", function()
         local nxt = AUDIO_CYCLE[raw_client.settings.audio_mode or "all"] or "all"
@@ -619,15 +776,18 @@ end
 
 function OnDisable()
     clear_confirm_hit()
+    clear_close_hit()
     if audio then audio.stop() end
-    cancel_shop_drag(false)
+    cancel_shop_input(false)
     if online_ctl and online_ctl.detach then online_ctl.detach() end
-    ui_shop.reset_juice(pool, stage); press, drag = nil, nil; script:EnableUpdate(false)
+    ui_shop.reset_juice(pool, stage)
+    script:EnableUpdate(false)
 end
 
 function OnUpdate(dt)
     local delta = math.max(0, dt or 0)
     idle_clock = idle_clock + delta
+    expire_cancelled_shop_presses()
     if audio then safe_call("OnUpdate:audio", function() audio.tick(delta) end) end
     if online_ctl then safe_call("OnUpdate:online", function() online_ctl.update(delta) end) end
     if not (app and stage) then return end
@@ -669,7 +829,7 @@ function OnDestroy()
     for _, b in ipairs(bindings) do
         if b[1] and b[1].alive then pcall(function() b[1]:RemoveCursorEventListener(b[2], b[3]) end) end
     end
-    bindings, confirm_down, cancelled_drag = {}, {}, nil
+    bindings, confirm_down, close_down, cancelled_shop_presses = {}, {}, {}, {}
     if pool then pool.clear_all() end
     app, raw_client, pool, audio, online_ctl, stage, root = nil, nil, nil, nil, nil, nil, nil
 end
