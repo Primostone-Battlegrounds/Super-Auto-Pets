@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { gameLayout } from '../../platform/game-native.mjs';
 import { turtleLayout } from '../../platform/turtle-native.mjs';
-import { countLayoutMetrics } from '../../platform/turtle_layout.mjs';
+import { WIDGET_BUDGET_CAP, countLayoutMetrics } from '../../platform/turtle_layout.mjs';
 import { formalBuildLabel, readProductRelease } from '../../scripts/product-release.mjs';
 
 const duelRules = { PET_SLOTS: 3, FOOD_SLOTS: 2, TEAM_SIZE: 5 };
@@ -333,7 +333,7 @@ test('Turtle formal assembly selects eight seats and the two release Petpedia ta
   assert.deepEqual(names(formal, 'LobbyFront', modes), ['BtnRoomHit']);
   assert.deepEqual(names(formal, 'PetpediaFront', tabs), ['TabPetsHit', 'TabFoodsHit']);
   const metrics = countLayoutMetrics(formal);
-  assert.ok(metrics.total <= 850);
+  assert.ok(metrics.total <= WIDGET_BUDGET_CAP);
   assert.ok(metrics.maxChildren <= 48);
   assert.deepEqual(names(diagnostic, 'LobbyFront', modes), ['BtnRoomHit', 'BtnArenaHit', 'BtnDuelHit']);
   assert.deepEqual(names(diagnostic, 'PetpediaFront', tabs),
