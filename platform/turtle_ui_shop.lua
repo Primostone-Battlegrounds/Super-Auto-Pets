@@ -32,6 +32,8 @@ local SHOP_BADGE_GEOM = {
 local sj = shop_juice.new()
 local dirty_slots, ghost_placed = {}, {}
 local last_stage, last_vm, last_food_offset = nil, nil, 0
+local last_show_fb = false
+local STARTING_TEXT = "正在开战…"
 local pending_sound, toast_dirty, toast_saved_text, toast_saved_vis = nil, false, nil, false
 
 local function show_slot_stats(slot, visible)
@@ -103,12 +105,28 @@ local function apply_slot_glow(stage, shop_vm, bucket, idx, glow_color, glow_alp
     else frame.imageColor = offer_frame_col(shop_vm and shop_vm.rewards and shop_vm.rewards[1], C.frm_r) end
 end
 
+local function room_syncing(vm)
+    return vm and vm.mode == "room" and vm.hud and vm.hud.disconnected == true
+end
+
+local function room_dock_status(vm, show_fb)
+    if not vm or vm.mode ~= "room" then return nil end
+    if room_syncing(vm) then return "连接已断开，等待重新同步…" end
+    local fb = vm.last_feedback
+    if show_fb and fb and fb.text and fb.text ~= ""
+        and (fb.reason == "replay_mismatch" or fb.reason == "action_timeout") then
+        return fb.text
+    end
+    if vm.battle_starting then return STARTING_TEXT end
+end
+
 local function apply_toast_fx(stage, use_vm, dx, popup_text, popup_color, popup_alpha, popup_y)
     local sf = stage and stage:GetChild("ShopFront")
     local toast = sf and sf:GetChild("ToastBar")
     if not toast then return end
     local has_pop = popup_color ~= nil and (popup_alpha or 0) > 0.05
-    if (dx and dx ~= 0) or has_pop then
+    local status = room_dock_status(use_vm, last_show_fb)
+    if not status and ((dx and dx ~= 0) or has_pop) then
         if not toast_dirty then
             toast_saved_text = toast.text
             toast_saved_vis = toast.visible == true
@@ -125,10 +143,11 @@ local function apply_toast_fx(stage, use_vm, dx, popup_text, popup_color, popup_
     elseif toast_dirty then
         toast:SetAnchoredPosition(132, -314)
         pcall(function() toast.bgColor = C.toast_bg end)
-        if toast_saved_text ~= nil then toast.text = toast_saved_text; toast_saved_text = nil end
-        common.set_img_vis(toast, toast_saved_vis == true and (toast.text or "") ~= "")
-        toast_saved_vis = false
-        toast_dirty = false
+        if not status then
+            if toast_saved_text ~= nil then toast.text = toast_saved_text end
+            common.set_img_vis(toast, toast_saved_vis == true and (toast.text or "") ~= "")
+        end
+        toast_saved_text, toast_saved_vis, toast_dirty = nil, false, false
     end
 end
 
@@ -298,10 +317,9 @@ local function render_dock(shop_front, vm, shop_vm, show_fb)
     shop_front:GetChild("BtnSellBg").imageColor = can_sell and C.btn_danger or C.btn_dis
     local waiting = vm.waiting_opponent == true
     local starting = vm.battle_starting == true
-    local syncing = vm.mode == "room" and vm.hud and vm.hud.disconnected == true
-    local starting_text = "正在开战…"
+    local syncing = room_syncing(vm)
     shop_front:GetChild("BtnBattleLabel").text = syncing and "等待同步…"
-        or (starting and starting_text or (waiting and "等待对手…" or "出战!"))
+        or (starting and STARTING_TEXT or (waiting and "等待对手…" or "出战!"))
     shop_front:GetChild("BtnBattleBg").imageColor = (shop_vm.can_battle and not waiting and not starting and not syncing)
         and C.btn_pri or C.btn_dis
     shop_front:GetChild("BtnBattleHit"):SetActive(not starting and not syncing)
@@ -310,8 +328,9 @@ local function render_dock(shop_front, vm, shop_vm, show_fb)
     local wait_msg = vm.mode == "room" and "已就绪，等待其他玩家…" or "已就绪，等待对手…"
     local toast = shop_front:GetChild("ToastBar")
     local novice_hint = shop_vm.team_size == 0 and not vm.mode_intro_open and vm.hud and vm.hud.beginner_tip
-    local msg = syncing and "连接已断开，等待重新同步…" or (starting and starting_text)
-        or (waiting and wait_msg or ((show_fb and fb and fb.text ~= "") and fb.text or novice_hint) or "")
+    local msg = room_dock_status(vm, show_fb) or (waiting and wait_msg)
+        or ((show_fb and fb and fb.text ~= "") and fb.text or novice_hint) or ""
+    last_show_fb = show_fb
     toast.text = msg
     common.set_img_vis(toast, msg ~= "")
 end
@@ -325,7 +344,7 @@ local function drag_offer(shop_vm, kind, index)
     return nil
 end
 
-function M.render_drag_preview(stage, pool, vm, drag)
+function M.render_drag_preview(stage, pool, vm, drag, show_fb)
     if not stage or not drag then return end
     local shop_vm = vm and vm.shop or (last_vm and last_vm.shop)
     if not shop_vm then return end
@@ -409,8 +428,9 @@ function M.render_drag_preview(stage, pool, vm, drag)
         end
         local toast = sf:GetChild("ToastBar")
         if toast then
-            toast.text = hint_text
-            common.set_img_vis(toast, hint_text ~= "")
+            local msg = room_dock_status(vm or last_vm, show_fb) or hint_text
+            toast.text = msg
+            common.set_img_vis(toast, msg ~= "")
         end
     end
 end

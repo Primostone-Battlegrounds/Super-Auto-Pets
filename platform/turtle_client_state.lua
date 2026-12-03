@@ -395,11 +395,16 @@ function client:room_battle_starting()
         and type(snap.remaining) == "number" and snap.remaining <= 0)
 end
 
-function client:request_battle()
+function client:room_battle_input_blocked()
     local ses = self.session
-    if self.screen ~= "shop" or not ses then return false end
-    if ses.mode == "room" and ses.online_bridge and ses.online_bridge.is_disconnected() then return false end
-    if self:room_battle_starting() then return false end
+    if self.screen ~= "shop" or not ses then return true end
+    if ses.mode == "room" and ses.online_bridge and ses.online_bridge.is_disconnected() then return true end
+    return self:room_battle_starting()
+end
+
+function client:request_battle()
+    if self:room_battle_input_blocked() then return false end
+    local ses = self.session
     local snap = ses.mode ~= "arena" and session_mod.room_snapshot(ses) or nil
     capture_name_scope(ses, snap)
     if not name_scope_matches(ses, snap) then return fail(self, "wrong_phase") end
@@ -606,8 +611,8 @@ function client:advance_room_clock(now)
     ses.room_clock = math.max(ses.room_clock, now)
     return ses.room:advance_clock(now)
 end
-function client:report_online_error(msg)
-    self.shop_ctrl:emit_feedback({kind = "error", reason = "replay_mismatch", text = msg or "联机校验异常。"})
+function client:report_online_error(msg, reason)
+    self.shop_ctrl:emit_feedback({kind = "error", reason = reason or "replay_mismatch", text = msg or "联机校验异常。"})
     return true
 end
 function client:sync_server_state(kind)
