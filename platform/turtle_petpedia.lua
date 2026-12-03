@@ -302,7 +302,9 @@ local function build_hints(kind, entry, ctx, offer, unit)
         hints[#hints + 1] = (offer and offer.frozen) and "点击解冻恢复下轮刷新" or "点击冻结可保留至下回合"
     elseif kind == "food" then
         local cost = offer and offer.cost or entry.cost or 3
-        if (ctx.gold or 0) < cost then
+        if ctx.team_size == 0 and not entry.auto_target and entry.id ~= "canned_food" then
+            hints[#hints + 1] = (offer and offer.frozen) and "暂无友军可喂食，已冻结。" or "暂无友军可喂食，可先冻结。"
+        elseif (ctx.gold or 0) < cost then
             hints[#hints + 1] = "金币不足，可先冻结保留至下回合"
         elseif entry.id == "canned_food" then
             hints[#hints + 1] = "再次点击立即生效：永久强化当前及未来在售宠物"
