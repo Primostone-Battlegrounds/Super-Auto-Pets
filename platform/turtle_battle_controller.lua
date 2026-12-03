@@ -8,8 +8,8 @@ controller.__index = controller
 local OUTCOME_LABELS = {
     win = "战斗胜利",
     loss = "战斗落败",
-    draw = "势均力敌 · 平局",
-    bye = "本轮轮空 · 免战晋级",
+    draw = "势均力敌，平局",
+    bye = "本轮轮空，免战晋级",
 }
 
 local FLIP_SIDE = {player = "enemy", enemy = "player"}

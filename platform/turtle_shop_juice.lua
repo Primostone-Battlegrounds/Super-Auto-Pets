@@ -94,7 +94,7 @@ local function sample_track(tr, age)
         local eu = ease_out(u)
         p.dy, p.scaleX, p.scaleY, p.rotZ, p.alpha = lerp(0, 26, eu), lerp(1, .62, eu), lerp(1.06, .54, eu), lerp(0, 12, eu), 1 - u
         p.glowColor, p.glowAlpha = "#FFCF5A", (1 - u) * .55
-        set_popup(p, tr.popupText or "+1金币", "#C77708", u)
+        set_popup(p, tr.popupText or "+1 金币", "#C77708", u)
     elseif k == "reroll" then
         if age < 110 then
             local s = ease_out(age / 110)
@@ -136,7 +136,7 @@ end
 local function gold_popup(ev, fallback)
     local gd = ev.gold_delta
     if type(gd) == "number" and gd ~= 0 then
-        return gd > 0 and string.format("+%d金币", gd) or string.format("%d金币", gd)
+        return gd > 0 and string.format("+%d 金币", gd) or string.format("%d 金币", gd)
     end
     return fallback
 end

@@ -14,23 +14,23 @@ local bridge_mod
 local adapter = {}
 
 adapter.SOLO_MODES = {
-    {id = "arena", title = "单人竞技场", subtitle = "10 胜夺冠 · 5 命容错 · 异步镜像对决", seats = 1},
-    {id = "solo_room", title = "八人吃鸡锦标赛", subtitle = "1 人 + 7 AI 真实经营 · 8 席淘汰排名", seats = 8},
+    {id = "arena", title = "单人竞技场", subtitle = "十胜夺冠，五颗心容错，自由配队闯关", seats = 1},
+    {id = "solo_room", title = "八人锦标赛", subtitle = "1真人 + 7 AI 同场混战，八席角逐冠军", seats = 8},
 }
 
 adapter.MODES = {
     adapter.SOLO_MODES[1],
     adapter.SOLO_MODES[2],
     -- BEGIN FRIEND DUEL
-    {id = "friend_duel", title = "好友 1v1 决斗", subtitle = "双人实时私密商店 · 5 命决胜 · 千星原生联机", seats = 2},
+    {id = "friend_duel", title = "好友 1v1", subtitle = "双人实时对决，五颗心决胜", seats = 2},
     -- END FRIEND DUEL
 }
 
 adapter.GUIDE_STEPS = {
-    "1. 购买与站位：每回合获得 10 金币，购入宠物并拖拽调整 1~5 号位（1 号位最先交锋）。",
-    "2. 合并升星：将同类宠物合并累计经验升至 Lv2/Lv3，技能倍增并解锁高一阶升级奖励。",
-    "3. 食物与装备：单点食物喂给指定友军，沙拉/寿司/披萨与罐头自动生效；可冻结货位留到下回合。",
-    "4. 自动战斗：点击出战后全自动结算，支持 1x/2x/3x 倍速、暂停、逐拍回看与跳过直达结算。",
+    "【招宠布阵】点选或拖动小动物上阵，右侧靠前先交锋",
+    "【合体升星】同名动物叠放升级，解锁更强技能与奖励",
+    "【食物冻结】给主力喂食增益，心仪货位可冻结留到下轮",
+    "【自动交锋】点击出战自动对决，支持倍速、暂停与回看",
 }
 
 adapter.OUTCOME_LABELS = {
@@ -38,10 +38,10 @@ adapter.OUTCOME_LABELS = {
 }
 
 adapter.AUTHORITY_LABELS = {
-    server = "好友联机 1v1",
+    server = "好友 1v1",
     local_arena = "单人竞技场",
-    local_solo_room = "单人八席锦标赛",
-    local_offline = "本地离线演练",
+    local_solo_room = "八人锦标赛",
+    local_offline = "本地练习",
 }
 
 local BOT_STYLES = {"召唤流机器人", "养成流机器人", "狙击流机器人", "均衡流机器人"}
@@ -423,7 +423,7 @@ function adapter.build_settlement(ses, battle_ctrl, player_name, bye_flag, round
     local player_ended = room_ended or latest.active == false
     local place = latest.place or snap.place
     local title = player_ended
-        and (place == 1 and (ses.mode == "friend_duel" and "1v1 决斗获胜！" or "大吉大利 · 吃鸡夺冠！")
+        and (place == 1 and (ses.mode == "friend_duel" and "1v1 决斗获胜！" or "八人锦标赛夺冠！")
             or string.format("止步第 %d 名", place or #standings))
         or adapter.OUTCOME_LABELS[outcome]
     local is_server = auth == "server"

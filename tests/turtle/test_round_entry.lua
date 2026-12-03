@@ -358,9 +358,9 @@ local function switch_arena_food_group()
         end
         if index == 3 then
             click("OfferFront/Food2/Hit")
-            assert(node("ShopFront/Tooltip/Header").text == "面包屑 · 食物",
+            assert(node("ShopFront/Tooltip/Header").text == "面包屑  食物",
                 "the second visible slot must select the third food")
-            assert(label.text == "切换食物 >", "unexpected food switch label: " .. tostring(label.text))
+            assert(label.text == "切换食物 ›", "unexpected food switch label: " .. tostring(label.text))
         end
     end
     -- Select a base offer before returning to the group that shows slots 2 and 3.

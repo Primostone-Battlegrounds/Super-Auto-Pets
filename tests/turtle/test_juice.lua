@@ -380,7 +380,7 @@ eq(sj.is_active(), false)
 sj.push({kind = "buy", target_slot = 1, gold_delta = -3})
 local buy_start = sj.update(0.01)
 local p_buy = buy_start.slots["team:1"]
-assert(p_buy and p_buy.dy > 10 and p_buy.popupText == "-3金币" and p_buy.popupAlpha > 0)
+assert(p_buy and p_buy.dy > 10 and p_buy.popupText == "-3 金币" and p_buy.popupAlpha > 0)
 eq(buy_start.lastSound.staticId, audio_catalog.SOUND_IDS.buy)
 local p_land = sj.update(0.089).slots["team:1"] -- 99ms: touchdown squash (1.14, 0.86)
 assert(p_land.scaleX > 1.13 and p_land.scaleY < 0.87 and p_land.dy < 0)
@@ -418,7 +418,7 @@ sj.update(0.4)
 -- sell: lift + shrink + fade + +N金币
 sj.push({kind = "sell", slot = 3, gold_delta = 2})
 local sl = sj.update(0.14).slots["team:3"]
-assert(sl.dy > 10 and sl.alpha < 0.6 and sl.scaleX < 0.85 and sl.popupText == "+2金币")
+assert(sl.dy > 10 and sl.alpha < 0.6 and sl.scaleX < 0.85 and sl.popupText == "+2 金币")
 sj.update(0.4)
 
 -- reroll: 35ms staggered pop wave (0.80 -> 1.06 -> 1.00) skipping frozen slot 2

@@ -1131,8 +1131,10 @@ for _, phase in ipairs({"pressed", "dragging", "dragging without down", "unnumbe
             if phase == "released" then food1.finish(empty) end
 
             next_page()
-            assert(label.text == "切换食物 >" and name.text == shop.foods[3].name)
-            assert(not toast.visible or toast.text == app.view_model().hud.beginner_tip,
+            assert(label.text == "切换食物 ›" and name.text == shop.foods[3].name)
+            local vm_after_page = app.view_model()
+            local idle_msg = (vm_after_page.coach and vm_after_page.coach.active and vm_after_page.coach.text) or vm_after_page.hud.beginner_tip
+            assert(not toast.visible or toast.text == idle_msg,
                 "pagination must clear the old drag prompt")
             if phase == "pressed" then food1.begin(start) end
             if phase ~= "released" then
@@ -1165,7 +1167,7 @@ for _, phase in ipairs({"pressed", "dragging", "dragging without down", "unnumbe
             food1.click(freeze)
             assert(store.foods[3].frozen and not store.foods[1].frozen, "a fresh drag uses the new page")
             next_page()
-            assert(label.text == "切换食物 >" and name.text == shop.foods[1].name)
+            assert(label.text == "切换食物 ›" and name.text == shop.foods[1].name)
             env.OnDestroy()
         end)
         _G.Color, _G.Enum, _G.game = old_color, old_enum, old_game
@@ -1194,7 +1196,7 @@ local function test_paged_food_interleave(name, scenario)
             local function next_page()
                 assert(pager.active)
                 pager.click({touchId = 41})
-                assert(label.text == "切换食物 >")
+                assert(label.text == "切换食物 ›")
             end
             local function selection_index()
                 local selected = app.raw.shop_ctrl.selection
@@ -1342,7 +1344,7 @@ test("Turtle food pagination returns to the base slots after the last bonus food
         local pager, label = node("ShopFront/BtnFoodNextHit"), node("ShopFront/BtnFoodNextLabel")
         local food1, food2 = node("OfferFront/Food1/Hit"), node("OfferFront/Food2/Hit")
         local foods = app.view_model().shop.foods
-        assert(pager.active and label.visible and label.text == "切换食物 >")
+        assert(pager.active and label.visible and label.text == "切换食物 ›")
         assert(name1.text == foods[1].name and name2.text == foods[2].name)
         pager.click({touchId = 41})
         assert(name1.text == foods[3].name and name2.text == foods[4].name)
@@ -1411,7 +1413,7 @@ for _, mode in ipairs({
                 for i = 1, 5 do
                     local heart = node("Stage/Heart" .. i)
                     assert(heart.visible == true)
-                    assert(heart.imageColor == (i <= filled and 0xffe03a4a or 0xff756552),
+                    assert(heart.imageColor == (i <= filled and 0xffe03a4a or 0xffc5b6a2),
                         ("heart %d has the wrong color at %d lives"):format(i, filled))
                 end
             end
@@ -1446,48 +1448,61 @@ for _, canvas in ipairs({{1600, 900}, {1280, 720}, {960, 540}}) do
 
             env.OnStart()
             tap("LobbyFront/BtnArenaHit")
-            assert(node("Overlays").visible, "first Arena entry should show the intro")
-            tap("Overlays/BtnCloseHit")
+            -- Non-blocking Round-1 coach: zero blocking intro modal wall!
+            assert(not node("Overlays").visible, "first Arena entry must NOT block with a modal intro wall")
             local app, toast = assert(app_ref()), node("ShopFront/ToastBar")
             local sign = node("ShopFront/FrontSign")
-            assert(sign.text == "我方阵容 · 前排 >>", "shop must mark the player side before naming")
+            assert(sign.text == "我方前排", "shop must mark the player side cleanly without middle dots or arrows")
             assert(app.view_model().shop.team_size == 0)
-            local hint = assert(app.view_model().hud.beginner_tip)
-            assert(toast.visible and toast.text == hint, "empty-team hint missing after closing the intro")
+            local coach1 = assert(app.view_model().coach)
+            assert(coach1.active and coach1.step == 1 and toast.visible and toast.text == coach1.text,
+                "Round-1 Step 1 coach prompt must appear in ToastBar")
+            assert(node("ShopFront/BtnCoachSkipHit").active, "skip coach button must be active during coach")
+
+            -- Strictly contextual Freeze & Sell: hidden when idle!
+            assert(not node("ShopFront/BtnFreezeBg").visible and not node("ShopFront/BtnFreezeHit").active)
+            assert(not node("ShopFront/BtnSellBg").visible and not node("ShopFront/BtnSellHit").active)
 
             tap("ShopFront/BtnBattleHit")
             local feedback = assert(app.view_model().last_feedback).text
-            assert(toast.visible and feedback ~= hint and toast.text == feedback, "action feedback must take priority")
+            assert(toast.visible and feedback ~= coach1.text and toast.text == feedback, "action feedback must take priority")
             wait_for_feedback()
-            assert(toast.visible and toast.text == hint, "empty-team hint must return when feedback expires")
+            assert(toast.visible and toast.text == coach1.text, "coach prompt must return when feedback expires")
 
             tap("TopHud/BtnSettingsHit")
+            tap("Overlays/SettingsBody/ToggleFlashHit")
+            assert(app.view_model().settings.reduce_flash == true, "ToggleFlash must enable reduce_flash")
             tap("Overlays/SettingsBody/ToggleTipsHit")
             tap("Overlays/BtnCloseHit")
-            assert(not app.view_model().hud.beginner_tip and not toast.visible, "tips setting must hide the empty-team hint")
+            assert(not app.view_model().coach.active and not toast.visible, "tips setting must hide coach and empty-team hint")
             tap("TopHud/BtnSettingsHit")
             tap("Overlays/SettingsBody/ToggleTipsHit")
             tap("Overlays/BtnCloseHit")
-            assert(toast.visible and toast.text == hint, "enabling tips must restore the empty-team hint")
+            assert(toast.visible and toast.text == coach1.text, "enabling tips must replay Round-1 coach")
 
             local offer = node("OfferFront/Offer1/Hit")
             tap("OfferFront/Offer1/Hit")
             local tooltip, body = node("ShopFront/Tooltip"), node("ShopFront/Tooltip/Body")
-            assert(tooltip.visible and body.text and body.text ~= "", "pet selection must still show the normal tooltip")
+            assert(tooltip.visible and body.text and body.text ~= "", "pet selection must show near-object tooltip")
+            assert(node("ShopFront/BtnFreezeBg").visible and node("ShopFront/BtnFreezeHit").active, "selecting offer reveals Freeze")
+            assert(not node("ShopFront/BtnSellBg").visible and not node("ShopFront/BtnSellHit").active, "Sell remains hidden when offer selected")
             local function pointer(x, y)
                 local scale = width / 1280
                 return {touchId = 2, GetUIPos = function() return width / 2 + x * scale, height / 2 + y * scale end}
             end
-            local start, target = pointer(-536, -146), pointer(48, 76)
+            local start, target = pointer(-536, -146), pointer(48, 58)
             offer.down(start)
             offer.begin(start)
             offer.drag(target)
-            assert(toast.visible and toast.text == "松手购买", "drag prompt must take priority")
+            assert(not tooltip.visible, "dragging must auto-hide tooltip")
+            assert(toast.visible and toast.text == "松手购买上阵", "drag prompt must take priority")
             offer.finish(target)
             assert(app.view_model().shop.team_size == 1 and node("TeamFront/Team1/Name").visible, "first pet must be bought")
-            assert(not toast.visible or toast.text ~= hint, "hint must disappear as soon as the first pet is bought")
+            assert(app.view_model().coach.step == 2 or app.view_model().coach.step == 3, "buying pet advances coach")
+            tap("ShopFront/BtnCoachSkipHit")
+            assert(not app.view_model().coach.active, "skip button dismisses coach cleanly")
             wait_for_feedback()
-            assert(not toast.visible, "empty-team hint must stay hidden after purchase feedback expires")
+            assert(not toast.visible, "toast stays clean once coach is skipped and feedback expires")
 
             tap("ShopFront/BtnBattleHit")
             tap("Overlays/SettingsBody/ToggleSoundHit")
@@ -1500,7 +1515,7 @@ for _, canvas in ipairs({{1600, 900}, {1280, 720}, {960, 540}}) do
             assert(node("Summary").text:find(longest, 1, true))
             tap("SettlementFront/BtnNextRoundHit")
             assert(app.view_model().screen == "shop")
-            assert(sign.text == "我方·" .. longest .. " 前排 >>", "shop must show the full name and front direction")
+            assert(sign.text == longest .. " 前排", "shop must show clean team name + front label")
             env.OnDestroy()
         end)
         _G.Color, _G.Enum, _G.game = old_color, old_enum, old_game

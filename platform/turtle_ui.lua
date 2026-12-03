@@ -9,7 +9,7 @@ local EV = Enum.CursorEventType
 local CLICK, DOWN = EV.CursorClick, EV.CursorDown
 local BEGIN_DRAG, DRAG, END_DRAG = EV.CursorBeginDrag, EV.CursorDrag, EV.CursorEndDrag
 local HIDE_GROUPS = {
-    "LobbyBase", "LobbyFront", "UnitBases", "TeamFront", "OfferFront", "ShopFront",
+    "LobbyFront", "UnitBases", "TeamFront", "OfferFront", "ShopFront",
     "BattleFront", "SettlementBase", "SettlementFront", "PetpediaBase", "PetpediaFront",
 }
 local CANCELLED_CLICK_TTL, CANCELLED_CONTACTS_PER_HIT = 2, 16
@@ -24,6 +24,8 @@ local bindings, standings_open, idle_clock, drag = {}, false, 0, nil
 local shop_presses, cancelled_shop_presses, cancelled_shop_order = {}, {}, 0
 local food_offset, last_shop_round, last_fb_seq, feedback_ttl = 0, nil, 0, 0
 local last_bgm_enabled, last_bgm_track = nil, nil
+local press_pops = {}
+local PRESS_POP_DURATION = 0.12
 
 local function log_err(tag, err)
     local msg = "AUTO_PETS_ERR [" .. tostring(tag) .. "] " .. tostring(err)
@@ -298,6 +300,49 @@ local function is_room_stock_drag(vm, d)
     return vm.hud and vm.hud.authority == "server" and (d.kind == "pet" or d.kind == "food")
 end
 
+local function reset_press_pops()
+    for _, item in pairs(press_pops) do
+        if item.bg and item.bg.alive then pcall(item.bg.SetLocalScale, item.bg, 1, 1, 1) end
+        if item.lbl and item.lbl.alive then pcall(item.lbl.SetLocalScale, item.lbl, 1, 1, 1) end
+    end
+    press_pops = {}
+end
+
+local function trigger_press_pop(hit_path)
+    if not stage or type(hit_path) ~= "string" then return end
+    local base_path = hit_path:gsub("Hit$", "")
+    if base_path == hit_path then return end
+    local bg = stage:FindChild(base_path .. "Bg")
+    local lbl = stage:FindChild(base_path .. "Label")
+    if not bg and not lbl then return end
+    press_pops[base_path] = {bg = bg, lbl = lbl, t = 0}
+    if bg then pcall(bg.SetLocalScale, bg, 0.96, 0.94, 1) end
+    if lbl then pcall(lbl.SetLocalScale, lbl, 0.96, 0.94, 1) end
+end
+
+local function tick_press_pops(dt)
+    if not next(press_pops) then return end
+    local done = nil
+    for k, item in pairs(press_pops) do
+        item.t = item.t + dt
+        if item.t >= PRESS_POP_DURATION then
+            if item.bg and item.bg.alive then pcall(item.bg.SetLocalScale, item.bg, 1, 1, 1) end
+            if item.lbl and item.lbl.alive then pcall(item.lbl.SetLocalScale, item.lbl, 1, 1, 1) end
+            done = done or {}
+            done[#done + 1] = k
+        else
+            local u = item.t / PRESS_POP_DURATION
+            local sx = 0.96 + 0.04 * (1 - (1 - u) * (1 - u))
+            local sy = 0.94 + 0.06 * (1 - (1 - u) * (1 - u))
+            if item.bg and item.bg.alive then pcall(item.bg.SetLocalScale, item.bg, sx, sy, 1) end
+            if item.lbl and item.lbl.alive then pcall(item.lbl.SetLocalScale, item.lbl, sx, sy, 1) end
+        end
+    end
+    if done then
+        for i = 1, #done do press_pops[done[i]] = nil end
+    end
+end
+
 local function refresh_all()
     if not app or not stage then return end
     local vm = app.view_model()
@@ -306,7 +351,10 @@ local function refresh_all()
     common.set_vis(bg:GetChild("WoodShelfBg"), scr == "shop" or scr == "lobby")
     if scr ~= "battle" then stage:SetAnchoredPosition(0, 0) end
 
-    for i = 1, #HIDE_GROUPS do common.set_vis(stage:GetChild(HIDE_GROUPS[i]), false) end
+    for i = 1, #HIDE_GROUPS do
+        local g = common.opt_child(stage, HIDE_GROUPS[i])
+        if g then common.set_vis(g, false) end
+    end
     common.hide_life_stats(stage)
     if scr ~= "shop" then
         cancel_shop_input(false, vm)
@@ -376,6 +424,7 @@ local function on_click(path, fn, name_action, can_click)
         if is_settings and not (raw_client and raw_client.settings_open == true) then return end
         if can_click and not can_click() then return end
         if not is_overlay and raw_client and raw_client.mode_intro_open then app.close_mode_intro() end
+        trigger_press_pop(path)
         cancel_shop_input(feedback_ttl > 0)
         fn(); refresh_all()
     end)
@@ -876,6 +925,10 @@ local function wire_all()
         local sel = raw_client.shop_ctrl and raw_client.shop_ctrl.selection
         if sel and sel.kind == "team" then app.sell_pet(sel.index) end
     end)
+    on_click("ShopFront/BtnCoachSkipHit", function()
+        if app.skip_coach then app.skip_coach() end
+        if audio then audio.play("cancel", raw_client.settings.sound_enabled) end
+    end)
     on_click("ShopFront/BtnBattleHit", function() standings_open = false; app.request_battle() end, nil, function()
         return not app.room_battle_input_blocked()
     end)
@@ -944,7 +997,7 @@ local function wire_all()
         end)
     end
 
-    -- Overlays (Settings 3-state audio / Standings / Guide / Exit / Confirm Lobby)
+    -- Overlays (Settings 3-state audio / Shake / Reduce Flash / Speed / Guide / Exit / Confirm Lobby)
     bind_ev(stage:FindChild("Overlays/BtnConfirmHit"), DOWN, function(event)
         local touch = event and event.touchId
         if confirm_binding and touch ~= nil then confirm_down[touch] = confirm_binding.generation end
@@ -963,6 +1016,9 @@ local function wire_all()
     on_click("Overlays/SettingsBody/ToggleShakeHit", function()
         app.update_settings({screen_shake = not raw_client.settings.screen_shake})
     end, name_word("suffix", 1))
+    on_click("Overlays/SettingsBody/ToggleFlashHit", function()
+        app.update_settings({reduce_flash = not raw_client.settings.reduce_flash})
+    end)
     on_click("Overlays/SettingsBody/ToggleSpeedHit", function()
         local sp = raw_client.settings.default_speed or 1
         app.update_settings({default_speed = sp == 1 and 2 or sp == 2 and 3 or 1})
@@ -1015,6 +1071,7 @@ end
 function OnDisable()
     clear_confirm_hit()
     clear_close_hit()
+    reset_press_pops()
     if audio then audio.stop() end
     cancel_shop_input(false)
     if online_ctl and online_ctl.detach then online_ctl.detach() end
@@ -1025,6 +1082,7 @@ end
 function OnUpdate(dt)
     local delta = math.max(0, dt or 0)
     idle_clock = idle_clock + delta
+    tick_press_pops(delta)
     if next_close_expiry and idle_clock >= next_close_expiry then expire_close_presses() end
     if audio then safe_call("OnUpdate:audio", function() audio.tick(delta) end) end
     if online_ctl then safe_call("OnUpdate:online", function() online_ctl.update(delta) end) end

@@ -248,7 +248,20 @@ function ctrl:drop(backend, src_kind, src_idx, dst_kind, dst_idx, opts)
     if src_kind == "food" and (dst_kind == "team" or dst_kind == "board") then
         local target = dst_kind == "team" and dst_idx or nil
         local offer = (snap.foods or {})[src_idx]
-        if offer and shop_vm.AUTO_FOODS[offer.id] and (not target or not team[target]) then target = nil end
+        if offer then
+            local is_auto = shop_vm.AUTO_FOODS[offer.id] == true
+            if is_auto and (not target or not team[target]) then target = nil end
+            if offer.id ~= "canned_food" and #team == 0 then
+                local msg = shop_vm.error_message("invalid_position", "feed_empty")
+                self:emit_feedback({kind = "error", reason = "invalid_position", text = msg, offer_index = src_idx})
+                return nil, "invalid_position", msg
+            end
+            if not is_auto and (not target or not team[target]) then
+                local msg = shop_vm.error_message("invalid_position", "feed_target")
+                self:emit_feedback({kind = "error", reason = "invalid_position", text = msg, offer_index = src_idx})
+                return nil, "invalid_position", msg
+            end
+        end
         return self:execute(backend, "feed", {offer = src_idx, target = target})
     end
     if src_kind == "team" and dst_kind == "team" then

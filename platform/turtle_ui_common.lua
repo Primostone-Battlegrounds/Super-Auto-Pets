@@ -7,11 +7,11 @@ local audio_catalog = require("autopets.audio_catalog")
 local M = {}
 
 M.COORDS = {
-    shop_team_x = {48, -96, -240, -384, -528}, shop_team_y = 76,
+    shop_team_x = {48, -96, -240, -384, -528}, shop_team_y = 58,
     shop_offer_x = {-536, -390, -244, -98, 48}, shop_food_x = {208, 354},
     shop_reward_x = 512, shop_shelf_y = -146,
     battle_player_x = {-80, -198, -316, -434, -552}, battle_enemy_x = {80, 198, 316, 434, 552}, battle_y = -18,
-    lobby_mascot_x = {-196, 0, 196}, lobby_mascot_y = 42,
+    lobby_mascot_x = {-210, 0, 210}, lobby_mascot_y = 58,
     settlement_x = {-240, -120, 0, 120, 240}, settlement_y = 16,
     codex_grid_x = {-376, -184, 8, -376, -184, 8}, codex_grid_y = {88, 88, 88, -88, -88, -88},
     codex_preview_x = 336, codex_preview_y = 92,
@@ -24,35 +24,106 @@ M.AUDIO_CATALOG = audio_catalog
 M.SOUND_IDS = audio_catalog.SOUND_IDS
 M.MAX_VOICES = audio_catalog.MAX_VOICES
 
+-- Runtime mirror of platform/turtle_theme.mjs Candidate A tokens
+M.THEME = {
+    parchment = "#FFFDF6",
+    parchment_warm = "#F8EED6",
+    parchment_card = "#FFFDF4",
+    parchment_frozen = "#D8F3FF",
+    parchment_green = "#EBF6DC",
+    parchment_teal = "#E1F2F8",
+    slot_selected = "#FFE28A",
+    slot_reward = "#FFF3CC",
+    pad_stone = "#EDE2C6",
+    pad_legal = "#CBE89E",
+    pad_selected = "#FFE28A",
+    ink = "#3B2618",
+    ink_muted = "#664D3B",
+    cream = "#FFFDF7",
+    cta_primary = "#236D35",
+    cta_primary_lip = "#174B24",
+    cta_teal = "#1F627E",
+    cta_teal_lip = "#134156",
+    cta_honey = "#884E06",
+    cta_honey_lip = "#5C3304",
+    cta_walnut = "#F7EBD0",
+    cta_walnut_light = "#FFF9EB",
+    cta_parchment = "#FFF8E6",
+    cta_parchment_lip = "#CBB68C",
+    cta_danger = "#9E372D",
+    cta_danger_lip = "#6D221B",
+    cta_exit_soft = "#F6DDD8",
+    cta_exit_ink = "#8A2B22",
+    cta_disabled = "#C9BEA9",
+    cta_disabled_lip = "#A69B87",
+    cta_disabled_ink = "#665A4C",
+    lv_bg = "#2E5230",
+    perk_green = "#448B44",
+    perk_blue = "#2F7B9E",
+    perk_gold = "#B57816",
+    heart_on = "#E03A4A",
+    heart_off = "#C5B6A2",
+}
+
 M.PERK_SHORT = {
-    honey = "蜜蜂", meat_bone = "骨+3", cake = "蛋糕", garlic = "蒜甲", bread = "面包",
+    honey = "蜜蜂", meat_bone = "攻+3", cake = "蛋糕", garlic = "蒜甲", bread = "面包",
     chili = "辣椒", melon = "瓜甲", mushroom = "蘑菇", steak = "牛排", peanut = "花生", coconut = "椰盾",
 }
 
+-- G1 unified resource/stat tags (Attack first, HP second, zero +X/+Y or +X攻 drift)
 M.FOOD_TAG = {
-    apple = "+1/+1", honey = "亡语蜜蜂", cupcake = "+3/+3临", meat_bone = "+3攻",
-    sleeping_pill = "触发阵亡", cake = "售+1", garlic = "减伤2", salad_bowl = "2友+1/+1",
-    bread = "回合+7命", canned_food = "商店+1/+1", pear = "+2/+2", chili = "后排5伤",
-    chocolate = "+1经验", sushi = "3友+1/+1", melon = "免伤20", mushroom = "复活1/1",
-    pizza = "2友+2/+2", steak = "+20攻", milk = "+1/+2", better_milk = "+2/+4",
-    best_milk = "+3/+6", chocolate_milk = "+1攻", better_chocolate_milk = "+2攻",
-    best_chocolate_milk = "+3攻", bread_crumbs = "+1攻", better_apple = "+2/+2", best_apple = "+3/+3",
+    apple = "攻+1 命+1", honey = "亡语蜜蜂", cupcake = "临 攻+3 命+3", meat_bone = "攻+3",
+    sleeping_pill = "触发阵亡", cake = "售得+1金", garlic = "减伤 2", salad_bowl = "2友 攻+1 命+1",
+    bread = "回合 命+7", canned_food = "商店 攻+1 命+1", pear = "攻+2 命+2", chili = "后排 5 伤",
+    chocolate = "经验 +1", sushi = "3友 攻+1 命+1", melon = "免伤 20", mushroom = "复活 攻1命1",
+    pizza = "2友 攻+2 命+2", steak = "首击 攻+20", milk = "攻+1 命+2", better_milk = "攻+2 命+4",
+    best_milk = "攻+3 命+6", chocolate_milk = "攻+1", better_chocolate_milk = "攻+2",
+    best_chocolate_milk = "攻+3", bread_crumbs = "攻+1", better_apple = "攻+2 命+2", best_apple = "攻+3 命+3",
     -- Miliastra release server 12 foods
-    dew_berry = "+1/+1", sun_seed = "+2攻", stone_jelly = "+3命", glow_bun = "+2/+1",
-    wind_rice = "+2/+2", golden_reed = "+1/+3", clear_plum = "+2/+3", fennel_twist = "+2/+1邻",
-    honeyed_taro = "+3/+3", pearl_broth = "+1/+3邻", winter_roselle = "+4/+3", night_orchard = "+2/+3邻",
+    dew_berry = "攻+1 命+1", sun_seed = "攻+2", stone_jelly = "命+3", glow_bun = "攻+2 命+1",
+    wind_rice = "攻+2 命+2", golden_reed = "攻+1 命+3", clear_plum = "攻+2 命+3", fennel_twist = "邻 攻+2 命+1",
+    honeyed_taro = "攻+3 命+3", pearl_broth = "邻 攻+1 命+3", winter_roselle = "攻+4 命+3", night_orchard = "邻 攻+2 命+3",
 }
 
+function M.format_gold(amount)
+    local n = math.floor(tonumber(amount) or 0)
+    if n <= 0 then return "免费" end
+    return tostring(n) .. " 金币"
+end
+
+function M.normalize_stat_text(text)
+    if type(text) ~= "string" or text == "" then return "" end
+    local s = text
+    -- Normalize +A/+H, +A/+0, +0/+H into Attack-first, HP-second Chinese notation
+    s = s:gsub("%+(%d+)/%+(%d+)", function(a, h)
+        local an, hn = tonumber(a) or 0, tonumber(h) or 0
+        if an > 0 and hn > 0 then return string.format("攻+%d 命+%d", an, hn) end
+        if an > 0 then return string.format("攻+%d", an) end
+        if hn > 0 then return string.format("命+%d", hn) end
+        return "攻+0 命+0"
+    end)
+    s = s:gsub("(%d+)%s*金币", function(n)
+        return (tonumber(n) == 0) and "免费" or (n .. " 金币")
+    end)
+    s = s:gsub("0金币", "免费")
+    s = s:gsub("%s+免费", "免费")
+    return s
+end
+
 M.STRETCH_PLATES = {
-    "LobbyBase/TitleBoard", "SettlementBase/CardPaper", "SettlementBase/Showcase",
+    "SettlementBase/CardPaper", "SettlementBase/Showcase",
     "PetpediaBase/BookPaper", "PetpediaBase/DetailStage",
     "PetpediaBase/Card1", "PetpediaBase/Card2", "PetpediaBase/Card3",
     "PetpediaBase/Card4", "PetpediaBase/Card5", "PetpediaBase/Card6",
     "TopHud/GoldBg", "TopHud/LivesBg", "TopHud/WinsBg", "TopHud/RoundBg",
-    "LobbyFront/BtnRoomBg", "LobbyFront/BtnContinueBg",
-    "ShopFront/Tooltip/Paper", "ShopFront/Tooltip/TipTierBg", "ShopFront/BtnRerollBg", "ShopFront/BtnFreezeBg", "ShopFront/BtnSellBg", "ShopFront/BtnBattleBg",
-    "BattleFront/PlayBg", "BattleFront/EventBg",
-    "SettlementFront/SelfRowBg", "SettlementFront/BtnReplayBg", "SettlementFront/BtnNextRoundBg", "SettlementFront/BtnToLobbyBg",
+    "LobbyFront/BtnRoomLip", "LobbyFront/BtnRoomBg",
+    "LobbyFront/BtnArenaLip", "LobbyFront/BtnArenaBg",
+    "LobbyFront/BtnContinueBg",
+    "ShopFront/Tooltip/Paper", "ShopFront/Tooltip/TipTierBg",
+    "ShopFront/BtnRerollLip", "ShopFront/BtnRerollBg",
+    "ShopFront/CtxActionLip", "ShopFront/BtnFreezeBg", "ShopFront/BtnSellBg",
+    "ShopFront/BtnBattleLip", "ShopFront/BtnBattleBg",
+    "SettlementFront/SelfRowBg",
     "PetpediaFront/DetailTierBg", "Overlays/ModalPaper",
     "UnitBases/FoodFrame1", "UnitBases/FoodFrame2",
     "UnitBases/OfferFrame1", "UnitBases/OfferFrame2", "UnitBases/OfferFrame3", "UnitBases/OfferFrame4", "UnitBases/OfferFrame5",
@@ -84,13 +155,13 @@ function M.hex(s, a)
     return M.rgba((n >> 16) & 0xFF, (n >> 8) & 0xFF, n & 0xFF, a or 255)
 end
 
-M.TIER_HEX = {"#5A8F4A", "#3E82A8", "#8B59B0", "#C87424", "#C04538", "#B8861B"}
+M.TIER_HEX = {"#4C8B48", "#357B9E", "#8354A8", "#C26D1F", "#B83D32", "#B27E16"}
 function M.tier_badge_info(tier, entry_kind, generated, rare)
-    if entry_kind == "perk" then return "装备", M.hex("#6F4020") end
-    if entry_kind == "token" then return "召唤", M.hex("#6F4020") end
-    if generated then return "衍生", M.hex("#6F4020") end
+    if entry_kind == "perk" then return "装备", M.hex("#6B533E") end
+    if entry_kind == "token" then return "召唤", M.hex("#6B533E") end
+    if generated then return "衍生", M.hex("#6B533E") end
     local t = math.max(1, math.min(6, tonumber(tier) or 1))
-    return "★" .. tostring(t), M.hex(rare and "#B8861B" or M.TIER_HEX[t])
+    return "★" .. tostring(t), M.hex(rare and "#B27E16" or M.TIER_HEX[t])
 end
 
 function M.opt_child(parent, name)
@@ -104,8 +175,8 @@ function M.set_vis(node, on)
 end
 function M.set_img_vis(node, on) if node then node:SetVisible(on == true) end end
 M.LIFE_HEART_SLOTS = 5
-local C_HEART_ON = M.hex("#E03A4A", 255)
-local C_HEART_OFF = M.hex("#756552", 255)
+local C_HEART_ON = M.hex(M.THEME.heart_on, 255)
+local C_HEART_OFF = M.hex(M.THEME.heart_off, 255)
 
 function M.set_life_heart(stage, index, filled, x, y, size)
     local heart = stage:GetChild("Heart" .. index)
@@ -124,15 +195,30 @@ function M.hide_life_stats(stage)
 end
 
 function M.set_btn_vis(parent, prefix, on)
+    M.set_vis(M.opt_child(parent, prefix .. "Lip"), on)
     M.set_vis(M.opt_child(parent, prefix .. "Bg"), on)
     M.set_vis(M.opt_child(parent, prefix .. "Label"), on)
     M.set_vis(M.opt_child(parent, prefix .. "Hit"), on)
 end
-function M.set_btn_pos(parent, prefix, x, y)
-    local bg, lbl, hit_n = M.opt_child(parent, prefix .. "Bg"), M.opt_child(parent, prefix .. "Label"), M.opt_child(parent, prefix .. "Hit")
+function M.set_btn_pos(parent, prefix, x, y, lip_dy)
+    local lip = M.opt_child(parent, prefix .. "Lip")
+    local bg = M.opt_child(parent, prefix .. "Bg")
+    local lbl = M.opt_child(parent, prefix .. "Label")
+    local hit_n = M.opt_child(parent, prefix .. "Hit")
+    if lip then lip:SetAnchoredPosition(x, y + (lip_dy or -6)) end
     if bg then bg:SetAnchoredPosition(x, y) end
     if lbl then lbl:SetAnchoredPosition(x, y + 1) end
     if hit_n then hit_n:SetAnchoredPosition(x, y) end
+end
+function M.set_btn_size(parent, prefix, w, h)
+    local lip = M.opt_child(parent, prefix .. "Lip")
+    local bg = M.opt_child(parent, prefix .. "Bg")
+    local lbl = M.opt_child(parent, prefix .. "Label")
+    local hit_n = M.opt_child(parent, prefix .. "Hit")
+    if lip and lip.SetSizeDelta then lip:SetSizeDelta(w, h) end
+    if bg and bg.SetSizeDelta then bg:SetSizeDelta(w, h) end
+    if lbl and lbl.SetSizeDelta then lbl:SetSizeDelta(math.max(40, w - 12), math.max(34, h - 4)) end
+    if hit_n and hit_n.SetSizeDelta then hit_n:SetSizeDelta(w, h) end
 end
 
 function M.level_text(level, xp)

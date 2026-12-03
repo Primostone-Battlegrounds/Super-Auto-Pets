@@ -495,12 +495,12 @@ function M.new(opts)
             end
             if prev_ci and not ci then changed = true end
         end
-        local cnt = string.format("已进入 %d 人", present) .. (waiting > 0 and string.format(" · %d 人加载中", waiting) or "")
-        if ENTRY_LABELS[entry] then cnt = ENTRY_LABELS[entry] .. " · " .. cnt end
+        local cnt = string.format("已进入 %d 人", present) .. (waiting > 0 and string.format("，%d 人加载中", waiting) or "")
+        if ENTRY_LABELS[entry] then cnt = ENTRY_LABELS[entry] .. "：" .. cnt end
         lb.status_text = phase == STARTING and "正在开局…"
             or (phase == ENDING and "正在清理对局…")
-            or (lb.friend_ready and "已准备 · 等待好友确认 1v1")
-            or (MODE_LABELS[sel] and ("当前对局 · " .. MODE_LABELS[sel])) or cnt
+            or (lb.friend_ready and "已准备，等待好友确认 1v1")
+            or (MODE_LABELS[sel] and ("当前对局：" .. MODE_LABELS[sel])) or cnt
         if (matched and reason > 0) or failed_start then
             lb.feedback_text, lb.last_reason = REFUSAL[reason] or REFUSAL[7], reason
         elseif left and pending.from_cancel then

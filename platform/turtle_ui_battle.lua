@@ -4,13 +4,14 @@ local common = require("turtle_ui_common")
 
 local M = {}
 
-local C_SHADOW_MEADOW = common.hex("#4A6E38", 110)
-local C_SHADOW_MESA = common.hex("#7A4A33", 125)
-local C_LV_BG = common.hex("#2B150A", 112)
-local C_LV_GOLD = common.hex("#FFF5CC")
-local C_PERK_BG = common.hex("#4E7A38", 240)
-local C_PERK_TXT = common.hex("#FFFDF5")
-local C_LIFE_COUNT = common.hex("#FFFDF5")
+local T = common.THEME
+local C_SHADOW_MEADOW = common.hex(T.pad_shadow, 110)
+local C_SHADOW_MESA = common.hex(T.pad_mesa_shadow or "#7A4A33", 125)
+local C_LV_BG = common.hex(T.lv_bg, 200)
+local C_LV_GOLD = common.hex(T.cream)
+local C_PERK_BG = common.hex(T.perk_green, 240)
+local C_PERK_TXT = common.hex(T.cream)
+local C_LIFE_COUNT = common.hex(T.ink)
 
 local POP_HEX = {
     loss = "#FF4D5E",
@@ -56,7 +57,7 @@ local function format_event_banner(bvm, pet_index)
     local f = bvm.frame
     local ev = (f and f.displayEvent) or (f and f.event)
     local meta = (f and f.displayMeta) or (f and f.eventMeta)
-    if not ev then return string.format("第 %d 轮 · 战斗开始", bvm.round or 1) end
+    if not ev then return string.format("第 %d 轮 战斗开始", bvm.round or 1) end
     local function uname(id)
         if not id then return "小动物" end
         local entry = pet_index and pet_index.by_id and pet_index.by_id[id]
@@ -64,7 +65,7 @@ local function format_event_banner(bvm, pet_index)
     end
     local t = ev.type
     if t == "start" then
-        return string.format("第 %d 轮 · 战斗开始", bvm.round or 1)
+        return string.format("第 %d 轮 战斗开始", bvm.round or 1)
     elseif t == "attack" then
         return string.format("%s 发起冲锋", uname(ev.id or ev.source_id))
     elseif t == "damage" then
@@ -109,7 +110,7 @@ local function format_event_banner(bvm, pet_index)
     elseif t == "transform" then
         return string.format("%s 形态变化", uname(ev.id))
     elseif t == "result" then
-        return "战斗结束 · " .. (bvm.outcome_label or "")
+        return "战斗结束 " .. (bvm.outcome_label or "")
     end
     return string.format("战斗进行中（第 %d / %d 步）", bvm.commit_index or 0, bvm.total_commits or 0)
 end
@@ -250,7 +251,7 @@ local function render_vfx(battle_front, frame, reduce_flash)
             node:SetAnchoredPosition(map_x(p.x), common.COORDS.battle_y + (p.y or 96) + (p.floatY or 0) + 22)
             local sc = p.scale or 1
             pcall(node.SetLocalScale, node, sc, sc, 1)
-            node.text = p.text
+            node.text = common.normalize_stat_text(p.text)
             local a = math.floor(math.max(0, math.min(1, p.alpha or 1)) * 255)
             local col = common.hex(POP_HEX[p.label] or POP_HEX.state, a)
             pcall(function() node.fontColor = col end)
@@ -282,8 +283,8 @@ local function render_player_tag(stage, tag, hud, team_name)
     local width = (grouped and 656 or 284) + extra_width
     local heart_x = -446 + extra_width
     tag:SetAnchoredPosition(-602 + width / 2, -322); tag:SetSizeDelta(width, 38)
-    local wins_text = hud.wins_unknown and "—" or tostring(hud.wins or 0)
-    tag.text = string.format(" %s · 胜 %s", team_name or "我方阵容", wins_text)
+    local wins_text = hud.wins_unknown and "—" or (tostring(hud.wins or 0) .. " 胜")
+    tag.text = string.format(" %s  %s", team_name or "我方阵容", wins_text)
 
     if grouped then
         render_life_count(stage, "WinVal", 1, lives, true, heart_x, 230)
@@ -526,7 +527,7 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
     battle_front:GetChild("BtnSpeedLabel").text = tostring(bvm.speed or 1) .. "x"
     battle_front:GetChild("EventText").text = format_event_banner(bvm, pet_index)
     render_player_tag(stage, battle_front:GetChild("PlayerTag"), vm.hud or {}, vm.team_name)
-    battle_front:GetChild("EnemyTag").text = "对手 · " .. tostring(bvm.opponent_label or "镜像战队")
+    battle_front:GetChild("EnemyTag").text = "对手 " .. tostring(bvm.opponent_label or "镜像战队")
 
     render_vfx(battle_front, frame, reduce_flash)
 end

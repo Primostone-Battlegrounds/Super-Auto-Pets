@@ -57,9 +57,9 @@ function vm.error_message(reason, context)
         if context == "buy_full" then
             return "阵容已满（5/5），可合并同名友军或先出售一名队员。"
         elseif context == "feed_empty" then
-            return "阵容为空，请先上阵至少一只小动物再使用群体食物。"
+            return "场上还没有小动物，先买一只宠物上阵再喂食（未消耗金币）。"
         elseif context == "feed_target" then
-            return "请先选择一名友军作为喂食目标。"
+            return "请点选或拖到一名友军身上喂食（未消耗金币）。"
         end
     end
     return ERROR_MESSAGES[reason] or "操作未能完成，请稍后重试。"
@@ -119,6 +119,7 @@ function vm.build(snap, selection, catalog, art, pet_index)
                 temp_atk = unit.temp_atk or 0, temp_hp = unit.temp_hp or 0,
                 level = unit.level, xp = unit.xp, perk = unit.perk,
                 perk_name = perk_entry and perk_entry.name or nil,
+                triggers_used = unit.triggers_used or 0,
                 sell_value = (unit.level or 1) + (unit.cake_bonus or 0),
                 can_merge = (id_counts[unit.id] or 0) > 1, selected = selected,
             }
@@ -148,9 +149,16 @@ function vm.build(snap, selection, catalog, art, pet_index)
         local sk, si = selection.kind, selection.index
         if sk == "team" and snap.team[si] then
             local unit = snap.team[si]
+            local max_other_hp = 0
+            for idx, other in ipairs(snap.team or {}) do
+                if idx ~= si and (other.health or 0) > max_other_hp then
+                    max_other_hp = other.health or 0
+                end
+            end
             tooltip = petpedia.build_tooltip({
                 kind = "team", unit = unit, slot = si, team_size = #team,
                 has_same_ally = (id_counts[unit.id] or 0) > 1,
+                max_other_ally_hp = max_other_hp,
             }, catalog, art, pet_index)
         elseif (sk == "pet" and snap.pets[si]) or (sk == "reward" and snap.rewards[si]) then
             local offer = sk == "reward" and snap.rewards[si] or snap.pets[si]

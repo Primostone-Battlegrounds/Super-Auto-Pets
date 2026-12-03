@@ -919,7 +919,7 @@ function tests.friend_1v1_button_isolation_does_not_overwrite_room_button()
         status_text = "已进入 2 人", feedback_text = "正在发起好友 1v1…",
     })
     assert(nodes.BtnDuelLabel.text == "正在进入 1v1…", "BtnDuel must show pending state")
-    assert(nodes.BtnRoomLabel.text == "开始对局 · 八人吃鸡", "BtnRoom must NEVER be overwritten by Friend 1v1 pending")
+    assert(nodes.BtnRoomLabel.text:find("八人锦标赛", 1, true), "BtnRoom must NEVER be overwritten by Friend 1v1 pending")
     assert(nodes.BtnContinueLabel.text == "取消开局", "Cancel CTA must appear during start_pending before ACK")
 
     -- Friend 1v1 ready (reason=10) updates BtnDuel to waiting and Continue to cancel ready
@@ -927,10 +927,10 @@ function tests.friend_1v1_button_isolation_does_not_overwrite_room_button()
         connected = true, synced = true, mode = nil, phase = 0, participant = 0,
         friend_ready = true, pending = false, start_pending = false, starting = false, ending = false,
         cancel_pending = false, confirm_fill = false, present = 2, waiting = 0,
-        status_text = "已准备 · 等待好友确认 1v1", feedback_text = "",
+        status_text = "已准备，等待好友确认 1v1", feedback_text = "",
     })
     assert(nodes.BtnDuelLabel.text == "等待好友准备…", "BtnDuel must show friend_ready state")
-    assert(nodes.BtnRoomLabel.text == "开始对局 · 八人吃鸡", "BtnRoom stays solo-local")
+    assert(nodes.BtnRoomLabel.text:find("八人锦标赛", 1, true), "BtnRoom stays solo-local")
     assert(nodes.BtnContinueLabel.text == "取消准备", "Cancel ready CTA must appear during friend_ready")
 end
 

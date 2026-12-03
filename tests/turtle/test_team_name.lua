@@ -188,7 +188,7 @@ local function test_native_first_battle_button()
     assert(client:skip_battle() and client:return_to_lobby() and client:continue_match())
     assert(client:view_model().team_name == chosen and client:next_round())
     click("TopHud/BtnSettingsHit")
-    assert(overlay("SettingsBody/ToggleSoundHit").w == 420)
+    assert(overlay("SettingsBody/ToggleSoundHit").w == 430)
     click("Overlays/BtnCloseHit")
     local before_second_battle = rendered_battles
     click("ShopFront/BtnBattleHit")

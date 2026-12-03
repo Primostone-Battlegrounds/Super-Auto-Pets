@@ -168,8 +168,9 @@ local function build_mock_root()
             make_node("TipCoinIcon"), make_node("TipCoinVal"),
             make_node("Body"),
         }),
-        make_node("BtnRerollCoin"), make_node("BtnSellCoin"),
-        make_node("ToastBar", 132, -314, 412, 48),
+        make_node("BtnRerollCoin"), make_node("BtnSellCoin"), make_node("CtxActionLip"),
+        make_node("BtnCoachSkipLabel"), make_node("BtnCoachSkipHit"),
+        make_node("ToastBar", 96, -314, 344, 46),
     }
     for _, b in ipairs({"BtnReroll", "BtnFreeze", "BtnSell", "BtnBattle"}) do add_all(sf_ch, make_btn(b)) end
 
@@ -178,6 +179,7 @@ local function build_mock_root()
         make_node("SettingsBody", 0, 0, 0, 0, {
             make_node("ToggleSoundLabel"), make_node("ToggleSoundHit"),
             make_node("ToggleShakeLabel"), make_node("ToggleShakeHit"),
+            make_node("ToggleFlashLabel"), make_node("ToggleFlashHit"),
             make_node("ToggleSpeedLabel"), make_node("ToggleSpeedHit"),
             make_node("ToggleTipsLabel"), make_node("ToggleTipsHit"),
         }),
@@ -279,8 +281,11 @@ end
 -- Enter Arena shop
 stage:FindChild("LobbyFront/BtnArenaHit"):fire("CursorClick")
 local toast = stage:FindChild("ShopFront/ToastBar")
-assert(not string.find(toast.text or "", "新手", 1, true), "ToastBar must not show cluttered beginner 1/3..3/3 text")
-assert(toast.visible == false, "ToastBar must be hidden when idle on round 1")
+assert(toast.visible == true and toast.text:find("引导 1/3", 1, true), "Round-1 non-blocking 3-step coach must be active on entry")
+assert(stage:FindChild("ShopFront/BtnFreezeBg").visible == false and stage:FindChild("ShopFront/BtnFreezeHit").active == false,
+    "BtnFreeze must be hidden + Hit inactive when no shop item is selected")
+assert(stage:FindChild("ShopFront/BtnSellBg").visible == false and stage:FindChild("ShopFront/BtnSellHit").active == false,
+    "BtnSell must be hidden + Hit inactive when no team pet is selected")
 assert(stage:FindChild("TopHud/GoldVal").text == "10", "started with 10 gold")
 
 -- 1. Drag Offer1 -> Team1 (Desktop 1600x900 @ 1.25x scale)
@@ -334,7 +339,8 @@ assert(stage:FindChild("TopHud/GoldVal").text == "2", "dragging Team1 onto Sell 
 drag_between(offer3_hit, common.COORDS.shop_offer_x[3], common.COORDS.shop_shelf_y, 500, 200, 17)
 assert(stage:FindChild("ShopFront/Tooltip").visible == false, "cancelled drag must not trigger trailing click/selection")
 
--- 9. Feedback TTL expires -> ToastBar hides cleanly (no idle clutter)
+-- 9. Skip coach + feedback TTL expires -> ToastBar hides cleanly (no idle clutter)
+stage:FindChild("ShopFront/BtnCoachSkipHit"):fire("CursorClick")
 OnUpdate(5.0)
 assert(toast.visible == false, "ToastBar must hide cleanly after transient feedback expires")
 assert(toast.text == "", "ToastBar text must be empty when idle")
@@ -381,11 +387,11 @@ end
 
 local cases = {
     {name = "buy", team_size = 0, source = offer1_path, x = offer_x[1], y = shelf_y,
-        target_x = team_x[1], target_y = team_y, hint = "松手购买"},
+        target_x = team_x[1], target_y = team_y, hint = "松手购买上阵"},
     {name = "merge", team_size = 2, source = team1_path, x = team_x[1], y = team_y,
-        target_x = team_x[2], target_y = team_y, hint = "松手合体"},
+        target_x = team_x[2], target_y = team_y, hint = "松手合体升星"},
     {name = "sell", team_size = 1, source = team1_path, x = team_x[1], y = team_y,
-        target_x = -170, target_y = -314, hint = "松手出售 +1"},
+        target_x = -170, target_y = -314, hint = "松手出售 +1 金币"},
     {name = "freeze", team_size = 0, source = offer1_path, x = offer_x[1], y = shelf_y,
         target_x = -340, target_y = -314, hint = "松手冻结"},
     {name = "freeze without CursorDown", team_size = 0, source = offer1_path, x = offer_x[1], y = shelf_y,
@@ -406,8 +412,9 @@ for _, case in ipairs(cases) do
         end
         OnUpdate(5.0) -- Clear feedback from fixture purchases before starting the drag.
         local before, idle_indicators = read_shop_state(), read_drop_indicators()
-        local idle_hint
-        if case.team_size == 0 then idle_hint = assert(test_client:view_model().hud.beginner_tip) end
+        local vm_idle = test_client:view_model()
+        local idle_hint = (vm_idle.coach and vm_idle.coach.active and vm_idle.coach.text)
+            or (case.team_size == 0 and assert(vm_idle.hud.beginner_tip) or nil)
         local hit = stage:FindChild(case.source .. "/Hit")
         local release = drag_to(hit, case.x, case.y, case.target_x, case.target_y, 20, case.skip_down)
         local drag_toast = stage:FindChild("ShopFront/ToastBar")
@@ -464,7 +471,7 @@ do
     click("OfferFront/Food2/Hit")
     local function assert_food_hint(frozen, action, note)
         local tooltip = stage:FindChild("ShopFront/Tooltip")
-        assert(tooltip.visible and tooltip:GetChild("Header").text == "面包屑 · 食物")
+        assert(tooltip.visible and tooltip:GetChild("Header").text == "面包屑  食物")
         assert(shop().foods[2].frozen == frozen and stage:FindChild("OfferFront/Food2/FreezeIcon").visible == frozen)
         assert(stage:FindChild("ShopFront/BtnFreezeLabel").text == action)
         local body = tooltip:GetChild("Body").text
@@ -558,7 +565,7 @@ for _, case in ipairs(duel_cases) do
         local hit = stage:FindChild(team1_path .. "/Hit")
         local toast = stage:FindChild("ShopFront/ToastBar")
         local hover = drag_to(hit, team_x[1], team_y, team_x[2], team_y, 30)
-        assert(toast.visible and toast.text == "松手合体", "expected same-species drag preview")
+        assert(toast.visible and toast.text == "松手合体升星", "expected same-species drag preview")
         local round, uid = case.round or 1, case.uid or 1
         local sequence = (case.uid or case.round) and 2 or 1
         duel_view(2, round, sequence, uid, 59)
@@ -580,7 +587,10 @@ for _, case in ipairs(duel_cases) do
             duel_view(3, round, sequence + 1, uid, 58, packet[8])
             assert(online.pending_action() == nil, "fixture must acknowledge the first operation")
         else
-            assert(not toast.visible, "cancellation must clear the drop preview")
+            local vm_after = test_client:view_model()
+            local coach_msg = vm_after.coach and vm_after.coach.active and vm_after.coach.text or nil
+            assert(toast.text ~= "松手合体升星" and (not toast.visible or toast.text == coach_msg),
+                "cancellation must clear the drop preview")
             assert(stage:FindChild("TopHud/GoldVal").text == "4", "cancellation must leave gold unchanged")
         end
         hit:fire("CursorEndDrag", release)
@@ -650,7 +660,9 @@ for _, case in ipairs(market_cases) do
             duel_view(3, 1, sequence + 1, 1, 58, packet[8], market)
             assert(not online.pending_action(), "fixture must acknowledge the first operation")
         else
-            assert(not toast.visible and not online.pending_action(), "stale drag must clear the preview")
+            local vm_after = test_client:view_model()
+            local coach_msg = vm_after.coach and vm_after.coach.active and vm_after.coach.text or nil
+            assert((not toast.visible or toast.text == coach_msg) and not online.pending_action(), "stale drag must clear the preview")
         end
         hit:fire("CursorEndDrag", release)
         hit:fire("CursorClick", release)
@@ -985,7 +997,10 @@ local function check_interleaved_touch(mode, seed_value, fresh_first, unnumbered
     end
     if mode == "friend_duel" then
         OnDisable()
-        assert(not stage:FindChild("ShopFront/ToastBar").visible, "disable must clear the drag preview")
+        local tb = stage:FindChild("ShopFront/ToastBar")
+        local vm_dis = test_client:view_model()
+        local coach_msg = vm_dis.coach and vm_dis.coach.active and vm_dis.coach.text or nil
+        assert(tb.text ~= "松手冻结" and (not tb.visible or tb.text == coach_msg), "disable must clear the drag preview")
         OnEnable()
     else
         interrupt_for_lobby()
@@ -1221,7 +1236,7 @@ click("TopHud/BtnLobbyHit")
 click("Overlays/BtnConfirmHit")
 assert(path("LobbyFront").visible)
 click("LobbyFront/BtnCodexHit")
-assert(path("PetpediaFront/Counts").text == "60宠物 · 1树懒 · 7召唤 · 27食物 · 11装备")
+assert(path("PetpediaFront/Counts").text == "60宠物 1树懒 7召唤 27食物 11装备")
 assert(path("PetpediaFront/TabPetsLabel").text == "宠物 (60)")
 assert(path("PetpediaFront/PageInfo").text == "第 1 / 10 页")
 click("PetpediaFront/BtnNextPageHit")
