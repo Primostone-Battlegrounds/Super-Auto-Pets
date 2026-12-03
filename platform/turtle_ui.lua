@@ -182,6 +182,11 @@ local function page_food(next_offset)
     food_offset = next_offset
 end
 
+local same_drag_source
+local function is_room_stock_drag(vm, d)
+    return vm.mode == "room" and (d.kind == "pet" or d.kind == "food")
+end
+
 local function refresh_all()
     if not app or not stage then return end
     local vm = app.view_model()
@@ -228,6 +233,9 @@ local function refresh_all()
             last_fb_seq, feedback_ttl = vm.last_feedback.seq, 4.0
         end
         ui_shop.render(stage, pool, vm, {food_offset = food_offset, show_fb = feedback_ttl > 0})
+        if drag and is_room_stock_drag(vm, drag) and not overlay_open() and same_drag_source(vm, drag) then
+            ui_shop.render_drag_preview(stage, pool, vm, drag)
+        end
     elseif scr == "battle" then ui_battle.render(stage, pool, vm, raw_client.pet_index, idle_clock)
     elseif scr == "settlement" then ui_overlays.render_settlement(stage, pool, vm)
     elseif scr == "petpedia" then ui_overlays.render_petpedia(stage, pool, vm) end
@@ -287,32 +295,33 @@ local function event_to_stage_pos(event)
     return (ux - cw * 0.5) / sx, (uy - ch * 0.5) / sy
 end
 
+local DRAG_SHELVES = {team = "team_slots", pet = "pets", food = "foods", reward = "rewards"}
+local function drag_source_item(vm, kind, index)
+    local shelf = vm and vm.shop and vm.shop[DRAG_SHELVES[kind]]
+    local item = shelf and shelf[index]
+    if item and not item.empty then return item end
+end
+
 local function drag_source_info(vm, kind, ri, slot_idx)
-    local shop_vm = vm and vm.shop
-    if not shop_vm then return nil end
-    local item, tag, bx, by
+    local item = drag_source_item(vm, kind, ri)
+    if not item then return nil end
+    local tag, bx, by
     if kind == "team" then
-        item = shop_vm.team_slots and shop_vm.team_slots[ri]
         tag, bx, by = "team_" .. tostring(slot_idx), common.COORDS.shop_team_x[slot_idx], common.COORDS.shop_team_y + 10
     elseif kind == "pet" then
-        item = shop_vm.pets and shop_vm.pets[ri]
         tag, bx, by = "pet_" .. tostring(slot_idx), common.COORDS.shop_offer_x[slot_idx], common.COORDS.shop_shelf_y + 16
     elseif kind == "food" then
-        item = shop_vm.foods and shop_vm.foods[ri]
         tag, bx, by = "food_" .. tostring(slot_idx), common.COORDS.shop_food_x[slot_idx], common.COORDS.shop_shelf_y + 18
     elseif kind == "reward" then
-        item = shop_vm.rewards and shop_vm.rewards[ri]
         tag, bx, by = "reward_1", common.COORDS.shop_reward_x, common.COORDS.shop_shelf_y + 16
     end
-    if not item or item.empty then return nil end
     return {item = item, tag = tag, base_x = bx, base_y = by}
 end
 
-local function same_drag_source(vm, d)
+same_drag_source = function(vm, d)
     if d.session ~= raw_client.session or not vm.shop or d.round ~= vm.shop.round then return false end
-    local current = drag_source_info(vm, d.kind, d.index, d.slot_idx)
-    if not current then return false end
-    local item = current.item
+    local item = drag_source_item(vm, d.kind, d.index)
+    if not item then return false end
     if d.kind == "team" then
         return item.uid and item.uid ~= 0 and item.uid == d.item.uid
     end
@@ -448,12 +457,14 @@ local function wire_shop_slot(path, kind, idx)
     if DRAG then
         bind_ev(hit, DRAG, function(event)
             if not owns_drag(event) or overlay_open() or not raw_client or raw_client.screen ~= "shop" then return end
+            local vm = app.view_model()
+            if is_room_stock_drag(vm, drag) and not same_drag_source(vm, drag) then return end
             local lx, ly = event_to_stage_pos(event)
             if lx and ly then
                 drag.x, drag.y = lx, ly
                 drag.target_kind, drag.target_idx = hit_test_drop(lx, ly, drag.kind, drag.item)
             end
-            ui_shop.render_drag_preview(stage, pool, app.view_model(), drag)
+            ui_shop.render_drag_preview(stage, pool, vm, drag)
         end)
     end
     if END_DRAG then
