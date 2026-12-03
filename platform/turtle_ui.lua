@@ -145,6 +145,11 @@ local function refresh_all()
         local total_foods = ui_shop.food_slot_count(foods)
         if total_foods <= 2 or food_offset >= total_foods then food_offset = 0
         elseif food_offset > 0 then
+            if total_foods % 2 == 0 and food_offset % 2 == 1 then
+                -- Align to the even cycle while keeping an occupied neighbor in view.
+                local first = foods[food_offset + 1]
+                food_offset = (first and not first.empty) and food_offset - 1 or (food_offset + 1) % total_foods
+            end
             local f1, f2 = foods[food_offset + 1], foods[food_offset + 2]
             if (not f1 or f1.empty) and (not f2 or f2.empty) then food_offset = 0 end
         end
@@ -453,8 +458,16 @@ local function wire_all()
     wire_shop_slot("OfferFront/Reward1/Hit", "reward", 1)
     on_click("ShopFront/BtnFoodNextHit", function()
         local shop = app.view_model().shop
-        local total = ui_shop.food_slot_count(shop and shop.foods or {})
-        food_offset = total > 2 and ((food_offset + 2) % total) or 0
+        local foods = shop and shop.foods or {}
+        local total = ui_shop.food_slot_count(foods)
+        if total > 2 then
+            for _ = 1, total do
+                food_offset = (food_offset + 2) % total
+                local first, second = foods[food_offset + 1], foods[food_offset + 2]
+                if (first and not first.empty) or (second and not second.empty) then return end
+            end
+        end
+        food_offset = 0
     end)
     on_click("ShopFront/BtnRerollHit", function() food_offset = 0; app.reroll() end)
     on_click("ShopFront/BtnFreezeHit", function()
