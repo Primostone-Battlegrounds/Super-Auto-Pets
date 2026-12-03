@@ -2,7 +2,7 @@ name: PR metadata
 
 on:
   pull_request:
-    branches: [main, release, 'releases/**']
+    branches: [main, 'release/*']
     types: [opened, synchronize, reopened, ready_for_review, edited]
 
 permissions:
