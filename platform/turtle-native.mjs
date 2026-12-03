@@ -12,6 +12,7 @@ export {
   turtleSoloPlayerVariables,
   turtleSignals,
   turtleSoloSignals,
+  achievementConfig,
 } from './turtle_online_graphs.mjs';
 
 export const turtleInterface = 'AutoPetsTurtleV3';
@@ -20,6 +21,7 @@ export const turtleSeed = 7;
 
 export const soloEngineAndStateModules = [
   'autopets.rng',
+  'autopets.audio_catalog',
   'autopets.juice',
   'autopets.data',
   'autopets.animal_ability',
@@ -67,6 +69,7 @@ export const artModules = [
 ];
 
 export const soloUiModules = [
+  'turtle_achievements',
   'turtle_ui_common',
   'turtle_shop_juice',
   'turtle_ui_shop',
@@ -102,9 +105,10 @@ export const clientModules = [
   ...uiModules,
 ];
 
-// Backward-compatible list of all 25 core Turtle Pack modules
+// Backward-compatible list of all core Turtle Pack modules
 export const turtleModules = [
   'autopets.rng',
+  'autopets.audio_catalog',
   'autopets.juice',
   'autopets.art_palette',
   'autopets.art_turtle_t1_t3',
@@ -324,6 +328,7 @@ export function bundleTurtlePackages(parse, buildStartupLog, opts = {}) {
       `    friend_duel = ${friendDuel ? 'true' : 'false'},`,
       '    art = art_pkg,',
       ...(friendDuel ? ['    online_bridge = loadPkgModule("turtle_online_bridge"),'] : []),
+      '    achievements = loadPkgModule("turtle_achievements"),',
       '    create_client = engine_pkg.create_client,',
       '    client_state = loadPkgModule("turtle_client_state"),',
       '    ui_common = loadPkgModule("turtle_ui_common"),',

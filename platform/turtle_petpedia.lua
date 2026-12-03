@@ -41,32 +41,47 @@ local AUTO_TARGET_FOODS = {
 
 local PHASE_LABELS = {battle = "战斗生效", shop = "商店生效", both = "商店与战斗生效"}
 
--- Spawned food / summon token / combat perk onboarding glossary
+local function normalize_stat_text(text)
+    if type(text) ~= "string" or text == "" then return "" end
+    local s = text
+    s = s:gsub("%+(%d+)/%+(%d+)", function(a, h)
+        local an, hn = tonumber(a) or 0, tonumber(h) or 0
+        if an > 0 and hn > 0 then return string.format("攻+%d 命+%d", an, hn) end
+        if an > 0 then return string.format("攻+%d", an) end
+        if hn > 0 then return string.format("命+%d", hn) end
+        return "攻+0 命+0"
+    end)
+    s = s:gsub("0%s*金币", "免费")
+    s = s:gsub("(%d+)金币", "%1 金币")
+    return s
+end
+
+-- Spawned food / summon token / combat perk onboarding glossary (G1 unified stat & gold copy)
 petpedia.KEYWORDS = {
-    {id = "bread_crumbs", keys = {"面包屑"}, skip = {bread_crumbs = true}, text = "面包屑（0金币）：使 1 名友军 +1/+0"},
-    {id = "bus", keys = {"巴士", "公交车"}, skip = {bus = true}, text = "巴士：5/3 衍生物，自带辣椒"},
+    {id = "bread_crumbs", keys = {"面包屑"}, skip = {bread_crumbs = true}, text = "面包屑（免费）：使 1 名友军 攻+1"},
+    {id = "bus", keys = {"巴士", "公交车"}, skip = {bus = true}, text = "巴士：攻5 命3 衍生物，自带辣椒"},
     {id = "chili", keys = {"辣椒"}, skip_perk = "chili", text = "辣椒：攻击时对目标后方敌人造成 5 点伤害"},
     {id = "melon", keys = {"西瓜甲", "西瓜"}, skip_perk = "melon", text = "西瓜甲：抵挡 1 次伤害中的最多 20 点"},
     {id = "garlic", keys = {"蒜头甲", "蒜头", "大蒜"}, skip_perk = "garlic", text = "蒜头甲：受到伤害减少 2 点（最少 1 点）"},
-    {id = "honey", keys = {"蜂蜜"}, skip_perk = "honey", text = "蜂蜜：阵亡时召唤 1 只 1/1 蜜蜂"},
-    {id = "bee", keys = {"蜜蜂"}, skip = {bee = true}, text = "蜜蜂：1/1 衍生物"},
-    {id = "chocolate_milk", keys = {"巧克力牛奶"}, skip = {chocolate_milk = true, better_chocolate_milk = true, best_chocolate_milk = true}, text = "巧克力牛奶（0金币）：使 1 名友军 +1 攻击（随奶牛等级提升）"},
-    {id = "milk", keys = {"牛奶"}, skip = {milk = true, better_milk = true, best_milk = true, chocolate_milk = true, better_chocolate_milk = true, best_chocolate_milk = true}, text = "牛奶（0金币）：使 1 名友军 +1/+2（随奶牛等级提升）"},
+    {id = "honey", keys = {"蜂蜜"}, skip_perk = "honey", text = "蜂蜜：阵亡时召唤 1 只 攻1 命1 蜜蜂"},
+    {id = "bee", keys = {"蜜蜂"}, skip = {bee = true}, text = "蜜蜂：攻1 命1 衍生物"},
+    {id = "chocolate_milk", keys = {"巧克力牛奶"}, skip = {chocolate_milk = true, better_chocolate_milk = true, best_chocolate_milk = true}, text = "巧克力牛奶（免费）：使 1 名友军 攻+1（随奶牛等级提升）"},
+    {id = "milk", keys = {"牛奶"}, skip = {milk = true, better_milk = true, best_milk = true, chocolate_milk = true, better_chocolate_milk = true, best_chocolate_milk = true}, text = "牛奶（免费）：使 1 名友军 攻+1 命+2（随奶牛等级提升）"},
     {id = "peanut", keys = {"花生"}, skip_perk = "peanut", text = "花生：攻击造成伤害即可直接击倒目标"},
     {id = "coconut", keys = {"椰子盾", "椰子"}, skip_perk = "coconut", text = "椰子盾：完全抵挡下一次受到的伤害"},
-    {id = "steak", keys = {"牛排"}, skip_perk = "steak", text = "牛排：下次攻击额外造成 +20 伤害"},
-    {id = "meat_bone", keys = {"带肉骨头", "肉骨头"}, skip_perk = "meat_bone", text = "肉骨头：攻击额外造成 +3 伤害"},
-    {id = "zombie_cricket", keys = {"僵尸蟋蟀"}, skip = {zombie_cricket = true}, text = "僵尸蟋蟀：1/1 衍生物（随等级提升）"},
-    {id = "zombie_fly", keys = {"僵尸苍蝇"}, skip = {zombie_fly = true}, text = "僵尸苍蝇：4/4 衍生物（随等级提升）"},
-    {id = "ram", keys = {"公羊"}, skip = {ram = true}, text = "公羊：2/2 衍生物（随等级提升）"},
-    {id = "dirty_rat", keys = {"脏老鼠"}, skip = {dirty_rat = true}, text = "脏老鼠：在敌方前排召唤 1/1 敌方单位"},
-    {id = "chick", keys = {"小鸡"}, skip = {chick = true}, text = "小鸡：公鸡半攻/1血 衍生物"},
-    {id = "mushroom", keys = {"蘑菇"}, skip_perk = "mushroom", text = "蘑菇：阵亡时复活为 1/1 本体"},
-    {id = "weak", keys = {"弱化"}, text = "弱化：受到的所有伤害额外 +3"},
+    {id = "steak", keys = {"牛排"}, skip_perk = "steak", text = "牛排：下次攻击额外造成 20 点伤害"},
+    {id = "meat_bone", keys = {"带肉骨头", "肉骨头"}, skip_perk = "meat_bone", text = "肉骨头：攻击额外造成 3 点伤害"},
+    {id = "zombie_cricket", keys = {"僵尸蟋蟀"}, skip = {zombie_cricket = true}, text = "僵尸蟋蟀：攻1 命1 衍生物（随等级提升）"},
+    {id = "zombie_fly", keys = {"僵尸苍蝇"}, skip = {zombie_fly = true}, text = "僵尸苍蝇：攻4 命4 衍生物（随等级提升）"},
+    {id = "ram", keys = {"公羊"}, skip = {ram = true}, text = "公羊：攻2 命2 衍生物（随等级提升）"},
+    {id = "dirty_rat", keys = {"脏老鼠"}, skip = {dirty_rat = true}, text = "脏老鼠：在敌方前排召唤 攻1 命1 敌方单位"},
+    {id = "chick", keys = {"小鸡"}, skip = {chick = true}, text = "小鸡：继承公鸡一半攻击、命1 的衍生物"},
+    {id = "mushroom", keys = {"蘑菇"}, skip_perk = "mushroom", text = "蘑菇：阵亡时复活为 攻1 命1 本体"},
+    {id = "weak", keys = {"弱化"}, text = "弱化：受到的所有伤害额外增加 3 点"},
     {id = "sleeping_pill", keys = {"安眠药"}, skip = {sleeping_pill = true}, text = "安眠药：在商店内使 1 名友军触发阵亡效果"},
     {id = "cake", keys = {"蛋糕装备"}, skip_perk = "cake", text = "蛋糕：回合结束时出售价值 +1 金币"},
-    {id = "bread", keys = {"面包装备"}, skip_perk = "bread", text = "面包：回合结束时临时 +7 生命"},
-    {id = "apple", keys = {"苹果"}, skip = {apple = true, better_apple = true, best_apple = true}, text = "苹果：使 1 名友军永久 +1/+1（随蠕虫等级提升）"},
+    {id = "bread", keys = {"面包装备"}, skip_perk = "bread", text = "面包：回合结束时临时 命+7"},
+    {id = "apple", keys = {"苹果"}, skip = {apple = true, better_apple = true, best_apple = true}, text = "苹果：使 1 名友军永久 攻+1 命+1（随蠕虫等级提升）"},
 }
 
 function petpedia.keyword_hint_for(entry)
@@ -102,25 +117,28 @@ petpedia.CATEGORIES = {
 local FORMAL_CATEGORIES = {{id = "pets", label = "常规宠物"}, {id = "foods", label = "食物"}}
 
 local function format_trigger(trigger)
-    if not trigger then return "被动 / 无触发" end
+    if not trigger then return "无触发" end
     if type(trigger) == "string" then return TRIGGER_LABELS[trigger] or trigger end
     local parts = {}
     for _, key in ipairs(trigger) do parts[#parts + 1] = TRIGGER_LABELS[key] or key end
-    return #parts > 0 and table.concat(parts, " / ") or "被动 / 无触发"
+    return #parts > 0 and table.concat(parts, " / ") or "无触发"
 end
 
 local function copy_desc(desc)
     if type(desc) == "table" then
-        return {desc[1] or "", desc[2] or desc[1] or "", desc[3] or desc[2] or desc[1] or ""}
+        local d1 = normalize_stat_text(desc[1] or "")
+        local d2 = normalize_stat_text(desc[2] or d1)
+        local d3 = normalize_stat_text(desc[3] or d2)
+        return {d1, d2, d3}
     end
-    local text = type(desc) == "string" and desc or ""
+    local text = normalize_stat_text(type(desc) == "string" and desc or "")
     return {text, text, text}
 end
 
 local function tier_label(tier, kind, generated, rare)
     if kind == "perk" then return "装备" end
     if kind == "token" then return "召唤物" end
-    if rare then return "稀有 · ★1" end
+    if rare then return "稀有 ★1" end
     if generated then return "衍生食物" end
     return string.format("★%d", tier or 1)
 end
@@ -223,9 +241,14 @@ function petpedia.build_index(catalog, art, formal)
         reg_release(id, "token", tok.name, 0, tok.attack, tok.health, nil, nil, "战斗召唤衍生物。")
     end
     for _, f in ipairs(release_data.foods or {}) do
-        local extra = (f.adjacent_attack or 0) > 0 and string.format("，相邻友军 +%d攻", f.adjacent_attack) or ""
-        if (f.adjacent_health or 0) > 0 then extra = extra .. string.format("，相邻友军 +%d命", f.adjacent_health) end
-        local fd = string.format("使目标友军获得 +%d/+%d%s。", f.attack or 0, f.health or 0, extra)
+        local parts = {}
+        if (f.attack or 0) > 0 then parts[#parts + 1] = string.format("攻+%d", f.attack) end
+        if (f.health or 0) > 0 then parts[#parts + 1] = string.format("命+%d", f.health) end
+        local adj = {}
+        if (f.adjacent_attack or 0) > 0 then adj[#adj + 1] = string.format("攻+%d", f.adjacent_attack) end
+        if (f.adjacent_health or 0) > 0 then adj[#adj + 1] = string.format("命+%d", f.adjacent_health) end
+        local extra = #adj > 0 and ("，相邻友军 " .. table.concat(adj, " ")) or ""
+        local fd = string.format("使目标友军获得 %s%s。", #parts > 0 and table.concat(parts, " ") or "增益", extra)
         local entry = reg_release(f.id, "food", f.name, f.tier, nil, nil, 3, nil, fd)
         if formal then list_entry(entry, {"foods", "foods_regular"}) end
     end
@@ -297,6 +320,45 @@ local function xp_info(level, xp)
     return 2, string.format("Lv1 (%d/2 升2星)", xp)
 end
 
+-- Per-turn / per-battle trigger caps matching src/autopets/turtle/tiers/*.lua
+local TRIGGER_LIMITS = {
+    cat = 2,
+    dragon = 4,
+    fly = 3,
+    ox = "level",
+    hippo = 3,
+    gorilla = "level",
+    snake = 5,
+}
+
+function petpedia.trigger_limit_for(id, level)
+    local lim = TRIGGER_LIMITS[id]
+    if lim == "level" then return math.max(1, math.min(3, tonumber(level) or 1)) end
+    return lim
+end
+
+local function compute_live_preview(id, level, atk, ctx)
+    local lv = math.max(1, math.min(3, tonumber(level) or 1))
+    local a = tonumber(atk) or 0
+    if id == "dodo" and a > 0 then
+        local gain = math.floor(a * lv / 2)
+        return string.format("当前预计：前方友军 攻+%d", gain)
+    elseif id == "crab" then
+        local best_hp = tonumber(ctx and ctx.max_other_ally_hp) or 0
+        local gain = math.floor(best_hp * lv / 4)
+        return best_hp > 0
+            and string.format("当前预计：额外获得 命+%d", gain)
+            or "当前预计：需有其他友军提供生命值"
+    elseif id == "rooster" and a > 0 then
+        local chick_atk = math.max(1, math.floor(a / 2))
+        return string.format("当前预计：召唤 %d 只 攻%d 命1 小鸡", lv, chick_atk)
+    elseif id == "leopard" and a > 0 then
+        local dmg = math.max(1, math.floor(a / 2))
+        return string.format("当前预计：对 %d 名敌人各造成 %d 点伤害", lv, dmg)
+    end
+    return nil
+end
+
 local function build_hints(kind, entry, ctx, offer, unit)
     local hints = {}
     if kind == "pet" or kind == "reward" then
@@ -362,6 +424,21 @@ function petpedia.build_tooltip(ctx, catalog, art, index)
     if offer and offer.frozen then tags[#tags + 1] = "已冻结" end
     if kind == "reward" then tags[#tags + 1] = "升级奖励" end
 
+    local active_desc = entry.desc[level] or entry.desc[1] or ""
+    local live_preview = (kind == "team" and unit) and compute_live_preview(entry.id, level, atk, ctx) or nil
+    local trig_lim = (kind == "team" and unit) and petpedia.trigger_limit_for(entry.id, level) or nil
+    local trig_used = (kind == "team" and unit) and (tonumber(unit.triggers_used) or 0) or nil
+    local trig_rem = (trig_lim and trig_used) and math.max(0, trig_lim - trig_used) or nil
+    local trig_exhausted = trig_rem ~= nil and trig_rem <= 0
+    if live_preview then
+        active_desc = active_desc .. "（" .. live_preview .. "）"
+    end
+    if trig_exhausted then
+        active_desc = active_desc .. "（本回合触发次数已用完）"
+    elseif trig_rem and trig_used and trig_used > 0 then
+        active_desc = active_desc .. string.format("（本回合剩余 %d/%d 次）", trig_rem, trig_lim)
+    end
+
     return {
         id = entry.id, kind = kind, entry_kind = entry.kind,
         art_id = entry.art_id, art_kind = entry.art_kind, art_layer_count = entry.art_layer_count,
@@ -375,7 +452,10 @@ function petpedia.build_tooltip(ctx, catalog, art, index)
         sell_value = unit and ((unit.level or 1) + (unit.cake_bonus or 0)) or nil,
         frozen = offer and offer.frozen == true or false, trigger_label = entry.trigger_label,
         desc = entry.desc, desc_lv1 = entry.desc_lv1, desc_lv2 = entry.desc_lv2, desc_lv3 = entry.desc_lv3,
-        active_desc = entry.desc[level] or entry.desc[1],
+        active_desc = active_desc,
+        live_preview = live_preview,
+        triggers_used = trig_used, trigger_limit = trig_lim, triggers_remaining = trig_rem,
+        trigger_exhausted = trig_exhausted,
         keyword_hint = entry.keyword_hint or petpedia.keyword_hint_for(entry),
         perk = perk_entry and {id = perk_entry.id, name = perk_entry.name, en_name = perk_entry.en_name, desc = perk_entry.summary} or nil,
         copied = copied_entry and {id = copied_entry.id, name = copied_entry.name, en_name = copied_entry.en_name} or nil,

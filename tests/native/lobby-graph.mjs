@@ -3,7 +3,7 @@ import vm from 'node:vm';
 import { assertListCapacity } from './gil-list-limits.mjs';
 
 export const GameplayMode = { Play: 'play', RoomPlay: 'room', MatchPlay: 'match' };
-const SettlementStatus = { Undefined: 'undefined' };
+const SettlementStatus = { Undefined: 'undefined', Victory: 'victory', Defeat: 'defeat' };
 
 // Runs the registered graph callbacks. The VM supplies platform nodes and events,
 // while the transpiled graph decides whom to authenticate and what to send.
@@ -18,6 +18,7 @@ export function createLobbyGraph(source, ts, id) {
   const stageVariables = new Map();
   const variables = new Map();
   const playerVariables = new Map();
+  const achievements = new Map();
   const guids = new Map([[stage, 1n]]);
   const events = new Map();
   const signals = new Map();
@@ -153,7 +154,15 @@ export function createLobbyGraph(source, ts, id) {
     },
     modifyPlayerBackgroundMusic: (...args) => effects.push(['modifyBgm', ...args]),
     startPausePlayerBackgroundMusic: (...args) => effects.push(['toggleBgm', ...args]),
+    setPlayerEscapeValidity: (...args) => effects.push(['setEscapeValidity', ...args]),
     setPlayerSettlementSuccessStatus: (...args) => effects.push(['setSettlement', ...args]),
+    setPlayerSettlementScoreboardDataDisplay: (...args) => effects.push(['setScoreboard', ...args]),
+    setPlayerSettlementRankingValue: (...args) => effects.push(['setRanking', ...args]),
+    queryIfAchievementIsCompleted: (target, serial) => achievements.get(`${target}:${serial}`) === true,
+    setAchievementProgressTally: (target, serial, tally) => {
+      effects.push(['setAchievement', target, serial, tally]);
+      if (tally >= 1n) achievements.set(`${target}:${serial}`, true);
+    },
     settleStage: () => effects.push(['settleStage']),
   };
 

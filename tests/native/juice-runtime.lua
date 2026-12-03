@@ -16,9 +16,15 @@ local native_color = setmetatable({
 })
 
 local function host(file, prefix, source, withTurtleOnline)
+    local is_turtle = file == "platform/turtle_ui.lua"
     local ui, handlers, audio, requests = {}, {}, {}, {}
-    local active, register_counts, ticking = nil, {}, false
+    local active, active_set, register_counts, ticking = nil, {}, {}, false
     local turtleApp
+    local function active_voice_count()
+        local n = 0
+        for _, v in pairs(active_set) do if v then n = n + 1 end end
+        return n
+    end
     local function node(path)
         if not ui[path] then
             ui[path] = {
@@ -75,15 +81,29 @@ local function host(file, prefix, source, withTurtleOnline)
         },
         game = {
             PlayAudio2D = function(id)
+                if is_turtle then
+                    assert(active_voice_count() < 2, "Turtle 2-voice pool must never exceed 2 concurrent voices")
+                    audio[#audio + 1] = id
+                    active_set[#audio] = true
+                    active = #audio
+                    return #audio
+                end
                 assert(not active, "PlayAudio2D must stop the previous instance first")
                 audio[#audio + 1] = id
                 active = #audio
                 return active
             end,
             StopAudio = function(handle)
+                if is_turtle then
+                    assert(active_set[handle], "StopAudio must address a live instance")
+                    active_set[handle] = nil
+                    active = next(active_set)
+                    return
+                end
                 assert(active == handle, "StopAudio must address the active instance")
                 active = nil
             end,
+            IsAudioAlive = is_turtle and function(handle) return active_set[handle] == true end or nil,
             ServerSignal = function(name)
                 local values = {signal = name}
                 return {
@@ -122,6 +142,7 @@ local function host(file, prefix, source, withTurtleOnline)
                         turtleApp = wrap_client(cs.new(opts))
                         return turtleApp
                     end,
+                    achievements = require("turtle_achievements"),
                     ui_common = require("turtle_ui_common"),
                     ui_shop = require("turtle_ui_shop"),
                     ui_battle = require("turtle_ui_battle"),
@@ -146,7 +167,7 @@ local function host(file, prefix, source, withTurtleOnline)
         hit.click(event)
     end,
         function(name, values) assert(handlers[name], "missing handler: " .. name)(name, values) end,
-        audio, function() return active end, requests, handlers, register_counts, function() return ticking end,
+        audio, function() return is_turtle and next(active_set) or active end, requests, handlers, register_counts, function() return ticking end,
         function() return turtleApp end
 end
 
@@ -271,7 +292,7 @@ test("room mirrors the second seat and samples the same poses at 3x", function()
     click("Replay/Speed")
     assert(node("Replay/Speed/Text").text == "倍速 · 1x")
     env.OnUpdate(10)
-    assert(audio[#audio] == 50931, "a left-side win is defeat for the right seat")
+    assert(audio[#audio] == juice.SOUND_HOOKS.defeat.staticId, "a left-side win is defeat for the right seat")
     env.OnDestroy()
 end)
 
@@ -311,11 +332,11 @@ test("room preempts a skill with a guard and a guard with victory", function()
     end
     assert(guard and result, "battle fixture must include shield absorption and victory")
     env.OnUpdate((guard.atMs - 1) / 1000)
-    assert(active() and audio[#audio] == 50937, "expected the opening skill transient")
+    assert(active() and audio[#audio] == juice.SOUND_HOOKS.skill.staticId, "expected the opening skill transient")
     env.OnUpdate(0.002)
-    assert(active() and audio[#audio] == 51044, "guard must win the update's arbitration")
+    assert(active() and audio[#audio] == juice.SOUND_HOOKS.guard.staticId, "guard must win the update's arbitration")
     env.OnUpdate((result.atMs - guard.atMs) / 1000)
-    assert(active() and audio[#audio] == 50915, "victory must replace the guard instance")
+    assert(active() and audio[#audio] == juice.SOUND_HOOKS.victory.staticId, "victory must replace the guard instance")
     click("Replay/Previous")
     assert(not active(), "manual steps must clear audio")
     click("Replay/Auto")
@@ -332,11 +353,11 @@ test("room preempts a skill with a guard and a guard with victory", function()
             break
         end
     end
-    assert(t > 0 and audio[#audio] == 50936 and active(), "standalone damage must play hurt")
+    assert(t > 0 and audio[#audio] == juice.SOUND_HOOKS.hurt.staticId and active(), "standalone damage must play hurt")
     for _, cue in ipairs(plan.sounds) do
         if cue.soundKey == "impact" then env.OnUpdate((cue.atMs + 1 - t) / 1000); break end
     end
-    assert(#audio == 2 and audio[#audio] == 50936 and active(), "impact must supply the paired hurt transient once")
+    assert(#audio == 2 and audio[#audio] == juice.SOUND_HOOKS.impact.staticId and active(), "impact must supply the paired hurt transient once")
     env.OnDestroy()
     assert(not active(), "room teardown must stop replay audio")
 end)
@@ -355,7 +376,7 @@ test("room gates distinct confirmed shop requests by occupancy and per-key gap",
     assert(requests[#requests][1] == 10 and not active(), "requests are silent before confirmation")
     local first_ack = requests[#requests][7]
     view(2, first_ack)
-    assert(audio[1] == 50929 and active(), "confirmed reroll must play its native hook")
+    assert(audio[1] == juice.SOUND_HOOKS.reroll.staticId and active(), "confirmed reroll must play its native hook")
     view(2, first_ack)
     assert(#audio == 1)
     click("Shop/Reroll")
@@ -373,7 +394,7 @@ test("room gates distinct confirmed shop requests by occupancy and per-key gap",
     env.OnUpdate(0.001)
     click("Shop/Reroll")
     view(6, requests[#requests][7])
-    assert(#audio == 2 and audio[2] == 50929 and active(), "reroll may play again at 130 ms")
+    assert(#audio == 2 and audio[2] == juice.SOUND_HOOKS.reroll.staticId and active(), "reroll may play again at 130 ms")
     env.OnDisable()
     assert(not active(), "room OnDisable must stop audio")
     env.OnDestroy()
@@ -386,10 +407,10 @@ test("practice advances and gates confirmed shop audio outside battle", function
     assert(ticking(), "standalone shop needs updates for its audio clock")
     click("Shop/Reroll")
     click("Shop/Reroll")
-    assert(#audio == 1 and audio[1] == 50929 and active())
+    assert(#audio == 1 and audio[1] == juice.SOUND_HOOKS.reroll.staticId and active())
     env.OnUpdate(0.130)
     click("Shop/Reroll")
-    assert(#audio == 2 and audio[2] == 50929)
+    assert(#audio == 2 and audio[2] == juice.SOUND_HOOKS.reroll.staticId)
     env.OnDisable()
     assert(not active() and not ticking())
     env.OnDestroy()
@@ -558,10 +579,30 @@ test("room consumes juice scaleX/scaleY and stage shake without moving buttons",
 end)
 
 test("standalone Turtle updates its sample battle and stops audio on disable and destroy", function()
-    local env, node, _, _, audio, active, _, _, _, ticking, app_ref = host("platform/turtle_ui.lua", "")
+    local env, node, _, _, audio, _, _, _, _, ticking, app_ref = host("platform/turtle_ui.lua", "")
     local old_color, old_enum, old_game = _G.Color, _G.Enum, _G.game
-    env.game.audio = {play = env.game.PlayAudio2D, stop = env.game.StopAudio}
-    env.game.PlayAudio2D, env.game.StopAudio = nil, nil
+    local live_handles, next_h = {}, 0
+    local function active_count()
+        local n = 0
+        for _, v in pairs(live_handles) do if v then n = n + 1 end end
+        return n
+    end
+    local function active() return active_count() > 0 end
+    env.game.audio = {
+        play = function(id)
+            next_h = next_h + 1
+            audio[#audio + 1] = id
+            live_handles[next_h] = true
+            assert(active_count() <= 2, "Turtle 2-voice pool must never exceed 2 concurrent voices")
+            return next_h
+        end,
+        stop = function(handle)
+            assert(live_handles[handle], "StopAudio must address a live instance")
+            live_handles[handle] = nil
+        end,
+        is_alive = function(handle) return live_handles[handle] == true end,
+    }
+    env.game.PlayAudio2D, env.game.StopAudio, env.game.IsAudioAlive = nil, nil, nil
     _G.Color, _G.Enum, _G.game = env.Color, env.Enum, env.game
     local ok, err = pcall(function()
         local stage = node("Stage")
@@ -1090,8 +1131,10 @@ for _, phase in ipairs({"pressed", "dragging", "dragging without down", "unnumbe
             if phase == "released" then food1.finish(empty) end
 
             next_page()
-            assert(label.text == "切换食物 >" and name.text == shop.foods[3].name)
-            assert(not toast.visible or toast.text == app.view_model().hud.beginner_tip,
+            assert(label.text == "切换食物 ›" and name.text == shop.foods[3].name)
+            local vm_after_page = app.view_model()
+            local idle_msg = (vm_after_page.coach and vm_after_page.coach.active and vm_after_page.coach.text) or vm_after_page.hud.beginner_tip
+            assert(not toast.visible or toast.text == idle_msg,
                 "pagination must clear the old drag prompt")
             if phase == "pressed" then food1.begin(start) end
             if phase ~= "released" then
@@ -1124,7 +1167,7 @@ for _, phase in ipairs({"pressed", "dragging", "dragging without down", "unnumbe
             food1.click(freeze)
             assert(store.foods[3].frozen and not store.foods[1].frozen, "a fresh drag uses the new page")
             next_page()
-            assert(label.text == "切换食物 >" and name.text == shop.foods[1].name)
+            assert(label.text == "切换食物 ›" and name.text == shop.foods[1].name)
             env.OnDestroy()
         end)
         _G.Color, _G.Enum, _G.game = old_color, old_enum, old_game
@@ -1153,7 +1196,7 @@ local function test_paged_food_interleave(name, scenario)
             local function next_page()
                 assert(pager.active)
                 pager.click({touchId = 41})
-                assert(label.text == "切换食物 >")
+                assert(label.text == "切换食物 ›")
             end
             local function selection_index()
                 local selected = app.raw.shop_ctrl.selection
@@ -1301,7 +1344,7 @@ test("Turtle food pagination returns to the base slots after the last bonus food
         local pager, label = node("ShopFront/BtnFoodNextHit"), node("ShopFront/BtnFoodNextLabel")
         local food1, food2 = node("OfferFront/Food1/Hit"), node("OfferFront/Food2/Hit")
         local foods = app.view_model().shop.foods
-        assert(pager.active and label.visible and label.text == "切换食物 >")
+        assert(pager.active and label.visible and label.text == "切换食物 ›")
         assert(name1.text == foods[1].name and name2.text == foods[2].name)
         pager.click({touchId = 41})
         assert(name1.text == foods[3].name and name2.text == foods[4].name)
@@ -1370,7 +1413,7 @@ for _, mode in ipairs({
                 for i = 1, 5 do
                     local heart = node("Stage/Heart" .. i)
                     assert(heart.visible == true)
-                    assert(heart.imageColor == (i <= filled and 0xffe03a4a or 0xff756552),
+                    assert(heart.imageColor == (i <= filled and 0xffe03a4a or 0xffc5b6a2),
                         ("heart %d has the wrong color at %d lives"):format(i, filled))
                 end
             end
@@ -1405,48 +1448,61 @@ for _, canvas in ipairs({{1600, 900}, {1280, 720}, {960, 540}}) do
 
             env.OnStart()
             tap("LobbyFront/BtnArenaHit")
-            assert(node("Overlays").visible, "first Arena entry should show the intro")
-            tap("Overlays/BtnCloseHit")
+            -- Non-blocking Round-1 coach: zero blocking intro modal wall!
+            assert(not node("Overlays").visible, "first Arena entry must NOT block with a modal intro wall")
             local app, toast = assert(app_ref()), node("ShopFront/ToastBar")
             local sign = node("ShopFront/FrontSign")
-            assert(sign.text == "我方阵容 · 前排 >>", "shop must mark the player side before naming")
+            assert(sign.text == "我方前排", "shop must mark the player side cleanly without middle dots or arrows")
             assert(app.view_model().shop.team_size == 0)
-            local hint = assert(app.view_model().hud.beginner_tip)
-            assert(toast.visible and toast.text == hint, "empty-team hint missing after closing the intro")
+            local coach1 = assert(app.view_model().coach)
+            assert(coach1.active and coach1.step == 1 and toast.visible and toast.text == coach1.text,
+                "Round-1 Step 1 coach prompt must appear in ToastBar")
+            assert(node("ShopFront/BtnCoachSkipHit").active, "skip coach button must be active during coach")
+
+            -- Strictly contextual Freeze & Sell: hidden when idle!
+            assert(not node("ShopFront/BtnFreezeBg").visible and not node("ShopFront/BtnFreezeHit").active)
+            assert(not node("ShopFront/BtnSellBg").visible and not node("ShopFront/BtnSellHit").active)
 
             tap("ShopFront/BtnBattleHit")
             local feedback = assert(app.view_model().last_feedback).text
-            assert(toast.visible and feedback ~= hint and toast.text == feedback, "action feedback must take priority")
+            assert(toast.visible and feedback ~= coach1.text and toast.text == feedback, "action feedback must take priority")
             wait_for_feedback()
-            assert(toast.visible and toast.text == hint, "empty-team hint must return when feedback expires")
+            assert(toast.visible and toast.text == coach1.text, "coach prompt must return when feedback expires")
 
             tap("TopHud/BtnSettingsHit")
+            tap("Overlays/SettingsBody/ToggleFlashHit")
+            assert(app.view_model().settings.reduce_flash == true, "ToggleFlash must enable reduce_flash")
             tap("Overlays/SettingsBody/ToggleTipsHit")
             tap("Overlays/BtnCloseHit")
-            assert(not app.view_model().hud.beginner_tip and not toast.visible, "tips setting must hide the empty-team hint")
+            assert(not app.view_model().coach.active and not toast.visible, "tips setting must hide coach and empty-team hint")
             tap("TopHud/BtnSettingsHit")
             tap("Overlays/SettingsBody/ToggleTipsHit")
             tap("Overlays/BtnCloseHit")
-            assert(toast.visible and toast.text == hint, "enabling tips must restore the empty-team hint")
+            assert(toast.visible and toast.text == coach1.text, "enabling tips must replay Round-1 coach")
 
             local offer = node("OfferFront/Offer1/Hit")
             tap("OfferFront/Offer1/Hit")
             local tooltip, body = node("ShopFront/Tooltip"), node("ShopFront/Tooltip/Body")
-            assert(tooltip.visible and body.text and body.text ~= "", "pet selection must still show the normal tooltip")
+            assert(tooltip.visible and body.text and body.text ~= "", "pet selection must show near-object tooltip")
+            assert(node("ShopFront/BtnFreezeBg").visible and node("ShopFront/BtnFreezeHit").active, "selecting offer reveals Freeze")
+            assert(not node("ShopFront/BtnSellBg").visible and not node("ShopFront/BtnSellHit").active, "Sell remains hidden when offer selected")
             local function pointer(x, y)
                 local scale = width / 1280
                 return {touchId = 2, GetUIPos = function() return width / 2 + x * scale, height / 2 + y * scale end}
             end
-            local start, target = pointer(-536, -146), pointer(48, 76)
+            local start, target = pointer(-536, -146), pointer(48, 58)
             offer.down(start)
             offer.begin(start)
             offer.drag(target)
-            assert(toast.visible and toast.text == "松手购买", "drag prompt must take priority")
+            assert(not tooltip.visible, "dragging must auto-hide tooltip")
+            assert(toast.visible and toast.text == "松手购买上阵", "drag prompt must take priority")
             offer.finish(target)
             assert(app.view_model().shop.team_size == 1 and node("TeamFront/Team1/Name").visible, "first pet must be bought")
-            assert(not toast.visible or toast.text ~= hint, "hint must disappear as soon as the first pet is bought")
+            assert(app.view_model().coach.step == 2 or app.view_model().coach.step == 3, "buying pet advances coach")
+            tap("ShopFront/BtnCoachSkipHit")
+            assert(not app.view_model().coach.active, "skip button dismisses coach cleanly")
             wait_for_feedback()
-            assert(not toast.visible, "empty-team hint must stay hidden after purchase feedback expires")
+            assert(not toast.visible, "toast stays clean once coach is skipped and feedback expires")
 
             tap("ShopFront/BtnBattleHit")
             tap("Overlays/SettingsBody/ToggleSoundHit")
@@ -1459,7 +1515,7 @@ for _, canvas in ipairs({{1600, 900}, {1280, 720}, {960, 540}}) do
             assert(node("Summary").text:find(longest, 1, true))
             tap("SettlementFront/BtnNextRoundHit")
             assert(app.view_model().screen == "shop")
-            assert(sign.text == "我方·" .. longest .. " 前排 >>", "shop must show the full name and front direction")
+            assert(sign.text == longest .. " 前排", "shop must show clean team name + front label")
             env.OnDestroy()
         end)
         _G.Color, _G.Enum, _G.game = old_color, old_enum, old_game
@@ -1667,10 +1723,192 @@ test("Turtle battle UI flies lethal knockbacks monotonically past full bbox and 
             local rk1 = assert(pool.get_key("bu_player_1"), "replay must render player knockback again")
             assert(get_node("Stage/PortraitPool/" .. rk1).x < -200, "replayed player must fly left")
         end
+
+        -- 5. A5.1 + A5.2 + WS3 + O1: zero empty-stage SkillGlow1/2, truthful EventText, lunge ProjTrail, rotated projectiles, shield VFX, sound_cues, reduce_flash
+        do
+            -- 5a. Vanilla mutual KO (fish 3/2 vs pig 3/2) & no-target faint (ant 2/2 vs ant 2/2)
+            for _, matchup in ipairs({
+                {{{id = "fish", attack = 3, health = 2}}, {{id = "pig", attack = 3, health = 2}}, "vanilla"},
+                {{{id = "ant", attack = 2, health = 2}}, {{id = "ant", attack = 2, health = 2}}, "no_target_ant"},
+            }) do
+                local stage, get_node = make_stage()
+                local pool = common.new_portrait_pool(stage, art)
+                local b = engine.resolve(matchup[1], matchup[2], 17, catalog)
+                local ctrl = ctrl_mod.new({speed = 1, pet_index = pet_index})
+                assert(ctrl:load(b.events))
+                local saw_lunge_trail = false
+                for _ = 1, 220 do
+                    ctrl:update(0.016)
+                    local bvm = ctrl:view_model()
+                    battle_ui.render(stage, pool, {battle = bvm, hud = {lives = 5, max_lives = 5, wins = 0}, settings = {screen_shake = true}}, pet_index, 0)
+                    assert(not get_node("Stage/BattleFront/SkillGlow1").visible, matchup[3] .. ": SkillGlow1 must NEVER show on empty-stage/no-op KO")
+                    assert(not get_node("Stage/BattleFront/SkillGlow2").visible, matchup[3] .. ": SkillGlow2 must NEVER show on empty-stage/no-op KO")
+                    local banner = get_node("Stage/BattleFront/EventText").text or ""
+                    assert(not banner:find("触发亡语效果", 1, true), matchup[3] .. ": banner must not falsely claim faint trigger: " .. banner)
+                    assert(not banner:find("触发连击效果", 1, true), matchup[3] .. ": banner must not falsely claim knockout trigger: " .. banner)
+                    for _, c in ipairs(bvm.sound_cues or {}) do
+                        assert(c.soundKey ~= "skill", matchup[3] .. ": sound_cues must emit ZERO ghost skill cues")
+                    end
+                    if get_node("Stage/BattleFront/ProjTrail").visible and not get_node("Stage/BattleFront/ProjCore").visible then
+                        saw_lunge_trail = true
+                    end
+                    if ctrl.finished then break end
+                end
+                assert(saw_lunge_trail, matchup[3] .. ": melee lunge must visibly render ProjTrail")
+            end
+
+            -- 5b. Ranged snipe directional rotZ on ProjCore & ProjTrail
+            do
+                local stage, get_node = make_stage()
+                local pool = common.new_portrait_pool(stage, art)
+                local b = engine.resolve({{id = "mosquito", attack = 2, health = 2}}, {{id = "fish", attack = 2, health = 5}}, 17, catalog)
+                local ctrl = ctrl_mod.new({speed = 1, pet_index = pet_index})
+                assert(ctrl:load(b.events))
+                local saw_up_rot, saw_down_rot = false, false
+                for _ = 1, 200 do
+                    ctrl:update(0.016)
+                    local bvm = ctrl:view_model()
+                    battle_ui.render(stage, pool, {battle = bvm, hud = {lives = 5, max_lives = 5, wins = 0}, settings = {screen_shake = true}}, pet_index, 0)
+                    local pc = get_node("Stage/BattleFront/ProjCore")
+                    if pc.visible then
+                        if pc.rz > 10 then saw_up_rot = true end
+                        if pc.rz < -10 then saw_down_rot = true end
+                    end
+                    if ctrl.finished then break end
+                end
+                assert(saw_up_rot and saw_down_rot, "snipe projectile must apply ascending and descending directional rotZ to ProjCore")
+            end
+
+            -- 5c. Melon shield block/shatter VFX + complementary sound_cues + reduce_flash attenuation
+            do
+                local stage, get_node = make_stage()
+                local pool = common.new_portrait_pool(stage, art)
+                local b = engine.resolve({{id = "fish", attack = 5, health = 10}}, {{id = "pig", attack = 3, health = 10, perk = "melon"}}, 17, catalog)
+                local ctrl_normal = ctrl_mod.new({speed = 1, pet_index = pet_index, screen_shake = true, reduce_flash = false})
+                local ctrl_rf = ctrl_mod.new({speed = 1, pet_index = pet_index, screen_shake = true, reduce_flash = true})
+                assert(ctrl_normal:load(b.events))
+                assert(ctrl_rf:load(b.events))
+                local saw_shield_glow, saw_shards, saw_multi_cues = false, false, false
+                local norm_imp_alpha, rf_imp_alpha = 0, 0
+                for _ = 1, 200 do
+                    ctrl_normal:update(0.016)
+                    ctrl_rf:update(0.016)
+                    local vm_n, vm_r = ctrl_normal:view_model(), ctrl_rf:view_model()
+                    if #(vm_n.sound_cues or {}) >= 2 then saw_multi_cues = true end
+                    battle_ui.render(stage, pool, {battle = vm_n, hud = {lives = 5, max_lives = 5, wins = 0}, settings = {screen_shake = true, reduce_flash = false}}, pet_index, 0)
+                    if get_node("Stage/BattleFront/SkillGlow1").visible then saw_shield_glow = true end
+                    if get_node("Stage/BattleFront/Dust1").visible then saw_shards = true end
+                    local imp_in = get_node("Stage/BattleFront/ImpactInner")
+                    if imp_in.visible then
+                        local _, _, _, a = native_color.ToRGBA(imp_in.imageColor)
+                        if a > norm_imp_alpha then norm_imp_alpha = a end
+                    end
+                    battle_ui.render(stage, pool, {battle = vm_r, hud = {lives = 5, max_lives = 5, wins = 0}, settings = {screen_shake = true, reduce_flash = true}}, pet_index, 0)
+                    if imp_in.visible then
+                        local _, _, _, a = native_color.ToRGBA(imp_in.imageColor)
+                        if a > rf_imp_alpha then rf_imp_alpha = a end
+                    end
+                    if ctrl_normal.finished then break end
+                end
+                assert(saw_shield_glow and saw_shards, "Melon hit must render shield glow and shatter shards in BattleFront")
+                assert(saw_multi_cues, "Melon hit must expose complementary cues in vm.sound_cues")
+                assert(norm_imp_alpha > 0 and rf_imp_alpha > 0 and rf_imp_alpha < norm_imp_alpha,
+                    ("reduce_flash must attenuate ImpactInner alpha: normal=%d rf=%d"):format(norm_imp_alpha, rf_imp_alpha))
+            end
+        end
     end)
     package.path = saved_path
     _G.Color, _G.Enum = old_color, old_enum
     assert(ok, problem)
+end)
+
+test("WS2+WS3+WS4 turtle_ui wiring: final-frame battle cues, 2-voice shop batch, champion & 3x BGM stability", function()
+    local env, node, _, _, audio, _, requests, _, _, _, app_ref = host("platform/turtle_ui.lua", "")
+    local old_color, old_enum, old_game = _G.Color, _G.Enum, _G.game
+    _G.Color, _G.Enum, _G.game = env.Color, env.Enum, env.game
+    local ok, err = pcall(function()
+        local audio_catalog = require("autopets.audio_catalog")
+        local function press(path)
+            local h = node(path)
+            assert(type(h.click) == "function", "missing click binding on " .. path)
+            h.click({touchId = 1})
+        end
+        local function bgm_tracks()
+            local out = {}
+            for i = 1, #requests do
+                if requests[i].signal == "AP_AudioBgm" then
+                    out[#out + 1] = {enabled = requests[i][1], track = requests[i][2]}
+                end
+            end
+            return out
+        end
+        local function has_audio_id(from_idx, sid)
+            for i = from_idx, #audio do
+                if audio[i] == sid then return true end
+            end
+            return false
+        end
+
+        env.OnStart()
+        local client = app_ref().raw
+        -- Lobby starts on default BGM track 0
+        local t0 = bgm_tracks()
+        assert(#t0 >= 1 and t0[#t0].enabled == true and t0[#t0].track == 0, "lobby must start on BGM track 0")
+
+        -- 1. Shop complementary 2-voice batching (merge + level_up in one refresh)
+        press("Stage/LobbyFront/BtnArenaHit")
+        local before_shop = #audio + 1
+        client.shop_ctrl:emit_feedback({kind = "merge", soundKey = "merge", target_slot = 1})
+        client.shop_ctrl:emit_feedback({kind = "level_up", soundKey = "level_up", target_slot = 1})
+        press("Stage/ShopFront/BtnFoodNextHit") -- triggers refresh_all() -> play_feedback_sounds("shop")
+        assert(has_audio_id(before_shop, audio_catalog.SOUND_IDS.level_up), "shop batch must play level_up")
+        assert(has_audio_id(before_shop, audio_catalog.SOUND_IDS.merge), "shop batch must coexist merge on voice 2")
+
+        -- 2. Battle at 3x speed keeps current BGM track 0 stable (no frantic track switch to 1)
+        app_ref().update_settings({default_speed = 3})
+        press("Stage/OfferFront/Offer1/Hit")
+        press("Stage/TeamFront/Team1/Hit")
+        press("Stage/ShopFront/BtnBattleHit")
+        if app_ref().team_name_picker() then
+            app_ref().select_team_name_word("prefix", 1)
+            app_ref().select_team_name_word("suffix", 1)
+            press("Stage/Overlays/NameCommitHit")
+        end
+        assert(client.screen == "battle" and client.battle_ctrl.speed == 3, "must enter battle at 3x speed")
+        local t3x = bgm_tracks()
+        assert(t3x[#t3x].track == 0, "3x battle must keep BGM stable on track 0 instead of switching to track 1")
+
+        -- 3. Dropping speed from 3x -> 1x switches battle BGM to track 1
+        press("Stage/BattleFront/BtnSpeedHit")
+        assert(client.battle_ctrl.speed == 1, "speed button must wrap 3x -> 1x")
+        local t1x = bgm_tracks()
+        assert(t1x[#t1x].track == 1, "1x battle must switch BGM to battle track 1")
+
+        -- 4. Single-tick final-frame transition (battle -> settlement) MUST NOT drop result cue
+        local before_end = #audio + 1
+        env.OnUpdate(12.0) -- jumps across entire battle + tail -> transitions to settlement in one tick
+        assert(client.screen == "settlement", "large dt must complete battle and enter settlement")
+        local outcome = client.last_settlement and client.last_settlement.outcome
+        local expected_key = outcome == "win" and "victory" or (outcome == "loss" and "defeat" or "draw")
+        assert(has_audio_id(before_end, audio_catalog.SOUND_IDS[expected_key]),
+            "final-frame battle->settlement transition must NEVER drop result cue: " .. tostring(expected_key))
+
+        -- 5. Champion settlement (10-win victory) plays champion stinger (50918) and switches BGM to track 2
+        client.session.run.wins = 10
+        client.session.run.phase = "ended"
+        app_ref().replay_battle()
+        assert(client.screen == "battle")
+        local before_champ = #audio + 1
+        env.OnUpdate(12.0)
+        assert(client.screen == "settlement" and client.last_settlement.victory == true, "must enter champion settlement")
+        assert(has_audio_id(before_champ, audio_catalog.SOUND_IDS.champion),
+            "champion settlement transition must play champion stinger (50918)")
+        local tc = bgm_tracks()
+        assert(tc[#tc].track == 2, "champion settlement must switch BGM to track 2 (10152)")
+        env.OnDestroy()
+    end)
+    _G.Color, _G.Enum, _G.game = old_color, old_enum, old_game
+    assert(ok, err)
 end)
 
 assert(not failed, "native juice runtime checks failed")

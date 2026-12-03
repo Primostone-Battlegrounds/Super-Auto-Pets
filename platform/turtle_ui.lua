@@ -9,20 +9,23 @@ local EV = Enum.CursorEventType
 local CLICK, DOWN = EV.CursorClick, EV.CursorDown
 local BEGIN_DRAG, DRAG, END_DRAG = EV.CursorBeginDrag, EV.CursorDrag, EV.CursorEndDrag
 local HIDE_GROUPS = {
-    "LobbyBase", "LobbyFront", "UnitBases", "TeamFront", "OfferFront", "ShopFront",
+    "LobbyFront", "UnitBases", "TeamFront", "OfferFront", "ShopFront",
     "BattleFront", "SettlementBase", "SettlementFront", "PetpediaBase", "PetpediaFront",
 }
 local CANCELLED_CLICK_TTL, CANCELLED_CONTACTS_PER_HIT = 2, 16
 local AUDIO_CYCLE = {all = "sfx", sfx = "mute", mute = "all"}
 local CODEX_TABS = {{"Pets", "pets"}, {"Rare", "rare"}, {"Tokens", "tokens"}, {"Foods", "foods"}, {"Perks", "perks"}}
 
-local root, stage, app, raw_client, pool, audio, online_ctl
+local root, stage, app, raw_client, pool, audio, online_ctl, achievements_tracker
 local lobby_unavailable, confirm_binding, update_confirm_hit
 local confirm_generation, confirm_down = 0, {}
 local close_binding, update_close_hit, close_down, next_close_expiry = nil, nil, {}, nil
 local bindings, standings_open, idle_clock, drag = {}, false, 0, nil
 local shop_presses, cancelled_shop_presses, cancelled_shop_order = {}, {}, 0
 local food_offset, last_shop_round, last_fb_seq, feedback_ttl = 0, nil, 0, 0
+local last_bgm_enabled, last_bgm_track = nil, nil
+local press_pops = {}
+local PRESS_POP_DURATION = 0.12
 
 local function log_err(tag, err)
     local msg = "AUTO_PETS_ERR [" .. tostring(tag) .. "] " .. tostring(err)
@@ -34,20 +37,51 @@ local function safe_call(tag, fn)
     return ok
 end
 
-local function send_solo_bgm(enabled)
+local function send_solo_bgm(enabled, track_id)
     if not game or type(game.ServerSignal) ~= "function" then return false end
     local s = game.ServerSignal("AP_AudioBgm")
     s:AddBool(enabled == true)
+    s:AddInt(math.floor(tonumber(track_id) or 0))
     s:SendSignal()
     return true
 end
 
-local function send_solo_exit()
+local function send_solo_exit(exit_info)
     if not game or type(game.ServerSignal) ~= "function" then return false end
+    local info = type(exit_info) == "table" and exit_info or {}
+    local outcome_code = math.floor(tonumber(info.outcome_code) or 0)
+    if outcome_code ~= 1 and outcome_code ~= 2 then outcome_code = 0 end
+    local qualified = info.qualified == true or outcome_code ~= 0
+    local wins = math.max(0, math.floor(tonumber(info.wins) or 0))
+    local rounds = math.max(0, math.floor(tonumber(info.rounds) or 0))
+    local placement = math.floor(tonumber(info.placement) or 0)
+    if placement < 1 or placement > 8 then placement = 0 end
     local s = game.ServerSignal("AP_StageExit")
+    s:AddInt(outcome_code)
+    s:AddBool(qualified)
+    s:AddInt(wins)
+    s:AddInt(rounds)
+    s:AddInt(placement)
     s:SendSignal()
     print("AUTO_PETS_LOBBY exit_stage_requested")
     return true
+end
+
+local function send_solo_achievement(slot_index)
+    if not game or type(game.ServerSignal) ~= "function" then return false end
+    local slot = math.floor(tonumber(slot_index) or 0)
+    if slot < 1 or slot > 5 then return false end
+    local s = game.ServerSignal("AP_AchievementUnlock")
+    s:AddInt(slot)
+    s:SendSignal()
+    return true
+end
+
+local function emit_achievement_unlock(slot_index)
+    if online_ctl and online_ctl.unlock_achievement then
+        if online_ctl.unlock_achievement(slot_index) then return true end
+    end
+    return send_solo_achievement(slot_index)
 end
 
 -- BEGIN FRIEND DUEL
@@ -91,8 +125,17 @@ local function make_entry_transport()
                 local s = game.ServerSignal("AP_DuelRequest")
                 s:AddInt(fields[1][2] or 0); s:AddInt(fields[2][2] or 0); s:AddInt(fields[3][2] or 0); s:AddInt(fields[4][2] or 0)
                 s:AddInt(fields[5][2] or 0); s:AddInt(fields[6][2] or 0); s:AddInt(fields[7][2] or 0); s:SendSignal()
-            elseif name == "AP_AudioBgm" then local s = game.ServerSignal("AP_AudioBgm"); s:AddBool(fields[1][2] == true); s:SendSignal()
-            elseif name == "AP_StageExit" then local s = game.ServerSignal("AP_StageExit"); s:SendSignal()
+            elseif name == "AP_AudioBgm" then
+                local s = game.ServerSignal("AP_AudioBgm")
+                s:AddBool(fields[1][2] == true); s:AddInt(fields[2] and fields[2][2] or 0); s:SendSignal()
+            elseif name == "AP_StageExit" then
+                local s = game.ServerSignal("AP_StageExit")
+                s:AddInt(fields[1] and fields[1][2] or 0); s:AddBool(fields[2] and fields[2][2] == true or false)
+                s:AddInt(fields[3] and fields[3][2] or 0); s:AddInt(fields[4] and fields[4][2] or 0)
+                s:AddInt(fields[5] and fields[5][2] or 0); s:SendSignal()
+            elseif name == "AP_AchievementUnlock" then
+                local s = game.ServerSignal("AP_AchievementUnlock")
+                s:AddInt(fields[1] and fields[1][2] or 0); s:SendSignal()
             end
         end,
     }
@@ -119,13 +162,68 @@ local function request_return_to_lobby()
         app.toggle_confirm_lobby(true)
     else return_to_lobby() end
 end
-local function sync_bgm(explicit)
+local function desired_bgm_track(vm)
+    local scr = vm and vm.screen or (raw_client and raw_client.screen) or "lobby"
+    if scr == "battle" then
+        local speed = (vm and vm.battle and vm.battle.speed)
+            or (raw_client and raw_client.battle_ctrl and raw_client.battle_ctrl.speed)
+            or (raw_client and raw_client.settings and raw_client.settings.default_speed)
+            or 1
+        if speed >= 3 then
+            return last_bgm_track ~= nil and last_bgm_track or 0
+        end
+        return 1
+    end
+    if scr == "settlement" then
+        local st = (vm and vm.settlement) or (raw_client and raw_client.last_settlement)
+        if st and st.victory == true then return 2 end
+    end
+    return 0
+end
+local function sync_bgm(explicit, track_override)
     if not (raw_client and raw_client.settings) then return end
     local enabled = raw_client.settings.bgm_enabled ~= false
+    local track_id = track_override ~= nil and track_override or desired_bgm_track(nil)
+    if explicit ~= true and last_bgm_enabled == enabled and (not enabled or last_bgm_track == track_id) then
+        return
+    end
+    last_bgm_enabled, last_bgm_track = enabled, track_id
     if online_ctl and online_ctl.set_bgm then
-        online_ctl.set_bgm(enabled, explicit == true)
+        online_ctl.set_bgm(enabled, explicit == true, track_id)
     else
-        send_solo_bgm(enabled)
+        send_solo_bgm(enabled, track_id)
+    end
+end
+
+local function play_battle_cues(cues, is_champion)
+    if not audio or not raw_client or not raw_client.settings then return end
+    local enabled = raw_client.settings.sound_enabled
+    if is_champion then
+        local list, has_champ = {}, false
+        if type(cues) == "table" and cues.soundKey == nil and cues.staticId == nil then
+            for i = 1, #cues do
+                local c = cues[i]
+                local k = type(c) == "table" and c.soundKey or c
+                if k == "victory" then
+                    if not has_champ then list[#list + 1] = "champion"; has_champ = true end
+                else
+                    if k == "champion" then has_champ = true end
+                    list[#list + 1] = c
+                end
+            end
+        elseif cues ~= nil then
+            local k = type(cues) == "table" and cues.soundKey or cues
+            if k == "victory" then
+                list[1] = "champion"; has_champ = true
+            else
+                if k == "champion" then has_champ = true end
+                list[1] = cues
+            end
+        end
+        if not has_champ then list[#list + 1] = "champion" end
+        audio.play_batch(list, enabled)
+    elseif cues ~= nil then
+        audio.play_batch(cues, enabled)
     end
 end
 
@@ -134,8 +232,18 @@ local function play_feedback_sounds(scr)
     local enabled = raw_client.settings and raw_client.settings.sound_enabled ~= false
     local evs = app.drain_feedback()
     if #evs > 0 then last_fb_seq, feedback_ttl = evs[#evs].seq or (last_fb_seq + 1), 4.0 end
-    local snd = scr == "shop" and ui_shop.ingest_feedback(evs, nil, {food_offset = food_offset}) or ui_shop.pick_sound(evs)
-    if snd then audio.play(snd.soundKey or snd.staticId, enabled) end
+    if scr == "shop" then
+        ui_shop.ingest_feedback(evs, nil, {food_offset = food_offset})
+    end
+    local cues = ui_shop.pick_sounds and ui_shop.pick_sounds(evs) or ui_shop.pick_sound(evs)
+    if cues and (type(cues) ~= "table" or cues.soundKey ~= nil or cues.staticId ~= nil or #cues > 0) then
+        if audio.play_batch then
+            audio.play_batch(cues, enabled)
+        else
+            local first = type(cues) == "table" and cues[1] or cues
+            if first then audio.play(first.soundKey or first.staticId, enabled) end
+        end
+    end
 end
 
 local function cancelled_shop_contacts(hit)
@@ -192,6 +300,49 @@ local function is_room_stock_drag(vm, d)
     return vm.hud and vm.hud.authority == "server" and (d.kind == "pet" or d.kind == "food")
 end
 
+local function reset_press_pops()
+    for _, item in pairs(press_pops) do
+        if item.bg and item.bg.alive then pcall(item.bg.SetLocalScale, item.bg, 1, 1, 1) end
+        if item.lbl and item.lbl.alive then pcall(item.lbl.SetLocalScale, item.lbl, 1, 1, 1) end
+    end
+    press_pops = {}
+end
+
+local function trigger_press_pop(hit_path)
+    if not stage or type(hit_path) ~= "string" then return end
+    local base_path = hit_path:gsub("Hit$", "")
+    if base_path == hit_path then return end
+    local bg = stage:FindChild(base_path .. "Bg")
+    local lbl = stage:FindChild(base_path .. "Label")
+    if not bg and not lbl then return end
+    press_pops[base_path] = {bg = bg, lbl = lbl, t = 0}
+    if bg then pcall(bg.SetLocalScale, bg, 0.96, 0.94, 1) end
+    if lbl then pcall(lbl.SetLocalScale, lbl, 0.96, 0.94, 1) end
+end
+
+local function tick_press_pops(dt)
+    if not next(press_pops) then return end
+    local done = nil
+    for k, item in pairs(press_pops) do
+        item.t = item.t + dt
+        if item.t >= PRESS_POP_DURATION then
+            if item.bg and item.bg.alive then pcall(item.bg.SetLocalScale, item.bg, 1, 1, 1) end
+            if item.lbl and item.lbl.alive then pcall(item.lbl.SetLocalScale, item.lbl, 1, 1, 1) end
+            done = done or {}
+            done[#done + 1] = k
+        else
+            local u = item.t / PRESS_POP_DURATION
+            local sx = 0.96 + 0.04 * (1 - (1 - u) * (1 - u))
+            local sy = 0.94 + 0.06 * (1 - (1 - u) * (1 - u))
+            if item.bg and item.bg.alive then pcall(item.bg.SetLocalScale, item.bg, sx, sy, 1) end
+            if item.lbl and item.lbl.alive then pcall(item.lbl.SetLocalScale, item.lbl, sx, sy, 1) end
+        end
+    end
+    if done then
+        for i = 1, #done do press_pops[done[i]] = nil end
+    end
+end
+
 local function refresh_all()
     if not app or not stage then return end
     local vm = app.view_model()
@@ -200,7 +351,10 @@ local function refresh_all()
     common.set_vis(bg:GetChild("WoodShelfBg"), scr == "shop" or scr == "lobby")
     if scr ~= "battle" then stage:SetAnchoredPosition(0, 0) end
 
-    for i = 1, #HIDE_GROUPS do common.set_vis(stage:GetChild(HIDE_GROUPS[i]), false) end
+    for i = 1, #HIDE_GROUPS do
+        local g = common.opt_child(stage, HIDE_GROUPS[i])
+        if g then common.set_vis(g, false) end
+    end
     common.hide_life_stats(stage)
     if scr ~= "shop" then
         cancel_shop_input(false, vm)
@@ -247,6 +401,8 @@ local function refresh_all()
 
     update_confirm_hit(ui_overlays.render_overlays(stage, vm, standings_open, online_ctl and online_ctl.lobby_view() or nil))
     update_close_hit()
+    if achievements_tracker then achievements_tracker.evaluate_vm(vm) end
+    sync_bgm(false, desired_bgm_track(vm))
     play_feedback_sounds(scr)
 end
 
@@ -268,6 +424,7 @@ local function on_click(path, fn, name_action, can_click)
         if is_settings and not (raw_client and raw_client.settings_open == true) then return end
         if can_click and not can_click() then return end
         if not is_overlay and raw_client and raw_client.mode_intro_open then app.close_mode_intro() end
+        trigger_press_pop(path)
         cancel_shop_input(feedback_ttl > 0)
         fn(); refresh_all()
     end)
@@ -336,7 +493,7 @@ same_drag_source = function(vm, d)
     return item.cost == d.item.cost and item.attack == d.item.attack and item.health == d.item.health
 end
 
-local function hit_test_drop(lx, ly, src_kind, src_item)
+local function hit_test_drop(lx, ly, src_kind, src_item, is_server)
     if type(lx) ~= "number" or type(ly) ~= "number" then return nil, nil end
     local ty = common.COORDS.shop_team_y
     if math.abs(ly - ty) <= 104 then
@@ -353,7 +510,7 @@ local function hit_test_drop(lx, ly, src_kind, src_item)
     if src_kind == "team" and math.abs(lx - (-170)) <= 84 and math.abs(ly - (-314)) <= 44 then
         return "sell", nil
     end
-    if (src_kind == "pet" or src_kind == "food" or src_kind == "reward")
+    if (src_kind == "pet" or src_kind == "food" or (src_kind == "reward" and not is_server))
         and math.abs(lx - (-340)) <= 82 and math.abs(ly - (-314)) <= 44 then
         return "freeze", nil
     end
@@ -449,7 +606,8 @@ local function wire_shop_slot(path, kind, idx)
             press.moved = true
             local lx, ly = event_to_stage_pos(event)
             lx, ly = lx or src.base_x, ly or src.base_y
-            local tk, ti = hit_test_drop(lx, ly, kind, src.item)
+            local is_server = vm and vm.hud and vm.hud.authority == "server"
+            local tk, ti = hit_test_drop(lx, ly, kind, src.item, is_server)
             drag = {
                 press = press, kind = kind, index = ri, slot_idx = idx,
                 session = raw_client.session, round = vm.shop.round,
@@ -468,7 +626,8 @@ local function wire_shop_slot(path, kind, idx)
             local lx, ly = event_to_stage_pos(event)
             if lx and ly then
                 drag.x, drag.y = lx, ly
-                drag.target_kind, drag.target_idx = hit_test_drop(lx, ly, drag.kind, drag.item)
+                local is_server = vm and vm.hud and vm.hud.authority == "server"
+                drag.target_kind, drag.target_idx = hit_test_drop(lx, ly, drag.kind, drag.item, is_server)
             end
             ui_shop.render_drag_preview(stage, pool, vm, drag, feedback_ttl > 0)
         end)
@@ -501,8 +660,9 @@ local function wire_shop_slot(path, kind, idx)
                 number_shop_press(shop_presses, press, touch)
             end
             local lx, ly = event_to_stage_pos(event)
-            local target_kind, target_idx = hit_test_drop(lx, ly, d.kind, d.item)
             local vm = app.view_model()
+            local is_server = vm and vm.hud and vm.hud.authority == "server"
+            local target_kind, target_idx = hit_test_drop(lx, ly, d.kind, d.item, is_server)
             ui_shop.clear_drag_preview(stage, pool, vm, {show_fb = feedback_ttl > 0})
             if not overlay_open() and raw_client and raw_client.screen == "shop" and target_kind
                 and ((d.kind == "reward" and vm.hud and vm.hud.authority == "server") or same_drag_source(vm, d)) then
@@ -666,8 +826,9 @@ update_confirm_hit = function(kind, owner)
             elseif kind == "exit" then
                 if not raw_client.exit_open then return end
                 app.toggle_exit(false); if audio then audio.stop() end
-                if online_ctl and online_ctl.request_exit_stage then online_ctl.request_exit_stage()
-                else send_solo_exit() end
+                local exit_info = app.exit_qualification()
+                if online_ctl and online_ctl.request_exit_stage then online_ctl.request_exit_stage(exit_info)
+                else send_solo_exit(exit_info) end
             elseif kind == "lobby" then
                 if not raw_client.confirm_lobby_open then return end
                 close_all_overlays(); return_to_lobby()
@@ -767,6 +928,10 @@ local function wire_all()
         local sel = raw_client.shop_ctrl and raw_client.shop_ctrl.selection
         if sel and sel.kind == "team" then app.sell_pet(sel.index) end
     end)
+    on_click("ShopFront/BtnCoachSkipHit", function()
+        if app.skip_coach then app.skip_coach() end
+        if audio then audio.play("cancel", raw_client.settings.sound_enabled) end
+    end)
     on_click("ShopFront/BtnBattleHit", function() standings_open = false; app.request_battle() end, nil, function()
         return not app.room_battle_input_blocked()
     end)
@@ -782,8 +947,10 @@ local function wire_all()
     on_click("BattleFront/BtnSkipHit", function()
         app.skip_battle()
         local bc = raw_client and raw_client.battle_ctrl
-        local cue = bc and (bc.pending_sound or bc.last_sound)
-        if cue and audio then audio.play(cue.soundKey or cue.staticId, raw_client.settings.sound_enabled) end
+        local cues = bc and ((bc.pending_sounds and #bc.pending_sounds > 0 and bc.pending_sounds) or bc.pending_sound or bc.last_sound)
+        local is_champ = raw_client and raw_client.screen == "settlement"
+            and raw_client.last_settlement and raw_client.last_settlement.victory == true
+        play_battle_cues(cues, is_champ)
     end)
 
     -- Settlement
@@ -833,7 +1000,7 @@ local function wire_all()
         end)
     end
 
-    -- Overlays (Settings 3-state audio / Standings / Guide / Exit / Confirm Lobby)
+    -- Overlays (Settings 3-state audio / Shake / Reduce Flash / Speed / Guide / Exit / Confirm Lobby)
     bind_ev(stage:FindChild("Overlays/BtnConfirmHit"), DOWN, function(event)
         local touch = event and event.touchId
         if confirm_binding and touch ~= nil then confirm_down[touch] = confirm_binding.generation end
@@ -852,6 +1019,9 @@ local function wire_all()
     on_click("Overlays/SettingsBody/ToggleShakeHit", function()
         app.update_settings({screen_shake = not raw_client.settings.screen_shake})
     end, name_word("suffix", 1))
+    on_click("Overlays/SettingsBody/ToggleFlashHit", function()
+        app.update_settings({reduce_flash = not raw_client.settings.reduce_flash})
+    end)
     on_click("Overlays/SettingsBody/ToggleSpeedHit", function()
         local sp = raw_client.settings.default_speed or 1
         app.update_settings({default_speed = sp == 1 and 2 or sp == 2 and 3 or 1})
@@ -872,6 +1042,10 @@ function OnStart()
     raw_client = app.raw
     app.set_petpedia_filter({category = "pets", tier = 0, page_size = 6, page = 1})
     pool, audio = common.new_portrait_pool(stage, raw_client.art), common.new_audio()
+    last_bgm_enabled, last_bgm_track = nil, nil
+    if client_pkg.achievements and client_pkg.achievements.new then
+        achievements_tracker = client_pkg.achievements.new({emit = emit_achievement_unlock})
+    end
     -- BEGIN FRIEND DUEL
     if friend_duel and ui_online and client_pkg.online_bridge then
         safe_call("OnStart:online", function()
@@ -900,6 +1074,7 @@ end
 function OnDisable()
     clear_confirm_hit()
     clear_close_hit()
+    reset_press_pops()
     if audio then audio.stop() end
     cancel_shop_input(false)
     if online_ctl and online_ctl.detach then online_ctl.detach() end
@@ -910,23 +1085,33 @@ end
 function OnUpdate(dt)
     local delta = math.max(0, dt or 0)
     idle_clock = idle_clock + delta
+    tick_press_pops(delta)
     if next_close_expiry and idle_clock >= next_close_expiry then expire_close_presses() end
     if audio then safe_call("OnUpdate:audio", function() audio.tick(delta) end) end
     if online_ctl then safe_call("OnUpdate:online", function() online_ctl.update(delta) end) end
     if not (app and stage) then return end
+    if app.record_play_time and raw_client and raw_client.screen ~= "petpedia" then
+        app.record_play_time(delta)
+    end
     safe_call("OnUpdate:frame", function()
         if raw_client.screen == "battle" then
             local bframe = app.battle_frame_view_model()
             if bframe and bframe.paused then return end
             local prev_scr = raw_client.screen
             app.update(delta)
+            local vm = app.battle_frame_view_model()
+            local battle_cues = vm and vm.battle and (
+                (vm.battle.sound_cues and #vm.battle.sound_cues > 0 and vm.battle.sound_cues)
+                or vm.battle.sound_cue
+            )
+            local is_champ = raw_client.screen ~= prev_scr
+                and raw_client.screen == "settlement"
+                and raw_client.last_settlement
+                and raw_client.last_settlement.victory == true
+            play_battle_cues(battle_cues, is_champ)
             if raw_client.screen ~= prev_scr then
                 refresh_all()
             else
-                local vm = app.battle_frame_view_model()
-                if vm.battle and vm.battle.sound_cue then
-                    audio.play(vm.battle.sound_cue.soundKey or vm.battle.sound_cue.staticId, raw_client.settings.sound_enabled)
-                end
                 ui_battle.render(stage, pool, vm, raw_client.pet_index, idle_clock)
             end
         elseif raw_client.screen == "shop" then
@@ -956,7 +1141,7 @@ function OnDestroy()
         if b[1] and b[1].alive then pcall(function() b[1]:RemoveCursorEventListener(b[2], b[3]) end) end
     end
     bindings, confirm_down, close_down, cancelled_shop_presses = {}, {}, {}, {}
-    next_close_expiry = nil
+    next_close_expiry, last_bgm_enabled, last_bgm_track = nil, nil, nil
     if pool then pool.clear_all() end
-    app, raw_client, pool, audio, online_ctl, stage, root = nil, nil, nil, nil, nil, nil, nil
+    app, raw_client, pool, audio, online_ctl, achievements_tracker, stage, root = nil, nil, nil, nil, nil, nil, nil, nil
 end

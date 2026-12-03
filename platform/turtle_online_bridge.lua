@@ -495,12 +495,12 @@ function M.new(opts)
             end
             if prev_ci and not ci then changed = true end
         end
-        local cnt = string.format("已进入 %d 人", present) .. (waiting > 0 and string.format(" · %d 人加载中", waiting) or "")
-        if ENTRY_LABELS[entry] then cnt = ENTRY_LABELS[entry] .. " · " .. cnt end
+        local cnt = string.format("已进入 %d 人", present) .. (waiting > 0 and string.format("，%d 人加载中", waiting) or "")
+        if ENTRY_LABELS[entry] then cnt = ENTRY_LABELS[entry] .. "：" .. cnt end
         lb.status_text = phase == STARTING and "正在开局…"
             or (phase == ENDING and "正在清理对局…")
-            or (lb.friend_ready and "已准备 · 等待好友确认 1v1")
-            or (MODE_LABELS[sel] and ("当前对局 · " .. MODE_LABELS[sel])) or cnt
+            or (lb.friend_ready and "已准备，等待好友确认 1v1")
+            or (MODE_LABELS[sel] and ("当前对局：" .. MODE_LABELS[sel])) or cnt
         if (matched and reason > 0) or failed_start then
             lb.feedback_text, lb.last_reason = REFUSAL[reason] or REFUSAL[7], reason
         elseif left and pending.from_cancel then
@@ -647,9 +647,9 @@ function M.new(opts)
             if lb.lifecycle or (lb.mode_id == 0 and not lb.synced) then query_lobby() end
             if lb.mode_id ~= 0 then sync_now(false) end
             if pending_bgm ~= nil then
-                local enabled = pending_bgm
+                local bgm = pending_bgm
                 pending_bgm = nil
-                send_auth(4, enabled and 1 or 0)
+                send_auth(4, bgm.enabled and 1 or 0, bgm.track_id or 0)
             end
         end
     end
@@ -714,18 +714,41 @@ function M.new(opts)
         end
     end
     api.destroy = api.detach
-    function api.set_bgm(enabled, explicit)
+    function api.set_bgm(enabled, explicit, track_id)
         if not connected then return nil, "not_connected" end
-        if session_tok then return send_auth(4, enabled == true and 1 or 0) end
-        if explicit ~= false then pending_bgm = enabled == true end
-        return transmit("AP_AudioBgm", {{"bool", enabled == true}})
+        local tid = math.floor(tonumber(track_id) or 0)
+        if tid < 0 or tid > 2 then tid = 0 end
+        if session_tok then return send_auth(4, enabled == true and 1 or 0, tid) end
+        if explicit ~= false then pending_bgm = {enabled = enabled == true, track_id = tid} end
+        return transmit("AP_AudioBgm", {{"bool", enabled == true}, {"int", tid}})
     end
-    function api.request_exit_stage()
+    function api.request_exit_stage(exit_info)
         if not connected then return false, "offline" end
+        local info = type(exit_info) == "table" and exit_info or {}
+        local outcome_code = math.floor(tonumber(info.outcome_code) or 0)
+        if outcome_code ~= 1 and outcome_code ~= 2 then outcome_code = 0 end
+        local qualified = info.qualified == true or outcome_code ~= 0
+        local wins = math.max(0, math.floor(tonumber(info.wins) or 0))
+        local rounds = math.max(0, math.floor(tonumber(info.rounds) or 0))
+        local placement = math.floor(tonumber(info.placement) or 0)
+        if placement < 1 or placement > 8 then placement = 0 end
         local ok, err
-        if session_tok then ok, err = send_auth(5) else ok, err = transmit("AP_StageExit", {}) end
+        if session_tok then
+            ok, err = send_auth(5, outcome_code, qualified and 1 or 0, wins, rounds, placement)
+        else
+            ok, err = transmit("AP_StageExit", {
+                {"int", outcome_code}, {"bool", qualified}, {"int", wins}, {"int", rounds}, {"int", placement},
+            })
+        end
         if not ok then return false, err end
         print("AUTO_PETS_LOBBY exit_stage_requested"); return true
+    end
+    function api.unlock_achievement(slot_index)
+        if not connected then return false, "offline" end
+        local slot = math.floor(tonumber(slot_index) or 0)
+        if slot < 1 or slot > 5 then return false, "invalid_slot" end
+        if session_tok then return send_auth(6, slot) end
+        return transmit("AP_AchievementUnlock", {{"int", slot}})
     end
     function api.set_feedback(message)
         lb.feedback_text = message or ""

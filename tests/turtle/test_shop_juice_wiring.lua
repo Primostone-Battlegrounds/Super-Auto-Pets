@@ -11,6 +11,7 @@ _G.Color = function(r, g, b, a)
     return { r = r, g = g, b = b, a = a or 255 }
 end
 
+local audio_catalog = require("autopets.audio_catalog")
 local client_mod = require("turtle_client_state")
 local common = require("turtle_ui_common")
 local ui_shop = require("turtle_ui_shop")
@@ -170,7 +171,7 @@ assert_all_slots_at_rest(pool, "initial")
 assert(app:buy_pet(1, 1))
 local vm_buy, evs_buy, snd_buy, cnt_buy = render_and_ingest()
 eq(cnt_buy, 1, "buy ingested count")
-eq(snd_buy and snd_buy.staticId, 50916, "buy sound staticId")
+eq(snd_buy and snd_buy.staticId, audio_catalog.SOUND_IDS.buy, "buy sound staticId")
 eq(ui_shop.has_active_juice(), true, "buy active")
 -- Deduplication check: re-ingesting same batch with same seq produces 0 tracks and nil sound!
 local snd_dup, cnt_dup = ui_shop.ingest_feedback(evs_buy, vm_buy)
@@ -191,7 +192,8 @@ ui_shop.tick_juice(stage, pool, vm_buy, 0.25) -- finish > 320ms
 eq(ui_shop.has_active_juice(), false, "buy settled")
 assert_all_slots_at_rest(pool, "after buy")
 near(stage:GetChild("UnitBases"):GetChild("TeamPad1").w, 116, 0.01, "TeamPad1 size restored")
-near(stage:GetChild("ShopFront"):GetChild("ToastBar").x, 132, 0.01, "ToastBar x restored")
+local expected_tx = (vm_buy.coach and vm_buy.coach.active) and 96 or 132
+near(stage:GetChild("ShopFront"):GetChild("ToastBar").x, expected_tx, 0.01, "ToastBar x restored")
 pool.renderer.reset_stats()
 ui_shop.tick_juice(stage, pool, vm_buy, 0.016)
 eq(pool.renderer.stats().total_writes, 0, "zero redundant writes when idle")
@@ -230,7 +232,7 @@ assert_all_slots_at_rest(pool, "after unfreeze food")
 -- 3. REROLL: pet_2 is frozen (must NOT animate), unfrozen pets & foods stagger-pop in 35ms wave
 assert(app:reroll())
 local vm_rr, _, snd_rr = render_and_ingest({ food_offset = 0 })
-eq(snd_rr and snd_rr.staticId, 50929, "reroll sound")
+eq(snd_rr and snd_rr.staticId, audio_catalog.SOUND_IDS.reroll, "reroll sound")
 ui_shop.tick_juice(stage, pool, vm_rr, 0.005) -- 5ms: pet_1 started, pet_2 frozen, pet_3 delayed 35ms
 local h_p1 = slot_holder(pool, "pet_1")
 local h_p2 = slot_holder(pool, "pet_2")
@@ -250,11 +252,11 @@ shop_ref.gold = 20
 shop_ref.foods[1] = { id = "apple", cost = 3, base_cost = 3, frozen = false }
 assert(app:feed_food(1, 1))
 local vm_fd, _, snd_fd = render_and_ingest()
-eq(snd_fd and snd_fd.staticId, 50882, "feed sound")
+eq(snd_fd and snd_fd.staticId, audio_catalog.SOUND_IDS.feed, "feed sound")
 local f_chew1 = ui_shop.tick_juice(stage, pool, vm_fd, 0.09)
 local h_t1_f = slot_holder(pool, "team_1")
 assert(h_t1_f.sx > 1.12 and h_t1_f.sy < 0.88, "feed first chew squash")
-eq(f_chew1.slots["team:1"].popupText, "+1/+1", "feed enriches popupText from FOOD_TAG")
+eq(f_chew1.slots["team:1"].popupText, "攻+1 命+1", "feed enriches popupText from FOOD_TAG")
 ui_shop.tick_juice(stage, pool, vm_fd, 0.18) -- 270ms: second chew
 assert(h_t1_f.sx > 1.07 and h_t1_f.sy < 0.93, "feed second chew squash")
 ui_shop.tick_juice(stage, pool, vm_fd, 0.30)
@@ -267,16 +269,18 @@ shop_ref.pets[1] = { id = species, cost = 3, base_cost = 3, frozen = false }
 shop_ref.pets[2] = { id = species, cost = 3, base_cost = 3, frozen = false }
 assert(app:combine_pet(1, 1, false)) -- xp 0 -> 1 (merge)
 local vm_m1, _, snd_m1 = render_and_ingest()
-eq(snd_m1 and snd_m1.staticId, 50917, "merge sound")
+eq(snd_m1 and snd_m1.staticId, audio_catalog.SOUND_IDS.merge, "merge sound")
 ui_shop.tick_juice(stage, pool, vm_m1, 0.18)
 assert(slot_holder(pool, "team_1").sx > 1.12, "merge elastic pop")
 ui_shop.tick_juice(stage, pool, vm_m1, 0.40)
 assert_all_slots_at_rest(pool, "after merge")
 
 assert(app:combine_pet(2, 1, false)) -- xp 1 -> 2 (merge + level_up + reward!)
-local vm_lv, _, snd_lv, cnt_lv = render_and_ingest()
+local vm_lv, evs_lv, snd_lv, cnt_lv = render_and_ingest()
 assert(cnt_lv >= 2, "merge+level_up+reward events ingested")
-eq(snd_lv and snd_lv.staticId, 50915, "highest priority sound is level_up (single sound, no double play)")
+eq(snd_lv and snd_lv.staticId, audio_catalog.SOUND_IDS.level_up, "highest priority sound is level_up (single sound, no double play)")
+local picked_lv = ui_shop.pick_sounds(evs_lv)
+assert(#picked_lv >= 2 and picked_lv[1].soundKey == "level_up", "pick_sounds orders level_up first alongside complementary cues")
 ui_shop.tick_juice(stage, pool, vm_lv, 0.19)
 assert(slot_holder(pool, "team_1").sx > 1.20, "level_up golden pop > 1.20x")
 local h_rw = slot_holder(pool, "reward_1")
@@ -328,15 +332,16 @@ ui_shop.tick_juice(stage, pool, vm_s2, 0.30)
 assert(not h_sold_last.visible, "last-slot sell ghost hidden when finished")
 assert_all_slots_at_rest(pool, "after last-slot sell")
 
--- 8. ERROR (global empty_team on battle submit): ToastBar shakes and returns to (132, -314)
+-- 8. ERROR (global empty_team on battle submit): ToastBar shakes and returns to resting base x
 local ok_sub = app:submit_turn()
 eq(ok_sub, nil, "empty team submit fails")
 local vm_err, _, snd_err = render_and_ingest()
-eq(snd_err and snd_err.staticId, 50934, "error sound")
+local err_base_x = (vm_err.coach and vm_err.coach.active) and 96 or 132
+eq(snd_err and snd_err.staticId, audio_catalog.SOUND_IDS.error, "error sound")
 ui_shop.tick_juice(stage, pool, vm_err, 0.04)
-assert(math.abs(stage:GetChild("ShopFront"):GetChild("ToastBar").x - 132) > 1, "global error shakes ToastBar")
+assert(math.abs(stage:GetChild("ShopFront"):GetChild("ToastBar").x - err_base_x) > 1, "global error shakes ToastBar")
 ui_shop.tick_juice(stage, pool, vm_err, 0.35)
-near(stage:GetChild("ShopFront"):GetChild("ToastBar").x, 132, 0.01, "ToastBar x restored after error")
+near(stage:GetChild("ShopFront"):GetChild("ToastBar").x, err_base_x, 0.01, "ToastBar x restored after error")
 near(stage:GetChild("ShopFront"):GetChild("ToastBar").y, -314, 0.01, "ToastBar y restored after error")
 
 -- 9. SLEEPING PILL FAINT + RAPID CLICKS + PAGE-SWITCH reset_juice ZERO RESIDUE
@@ -356,7 +361,7 @@ assert(slot_holder(pool, "team_1").sx ~= 1.0 or slot_holder(pool, "team_2").sx ~
 -- Feed sleeping pill to slot 2 -> faint ghost departs cleanly
 assert(app:feed_food(1, 2))
 local vm_pill, _, snd_pill = render_and_ingest()
-eq(snd_pill and snd_pill.staticId, 50931, "sleeping pill prioritizes faint sound")
+eq(snd_pill and snd_pill.staticId, audio_catalog.SOUND_IDS.faint, "sleeping pill prioritizes faint sound")
 ui_shop.tick_juice(stage, pool, vm_pill, 0.14)
 local h_faint = slot_holder(pool, "team_2")
 assert(h_faint and h_faint.visible and h_faint.rz < -5, "sleeping pill faint tilts departing ghost at team_2")
@@ -366,7 +371,8 @@ ui_shop.reset_juice(pool, stage)
 eq(ui_shop.has_active_juice(), false, "reset_juice clears active flag")
 eq(ui_shop.pop_sound(), nil, "reset_juice clears pending sound")
 assert_all_slots_at_rest(pool, "after reset_juice")
-near(stage:GetChild("ShopFront"):GetChild("ToastBar").x, 132, 0.01, "ToastBar x zeroed on reset_juice")
+local pill_base_x = (vm_pill.coach and vm_pill.coach.active) and 96 or 132
+near(stage:GetChild("ShopFront"):GetChild("ToastBar").x, pill_base_x, 0.01, "ToastBar x zeroed on reset_juice")
 near(stage:GetChild("ShopFront"):GetChild("ToastBar").y, -314, 0.01, "ToastBar y zeroed on reset_juice")
 
 -- 10. Non-shop screen feedback uses pick_sound (never pushes stale tracks into shop_juice across screen switch)
@@ -374,12 +380,14 @@ assert(app:return_to_lobby())
 app.shop_ctrl:emit_feedback({kind = "error", reason = "replay_mismatch", text = "非商店页异常提示"})
 local non_shop_evs = app:drain_feedback()
 local non_shop_snd = ui_shop.pick_sound(non_shop_evs)
-eq(non_shop_snd and non_shop_snd.staticId, 50934, "non-shop error still resolves error audio cue")
+eq(non_shop_snd and non_shop_snd.staticId, audio_catalog.SOUND_IDS.error, "non-shop error still resolves error audio cue")
 eq(ui_shop.has_active_juice(), false, "non-shop feedback must NEVER enqueue stale shop_juice tracks")
 assert(app:continue_match())
-ui_shop.render(stage, pool, app:view_model())
+local vm_back = app:view_model()
+ui_shop.render(stage, pool, vm_back)
 eq(ui_shop.has_active_juice(), false, "returning to shop has zero stale ToastBar shake")
-near(stage:GetChild("ShopFront"):GetChild("ToastBar").x, 132, 0.01, "ToastBar x clean on return to shop")
+local back_base_x = (vm_back.coach and vm_back.coach.active) and 96 or 132
+near(stage:GetChild("ShopFront"):GetChild("ToastBar").x, back_base_x, 0.01, "ToastBar x clean on return to shop")
 
 -- 11. Release-profile online sell ghost (e.g. reed_turtle) maps cleanly via RELEASE_ART_MAP in PortraitPool
 local vm_rel = app:view_model()

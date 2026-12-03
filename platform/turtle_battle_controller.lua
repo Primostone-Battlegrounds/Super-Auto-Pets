@@ -8,8 +8,8 @@ controller.__index = controller
 local OUTCOME_LABELS = {
     win = "战斗胜利",
     loss = "战斗落败",
-    draw = "势均力敌 · 平局",
-    bye = "本轮轮空 · 免战晋级",
+    draw = "势均力敌，平局",
+    bye = "本轮轮空，免战晋级",
 }
 
 local FLIP_SIDE = {player = "enemy", enemy = "player"}
@@ -107,15 +107,36 @@ end
 
 local function capture_sound(self)
     if not self.player then return nil end
+    self.pending_sounds = {}
+    self.pending_sound = nil
+    if self.player.due_sounds then
+        local cues = self.player.due_sounds()
+        if cues and #cues > 0 then
+            if self.sound_enabled then
+                for i = 1, #cues do self.pending_sounds[i] = cues[i] end
+                self.pending_sound = self.pending_sounds[1]
+                self.last_sound = self.pending_sound
+                return self.pending_sound
+            end
+            self.last_sound = cues[1]
+        end
+        return nil
+    end
     local cue = self.player.active_sound()
     if cue and cue ~= self.last_sound then
         self.last_sound = cue
         if self.sound_enabled then
             self.pending_sound = cue
+            self.pending_sounds = {cue}
             return cue
         end
     end
     return nil
+end
+
+local function sync_juice_opts(self)
+    self.juice_opts.reduceMotion = not self.screen_shake
+    self.juice_opts.reduceFlash = self.reduce_flash
 end
 
 function controller.new(opts)
@@ -123,11 +144,14 @@ function controller.new(opts)
     local speed = opts.speed or 1
     if speed ~= 1 and speed ~= 2 and speed ~= 3 then speed = 1 end
     local shake = opts.screen_shake ~= false
+    local reduce_flash = opts.reduce_flash
+    if reduce_flash ~= nil then reduce_flash = reduce_flash == true end
     return setmetatable({
         speed = speed,
         sound_enabled = opts.sound_enabled ~= false,
         screen_shake = shake,
-        juice_opts = {reduceMotion = not shake},
+        reduce_flash = reduce_flash,
+        juice_opts = {reduceMotion = not shake, reduceFlash = reduce_flash},
         pet_index = opts.pet_index,
         plan = nil,
         player = nil,
@@ -140,16 +164,16 @@ function controller.new(opts)
         commit_index = 0,
         last_sound = nil,
         pending_sound = nil,
+        pending_sounds = {},
     }, controller)
 end
 
 function controller:set_options(opts)
     if not opts then return end
     if opts.sound_enabled ~= nil then self.sound_enabled = opts.sound_enabled == true end
-    if opts.screen_shake ~= nil then
-        self.screen_shake = opts.screen_shake == true
-        self.juice_opts.reduceMotion = not self.screen_shake
-    end
+    if opts.screen_shake ~= nil then self.screen_shake = opts.screen_shake == true end
+    if opts.reduce_flash ~= nil then self.reduce_flash = opts.reduce_flash == true end
+    sync_juice_opts(self)
     if opts.default_speed ~= nil then self:set_speed(opts.default_speed) end
 end
 
@@ -161,7 +185,7 @@ function controller:load(raw_events, meta)
     self.meta = deep_copy(meta)
     self.round = self.meta.round
     self.meta.events_count = #events
-    self.juice_opts.reduceMotion = not self.screen_shake
+    sync_juice_opts(self)
     self.player = juice.player(plan, self.juice_opts)
     self.frame = self.player.restart()
     self.player.set_speed(self.speed)
@@ -173,6 +197,7 @@ function controller:load(raw_events, meta)
     self.finished = #events == 0
     self.last_sound = nil
     self.pending_sound = nil
+    self.pending_sounds = {}
     sync_clock(self)
     sync_commit(self)
     return true
@@ -210,6 +235,7 @@ function controller:step_next()
     if not self.player then return nil, "no_battle" end
     self.finished = false
     self.pending_sound = nil
+    self.pending_sounds = {}
     self.frame = self.player.step_next()
     sync_clock(self)
     sync_commit(self)
@@ -220,6 +246,7 @@ function controller:step_prev()
     if not self.player then return nil, "no_battle" end
     self.finished = false
     self.pending_sound = nil
+    self.pending_sounds = {}
     self.frame = self.player.step_prev()
     sync_clock(self)
     sync_commit(self)
@@ -229,6 +256,7 @@ end
 function controller:skip_to_end()
     if not self.player then return nil, "no_battle" end
     self.pending_sound = nil
+    self.pending_sounds = {}
     self.frame = self.player.skip_to_end()
     sync_clock(self)
     self.paused = true
@@ -246,6 +274,7 @@ function controller:restart(speed)
         if not ok then return nil, reason end
     end
     self.pending_sound = nil
+    self.pending_sounds = {}
     self.last_sound = nil
     self.frame = self.player.restart()
     self.player.set_speed(self.speed)
@@ -259,6 +288,7 @@ function controller:update(dt)
     if not self.player then return nil end
     local delta = math.max(0, tonumber(dt) or 0)
     self.pending_sound = nil
+    self.pending_sounds = {}
     if self.finished then return self.frame end
     self.frame = self.player:update(delta)
     sync_clock(self)
@@ -297,6 +327,7 @@ function controller:view_model()
             board = {player = {}, enemy = {}},
             frame = nil,
             sound_cue = nil,
+            sound_cues = {},
             outcome = nil,
             outcome_label = "",
             can_skip = false,
@@ -314,6 +345,8 @@ function controller:view_model()
     end
     local total = math.max(1, self.total_ms)
     local total_commits = #self.plan.commits
+    local cues = {}
+    for i = 1, #(self.pending_sounds or {}) do cues[i] = self.pending_sounds[i] end
     return {
         active = true,
         finished = self.finished,
@@ -335,7 +368,8 @@ function controller:view_model()
             enemy = enrich_side(board.enemy, self.pet_index),
         },
         frame = self.frame,
-        sound_cue = self.pending_sound,
+        sound_cue = cues[1],
+        sound_cues = cues,
         outcome = outcome,
         outcome_label = OUTCOME_LABELS[outcome] or tostring(outcome),
         can_skip = not self.finished,

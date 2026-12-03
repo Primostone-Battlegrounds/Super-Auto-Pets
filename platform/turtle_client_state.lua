@@ -24,16 +24,87 @@ end
 local function beginner_tip(self, shop_vm)
     if not self.settings.beginner_tips then return nil end
     if self.screen == "lobby" then
-        return "欢迎来到小动物自走棋，选择模式开启你的动物梦之队之旅！"
+        return "选择模式即可开玩，对局进度随时自动保存"
     end
     if self.screen == "shop" and shop_vm then
-        if shop_vm.team_size == 0 then return "点选宠物后点空位，或拖宠物入阵。空阵容无法出战。" end
-        if #shop_vm.rewards > 0 then return "提示：升级奖励货位已解锁更高阶宠物，点击即可查看或购买！" end
-        if shop_vm.gold >= 3 then return "提示：拖拽同名动物可合并升星，或给主力喂食、冻结心仪货位。" end
-        return "提示：金币不足购买时可刷新或冻结商品，准备好即可点击出战！"
+        if shop_vm.team_size == 0 then return "点选宠物后点草坪空位，或拖宠物上阵。" end
+        if #shop_vm.rewards > 0 then return "升级奖励货位已解锁更高阶宠物，点击即可查看或购买。" end
+        if shop_vm.gold >= 3 then return "同名动物叠放可合并升星，也可给主力喂食或冻结货位。" end
+        return "金币不足购买时可刷新或冻结商品，准备好即可点击出战。"
     end
-    if self.screen == "battle" then return "提示：战斗中可随时切换 1x/2x/3x 倍速、暂停步进或跳过直达结算。" end
+    if self.screen == "battle" then return "战斗中可随时切换倍速、暂停步进或直接跳过。" end
     return nil
+end
+
+local function has_affordable_pet(shop_vm)
+    local gold = (shop_vm and shop_vm.gold) or 0
+    for _, o in ipairs((shop_vm and shop_vm.pets) or {}) do
+        if o and not o.empty and o.id ~= nil and (o.cost or 3) <= gold then return true end
+    end
+    for _, r in ipairs((shop_vm and shop_vm.rewards) or {}) do
+        if r and not r.empty and r.id ~= nil and (r.cost or 0) <= gold then return true end
+    end
+    return false
+end
+
+local function has_legal_affordable_food(shop_vm)
+    local gold = (shop_vm and shop_vm.gold) or 0
+    local team_size = (shop_vm and shop_vm.team_size) or 0
+    for _, f in ipairs((shop_vm and shop_vm.foods) or {}) do
+        if f and not f.empty and f.id ~= nil and (f.cost or 3) <= gold then
+            -- Never trap coach on sleeping_pill when team only has 1 pet, or on targeted food with empty team.
+            if f.id == "canned_food" then
+                return true
+            elseif f.id == "sleeping_pill" then
+                if team_size >= 2 then return true end
+            elseif team_size >= 1 then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+local function build_coach_vm(self, shop_vm)
+    local c = self.coach
+    if not c or self.settings.beginner_tips ~= true or not c.active or c.skipped or c.completed then
+        return {active = false, step = 0, total = 3, can_skip = false, completed = c and c.completed == true or false, skipped = c and c.skipped == true or false}
+    end
+    local round = (shop_vm and shop_vm.round) or (self.battle_ctrl and self.battle_ctrl.round) or 1
+    if round > 1 then
+        return {active = false, step = 0, total = 3, can_skip = false, completed = c.completed == true, skipped = c.skipped == true}
+    end
+    if self.screen == "shop" and shop_vm then
+        if (shop_vm.team_size or 0) == 0 then
+            if has_affordable_pet(shop_vm) then
+                return {
+                    active = true, step = 1, total = 3, target_kind = "offer", can_skip = true,
+                    text = "引导 1/3：点选或拖动一只小动物放到上方草坪",
+                }
+            end
+            return {
+                active = true, step = 3, total = 3, target_kind = "battle", can_skip = true,
+                text = "引导 3/3：刷新或调整阵容后点击「出战！」",
+            }
+        end
+        if not c.fed and has_legal_affordable_food(shop_vm) then
+            return {
+                active = true, step = 2, total = 3, target_kind = "food", can_skip = true,
+                text = "引导 2/3：给友军喂一份食物，或直接点击「出战！」",
+            }
+        end
+        return {
+            active = true, step = 3, total = 3, target_kind = "battle", can_skip = true,
+            text = "引导 3/3：点击右侧「出战！」，观看首场自动战斗",
+        }
+    end
+    if self.screen == "battle" then
+        return {
+            active = true, step = 3, total = 3, target_kind = "battle_watch", can_skip = true,
+            text = "引导 3/3：小动物正在自动交锋，结算后完成引导",
+        }
+    end
+    return {active = false, step = 0, total = 3, can_skip = false, completed = c.completed == true, skipped = c.skipped == true}
 end
 
 local function fail(self, reason, custom_msg)
@@ -48,7 +119,8 @@ end
 local function new_battle_ctrl(self)
     return battle_ctrl_mod.new({
         speed = self.settings.default_speed, sound_enabled = self.settings.sound_enabled,
-        screen_shake = self.settings.screen_shake, pet_index = self.pet_index,
+        screen_shake = self.settings.screen_shake, reduce_flash = self.settings.reduce_flash,
+        pet_index = self.pet_index,
     })
 end
 
@@ -67,6 +139,8 @@ function client.new(opts)
     local pet_index, s_in = petpedia.build_index(catalog, art, false), opts.settings or {}
     local speed = (s_in.default_speed == 1 or s_in.default_speed == 2 or s_in.default_speed == 3) and s_in.default_speed or 1
     local amode = normalize_audio_mode(s_in)
+    local reduce_flash = s_in.reduce_flash
+    if reduce_flash ~= nil then reduce_flash = reduce_flash == true end
     local self = setmetatable({
         catalog = catalog, engine = opts.engine or engine_mod, art = art, pet_index = pet_index,
         friend_duel = friend_duel,
@@ -75,18 +149,27 @@ function client.new(opts)
         screen = "lobby", previous_screen = "lobby",
         settings_open = false, guide_open = false, exit_open = false, confirm_lobby_open = false,
         seen_mode_intros = {arena = false, solo_room = false, friend_duel = false}, mode_intro_open = nil,
+        coach = {active = false, completed = false, skipped = false, fed = false},
         settings = {
             audio_mode = amode, sound_enabled = amode ~= "mute", bgm_enabled = amode == "all",
-            screen_shake = s_in.screen_shake ~= false, default_speed = speed, beginner_tips = s_in.beginner_tips ~= false,
+            screen_shake = s_in.screen_shake ~= false, reduce_flash = reduce_flash,
+            default_speed = speed, beginner_tips = s_in.beginner_tips ~= false,
         },
         petpedia_state = {category = "all", tier = 0, search = "", page = 1, page_size = 12, selected_id = nil, selected_kind = nil},
         session = nil, last_settlement = nil,
+        completed_battles = 0, play_seconds = 0, is_replaying_battle = false, last_completed_run = nil,
         shop_ctrl = shop_ctrl_mod.new({catalog = catalog, art = art, pet_index = pet_index}),
     }, client)
     self.battle_ctrl = new_battle_ctrl(self)
     self.backend = {
         get_shop_snapshot = function() return session_mod.shop_snapshot(self.session) end,
-        apply_shop_action = function(action, cmd) return session_mod.apply_shop(self.session, action, cmd) end,
+        apply_shop_action = function(action, cmd)
+            local ok, r1, r2 = session_mod.apply_shop(self.session, action, cmd)
+            if ok and action == "feed" and self.coach and self.coach.active then
+                self.coach.fed = true
+            end
+            return ok, r1, r2
+        end,
         is_server_authoritative = function() return session_mod.is_server_authoritative(self.session) end,
     }
     return self
@@ -119,10 +202,14 @@ function client:start_mode(mode, opts)
     if not ses then return fail(self, reason, "不支持的游戏模式：" .. tostring(mode)) end
     if session_mod.is_server_authoritative(ses) then capture_name_scope(ses, session_mod.room_snapshot(ses)) end
     self.next_seed, self.session, self.last_settlement = seed + 1, ses, nil
+    self.is_replaying_battle = false
     self.shop_ctrl:reset_round(); self.battle_ctrl = new_battle_ctrl(self)
     self.screen, self.previous_screen = "shop", "shop"; clear_overlays(self)
-    if self.settings.beginner_tips ~= false and self.seen_mode_intros[mode] == false then
-        self.mode_intro_open, self.seen_mode_intros[mode] = mode, true
+    -- Non-blocking 3-step first-round interactive coach (no blocking Round-1 modal wall).
+    if self.coach then
+        self.coach.fed = false
+        self.coach.active = (self.settings.beginner_tips ~= false)
+            and (not self.coach.completed) and (not self.coach.skipped)
     end
     return true
 end
@@ -134,8 +221,16 @@ function client:restart(opts)
     for k, v in pairs(opts or {}) do merged[k] = v end
     return self:start_mode(mode, merged)
 end
-function client:return_to_lobby() clear_overlays(self); self.screen = "lobby"; return true end
+function client:return_to_lobby() clear_overlays(self); self.shop_ctrl:reset(); self.screen = "lobby"; return true end
 function client:can_continue() return session_mod.can_resume(self.session) end
+function client:record_play_time(dt)
+    local delta = tonumber(dt) or 0
+    if delta > 0 then self.play_seconds = (self.play_seconds or 0) + delta end
+    return self.play_seconds
+end
+function client:exit_qualification(rules_override)
+    return session_mod.evaluate_exit_qualification(self, rules_override)
+end
 function client:open_abandon(target, fill)
     clear_overlays(self)
     self.confirm_abandon = {target = target, fill = fill == true}
@@ -143,7 +238,7 @@ function client:open_abandon(target, fill)
 end
 function client:close_abandon() self.confirm_abandon = nil; return true end
 function client:abandon_match()
-    self.session, self.last_settlement = nil, nil
+    self.session, self.last_settlement, self.is_replaying_battle = nil, nil, false
     self.shop_ctrl:reset_round()
     self.battle_ctrl = new_battle_ctrl(self)
     return self:return_to_lobby()
@@ -170,7 +265,7 @@ function client:continue_match()
 end
 function client:open_petpedia(opts)
     if self.screen ~= "petpedia" then self.previous_screen = self.screen end
-    clear_overlays(self); self.screen = "petpedia"
+    clear_overlays(self); self.shop_ctrl:reset(); self.screen = "petpedia"
     if opts then self:set_petpedia_filter(opts) end
     return true
 end
@@ -208,6 +303,15 @@ function client:toggle_guide(open) return toggle_flag(self, "guide_open", open) 
 function client:toggle_exit(open) return toggle_flag(self, "exit_open", open) end
 function client:toggle_confirm_lobby(open) return toggle_flag(self, "confirm_lobby_open", open) end
 function client:close_mode_intro() self.mode_intro_open = nil; return true end
+function client:skip_coach()
+    if self.coach then self.coach.skipped = true; self.coach.active = false end
+    return true
+end
+function client:replay_coach()
+    self.settings.beginner_tips = true
+    self.coach = {active = true, completed = false, skipped = false, fed = false}
+    return true
+end
 function client:update_settings(patch)
     if type(patch) ~= "table" then return fail(self, "invalid_settings", "设置参数无效。") end
     if patch.default_speed ~= nil then
@@ -228,9 +332,18 @@ function client:update_settings(patch)
         self.settings.audio_mode = not snd and "mute" or (bgm and "all" or "sfx")
     end
     if patch.screen_shake ~= nil then self.settings.screen_shake = patch.screen_shake == true end
+    if patch.reduce_flash ~= nil then self.settings.reduce_flash = patch.reduce_flash == true end
     if patch.beginner_tips ~= nil then
         self.settings.beginner_tips = patch.beginner_tips == true
-        if not self.settings.beginner_tips then self.mode_intro_open = nil end
+        if not self.settings.beginner_tips then
+            self.mode_intro_open = nil
+            if self.coach then self.coach.active = false end
+        elseif self.coach then
+            self.coach.skipped = false
+            self.coach.completed = false
+            self.coach.fed = false
+            self.coach.active = true
+        end
     end
     self.battle_ctrl:set_options(self.settings); return true
 end
@@ -238,7 +351,12 @@ function client:navigate(target)
     if target == "settings" then return self:open_settings() end
     if target == "petpedia" then return self:open_petpedia() end
     if target == "lobby" then return self:return_to_lobby() end
-    if target == "shop" or target == "battle" or target == "settlement" then clear_overlays(self); self.screen = target; return true end
+    if target == "shop" or target == "battle" or target == "settlement" then
+        clear_overlays(self)
+        if target ~= "shop" then self.shop_ctrl:reset() end
+        self.screen = target
+        return true
+    end
     return fail(self, "invalid_screen", "未知页面：" .. tostring(target))
 end
 
@@ -419,6 +537,31 @@ function client:confirm_team_name()
     return ok, reason, message
 end
 
+local function record_settlement_progress(self, ses, settlement)
+    if not (ses and type(settlement) == "table") then return end
+    if not self.is_replaying_battle and settlement.bye ~= true then
+        local round = tonumber(settlement.round) or 0
+        if round > 0 and (ses.last_counted_battle_round or 0) < round then
+            ses.last_counted_battle_round = round
+            self.completed_battles = (self.completed_battles or 0) + 1
+        end
+        if self.coach and self.coach.active then
+            self.coach.completed = true
+            self.coach.active = false
+        end
+    end
+    if settlement.ended == true then
+        local victory = settlement.victory == true
+        self.last_completed_run = {
+            mode = settlement.mode or ses.mode,
+            outcome_code = victory and 1 or 2,
+            wins = tonumber(settlement.wins) or 0,
+            rounds = tonumber(settlement.round) or 0,
+            placement = tonumber(settlement.place) or (victory and 1 or 0),
+        }
+    end
+end
+
 function client:submit_turn(ready_request)
     local ses = self.session
     if not ses then return fail(self, "wrong_phase") end
@@ -427,16 +570,19 @@ function client:submit_turn(ready_request)
     if ses.mode == "arena" then
         local ok, reason = ses.run:submit()
         if not ok then return fail(self, reason) end
+        self.shop_ctrl:reset()
         local snap = ses.run:snapshot()
         if ses.ghost_pool and snap.shop and snap.shop.team and #snap.shop.team > 0 then
             pcall(ses.ghost_pool.submit, ses.ghost_pool, snap.round, snap.shop.team, {player_id = ses.player_id})
         end
+        self.is_replaying_battle = false
         self.battle_ctrl:load(snap.battle.events, {round = snap.round, outcome = snap.battle.outcome, opponent_label = "镜像战队"})
         self.screen = "battle"; return true
     end
     if session_mod.is_server_authoritative(ses) then
         local ok, reason = session_mod.submit_ready(ses, ready_request)
         if not ok then return fail(self, reason) end
+        self.shop_ctrl:reset()
         return true, "waiting_opponent"
     end
     -- Local solo_room (1+7 AI) and offline friend_duel: AI already finished economy during open_round,
@@ -444,7 +590,9 @@ function client:submit_turn(ready_request)
     local snap = ses.room:snapshot(ses.player_id)
     local ok, reason = ses.room:request(ses.player_id, {round = snap.round, sequence = snap.next_sequence, action = "ready"})
     if not ok then return fail(self, reason) end
+    self.shop_ctrl:reset()
     if ses.room.phase == "preparation" then ses.waiting_opponent = true; return true, "waiting_opponent" end
+    self.is_replaying_battle = false
     return load_room_round_result(self)
 end
 client.start_battle = client.submit_turn
@@ -455,6 +603,7 @@ function client:enter_settlement()
     if ses.mode == "arena" and ses.run.phase == "battle" then assert(ses.run:settle()) end
     local round_hint = self.battle_ctrl and self.battle_ctrl:has_battle() and self.battle_ctrl.round or nil
     self.last_settlement = session_mod.build_settlement(ses, self.battle_ctrl, self.player_name, false, round_hint)
+    record_settlement_progress(self, ses, self.last_settlement)
     self.screen = "settlement"; return true
 end
 function client:set_battle_speed(speed)
@@ -472,6 +621,7 @@ function client:skip_battle()
 end
 function client:replay_battle()
     if not self.battle_ctrl:has_battle() then return fail(self, "no_battle", "本轮没有可重看的战斗录像。") end
+    self.is_replaying_battle = true
     self.battle_ctrl:restart(); self.screen = "battle"; return true
 end
 function client:update(dt)
@@ -506,6 +656,7 @@ function client:next_round()
             and snap.phase == "preparation" and settled_round and snap.round and snap.round > settled_round then
             self:ack_settlement()
             ses.last_seen_round = snap.round
+            self.is_replaying_battle = false
             self.shop_ctrl:reset_round(); self.last_settlement = nil; self.screen = "shop"
             return true
         end
@@ -517,6 +668,7 @@ function client:next_round()
         ok, reason = ses.room:advance()
     end
     if not ok then return fail(self, reason) end
+    self.is_replaying_battle = false
     self.shop_ctrl:reset_round(); self.last_settlement = nil; self.screen = "shop"; return true
 end
 function client:fast_forward_room()
@@ -527,7 +679,9 @@ function client:fast_forward_room()
         guard = guard + 1
         if not ses.room:advance() then break end
     end
-    self.last_settlement = session_mod.build_settlement(ses, self.battle_ctrl, self.player_name, false); return true
+    self.last_settlement = session_mod.build_settlement(ses, self.battle_ctrl, self.player_name, false)
+    record_settlement_progress(self, ses, self.last_settlement)
+    return true
 end
 function client:submit_remote_request(player_id, request)
     local ses = self.session
@@ -578,6 +732,7 @@ function client:sync_server_state(kind)
     end
     if pending_replay_round and not watching_battle then
         ses.last_played_replay_round = pending_replay_round
+        self.is_replaying_battle = false
         load_room_round_result(self, keep, pending_replay_round)
         return true
     end
@@ -585,6 +740,7 @@ function client:sync_server_state(kind)
         local round_hint = completed_settlement_round(self)
             or (self.battle_ctrl:has_battle() and self.battle_ctrl.round) or snap.round
         self.last_settlement = session_mod.build_settlement(ses, self.battle_ctrl, self.player_name, false, round_hint)
+        record_settlement_progress(self, ses, self.last_settlement)
         if not watching_battle and not keep then self.screen = "settlement" end
         return true
     end
@@ -600,12 +756,13 @@ function client:sync_server_state(kind)
             return true
         end
         if ses.last_seen_round ~= snap.round then
-            ses.last_seen_round = snap.round; self.shop_ctrl:reset_round(); self.last_settlement = nil
+            ses.last_seen_round = snap.round; self.is_replaying_battle = false; self.shop_ctrl:reset_round(); self.last_settlement = nil
         end
         if not keep then self.screen = "shop" end
     elseif snap.phase == "settlement" then
         local round_hint = (watching_battle and self.battle_ctrl.round) or snap.round
         self.last_settlement = session_mod.build_settlement(ses, self.battle_ctrl, self.player_name, false, round_hint)
+        record_settlement_progress(self, ses, self.last_settlement)
         if not watching_battle and not keep then self.screen = "settlement" end
     end
     return true
@@ -617,10 +774,11 @@ function client:apply_remote_snapshot(remote_snap)
     end
     self.session.remote_snapshot = remote_snap
     sync_team_name(self.session, remote_snap)
-    if remote_snap.phase == "preparation" then self.shop_ctrl:reset_round(); self.screen = "shop"
-    elseif remote_snap.battle then load_room_round_result(self)
+    if remote_snap.phase == "preparation" then self.is_replaying_battle = false; self.shop_ctrl:reset_round(); self.screen = "shop"
+    elseif remote_snap.battle then self.is_replaying_battle = false; load_room_round_result(self)
     elseif remote_snap.phase == "settlement" or remote_snap.phase == "ended" then
         self.last_settlement = session_mod.build_settlement(self.session, self.battle_ctrl, self.player_name, false)
+        record_settlement_progress(self, self.session, self.last_settlement)
         self.screen = "settlement"
     end
     return true
@@ -667,15 +825,22 @@ function client:view_model()
         or (self.exit_open and "exit") or (self.guide_open and "guide")
         or (self.mode_intro_open and "mode_intro") or nil
     local st, picker = self.settings, self:team_name_picker()
+    local coach_vm = build_coach_vm(self, shop_vm)
     return {
         screen = self.screen, effective_screen = self.settings_open and "settings" or self.screen,
         active_overlay = ov, settings_open = self.settings_open, guide_open = self.guide_open,
         exit_open = self.exit_open, confirm_lobby_open = self.confirm_lobby_open, confirm_abandon = self.confirm_abandon,
         mode_intro_open = self.mode_intro_open,
         overlays = {mode_intro = self.mode_intro_open, active = ov},
+        coach = coach_vm,
         settings = {audio_mode = st.audio_mode, sound_enabled = st.sound_enabled, bgm_enabled = st.bgm_enabled,
-            screen_shake = st.screen_shake, default_speed = st.default_speed, beginner_tips = st.beginner_tips},
+            screen_shake = st.screen_shake, reduce_flash = st.reduce_flash,
+            default_speed = st.default_speed, beginner_tips = st.beginner_tips},
         mode = ses and ses.mode or nil, can_continue = self:can_continue(),
+        completed_battles = self.completed_battles or 0,
+        play_seconds = self.play_seconds or 0,
+        is_replaying_battle = self.is_replaying_battle == true,
+        exit_qualification = self:exit_qualification(),
         team_name = ses and team_name.label(ses.prefixId, ses.suffixId),
         team_name_picker = picker,
         team_name_busy = picker and name_ready_pending(ses, picker) or false,
@@ -683,6 +848,8 @@ function client:view_model()
         battle_starting = self:room_battle_starting(),
         lobby = {modes = self.friend_duel and session_mod.MODES or session_mod.SOLO_MODES,
             friend_duel = self.friend_duel, can_continue = self:can_continue(),
+            active_mode = ses and ses.mode or nil,
+            active_round = hud and hud.round or nil,
             guide_steps = session_mod.GUIDE_STEPS,
             tip = beginner_tip(self, shop_vm), petpedia_total = ped_vm.counts.all},
         hud = hud, shop = shop_vm, battle = self.battle_ctrl:view_model(),

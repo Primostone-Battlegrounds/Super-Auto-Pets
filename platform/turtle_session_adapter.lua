@@ -14,23 +14,23 @@ local bridge_mod
 local adapter = {}
 
 adapter.SOLO_MODES = {
-    {id = "arena", title = "单人竞技场", subtitle = "10 胜夺冠 · 5 命容错 · 异步镜像对决", seats = 1},
-    {id = "solo_room", title = "八人吃鸡锦标赛", subtitle = "1 人 + 7 AI 真实经营 · 8 席淘汰排名", seats = 8},
+    {id = "arena", title = "单人竞技场", subtitle = "十胜夺冠，五颗心容错，自由配队闯关", seats = 1},
+    {id = "solo_room", title = "八人锦标赛", subtitle = "1真人 + 7 AI 同场混战，八席角逐冠军", seats = 8},
 }
 
 adapter.MODES = {
     adapter.SOLO_MODES[1],
     adapter.SOLO_MODES[2],
     -- BEGIN FRIEND DUEL
-    {id = "friend_duel", title = "好友 1v1 决斗", subtitle = "双人实时私密商店 · 5 命决胜 · 千星原生联机", seats = 2},
+    {id = "friend_duel", title = "好友 1v1", subtitle = "双人实时对决，五颗心决胜", seats = 2},
     -- END FRIEND DUEL
 }
 
 adapter.GUIDE_STEPS = {
-    "1. 购买与站位：每回合获得 10 金币，购入宠物并拖拽调整 1~5 号位（1 号位最先交锋）。",
-    "2. 合并升星：将同类宠物合并累计经验升至 Lv2/Lv3，技能倍增并解锁高一阶升级奖励。",
-    "3. 食物与装备：单点食物喂给指定友军，沙拉/寿司/披萨与罐头自动生效；可冻结货位留到下回合。",
-    "4. 自动战斗：点击出战后全自动结算，支持 1x/2x/3x 倍速、暂停、逐拍回看与跳过直达结算。",
+    "【招宠布阵】点选或拖动小动物上阵，右侧靠前先交锋",
+    "【合体升星】同名动物叠放升级，解锁更强技能与奖励",
+    "【食物冻结】给主力喂食增益，心仪货位可冻结留到下轮",
+    "【自动交锋】点击出战自动对决，支持倍速、暂停与回看",
 }
 
 adapter.OUTCOME_LABELS = {
@@ -38,10 +38,10 @@ adapter.OUTCOME_LABELS = {
 }
 
 adapter.AUTHORITY_LABELS = {
-    server = "好友联机 1v1",
+    server = "好友 1v1",
     local_arena = "单人竞技场",
-    local_solo_room = "单人八席锦标赛",
-    local_offline = "本地离线演练",
+    local_solo_room = "八人锦标赛",
+    local_offline = "本地练习",
 }
 
 local BOT_STYLES = {"召唤流机器人", "养成流机器人", "狙击流机器人", "均衡流机器人"}
@@ -423,7 +423,7 @@ function adapter.build_settlement(ses, battle_ctrl, player_name, bye_flag, round
     local player_ended = room_ended or latest.active == false
     local place = latest.place or snap.place
     local title = player_ended
-        and (place == 1 and (ses.mode == "friend_duel" and "1v1 决斗获胜！" or "大吉大利 · 吃鸡夺冠！")
+        and (place == 1 and (ses.mode == "friend_duel" and "1v1 决斗获胜！" or "八人锦标赛夺冠！")
             or string.format("止步第 %d 名", place or #standings))
         or adapter.OUTCOME_LABELS[outcome]
     local is_server = auth == "server"
@@ -483,6 +483,119 @@ function adapter.build_hud(ses, shop_vm, player_name)
         replay_mismatch_count = bridge and bridge.replay_mismatch_count() or 0,
         disconnected = (bridge and bridge.is_disconnected()) or me.disconnected == true,
     }, standings
+end
+
+adapter.EXIT_QUALIFICATION_RULES = {
+    min_completed_battles = 1,
+    min_play_seconds = 60,
+}
+
+local function non_neg_int(v)
+    local n = math.floor(tonumber(v) or 0)
+    return n > 0 and n or 0
+end
+
+local function clamp_placement(v)
+    local n = math.floor(tonumber(v) or 0)
+    if n >= 1 and n <= 8 then return n end
+    return 0
+end
+
+local function extract_session_exit_stats(ses, last_settlement)
+    if not ses then return nil end
+    if ses.mode == "arena" and ses.run then
+        local snap = ses.run:snapshot()
+        local ended = snap.phase == "ended"
+        local victory = ended and (snap.wins or 0) >= 10
+        local outcome_code = ended and (victory and 1 or 2) or 0
+        return {
+            outcome_code = outcome_code,
+            wins = non_neg_int(snap.wins),
+            rounds = non_neg_int(snap.round),
+            placement = victory and 1 or 0,
+            ended = ended,
+        }
+    end
+    local snap = adapter.room_snapshot(ses)
+    if snap then
+        local me = adapter.find_seat(snap.seats, snap.seat) or {}
+        local ended = snap.phase == "ended" or snap.active == false
+        local place = clamp_placement(snap.place or me.place or (last_settlement and last_settlement.place))
+        local victory = ended and place == 1
+        local outcome_code = ended and (victory and 1 or 2) or 0
+        local wins = non_neg_int(me.wins or (last_settlement and last_settlement.wins) or 0)
+        return {
+            outcome_code = outcome_code,
+            wins = wins,
+            rounds = non_neg_int(snap.round),
+            placement = ended and place or 0,
+            ended = ended,
+        }
+    end
+    return nil
+end
+
+function adapter.evaluate_exit_qualification(state, rules_override)
+    state = type(state) == "table" and state or {}
+    local rules = type(rules_override) == "table" and rules_override or state.rules or adapter.EXIT_QUALIFICATION_RULES
+    local min_battles = math.max(1, non_neg_int(rules.min_completed_battles or adapter.EXIT_QUALIFICATION_RULES.min_completed_battles))
+    local min_seconds = math.max(1, tonumber(rules.min_play_seconds) or adapter.EXIT_QUALIFICATION_RULES.min_play_seconds)
+
+    local completed_battles = non_neg_int(state.completed_battles)
+    local play_seconds = math.max(0, tonumber(state.play_seconds) or 0)
+
+    local outcome_code, wins, rounds, placement = 0, 0, 0, 0
+    local ses_stats = extract_session_exit_stats(state.session, state.last_settlement)
+    if ses_stats then
+        outcome_code = ses_stats.outcome_code
+        wins = ses_stats.wins
+        rounds = ses_stats.rounds
+        placement = ses_stats.placement
+    elseif type(state.last_completed_run) == "table" then
+        local rec = state.last_completed_run
+        local raw_code = math.floor(tonumber(rec.outcome_code) or 0)
+        outcome_code = (raw_code == 1 or raw_code == 2) and raw_code or 0
+        wins = non_neg_int(rec.wins)
+        rounds = non_neg_int(rec.rounds)
+        placement = clamp_placement(rec.placement)
+    else
+        local raw_code = math.floor(tonumber(state.outcome_code) or 0)
+        outcome_code = (raw_code == 1 or raw_code == 2) and raw_code or 0
+        wins = non_neg_int(state.wins)
+        rounds = non_neg_int(state.rounds)
+        placement = clamp_placement(state.placement)
+    end
+
+    local qualified = outcome_code ~= 0
+        or completed_battles >= min_battles
+        or play_seconds >= min_seconds
+    local early_exit = outcome_code == 0 and (not qualified)
+
+    local warning_text
+    if outcome_code == 1 then
+        warning_text = "恭喜取得本局胜利！\n\n点击「确认退出」将向千星提交正式胜利结算与本局战绩，并结束当前关卡。"
+    elseif outcome_code == 2 then
+        warning_text = "本局征程已结束。\n\n点击「确认退出」将向千星提交本局结算与战绩记录，并结束当前关卡。"
+    elseif qualified then
+        warning_text = "已完成有效对局体验，现在退出将按正常中途离场结算（不会记为逃跑，也不会误判胜利）。\n\n点击「确认退出」可立即结束当前关卡，也可按 ESC 键退出。"
+    else
+        warning_text = string.format(
+            "提示：本局尚未完成 %d 场有效战斗（或游玩未满 %d 秒），现在离开将向千星标记为提前离场，可能不计入有效对局。\n\n你仍可点击「确认退出」立即离开，或点「留在这里」继续游玩。",
+            min_battles, math.floor(min_seconds)
+        )
+    end
+
+    return {
+        qualified = qualified,
+        early_exit = early_exit,
+        outcome_code = outcome_code,
+        wins = wins,
+        rounds = rounds,
+        placement = placement,
+        completed_battles = completed_battles,
+        play_seconds = play_seconds,
+        warning_text = warning_text,
+    }
 end
 
 return adapter

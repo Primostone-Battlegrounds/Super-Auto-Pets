@@ -1,6 +1,8 @@
-// Direction B (Warm Wood Tabletop Storybook) unified Miliastra 2D design tokens.
-// Every button across all 5 screens shares ONE cohesive rounded plate family (107370)
-// tinted across 4 harmonious storybook wood-and-parchment semantic roles.
+// Candidate A (Soft Storybook Pasture 60-30-10) unified Miliastra 2D design tokens.
+// Single runtime token SSOT shared by layout generation and Lua UI modules:
+//   - 60% dominant: airy sunlit sky (#90D8F4) & pastel pasture meadow (#95D270)
+//   - 30% secondary: warm oatmeal-sand tabletop (#F1E4C6) & biscuit-linen dock (#E4D4B0)
+//   - 10% accent: tactile 3D beveled CTAs (>= 6:1 WCAG contrast) & crisp stat badges
 
 export const IMG = {
   // Basic 6 primitives (NOTE: NEVER write .imageType on 100002..100006!)
@@ -47,70 +49,82 @@ export const IMG = {
 };
 
 export const PALETTE = {
-  // Sky & atmosphere
-  skyTop: '#7CCCE6',
-  sunCore: '#FFF5C4',
+  // Sky & atmosphere (Soft Storybook Pasture 60%)
+  skyTop: '#90D8F4',
+  sunCore: '#FFF4BF',
   sunGlow: '#FFEFA8',
-  cloud: '#FFFDF5',
+  cloud: '#FFFDF7',
 
   // Meadow & rolling storybook hills
-  hillFar: '#72B86A',
-  hillNear: '#5DA658',
-  bushDark: '#3E7C4E',
-  bushMid: '#4E9454',
-  meadowBase: '#7AC454',
-  meadowLight: '#B2E47A',
+  hillFar: '#84CA7A',
+  hillNear: '#74BD68',
+  bushDark: '#4D8E52',
+  bushMid: '#63A85E',
+  meadowBase: '#95D270',
+  meadowLight: '#BCE88E',
 
   // Battle right-half low-saturation dusk terracotta mesa
-  mesaSkyTop: '#B56B57',
-  mesaSunCore: '#FFE7B5',
-  mesaHillNear: '#A96E58',
-  mesaGround: '#C58B65',
-  mesaLane: '#D8A67D',
+  mesaSkyTop: '#C4806B',
+  mesaSunCore: '#FFE8B8',
+  mesaHillNear: '#B67D66',
+  mesaGround: '#D09976',
+  mesaLane: '#E0B28C',
 
-  // Warm walnut & honey oak tabletop
-  woodWalnut: '#4B2814',
-  woodDock: '#5B3118',
-  woodDockLip: '#3A1D0D',
-  woodOak: '#C98245',
-  woodOakDark: '#B36F37',
-  slotFrame: '#6A391C',
-  slotSelected: '#F5BC38',
-  slotFrozen: '#5BA9C7',
-  slotReward: '#D89128',
+  // Soft oatmeal-sand tabletop & warm biscuit-linen dock (30% secondary, zero heavy dark slabs)
+  woodWalnut: '#7A5B3E',
+  woodDock: '#E4D4B0',
+  woodDockLip: '#F7EBD0',
+  woodOak: '#F1E4C6',
+  woodOakDark: '#E3D1AB',
+  slotFrame: '#CBB68C',
+  slotSelected: '#FFE28A',
+  slotFrozen: '#D8F3FF',
+  slotReward: '#FFF3CC',
 
-  // Parchment & cards
-  parchment: '#FFF8E6',
-  parchmentWarm: '#F5DFB0',
-  parchmentFrozen: '#D6F3FF',
-  parchmentGreen: '#E1F4C9',
-  padStone: '#D4CEB8',
-  padShadow: '#4A6E38',
+  // Storybook ivory cards, warm parchment & pads
+  parchment: '#FFFDF6',
+  parchmentWarm: '#F8EED6',
+  parchmentCard: '#FFFDF4',
+  parchmentFrozen: '#D8F3FF',
+  parchmentGreen: '#EBF6DC',
+  parchmentTeal: '#E1F2F8',
+  padStone: '#EDE2C6',
+  padShadow: '#5C8A47',
   padMesaShadow: '#7A4A33',
 
   // Typography & stat badges
-  inkOutline: '#3B1E0E',
-  inkText: '#3A2010',
-  inkMuted: '#6A4B35',
-  creamText: '#FFFDF5',
-  woodText: '#FFF6E0',
+  inkOutline: '#4A2E1A',
+  inkText: '#3B2618',
+  inkMuted: '#664D3B',
+  creamText: '#FFFDF7',
+  woodText: '#3B2618',
   hpCrimson: '#E03A4A',
-  heartLost: '#B5A594',
-  perkGreen: '#4C9346',
-  perkBg: '#FFF8E4',
-  priceGold: '#F5DFB0',
-  priceInk: '#3A2010',
-  freezeTint: '#8EE4FF',
-  lvBg: '#462512',
+  heartLost: '#C5B6A2',
+  perkGreen: '#448B44',
+  perkBg: '#FFFDF4',
+  priceGold: '#F7E8BE',
+  priceInk: '#3B2618',
+  freezeTint: '#6ACCF2',
+  lvBg: '#2E5230',
 
-  // Unified 4-role CTA hierarchy (all on IMG.whitePlate 107370)
-  ctaPrimary: '#4C9346',      // Warm Meadow-Green (Hero Play / Battle / Next / Resume)
-  ctaHoney: '#D89128',        // Warm Honey-Gold (Continue Match / Bot-fill highlight)
-  ctaWalnut: '#6F4020',       // Warm Walnut Wood (Nav / Bottom shelf / Replay)
-  ctaWalnutLight: '#7C4825',  // Warm Walnut Wood Light (Secondary Mode cards)
-  ctaParchment: '#F5DFB0',    // Warm Cream Parchment (Reroll / Freeze / Tabs / Utility)
-  ctaDanger: '#A84436',       // Warm Muted Terracotta (Exit / Sell / Back to Lobby / Cancel)
-  ctaDisabled: '#8A7869',     // Warm Muted Taupe (Disabled state)
+  // Tactile 3D beveled button roles (>= 6:1 WCAG contrast on all primary CTAs)
+  ctaPrimary: '#236D35',        // Rich Meadow Green (6.24:1 vs #FFFDF7)
+  ctaPrimaryLip: '#174B24',     // 3D bottom lip
+  ctaTeal: '#1F627E',           // Storybook Teal-Blue for 8P mode (6.65:1 vs #FFFDF7)
+  ctaTealLip: '#134156',        // 3D bottom lip
+  ctaHoney: '#884E06',          // Deep Honey-Amber for Active-Run Continue (6.58:1 vs #FFFDF7)
+  ctaHoneyLip: '#5C3304',       // 3D bottom lip
+  ctaWalnut: '#F7EBD0',         // Airy Warm Cream Nav pill (12.8:1 vs #3B2618)
+  ctaWalnutLight: '#FFF9EB',    // Airy Cream Utility pill (13.5:1 vs #3B2618)
+  ctaParchment: '#FFF8E6',      // Tactile Ivory Utility button (13.4:1 vs #3B2618)
+  ctaParchmentLip: '#CBB68C',   // 3D bottom lip
+  ctaDanger: '#9E372D',         // Warm Terracotta Sell/Confirm (6.80:1 vs #FFFDF7)
+  ctaDangerLip: '#6D221B',      // 3D bottom lip
+  ctaExitSoft: '#F6DDD8',       // Soft Blush Exit/Abandon pill (6.64:1 vs #8A2B22)
+  ctaExitInk: '#8A2B22',
+  ctaDisabled: '#C9BEA9',       // Soft Muted Stone
+  ctaDisabledLip: '#A69B87',
+  ctaDisabledInk: '#665A4C',
 
   // VFX & borderless floating popups
   vfxGold: '#FFD65E',
@@ -179,15 +193,39 @@ export function hit(name, position, size, opts = {}) {
 // Flat rounded button (3 controls, unified IMG.whitePlate 107370 family)
 export function btnFlat(name, position, size, label, plateId, plateTint, textColour = PALETTE.creamText, fontSize = 20, opts = {}) {
   const safeFont = Math.max(16, fontSize);
-  const labelH = Math.min(size[1] - 4, textHeight(safeFont, 1));
+  const lines = opts.lines ?? 1;
+  const labelH = Math.min(size[1] - 4, textHeight(safeFont, lines));
   const lx = opts.labelX ?? position[0];
   const lw = opts.labelW ?? (size[0] - 12);
   return [
     img(`${name}Bg`, position, size, plateTint, plateId, opts.bgOpts),
     txt(`${name}Label`, [lx, position[1] + 1], [lw, labelH], label, safeFont, textColour, {
-      outline: opts.outline !== false,
+      lines,
+      outline: opts.outline === true,
       outlineColour: PALETTE.inkOutline,
-      outlineOpacity: 0.72,
+      outlineOpacity: 0.65,
+      ...(opts.txtOpts || {}),
+    }),
+    hit(`${name}Hit`, position, size, opts.hitOpts),
+  ];
+}
+
+// Tactile 3D beveled button (4 controls: Lip shadow plate shifted y-6 + Face Bg + Label + Hit)
+export function btn3D(name, position, size, label, plateId, plateTint, lipTint, textColour = PALETTE.creamText, fontSize = 20, opts = {}) {
+  const safeFont = Math.max(16, fontSize);
+  const lines = opts.lines ?? 1;
+  const lipOffset = opts.lipOffset ?? 6;
+  const labelH = Math.min(size[1] - 4, textHeight(safeFont, lines));
+  const lx = opts.labelX ?? position[0];
+  const lw = opts.labelW ?? (size[0] - 16);
+  return [
+    img(`${name}Lip`, [position[0], position[1] - lipOffset], size, lipTint, plateId, opts.bgOpts),
+    img(`${name}Bg`, position, size, plateTint, plateId, opts.bgOpts),
+    txt(`${name}Label`, [lx, position[1] + 1], [lw, labelH], label, safeFont, textColour, {
+      lines,
+      outline: opts.outline === true,
+      outlineColour: PALETTE.inkOutline,
+      outlineOpacity: 0.65,
       ...(opts.txtOpts || {}),
     }),
     hit(`${name}Hit`, position, size, opts.hitOpts),
@@ -195,7 +233,7 @@ export function btnFlat(name, position, size, label, plateId, plateTint, textCol
 }
 
 // Flat compact pill button (2 controls: Label + Hit) for tabs/playback/toggles
-export function pillFlat(name, position, size, label, bg, textColour = PALETTE.woodText, fontSize = 16, opts = {}) {
+export function pillFlat(name, position, size, label, bg, textColour = PALETTE.inkText, fontSize = 16, opts = {}) {
   return [
     txt(`${name}Label`, position, [size[0], Math.max(size[1], textHeight(fontSize, 1))], label, fontSize, textColour, {
       background: bg,

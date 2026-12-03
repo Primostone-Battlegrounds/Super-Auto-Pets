@@ -1,16 +1,17 @@
 -- Shared visual helpers, 9-slice plate setup, strict Best-Fit 13-slot PortraitPool (11x44L + 2x24L),
--- warm FFT-verified SFX table, and 2-voice natural-tail audio pool.
+-- SSOT warm FFT-verified SFX catalog delegation, and unified 2-voice natural-tail audio arbiter.
 local portrait_renderer = require("turtle_portrait_renderer")
 local petpedia = require("turtle_petpedia")
+local audio_catalog = require("autopets.audio_catalog")
 
 local M = {}
 
 M.COORDS = {
-    shop_team_x = {48, -96, -240, -384, -528}, shop_team_y = 76,
+    shop_team_x = {48, -96, -240, -384, -528}, shop_team_y = 58,
     shop_offer_x = {-536, -390, -244, -98, 48}, shop_food_x = {208, 354},
     shop_reward_x = 512, shop_shelf_y = -146,
     battle_player_x = {-80, -198, -316, -434, -552}, battle_enemy_x = {80, 198, 316, 434, 552}, battle_y = -18,
-    lobby_mascot_x = {-196, 0, 196}, lobby_mascot_y = 42,
+    lobby_mascot_x = {-210, 0, 210}, lobby_mascot_y = 58,
     settlement_x = {-240, -120, 0, 120, 240}, settlement_y = 16,
     codex_grid_x = {-376, -184, 8, -376, -184, 8}, codex_grid_y = {88, 88, 88, -88, -88, -88},
     codex_preview_x = 336, codex_preview_y = 92,
@@ -18,62 +19,113 @@ M.COORDS = {
 
 M.SLOT_CAPS = {44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 24, 24}
 
--- Owner's hand-picked 12-slot Miliastra SFX table (zero substitutions)
-M.SOUND_IDS = {
-    ui_click = 50884, select = 50884, swap = 50884, cancel = 50884, open = 50884, close = 50884,
-    buy = 10034, feed = 10034, eat = 10034, buff = 10034, boost = 10034,
-    reroll = 50899, refresh = 50899, freeze = 50017, unfreeze = 50017, sell = 50871, discard = 50871,
-    level_up = 50222, levelup = 50222, merge = 50222, reward = 50222,
-    impact = 40113, melee_hit = 40113, heavy_impact = 40113, hurt = 40113,
-    skill = 50867, summon = 50867,
-    guard = 40320, shield_block = 40320, shield_break = 40320, snipe = 40320, debuff = 40320,
-    faint = 50622, victory = 50920, defeat = 50055, draw = 50055, error = 50055,
-}
+-- Single Source of Truth delegation (autopets.audio_catalog)
+M.AUDIO_CATALOG = audio_catalog
+M.SOUND_IDS = audio_catalog.SOUND_IDS
+M.MAX_VOICES = audio_catalog.MAX_VOICES
 
-local SOUND_PRIO = {
-    victory = 9, defeat = 9, draw = 9, level_up = 8, levelup = 8,
-    faint = 6, reward = 6, heavy_impact = 6, shield_break = 6,
-    buy = 5, merge = 5, sell = 5, discard = 5, feed = 5, eat = 5, reroll = 5, refresh = 5,
-    guard = 5, shield_block = 5, summon = 5, error = 5,
-    impact = 4, melee_hit = 4, hurt = 4, snipe = 4, freeze = 4, unfreeze = 4, swap = 4,
-    skill = 3, buff = 3, boost = 3, debuff = 3, select = 2, ui_click = 2, cancel = 2, open = 2, close = 2,
-}
-
-local KEY_GAP = {
-    impact = 0.14, melee_hit = 0.14, heavy_impact = 0.15, hurt = 0.14, snipe = 0.14,
-    buff = 0.14, boost = 0.13, skill = 0.14, faint = 0.15, summon = 0.13,
-    guard = 0.13, shield_block = 0.13, shield_break = 0.15, debuff = 0.14,
+-- Runtime mirror of platform/turtle_theme.mjs Candidate A tokens
+M.THEME = {
+    parchment = "#FFFDF6",
+    parchment_warm = "#F8EED6",
+    parchment_card = "#FFFDF4",
+    parchment_frozen = "#D8F3FF",
+    parchment_green = "#EBF6DC",
+    parchment_teal = "#E1F2F8",
+    slot_selected = "#FFE28A",
+    slot_reward = "#FFF3CC",
+    pad_stone = "#EDE2C6",
+    pad_legal = "#CBE89E",
+    pad_selected = "#FFE28A",
+    pad_shadow = "#5C8A47",
+    pad_mesa_shadow = "#7A4A33",
+    ink = "#3B2618",
+    ink_muted = "#664D3B",
+    cream = "#FFFDF7",
+    cta_primary = "#236D35",
+    cta_primary_lip = "#174B24",
+    cta_teal = "#1F627E",
+    cta_teal_lip = "#134156",
+    cta_honey = "#884E06",
+    cta_honey_lip = "#5C3304",
+    cta_walnut = "#F7EBD0",
+    cta_walnut_light = "#FFF9EB",
+    cta_parchment = "#FFF8E6",
+    cta_parchment_lip = "#CBB68C",
+    cta_danger = "#9E372D",
+    cta_danger_lip = "#6D221B",
+    cta_exit_soft = "#F6DDD8",
+    cta_exit_ink = "#8A2B22",
+    cta_disabled = "#C9BEA9",
+    cta_disabled_lip = "#A69B87",
+    cta_disabled_ink = "#665A4C",
+    lv_bg = "#2E5230",
+    perk_green = "#448B44",
+    perk_blue = "#2F7B9E",
+    perk_gold = "#B57816",
+    heart_on = "#E03A4A",
+    heart_off = "#C5B6A2",
 }
 
 M.PERK_SHORT = {
-    honey = "蜜蜂", meat_bone = "骨+3", cake = "蛋糕", garlic = "蒜甲", bread = "面包",
+    honey = "蜜蜂", meat_bone = "攻+3", cake = "蛋糕", garlic = "蒜甲", bread = "面包",
     chili = "辣椒", melon = "瓜甲", mushroom = "蘑菇", steak = "牛排", peanut = "花生", coconut = "椰盾",
 }
 
+-- G1 unified resource/stat tags (Attack first, HP second, zero +X/+Y or +X攻 drift)
 M.FOOD_TAG = {
-    apple = "+1/+1", honey = "亡语蜜蜂", cupcake = "+3/+3临", meat_bone = "+3攻",
-    sleeping_pill = "触发阵亡", cake = "售+1", garlic = "减伤2", salad_bowl = "2友+1/+1",
-    bread = "回合+7命", canned_food = "商店+1/+1", pear = "+2/+2", chili = "后排5伤",
-    chocolate = "+1经验", sushi = "3友+1/+1", melon = "免伤20", mushroom = "复活1/1",
-    pizza = "2友+2/+2", steak = "+20攻", milk = "+1/+2", better_milk = "+2/+4",
-    best_milk = "+3/+6", chocolate_milk = "+1攻", better_chocolate_milk = "+2攻",
-    best_chocolate_milk = "+3攻", bread_crumbs = "+1攻", better_apple = "+2/+2", best_apple = "+3/+3",
+    apple = "攻+1 命+1", honey = "亡语蜜蜂", cupcake = "临 攻+3 命+3", meat_bone = "攻+3",
+    sleeping_pill = "触发阵亡", cake = "售得+1金", garlic = "减伤 2", salad_bowl = "2友 攻+1 命+1",
+    bread = "回合 命+7", canned_food = "商店 攻+1 命+1", pear = "攻+2 命+2", chili = "后排 5 伤",
+    chocolate = "经验 +1", sushi = "3友 攻+1 命+1", melon = "免伤 20", mushroom = "复活 攻1 命1",
+    pizza = "2友 攻+2 命+2", steak = "首击 攻+20", milk = "攻+1 命+2", better_milk = "攻+2 命+4",
+    best_milk = "攻+3 命+6", chocolate_milk = "攻+1", better_chocolate_milk = "攻+2",
+    best_chocolate_milk = "攻+3", bread_crumbs = "攻+1", better_apple = "攻+2 命+2", best_apple = "攻+3 命+3",
     -- Miliastra release server 12 foods
-    dew_berry = "+1/+1", sun_seed = "+2攻", stone_jelly = "+3命", glow_bun = "+2/+1",
-    wind_rice = "+2/+2", golden_reed = "+1/+3", clear_plum = "+2/+3", fennel_twist = "+2/+1邻",
-    honeyed_taro = "+3/+3", pearl_broth = "+1/+3邻", winter_roselle = "+4/+3", night_orchard = "+2/+3邻",
+    dew_berry = "攻+1 命+1", sun_seed = "攻+2", stone_jelly = "命+3", glow_bun = "攻+2 命+1",
+    wind_rice = "攻+2 命+2", golden_reed = "攻+1 命+3", clear_plum = "攻+2 命+3", fennel_twist = "邻 攻+2 命+1",
+    honeyed_taro = "攻+3 命+3", pearl_broth = "邻 攻+1 命+3", winter_roselle = "攻+4 命+3", night_orchard = "邻 攻+2 命+3",
 }
 
+function M.format_gold(amount)
+    local n = math.floor(tonumber(amount) or 0)
+    if n <= 0 then return "免费" end
+    return tostring(n) .. " 金币"
+end
+
+function M.normalize_stat_text(text)
+    if type(text) ~= "string" or text == "" then return "" end
+    local s = text
+    -- Normalize +A/+H, +A/+0, +0/+H into Attack-first, HP-second Chinese notation
+    s = s:gsub("%+(%d+)/%+(%d+)", function(a, h)
+        local an, hn = tonumber(a) or 0, tonumber(h) or 0
+        if an > 0 and hn > 0 then return string.format("攻+%d 命+%d", an, hn) end
+        if an > 0 then return string.format("攻+%d", an) end
+        if hn > 0 then return string.format("命+%d", hn) end
+        return "攻+0 命+0"
+    end)
+    s = s:gsub("(%d+)%s*金币", function(n)
+        return (tonumber(n) == 0) and "免费" or (n .. " 金币")
+    end)
+    s = s:gsub("0金币", "免费")
+    s = s:gsub("%s+免费", "免费")
+    return s
+end
+
 M.STRETCH_PLATES = {
-    "LobbyBase/TitleBoard", "SettlementBase/CardPaper", "SettlementBase/Showcase",
+    "SettlementBase/CardPaper", "SettlementBase/Showcase",
     "PetpediaBase/BookPaper", "PetpediaBase/DetailStage",
     "PetpediaBase/Card1", "PetpediaBase/Card2", "PetpediaBase/Card3",
     "PetpediaBase/Card4", "PetpediaBase/Card5", "PetpediaBase/Card6",
     "TopHud/GoldBg", "TopHud/LivesBg", "TopHud/WinsBg", "TopHud/RoundBg",
-    "LobbyFront/BtnRoomBg", "LobbyFront/BtnContinueBg",
-    "ShopFront/Tooltip/Paper", "ShopFront/Tooltip/TipTierBg", "ShopFront/BtnRerollBg", "ShopFront/BtnFreezeBg", "ShopFront/BtnSellBg", "ShopFront/BtnBattleBg",
-    "BattleFront/PlayBg", "BattleFront/EventBg",
-    "SettlementFront/SelfRowBg", "SettlementFront/BtnReplayBg", "SettlementFront/BtnNextRoundBg", "SettlementFront/BtnToLobbyBg",
+    "LobbyFront/BtnRoomLip", "LobbyFront/BtnRoomBg",
+    "LobbyFront/BtnArenaLip", "LobbyFront/BtnArenaBg",
+    "LobbyFront/BtnContinueBg",
+    "ShopFront/Tooltip/Paper", "ShopFront/Tooltip/TipTierBg",
+    "ShopFront/BtnRerollLip", "ShopFront/BtnRerollBg",
+    "ShopFront/CtxActionLip", "ShopFront/BtnFreezeBg", "ShopFront/BtnSellBg",
+    "ShopFront/BtnBattleLip", "ShopFront/BtnBattleBg",
+    "SettlementFront/SelfRowBg",
     "PetpediaFront/DetailTierBg", "Overlays/ModalPaper",
     "UnitBases/FoodFrame1", "UnitBases/FoodFrame2",
     "UnitBases/OfferFrame1", "UnitBases/OfferFrame2", "UnitBases/OfferFrame3", "UnitBases/OfferFrame4", "UnitBases/OfferFrame5",
@@ -105,13 +157,13 @@ function M.hex(s, a)
     return M.rgba((n >> 16) & 0xFF, (n >> 8) & 0xFF, n & 0xFF, a or 255)
 end
 
-M.TIER_HEX = {"#5A8F4A", "#3E82A8", "#8B59B0", "#C87424", "#C04538", "#B8861B"}
+M.TIER_HEX = {"#4C8B48", "#357B9E", "#8354A8", "#C26D1F", "#B83D32", "#B27E16"}
 function M.tier_badge_info(tier, entry_kind, generated, rare)
-    if entry_kind == "perk" then return "装备", M.hex("#6F4020") end
-    if entry_kind == "token" then return "召唤", M.hex("#6F4020") end
-    if generated then return "衍生", M.hex("#6F4020") end
+    if entry_kind == "perk" then return "装备", M.hex("#6B533E") end
+    if entry_kind == "token" then return "召唤", M.hex("#6B533E") end
+    if generated then return "衍生", M.hex("#6B533E") end
     local t = math.max(1, math.min(6, tonumber(tier) or 1))
-    return "★" .. tostring(t), M.hex(rare and "#B8861B" or M.TIER_HEX[t])
+    return "★" .. tostring(t), M.hex(rare and "#B27E16" or M.TIER_HEX[t])
 end
 
 function M.opt_child(parent, name)
@@ -125,8 +177,8 @@ function M.set_vis(node, on)
 end
 function M.set_img_vis(node, on) if node then node:SetVisible(on == true) end end
 M.LIFE_HEART_SLOTS = 5
-local C_HEART_ON = M.hex("#E03A4A", 255)
-local C_HEART_OFF = M.hex("#756552", 255)
+local C_HEART_ON = M.hex(M.THEME.heart_on, 255)
+local C_HEART_OFF = M.hex(M.THEME.heart_off, 255)
 
 function M.set_life_heart(stage, index, filled, x, y, size)
     local heart = stage:GetChild("Heart" .. index)
@@ -145,15 +197,30 @@ function M.hide_life_stats(stage)
 end
 
 function M.set_btn_vis(parent, prefix, on)
+    M.set_vis(M.opt_child(parent, prefix .. "Lip"), on)
     M.set_vis(M.opt_child(parent, prefix .. "Bg"), on)
     M.set_vis(M.opt_child(parent, prefix .. "Label"), on)
     M.set_vis(M.opt_child(parent, prefix .. "Hit"), on)
 end
-function M.set_btn_pos(parent, prefix, x, y)
-    local bg, lbl, hit_n = M.opt_child(parent, prefix .. "Bg"), M.opt_child(parent, prefix .. "Label"), M.opt_child(parent, prefix .. "Hit")
+function M.set_btn_pos(parent, prefix, x, y, lip_dy)
+    local lip = M.opt_child(parent, prefix .. "Lip")
+    local bg = M.opt_child(parent, prefix .. "Bg")
+    local lbl = M.opt_child(parent, prefix .. "Label")
+    local hit_n = M.opt_child(parent, prefix .. "Hit")
+    if lip then lip:SetAnchoredPosition(x, y + (lip_dy or -6)) end
     if bg then bg:SetAnchoredPosition(x, y) end
     if lbl then lbl:SetAnchoredPosition(x, y + 1) end
     if hit_n then hit_n:SetAnchoredPosition(x, y) end
+end
+function M.set_btn_size(parent, prefix, w, h)
+    local lip = M.opt_child(parent, prefix .. "Lip")
+    local bg = M.opt_child(parent, prefix .. "Bg")
+    local lbl = M.opt_child(parent, prefix .. "Label")
+    local hit_n = M.opt_child(parent, prefix .. "Hit")
+    if lip and lip.SetSizeDelta then lip:SetSizeDelta(w, h) end
+    if bg and bg.SetSizeDelta then bg:SetSizeDelta(w, h) end
+    if lbl and lbl.SetSizeDelta then lbl:SetSizeDelta(math.max(40, w - 12), math.max(34, h - 4)) end
+    if hit_n and hit_n.SetSizeDelta then hit_n:SetSizeDelta(w, h) end
 end
 
 function M.level_text(level, xp)
@@ -487,22 +554,17 @@ function M.new_portrait_pool(stage, art)
     return pool
 end
 
--- 2-voice natural-tail SFX pool with IsAudioAlive reclaim, 110ms global / 130-150ms per-key throttle, & priority protection.
+-- Unified 2-voice natural-tail audio arbiter backed by autopets.audio_catalog SSOT.
+-- Supports complementary 2-voice overlap (e.g. impact+faint, merge+level_up), per-key minGapMs
+-- cooldown, IsAudioAlive natural-tail reclamation, priority preemption, and protected stingers.
 function M.new_audio()
+    local MAX_VOICES = audio_catalog.MAX_VOICES or 2
+    local PROTECT_WINDOW_S = audio_catalog.PROTECT_WINDOW_S or 0.8
     local voices, key_last_t = {}, {}
-    local clock, last_t = 0, -10
-    local audio = {}
+    local clock = 0
+    local audio = { MAX_VOICES = MAX_VOICES }
 
     function audio.tick(dt) clock = clock + math.max(0, dt or 0) end
-
-    function audio.stop()
-        for i = 1, #voices do
-            local v = voices[i]
-            if v and v.inst ~= nil and type(v.stop_fn) == "function" then pcall(v.stop_fn, v.inst) end
-        end
-        voices = {}
-    end
-    audio.stop_all = audio.stop
 
     local function resolve_api()
         local g = _G and rawget(_G, "game")
@@ -517,24 +579,7 @@ function M.new_audio()
         return play, stop, alive
     end
 
-    function audio.play(key_or_id, enabled, prio_override)
-        if enabled == false then return end
-        local is_str = type(key_or_id) == "string"
-        local sid = type(key_or_id) == "number" and key_or_id or M.SOUND_IDS[key_or_id]
-        if not sid then return end
-        local key_tag = is_str and key_or_id or tostring(sid)
-        local prio = prio_override or (is_str and SOUND_PRIO[key_or_id]) or 4
-        local high_prio = prio >= 7
-
-        if not high_prio and (clock - last_t) < 0.11 then return end
-        local min_gap = (is_str and KEY_GAP[key_or_id]) or 0.08
-        local prev_k = key_last_t[key_tag]
-        if prev_k and (clock - prev_k) < min_gap then return end
-
-        local play, stop, alive = resolve_api()
-        if not play then return end
-
-        -- Reclaim naturally finished voices via IsAudioAlive (or 1.2s fallback on headless mocks)
+    local function reclaim_finished(alive)
         local kept = {}
         for i = 1, #voices do
             local v = voices[i]
@@ -543,34 +588,121 @@ function M.new_audio()
                 local ok_a, res_a = pcall(alive, v.inst)
                 still_on = ok_a and res_a == true
             else
-                still_on = (clock - v.started_at) < 1.2
+                still_on = (clock - v.started_at) < (v.dur_s or 1.2)
             end
             if still_on then kept[#kept + 1] = v end
         end
         voices = kept
+    end
 
-        if #voices >= 2 then
+    function audio.stop()
+        for i = 1, #voices do
+            local v = voices[i]
+            if v and v.inst ~= nil and type(v.stop_fn) == "function" then pcall(v.stop_fn, v.inst) end
+        end
+        voices = {}
+    end
+    audio.stop_all = audio.stop
+
+    function audio.active_count()
+        local _, _, alive = resolve_api()
+        reclaim_finished(alive)
+        return #voices
+    end
+
+    local function resolve_cue(cue_or_key, prio_override)
+        local key_or_id = cue_or_key
+        local cue_prio = nil
+        if type(cue_or_key) == "table" then
+            key_or_id = cue_or_key.soundKey or cue_or_key.staticId
+            cue_prio = cue_or_key.priority
+        end
+        local sid, key_tag, entry = audio_catalog.resolve(key_or_id)
+        if not sid and type(cue_or_key) == "table" and type(cue_or_key.staticId) == "number" then
+            sid, key_tag, entry = audio_catalog.resolve(cue_or_key.staticId)
+        end
+        if not sid then return nil end
+        local prio = prio_override or (entry and entry.priority) or cue_prio or 4
+        local min_gap = entry and (entry.minGapMs / 1000) or 0.08
+        local preemptable = entry == nil or entry.preemptable ~= false
+        local dur_s = entry and (entry.durationMs / 1000) or 1.2
+        return sid, key_tag, prio, min_gap, preemptable, dur_s
+    end
+
+    function audio.play(key_or_id, enabled, prio_override)
+        if enabled == false then return false end
+        local sid, key_tag, prio, min_gap, preemptable, dur_s = resolve_cue(key_or_id, prio_override)
+        if not sid then return false end
+
+        local prev_k = key_last_t[key_tag]
+        if prev_k and (clock - prev_k) < min_gap then return false end
+
+        local play, stop, alive = resolve_api()
+        if not play then return false end
+
+        reclaim_finished(alive)
+
+        if #voices >= MAX_VOICES then
             local victim = nil
             for i = 1, #voices do
                 local v = voices[i]
-                local protected = v.prio >= 7 and (clock - v.started_at) < 0.8 and not high_prio
-                if not protected then
+                local protected = (not v.preemptable) and (clock - v.started_at) < PROTECT_WINDOW_S and prio <= v.prio
+                if not protected and prio >= v.prio then
                     if not victim or v.prio < voices[victim].prio
                         or (v.prio == voices[victim].prio and v.started_at < voices[victim].started_at) then
                         victim = i
                     end
                 end
             end
-            if not victim then return end
+            if not victim then return false end
             local old = table.remove(voices, victim)
             if old and old.inst ~= nil and type(old.stop_fn) == "function" then pcall(old.stop_fn, old.inst) end
         end
 
         local ok, handle = pcall(play, sid)
         if ok then
-            voices[#voices + 1] = {inst = handle, stop_fn = stop, key = key_tag, prio = prio, started_at = clock}
-            last_t, key_last_t[key_tag] = clock, clock
+            voices[#voices + 1] = {
+                inst = handle, stop_fn = stop, key = key_tag, sid = sid,
+                prio = prio, preemptable = preemptable, dur_s = dur_s, started_at = clock,
+            }
+            key_last_t[key_tag] = clock
+            return true
         end
+        return false
+    end
+
+    function audio.play_batch(cues, enabled)
+        if enabled == false or cues == nil then return 0 end
+        if type(cues) ~= "table" or cues.soundKey ~= nil or cues.staticId ~= nil then
+            return audio.play(cues, enabled) and 1 or 0
+        end
+        local by_key, ordered = {}, {}
+        for i = 1, #cues do
+            local sid, key_tag, prio = resolve_cue(cues[i])
+            if sid then
+                local existing = by_key[key_tag]
+                if not existing then
+                    local item = { cue = cues[i], key = key_tag, prio = prio, order = #ordered + 1 }
+                    by_key[key_tag] = item
+                    ordered[#ordered + 1] = item
+                elseif prio > existing.prio then
+                    existing.cue = cues[i]
+                    existing.prio = prio
+                end
+            end
+        end
+        table.sort(ordered, function(a, b)
+            if a.prio ~= b.prio then return a.prio > b.prio end
+            return a.order < b.order
+        end)
+        local played = 0
+        for i = 1, #ordered do
+            if played >= MAX_VOICES then break end
+            if audio.play(ordered[i].cue, enabled) then
+                played = played + 1
+            end
+        end
+        return played
     end
 
     return audio

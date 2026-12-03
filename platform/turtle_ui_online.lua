@@ -82,9 +82,19 @@ local function make_literal_transport(script)
             elseif name == "AP_AudioBgm" then
                 local s = game.ServerSignal("AP_AudioBgm")
                 s:AddBool(fields[1][2] == true)
+                s:AddInt(fields[2] and fields[2][2] or 0)
                 s:SendSignal()
             elseif name == "AP_StageExit" then
                 local s = game.ServerSignal("AP_StageExit")
+                s:AddInt(fields[1] and fields[1][2] or 0)
+                s:AddBool(fields[2] and fields[2][2] == true or false)
+                s:AddInt(fields[3] and fields[3][2] or 0)
+                s:AddInt(fields[4] and fields[4][2] or 0)
+                s:AddInt(fields[5] and fields[5][2] or 0)
+                s:SendSignal()
+            elseif name == "AP_AchievementUnlock" then
+                local s = game.ServerSignal("AP_AchievementUnlock")
+                s:AddInt(fields[1] and fields[1][2] or 0)
                 s:SendSignal()
             end
         end,
@@ -410,15 +420,19 @@ function M.create(opts)
         return false
     end
 
-    function ctl.set_bgm(enabled, explicit)
+    function ctl.set_bgm(enabled, explicit, track_id)
         if bridge and bridge.is_connected() then
-            return bridge.set_bgm(enabled == true, explicit)
+            return bridge.set_bgm(enabled == true, explicit, track_id)
         end
         return false
     end
 
-    function ctl.request_exit_stage()
-        return bridge and bridge.is_connected() and bridge.request_exit_stage() or false
+    function ctl.request_exit_stage(exit_info)
+        return bridge and bridge.is_connected() and bridge.request_exit_stage(exit_info) or false
+    end
+
+    function ctl.unlock_achievement(slot_index)
+        return bridge and bridge.is_connected() and bridge.unlock_achievement(slot_index) or false
     end
 
     function ctl.attach()

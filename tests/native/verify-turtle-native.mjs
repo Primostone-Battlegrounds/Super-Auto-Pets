@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
+  achievementConfig,
   nativeTurtle,
   turtleFriendGraphNames,
   turtleInterface,
@@ -27,19 +28,40 @@ import {
   verifyReleaseCatalog,
 } from '../../scripts/product-release.mjs';
 
-const [checkoutArg, scratch, lua53, output, flag, ...extra] = process.argv.slice(2);
-const allowedFlags = new Set([undefined, '--solo', '--formal', '--with-friend', '--delivery']);
-assert.ok(!extra.length && allowedFlags.has(flag) && checkoutArg && scratch && lua53 && output,
-  'Usage: node tests/native/verify-turtle-native.mjs <MCP checkout> <scratch> <Lua 5.3> <new Turtle package dir> [--solo|--formal|--with-friend|--delivery]');
+const rawArgs = process.argv.slice(2);
+const [checkoutArg, scratch, lua53, output, ...flagArgs] = rawArgs;
+const profileFlags = new Set(['--solo', '--formal', '--with-friend', '--delivery']);
+let profileFlag;
+let baseGilArg;
+let applyAchievementsFlag = false;
+for (let i = 0; i < flagArgs.length; i += 1) {
+  const token = flagArgs[i];
+  if (profileFlags.has(token)) {
+    assert.equal(profileFlag, undefined, `Duplicate build profile flag: ${token}`);
+    profileFlag = token;
+  } else if (token === '--base-gil') {
+    assert.ok(i + 1 < flagArgs.length && !flagArgs[i + 1].startsWith('--'), 'Missing path after --base-gil');
+    baseGilArg = flagArgs[++i];
+  } else if (token === '--apply-achievements') {
+    applyAchievementsFlag = true;
+  } else {
+    assert.fail(
+      `Unknown argument ${token}. Usage: node tests/native/verify-turtle-native.mjs <MCP checkout> <scratch> <Lua 5.3> <new Turtle package dir> [--solo|--formal|--with-friend|--delivery] [--base-gil <path>] [--apply-achievements]`,
+    );
+  }
+}
+assert.ok(checkoutArg && scratch && lua53 && output,
+  'Usage: node tests/native/verify-turtle-native.mjs <MCP checkout> <scratch> <Lua 5.3> <new Turtle package dir> [--solo|--formal|--with-friend|--delivery] [--base-gil <path>] [--apply-achievements]');
 
-const identified = flag !== undefined;
-const friendDuel = flag === '--with-friend' || flag === '--delivery';
+const identified = profileFlag !== undefined;
+const friendDuel = profileFlag === '--with-friend' || profileFlag === '--delivery';
 const buildConfig = resolveTurtleBuildConfig({ friendDuel });
 
 assert.equal(process.env.MILIASTRA_ALLOW_LIVE_WRITE, '0', 'Set MILIASTRA_ALLOW_LIVE_WRITE=0');
 assert.ok(!fs.existsSync(output), 'Use a new Turtle package directory');
 
 const project = fileURLToPath(new URL('../../', import.meta.url));
+const toolchainLock = JSON.parse(fs.readFileSync(path.join(project, 'platform/toolchain-lock.json'), 'utf8'));
 const git = (directory, args) => execFileSync('git', ['-C', directory, ...args], { encoding: 'utf8' }).trim();
 const sourceRevision = git(project, ['rev-parse', 'HEAD']);
 if (identified) assert.equal(git(project, ['status', '--porcelain', '--untracked-files=all']), '', 'Build from a clean checkout');
@@ -50,12 +72,13 @@ const design = identified ? readDesign(project, { selected: process.env.SAP_DESI
 const release = identified ? readProductRelease(project) : undefined;
 const checkout = fs.realpathSync(checkoutArg);
 const toolRevision = git(checkout, ['rev-parse', 'HEAD']);
-assert.equal(toolRevision, '59c576e41632a6bf6781bbca83a676d0da0374ec', 'Use the pinned MCP revision');
+assert.equal(toolRevision, toolchainLock.mcp.commit, 'Use the pinned MCP revision from platform/toolchain-lock.json');
 
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
-const fixtureHash = 'b8aa63c8e6c5c24964784842329a37adeb60d50c2f56272f6cc512907baf3706';
-const fixture = path.join(checkout, 'tests/fixtures/editor-2026-10-26-shapes.gil');
-assert.equal(sha256(fs.readFileSync(fixture)), fixtureHash);
+const defaultFixtureHash = 'b8aa63c8e6c5c24964784842329a37adeb60d50c2f56272f6cc512907baf3706';
+const fixture = baseGilArg ? fs.realpathSync(baseGilArg) : path.join(checkout, 'tests/fixtures/editor-2026-10-26-shapes.gil');
+const fixtureHash = sha256(fs.readFileSync(fixture));
+if (!baseGilArg) assert.equal(fixtureHash, defaultFixtureHash);
 
 const lua54 = process.env.LUA54 || 'lua5.4';
 const versions = [lua53, lua54].map(lua => execFileSync(lua, ['-E', '-v'], { encoding: 'utf8' }).trim());
@@ -123,7 +146,9 @@ async function stage(name, args) {
 
 const integers = names => names.map(name => ({ name, type: 'integer', value: 0 }));
 
-await stage('scene_remove_entities', { names: ['积木样本'] });
+if (!baseGilArg) {
+  await stage('scene_remove_entities', { names: ['积木样本'] });
+}
 await stage('scene_set_player_count', buildConfig.players);
 
 const graphNameMap = friendDuel ? turtleFriendGraphNames : turtleSoloGraphNames;
@@ -131,7 +156,23 @@ const ids = {};
 for (const [key, name] of Object.entries(graphNameMap)) {
   ids[key] = (await stage('scene_add_graph', { name, attachTo: 'stage' })).graphId;
 }
-const online = turtleOnlineGraphs(lua53, lua54, parse, ids, { friendDuel, catalogProfile: 'release', buildStartupLog });
+
+const baseAchInspect = await call('scene_inspect_achievements');
+const registeredOrdinary = baseAchInspect.configuration?.ordinary ?? [];
+const canBindNativeAchievements = Boolean(baseGilArg)
+  && baseAchInspect.editorVersion === 'CNRELWin7.2.0'
+  && registeredOrdinary.length >= achievementConfig.achievements.length;
+if (applyAchievementsFlag) {
+  assert.ok(canBindNativeAchievements,
+    `--apply-achievements requires a CNRELWin7.2.0 --base-gil with >= ${achievementConfig.achievements.length} registered ordinary achievement slots (found editorVersion=${baseAchInspect.editorVersion}, ordinary=${registeredOrdinary.length})`);
+}
+
+const online = turtleOnlineGraphs(lua53, lua54, parse, ids, {
+  friendDuel,
+  catalogProfile: 'release',
+  buildStartupLog,
+  useAchievementBindings: canBindNativeAchievements,
+});
 assert.deepEqual(online.players, buildConfig.players);
 if (catalog && friendDuel) {
   assert.ok(online.duelCatalog, 'friendDuel build must expose duelCatalog');
@@ -149,8 +190,40 @@ if (online.playerVariables.length > 0) {
 for (const [name, parameters] of Object.entries(online.signals)) {
   await stage('scene_add_signal', { name, parameters });
 }
+
+let achievementRegistration = 'graph_wired_pending_official_5slot_base_gil';
+let boundSerials = achievementConfig.achievements.map(({ key, serial }) => ({ key, serial }));
 for (const { graphId, code } of online.graphs) assertAssemblySourceLimits(graphId, code, ts);
-await stage('write_graphs', { graphs: online.graphs.map(({ graphId, code }) => ({ graphId, code })) });
+if (canBindNativeAchievements) {
+  const preApplyInspect = await call('scene_inspect_achievements');
+  const availableSerials = preApplyInspect.configuration.ordinary.map(row => row.serial).sort((a, b) => a - b);
+  const preferredExact = achievementConfig.achievements.every(entry => availableSerials.includes(entry.serial));
+  boundSerials = achievementConfig.achievements.map((entry, idx) => ({
+    key: entry.key,
+    serial: preferredExact ? entry.serial : availableSerials[idx],
+  }));
+  const mapping = {
+    sourceSha256: preApplyInspect.sourceSha256,
+    levelIdentity: preApplyInspect.levelIdentity,
+    configVersion: achievementConfig.configVersion,
+    serials: boundSerials,
+  };
+  const definitions = achievementConfig.achievements.map(({ key, name, description, threshold }) => ({
+    key, name, description, threshold,
+  }));
+  const appliedAch = await stage('scene_apply_achievements', {
+    testCopyConfirmed: true,
+    mapping,
+    definitions,
+  });
+  await stage('write_graphs', {
+    graphs: online.graphs.map(({ graphId, code }) => ({ graphId, code })),
+    achievementBindings: appliedAch.mapping,
+  });
+  achievementRegistration = 'native_registered_and_bound';
+} else {
+  await stage('write_graphs', { graphs: online.graphs.map(({ graphId, code }) => ({ graphId, code })) });
+}
 
 for (const s of allScriptSpecs) {
   await stage('scene_set_client_script', s);
@@ -259,8 +332,8 @@ function readDefinitionPins(nodeId, fieldId, skip = 0) {
 
 const uplink = {};
 const uplinkTargets = friendDuel
-  ? { AP_GameChooseMode: 'lobby', AP_AudioBgm: 'lobby', AP_StageExit: 'lobby', AP_DuelRequest: 'duel' }
-  : { AP_AudioBgm: 'lobby', AP_StageExit: 'lobby' };
+  ? { AP_GameChooseMode: 'lobby', AP_AudioBgm: 'lobby', AP_StageExit: 'lobby', AP_AchievementUnlock: 'lobby', AP_DuelRequest: 'duel' }
+  : { AP_AudioBgm: 'lobby', AP_StageExit: 'lobby', AP_AchievementUnlock: 'lobby' };
 for (const [name, key] of Object.entries(uplinkTargets)) {
   const { monitor, sendServer } = getSignal(name).nodeIds;
   const parameters = online.signals[name];
@@ -280,6 +353,28 @@ for (const [name, key] of Object.entries(uplinkTargets)) {
   for (const { index } of monitorPins) assert.ok(wiredOutputs.has(index), `Unwired ${name} output ${index}`);
   uplink[name] = { listener: listener.nodeIndex, signalSourcePin: 2, sendPins, monitorPins };
 }
+
+// Binary-readback verify all 5 native achievement nodes: queryIfAchievementIsCompleted (644) & setAchievementProgressTally (645)
+const expectedAchPerSerial = friendDuel ? 2 : 1;
+const queryAchNodes = lobbyNodes.filter(node => node.genericId?.nodeId === 644);
+const setAchNodes = lobbyNodes.filter(node => node.genericId?.nodeId === 645);
+assert.equal(queryAchNodes.length, boundSerials.length * expectedAchPerSerial,
+  `Expected ${boundSerials.length * expectedAchPerSerial} queryIfAchievementIsCompleted (644) nodes, got ${queryAchNodes.length}`);
+assert.equal(setAchNodes.length, boundSerials.length * expectedAchPerSerial,
+  `Expected ${boundSerials.length * expectedAchPerSerial} setAchievementProgressTally (645) nodes, got ${setAchNodes.length}`);
+const readAchSerials = list => list.map(node => Number(inPin(node, 1)?.value?.bInt?.val)).sort((a, b) => a - b);
+const expectedAchSerialList = boundSerials.flatMap(({ serial }) =>
+  Array.from({ length: expectedAchPerSerial }, () => serial)).sort((a, b) => a - b);
+assert.deepEqual(readAchSerials(queryAchNodes), expectedAchSerialList, 'queryIfAchievementIsCompleted serial mismatch');
+assert.deepEqual(readAchSerials(setAchNodes), expectedAchSerialList, 'setAchievementProgressTally serial mismatch');
+const achievementNodeSummary = {
+  registration: achievementRegistration,
+  queryNodeId: 644,
+  setNodeId: 645,
+  queryNodeCount: queryAchNodes.length,
+  setNodeCount: setAchNodes.length,
+  boundSerials,
+};
 
 let lobbyPins = { uplink };
 if (friendDuel) {
@@ -499,6 +594,16 @@ assert(c.view_model().screen == "settlement" and #c.view_model().settlement.stan
 assert(c.open_petpedia({category = "pets", page_size = 6, page = 1}))
 assert(c.view_model().petpedia.counts.all == 106, "Petpedia must always have full 106 Turtle catalog entries")
 
+-- Smoke test pure-Lua achievements tracker & tiered exit qualification
+local emitted_ach = {}
+local ach = client_pkg.achievements.new({emit = function(slot) emitted_ach[#emitted_ach + 1] = slot end})
+assert(#ach.evaluate_vm(c.view_model()) == 0, "Petpedia screen must never unlock achievements")
+assert(c.close_petpedia())
+assert(#ach.evaluate_vm(c.view_model()) == 1 and emitted_ach[1] == 1, "first_clash must unlock after real solo_room battle")
+assert(#ach.evaluate_vm(c.view_model()) == 0, "first_clash must dedupe within session")
+local eq = c.exit_qualification()
+assert(eq.qualified == true and eq.early_exit == false and eq.outcome_code == 0, "completed 1 battle qualifies voluntary exit without forging Victory")
+
 -- Also smoke test raw run + juice compilation
 local run_instance = turtle_run.new(${turtleSeed}, catalog, engine)
 assert(run_instance:shop_action("buy", 1))
@@ -523,7 +628,7 @@ fs.writeFileSync(readbackScript, verifyLua);
 const run53 = execFileSync(lua53, ['-E', readbackScript], { cwd: workspace, encoding: 'utf8', timeout: 30_000 }).trim();
 const run54 = execFileSync(lua54, ['-E', readbackScript], { cwd: workspace, encoding: 'utf8', timeout: 30_000 }).trim();
 assert.equal(run53, run54, `Lua 5.3 and Lua 5.4 readback diverged:\n5.3: ${run53}\n5.4: ${run54}`);
-assert.match(run53, new RegExp(`^TURTLE_READBACK_OK friendDuel=${friendDuel} modules=25 client=${bundle.clientModules.length} pets=60 rare=1 tokens=7 foods=27 perks=11 art=106 `));
+assert.match(run53, new RegExp(`^TURTLE_READBACK_OK friendDuel=${friendDuel} modules=${turtleModules.length} client=${bundle.clientModules.length} pets=60 rare=1 tokens=7 foods=27 perks=11 art=106 `));
 
 assert.equal(sha256(fs.readFileSync(fixture)), fixtureHash);
 assert.equal(sha256(fs.readFileSync(input)), fixtureHash);
@@ -553,6 +658,8 @@ const build = {
     modeHits,
     officialAcceptance: 'pending',
   }),
+  achievementRegistration,
+  achievementNodes: achievementNodeSummary,
   sourceRevision,
   toolRevision,
   fixtureHash,
@@ -593,6 +700,7 @@ fs.writeFileSync(path.join(output, 'SHA256SUMS'),
 
 console.log(`Turtle v4 GIL: ${path.join(output, gil)} (${hash})`);
 console.log(`Config: friendDuel=${friendDuel}, players=${players.min}..${players.max}, stageGuid=${attached.guid}, modes=${buildConfig.modes.join(',')}`);
+console.log(`Achievements: ${achievementRegistration} (query644=${queryAchNodes.length}, set645=${setAchNodes.length}, serials=${boundSerials.map(s => s.serial).join(',')})`);
 console.log(`Controls: ${builtControlCount}/920 (maxChildren=${bundle.layoutMetrics.maxChildren}/48), GIL=${(inspected.bytes / 1024).toFixed(1)}KB`);
 console.log(`Graphs (${graphs.length}):`, graphs.map(g => `${g.name}=${g.nodeCount}n/${g.editorCount}w`).join(', '));
 console.log(`Signals (${Object.keys(online.signals).length}): ${Object.keys(online.signals).sort().join(', ')}`);

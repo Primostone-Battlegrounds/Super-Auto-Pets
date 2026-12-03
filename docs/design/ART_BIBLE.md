@@ -1,6 +1,9 @@
 # 小动物自走棋 · 千星奇域美术与战斗演出规范
 
-本规范用于原神·千星奇域（Miliastra GIL）的 Turtle Pack v3 原生界面、原创图元和战斗回放。以 Super Auto Pets 的明快配色、小画幅剪影、扫读效率和交战反馈作为独立游戏品质标尺。整套视觉由千星原生控件、静态引用图元、原生文字与内置音效组成。产品交付为千星 `.gil`。 [千星官方介绍](https://genshin.hoyoverse.com/en/news/detail/160282) · [Team Wood Games 官方商店与画面](https://store.steampowered.com/app/1714040/Super_Auto_Pets/) · [v3 REASONS Canvas](REASONS-v3.md)
+> **v4 封版精修生效总纲**：[`DESIGN.md`](../../DESIGN.md) · **运行时 Token SSOT**：[`platform/turtle_theme.mjs`](../../platform/turtle_theme.mjs) · **方向决策**：[`v4-visual-direction.md`](v4-visual-direction.md)
+> 经真实 Beyond Simulator 双候选实测对比，v4 最终锁定 **Candidate A（柔和绘本牧场风 60-30-10 + 6px 立体按键 + 竞技场/八人平级双卡）**，彻底移除深胡桃木重块、压云木牌与深棕货架名底栏，全屏统一 `>= 6:1` 对比度立体主按钮与自然中文文案；下文 §3 的 106 项原创 2D 肖像辨识规范与文字防裁切公式继续生效。
+
+本规范用于原神·千星奇域（Miliastra GIL）的 Turtle Pack v3/v4 原生界面、原创图元和战斗回放。以 Super Auto Pets 的明快配色、小画幅剪影、扫读效率和交战反馈作为独立游戏品质标尺。整套视觉由千星原生控件、静态引用图元、原生文字与内置音效组成。产品交付为千星 `.gil`。 [千星官方介绍](https://genshin.hoyoverse.com/en/news/detail/160282) · [Team Wood Games 官方商店与画面](https://store.steampowered.com/app/1714040/Super_Auto_Pets/) · [v3 REASONS Canvas](REASONS-v3.md)
 
 ## 1. 基线诊断与替换
 

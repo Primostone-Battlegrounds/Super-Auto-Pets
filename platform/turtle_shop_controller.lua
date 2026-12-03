@@ -1,5 +1,5 @@
 -- Shop interaction state machine, drag/click router, and UI feedback emitter.
-local juice = require("autopets.juice")
+local audio_catalog = require("autopets.audio_catalog")
 local petpedia = require("turtle_petpedia")
 local shop_vm = require("turtle_shop_viewmodel")
 
@@ -26,10 +26,11 @@ function ctrl:reset_round() self.selection = nil; self.last_feedback = nil end
 
 function ctrl:emit_feedback(event)
     self.feedback_seq = self.feedback_seq + 1
-    local hook = event.soundKey and juice.SOUND_HOOKS[event.soundKey] or nil
+    local key = event.soundKey or (event.kind == "error" and "error" or nil)
+    local cue = key and audio_catalog.get(key) or nil
     local item = {
-        seq = self.feedback_seq, kind = event.kind, soundKey = event.soundKey,
-        staticId = hook and hook.staticId or nil, slot = event.slot,
+        seq = self.feedback_seq, kind = event.kind, soundKey = key,
+        staticId = cue and cue.staticId or nil, slot = event.slot,
         target_slot = event.target_slot, offer_index = event.offer_index,
         item_id = event.item_id, text = event.text or "", reason = event.reason,
         gold_delta = event.gold_delta or 0,
@@ -247,7 +248,20 @@ function ctrl:drop(backend, src_kind, src_idx, dst_kind, dst_idx, opts)
     if src_kind == "food" and (dst_kind == "team" or dst_kind == "board") then
         local target = dst_kind == "team" and dst_idx or nil
         local offer = (snap.foods or {})[src_idx]
-        if offer and shop_vm.AUTO_FOODS[offer.id] and (not target or not team[target]) then target = nil end
+        if offer then
+            local is_auto = shop_vm.AUTO_FOODS[offer.id] == true
+            if is_auto and (not target or not team[target]) then target = nil end
+            if offer.id ~= "canned_food" and #team == 0 then
+                local msg = shop_vm.error_message("invalid_position", "feed_empty")
+                self:emit_feedback({kind = "error", reason = "invalid_position", text = msg, offer_index = src_idx})
+                return nil, "invalid_position", msg
+            end
+            if not is_auto and (not target or not team[target]) then
+                local msg = shop_vm.error_message("invalid_position", "feed_target")
+                self:emit_feedback({kind = "error", reason = "invalid_position", text = msg, offer_index = src_idx})
+                return nil, "invalid_position", msg
+            end
+        end
         return self:execute(backend, "feed", {offer = src_idx, target = target})
     end
     if src_kind == "team" and dst_kind == "team" then

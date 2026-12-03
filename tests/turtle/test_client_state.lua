@@ -744,7 +744,9 @@ function tests.p5a_polish_regressions()
     _G.Color = old_color
     assert(type(col) == "table" and col.rgba == true and col.r == 12 and col.g == 34 and col.b == 56 and col.a == 200)
 
-    -- (f) 2-voice natural-tail SFX pool: 2 voices coexist without cutting voice 1; high-prio victory overrides throttle; stop clears all
+    -- (f) Unified 2-voice natural-tail audio arbiter: complementary cues overlap cleanly without 110ms global block;
+    -- per-key cooldown coalesces duplicates; high-prio victory preempts lowest-prio voice; stop clears all.
+    local audio_catalog = require("autopets.audio_catalog")
     local old_game = _G.game
     local played, stopped, alive_map, next_h = {}, {}, {}, 0
     _G.game = {
@@ -753,72 +755,60 @@ function tests.p5a_polish_regressions()
         IsAudioAlive = function(h) return alive_map[h] == true end,
     }
     local aud = common.new_audio()
-    aud.play("impact", true)
-    assert(#played == 1 and played[1] == 40113, "impact must play Owner-picked 40113")
-    aud.tick(0.05) -- inside 110ms global throttle -> normal cue dropped
-    aud.play("buff", true)
-    assert(#played == 1, "low-prio cue within 110ms must be throttled")
-    aud.tick(0.08) -- 130ms elapsed -> 2nd voice plays WITHOUT stopping voice 1!
-    aud.play("shield_break", true)
-    assert(#played == 2 and played[2] == 40320 and #stopped == 0, "2nd voice must coexist naturally without hard-cutting voice 1")
-    aud.tick(0.02) -- victory (prio 9) bypasses global throttle & reclaims lowest-prio voice
-    aud.play("victory", true)
-    assert(#played == 3 and played[3] == 50920 and #stopped == 1, "high-prio victory must bypass throttle and reclaim 1 voice")
+    assert(common.MAX_VOICES == 2 and aud.MAX_VOICES == 2, "MAX_VOICES must be exported as 2")
+    assert(aud.play("impact", true))
+    assert(#played == 1 and played[1] == audio_catalog.SOUND_IDS.impact, "impact must play SSOT staticId")
+    aud.tick(0.04) -- duplicate key inside minGapMs (120ms) coalesces
+    assert(not aud.play("impact", true), "duplicate impact within minGapMs must coalesce")
+    assert(#played == 1)
+    -- Complementary cue (faint) at +40ms coexists on voice #2 WITHOUT hard-cutting voice #1!
+    assert(aud.play("faint", true))
+    assert(#played == 2 and played[2] == audio_catalog.SOUND_IDS.faint and #stopped == 0,
+        "2nd complementary voice must coexist naturally without hard-cutting voice 1")
+    aud.tick(0.02) -- victory (prio 9) preempts lowest-prio/oldest voice
+    assert(aud.play("victory", true))
+    assert(#played == 3 and played[3] == audio_catalog.SOUND_IDS.victory and #stopped == 1,
+        "high-prio victory must preempt 1 voice cleanly")
     aud.stop()
     assert(#stopped == 3, "audio.stop must stop all active voices")
     _G.game = old_game
 end
 
--- 10. P8-A Final Polish checks: exact 12-slot Owner SFX, 3-mode onboarding, unified settlement confirm_lobby, graphical badges & R1 guidance
+-- 10. P8-A / WS3 Final Polish checks: SSOT warm SFX (zero forbidden IDs), 3-mode onboarding, unified settlement confirm_lobby, graphical badges & R1 guidance
 function tests.p8a_final_polish_regressions()
+    local audio_catalog = require("autopets.audio_catalog")
     local common = require("turtle_ui_common")
     local ui_overlays = require("turtle_ui_overlays")
     local ui_shop = require("turtle_ui_shop")
 
-    -- (a) Exact 12-slot Owner hand-picked SFX table (zero substitutions)
-    local expected_sfx = {
-        ui_click = 50884, select = 50884, swap = 50884, cancel = 50884, open = 50884, close = 50884,
-        buy = 10034, feed = 10034, eat = 10034, buff = 10034, boost = 10034,
-        reroll = 50899, refresh = 50899,
-        freeze = 50017, unfreeze = 50017,
-        sell = 50871, discard = 50871,
-        level_up = 50222, levelup = 50222, merge = 50222, reward = 50222,
-        impact = 40113, melee_hit = 40113, heavy_impact = 40113, hurt = 40113,
-        skill = 50867, summon = 50867,
-        guard = 40320, shield_block = 40320, shield_break = 40320, snipe = 40320, debuff = 40320,
-        faint = 50622,
-        victory = 50920,
-        defeat = 50055, draw = 50055, error = 50055,
-    }
-    for k, want_id in pairs(expected_sfx) do
+    -- (a) SSOT warm SFX table: 100% aligned with autopets.audio_catalog and ZERO forbidden IDs (50055/50867/50622)
+    local forbidden = {[50055] = true, [50867] = true, [50622] = true}
+    for _, k in ipairs(audio_catalog.all_keys()) do
+        local want_id = audio_catalog.SOUND_IDS[k]
+        assert(not forbidden[want_id], "forbidden legacy audio ID found on " .. k)
         assert(common.SOUND_IDS[k] == want_id,
             string.format("SOUND_IDS.%s expected %d, got %s", k, want_id, tostring(common.SOUND_IDS[k])))
     end
 
-    -- (b) 3-mode onboarding opens once per mode and respects beginner_tips = false
+    -- (b) Non-blocking 3-step first-round coach activates without any blocking mode_intro modal wall
     local c = client_mod.new({seed = 808})
     assert(c:view_model().overlays.mode_intro == nil)
     assert(c:start_mode("arena", {seed = 808}))
-    assert(c:view_model().overlays.mode_intro == "arena", "first arena entry must open arena mode_intro")
-    assert(c:close_mode_intro() and c:view_model().overlays.mode_intro == nil)
+    assert(c:view_model().overlays.mode_intro == nil, "Round-1 must never block with a mode_intro modal wall")
+    assert(c:view_model().coach.active == true and c:view_model().coach.step == 1)
+    assert(c:skip_coach() and c:view_model().coach.active == false)
     assert(c:start_mode("arena", {seed = 809}))
-    assert(c:view_model().overlays.mode_intro == nil, "second arena entry must not reopen mode_intro")
+    assert(c:view_model().coach.active == false, "skipped coach must not reopen automatically")
 
-    assert(c:start_mode("friend_duel", {seed = 810}))
-    assert(c:view_model().overlays.mode_intro == "friend_duel", "first friend_duel entry must open friend_duel mode_intro")
-    assert(c:return_to_lobby() and c:view_model().overlays.mode_intro == nil, "return_to_lobby must clear mode_intro")
-
-    assert(c:start_mode("solo_room", {seed = 811}))
-    assert(c:view_model().overlays.mode_intro == "solo_room", "first solo_room entry must open solo_room mode_intro")
-    assert(c:update_settings({beginner_tips = false}) and c:view_model().overlays.mode_intro == nil, "turning off beginner_tips must close mode_intro")
-
+    assert(c:update_settings({beginner_tips = false}))
     local c_off = client_mod.new({seed = 812, settings = {beginner_tips = false}})
     for _, mode in ipairs({"arena", "friend_duel", "solo_room"}) do
         assert(c_off:start_mode(mode))
-        assert(c_off:view_model().overlays.mode_intro == nil, "beginner_tips=false must suppress mode_intro for " .. mode)
+        assert(c_off:view_model().overlays.mode_intro == nil and c_off:view_model().coach.active == false,
+            "beginner_tips=false must suppress coach for " .. mode)
     end
 
-    -- (c) Unified confirm_lobby works on mid-round & ended settlement screens with accurate contextual copy
+    -- (c) Visual Quick-Ref Card guide and unified confirm_lobby on mid-round & ended settlement
     local function mock_node(name)
         local n = {name = name, x = 0, y = 0, w = 0, h = 0, active = true, visible = true, text = "", children = {}}
         function n:GetChild(k) if not self.children[k] then self.children[k] = mock_node(k) end; return self.children[k] end
@@ -833,10 +823,13 @@ function tests.p8a_final_polish_regressions()
 
     local cs = client_mod.new({seed = 813})
     assert(cs:start_mode("arena", {seed = 813}))
-    -- Render arena mode_intro overlay
+    -- Render Visual Quick-Ref guide modal (zero 10 金币 / 1~5 号位 text wall)
+    assert(cs:toggle_guide(true))
     ui_overlays.render_overlays(stage, cs:view_model(), false)
-    assert(ov.visible and ov:GetChild("ModalTitle").text == "单人竞技场 · 玩法速览" and ov:GetChild("BtnCloseLabel").text == "开始配队")
-    cs:close_mode_intro()
+    assert(ov.visible and ov:GetChild("ModalTitle").text == "玩法指引" and ov:GetChild("BtnCloseLabel").text == "返回")
+    assert(not ov:GetChild("GuideBody").text:find("10 金币", 1, true), "guide must not hardcode 10 金币")
+    assert(not ov:GetChild("GuideBody").text:find("1~5 号位", 1, true), "guide must not use 1~5 号位 jargon")
+    cs:toggle_guide(false)
 
     -- Mid-round settlement confirm_lobby
     assert(cs:buy_pet(1) and cs:submit_turn() and cs:skip_battle())
@@ -885,7 +878,7 @@ function tests.battle_uses_current_lives_and_mode_capacity()
     local stage, pool = node(), {clear_all = function() end, place = function() end}
     local previous_enum = _G.Enum
     _G.Enum = {ImageSource = {StaticReference = 0}}
-    local red, grey = common.hex("#E03A4A"), common.hex("#756552", 255)
+    local red, grey = common.hex(common.THEME.heart_on), common.hex(common.THEME.heart_off)
     local function render(lives, capacity)
         local vm = c:battle_frame_view_model()
         assert(c.screen == "battle" and vm.battle.active and #vm.battle.board.player > 0)
@@ -936,6 +929,129 @@ function tests.battle_uses_current_lives_and_mode_capacity()
         end
     end
     _G.Enum = previous_enum
+end
+
+tests.ws1_coach_and_tooltip_polish = function()
+    local c = client_mod.new({seed = 11})
+    assert(c:start_mode("arena"))
+    local vm1 = c:view_model()
+    assert(vm1.mode_intro_open == nil and vm1.active_overlay == nil)
+    assert(vm1.coach.active == true and vm1.coach.step == 1 and vm1.coach.can_skip == true)
+
+    assert(c:buy_pet(1, 1))
+    local vm2 = c:view_model()
+    assert(vm2.coach.active == true and (vm2.coach.step == 2 or vm2.coach.step == 3))
+
+    -- Low-gold edge case: buying 2 more pets leaves 1 gold (< cheapest food 3) -> auto-advances to Step 3!
+    assert(c:buy_pet(2, 2))
+    assert(c:buy_pet(3, 3))
+    local vm_low = c:view_model()
+    assert(vm_low.shop.gold == 1, "real economy untouched")
+    assert(vm_low.coach.active == true and vm_low.coach.step == 3, "low gold auto-advances to step 3")
+
+    -- Skipping coach hides it cleanly; re-enabling beginner_tips replays it; battle settle completes it
+    assert(c:skip_coach())
+    assert(c:view_model().coach.active == false)
+    assert(c:update_settings({beginner_tips = true, reduce_flash = true}))
+    assert(c:view_model().settings.reduce_flash == true)
+    assert(c:view_model().coach.active == true and c:view_model().coach.step == 3)
+    assert(c:submit_turn() and c:skip_battle())
+    assert(c:view_model().coach.completed == true and c:view_model().coach.active == false)
+
+    -- Dynamic scaled skill previews (Dodo/Crab/Rooster/Leopard) & 0-remaining trigger limit hint
+    local petpedia = require("turtle_petpedia")
+    local dodo_tip = petpedia.build_tooltip({kind = "team", unit = {id = "dodo", level = 2, attack = 8, health = 4}}, nil, nil, c.pet_index)
+    assert(dodo_tip.live_preview and dodo_tip.live_preview:find("攻+8", 1, true))
+    local crab_tip = petpedia.build_tooltip({kind = "team", unit = {id = "crab", level = 2, attack = 3, health = 3}, max_other_ally_hp = 12}, nil, nil, c.pet_index)
+    assert(crab_tip.live_preview and crab_tip.live_preview:find("命+6", 1, true))
+    local rooster_tip = petpedia.build_tooltip({kind = "team", unit = {id = "rooster", level = 2, attack = 10, health = 4}}, nil, nil, c.pet_index)
+    assert(rooster_tip.live_preview and rooster_tip.live_preview:find("2 只 攻5 命1 小鸡", 1, true))
+    local leopard_tip = petpedia.build_tooltip({kind = "team", unit = {id = "leopard", level = 2, attack = 14, health = 6}}, nil, nil, c.pet_index)
+    assert(leopard_tip.live_preview and leopard_tip.live_preview:find("7 点伤害", 1, true))
+    local cat_tip = petpedia.build_tooltip({kind = "team", unit = {id = "cat", level = 1, attack = 4, health = 5, triggers_used = 2}}, nil, nil, c.pet_index)
+    assert(cat_tip.trigger_exhausted == true and cat_tip.active_desc:find("本回合触发次数已用完", 1, true))
+
+    -- Friendly no-target food guard without spending gold
+    local c2 = client_mod.new({seed = 19})
+    assert(c2:start_mode("arena"))
+    local g_before = c2:view_model().shop.gold
+    local ok_feed, reason_feed, msg_feed = c2:drop_shop_item("food", 1, "team", 1)
+    assert(not ok_feed and reason_feed == "invalid_position")
+    assert(msg_feed and msg_feed:find("未消耗金币", 1, true))
+    assert(c2:view_model().shop.gold == g_before, "failed food drop must never spend gold")
+
+    -- P1 #1 regression: meadow/mesa shadow tokens present in THEME and applied in battle_ui.render (never #FFFFFF)
+    local common = require("turtle_ui_common")
+    local battle_ui = require("turtle_ui_battle")
+    assert(common.THEME.pad_shadow == "#5C8A47" and common.THEME.pad_mesa_shadow == "#7A4A33")
+    local function mock_node()
+        local children = {}
+        return {
+            GetChild = function(_, name)
+                if not children[name] then children[name] = mock_node() end
+                return children[name]
+            end,
+            SetActive = function() end,
+            SetVisible = function(self, value) self.visible = value end,
+            SetAnchoredPosition = function() end,
+            SetSizeDelta = function() end,
+            SetImage = function() end,
+        }
+    end
+    local st_sh, pl_sh = mock_node(), {clear_all = function() end, place = function() end}
+    local prev_enum = _G.Enum
+    _G.Enum = {ImageSource = {StaticReference = 0}}
+    local c_sh = client_mod.new({seed = 10})
+    assert(c_sh:start_mode("arena") and c_sh:buy_pet(1) and c_sh:submit_turn())
+    battle_ui.render(st_sh, pl_sh, c_sh:battle_frame_view_model(), c_sh.pet_index)
+    local bases_sh = st_sh:GetChild("UnitBases")
+    assert(bases_sh:GetChild("TeamPad1").imageColor == common.hex("#5C8A47", 110), "player battle pad must use meadow shadow")
+    assert(bases_sh:GetChild("OfferFrame1").imageColor == common.hex("#7A4A33", 125), "enemy battle pad must use mesa shadow")
+    _G.Enum = prev_enum
+
+    -- P1 #2a regression: buying all 3 R1 pets then selling all 3 leaves team_size=0, gold=4, all pets empty -> Step 3!
+    local c_empty_pets = client_mod.new({seed = 23})
+    assert(c_empty_pets:start_mode("arena"))
+    assert(c_empty_pets:buy_pet(1, 1) and c_empty_pets:buy_pet(2, 2) and c_empty_pets:buy_pet(3, 3))
+    assert(c_empty_pets:sell_pet(1) and c_empty_pets:sell_pet(1) and c_empty_pets:sell_pet(1))
+    local vm_ep = c_empty_pets:view_model()
+    assert(vm_ep.shop.team_size == 0 and vm_ep.shop.gold >= 4)
+    for _, o in ipairs(vm_ep.shop.pets) do assert(o.empty == true) end
+    assert(vm_ep.coach.active == true and vm_ep.coach.step == 3, "empty pet slots must advance coach to Step 3")
+
+    -- P1 #2b regression: buying 1 pet + feeding R1 food (foods[1].empty == true, gold=4) then toggling beginner_tips -> Step 3!
+    local c_empty_food = client_mod.new({seed = 29})
+    assert(c_empty_food:start_mode("arena"))
+    assert(c_empty_food:buy_pet(1, 1))
+    assert(c_empty_food:feed_food(1, 1))
+    assert(c_empty_food:update_settings({beginner_tips = false}))
+    assert(c_empty_food:update_settings({beginner_tips = true}))
+    local vm_ef = c_empty_food:view_model()
+    assert(vm_ef.shop.gold >= 4 and vm_ef.shop.foods[1].empty == true)
+    assert(vm_ef.coach.active == true and vm_ef.coach.step == 3, "empty food slot must advance coach to Step 3, not Step 2")
+
+    -- P1 #3 regression: screen switches clear shop selection & tooltip so returning never triggers unintended buy/feed
+    local c_sel = client_mod.new({seed = 31})
+    assert(c_sel:start_mode("arena"))
+    assert(c_sel:select_shop_slot("pet", 1))
+    assert(c_sel:view_model().shop.selection ~= nil and c_sel:view_model().shop.tooltip ~= nil)
+    assert(c_sel:open_petpedia() and c_sel:close_petpedia())
+    assert(c_sel:view_model().shop.selection == nil and c_sel:view_model().shop.tooltip == nil, "open_petpedia must clear shop selection")
+
+    assert(c_sel:select_shop_slot("pet", 1))
+    assert(c_sel:view_model().shop.selection ~= nil)
+    assert(c_sel:return_to_lobby() and c_sel:continue_match())
+    assert(c_sel:view_model().shop.selection == nil and c_sel:view_model().shop.tooltip == nil, "return_to_lobby must clear shop selection")
+
+    assert(c_sel:buy_pet(1, 1))
+    assert(c_sel:select_shop_slot("team", 1))
+    assert(c_sel:view_model().shop.selection ~= nil)
+    assert(c_sel:navigate("settlement") and c_sel:navigate("shop"))
+    assert(c_sel:view_model().shop.selection == nil, "navigate away from shop must clear shop selection")
+
+    assert(c_sel:select_shop_slot("team", 1))
+    assert(c_sel:submit_turn())
+    assert(c_sel.shop_ctrl.selection == nil, "submit_turn must clear shop selection")
 end
 
 local names = {}

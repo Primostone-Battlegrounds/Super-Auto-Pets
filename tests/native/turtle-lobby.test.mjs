@@ -126,9 +126,9 @@ async function expectLobby(client, actor, expected = {}, message = `lobby state 
   }, message);
 }
 
-test('Solo compile-time graph (friendDuel=false) emits only 1 lifecycle graph and 2 signals (BGM & StageExit)', () => {
+test('Solo compile-time graph (friendDuel=false) emits 1 lifecycle graph and 3 signals (BGM, StageExit, AchievementUnlock)', () => {
   assert.deepEqual(generatedSolo.graphs.map(g => g.key), ['lobby']);
-  assert.deepEqual(Object.keys(generatedSolo.signals).sort(), ['AP_AudioBgm', 'AP_StageExit']);
+  assert.deepEqual(Object.keys(generatedSolo.signals).sort(), ['AP_AchievementUnlock', 'AP_AudioBgm', 'AP_StageExit']);
   assert.deepEqual(generatedSolo.stageVariables, []);
   assert.deepEqual(generatedSolo.playerVariables, ['AP_BgmState']);
   assert.deepEqual(Object.keys(generatedSolo.capabilities.modes).sort(), ['arena', 'solo_room']);
@@ -142,18 +142,25 @@ test('Solo compile-time graph (friendDuel=false) emits only 1 lifecycle graph an
   assert.deepEqual(soloLobby.effects.filter(([eff]) => eff === 'toggleBgm'), [['toggleBgm', 'Solo', true]]);
 
   const afterBoot = soloLobby.effects.length;
-  soloLobby.signal('AP_AudioBgm', { enabled: false }, { eventSourceEntity: soloLobby.stage, signalSourceEntity: soloLobby.stage });
-  soloLobby.signal('AP_AudioBgm', { enabled: true }, { eventSourceEntity: soloLobby.stage, signalSourceEntity: soloLobby.stage });
+  soloLobby.signal('AP_AudioBgm', { enabled: false, trackId: 0n }, { eventSourceEntity: soloLobby.stage, signalSourceEntity: soloLobby.stage });
+  soloLobby.signal('AP_AudioBgm', { enabled: true, trackId: 0n }, { eventSourceEntity: soloLobby.stage, signalSourceEntity: soloLobby.stage });
   assert.deepEqual(soloLobby.effects.slice(afterBoot), [
     ['toggleBgm', 'Solo', false],
-    ['modifyBgm', 'Solo', 10006n, 0, 86, 70n, true, 0, 1, true],
+    ['modifyBgm', 'Solo', 10006n, 0, 86, 45n, true, 0, 1, true],
     ['toggleBgm', 'Solo', true],
   ]);
 
   const beforeExit = soloLobby.effects.length;
-  soloLobby.signal('AP_StageExit', {}, { eventSourceEntity: soloLobby.stage, signalSourceEntity: soloLobby.stage });
+  soloLobby.signal('AP_StageExit', { outcomeCode: 0n, qualified: true, wins: 3n, rounds: 4n, placement: 0n },
+    { eventSourceEntity: soloLobby.stage, signalSourceEntity: soloLobby.stage });
   assert.deepEqual(soloLobby.effects.slice(beforeExit), [
-    ['toggleBgm', 'Solo', false], ['setSettlement', 'Solo', 'undefined'], ['settleStage'],
+    ['toggleBgm', 'Solo', false],
+    ['setEscapeValidity', 'Solo', true],
+    ['setSettlement', 'Solo', 'undefined'],
+    ['setScoreboard', 'Solo', 1n, '胜场', 3n],
+    ['setScoreboard', 'Solo', 2n, '回合', 4n],
+    ['setRanking', 'Solo', 3n],
+    ['settleStage'],
   ]);
 });
 
@@ -224,33 +231,42 @@ test('Turtle stage events and signals keep BGM and exit effects scoped to the ri
   assert.deepEqual(lobby.effects.filter(([effect]) => effect === 'toggleBgm'),
     [['toggleBgm', 'A', true], ['toggleBgm', 'B', true]]);
   const afterBoot = lobby.effects.length;
+  const exitPayload = { outcomeCode: 0n, qualified: false, wins: 0n, rounds: 0n, placement: 0n };
   lobby.event('whenTimerIsTriggered', { eventSourceEntity: lobby.stage, timerName: timer.name });
-  lobby.signal('AP_AudioBgm', { enabled: false }, { eventSourceEntity: 'A', signalSourceEntity: 'absent' });
-  lobby.signal('AP_StageExit', {}, { signalSourceEntity: 'A' });
+  lobby.signal('AP_AudioBgm', { enabled: false, trackId: 0n }, { eventSourceEntity: 'A', signalSourceEntity: 'absent' });
+  lobby.signal('AP_StageExit', exitPayload, { signalSourceEntity: 'A' });
   assert.equal(lobby.effects.length, afterBoot, 'repeated timer, wrong source and multiplayer exit have no side effects');
 
-  lobby.signal('AP_AudioBgm', { enabled: false }, { signalSourceEntity: 'A' });
+  lobby.signal('AP_AudioBgm', { enabled: false, trackId: 0n }, { signalSourceEntity: 'A' });
   assert.deepEqual(lobby.effects.slice(afterBoot), [['toggleBgm', 'A', false]]);
   lobby.presence(['A'], 2n, GameplayMode.RoomPlay);
-  lobby.signal('AP_StageExit', {}, { signalSourceEntity: 'A' });
+  lobby.signal('AP_StageExit', exitPayload, { signalSourceEntity: 'A' });
   assert.deepEqual(lobby.effects.slice(afterBoot), [['toggleBgm', 'A', false]],
     'stage exit stays blocked while additional platform players are expected');
 
   lobby.presence(['A'], 1n, GameplayMode.Play);
-  lobby.signal('AP_StageExit', {}, { eventSourceEntity: 'A', signalSourceEntity: 'absent' });
+  lobby.signal('AP_StageExit', exitPayload, { eventSourceEntity: 'A', signalSourceEntity: 'absent' });
   assert.deepEqual(lobby.effects.slice(afterBoot), [['toggleBgm', 'A', false]]);
-  lobby.signal('AP_StageExit', {}, { signalSourceEntity: 'A' });
-  assert.deepEqual(lobby.effects.slice(afterBoot + 1),
-    [['toggleBgm', 'A', false], ['setSettlement', 'A', 'undefined'], ['settleStage']]);
+  lobby.signal('AP_StageExit', exitPayload, { signalSourceEntity: 'A' });
+  assert.deepEqual(lobby.effects.slice(afterBoot + 1), [
+    ['toggleBgm', 'A', false],
+    ['setEscapeValidity', 'A', false],
+    ['setSettlement', 'A', 'undefined'],
+    ['setScoreboard', 'A', 1n, '胜场', 0n],
+    ['setScoreboard', 'A', 2n, '回合', 0n],
+    ['setRanking', 'A', 0n],
+    ['settleStage'],
+  ]);
 });
 
 test('Turtle BGM and stage exit resolve stage-origin Lua signals only in solo direct play', () => {
   const lobby = makeLobby(['A'], 1n, GameplayMode.Play);
   lobby.event('whenTimerIsTriggered', { eventSourceEntity: lobby.stage, timerName: 'AP_BGM_BOOT' });
   const afterBoot = lobby.effects.length;
+  const exitPayload = { outcomeCode: 0n, qualified: false, wins: 0n, rounds: 0n, placement: 0n };
 
-  lobby.signal('AP_AudioBgm', { enabled: false }, { eventSourceEntity: 'A', signalSourceEntity: lobby.stage });
-  lobby.signal('AP_StageExit', {}, { eventSourceEntity: 'A', signalSourceEntity: lobby.stage });
+  lobby.signal('AP_AudioBgm', { enabled: false, trackId: 0n }, { eventSourceEntity: 'A', signalSourceEntity: lobby.stage });
+  lobby.signal('AP_StageExit', exitPayload, { eventSourceEntity: 'A', signalSourceEntity: lobby.stage });
   assert.equal(lobby.effects.length, afterBoot, 'mismatched eventSourceEntity is rejected');
 
   for (const [players, count, mode] of [
@@ -262,24 +278,31 @@ test('Turtle BGM and stage exit resolve stage-origin Lua signals only in solo di
     [['A'], 1n, GameplayMode.MatchPlay],
   ]) {
     lobby.presence(players, count, mode);
-    lobby.signal('AP_AudioBgm', { enabled: false }, { eventSourceEntity: lobby.stage, signalSourceEntity: lobby.stage });
-    lobby.signal('AP_StageExit', {}, { eventSourceEntity: lobby.stage, signalSourceEntity: lobby.stage });
+    lobby.signal('AP_AudioBgm', { enabled: false, trackId: 0n }, { eventSourceEntity: lobby.stage, signalSourceEntity: lobby.stage });
+    lobby.signal('AP_StageExit', exitPayload, { eventSourceEntity: lobby.stage, signalSourceEntity: lobby.stage });
   }
   assert.equal(lobby.effects.length, afterBoot, 'non-solo or non-Play sessions never accept stage-origin BGM or exit');
 
   lobby.presence(['A'], 1n, GameplayMode.Play);
-  lobby.signal('AP_AudioBgm', { enabled: false }, { eventSourceEntity: lobby.stage, signalSourceEntity: lobby.stage });
-  lobby.signal('AP_AudioBgm', { enabled: true }, { eventSourceEntity: lobby.stage, signalSourceEntity: lobby.stage });
+  lobby.signal('AP_AudioBgm', { enabled: false, trackId: 0n }, { eventSourceEntity: lobby.stage, signalSourceEntity: lobby.stage });
+  lobby.signal('AP_AudioBgm', { enabled: true, trackId: 0n }, { eventSourceEntity: lobby.stage, signalSourceEntity: lobby.stage });
   assert.deepEqual(lobby.effects.slice(afterBoot), [
     ['toggleBgm', 'A', false],
-    ['modifyBgm', 'A', 10006n, 0, 86, 70n, true, 0, 1, true],
+    ['modifyBgm', 'A', 10006n, 0, 86, 45n, true, 0, 1, true],
     ['toggleBgm', 'A', true],
   ]);
 
   const beforeExit = lobby.effects.length;
-  lobby.signal('AP_StageExit', {}, { eventSourceEntity: lobby.stage, signalSourceEntity: lobby.stage });
-  assert.deepEqual(lobby.effects.slice(beforeExit),
-    [['toggleBgm', 'A', false], ['setSettlement', 'A', 'undefined'], ['settleStage']]);
+  lobby.signal('AP_StageExit', exitPayload, { eventSourceEntity: lobby.stage, signalSourceEntity: lobby.stage });
+  assert.deepEqual(lobby.effects.slice(beforeExit), [
+    ['toggleBgm', 'A', false],
+    ['setEscapeValidity', 'A', false],
+    ['setSettlement', 'A', 'undefined'],
+    ['setScoreboard', 'A', 1n, '胜场', 0n],
+    ['setScoreboard', 'A', 2n, '回合', 0n],
+    ['setRanking', 'A', 0n],
+    ['settleStage'],
+  ]);
 });
 
 for (const lua of luaBins) {

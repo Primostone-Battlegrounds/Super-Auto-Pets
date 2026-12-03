@@ -403,7 +403,7 @@ function makeHelpers(session) {
     for (const name of ['WinVal', 'Summary']) assert.equal(painted('Stage/' + name), false);
     for (let i = 1; i <= 5; i++) assert.equal(painted('Stage/Heart' + i), inShop);
     assert.equal(findControl('Stage/TopHud').children.some(c => c.name === 'LivesIcon'), false);
-    assert.equal(painted('Stage/TopHud/LivesVal'), inShop);
+    assert.equal(findControl('Stage/TopHud').children.some(c => c.name === 'LivesVal'), false);
   };
 
   const assertFrontSignPaint = expected => {
@@ -454,13 +454,25 @@ for (const cfg of [
   // Capture Lobby (clean initial state)
   report.push(await auditAndCapture(`sim-lobby-${cfg.tag}.png`, `Lobby (${cfg.tag})`));
 
-  // Lobby Solo Exit modal verification (Confirm sends one stage exit request)
+  // Verify Lobby Guide Quick-Ref Card (clean concise copy, zero 10 金币 / 1~5 号位)
+  if (cfg.canvasId === 'pc-16-9') {
+    click('Stage/LobbyFront/BtnGuideHit');
+    assert.equal(findControl('Stage/Overlays').visible, true, 'BtnGuideHit must open Visual Quick-Ref Card');
+    assert.equal(readText('Stage/Overlays/ModalTitle'), '玩法指引');
+    const guideText = readText('Stage/Overlays/GuideBody');
+    assert.ok(!guideText.includes('10 金币'), 'Guide Quick-Ref must not hardcode 10 金币');
+    assert.ok(!guideText.includes('1~5 号位'), 'Guide Quick-Ref must not use 1~5 号位 jargon');
+    report.push(await auditAndCapture(`sim-guide-${cfg.tag}.png`, `Guide Quick-Ref (${cfg.tag})`));
+    click('Stage/Overlays/BtnCloseHit');
+    assert.equal(findControl('Stage/Overlays').visible, false);
+  }
+
+  // Lobby Solo Exit modal verification (WS4 tiered early-exit warning + Confirm sends one stage exit request)
   const exitBefore = countExitRequests(session);
   click('Stage/LobbyFront/BtnExitHit');
   assert.equal(findControl('Stage/Overlays').visible, true, 'BtnExitHit must open Exit modal');
-  assert.equal(readText('Stage/Overlays/ModalTitle'), '退出游戏');
-  assert.match(readText('Stage/Overlays/GuideBody'), /千星官方退出结算/);
-  assert.match(readText('Stage/Overlays/GuideBody'), /ESC/);
+  assert.match(readText('Stage/Overlays/ModalTitle'), /退出游戏|提前退出提示/);
+  assert.match(readText('Stage/Overlays/GuideBody'), /提前离场|千星官方退出结算/);
   assert.equal(readText('Stage/Overlays/BtnCloseLabel'), '留在这里');
   assert.equal(findControl('Stage/Overlays/BtnConfirmLabel').visible, true, 'Solo exit modal must show BtnConfirm');
   assert.equal(readText('Stage/Overlays/BtnConfirmLabel'), '确认退出');
@@ -473,7 +485,7 @@ for (const cfg of [
   assert.equal(findControl('Stage/Overlays').visible, false, 'BtnConfirmHit must close Solo Exit modal');
   assert.equal(countExitRequests(session), exitBefore + 1, 'Solo Confirm Exit must send one exit request');
 
-  // Arena Shop: verify first-entry mode_intro modal, dismiss cleanly, then buy, reroll, freeze, feed
+  // Arena Shop: non-blocking 3-step Round-1 coach (ZERO blocking modal wall!), strictly contextual Freeze & Sell
   const arenaClickIn = session.server.inbound().length;
   click('Stage/LobbyFront/BtnArenaHit');
   assert.deepEqual(
@@ -481,17 +493,19 @@ for (const cfg of [
     [],
     'Arena must start locally without transmitting AP_GameChooseMode',
   );
-  assert.equal(findControl('Stage/Overlays').visible, true, 'First Arena entry must open mode_intro modal');
-  assert.match(readText('Stage/Overlays/ModalTitle'), /玩法速览/, 'Arena mode_intro title must include 玩法速览');
-  assert.equal(readText('Stage/Overlays/BtnCloseLabel'), '开始配队', 'Arena mode_intro CTA must say 开始配队');
-  if (cfg.canvasId === 'pc-16-9') {
-    report.push(await auditAndCapture(`sim-mode-intro-${cfg.tag}.png`, `Mode Intro Arena (${cfg.tag})`));
-  }
-  click('Stage/Overlays/BtnCloseHit');
-  assert.equal(findControl('Stage/Overlays').visible, false, 'BtnCloseHit must dismiss Arena mode_intro modal');
+  assert.equal(findControl('Stage/Overlays').visible, false, 'First Arena entry must NOT open a blocking modal wall');
   assert.equal(findControl('Stage/TopHud/RoundIcon').visible, true, 'TopHud RoundIcon (hourglass) must be visible');
   assert.match(readText('Stage/TopHud/RoundVal'), /第1轮/, 'Arena must start at Round 1');
+  assert.match(readText('Stage/ShopFront/ToastBar'), /引导 1\/3/, 'Round-1 non-blocking coach Step 1 must appear in ToastBar');
+  assert.equal(findControl('Stage/ShopFront/BtnCoachSkipLabel').visible, true, 'BtnCoachSkip must be visible during coach');
+  assert.equal(findControl('Stage/ShopFront/BtnFreezeBg').visible, false, 'BtnFreeze must be hidden when nothing is selected');
+  assert.equal(findControl('Stage/ShopFront/BtnSellBg').visible, false, 'BtnSell must be hidden when nothing is selected');
+  if (cfg.canvasId === 'pc-16-9') {
+    report.push(await auditAndCapture(`sim-shop-coach-${cfg.tag}.png`, `Shop Round-1 Coach Idle (${cfg.tag})`));
+  }
   click('Stage/OfferFront/Offer1/Hit');
+  assert.equal(findControl('Stage/ShopFront/BtnFreezeBg').visible, true, 'Selecting Offer1 must reveal contextual BtnFreeze');
+  assert.equal(findControl('Stage/ShopFront/BtnSellBg').visible, false, 'BtnSell must remain hidden when Offer1 is selected');
   click('Stage/TeamFront/Team1/Hit');
   click('Stage/OfferFront/Offer2/Hit');
   click('Stage/TeamFront/Team2/Hit');
@@ -503,7 +517,7 @@ for (const cfg of [
   for (let i = 0; i < 24; i++) simSession.stepPlay(session, 1 / 60);
   click('Stage/OfferFront/Offer2/Hit');
   assertLifeRibbon(true);
-  assertFrontSignPaint('我方阵容 · 前排 >>');
+  assertFrontSignPaint('我方前排');
   report.push(await auditAndCapture(`sim-shop-${cfg.tag}.png`, `Shop Arena (${cfg.tag})`));
   if (cfg.canvasId === 'pc-16-9') {
     // Freeze Offer3 (Pigeon, keyword-bearing pet) so Round 2 has Pigeon available to buy onto team
@@ -513,7 +527,7 @@ for (const cfg of [
 
   // Arena Battle + playback controls (speed, pause, step, skip)
   const arenaName = startNamedBattle('arena');
-  assert.equal(readText('Stage/BattleFront/PlayerTag').trim(), arenaName + ' · 胜 0');
+  assert.equal(readText('Stage/BattleFront/PlayerTag').trim(), arenaName + '  0 胜');
   click('Stage/BattleFront/BtnSpeedHit');
   assert.equal(readText('Stage/BattleFront/BtnSpeedLabel'), '2x');
   click('Stage/BattleFront/BtnPauseHit');
@@ -521,7 +535,7 @@ for (const cfg of [
   click('Stage/BattleFront/BtnNextHit');
   click('Stage/BattleFront/BtnSkipHit');
   assert.match(readText('Stage/SettlementFront/ModeBadge'), /单人竞技场/);
-  assert.equal(readText('Stage/Summary'), '第 1 轮 · ' + arenaName);
+  assert.equal(readText('Stage/Summary'), '第 1 轮 ' + arenaName);
   assertFrontSignPaint();
 
   // Mid-settlement SettlementFront/BtnToLobbyHit -> unified 返回大厅 confirm modal -> Continue resumes Settlement
@@ -543,9 +557,9 @@ for (const cfg of [
   click('Stage/SettlementFront/BtnNextRoundHit');
   assert.match(readText('Stage/TopHud/RoundVal'), /第2轮/, 'Arena must advance to Round 2');
   assertLifeRibbon(true);
-  assertFrontSignPaint(`我方·${arenaName} 前排 >>`);
+  assertFrontSignPaint(`${arenaName} 前排`);
 
-  // In-match TopHud/BtnLobbyHit -> Pause Confirmation modal -> Continue resumes Round 2
+  // In-match TopHud/BtnLobbyHit -> Pause Confirmation modal -> Active-Run Lobby Hierarchy -> Continue resumes Round 2
   click('Stage/TopHud/BtnLobbyHit');
   assert.equal(findControl('Stage/Overlays').visible, true, 'BtnLobbyHit must open Pause Confirmation modal');
   assert.equal(readText('Stage/Overlays/ModalTitle'), '返回大厅');
@@ -557,7 +571,10 @@ for (const cfg of [
   click('Stage/Overlays/BtnConfirmHit');
   assert.equal(findControl('Stage/LobbyFront').visible, true, 'BtnConfirmHit must return to Lobby');
   assert.equal(findControl('Stage/LobbyFront/BtnContinueBg').visible, true, 'BtnContinue must be visible in Lobby');
-  assert.equal(readText('Stage/LobbyFront/BtnContinueLabel'), '继续对局');
+  assert.match(readText('Stage/LobbyFront/BtnContinueLabel'), /继续对局（单人竞技场 第 2 轮）/);
+  if (cfg.canvasId === 'pc-16-9') {
+    report.push(await auditAndCapture(`sim-lobby-active-${cfg.tag}.png`, `Lobby Active Run (${cfg.tag})`));
+  }
   click('Stage/LobbyFront/BtnContinueHit');
   assert.match(readText('Stage/TopHud/RoundVal'), /第2轮/, 'Continue must resume Round 2');
 
@@ -575,19 +592,26 @@ for (const cfg of [
     click('Stage/TeamFront/Team3/Hit');
     for (let i = 0; i < 24; i++) simSession.stepPlay(session, 1 / 60);
     click('Stage/TeamFront/Team3/Hit');
+    assert.equal(findControl('Stage/ShopFront/BtnSellBg').visible, true, 'Selected team pet must reveal BtnSell');
+    assert.equal(findControl('Stage/ShopFront/BtnFreezeBg').visible, false, 'Selected team pet must keep BtnFreeze hidden');
     assert.match(readText('Stage/ShopFront/BtnSellLabel'), /出售 \+1/, 'Selected team pet must activate terracotta 出售 +1');
     assert.equal(findControl('Stage/ShopFront/BtnSellCoin').visible, true, 'BtnSellCoin must be visible when team pet selected');
     assert.equal(findControl('Stage/ShopFront/Tooltip/TipTierBg').visible, true, 'Tooltip TipTierBg must be visible');
     assert.match(readText('Stage/ShopFront/Tooltip/TipTierVal'), /^★\d$/, 'Tooltip TipTierVal must show ★N');
     assert.equal(findControl('Stage/ShopFront/Tooltip/TipCoinIcon').visible, true, 'Tooltip TipCoinIcon must be visible');
     assert.equal(readText('Stage/ShopFront/Tooltip/TipCoinVal'), '+1', 'Selected team pet TipCoinVal must show +1');
-    assert.match(readText('Stage/ShopFront/Tooltip/Body'), /注：面包屑（0金币）/, 'Pigeon tooltip must display keyword glossary');
+    assert.match(readText('Stage/ShopFront/Tooltip/Body'), /注：面包屑（免费）/, 'Pigeon tooltip must display G1 normalized keyword glossary');
     report.push(await auditAndCapture(`sim-shop-tooltip-${cfg.tag}.png`, `Shop Active Sell & Keyword Tooltip (${cfg.tag})`));
   }
 
-  // Settings overlay 3-state audio cycle + AP_AudioBgm signal verification
+  // Settings overlay 3-state audio cycle + reduce_flash toggle + AP_AudioBgm signal verification
   click('Stage/TopHud/BtnSettingsHit');
   assert.match(readText('Stage/Overlays/SettingsBody/ToggleSoundLabel'), /全开（音乐\+音效）/);
+  assert.equal(readText('Stage/Overlays/SettingsBody/ToggleFlashLabel'), '护眼弱闪：关闭');
+  click('Stage/Overlays/SettingsBody/ToggleFlashHit');
+  assert.equal(readText('Stage/Overlays/SettingsBody/ToggleFlashLabel'), '护眼弱闪：开启');
+  click('Stage/Overlays/SettingsBody/ToggleFlashHit');
+  assert.equal(readText('Stage/Overlays/SettingsBody/ToggleFlashLabel'), '护眼弱闪：关闭');
   const bgmBefore = session.server.inbound().filter(e => e.name === 'AP_AudioBgm').length;
   click('Stage/Overlays/SettingsBody/ToggleSoundHit');
   assert.match(readText('Stage/Overlays/SettingsBody/ToggleSoundLabel'), /仅音效（关音乐）/);
@@ -620,14 +644,14 @@ for (const cfg of [
   }
   click('Stage/PetpediaFront/BtnCloseHit');
 
-  // Verify subsequent Arena entry does NOT reopen mode_intro
+  // Verify subsequent Arena entry stays clean (no blocking modal, completed coach stays off)
   click('Stage/TopHud/BtnLobbyHit');
   click('Stage/Overlays/BtnConfirmHit');
   assert.equal(findControl('Stage/LobbyFront').visible, true);
   click('Stage/LobbyFront/BtnArenaHit');
   assert.equal(readText('Stage/Overlays/ModalTitle'), '放弃本局');
   click('Stage/Overlays/BtnConfirmHit');
-  assert.equal(findControl('Stage/Overlays').visible, false, 'Subsequent Arena entry must NOT reopen mode_intro');
+  assert.equal(findControl('Stage/Overlays').visible, false, 'Subsequent Arena entry must NOT open any modal');
   assert.match(readText('Stage/TopHud/RoundVal'), /第1轮/, 'Abandon must start a fresh Arena run');
   assertLifeRibbon(true);
   click('Stage/OfferFront/Offer1/Hit');
@@ -648,7 +672,10 @@ modeReceipts.arena = {
   ok: true,
   authority: 'local_arena',
   canvases: ['1600x900', '1280x720'],
-  modeIntroOnceVerified: true,
+  nonBlockingCoachVerified: true,
+  contextualSellFreezeVerified: true,
+  activeRunLobbyHierarchyVerified: true,
+  reduceFlashToggleVerified: true,
   playbackControlsVerified: ['speed_2x', 'pause', 'step_next', 'skip'],
   advancedToRound: 2,
   pauseLobbyConfirmVerified: true,
@@ -686,17 +713,12 @@ for (const cfg of [
     `solo_room must start locally with zero multiplayer signals (${cfg.tag})`,
   );
 
-  // First-entry mode_intro modal appears once for solo_room
-  assert.equal(findControl('Stage/Overlays').visible, true, 'First solo_room entry must open mode_intro modal');
-  assert.match(readText('Stage/Overlays/ModalTitle'), /玩法速览/, 'solo_room mode_intro title must include 玩法速览');
-  assert.equal(readText('Stage/Overlays/BtnCloseLabel'), '加入混战', 'solo_room mode_intro CTA must say 加入混战');
-  click('Stage/Overlays/BtnCloseHit');
-  assert.equal(findControl('Stage/Overlays').visible, false, 'BtnCloseHit must dismiss solo_room mode_intro modal');
+  // First-entry solo_room opens straight into Shop with non-blocking Round-1 coach (ZERO blocking modal wall!)
+  assert.equal(findControl('Stage/Overlays').visible, false, 'First solo_room entry must NOT open a blocking modal wall');
 
   // Verify 5-life ribbon, Round 1, and 8-seat live Standings badge
   assert.match(readText('Stage/TopHud/RoundVal'), /第1轮/, 'solo_room must start at Round 1');
-  assert.equal(readText('Stage/TopHud/LivesVal'), '5', 'solo_room must start with 5 lives');
-  assert.match(readText('Stage/TopHud/BtnStandingsLabel'), /八席·8存活/, 'solo_room must display 8 alive seats');
+  assert.match(readText('Stage/TopHud/BtnStandingsLabel'), /八人局 8存活/, 'solo_room must display 8 alive seats');
   assertLifeRibbon(true);
 
   // Verify 8-seat Standings drawer opens cleanly with all 8 seats (#1..#8)
@@ -721,7 +743,7 @@ for (const cfg of [
   const roomName = startNamedBattle('solo_room');
   assert.equal(findControl('Stage/BattleFront').visible, true, 'solo_room battle must start immediately with zero countdown');
   const tag = findControl('Stage/BattleFront/PlayerTag');
-  assert.equal(tag.text.trim(), roomName + ' · 胜 0', `solo_room Battle PlayerTag (${cfg.tag})`);
+  assert.equal(tag.text.trim(), roomName + '  0 胜', `solo_room Battle PlayerTag (${cfg.tag})`);
   const { paint: battleStartPaint } = simSession.playSnapshot(session, { paint: true });
   for (let i = 1; i <= 5; i++) {
     const heart = findControl(`Stage/Heart${i}`);
@@ -748,8 +770,8 @@ for (const cfg of [
 
   // Skip to Settlement -> verify 8-seat standings, SelfRowBg highlight, ribbon alignment, and capture
   click('Stage/BattleFront/BtnSkipHit');
-  assert.match(readText('Stage/SettlementFront/ModeBadge'), /八人吃鸡锦标赛/);
-  assert.equal(readText('Stage/Summary'), '第 1 轮 · ' + roomName);
+  assert.match(readText('Stage/SettlementFront/ModeBadge'), /八人锦标赛/);
+  assert.equal(readText('Stage/Summary'), '第 1 轮 ' + roomName);
   assert.equal(findControl('Stage/SettlementFront/SelfRowBg').visible, true, 'SelfRowBg must highlight self row in 8-seat settlement');
   assert.match(readText('Stage/SettlementFront/RanksLeft'), /#1/);
   assert.match(readText('Stage/SettlementFront/RanksRight'), /#8/);
@@ -773,7 +795,7 @@ for (const cfg of [
   assertLifeRibbon(true);
 
   if (cfg.fullVerify) {
-    // Return to Lobby -> Continue resumes Round 2 -> Abandon starts fresh Round 1 without reopening mode_intro
+    // Return to Lobby -> Continue resumes Round 2 -> Abandon starts fresh Round 1 without blocking modal
     click('Stage/TopHud/BtnLobbyHit');
     click('Stage/Overlays/BtnConfirmHit');
     assert.equal(findControl('Stage/LobbyFront').visible, true);
@@ -784,7 +806,7 @@ for (const cfg of [
     click('Stage/LobbyFront/BtnRoomHit');
     assert.equal(readText('Stage/Overlays/ModalTitle'), '放弃本局');
     click('Stage/Overlays/BtnConfirmHit');
-    assert.equal(findControl('Stage/Overlays').visible, false, 'Subsequent solo_room entry must NOT reopen mode_intro');
+    assert.equal(findControl('Stage/Overlays').visible, false, 'Subsequent solo_room entry must NOT open any modal');
     assert.match(readText('Stage/TopHud/RoundVal'), /第1轮/, 'Abandon must start a fresh solo_room run');
   }
 
@@ -806,7 +828,7 @@ modeReceipts.solo_room = {
   aiSeats: 7,
   zeroMultiplayerSignalsVerified: true,
   zeroReadyCountdownVerified: true,
-  modeIntroOnceVerified: true,
+  nonBlockingCoachVerified: true,
   standingsDrawer8SeatsVerified: true,
   battleFramesToClash: soloRoomClashFrames,
   settlement8SeatsSelfHighlightVerified: true,
@@ -1046,11 +1068,7 @@ print(string.format(
   session.server.sendToClient('AP_DuelMarket', [duelGeneration + 1, duelVer, p2Shop0], { target: 'Player2' });
   simSession.stepPlay(session, 1 / 60);
 
-  assert.equal(findControl('Stage/Overlays').visible, true, 'First Duel entry must open mode_intro modal for P1');
-  assert.match(readText('Stage/Overlays/ModalTitle'), /玩法速览/);
-  assert.equal(readText('Stage/Overlays/BtnCloseLabel'), '开始对决');
-  click('Stage/Overlays/BtnCloseHit');
-  assert.equal(findControl('Stage/Overlays').visible, false);
+  assert.equal(findControl('Stage/Overlays').visible, false, 'First Duel entry must NOT open a blocking modal wall for P1');
   assert.equal(readText('Stage/TopHud/GoldVal'), '10');
   assert.equal(readText('Stage/OfferFront/Offer1/Name'), '芦纹龟');
 
@@ -1073,8 +1091,7 @@ print(string.format(
   // Switch to Player 2 -> verify strict private shop isolation
   simSession.setPlayView(session, 2);
   simSession.stepPlay(session, 1 / 60);
-  assert.equal(findControl('Stage/Overlays').visible, true, 'First Duel entry must open mode_intro modal for P2');
-  click('Stage/Overlays/BtnCloseHit');
+  assert.equal(findControl('Stage/Overlays').visible, false, 'First Duel entry must NOT open a blocking modal wall for P2');
   assert.equal(readText('Stage/TopHud/GoldVal'), '10', 'P2 gold must remain strictly isolated at 10');
   assert.equal(readText('Stage/OfferFront/Offer1/Name'), '赤桤旱獭', 'P2 shelf must remain strictly isolated');
 
@@ -1124,7 +1141,7 @@ print(string.format(
   for (let f = 0; f < 30; f++) simSession.stepPlay(session, 1 / 60);
   click('Stage/BattleFront/BtnSkipHit');
   assert.match(readText('Stage/SettlementFront/ModeBadge'), /好友 1v1/);
-  assert.equal(readText('Stage/Summary'), '第 1 轮 · ' + duelName);
+  assert.equal(readText('Stage/Summary'), '第 1 轮 ' + duelName);
   assert.equal(readText('Stage/SettlementFront/BtnNextRoundLabel'), '确认下一轮');
   click('Stage/SettlementFront/BtnNextRoundHit');
   const p1Cont = session.server.inbound().filter(e => e.playerIndex === 1 && e.name === 'AP_DuelRequest' && e.values[0] === 2).at(-1);
