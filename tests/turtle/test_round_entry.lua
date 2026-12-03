@@ -6,7 +6,7 @@ local release = require("autopets.release_data")
 local codec = online.build_wire_codec("release")
 
 local function noop() end
-local function mount(seed)
+local function mount(seed, formal)
     local nodes, handlers, requests, errors, app = {}, {}, {}, {}, nil
     local function node(path)
         if not nodes[path] then
@@ -30,7 +30,7 @@ local function mount(seed)
     end
     -- Mount the actual entry and give its generated package name the source modules.
     package.preload.turtle_client_pkg = function()
-        local pkg = {online_bridge = online}
+        local pkg = {online_bridge = online, formal = formal}
         for _, name in ipairs({"ui_common", "ui_shop", "ui_battle", "ui_overlays", "ui_online"}) do
             pkg[name] = require("turtle_" .. name)
         end
@@ -50,6 +50,7 @@ local function mount(seed)
     script = {
         object = node("root"), EnableUpdate = noop, GetParam = function() return seed or 7 end,
         RegisterServerSignalHandler = function(_, name, cb) assert(not handlers[name]); handlers[name] = cb end,
+        UnregisterServerSignalHandler = function(_, name) handlers[name] = nil end,
     }
     game = {ServerSignal = function(name)
         local values = {signal = name}
@@ -82,9 +83,9 @@ local function stock(round, gold, offers, team)
     return raw
 end
 
-local function setup(humans, observer, seat)
+local function setup(humans, observer, seat, formal)
     seat = seat or 1
-    local app, node, handlers, requests, check_errors, click = mount()
+    local app, node, handlers, requests, check_errors, click = mount(nil, formal)
     local function receive(name, values) assert(handlers[name], name)(name, values) end
     local function last()
         return assert(requests[#requests])
@@ -112,10 +113,10 @@ local function setup(humans, observer, seat)
     lobby(0, last()[7], 1, 2, 1, choose)
 
     local revision = 0
-    local function view(round, phase, seq, market, ack, left, ready, repeat_revision, results)
+    local function view(round, phase, seq, market, ack, left, ready, repeat_revision, results, lives, match_id)
         if not repeat_revision then revision = revision + 1 end
-        receive("AP_RoomView", {revision, phase, 65536 + round, seat, seq, humans, 0, ready == true,
-            {5,5,5,5,5,5,5,5}, {}, {2,1,4,3,6,5,8,7}, results or {3,3,0,0,0,0,0,0}, market, ack or 0, left or 0})
+        receive("AP_RoomView", {revision, phase, (match_id or 1) * 65536 + round, seat, seq, humans, 0, ready == true,
+            lives or {5,5,5,5,5,5,5,5}, {}, {2,1,4,3,6,5,8,7}, results or {3,3,0,0,0,0,0,0}, market, ack or 0, left or 0})
         check_errors()
     end
     local function signal(action)
@@ -131,7 +132,112 @@ local function setup(humans, observer, seat)
         app = app, node = node, click = click, view = view, signal = signal,
         update = function(dt) OnUpdate(dt); check_errors() end,
         bridge = function() return assert(app.raw.session.online_bridge) end,
+        receive = receive,
     }
+end
+
+local function room_battle_starting()
+    local function ready_shop()
+        local f = setup(2, false, 1, true)
+        local market = stock(1, 7, {3, 2, 0}, {unit(1, 1)})
+        f.view(1, 2, 1, market, 0, 3)
+        f.app.raw.session.prefixId, f.app.raw.session.suffixId = 0, 0
+        f.click("ShopFront/BtnBattleHit")
+        local count, packet = f.signal(1)
+        assert(count == 1, "ready was not sent")
+        f.view(1, 2, 2, market, packet[11], 3, true)
+        f.update(1)
+        assert(f.bridge().room_snapshot().remaining == 2)
+        assert(f.node("ShopFront/BtnBattleLabel").text == "等待对手…")
+        assert(f.node("ShopFront/ToastBar").text == "已就绪，等待其他玩家…")
+        return f, market
+    end
+
+    local function starting(f, source)
+        assert(f.app.raw.screen == "shop", source .. " left the shop before replay")
+        local label = f.node("ShopFront/BtnBattleLabel").text
+        assert(label == "正在开战…", source .. ": button showed " .. tostring(label))
+        assert(f.node("ShopFront/ToastBar").text == "正在开战…")
+        assert(f.node("ShopFront/BtnBattleHit").active == false)
+        local feedback = f.app.raw.shop_ctrl.last_feedback
+        f.click("ShopFront/BtnBattleHit") -- A native click may already have been queued.
+        assert(f.signal(1) == 1 and not f.bridge().pending_action())
+        assert(f.app.raw.shop_ctrl.last_feedback == feedback, "stale click produced action feedback")
+    end
+
+    local passed, failures = 0, {}
+    local function check(name, fn)
+        local ok, err = pcall(fn)
+        if ok then passed = passed + 1; print("PASS " .. name)
+        else failures[#failures + 1] = name .. ": " .. tostring(err) end
+    end
+    check("ready deadline expires locally", function()
+        local f, market = ready_shop()
+        f.update(2)
+        assert(f.bridge().room_snapshot().remaining == 0)
+        starting(f, "deadline")
+        f.view(1, 2, 2, market, 0, 3, true)
+        assert(f.node("ShopFront/BtnBattleLabel").text == "等待对手…")
+        assert(f.node("ShopFront/BtnBattleHit").active)
+    end)
+    check("battle phase waits for verified replay", function()
+        local f, market = ready_shop()
+        f.view(1, 3, 2, market, 0, 2, false)
+        starting(f, "battle phase")
+        local id = release.pets[1].id
+        local left = {{id = id, uid = 1, attack = 5, health = 5, level = 1, xp = 0}}
+        local right = {{id = id, uid = 2, attack = 1, health = 1, level = 1, xp = 0}}
+        f.receive("AP_RoomReplay", {65537, 1, 2, 1, 12345,
+            online.encode_formation(left, "room", codec), online.encode_formation(right, "room", codec)})
+        assert(f.app.raw.screen == "battle" and f.app.raw.battle_ctrl:has_battle())
+        assert(not f.node("ShopFront").visible)
+    end)
+    check("elimination retains settlement", function()
+        local f, market = ready_shop()
+        f.view(1, 3, 2, market, 0, 0, false, false, nil, {0,5,5,5,5,5,5,5})
+        assert(f.app.raw.screen == "settlement" and not f.node("ShopFront").visible)
+        assert(f.signal(1) == 1)
+    end)
+    local function syncing(f)
+        assert(f.app.raw.screen == "shop")
+        assert(f.node("ShopFront/BtnBattleLabel").text == "等待同步…")
+        assert(f.node("ShopFront/ToastBar").text == "连接已断开，等待重新同步…")
+        assert(f.node("ShopFront/BtnBattleHit").active == false)
+        assert(f.signal(1) == 1)
+    end
+    check("disconnected ready countdown preserves connection feedback", function()
+        local f = ready_shop()
+        f.bridge().mark_disconnected()
+        f.update(2)
+        assert(f.bridge().room_snapshot().remaining == 0)
+        syncing(f)
+    end)
+    check("reattaching after the deadline waits for a fresh current-room view", function()
+        local f, market = ready_shop()
+        f.update(2)
+        starting(f, "before detach")
+        OnDisable()
+        OnEnable()
+        f.update(3)
+        syncing(f)
+        f.view(1, 3, 2, market, 0, 0, true, true)
+        syncing(f)
+        f.view(1, 3, 2, market, 0, 0, true, false, nil, nil, 0)
+        syncing(f)
+        f.view(1, 2, 2, market, 0, 4, true)
+        assert(f.node("ShopFront/BtnBattleLabel").text == "等待对手…")
+        assert(f.node("ShopFront/ToastBar").text == "已就绪，等待其他玩家…")
+        assert(f.node("ShopFront/BtnBattleHit").active)
+        f.view(1, 3, 2, market, 0, 2, false)
+        starting(f, "fresh battle phase")
+    end)
+    assert(#failures == 0, table.concat(failures, "\n"))
+    assert(passed == 5)
+end
+
+if arg and arg[1] == "room-battle-starting" then
+    room_battle_starting()
+    return
 end
 
 local function open_round(f, name, humans, round, team, previous, offers)
@@ -727,6 +833,7 @@ end
 missed_settlement(false)
 missed_settlement(true)
 ended_while_waiting()
+room_battle_starting()
 switch_arena_food_group()
 skip_empty_arena_food_group()
 align_even_arena_food_group()
