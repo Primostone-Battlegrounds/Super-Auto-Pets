@@ -143,20 +143,17 @@ local function remember_cancelled_shop_press(press)
     cancelled_shop_presses[press.hit] = contacts
 
     -- Keep room for simultaneous contacts and bound history if terminal callbacks are lost.
-    local count, oldest_pending, oldest_completed = 0, nil, nil
+    local count, evict, evict_priority = 0, nil, nil
     for _, contact in pairs(contacts) do
         count = count + 1
-        if contact.expires then
-            if not oldest_completed or contact.cancelled_order < oldest_completed.cancelled_order then
-                oldest_completed = contact
-            end
-        elseif not oldest_pending or contact.cancelled_order < oldest_pending.cancelled_order then
-            oldest_pending = contact
+        -- Discard completed clicks first, then released fingers, then held fingers.
+        local priority = contact.expires and 1 or (contact.ended_order and 2 or 3)
+        if not evict or priority < evict_priority
+            or (priority == evict_priority and contact.cancelled_order < evict.cancelled_order) then
+            evict, evict_priority = contact, priority
         end
     end
-    if count > CANCELLED_CONTACTS_PER_HIT then
-        contacts[(oldest_completed or oldest_pending).key] = nil
-    end
+    if count > CANCELLED_CONTACTS_PER_HIT then contacts[evict.key] = nil end
 end
 
 local function cancel_shop_input(show_feedback, vm)
@@ -357,6 +354,31 @@ local function number_shop_press(presses, press, touch)
     presses[touch] = press
 end
 
+local function complete_cancelled_shop_press(contacts, press)
+    if press.touch == nil then
+        contacts[press.key] = nil
+    elseif not press.expires then
+        press.expires = idle_clock + CANCELLED_CLICK_TTL
+    end
+end
+
+local function suppress_anonymous_shop_click(contacts, hit)
+    if not contacts then return false end
+    local latest, unfinished = nil, 0
+    for _, press in pairs(contacts) do
+        if not press.expires then
+            unfinished = unfinished + 1
+            if press.ended_order and (not latest or press.ended_order > latest.ended_order) then
+                latest = press
+            end
+        end
+    end
+    -- With no attributable release, only consume a lone anonymous legacy press.
+    local attributable = latest or (unfinished == 1 and contacts[hit])
+    if attributable then complete_cancelled_shop_press(contacts, attributable) end
+    return unfinished > 0
+end
+
 local function wire_shop_slot(path, kind, idx)
     local hit = stage:FindChild(path)
     local function real_idx() return kind == "food" and (food_offset + idx) or idx end
@@ -431,13 +453,17 @@ local function wire_shop_slot(path, kind, idx)
             local touch = event and event.touchId
             if not owns_drag(event) then
                 local cancelled = cancelled_shop_contacts(hit)
-                local anonymous = cancelled and cancelled[hit]
-                if anonymous and anonymous.moved then
+                if not cancelled then return end
+                local press = touch ~= nil and cancelled[touch]
+                local anonymous = cancelled[hit]
+                if not press and anonymous and anonymous.moved and (touch == nil or not shop_presses[touch]) then
                     -- The ID may first arrive in the terminal callback or its trailing Click.
-                    if touch == nil then anonymous.ended = true
-                    elseif not shop_presses[touch] and not cancelled[touch] then
-                        number_shop_press(cancelled, anonymous, touch)
-                    end
+                    press = anonymous
+                    if touch ~= nil then number_shop_press(cancelled, press, touch) end
+                end
+                if press and not press.ended_order and not press.expires then
+                    cancelled_shop_order = cancelled_shop_order + 1
+                    press.ended_order = cancelled_shop_order
                 end
                 return
             end
@@ -474,23 +500,18 @@ local function wire_shop_slot(path, kind, idx)
             if not drag or drag.press ~= press then shop_presses[press.key] = nil end
             if press.moved then return end
         else
-            local cancelled = cancelled_press(touch)
+            local by_contact = cancelled_shop_contacts(hit)
+            if touch == nil and suppress_anonymous_shop_click(by_contact, hit) then return end
+            local cancelled = touch ~= nil and by_contact and by_contact[touch]
             if not cancelled and touch ~= nil and not shop_presses[touch] then
-                local by_contact = cancelled_shop_presses[hit]
                 local anonymous = by_contact and by_contact[hit]
-                if anonymous and anonymous.ended then
+                if anonymous and anonymous.ended_order then
                     number_shop_press(by_contact, anonymous, touch)
                     cancelled = anonymous
                 end
             end
             if cancelled then
-                if touch == nil then
-                    -- Without an ID, only suppress the first ambiguous legacy callback.
-                    cancelled_shop_presses[hit][cancelled.key] = nil
-                elseif not cancelled.expires then
-                    -- The finger can stay down indefinitely. Start the duplicate window at Click.
-                    cancelled.expires = idle_clock + CANCELLED_CLICK_TTL
-                end
+                complete_cancelled_shop_press(by_contact, cancelled)
                 return
             end
             local other = touch ~= nil and find_shop_press(shop_presses, hit)
