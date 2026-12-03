@@ -1316,7 +1316,7 @@ test("Turtle food pagination returns to the base slots after the last bonus food
     assert(ok, err)
 end)
 
-for _, canvas in ipairs({{1600, 900}, {1280, 720}}) do
+for _, canvas in ipairs({{1600, 900}, {1280, 720}, {960, 540}}) do
     local width, height = table.unpack(canvas)
     test(("Turtle empty-team shop hint at %dx%d"):format(width, height), function()
         local env, node, _, _, _, _, _, _, _, _, app_ref = host("platform/turtle_ui.lua", "Stage/")
@@ -1324,6 +1324,7 @@ for _, canvas in ipairs({{1600, 900}, {1280, 720}}) do
         _G.Color, _G.Enum, _G.game = env.Color, env.Enum, env.game
         local ok, problem = pcall(function()
             env.game.GetUICanvasSize = function() return width, height end
+            env.script.GetParam = function() return 24 end
             local function tap(path) node(path).click({touchId = 1}) end
             local function wait_for_feedback()
                 for _ = 1, 50 do env.OnUpdate(0.1) end
@@ -1334,6 +1335,8 @@ for _, canvas in ipairs({{1600, 900}, {1280, 720}}) do
             assert(node("Overlays").visible, "first Arena entry should show the intro")
             tap("Overlays/BtnCloseHit")
             local app, toast = assert(app_ref()), node("ShopFront/ToastBar")
+            local sign = node("ShopFront/FrontSign")
+            assert(sign.text == "我方阵容 · 前排 >>", "shop must mark the player side before naming")
             assert(app.view_model().shop.team_size == 0)
             local hint = assert(app.view_model().hud.beginner_tip)
             assert(toast.visible and toast.text == hint, "empty-team hint missing after closing the intro")
@@ -1371,6 +1374,19 @@ for _, canvas in ipairs({{1600, 900}, {1280, 720}}) do
             assert(not toast.visible or toast.text ~= hint, "hint must disappear as soon as the first pet is bought")
             wait_for_feedback()
             assert(not toast.visible, "empty-team hint must stay hidden after purchase feedback expires")
+
+            tap("ShopFront/BtnBattleHit")
+            tap("Overlays/SettingsBody/ToggleSoundHit")
+            tap("Overlays/BtnConfirmHit")
+            local longest = "乐呵呵纸飞机"
+            assert(node("Overlays/ModalTitle").text == longest)
+            tap("Overlays/NameCommitHit")
+            assert(node("BattleFront/PlayerTag").text:find(longest, 1, true))
+            tap("BattleFront/BtnSkipHit")
+            assert(node("Summary").text:find(longest, 1, true))
+            tap("SettlementFront/BtnNextRoundHit")
+            assert(app.view_model().screen == "shop")
+            assert(sign.text == "我方·" .. longest .. " 前排 >>", "shop must show the full name and front direction")
             env.OnDestroy()
         end)
         _G.Color, _G.Enum, _G.game = old_color, old_enum, old_game

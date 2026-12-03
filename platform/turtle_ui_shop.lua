@@ -18,7 +18,7 @@ local C = {
 }
 
 local STAT_NODES = {"AtkFace", "AtkVal", "HpRim", "HpFace", "HpVal"}
-local HUD_SHOP_NODES = {"GoldBg", "GoldIcon", "GoldVal", "LivesBg", "LivesIcon", "LivesVal", "WinsBg", "WinsIcon", "WinsVal"}
+local HUD_SHOP_NODES = {"GoldBg", "GoldIcon", "GoldVal", "LivesBg", "WinsBg", "WinsIcon", "WinsVal"}
 local SHOP_BADGE_GEOM = {
     {"AtkFace", -30, -56, 44, 44}, {"AtkVal", -30, -55},
     {"HpRim", 30, -56, 42, 40}, {"HpFace", 30, -56, 36, 34}, {"HpVal", 30, -55},
@@ -206,7 +206,13 @@ function M.render_hud(stage, vm)
     common.set_vis(hud, true)
     local in_shop = vm.screen == "shop"
     for i = 1, #HUD_SHOP_NODES do common.set_img_vis(hud:GetChild(HUD_SHOP_NODES[i]), in_shop) end
-    hud:GetChild("GoldVal").text, hud:GetChild("LivesVal").text = tostring(h.gold or 0), tostring(h.lives or 0)
+    hud:GetChild("GoldVal").text = tostring(h.gold or 0)
+    if in_shop then
+        local lives = h.lives or 0
+        for i = 1, common.LIFE_HEART_SLOTS do
+            common.set_life_heart(stage, i, i <= lives, -456 + (i - 3) * 21, 322, 18)
+        end
+    end
     hud:GetChild("WinsVal").text = h.wins_unknown and "—" or (h.mode == "arena"
         and string.format("%d/%d", h.wins or 0, h.max_wins or 10) or string.format("%d胜", h.wins or 0))
     local rx, round_val = in_shop and -214 or -542, hud:GetChild("RoundVal")
@@ -427,6 +433,8 @@ function M.render(stage, pool, vm, opts)
     local offer_front, shop_front = stage:GetChild("OfferFront"), stage:GetChild("ShopFront")
     common.set_vis(bases, true); common.set_vis(team_front, true)
     common.set_vis(offer_front, true); common.set_vis(shop_front, true)
+    shop_front:GetChild("FrontSign").text = vm.team_name
+        and ("我方·" .. vm.team_name .. " 前排 >>") or "我方阵容 · 前排 >>"
     pool.clear_all()
 
     local ty = common.COORDS.shop_team_y
