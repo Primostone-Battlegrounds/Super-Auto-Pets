@@ -381,12 +381,15 @@ local function name_ready_pending(ses, picker)
     return picker.sending or (picker.submission and action and action.round == 1 and action.action == 1) or false
 end
 
-function client:room_battle_starting(snap)
+function client:room_battle_starting()
     local ses = self.session
     if self.screen ~= "shop" or not ses or ses.mode ~= "room"
         or not session_mod.is_server_authoritative(ses) then return false end
-    snap = snap or session_mod.room_snapshot(ses)
-    if not snap or not snap.active then return false end
+    local bridge = ses.online_bridge
+    if not bridge.is_connected() or bridge.is_disconnected() then return false end
+    local snap = bridge.room_snapshot()
+    if not snap or snap.mode ~= "room" or not snap.active
+        or (ses.match_id and snap.match_id ~= ses.match_id) then return false end
     return snap.phase == "battle" or (snap.phase == "preparation"
         and (snap.ready == true or ses.waiting_opponent == true)
         and type(snap.remaining) == "number" and snap.remaining <= 0)
@@ -395,8 +398,9 @@ end
 function client:request_battle()
     local ses = self.session
     if self.screen ~= "shop" or not ses then return false end
+    if ses.mode == "room" and ses.online_bridge and ses.online_bridge.is_disconnected() then return false end
+    if self:room_battle_starting() then return false end
     local snap = ses.mode ~= "arena" and session_mod.room_snapshot(ses) or nil
-    if self:room_battle_starting(snap) then return false end
     capture_name_scope(ses, snap)
     if not name_scope_matches(ses, snap) then return fail(self, "wrong_phase") end
     sync_team_name(ses, snap)

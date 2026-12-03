@@ -45,7 +45,7 @@ const ids = Object.fromEntries(Object.entries(turtleGraphNames).map(([key, name]
   assert.ok(graph, `candidate is missing the ${name} graph`);
   return [key, graph.id];
 }));
-const generated = turtleOnlineGraphs(...luaBins, parse, ids, { includeDuel: true, catalogProfile: 'release' });
+const generated = turtleOnlineGraphs(...luaBins, parse, ids, { catalogProfile: 'release' });
 const lobbySource = generated.graphs.find(graph => graph.graphId === ids.lobby).code;
 const roomOnlyIds = { lobby: ids.lobby, room: ids.room, roomFight: ids.roomFight, roomBot: ids.roomBot };
 const roomOnly = turtleOnlineGraphs(...luaBins, parse, roomOnlyIds, { includeDuel: false });
@@ -164,7 +164,8 @@ test('Turtle lobby graph authenticates players and rejects invalid or replayed m
 test('eight-player assembly refuses an authenticated switch to Duel without abandoning the running room', () => {
   assert.deepEqual(roomOnly.graphs.map(graph => graph.key), Object.keys(roomOnlyIds));
   assert.deepEqual(roomOnly.capabilities.authoritativeGraphs, Object.values(roomOnly.graphNames));
-  assert.equal(roomOnly.capabilities.modes.duel, undefined);
+  assert.deepEqual(Object.keys(roomOnly.capabilities.modes), ['room']);
+  assert.deepEqual(Object.keys(generated.capabilities.modes).sort(), ['arena', 'duel', 'room']);
   assert.ok(Object.keys(roomOnly.signals).every(name => !name.startsWith('AP_Duel')));
   assert.deepEqual(roomOnly.signals.AP_GameChooseMode, generated.signals.AP_GameChooseMode);
   assert.deepEqual(roomOnly.signals.AP_GameLobby, generated.signals.AP_GameLobby);

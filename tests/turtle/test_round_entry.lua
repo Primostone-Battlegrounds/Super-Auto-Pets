@@ -50,6 +50,7 @@ local function mount(seed, formal)
     script = {
         object = node("root"), EnableUpdate = noop, GetParam = function() return seed or 7 end,
         RegisterServerSignalHandler = function(_, name, cb) assert(not handlers[name]); handlers[name] = cb end,
+        UnregisterServerSignalHandler = function(_, name) handlers[name] = nil end,
     }
     game = {ServerSignal = function(name)
         local values = {signal = name}
@@ -112,9 +113,9 @@ local function setup(humans, observer, seat, formal)
     lobby(0, last()[7], 1, 2, 1, choose)
 
     local revision = 0
-    local function view(round, phase, seq, market, ack, left, ready, repeat_revision, results, lives)
+    local function view(round, phase, seq, market, ack, left, ready, repeat_revision, results, lives, match_id)
         if not repeat_revision then revision = revision + 1 end
-        receive("AP_RoomView", {revision, phase, 65536 + round, seat, seq, humans, 0, ready == true,
+        receive("AP_RoomView", {revision, phase, (match_id or 1) * 65536 + round, seat, seq, humans, 0, ready == true,
             lives or {5,5,5,5,5,5,5,5}, {}, {2,1,4,3,6,5,8,7}, results or {3,3,0,0,0,0,0,0}, market, ack or 0, left or 0})
         check_errors()
     end
@@ -197,8 +198,41 @@ local function room_battle_starting()
         assert(f.app.raw.screen == "settlement" and not f.node("ShopFront").visible)
         assert(f.signal(1) == 1)
     end)
+    local function syncing(f)
+        assert(f.app.raw.screen == "shop")
+        assert(f.node("ShopFront/BtnBattleLabel").text == "等待同步…")
+        assert(f.node("ShopFront/ToastBar").text == "连接已断开，等待重新同步…")
+        assert(f.node("ShopFront/BtnBattleHit").active == false)
+        assert(f.signal(1) == 1)
+    end
+    check("disconnected ready countdown preserves connection feedback", function()
+        local f = ready_shop()
+        f.bridge().mark_disconnected()
+        f.update(2)
+        assert(f.bridge().room_snapshot().remaining == 0)
+        syncing(f)
+    end)
+    check("reattaching after the deadline waits for a fresh current-room view", function()
+        local f, market = ready_shop()
+        f.update(2)
+        starting(f, "before detach")
+        OnDisable()
+        OnEnable()
+        f.update(3)
+        syncing(f)
+        f.view(1, 3, 2, market, 0, 0, true, true)
+        syncing(f)
+        f.view(1, 3, 2, market, 0, 0, true, false, nil, nil, 0)
+        syncing(f)
+        f.view(1, 2, 2, market, 0, 4, true)
+        assert(f.node("ShopFront/BtnBattleLabel").text == "等待对手…")
+        assert(f.node("ShopFront/ToastBar").text == "已就绪，等待其他玩家…")
+        assert(f.node("ShopFront/BtnBattleHit").active)
+        f.view(1, 3, 2, market, 0, 2, false)
+        starting(f, "fresh battle phase")
+    end)
     assert(#failures == 0, table.concat(failures, "\n"))
-    assert(passed == 3)
+    assert(passed == 5)
 end
 
 if arg and arg[1] == "room-battle-starting" then
