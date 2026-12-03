@@ -298,6 +298,7 @@ g.server({
   const generation = f.getCustomVariable(matchStage, 'AP_MatchId').asType('int');
   let matchPhase = f.getCustomVariable(matchStage, 'AP_MatchPhase').asType('int');
   if (generation <= 0n || matchPhase === 0n) return;
+  if (matchPhase === 1n && now >= f.getCustomVariable(matchStage, 'AP_MatchDeadline').asType('int')) return;
   const newMatch = generation !== f.get('matchId');
   if (newMatch) {
     f.set('matchId', generation);
