@@ -809,6 +809,70 @@ arena_case("same-price reward advances into slot", function(shop)
     assert(after.frozen)
 end)
 
+local function check_interrupted_drags(mode, seed_value)
+    client_seed = seed_value
+    if mode == "room" then
+        start_room_market_drag()
+        room_view(1, 1, 1, 1, 60, nil, original_market)
+    else
+        sent, handlers = {}, {}
+        root, stage = build_mock_root()
+        script.object = root
+        OnStart()
+        stage:FindChild("LobbyFront/BtnArenaHit"):fire("CursorClick")
+    end
+    if test_client.mode_intro_open then stage:FindChild("Overlays/BtnCloseHit"):fire("CursorClick") end
+    if mode == "arena" then
+        drag_between(stage:FindChild("OfferFront/Offer1/Hit"), offer_x[1], shelf_y, team_x[1], team_y, 71)
+        OnUpdate(5)
+    end
+
+    local toast = stage:FindChild("ShopFront/ToastBar")
+    local cases = {
+        {"overlay", "TeamFront/Team1/Hit", team_x[1], team_y, -170},
+        {"disable", "OfferFront/Offer" .. (mode == "room" and 1 or 2) .. "/Hit",
+            offer_x[mode == "room" and 1 or 2], shelf_y, -340},
+    }
+    local packets, gold = #shop_packets(), test_client:view_model().shop.gold
+    for _, case in ipairs(cases) do
+        local kind, path, x, y, target_x = table.unpack(case)
+        local hit = stage:FindChild(path)
+        -- Reuse the contact ID across interruptions, as a mouse can do.
+        local release = drag_to(hit, x, y, target_x, -314, 72)
+        assert(toast.visible, "new drag must start after previous cancellation")
+        if kind == "overlay" then
+            stage:FindChild("TopHud/BtnLobbyHit"):fire("CursorClick")
+            assert(test_client.confirm_lobby_open)
+            stage:FindChild("Overlays/BtnCloseHit"):fire("CursorClick")
+            assert(not test_client.confirm_lobby_open)
+        else
+            OnDisable()
+            assert(not toast.visible, "disabling during a drag must clear the preview immediately")
+            OnEnable()
+        end
+        assert(not toast.visible)
+        hit:fire("CursorEndDrag", release)
+        hit:fire("CursorClick", release)
+        assert(not test_client.shop_ctrl.selection, "interrupted " .. kind .. " drag must ignore its old click")
+        local fresh = ui_ev(x, y, 72)
+        hit:fire("CursorDown", fresh)
+        hit:fire("CursorClick", fresh)
+        assert(test_client.shop_ctrl.selection, "fresh click after " .. kind .. " must select")
+        hit:fire("CursorDown", fresh)
+        hit:fire("CursorClick", fresh)
+        assert(not test_client.shop_ctrl.selection)
+        assert(#shop_packets() == packets and test_client:view_model().shop.gold == gold,
+            "interrupted drag must not submit a shop action")
+    end
+    OnDestroy()
+    print("PASS drag interruptions " .. mode .. " seed " .. seed_value)
+end
+
+for _, seed_value in ipairs({7, 12}) do
+    check_interrupted_drags("arena", seed_value)
+    check_interrupted_drags("room", seed_value)
+end
+
 assert(#failures == 0, table.concat(failures, "\n"))
 
 print("shop drag-and-drop & clean UX tests passed (" .. _VERSION .. ")")

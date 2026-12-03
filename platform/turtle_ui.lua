@@ -19,6 +19,7 @@ local lobby_unavailable, confirm_binding, update_confirm_hit
 local confirm_generation, confirm_down = 0, {}
 local bindings, standings_open, idle_clock, press, drag = {}, false, 0, nil, nil
 local food_offset, last_shop_round, last_fb_seq, feedback_ttl = 0, nil, 0, 0
+local cancelled_drag
 
 local function log_err(tag, err)
     local msg = "AUTO_PETS_ERR [" .. tostring(tag) .. "] " .. tostring(err)
@@ -171,6 +172,13 @@ local function bind_ev(node, ev_type, fn)
     bindings[#bindings + 1] = {node, ev_type, fn}
 end
 
+local function cancel_shop_drag(show_feedback)
+    if not drag then return end
+    cancelled_drag = {hit = drag.hit, touch = drag.touch}
+    drag = nil
+    ui_shop.clear_drag_preview(stage, pool, app.view_model(), {show_fb = show_feedback})
+end
+
 local function on_click(path, fn, name_action)
     local is_overlay = string.sub(path, 1, 9) == "Overlays/"
     local is_settings = path:find("Overlays/SettingsBody/", 1, true) == 1
@@ -182,7 +190,8 @@ local function on_click(path, fn, name_action)
         if not fn or (not is_overlay and overlay_open()) then return end
         if is_settings and not (raw_client and raw_client.settings_open == true) then return end
         if not is_overlay and raw_client and raw_client.mode_intro_open then app.close_mode_intro() end
-        press, drag = nil, nil; fn(); refresh_all()
+        cancel_shop_drag(feedback_ttl > 0)
+        press = nil; fn(); refresh_all()
     end)
 end
 
@@ -278,6 +287,7 @@ local function wire_shop_slot(path, kind, idx)
     bind_ev(hit, DOWN, function(event)
         if overlay_open() or not raw_client or raw_client.screen ~= "shop" then press = nil; return end
         if raw_client.mode_intro_open then app.close_mode_intro() end
+        if cancelled_drag and cancelled_drag.hit == hit then cancelled_drag = nil end
         press = {touch = event and event.touchId, kind = kind, idx = idx, moved = false}
     end)
     if BEGIN_DRAG then
@@ -293,7 +303,7 @@ local function wire_shop_slot(path, kind, idx)
             lx, ly = lx or src.base_x, ly or src.base_y
             local tk, ti = hit_test_drop(lx, ly, kind, src.item)
             drag = {
-                touch = event and event.touchId, kind = kind, index = ri, slot_idx = idx,
+                hit = hit, touch = event and event.touchId, kind = kind, index = ri, slot_idx = idx,
                 session = raw_client.session, round = vm.shop.round,
                 tag = src.tag, base_x = src.base_x, base_y = src.base_y, item = src.item,
                 x = lx, y = ly, target_kind = tk, target_idx = ti,
@@ -339,7 +349,13 @@ local function wire_shop_slot(path, kind, idx)
             refresh_all()
         end)
     end
-    bind_ev(hit, CLICK, function()
+    bind_ev(hit, CLICK, function(event)
+        local touch = event and event.touchId
+        if cancelled_drag and cancelled_drag.hit == hit
+            and (touch == nil or cancelled_drag.touch == nil or touch == cancelled_drag.touch) then
+            cancelled_drag = nil
+            return
+        end
         if press and press.moved then press = nil; return end
         press = nil
         if overlay_open() or not raw_client or raw_client.screen ~= "shop" then return end
@@ -604,6 +620,7 @@ end
 function OnDisable()
     clear_confirm_hit()
     if audio then audio.stop() end
+    cancel_shop_drag(false)
     if online_ctl and online_ctl.detach then online_ctl.detach() end
     ui_shop.reset_juice(pool, stage); press, drag = nil, nil; script:EnableUpdate(false)
 end
@@ -652,7 +669,7 @@ function OnDestroy()
     for _, b in ipairs(bindings) do
         if b[1] and b[1].alive then pcall(function() b[1]:RemoveCursorEventListener(b[2], b[3]) end) end
     end
-    bindings, confirm_down = {}, {}
+    bindings, confirm_down, cancelled_drag = {}, {}, nil
     if pool then pool.clear_all() end
     app, raw_client, pool, audio, online_ctl, stage, root = nil, nil, nil, nil, nil, nil, nil
 end
