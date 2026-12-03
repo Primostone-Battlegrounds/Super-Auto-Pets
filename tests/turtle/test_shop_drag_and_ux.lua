@@ -834,6 +834,262 @@ arena_case("same-price reward advances into slot", function(shop)
     assert(after.frozen)
 end)
 
+local function start_interrupted_drag_case(mode, seed_value)
+    client_seed = seed_value
+    if mode == "room" then
+        start_room_market_drag()
+        room_view(1, 1, 1, 1, 60, nil, original_market)
+    else
+        sent, handlers = {}, {}
+        root, stage = build_mock_root()
+        script.object = root
+        OnStart()
+        stage:FindChild("LobbyFront/BtnArenaHit"):fire("CursorClick")
+    end
+    if test_client.mode_intro_open then stage:FindChild("Overlays/BtnCloseHit"):fire("CursorClick") end
+    if mode == "arena" then
+        drag_between(stage:FindChild("OfferFront/Offer1/Hit"), offer_x[1], shelf_y, team_x[1], team_y, 71)
+        OnUpdate(5)
+    end
+
+end
+
+local function interrupt_for_lobby()
+    stage:FindChild("TopHud/BtnLobbyHit"):fire("CursorClick")
+    stage:FindChild("Overlays/BtnCloseHit"):fire("CursorClick")
+end
+
+local function anonymous_event(x, y)
+    local event = ui_ev(x, y)
+    event.touchId = nil
+    return event
+end
+
+local function check_interleaved_touch(mode, seed_value, fresh_first, unnumbered)
+    start_interrupted_drag_case(mode, seed_value)
+    local index = mode == "room" and 1 or 2
+    local hit = stage:FindChild("OfferFront/Offer" .. index .. "/Hit")
+    local before = #shop_packets()
+    local old = ui_ev(-340, -314, 73)
+    if unnumbered then
+        local start = anonymous_event(offer_x[index], shelf_y)
+        hit:fire("CursorDown", start)
+        hit:fire("CursorBeginDrag", start)
+        hit:fire("CursorDrag", anonymous_event(-340, -314))
+    else
+        drag_to(hit, offer_x[index], shelf_y, -340, -314, 73)
+    end
+    if mode == "room" then
+        OnDisable()
+        assert(not stage:FindChild("ShopFront/ToastBar").visible, "disable must clear the drag preview")
+        OnEnable()
+    else
+        interrupt_for_lobby()
+    end
+
+    local fresh = ui_ev(offer_x[index], shelf_y, 74)
+    hit:fire("CursorDown", fresh)
+    hit:fire("CursorEndDrag", anonymous_event(-340, -314))
+    if fresh_first then hit:fire("CursorClick", fresh) end
+    local selection = test_client.shop_ctrl.selection
+    assert((selection and selection.index or false) == (fresh_first and index or false))
+    for _ = 1, 2 do
+        hit:fire("CursorClick", old)
+        assert(test_client.shop_ctrl.selection == selection, "late first touch changed the second touch's selection")
+    end
+    if not fresh_first then hit:fire("CursorClick", fresh) end
+    assert(test_client.shop_ctrl.selection and test_client.shop_ctrl.selection.index == index)
+
+    local reused = ui_ev(offer_x[index], shelf_y, 73)
+    hit:fire("CursorDown", reused)
+    hit:fire("CursorClick")
+    assert(not test_client.shop_ctrl.selection, "fresh matching Down must allow the same ID again")
+    hit:fire("CursorClick")
+    assert(test_client.shop_ctrl.selection and test_client.shop_ctrl.selection.index == index,
+        "callback-only click must still select")
+    assert(#shop_packets() == before)
+    OnDestroy()
+    print("PASS interleaved cancelled touch", mode, seed_value, fresh_first, unnumbered)
+end
+
+local function cancel_offer_drag(mode, hit, index, touch)
+    local release = drag_to(hit, offer_x[index], shelf_y, -340, -314, touch)
+    if mode == "room" then
+        OnDisable()
+        OnEnable()
+    else
+        interrupt_for_lobby()
+    end
+    return release
+end
+
+local function check_cancelled_hold(mode, seed_value, hold, anonymous)
+    start_interrupted_drag_case(mode, seed_value)
+    local index = mode == "room" and 1 or 2
+    local hit = stage:FindChild("OfferFront/Offer" .. index .. "/Hit")
+    local before = #shop_packets()
+    local release = cancel_offer_drag(mode, hit, index, 73)
+
+    OnUpdate(hold)
+    hit:fire("CursorEndDrag", release)
+    if anonymous then hit:fire("CursorClick") else hit:fire("CursorClick", release) end
+    assert(not test_client.shop_ctrl.selection, "late click selected after holding for " .. hold .. " seconds")
+    if not anonymous then
+        hit:fire("CursorClick", release)
+        assert(not test_client.shop_ctrl.selection, "duplicate terminal click selected")
+    end
+
+    local fresh = ui_ev(offer_x[index], shelf_y, 73)
+    hit:fire("CursorDown", fresh)
+    hit:fire("CursorClick", fresh)
+    assert(test_client.shop_ctrl.selection and test_client.shop_ctrl.selection.index == index,
+        "genuine matching Down must allow a new selection")
+    assert(#shop_packets() == before, "cancelled release must not send a shop action")
+    OnDestroy()
+    print("PASS held cancelled drag", mode, seed_value, hold, anonymous)
+end
+
+local function check_same_hit_cancelled_drags(mode, seed_value, swap_ids, end_order)
+    start_interrupted_drag_case(mode, seed_value)
+    local index = mode == "room" and 1 or 2
+    local hit = stage:FindChild("OfferFront/Offer" .. index .. "/Hit")
+    local before = #shop_packets()
+    local first = cancel_offer_drag(mode, hit, index, swap_ids and 920 or 910)
+    local second = cancel_offer_drag(mode, hit, index, swap_ids and 910 or 920)
+    local older, latest = first, second
+    if end_order == "first-last" then older, latest = second, first end
+    if end_order == "ambiguous" then
+        hit:fire("CursorEndDrag", anonymous_event(-340, -314))
+    else
+        if end_order ~= "second-only" then hit:fire("CursorEndDrag", older) end
+        hit:fire("CursorEndDrag", latest)
+    end
+    hit:fire("CursorClick")
+    assert(not test_client.shop_ctrl.selection, "the anonymous cancelled click must be suppressed")
+    if end_order == "second-only" then hit:fire("CursorEndDrag", older) end
+    hit:fire("CursorClick", older)
+    assert(not test_client.shop_ctrl.selection, "the anonymous click consumed another contact")
+    if end_order == "second-last" or end_order == "first-last" then
+        local fresh = ui_ev(offer_x[index], shelf_y, older.touchId)
+        hit:fire("CursorDown", fresh)
+        hit:fire("CursorClick", fresh)
+        assert(test_client.shop_ctrl.selection and test_client.shop_ctrl.selection.index == index)
+        hit:fire("CursorClick")
+        assert(not test_client.shop_ctrl.selection, "the first anonymous click must consume the latest EndDrag")
+    end
+    hit:fire("CursorClick", latest)
+    assert(not test_client.shop_ctrl.selection, "an identified duplicate of the latest release selected")
+
+    hit:fire("CursorClick")
+    assert(test_client.shop_ctrl.selection and test_client.shop_ctrl.selection.index == index,
+        "completed contacts must allow an independent callback-only click")
+    assert(#shop_packets() == before)
+    OnDestroy()
+    print("PASS same-hit cancellations", mode, seed_value, swap_ids, end_order)
+end
+
+local function check_held_contact_limit()
+    start_interrupted_drag_case("arena", 23)
+    local hit = stage:FindChild("OfferFront/Offer2/Hit")
+    local held = cancel_offer_drag("arena", hit, 2, 910)
+    for touch = 920, 935 do
+        local ended = cancel_offer_drag("arena", hit, 2, touch)
+        hit:fire("CursorEndDrag", ended)
+    end
+    hit:fire("CursorEndDrag", held)
+    hit:fire("CursorClick", held)
+    assert(not test_client.shop_ctrl.selection, "ended contacts evicted a contact that was still held")
+    local fresh = ui_ev(offer_x[2], shelf_y, 910)
+    hit:fire("CursorDown", fresh)
+    hit:fire("CursorClick", fresh)
+    assert(test_client.shop_ctrl.selection and test_client.shop_ctrl.selection.index == 2)
+    OnDestroy()
+    print("PASS held contact survives 16 releases without clicks")
+end
+
+local function check_anonymous_cancelled_click(same_hit, fresh_first)
+    start_interrupted_drag_case("arena", 23)
+    local old = stage:FindChild("OfferFront/Offer2/Hit")
+    local start = anonymous_event(offer_x[2], shelf_y)
+    local finish = anonymous_event(-340, -314)
+    old:fire("CursorDown", start)
+    old:fire("CursorBeginDrag", start)
+    old:fire("CursorDrag", finish)
+    interrupt_for_lobby()
+
+    local index = same_hit and 2 or 3
+    local fresh = stage:FindChild("OfferFront/Offer" .. index .. "/Hit")
+    local event = ui_ev(offer_x[index], shelf_y, 77)
+    if not same_hit then fresh:fire("CursorDown", event) end
+    old:fire("CursorEndDrag", finish)
+    if fresh_first then fresh:fire("CursorClick", event) end
+    local selection = test_client.shop_ctrl.selection
+    old:fire("CursorClick")
+    assert(test_client.shop_ctrl.selection == selection, "anonymous late click changed selection")
+    if same_hit then fresh:fire("CursorDown", event) end
+    if not fresh_first then fresh:fire("CursorClick", event) end
+    assert(test_client.shop_ctrl.selection and test_client.shop_ctrl.selection.index == index)
+    OnDestroy()
+    print("PASS completely anonymous cancelled click", same_hit, fresh_first)
+end
+
+local function check_two_cancelled_drags(reverse)
+    start_interrupted_drag_case("arena", 29)
+    local team = stage:FindChild("TeamFront/Team1/Hit")
+    local offer = stage:FindChild("OfferFront/Offer2/Hit")
+    local first = drag_to(team, team_x[1], team_y, -170, -314, 75)
+    interrupt_for_lobby()
+    local second = drag_to(offer, offer_x[2], shelf_y, -340, -314, 76)
+    interrupt_for_lobby()
+    local releases = {{team, first}, {offer, second}}
+    if reverse then releases[1], releases[2] = releases[2], releases[1] end
+    for _, release in ipairs(releases) do
+        release[1]:fire("CursorEndDrag", release[2])
+        release[1]:fire("CursorClick", release[2])
+        assert(not test_client.shop_ctrl.selection, "cancelled drag lost its pending click")
+    end
+
+    local fresh = ui_ev(offer_x[2], shelf_y, 76)
+    offer:fire("CursorDown", fresh)
+    offer:fire("CursorClick", fresh)
+    assert(test_client.shop_ctrl.selection and test_client.shop_ctrl.selection.index == 2)
+    offer:fire("CursorClick")
+    assert(not test_client.shop_ctrl.selection)
+    OnUpdate(1.25)
+    team:fire("CursorClick", first)
+    assert(not test_client.shop_ctrl.selection, "completed cancellation must suppress a duplicate click")
+    OnUpdate(1)
+    team:fire("CursorClick")
+    assert(test_client.shop_ctrl.selection and test_client.shop_ctrl.selection.kind == "team",
+        "duplicate callbacks must not extend suppression of a later click-only input")
+    OnDestroy()
+    print("PASS two pending cancelled drags arena seed 29", reverse)
+end
+
+for _, fresh_first in ipairs({false, true}) do
+    for _, unnumbered in ipairs({false, true}) do
+        check_interleaved_touch("arena", 23, fresh_first, unnumbered)
+        check_interleaved_touch("room", 37, fresh_first, unnumbered)
+    end
+    check_anonymous_cancelled_click(false, fresh_first)
+    check_two_cancelled_drags(fresh_first)
+end
+check_anonymous_cancelled_click(true, false)
+for _, hold in ipairs({2.25, 5.25}) do
+    for _, anonymous in ipairs({false, true}) do
+        check_cancelled_hold("arena", 23, hold, anonymous)
+        check_cancelled_hold("room", 37, hold, anonymous)
+    end
+end
+
+for _, swap_ids in ipairs({false, true}) do
+    for _, end_order in ipairs({"second-only", "second-last", "first-last", "ambiguous"}) do
+        check_same_hit_cancelled_drags("arena", 23, swap_ids, end_order)
+        check_same_hit_cancelled_drags("room", 37, swap_ids, end_order)
+    end
+end
+check_held_contact_limit()
+
 assert(#failures == 0, table.concat(failures, "\n"))
 
 print("shop drag-and-drop & clean UX tests passed (" .. _VERSION .. ")")

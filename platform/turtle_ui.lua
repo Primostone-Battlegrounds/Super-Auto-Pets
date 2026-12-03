@@ -11,14 +11,16 @@ local HIDE_GROUPS = {
     "LobbyBase", "LobbyFront", "UnitBases", "TeamFront", "OfferFront", "ShopFront",
     "BattleFront", "SettlementBase", "SettlementFront", "PetpediaBase", "PetpediaFront",
 }
+local CANCELLED_CLICK_TTL, CANCELLED_CONTACTS_PER_HIT = 2, 16
 local AUDIO_CYCLE = {all = "sfx", sfx = "mute", mute = "all"}
 local CODEX_TABS = {{"Pets", "pets"}, {"Rare", "rare"}, {"Tokens", "tokens"}, {"Foods", "foods"}, {"Perks", "perks"}}
 
 local root, stage, app, raw_client, pool, audio, online_ctl
 local lobby_unavailable, confirm_binding, update_confirm_hit
 local confirm_generation, confirm_down = 0, {}
+local close_binding, update_close_hit, close_down, next_close_expiry = nil, nil, {}, nil
 local bindings, standings_open, idle_clock, drag = {}, false, 0, nil
-local shop_presses, cancelled_shop_presses = {}, {}
+local shop_presses, cancelled_shop_presses, cancelled_shop_order = {}, {}, 0
 local food_offset, last_shop_round, last_fb_seq, feedback_ttl = 0, nil, 0, 0
 
 local function log_err(tag, err)
@@ -123,15 +125,53 @@ local function play_feedback_sounds(scr)
     if snd then audio.play(snd.soundKey or snd.staticId, enabled) end
 end
 
+local function cancelled_shop_contacts(hit)
+    local contacts = cancelled_shop_presses[hit]
+    if not contacts then return end
+    for key, press in pairs(contacts) do
+        if press.expires and press.expires <= idle_clock then contacts[key] = nil end
+    end
+    if next(contacts) then return contacts end
+    cancelled_shop_presses[hit] = nil
+end
+
+local function remember_cancelled_shop_press(press)
+    local contacts = cancelled_shop_contacts(press.hit) or {}
+    cancelled_shop_order = cancelled_shop_order + 1
+    press.cancelled_order = cancelled_shop_order
+    contacts[press.key] = press
+    cancelled_shop_presses[press.hit] = contacts
+
+    -- Keep room for simultaneous contacts and bound history if terminal callbacks are lost.
+    local count, evict, evict_priority = 0, nil, nil
+    for _, contact in pairs(contacts) do
+        count = count + 1
+        -- Discard completed clicks first, then released fingers, then held fingers.
+        local priority = contact.expires and 1 or (contact.ended_order and 2 or 3)
+        if not evict or priority < evict_priority
+            or (priority == evict_priority and contact.cancelled_order < evict.cancelled_order) then
+            evict, evict_priority = contact, priority
+        end
+    end
+    if count > CANCELLED_CONTACTS_PER_HIT then contacts[evict.key] = nil end
+end
+
+local function cancel_shop_input(show_feedback, vm)
+    for _, press in pairs(shop_presses) do
+        remember_cancelled_shop_press(press)
+    end
+    shop_presses = {}
+    if drag then
+        drag = nil
+        ui_shop.clear_drag_preview(stage, pool, vm or app.view_model(), {show_fb = show_feedback})
+    end
+end
+
 local function page_food(next_offset)
     if next_offset == food_offset then return end
-    -- Retain the source node and absolute slot even though this page reuses the hit nodes.
-    for key, press in pairs(shop_presses) do
-        local cancelled = cancelled_shop_presses[press.hit] or {}
-        cancelled[key] = press
-        cancelled_shop_presses[press.hit] = cancelled
-    end
-    shop_presses, drag, food_offset = {}, nil, next_offset
+    -- Retain the source and absolute slot while changing the offers under the hit nodes.
+    cancel_shop_input(feedback_ttl > 0)
+    food_offset = next_offset
 end
 
 local function refresh_all()
@@ -145,8 +185,8 @@ local function refresh_all()
     for i = 1, #HIDE_GROUPS do common.set_vis(stage:GetChild(HIDE_GROUPS[i]), false) end
     common.hide_life_stats(stage)
     if scr ~= "shop" then
+        cancel_shop_input(false, vm)
         ui_shop.reset_juice(pool, stage)
-        shop_presses, cancelled_shop_presses, drag = {}, {}, nil
     end
     ui_shop.render_hud(stage, vm)
 
@@ -170,6 +210,12 @@ local function refresh_all()
             if (not f1 or f1.empty) and (not f2 or f2.empty) then next_offset = 0 end
         end
         page_food(next_offset)
+        local selection = vm.shop and vm.shop.selection
+        if selection and selection.kind == "food"
+            and (selection.index <= next_offset or selection.index > next_offset + 2) then
+            app.clear_selection()
+            vm = app.view_model()
+        end
         if vm.last_feedback and (vm.last_feedback.seq or 0) > last_fb_seq then
             last_fb_seq, feedback_ttl = vm.last_feedback.seq, 4.0
         end
@@ -179,6 +225,7 @@ local function refresh_all()
     elseif scr == "petpedia" then ui_overlays.render_petpedia(stage, pool, vm) end
 
     update_confirm_hit(ui_overlays.render_overlays(stage, vm, standings_open, online_ctl and online_ctl.lobby_view() or nil))
+    update_close_hit()
     play_feedback_sounds(scr)
 end
 
@@ -199,7 +246,8 @@ local function on_click(path, fn, name_action)
         if not fn or (not is_overlay and overlay_open()) then return end
         if is_settings and not (raw_client and raw_client.settings_open == true) then return end
         if not is_overlay and raw_client and raw_client.mode_intro_open then app.close_mode_intro() end
-        shop_presses, drag = {}, nil; fn(); refresh_all()
+        cancel_shop_input(feedback_ttl > 0)
+        fn(); refresh_all()
     end)
 end
 
@@ -306,6 +354,31 @@ local function number_shop_press(presses, press, touch)
     presses[touch] = press
 end
 
+local function complete_cancelled_shop_press(contacts, press)
+    if press.touch == nil then
+        contacts[press.key] = nil
+    elseif not press.expires then
+        press.expires = idle_clock + CANCELLED_CLICK_TTL
+    end
+end
+
+local function suppress_anonymous_shop_click(contacts, hit)
+    if not contacts then return false end
+    local latest, unfinished = nil, 0
+    for _, press in pairs(contacts) do
+        if not press.expires then
+            unfinished = unfinished + 1
+            if press.ended_order and (not latest or press.ended_order > latest.ended_order) then
+                latest = press
+            end
+        end
+    end
+    -- With no attributable release, only consume a lone anonymous legacy press.
+    local attributable = latest or (unfinished == 1 and contacts[hit])
+    if attributable then complete_cancelled_shop_press(contacts, attributable) end
+    return unfinished > 0
+end
+
 local function wire_shop_slot(path, kind, idx)
     local hit = stage:FindChild(path)
     local function real_idx() return kind == "food" and (food_offset + idx) or idx end
@@ -316,7 +389,7 @@ local function wire_shop_slot(path, kind, idx)
         return press
     end
     local function cancelled_press(touch)
-        local cancelled = cancelled_shop_presses[hit]
+        local cancelled = cancelled_shop_contacts(hit)
         return cancelled and find_shop_press(cancelled, hit, touch)
     end
     local function owns_drag(event)
@@ -335,7 +408,7 @@ local function wire_shop_slot(path, kind, idx)
         end
         if raw_client.mode_intro_open then app.close_mode_intro() end
         local press = new_press(event and event.touchId)
-        local cancelled = cancelled_shop_presses[hit]
+        local cancelled = cancelled_shop_contacts(hit)
         if cancelled then cancelled[press.key] = nil end
     end)
     if BEGIN_DRAG then
@@ -379,12 +452,18 @@ local function wire_shop_slot(path, kind, idx)
         bind_ev(hit, END_DRAG, function(event)
             local touch = event and event.touchId
             if not owns_drag(event) then
-                local cancelled = cancelled_shop_presses[hit]
-                local anonymous = cancelled and cancelled[hit]
-                -- Keep the cancelled drag tied to its trailing Click when only EndDrag has an ID.
-                if touch ~= nil and anonymous and anonymous.moved
-                    and not shop_presses[touch] and not cancelled[touch] then
-                    number_shop_press(cancelled, anonymous, touch)
+                local cancelled = cancelled_shop_contacts(hit)
+                if not cancelled then return end
+                local press = touch ~= nil and cancelled[touch]
+                local anonymous = cancelled[hit]
+                if not press and anonymous and anonymous.moved and (touch == nil or not shop_presses[touch]) then
+                    -- The ID may first arrive in the terminal callback or its trailing Click.
+                    press = anonymous
+                    if touch ~= nil then number_shop_press(cancelled, press, touch) end
+                end
+                if press and not press.ended_order and not press.expires then
+                    cancelled_shop_order = cancelled_shop_order + 1
+                    press.ended_order = cancelled_shop_order
                 end
                 return
             end
@@ -421,11 +500,22 @@ local function wire_shop_slot(path, kind, idx)
             if not drag or drag.press ~= press then shop_presses[press.key] = nil end
             if press.moved then return end
         else
-            local cancelled = cancelled_press(touch)
+            local by_contact = cancelled_shop_contacts(hit)
+            if touch == nil and suppress_anonymous_shop_click(by_contact, hit) then return end
+            local cancelled = touch ~= nil and by_contact and by_contact[touch]
+            if not cancelled and touch ~= nil and not shop_presses[touch] then
+                local anonymous = by_contact and by_contact[hit]
+                if anonymous and anonymous.ended_order then
+                    number_shop_press(by_contact, anonymous, touch)
+                    cancelled = anonymous
+                end
+            end
             if cancelled then
-                cancelled_shop_presses[hit][cancelled.key] = nil
+                complete_cancelled_shop_press(by_contact, cancelled)
                 return
             end
+            local other = touch ~= nil and find_shop_press(shop_presses, hit)
+            if other and not other.moved and other.touch ~= nil then return end
         end
         if overlay_open() or not raw_client or raw_client.screen ~= "shop" then return end
         if raw_client.mode_intro_open then app.close_mode_intro() end
@@ -437,6 +527,72 @@ local function wire_shop_slot(path, kind, idx)
 end
 
 local function start_arena() standings_open, food_offset, last_shop_round = false, 0, nil; app.start_mode("arena") end
+
+local CLOSE_DUPLICATE_CLICK_TTL = 2
+
+local function mark_stale_close_click(touch)
+    local expires = idle_clock + CLOSE_DUPLICATE_CLICK_TTL
+    close_down[touch] = expires
+    next_close_expiry = next_close_expiry or expires
+end
+
+local function expire_close_presses()
+    local retained = {}
+    next_close_expiry = nil
+    for touch, press in pairs(close_down) do
+        local expires = type(press) == "number" and press or nil
+        if not expires or idle_clock < expires then
+            retained[touch] = press
+            if expires and (not next_close_expiry or expires < next_close_expiry) then
+                next_close_expiry = expires
+            end
+        end
+    end
+    close_down = retained
+end
+
+local function clear_close_hit()
+    local binding = close_binding
+    close_binding = nil
+    if binding and binding.hit.alive then
+        binding.hit:RemoveCursorEventListener(CLICK, binding.click)
+    end
+end
+
+update_close_hit = function()
+    local picker = app.team_name_picker()
+    if close_binding and close_binding.picker == picker then return end
+    clear_close_hit()
+    local hit = stage:FindChild("Overlays/BtnCloseHit")
+    if not hit then return end
+
+    local binding = {hit = hit, picker = picker, generation = {}}
+    function binding.click(event)
+        local touch = event and event.touchId
+        local pressed = touch ~= nil and close_down[touch] or nil
+        if close_binding ~= binding then
+            if pressed == binding.generation then mark_stale_close_click(touch) end
+            return
+        end
+        if pressed and pressed ~= binding.generation then
+            -- Keep held contacts until their first stale click. Duplicates keep that deadline.
+            if type(pressed) == "table" then mark_stale_close_click(touch) end
+            return
+        end
+        if touch ~= nil then close_down[touch] = nil end
+        if app.team_name_picker() ~= picker then return end
+
+        if picker then
+            app.select_team_name_word("prefix", 3)
+        else
+            cancel_shop_input(feedback_ttl > 0)
+            close_all_overlays()
+        end
+        refresh_all()
+    end
+    hit:AddCursorEventListener(CLICK, binding.click)
+    close_binding = binding
+end
 
 local function clear_confirm_hit()
     local binding = confirm_binding
@@ -640,7 +796,10 @@ local function wire_all()
         local touch = event and event.touchId
         if confirm_binding and touch ~= nil then confirm_down[touch] = confirm_binding.generation end
     end)
-    on_click("Overlays/BtnCloseHit", close_all_overlays, name_word("prefix", 3))
+    bind_ev(stage:FindChild("Overlays/BtnCloseHit"), DOWN, function(event)
+        local touch = event and event.touchId
+        if close_binding and touch ~= nil then close_down[touch] = close_binding.generation end
+    end)
     on_click("Overlays/NameCommitHit", nil, function() app.confirm_team_name() end)
     on_click("Overlays/SettingsBody/ToggleSoundHit", function()
         local nxt = AUDIO_CYCLE[raw_client.settings.audio_mode or "all"] or "all"
@@ -696,16 +855,18 @@ end
 
 function OnDisable()
     clear_confirm_hit()
+    clear_close_hit()
     if audio then audio.stop() end
+    cancel_shop_input(false)
     if online_ctl and online_ctl.detach then online_ctl.detach() end
     ui_shop.reset_juice(pool, stage)
-    shop_presses, cancelled_shop_presses, drag = {}, {}, nil
     script:EnableUpdate(false)
 end
 
 function OnUpdate(dt)
     local delta = math.max(0, dt or 0)
     idle_clock = idle_clock + delta
+    if next_close_expiry and idle_clock >= next_close_expiry then expire_close_presses() end
     if audio then safe_call("OnUpdate:audio", function() audio.tick(delta) end) end
     if online_ctl then safe_call("OnUpdate:online", function() online_ctl.update(delta) end) end
     if not (app and stage) then return end
@@ -747,7 +908,8 @@ function OnDestroy()
     for _, b in ipairs(bindings) do
         if b[1] and b[1].alive then pcall(function() b[1]:RemoveCursorEventListener(b[2], b[3]) end) end
     end
-    bindings, confirm_down = {}, {}
+    bindings, confirm_down, close_down, cancelled_shop_presses = {}, {}, {}, {}
+    next_close_expiry = nil
     if pool then pool.clear_all() end
     app, raw_client, pool, audio, online_ctl, stage, root = nil, nil, nil, nil, nil, nil, nil
 end

@@ -521,7 +521,7 @@ local function skip_empty_arena_food_group()
 end
 
 local function align_even_arena_food_group()
-    local app, node, _, _, _, click = mount(12)
+    local app, node, _, _, check_errors, click = mount(12)
     local function buy(offer, slot)
         click("OfferFront/Offer" .. offer .. "/Hit")
         click("TeamFront/Team" .. slot .. "/Hit")
@@ -561,6 +561,26 @@ local function align_even_arena_food_group()
     assert(node("OfferFront/Food1").visible and node("OfferFront/Food1/Name").text == first
         and node("OfferFront/Food2").visible and node("OfferFront/Food2/Name").text == second,
         "five to six slots must preserve access to slot 1")
+
+    local tooltip = node("ShopFront/Tooltip")
+    local header = node("ShopFront/Tooltip/Header")
+    select_food(2, 2)
+    assert(tooltip.visible and header.text:find(second, 1, true) == 1)
+    OnUpdate(4.1)
+    check_errors()
+    assert(tooltip.visible and app.raw.shop_ctrl.selection.index == 2,
+        "a same-page refresh must preserve the visible food selection")
+
+    click(next_food)
+    assert(node("OfferFront/Food2/Name").text == "面包屑")
+    local old_tooltip_visible = tooltip.visible
+    click("ShopFront/BtnFreezeHit")
+    foods = app.view_model().shop.foods
+    assert(not old_tooltip_visible and not foods[2].frozen and not foods[4].frozen,
+        "leaving a food page must close its tooltip and block freeze on hidden food")
+    click(next_food); click(next_food)
+    assert(node("OfferFront/Food2/Name").text == second and not tooltip.visible,
+        "returning to the first page must leave the old selection cleared")
 
     click(next_food); click(next_food)
     select_food(2, 6)
