@@ -537,7 +537,22 @@ function makeHelpers(session) {
     }
   };
 
-  return { findControl, screenRect, click, readText, startNamedBattle, auditAndCapture, assertLifeRibbon };
+  const assertFrontSignPaint = expected => {
+    const path = 'Stage/ShopFront/FrontSign';
+    const id = findControl(path).Id;
+    const { paint } = simSession.playSnapshot(session, { paint: true });
+    const sign = paint.find(item => item.id === id && item.kind === 'textbox');
+    if (expected === undefined) {
+      assert.equal(sign, undefined, 'Shop FrontSign must not paint outside the shop');
+      return;
+    }
+    assert.ok(sign, 'Shop FrontSign is missing from paint');
+    assert.equal(sign.text, expected);
+    assert.ok(sign.textLayout?.fits && sign.textLayout.visibleLineCount === 1,
+      'Shop FrontSign must paint the full label on one line');
+  };
+
+  return { findControl, screenRect, click, readText, startNamedBattle, auditAndCapture, assertLifeRibbon, assertFrontSignPaint };
 }
 
 const report = [];
@@ -555,7 +570,7 @@ for (const cfg of [
   }
   assert.equal(session.mountError, null, `Arena mountError (${cfg.tag}): ${session.mountError}`);
   for (let i = 0; i < 6; i++) simSession.stepPlay(session, 1 / 60);
-  const { findControl, click, readText, startNamedBattle, auditAndCapture, assertLifeRibbon } = makeHelpers(session);
+  const { findControl, click, readText, startNamedBattle, auditAndCapture, assertLifeRibbon, assertFrontSignPaint } = makeHelpers(session);
 
   // Capture Lobby (clean initial state)
   report.push(await auditAndCapture(`sim-lobby-${cfg.tag}.png`, `Lobby (${cfg.tag})`));
@@ -603,6 +618,7 @@ for (const cfg of [
   for (let i = 0; i < 24; i++) simSession.stepPlay(session, 1 / 60);
   click('Stage/OfferFront/Offer2/Hit');
   assertLifeRibbon(true);
+  assertFrontSignPaint('我方阵容 · 前排 >>');
   report.push(await auditAndCapture(`sim-shop-${cfg.tag}.png`, `Shop Arena (${cfg.tag})`));
   if (cfg.canvasId === 'pc-16-9') {
     // Freeze Offer3 (Pigeon, keyword-bearing pet) so Round 2 has Pigeon available to buy onto team
@@ -621,6 +637,7 @@ for (const cfg of [
   click('Stage/BattleFront/BtnSkipHit');
   assert.match(readText('Stage/SettlementFront/ModeBadge'), /单人竞技场/);
   assert.equal(readText('Stage/Summary'), '第 1 轮 · ' + arenaName);
+  assertFrontSignPaint();
 
   // Mid-settlement SettlementFront/BtnToLobbyHit -> unified 返回大厅 confirm modal -> Cancel stays -> Confirm returns to Lobby -> Continue resumes Settlement
   click('Stage/SettlementFront/BtnToLobbyHit');
@@ -634,12 +651,14 @@ for (const cfg of [
   click('Stage/Overlays/BtnConfirmHit');
   assert.equal(findControl('Stage/LobbyFront').visible, true, 'Settlement BtnConfirmHit must return to Lobby');
   assertLifeRibbon();
+  assertFrontSignPaint();
   click('Stage/LobbyFront/BtnContinueHit');
   assert.equal(findControl('Stage/SettlementFront').visible, true, 'Continue must resume Settlement');
 
   click('Stage/SettlementFront/BtnNextRoundHit');
   assert.match(readText('Stage/TopHud/RoundVal'), /第2轮/, 'Arena must advance to Round 2');
   assertLifeRibbon(true);
+  assertFrontSignPaint(`我方·${arenaName} 前排 >>`);
 
   // In-match TopHud/BtnLobbyHit -> Pause Confirmation modal -> Cancel stays in shop -> Confirm returns to Lobby with BtnContinue!
   click('Stage/TopHud/BtnLobbyHit');
