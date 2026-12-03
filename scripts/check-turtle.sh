@@ -12,7 +12,7 @@ export LC_ALL=C
 
 sh scripts/check-frozen-design.sh
 
-node - src/autopets/turtle src/autopets/art_turtle*.lua src/autopets/juice.lua <<'NODE'
+node - src/autopets/turtle src/autopets/art_turtle*.lua src/autopets/juice.lua src/autopets/audio_catalog.lua <<'NODE'
 const fs = require('node:fs');
 const path = require('node:path');
 

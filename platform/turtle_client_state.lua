@@ -39,10 +39,10 @@ end
 local function has_affordable_pet(shop_vm)
     local gold = (shop_vm and shop_vm.gold) or 0
     for _, o in ipairs((shop_vm and shop_vm.pets) or {}) do
-        if o and (o.cost or 3) <= gold then return true end
+        if o and not o.empty and o.id ~= nil and (o.cost or 3) <= gold then return true end
     end
     for _, r in ipairs((shop_vm and shop_vm.rewards) or {}) do
-        if r and (r.cost or 0) <= gold then return true end
+        if r and not r.empty and r.id ~= nil and (r.cost or 0) <= gold then return true end
     end
     return false
 end
@@ -51,7 +51,7 @@ local function has_legal_affordable_food(shop_vm)
     local gold = (shop_vm and shop_vm.gold) or 0
     local team_size = (shop_vm and shop_vm.team_size) or 0
     for _, f in ipairs((shop_vm and shop_vm.foods) or {}) do
-        if f and (f.cost or 3) <= gold then
+        if f and not f.empty and f.id ~= nil and (f.cost or 3) <= gold then
             -- Never trap coach on sleeping_pill when team only has 1 pet, or on targeted food with empty team.
             if f.id == "canned_food" then
                 return true
@@ -221,7 +221,7 @@ function client:restart(opts)
     for k, v in pairs(opts or {}) do merged[k] = v end
     return self:start_mode(mode, merged)
 end
-function client:return_to_lobby() clear_overlays(self); self.screen = "lobby"; return true end
+function client:return_to_lobby() clear_overlays(self); self.shop_ctrl:reset(); self.screen = "lobby"; return true end
 function client:can_continue() return session_mod.can_resume(self.session) end
 function client:record_play_time(dt)
     local delta = tonumber(dt) or 0
@@ -265,7 +265,7 @@ function client:continue_match()
 end
 function client:open_petpedia(opts)
     if self.screen ~= "petpedia" then self.previous_screen = self.screen end
-    clear_overlays(self); self.screen = "petpedia"
+    clear_overlays(self); self.shop_ctrl:reset(); self.screen = "petpedia"
     if opts then self:set_petpedia_filter(opts) end
     return true
 end
@@ -351,7 +351,12 @@ function client:navigate(target)
     if target == "settings" then return self:open_settings() end
     if target == "petpedia" then return self:open_petpedia() end
     if target == "lobby" then return self:return_to_lobby() end
-    if target == "shop" or target == "battle" or target == "settlement" then clear_overlays(self); self.screen = target; return true end
+    if target == "shop" or target == "battle" or target == "settlement" then
+        clear_overlays(self)
+        if target ~= "shop" then self.shop_ctrl:reset() end
+        self.screen = target
+        return true
+    end
     return fail(self, "invalid_screen", "未知页面：" .. tostring(target))
 end
 
@@ -565,6 +570,7 @@ function client:submit_turn(ready_request)
     if ses.mode == "arena" then
         local ok, reason = ses.run:submit()
         if not ok then return fail(self, reason) end
+        self.shop_ctrl:reset()
         local snap = ses.run:snapshot()
         if ses.ghost_pool and snap.shop and snap.shop.team and #snap.shop.team > 0 then
             pcall(ses.ghost_pool.submit, ses.ghost_pool, snap.round, snap.shop.team, {player_id = ses.player_id})
@@ -576,6 +582,7 @@ function client:submit_turn(ready_request)
     if session_mod.is_server_authoritative(ses) then
         local ok, reason = session_mod.submit_ready(ses, ready_request)
         if not ok then return fail(self, reason) end
+        self.shop_ctrl:reset()
         return true, "waiting_opponent"
     end
     -- Local solo_room (1+7 AI) and offline friend_duel: AI already finished economy during open_round,
@@ -583,6 +590,7 @@ function client:submit_turn(ready_request)
     local snap = ses.room:snapshot(ses.player_id)
     local ok, reason = ses.room:request(ses.player_id, {round = snap.round, sequence = snap.next_sequence, action = "ready"})
     if not ok then return fail(self, reason) end
+    self.shop_ctrl:reset()
     if ses.room.phase == "preparation" then ses.waiting_opponent = true; return true, "waiting_opponent" end
     self.is_replaying_battle = false
     return load_room_round_result(self)

@@ -246,8 +246,8 @@ local function format_standings_pair(rows, _view)
     for i, r in ipairs(rows or {}) do
         local mark = r.is_self and "★ " or ""
         local wins = r.wins or 0
-        local state = r.place == 1 and string.format("冠军 %d命", r.lives or 0)
-            or ((r.active or (r.lives or 0) > 0) and string.format("%d命 %d胜", r.lives or 0, wins) or "已淘汰")
+        local state = r.place == 1 and string.format("冠军 %d 命", r.lives or 0)
+            or ((r.active or (r.lives or 0) > 0) and string.format("%d 命 %d 胜", r.lives or 0, wins) or "已淘汰")
         local line = string.format("#%d %s%s  %s", r.rank or i, mark, r.name or "", state)
         if i <= 4 then left[#left + 1] = line else right[#right + 1] = line end
     end

@@ -493,7 +493,7 @@ same_drag_source = function(vm, d)
     return item.cost == d.item.cost and item.attack == d.item.attack and item.health == d.item.health
 end
 
-local function hit_test_drop(lx, ly, src_kind, src_item)
+local function hit_test_drop(lx, ly, src_kind, src_item, is_server)
     if type(lx) ~= "number" or type(ly) ~= "number" then return nil, nil end
     local ty = common.COORDS.shop_team_y
     if math.abs(ly - ty) <= 104 then
@@ -510,7 +510,7 @@ local function hit_test_drop(lx, ly, src_kind, src_item)
     if src_kind == "team" and math.abs(lx - (-170)) <= 84 and math.abs(ly - (-314)) <= 44 then
         return "sell", nil
     end
-    if (src_kind == "pet" or src_kind == "food" or src_kind == "reward")
+    if (src_kind == "pet" or src_kind == "food" or (src_kind == "reward" and not is_server))
         and math.abs(lx - (-340)) <= 82 and math.abs(ly - (-314)) <= 44 then
         return "freeze", nil
     end
@@ -606,7 +606,8 @@ local function wire_shop_slot(path, kind, idx)
             press.moved = true
             local lx, ly = event_to_stage_pos(event)
             lx, ly = lx or src.base_x, ly or src.base_y
-            local tk, ti = hit_test_drop(lx, ly, kind, src.item)
+            local is_server = vm and vm.hud and vm.hud.authority == "server"
+            local tk, ti = hit_test_drop(lx, ly, kind, src.item, is_server)
             drag = {
                 press = press, kind = kind, index = ri, slot_idx = idx,
                 session = raw_client.session, round = vm.shop.round,
@@ -625,7 +626,8 @@ local function wire_shop_slot(path, kind, idx)
             local lx, ly = event_to_stage_pos(event)
             if lx and ly then
                 drag.x, drag.y = lx, ly
-                drag.target_kind, drag.target_idx = hit_test_drop(lx, ly, drag.kind, drag.item)
+                local is_server = vm and vm.hud and vm.hud.authority == "server"
+                drag.target_kind, drag.target_idx = hit_test_drop(lx, ly, drag.kind, drag.item, is_server)
             end
             ui_shop.render_drag_preview(stage, pool, vm, drag, feedback_ttl > 0)
         end)
@@ -658,8 +660,9 @@ local function wire_shop_slot(path, kind, idx)
                 number_shop_press(shop_presses, press, touch)
             end
             local lx, ly = event_to_stage_pos(event)
-            local target_kind, target_idx = hit_test_drop(lx, ly, d.kind, d.item)
             local vm = app.view_model()
+            local is_server = vm and vm.hud and vm.hud.authority == "server"
+            local target_kind, target_idx = hit_test_drop(lx, ly, d.kind, d.item, is_server)
             ui_shop.clear_drag_preview(stage, pool, vm, {show_fb = feedback_ttl > 0})
             if not overlay_open() and raw_client and raw_client.screen == "shop" and target_kind
                 and ((d.kind == "reward" and vm.hud and vm.hud.authority == "server") or same_drag_source(vm, d)) then

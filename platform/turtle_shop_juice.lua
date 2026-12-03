@@ -303,10 +303,10 @@ function M.new(opts)
         if snd then state.last_sound = snd end
         if ev.skip_visual then return end
         if k == "buy" then
-            add_track("team:" .. tostring(ev.target_slot or ev.slot or 1), k, 0, {popupText = gold_popup(ev, "-3金币")})
+            add_track("team:" .. tostring(ev.target_slot or ev.slot or 1), k, 0, {popupText = gold_popup(ev, "-3 金币")})
         elseif k == "sell" then
             local sk = "team:" .. tostring(ev.slot or ev.target_slot or 1)
-            add_track(sk, k, 0, {popupText = gold_popup(ev, "+1金币")})
+            add_track(sk, k, 0, {popupText = gold_popup(ev, "+1 金币")})
             if ev.item_id and ev.item_id ~= "" then state.ghosts[sk] = {item_id = ev.item_id, kind = k} end
         elseif k == "feed" then
             local txt = ev.popupText or ev.popup_text or "+增益"

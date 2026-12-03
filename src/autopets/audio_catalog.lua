@@ -18,7 +18,7 @@ local M = {
         shop_alt       = { id = 10082, name = "天使的馈赠", durationSec = 114, volume = 45 },
         battle         = { id = 10118, name = "有趣的挑战", durationSec = 87,  volume = 45 },
         battle_playful = { id = 10176, name = "实力碾鸭！", durationSec = 126, volume = 45 },
-        champion       = { id = 10152, name = "欢笑的凯旋", durationSec = 111, volume = 48 },
+        champion       = { id = 10152, name = "欢笑的凯旋", durationSec = 111, volume = 45 },
     },
     CUES = {},
     SOUND_IDS = {},

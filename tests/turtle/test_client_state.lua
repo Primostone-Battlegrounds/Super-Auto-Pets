@@ -979,6 +979,79 @@ tests.ws1_coach_and_tooltip_polish = function()
     assert(not ok_feed and reason_feed == "invalid_position")
     assert(msg_feed and msg_feed:find("未消耗金币", 1, true))
     assert(c2:view_model().shop.gold == g_before, "failed food drop must never spend gold")
+
+    -- P1 #1 regression: meadow/mesa shadow tokens present in THEME and applied in battle_ui.render (never #FFFFFF)
+    local common = require("turtle_ui_common")
+    local battle_ui = require("turtle_ui_battle")
+    assert(common.THEME.pad_shadow == "#5C8A47" and common.THEME.pad_mesa_shadow == "#7A4A33")
+    local function mock_node()
+        local children = {}
+        return {
+            GetChild = function(_, name)
+                if not children[name] then children[name] = mock_node() end
+                return children[name]
+            end,
+            SetActive = function() end,
+            SetVisible = function(self, value) self.visible = value end,
+            SetAnchoredPosition = function() end,
+            SetSizeDelta = function() end,
+            SetImage = function() end,
+        }
+    end
+    local st_sh, pl_sh = mock_node(), {clear_all = function() end, place = function() end}
+    local prev_enum = _G.Enum
+    _G.Enum = {ImageSource = {StaticReference = 0}}
+    local c_sh = client_mod.new({seed = 10})
+    assert(c_sh:start_mode("arena") and c_sh:buy_pet(1) and c_sh:submit_turn())
+    battle_ui.render(st_sh, pl_sh, c_sh:battle_frame_view_model(), c_sh.pet_index)
+    local bases_sh = st_sh:GetChild("UnitBases")
+    assert(bases_sh:GetChild("TeamPad1").imageColor == common.hex("#5C8A47", 110), "player battle pad must use meadow shadow")
+    assert(bases_sh:GetChild("OfferFrame1").imageColor == common.hex("#7A4A33", 125), "enemy battle pad must use mesa shadow")
+    _G.Enum = prev_enum
+
+    -- P1 #2a regression: buying all 3 R1 pets then selling all 3 leaves team_size=0, gold=4, all pets empty -> Step 3!
+    local c_empty_pets = client_mod.new({seed = 23})
+    assert(c_empty_pets:start_mode("arena"))
+    assert(c_empty_pets:buy_pet(1, 1) and c_empty_pets:buy_pet(2, 2) and c_empty_pets:buy_pet(3, 3))
+    assert(c_empty_pets:sell_pet(1) and c_empty_pets:sell_pet(1) and c_empty_pets:sell_pet(1))
+    local vm_ep = c_empty_pets:view_model()
+    assert(vm_ep.shop.team_size == 0 and vm_ep.shop.gold >= 4)
+    for _, o in ipairs(vm_ep.shop.pets) do assert(o.empty == true) end
+    assert(vm_ep.coach.active == true and vm_ep.coach.step == 3, "empty pet slots must advance coach to Step 3")
+
+    -- P1 #2b regression: buying 1 pet + feeding R1 food (foods[1].empty == true, gold=4) then toggling beginner_tips -> Step 3!
+    local c_empty_food = client_mod.new({seed = 29})
+    assert(c_empty_food:start_mode("arena"))
+    assert(c_empty_food:buy_pet(1, 1))
+    assert(c_empty_food:feed_food(1, 1))
+    assert(c_empty_food:update_settings({beginner_tips = false}))
+    assert(c_empty_food:update_settings({beginner_tips = true}))
+    local vm_ef = c_empty_food:view_model()
+    assert(vm_ef.shop.gold >= 4 and vm_ef.shop.foods[1].empty == true)
+    assert(vm_ef.coach.active == true and vm_ef.coach.step == 3, "empty food slot must advance coach to Step 3, not Step 2")
+
+    -- P1 #3 regression: screen switches clear shop selection & tooltip so returning never triggers unintended buy/feed
+    local c_sel = client_mod.new({seed = 31})
+    assert(c_sel:start_mode("arena"))
+    assert(c_sel:select_shop_slot("pet", 1))
+    assert(c_sel:view_model().shop.selection ~= nil and c_sel:view_model().shop.tooltip ~= nil)
+    assert(c_sel:open_petpedia() and c_sel:close_petpedia())
+    assert(c_sel:view_model().shop.selection == nil and c_sel:view_model().shop.tooltip == nil, "open_petpedia must clear shop selection")
+
+    assert(c_sel:select_shop_slot("pet", 1))
+    assert(c_sel:view_model().shop.selection ~= nil)
+    assert(c_sel:return_to_lobby() and c_sel:continue_match())
+    assert(c_sel:view_model().shop.selection == nil and c_sel:view_model().shop.tooltip == nil, "return_to_lobby must clear shop selection")
+
+    assert(c_sel:buy_pet(1, 1))
+    assert(c_sel:select_shop_slot("team", 1))
+    assert(c_sel:view_model().shop.selection ~= nil)
+    assert(c_sel:navigate("settlement") and c_sel:navigate("shop"))
+    assert(c_sel:view_model().shop.selection == nil, "navigate away from shop must clear shop selection")
+
+    assert(c_sel:select_shop_slot("team", 1))
+    assert(c_sel:submit_turn())
+    assert(c_sel.shop_ctrl.selection == nil, "submit_turn must clear shop selection")
 end
 
 local names = {}

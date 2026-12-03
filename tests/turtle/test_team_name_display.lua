@@ -110,6 +110,6 @@ overlays.render_overlays(stage, {
     hud = {mode = "friend_duel", authority = "server"},
     standings = {{rank = 1, name = "好友 1 号", lives = 5, wins = 0, active = true}},
 }, true)
-assert(stage:GetChild("Overlays"):GetChild("StandingsBody"):GetChild("ColLeft").text:find("5命 0胜", 1, true))
+assert(stage:GetChild("Overlays"):GetChild("StandingsBody"):GetChild("ColLeft").text:find("5 命 0 胜", 1, true))
 
 print("team name display tests passed (" .. _VERSION .. ")")
