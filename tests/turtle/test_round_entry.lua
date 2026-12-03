@@ -112,10 +112,10 @@ local function setup(humans, observer, seat)
     lobby(0, last()[7], 1, 2, 1, choose)
 
     local revision = 0
-    local function view(round, phase, seq, market, ack, left, ready, repeat_revision)
+    local function view(round, phase, seq, market, ack, left, ready, repeat_revision, results)
         if not repeat_revision then revision = revision + 1 end
         receive("AP_RoomView", {revision, phase, 65536 + round, seat, seq, humans, 0, ready == true,
-            {5,5,5,5,5,5,5,5}, {}, {2,1,4,3,6,5,8,7}, {3,3,0,0,0,0,0,0}, market, ack or 0, left or 0})
+            {5,5,5,5,5,5,5,5}, {}, {2,1,4,3,6,5,8,7}, results or {3,3,0,0,0,0,0,0}, market, ack or 0, left or 0})
         check_errors()
     end
     local function signal(action)
@@ -584,9 +584,79 @@ local function align_even_arena_food_group()
     print("PASS arena food switch keeps slot 1 reachable across even shelf sizes")
 end
 
+local function room_stock_round_gate(from_lobby)
+    local f = setup(2)
+    local team = {unit(1, 1)}
+    local old = stock(1, 7, {3, 2, 0}, team)
+    old[5] = 1
+    f.view(1, 2, 1, old, 0, 38)
+    f.click("Overlays/BtnCloseHit")
+    f.view(1, 4, 2, old, 0, 20, false, false, {1, 2})
+    assert(f.app.raw.screen == "settlement" and f.node("WinVal").text == "0 胜")
+    if from_lobby then
+        return_to_lobby(f)
+    else
+        f.click("SettlementFront/BtnNextRoundHit")
+        local count, advance = f.signal(2)
+        assert(count == 1 and advance[6] == 65537)
+        f.view(1, 4, 3, old, advance[11], 19, true, false, {1, 2})
+    end
+
+    -- The updated tally arrives during opening, while the market still belongs to Round 1.
+    local opening_stock = stock(1, 7, {3, 2, 0}, team)
+    opening_stock[5] = 2
+    f.view(2, 1, 1, opening_stock)
+    if from_lobby then f.click("LobbyFront/BtnContinueHit") end
+    assert(f.app.raw.screen == "settlement" and f.node("WinVal").text == "1 胜")
+    local bridge = f.bridge()
+    assert(bridge.room_snapshot().own_wins == 1)
+
+    local function assert_waiting()
+        assert(f.app.raw.screen == "settlement" and not f.node("OfferFront").visible,
+            "old stock opened Round 2 shop")
+        assert(not bridge.room_snapshot().shop and not bridge.shop_snapshot(),
+            "market cache exposed stock from another round")
+        assert(bridge.room_snapshot().own_wins == 1 and f.node("WinVal").text == "1 胜")
+    end
+    f.view(2, 2, 1, old, 0, 38)
+    assert_waiting()
+    f.view(2, 2, 1, {}, 0, 37)
+    assert_waiting()
+    f.view(2, 2, 1, stock(3, 12, {8, 9, 10}, team), 0, 36)
+    assert_waiting()
+    f.click("OfferFront/Offer1/Hit")
+    f.click("TeamFront/Team2/Hit")
+    assert(f.signal(11) == 0 and not f.app.raw.shop_ctrl.selection)
+
+    local fresh = stock(2, 10, {5, 6, 7}, team)
+    fresh[5] = 2
+    f.view(2, 2, 1, fresh, 0, 35)
+    assert(f.app.raw.screen == "shop" and f.node("TopHud/GoldVal").text == "10")
+    assert(f.node("TopHud/WinsVal").text == "1胜")
+    local offer_uid = assert(bridge.shop_snapshot().pets[1].offer_uid)
+    f.view(2, 2, 1, old, 0, 34)
+    local current = bridge.room_snapshot().shop
+    assert(current.round == 2 and current.pets[1].id == codec.wire_to_pet[5])
+    assert(current.pets[1].offer_uid == offer_uid and bridge.room_snapshot().own_wins == 1)
+    assert(bridge.round_snapshot(1).shop.round == 1)
+
+    -- A reroll receipt on an old stock packet must carry over to the next current market.
+    f.click("ShopFront/BtnRerollHit")
+    local count, reroll = f.signal(10)
+    assert(count == 1 and reroll[6] == 65538 and reroll[7] == 1)
+    f.view(2, 2, 2, old, reroll[11], 33)
+    assert(not bridge.pending_action() and bridge.shop_snapshot().reroll_pending)
+    assert(bridge.shop_snapshot().pets[1].offer_uid == offer_uid)
+    f.view(2, 2, 2, fresh, 0, 32)
+    assert(not bridge.shop_snapshot().reroll_pending and bridge.shop_snapshot().pets[1].offer_uid ~= offer_uid)
+    print("PASS room stock round gate through " .. (from_lobby and "Continue" or "settlement confirmation"))
+end
+
 local selected = arg and arg[1]
 if selected then
-    if selected == "food-even-resize" then
+    if selected == "stock-gate-settlement" or selected == "stock-gate-continue" then
+        room_stock_round_gate(selected == "stock-gate-continue")
+    elseif selected == "food-even-resize" then
         align_even_arena_food_group()
     elseif selected == "food-skip-empty" then
         skip_empty_arena_food_group()
@@ -640,3 +710,6 @@ ended_while_waiting()
 switch_arena_food_group()
 skip_empty_arena_food_group()
 align_even_arena_food_group()
+
+room_stock_round_gate(false)
+room_stock_round_gate(true)
