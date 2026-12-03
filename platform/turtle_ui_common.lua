@@ -1,4 +1,4 @@
--- Shared visual helpers, 9-slice plate setup, Best-Fit 13-slot PortraitPool (11x35L + 2x24L),
+-- Shared visual helpers, 9-slice plate setup, Best-Fit 13-slot PortraitPool (6x44L + 4x40L + 1x36L + 2x24L),
 -- warm FFT-verified SFX table, and 2-voice natural-tail audio pool.
 local portrait_renderer = require("turtle_portrait_renderer")
 local petpedia = require("turtle_petpedia")
@@ -16,7 +16,7 @@ M.COORDS = {
     codex_preview_x = 336, codex_preview_y = 92,
 }
 
-M.SLOT_CAPS = {35, 35, 35, 35, 35, 35, 35, 35, 35, 35, 35, 24, 24}
+M.SLOT_CAPS = {44, 44, 44, 44, 44, 44, 40, 40, 40, 40, 36, 24, 24}
 
 -- Owner's hand-picked 12-slot Miliastra SFX table (zero substitutions)
 M.SOUND_IDS = {
@@ -202,7 +202,13 @@ function M.make_sticker_lookup(art)
             end
         end
         if type(raw) ~= "table" or #raw == 0 then return nil end
-        if has_baked_rim(raw) then
+        if resolved_kind == nil then
+            if art.food and art.food[id] == raw then resolved_kind = "food"
+            elseif art.perk and art.perk[id] == raw then resolved_kind = "perk" end
+        end
+        -- Never inject bumpy legacy white-circle sticker rims onto v5 portraits, foods, perks, or pre-rimmed v4 portraits.
+        if resolved_kind == "food" or resolved_kind == "perk"
+            or raw.no_auto_rim == true or raw.v5 == true or raw.canvas == 100 or has_baked_rim(raw) then
             cache[key] = raw
             return raw
         end
@@ -239,12 +245,12 @@ function M.make_sticker_lookup(art)
     end
 end
 
--- Shared 13-slot Best-Fit PortraitPool scheduler (11x35L + 2x24L).
+-- Shared 13-slot Best-Fit PortraitPool scheduler (6x44L + 4x40L + 1x36L + 2x24L).
 function M.new_portrait_pool(stage, art)
     local holder_root = stage:GetChild("PortraitPool")
     local lookup = M.make_sticker_lookup(art)
     local renderer = portrait_renderer.new({
-        lookup = lookup, scale = 1.65, max_layers = 35,
+        lookup = lookup, scale = 2.15, max_layers = 44,
         mirror_mode = "scale", flash_mode = "overlay",
         fade_mode = "quantized_alpha", alpha_step = 32, flash_color = {255, 253, 245},
     })
@@ -252,7 +258,7 @@ function M.new_portrait_pool(stage, art)
     for i = 1, 13 do
         local key = "Slot" .. i
         slot_keys[i] = key
-        renderer.bind_slot(key, holder_root:GetChild(key), {max_layers = M.SLOT_CAPS[i], scale = 1.65})
+        renderer.bind_slot(key, holder_root:GetChild(key), {max_layers = M.SLOT_CAPS[i], scale = 2.15})
     end
 
     local used, tag_to_slot, tag_to_idx, frame_touched, pool_scope = {}, {}, {}, nil, nil

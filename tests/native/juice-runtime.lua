@@ -564,7 +564,8 @@ test("standalone Turtle updates its sample battle and stops audio on disable and
     _G.Color, _G.Enum, _G.game = env.Color, env.Enum, env.game
     local ok, err = pcall(function()
         local stage = node("Stage")
-        local slot1 = node("Stage/PortraitPool/Slot1")
+        local slots = {}
+        for i = 1, 13 do slots[i] = node("Stage/PortraitPool/Slot" .. i) end
         local function press(path)
             local h = node(path)
             assert(type(h.click) == "function", "missing click binding on " .. path)
@@ -627,12 +628,16 @@ test("standalone Turtle updates its sample battle and stops audio on disable and
         assert(#settings_regressions == 0, "queued settings clicks changed " .. table.concat(settings_regressions, ", "))
         press("Stage/Overlays/BtnCloseHit")
 
-        local base_x, base_y = slot1.x, slot1.y
+        local base_x, base_y = {}, {}
+        for i = 1, 13 do base_x[i], base_y[i] = slots[i].x, slots[i].y end
         local moved, scaled, shaken = false, false, false
         for _ = 1, 200 do
             env.OnUpdate(0.016)
-            moved = moved or slot1.x ~= base_x or slot1.y ~= base_y
-            scaled = scaled or slot1.sx ~= 1 or slot1.sy ~= 1
+            for i = 1, 13 do
+                local s = slots[i]
+                if s.x ~= base_x[i] or s.y ~= base_y[i] then moved = true end
+                if s.sx ~= 1 or s.sy ~= 1 then scaled = true end
+            end
             shaken = shaken or stage.x ~= 0 or stage.y ~= 0
             if moved and scaled and shaken and #audio > 0 and active() then break end
         end

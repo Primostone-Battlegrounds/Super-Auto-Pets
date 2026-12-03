@@ -118,7 +118,7 @@ function M.render_lobby(stage, pool, vm, clock, online_lb, unavailable_message)
         local x, y = common.COORDS.lobby_mascot_x[i], common.COORDS.lobby_mascot_y
         local phase = t * 3.2 + i * 1.4
         pool.place("mascot_" .. i, LOBBY_MASCOTS[i], "pet", x, y, {
-            scale = 2.05, mirrored = i == 3, dy = 3.5 * math.sin(phase),
+            scale = 2.40, mirrored = i == 3, dy = 3.5 * math.sin(phase),
             scaleX = 1 - 0.02 * math.sin(phase), scaleY = 1 + 0.025 * math.sin(phase),
         })
     end
@@ -253,7 +253,7 @@ function M.render_settlement(stage, pool, vm)
     for i = 1, n do
         local u = team[i]
         local slot_x = (i - (n + 1) / 2) * 124
-        pool.place("win_" .. i, u.art_id or u.id, u.art_kind or "pet", slot_x, common.COORDS.settlement_y, {scale = 1.85, mirrored = false})
+        pool.place("win_" .. i, u.art_id or u.id, u.art_kind or "pet", slot_x, common.COORDS.settlement_y, {scale = 2.15, mirrored = false})
     end
 end
 
@@ -308,7 +308,7 @@ function M.render_petpedia(stage, pool, vm)
             local stat_str = it.attack and string.format(" %d/%d", it.attack, it.health) or ""
             lbl.text = (it.name or it.id) .. stat_str
             pool.place("codex_" .. i, it.art_id or it.id, it.art_kind,
-                common.COORDS.codex_grid_x[i], common.COORDS.codex_grid_y[i] + 18, {scale = 1.55, mirrored = false})
+                common.COORDS.codex_grid_x[i], common.COORDS.codex_grid_y[i] + 18, {scale = 1.95, mirrored = false})
         end
     end
     front:GetChild("PageInfo").text = string.format("第 %d / %d 页", ped.page or 1, ped.total_pages or 1)
@@ -333,7 +333,7 @@ function M.render_petpedia(stage, pool, vm)
         if kw and kw ~= "" then body = body .. "\n" .. kw end
         front:GetChild("DetailSkills").text = body
         pool.place("codex_preview", sel.art_id or sel.id, sel.art_kind,
-            common.COORDS.codex_preview_x, common.COORDS.codex_preview_y, {scale = 2.35, mirrored = false})
+            common.COORDS.codex_preview_x, common.COORDS.codex_preview_y, {scale = 2.85, mirrored = false})
     end
 end
 

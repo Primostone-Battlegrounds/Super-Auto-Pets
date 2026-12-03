@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { buildTurtleLayout, countLayoutMetrics } from './turtle_layout.mjs';
+import { buildTurtleLayout, countLayoutMetrics, WIDGET_BUDGET_CAP } from './turtle_layout.mjs';
 export {
   turtleOnlineGraphs,
   turtleGraphNames,
@@ -325,7 +325,8 @@ export function nativeTurtle(parse, { buildProfile, buildStartupLog } = {}) {
   const formal = buildProfile === 'formal';
   const layout = turtleLayout({ formal });
   const layoutMetrics = countLayoutMetrics(layout);
-  assert.ok(layoutMetrics.total <= 850, `Layout exceeds 850 control budget (${layoutMetrics.total})`);
+  // A4.4 Widget Budget Ledger: 850 baseline + 75 pool layers (6x44+4x40+36+2x24=508) - 10 HpRim displacement = 915 <= 920 (85 margin below 1,000 hard limit)
+  assert.ok(layoutMetrics.total <= WIDGET_BUDGET_CAP, `Layout exceeds ${WIDGET_BUDGET_CAP} control budget (${layoutMetrics.total})`);
   assert.ok(layoutMetrics.maxChildren <= 48, `Container exceeds 48 child budget (${layoutMetrics.maxChildren})`);
   const { libraryScripts, entrySource } = bundleTurtlePackages(parse, buildStartupLog, { formal });
   return {

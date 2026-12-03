@@ -1,2 +1,5 @@
 __pycache__/
 *.pyc
+build/*.gil
+art_work/masters/
+art_work/rollout/
