@@ -303,7 +303,7 @@ function buildBattleFront() {
     txt('EventText', [-388, 244], [434, 58], '战斗开始！双方小动物列阵交锋', 17, PALETTE.inkText, { align: 'left', lines: 2 }),
 
     // Bottom team labels
-    txt('PlayerTag', [-460, -322], [284, 38], '我方阵容 · 胜 0 · 命 5', 16, PALETTE.creamText, { background: PALETTE.bushDark }),
+    txt('PlayerTag', [-460, -322], [284, 38], ' 我方阵容 · 胜 0', 16, PALETTE.creamText, { align: 'left', background: PALETTE.bushDark }),
     txt('EnemyTag', [460, -322], [284, 38], '对手阵容', 16, PALETTE.creamText, { background: PALETTE.woodDock }),
 
     // Battle VFX pool (2 glows, clash starburst, projectile/arc, 2 summon dusts, 4 borderless wide outlined popups)
@@ -331,14 +331,7 @@ function buildSettlementFront() {
 
     // Graphical Stats Ribbon: Trophy + Wins | 5 Dynamic Hearts | Hourglass + Round/Showcase heading
     img('WinIcon', [-252, 122], [28, 28], '#FFFFFF', IMG.trophyIcon),
-    txt('WinVal', [-196, 122], [78, 36], '0 / 10', 19, PALETTE.inkText, { align: 'left' }),
-    img('Heart1', [-64, 122], [26, 26], PALETTE.hpCrimson, IMG.heart),
-    img('Heart2', [-32, 122], [26, 26], PALETTE.hpCrimson, IMG.heart),
-    img('Heart3', [0, 122], [26, 26], PALETTE.hpCrimson, IMG.heart),
-    img('Heart4', [32, 122], [26, 26], PALETTE.hpCrimson, IMG.heart),
-    img('Heart5', [64, 122], [26, 26], PALETTE.hpCrimson, IMG.heart),
     img('RoundIcon', [132, 122], [24, 24], '#FFFFFF', IMG.hourglass),
-    txt('Summary', [236, 122], [182, 36], '第 1 轮 · 本轮阵容', 17, PALETTE.inkMuted, { align: 'left' }),
 
     img('SelfRowBg', [-186, -84], [354, 26], '#FFE192', IMG.whitePlate, { visible: false }),
     txt('RanksLeft', [-184, -112], [344, 112], '', 16, PALETTE.inkText, {
@@ -393,9 +386,12 @@ function buildOverlays() {
     img('Scrim', [0, 0], [1280, 720], PALETTE.scrim, IMG.rect, { opacity: 0.52 }),
     img('ModalPaper', [0, 0], [720, 430], PALETTE.parchment, IMG.parchment),
     txt('ModalTitle', [0, 174], [640, 46], '游戏设置', 25, PALETTE.inkText),
-    ...btnFlat('BtnClose', [0, -162], [186, 50], '返回', IMG.whitePlate, PALETTE.ctaPrimary, PALETTE.creamText, 19),
-    ...btnFlat('BtnConfirm', [118, -162], [186, 50], '返回大厅', IMG.whitePlate, PALETTE.ctaDanger, PALETTE.creamText, 19, {
-      bgOpts: { visible: false, active: false },
+    ...pillFlat('BtnClose', [0, -162], [186, 50], '返回', PALETTE.ctaPrimary, PALETTE.creamText, 19),
+    ...pillFlat('BtnConfirm', [118, -162], [186, 50], '返回大厅', PALETTE.ctaDanger, PALETTE.creamText, 19, {
+      txtOpts: { visible: false, active: false },
+      hitOpts: { visible: false, active: false },
+    }),
+    ...pillFlat('NameCommit', [0, -162], [224, 50], '确认并出战', PALETTE.ctaPrimary, PALETTE.creamText, 20, {
       txtOpts: { visible: false, active: false },
       hitOpts: { visible: false, active: false },
     }),
@@ -456,6 +452,14 @@ export function buildTurtleLayout(interfaceName, scriptName) {
     buildBattleFront(),
     buildSettlementFront(),
     buildPetpediaFront(),
+    // Battle and settlement share these controls within the native control budget.
+    txt('WinVal', [-196, 122], [78, 36], '0 / 10', 19, PALETTE.inkText, { align: 'left', visible: false }),
+    img('Heart1', [-64, 122], [26, 26], PALETTE.hpCrimson, IMG.heart, { visible: false }),
+    img('Heart2', [-32, 122], [26, 26], PALETTE.hpCrimson, IMG.heart, { visible: false }),
+    img('Heart3', [0, 122], [26, 26], PALETTE.hpCrimson, IMG.heart, { visible: false }),
+    img('Heart4', [32, 122], [26, 26], PALETTE.hpCrimson, IMG.heart, { visible: false }),
+    img('Heart5', [64, 122], [26, 26], PALETTE.hpCrimson, IMG.heart, { visible: false }),
+    txt('Summary', [236, 122], [182, 36], '第 1 轮 · 本轮阵容', 17, PALETTE.inkMuted, { align: 'left', visible: false }),
     buildOverlays(),
   ];
 

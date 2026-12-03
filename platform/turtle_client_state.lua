@@ -6,6 +6,7 @@ local petpedia = require("turtle_petpedia")
 local battle_ctrl_mod = require("turtle_battle_controller")
 local shop_ctrl_mod = require("turtle_shop_controller")
 local session_mod = require("turtle_session_adapter")
+local team_name = require("turtle_team_name")
 
 local client = {}
 client.__index = client
@@ -77,11 +78,25 @@ function client.new(opts)
     return self
 end
 
+local function capture_name_scope(ses, snap)
+    if not ses.team_name_scope and session_mod.is_server_authoritative(ses)
+        and snap and type(snap.seat) == "number" and snap.seat > 0 then
+        ses.team_name_scope = {match_id = snap.match_id or 0, seat = snap.seat}
+    end
+    return ses.team_name_scope
+end
+
+local function name_scope_matches(ses, snap)
+    local scope = ses.team_name_scope
+    return not scope or (snap and scope.match_id == (snap.match_id or 0) and scope.seat == snap.seat)
+end
+
 function client:start_mode(mode, opts)
     opts = opts or {}
     local seed = opts.seed or self.next_seed
     local ses, reason = session_mod.create(mode, seed, opts.player_id or self.player_id, self.catalog, self.engine, opts)
     if not ses then return fail(self, reason, "不支持的游戏模式：" .. tostring(mode)) end
+    if session_mod.is_server_authoritative(ses) then capture_name_scope(ses, session_mod.room_snapshot(ses)) end
     self.next_seed, self.session, self.last_settlement = seed + 1, ses, nil
     self.shop_ctrl:reset_round(); self.battle_ctrl = new_battle_ctrl(self)
     self.screen, self.previous_screen = "shop", "shop"; clear_overlays(self)
@@ -312,7 +327,117 @@ local function load_room_round_result(self, keep_screen, round_hint)
     return true
 end
 
-function client:submit_turn()
+local function lock_team_name(ses, prefixId, suffixId)
+    if ses.prefixId ~= nil then return end
+    ses.prefixId, ses.suffixId, ses.name_picker = prefixId, suffixId, nil
+end
+
+local function sync_team_name(ses, snap)
+    if not snap or ses.prefixId ~= nil or not name_scope_matches(ses, snap) then return end
+    local round = tonumber(snap.round) or 0
+    local own = session_mod.find_seat(snap.seats, snap.seat)
+    local ready = snap.ready == true or (own and own.ready == true)
+    local replay = snap.battle and snap.battle.round == round
+    if round >= 1 and (round > 1 or ready or replay
+        or snap.phase == "battle" or snap.phase == "settlement" or snap.phase == "ended") then
+        local picker = ses.name_picker
+        if picker and picker.submission then
+            -- Keep the submitted pair for a matching receipt that may arrive after this view.
+            picker.closed = true
+        else
+            lock_team_name(ses, 0, 0)
+        end
+    end
+end
+
+function client:team_name_picker()
+    local picker = self.session and self.session.name_picker
+    if self.screen == "shop" and picker and not picker.closed then return picker end
+end
+
+local function name_ready_pending(ses, picker)
+    local bridge = ses.online_bridge
+    local action = bridge and bridge.pending_action and bridge.pending_action()
+    return picker.sending or (picker.submission and action and action.round == 1 and action.action == 1) or false
+end
+
+function client:request_battle()
+    local ses = self.session
+    if self.screen ~= "shop" or not ses then return false end
+    local snap = ses.mode ~= "arena" and session_mod.room_snapshot(ses) or nil
+    capture_name_scope(ses, snap)
+    if not name_scope_matches(ses, snap) then return fail(self, "wrong_phase") end
+    sync_team_name(ses, snap)
+    if self:team_name_picker() then return false end
+    local shop = session_mod.shop_snapshot(ses)
+    local phase = ses.mode == "arena" and ses.run.phase or (snap and snap.phase)
+    if ses.prefixId == nil and not ses.name_picker and phase == "preparation" and shop and shop.round == 1
+        and #(shop.team or {}) > 0 and (not snap or snap.active ~= false) then
+        ses.name_picker = team_name.choices(ses.seed)
+        ses.name_picker.timed = snap ~= nil and type(snap.remaining) == "number"
+        return true
+    end
+    return self:submit_turn()
+end
+
+function client:select_team_name_word(kind, index)
+    local picker = self:team_name_picker()
+    if not picker or picker.submission then return false end
+    if kind == "prefix" and picker.prefixes[index] then
+        picker.prefixId = picker.prefixes[index].id
+    elseif kind == "suffix" and picker.suffixes[index] then
+        picker.suffixId = picker.suffixes[index].id
+    else
+        return false
+    end
+    picker.preview = team_name.label(picker.prefixId, picker.suffixId)
+    return true
+end
+
+function client:confirm_team_name()
+    local ses = self.session
+    if not ses then return false end
+    local snap = ses.mode ~= "arena" and session_mod.room_snapshot(ses) or nil
+    sync_team_name(ses, snap)
+    local picker = self:team_name_picker()
+    if not picker or not picker.preview or name_ready_pending(ses, picker) then return false end
+    local online = session_mod.is_server_authoritative(ses)
+    local scope = ses.team_name_scope
+    if (online and not scope) or not name_scope_matches(ses, snap)
+        or (ses.mode ~= "arena" and (not snap or snap.round ~= 1 or snap.phase ~= "preparation" or snap.active == false)) then
+        return fail(self, "wrong_phase")
+    end
+
+    local submission = picker.submission or {prefixId = picker.prefixId, suffixId = picker.suffixId}
+    local previous = submission.latest_request
+    local request = {scope = scope, choice = submission}
+    submission.latest_request, picker.submission = request, submission
+    function request.on_result(accepted)
+        if self.session ~= ses or ses.name_picker ~= picker or picker.submission ~= submission then return false end
+        if accepted then
+            lock_team_name(ses, submission.prefixId, submission.suffixId)
+        elseif submission.latest_request == request then
+            picker.submission, picker.retry = nil, true
+        else
+            return false
+        end
+        return true
+    end
+
+    picker.sending = true
+    local ok, reason, message = self:submit_turn(online and request or nil)
+    picker.sending = nil
+    if not ok then
+        submission.latest_request = previous
+        if not previous then picker.submission = nil end
+        picker.retry = true
+    elseif not online then
+        request.on_result(true)
+    end
+    return ok, reason, message
+end
+
+function client:submit_turn(ready_request)
     local ses = self.session
     if not ses then return fail(self, "wrong_phase") end
     local shop_snap = session_mod.shop_snapshot(ses)
@@ -328,7 +453,7 @@ function client:submit_turn()
         self.screen = "battle"; return true
     end
     if session_mod.is_server_authoritative(ses) then
-        local ok, reason = session_mod.submit_ready(ses)
+        local ok, reason = session_mod.submit_ready(ses, ready_request)
         if not ok then return fail(self, reason) end
         return true, "waiting_opponent"
     end
@@ -456,6 +581,7 @@ function client:sync_server_state(kind)
     elseif kind == "disconnected" then self.shop_ctrl:emit_feedback({kind = "error", reason = "disconnected", text = "连接已断开，等待重新同步…"}) end
     local snap = session_mod.room_snapshot(ses)
     if not snap then return false end
+    sync_team_name(ses, snap)
     ses.waiting_opponent = snap.phase == "preparation" and snap.ready == true
     local keep = self.screen == "lobby" or self.screen == "petpedia"
     local watching_battle = self.screen == "battle" and self.battle_ctrl:has_battle() and not self.battle_ctrl.finished
@@ -515,6 +641,7 @@ end
 function client:apply_remote_snapshot(remote_snap)
     if not self.session or type(remote_snap) ~= "table" then return fail(self, "invalid_snapshot", "远程状态快照无效。") end
     self.session.remote_snapshot = remote_snap
+    sync_team_name(self.session, remote_snap)
     if remote_snap.phase == "preparation" then self.shop_ctrl:reset_round(); self.screen = "shop"
     elseif remote_snap.battle then load_room_round_result(self)
     elseif remote_snap.phase == "settlement" or remote_snap.phase == "ended" then
@@ -526,7 +653,7 @@ end
 
 function client:battle_frame_view_model()
     local ses = self.session
-    local wins, lives = 0, 0
+    local wins, lives, wins_unknown = 0, 0, nil
     if ses then
         if ses.mode == "arena" and ses.run then
             wins, lives = ses.run.wins or 0, ses.run.lives or 0
@@ -534,7 +661,7 @@ function client:battle_frame_view_model()
             local snap = session_mod.room_snapshot(ses)
             if snap then
                 local me = session_mod.find_seat(snap.seats, snap.seat)
-                wins = me and me.wins or 0
+                wins, wins_unknown = session_mod.own_wins(ses, snap, me and me.wins or 0)
                 lives = snap.lives or 0
             end
         end
@@ -543,7 +670,8 @@ function client:battle_frame_view_model()
         paused = self.battle_ctrl and self.battle_ctrl.paused == true,
         battle = self.battle_ctrl:view_model(),
         settings = self.settings,
-        hud = {wins = wins, lives = lives},
+        hud = {wins = wins, wins_unknown = wins_unknown, lives = lives, max_lives = ses and session_mod.max_lives(ses) or 0},
+        team_name = ses and team_name.label(ses.prefixId, ses.suffixId),
     }
 end
 
@@ -552,6 +680,13 @@ function client:view_model()
     local shop_vm = ses and self.shop_ctrl:build_view_model(session_mod.shop_snapshot(ses, true)) or nil
     local hud, standings = session_mod.build_hud(ses, shop_vm, self.player_name)
     if hud then hud.beginner_tip = beginner_tip(self, shop_vm) end
+    local settlement = self.last_settlement
+    if settlement and hud and ses.mode == "room" and session_mod.is_server_authoritative(ses)
+        and (settlement.wins ~= hud.wins or settlement.wins_unknown ~= hud.wins_unknown) then
+        settlement = {}
+        for k, v in pairs(self.last_settlement) do settlement[k] = v end
+        settlement.wins, settlement.wins_unknown = hud.wins, hud.wins_unknown
+    end
     local ped_vm = petpedia.list(self.petpedia_state, self.pet_index)
     if self.petpedia_state.selected_id then
         ped_vm.selected = petpedia.build_tooltip({
@@ -562,7 +697,7 @@ function client:view_model()
         or (self.confirm_lobby_open and "confirm_lobby")
         or (self.exit_open and "exit") or (self.guide_open and "guide")
         or (self.mode_intro_open and "mode_intro") or nil
-    local st = self.settings
+    local st, picker = self.settings, self:team_name_picker()
     return {
         screen = self.screen, effective_screen = self.settings_open and "settings" or self.screen,
         active_overlay = ov, settings_open = self.settings_open, guide_open = self.guide_open,
@@ -572,11 +707,14 @@ function client:view_model()
         settings = {audio_mode = st.audio_mode, sound_enabled = st.sound_enabled, bgm_enabled = st.bgm_enabled,
             screen_shake = st.screen_shake, default_speed = st.default_speed, beginner_tips = st.beginner_tips},
         mode = ses and ses.mode or nil, can_continue = self:can_continue(),
+        team_name = ses and team_name.label(ses.prefixId, ses.suffixId),
+        team_name_picker = picker,
+        team_name_busy = picker and name_ready_pending(ses, picker) or false,
         waiting_opponent = ses and ses.waiting_opponent == true or false,
         lobby = {modes = session_mod.MODES, can_continue = self:can_continue(),
             guide_steps = session_mod.GUIDE_STEPS, tip = beginner_tip(self, shop_vm), petpedia_total = ped_vm.counts.all},
         hud = hud, shop = shop_vm, battle = self.battle_ctrl:view_model(),
-        settlement = self.last_settlement, standings = standings, petpedia = ped_vm,
+        settlement = settlement, standings = standings, petpedia = ped_vm,
         ui_feedback_events = self.shop_ctrl:peek_feedback(), last_feedback = self.shop_ctrl.last_feedback,
     }
 end
