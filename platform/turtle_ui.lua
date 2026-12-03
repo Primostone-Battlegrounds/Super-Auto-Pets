@@ -18,7 +18,7 @@ local CODEX_TABS = {{"Pets", "pets"}, {"Rare", "rare"}, {"Tokens", "tokens"}, {"
 local root, stage, app, raw_client, pool, audio, online_ctl
 local lobby_unavailable, confirm_binding, update_confirm_hit
 local confirm_generation, confirm_down = 0, {}
-local close_binding, update_close_hit, close_down = nil, nil, {}
+local close_binding, update_close_hit, close_down, next_close_expiry = nil, nil, {}, nil
 local bindings, standings_open, idle_clock, drag = {}, false, 0, nil
 local shop_presses, cancelled_shop_presses, cancelled_shop_order = {}, {}, 0
 local food_offset, last_shop_round, last_fb_seq, feedback_ttl = 0, nil, 0, 0
@@ -507,6 +507,29 @@ end
 
 local function start_arena() standings_open, food_offset, last_shop_round = false, 0, nil; app.start_mode("arena") end
 
+local CLOSE_DUPLICATE_CLICK_TTL = 2
+
+local function mark_stale_close_click(touch)
+    local expires = idle_clock + CLOSE_DUPLICATE_CLICK_TTL
+    close_down[touch] = expires
+    next_close_expiry = next_close_expiry or expires
+end
+
+local function expire_close_presses()
+    local retained = {}
+    next_close_expiry = nil
+    for touch, press in pairs(close_down) do
+        local expires = type(press) == "number" and press or nil
+        if not expires or idle_clock < expires then
+            retained[touch] = press
+            if expires and (not next_close_expiry or expires < next_close_expiry) then
+                next_close_expiry = expires
+            end
+        end
+    end
+    close_down = retained
+end
+
 local function clear_close_hit()
     local binding = close_binding
     close_binding = nil
@@ -524,10 +547,17 @@ update_close_hit = function()
 
     local binding = {hit = hit, picker = picker, generation = {}}
     function binding.click(event)
-        if close_binding ~= binding then return end
         local touch = event and event.touchId
         local pressed = touch ~= nil and close_down[touch] or nil
-        if pressed and pressed ~= binding.generation then return end
+        if close_binding ~= binding then
+            if pressed == binding.generation then mark_stale_close_click(touch) end
+            return
+        end
+        if pressed and pressed ~= binding.generation then
+            -- Keep held contacts until their first stale click. Duplicates keep that deadline.
+            if type(pressed) == "table" then mark_stale_close_click(touch) end
+            return
+        end
         if touch ~= nil then close_down[touch] = nil end
         if app.team_name_picker() ~= picker then return end
 
@@ -815,6 +845,7 @@ end
 function OnUpdate(dt)
     local delta = math.max(0, dt or 0)
     idle_clock = idle_clock + delta
+    if next_close_expiry and idle_clock >= next_close_expiry then expire_close_presses() end
     if audio then safe_call("OnUpdate:audio", function() audio.tick(delta) end) end
     if online_ctl then safe_call("OnUpdate:online", function() online_ctl.update(delta) end) end
     if not (app and stage) then return end
@@ -857,6 +888,7 @@ function OnDestroy()
         if b[1] and b[1].alive then pcall(function() b[1]:RemoveCursorEventListener(b[2], b[3]) end) end
     end
     bindings, confirm_down, close_down, cancelled_shop_presses = {}, {}, {}, {}
+    next_close_expiry = nil
     if pool then pool.clear_all() end
     app, raw_client, pool, audio, online_ctl, stage, root = nil, nil, nil, nil, nil, nil, nil
 end

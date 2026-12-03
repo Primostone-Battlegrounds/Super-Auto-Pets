@@ -29,6 +29,16 @@ function Node:SetSizeDelta(w, h) self.w, self.h = w, h end
 function Node:AddCursorEventListener(event, callback) self.listeners[event] = callback end
 function Node:RemoveCursorEventListener(event) self.listeners[event] = nil end
 
+local function close_presses(click)
+    local index = 1
+    while true do
+        local name, value = debug.getupvalue(click, index)
+        if name == "close_down" then return value end
+        assert(name, "Close press tracking is missing")
+        index = index + 1
+    end
+end
+
 local function test_native_first_battle_button()
     local root, seed, rendered_battles = Node.new(), 17, 0
     local stage = root:GetChild("Stage")
@@ -46,6 +56,7 @@ local function test_native_first_battle_button()
             render_hud = noop,
             render = noop,
             reset_juice = noop,
+            has_active_juice = function() return false end,
             food_slot_count = require("turtle_ui_shop").food_slot_count,
         },
         ui_overlays = overlays,
@@ -104,17 +115,42 @@ local function test_native_first_battle_button()
     click("Overlays/BtnConfirmHit")
     assert(overlay("ModalTitle").text == picker.prefixes[1].text .. picker.suffixes[3].text)
     local close = overlay("BtnCloseHit").listeners
-    local held = {touchId = 41}
+    local stale_count = 1024
     local old_click = assert(close.click)
-    if close.down then close.down(held) end
+    for touch_id = 1, stale_count do
+        close.down({touchId = touch_id})
+    end
     local old_prefix = picker.prefixId
+    native.OnUpdate(3)
     native.OnDisable()
     native.OnEnable()
     old_click()
-    assert(close.click)(held)
-    assert(picker.prefixId == old_prefix, "disabled prefix press must not survive re-enable")
-    click("Overlays/BtnCloseHit", held)
-    assert(picker.prefixId == picker.prefixes[3].id, "fresh touch must still select prefix 3")
+    for touch_id = 1, stale_count do
+        local callback = touch_id % 2 == 0 and old_click or close.click
+        callback({touchId = touch_id})
+    end
+    native.OnUpdate(1)
+    for touch_id = 1, stale_count do
+        local callback = touch_id % 2 == 0 and old_click or close.click
+        callback({touchId = touch_id})
+    end
+    assert(picker.prefixId == old_prefix, "duplicate stale prefix clicks must be ignored after re-enable")
+
+    local held = {touchId = stale_count + 1}
+    close.down(held)
+    native.OnUpdate(1.1)
+    local down = close_presses(close.click)
+    local retained_stale = 0
+    for touch_id = 1, stale_count do
+        if down[touch_id] then retained_stale = retained_stale + 1 end
+    end
+    assert(retained_stale == 0, "expired stale Close presses retained: " .. retained_stale)
+    native.OnUpdate(30)
+    assert(close_presses(close.click)[held.touchId], "a long hold on the current picker must stay tracked")
+    old_click()
+    assert(picker.prefixId == old_prefix, "an old callback must still be ignored after expiry")
+    close.click(held)
+    assert(picker.prefixId == picker.prefixes[3].id, "a current long hold must still select prefix 3")
     local chosen = picker.prefixes[3].text .. picker.suffixes[3].text
     assert(overlay("ModalTitle").text == chosen and overlay("NameCommitHit").active)
     assert(client.session.run.battle_rng.state == rng_before)
@@ -127,12 +163,18 @@ local function test_native_first_battle_button()
     assert(rendered_battles == 1 and client.screen == "battle")
     assert(client:battle_frame_view_model().team_name == chosen)
 
+    click("BattleFront/BtnPauseHit")
+    assert(client:battle_frame_view_model().paused)
     click("TopHud/BtnSettingsHit")
     assert(client.settings_open)
+    native.OnUpdate(6)
     stale_prefix_click()
     assert(client.settings_open, "a queued prefix callback must not close settings")
-    assert(close.click)(across_modal)
-    assert(client.settings_open, "a held prefix touch must not close settings")
+    close.click(across_modal)
+    assert(client.settings_open, "a prefix touch held across six seconds must not close settings")
+    native.OnUpdate(1)
+    close.click(across_modal)
+    assert(client.settings_open, "a duplicate stale close must not dismiss settings")
     click("Overlays/BtnCloseHit", across_modal)
     assert(not client.settings_open, "fresh touch must close settings")
     click("TopHud/BtnLobbyHit")
