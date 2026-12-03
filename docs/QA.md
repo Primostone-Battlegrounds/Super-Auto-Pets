@@ -22,7 +22,11 @@
 
 ## 持续交付验收
 
-`Game delivery` 在 `develop` 合入实际代码或资产变更后自动构建一次完整 Turtle GIL（纯文档与治理配置变更通过 `paths-ignore` 跳过冗余构建），使用同一份文件做原生回读、模拟器验证和下载校验。工作流以 `super-auto-pets-v<版本>-<buildId>.gil` 上传原始 GIL，并用同次工件 ID 回下载。Summary 提供下载链接、Git SHA、GIL SHA-256、`buildId` 和登录要求。同次运行的 `game-evidence-<buildId>` 工件保留 `BUILD.json`、`ACCEPTANCE.json`、`SHA256SUMS`、下载回执 `DOWNLOAD.json`、各层验证记录和夹具许可。工程全量校验时，将同次下载的 GIL 复制为工程证据目录根部的 `super-auto-pets.gil`，再运行 `sha256sum --strict -c SHA256SUMS`。涉及交付工作流或回下载检查的发布 PR 在 `Project checks` 中复用本次构建的 GIL，执行同一套传输验证。[固定下载入口](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/actions/workflows/game-delivery.yml?query=branch%3Adevelop)
+`Game delivery` 在 `develop` 合入实际代码或资产变更后以 `--delivery` 自动构建一次包含单人竞技场、好友 1v1 和八人吃鸡的诊断 GIL（纯文档与治理配置变更通过 `paths-ignore` 跳过冗余构建），使用同一份文件做原生回读、模拟器验证和下载校验。工作流以 `super-auto-pets-v<版本>-<buildId>.gil` 上传原始 GIL，并用同次工件 ID 回下载。Summary 提供下载链接、Git SHA、GIL SHA-256、`buildId` 和登录要求。同次运行的 `game-evidence-<buildId>` 工件保留 `BUILD.json`、`ACCEPTANCE.json`、`SHA256SUMS`、下载回执 `DOWNLOAD.json`、各层验证记录和夹具许可。工程全量校验时，将同次下载的 GIL 复制为工程证据目录根部的 `super-auto-pets.gil`，再运行 `sha256sum --strict -c SHA256SUMS`。[固定下载入口](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/actions/workflows/game-delivery.yml?query=branch%3Adevelop)
+
+单模式正式候选按 [`platform/product-release.json`](../platform/product-release.json) 当前范围（八人吃鸡），另在隔离环境执行 `MILIASTRA_ALLOW_LIVE_WRITE=0 node tests/native/verify-turtle-native.mjs <MCP> <隔离工作目录> lua5.3 <新候选目录> --formal`。
+
+发布 PR 的 [`Project checks`](../.github/workflows/project-checks.yml) 在 Full 档仍构建并校验候选，回下载步骤只匹配目标为 `develop` 的同仓 PR，因此发布 PR 和手动 `workflow_dispatch` 均会跳过该步骤。GitHub 上传与回下载由 `develop` 上符合触发条件的 `Game delivery` 运行验证。已有同次工件时，可按上述方法校验 SHA-256，或用 `node scripts/verify-delivery.mjs <MCP> <下载的GIL> <同次BUILD.json> <工件ID> <工件SHA-256>` 复验下载的三模式包。
 
 项目最早采用 ZIP 托管交付。合入提交 `a23f1bef22a5595528ce7333c852892e77547cc9` 的工件回下载后校验了 GitHub 归档散列、五项根目录文件、包内四项校验和与 `BUILD.json` 的 Git SHA。[首次成功运行](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/actions/runs/45324002378)
 
