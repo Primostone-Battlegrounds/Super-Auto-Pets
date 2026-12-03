@@ -281,7 +281,8 @@ local function render_dock(shop_front, vm, shop_vm, show_fb)
     local fb = vm.last_feedback
     local wait_msg = vm.mode == "room" and "已就绪，等待其他玩家…" or "已就绪，等待对手…"
     local toast = shop_front:GetChild("ToastBar")
-    local msg = waiting and wait_msg or ((show_fb and fb and fb.text ~= "") and fb.text or "")
+    local novice_hint = shop_vm.team_size == 0 and not vm.mode_intro_open and vm.hud and vm.hud.beginner_tip
+    local msg = waiting and wait_msg or ((show_fb and fb and fb.text ~= "") and fb.text or novice_hint) or ""
     toast.text = msg
     common.set_img_vis(toast, msg ~= "")
 end

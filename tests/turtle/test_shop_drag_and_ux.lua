@@ -339,6 +339,22 @@ local function read_shop_state()
         tostring(offer.visible and offer:GetChild("FreezeIcon").visible))
 end
 
+local function read_drop_indicators()
+    local state = {}
+    for i = 1, 5 do
+        local pad = stage:FindChild("UnitBases/TeamPad" .. i)
+        state[#state + 1] = string.format("%d,%d,%s", pad.w, pad.h, tostring(pad.imageColor))
+    end
+    for _, button in ipairs({"BtnFreeze", "BtnSell"}) do
+        local bg = stage:FindChild("ShopFront/" .. button .. "Bg")
+        local label = stage:FindChild("ShopFront/" .. button .. "Label")
+        state[#state + 1] = string.format("%s,%d,%s,%s", label.text, label.x,
+            tostring(bg.imageColor), tostring(label.fontColor))
+    end
+    state[#state + 1] = tostring(stage:FindChild("ShopFront/BtnSellCoin").visible)
+    return table.concat(state, "|")
+end
+
 local cases = {
     {name = "buy", team_size = 0, source = offer1_path, x = offer_x[1], y = shelf_y,
         target_x = team_x[1], target_y = team_y, hint = "松手购买"},
@@ -365,18 +381,27 @@ for _, case in ipairs(cases) do
                 offer_x[i], shelf_y, team_x[i], team_y, i)
         end
         OnUpdate(5.0) -- Clear feedback from fixture purchases before starting the drag.
-        local before = read_shop_state()
+        local before, idle_indicators = read_shop_state(), read_drop_indicators()
+        local idle_hint
+        if case.team_size == 0 then idle_hint = assert(test_client:view_model().hud.beginner_tip) end
         local hit = stage:FindChild(case.source .. "/Hit")
         local release = drag_to(hit, case.x, case.y, case.target_x, case.target_y, 20, case.skip_down)
         local drag_toast = stage:FindChild("ShopFront/ToastBar")
         assert(drag_toast.visible and drag_toast.text == case.hint,
             "fixture must preview " .. case.hint .. ", got " .. tostring(drag_toast.text))
+        assert(read_drop_indicators() ~= idle_indicators, "fixture must highlight the drop target")
+        local function assert_idle_preview()
+            assert(drag_toast.text ~= case.hint, "the drop prompt must clear")
+            assert(drag_toast.visible == (idle_hint ~= nil) and drag_toast.text == (idle_hint or ""),
+                "cancellation must restore the exact idle toast for the current team")
+            assert(read_drop_indicators() == idle_indicators, "drop indicators must return to their idle state")
+        end
         hit:fire("CursorEndDrag", {touchId = release.touchId})
         local after = read_shop_state()
-        local preview_cleared = not drag_toast.visible
-        hit:fire("CursorClick", release)
         assert(after == before, "coordinate-less release must cancel (" .. before .. " -> " .. after .. ")")
-        assert(preview_cleared, "cancellation must clear the drop preview")
+        assert_idle_preview()
+        hit:fire("CursorClick", release)
+        assert_idle_preview()
         assert(not stage:FindChild("ShopFront/Tooltip").visible, "trailing click must not select")
         assert(read_shop_state() == before, "trailing click must not commit")
 
