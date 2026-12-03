@@ -96,12 +96,12 @@ function M.render_lobby(stage, pool, vm, clock, online_lb, unavailable_message)
     local tip_text = (not ol and unavailable_message) or lb.tip
         or (lb.formal and "点击「开始对局」进入八人淘汰赛。" or "欢迎来到小动物自走棋，选择模式开启你的动物梦之队之旅！")
     if ol then
-        if ol.feedback_text and ol.feedback_text ~= "" then
+        if ol.ending then
+            tip_text = "正在清理对局，完成后即可重新开局。"
+        elseif ol.feedback_text and ol.feedback_text ~= "" then
             tip_text = ol.feedback_text
         elseif ol.synced and ol.needs_fill_confirm then
             tip_text = string.format("在线 %d 人（%d 人加载中）· 点八人吃鸡可确认机器人补位", ol.present or 0, ol.waiting or 0)
-        elseif ol.ending then
-            tip_text = "正在清理对局，完成后即可重新开局。"
         elseif ol.starting then
             tip_text = "正在准备本局商店，完成后即可游玩。"
         elseif ol.phase == 2 and ol.participant == 2 then
