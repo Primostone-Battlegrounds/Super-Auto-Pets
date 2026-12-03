@@ -195,6 +195,7 @@ end
 
 -- Provide turtle_client_pkg shim for platform/turtle_ui.lua
 local client_state = require("turtle_client_state")
+local test_client
 package.loaded["turtle_client_pkg"] = {
     ui_common = common,
     ui_shop = require("turtle_ui_shop"),
@@ -204,6 +205,7 @@ package.loaded["turtle_client_pkg"] = {
     online_bridge = nil,
     create_client = function(opts)
         local c = client_state.new(opts)
+        test_client = c
         local wrap = { raw = c }
         for k, v in pairs(client_state) do
             if type(v) == "function" and k ~= "new" then
@@ -215,11 +217,11 @@ package.loaded["turtle_client_pkg"] = {
 }
 
 local root, stage = build_mock_root()
-local seed = 7
+local client_seed = 7
 _G.script = {
     object = root,
     EnableUpdate = function() end,
-    GetParam = function(_, k) if k == "seed" then return seed end end,
+    GetParam = function(_, k) if k == "seed" then return client_seed end end,
 }
 
 dofile("./platform/turtle_ui.lua")
@@ -352,7 +354,7 @@ local cases = {
 
 local failures = {}
 for _, case in ipairs(cases) do
-    seed = 11 -- The first two offers are the same species, so Team1 -> Team2 is a merge.
+    client_seed = 11 -- The first two offers are the same species, so Team1 -> Team2 is a merge.
     root, stage = build_mock_root()
     script.object = root
     OnStart()
@@ -385,6 +387,428 @@ for _, case in ipairs(cases) do
     OnDestroy()
     if not ok then failures[#failures + 1] = case.name .. ": " .. tostring(err) end
 end
+assert(#failures == 0, table.concat(failures, "\n"))
+
+
+-- Replay native room signals while a real Team1 drag is in progress.
+local bridge = require("turtle_online_bridge")
+local codec = bridge.build_wire_codec(require("autopets.release_data"), "release")
+local pkg = package.loaded["turtle_client_pkg"]
+pkg.ui_online, pkg.online_bridge = require("turtle_ui_online"), bridge
+dofile("./platform/turtle_ui.lua")
+
+local handlers, sent
+function script:RegisterServerSignalHandler(name, handler) handlers[name] = handler end
+function script:UnregisterServerSignalHandler(name) handlers[name] = nil end
+function game.ServerSignal(name)
+    local fields, signal = {}, {}
+    function signal:AddInt(value) fields[#fields + 1] = value end
+    signal.AddBool = signal.AddInt
+    function signal:SendSignal() sent[#sent + 1] = {name = name, fields = fields} end
+    return signal
+end
+
+local function last_lobby_request()
+    for i = #sent, 1, -1 do
+        if sent[i].name == "AP_GameChooseMode" then return sent[i].fields end
+    end
+    error("expected a lobby request")
+end
+
+local function room_view(revision, round, sequence, uid, remaining, ack, market)
+    local team = {{id = "reed_turtle", uid = uid}, {id = "reed_turtle", uid = 2}}
+    local formation = assert(bridge.encode_formation(team, "room", codec))
+    local wire = {round, 1, 4, 0, 0, formation[1], market and market.pet or 0, 0, 0,
+        market and market.food or 0, 0}
+    for i = 2, #formation do wire[#wire + 1] = formation[i] end
+    for i = #wire + 1, 41 do wire[i] = 0 end
+    handlers.AP_RoomView(nil, {revision, 2, 65536 + round, 1, sequence, 1, 0, false,
+        {5,5,5,5,5,5,5,5}, {}, {}, {}, wire, ack or 0, remaining})
+end
+
+local function shop_packets()
+    local out = {}
+    for _, packet in ipairs(sent) do
+        local fields = packet.fields
+        if packet.name == "AP_AuthAction" and fields[4] == 3 and fields[5] >= 10 then
+            out[#out + 1] = fields
+        end
+    end
+    return out
+end
+
+local room_cases = {
+    {name = "replaced source cannot merge", uid = 3, x = team_x[2], y = team_y},
+    {name = "replaced source cannot sell", uid = 3, x = -170, y = -358},
+    {name = "new round cannot use old drag", round = 2, x = team_x[2], y = team_y},
+    {name = "same source merges at pocket edge", x = team_x[2] + 72, y = team_y, action = 15},
+    {name = "same source sells at boundary", x = -170, y = -358, action = 13},
+    {name = "release outside sell boundary cancels", x = -170, y = -359},
+    {name = "release offscreen cancels", x = -170, y = -361},
+    {name = "release without coordinates cancels"},
+}
+for _, case in ipairs(room_cases) do
+    sent, handlers = {}, {}
+    root, stage = build_mock_root()
+    script.object = root
+    OnStart()
+    local ok, err = pcall(function()
+        handlers.AP_GameLobby(nil, {0,1,0,0,0,last_lobby_request()[3],1,1,0,0,0,0,0})
+        stage:FindChild("LobbyFront/BtnRoomHit"):fire("CursorClick")
+        local request = last_lobby_request()
+        assert(request[1] == 8, "expected room mode request")
+        handlers.AP_GameLobby(nil, {8,1,0,8,0,request[3],1,1,0,request[3],1,2,1})
+        handlers.AP_SessionToken(nil, {1,2,3})
+        room_view(1, 1, 1, 1, 60)
+        local hit = stage:FindChild(team1_path .. "/Hit")
+        local toast = stage:FindChild("ShopFront/ToastBar")
+        local hover = drag_to(hit, team_x[1], team_y, team_x[2], team_y, 30)
+        assert(toast.visible and toast.text == "松手合体", "expected same-species drag preview")
+        local round, uid = case.round or 1, case.uid or 1
+        local sequence = (case.uid or case.round) and 2 or 1
+        room_view(2, round, sequence, uid, 59)
+        local online = test_client.session.online_bridge
+        local match = online.match_state()
+        assert(match.revision == 2 and match.round == round and match.remaining == 59
+            and match.shop.team[1].uid == uid, "expected updated room snapshot")
+
+        local release = case.x and ui_ev(case.x, case.y, 30) or {touchId = hover.touchId}
+        hit:fire("CursorEndDrag", release)
+        local sent_shop = shop_packets()
+        local expected = case.action and 1 or 0
+        assert(#sent_shop == expected, string.format("expected %d shop packets, got %d (action %s)",
+            expected, #sent_shop, tostring(sent_shop[1] and sent_shop[1][5])))
+        if case.action then
+            local packet = sent_shop[1]
+            assert(packet[5] == case.action and packet[6] == 65537 and packet[7] == sequence)
+            assert(packet[8] == (case.action == 15 and 1 or 0) and packet[9] == (case.action == 15 and 2 or 1))
+            room_view(3, round, sequence + 1, uid, 58, packet[11])
+            assert(online.pending_action() == nil, "fixture must acknowledge the first operation")
+        else
+            assert(not toast.visible, "cancellation must clear the drop preview")
+            assert(stage:FindChild("TopHud/GoldVal").text == "4", "cancellation must leave gold unchanged")
+        end
+        hit:fire("CursorEndDrag", release)
+        hit:fire("CursorClick", hover)
+        assert(#shop_packets() == expected, "duplicate release or trailing click sent another operation")
+        assert(not stage:FindChild("ShopFront/Tooltip").visible, "trailing click must not select")
+    end)
+    OnDestroy()
+    if not ok then failures[#failures + 1] = case.name .. ": " .. tostring(err) end
+end
+assert(#failures == 0, table.concat(failures, "\n"))
+
+local function start_room_market_drag()
+    sent, handlers = {}, {}
+    root, stage = build_mock_root()
+    script.object = root
+    OnStart()
+    handlers.AP_GameLobby(nil, {0,1,0,0,0,last_lobby_request()[3],1,1,0,0,0,0,0})
+    stage:FindChild("LobbyFront/BtnRoomHit"):fire("CursorClick")
+    local request = last_lobby_request()
+    assert(request[1] == 8, "expected room mode request")
+    handlers.AP_GameLobby(nil, {8,1,0,8,0,request[3],1,1,0,request[3],1,2,1})
+    handlers.AP_SessionToken(nil, {1,2,3})
+end
+
+local berry, seed = assert(codec.food_to_wire.dew_berry), assert(codec.food_to_wire.sun_seed)
+local original_market = {pet = 1, food = berry}
+local market_cases = {
+    {name = "replacement pet cannot be bought", kind = "pet", replacement = 2, target = 3},
+    {name = "replacement food cannot be fed", kind = "food", replacement = seed, target = 2},
+    {name = "unchanged pet can be bought at Team3", kind = "pet", target = 3, action = 11},
+    {name = "unchanged food can be fed at Team2", kind = "food", target = 2, action = 16},
+    {name = "unchanged food freezes at the boundary", kind = "food", x = -340, y = -358, action = 17},
+}
+for _, case in ipairs(market_cases) do
+    start_room_market_drag()
+    local ok, err = pcall(function()
+        room_view(1, 1, 1, 1, 60, nil, original_market)
+        local is_pet = case.kind == "pet"
+        local path = is_pet and offer1_path or "OfferFront/Food1"
+        local src_x = is_pet and offer_x[1] or common.COORDS.shop_food_x[1]
+        local target_x, target_y = case.x or team_x[case.target], case.y or team_y
+        local hit = assert(stage:FindChild(path .. "/Hit"))
+        local toast = stage:FindChild("ShopFront/ToastBar")
+        local release = drag_to(hit, src_x, shelf_y, target_x, target_y, 40)
+        assert(toast.visible, "expected an active shop drag preview")
+        local market = {pet = original_market.pet, food = original_market.food}
+        market[case.kind] = case.replacement or market[case.kind]
+        local sequence = case.replacement and 2 or 1
+        room_view(2, 1, sequence, 1, 59, nil, market)
+        local online = test_client.session.online_bridge
+        local match = online.match_state()
+        local goods = is_pet and match.shop.pets or match.shop.foods
+        local wire_to_id = is_pet and codec.wire_to_pet or codec.wire_to_food
+        assert(match.revision == 2 and match.round == 1 and match.remaining == 59
+            and goods[1].id == wire_to_id[market[case.kind]], "expected updated shop contents and countdown")
+
+        hit:fire("CursorEndDrag", release)
+        local packets = shop_packets()
+        local expected = case.action and 1 or 0
+        assert(#packets == expected, string.format("expected %d shop packets, got %d (action %s)",
+            expected, #packets, tostring(packets[1] and packets[1][5])))
+        if case.action then
+            local packet = packets[1]
+            assert(packet[5] == case.action and packet[6] == 65537 and packet[7] == sequence)
+            assert(packet[8] == 1 and packet[9] == (case.target or 1), "wrong offer or target slot")
+            room_view(3, 1, sequence + 1, 1, 58, packet[11], market)
+            assert(not online.pending_action(), "fixture must acknowledge the first operation")
+        else
+            assert(not toast.visible and not online.pending_action(), "stale drag must clear the preview")
+        end
+        hit:fire("CursorEndDrag", release)
+        hit:fire("CursorClick", release)
+        assert(#shop_packets() == expected, "duplicate release or trailing click sent another operation")
+        assert(not stage:FindChild("ShopFront/Tooltip").visible, "trailing click must not select")
+    end)
+    OnDestroy()
+    if not ok then failures[#failures + 1] = case.name .. ": " .. tostring(err) end
+end
+assert(#failures == 0, table.concat(failures, "\n"))
+
+-- Drive the local reroll through the mounted button and the authoritative Lua host.
+local Host = require("autopets.room_host")
+local release_catalog = require("autopets.release_data")
+
+local function host_request(host, connection, packet, command)
+    return host:request(connection, {
+        round = packet[6] % 65536, sequence = packet[7], action = "shop", command = command,
+    }, 1)
+end
+
+local function host_room_view(state, ack, revision, remaining, omit_stock)
+    local shop = state.shop
+    local wire = {state.round, shop.tier, shop.gold, 0, 0, #shop.team}
+    for _, shelf in ipairs({shop.pets, shop.foods}) do
+        local codes = shelf == shop.pets and codec.pet_to_wire or codec.food_to_wire
+        for _, offer in ipairs(shelf) do
+            wire[#wire + 1] = offer and codes[offer.id] * (offer.frozen and -1 or 1) or 0
+        end
+    end
+    assert(#wire == 11, "host shelf layout must match the native room wire")
+    local team = assert(bridge.encode_formation(shop.team, "room", codec))
+    for i = 2, #team do wire[#wire + 1] = team[i] end
+    for i = #wire + 1, 41 do wire[i] = 0 end
+    for _, reward in ipairs(shop.rewards) do wire[#wire + 1] = assert(codec.pet_to_wire[reward.id]) end
+    handlers.AP_RoomView(nil, {revision or state.host_revision, 2, 65536 + state.round, state.seat,
+        state.next_sequence, 1, 0, false, {5,5,5,5,5,5,5,5}, {}, {}, {}, omit_stock and {} or wire,
+        ack or 0, remaining or 59})
+end
+
+local function find_same_roll_seed()
+    for candidate = 1, 100 do
+        local host = Host.new(candidate, {catalog = release_catalog, wait_ms = 0})
+        local connection = assert(host:connect("player", 0))
+        local shop = host.match.seats[1].shop
+        local pet, food = shop.pets[1], shop.foods[1]
+        assert(host:request(connection, {round = 1, sequence = 1, action = "shop",
+            command = {action = "reroll"}}, 1))
+        if pet.id == shop.pets[1].id and food.id == shop.foods[1].id then return candidate end
+    end
+    error("no deterministic same-species refill fixture")
+end
+
+local same_roll_seed = find_same_roll_seed()
+local room_same_id = {
+    {name = "unfrozen pet", shelf = "pets", path = offer1_path, x = offer_x[1],
+        to_x = team_x[1], to_y = team_y, action = 11, stale = true},
+    {name = "unfrozen food", shelf = "foods", path = "OfferFront/Food1", x = common.COORDS.shop_food_x[1],
+        to_x = team_x[1], to_y = team_y, action = 16, stale = true},
+    {name = "frozen pet", shelf = "pets", path = offer1_path, x = offer_x[1],
+        to_x = team_x[1], to_y = team_y, action = 11, frozen = true},
+    {name = "reward", shelf = "rewards", path = "OfferFront/Reward1", x = common.COORDS.shop_reward_x,
+        to_x = team_x[1], to_y = team_y, action = 11, reward = true},
+    {name = "rejected reroll", shelf = "foods", path = "OfferFront/Food1", x = common.COORDS.shop_food_x[1],
+        to_x = -340, to_y = -314, action = 17, rejected = true},
+    {name = "ACK without stock", shelf = "pets", path = offer1_path, x = offer_x[1],
+        to_x = team_x[1], to_y = team_y, action = 11, stale = true, missing_stock = true},
+    {name = "countdown", shelf = "pets", path = offer1_path, x = offer_x[1],
+        to_x = team_x[1], to_y = team_y, action = 11, countdown = true},
+}
+for _, case in ipairs(room_same_id) do
+    local orders = (case.countdown or case.rejected or case.missing_stock)
+        and {"ACK first"} or {"ACK first", "poll first"}
+    for _, order in ipairs(orders) do
+        sent, handlers = {}, {}
+        root, stage = build_mock_root()
+        script.object = root
+        OnStart()
+        local ok, err = pcall(function()
+            start_room_market_drag()
+            local host = Host.new(same_roll_seed, {catalog = release_catalog, wait_ms = 0})
+            local connection, views = host:connect("player", 0)
+            local shop = host.match.seats[1].shop
+            if case.action == 16 then assert(shop:apply({action = "buy", offer = 2, target = 1})) end
+            if case.frozen then assert(shop:apply({action = "freeze", kind = "pet", offer = 1, frozen = true})) end
+            if case.reward then shop.rewards[1] = {id = "alder_marmot", frozen = false} end
+            if case.rejected then shop.gold = 0 end
+            local before = assert(shop[case.shelf][1])
+            local initial = host.match:snapshot("player")
+            host_room_view(initial, 0, views[1].state.host_revision, 60)
+            local online = test_client.session.online_bridge
+            local cost = online.shop_snapshot()[case.shelf][1].cost
+            local hit = stage:FindChild(case.path .. "/Hit")
+            if not case.countdown then
+                stage:FindChild("ShopFront/BtnRerollHit"):fire("CursorClick")
+                local packets = shop_packets()
+                assert(#packets == 1 and packets[1][5] == 10, "mounted reroll was not submitted exactly once")
+            end
+            local release = drag_to(hit, case.x, shelf_y, case.to_x, case.to_y, 51)
+            if case.countdown then
+                host_room_view(initial, 0, views[1].state.host_revision + 1, 59)
+            else
+                local roll = shop_packets()[1]
+                local accepted, reason, updates = host_request(host, connection, roll, {action = "reroll"})
+                assert((accepted == true) ~= (case.rejected == true), reason)
+                local state = updates[1].state
+                assert(state.next_sequence == roll[7] + (case.rejected and 0 or 1))
+                local after = assert(shop[case.shelf][1])
+                assert(after.id == before.id and (after ~= before) == (case.stale == true),
+                    "the host must replace only the unfrozen same-species source")
+                local function ack() host_room_view(state, roll[11], state.host_revision) end
+                local function poll() host_room_view(state, 0, state.host_revision + 1, 58) end
+                if case.missing_stock then
+                    host_room_view(state, roll[11], state.host_revision, 59, true)
+                    assert(not online.pending_action())
+                    hit:fire("CursorEndDrag", release)
+                    assert(#shop_packets() == 1, "ACK alone must not make old stock actionable")
+                    poll()
+                elseif order == "ACK first" then
+                    ack()
+                    poll()
+                else
+                    poll()
+                    ack()
+                end
+            end
+            assert(not online.pending_action() and online.shop_snapshot()[case.shelf][1].cost == cost)
+            local sent_before = #shop_packets()
+            hit:fire("CursorEndDrag", release)
+            local packets = shop_packets()
+            if case.stale then
+                assert(#packets == sent_before and not online.pending_action(),
+                    "stale drag emitted an action for a replacement with the same species and price")
+                assert(not online.last_rejection(), "stale drag must stop before reaching the host")
+                local fresh = drag_to(hit, case.x, shelf_y, case.to_x, case.to_y, 52)
+                hit:fire("CursorEndDrag", fresh)
+                packets = shop_packets()
+            end
+            local action = packets[sent_before + 1]
+            assert(#packets == sent_before + 1 and action[5] == case.action
+                and action[7] == ((case.countdown or case.rejected) and 1 or 2) and action[8] == 1)
+            local command = case.action == 11 and {action = "buy", offer = 1,
+                target = 1, reward = case.reward == true}
+                or case.action == 16 and {action = "feed", offer = 1, target = 1}
+                or {action = "freeze", kind = "food", offer = 1}
+            assert(host_request(host, connection, action, command))
+        end)
+        OnDestroy()
+        if not ok then
+            failures[#failures + 1] = case.name .. " / " .. order .. ": " .. tostring(err)
+        else
+            print("PASS same-stock room " .. case.name .. " / " .. order)
+        end
+    end
+end
+
+local function arena_case(name, run)
+    sent, handlers = {}, {}
+    root, stage = build_mock_root()
+    script.object = root
+    OnStart()
+    local ok, err = pcall(function()
+        stage:FindChild("LobbyFront/BtnArenaHit"):fire("CursorClick")
+        local arena = assert(test_client.session and test_client.session.run)
+        test_client:close_mode_intro()
+        run(arena.shop)
+
+        -- The view carries Arena's runtime identity. The domain snapshots stay serializable.
+        local snap = arena:snapshot().shop
+        for _, shelf in ipairs({"pets", "foods", "rewards"}) do
+            for index, offer in pairs(arena.shop[shelf]) do
+                if offer then
+                    assert(offer.offer_uid == nil and snap[shelf][index].offer_uid == nil,
+                        "Arena offer identity must stay out of model and snapshot")
+                end
+            end
+        end
+    end)
+    OnDestroy()
+    if not ok then failures[#failures + 1] = name .. ": " .. tostring(err)
+    else print("PASS same-stock Arena " .. name) end
+end
+
+local arena_shop = require("autopets.turtle.shop")
+local function arena_same_roll_seed()
+    for candidate = 1, 100 do
+        local shop = arena_shop.new(candidate)
+        local before = shop.pets[1]
+        assert(shop:reroll())
+        if shop.pets[1].id == before.id and shop.pets[1].cost == before.cost then return candidate end
+    end
+    error("no deterministic Arena refill fixture")
+end
+
+local arena_seed = client_seed
+client_seed = arena_same_roll_seed()
+arena_case("same-price reroll", function(shop)
+    local before = assert(shop.pets[1])
+    local hit = stage:FindChild(offer1_path .. "/Hit")
+    local release = drag_to(hit, offer_x[1], shelf_y, team_x[1], team_y, 61)
+    assert(test_client:reroll())
+    local after = assert(shop.pets[1])
+    assert(after.id == before.id and after.cost == before.cost and after ~= before)
+    local gold = shop.gold
+    hit:fire("CursorEndDrag", release)
+    assert(shop.gold == gold and #shop.team == 0 and shop.pets[1] == after,
+        "stale Arena drag bought same-price replacement")
+    drag_between(hit, offer_x[1], shelf_y, team_x[1], team_y, 62)
+    assert(#shop.team == 1 and shop.gold == gold - after.cost)
+end)
+client_seed = arena_seed
+
+arena_case("in-place discount", function(shop)
+    local food = assert(shop.foods[1])
+    local hit = stage:FindChild("OfferFront/Food1/Hit")
+    local release = drag_to(hit, common.COORDS.shop_food_x[1], shelf_y, -340, -314, 63)
+    shop:discount_foods(1)
+    assert(shop.foods[1] == food and food.cost < food.base_cost)
+    hit:fire("CursorEndDrag", release)
+    assert(food.frozen, "in-place discount must preserve the drag source")
+end)
+
+arena_case("same-price generated food", function(shop)
+    local team = assert(shop:summon_shop("ant"))
+    local id = shop.foods[1].id
+    local cost = shop.foods[1].cost
+    local hit = stage:FindChild("OfferFront/Food1/Hit")
+    local release = drag_to(hit, common.COORDS.shop_food_x[1], shelf_y, -340, -314, 65)
+    assert(test_client:feed_food(1, team.slot))
+    local replacement = assert(shop:add_food_offer(id, {cost = cost}))
+    assert(shop.foods[1] == replacement)
+    hit:fire("CursorEndDrag", release)
+    assert(not replacement.frozen, "stale drag froze the same-price generated food")
+end)
+
+arena_case("same-price reward advances into slot", function(shop)
+    local team = assert(shop:summon_shop("ant"))
+    local catalog = shop.catalog
+    shop.catalog = setmetatable({pets_at_tier = function() return {catalog.pet_by_id.dodo} end}, {__index = catalog})
+    shop:add_xp(team, 5)
+    local before, after = shop.rewards[1], shop.rewards[2]
+    assert(before and after and before.id == after.id and before.cost == after.cost and before ~= after)
+    local hit = stage:FindChild("OfferFront/Reward1/Hit")
+    local x = common.COORDS.shop_reward_x
+    local release = drag_to(hit, x, shelf_y, -340, -314, 67)
+    assert(test_client:buy_pet(1, 2, true))
+    assert(shop.rewards[1] == after)
+    hit:fire("CursorEndDrag", release)
+    assert(not after.frozen, "stale drag froze the same-price replacement reward")
+    drag_between(hit, x, shelf_y, -340, -314, 68)
+    assert(after.frozen)
+end)
+
 assert(#failures == 0, table.concat(failures, "\n"))
 
 print("shop drag-and-drop & clean UX tests passed (" .. _VERSION .. ")")

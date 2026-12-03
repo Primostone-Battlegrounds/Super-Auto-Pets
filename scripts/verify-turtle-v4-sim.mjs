@@ -367,6 +367,11 @@ LuaRuntime.prototype.mountScript = function mountWithParams(options) {
 
 const imageAssets = new ImageAssetStore({ cacheDir: path.join(scratchRoot, 'image-cache') });
 
+function countExitRequests(session) {
+  return session.server.inbound().filter(({ name, values }) =>
+    name === 'AP_StageExit' || (name === 'AP_AuthAction' && Number(values[3]) === 5)).length;
+}
+
 function makeHelpers(session) {
   const findControl = trail => {
     let node = session.runtime.roots[0];
@@ -402,10 +407,17 @@ function makeHelpers(session) {
 
   const readText = trail => findControl(trail).text;
 
-  const startNamedBattle = () => {
-    const readyCount = () => session.server.inbound().filter(({ name, values }) =>
-      (name === 'AP_DuelRequest' || name === 'AP_RoomRequest') && values[0] === 1).length;
-    const readyBefore = readyCount();
+  const startNamedBattle = (mode = 'arena') => {
+    const inboundStart = session.server.inbound().length;
+    const readyMode = ({ name, values }) => {
+      if (name === 'AP_DuelRequest' && values[0] === 1) return 'duel';
+      if (name === 'AP_RoomRequest' && values[0] === 1) return 'room';
+      if (name === 'AP_AuthAction' && values[4] === 1) {
+        if (values[3] === 2) return 'duel';
+        if (values[3] === 3) return 'room';
+      }
+    };
+    const readyRequests = () => session.server.inbound().slice(inboundStart).filter(readyMode);
     const overlay = 'Stage/Overlays/';
     click('Stage/ShopFront/BtnBattleHit');
     assert.equal(findControl('Stage/Overlays').visible, true, 'First battle must open the team name picker');
@@ -424,8 +436,14 @@ function makeHelpers(session) {
     click(overlay + 'SettingsBody/ToggleShakeHit');
     const selected = prefixes[0] + suffixes[0];
     assert.equal(readText(overlay + 'ModalTitle'), selected);
-    assert.equal(readyCount(), readyBefore);
+    assert.equal(readyRequests().length, 0, 'Naming must not send READY before confirmation');
     click(overlay + 'NameCommitHit');
+    const ready = readyRequests();
+    assert.equal(ready.length, mode === 'arena' ? 0 : 1, `Unexpected READY count after ${mode} name confirmation`);
+    if (mode !== 'arena') {
+      assert.equal(readyMode(ready[0]), mode, 'READY must target the selected online mode');
+      assert.equal(ready[0].playerIndex, 1, 'READY must come from Player 1');
+    }
     return selected;
   };
 
@@ -538,24 +556,24 @@ for (const cfg of [
   // Capture Lobby (clean initial state)
   report.push(await auditAndCapture(`sim-lobby-${cfg.tag}.png`, `Lobby (${cfg.tag})`));
 
-  // Lobby Solo Exit modal verification (Confirm emits real AP_StageExit -> server f.settleStage())
-  const exitBefore = session.server.inbound().filter(e => e.name === 'AP_StageExit').length;
+  // Lobby Solo Exit modal verification (Confirm sends one stage exit request)
+  const exitBefore = countExitRequests(session);
   click('Stage/LobbyFront/BtnExitHit');
   assert.equal(findControl('Stage/Overlays').visible, true, 'BtnExitHit must open Exit modal');
   assert.equal(readText('Stage/Overlays/ModalTitle'), '退出游戏');
   assert.match(readText('Stage/Overlays/GuideBody'), /千星官方退出结算/);
   assert.match(readText('Stage/Overlays/GuideBody'), /ESC/);
   assert.equal(readText('Stage/Overlays/BtnCloseLabel'), '留在这里');
-  assert.equal(findControl('Stage/Overlays/BtnConfirmBg').visible, true, 'Solo exit modal must show BtnConfirm');
+  assert.equal(findControl('Stage/Overlays/BtnConfirmLabel').visible, true, 'Solo exit modal must show BtnConfirm');
   assert.equal(readText('Stage/Overlays/BtnConfirmLabel'), '确认退出');
   click('Stage/Overlays/BtnCloseHit');
   assert.equal(findControl('Stage/Overlays').visible, false, 'BtnCloseHit must close Solo Exit modal');
   assert.equal(findControl('Stage/LobbyFront').visible, true, 'BtnCloseHit must keep player in Lobby');
-  assert.equal(session.server.inbound().filter(e => e.name === 'AP_StageExit').length, exitBefore, 'Cancel must NOT emit AP_StageExit');
+  assert.equal(countExitRequests(session), exitBefore, 'Cancel must not send an exit request');
   click('Stage/LobbyFront/BtnExitHit');
   click('Stage/Overlays/BtnConfirmHit');
   assert.equal(findControl('Stage/Overlays').visible, false, 'BtnConfirmHit must close Solo Exit modal');
-  assert.equal(session.server.inbound().filter(e => e.name === 'AP_StageExit').length, exitBefore + 1, 'Solo Confirm Exit must emit AP_StageExit');
+  assert.equal(countExitRequests(session), exitBefore + 1, 'Solo Confirm Exit must send one exit request');
 
   // Arena Shop: verify first-entry mode_intro modal, dismiss cleanly, then buy, reroll, freeze, feed
   click('Stage/LobbyFront/BtnArenaHit');
@@ -743,7 +761,7 @@ modeReceipts.arena = {
   });
   assert.equal(session.mountError, null, `Duel mountError: ${session.mountError}`);
   for (let i = 0; i < 4; i++) simSession.stepPlay(session, 1 / 60);
-  const { findControl, click, readText, startNamedBattle } = makeHelpers(session);
+  const { findControl, screenRect, click, readText, startNamedBattle } = makeHelpers(session);
 
   // (a) Unsynced click-to-retry: clicking BtnRoomHit / BtnDuelHit BEFORE AP_GameLobby must fire retry AP_GameChooseMode(mode=0) and show /重试同步/!
   for (const [btn, forbiddenMode] of [['Stage/LobbyFront/BtnRoomHit', 8], ['Stage/LobbyFront/BtnDuelHit', 2]]) {
@@ -767,17 +785,32 @@ modeReceipts.arena = {
   assert.match(readText('Stage/LobbyFront/Subtitle'), /已进入 2 人/);
 
   // Multiplayer-safe Lobby Exit modal verification (present > 1 must hide BtnConfirm and show ESC guidance)
-  const mpExitBefore = session.server.inbound().filter(e => e.name === 'AP_StageExit').length;
+  const mpExitBefore = countExitRequests(session);
   click('Stage/LobbyFront/BtnExitHit');
   assert.equal(findControl('Stage/Overlays').visible, true, 'BtnExitHit must open Multiplayer Exit modal');
   assert.equal(readText('Stage/Overlays/ModalTitle'), '退出游戏');
   assert.match(readText('Stage/Overlays/GuideBody'), /多人房间/);
   assert.match(readText('Stage/Overlays/GuideBody'), /退出奇域/);
+  assert.equal(findControl('Stage/Overlays/BtnCloseLabel').visible, true, 'Multiplayer exit modal must show BtnClose');
   assert.equal(readText('Stage/Overlays/BtnCloseLabel'), '知道了');
-  assert.equal(findControl('Stage/Overlays/BtnConfirmBg').visible, false, 'Multiplayer exit modal must hide BtnConfirm');
+  assert.equal(findControl('Stage/Overlays/BtnConfirmLabel').visible, false, 'Multiplayer exit modal must hide BtnConfirm');
+  assert.equal(findControl('Stage/Overlays/BtnConfirmHit').visible, false, 'Multiplayer exit modal must hide the confirm hit area');
+  assert.equal(findControl('Stage/Overlays/NameCommitLabel').visible, false, 'Multiplayer exit modal must hide NameCommit');
+
+  // The old confirm center was 118 units right of the centered close button on the 720-unit modal.
+  const { cx, cy } = screenRect(findControl('Stage/Overlays/BtnCloseHit'));
+  const confirmX = cx + 118 * screenRect(findControl('Stage/Overlays/ModalPaper')).w / 720;
+  const hit = simSession.hitPlayControl(session, confirmX, cy);
+  assert.notEqual(hit?.Id, findControl('Stage/Overlays/BtnConfirmHit').Id, 'The old confirm position must not hit BtnConfirm');
+  assert.notEqual(hit?.Id, findControl('Stage/Overlays/NameCommitHit').Id, 'The old confirm position must not hit NameCommit');
+  simSession.injectPlayPointer(session, 'down', confirmX, cy);
+  simSession.injectPlayPointer(session, 'up', confirmX, cy);
+  simSession.stepPlay(session, 1 / 60);
+  assert.equal(findControl('Stage/Overlays').visible, true, 'Clicking the old confirm position must keep the modal open');
+  assert.equal(countExitRequests(session), mpExitBefore, 'Clicking the old confirm position must not send an exit request');
   click('Stage/Overlays/BtnCloseHit');
   assert.equal(findControl('Stage/Overlays').visible, false, 'BtnCloseHit must close Multiplayer Exit modal');
-  assert.equal(session.server.inbound().filter(e => e.name === 'AP_StageExit').length, mpExitBefore, 'Multiplayer exit modal must NOT emit AP_StageExit');
+  assert.equal(countExitRequests(session), mpExitBefore, 'Multiplayer exit modal must not send an exit request');
 
   // (c) Player 1 clicks BtnDuelHit -> real AP_GameChooseMode(2, false, reqId) sent!
   click('Stage/LobbyFront/BtnDuelHit');
@@ -868,7 +901,7 @@ modeReceipts.arena = {
 
   // Player 1 confirms the team name and transmits AP_DuelRequest(action=1).
   simSession.setPlayView(session, 1);
-  const duelName = startNamedBattle();
+  const duelName = startNamedBattle('duel');
   const p1Ready = session.server.inbound().filter(e => e.playerIndex === 1 && e.name === 'AP_DuelRequest' && e.values[0] === 1).at(-1);
   assert.ok(p1Ready, 'P1 must transmit real AP_DuelRequest(action=1 ready)');
 
@@ -1023,6 +1056,7 @@ for (const cfg of [
   click('Stage/Overlays/BtnCloseHit');
   assert.equal(findControl('Stage/Overlays').visible, false, 'BtnCloseHit must dismiss P1 Room mode_intro modal');
 
+  assert.equal(readText('Stage/TopHud/WinsVal'), '0胜', 'A legacy market keeps the old shop wins display');
   // Publish authoritative zero before the first battle; slot 5 encodes wins + 1.
   const r1P1ZeroWins = packShopWire({ ...r1P1ShopFields, winsSlot: 1 });
   session.server.sendToClient('AP_RoomView', [++rev, 2, roomGeneration + 1, 1, 1, 2, 0, false, lives8, zeros8, zeros8, zeros8, r1P1ZeroWins, 0, 45], { target: 'Player1' });
@@ -1067,7 +1101,7 @@ for (const cfg of [
   }
 
   // Player 1 confirms the team name and transmits AP_RoomRequest(action=1).
-  const roomName = startNamedBattle();
+  const roomName = startNamedBattle('room');
   const rReady = session.server.inbound().filter(e => e.playerIndex === 1 && e.name === 'AP_RoomRequest' && e.values[0] === 1).at(-1);
   assert.ok(rReady, 'P1 must send real AP_RoomRequest(action=1 ready)');
 
@@ -1075,6 +1109,7 @@ for (const cfg of [
   const readyRevision = ++rev;
   const roomNext = rReady.values[2] + 1;
   const rOut = wireOracle.room.outcome;
+  assert.equal(rOut, 2, 'Room Round 1 must be a loss so its authoritative total stays zero');
   const r1Lives = [rOut === 2 ? 4 : 5, rOut === 1 ? 4 : 5, 5, 4, 5, 4, 5, 4];
   const r1Opps = [2, 1, 4, 3, 6, 5, 8, 7];
   const r1Res = [rOut, rOut === 1 ? 2 : (rOut === 2 ? 1 : 3), 1, 2, 1, 2, 1, 2];
@@ -1141,10 +1176,11 @@ for (const cfg of [
 
   if (r1Lives[0] !== 4) sendBattleLives(r1Lives[0]);
 
-  // Skip battle -> Round 1 settlement (verify P1-1: button says 等待下一轮 and sends AP_RoomRequest(0), never app.restart!)
+  // Skip battle -> confirm Round 1 settlement, then verify waiting sync after the server receipt.
   click('Stage/BattleFront/BtnSkipHit');
   assert.match(readText('Stage/SettlementFront/ModeBadge'), /八人吃鸡锦标赛/);
   assert.equal(readText('Stage/Summary'), '第 1 轮 · ' + roomName);
+  assert.equal(readText('Stage/WinVal'), '0 胜', 'Room Round 1 settlement must preserve authoritative zero');
   const { paint: settlementPaint } = simSession.playSnapshot(session, { paint: true });
   const settlementPaper = findControl('Stage/SettlementBase/CardPaper');
   const paperIndex = settlementPaint.findIndex(item => item.id === settlementPaper.Id);
@@ -1156,13 +1192,33 @@ for (const cfg of [
       `${name} must paint above the settlement paper (${cfg.tag})`);
     assert.ok(Math.abs(screenRect(control).cy - ribbonY) < 0.01, `${name} must align with the settlement ribbon (${cfg.tag})`);
   }
-  assert.equal(readText('Stage/SettlementFront/BtnNextRoundLabel'), '等待下一轮', 'Mid-match server room settlement must say 等待下一轮');
+  assert.equal(readText('Stage/SettlementFront/BtnNextRoundLabel'), '确认下一轮', 'Unconfirmed room settlement must say 确认下一轮');
   if (cfg.fullVerify) {
-    const syncBefore = session.server.inbound().filter(e => e.playerIndex === 1 && e.name === 'AP_RoomRequest' && e.values[0] === 0).length;
+    const roomRequestsSince = index => session.server.inbound().slice(index).filter(e => e.playerIndex === 1 && e.name === 'AP_RoomRequest');
+    const advanceBefore = session.server.inbound().length;
     click('Stage/SettlementFront/BtnNextRoundHit');
-    const syncAfter = session.server.inbound().filter(e => e.playerIndex === 1 && e.name === 'AP_RoomRequest' && e.values[0] === 0).length;
-    assert.equal(syncAfter, syncBefore + 1, 'Clicking 等待下一轮 must send AP_RoomRequest(action=0) sync, not restart');
-    assert.equal(findControl('Stage/SettlementFront').visible, true, 'Must stay on settlement until server advances round');
+    const advances = roomRequestsSince(advanceBefore);
+    assert.deepEqual(advances.map(e => e.values[0]), [2], 'Clicking 确认下一轮 must send one room advance request');
+    const [advance] = advances;
+    session.server.sendToClient('AP_RoomView', [++rev, 4, roomGeneration + 1, 1, advance.values[2] + 1, 2, 0, true, r1Lives, zeros8, r1Opps, r1Res, r1P1After, advance.values[6], 20], { target: 'Player1' });
+    simSession.stepPlay(session, 1 / 60);
+    assert.equal(readText('Stage/SettlementFront/BtnNextRoundLabel'), '等待下一轮', 'Confirmed room settlement must say 等待下一轮');
+    const syncBefore = session.server.inbound().length;
+    click('Stage/SettlementFront/BtnNextRoundHit');
+    assert.deepEqual(roomRequestsSince(syncBefore).map(e => e.values[0]), [0], 'Clicking 等待下一轮 must send one room sync request');
+    const assertWaiting = () => {
+      assert.equal(findControl('Stage/SettlementFront').visible, true, 'Must stay on settlement until server advances round');
+      assert.equal(readText('Stage/SettlementFront/BtnNextRoundLabel'), '等待下一轮');
+      assert.equal(readText('Stage/WinVal'), '0 胜', 'Waiting in Round 1 must preserve the confirmed total');
+    };
+    const idleBefore = session.server.inbound().length;
+    simSession.stepPlay(session, 3);
+    assert.deepEqual(roomRequestsSince(idleBefore), [], 'A confirmed advance must not be retried while waiting');
+    assertWaiting();
+    // A sync response can still report the confirmed Round 1, using a legacy market.
+    session.server.sendToClient('AP_RoomView', [++rev, 4, roomGeneration + 1, 1, advance.values[2] + 1, 2, 0, true, r1Lives, zeros8, r1Opps, r1Res, r1P1After, 0, 17], { target: 'Player1' });
+    simSession.stepPlay(session, 1 / 60);
+    assertWaiting();
   }
 
   // Simulate disconnect/reconnect recovery into Round 2 authoritative AP_RoomView!
@@ -1177,6 +1233,7 @@ for (const cfg of [
     simSession.stepPlay(session, 1 / 60);
     assert.match(readText('Stage/TopHud/RoundVal'), /第2轮/, 'Reconnect AP_RoomView must seamlessly restore Round 2 shop');
     assert.equal(readText('Stage/TopHud/GoldVal'), '10');
+    assert.equal(readText('Stage/TopHud/WinsVal'), '0胜', 'Round 2 shop must still show zero before the first win');
   }
 
   // Round 1 was a loss; the next settlement supplies P1's first win.

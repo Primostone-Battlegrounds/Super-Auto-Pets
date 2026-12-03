@@ -42,7 +42,12 @@ local function test_native_first_battle_button()
     local client
     local package_mock = {
         ui_common = common,
-        ui_shop = {render_hud = noop, render = noop, reset_juice = noop},
+        ui_shop = {
+            render_hud = noop,
+            render = noop,
+            reset_juice = noop,
+            food_slot_count = require("turtle_ui_shop").food_slot_count,
+        },
         ui_overlays = overlays,
         ui_battle = {render = function() rendered_battles = rendered_battles + 1 end},
         create_client = function(opts)

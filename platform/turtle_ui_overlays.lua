@@ -389,7 +389,7 @@ function M.render_overlays(stage, vm, standings_open, online_lb)
     if picker then
         common.set_vis(ov, true)
         render_team_name(ov, picker, vm.team_name_busy)
-        return
+        return "suffix", picker
     end
     local show_settings = vm.settings_open == true
     local abandon = vm.confirm_abandon
@@ -421,6 +421,7 @@ function M.render_overlays(stage, vm, standings_open, online_lb)
         close_lbl.text = "保留本局"
         local cl = common.opt_child(ov, "BtnConfirmLabel")
         if cl then cl.text = "确认放弃" end
+        return "abandon", abandon
     elseif show_confirm then
         local ended_settle = vm.screen == "settlement" and vm.settlement and vm.settlement.ended == true
         common.set_btn_pos(ov, "BtnClose", -118, -162); common.set_btn_pos(ov, "BtnConfirm", 118, -162)
@@ -429,11 +430,13 @@ function M.render_overlays(stage, vm, standings_open, online_lb)
         close_lbl.text = ended_settle and "留在结算" or "继续游玩"
         local cl = common.opt_child(ov, "BtnConfirmLabel")
         if cl then cl.text = "返回大厅" end
+        return "lobby"
     elseif show_solo_exit then
         common.set_btn_pos(ov, "BtnClose", -118, -162); common.set_btn_pos(ov, "BtnConfirm", 118, -162)
         ov:GetChild("ModalTitle").text, gb.text, close_lbl.text = "退出游戏", EXIT_SOLO_TEXT, "留在这里"
         local cl = common.opt_child(ov, "BtnConfirmLabel")
         if cl then cl.text = "确认退出" end
+        return "exit"
     else
         common.set_btn_pos(ov, "BtnClose", 0, -162)
         if show_settings then
