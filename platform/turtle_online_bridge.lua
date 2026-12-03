@@ -724,6 +724,8 @@ function M.new(opts)
     function api.detach()
         unreg_all()
         connected, lb.pending, pending_act = false, nil, nil
+        -- An active Room waits for a fresh view after the handlers are rebound.
+        if match and match.mode == "room" and match.active then disconnected = true end
         -- Reattaching to the same generation must still reject older or duplicate views.
         if not lb.lifecycle then last_rev, last_ver = 0, 0 end
         lobby_requests = {}

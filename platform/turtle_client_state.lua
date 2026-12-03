@@ -381,9 +381,25 @@ local function name_ready_pending(ses, picker)
     return picker.sending or (picker.submission and action and action.round == 1 and action.action == 1) or false
 end
 
+function client:room_battle_starting()
+    local ses = self.session
+    if self.screen ~= "shop" or not ses or ses.mode ~= "room"
+        or not session_mod.is_server_authoritative(ses) then return false end
+    local bridge = ses.online_bridge
+    if not bridge.is_connected() or bridge.is_disconnected() then return false end
+    local snap = bridge.room_snapshot()
+    if not snap or snap.mode ~= "room" or not snap.active
+        or (ses.match_id and snap.match_id ~= ses.match_id) then return false end
+    return snap.phase == "battle" or (snap.phase == "preparation"
+        and (snap.ready == true or ses.waiting_opponent == true)
+        and type(snap.remaining) == "number" and snap.remaining <= 0)
+end
+
 function client:request_battle()
     local ses = self.session
     if self.screen ~= "shop" or not ses then return false end
+    if ses.mode == "room" and ses.online_bridge and ses.online_bridge.is_disconnected() then return false end
+    if self:room_battle_starting() then return false end
     local snap = ses.mode ~= "arena" and session_mod.room_snapshot(ses) or nil
     capture_name_scope(ses, snap)
     if not name_scope_matches(ses, snap) then return fail(self, "wrong_phase") end
@@ -731,6 +747,7 @@ function client:view_model()
         team_name_picker = picker,
         team_name_busy = picker and name_ready_pending(ses, picker) or false,
         waiting_opponent = ses and ses.waiting_opponent == true or false,
+        battle_starting = self:room_battle_starting(),
         lobby = {modes = self.formal and FORMAL_MODES or session_mod.MODES, formal = self.formal, can_continue = self:can_continue(),
             guide_steps = self.formal and FORMAL_GUIDE_STEPS or session_mod.GUIDE_STEPS,
             tip = beginner_tip(self, shop_vm), petpedia_total = ped_vm.counts.all},

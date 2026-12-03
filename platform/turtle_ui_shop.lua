@@ -297,13 +297,21 @@ local function render_dock(shop_front, vm, shop_vm, show_fb)
     sell_lbl.text = can_sell and string.format("出售 +%d", sell_val) or "出售"
     shop_front:GetChild("BtnSellBg").imageColor = can_sell and C.btn_danger or C.btn_dis
     local waiting = vm.waiting_opponent == true
-    shop_front:GetChild("BtnBattleLabel").text = waiting and "等待对手…" or "出战!"
-    shop_front:GetChild("BtnBattleBg").imageColor = (shop_vm.can_battle and not waiting) and C.btn_pri or C.btn_dis
+    local starting = vm.battle_starting == true
+    local syncing = vm.mode == "room" and vm.hud and vm.hud.disconnected == true
+    local starting_text = "正在开战…"
+    shop_front:GetChild("BtnBattleLabel").text = syncing and "等待同步…"
+        or (starting and starting_text or (waiting and "等待对手…" or "出战!"))
+    shop_front:GetChild("BtnBattleBg").imageColor = (shop_vm.can_battle and not waiting and not starting and not syncing)
+        and C.btn_pri or C.btn_dis
+    shop_front:GetChild("BtnBattleHit"):SetActive(not starting and not syncing)
     local fb = vm.last_feedback
+    if vm.mode == "room" and fb and fb.reason == "disconnected" then fb = nil end
     local wait_msg = vm.mode == "room" and "已就绪，等待其他玩家…" or "已就绪，等待对手…"
     local toast = shop_front:GetChild("ToastBar")
     local novice_hint = shop_vm.team_size == 0 and not vm.mode_intro_open and vm.hud and vm.hud.beginner_tip
-    local msg = waiting and wait_msg or ((show_fb and fb and fb.text ~= "") and fb.text or novice_hint) or ""
+    local msg = syncing and "连接已断开，等待重新同步…" or (starting and starting_text)
+        or (waiting and wait_msg or ((show_fb and fb and fb.text ~= "") and fb.text or novice_hint) or "")
     toast.text = msg
     common.set_img_vis(toast, msg ~= "")
 end
