@@ -1,0 +1,46 @@
+{
+  "animal_id": "rat",
+  "version": 1,
+  "head_bbox": [
+    -16.0,
+    0.0,
+    44.0,
+    44.0
+  ],
+  "visible_eyes": 1,
+  "eye_style": "dark",
+  "eye_centers_hint": [
+    [
+      18.2,
+      19.5
+    ]
+  ],
+  "max_eye_dy": 4.0,
+  "snout_or_beak_bbox": [
+    32.0,
+    10.0,
+    44.0,
+    24.0
+  ],
+  "anatomy_hints": {
+    "no_stray_arcs": false,
+    "connect_limbs": true,
+    "key_parts": [
+      "round_pink_ears",
+      "pink_nose",
+      "pale_belly",
+      "paws",
+      "curved_pink_tail"
+    ],
+    "occlusion_order": [
+      "curved_pink_tail",
+      "far_ear",
+      "body",
+      "pale_belly",
+      "feet",
+      "head",
+      "near_ear",
+      "front_paws"
+    ]
+  }
+}

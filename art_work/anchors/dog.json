@@ -1,0 +1,50 @@
+{
+  "animal_id": "dog",
+  "version": 1,
+  "head_bbox": [
+    -10.0,
+    0.0,
+    42.0,
+    44.0
+  ],
+  "visible_eyes": 2,
+  "eye_style": "dark",
+  "eye_centers_hint": [
+    [
+      9.6,
+      21.3
+    ],
+    [
+      27.9,
+      22.6
+    ]
+  ],
+  "max_eye_dy": 3.5,
+  "snout_or_beak_bbox": [
+    13.0,
+    4.0,
+    30.0,
+    17.0
+  ],
+  "anatomy_hints": {
+    "no_stray_arcs": false,
+    "connect_limbs": true,
+    "key_parts": [
+      "floppy_ears",
+      "cream_muzzle",
+      "cream_chest",
+      "paws",
+      "wagging_tail"
+    ],
+    "occlusion_order": [
+      "wagging_tail",
+      "far_legs",
+      "body",
+      "cream_chest",
+      "near_legs",
+      "far_ear",
+      "head",
+      "near_ear"
+    ]
+  }
+}

@@ -362,7 +362,7 @@ export function nativeTurtle(parse, { friendDuel, buildProfile, formal, buildSta
   const enableFriendDuel = resolveFriendDuel({ friendDuel, buildProfile, formal });
   const layout = turtleLayout({ friendDuel: enableFriendDuel });
   const layoutMetrics = countLayoutMetrics(layout);
-  // A4.4 Widget Budget Ledger: 850 baseline + 75 pool layers (6x44+4x40+36+2x24=508) - 10 HpRim displacement = 915 <= 920 (85 margin below 1,000 hard limit)
+  // A5 Widget Budget Ledger: 11x44L + 2x24L PortraitPool (532 layers) with -21 reclaimed widgets = 916 (--solo) / 918 (--with-friend) <= 920
   assert.ok(layoutMetrics.total <= WIDGET_BUDGET_CAP, `Layout exceeds ${WIDGET_BUDGET_CAP} control budget (${layoutMetrics.total})`);
   assert.ok(layoutMetrics.maxChildren <= 48, `Container exceeds 48 child budget (${layoutMetrics.maxChildren})`);
   const { libraryScripts, entrySource } = bundleTurtlePackages(parse, buildStartupLog, { friendDuel: enableFriendDuel });

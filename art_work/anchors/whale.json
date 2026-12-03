@@ -1,0 +1,37 @@
+{
+  "animal_id": "whale",
+  "version": 1,
+  "head_bbox": [
+    -6.0,
+    -30.0,
+    44.0,
+    18.0
+  ],
+  "visible_eyes": 1,
+  "eye_style": "dark",
+  "eye_centers_hint": [
+    [
+      10.5,
+      -8.5
+    ]
+  ],
+  "max_eye_dy": 4.0,
+  "anatomy_hints": {
+    "no_stray_arcs": true,
+    "connect_limbs": true,
+    "key_parts": [
+      "ribbed_belly",
+      "tail_fluke",
+      "pectoral_flipper",
+      "smile",
+      "blush"
+    ],
+    "occlusion_order": [
+      "tail_fluke",
+      "body",
+      "ribbed_belly",
+      "pectoral_flipper",
+      "face"
+    ]
+  }
+}

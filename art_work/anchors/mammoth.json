@@ -1,0 +1,45 @@
+{
+  "animal_id": "mammoth",
+  "version": 1,
+  "head_bbox": [
+    -6.0,
+    -20.0,
+    36.0,
+    26.0
+  ],
+  "visible_eyes": 1,
+  "eye_style": "dark",
+  "eye_centers_hint": [
+    [
+      14.0,
+      5.5
+    ]
+  ],
+  "max_eye_dy": 4.0,
+  "snout_or_beak_bbox": [
+    18.0,
+    -35.0,
+    45.0,
+    0.0
+  ],
+  "anatomy_hints": {
+    "no_stray_arcs": true,
+    "connect_limbs": true,
+    "key_parts": [
+      "trunk",
+      "tusks",
+      "head_crest",
+      "pillar_legs"
+    ],
+    "occlusion_order": [
+      "tail",
+      "far_legs",
+      "body",
+      "far_tusk",
+      "trunk",
+      "near_legs",
+      "head",
+      "near_tusk"
+    ]
+  }
+}

@@ -316,9 +316,9 @@ class ArtPipelineQATests(unittest.TestCase):
         self.assertLess(audit["thin_appendage_recall"], 0.74)
 
     def test_manifest_truthful_provenance_and_sha256_integrity(self) -> None:
-        """Verify truthful provenance & exact SHA-256 integrity for master + anchor + fitted JSON + top-level scripts."""
+        """Verify truthful provenance & exact SHA-256 integrity for all 33 committed v7 assets (7 M1 + 26 M2) + 35 verified keeps (68/68 audited)."""
         manifest = json.loads((REPO_ROOT / "art_work" / "asset_manifest.json").read_text(encoding="utf-8"))
-        self.assertEqual(manifest.get("feature_branch"), "wt/art-pipeline")
+        self.assertEqual(manifest.get("feature_branch"), "work/reasons-canvas")
         self.assertEqual(manifest.get("fitter_version"), "v7.0_anchored_paired_outline")
         self.assertEqual(
             manifest.get("fitter_sha256"),
@@ -334,18 +334,38 @@ class ArtPipelineQATests(unittest.TestCase):
         )
 
         rep7 = {"skunk", "penguin", "zombie_cricket", "gorilla", "boar", "elephant", "leopard"}
+        m2_expected = {
+            "sheep", "ram", "camel", "dog", "rat", "dodo", "crab",
+            "cricket", "snail", "zombie_fly", "fly", "shark", "whale",
+            "bison", "cow", "hippo", "mammoth", "deer", "wolverine", "squirrel",
+            "cat", "tiger", "monkey", "parrot", "turkey", "dragon",
+        }
+        keep35_expected = {
+            "peacock", "sloth", "dolphin", "ant", "armadillo", "badger", "beaver", "bee",
+            "blowfish", "bus", "chick", "crocodile", "dirty_rat", "duck", "fish", "flamingo",
+            "giraffe", "hedgehog", "horse", "kangaroo", "mosquito", "otter", "ox", "pig",
+            "pigeon", "rabbit", "rhino", "rooster", "scorpion", "seal", "snake", "spider",
+            "swan", "turtle", "worm",
+        }
         seen_rep7 = set()
-        hist_count = 0
+        seen_m2 = set()
+        seen_keep = set()
 
         for key, entry in manifest["assets"].items():
             aid = entry["id"]
-            if aid in rep7:
-                seen_rep7.add(aid)
+            if aid in rep7 or aid in m2_expected:
                 self.assertNotIn("style_reference", entry, f"Stale style_reference must be removed from {aid}")
-                self.assertEqual(entry.get("source"), "regenerated_m1_v7")
                 self.assertEqual(entry.get("master_recovery_status"), "committed_in_repo")
-                self.assertEqual(entry.get("review_status"), "m1_verified")
                 self.assertIs(entry.get("qa_pass"), True)
+                if aid in rep7:
+                    seen_rep7.add(aid)
+                    self.assertEqual(entry.get("source"), "regenerated_m1_v7")
+                    self.assertEqual(entry.get("review_status"), "m1_verified")
+                else:
+                    seen_m2.add(aid)
+                    self.assertEqual(entry.get("source"), "regenerated_m2_v7")
+                    self.assertEqual(entry.get("review_status"), "m2_verified")
+                    self.assertEqual(entry.get("status"), "m2_verified")
 
                 mp = REPO_ROOT / entry["master_artwork"]
                 ap = REPO_ROOT / entry["anchor_file"]
@@ -357,13 +377,16 @@ class ArtPipelineQATests(unittest.TestCase):
                 self.assertEqual(hashlib.sha256(ap.read_bytes()).hexdigest(), entry["anchor_sha256"])
                 self.assertEqual(hashlib.sha256(fp.read_bytes()).hexdigest(), entry["fitted_json_sha256"])
             else:
-                hist_count += 1
-                self.assertEqual(entry.get("status"), "historical_pr104_unverified")
+                seen_keep.add(aid)
+                self.assertIn(aid, keep35_expected, f"Unexpected non-v7 asset: {aid}")
                 self.assertEqual(entry.get("master_recovery_status"), "unrecovered_historical_session")
-                self.assertEqual(entry.get("review_status"), "pending_m2_review")
+                self.assertEqual(entry.get("review_status"), "m2_visual_verified_keep")
+                self.assertIsNone(entry.get("fitted_json_sha256"))
 
         self.assertEqual(seen_rep7, rep7)
-        self.assertEqual(hist_count, 61)
+        self.assertEqual(seen_m2, m2_expected)
+        self.assertEqual(seen_keep, keep35_expected)
+        self.assertEqual(len(seen_rep7) + len(seen_m2) + len(seen_keep), 68)
 
     def test_clean_env_reproducibility_without_tmp_probe_dir(self) -> None:
         """

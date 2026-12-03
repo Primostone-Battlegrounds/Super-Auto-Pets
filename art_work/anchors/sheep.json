@@ -1,0 +1,48 @@
+{
+  "animal_id": "sheep",
+  "version": 1,
+  "head_bbox": [
+    -4.0,
+    -8.0,
+    38.0,
+    42.0
+  ],
+  "visible_eyes": 2,
+  "eye_style": "dark",
+  "eye_centers_hint": [
+    [
+      9.0,
+      11.3
+    ],
+    [
+      27.1,
+      11.7
+    ]
+  ],
+  "max_eye_dy": 3.0,
+  "snout_or_beak_bbox": [
+    14.0,
+    -4.0,
+    24.0,
+    7.0
+  ],
+  "anatomy_hints": {
+    "no_stray_arcs": false,
+    "connect_limbs": true,
+    "key_parts": [
+      "wool_fleece",
+      "head_puff",
+      "brown_face",
+      "ears",
+      "hooves"
+    ],
+    "occlusion_order": [
+      "far_legs",
+      "body",
+      "near_legs",
+      "ears",
+      "head",
+      "head_puff"
+    ]
+  }
+}

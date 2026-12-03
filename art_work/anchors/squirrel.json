@@ -1,0 +1,49 @@
+{
+  "animal_id": "squirrel",
+  "version": 1,
+  "head_bbox": [
+    2.0,
+    2.0,
+    44.0,
+    38.0
+  ],
+  "visible_eyes": 2,
+  "eye_style": "dark",
+  "eye_centers_hint": [
+    [
+      20.5,
+      20.0
+    ],
+    [
+      37.5,
+      20.5
+    ]
+  ],
+  "max_eye_dy": 3.0,
+  "snout_or_beak_bbox": [
+    25.0,
+    6.0,
+    39.0,
+    17.0
+  ],
+  "anatomy_hints": {
+    "no_stray_arcs": false,
+    "connect_limbs": true,
+    "key_parts": [
+      "fluffy_tail",
+      "face_mask",
+      "buck_tooth",
+      "ears",
+      "paws"
+    ],
+    "occlusion_order": [
+      "tail",
+      "far_leg",
+      "body",
+      "belly",
+      "near_leg",
+      "paws",
+      "head"
+    ]
+  }
+}

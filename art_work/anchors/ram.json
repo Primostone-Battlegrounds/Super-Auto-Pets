@@ -1,0 +1,47 @@
+{
+  "animal_id": "ram",
+  "version": 1,
+  "head_bbox": [
+    6.0,
+    -4.0,
+    38.0,
+    32.0
+  ],
+  "visible_eyes": 2,
+  "eye_style": "dark",
+  "eye_centers_hint": [
+    [
+      16.7,
+      11.8
+    ],
+    [
+      31.2,
+      13.1
+    ]
+  ],
+  "max_eye_dy": 3.5,
+  "snout_or_beak_bbox": [
+    21.0,
+    -3.0,
+    34.0,
+    9.0
+  ],
+  "anatomy_hints": {
+    "no_stray_arcs": false,
+    "connect_limbs": true,
+    "key_parts": [
+      "spiral_horns",
+      "wool_fleece",
+      "brown_face",
+      "hooves"
+    ],
+    "occlusion_order": [
+      "far_legs",
+      "body",
+      "near_legs",
+      "far_horn",
+      "head",
+      "near_horn"
+    ]
+  }
+}

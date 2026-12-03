@@ -5,8 +5,8 @@
 //   - Graphical Settlement Stats Ribbon (Trophy 105115 + 5 Hearts + Hourglass 103139)
 //   - Shared 13-slot PortraitPool: 11x44L + 2x24L (532 layers, maxChildren 45 <= 48)
 //   - Widget Budget Reclamation (A5): removed 1 dead LivesIcon + 8 redundant *Paper double-frames
-//     + 12 compact pill button *Bg plates (TopHud 4, LobbyFront 7/5, PetpediaFront 1)
-//     -> Total controls = 918 diagnostic / 908 formal <= 920 (>= 82 safety margin below 1,000 hard limit)
+//     + 12 compact pill button *Bg plates (TopHud 4, LobbyFront 7/6, PetpediaFront 1)
+//     -> Total controls = 918 (--with-friend) / 916 (--solo) <= 920 (>= 82 safety margin below 1,000 hard limit)
 
 import { IMG, PALETTE, btnFlat, container, hit, img, pillFlat, txt } from './turtle_theme.mjs';
 

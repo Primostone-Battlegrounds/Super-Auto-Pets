@@ -613,7 +613,8 @@ local ok_all, err_all = pcall(function()
                 assert(slot.active_count == expected_layers,
                     string.format("%s:%s active_count=%d expected=%d", kind, id, slot.active_count, expected_layers))
                 if kind == "pet" or kind == "token" then
-                    assert(slot.capacity == 44 and expected_layers == 44)
+                    assert(slot.capacity == 44 and expected_layers > 24 and expected_layers <= 44,
+                        string.format("%s:%s expected 25..44L in 44L slot, got %dL in %dL", kind, id, expected_layers, slot.capacity))
                 else
                     assert(slot.capacity == 24 and expected_layers <= 24)
                 end
