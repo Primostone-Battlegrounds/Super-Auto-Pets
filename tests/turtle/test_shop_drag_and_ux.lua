@@ -699,7 +699,7 @@ local room_same_id = {
     {name = "unfrozen pet", shelf = "pets", path = offer1_path, x = offer_x[1],
         to_x = team_x[1], to_y = team_y, action = 11, stale = true},
     {name = "unfrozen food", shelf = "foods", path = "OfferFront/Food1", x = common.COORDS.shop_food_x[1],
-        to_x = team_x[1], to_y = team_y, action = 16, stale = true},
+        to_x = team_x[1], to_y = team_y, action = 16, stale = true, preview = true},
     {name = "frozen pet", shelf = "pets", path = offer1_path, x = offer_x[1],
         to_x = team_x[1], to_y = team_y, action = 11, frozen = true},
     {name = "reward", shelf = "rewards", path = "OfferFront/Reward1", x = common.COORDS.shop_reward_x,
@@ -710,6 +710,8 @@ local room_same_id = {
         to_x = team_x[1], to_y = team_y, action = 11, stale = true, missing_stock = true},
     {name = "countdown", shelf = "pets", path = offer1_path, x = offer_x[1],
         to_x = team_x[1], to_y = team_y, action = 11, countdown = true},
+    {name = "countdown food", shelf = "foods", path = "OfferFront/Food1", x = common.COORDS.shop_food_x[1],
+        to_x = team_x[1], to_y = team_y, action = 16, countdown = true, preview = true},
 }
 for _, case in ipairs(room_same_id) do
     local orders = (case.countdown or case.rejected or case.missing_stock)
@@ -732,14 +734,21 @@ for _, case in ipairs(room_same_id) do
             local initial = host.match:snapshot("player")
             host_room_view(initial, 0, views[1].state.host_revision, 60)
             local online = test_client.session.online_bridge
-            local cost = online.shop_snapshot()[case.shelf][1].cost
+            local offer = online.shop_snapshot()[case.shelf][1]
+            local cost = offer.cost
             local hit = stage:FindChild(case.path .. "/Hit")
+            local toast = stage:FindChild("ShopFront/ToastBar")
+            local pad = stage:FindChild("UnitBases/TeamPad1")
             if not case.countdown then
                 stage:FindChild("ShopFront/BtnRerollHit"):fire("CursorClick")
                 local packets = shop_packets()
                 assert(#packets == 1 and packets[1][5] == 10, "mounted reroll was not submitted exactly once")
             end
             local release = drag_to(hit, case.x, shelf_y, case.to_x, case.to_y, 51)
+            if case.preview then
+                assert(toast.visible and toast.text == "松手喂食" and pad.w == 124,
+                    "expected feed feedback before the host refresh")
+            end
             if case.countdown then
                 host_room_view(initial, 0, views[1].state.host_revision + 1, 59)
             else
@@ -767,7 +776,21 @@ for _, case in ipairs(room_same_id) do
                     ack()
                 end
             end
-            assert(not online.pending_action() and online.shop_snapshot()[case.shelf][1].cost == cost)
+            local current = online.shop_snapshot()[case.shelf][1]
+            assert(not online.pending_action() and current.cost == cost)
+            if case.preview then
+                assert(current.id == offer.id and (current.offer_uid ~= offer.offer_uid) == (case.stale == true),
+                    "host must preserve identity only for continuing stock")
+                if case.stale then
+                    assert(toast.text ~= "松手喂食" and pad.w == 108, "rotated stock left stale drag feedback")
+                    hit:fire("CursorDrag", release)
+                    assert(toast.text ~= "松手喂食" and pad.w == 108, "stale movement brought back drag feedback")
+                else
+                    assert(toast.visible and toast.text == "松手喂食" and pad.w == 124,
+                        "continuing stock must retain the drop prompt and highlight")
+                end
+                assert(#shop_packets() == (case.stale and 1 or 0), "stock refresh sent another operation")
+            end
             local sent_before = #shop_packets()
             hit:fire("CursorEndDrag", release)
             local packets = shop_packets()
@@ -786,7 +809,14 @@ for _, case in ipairs(room_same_id) do
                 target = 1, reward = case.reward == true}
                 or case.action == 16 and {action = "feed", offer = 1, target = 1}
                 or {action = "freeze", kind = "food", offer = 1}
-            assert(host_request(host, connection, action, command))
+            local accepted, reason, updates = host_request(host, connection, action, command)
+            assert(accepted, reason)
+            if case.preview and case.countdown then
+                host_room_view(updates[1].state, action[11])
+                hit:fire("CursorEndDrag", release)
+                hit:fire("CursorClick", release)
+                assert(#shop_packets() == 1 and not test_client.shop_ctrl.selection)
+            end
         end)
         OnDestroy()
         if not ok then
