@@ -16,13 +16,14 @@ local CANCELLED_CLICK_TTL, CANCELLED_CONTACTS_PER_HIT = 2, 16
 local AUDIO_CYCLE = {all = "sfx", sfx = "mute", mute = "all"}
 local CODEX_TABS = {{"Pets", "pets"}, {"Rare", "rare"}, {"Tokens", "tokens"}, {"Foods", "foods"}, {"Perks", "perks"}}
 
-local root, stage, app, raw_client, pool, audio, online_ctl
+local root, stage, app, raw_client, pool, audio, online_ctl, achievements_tracker
 local lobby_unavailable, confirm_binding, update_confirm_hit
 local confirm_generation, confirm_down = 0, {}
 local close_binding, update_close_hit, close_down, next_close_expiry = nil, nil, {}, nil
 local bindings, standings_open, idle_clock, drag = {}, false, 0, nil
 local shop_presses, cancelled_shop_presses, cancelled_shop_order = {}, {}, 0
 local food_offset, last_shop_round, last_fb_seq, feedback_ttl = 0, nil, 0, 0
+local last_bgm_enabled, last_bgm_track = nil, nil
 
 local function log_err(tag, err)
     local msg = "AUTO_PETS_ERR [" .. tostring(tag) .. "] " .. tostring(err)
@@ -34,20 +35,51 @@ local function safe_call(tag, fn)
     return ok
 end
 
-local function send_solo_bgm(enabled)
+local function send_solo_bgm(enabled, track_id)
     if not game or type(game.ServerSignal) ~= "function" then return false end
     local s = game.ServerSignal("AP_AudioBgm")
     s:AddBool(enabled == true)
+    s:AddInt(math.floor(tonumber(track_id) or 0))
     s:SendSignal()
     return true
 end
 
-local function send_solo_exit()
+local function send_solo_exit(exit_info)
     if not game or type(game.ServerSignal) ~= "function" then return false end
+    local info = type(exit_info) == "table" and exit_info or {}
+    local outcome_code = math.floor(tonumber(info.outcome_code) or 0)
+    if outcome_code ~= 1 and outcome_code ~= 2 then outcome_code = 0 end
+    local qualified = info.qualified == true or outcome_code ~= 0
+    local wins = math.max(0, math.floor(tonumber(info.wins) or 0))
+    local rounds = math.max(0, math.floor(tonumber(info.rounds) or 0))
+    local placement = math.floor(tonumber(info.placement) or 0)
+    if placement < 1 or placement > 8 then placement = 0 end
     local s = game.ServerSignal("AP_StageExit")
+    s:AddInt(outcome_code)
+    s:AddBool(qualified)
+    s:AddInt(wins)
+    s:AddInt(rounds)
+    s:AddInt(placement)
     s:SendSignal()
     print("AUTO_PETS_LOBBY exit_stage_requested")
     return true
+end
+
+local function send_solo_achievement(slot_index)
+    if not game or type(game.ServerSignal) ~= "function" then return false end
+    local slot = math.floor(tonumber(slot_index) or 0)
+    if slot < 1 or slot > 5 then return false end
+    local s = game.ServerSignal("AP_AchievementUnlock")
+    s:AddInt(slot)
+    s:SendSignal()
+    return true
+end
+
+local function emit_achievement_unlock(slot_index)
+    if online_ctl and online_ctl.unlock_achievement then
+        if online_ctl.unlock_achievement(slot_index) then return true end
+    end
+    return send_solo_achievement(slot_index)
 end
 
 -- BEGIN FRIEND DUEL
@@ -91,8 +123,17 @@ local function make_entry_transport()
                 local s = game.ServerSignal("AP_DuelRequest")
                 s:AddInt(fields[1][2] or 0); s:AddInt(fields[2][2] or 0); s:AddInt(fields[3][2] or 0); s:AddInt(fields[4][2] or 0)
                 s:AddInt(fields[5][2] or 0); s:AddInt(fields[6][2] or 0); s:AddInt(fields[7][2] or 0); s:SendSignal()
-            elseif name == "AP_AudioBgm" then local s = game.ServerSignal("AP_AudioBgm"); s:AddBool(fields[1][2] == true); s:SendSignal()
-            elseif name == "AP_StageExit" then local s = game.ServerSignal("AP_StageExit"); s:SendSignal()
+            elseif name == "AP_AudioBgm" then
+                local s = game.ServerSignal("AP_AudioBgm")
+                s:AddBool(fields[1][2] == true); s:AddInt(fields[2] and fields[2][2] or 0); s:SendSignal()
+            elseif name == "AP_StageExit" then
+                local s = game.ServerSignal("AP_StageExit")
+                s:AddInt(fields[1] and fields[1][2] or 0); s:AddBool(fields[2] and fields[2][2] == true or false)
+                s:AddInt(fields[3] and fields[3][2] or 0); s:AddInt(fields[4] and fields[4][2] or 0)
+                s:AddInt(fields[5] and fields[5][2] or 0); s:SendSignal()
+            elseif name == "AP_AchievementUnlock" then
+                local s = game.ServerSignal("AP_AchievementUnlock")
+                s:AddInt(fields[1] and fields[1][2] or 0); s:SendSignal()
             end
         end,
     }
@@ -119,13 +160,27 @@ local function request_return_to_lobby()
         app.toggle_confirm_lobby(true)
     else return_to_lobby() end
 end
-local function sync_bgm(explicit)
+local function desired_bgm_track(vm)
+    local scr = vm and vm.screen or (raw_client and raw_client.screen) or "lobby"
+    if scr == "battle" then return 1 end
+    if scr == "settlement" then
+        local st = (vm and vm.settlement) or (raw_client and raw_client.last_settlement)
+        if st and st.victory == true then return 2 end
+    end
+    return 0
+end
+local function sync_bgm(explicit, track_override)
     if not (raw_client and raw_client.settings) then return end
     local enabled = raw_client.settings.bgm_enabled ~= false
+    local track_id = track_override ~= nil and track_override or desired_bgm_track(nil)
+    if explicit ~= true and last_bgm_enabled == enabled and (not enabled or last_bgm_track == track_id) then
+        return
+    end
+    last_bgm_enabled, last_bgm_track = enabled, track_id
     if online_ctl and online_ctl.set_bgm then
-        online_ctl.set_bgm(enabled, explicit == true)
+        online_ctl.set_bgm(enabled, explicit == true, track_id)
     else
-        send_solo_bgm(enabled)
+        send_solo_bgm(enabled, track_id)
     end
 end
 
@@ -247,6 +302,8 @@ local function refresh_all()
 
     update_confirm_hit(ui_overlays.render_overlays(stage, vm, standings_open, online_ctl and online_ctl.lobby_view() or nil))
     update_close_hit()
+    if achievements_tracker then achievements_tracker.evaluate_vm(vm) end
+    sync_bgm(false, desired_bgm_track(vm))
     play_feedback_sounds(scr)
 end
 
@@ -666,8 +723,9 @@ update_confirm_hit = function(kind, owner)
             elseif kind == "exit" then
                 if not raw_client.exit_open then return end
                 app.toggle_exit(false); if audio then audio.stop() end
-                if online_ctl and online_ctl.request_exit_stage then online_ctl.request_exit_stage()
-                else send_solo_exit() end
+                local exit_info = app.exit_qualification()
+                if online_ctl and online_ctl.request_exit_stage then online_ctl.request_exit_stage(exit_info)
+                else send_solo_exit(exit_info) end
             elseif kind == "lobby" then
                 if not raw_client.confirm_lobby_open then return end
                 close_all_overlays(); return_to_lobby()
@@ -872,6 +930,10 @@ function OnStart()
     raw_client = app.raw
     app.set_petpedia_filter({category = "pets", tier = 0, page_size = 6, page = 1})
     pool, audio = common.new_portrait_pool(stage, raw_client.art), common.new_audio()
+    last_bgm_enabled, last_bgm_track = nil, nil
+    if client_pkg.achievements and client_pkg.achievements.new then
+        achievements_tracker = client_pkg.achievements.new({emit = emit_achievement_unlock})
+    end
     -- BEGIN FRIEND DUEL
     if friend_duel and ui_online and client_pkg.online_bridge then
         safe_call("OnStart:online", function()
@@ -914,6 +976,9 @@ function OnUpdate(dt)
     if audio then safe_call("OnUpdate:audio", function() audio.tick(delta) end) end
     if online_ctl then safe_call("OnUpdate:online", function() online_ctl.update(delta) end) end
     if not (app and stage) then return end
+    if app.record_play_time and raw_client and raw_client.screen ~= "petpedia" then
+        app.record_play_time(delta)
+    end
     safe_call("OnUpdate:frame", function()
         if raw_client.screen == "battle" then
             local bframe = app.battle_frame_view_model()
@@ -956,7 +1021,7 @@ function OnDestroy()
         if b[1] and b[1].alive then pcall(function() b[1]:RemoveCursorEventListener(b[2], b[3]) end) end
     end
     bindings, confirm_down, close_down, cancelled_shop_presses = {}, {}, {}, {}
-    next_close_expiry = nil
+    next_close_expiry, last_bgm_enabled, last_bgm_track = nil, nil, nil
     if pool then pool.clear_all() end
-    app, raw_client, pool, audio, online_ctl, stage, root = nil, nil, nil, nil, nil, nil, nil
+    app, raw_client, pool, audio, online_ctl, achievements_tracker, stage, root = nil, nil, nil, nil, nil, nil, nil, nil
 end

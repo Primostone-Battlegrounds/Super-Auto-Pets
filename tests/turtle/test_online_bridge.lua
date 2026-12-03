@@ -617,11 +617,12 @@ function tests.lazy_duel_attach_detach_and_bgm()
     assert(reg_counts["AP_GameLobby"] == 1 and reg_counts["AP_DuelSnapshot"] == nil and reg_counts["AP_RoomView"] == nil)
 
     assert(ctl.set_bgm(true))
-    assert(bus.sent[#bus.sent].name == "AP_AudioBgm" and bus.sent[#bus.sent].values[1] == true)
+    assert(bus.sent[#bus.sent].name == "AP_AudioBgm" and bus.sent[#bus.sent].values[1] == true and bus.sent[#bus.sent].values[2] == 0)
     assert(ctl.set_bgm(false))
-    assert(bus.sent[#bus.sent].name == "AP_AudioBgm" and bus.sent[#bus.sent].values[1] == false)
+    assert(bus.sent[#bus.sent].name == "AP_AudioBgm" and bus.sent[#bus.sent].values[1] == false and bus.sent[#bus.sent].values[2] == 0)
     assert(ctl.request_exit_stage())
-    assert(bus.sent[#bus.sent].name == "AP_StageExit" and #bus.sent[#bus.sent].values == 0)
+    local ex = bus.sent[#bus.sent]
+    assert(ex.name == "AP_StageExit" and #ex.values == 5 and ex.values[1] == 0 and ex.values[2] == false and ex.values[3] == 0 and ex.values[4] == 0 and ex.values[5] == 0)
 
     assert(ctl.query_lobby())
     assert(bus.sent[#bus.sent].name == "AP_GameChooseMode" and bus.sent[#bus.sent].values[1] == 0)

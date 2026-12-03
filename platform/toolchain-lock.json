@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "mcp": {
     "repository": "https://github.com/FurinyaWorks/genshin-miliastra-mcp",
-    "commit": "59c576e41632a6bf6781bbca83a676d0da0374ec",
+    "commit": "67772f2dc0150afc0925442c796beea9a9f89b87",
     "officialClient": false
   },
   "simulator": {

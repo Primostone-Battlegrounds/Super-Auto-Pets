@@ -455,7 +455,10 @@ function M.render_overlays(stage, vm, standings_open, online_lb)
         return "lobby"
     elseif show_solo_exit then
         common.set_btn_pos(ov, "BtnClose", -118, -162); common.set_btn_pos(ov, "BtnConfirm", 118, -162)
-        ov:GetChild("ModalTitle").text, gb.text, close_lbl.text = "退出游戏", EXIT_SOLO_TEXT, "留在这里"
+        local eq = vm.exit_qualification
+        ov:GetChild("ModalTitle").text = (eq and eq.early_exit) and "提前退出提示" or "退出游戏"
+        gb.text = (eq and eq.warning_text) or EXIT_SOLO_TEXT
+        close_lbl.text = "留在这里"
         local cl = common.opt_child(ov, "BtnConfirmLabel")
         if cl then cl.text = "确认退出" end
         return "exit"

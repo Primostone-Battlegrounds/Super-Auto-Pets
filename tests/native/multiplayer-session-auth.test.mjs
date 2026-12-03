@@ -21,7 +21,7 @@ const lua53 = process.env.LUA53 || 'lua5.3';
 const lua54 = process.env.LUA54 || 'lua5.4';
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 
-const SettlementStatus = { Undefined: 'undefined' };
+const SettlementStatus = { Undefined: 'undefined', Victory: 'victory', Defeat: 'defeat' };
 const friendIds = Object.fromEntries(Object.keys(turtleFriendGraphNames).map((key, index) => [key, 1073741825 + index]));
 const compiledFriend = turtleOnlineGraphs(lua53, lua54, parse, friendIds, {
   friendDuel: true, catalogProfile: 'release',
@@ -40,7 +40,7 @@ assert.deepEqual(
   compiledSolo.graphs.map(g => g.name),
   Object.values(turtleSoloGraphNames),
 );
-assert.deepEqual(Object.keys(compiledSolo.signals).sort(), ['AP_AudioBgm', 'AP_StageExit']);
+assert.deepEqual(Object.keys(compiledSolo.signals).sort(), ['AP_AchievementUnlock', 'AP_AudioBgm', 'AP_StageExit']);
 
 /**
  * Unified multi-graph Miliastra VM harness.
@@ -61,6 +61,7 @@ function createMultiGraphServer(initialPlayers, expectedCount = BigInt(initialPl
 
   const stageVars = new Map();
   const playerVars = new Map();
+  const achievements = new Map();
   const guids = new Map([[stage, 1n]]);
   const graphs = new Map();
   const eventHandlers = [];
@@ -138,9 +139,17 @@ function createMultiGraphServer(initialPlayers, expectedCount = BigInt(initialPl
     dataTypeConversion: val => String(val),
     modifyPlayerBackgroundMusic: (...args) => effects.push(['modifyBgm', ...args]),
     startPausePlayerBackgroundMusic: (...args) => effects.push(['toggleBgm', ...args]),
+    setPlayerEscapeValidity: (...args) => effects.push(['setEscapeValidity', ...args]),
     setPlayerSettlementSuccessStatus: (...args) => {
       faults.beforeSettlement?.();
       effects.push(['setSettlement', ...args]);
+    },
+    setPlayerSettlementScoreboardDataDisplay: (...args) => effects.push(['setScoreboard', ...args]),
+    setPlayerSettlementRankingValue: (...args) => effects.push(['setRanking', ...args]),
+    queryIfAchievementIsCompleted: (target, serial) => achievements.get(`${target}:${serial}`) === true,
+    setAchievementProgressTally: (target, serial, tally) => {
+      effects.push(['setAchievement', target, serial, tally]);
+      if (tally >= 1n) achievements.set(`${target}:${serial}`, true);
     },
     settleStage: () => {
       effects.push(['settleStage']);
@@ -479,26 +488,31 @@ test('Solo lifecycle graph (friendDuel: false) boots BGM, toggles audio, blocks 
   assert.equal(srv.playerVars.get('Solo').get('AP_BgmState'), 1n);
 
   const effBeforeToggle = srv.effects.length;
-  srv.sendLuaSignal('AP_AudioBgm', { enabled: false });
+  srv.sendLuaSignal('AP_AudioBgm', { enabled: false, trackId: 0n });
   assert.deepEqual(srv.effects.slice(effBeforeToggle), [['toggleBgm', 'Solo', false]]);
   assert.equal(srv.playerVars.get('Solo').get('AP_BgmState'), 2n);
 
   // Even on solo graph, if >1 player is ever on field, AP_StageExit is blocked
+  const earlyExitPayload = { outcomeCode: 0n, qualified: false, wins: 0n, rounds: 0n, placement: 0n };
   srv.setPresence(['Solo', 'Guest'], 2n, GameplayMode.RoomPlay);
-  srv.sendLuaSignal('AP_StageExit', {});
+  srv.sendLuaSignal('AP_StageExit', earlyExitPayload);
   assert.equal(srv.stageSettlements.length, 0);
   assert.ok(srv.logs.includes('AUTO_PETS_EXIT blocked_multiplayer'));
 
   // With 1 player on field, AP_StageExit settles exactly once even if clicked repeatedly
   srv.setPresence(['Solo'], 1n, GameplayMode.Play);
   const effBeforeExit = srv.effects.length;
-  srv.enqueueLuaSignal('AP_StageExit', {});
-  srv.enqueueLuaSignal('AP_StageExit', {});
+  srv.enqueueLuaSignal('AP_StageExit', earlyExitPayload);
+  srv.enqueueLuaSignal('AP_StageExit', earlyExitPayload);
   srv.flushAll();
   assert.equal(srv.stageSettlements.length, 1);
   assert.deepEqual(srv.effects.slice(effBeforeExit), [
     ['toggleBgm', 'Solo', false],
+    ['setEscapeValidity', 'Solo', false],
     ['setSettlement', 'Solo', 'undefined'],
+    ['setScoreboard', 'Solo', 1n, '胜场', 0n],
+    ['setScoreboard', 'Solo', 2n, '回合', 0n],
+    ['setRanking', 'Solo', 0n],
     ['settleStage'],
   ]);
 });
@@ -507,9 +521,10 @@ for (const first of ['authenticated', 'direct']) {
   test(`Friend build solo stage exit settles cleanly once (${first} first)`, () => {
     const srv = createMultiGraphServer(['Solo'], 1n, GameplayMode.Play);
     const { tokens: { Solo } } = srv.issueTokens(2);
+    const qualifiedExit = { outcomeCode: 0n, qualified: true, wins: 2n, rounds: 3n, placement: 0n };
     const requests = {
-      authenticated: () => srv.enqueueAuth(Solo, 5n),
-      direct: () => srv.enqueueLuaSignal('AP_StageExit', {}),
+      authenticated: () => srv.enqueueAuth(Solo, 5n, 0n, 1n, 2n, 3n, 0n),
+      direct: () => srv.enqueueLuaSignal('AP_StageExit', qualifiedExit),
     };
     const other = first === 'authenticated' ? 'direct' : 'authenticated';
     const effBefore = srv.effects.length;
@@ -520,13 +535,18 @@ for (const first of ['authenticated', 'direct']) {
     assert.equal(srv.stageSettlements.length, 1);
     assert.deepEqual(srv.effects.slice(effBefore).filter(([e]) => e !== 'stopTimer'), [
       ['toggleBgm', 'Solo', false],
+      ['setEscapeValidity', 'Solo', true],
       ['setSettlement', 'Solo', 'undefined'],
+      ['setScoreboard', 'Solo', 1n, '胜场', 2n],
+      ['setScoreboard', 'Solo', 2n, '回合', 3n],
+      ['setRanking', 'Solo', 2n],
       ['settleStage'],
     ]);
   });
 }
 
 test('Fault injection: solo exit preparation failure permits retry, while unknown platform settlement outcome is not repeated', () => {
+  const exitPayload = { outcomeCode: 0n, qualified: true, wins: 1n, rounds: 2n, placement: 0n };
   let failPrep = true;
   const srvPrep = createMultiGraphServer(['Solo'], 1n, GameplayMode.Play, {
     beforeSettlement() {
@@ -534,20 +554,20 @@ test('Fault injection: solo exit preparation failure permits retry, while unknow
     },
   });
   const { tokens: { Solo: tokPrep } } = srvPrep.issueTokens(2);
-  assert.throws(() => srvPrep.authSignal(tokPrep, 5n), /fixture failed before calling settleStage/);
+  assert.throws(() => srvPrep.authSignal(tokPrep, 5n, 0n, 1n, 1n, 2n, 0n), /fixture failed before calling settleStage/);
   assert.equal(srvPrep.stageSettlements.length, 0);
   failPrep = false;
-  srvPrep.sendLuaSignal('AP_StageExit', {});
-  srvPrep.authSignal(tokPrep, 5n);
+  srvPrep.sendLuaSignal('AP_StageExit', exitPayload);
+  srvPrep.authSignal(tokPrep, 5n, 0n, 1n, 1n, 2n, 0n);
   assert.equal(srvPrep.stageSettlements.length, 1);
 
   const srvLost = createMultiGraphServer(['Solo'], 1n, GameplayMode.Play, {
     platformSettlement() { throw Error('fixture lost the result after entering settleStage'); },
   });
   const { tokens: { Solo: tokLost } } = srvLost.issueTokens(2);
-  assert.throws(() => srvLost.sendLuaSignal('AP_StageExit', {}), /fixture lost the result after entering settleStage/);
-  srvLost.authSignal(tokLost, 5n);
-  srvLost.sendLuaSignal('AP_StageExit', {});
+  assert.throws(() => srvLost.sendLuaSignal('AP_StageExit', exitPayload), /fixture lost the result after entering settleStage/);
+  srvLost.authSignal(tokLost, 5n, 0n, 1n, 1n, 2n, 0n);
+  srvLost.sendLuaSignal('AP_StageExit', exitPayload);
   assert.equal(srvLost.stageSettlements.length, 1);
 });
 

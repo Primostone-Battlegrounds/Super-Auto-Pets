@@ -12,6 +12,7 @@ export {
   turtleSoloPlayerVariables,
   turtleSignals,
   turtleSoloSignals,
+  achievementConfig,
 } from './turtle_online_graphs.mjs';
 
 export const turtleInterface = 'AutoPetsTurtleV3';
@@ -67,6 +68,7 @@ export const artModules = [
 ];
 
 export const soloUiModules = [
+  'turtle_achievements',
   'turtle_ui_common',
   'turtle_shop_juice',
   'turtle_ui_shop',
@@ -324,6 +326,7 @@ export function bundleTurtlePackages(parse, buildStartupLog, opts = {}) {
       `    friend_duel = ${friendDuel ? 'true' : 'false'},`,
       '    art = art_pkg,',
       ...(friendDuel ? ['    online_bridge = loadPkgModule("turtle_online_bridge"),'] : []),
+      '    achievements = loadPkgModule("turtle_achievements"),',
       '    create_client = engine_pkg.create_client,',
       '    client_state = loadPkgModule("turtle_client_state"),',
       '    ui_common = loadPkgModule("turtle_ui_common"),',
