@@ -532,10 +532,8 @@ function makeHelpers(session) {
     const painted = path => paint.some(item => item.id === findControl(path).Id);
     for (const name of ['WinVal', 'Summary']) assert.equal(painted('Stage/' + name), false);
     for (let i = 1; i <= 5; i++) assert.equal(painted('Stage/Heart' + i), inShop);
-    if (inShop) {
-      assert.equal(painted('Stage/TopHud/LivesIcon'), false);
-      assert.equal(painted('Stage/TopHud/LivesVal'), false);
-    }
+    assert.equal(painted('Stage/TopHud/LivesIcon'), false);
+    assert.equal(painted('Stage/TopHud/LivesVal'), inShop);
   };
 
   const assertFrontSignPaint = expected => {
@@ -1081,6 +1079,49 @@ for (const cfg of [
   click('Stage/Overlays/BtnCloseHit');
   assert.equal(findControl('Stage/Overlays').visible, false, 'BtnCloseHit must dismiss P1 Room mode_intro modal');
 
+  const livesLabel = findControl('Stage/TopHud/LivesVal');
+  const livesPlate = findControl('Stage/TopHud/LivesBg');
+  for (const lives of [5, 4, 1, 0]) {
+    if (lives > 0) {
+      session.server.sendToClient('AP_RoomView', [++rev, 2, roomGeneration + 1, 1, 1, 2, 0, false,
+        [lives, ...lives8.slice(1)], zeros8, zeros8, zeros8, r1P1Shop, 0, 45], { target: 'Player1' });
+      simSession.stepPlay(session, 1 / 60);
+    } else {
+      // A real zero-life Room view routes to settlement. Exercise the shop renderer directly.
+      const runtime = session.runtime;
+      const entry = runtime.mountedScripts.find(script => script.object === runtime.roots[0]);
+      assert.ok(entry);
+      runtime.runChunk(entry.env, `
+        require("turtle_client_pkg").ui_shop.render_hud(script.object:GetChild("Stage"), {
+          screen = "shop", hud = {mode = "room", round = 1, gold = 10, wins = 0, lives = 0},
+        })
+      `, 'room-shop-zero-life-render');
+    }
+    assert.equal(findControl('Stage/ShopFront').visible, true);
+    const { paint } = simSession.playSnapshot(session, { paint: true });
+    const labelIndex = paint.findIndex(item => item.id === livesLabel.Id);
+    const plateIndex = paint.findIndex(item => item.id === livesPlate.Id);
+    assert.ok(plateIndex >= 0 && labelIndex > plateIndex);
+    assert.equal(paint[labelIndex].text, String(lives));
+    assert.equal(paint[labelIndex].textLayout?.fits, true);
+    assert.equal(paint[labelIndex].textLayout.visibleLineCount, 1);
+
+    const plate = screenRect(livesPlate);
+    const label = screenRect(livesLabel);
+    let previousRight = plate.left;
+    for (let i = 1; i <= 5; i++) {
+      const heart = findControl('Stage/Heart' + i);
+      assert.ok(paint.findIndex(item => item.id === heart.Id) > plateIndex);
+      assert.equal(Number(heart.imageColor) >>> 0, i <= lives ? 0xffe03a4a : 0xff756552);
+      const rect = screenRect(heart);
+      assert.ok(rect.left > previousRight && rect.cy === label.cy);
+      previousRight = rect.right;
+    }
+    assert.ok(label.left > previousRight && label.right < plate.right);
+    report.push(await auditAndCapture(
+      `sim-room-shop-lives-${lives}-${cfg.tag}.png`, `Room shop ${lives} lives (${cfg.tag})`));
+  }
+
   assert.equal(readText('Stage/TopHud/WinsVal'), '0胜', 'A legacy market keeps the old shop wins display');
   // Publish authoritative zero before the first battle; slot 5 encodes wins + 1.
   const r1P1ZeroWins = packShopWire({ ...r1P1ShopFields, winsSlot: 1 });
@@ -1150,6 +1191,7 @@ for (const cfg of [
     const rect = screenRect(tag);
     const stageRect = screenRect(findControl('Stage'));
     const { paint } = simSession.playSnapshot(session, { paint: true });
+    assert.ok(!paint.some(item => item.id === livesLabel.Id), 'Shop lives label must not paint in battle');
     const tagIndex = paint.findIndex(item => item.id === tag.Id);
     assert.ok(tagIndex >= 0, `Player tag must paint (${cfg.tag})`);
     const scale = cfg.tag === '1600x900' ? 1.25 : 1;
@@ -1207,6 +1249,7 @@ for (const cfg of [
   assert.equal(readText('Stage/Summary'), '第 1 轮 · ' + roomName);
   assert.equal(readText('Stage/WinVal'), '0 胜', 'Room Round 1 settlement must preserve authoritative zero');
   const { paint: settlementPaint } = simSession.playSnapshot(session, { paint: true });
+  assert.ok(!settlementPaint.some(item => item.id === livesLabel.Id), 'Shop lives label must not paint in settlement');
   const settlementPaper = findControl('Stage/SettlementBase/CardPaper');
   const paperIndex = settlementPaint.findIndex(item => item.id === settlementPaper.Id);
   assert.ok(paperIndex >= 0, `Settlement paper must paint (${cfg.tag})`);
