@@ -19,7 +19,7 @@ local C = {
 }
 
 local STAT_NODES = {"AtkFace", "AtkVal", "HpRim", "HpFace", "HpVal"}
-local HUD_SHOP_NODES = {"GoldBg", "GoldIcon", "GoldVal", "LivesBg", "WinsBg", "WinsIcon", "WinsVal"}
+local HUD_SHOP_NODES = {"GoldBg", "GoldIcon", "GoldVal", "LivesBg", "LivesVal", "WinsBg", "WinsIcon", "WinsVal"}
 local TEAM_BADGE_GEOM = {
     {"AtkFace", -36, -44, 36, 36}, {"AtkVal", -36, -43},
     {"HpFace", 36, -44, 36, 34}, {"HpVal", 36, -43},
@@ -243,8 +243,9 @@ function M.render_hud(stage, vm)
     hud:GetChild("GoldVal").text = tostring(h.gold or 0)
     if in_shop then
         local lives = h.lives or 0
+        hud:GetChild("LivesVal").text = tostring(lives)
         for i = 1, common.LIFE_HEART_SLOTS do
-            common.set_life_heart(stage, i, i <= lives, -456 + (i - 3) * 21, 322, 18)
+            common.set_life_heart(stage, i, i <= lives, -500 + (i - 1) * 18, 322, 16)
         end
     end
     hud:GetChild("WinsVal").text = h.wins_unknown and "—" or (h.mode == "arena"

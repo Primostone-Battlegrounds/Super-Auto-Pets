@@ -154,7 +154,7 @@ function buildTopHud() {
 
     img('LivesBg', [-456, 0], [112, 44], PALETTE.parchment, IMG.parchment),
     img('LivesIcon', [-484, 0], [24, 24], PALETTE.hpCrimson, IMG.heart, { visible: false }),
-    txt('LivesVal', [-440, 0], [54, 36], '', 20, PALETTE.inkText, { visible: false }),
+    txt('LivesVal', [-410, 0], [18, 36], '', 20, PALETTE.inkText, { visible: false }),
 
     img('WinsBg', [-342, 0], [112, 44], PALETTE.parchment, IMG.parchment),
     img('WinsIcon', [-378, 0], [24, 24], '#FFFFFF', IMG.trophyIcon),
