@@ -234,7 +234,7 @@ local function refresh_all()
         end
         ui_shop.render(stage, pool, vm, {food_offset = food_offset, show_fb = feedback_ttl > 0})
         if drag and is_room_stock_drag(vm, drag) and not overlay_open() and same_drag_source(vm, drag) then
-            ui_shop.render_drag_preview(stage, pool, vm, drag)
+            ui_shop.render_drag_preview(stage, pool, vm, drag, feedback_ttl > 0)
         end
     elseif scr == "battle" then ui_battle.render(stage, pool, vm, raw_client.pet_index, idle_clock)
     elseif scr == "settlement" then ui_overlays.render_settlement(stage, pool, vm)
@@ -251,7 +251,7 @@ local function bind_ev(node, ev_type, fn)
     bindings[#bindings + 1] = {node, ev_type, fn}
 end
 
-local function on_click(path, fn, name_action)
+local function on_click(path, fn, name_action, can_click)
     local is_overlay = string.sub(path, 1, 9) == "Overlays/"
     local is_settings = path:find("Overlays/SettingsBody/", 1, true) == 1
     bind_ev(stage:FindChild(path), CLICK, function()
@@ -261,6 +261,7 @@ local function on_click(path, fn, name_action)
         end
         if not fn or (not is_overlay and overlay_open()) then return end
         if is_settings and not (raw_client and raw_client.settings_open == true) then return end
+        if can_click and not can_click() then return end
         if not is_overlay and raw_client and raw_client.mode_intro_open then app.close_mode_intro() end
         cancel_shop_input(feedback_ttl > 0)
         fn(); refresh_all()
@@ -451,7 +452,7 @@ local function wire_shop_slot(path, kind, idx)
                 x = lx, y = ly, target_kind = tk, target_idx = ti,
             }
             if audio then audio.play("select", raw_client.settings.sound_enabled) end
-            ui_shop.render_drag_preview(stage, pool, vm, drag)
+            ui_shop.render_drag_preview(stage, pool, vm, drag, feedback_ttl > 0)
         end)
     end
     if DRAG then
@@ -464,7 +465,7 @@ local function wire_shop_slot(path, kind, idx)
                 drag.x, drag.y = lx, ly
                 drag.target_kind, drag.target_idx = hit_test_drop(lx, ly, drag.kind, drag.item)
             end
-            ui_shop.render_drag_preview(stage, pool, vm, drag)
+            ui_shop.render_drag_preview(stage, pool, vm, drag, feedback_ttl > 0)
         end)
     end
     if END_DRAG then
@@ -748,7 +749,9 @@ local function wire_all()
         local sel = raw_client.shop_ctrl and raw_client.shop_ctrl.selection
         if sel and sel.kind == "team" then app.sell_pet(sel.index) end
     end)
-    on_click("ShopFront/BtnBattleHit", function() standings_open = false; app.request_battle() end)
+    on_click("ShopFront/BtnBattleHit", function() standings_open = false; app.request_battle() end, nil, function()
+        return not app.room_battle_input_blocked()
+    end)
 
     -- Battle Playback
     on_click("BattleFront/BtnPrevHit", function() app.step_battle_prev() end)
@@ -912,8 +915,11 @@ function OnUpdate(dt)
                 feedback_ttl = feedback_ttl - delta
                 if feedback_ttl <= 0 then
                     feedback_ttl = 0
-                    if not drag then
-                        ui_shop.render(stage, pool, app.view_model(), {food_offset = food_offset, show_fb = false})
+                    local vm = app.view_model()
+                    if drag then
+                        ui_shop.render_drag_preview(stage, pool, vm, drag, false)
+                    else
+                        ui_shop.render(stage, pool, vm, {food_offset = food_offset, show_fb = false})
                     end
                 end
             end

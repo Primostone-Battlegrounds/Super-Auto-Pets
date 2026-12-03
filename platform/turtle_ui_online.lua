@@ -182,7 +182,10 @@ function M.create(opts)
         end,
         on_update = function(kind, payload)
             if kind == "action_timeout" then
-                if app.report_online_error then app.report_online_error(payload) end
+                if raw_client.screen == "shop" and raw_client.session and raw_client.session.mode == "room" then
+                    app.sync_server_state(kind)
+                end
+                if app.report_online_error then app.report_online_error(payload, kind) end
             elseif kind == "lobby" then
                 if arena_switch and not payload.pending and (payload.last_reason > 0 or payload.phase == 0
                     or payload.match_id ~= arena_switch.match_id) then arena_switch = nil end
