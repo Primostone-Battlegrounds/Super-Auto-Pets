@@ -9,7 +9,7 @@ import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { turtleGraphNames, turtleOnlineGraphs } from '../../platform/turtle-native.mjs';
+import { nativeTurtle, turtleGraphNames, turtleOnlineGraphs } from '../../platform/turtle-native.mjs';
 import { createLobbyGraph, GameplayMode } from './lobby-graph.mjs';
 
 assert.equal(process.env.MILIASTRA_ALLOW_LIVE_WRITE, '0', 'Set MILIASTRA_ALLOW_LIVE_WRITE=0');
@@ -47,9 +47,12 @@ const ids = Object.fromEntries(Object.entries(turtleGraphNames).map(([key, name]
 }));
 const generated = turtleOnlineGraphs(...luaBins, parse, ids, { includeDuel: true, catalogProfile: 'release' });
 const lobbySource = generated.graphs.find(graph => graph.graphId === ids.lobby).code;
+const roomOnlyIds = { lobby: ids.lobby, room: ids.room, roomFight: ids.roomFight, roomBot: ids.roomBot };
+const roomOnly = turtleOnlineGraphs(...luaBins, parse, roomOnlyIds, { includeDuel: false });
+const roomOnlyLobbySource = roomOnly.graphs.find(graph => graph.key === 'lobby').code;
 
-function makeLobby(players, expected, entry = GameplayMode.RoomPlay) {
-  const lobby = createLobbyGraph(lobbySource, ts, ids.lobby);
+function makeLobby(players, expected, entry = GameplayMode.RoomPlay, source = lobbySource) {
+  const lobby = createLobbyGraph(source, ts, ids.lobby);
   lobby.presence(players, expected, entry);
   return lobby;
 }
@@ -156,6 +159,43 @@ test('Turtle lobby graph authenticates players and rejects invalid or replayed m
   choose(tooMany, 'A', 0n, 1n);
   assert.equal(choose(tooMany, 'A', 8n, 2n, true)[0].values[4], 5n, 'fill cannot bypass room capacity');
   assert.equal(tooMany.mode(), 0n);
+});
+
+test('eight-player assembly refuses an authenticated switch to Duel without abandoning the running room', () => {
+  assert.deepEqual(roomOnly.graphs.map(graph => graph.key), Object.keys(roomOnlyIds));
+  assert.deepEqual(roomOnly.capabilities.authoritativeGraphs, Object.values(roomOnly.graphNames));
+  assert.equal(roomOnly.capabilities.modes.duel, undefined);
+  assert.ok(Object.keys(roomOnly.signals).every(name => !name.startsWith('AP_Duel')));
+  assert.deepEqual(roomOnly.signals.AP_GameChooseMode, generated.signals.AP_GameChooseMode);
+  assert.deepEqual(roomOnly.signals.AP_GameLobby, generated.signals.AP_GameLobby);
+
+  const lobby = makeLobby(['A', 'B'], 2n, GameplayMode.RoomPlay, roomOnlyLobbySource);
+  lobby.event('whenEntityIsCreated', { eventSourceEntity: lobby.stage });
+  const [{ values: [tokA, tokB, epoch] }] = lobby.event('whenTimerIsTriggered',
+    { eventSourceEntity: lobby.stage, timerName: 'AP_AUTH_PULSE' });
+  const authenticated = (mode, requestId, matchId) => lobby.signal('AP_AuthAction', {
+    tokA, tokB, epoch, kind: 1n, p1: mode, p2: 0n, p3: requestId, p4: matchId, p5: 0n, p6: 0n, p7: 0n,
+  }, { signalSourceEntity: lobby.stage });
+
+  const [idle] = authenticated(0n, 1n, 0n);
+  assert.equal(authenticated(2n, 2n, 0n)[0].values[4], 5n);
+  assert.equal(lobby.mode(), 0n);
+  assert.equal(authenticated(8n, 3n, 0n)[0].values[4], 0n);
+  assert.equal(lobby.mode(), 8n);
+  assert.equal(lobby.stageVar('AP_MatchId'), 1n);
+  lobby.setPlayerVar('A', 'AP_MatchSeat', 1n);
+  lobby.setStageVar('AP_MatchRemaining', 1n);
+  lobby.setStageVar('AP_RoomTicket', 123n);
+  lobby.signal('AP_MatchUpdate', { matchId: 1n, phase: 2n, ticket: lobby.stageVar('AP_AuthTicket') },
+    { signalSourceEntity: lobby.stage });
+
+  const [refused] = authenticated(5n, 4n, 1n);
+  assert.deepEqual(refused.values.slice(3, 5), [5n, 4n]);
+  assert.equal(idle.values[7], 4n, 'Duel is unavailable even with two players');
+  assert.deepEqual(refused.values.slice(10), [1n, 2n, 1n]);
+  assert.equal(lobby.stageVar('AP_MatchRemaining'), 1n);
+  assert.equal(lobby.stageVar('AP_RoomTicket'), 123n);
+  assert.equal(lobby.playerVar('A', 'AP_LeftMatch'), 0n);
 });
 
 test('Turtle lobby resolves a stage-origin Lua request only in a platform-confirmed solo session', () => {
@@ -405,6 +445,20 @@ for (const lua of luaBins) {
     assert.equal(lobby.mode(), 2n);
   });
 
+  test(`${lua}: unchanged Turtle client syncs with eight-player-only lobby availability`, async t => {
+    const lobby = makeLobby(['A', 'B'], 2n, GameplayMode.RoomPlay, roomOnlyLobbySource);
+    const client = startClient(t, lua);
+    const [probe] = await client('connect', 'A');
+    await receive(client, roundTrip(lobby, probe)[0]);
+    await expectLobby(client, 'A', { synced: true, canStartRoom: true });
+    assert.deepEqual(await client('choose', 'A', 'duel'), [['choice', '-', 'lobby_rejected']]);
+    const packets = await client('choose', 'A', 'room');
+    const [packet] = packets.filter(row => row[0] === 'signal');
+    assert.deepEqual(packet, request('A', 8, false, 2));
+    assert.equal(roundTrip(lobby, packet)[0].values[4], 0n);
+    assert.equal(lobby.mode(), 8n);
+  });
+
   test(`${lua}: eight-seat start with players loading requires explicit AI fill permission`, async t => {
     const lobby = makeLobby(['A', 'B'], 3n);
     const client = startClient(t, lua);
@@ -430,3 +484,36 @@ for (const lua of luaBins) {
     assert.equal(lobby.mode(), 8n);
   });
 }
+
+test('Turtle formal Lua excludes Duel signals from both native transports and the bridge', () => {
+  function scripts(buildProfile) {
+    const bundle = nativeTurtle(parse, { buildProfile });
+    return [{ name: bundle.script, source: bundle.source }, ...bundle.libraryScripts];
+  }
+  const formalScripts = scripts('formal');
+  const diagnosticScripts = scripts();
+  const clientPackage = rows => rows.find(script => script.name === 'turtle_client_pkg').source;
+  assert.match(clientPackage(formalScripts), /formal = true/u);
+  assert.doesNotMatch(clientPackage(diagnosticScripts), /formal = true/u);
+  for (const { name, source } of formalScripts) {
+    assert.doesNotMatch(source, /\bAP_Duel\w*/u, name);
+  }
+  for (const buildProfile of [undefined, 'turtle-v4-delivery']) {
+    const onlineScripts = scripts(buildProfile).filter(({ name }) => name !== 'turtle_art_pkg');
+    assert.equal(onlineScripts.length, 3);
+    for (const { name, source } of onlineScripts) {
+      const duelSignals = [...new Set(source.match(/\bAP_Duel\w*/gu))].sort();
+      assert.deepEqual(duelSignals, ['AP_DuelMarket', 'AP_DuelReplay', 'AP_DuelRequest', 'AP_DuelSnapshot'], name);
+    }
+  }
+  const transports = formalScripts.filter(({ name }) => name === 'auto_pets_turtle_v3' || name === 'turtle_client_pkg');
+  assert.equal(transports.length, 2);
+  for (const { name, source } of transports) {
+    for (const signal of ['AP_SessionToken', 'AP_GameLobby', 'AP_RoomView', 'AP_RoomBattle', 'AP_RoomReplay']) {
+      assert.ok(source.includes(`RegisterServerSignalHandler("${signal}"`), `${name}: ${signal}`);
+    }
+    for (const signal of ['AP_AuthAction', 'AP_GameChooseMode', 'AP_RoomRequest']) {
+      assert.ok(source.includes(`ServerSignal("${signal}")`), `${name}: ${signal}`);
+    }
+  }
+});

@@ -115,6 +115,13 @@ function resolveModuleFile(name) {
   return `./${name}.lua`;
 }
 
+function readLuaSource(relativePath, formal) {
+  const source = fs.readFileSync(new URL(relativePath, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  // The scene checker reads native Lua signal calls statically, including unreachable branches.
+  return source.replace(/^[ \t]*-- BEGIN DIAGNOSTIC DUEL\n([\s\S]*?)^[ \t]*-- END DIAGNOSTIC DUEL\n/gmu,
+    (_, diagnosticCode) => formal ? '' : diagnosticCode);
+}
+
 function rewriteRequires(source, relativePath, parse, validModules, loaderName) {
   const references = [];
   parse(source, {
@@ -157,11 +164,11 @@ function stripLuaCommentsAndIndent(source, parse) {
   return compact;
 }
 
-function buildPackageScript(moduleList, validSet, parse, preamble, epilogue, loaderName = 'loadPkgModule') {
+function buildPackageScript(moduleList, validSet, parse, preamble, epilogue, { formal = false } = {}) {
   const factories = moduleList.map(name => {
     const rel = resolveModuleFile(name);
-    const raw = fs.readFileSync(new URL(rel, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-    const converted = rewriteRequires(raw, rel, parse, validSet, loaderName);
+    const raw = readLuaSource(rel, formal);
+    const converted = rewriteRequires(raw, rel, parse, validSet, 'loadPkgModule');
     const compact = stripLuaCommentsAndIndent(converted, parse);
     return `factories[${JSON.stringify(name)}] = function()\n${compact}\nend`;
   });
@@ -174,11 +181,11 @@ function buildPackageScript(moduleList, validSet, parse, preamble, epilogue, loa
   return source;
 }
 
-export function turtleLayout() {
-  return buildTurtleLayout(turtleInterface, turtleScript);
+export function turtleLayout({ formal = false } = {}) {
+  return buildTurtleLayout(turtleInterface, turtleScript, { formal });
 }
 
-export function bundleTurtlePackages(parse, buildStartupLog) {
+export function bundleTurtlePackages(parse, buildStartupLog, { formal = false } = {}) {
   const artSet = new Set(artModules);
   const engineStateSet = new Set([...engineAndStateModules, ...artModules]);
   const allSet = new Set([...engineAndStateModules, ...artModules, ...uiModules]);
@@ -246,6 +253,7 @@ export function bundleTurtlePackages(parse, buildStartupLog) {
       '    create_client = function(opts) return wrap_client(loadPkgModule("turtle_client_state").new(opts)) end,',
       '}',
     ].join('\n'),
+    { formal },
   );
 
   // 3. UI renderers package (Direction B + Scheme A/C)
@@ -276,6 +284,7 @@ export function bundleTurtlePackages(parse, buildStartupLog) {
       'return {',
       '    load = loadPkgModule,',
       '    engine = engine_pkg,',
+      ...(formal ? ['    formal = true,'] : []),
       '    art = art_pkg,',
       '    online_bridge = engine_pkg.online_bridge,',
       '    create_client = engine_pkg.create_client,',
@@ -287,9 +296,10 @@ export function bundleTurtlePackages(parse, buildStartupLog) {
       '    ui_online = loadPkgModule("turtle_ui_online"),',
       '}',
     ].join('\n'),
+    { formal },
   );
 
-  let entrySource = fs.readFileSync(new URL('./turtle_ui.lua', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  let entrySource = readLuaSource('./turtle_ui.lua', formal);
   if (buildStartupLog) {
     const start = 'function OnStart()';
     assert.equal(entrySource.split(start).length, 2, 'Expected one Turtle client startup');
@@ -311,12 +321,13 @@ export function bundleTurtlePackages(parse, buildStartupLog) {
   return { libraryScripts, entrySource };
 }
 
-export function nativeTurtle(parse, { buildStartupLog } = {}) {
-  const layout = turtleLayout();
+export function nativeTurtle(parse, { buildProfile, buildStartupLog } = {}) {
+  const formal = buildProfile === 'formal';
+  const layout = turtleLayout({ formal });
   const layoutMetrics = countLayoutMetrics(layout);
   assert.ok(layoutMetrics.total <= 850, `Layout exceeds 850 control budget (${layoutMetrics.total})`);
   assert.ok(layoutMetrics.maxChildren <= 48, `Container exceeds 48 child budget (${layoutMetrics.maxChildren})`);
-  const { libraryScripts, entrySource } = bundleTurtlePackages(parse, buildStartupLog);
+  const { libraryScripts, entrySource } = bundleTurtlePackages(parse, buildStartupLog, { formal });
   return {
     interface: turtleInterface,
     script: turtleScript,

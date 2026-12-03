@@ -169,7 +169,7 @@ function buildTopHud() {
   ], { visible: false, active: false });
 }
 
-function buildLobbyFront() {
+function buildLobbyFront(formal) {
   return container('LobbyFront', [0, 0], [1280, 720], [
     txt('TitleText', [0, 224], [500, 82], '小动物自走棋', 46, PALETTE.creamText, {
       outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1,
@@ -183,9 +183,11 @@ function buildLobbyFront() {
       txtOpts: { visible: false, active: false },
       hitOpts: { visible: false, active: false },
     }),
-    ...btnFlat('BtnArena', [-170, -202], [248, 60], '单人竞技场', IMG.whitePlate, PALETTE.ctaWalnutLight, PALETTE.woodText, 20),
-    ...btnFlat('BtnDuel', [170, -202], [248, 60], '好友 1v1', IMG.whitePlate, PALETTE.ctaWalnutLight, PALETTE.woodText, 20),
-    ...btnFlat('BtnContinue', [290, -202], [248, 60], '继续对局', IMG.whitePlate, PALETTE.ctaHoney, PALETTE.creamText, 20, {
+    ...(formal ? [] : [
+      ...btnFlat('BtnArena', [-170, -202], [248, 60], '单人竞技场', IMG.whitePlate, PALETTE.ctaWalnutLight, PALETTE.woodText, 20),
+      ...btnFlat('BtnDuel', [170, -202], [248, 60], '好友 1v1', IMG.whitePlate, PALETTE.ctaWalnutLight, PALETTE.woodText, 20),
+    ]),
+    ...btnFlat('BtnContinue', [formal ? 0 : 290, -202], [248, 60], '继续对局', IMG.whitePlate, PALETTE.ctaHoney, PALETTE.creamText, 20, {
       bgOpts: { visible: false, active: false },
       txtOpts: { visible: false, active: false },
       hitOpts: { visible: false, active: false },
@@ -194,7 +196,7 @@ function buildLobbyFront() {
     ...btnFlat('BtnGuide', [-100, -294], [172, 44], '玩法引导', IMG.whitePlate, PALETTE.ctaWalnut, PALETTE.woodText, 17),
     ...btnFlat('BtnSettings', [100, -294], [172, 44], '游戏设置', IMG.whitePlate, PALETTE.ctaWalnut, PALETTE.woodText, 17),
     ...btnFlat('BtnExit', [300, -294], [172, 44], '退出游戏', IMG.whitePlate, PALETTE.ctaDanger, PALETTE.creamText, 17),
-    txt('LobbyTip', [0, -340], [760, 34], '欢迎来到小动物自走棋，选择模式开启你的动物梦之队之旅！', 16, PALETTE.woodText),
+    txt('LobbyTip', [0, -340], [760, 34], formal ? '点击「开始对局」进入八人淘汰赛。' : '欢迎来到小动物自走棋，选择模式开启你的动物梦之队之旅！', 16, PALETTE.woodText),
   ]);
 }
 
@@ -322,9 +324,9 @@ function buildBattleFront() {
   ], { visible: false, active: false });
 }
 
-function buildSettlementFront() {
+function buildSettlementFront(formal) {
   return container('SettlementFront', [0, 0], [1280, 720], [
-    txt('ModeBadge', [0, 244], [320, 38], '单人竞技场 · 第 1 轮', 18, PALETTE.priceInk, { background: PALETTE.priceGold }),
+    txt('ModeBadge', [0, 244], [320, 38], formal ? '八人吃鸡 · 第 1 轮' : '单人竞技场 · 第 1 轮', 18, PALETTE.priceInk, { background: PALETTE.priceGold }),
     txt('ResultTitle', [0, 184], [640, 74], '本轮胜利！', 42, PALETTE.ctaPrimary, {
       outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 0.9,
     }),
@@ -346,17 +348,21 @@ function buildSettlementFront() {
   ], { visible: false, active: false });
 }
 
-function buildPetpediaFront() {
+function buildPetpediaFront(formal) {
   const children = [
     txt('Heading', [-308, 266], [420, 48], '动物图鉴', 26, PALETTE.inkText, { align: 'left' }),
-    txt('Counts', [140, 266], [340, 38], '60宠物 · 1树懒 · 7召唤 · 27食物 · 11装备', 16, PALETTE.priceInk, { background: PALETTE.priceGold }),
+    txt('Counts', [140, 266], [340, 38], formal ? '' : '60宠物 · 1树懒 · 7召唤 · 27食物 · 11装备', 16, PALETTE.priceInk, { background: PALETTE.priceGold }),
     ...btnFlat('BtnClose', [492, 266], [76, 44], '返回', IMG.whitePlate, PALETTE.ctaDanger, PALETTE.creamText, 18),
-    ...pillFlat('TabPets', [-466, 208], [102, 38], '宠物 (60)', PALETTE.ctaWalnut, PALETTE.woodText, 16),
-    ...pillFlat('TabRare', [-359, 208], [96, 38], '树懒 (1)', PALETTE.ctaParchment, PALETTE.inkText, 16),
-    ...pillFlat('TabTokens', [-255, 208], [96, 38], '召唤 (7)', PALETTE.ctaParchment, PALETTE.inkText, 16),
-    ...pillFlat('TabFoods', [-148, 208], [102, 38], '食物 (27)', PALETTE.ctaParchment, PALETTE.inkText, 16),
-    ...pillFlat('TabPerks', [-38, 208], [102, 38], '装备 (11)', PALETTE.ctaParchment, PALETTE.inkText, 16),
-    ...pillFlat('BtnTierFilter', [69, 208], [96, 38], '全部阶位', PALETTE.ctaParchment, PALETTE.inkText, 16),
+    ...pillFlat('TabPets', [-466, 208], [102, 38], formal ? '宠物' : '宠物 (60)', PALETTE.ctaWalnut, PALETTE.woodText, 16),
+    ...(formal ? [] : [
+      ...pillFlat('TabRare', [-359, 208], [96, 38], '树懒 (1)', PALETTE.ctaParchment, PALETTE.inkText, 16),
+      ...pillFlat('TabTokens', [-255, 208], [96, 38], '召唤 (7)', PALETTE.ctaParchment, PALETTE.inkText, 16),
+    ]),
+    ...pillFlat('TabFoods', [formal ? -359 : -148, 208], [102, 38], formal ? '食物' : '食物 (27)', PALETTE.ctaParchment, PALETTE.inkText, 16),
+    ...(formal ? [] : [
+      ...pillFlat('TabPerks', [-38, 208], [102, 38], '装备 (11)', PALETTE.ctaParchment, PALETTE.inkText, 16),
+    ]),
+    ...pillFlat('BtnTierFilter', [formal ? -255 : 69, 208], [96, 38], '全部阶位', PALETTE.ctaParchment, PALETTE.inkText, 16),
     txt('DetailHeader', [262, 208], [160, 44], '水獭', 22, PALETTE.inkText, { align: 'left' }),
     img('DetailTierBg', [378, 208], [60, 30], '#5A8F4A', IMG.whitePlate),
     txt('DetailTierVal', [378, 208], [56, 34], '★1', 16, PALETTE.creamText),
@@ -367,7 +373,7 @@ function buildPetpediaFront() {
       align: 'left', valign: 'top', lines: 6, background: PALETTE.parchmentWarm, backgroundOpacity: 0.9,
     }),
     ...pillFlat('BtnPrevPage', [-330, -242], [116, 42], '< 上一页', PALETTE.ctaWalnut, PALETTE.woodText, 16),
-    txt('PageInfo', [-184, -242], [148, 38], '第 1 / 10 页', 16, PALETTE.inkText),
+    txt('PageInfo', [-184, -242], [148, 38], formal ? '' : '第 1 / 10 页', 16, PALETTE.inkText),
     ...pillFlat('BtnNextPage', [-38, -242], [116, 42], '下一页 >', PALETTE.ctaWalnut, PALETTE.woodText, 16),
   ];
   for (let i = 1; i <= 6; i++) {
@@ -434,13 +440,13 @@ export function countLayoutMetrics(layout) {
   return { total, maxChildren };
 }
 
-export function buildTurtleLayout(interfaceName, scriptName) {
+export function buildTurtleLayout(interfaceName, scriptName, { formal = false } = {}) {
   const stageChildren = [
     buildSceneBg(),
     ...buildBases(),
     buildPortraitPool(),
     buildTopHud(),
-    buildLobbyFront(),
+    buildLobbyFront(formal),
     container('TeamFront', [0, 0], [1280, 720], [1, 2, 3, 4, 5].map(makeTeamSlot), { visible: false, active: false }),
     container('OfferFront', [0, 0], [1280, 720], [
       ...[1, 2, 3, 4, 5].map(makeOfferSlot),
@@ -450,8 +456,8 @@ export function buildTurtleLayout(interfaceName, scriptName) {
     ], { visible: false, active: false }),
     buildShopFront(),
     buildBattleFront(),
-    buildSettlementFront(),
-    buildPetpediaFront(),
+    buildSettlementFront(formal),
+    buildPetpediaFront(formal),
     // Battle and settlement share these controls within the native control budget.
     txt('WinVal', [-196, 122], [78, 36], '0 / 10', 19, PALETTE.inkText, { align: 'left', visible: false }),
     img('Heart1', [-64, 122], [26, 26], PALETTE.hpCrimson, IMG.heart, { visible: false }),

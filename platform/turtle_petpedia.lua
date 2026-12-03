@@ -1,4 +1,4 @@
--- Full 106-item Turtle Pack Petpedia index, keyword glossary, pagination, and unified Tooltip ViewModel.
+-- Petpedia index, keyword glossary, pagination, and unified Tooltip ViewModel.
 local catalog_mod = require("autopets.turtle.catalog")
 local art_mod = require("autopets.art_turtle")
 local release_data = require("autopets.release_data")
@@ -99,6 +99,7 @@ petpedia.CATEGORIES = {
     {id = "rare", label = "稀有宠物"}, {id = "tokens", label = "召唤物"},
     {id = "foods", label = "食物"}, {id = "perks", label = "装备"},
 }
+local FORMAL_CATEGORIES = {{id = "pets", label = "常规宠物"}, {id = "foods", label = "食物"}}
 
 local function format_trigger(trigger)
     if not trigger then return "被动 / 无触发" end
@@ -156,35 +157,40 @@ local function make_entry(kind, art_kind, def, art)
     return entry
 end
 
-function petpedia.build_index(catalog, art)
+function petpedia.build_index(catalog, art, formal)
     catalog, art = catalog or catalog_mod, art or art_mod
     local all, by_key, by_id = {}, {}, {}
     local buckets = {
         pets = {}, rare = {}, tokens = {}, foods = {}, foods_regular = {}, foods_generated = {}, perks = {},
         t1 = {}, t2 = {}, t3 = {}, t4 = {}, t5 = {}, t6 = {},
     }
-    local function push(entry, bucket_list)
-        all[#all + 1] = entry
-        by_key[entry.art_kind .. ":" .. entry.id] = entry
+    local function register(entry, kind)
+        by_key[kind .. ":" .. entry.id] = entry
         if not by_id[entry.id] then by_id[entry.id] = entry end
+    end
+    local function list_entry(entry, bucket_list)
+        all[#all + 1] = entry
         for _, name in ipairs(bucket_list) do buckets[name][#buckets[name] + 1] = entry end
     end
-    for tier = 1, 6 do
-        for _, def in ipairs(catalog.pets_at_tier(tier)) do
-            push(make_entry("pet", "pet", def, art), {"pets", "t" .. tier})
+    local function push(entry, bucket_list)
+        register(entry, entry.art_kind)
+        list_entry(entry, bucket_list)
+    end
+    if not formal then
+        for tier = 1, 6 do
+            for _, def in ipairs(catalog.pets_at_tier(tier)) do
+                push(make_entry("pet", "pet", def, art), {"pets", "t" .. tier})
+            end
         end
+        for _, def in ipairs(catalog.pets) do
+            if def.rare then push(make_entry("rare", "pet", def, art), {"rare"}) end
+        end
+        for _, def in ipairs(catalog.tokens) do push(make_entry("token", "token", def, art), {"tokens"}) end
+        for _, def in ipairs(catalog.regular_foods) do push(make_entry("food", "food", def, art), {"foods", "foods_regular"}) end
+        for _, def in ipairs(catalog.generated_foods) do push(make_entry("food", "food", def, art), {"foods", "foods_generated"}) end
+        for _, def in ipairs(catalog.perks) do push(make_entry("perk", "perk", def, art), {"perks"}) end
     end
-    for _, def in ipairs(catalog.pets) do
-        if def.rare then push(make_entry("rare", "pet", def, art), {"rare"}) end
-    end
-    for _, def in ipairs(catalog.tokens) do push(make_entry("token", "token", def, art), {"tokens"}) end
-    for _, def in ipairs(catalog.regular_foods) do push(make_entry("food", "food", def, art), {"foods", "foods_regular"}) end
-    for _, def in ipairs(catalog.generated_foods) do push(make_entry("food", "food", def, art), {"foods", "foods_generated"}) end
-    for _, def in ipairs(catalog.perks) do push(make_entry("perk", "perk", def, art), {"perks"}) end
-    local counts = {all = #all}
-    for k, list in pairs(buckets) do counts[k] = #list end
-    -- Register Miliastra release server catalog (18 pets + 5 tokens + 12 foods) for online lookup & v4 art
-    -- without altering the 106-entry Turtle Pack Petpedia listing or counts.
+    -- Both profiles need the online catalog for tooltips and art. Formal listings include its pets and foods.
     local rel_triggers = {start = "start_of_battle", faint = "faint", hurt = "hurt", attack = "attacks", summon = "friend_summoned"}
     local function reg_release(id, kind, name, tier, atk, hp, cost, trig, d1, d2, d3)
         local map = petpedia.RELEASE_ART_MAP[id] or {"turtle", kind == "food" and "food" or "pet"}
@@ -193,7 +199,7 @@ function petpedia.build_index(catalog, art)
         local entry = {
             id = id, kind = kind, art_id = art_id, art_kind = art_kind,
             art_layers = layers, art_layer_count = layers and #layers or 0,
-            name = name or id, en_name = id, tier = tier or 0,
+            name = name or id, en_name = id, tier = tier or 0, generated = false,
             tier_label = tier_label(tier, kind, false, false),
             attack = atk, health = hp, cost = cost,
             trigger = trig, trigger_label = kind == "food" and "指定友军" or format_trigger(trig),
@@ -202,16 +208,16 @@ function petpedia.build_index(catalog, art)
             summary = d1 or "", tags = {},
         }
         entry.keyword_hint = petpedia.keyword_hint_for(entry)
-        local lookup_kind = kind == "food" and "food" or (kind == "token" and "token" or "pet")
-        by_key[lookup_kind .. ":" .. id] = entry
-        if not by_id[id] then by_id[id] = entry end
+        register(entry, kind)
+        return entry
     end
     for _, def in ipairs(release_data.pets or {}) do
         local _, d1 = animal_ability.describe(release_data, def, 1, false)
         local _, d2 = animal_ability.describe(release_data, def, 2, false)
         local _, d3 = animal_ability.describe(release_data, def, 3, false)
         local trig = def.ability and rel_triggers[def.ability.trigger] or nil
-        reg_release(def.id, "pet", def.name, def.tier, def.attack, def.health, 3, trig, d1, d2, d3)
+        local entry = reg_release(def.id, "pet", def.name, def.tier, def.attack, def.health, 3, trig, d1, d2, d3)
+        if formal then list_entry(entry, {"pets", "t" .. def.tier}) end
     end
     for id, tok in pairs(release_data.token_by_id or {}) do
         reg_release(id, "token", tok.name, 0, tok.attack, tok.health, nil, nil, "战斗召唤衍生物。")
@@ -220,9 +226,12 @@ function petpedia.build_index(catalog, art)
         local extra = (f.adjacent_attack or 0) > 0 and string.format("，相邻友军 +%d攻", f.adjacent_attack) or ""
         if (f.adjacent_health or 0) > 0 then extra = extra .. string.format("，相邻友军 +%d命", f.adjacent_health) end
         local fd = string.format("使目标友军获得 +%d/+%d%s。", f.attack or 0, f.health or 0, extra)
-        reg_release(f.id, "food", f.name, f.tier, nil, nil, 3, nil, fd)
+        local entry = reg_release(f.id, "food", f.name, f.tier, nil, nil, 3, nil, fd)
+        if formal then list_entry(entry, {"foods", "foods_regular"}) end
     end
-    return {all = all, buckets = buckets, by_key = by_key, by_id = by_id, counts = counts}
+    local counts = {all = #all}
+    for k, list in pairs(buckets) do counts[k] = #list end
+    return {all = all, buckets = buckets, by_key = by_key, by_id = by_id, counts = counts, formal = formal == true}
 end
 
 local default_index
@@ -270,14 +279,14 @@ function petpedia.list(opts, index)
     local first, last, items = (page - 1) * page_size + 1, math.min(total, page * page_size), {}
     for i = first, last do items[#items + 1] = filtered[i] end
     local tabs = {}
-    for _, tab in ipairs(petpedia.CATEGORIES) do
+    for _, tab in ipairs(idx.formal and FORMAL_CATEGORIES or petpedia.CATEGORIES) do
         tabs[#tabs + 1] = {id = tab.id, label = tab.label, count = idx.counts[tab.id] or 0, active = tab.id == category}
     end
     return {
         category = category, tier = opts.tier or 0, search = opts.search or "",
         page = page, page_size = page_size, total = total, total_pages = total_pages,
         has_prev = page > 1, has_next = page < total_pages,
-        items = items, counts = idx.counts, category_tabs = tabs,
+        items = items, counts = idx.counts, category_tabs = tabs, formal = idx.formal,
     }
 end
 

@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { gameLayout } from '../../platform/game-native.mjs';
+import { turtleLayout } from '../../platform/turtle-native.mjs';
+import { countLayoutMetrics } from '../../platform/turtle_layout.mjs';
 import { formalBuildLabel, readProductRelease } from '../../scripts/product-release.mjs';
 
 const duelRules = { PET_SLOTS: 3, FOOD_SLOTS: 2, TEAM_SIZE: 5 };
@@ -318,4 +320,22 @@ test('each eight-seat layout has a comfortable replay speed hit area', () => {
     assert.ok(hit, `${name} replay is missing the speed button`);
     assert.ok(hit.size[0] >= 120 && hit.size[1] >= 48, name);
   }
+});
+
+test('Turtle formal assembly selects eight seats and the two release Petpedia tabs', () => {
+  const formal = turtleLayout({ formal: true });
+  const diagnostic = turtleLayout();
+  function names(layout, screen, match) {
+    return at(layout, `Stage/${screen}`).children.map(control => control.name).filter(name => match.test(name));
+  }
+  const modes = /^Btn(?:Room|Arena|Duel)Hit$/u;
+  const tabs = /^Tab\w+Hit$/u;
+  assert.deepEqual(names(formal, 'LobbyFront', modes), ['BtnRoomHit']);
+  assert.deepEqual(names(formal, 'PetpediaFront', tabs), ['TabPetsHit', 'TabFoodsHit']);
+  const metrics = countLayoutMetrics(formal);
+  assert.ok(metrics.total <= 850);
+  assert.ok(metrics.maxChildren <= 48);
+  assert.deepEqual(names(diagnostic, 'LobbyFront', modes), ['BtnRoomHit', 'BtnArenaHit', 'BtnDuelHit']);
+  assert.deepEqual(names(diagnostic, 'PetpediaFront', tabs),
+    ['TabPetsHit', 'TabRareHit', 'TabTokensHit', 'TabFoodsHit', 'TabPerksHit']);
 });

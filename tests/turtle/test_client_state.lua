@@ -105,6 +105,52 @@ function tests.petpedia_106_complete()
     assert(c:view_model().screen == "lobby")
 end
 
+function tests.formal_mode_and_petpedia()
+    local c = client_mod.new({formal = true})
+    local release = require("autopets.release_data")
+    local petpedia = require("turtle_petpedia")
+    local modes = c:view_model().lobby.modes
+    assert(#modes == 1 and modes[1].id == "room")
+    assert_chinese_error("mode_unavailable", c:start_mode("arena"))
+    assert_chinese_error("mode_unavailable", c:start_mode("duel"))
+    assert(c:view_model().screen == "lobby" and c.session == nil)
+
+    assert(c:open_petpedia({page_size = 6}))
+    local ped = c:view_model().petpedia
+    assert(ped.category == "pets" and ped.counts.all == 30 and ped.counts.pets == 18 and ped.counts.foods == 12)
+    assert(#ped.category_tabs == 2)
+    assert(ped.category_tabs[1].id == "pets" and ped.category_tabs[2].id == "foods")
+    assert(ped.counts.rare == 0 and ped.counts.tokens == 0 and ped.counts.perks == 0)
+    for _, category in ipairs({"pets", "foods"}) do
+        assert(c:set_petpedia_filter({category = category, page = 1}))
+        ped = c:view_model().petpedia
+        assert(ped.total_pages == (category == "pets" and 3 or 2))
+        local visited = 0
+        for page = 1, ped.total_pages do
+            c:set_petpedia_filter({page = page})
+            for _, item in ipairs(c:view_model().petpedia.items) do
+                visited = visited + 1
+                assert(item.id == release[category][visited].id)
+                assert(item.art_layer_count > 0 and item.desc_lv1 ~= "")
+                assert(c:select_petpedia_item(item.id, item.kind))
+                assert(c:view_model().petpedia.selected.id == item.id)
+            end
+        end
+        assert(visited == #release[category])
+    end
+    assert(c:set_petpedia_filter({category = "pets", tier = 6}))
+    ped = c:view_model().petpedia
+    assert(ped.page == 1 and ped.total == 3 and ped.selected == nil)
+    for _, item in ipairs(ped.items) do assert(item.tier == 6) end
+    assert(not c:select_petpedia_item("sloth", "pet"))
+    for id in pairs(release.token_by_id) do
+        assert(not c:select_petpedia_item(id, "token"))
+        local tooltip = petpedia.build_tooltip({kind = "token", id = id}, nil, nil, c.pet_index)
+        assert(tooltip and tooltip.id == id and tooltip.art_layer_count > 0)
+    end
+    assert(c:close_petpedia() and c:view_model().screen == "lobby")
+end
+
 -- 2. Settings modal overlay, lobby guide, and error handling / lobby continue recovery
 function tests.settings_errors_and_continue()
     local c = client_mod.new({seed = 19})

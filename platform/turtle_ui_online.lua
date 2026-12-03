@@ -19,12 +19,14 @@ local function make_literal_transport(script)
                 script:RegisterServerSignalHandler("AP_SessionToken", function(...) dispatch("AP_SessionToken", ...) end)
             elseif name == "AP_GameLobby" then
                 script:RegisterServerSignalHandler("AP_GameLobby", function(...) dispatch("AP_GameLobby", ...) end)
+            -- BEGIN DIAGNOSTIC DUEL
             elseif name == "AP_DuelSnapshot" then
                 script:RegisterServerSignalHandler("AP_DuelSnapshot", function(...) dispatch("AP_DuelSnapshot", ...) end)
             elseif name == "AP_DuelMarket" then
                 script:RegisterServerSignalHandler("AP_DuelMarket", function(...) dispatch("AP_DuelMarket", ...) end)
             elseif name == "AP_DuelReplay" then
                 script:RegisterServerSignalHandler("AP_DuelReplay", function(...) dispatch("AP_DuelReplay", ...) end)
+            -- END DIAGNOSTIC DUEL
             elseif name == "AP_RoomView" then
                 script:RegisterServerSignalHandler("AP_RoomView", function(...) dispatch("AP_RoomView", ...) end)
             elseif name == "AP_RoomBattle" then
@@ -39,12 +41,14 @@ local function make_literal_transport(script)
                 script:UnregisterServerSignalHandler("AP_SessionToken")
             elseif name == "AP_GameLobby" then
                 script:UnregisterServerSignalHandler("AP_GameLobby")
+            -- BEGIN DIAGNOSTIC DUEL
             elseif name == "AP_DuelSnapshot" then
                 script:UnregisterServerSignalHandler("AP_DuelSnapshot")
             elseif name == "AP_DuelMarket" then
                 script:UnregisterServerSignalHandler("AP_DuelMarket")
             elseif name == "AP_DuelReplay" then
                 script:UnregisterServerSignalHandler("AP_DuelReplay")
+            -- END DIAGNOSTIC DUEL
             elseif name == "AP_RoomView" then
                 script:UnregisterServerSignalHandler("AP_RoomView")
             elseif name == "AP_RoomBattle" then
@@ -75,6 +79,7 @@ local function make_literal_transport(script)
                 s:AddInt(fields[3][2] or 0)
                 s:AddInt(fields[4][2] or 0)
                 s:SendSignal()
+            -- BEGIN DIAGNOSTIC DUEL
             elseif name == "AP_DuelRequest" then
                 local s = game.ServerSignal("AP_DuelRequest")
                 s:AddInt(fields[1][2] or 0)
@@ -85,6 +90,7 @@ local function make_literal_transport(script)
                 s:AddInt(fields[6][2] or 0)
                 s:AddInt(fields[7][2] or 0)
                 s:SendSignal()
+            -- END DIAGNOSTIC DUEL
             elseif name == "AP_RoomRequest" then
                 local s = game.ServerSignal("AP_RoomRequest")
                 s:AddInt(fields[1][2] or 0)
