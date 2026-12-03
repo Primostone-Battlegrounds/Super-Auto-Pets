@@ -967,7 +967,9 @@ for _, phase in ipairs({"pressed", "dragging", "dragging without down", "unnumbe
             if phase == "released" then food1.finish(empty) end
 
             next_page()
-            assert(label.text == "切换食物 >" and name.text == shop.foods[3].name and not toast.visible)
+            assert(label.text == "切换食物 >" and name.text == shop.foods[3].name)
+            assert(not toast.visible or toast.text == app.view_model().hud.beginner_tip,
+                "pagination must clear the old drag prompt")
             if phase == "pressed" then food1.begin(start) end
             if phase ~= "released" then
                 food1.drag(freeze)
@@ -1205,6 +1207,68 @@ test("Turtle food pagination returns to the base slots after the last bonus food
     _G.Color, _G.Enum, _G.game = old_color, old_enum, old_game
     assert(ok, err)
 end)
+
+for _, canvas in ipairs({{1600, 900}, {1280, 720}}) do
+    local width, height = table.unpack(canvas)
+    test(("Turtle empty-team shop hint at %dx%d"):format(width, height), function()
+        local env, node, _, _, _, _, _, _, _, _, app_ref = host("platform/turtle_ui.lua", "Stage/")
+        local old_color, old_enum, old_game = _G.Color, _G.Enum, _G.game
+        _G.Color, _G.Enum, _G.game = env.Color, env.Enum, env.game
+        local ok, problem = pcall(function()
+            env.game.GetUICanvasSize = function() return width, height end
+            local function tap(path) node(path).click({touchId = 1}) end
+            local function wait_for_feedback()
+                for _ = 1, 50 do env.OnUpdate(0.1) end
+            end
+
+            env.OnStart()
+            tap("LobbyFront/BtnArenaHit")
+            assert(node("Overlays").visible, "first Arena entry should show the intro")
+            tap("Overlays/BtnCloseHit")
+            local app, toast = assert(app_ref()), node("ShopFront/ToastBar")
+            assert(app.view_model().shop.team_size == 0)
+            local hint = assert(app.view_model().hud.beginner_tip)
+            assert(toast.visible and toast.text == hint, "empty-team hint missing after closing the intro")
+
+            tap("ShopFront/BtnBattleHit")
+            local feedback = assert(app.view_model().last_feedback).text
+            assert(toast.visible and feedback ~= hint and toast.text == feedback, "action feedback must take priority")
+            wait_for_feedback()
+            assert(toast.visible and toast.text == hint, "empty-team hint must return when feedback expires")
+
+            tap("TopHud/BtnSettingsHit")
+            tap("Overlays/SettingsBody/ToggleTipsHit")
+            tap("Overlays/BtnCloseHit")
+            assert(not app.view_model().hud.beginner_tip and not toast.visible, "tips setting must hide the empty-team hint")
+            tap("TopHud/BtnSettingsHit")
+            tap("Overlays/SettingsBody/ToggleTipsHit")
+            tap("Overlays/BtnCloseHit")
+            assert(toast.visible and toast.text == hint, "enabling tips must restore the empty-team hint")
+
+            local offer = node("OfferFront/Offer1/Hit")
+            tap("OfferFront/Offer1/Hit")
+            local tooltip, body = node("ShopFront/Tooltip"), node("ShopFront/Tooltip/Body")
+            assert(tooltip.visible and body.text and body.text ~= "", "pet selection must still show the normal tooltip")
+            local function pointer(x, y)
+                local scale = width / 1280
+                return {touchId = 2, GetUIPos = function() return width / 2 + x * scale, height / 2 + y * scale end}
+            end
+            local start, target = pointer(-536, -146), pointer(48, 76)
+            offer.down(start)
+            offer.begin(start)
+            offer.drag(target)
+            assert(toast.visible and toast.text == "松手购买", "drag prompt must take priority")
+            offer.finish(target)
+            assert(app.view_model().shop.team_size == 1 and node("TeamFront/Team1/Name").visible, "first pet must be bought")
+            assert(not toast.visible or toast.text ~= hint, "hint must disappear as soon as the first pet is bought")
+            wait_for_feedback()
+            assert(not toast.visible, "empty-team hint must stay hidden after purchase feedback expires")
+            env.OnDestroy()
+        end)
+        _G.Color, _G.Enum, _G.game = old_color, old_enum, old_game
+        assert(ok, problem)
+    end)
+end
 
 assert(not failed, "native juice runtime checks failed")
 print("Native juice runtime passed")

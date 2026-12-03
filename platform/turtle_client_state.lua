@@ -23,7 +23,7 @@ local function beginner_tip(self, shop_vm)
     if not self.settings.beginner_tips then return nil end
     if self.screen == "lobby" then return "欢迎来到小动物自走棋，选择模式开启你的动物梦之队之旅！" end
     if self.screen == "shop" and shop_vm then
-        if shop_vm.team_size == 0 then return "提示：先点选或拖拽下方小动物入阵，空阵容无法出战。" end
+        if shop_vm.team_size == 0 then return "点选宠物后点空位，或拖宠物入阵。空阵容无法出战。" end
         if #shop_vm.rewards > 0 then return "提示：升级奖励货位已解锁更高阶宠物，点击即可查看或购买！" end
         if shop_vm.gold >= 3 then return "提示：拖拽同名动物可合并升星，或给主力喂食、冻结心仪货位。" end
         return "提示：金币不足购买时可刷新或冻结商品，准备好即可点击出战！"
