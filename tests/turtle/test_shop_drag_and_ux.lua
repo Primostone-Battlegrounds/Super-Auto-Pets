@@ -415,6 +415,47 @@ end
 assert(#failures == 0, table.concat(failures, "\n"))
 
 
+do
+    client_seed = 4
+    root, stage = build_mock_root()
+    script.object = root
+    OnStart()
+    local function click(path) stage:FindChild(path):fire("CursorClick") end
+    click("LobbyFront/BtnArenaHit")
+    click("Overlays/BtnCloseHit")
+    local function shop() return test_client:view_model().shop end
+    local pigeon
+    for i, offer in ipairs(shop().pets) do
+        if offer.id == "pigeon" then pigeon = i; break end
+    end
+    click("OfferFront/Offer" .. assert(pigeon, "seed 4 must offer a pigeon") .. "/Hit")
+    click("TeamFront/Team1/Hit")
+    assert(shop().team_size == 1 and shop().team_slots[1].id == "pigeon")
+    click("TeamFront/Team1/Hit")
+    click("ShopFront/BtnSellHit")
+    local crumbs = shop().foods[2]
+    assert(shop().team_size == 0 and crumbs and crumbs.id == "bread_crumbs" and crumbs.cost == 0,
+        "selling the lone pigeon must generate free Bread Crumbs")
+    assert(stage:FindChild("OfferFront/Food2/Name").text == "面包屑")
+    click("OfferFront/Food2/Hit")
+    local function assert_food_hint(frozen, action, note)
+        local tooltip = stage:FindChild("ShopFront/Tooltip")
+        assert(tooltip.visible and tooltip:GetChild("Header").text == "面包屑 · 食物")
+        assert(shop().foods[2].frozen == frozen and stage:FindChild("OfferFront/Food2/FreezeIcon").visible == frozen)
+        assert(stage:FindChild("ShopFront/BtnFreezeLabel").text == action)
+        local body = tooltip:GetChild("Body").text
+        assert(body:match("[^\n]+$") == note, "unexpected Bread Crumbs hint: " .. body)
+    end
+    assert_food_hint(false, "冻结", "暂无友军可喂食，可先冻结。")
+    click("ShopFront/BtnFreezeHit")
+    click("OfferFront/Food2/Hit")
+    assert_food_hint(true, "解冻", "暂无友军可喂食，已冻结。")
+    click("ShopFront/BtnFreezeHit")
+    click("OfferFront/Food2/Hit")
+    assert_food_hint(false, "冻结", "暂无友军可喂食，可先冻结。")
+    OnDestroy()
+end
+
 -- Replay native room signals while a real Team1 drag is in progress.
 local bridge = require("turtle_online_bridge")
 local codec = bridge.build_wire_codec(require("autopets.release_data"), "release")
