@@ -515,13 +515,14 @@ eq(c_hit.sounds[1].atMs, 270)
 eq(juice.sample(c_hit, 269).cursorSeq, 2)
 eq(juice.sample(c_hit, 270).cursorSeq, 4)
 
+-- Normal melee (non-lethal light 3 dmg): 45ms hitstop (270..315ms), subtle squash (1.18, 0.80), light trauma^2 shake
 for _, row in ipairs({
     -- t,   dx,     dy,     scaleX, scaleY, rotZ
     {70,   -2.75,   0.875,  0.975,  1.025,  -2.0},
     {140, -11.0,    3.5,    0.90,   1.10,   -8.0},
     {205,   4.5,    1.75,   1.02,   0.99,    1.5},
-    {270,  20.0,   -1.5,    1.22,   0.74,    6.0},
-    {344,  20.0,   -1.5,    1.22,   0.74,    6.0},
+    {270,  20.0,   -1.5,    1.18,   0.80,    6.0},
+    {314,  20.0,   -1.5,    1.18,   0.80,    6.0},
     {430,  -6.0,    0.0,    0.94,   1.07,   -4.0},
     {500,   0.0,    0.0,    1.0,    1.0,     0.0},
     {550,   0.0,    0.0,    1.0,    1.0,     0.0},
@@ -538,27 +539,37 @@ for _, row in ipairs({
     near(p2.rotZ, -row[6])
 end
 eq(juice.sample(c_hit, 270).poses[1].hitstop, true)
-eq(juice.sample(c_hit, 344).poses[1].hitstop, true)
-eq(juice.sample(c_hit, 345).poses[1].hitstop, nil)
+eq(juice.sample(c_hit, 314).poses[1].hitstop, true)
+eq(juice.sample(c_hit, 315).poses[1].hitstop, nil)
 eq(juice.sample(c_hit, 205).poses[1].trail.w, 52)
 eq(juice.sample(c_hit, 270).impacts[1].hitstop, true)
-eq(juice.sample(c_hit, 344).impacts[1].hitstop, true)
-eq(juice.sample(c_hit, 345).impacts[1].hitstop, false)
+eq(juice.sample(c_hit, 314).impacts[1].hitstop, true)
+eq(juice.sample(c_hit, 315).impacts[1].hitstop, false)
 eq(#juice.sample(c_hit, 439).impacts, 1)
 eq(#juice.sample(c_hit, 440).impacts, 0)
-near(juice.sample(c_hit, 344).poses[2].flashAlpha, 1.0)
-near(juice.sample(c_hit, 390).poses[2].flashAlpha, 0.5)
+near(juice.sample(c_hit, 314).poses[2].flashAlpha, 1.0)
+near(juice.sample(c_hit, 375).poses[2].flashAlpha, 0.5)
 near(juice.sample(c_hit, 435).poses[2].flashAlpha, 0.0)
-eq(juice.sample(c_hit, 290).shake.x, 2)
-eq(juice.sample(c_hit, 290).shake.y, -1)
+local c_hit_sh0 = juice.sample(c_hit, 270).shake
+assert(math.abs(c_hit_sh0.x) > 0.5 and math.abs(c_hit_sh0.x) <= 3.0, "light hit trauma^2 shake must be subtle")
 eq(juice.sample(c_hit, 430).shake.x, 0)
+eq(juice.sample(c_hit, 430).shake.y, 0)
 
--- Heavy impact sound also lands precisely at 270ms
+-- Heavy impact: 75ms hitstop (270..345ms), stronger squash (1.32, 0.66), stronger trauma^2 shake, heavy_impact sound (51049)
 local c_heavy = juice.compile({attack(1, 2), attack(2, 1), damage(2, 1, 12, 0, heavy_after, 8),
     damage(1, 2, 10, 0, heavy_after, 10)}, heavy_board, {pace = "comfortable"})
 eq(c_heavy.sounds[1].soundKey, "heavy_impact")
 eq(c_heavy.sounds[1].staticId, 51049)
 eq(c_heavy.sounds[1].atMs, 270)
+eq(juice.sample(c_heavy, 270).poses[1].hitstop, true)
+eq(juice.sample(c_heavy, 344).poses[1].hitstop, true)
+eq(juice.sample(c_heavy, 345).poses[1].hitstop, nil)
+near(juice.sample(c_heavy, 270).poses[1].scaleX, 1.32)
+near(juice.sample(c_heavy, 270).poses[1].scaleY, 0.66)
+eq(juice.sample(c_heavy, 205).poses[1].trail.w, 68)
+local c_heavy_sh0 = juice.sample(c_heavy, 270).shake
+assert(math.abs(c_heavy_sh0.x) > math.abs(c_hit_sh0.x) * 3, "heavy hit trauma^2 shake must dwarf light hit")
+eq(juice.sample(c_heavy, 500).shake.x, 0)
 
 -- Popup 620ms: 0..110 pop-in, 110..380 solid hold (320ms still opaque), 380..620 fade, lookback beyond beat.endMs
 local c_pop = juice.compile({damage(2, 1, 4, 0, board(10, 6))}, board(), {pace = "comfortable"})
@@ -950,6 +961,295 @@ do
     local pl = juice.player(lone)
     for _ = 1, 60 do pl.update(0.033) end
     eq(pl.has_active_knockbacks(), false)
+end
+
+-- 12. O1 Frame-Level Regression Suite: A5.1 Ghost-VFX Elimination, A5.2 Game Feel & ReduceFlash, WS3 due_sounds() Queue
+local function collect_due_stream(plan, dt_sec)
+    local pl = juice.player(plan)
+    local all = {}
+    local step = dt_sec or 0.016
+    local steps = math.ceil((plan.endMs + plan.tailMs) / (step * 1000)) + 10
+    for _ = 1, steps do
+        pl.update(step)
+        local cues = pl.due_sounds()
+        for i = 1, #cues do all[#all + 1] = cues[i] end
+    end
+    return all
+end
+
+-- 12a. Vanilla mutual KO (fish 3/2 vs pig 3/2): ZERO empty-stage glows, ZERO ghost "skill" cues, ZERO empty-stage wait after knockback exit
+do
+    local b = turtle.resolve({pet("fish", 1, 2, nil, 3)}, {pet("pig", 2, 2, nil, 3)}, 17, catalog)
+    local p = juice.compile(b.events, nil, {pace = "comfortable"})
+    eq(p.endSeq, #b.events)
+    local max_kb_finish = 0
+    for _, kb in ipairs(p.knockbacks) do
+        if kb.finishMs > max_kb_finish then max_kb_finish = kb.finishMs end
+    end
+    local result_commit = p.commits[#p.commits]
+    eq(result_commit.event.type, "result")
+    eq(result_commit.atMs, max_kb_finish) -- transitions immediately when knockbacks clear stage!
+    assert(p.tailMs <= 200, ("empty-board tailMs must be trimmed, got %d"):format(p.tailMs))
+    for t = 0, p.endMs + p.tailMs, 10 do
+        local f = juice.sample(p, t)
+        eq(#f.glows, 0)
+        for _, g in ipairs(f.glows) do assert(g.color ~= "#FFE08A") end
+    end
+    local stream = collect_due_stream(p)
+    local saw_start, saw_heavy, saw_draw = false, false, false
+    for _, s in ipairs(stream) do
+        assert(s.soundKey ~= "skill", "vanilla mutual KO must emit ZERO ghost skill cues")
+        if s.soundKey == "start_clash" then saw_start = true end
+        if s.soundKey == "heavy_impact" then saw_heavy = true end
+        if s.soundKey == "draw" then saw_draw = true end
+    end
+    assert(saw_start and saw_heavy and saw_draw, "expected start_clash, heavy_impact, and draw cues")
+    -- Step prev/next/skip/replay remain 100% accurate and monotonic
+    local pl = juice.player(p)
+    for seq = 1, #b.events do eq(pl.step_next().cursorSeq, seq) end
+    for seq = #b.events - 1, 0, -1 do eq(pl.step_prev().cursorSeq, seq) end
+    eq(pl.skip_to_end().cursorSeq, p.endSeq)
+    eq(pl.restart().cursorSeq, 0)
+end
+
+-- 12b. No-target faint mutual KO (ant 2/2 vs ant 2/2, plus flamingo/hedgehog/badger/mammoth solo mutual KO): ZERO glows & ZERO ghost "skill" cues
+for _, species in ipairs({"ant", "flamingo", "hedgehog", "badger", "mammoth"}) do
+    local b = turtle.resolve({pet(species, 1, 2, nil, 3)}, {pet(species, 2, 2, nil, 3)}, 17, catalog)
+    local p = juice.compile(b.events, nil, {pace = "comfortable"})
+    eq(p.endSeq, #b.events)
+    for t = 0, p.endMs + p.tailMs, 10 do
+        local f = juice.sample(p, t)
+        eq(#f.glows, 0)
+    end
+    for _, s in ipairs(p.sounds) do
+        assert(s.soundKey ~= "skill", ("no-target %s faint must emit ZERO skill SFX"):format(species))
+    end
+    for _, s in ipairs(collect_due_stream(p)) do
+        assert(s.soundKey ~= "skill", ("no-target %s faint due_sounds() must emit ZERO skill cues"):format(species))
+    end
+end
+
+-- 12c. Tiger copy + nested faint (Tiger + Sheep AND Tiger + Ant + live ally): real skills & Tiger-anchored glows & nested summons/buffs intact!
+do
+    -- Tiger + Sheep -> 4 Rams summoned (2 from Sheep, 2 from Tiger copy anchored on live Tiger)
+    local ts = turtle.resolve({pet("sheep", 1, 2, nil, 1), pet("tiger", 2, 5, nil, 2)}, {pet("fish", 3, 2, nil, 3)}, 17, catalog)
+    local tsp = juice.compile(ts.events, nil, {pace = "comfortable"})
+    eq(tsp.endSeq, #ts.events)
+    local saw_tiger_glow, ram_summons = false, 0
+    for _, c in ipairs(tsp.commits) do
+        if c.event.type == "summon" and c.event.id == "ram" then ram_summons = ram_summons + 1 end
+    end
+    assert(ram_summons >= 3, ("expected Tiger+Sheep to summon >= 3 rams, got %d"):format(ram_summons))
+    for t = 0, tsp.endMs, 10 do
+        local f = juice.sample(tsp, t)
+        for _, g in ipairs(f.glows) do
+            assert(g.color ~= "#FFE08A", "catch-all pale gold #FFE08A must never be emitted")
+            if g.uid == 2 and g.kind == "summon" then saw_tiger_glow = true end
+        end
+    end
+    assert(saw_tiger_glow, "Tiger-copied faint skill must anchor its summon glow on live Tiger uid=2")
+
+    -- Tiger + Ant + live allies -> Ant buffs live ally (zero dead-Ant ghost glow), Tiger copies Ant buff anchored on live Tiger
+    local ta = turtle.resolve(
+        {pet("ant", 1, 2, nil, 1), pet("tiger", 2, 8, nil, 1), pet("fish", 3, 8, nil, 2)},
+        {pet("pig", 4, 2, nil, 3)},
+        17, catalog
+    )
+    local tap = juice.compile(ta.events, nil, {pace = "comfortable"})
+    local saw_buff_glow, saw_tiger_buff_glow, saw_dead_ant_glow, saw_buff_sfx = false, false, false, false
+    for t = 0, tap.endMs, 10 do
+        local f = juice.sample(tap, t)
+        for _, g in ipairs(f.glows) do
+            if g.uid == 1 then saw_dead_ant_glow = true end
+            if g.kind == "buff" and g.color == "#5CE676" then
+                saw_buff_glow = true
+                if g.uid == 2 then saw_tiger_buff_glow = true end
+            end
+        end
+    end
+    for _, s in ipairs(collect_due_stream(tap)) do
+        if s.soundKey == "buff" then saw_buff_sfx = true end
+    end
+    assert(not saw_dead_ant_glow, "dead Ant must never emit an empty-stage ghost glow on its departed tile")
+    assert(saw_buff_glow and saw_tiger_buff_glow and saw_buff_sfx, "Ant+Tiger faint buff must emit emerald glow on live target/Tiger and buff SFX")
+
+    -- Flamingo faint buffs 2 allies behind -> guaranteed cross-slot directional emerald buff transfer arc!
+    local fl = turtle.resolve(
+        {pet("flamingo", 1, 2, nil, 1), pet("fish", 2, 8, nil, 2), pet("pig", 3, 8, nil, 2)},
+        {pet("ant", 4, 2, nil, 3)},
+        17, catalog
+    )
+    local flp = juice.compile(fl.events, nil, {pace = "comfortable"})
+    local saw_buff_arc = false
+    for t = 0, flp.endMs, 10 do
+        local f = juice.sample(flp, t)
+        for _, a in ipairs(f.arcs) do
+            if a.kind == "buff" and a.color == "#5CE676" and a.fromX ~= a.toX then saw_buff_arc = true end
+        end
+    end
+    assert(saw_buff_arc, "Flamingo faint buff to backline ally must emit directional emerald buff transfer arc")
+end
+
+-- 12d. Real Hippo & Rhino knock_out triggers stay intact, while Rhino's final empty-enemy knock_out emits ZERO ghost glow
+do
+    local hippo_b = turtle.resolve({pet("hippo", 1, 8, nil, 4)}, {pet("fish", 2, 2, nil, 2)}, 17, catalog)
+    local hp = juice.compile(hippo_b.events, nil, {pace = "comfortable"})
+    local saw_hippo_skill, saw_hippo_buff = false, false
+    for _, s in ipairs(collect_due_stream(hp)) do
+        if s.soundKey == "skill" then saw_hippo_skill = true end
+        if s.soundKey == "buff" then saw_hippo_buff = true end
+    end
+    assert(saw_hippo_skill and saw_hippo_buff, "real Hippo knock_out trigger must emit skill and buff SFX")
+
+    local rhino_b = turtle.resolve({pet("rhino", 1, 10, nil, 6)}, {pet("fish", 2, 2, nil, 2), pet("pig", 3, 2, nil, 2)}, 17, catalog)
+    local rp = juice.compile(rhino_b.events, nil, {pace = "comfortable"})
+    local saw_proj, saw_snipe_launch = false, false
+    for t = 0, rp.endMs, 10 do
+        local f = juice.sample(rp, t)
+        if #f.projectiles > 0 then saw_proj = true end
+    end
+    for _, s in ipairs(collect_due_stream(rp)) do
+        if s.soundKey == "snipe_launch" then saw_snipe_launch = true end
+    end
+    assert(saw_proj and saw_snipe_launch, "real Rhino knock_out snipe must render projectile and emit snipe_launch")
+    -- After the final enemy (pig) is dead, no ghost skill glow should appear on empty board before result
+    local last_res = rp.commits[#rp.commits]
+    local pre_res = juice.sample(rp, math.max(0, last_res.atMs - 20))
+    eq(#pre_res.glows, 0)
+end
+
+-- 12e. Post-wipe legal summon: Honey bee AND Mushroom revive (empty-ally Ant with Mushroom emits ZERO ghost skill glow, clean revive!)
+do
+    local hb = turtle.resolve({pet("fish", 1, 2, "honey", 3)}, {pet("pig", 2, 2, nil, 3)}, 17, catalog)
+    local hp = juice.compile(hb.events, nil, {pace = "comfortable"})
+    eq(hp.endSeq, #hb.events)
+    local saw_summon_sfx, saw_bee_alive = false, false
+    for _, s in ipairs(collect_due_stream(hp)) do
+        assert(s.soundKey ~= "skill", "Honey bee summon must not emit ghost skill SFX")
+        if s.soundKey == "summon" then saw_summon_sfx = true end
+    end
+    local end_f = juice.player(hp).skip_to_end()
+    eq(end_f.result.outcome, "win")
+    if end_f.board.player[1] and end_f.board.player[1].id == "bee" then saw_bee_alive = true end
+    assert(saw_summon_sfx and saw_bee_alive, "Honey bee must summon cleanly after wipe and win")
+
+    local mb = turtle.resolve({pet("ant", 1, 2, "mushroom", 3)}, {pet("pig", 2, 2, nil, 3)}, 17, catalog)
+    local mp = juice.compile(mb.events, nil, {pace = "comfortable"})
+    eq(mp.endSeq, #mb.events)
+    local saw_revive_sfx = false
+    for _, s in ipairs(collect_due_stream(mp)) do
+        assert(s.soundKey ~= "skill", "solo Ant with Mushroom must NOT emit ghost skill SFX for empty buff")
+        if s.soundKey == "summon" then saw_revive_sfx = true end
+    end
+    local mend = juice.player(mp).skip_to_end()
+    eq(mend.result.outcome, "win")
+    eq(mend.board.player[1].id, "ant")
+    eq(mend.board.player[1].health, 1)
+    assert(saw_revive_sfx, "Mushroom revive must emit summon SFX")
+end
+
+-- 12f. Shield block vs Shield break differentiation + WS3 due_sounds() & battle_controller vm.sound_cues contract
+do
+    -- Melon absorbs 20 and shatters on attack -> impact + shield_break + shield_block ALL due in same tick without 1-voice swallow!
+    local sb = turtle.resolve({pet("fish", 1, 10, nil, 5)}, {pet("pig", 2, 10, "melon", 3)}, 17, catalog)
+    local sp = juice.compile(sb.events, nil, {pace = "comfortable"})
+    local saw_block_glow, saw_break_glow, saw_shards = false, false, false
+    for t = 0, sp.endMs, 10 do
+        local f = juice.sample(sp, t)
+        for _, g in ipairs(f.glows) do
+            if g.kind == "shield_block" and g.color == "#5AC8FF" then saw_block_glow = true end
+            if g.kind == "shield_break" and g.color == "#8CE6FF" then saw_break_glow = true end
+        end
+        for _, d in ipairs(f.dusts) do
+            if d.color == "#8CE6FF" or d.color == "#E6FAFF" then saw_shards = true end
+        end
+    end
+    assert(saw_block_glow and saw_break_glow and saw_shards, "Melon hit must render both shield_block shimmer and shield_break shatter + shards")
+
+    -- Verify due_sounds() and battle_controller vm.sound_cues expose complementary cues on the exact impact tick
+    local bc = battle_ctrl_mod.new({speed = 1})
+    assert(bc:load(sb.events))
+    local multi_tick_found, saw_impact_c, saw_break_c, saw_block_c = false, false, false, false
+    for _ = 1, 200 do
+        bc:update(0.016)
+        local vm = bc:view_model()
+        assert(type(vm.sound_cues) == "table", "vm.sound_cues must be an array")
+        eq(vm.sound_cue, vm.sound_cues[1])
+        if #vm.sound_cues >= 2 then multi_tick_found = true end
+        for _, c in ipairs(vm.sound_cues) do
+            if c.soundKey == "impact" or c.soundKey == "heavy_impact" then saw_impact_c = true end
+            if c.soundKey == "shield_break" then saw_break_c = true end
+            if c.soundKey == "shield_block" then saw_block_c = true end
+        end
+        if bc.finished then break end
+    end
+    assert(multi_tick_found, "due_sounds()/vm.sound_cues must deliver multiple complementary cues without 1-voice occupancy lock")
+    assert(saw_impact_c and saw_break_c and saw_block_c, "impact + shield_break + shield_block must all be emitted on Melon hit")
+end
+
+-- 12g. Accessibility: reduceFlash explicit & derived from reduceMotion attenuates white flashes, starbursts, and glows
+do
+    local heavy_f = juice.sample(c_heavy, 270)
+    local rf_explicit = juice.sample(c_heavy, 270, {reduceFlash = true})
+    local rf_derived = juice.sample(c_heavy, 270, {reduceMotion = true})
+    local rf_disabled = juice.sample(c_heavy, 270, {reduceMotion = true, reduceFlash = false})
+    eq(heavy_f.poses[2].flashColor, "#FFFDF5")
+    near(heavy_f.poses[2].flashAlpha, 1.0)
+    eq(rf_explicit.poses[2].flashColor, "#FFD89B")
+    assert(rf_explicit.poses[2].flashAlpha <= 0.36, "reduceFlash must attenuate hit flash to soft tint")
+    assert(rf_explicit.impacts[1].reducedFlash == true and rf_explicit.impacts[1].layers[1].alpha < heavy_f.impacts[1].layers[1].alpha * 0.55)
+    -- Derived when reduceMotion=true and reduceFlash=nil
+    eq(rf_derived.poses[2].flashColor, "#FFD89B")
+    assert(rf_derived.poses[2].flashAlpha <= 0.36 and rf_derived.shake.x == 0 and rf_derived.shake.y == 0)
+    -- Explicit reduceFlash=false overrides derivation even with reduceMotion=true
+    eq(rf_disabled.poses[2].flashColor, "#FFFDF5")
+    near(rf_disabled.poses[2].flashAlpha, 1.0)
+    eq(rf_disabled.shake.x, 0)
+end
+
+-- 12h. Debuff (Skunk) + Full-board 5v5 multi-kill + 1x/2x/3x + 400ms long-frame parity
+do
+    local full_b = turtle.resolve(
+        {pet("hedgehog", 1, 2, nil, 3), pet("sheep", 2, 3, nil, 2), pet("skunk", 3, 5, nil, 3), pet("tiger", 4, 4, nil, 4), pet("fly", 5, 4, nil, 4)},
+        {pet("mosquito", 6, 3, "garlic", 3), pet("fish", 7, 6, "melon", 3), pet("dolphin", 8, 4, nil, 4), pet("ant", 9, 2, "honey", 2), pet("pig", 10, 4, nil, 3)},
+        42, catalog
+    )
+    local fp = juice.compile(full_b.events, nil, {pace = "comfortable"})
+    eq(fp.endSeq, #full_b.events)
+    local saw_debuff_sfx, saw_debuff_glow, saw_snipe_rot = false, false, false
+    for t = 0, fp.endMs, 15 do
+        local f = juice.sample(fp, t)
+        for _, g in ipairs(f.glows) do
+            assert(g.color ~= "#FFE08A", "catch-all pale gold #FFE08A must never appear in 5v5 battles")
+            if g.kind == "debuff" and g.color == "#E84A6F" then saw_debuff_glow = true end
+        end
+        for _, pr in ipairs(f.projectiles) do
+            if pr.rotZ and math.abs(pr.rotZ) > 5 then saw_snipe_rot = true end
+        end
+    end
+    for _, s in ipairs(collect_due_stream(fp)) do
+        if s.soundKey == "debuff" then saw_debuff_sfx = true end
+    end
+    assert(saw_debuff_sfx and saw_debuff_glow and saw_snipe_rot, "5v5 battle must render Skunk debuff glow/SFX and rotated Mosquito/Dolphin projectiles")
+    for _, speed in ipairs({1, 2, 3}) do
+        local bc = battle_ctrl_mod.new({speed = speed})
+        assert(bc:load(full_b.events))
+        for _ = 1, 800 do
+            bc:update(0.033)
+            if bc.finished then break end
+        end
+        assert(bc.finished, ("5v5 battle at %dx must finish cleanly"):format(speed))
+        eq(bc.frame.cursorSeq, fp.endSeq)
+        eq(bc.frame.result.outcome, full_b.outcome)
+    end
+    -- 400ms long-frame parity on 5v5 battle
+    local lf_bc = battle_ctrl_mod.new({speed = 2})
+    assert(lf_bc:load(full_b.events))
+    for _ = 1, 100 do
+        lf_bc:update(0.400)
+        if lf_bc.finished then break end
+    end
+    assert(lf_bc.finished and lf_bc.frame.cursorSeq == fp.endSeq and lf_bc.frame.result.outcome == full_b.outcome)
 end
 
 print("juice tests passed")
