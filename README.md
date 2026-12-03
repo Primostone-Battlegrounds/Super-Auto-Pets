@@ -4,7 +4,9 @@
 
 ## 隔离候选下载
 
-在最新成功的 `develop` 运行的 Summary 中下载 `super-auto-pets-v<版本>-<buildId>.gil`。核对 GIL SHA-256 后导入获授权的隔离存档。启动后核对客户端与服务端的 `AUTO_PETS_BUILD` 日志与 Summary 一致。Summary 会注明下载是否需要 GitHub 登录。候选保留 30 天。[Game delivery](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/actions/workflows/game-delivery.yml?query=branch%3Adevelop)
+在最新成功的 `develop` 运行的 Summary 中下载 `super-auto-pets-v<版本>-<buildId>.gil`。核对 GIL SHA-256 后导入获授权的隔离存档。启动后核对客户端与服务端的 `AUTO_PETS_BUILD` 日志与 Summary 一致。Summary 会注明下载是否需要 GitHub 登录。候选保留 30 天。[Game delivery（三模式隔离候选）](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/actions/workflows/game-delivery.yml?query=branch%3Adevelop)
+
+独立八人试测包以随包的 `BUILD.json` 为准：`buildProfile` 为 `turtle-v4-formal`，且 `modes` 仅含 `eight-player`。默认下载不是这个八人单模式包。
 
 有 Actions 写权限的维护者可在运行页面选择「Re-run all jobs」，按该次运行的原始提交手动重新交付。
 

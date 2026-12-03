@@ -679,7 +679,6 @@ export function turtleOnlineGraphs(lua53, lua54, parse, ids, {
       ...turtleServerAuthorityCapabilities,
       authoritativeGraphs: Object.values(turtleRoomGraphNames),
       modes: {
-        arena: turtleServerAuthorityCapabilities.modes.arena,
         room: turtleServerAuthorityCapabilities.modes.room,
       },
     },
