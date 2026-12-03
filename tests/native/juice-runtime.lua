@@ -857,6 +857,114 @@ test("mounted Turtle authenticates and preserves authoritative lifecycle across 
     assert(ok, err)
 end)
 
+for _, scenario in ipairs({"stale snapshot", "new running generation", "retried abandon"}) do
+    test("mounted Turtle reconnect handles " .. scenario, function()
+        local env, node, _, receive, _, _, requests, handlers, _, _, app_ref =
+            host("platform/turtle_ui.lua", "", nil, true)
+        local old_color, old_enum, old_game = _G.Color, _G.Enum, _G.game
+        _G.Color, _G.Enum, _G.game = env.Color, env.Enum, env.game
+        local ok, err = pcall(function()
+            env.OnStart()
+            local app = app_ref()
+            local function press(path)
+                local hit, touch = node("Stage/" .. path), {touchId = 1}
+                if hit.down then hit.down(touch) end
+                if hit.up then hit.up(touch) end
+                assert(hit.click, path)(touch)
+            end
+            local function last_lobby_request(command)
+                for i = #requests, 1, -1 do
+                    local req = requests[i]
+                    if req.signal == "AP_AuthAction" and req[4] == 1 and req[5] == command then return req[7] end
+                end
+                error("missing lobby request " .. command)
+            end
+            local function lobby(id, participant, command, token)
+                receive("AP_GameLobby", {8, 2, 0, command, 0, token, 1, 4, 4, command == 0 and 0 or token,
+                    id, 2, participant})
+            end
+            local stock = {1, 1, 10, 0, 0, 0, 1, 2, 3, 1, 2}
+            for i = #stock + 1, 41 do stock[i] = 0 end
+            local function view(id, revision, terminal)
+                receive("AP_RoomView", {revision, terminal and 5 or 2, id * 65536 + 1, 1, 1, 2,
+                    terminal and 2 or 0, false, {terminal and 0 or 5,5,5,5,5,5,5,5},
+                    {terminal and 8 or 0,0,0,0,0,0,0,0}, {}, {}, terminal and {} or stock, 0, 60})
+            end
+            receive("AP_SessionToken", {123456, 789012, 42})
+            lobby(2, 1, 0, last_lobby_request(0))
+            view(2, 8)
+            local original = assert(app.raw.session)
+            assert(original.match_id == 2 and app.raw.screen == "shop")
+            press("Overlays/BtnCloseHit")
+
+            local leave_token
+            if scenario == "stale snapshot" then
+                view(2, 9, true)
+                assert(app.raw.last_settlement.ended and app.raw.screen == "settlement")
+            else
+                press("TopHud/BtnLobbyHit")
+                press("Overlays/BtnConfirmHit")
+                press("LobbyFront/BtnArenaHit")
+                press("Overlays/BtnConfirmHit")
+                leave_token = last_lobby_request(4)
+            end
+            env.OnDisable()
+            assert(not handlers.AP_RoomView)
+            env.OnEnable()
+            assert(handlers.AP_RoomView)
+            local reconnect_poll = last_lobby_request(0)
+
+            if scenario == "stale snapshot" then
+                lobby(2, 1, 0, reconnect_poll)
+                local settlement = app.raw.last_settlement
+                view(2, 8)
+                assert(original.online_bridge.room_snapshot().phase == "ended",
+                    "an older room snapshot after reconnect restored a finished match")
+                view(2, 9, true)
+                assert(app.raw.last_settlement == settlement and not app.can_continue(),
+                    "a repeated terminal revision after reconnect reapplied settlement")
+            elseif scenario == "new running generation" then
+                local before = #requests
+                lobby(3, 1, 0, reconnect_poll)
+                lobby(2, 2, 4, leave_token)
+                view(2, 99)
+                local syncs = 0
+                for i = before + 1, #requests do
+                    local req = requests[i]
+                    if req.signal == "AP_AuthAction" and req[4] == 3 and req[5] == 0 and req[6] == 3 * 65536 then
+                        syncs = syncs + 1
+                    end
+                end
+                assert(syncs == 1, "reconnect must sync the newly observed running room exactly once")
+                assert(app.raw.session == original and app.raw.screen == "lobby" and not app.can_continue())
+                press("LobbyFront/BtnSettingsHit")
+                view(3, 1)
+                press("Overlays/BtnCloseHit")
+                press("LobbyFront/BtnContinueHit")
+                assert(app.raw.session.match_id == 3 and app.raw.session.mode == "room" and app.raw.screen == "shop")
+                lobby(2, 2, 4, leave_token)
+                assert(app.raw.session.match_id == 3 and app.raw.screen == "shop")
+            else
+                lobby(2, 1, 0, reconnect_poll)
+                press("LobbyFront/BtnAbandonHit")
+                press("Overlays/BtnConfirmHit")
+                local retry = last_lobby_request(4)
+                assert(retry > leave_token)
+                lobby(2, 2, 4, leave_token)
+                assert(original.online_bridge.lobby_state().pending and app.raw.session == original
+                    and app.raw.screen == "lobby", "the first abandon reply resolved the second request")
+                lobby(2, 2, 4, retry)
+                lobby(2, 2, 4, retry)
+                assert(not original.online_bridge.lobby_state().pending and app.raw.session == nil
+                    and app.raw.screen == "lobby", "only the second abandon should complete without entering Arena")
+            end
+            env.OnDestroy()
+        end)
+        _G.Color, _G.Enum, _G.game = old_color, old_enum, old_game
+        assert(ok, err)
+    end)
+end
+
 test("formal game_ui OnDisable and show_section stop room audio and unbind AP_RoomView", function()
     local env, node, click, receive, audio, active, requests, handlers, register_counts = host("platform/game_ui.lua", "")
     env.online_portrait_home = "PortraitPool"

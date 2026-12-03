@@ -416,17 +416,18 @@ function M.new(opts)
         lb.request_id = math.max(lb.request_id, latest)
         if lb.confirm_fill and (r_reason ~= 3 or lb.waiting ~= waiting) then lb.confirm_fill = false end
         local prev_phase, prev_participant = lb.phase, lb.participant
+        local changed_generation = life and generation ~= lb.match_id
         local failed_start = reason == 8 and (progressed or not lb.synced)
         local changed = not lb.synced or progressed or lb.mode_id ~= sel or lb.present ~= present
             or lb.waiting ~= waiting or lb.entry ~= entry or lb.duel_reason ~= d_reason or lb.room_reason ~= r_reason or matched
         local legacy_entering = not life and lb.mode_id == 0 and MODE_NAMES[sel] ~= nil
         local terminal = life and phase == IDLE and generation == lb.match_id and prev_phase ~= IDLE
             and prev_participant == 1 and match and announced
-        local superseded = life and generation > lb.match_id and match and announced
+        local superseded = changed_generation and match and announced
         if terminal or superseded then match.phase, match.active = "ended", false end
         if terminal then
             terminal_mode, pending_act, shop_snap = match.mode, nil, nil
-        elseif life and not left and (generation ~= lb.match_id
+        elseif life and not left and (changed_generation
             or (participant == 2 and prev_participant ~= 2) or (phase == IDLE and progressed)) then
             reset_match()
         end
@@ -453,7 +454,8 @@ function M.new(opts)
         if legacy_entering then
             sync_now(false)
             if opts.on_mode_started then opts.on_mode_started(MODE_NAMES[sel], lb) end
-        elseif life and phase == RUNNING and participant == 1 and (prev_phase ~= RUNNING or prev_participant ~= 1) then
+        elseif life and phase == RUNNING and participant == 1
+            and (changed_generation or prev_phase ~= RUNNING or prev_participant ~= 1) then
             maybe_enter()
             if not announced then sync_now(false) end
         end
@@ -707,7 +709,9 @@ function M.new(opts)
     api.attach = bind_active
     function api.detach()
         unreg_all()
-        connected, lb.pending, pending_act, last_rev, last_ver = false, nil, nil, 0, 0
+        connected, lb.pending, pending_act = false, nil, nil
+        -- Reattaching to the same generation must still reject older or duplicate views.
+        if not lb.lifecycle then last_rev, last_ver = 0, 0 end
         lobby_requests = {}
         if lb.mode_id == 0 then
             lb.synced, lb.confirm_fill, lb.snapshot_age, lb.poll_elapsed = false, false, 0, 0
