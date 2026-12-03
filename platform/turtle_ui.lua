@@ -162,7 +162,16 @@ local function request_return_to_lobby()
 end
 local function desired_bgm_track(vm)
     local scr = vm and vm.screen or (raw_client and raw_client.screen) or "lobby"
-    if scr == "battle" then return 1 end
+    if scr == "battle" then
+        local speed = (vm and vm.battle and vm.battle.speed)
+            or (raw_client and raw_client.battle_ctrl and raw_client.battle_ctrl.speed)
+            or (raw_client and raw_client.settings and raw_client.settings.default_speed)
+            or 1
+        if speed >= 3 then
+            return last_bgm_track ~= nil and last_bgm_track or 0
+        end
+        return 1
+    end
     if scr == "settlement" then
         local st = (vm and vm.settlement) or (raw_client and raw_client.last_settlement)
         if st and st.victory == true then return 2 end
@@ -184,13 +193,55 @@ local function sync_bgm(explicit, track_override)
     end
 end
 
+local function play_battle_cues(cues, is_champion)
+    if not audio or not raw_client or not raw_client.settings then return end
+    local enabled = raw_client.settings.sound_enabled
+    if is_champion then
+        local list, has_champ = {}, false
+        if type(cues) == "table" and cues.soundKey == nil and cues.staticId == nil then
+            for i = 1, #cues do
+                local c = cues[i]
+                local k = type(c) == "table" and c.soundKey or c
+                if k == "victory" then
+                    if not has_champ then list[#list + 1] = "champion"; has_champ = true end
+                else
+                    if k == "champion" then has_champ = true end
+                    list[#list + 1] = c
+                end
+            end
+        elseif cues ~= nil then
+            local k = type(cues) == "table" and cues.soundKey or cues
+            if k == "victory" then
+                list[1] = "champion"; has_champ = true
+            else
+                if k == "champion" then has_champ = true end
+                list[1] = cues
+            end
+        end
+        if not has_champ then list[#list + 1] = "champion" end
+        audio.play_batch(list, enabled)
+    elseif cues ~= nil then
+        audio.play_batch(cues, enabled)
+    end
+end
+
 local function play_feedback_sounds(scr)
     if not app or not audio then return end
     local enabled = raw_client.settings and raw_client.settings.sound_enabled ~= false
     local evs = app.drain_feedback()
     if #evs > 0 then last_fb_seq, feedback_ttl = evs[#evs].seq or (last_fb_seq + 1), 4.0 end
-    local snd = scr == "shop" and ui_shop.ingest_feedback(evs, nil, {food_offset = food_offset}) or ui_shop.pick_sound(evs)
-    if snd then audio.play(snd.soundKey or snd.staticId, enabled) end
+    if scr == "shop" then
+        ui_shop.ingest_feedback(evs, nil, {food_offset = food_offset})
+    end
+    local cues = ui_shop.pick_sounds and ui_shop.pick_sounds(evs) or ui_shop.pick_sound(evs)
+    if cues and (type(cues) ~= "table" or cues.soundKey ~= nil or cues.staticId ~= nil or #cues > 0) then
+        if audio.play_batch then
+            audio.play_batch(cues, enabled)
+        else
+            local first = type(cues) == "table" and cues[1] or cues
+            if first then audio.play(first.soundKey or first.staticId, enabled) end
+        end
+    end
 end
 
 local function cancelled_shop_contacts(hit)
@@ -840,8 +891,10 @@ local function wire_all()
     on_click("BattleFront/BtnSkipHit", function()
         app.skip_battle()
         local bc = raw_client and raw_client.battle_ctrl
-        local cue = bc and (bc.pending_sound or bc.last_sound)
-        if cue and audio then audio.play(cue.soundKey or cue.staticId, raw_client.settings.sound_enabled) end
+        local cues = bc and ((bc.pending_sounds and #bc.pending_sounds > 0 and bc.pending_sounds) or bc.pending_sound or bc.last_sound)
+        local is_champ = raw_client and raw_client.screen == "settlement"
+            and raw_client.last_settlement and raw_client.last_settlement.victory == true
+        play_battle_cues(cues, is_champ)
     end)
 
     -- Settlement
@@ -985,13 +1038,19 @@ function OnUpdate(dt)
             if bframe and bframe.paused then return end
             local prev_scr = raw_client.screen
             app.update(delta)
+            local vm = app.battle_frame_view_model()
+            local battle_cues = vm and vm.battle and (
+                (vm.battle.sound_cues and #vm.battle.sound_cues > 0 and vm.battle.sound_cues)
+                or vm.battle.sound_cue
+            )
+            local is_champ = raw_client.screen ~= prev_scr
+                and raw_client.screen == "settlement"
+                and raw_client.last_settlement
+                and raw_client.last_settlement.victory == true
+            play_battle_cues(battle_cues, is_champ)
             if raw_client.screen ~= prev_scr then
                 refresh_all()
             else
-                local vm = app.battle_frame_view_model()
-                if vm.battle and vm.battle.sound_cue then
-                    audio.play(vm.battle.sound_cue.soundKey or vm.battle.sound_cue.staticId, raw_client.settings.sound_enabled)
-                end
                 ui_battle.render(stage, pool, vm, raw_client.pet_index, idle_clock)
             end
         elseif raw_client.screen == "shop" then

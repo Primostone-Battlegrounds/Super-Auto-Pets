@@ -628,7 +628,7 @@ fs.writeFileSync(readbackScript, verifyLua);
 const run53 = execFileSync(lua53, ['-E', readbackScript], { cwd: workspace, encoding: 'utf8', timeout: 30_000 }).trim();
 const run54 = execFileSync(lua54, ['-E', readbackScript], { cwd: workspace, encoding: 'utf8', timeout: 30_000 }).trim();
 assert.equal(run53, run54, `Lua 5.3 and Lua 5.4 readback diverged:\n5.3: ${run53}\n5.4: ${run54}`);
-assert.match(run53, new RegExp(`^TURTLE_READBACK_OK friendDuel=${friendDuel} modules=25 client=${bundle.clientModules.length} pets=60 rare=1 tokens=7 foods=27 perks=11 art=106 `));
+assert.match(run53, new RegExp(`^TURTLE_READBACK_OK friendDuel=${friendDuel} modules=${turtleModules.length} client=${bundle.clientModules.length} pets=60 rare=1 tokens=7 foods=27 perks=11 art=106 `));
 
 assert.equal(sha256(fs.readFileSync(fixture)), fixtureHash);
 assert.equal(sha256(fs.readFileSync(input)), fixtureHash);

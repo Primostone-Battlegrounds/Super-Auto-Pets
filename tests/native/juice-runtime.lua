@@ -16,9 +16,15 @@ local native_color = setmetatable({
 })
 
 local function host(file, prefix, source, withTurtleOnline)
+    local is_turtle = file == "platform/turtle_ui.lua"
     local ui, handlers, audio, requests = {}, {}, {}, {}
-    local active, register_counts, ticking = nil, {}, false
+    local active, active_set, register_counts, ticking = nil, {}, {}, false
     local turtleApp
+    local function active_voice_count()
+        local n = 0
+        for _, v in pairs(active_set) do if v then n = n + 1 end end
+        return n
+    end
     local function node(path)
         if not ui[path] then
             ui[path] = {
@@ -75,15 +81,29 @@ local function host(file, prefix, source, withTurtleOnline)
         },
         game = {
             PlayAudio2D = function(id)
+                if is_turtle then
+                    assert(active_voice_count() < 2, "Turtle 2-voice pool must never exceed 2 concurrent voices")
+                    audio[#audio + 1] = id
+                    active_set[#audio] = true
+                    active = #audio
+                    return #audio
+                end
                 assert(not active, "PlayAudio2D must stop the previous instance first")
                 audio[#audio + 1] = id
                 active = #audio
                 return active
             end,
             StopAudio = function(handle)
+                if is_turtle then
+                    assert(active_set[handle], "StopAudio must address a live instance")
+                    active_set[handle] = nil
+                    active = next(active_set)
+                    return
+                end
                 assert(active == handle, "StopAudio must address the active instance")
                 active = nil
             end,
+            IsAudioAlive = is_turtle and function(handle) return active_set[handle] == true end or nil,
             ServerSignal = function(name)
                 local values = {signal = name}
                 return {
@@ -122,6 +142,7 @@ local function host(file, prefix, source, withTurtleOnline)
                         turtleApp = wrap_client(cs.new(opts))
                         return turtleApp
                     end,
+                    achievements = require("turtle_achievements"),
                     ui_common = require("turtle_ui_common"),
                     ui_shop = require("turtle_ui_shop"),
                     ui_battle = require("turtle_ui_battle"),
@@ -146,7 +167,7 @@ local function host(file, prefix, source, withTurtleOnline)
         hit.click(event)
     end,
         function(name, values) assert(handlers[name], "missing handler: " .. name)(name, values) end,
-        audio, function() return active end, requests, handlers, register_counts, function() return ticking end,
+        audio, function() return is_turtle and next(active_set) or active end, requests, handlers, register_counts, function() return ticking end,
         function() return turtleApp end
 end
 
@@ -1784,6 +1805,95 @@ test("Turtle battle UI flies lethal knockbacks monotonically past full bbox and 
     package.path = saved_path
     _G.Color, _G.Enum = old_color, old_enum
     assert(ok, problem)
+end)
+
+test("WS2+WS3+WS4 turtle_ui wiring: final-frame battle cues, 2-voice shop batch, champion & 3x BGM stability", function()
+    local env, node, _, _, audio, _, requests, _, _, _, app_ref = host("platform/turtle_ui.lua", "")
+    local old_color, old_enum, old_game = _G.Color, _G.Enum, _G.game
+    _G.Color, _G.Enum, _G.game = env.Color, env.Enum, env.game
+    local ok, err = pcall(function()
+        local audio_catalog = require("autopets.audio_catalog")
+        local function press(path)
+            local h = node(path)
+            assert(type(h.click) == "function", "missing click binding on " .. path)
+            h.click({touchId = 1})
+        end
+        local function bgm_tracks()
+            local out = {}
+            for i = 1, #requests do
+                if requests[i].signal == "AP_AudioBgm" then
+                    out[#out + 1] = {enabled = requests[i][1], track = requests[i][2]}
+                end
+            end
+            return out
+        end
+        local function has_audio_id(from_idx, sid)
+            for i = from_idx, #audio do
+                if audio[i] == sid then return true end
+            end
+            return false
+        end
+
+        env.OnStart()
+        local client = app_ref().raw
+        -- Lobby starts on default BGM track 0
+        local t0 = bgm_tracks()
+        assert(#t0 >= 1 and t0[#t0].enabled == true and t0[#t0].track == 0, "lobby must start on BGM track 0")
+
+        -- 1. Shop complementary 2-voice batching (merge + level_up in one refresh)
+        press("Stage/LobbyFront/BtnArenaHit")
+        local before_shop = #audio + 1
+        client.shop_ctrl:emit_feedback({kind = "merge", soundKey = "merge", target_slot = 1})
+        client.shop_ctrl:emit_feedback({kind = "level_up", soundKey = "level_up", target_slot = 1})
+        press("Stage/ShopFront/BtnFoodNextHit") -- triggers refresh_all() -> play_feedback_sounds("shop")
+        assert(has_audio_id(before_shop, audio_catalog.SOUND_IDS.level_up), "shop batch must play level_up")
+        assert(has_audio_id(before_shop, audio_catalog.SOUND_IDS.merge), "shop batch must coexist merge on voice 2")
+
+        -- 2. Battle at 3x speed keeps current BGM track 0 stable (no frantic track switch to 1)
+        app_ref().update_settings({default_speed = 3})
+        press("Stage/OfferFront/Offer1/Hit")
+        press("Stage/TeamFront/Team1/Hit")
+        press("Stage/ShopFront/BtnBattleHit")
+        if app_ref().team_name_picker() then
+            app_ref().select_team_name_word("prefix", 1)
+            app_ref().select_team_name_word("suffix", 1)
+            press("Stage/Overlays/NameCommitHit")
+        end
+        assert(client.screen == "battle" and client.battle_ctrl.speed == 3, "must enter battle at 3x speed")
+        local t3x = bgm_tracks()
+        assert(t3x[#t3x].track == 0, "3x battle must keep BGM stable on track 0 instead of switching to track 1")
+
+        -- 3. Dropping speed from 3x -> 1x switches battle BGM to track 1
+        press("Stage/BattleFront/BtnSpeedHit")
+        assert(client.battle_ctrl.speed == 1, "speed button must wrap 3x -> 1x")
+        local t1x = bgm_tracks()
+        assert(t1x[#t1x].track == 1, "1x battle must switch BGM to battle track 1")
+
+        -- 4. Single-tick final-frame transition (battle -> settlement) MUST NOT drop result cue
+        local before_end = #audio + 1
+        env.OnUpdate(12.0) -- jumps across entire battle + tail -> transitions to settlement in one tick
+        assert(client.screen == "settlement", "large dt must complete battle and enter settlement")
+        local outcome = client.last_settlement and client.last_settlement.outcome
+        local expected_key = outcome == "win" and "victory" or (outcome == "loss" and "defeat" or "draw")
+        assert(has_audio_id(before_end, audio_catalog.SOUND_IDS[expected_key]),
+            "final-frame battle->settlement transition must NEVER drop result cue: " .. tostring(expected_key))
+
+        -- 5. Champion settlement (10-win victory) plays champion stinger (50918) and switches BGM to track 2
+        client.session.run.wins = 10
+        client.session.run.phase = "ended"
+        app_ref().replay_battle()
+        assert(client.screen == "battle")
+        local before_champ = #audio + 1
+        env.OnUpdate(12.0)
+        assert(client.screen == "settlement" and client.last_settlement.victory == true, "must enter champion settlement")
+        assert(has_audio_id(before_champ, audio_catalog.SOUND_IDS.champion),
+            "champion settlement transition must play champion stinger (50918)")
+        local tc = bgm_tracks()
+        assert(tc[#tc].track == 2, "champion settlement must switch BGM to track 2 (10152)")
+        env.OnDestroy()
+    end)
+    _G.Color, _G.Enum, _G.game = old_color, old_enum, old_game
+    assert(ok, err)
 end)
 
 assert(not failed, "native juice runtime checks failed")
