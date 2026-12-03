@@ -5,6 +5,7 @@ import { nativeBattle } from './m3-battle-opening.mjs';
 import { nativeShop } from './versus-shop.mjs';
 
 const read = name => fs.readFileSync(new URL(name, import.meta.url), 'utf8');
+export const achievementConfig = JSON.parse(read('./achievement-config.json'));
 
 export const turtleSoloStageVariables = [];
 export const turtleSoloPlayerVariables = ['AP_BgmState'];
@@ -35,8 +36,18 @@ export const turtleGraphNames = { ...turtleFriendGraphNames };
 export const turtleSoloSignals = {
   AP_AudioBgm: [
     { name: 'enabled', type: 'boolean' },
+    { name: 'trackId', type: 'integer' },
   ],
-  AP_StageExit: [],
+  AP_StageExit: [
+    { name: 'outcomeCode', type: 'integer' },
+    { name: 'qualified', type: 'boolean' },
+    { name: 'wins', type: 'integer' },
+    { name: 'rounds', type: 'integer' },
+    { name: 'placement', type: 'integer' },
+  ],
+  AP_AchievementUnlock: [
+    { name: 'slotIndex', type: 'integer' },
+  ],
 };
 
 const friendLobbySignals = {
@@ -151,7 +162,81 @@ function gated(source, anchors, mode) {
   return source;
 }
 
-function buildSoloLifecycleGraph(lobbyId, buildStartupLog) {
+function renderBgmBranches(enabledExpr, trackExpr, actorExpr, playerExpr, indent = '  ') {
+  return `${indent}const bgmState = f.getCustomVariable(${actorExpr}, 'AP_BgmState').asType('int');\n`
+    + `${indent}if (${enabledExpr}) {\n`
+    + `${indent}  if (${trackExpr} === 1n) {\n`
+    + `${indent}    if (bgmState !== 3n) {\n`
+    + `${indent}      f.modifyPlayerBackgroundMusic(${playerExpr}, 10118n, 0, 87, 45n, true, 0, 1, true);\n`
+    + `${indent}      f.startPausePlayerBackgroundMusic(${playerExpr}, true);\n`
+    + `${indent}      f.setCustomVariable(${actorExpr}, 'AP_BgmState', 3n, false);\n`
+    + `${indent}      f.printString('AUTO_PETS_BGM enabled');\n`
+    + `${indent}    }\n`
+    + `${indent}  } else if (${trackExpr} === 2n) {\n`
+    + `${indent}    if (bgmState !== 4n) {\n`
+    + `${indent}      f.modifyPlayerBackgroundMusic(${playerExpr}, 10152n, 0, 111, 45n, true, 0, 1, true);\n`
+    + `${indent}      f.startPausePlayerBackgroundMusic(${playerExpr}, true);\n`
+    + `${indent}      f.setCustomVariable(${actorExpr}, 'AP_BgmState', 4n, false);\n`
+    + `${indent}      f.printString('AUTO_PETS_BGM enabled');\n`
+    + `${indent}    }\n`
+    + `${indent}  } else if (bgmState !== 1n) {\n`
+    + `${indent}    f.modifyPlayerBackgroundMusic(${playerExpr}, 10006n, 0, 86, 45n, true, 0, 1, true);\n`
+    + `${indent}    f.startPausePlayerBackgroundMusic(${playerExpr}, true);\n`
+    + `${indent}    f.setCustomVariable(${actorExpr}, 'AP_BgmState', 1n, false);\n`
+    + `${indent}    f.printString('AUTO_PETS_BGM enabled');\n`
+    + `${indent}  }\n`
+    + `${indent}} else {\n`
+    + `${indent}  f.startPausePlayerBackgroundMusic(${playerExpr}, false);\n`
+    + `${indent}  f.setCustomVariable(${actorExpr}, 'AP_BgmState', 2n, false);\n`
+    + `${indent}  f.printString('AUTO_PETS_BGM muted');\n`
+    + `${indent}}`;
+}
+
+function renderAchievementBranches(slotExpr, targetExpr, useAchievementBindings, indent = '  ') {
+  return achievementConfig.achievements.map((entry, idx) => {
+    const serialArg = useAchievementBindings
+      ? `achievementSerial(${JSON.stringify(entry.key)})`
+      : `${entry.serial}n`;
+    const kw = idx === 0 ? 'if' : 'else if';
+    return `${indent}${kw} (${slotExpr} === ${entry.slotIndex}n) {\n`
+      + `${indent}  if (!f.queryIfAchievementIsCompleted(${targetExpr}, ${serialArg})) {\n`
+      + `${indent}    f.setAchievementProgressTally(${targetExpr}, ${serialArg}, ${entry.threshold}n);\n`
+      + `${indent}    f.printString('AUTO_PETS_ACH unlocked_${entry.key}');\n`
+      + `${indent}  }\n`
+      + `${indent}}`;
+  }).join('\n');
+}
+
+function renderTieredExitBody(playerExpr, outcomeExpr, qualifiedExpr, winsExpr, roundsExpr, placementExpr, indent = '  ') {
+  return `${indent}f.startPausePlayerBackgroundMusic(${playerExpr}, false);\n`
+    + `${indent}if (${outcomeExpr} === 1n) {\n`
+    + `${indent}  f.setPlayerEscapeValidity(${playerExpr}, true);\n`
+    + `${indent}  f.setPlayerSettlementSuccessStatus(${playerExpr}, SettlementStatus.Victory);\n`
+    + `${indent}} else if (${outcomeExpr} === 2n) {\n`
+    + `${indent}  f.setPlayerEscapeValidity(${playerExpr}, true);\n`
+    + `${indent}  f.setPlayerSettlementSuccessStatus(${playerExpr}, SettlementStatus.Defeat);\n`
+    + `${indent}} else {\n`
+    + `${indent}  f.setPlayerEscapeValidity(${playerExpr}, ${qualifiedExpr});\n`
+    + `${indent}  f.setPlayerSettlementSuccessStatus(${playerExpr}, SettlementStatus.Undefined);\n`
+    + `${indent}}\n`
+    + `${indent}let safeWins = ${winsExpr};\n`
+    + `${indent}if (safeWins < 0n) safeWins = 0n;\n`
+    + `${indent}let safeRounds = ${roundsExpr};\n`
+    + `${indent}if (safeRounds < 0n) safeRounds = 0n;\n`
+    + `${indent}f.setPlayerSettlementScoreboardDataDisplay(${playerExpr}, 1n, '胜场', safeWins);\n`
+    + `${indent}f.setPlayerSettlementScoreboardDataDisplay(${playerExpr}, 2n, '回合', safeRounds);\n`
+    + `${indent}if (${placementExpr} >= 1n && ${placementExpr} <= 8n) {\n`
+    + `${indent}  f.setPlayerSettlementScoreboardDataDisplay(${playerExpr}, 3n, '名次', ${placementExpr});\n`
+    + `${indent}  f.setPlayerSettlementRankingValue(${playerExpr}, ${placementExpr});\n`
+    + `${indent}} else {\n`
+    + `${indent}  f.setPlayerSettlementRankingValue(${playerExpr}, safeWins);\n`
+    + `${indent}}\n`
+    + `${indent}f.printString('AUTO_PETS_EXIT settle_stage');\n`
+    + `${indent}f.set('stageExitAttempted', true);\n`
+    + `${indent}f.settleStage();`;
+}
+
+function buildSoloLifecycleGraph(lobbyId, buildStartupLog, { useAchievementBindings = false } = {}) {
   return `/// <reference types="genshin-ts" />
 import { defineSignal, g } from 'genshin-ts/runtime/core';
 import { SettlementStatus } from 'genshin-ts/definitions/enum';
@@ -159,8 +244,18 @@ import type { PlayerEntity } from 'genshin-ts/definitions/entity_helpers';
 
 const audioBgm = defineSignal('AP_AudioBgm', [
   ['enabled', 'bool'],
+  ['trackId', 'int'],
 ] as const);
-const stageExit = defineSignal('AP_StageExit', [] as const);
+const stageExit = defineSignal('AP_StageExit', [
+  ['outcomeCode', 'int'],
+  ['qualified', 'bool'],
+  ['wins', 'int'],
+  ['rounds', 'int'],
+  ['placement', 'int'],
+] as const);
+const achievementUnlock = defineSignal('AP_AchievementUnlock', [
+  ['slotIndex', 'int'],
+] as const);
 
 g.server({
   id: ${lobbyId},
@@ -202,19 +297,7 @@ g.server({
     return;
   }
   const player = actor as unknown as PlayerEntity;
-  const bgmState = f.getCustomVariable(actor, 'AP_BgmState').asType('int');
-  if (event.params.enabled) {
-    if (bgmState !== 1n) {
-      f.modifyPlayerBackgroundMusic(player, 10006n, 0, 86, 45n, true, 0, 1, true);
-      f.startPausePlayerBackgroundMusic(player, true);
-      f.setCustomVariable(actor, 'AP_BgmState', 1n, false);
-      f.printString('AUTO_PETS_BGM enabled');
-    }
-  } else {
-    f.startPausePlayerBackgroundMusic(player, false);
-    f.setCustomVariable(actor, 'AP_BgmState', 2n, false);
-    f.printString('AUTO_PETS_BGM muted');
-  }
+${renderBgmBranches('event.params.enabled', 'event.params.trackId', 'actor', 'player', '  ')}
 }).onSignal(stageExit, (event, f) => {
   const stage = f.getSelfEntity();
   const players = f.getListOfPlayerEntitiesOnTheField();
@@ -240,17 +323,42 @@ g.server({
   }
   if (!f.get('stageExitAttempted')) {
     const player = actor as unknown as PlayerEntity;
-    f.startPausePlayerBackgroundMusic(player, false);
-    f.setPlayerSettlementSuccessStatus(player, SettlementStatus.Undefined);
-    f.printString('AUTO_PETS_EXIT settle_stage');
-    f.set('stageExitAttempted', true);
-    f.settleStage();
+${renderTieredExitBody(
+  'player',
+  'event.params.outcomeCode',
+  'event.params.qualified',
+  'event.params.wins',
+  'event.params.rounds',
+  'event.params.placement',
+  '    ',
+)}
   }
+}).onSignal(achievementUnlock, (event, f) => {
+  const stage = f.getSelfEntity();
+  const players = f.getListOfPlayerEntitiesOnTheField();
+  const present = f.getListLength(players);
+  const platform = f.queryGameModeAndPlayerNumber();
+  let actor = event.signalSourceEntity;
+  let authenticated = false;
+  for (const player of players) {
+    if (f.equal(player, actor)) authenticated = true;
+  }
+  if (!authenticated && present === 1n && platform.playerCount <= 1n
+    && f.equal(event.signalSourceEntity, stage) && f.equal(event.eventSourceEntity, stage)) {
+    actor = f.getCorrespondingValueFromList(players, 0n);
+    authenticated = true;
+  }
+  if (!authenticated) {
+    f.printString('AUTO_PETS_ACH rejected_source');
+    return;
+  }
+  const slot = event.params.slotIndex;
+${renderAchievementBranches('slot', 'actor', useAchievementBindings, '  ')}
 });
 `;
 }
 
-function extendFriendLobbyWithBgm(source, buildStartupLog) {
+function extendFriendLobbyWithBgm(source, buildStartupLog, { useAchievementBindings = false } = {}) {
   const enumAnchor = "import { GameplayMode } from 'genshin-ts/definitions/enum';";
   const sigAnchor = "const lobbyView = defineSignal('client:AP_GameLobby', [";
   const varsAnchor = "variables: { starter: list('entity', []), logged: false },";
@@ -269,29 +377,46 @@ function extendFriendLobbyWithBgm(source, buildStartupLog) {
   );
   out = out.replace(
     varsAnchor,
-    "variables: { starter: list('entity', []), logged: false, nextSlot: 0n, stageExitRequester: list('entity', []), stageExitAttempted: false },",
+    "variables: { starter: list('entity', []), logged: false, nextSlot: 0n, stageExitRequester: list('entity', []), stageExitAttempted: false, exitOutcome: 0n, exitQualified: false, exitWins: 0n, exitRounds: 0n, exitPlacement: 0n },",
   );
   out = out.replace(
     sigAnchor,
-    `function gstsServerSettleStageExit(f: LobbyTraceFlow, actor: EntityValue): void {
+    `function gstsServerSettleStageExit(
+  f: LobbyTraceFlow,
+  actor: EntityValue,
+  outcomeCode: bigint,
+  qualified: boolean,
+  wins: bigint,
+  rounds: bigint,
+  placement: bigint,
+): void {
   f.set('stageExitRequester', f.emptyList('entity'));
   const player = actor as unknown as PlayerEntity;
-  f.startPausePlayerBackgroundMusic(player, false);
-  f.setPlayerSettlementSuccessStatus(player, SettlementStatus.Undefined);
-  f.printString('AUTO_PETS_EXIT settle_stage');
-  f.set('stageExitAttempted', true);
-  f.settleStage();
+${renderTieredExitBody('player', 'outcomeCode', 'qualified', 'wins', 'rounds', 'placement', '  ')}
 }
 
-function gstsServerRequestStageExit(f: LobbyTraceFlow, actor: EntityValue): void {
+function gstsServerRequestStageExit(
+  f: LobbyTraceFlow,
+  actor: EntityValue,
+  outcomeCode: bigint,
+  qualified: boolean,
+  wins: bigint,
+  rounds: bigint,
+  placement: bigint,
+): void {
   const exitRequester = f.get('stageExitRequester') as unknown as EntityValue[];
   if (!f.get('stageExitAttempted') && f.getListLength(exitRequester) === 0n) {
     const stage = f.getSelfEntity();
     if (f.getCustomVariable(stage, 'AP_MatchRemaining').asType('int') > 1n) {
       f.printString('AUTO_PETS_EXIT blocked_multiplayer');
     } else if (f.getCustomVariable(stage, 'AP_MatchPhase').asType('int') === 0n) {
-      gstsServerSettleStageExit(f, actor);
+      gstsServerSettleStageExit(f, actor, outcomeCode, qualified, wins, rounds, placement);
     } else {
+      f.set('exitOutcome', outcomeCode);
+      f.set('exitQualified', qualified);
+      f.set('exitWins', wins);
+      f.set('exitRounds', rounds);
+      f.set('exitPlacement', placement);
       f.set('stageExitRequester', f.assemblyList([actor], 'entity'));
       f.setCustomVariable(stage, 'AP_MatchPhase', 3n, false);
     }
@@ -299,8 +424,11 @@ function gstsServerRequestStageExit(f: LobbyTraceFlow, actor: EntityValue): void
 }
 
 `
-      + "const audioBgm = defineSignal('AP_AudioBgm', [\n  ['enabled', 'bool'],\n] as const);\n"
-      + "const stageExit = defineSignal('AP_StageExit', [] as const);\n"
+      + "const audioBgm = defineSignal('AP_AudioBgm', [\n  ['enabled', 'bool'], ['trackId', 'int'],\n] as const);\n"
+      + "const stageExit = defineSignal('AP_StageExit', [\n"
+      + "  ['outcomeCode', 'int'], ['qualified', 'bool'], ['wins', 'int'], ['rounds', 'int'], ['placement', 'int'],\n"
+      + "] as const);\n"
+      + "const achievementUnlock = defineSignal('AP_AchievementUnlock', [\n  ['slotIndex', 'int'],\n] as const);\n"
       + "const sessionToken = defineSignal('client:AP_SessionToken', [\n"
       + "  ['player', 'entity'], ['tokA', 'int'], ['tokB', 'int'], ['epoch', 'int'],\n"
       + "] as const);\n"
@@ -437,19 +565,7 @@ function gstsServerRequestStageExit(f: LobbyTraceFlow, actor: EntityValue): void
       event.params.p4, event.params.p5, event.params.p6, authTicket * 64n + slot * 4n + event.params.p7);
   } else if (kind === 4n) {
     const player = actor as unknown as PlayerEntity;
-    const bgmState = f.getCustomVariable(actor, 'AP_BgmState').asType('int');
-    if (event.params.p1 !== 0n) {
-      if (bgmState !== 1n) {
-        f.modifyPlayerBackgroundMusic(player, 10006n, 0, 86, 45n, true, 0, 1, true);
-        f.startPausePlayerBackgroundMusic(player, true);
-        f.setCustomVariable(actor, 'AP_BgmState', 1n, false);
-        f.printString('AUTO_PETS_BGM enabled');
-      }
-    } else {
-      f.startPausePlayerBackgroundMusic(player, false);
-      f.setCustomVariable(actor, 'AP_BgmState', 2n, false);
-      f.printString('AUTO_PETS_BGM muted');
-    }
+${renderBgmBranches('event.params.p1 !== 0n', 'event.params.p2', 'actor', 'player', '    ')}
   } else if (kind === 5n) {
     const present = f.getListLength(players);
     const platform = f.queryGameModeAndPlayerNumber();
@@ -457,7 +573,18 @@ function gstsServerRequestStageExit(f: LobbyTraceFlow, actor: EntityValue): void
       f.printString('AUTO_PETS_EXIT blocked_multiplayer');
       return;
     }
-    gstsServerRequestStageExit(f, actor);
+    gstsServerRequestStageExit(
+      f,
+      actor,
+      event.params.p1,
+      event.params.p2 !== 0n,
+      event.params.p3,
+      event.params.p4,
+      event.params.p5,
+    );
+  } else if (kind === 6n) {
+    const achSlot = event.params.p1;
+${renderAchievementBranches('achSlot', 'actor', useAchievementBindings, '    ')}
   }
 }).onSignal(audioBgm, (event, f) => {
   const stage = f.getSelfEntity();
@@ -480,19 +607,7 @@ function gstsServerRequestStageExit(f: LobbyTraceFlow, actor: EntityValue): void
     return;
   }
   const player = actor as unknown as PlayerEntity;
-  const bgmState = f.getCustomVariable(actor, 'AP_BgmState').asType('int');
-  if (event.params.enabled) {
-    if (bgmState !== 1n) {
-      f.modifyPlayerBackgroundMusic(player, 10006n, 0, 86, 45n, true, 0, 1, true);
-      f.startPausePlayerBackgroundMusic(player, true);
-      f.setCustomVariable(actor, 'AP_BgmState', 1n, false);
-      f.printString('AUTO_PETS_BGM enabled');
-    }
-  } else {
-    f.startPausePlayerBackgroundMusic(player, false);
-    f.setCustomVariable(actor, 'AP_BgmState', 2n, false);
-    f.printString('AUTO_PETS_BGM muted');
-  }
+${renderBgmBranches('event.params.enabled', 'event.params.trackId', 'actor', 'player', '  ')}
 }).onSignal(stageExit, (event, f) => {
   const stage = f.getSelfEntity();
   const players = f.getListOfPlayerEntitiesOnTheField();
@@ -517,7 +632,37 @@ function gstsServerRequestStageExit(f: LobbyTraceFlow, actor: EntityValue): void
     f.printString('AUTO_PETS_EXIT rejected_source');
     return;
   }
-  gstsServerRequestStageExit(f, actor);
+  gstsServerRequestStageExit(
+    f,
+    actor,
+    event.params.outcomeCode,
+    event.params.qualified,
+    event.params.wins,
+    event.params.rounds,
+    event.params.placement,
+  );
+}).onSignal(achievementUnlock, (event, f) => {
+  const stage = f.getSelfEntity();
+  const players = f.getListOfPlayerEntitiesOnTheField();
+  const present = f.getListLength(players);
+  const platform = f.queryGameModeAndPlayerNumber();
+  let actor = event.signalSourceEntity;
+  let authenticated = false;
+  for (const player of players) {
+    if (f.equal(player, actor)) authenticated = true;
+  }
+  if (!authenticated && present === 1n && platform.playerCount === 1n
+    && f.enumerationsEqual(platform.playMode, GameplayMode.Play)
+    && f.equal(event.signalSourceEntity, stage) && f.equal(event.eventSourceEntity, stage)) {
+    actor = f.getCorrespondingValueFromList(players, 0n);
+    authenticated = true;
+  }
+  if (!authenticated) {
+    f.printString('AUTO_PETS_ACH rejected_source');
+    return;
+  }
+  const achSlot = event.params.slotIndex;
+${renderAchievementBranches('achSlot', 'actor', useAchievementBindings, '  ')}
 });\n`;
   return out;
 }
@@ -699,7 +844,15 @@ const lobbyView = defineSignal`)
       if (f.getListLength(players) === 1n && platform.playerCount <= 1n) {
         const actor = f.getCorrespondingValueFromList(players, 0n);
         if (f.equal(actor, f.getCorrespondingValueFromList(exitRequester, 0n))) {
-          gstsServerSettleStageExit(f, actor);
+          gstsServerSettleStageExit(
+            f,
+            actor,
+            f.get('exitOutcome'),
+            f.get('exitQualified'),
+            f.get('exitWins'),
+            f.get('exitRounds'),
+            f.get('exitPlacement'),
+          );
           return;
         }
       }
@@ -716,13 +869,14 @@ export function turtleOnlineGraphs(lua53, lua54, parse, ids, {
   catalogProfile = 'release',
   startingLives = 5,
   buildStartupLog,
+  useAchievementBindings = false,
 } = {}) {
   const enableFriendDuel = friendDuel !== undefined ? Boolean(friendDuel) : Boolean(includeDuel);
   assert.ok(catalogProfile === 'compatibility' || catalogProfile === 'release', 'Invalid server catalog profile');
   assert.ok(ids && ids.lobby, 'Missing required lobby graph ID');
 
   if (!enableFriendDuel) {
-    const soloLobby = buildSoloLifecycleGraph(ids.lobby, buildStartupLog);
+    const soloLobby = buildSoloLifecycleGraph(ids.lobby, buildStartupLog, { useAchievementBindings });
     assert.ok(soloLobby.includes(`id: ${ids.lobby},`), 'Failed to bind solo lobby graph ID');
     return {
       friendDuel: false,
@@ -737,7 +891,9 @@ export function turtleOnlineGraphs(lua53, lua54, parse, ids, {
       signalLinks: [
         ['lobby', 'AP_AudioBgm', 'monitor'],
         ['lobby', 'AP_StageExit', 'monitor'],
+        ['lobby', 'AP_AchievementUnlock', 'monitor'],
       ],
+      achievements: achievementConfig,
       capabilities: {
         ...turtleServerAuthorityCapabilities,
         authoritativeGraphs: Object.values(turtleSoloGraphNames),
@@ -756,6 +912,7 @@ export function turtleOnlineGraphs(lua53, lua54, parse, ids, {
     lobbyWithFriendDuelMatch(selectSource(read('./game_lobby.ts'), true)
       .replace('id: 1073741825,', `id: ${ids.lobby},`)),
     buildStartupLog,
+    { useAchievementBindings },
   );
   assert.ok(lobbySource.includes(`id: ${ids.lobby},`), 'Failed to bind lobby graph ID');
 
@@ -777,6 +934,7 @@ export function turtleOnlineGraphs(lua53, lua54, parse, ids, {
     ['lobby', 'AP_GameChooseMode', 'monitor'],
     ['lobby', 'AP_AudioBgm', 'monitor'],
     ['lobby', 'AP_StageExit', 'monitor'],
+    ['lobby', 'AP_AchievementUnlock', 'monitor'],
     ['lobby', 'AP_AuthAction', 'monitor'],
     ['lobby', 'AP_MatchUpdate', 'monitor'],
     ['duel', 'AP_DuelRequest', 'monitor'],
@@ -799,6 +957,7 @@ export function turtleOnlineGraphs(lua53, lua54, parse, ids, {
     graphNames: { ...turtleFriendGraphNames },
     graphs,
     signalLinks,
+    achievements: achievementConfig,
     shopRules: shop.rules,
     shopLevelThresholds: shop.levelThresholds,
     duelCatalog,
