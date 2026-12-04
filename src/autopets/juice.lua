@@ -571,9 +571,13 @@ function M.compile(events, openingBoard, opts)
                     impact.soundKey, snd.soundKey, snd.staticId = "heavy_impact", "heavy_impact", M.SOUND_HOOKS.heavy_impact.staticId
                 end
                 if comfortable and #pending_lethal > 0 then
-                    local launch_at = at + hitstop_end
+                    local launch_at, launch_seq = math.huge, nil
+                    for _, pl in ipairs(pending_lethal) do
+                        local launch = pl.attackCue and pl.hitstopEnd or pl.dmgAt + pl.hitstopMs
+                        if launch < launch_at then launch_at, launch_seq = launch, pl.seq end
+                    end
                     if launch_at - last_faint_sound_at > 2 then
-                        add_sound(plan, launch_at, pending_lethal[1].seq, "faint", a.event, false, nil)
+                        add_sound(plan, launch_at, launch_seq, "faint", a.event, false, nil)
                         last_faint_sound_at = launch_at
                     end
                 end
@@ -747,7 +751,23 @@ local function push_glow(f, entry, reduce_flash)
     if reduce_flash and entry.alpha then entry.alpha = math.min(entry.alpha, 0.42) end
     append(f.glows, entry)
 end
-local function effect(f, c, t, width, present, carry, active_atk, active_kb, cfg, reduce_flash)
+local function damage_starburst(c, t, cfg, reduce_flash)
+    local u = ease(t / cfg.burstDur)
+    local w = c.weight or 1
+    local heavy = w >= 3
+    local is_sp = c.dmgKind == "splash"
+    local boost = heavy and 1.32 or (w == 2 and 1.12 or (is_sp and 1.06 or 0.94))
+    local raw_alpha = t < 55 and (heavy and .90 or .78) or .72 * (1 - (t - 55) / math.max(1, cfg.burstDur - 55))
+    local alpha = reduce_flash and math.min(raw_alpha * 0.45, 0.36) or raw_alpha
+    local outer_col = is_sp and "#FF5A36" or (heavy and "#FF4A36" or "#FF9D3B")
+    local inner_col = reduce_flash and "#FFE7B3" or "#FFFDF5"
+    return {x = c.x, y = 44, weight = w, heavy = heavy, lethal = c.lethal or false,
+        progress = u, hitstop = t < 55, reducedFlash = reduce_flash or nil, kind = c.dmgKind or "skill_hit",
+        layer = "back", layers = {
+        {shape = 106025, w = lerp(20, 48 * boost, u), h = lerp(20, 36 * boost, u), color = outer_col, alpha = alpha},
+        {shape = 106025, w = lerp(14, 34 * boost, u), h = lerp(14, 26 * boost, u), color = inner_col, alpha = alpha * .88}}}
+end
+local function effect(f, c, t, width, present, carry, active_atk, active_kb, cfg, reduce_flash, splash_overflow, previous)
     local k, x, uid = c.kind, c.x, c.uid
     local hs = c.hitstopMs or (cfg.hitstopEnd - cfg.lungeEnd)
     if k == "start" then f.frontAlpha = 1 - fraction(t - cfg.startFadeAt, cfg.lengths.start - cfg.startFadeAt); return end
@@ -765,22 +785,15 @@ local function effect(f, c, t, width, present, carry, active_atk, active_kb, cfg
                 progress = ease(fraction(t, cfg.arcProg)), alpha = 1 - fraction(t - cfg.arcFade, cfg.dmgCueDur - cfg.arcFade),
                 color = "#FF5A36", core = "#FFD166"})
         end
-        -- Emit starburst on non-melee damage (ranged snipe, Chili splash, Hedgehog/Badger AoE) in comfortable pace
-        if cfg.traumaShake and (not c.fromAttackImpact) and (c.value or 0) > 0 and t < cfg.burstDur and #f.impacts < 2 then
-            local u = ease(t / cfg.burstDur)
-            local w = c.weight or 1
-            local heavy = w >= 3
-            local is_sp = c.dmgKind == "splash"
-            local boost = heavy and 1.32 or (w == 2 and 1.12 or (is_sp and 1.06 or 0.94))
-            local raw_alpha = t < 55 and (heavy and .90 or .78) or .72 * (1 - (t - 55) / math.max(1, cfg.burstDur - 55))
-            local alpha = reduce_flash and math.min(raw_alpha * 0.45, 0.36) or raw_alpha
-            local outer_col = is_sp and "#FF5A36" or (heavy and "#FF4A36" or "#FF9D3B")
-            local inner_col = reduce_flash and "#FFE7B3" or "#FFFDF5"
-            append(f.impacts, {x = x, y = 44, weight = w, heavy = heavy, lethal = c.lethal or false,
-                progress = u, hitstop = t < 55, reducedFlash = reduce_flash or nil, kind = c.dmgKind or "skill_hit",
-                layer = "back", layers = {
-                {shape = 106025, w = lerp(20, 48 * boost, u), h = lerp(20, 36 * boost, u), color = outer_col, alpha = alpha},
-                {shape = 106025, w = lerp(14, 34 * boost, u), h = lerp(14, 26 * boost, u), color = inner_col, alpha = alpha * .88}}})
+        -- A splash hits a separate target even when it belongs to a melee beat.
+        if cfg.traumaShake and (not c.fromAttackImpact or c.dmgKind == "splash")
+            and (c.value or 0) > 0 and t < cfg.burstDur and not (splash_overflow and splash_overflow[c]) then
+            if #f.impacts < 2 then
+                append(f.impacts, damage_starburst(c, t, cfg, reduce_flash))
+            elseif splash_overflow and c.dmgKind == "splash" and previous < c.atMs then
+                splash_overflow[c] = true
+                append(splash_overflow, c)
+            end
         end
         if t < fd and p and (c.value or 0) > 0 then
             local raw_fa = t < hs and 1 or 1 - fraction(t - hs, fd - hs)
@@ -791,8 +804,10 @@ local function effect(f, c, t, width, present, carry, active_atk, active_kb, cfg
             if not active_atk[uid] and not active_kb[uid] then
                 local j, kd = 1 - t / fd, c.side == "player" and -1 or 1
                 local k_amp = cfg.traumaShake and ((c.weight or 1) >= 3 and 9.5 or ((c.weight or 1) == 2 and 7.0 or 5.2)) or 4.5
-                p.dx, p.rotZ = p.dx + k_amp * kd * math.sin(t * .16) * j, p.rotZ - (k_amp + 2.5) * kd * j
-                p.scaleX, p.scaleY = p.scaleX + .09 * j, p.scaleY - .09 * j
+                local tilt = cfg.traumaShake and (k_amp + 2.5) or 6
+                local stretch = cfg.traumaShake and .09 or .06
+                p.dx, p.rotZ = p.dx + k_amp * kd * math.sin(t * .16) * j, p.rotZ - tilt * kd * j
+                p.scaleX, p.scaleY = p.scaleX + stretch * j, p.scaleY - stretch * j
             end
         end
         if t < fd and p and c.absorbed > 0 then
@@ -971,7 +986,7 @@ local function popups(f, pending, cfg)
         end
     end
 end
-local function sample(plan, t, opts, limit, previous, anchors)
+local function sample(plan, t, opts, limit, previous, anchors, splash_overflow)
     local cfg = plan.cfg or PACES.legacy
     local f = {cursorSeq = 0, board = plan.openingBoard, poses = {}, shake = {x = 0, y = 0}, frontAlpha = 0,
         ghosts = {}, glows = {}, projectiles = {}, impacts = {}, arcs = {}, dusts = {}, popups = {}}
@@ -996,6 +1011,7 @@ local function sample(plan, t, opts, limit, previous, anchors)
     local present = index(f.board)
     for uid in pairs(present) do f.poses[uid] = pose() end
     if limit then return f end
+    local queued_splashes = splash_overflow and #splash_overflow or 0
     for _, kb in ipairs(plan.knockbacks or {}) do
         local anchored = anchors and anchors[kb.uid]
         local age = anchored and ((anchors._vclock or t) - anchored) or (t - kb.launchMs)
@@ -1036,7 +1052,8 @@ local function sample(plan, t, opts, limit, previous, anchors)
                     end
                 elseif age >= 0 and (age < c.durMs or carry) then
                     local at = carry and c.kind ~= "summon" and 0 or age
-                    effect(f, c, at, width, present, carry, active_atk, active_kb, cfg, reduce_flash)
+                    effect(f, c, at, width, present, carry, active_atk, active_kb, cfg, reduce_flash,
+                        splash_overflow, previous)
                     if not no_shake and (c.kind == "impact" or (c.kind == "damage" and (c.value or 0) > 0)) then
                         local direction = c.targetX and (c.kind == "impact" and sign(c.targetX - c.x) or sign((c.x or 0) - c.targetX))
                             or (c.side == "player" and -1 or 1)
@@ -1072,13 +1089,20 @@ local function sample(plan, t, opts, limit, previous, anchors)
         f.shake.y = math.floor(sy * 10 + 0.5) / 10
         f.shake.trauma = trauma
     end
+    -- Leave regular bursts their slots and retry only earlier overflow, once per cue.
+    for _ = 1, math.min(queued_splashes, 2 - #f.impacts) do
+        local c = table.remove(splash_overflow, 1)
+        local age = t - c.atMs
+        local burst_age = age < cfg.dmgCueDur and age < cfg.burstDur and age or 0
+        append(f.impacts, damage_starburst(c, burst_age, cfg, reduce_flash))
+    end
     popups(f, pending, cfg); return f
 end
 function M.sample(plan, timeMs, opts) return sample(plan, math.max(0, timeMs), opts) end
 function M.player(plan, opts)
     local p, clock, vclock, real, speed, paused, position, next_sound = {}, 0, 0, 0, 1, false, 0, 1
     local active, occupied, last, due_last, settled, requests, heard_impact, anchors = nil, 0, {}, {}, {}, {}, nil, {}
-    local due = {}
+    local due, splash_overflow = {}, {}
     local max_clock = (plan.endMs or 0) + (plan.tailMs or 300)
     for _, kb in ipairs(plan.knockbacks or {}) do
         if kb.finishMs and kb.finishMs > max_clock then max_clock = kb.finishMs end
@@ -1086,7 +1110,8 @@ function M.player(plan, opts)
     local frame = sample(plan, 0, opts, 0)
     local function render(limit, previous)
         anchors._vclock = vclock
-        frame = sample(plan, clock, opts, limit, previous, anchors)
+        frame = sample(plan, clock, opts, limit, previous, anchors, previous and splash_overflow)
+        if limit or clock >= max_clock then splash_overflow = {} end
         while plan.commits[position + 1] and plan.commits[position + 1].seq <= frame.cursorSeq do position = position + 1 end
         return frame
     end
@@ -1179,7 +1204,10 @@ function M.player(plan, opts)
         return false
     end
     function p.set_speed(a, b) local n = b or a; assert(n == 1 or n == 2 or n == 3); speed = n end
-    function p.toggle_pause() paused, active, due = not paused, nil, {}; return paused end
+    function p.toggle_pause()
+        paused, active, due, splash_overflow = not paused, nil, {}, {}
+        return paused
+    end
     local function step(offset)
         paused, active, due, heard_impact, anchors = true, nil, {}, nil, {}
         position = math.max(0, math.min(#plan.commits, position + offset))
