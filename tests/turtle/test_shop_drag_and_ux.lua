@@ -707,7 +707,7 @@ local function host_request(host, connection, packet, command)
     }, 1)
 end
 
-local function host_duel_view(state, ack, version, remaining, omit_stock)
+local function host_duel_view(state, ack, version, remaining, omit_stock, market_first)
     local shop = state.shop
     local wire = {state.round, shop.tier, shop.gold, 0, 0, #shop.team}
     for _, shelf in ipairs({shop.pets, shop.foods}) do
@@ -723,9 +723,10 @@ local function host_duel_view(state, ack, version, remaining, omit_stock)
     for _, reward in ipairs(shop.rewards) do wire[#wire + 1] = assert(codec.pet_to_wire[reward.id]) end
     local ver = version or state.host_revision
     local wire_round = 65536 + state.round
+    if not omit_stock and market_first then handlers.AP_DuelMarket(nil, {wire_round, ver, wire}) end
     handlers.AP_DuelSnapshot(nil, {2, state.seat, wire_round, 0, false, false, 0, ver,
         state.next_sequence, 0, 0, remaining or 59, ack or 0, 5, 5, 0})
-    if not omit_stock then
+    if not omit_stock and not market_first then
         handlers.AP_DuelMarket(nil, {wire_round, ver, wire})
     end
 end
@@ -875,6 +876,243 @@ for _, case in ipairs(duel_same_id) do
         end
     end
 end
+
+-- Private sequence can advance before its inventory, without a local reroll to flag the gap.
+local function test_split_duel_stock()
+    local DuelHost = require("autopets.duel_host")
+    local function receive(frames, connection)
+        for _, update in ipairs(frames) do
+            if update.connection == connection then return update.state end
+        end
+        error("missing private Host snapshot")
+    end
+    local function request(host, connection, state, command, now)
+        local accepted, reason, frames = host:request(connection, {
+            round = state.round, sequence = state.next_sequence, action = "shop", command = command,
+        }, now)
+        assert(accepted, reason)
+        return receive(frames, connection)
+    end
+
+    local function reconnect_stock_token()
+        for i = #sent, 1, -1 do
+            local signal = sent[i]
+            if signal.name == "AP_AuthAction" and signal.fields[4] == 2 and signal.fields[5] == 0 then
+                return signal.fields[8]
+            end
+        end
+        error("expected the reconnect stock request")
+    end
+
+    local seed_for_same_id
+    for seed = 1, 100 do
+        local host = DuelHost.new(seed, "player", "opponent", {catalog = release_catalog})
+        local connection, frames = host:connect("player", 0)
+        local before = request(host, connection, receive(frames, connection),
+            {action = "buy", offer = 2, target = 1}, 1)
+        local pet, food = host.match.seats[1].shop.pets[1], host.match.seats[1].shop.foods[1]
+        local after = request(host, connection, before, {action = "reroll"}, 2)
+        if after.shop.pets[1].id == pet.id and after.shop.foods[1].id == food.id
+            and host.match.seats[1].shop.pets[1] ~= pet and host.match.seats[1].shop.foods[1] ~= food then
+            seed_for_same_id = seed
+            break
+        end
+    end
+    assert(seed_for_same_id, "expected a real same-ID reroll")
+
+    local cases = {
+        {name = "snapshot first, split release", replace = true, omit_stock = true},
+        {name = "snapshot first, complete", replace = true},
+        {name = "market first", replace = true, market_first = true},
+        {name = "reconnect, split release", replace = true, reconnect = true, omit_stock = true},
+        {name = "reconnect, complete", replace = true, reconnect = true},
+        {name = "unchanged offer, confirmed", newer_countdown = true},
+        {name = "countdown only, split release", countdown = true, omit_stock = true},
+        {name = "reconnect, identical replacement", reconnect = true, same_id = true},
+        {name = "reconnect, old v11 countdown then retry drag", reconnect = true, same_id = true, old_countdown = true},
+        {name = "reconnect, old v11 then stock before receipt", reconnect = true, same_id = true, old_countdown = true,
+            market_first = true},
+        {name = "identical unchanged offer", same_seed = true},
+        {name = "v12 countdown before v11 snapshot and market", reversed = true},
+        {name = "v12 countdown before v11 market and snapshot", reversed = true, market_first = true},
+        {name = "unconfirmed stock at drag start", replace = true, omit_stock = true, start_late = true},
+        {name = "feedback expires with unconfirmed stock", replace = true, omit_stock = true, expire_feedback = true},
+    }
+    for _, case in ipairs(cases) do
+        for _, kind in ipairs({"pet", "food"}) do
+            local is_pet = kind == "pet"
+            local shelf = is_pet and "pets" or "foods"
+            local path = is_pet and offer1_path or "OfferFront/Food1"
+            local x, target = is_pet and offer_x[1] or common.COORDS.shop_food_x[1], is_pet and 2 or 1
+            if case.expire_feedback then dofile("./platform/turtle_ui.lua") end
+            start_duel_market_drag()
+            local host = DuelHost.new((case.same_id or case.same_seed) and seed_for_same_id or 3, "player", "opponent",
+                {catalog = release_catalog})
+            local connection, frames = host:connect("player", 0)
+            local before = request(host, connection, receive(frames, connection),
+                {action = "buy", offer = 2, target = 1}, 1)
+            local initial_version = (case.reversed or case.old_countdown) and 10 or nil
+            host_duel_view(before, 0, initial_version)
+            local online = test_client.session.online_bridge
+            local old = assert(online.shop_snapshot()[shelf][1])
+            local hit = stage:FindChild(path .. "/Hit")
+            if case.same_id then
+                assert(test_client:reroll())
+                assert(online.pending_action(), "reconnect must clear an actual pending reroll")
+            end
+            local release
+            if not case.start_late then release = drag_to(hit, x, shelf_y, team_x[target], team_y, 71) end
+            local toast = stage:FindChild("ShopFront/ToastBar")
+            local prompt = is_pet and "松手购买上阵" or "松手喂食"
+            if not case.start_late then assert(toast.visible and toast.text == prompt) end
+            local prior_packets = case.same_id and 1 or 0
+            assert(#shop_packets() == prior_packets and (online.pending_action() ~= nil) == (case.same_id == true))
+
+            local after, reconnect_ack, retry_drag, early_preview, early_stock
+            if case.reconnect then
+                local old_countdown
+                if case.old_countdown then
+                    local opponent, updates = host:connect("opponent", 2)
+                    assert(opponent)
+                    old_countdown = receive(updates, connection)
+                    assert(old_countdown.next_sequence == before.next_sequence)
+                end
+                assert(host:disconnect(connection, 2))
+                local other = assert(host:connect("player", 3))
+                request(host, other, before, {action = "reroll"}, 4)
+                assert(host:disconnect(other, 5))
+                assert(online.mark_disconnected())
+                assert(not online.pending_action())
+                assert(online.reconnect())
+                reconnect_ack = reconnect_stock_token()
+                if case.old_countdown then
+                    host_duel_view(old_countdown, 0, 11, 58, true)
+                    -- Even an uncorrelated old private market paired with v11 is insufficient.
+                    host_duel_view(old_countdown, shop_packets()[1][8], 11, 58)
+                    assert(not online.is_disconnected(), "the old snapshot should exercise ordinary link recovery")
+                    hit:fire("CursorEndDrag", release)
+                    hit:fire("CursorClick", release)
+                    retry_drag = drag_to(hit, x, shelf_y, team_x[target], team_y, 73)
+                    early_preview = toast.text == prompt
+                end
+                connection, frames = host:connect("player", 6)
+                after = receive(frames, connection)
+            elseif case.countdown then
+                local opponent, updates = host:connect("opponent", 2)
+                assert(opponent)
+                after = receive(updates, connection)
+            else
+                local command = case.replace and {action = "reroll"}
+                    or {action = "freeze", kind = "pet", offer = 3}
+                after = request(host, connection, before, command, 2)
+            end
+            assert(after.round == before.round and after.seat == before.seat)
+            assert(after.host_revision > before.host_revision)
+            assert((after.next_sequence > before.next_sequence) == (not case.countdown))
+            assert((after.shop[shelf][1].id ~= old.id) == (case.replace == true))
+
+            if case.expire_feedback then assert(test_client:report_online_error("fixture error")) end
+            if case.old_countdown then
+                if case.market_first then
+                    local snapshot = handlers.AP_DuelSnapshot
+                    handlers.AP_DuelSnapshot = function() end
+                    host_duel_view(after, 0, 12, 57)
+                    handlers.AP_DuelSnapshot = snapshot
+                    early_stock = online.is_shop_stock_current()
+                    host_duel_view(after, reconnect_ack, 12, 57, true)
+                else
+                    host_duel_view(after, reconnect_ack, 12, 57, true)
+                    early_stock = online.is_shop_stock_current()
+                    host_duel_view(after, 0, 12, 57)
+                end
+            elseif not case.reversed then
+                host_duel_view(after, reconnect_ack or 0, nil, 59, case.omit_stock or case.newer_countdown, case.market_first)
+            end
+            local stale_feedback
+            if case.start_late then
+                local over_target = ui_ev(team_x[target], team_y, 71)
+                hit:fire("CursorDown", ui_ev(x, shelf_y, 71))
+                hit:fire("CursorBeginDrag", over_target)
+                assert(toast.text ~= prompt, "unconfirmed stock showed a preview at drag start")
+                release = over_target
+            elseif case.expire_feedback then
+                assert(toast.visible and toast.text == "fixture error", "expected feedback during the gap: " .. toast.text)
+                OnUpdate(5)
+                assert(toast.text ~= "fixture error", "fixture feedback did not expire")
+                assert(toast.text ~= prompt, "expired feedback revealed an unconfirmed preview")
+            elseif case.reversed then
+                local opponent, updates = host:connect("opponent", 3)
+                assert(opponent)
+                local countdown = receive(updates, connection)
+                assert(countdown.next_sequence == after.next_sequence and countdown.host_revision > after.host_revision)
+                host_duel_view(countdown, 0, 12, 58, true)
+                assert(toast.text ~= prompt, "v12 must wait for stock confirmation")
+                host_duel_view(after, 0, 11, 59, false, case.market_first)
+                assert(online.match_state().version == 12 and online.match_state().remaining == 58,
+                    "late v11 must not roll back public v12 state")
+                assert(toast.visible and toast.text == prompt, "v11 must confirm stock for the same sequence")
+            elseif case.newer_countdown then
+                local opponent, updates = host:connect("opponent", 3)
+                assert(opponent)
+                local countdown = receive(updates, connection)
+                assert(countdown.next_sequence == after.next_sequence and countdown.host_revision > after.host_revision)
+                host_duel_view(countdown, 0, nil, 58, true)
+                assert(toast.text ~= prompt, "a newer countdown restored unconfirmed drag feedback")
+                host_duel_view(after, 0)
+                assert(toast.visible and toast.text == prompt, "same inventory at the required revision must restore the drag")
+            elseif case.replace then
+                stale_feedback = toast.text == prompt
+                hit:fire("CursorDrag", release)
+                stale_feedback = stale_feedback or toast.text == prompt
+            end
+            local visible = assert(online.shop_snapshot()[shelf][1])
+            assert(visible.id == (case.omit_stock and old.id or after.shop[shelf][1].id))
+            if case.same_id then
+                assert(visible.id == old.id and visible.offer_uid == old.offer_uid, "fixture must reuse the client UID")
+                stale_feedback = toast.text == prompt
+            end
+            if retry_drag then release = retry_drag end
+            hit:fire("CursorEndDrag", release)
+            hit:fire("CursorClick", release)
+            local packets = shop_packets()
+            if case.replace or case.same_id then
+                assert(#packets == prior_packets, "old v11 drag sent a command after the same-ID replacement")
+                assert(not early_preview, "old v11 reenabled drag feedback during recovery")
+                assert(not early_stock, "only half of the reconnect receipt unlocked shopping")
+                assert(#packets == prior_packets and not online.pending_action(), "old drag sent a command for replacement stock")
+                assert(not test_client.shop_ctrl.selection, "rejected drag must suppress the trailing click")
+                assert(not stale_feedback, "unconfirmed or replaced stock showed drag feedback")
+                local untouched = host.match:snapshot("player")
+                assert(untouched.next_sequence == after.next_sequence and untouched.shop.gold == after.shop.gold)
+                assert(untouched.shop[shelf][1].id == after.shop[shelf][1].id)
+                if case.omit_stock then host_duel_view(after, reconnect_ack or 0) end
+                if case.reconnect then assert(reconnect_ack > 0 and online.is_shop_stock_current()) end
+                drag_between(hit, x, shelf_y, team_x[target], team_y, 72)
+                packets = shop_packets()
+            end
+            local packet = assert(packets[prior_packets + 1], "expected valid drop to submit")
+            assert(#packets == prior_packets + 1 and packet[5] == (is_pet and 11 or 16)
+                and packet[6] % 65536 == after.round and packet[7] == after.next_sequence
+                and packet[9] == 1 and packet[10] == target)
+            local finished = request(host, connection, after,
+                {action = is_pet and "buy" or "feed", offer = 1, target = target}, 7)
+            local product = after.shop[shelf][1].id
+            assert(not finished.shop[shelf][1] and finished.shop.gold == after.shop.gold - 3)
+            if is_pet then
+                assert(finished.shop.team[target].id == product)
+            else
+                local food = release_catalog.food_by_id[product]
+                local previous, fed = after.shop.team[target], finished.shop.team[target]
+                assert(fed.attack == previous.attack + food.attack and fed.health == previous.health + food.health)
+            end
+            host_duel_view(finished, packet[8], (case.old_countdown or case.reversed) and 13 or nil)
+            assert(not online.pending_action())
+            OnDestroy()
+            print("PASS split-stock duel " .. case.name .. " / " .. kind)
+        end
+    end
+end
+test_split_duel_stock()
 
 local function arena_case(name, run)
     sent, handlers = {}, {}
