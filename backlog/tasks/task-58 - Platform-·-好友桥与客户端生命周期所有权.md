@@ -15,7 +15,7 @@ ordinal: 49000
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
-Design-Version: v2.0.0
+Design-Version: v3.0.0
 
 梳理 turtle_online_bridge、turtle_client_state 与 turtle_session_adapter 的权威切换、迟到回执、重连和诊断回退。冻结基线记录现有 session → adapter 延迟依赖。显示用固定 HUD 快照由 TASK-55 承接。
 <!-- SECTION:DESCRIPTION:END -->

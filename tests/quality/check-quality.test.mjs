@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -47,7 +48,7 @@ function fixture(t, baseFiles) {
       summary: JSON.parse(result.stdout.split('\n').find(line => line.startsWith('{'))) };
   }
 
-  return { run };
+  return { run, cwd, git, base };
 }
 
 function pass(result) {
@@ -107,9 +108,30 @@ test('existing warnings tolerate line shifts and new occurrences are rejected', 
   pass(f.run({ [a]: '-- shifted\nreturn legacy_global()\n' }));
   fail(f.run({ [a]: 'legacy_global()\nreturn legacy_global()\n' }), /unapproved Lua global legacy_global/);
   fail(f.run({ [a]: 'return require("autopets." .. suffix)\n' }), /unresolved dynamic require/);
+  fail(f.run({ [a]: 'local load = require; return load("turtle_ui_shop")' }), /untracked indirect require/);
   fail(f.run({ [a]: 'not valid Lua @' }), /warnings.lua:1:/);
   fail(f.run({ 'scripts/build.mjs': 'export * from "../tests/helper.mjs";', 'tests/helper.mjs': 'export default 0;' }),
     /build tool depends on tests\/helper.mjs/);
+});
+
+test('checks an unchanged JS importer when a tracked target is deleted', t => {
+  const f = fixture(t, { 'scripts/build.mjs': 'import "../platform/generated.js";', 'platform/generated.js': 'void 0;' });
+  fail(f.run({ 'platform/generated.js': null }), /unresolved JS dependency platform\/generated.js/);
+});
+
+test('the observation is immutable and committed policy governs even with dirty local rules', t => {
+  const policyFile = 'scripts/quality/rules.json';
+  const frozenFile = 'docs/architecture-baseline.json';
+  const policy = JSON.parse(fs.readFileSync(new URL('../../scripts/quality/rules.json', import.meta.url)));
+  const f = fixture(t, { [policyFile]: JSON.stringify(policy), [frozenFile]: '{}\n' });
+  fail(f.run({ [frozenFile]: '{"replaced":true}\n' }), /original observation is immutable/);
+  const result = f.run({ [moduleFile('rule_check')]: luaFunction(15) });
+  fail(result, /complexity 16 > 15/);
+
+  policy.limits.complexity = 500;
+  fs.writeFileSync(path.join(f.cwd, policyFile), JSON.stringify(policy));
+  const dirty = spawnSync(process.execPath, [tool, 'pr', f.base, result.head], { cwd: f.cwd, encoding: 'utf8' });
+  fail({ status: dirty.status, output: dirty.stderr }, /complexity 16 > 15/);
 });
 
 test('counts add plus delete, treats tests and assets independently, and requires a staffed exception', t => {
@@ -132,7 +154,43 @@ test('counts add plus delete, treats tests and assets independently, and require
 test('zero LFS rejects pointer blobs and nested tracking attributes even with a budget exception', t => {
   const f = fixture(t, { 'docs/a.md': 'setup' });
   pass(f.run({ 'docs/a.md': 'A non-pointer LFS example' }));
+  fail(f.run({ '.lfsconfig': '[lfs]\n' }), /Git LFS is forbidden/);
   fail(f.run({ 'art_work/.gitattributes': '*.psd filter=lfs diff=lfs merge=lfs -text\n' }), /Git LFS is forbidden/);
   fail(f.run({ 'art_work/pet.png': `version https://git-lfs.github.com/spec/v1\noid sha256:${'a'.repeat(64)}\nsize 1234\n` },
     'Quality-Exception: generated - Artwork update.'), /Git LFS is forbidden/);
+});
+
+
+test('native budgets require a matching, read-back package and reject control growth past 920', t => {
+  const f = fixture(t, { 'docs/readme.md': 'Fixture' });
+  const dir = path.join(f.cwd, 'build');
+  fs.mkdirSync(dir);
+  const gil = Buffer.from('native receipt test fixture');
+  fs.writeFileSync(path.join(dir, 'super-auto-pets.gil'), gil);
+  const build = {
+    buildProfile: 'turtle-v4-solo',
+    sourceRevision: f.base,
+    sourceTree: f.git('rev-parse', 'HEAD^{tree}'),
+    bytes: gil.length,
+    sha256: createHash('sha256').update(gil).digest('hex'),
+    readback: 'TURTLE_READBACK_OK friendDuel=false',
+    controlCount: 920,
+    maxChildren: 48,
+    totalLuaBytes: 800000,
+    scriptSizes: { art: 320000, engine: 320000, client: 160000 },
+  };
+  function check(changes) {
+    fs.writeFileSync(path.join(dir, 'BUILD.json'), JSON.stringify({ ...build, ...changes }));
+    const run = spawnSync(process.execPath, [tool, 'native', dir, f.base], { cwd: f.cwd, encoding: 'utf8' });
+    return { status: run.status, output: run.stdout + run.stderr };
+  }
+  pass(check({}));
+  fail(check({ controlCount: 921 }), /controls 921/);
+  fail(check({ maxChildren: 49 }), /children 49/);
+  fail(check({ scriptSizes: { art: 320001, engine: 320000, client: 159999 } }), /scriptBytes 320001/);
+  fail(check({ totalLuaBytes: 800001, scriptSizes: { art: 320000, engine: 320000, client: 160001 } }), /totalLuaBytes 800001/);
+  fail(check({ sha256: 'other' }), /matching BUILD.json/);
+  const oversizeGil = Buffer.alloc(4 * 1024 * 1024 + 1);
+  fs.writeFileSync(path.join(dir, 'super-auto-pets.gil'), oversizeGil);
+  fail(check({ bytes: oversizeGil.length, sha256: createHash('sha256').update(oversizeGil).digest('hex') }), /gilBytes 4194305/);
 });

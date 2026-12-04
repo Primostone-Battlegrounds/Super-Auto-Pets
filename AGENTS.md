@@ -16,7 +16,7 @@
 | 文档 / 纯设计 | `git diff --check <BASE> HEAD`、`node scripts/check-design.mjs implementation <BASE>`、`sh scripts/check-frozen-design.sh`。 |
 | 生产 Lua | `node scripts/check-quality.mjs pr <BASE>`，并运行相关 Lua 5.3/5.4 用例。Turtle 跨职责修改跑 `sh scripts/check-turtle.sh --fast`。 |
 | 跨模块 / 边界 / 构建逻辑 | 增量质量入口及受影响行为回归。质量入口或规则调整另跑 `node --test tests/quality/*.test.mjs`。 |
-| 千星运行时 | 增量质量入口、双 Lua 回归、受影响档隔离 GIL 构建及模拟器。模式共用代码分别验证 `--solo` 与 `--with-friend`。 |
+| 千星运行时 | 增量质量入口、双 Lua 回归、受影响档隔离 GIL 构建、`node scripts/check-quality.mjs native <候选目录>` 与模拟器。模式共用代码分别验证 `--solo` 与 `--with-friend`。 |
 | 美术 / 数据 / 生成资产 | 核对零 LFS 和差异预算，按资产消费者运行引用与资源预算检查。包含 Turtle 内容或布局时运行定向回归与受影响档原生验证。 |
 | 超预算 PR | 优先拆分。原子交付、机械迁移或生成资产确需例外时，PR 正文独立一行写 `Quality-Exception: atomic - <具体理由>`，类型也可用 `mechanical` 或 `generated`。独立审查理由及实际生产范围，例外只影响切片预算。 |
 

@@ -78,6 +78,13 @@ function guardLines(source, warn) {
   return friendLines;
 }
 
+function isProtectedRequire(node) {
+  const arg = node?.arguments?.[0];
+  return node?.type === 'CallExpression' && node.base.type === 'Identifier' &&
+    !node.base.isLocal && node.base.name === 'pcall' && arg?.type === 'Identifier' &&
+    !arg.isLocal && arg.name === 'require';
+}
+
 export function measureLua(file, text, rules) {
   const bytes = Buffer.from(text);
   const parserInput = bytes.toString('latin1');
@@ -122,11 +129,14 @@ export function measureLua(file, text, rules) {
       if (node.type === 'Identifier' && node.isLocal === false && !globals.has(node.name)) {
         warn(`unapproved Lua global ${node.name}`, node.loc.start.line);
       }
+      if (node.type === 'Identifier' && node.name === 'require' && node.isLocal === false &&
+          !(luaCalls.has(parent?.type) && parent.base === node) &&
+          !(isProtectedRequire(parent) && parent.arguments[0] === node)) {
+        warn('untracked indirect require reference', node.loc.start.line);
+      }
       if (!luaCalls.has(node.type)) return;
       const direct = node.base.type === 'Identifier' && !node.base.isLocal && node.base.name === 'require';
-      const protectedCall = node.type === 'CallExpression' && node.base.type === 'Identifier' &&
-        !node.base.isLocal && node.base.name === 'pcall' && node.arguments[0]?.type === 'Identifier' &&
-        !node.arguments[0].isLocal && node.arguments[0].name === 'require';
+      const protectedCall = isProtectedRequire(node);
       if (!direct && !protectedCall) return;
       const arg = node.type === 'CallExpression' ? node.arguments[protectedCall ? 1 : 0] : node.argument;
       const expression = arg ? bytes.subarray(...arg.range).toString('utf8').trim().replace(/\s+/g, ' ') : '<missing>';

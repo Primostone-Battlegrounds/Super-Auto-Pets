@@ -1,10 +1,15 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { category, components, internalEdges, isJs, isLua, luaGraph, measureJs, measureLua } from './quality/measure.mjs';
 
-const config = JSON.parse(fs.readFileSync(new URL('./quality/rules.json', import.meta.url), 'utf8'));
+const policyPath = 'scripts/quality/rules.json';
+const frozenPath = 'docs/architecture-baseline.json';
+const installedPolicy = fs.readFileSync(new URL('./quality/rules.json', import.meta.url), 'utf8');
+let config;
+let policySource;
 const profiles = ['solo', 'with-friend'];
 const cache = new Map();
 const luaCache = new Map();
@@ -50,8 +55,15 @@ const text = entry => cache.get(entry.oid);
 const attrs = file => /(?:^|\/)\.gitattributes$/.test(file);
 const lfsPointer = /^version https:\/\/git-lfs\.github\.com\/spec\/v1\r?\n(?:ext-[^\r\n]+\r?\n)*oid sha256:[0-9a-f]{64}\r?\nsize \d+\s*$/;
 
+function usePolicy(files) {
+  const policy = files.get(policyPath);
+  if (policy) fillBlobs([policy]);
+  policySource = policy ? text(policy) : installedPolicy;
+  config = JSON.parse(policySource);
+}
+
 function inspect(ref, files, lanes, lfsFiles = files.keys()) {
-  const lfsCandidates = [...lfsFiles].filter(file => attrs(file) || files.get(file)?.bytes <= 1024);
+  const lfsCandidates = [...lfsFiles].filter(file => file === '.lfsconfig' || attrs(file) || files.get(file)?.bytes <= 1024);
   const lfs = [];
   const lua = new Map();
   const js = new Map();
@@ -62,7 +74,7 @@ function inspect(ref, files, lanes, lfsFiles = files.keys()) {
     if (!files.has(file)) continue;
     const source = text(files.get(file));
     const attrUsesLfs = attrs(file) && source.split(/\r?\n/).some(line => /^\s*[^#\s].*\bfilter=lfs(?:\s|$)/.test(line));
-    if (attrUsesLfs || lfsPointer.test(source)) lfs.push(file);
+    if (file === '.lfsconfig' || attrUsesLfs || lfsPointer.test(source)) lfs.push(file);
   }
   for (const [file, entry] of measured) {
     try {
@@ -185,7 +197,7 @@ function describe(snapshot) {
     overComplexity: functions.filter(metric => metric.complexity > config.limits.complexity).map(({ hash, ...metric }) => metric) });
   const sources = ['check-quality.mjs', 'quality/measure.mjs', 'quality/rules.json', 'quality/package-lock.json'];
   const tool = Object.fromEntries(sources.map(file => [file,
-    createHash('sha256').update(fs.readFileSync(new URL(file, import.meta.url))).digest('hex')]));
+    createHash('sha256').update(file === 'quality/rules.json' ? policySource : fs.readFileSync(new URL(file, import.meta.url))).digest('hex')]));
   const versions = JSON.parse(fs.readFileSync(new URL('./quality/package.json', import.meta.url), 'utf8')).dependencies;
   return {
     schema: 1, revision: snapshot.ref, node: process.version, parsers: versions, tool, files: grouped, lfs: snapshot.lfs,
@@ -194,14 +206,53 @@ function describe(snapshot) {
   };
 }
 
+function nativeBudget(directory, revision) {
+  const head = commit(revision ?? 'HEAD');
+  usePolicy(tree(head));
+  const sourceTree = git(['rev-parse', `${head}^{tree}`]).toString().trim();
+  const build = JSON.parse(fs.readFileSync(path.join(directory, 'BUILD.json'), 'utf8'));
+  const gil = fs.readFileSync(path.join(directory, 'super-auto-pets.gil'));
+  const digest = createHash('sha256').update(gil).digest('hex');
+  if (build.sourceRevision !== head || build.sourceTree !== sourceTree ||
+      build.sha256 !== digest || build.bytes !== gil.length || !build.readback?.startsWith('TURTLE_READBACK_OK ')) {
+    throw new Error('Native budget requires the verified GIL and matching BUILD.json from the candidate revision');
+  }
+  const sizes = Object.values(build.scriptSizes ?? {});
+  if (!sizes.length || sizes.some(size => !Number.isSafeInteger(size) || size < 1) ||
+      sizes.reduce((sum, size) => sum + size, 0) !== build.totalLuaBytes) {
+    throw new Error('Incomplete native Lua size evidence');
+  }
+  const metrics = {
+    controls: build.controlCount,
+    children: build.maxChildren,
+    scriptBytes: Math.max(...sizes),
+    totalLuaBytes: build.totalLuaBytes,
+    gilBytes: gil.length,
+  };
+  console.log(JSON.stringify({ head, sourceTree, buildProfile: build.buildProfile, sha256: digest, ...metrics }));
+  for (const [metric, value] of Object.entries(metrics)) {
+    const limit = config.nativeBudgets[metric];
+    if (!Number.isSafeInteger(limit) || limit < 1) throw new Error(`Invalid native budget rule for ${metric}`);
+    if (!Number.isSafeInteger(value) || value < 1 || value > limit) {
+      console.error(`Native budget failed: ${metric} ${value} (maximum ${limit})`);
+      process.exitCode = 1;
+    }
+  }
+}
+
 function main([mode, first, second, ...extra]) {
-  if (!['pr', 'snapshot'].includes(mode) || !first || extra.length || (mode === 'snapshot' && second)) {
-    throw new Error('Usage: node scripts/check-quality.mjs pr <BASE> [HEAD] | snapshot <REV>');
+  if (!['pr', 'snapshot', 'native'].includes(mode) || !first || extra.length || (mode === 'snapshot' && second)) {
+    throw new Error('Usage: node scripts/check-quality.mjs pr <BASE> [HEAD] | snapshot <REV> | native <candidate-dir> [HEAD]');
+  }
+  if (mode === 'native') {
+    nativeBudget(first, second);
+    return;
   }
   const start = performance.now();
   const base = commit(first);
   const baseFiles = tree(base);
   if (mode === 'snapshot') {
+    usePolicy(baseFiles);
     const result = inspect(base, baseFiles, { lua: true, js: true });
     console.log(JSON.stringify(describe(result), null, 2));
     console.error(`Quality snapshot ${base.slice(0, 12)}: ${Math.round(performance.now() - start)} ms`);
@@ -218,12 +269,16 @@ function main([mode, first, second, ...extra]) {
   const changes = diff(base, head);
   const headFiles = tree(head);
   const changed = changes.map(({ file }) => file);
+  usePolicy(headFiles);
+  if (baseFiles.has(policyPath) && !headFiles.has(policyPath)) throw new Error('The quality rule configuration is required');
   const inputsChanged = changed.some(file => /^scripts\/(?:check-quality\.mjs|quality\/)/.test(file));
-  const lanes = { lua: inputsChanged || changed.some(isLua), js: inputsChanged || changed.some(isJs) };
+  const lanes = { lua: inputsChanged || changed.some(isLua), js: inputsChanged || changed.some(file => isJs(file) || !headFiles.has(file)) };
   const before = inspect(base, baseFiles, lanes, []);
   const after = inspect(head, headFiles, lanes, changed);
   const totals = budget(changes);
   const errors = after.lfs.map(file => `${file}: Git LFS is forbidden`);
+  const frozen = baseFiles.get(frozenPath);
+  if (frozen && frozen.oid !== headFiles.get(frozenPath)?.oid) errors.push(`${frozenPath}: original observation is immutable`);
   const production = totals.production ?? { files: 0, lines: 0, binary: 0 };
   const exception = (process.env.SAP_PR_BODY ?? '').match(/^Quality-Exception:[ \t]*(atomic|mechanical|generated)[ \t]+-[ \t]+(\S[^\r\n]*)\r?$/m);
   const overBudget = production.lines > config.limits.prLines || production.files > config.limits.prFiles || production.binary > 0;

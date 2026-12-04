@@ -6,6 +6,13 @@
     "prLines": 400,
     "prFiles": 10
   },
+  "nativeBudgets": {
+    "controls": 920,
+    "children": 48,
+    "scriptBytes": 320000,
+    "totalLuaBytes": 800000,
+    "gilBytes": 4194304
+  },
   "owners": {
     "session": [
       "src/autopets/{connections,duel,duel_host,room,room_host,run,versus}.lua",

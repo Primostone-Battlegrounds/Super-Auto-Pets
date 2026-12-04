@@ -15,7 +15,7 @@ ordinal: 50000
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
-Design-Version: v2.0.0
+Design-Version: v3.0.0
 
 发布和手动 Full 路径仍能调用 G0/M1 验证。其固定 MCP 59c576e4 与共享安装器 67772f2d 有漂移。保留原型、历史证据及回归入口。
 <!-- SECTION:DESCRIPTION:END -->
