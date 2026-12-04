@@ -171,6 +171,151 @@ local function host(file, prefix, source, withTurtleOnline, seed)
         function() return turtleApp end
 end
 
+-- Opt-in regression: lua5.4 -E tests/native/juice-runtime.lua --solo-mode-switch
+if arg and arg[1] == "--solo-mode-switch" then
+    local env, node, _, _, _, _, requests, _, _, _, app_ref =
+        host("platform/turtle_ui.lua", "Stage/", nil, false, 8)
+    _G.Color, _G.Enum, _G.game = env.Color, env.Enum, env.game
+    env.printerr = error
+
+    local touch = 0
+    local function press(path)
+        local hit = node(path .. "Hit")
+        assert(hit.click and hit.visible ~= false and hit.active ~= false, path)
+        touch = touch + 1
+        local event = {touchId = touch}
+        if hit.down then hit.down(event) end
+        if hit.up then hit.up(event) end
+        hit.click(event)
+    end
+
+    env.OnStart()
+    local client = app_ref().raw
+    local function view() return client:view_model() end
+    local function check_friend_disabled()
+        local lobby = view().lobby
+        assert(lobby.friend_duel == false and #lobby.modes == 2)
+        assert(node("LobbyFront/BtnDuelHit").click == nil)
+        for _, request in ipairs(requests) do
+            assert(request.signal == "AP_AudioBgm", "unexpected signal: " .. request.signal)
+        end
+    end
+    check_friend_disabled()
+    press("LobbyFront/BtnArena")
+    local arena = client.session
+    assert(arena.mode == "arena" and arena.authority == "local_arena")
+    for slot, offer in ipairs({3, 1, 2}) do
+        press("OfferFront/Offer" .. offer .. "/")
+        press("TeamFront/Team" .. slot .. "/")
+    end
+    for _, pair in ipairs({{1, 2}, {2, 3}}) do
+        press("TeamFront/Team" .. pair[1] .. "/")
+        press("TeamFront/Team" .. pair[2] .. "/")
+    end
+    press("OfferFront/Food1/")
+    press("ShopFront/BtnFreeze")
+    local shop = view().shop
+    assert(shop.team_size == 3 and shop.gold == 1 and shop.foods[1].frozen)
+    press("ShopFront/BtnBattle")
+    press("Overlays/SettingsBody/ToggleSound")
+    press("Overlays/BtnConfirm")
+    press("Overlays/NameCommit")
+    local battle = view()
+    local score = assert(battle.battle.hud_snapshot)
+    assert(battle.screen == "battle" and score.mode == "arena")
+    assert(score.pre.player.wins == 0 and score.post.player.wins == 1)
+    assert(battle.settlement == nil and battle.completed_battles == 0)
+
+    press("TopHud/BtnLobby")
+    press("Overlays/BtnConfirm")
+    assert(view().screen == "lobby" and client.session == arena and view().can_continue)
+    press("LobbyFront/BtnRoom")
+    assert(view().confirm_abandon.target == "solo_room" and client.session == arena)
+    press("Overlays/BtnClose")
+    press("LobbyFront/BtnContinue")
+    local resumed = view()
+    assert(resumed.screen == "battle" and client.session == arena)
+    assert(resumed.battle.hud_snapshot == score and resumed.shop.foods[1].frozen)
+
+    press("TopHud/BtnLobby")
+    press("Overlays/BtnConfirm")
+    press("LobbyFront/BtnRoom")
+    assert(view().confirm_abandon.target == "solo_room")
+    local confirm_hit = node("Overlays/BtnConfirmHit")
+    local old_confirm = assert(confirm_hit.click)
+    touch = touch + 1
+    local held = {touchId = touch}
+    assert(confirm_hit.down)(held)
+    press("Overlays/BtnConfirm")
+    local room = client.session
+    assert(room ~= arena and room.mode == "solo_room" and room.authority == "local_solo_room")
+
+    local function check_fresh_room()
+        local current = view()
+        assert(client.session == room and current.screen == "shop" and node("ShopFront").visible)
+        assert(current.shop.team_size == 0 and current.shop.gold == 10 and current.shop.selection == nil)
+        for _, offers in ipairs({current.shop.pets, current.shop.foods}) do
+            for _, offer in pairs(offers) do assert(not offer.frozen) end
+        end
+        assert(current.hud.mode == "solo_room" and current.hud.capacity == 8)
+        assert(current.hud.round == 1 and current.hud.wins == 0 and current.hud.lives == 5)
+        assert(not current.battle.active and current.battle.hud_snapshot == nil)
+        assert(current.settlement == nil and current.completed_battles == 0)
+    end
+    check_fresh_room()
+    press("OfferFront/Offer1/")
+    press("TeamFront/Team1/")
+    press("OfferFront/Food1/")
+    press("ShopFront/BtnFreeze")
+    local room_shop = view().shop
+    local room_pet = assert(room_shop.team[1])
+    assert(room_shop.team_size == 1 and room_shop.gold == 7 and room_shop.foods[1].frozen)
+
+    local function check_room_data(current)
+        assert(client.session == room and current.mode == "solo_room")
+        assert(current.shop.team_size == 1 and current.shop.gold == room_shop.gold)
+        local pet = assert(current.shop.team[1])
+        assert(pet.uid == room_pet.uid and pet.id == room_pet.id)
+        assert(pet.attack == room_pet.attack and pet.health == room_pet.health)
+        local food = current.shop.foods[1]
+        assert(food.id == room_shop.foods[1].id and food.frozen)
+        assert(current.hud.round == 1 and current.hud.wins == 0 and current.hud.lives == 5)
+        assert(not current.battle.active and current.battle.hud_snapshot == nil and current.settlement == nil)
+    end
+    local function check_new_confirmation()
+        local current = view()
+        assert(current.screen == "shop" and current.active_overlay == "confirm_lobby")
+        assert(confirm_hit.visible and confirm_hit.active)
+        check_room_data(current)
+    end
+
+    press("TopHud/BtnLobby")
+    local new_confirm = assert(confirm_hit.click)
+    assert(new_confirm ~= old_confirm)
+    check_new_confirmation()
+
+    if confirm_hit.up then confirm_hit.up(held) end
+    old_confirm(held)
+    assert(confirm_hit.click == new_confirm, "queued Arena click consumed the Solo Room confirmation")
+    check_new_confirmation()
+    new_confirm(held)
+    assert(confirm_hit.click == new_confirm, "touch pressed in Arena confirmed the Solo Room dialog")
+    check_new_confirmation()
+
+    press("Overlays/BtnConfirm")
+    local lobby = view()
+    assert(lobby.screen == "lobby" and lobby.active_overlay == nil and lobby.can_continue)
+    check_room_data(lobby)
+    press("LobbyFront/BtnContinue")
+    local continued = view()
+    assert(continued.screen == "shop" and continued.active_overlay == nil)
+    check_room_data(continued)
+    check_friend_disabled()
+    env.OnDestroy()
+    print("TASK28_SOLO_SWITCH_OK " .. _VERSION .. " arena staged=0->1 solo_room wins=0 fresh_gold=10 stale_confirm=ignored current_confirm=completed friend_duel=false")
+    return
+end
+
 -- Manual regression: lua5.4 -E tests/native/juice-runtime.lua arena-ten-wins
 if ... == "arena-ten-wins" then
     -- P = pet offer, T = team slot, F = food offer. Two slots are clicked in order.
