@@ -13,5 +13,7 @@ ordinal: 48000
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
-在 Wave 1 新版战斗界面之上突破战斗动作力度、撞击/技能张力、多命中协同与音画同步，同事件流动态对比 2-3 组候选并经独立视觉评审集成（Design-Version: v3.0.0）。
+Design-Version: v3.0.0
+
+在 Wave 1 新版战斗界面之上突破战斗动作力度、撞击/技能张力、多命中协同与音画同步，同事件流动态对比 2-3 组候选并经独立视觉评审集成。
 <!-- SECTION:DESCRIPTION:END -->
