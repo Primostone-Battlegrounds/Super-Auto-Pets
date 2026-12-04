@@ -287,7 +287,8 @@ local function render_battle_huds(stage, battle_front, vm, bvm)
 
     local mode = (hsnap and hsnap.mode) or fallback_hud.mode or "arena"
     local p_round = (p and p.round) or (hsnap and hsnap.round) or bvm.round or 1
-    local p_lives = (p and p.lives ~= nil) and p.lives or (fallback_hud.lives or 0)
+    local p_lives = p and p.lives
+    if not p then p_lives = fallback_hud.lives or 0 end
     local p_max_lives = (p and p.max_lives) or fallback_hud.max_lives or 5
     local p_wins_unk = (p and p.wins_unknown == true) or (p == nil and fallback_hud.wins_unknown == true)
     local p_wins = (p and p.wins) or fallback_hud.wins or 0
@@ -326,8 +327,8 @@ local function render_battle_huds(stage, battle_front, vm, bvm)
         end
     end
 
-    local capacity = math.max(p_max_lives, p_lives)
-    local grouped = capacity > common.LIFE_HEART_SLOTS
+    local capacity = math.max(p_max_lives, p_lives or 0)
+    local grouped = p_lives ~= nil and capacity > common.LIFE_HEART_SLOTS
     local heart_x = p_wins_unk and -512 or -434
     if grouped then
         render_life_count(stage, "WinVal", 1, p_lives, true, heart_x, 42)
@@ -338,7 +339,7 @@ local function render_battle_huds(stage, battle_front, vm, bvm)
         common.set_img_vis(stage:GetChild("Summary"), false)
         for i = 1, common.LIFE_HEART_SLOTS do
             local filled
-            if i <= capacity then filled = i <= p_lives end
+            if p_lives ~= nil and i <= capacity then filled = i <= p_lives end
             common.set_life_heart(stage, i, filled, heart_x + (i - 1) * 23, -322, 20)
         end
     end

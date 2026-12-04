@@ -117,15 +117,17 @@ local function setup_duel(observer, seat)
     lobby(0, last()[7], 1, 2, 1, choose)
 
     local version = 0
-    local function view(round, phase_id, seq, market, ack, left, ready, repeat_ver, lives, opp_lives, match_id)
+    local function view(round, phase_id, seq, market, ack, left, ready, repeat_ver, lives, opp_lives, match_id, result)
         if not repeat_ver then version = version + 1 end
         local wire_round = (match_id or 1) * 65536 + round
         if market and #market > 0 then
             receive("AP_DuelMarket", {wire_round, version, market})
         end
+        local settled = phase_id == 1 or (phase_id == 2 and result ~= nil)
+        local winner = phase_id == 2 and (lives == 0 and 3 - seat or seat) or 0
         receive("AP_DuelSnapshot", {2, seat, wire_round, phase_id, ready == true, false,
-            phase_id == 1 and round or 0, version, seq, phase_id == 2 and (lives == 0 and 2 or 1) or 0,
-            0, left or 0, ack or 0, lives or 5, opp_lives or 5, phase_id == 1 and 1 or 0})
+            settled and round or round - 1, version, seq, winner,
+            0, left or 0, ack or 0, lives or 5, opp_lives or 5, result or (phase_id == 1 and 1 or 0)})
         check_errors()
     end
     local function signal(action)
@@ -138,7 +140,7 @@ local function setup_duel(observer, seat)
         return count, packet
     end
     return {
-        app = app, node = node, click = click, view = view, signal = signal,
+        app = app, node = node, click = click, view = view, signal = signal, last = last, lobby = lobby,
         update = function(dt) OnUpdate(dt); check_errors() end,
         bridge = function() return assert(app.raw.session.online_bridge) end,
         receive = receive,
@@ -543,9 +545,304 @@ local function align_even_arena_food_group()
     print("PASS arena food switch keeps slot 1 reachable across even shelf sizes")
 end
 
+local function battle_hud_lifecycle()
+    local common = require("turtle_ui_common")
+    local red, gray = common.hex(common.THEME.heart_on), common.hex(common.THEME.heart_off)
+    local failures, reported = {}, {}
+    local function expect(label, actual, expected)
+        if actual ~= expected and not reported[label] then
+            reported[label] = true
+            failures[#failures + 1] = label .. ": expected " .. tostring(expected) .. ", got " .. tostring(actual)
+        end
+    end
+
+    local function frame(app, node, label, round, player, enemy, enemy_wins)
+        local vm = app.battle_frame_view_model()
+        expect(label .. " screen", app.raw.screen, "battle")
+        expect(label .. " round", vm.hud.round, round)
+        expect(label .. " player lives", vm.hud.lives, player)
+        for i = 1, 5 do
+            local heart = node("Heart" .. i)
+            expect(label .. " heart " .. i .. " visibility", heart.visible, true)
+            expect(label .. " heart " .. i .. " color", heart.imageColor, i <= player and red or gray)
+        end
+        local enemy_lives = node("BattleFront/EnemyHeartVal")
+        expect(label .. " enemy lives visibility", enemy_lives.visible, true)
+        expect(label .. " enemy lives", enemy_lives.text, tostring(enemy))
+        if enemy_wins ~= nil then
+            expect(label .. " enemy wins", node("BattleFront/EnemyWinVal").text, tostring(enemy_wins))
+        else
+            expect(label .. " enemy wins visibility", node("BattleFront/EnemyWinVal").visible, false)
+            expect(label .. " player wins visibility", node("TopHud/WinsVal").visible, false)
+        end
+        return vm.battle
+    end
+
+    local function step_to_result(app, click, before_result)
+        local battle = app.battle_frame_view_model().battle
+        for _ = 1, battle.total_commits do
+            click("BattleFront/BtnNextHit")
+            local vm = app.battle_frame_view_model().battle
+            if vm.frame and vm.frame.event and vm.frame.event.type == "result" then return end
+            before_result()
+        end
+        error("fixture never reached a result frame")
+    end
+
+    local function settlement(app, node, label, lives, outcome)
+        assert(app.raw.screen == "settlement", label)
+        local view = assert(app.view_model().settlement)
+        expect(label .. " round", view.round, 1)
+        expect(label .. " lives", view.lives, lives)
+        expect(label .. " outcome", view.outcome, outcome)
+        expect(label .. " heart 5 color", node("Heart5").imageColor, lives == 5 and red or gray)
+    end
+
+    local app, node, _, _, _, click = mount(1)
+    click("LobbyFront/BtnRoomHit")
+    expect("AI shop lives", app.view_model().hud.lives, 5)
+    click("OfferFront/Offer1/Hit")
+    click("TeamFront/Team1/Hit")
+    start_food_test_battle(app, click)
+    local session = app.raw.session
+    local authority = session.room:snapshot(session.player_id)
+    local me = authority.seats[authority.seat]
+    local opponent = authority.seats[me.opponent]
+    assert(me.outcome == "loss" and me.lives == 4 and opponent.lives == 5 and opponent.wins == 1,
+        "seed 1, offer 1 must be a real loss with a real AI win")
+    expect("AI opening commit", frame(app, node, "AI opening", 1, 5, 5, 0).commit_index, 0)
+    step_to_result(app, click, function()
+        frame(app, node, "AI before result", 1, 5, 5, 0)
+    end)
+    frame(app, node, "AI result", 1, 4, 5, 1)
+    click("BattleFront/BtnSkipHit")
+    settlement(app, node, "AI settlement", 4, "loss")
+    click("SettlementFront/BtnReplayHit")
+    frame(app, node, "AI replay opening", 1, 5, 5, 0)
+    OnDestroy()
+
+    local id = release.pets[1].id
+    local left = {{id = id, uid = 1, attack = 5, health = 5, level = 1, xp = 0}}
+    local right = {{id = id, uid = 2, attack = 1, health = 1, level = 1, xp = 0}}
+    local replay = {65537, 12345, 1, online.encode_formation(left, "duel", codec),
+        online.encode_formation(right, "duel", codec)}
+    local function duel(order, seat)
+        local label = order .. " seat " .. seat
+        local player, enemy = seat == 1 and 5 or 4, seat == 1 and 4 or 5
+        local f = setup_duel(false, seat)
+        local market = stock(1, 7, {3, 2, 0}, {unit(1, seat)})
+        f.view(1, 0, 1, market, 0, 3, false, false, 5, 5)
+        expect(label .. " preflight lives", f.app.view_model().hud.lives, 5)
+        -- Keep team naming outside this timing fixture, as in duel_battle_starting.
+        f.app.raw.session.prefixId, f.app.raw.session.suffixId = 0, 0
+        f.click("ShopFront/BtnBattleHit")
+        local count, request = f.signal(1)
+        assert(count == 1, label .. " did not send Ready")
+        f.view(1, 0, 2, market, request[8], 3, true, false, 5, 5)
+        f.view(1, 3, 2, nil, 0, 0, true, false, 5, 5)
+        local function finish_round_one()
+            f.view(1, 1, 2, nil, 0, 0, false, false, player, enemy)
+        end
+        if order == "settlement-first" then finish_round_one() end
+        f.receive("AP_DuelReplay", replay)
+        assert(f.bridge().last_replay().verified, label .. " replay verification")
+        expect(label .. " opening commit", frame(f.app, f.node, label .. " opening", 1, 5, 5).commit_index, 0)
+        f.click("BattleFront/BtnNextHit")
+        local commit = f.app.battle_frame_view_model().battle.commit_index
+        if order == "replay-first" then finish_round_one() end
+        local current = f.bridge().room_snapshot()
+        assert(current.phase == "settlement" and current.lives == player and current.opponent_lives == enemy,
+            label .. " round 1 settlement did not reach the bridge")
+        expect(label .. " cursor after authority",
+            frame(f.app, f.node, label .. " after authority", 1, 5, 5).commit_index, commit)
+        step_to_result(f.app, f.click, function()
+            frame(f.app, f.node, label .. " before result", 1, 5, 5)
+        end)
+        frame(f.app, f.node, label .. " result", 1, player, enemy)
+        f.click("BattleFront/BtnPrevHit")
+        frame(f.app, f.node, label .. " back before result", 1, 5, 5)
+        f.click("BattleFront/BtnSkipHit")
+        settlement(f.app, f.node, label .. " settlement", player, seat == 1 and "win" or "loss")
+        local market2 = stock(2, 10, {2, 3, 0}, {unit(1, seat)})
+        f.view(2, 0, 1, market2, 0, 3, false, false, player, enemy)
+        f.click("SettlementFront/BtnReplayHit")
+        expect(label .. " replay opening commit",
+            frame(f.app, f.node, label .. " replay opening with round 2 current", 1, 5, 5).commit_index, 0)
+        local player2, enemy2 = seat == 1 and player or player - 1, seat == 1 and enemy - 1 or enemy
+        f.view(2, 1, 2, nil, 0, 0, false, false, player2, enemy2)
+        current = f.bridge().room_snapshot()
+        assert(current.round == 2 and current.phase == "settlement"
+            and current.lives == player2 and current.opponent_lives == enemy2,
+            label .. " round 2 settlement did not reach the bridge")
+        step_to_result(f.app, f.click, function()
+            frame(f.app, f.node, label .. " replay before result", 1, 5, 5)
+        end)
+        frame(f.app, f.node, label .. " replay result with round 2 settled", 1, player, enemy)
+        OnDestroy()
+    end
+
+    for seat = 1, 2 do
+        duel("settlement-first", seat)
+        duel("replay-first", seat)
+    end
+
+    local function duel_edge(order, seat)
+        local label = order .. " seat " .. seat
+        local player, enemy = seat == 1 and 5 or 4, seat == 1 and 4 or 5
+        local player2, enemy2 = seat == 1 and player or player - 1, seat == 1 and enemy - 1 or enemy
+        local f = setup_duel(false, seat)
+        local market = stock(1, 7, {3, 2, 0}, {unit(1, seat)})
+        f.view(1, 0, 1, market, 0, 3, false, false, 5, 5)
+        f.view(1, 3, 2, nil, 0, 0, true, false, 5, 5)
+        local function send_opening()
+            f.receive("AP_DuelReplay", replay)
+            expect(label .. " opening", frame(f.app, f.node, label .. " opening HUD", 1, 5, 5).commit_index, 0)
+        end
+
+        if order ~= "successor-before-replay" then send_opening() end
+        if order == "successor-without-preparation" then
+            f.view(2, 1, 2, nil, 0, 0, false, false, player2, enemy2)
+        else
+            f.view(2, 0, 1, stock(2, 10, {2, 3, 0}, {unit(1, seat)}), 0, 3, false, false, player, enemy)
+        end
+        f.view(1, 1, 2, nil, 0, 0, false, false, player, enemy)
+        assert(f.bridge().room_snapshot().round == 2 and f.bridge().round_snapshot(1).phase == "battle",
+            label .. " the bridge should discard the old settlement packet")
+        if order == "successor-before-replay" then send_opening() end
+        step_to_result(f.app, f.click, function()
+            frame(f.app, f.node, label .. " before result", 1, 5, 5)
+        end)
+        f.click("BattleFront/BtnSkipHit")
+
+        if order == "successor-without-preparation" then
+            local view = f.app.view_model().settlement
+            expect(label .. " settlement round", view.round, 1)
+            expect(label .. " unknown settlement lives", view.lives, nil)
+            expect(label .. " unknown settlement hearts", f.node("Heart1").visible, false)
+            expect(label .. " unknown settlement rank", view.standings[1].rank, nil)
+            expect(label .. " hidden rank number", f.node("StandingsTable/Row1Text").text:find("#", 1, true), nil)
+            f.click("SettlementFront/BtnReplayHit")
+            step_to_result(f.app, f.click, function() end)
+            expect(label .. " unknown result player lives", f.app.battle_frame_view_model().hud.lives, nil)
+            expect(label .. " unknown result player hearts", f.node("Heart1").visible, false)
+            expect(label .. " unknown result enemy hearts", f.node("BattleFront/EnemyHeartVal").visible, false)
+        else
+            settlement(f.app, f.node, label .. " initial settlement", player, seat == 1 and "win" or "loss")
+            f.click("SettlementFront/BtnReplayHit")
+            f.view(2, 1, 2, nil, 0, 0, false, false, player2, enemy2)
+            step_to_result(f.app, f.click, function() end)
+            frame(f.app, f.node, label .. " old result", 1, player, enemy)
+            f.click("BattleFront/BtnSkipHit")
+            settlement(f.app, f.node, label .. " old replay skip", player, seat == 1 and "win" or "loss")
+            for _, row in ipairs(f.app.view_model().settlement.standings) do
+                expect(label .. " old replay row " .. row.seat, row.lives, row.is_self and player or enemy)
+            end
+        end
+        OnDestroy()
+    end
+
+    local function duel_generation_change()
+        local f = setup_duel(false, 2)
+        local market = stock(1, 7, {3, 2, 0}, {unit(1, 2)})
+        f.view(1, 0, 1, market, 0, 3, false, false, 5, 5)
+        f.receive("AP_DuelReplay", replay)
+        assert(f.app.raw.screen == "battle")
+        f.click("BattleFront/BtnSkipHit")
+        return_to_lobby(f)
+        f.receive("AP_GameLobby", {0, 2, 0, 0, 0, f.last()[7], 2, 0, 4, 0, 1, 0, 0})
+        f.click("LobbyFront/BtnDuelHit")
+        local choose = f.last()[7]
+        f.lobby(2, choose, 2, 1, 1, choose)
+        f.update(3.5)
+        f.lobby(0, f.last()[7], 2, 2, 1, choose)
+        f.view(1, 0, 1, market, 0, 3, false, false, 5, 5, 2)
+        assert(f.app.raw.session.match_id == 2 and f.app.raw.screen == "shop", "new generation did not enter shop")
+        f.view(2, 0, 1, stock(2, 10, {2, 3, 0}, {unit(1, 2)}), 0, 3, false, false, 4, 5, 1)
+        f.view(1, 1, 2, nil, 0, 0, false, false, 4, 5, 1)
+        f.receive("AP_DuelReplay", replay)
+        assert(f.bridge().room_snapshot().match_id == 2 and f.bridge().room_snapshot().round == 1
+            and not f.bridge().last_replay(), "old match changed the new match")
+        f.receive("AP_DuelReplay", {131073, replay[2], replay[3], replay[4], replay[5]})
+        frame(f.app, f.node, "new match frame 0", 1, 5, 5)
+        f.view(1, 1, 2, nil, 0, 0, false, false, 4, 5, 2)
+        step_to_result(f.app, f.click, function() end)
+        frame(f.app, f.node, "new match result", 1, 4, 5)
+        OnDestroy()
+    end
+
+    local function duel_historical_view(seat, terminal)
+        local adapter = require("turtle_session_adapter")
+        local round = terminal and 8 or 1
+        local label = (terminal and "next-round terminal" or "next-round reversal") .. " seat " .. seat
+        local pre = terminal and {1, 3} or {5, 5}
+        local post = terminal and {1, 2} or {4, 5}
+        local future = terminal and {0, 2} or {4, 4}
+        local first_winner, next_winner = terminal and 1 or 2, terminal and 2 or 1
+        local f = setup_duel(false, seat)
+        local function view(r, phase, lives, result)
+            local market = phase == 0 and stock(r, 7, {3, 2, 0}, {unit(1, seat)}) or nil
+            f.view(r, phase, 2, market, 0, 3, false, false, lives[seat], lives[3 - seat], 1, result)
+        end
+        view(round, 0, pre)
+        view(round, 1, post, first_winner)
+        local first, second = replay[4], replay[5]
+        if first_winner == 2 then first, second = second, first end
+        f.receive("AP_DuelReplay", {65536 + round, 12345, first_winner, first, second})
+        assert(f.bridge().last_replay() and f.bridge().last_replay().verified, label)
+        f.click("BattleFront/BtnSkipHit")
+        view(round + 1, 0, post)
+        f.click("SettlementFront/BtnReplayHit")
+        view(round + 1, terminal and 2 or 1, future, next_winner)
+        local latest = f.bridge().room_snapshot()
+        assert(latest.round == round + 1 and latest.phase == (terminal and "ended" or "settlement"), label)
+        local live_rows = adapter.build_standings(latest, seat, "self")
+        expect(label .. " live leader", live_rows[1].seat, terminal and 2 or 1)
+
+        f.click("BattleFront/BtnSkipHit")
+        local historical = assert(f.app.view_model().settlement)
+        local outcome = seat == first_winner and "win" or "loss"
+        expect(label .. " old round", historical.round, round)
+        expect(label .. " old lives", historical.lives, post[seat])
+        expect(label .. " old outcome", historical.outcome, outcome)
+        expect(label .. " old leading seat", historical.standings[1].seat, 2)
+        expect(label .. " old leading rank", historical.standings[1].rank, 1)
+        expect(label .. " old leading lives", historical.standings[1].lives, post[2])
+        expect(label .. " old trailing seat", historical.standings[2].seat, 1)
+        expect(label .. " old trailing rank", historical.standings[2].rank, 2)
+        expect(label .. " rendered old leader identity",
+            f.node("StandingsTable/Row1Text").text:find("★", 1, true) ~= nil, seat == 2)
+        expect(label .. " old title", historical.final_title, adapter.OUTCOME_LABELS[outcome])
+        expect(label .. " rendered old title", f.node("SettlementFront/ResultTitle").text, adapter.OUTCOME_LABELS[outcome])
+        expect(label .. " old mode badge", f.node("SettlementFront/ModeBadge").text, "好友 1v1 第 " .. round .. " 轮")
+        if terminal then
+            expect(label .. " live return button", f.node("SettlementFront/BtnNextRoundLabel").text, "返回大厅")
+            f.receive("AP_DuelReplay", {65537 + round, 12345, next_winner, replay[5], replay[4]})
+            f.click("BattleFront/BtnSkipHit")
+            expect(label .. " actual terminal round", f.app.view_model().settlement.round, round + 1)
+            expect(label .. " actual terminal title", f.node("SettlementFront/ResultTitle").text,
+                seat == 2 and "1v1 决斗获胜！" or "止步第 2 名")
+        end
+        OnDestroy()
+    end
+
+    for seat = 1, 2 do
+        duel_historical_view(seat, false)
+        duel_historical_view(seat, true)
+        duel_edge("replay-before-successor", seat)
+        duel_edge("successor-before-replay", seat)
+        duel_edge("successor-without-preparation", seat)
+    end
+    duel_generation_change()
+
+    assert(#failures == 0, "\n" .. table.concat(failures, "\n"))
+    print("PASS battle HUD lifecycle")
+end
+
 local selected = arg and arg[1]
 if selected then
-    if selected == "duel-battle-starting" then
+    if selected == "hud-lifecycle" then
+        battle_hud_lifecycle()
+    elseif selected == "duel-battle-starting" then
         duel_battle_starting()
     elseif selected == "food-even-resize" then
         align_even_arena_food_group()

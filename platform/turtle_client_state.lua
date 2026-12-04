@@ -459,6 +459,25 @@ function client:drop_shop_item(sk, si, dk, di, opts) return self.shop_ctrl:drop(
 function client:drain_feedback() return self.shop_ctrl:drain_feedback() end
 function client:peek_feedback() return self.shop_ctrl:peek_feedback() end
 
+local function capture_duel_post(hud, snap)
+    local scope = hud and hud.duel_scope
+    if not scope or not snap or snap.match_id ~= scope.match_id or snap.seat ~= scope.seat then return end
+    local post = hud.post
+    if post.player.lives ~= nil and post.enemy.lives ~= nil then return end
+
+    local lives, opponent_lives
+    local successor = snap.round == hud.round + 1
+    -- The server only changes lives when it increments the settlement count.
+    if snap.settlements == hud.round and (snap.round == hud.round or successor) then
+        lives, opponent_lives = snap.lives, snap.opponent_lives
+    elseif successor and snap.settlements == snap.round then
+        lives, opponent_lives = snap.pre_lives, snap.pre_opponent_lives
+    end
+    post.player.lives = post.player.lives or lives
+    post.enemy.lives = post.enemy.lives or opponent_lives
+    post.enemy.lives_unknown = post.enemy.lives == nil
+end
+
 local function build_room_hud_snapshot(self, ses, snap, pre_snap, battle_round, me, opp, opp_label)
     local max_lives = session_mod.max_lives(ses)
     local is_srv_duel = ses.mode == "friend_duel" and session_mod.is_server_authoritative(ses)
@@ -476,10 +495,17 @@ local function build_room_hud_snapshot(self, ses, snap, pre_snap, battle_round, 
     local opp_wins_unk = is_srv_duel or (opp == nil)
     local post_opp_wins = opp_wins_unk and 0 or (opp and opp.wins or 0)
     local pre_opp_wins = opp_wins_unk and 0 or (pre_opp and pre_opp.wins or post_opp_wins)
+    local duel_scope
+    if is_srv_duel then
+        duel_scope = {match_id = snap.match_id, seat = snap.seat}
+        if snap.round ~= battle_round then pre_my_lives, pre_opp_lives = nil, nil end
+        post_my_lives, post_opp_lives = nil, nil
+    end
 
-    return {
+    local hud = {
         mode = ses.mode,
         round = battle_round or snap.round or 1,
+        duel_scope = duel_scope,
         pre = {
             player = {
                 name = my_name, round = battle_round or snap.round or 1,
@@ -505,6 +531,8 @@ local function build_room_hud_snapshot(self, ses, snap, pre_snap, battle_round, 
             },
         },
     }
+    capture_duel_post(hud, snap)
+    return hud
 end
 
 local function load_room_round_result(self, keep_screen, round_hint, pre_snap)
@@ -533,7 +561,8 @@ local function load_room_round_result(self, keep_screen, round_hint, pre_snap)
     local hud_snapshot = build_room_hud_snapshot(self, ses, snap, pre_snap, battle_round, me, opp, opp_label)
     self.battle_ctrl:load(replay.events, {
         mirror = mirrored, round = battle_round,
-        outcome = me.outcome or replay_out, opponent_seat = me.opponent, opponent_label = opp_label,
+        outcome = (snap.round == battle_round and me.outcome) or replay_out,
+        opponent_seat = me.opponent, opponent_label = opp_label,
         hud_snapshot = hud_snapshot,
     })
     if not keep_screen then self.screen = "battle" end
@@ -914,6 +943,7 @@ function client:sync_server_state(kind)
         end
     end
     if not snap then return false end
+    capture_duel_post(self.battle_ctrl.meta and self.battle_ctrl.meta.hud_snapshot, snap)
     sync_team_name(ses, snap)
     ses.waiting_opponent = snap.phase == "preparation" and snap.ready == true
     local keep = self.screen == "lobby" or self.screen == "petpedia"
@@ -931,6 +961,7 @@ function client:sync_server_state(kind)
         ses.last_played_replay_round = pending_replay_round
         self.is_replaying_battle = false
         load_room_round_result(self, keep, pending_replay_round)
+        capture_duel_post(self.battle_ctrl.meta and self.battle_ctrl.meta.hud_snapshot, snap)
         return true
     end
     if snap.phase == "ended" or snap.active == false then

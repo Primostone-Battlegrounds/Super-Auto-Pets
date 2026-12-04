@@ -74,6 +74,17 @@ function adapter.is_server_authoritative(ses)
     return adapter.authority(ses) == "server"
 end
 
+local function rank_standings(rows)
+    table.sort(rows, function(a, b)
+        if a.active ~= b.active then return a.active end
+        if a.place and b.place and a.place ~= b.place then return a.place < b.place end
+        if a.lives ~= b.lives then return a.lives > b.lives end
+        if a.wins ~= b.wins then return a.wins > b.wins end
+        return a.seat < b.seat
+    end)
+    for i, row in ipairs(rows) do row.rank = row.place or i end
+end
+
 function adapter.build_standings(pub, my_seat, player_name)
     if not pub or not pub.seats then return {} end
     local rows = {}
@@ -86,14 +97,7 @@ function adapter.build_standings(pub, my_seat, player_name)
             elimination_reason = s.elimination_reason, disconnected = s.disconnected == true,
         }
     end
-    table.sort(rows, function(a, b)
-        if a.active ~= b.active then return a.active end
-        if a.place and b.place and a.place ~= b.place then return a.place < b.place end
-        if a.lives ~= b.lives then return a.lives > b.lives end
-        if a.wins ~= b.wins then return a.wins > b.wins end
-        return a.seat < b.seat
-    end)
-    for i, row in ipairs(rows) do row.rank = row.place or i end
+    rank_standings(rows)
     return rows
 end
 
@@ -415,17 +419,44 @@ function adapter.build_settlement(ses, battle_ctrl, player_name, bye_flag, round
     local latest = adapter.room_snapshot(ses) or {round = 1, seats = {}, seat = 0, lives = 0, phase = "settlement"}
     local snap = (round_hint and adapter.round_snapshot(ses, round_hint)) or latest
     local me = adapter.find_seat(snap.seats, snap.seat) or {}
-    local replay = adapter.replay_for_round(ses, snap.round)
+    local meta = battle_ctrl.meta
+    local hud = meta and meta.hud_snapshot
+    local duel_hud = hud and hud.duel_scope and hud.round == round_hint and not bye_flag and hud
+    local round = duel_hud and duel_hud.round or snap.round
+    local historical_duel = duel_hud and latest.round > round
+    local replay = adapter.replay_for_round(ses, round)
     local replay_out = replay and replay.outcome_name or nil
     if replay_out and replay.right == snap.seat then
         replay_out = replay_out == "win" and "loss" or (replay_out == "loss" and "win" or replay_out)
     end
-    local outcome = bye_flag and "bye" or me.outcome or replay_out or "draw"
+    local outcome = bye_flag and "bye" or (duel_hud and meta.outcome) or me.outcome or replay_out or "draw"
     local standings = adapter.build_standings(latest, latest.seat, player_name)
+    local lives = latest.lives or snap.lives or 0
+    if duel_hud then
+        lives = duel_hud.post.player.lives
+        for _, row in ipairs(standings) do
+            local side = row.is_self and duel_hud.post.player or duel_hud.post.enemy
+            row.lives = side.lives
+            if historical_duel then
+                row.place, row.wins = nil, 0
+                row.active = (row.lives or 0) > 0
+            end
+        end
+        if historical_duel then
+            if duel_hud.post.player.lives ~= nil and duel_hud.post.enemy.lives ~= nil then
+                rank_standings(standings)
+            else
+                table.sort(standings, function(a, b) return a.seat < b.seat end)
+                for _, row in ipairs(standings) do
+                    row.rank, row.rank_unknown = nil, true
+                end
+            end
+        end
+    end
     local room_ended = latest.phase == "ended"
     local player_ended = room_ended or latest.active == false
     local place = latest.place or snap.place
-    local title = player_ended
+    local title = player_ended and not historical_duel
         and (place == 1 and (ses.mode == "friend_duel" and "1v1 决斗获胜！" or "八人锦标赛夺冠！")
             or string.format("止步第 %d 名", place or #standings))
         or adapter.OUTCOME_LABELS[outcome]
@@ -434,11 +465,11 @@ function adapter.build_settlement(ses, battle_ctrl, player_name, bye_flag, round
     local can_next = not player_ended and (not is_server or (ses.mode == "friend_duel" and not latest.continued))
     return {
         mode = ses.mode, authority = auth, authority_label = adapter.AUTHORITY_LABELS[auth],
-        round = snap.round, outcome = outcome,
+        round = round, outcome = outcome,
         outcome_label = adapter.OUTCOME_LABELS[outcome] or tostring(outcome),
-        final_title = title, bye = outcome == "bye", ended = player_ended,
+        final_title = title, historical_duel = historical_duel, bye = outcome == "bye", ended = player_ended,
         room_ended = room_ended, victory = player_ended and place == 1,
-        wins = wins, wins_unknown = wins_unknown, own_wins = own_wins, lives = latest.lives or snap.lives or 0,
+        wins = wins, wins_unknown = wins_unknown, own_wins = own_wins, lives = lives,
         max_lives = ses.room and ses.room.starting_lives or ses.starting_lives or 5,
         place = place, winner_seat = latest.winner or snap.winner, reason = latest.reason or snap.reason,
         remaining = latest.remaining,
