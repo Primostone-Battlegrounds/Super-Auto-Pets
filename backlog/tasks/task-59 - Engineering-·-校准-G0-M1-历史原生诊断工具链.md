@@ -8,7 +8,7 @@ labels:
   - engineering
   - diagnostic
 dependencies:
-  - TASK-57
+  - TASK-62
 ordinal: 50000
 ---
 

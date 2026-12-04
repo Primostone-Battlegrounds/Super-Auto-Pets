@@ -1,5 +1,5 @@
 ---
-id: TASK-57
+id: TASK-62
 title: Engineering · 轻量架构治理与增量质量棘轮
 status: In Progress
 assignee: []
@@ -9,7 +9,7 @@ labels:
   - engineering
   - spdd
 dependencies: []
-ordinal: 48000
+ordinal: 53000
 ---
 
 ## Description
