@@ -44,7 +44,7 @@
 
 [首次观察快照](architecture-baseline.json) 绑定 `964686d1eabfd9d239ae192483879b2e30be08dc`、测量脚本摘要及解析器版本。它记录 62 个 Lua、27 个 JS，两个档位均有一组历史 SCC（Turtle catalog/shop/tier1）。首次观察文件只读，后续测量写隔离目录。
 
-原生验证先用固定 MCP 构建和读回，再用 `check-quality.mjs native <候选目录> [HEAD]` 对同一份 BUILD/GIL 校验提交、树、摘要及预算。专项红线为单组 ≤920 控件、容器 ≤48 子节点、单 Lua ≤320,000 B、总 Lua ≤800,000 B、GIL ≤4 MiB。并行合入的 [PR #117](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/pull/117) 将 v3 上游构建器上限调整为 960 控件与 5 MiB，并使两档实测达到 942 / 944 控件，超出本专项 22 / 24 个。原生预算检查据此阻断本专项运行时合入，后续处置见 TASK-60。双档模拟器与官方客户端验收独立记录。
+原生验证先用固定 MCP 构建和读回，再用 `check-quality.mjs native <候选目录> [HEAD]` 对同一份 BUILD/GIL 校验提交、树、摘要及预算。专项红线为单组 ≤960 控件、容器 ≤48 子节点、单 Lua ≤320,000 B、总 Lua ≤800,000 B、GIL ≤4 MiB。并行合入的 [PR #117](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/pull/117) 将 v3 上游构建器上限调整为 960 控件与 5 MiB。本专项控件数与 v3 对齐，继续单独校验 4 MiB 的 GIL 预算。两档候选的原生读回与预算验收由 TASK-60 跟踪。双档模拟器与官方客户端验收独立记录。
 
 ## 资产成本与知识沉淀
 

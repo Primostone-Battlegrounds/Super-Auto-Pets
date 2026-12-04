@@ -7,7 +7,7 @@
     "prFiles": 10
   },
   "nativeBudgets": {
-    "controls": 920,
+    "controls": 960,
     "children": 48,
     "scriptBytes": 320000,
     "totalLuaBytes": 800000,

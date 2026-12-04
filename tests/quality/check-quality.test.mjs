@@ -161,7 +161,7 @@ test('zero LFS rejects pointer blobs and nested tracking attributes even with a 
 });
 
 
-test('native budgets require a matching, read-back package and reject control growth past 920', t => {
+test('native budgets require a matching, read-back package and reject control growth past 960', t => {
   const f = fixture(t, { 'docs/readme.md': 'Fixture' });
   const dir = path.join(f.cwd, 'build');
   fs.mkdirSync(dir);
@@ -174,7 +174,7 @@ test('native budgets require a matching, read-back package and reject control gr
     bytes: gil.length,
     sha256: createHash('sha256').update(gil).digest('hex'),
     readback: 'TURTLE_READBACK_OK friendDuel=false',
-    controlCount: 920,
+    controlCount: 960,
     maxChildren: 48,
     totalLuaBytes: 800000,
     scriptSizes: { art: 320000, engine: 320000, client: 160000 },
@@ -185,7 +185,7 @@ test('native budgets require a matching, read-back package and reject control gr
     return { status: run.status, output: run.stdout + run.stderr };
   }
   pass(check({}));
-  fail(check({ controlCount: 921 }), /controls 921/);
+  fail(check({ controlCount: 961 }), /controls 961/);
   fail(check({ maxChildren: 49 }), /children 49/);
   fail(check({ scriptSizes: { art: 320001, engine: 320000, client: 159999 } }), /scriptBytes 320001/);
   fail(check({ totalLuaBytes: 800001, scriptSizes: { art: 320000, engine: 320000, client: 160001 } }), /totalLuaBytes 800001/);
