@@ -21,8 +21,6 @@ export const turtleSeed = 7;
 
 export const soloEngineAndStateModules = [
   'autopets.rng',
-  'autopets.audio_catalog',
-  'autopets.juice',
   'autopets.data',
   'autopets.animal_ability',
   'autopets.release_data',
@@ -60,6 +58,8 @@ export const engineAndStateModules = [
 ];
 
 export const artModules = [
+  'autopets.audio_catalog',
+  'autopets.juice',
   'autopets.art_palette',
   'autopets.art_turtle_t1_t3',
   'autopets.art_turtle_t4_t6',

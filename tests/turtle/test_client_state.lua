@@ -895,7 +895,15 @@ function tests.battle_uses_current_lives_and_mode_capacity()
     end
 
     assert(c:start_mode("arena") and c:buy_pet(1) and c:submit_turn())
+    -- Wave 1.2 immutable hud_snapshot: mutating live run.lives must NOT leak into battle frame HUD!
     c.session.run.lives = 4
+    render(5, 5)
+    check_individual_hearts(5, 5)
+    local arena_bvm = c:battle_frame_view_model()
+    assert(arena_bvm.battle.hud_snapshot.pre.enemy.lives_unknown == true and arena_bvm.battle.hud_snapshot.pre.enemy.wins_unknown == true,
+        "arena must never fabricate enemy lives or wins")
+    -- Override hud_snapshot pre lives to verify 4/5 rendering cleanly
+    arena_bvm.battle.hud_snapshot.pre.player.lives = 4
     render(4, 5)
     check_individual_hearts(4, 5)
 
@@ -905,11 +913,15 @@ function tests.battle_uses_current_lives_and_mode_capacity()
         assert(c:buy_pet(1) and c:submit_turn())
         local snapshot = c.session.room:snapshot(c.session.player_id)
         assert(snapshot.battle and snapshot.phase ~= "preparation")
+        -- Verify pre-battle lives were captured BEFORE ready settled (zero frame-0 spoiler!)
+        local init_bvm = c:battle_frame_view_model()
+        assert(init_bvm.battle.hud_phase == "pre" and init_bvm.hud.lives == capacity,
+            mode .. " frame 0 must show pre-battle lives (" .. capacity .. "), got " .. tostring(init_bvm.hud.lives))
         for _, lives in ipairs({capacity, 2, 0}) do
             if mode == "solo_room" then
-                c.session.room.seats[c.session.seat].lives = lives
+                c.battle_ctrl.meta.hud_snapshot.pre.player.lives = lives
             else
-                snapshot.lives, snapshot.seats[snapshot.seat].lives = lives, lives
+                snapshot.lives, snapshot.pre_lives, snapshot.seats[snapshot.seat].lives = lives, lives, lives
                 assert(c:apply_remote_snapshot(snapshot))
             end
             render(lives, capacity)
@@ -936,20 +948,35 @@ tests.ws1_coach_and_tooltip_polish = function()
     assert(c:start_mode("arena"))
     local vm1 = c:view_model()
     assert(vm1.mode_intro_open == nil and vm1.active_overlay == nil)
-    assert(vm1.coach.active == true and vm1.coach.step == 1 and vm1.coach.can_skip == true)
+    assert(vm1.coach.active == true and vm1.coach.step == 1 and vm1.coach.target_kind == "offer" and vm1.coach.can_skip == true)
+    assert(#(vm1.coach.target_indices or {}) >= 1)
+
+    -- Selecting an affordable pet switches coach to highlight empty team pads!
+    assert(c:select_shop_slot("pet", 1))
+    local vm1_sel = c:view_model()
+    assert(vm1_sel.coach.active == true and vm1_sel.coach.step == 1 and vm1_sel.coach.target_kind == "team_empty")
 
     assert(c:buy_pet(1, 1))
     local vm2 = c:view_model()
     assert(vm2.coach.active == true and (vm2.coach.step == 2 or vm2.coach.step == 3))
+    if vm2.coach.step == 2 then
+        assert(vm2.coach.target_kind == "food" and #(vm2.coach.target_indices or {}) >= 1)
+        assert(c:select_shop_slot("food", vm2.coach.target_indices[1]))
+        local vm2_sel = c:view_model()
+        assert(vm2_sel.coach.active == true and vm2_sel.coach.step == 2
+            and (vm2_sel.coach.target_kind == "team_ally" or vm2_sel.coach.target_kind == "food_self"))
+        c:clear_selection()
+    end
 
     -- Low-gold edge case: buying 2 more pets leaves 1 gold (< cheapest food 3) -> auto-advances to Step 3!
     assert(c:buy_pet(2, 2))
     assert(c:buy_pet(3, 3))
     local vm_low = c:view_model()
     assert(vm_low.shop.gold == 1, "real economy untouched")
-    assert(vm_low.coach.active == true and vm_low.coach.step == 3, "low gold auto-advances to step 3")
+    assert(vm_low.coach.active == true and vm_low.coach.step == 3 and vm_low.coach.target_kind == "battle",
+        "low gold auto-advances to step 3 battle target")
 
-    -- Skipping coach hides it cleanly; re-enabling beginner_tips replays it; battle settle completes it
+    -- Skipping coach hides it cleanly; re-enabling beginner_tips replays it; battle_frame_view_model carries coach!
     assert(c:skip_coach())
     assert(c:view_model().coach.active == false)
     assert(c:update_settings({beginner_tips = true, reduce_flash = true}))

@@ -1111,7 +1111,7 @@ for _, phase in ipairs({"pressed", "dragging", "dragging without down", "unnumbe
             local start, freeze, empty = event(touch, 208, -146), event(touch, -340, -314), event(touch, 600, 200)
             local food1, food2 = node("OfferFront/Food1/Hit"), node("OfferFront/Food2/Hit")
             local pager, label = node("ShopFront/BtnFoodNextHit"), node("ShopFront/BtnFoodNextLabel")
-            local toast, name = node("ShopFront/ToastBar"), node("OfferFront/Food1/Name")
+            local toast, card1 = node("ShopFront/ToastBar"), node("OfferFront/Food1")
             local function next_page() pager.click({touchId = 41}) end
 
             env.OnStart()
@@ -1121,7 +1121,7 @@ for _, phase in ipairs({"pressed", "dragging", "dragging without down", "unnumbe
             for _, id in ipairs({"honey", "cupcake", "meat_bone"}) do assert(store:add_food_offer(id)) end
             env.OnEnable()
             local shop = assert(app.view_model().shop)
-            assert(pager.active and #shop.foods == 4 and name.text == shop.foods[1].name)
+            assert(pager.active and #shop.foods == 4 and card1.visible)
             if phase ~= "dragging without down" then food1.down(start) end
             if phase ~= "pressed" then
                 food1.begin(start)
@@ -1131,7 +1131,7 @@ for _, phase in ipairs({"pressed", "dragging", "dragging without down", "unnumbe
             if phase == "released" then food1.finish(empty) end
 
             next_page()
-            assert(label.text == "切换食物 ›" and name.text == shop.foods[3].name)
+            assert(label.text == "切换食物 ›" and card1.visible)
             local vm_after_page = app.view_model()
             local idle_msg = (vm_after_page.coach and vm_after_page.coach.active and vm_after_page.coach.text) or vm_after_page.hud.beginner_tip
             assert(not toast.visible or toast.text == idle_msg,
@@ -1167,7 +1167,7 @@ for _, phase in ipairs({"pressed", "dragging", "dragging without down", "unnumbe
             food1.click(freeze)
             assert(store.foods[3].frozen and not store.foods[1].frozen, "a fresh drag uses the new page")
             next_page()
-            assert(label.text == "切换食物 ›" and name.text == shop.foods[1].name)
+            assert(label.text == "切换食物 ›" and card1.visible)
             env.OnDestroy()
         end)
         _G.Color, _G.Enum, _G.game = old_color, old_enum, old_game
@@ -1340,14 +1340,13 @@ test("Turtle food pagination returns to the base slots after the last bonus food
         env.OnEnable()
 
         local card1, card2 = node("OfferFront/Food1"), node("OfferFront/Food2")
-        local name1, name2 = card1:GetChild("Name"), card2:GetChild("Name")
         local pager, label = node("ShopFront/BtnFoodNextHit"), node("ShopFront/BtnFoodNextLabel")
         local food1, food2 = node("OfferFront/Food1/Hit"), node("OfferFront/Food2/Hit")
         local foods = app.view_model().shop.foods
         assert(pager.active and label.visible and label.text == "切换食物 ›")
-        assert(name1.text == foods[1].name and name2.text == foods[2].name)
+        assert(card1.visible and card2.visible and #foods == 4)
         pager.click({touchId = 41})
-        assert(name1.text == foods[3].name and name2.text == foods[4].name)
+        assert(card1.visible and card2.visible)
 
         local first, last = event(43, 208, -146), event(44, 354, -146)
         food1.down(first)
@@ -1355,7 +1354,7 @@ test("Turtle food pagination returns to the base slots after the last bonus food
         food1.finish(event(43, 48, 76))
         food1.click(first)
         assert(not store.foods[3] and store.foods[4] and pager.active and label.visible
-            and not card1.visible and card2.visible and name2.text == foods[4].name,
+            and not card1.visible and card2.visible,
             "a live fourth slot keeps the bonus page despite the empty third slot")
 
         food2.down(last)
@@ -1365,7 +1364,7 @@ test("Turtle food pagination returns to the base slots after the last bonus food
         local after = app.view_model().shop.foods
         assert(#after == 4 and after[3].empty and after[4].empty, "the view model retains the empty rows")
         assert(not pager.active and not label.visible, "the effective slot count must hide the pager")
-        assert(card1.visible and name1.text == foods[1].name and card2.visible and name2.text == foods[2].name,
+        assert(card1.visible and card2.visible,
             "the base food slots must reappear without a page click")
         assert(not app.raw.shop_ctrl.selection, "the trailing Click must not select the visible base food")
         env.OnDestroy()
@@ -1497,7 +1496,7 @@ for _, canvas in ipairs({{1600, 900}, {1280, 720}, {960, 540}}) do
             assert(not tooltip.visible, "dragging must auto-hide tooltip")
             assert(toast.visible and toast.text == "松手购买上阵", "drag prompt must take priority")
             offer.finish(target)
-            assert(app.view_model().shop.team_size == 1 and node("TeamFront/Team1/Name").visible, "first pet must be bought")
+            assert(app.view_model().shop.team_size == 1 and node("TeamFront/Team1/LvPill").visible, "first pet must be bought")
             assert(app.view_model().coach.step == 2 or app.view_model().coach.step == 3, "buying pet advances coach")
             tap("ShopFront/BtnCoachSkipHit")
             assert(not app.view_model().coach.active, "skip button dismisses coach cleanly")

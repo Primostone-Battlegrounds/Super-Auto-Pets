@@ -64,6 +64,14 @@ M.THEME = {
     cta_disabled_lip = "#A69B87",
     cta_disabled_ink = "#665A4C",
     lv_bg = "#2E5230",
+    lv_dark_bg = "#1A1410",
+    lv_gold = "#FFD966",
+    float_dark = "#1A1410",
+    pad_coach = "#FFB830",
+    pad_coach_hi = "#FFE27A",
+    price_coach = "#FFD45C",
+    cta_battle_coach = "#D98814",
+    cta_battle_coach_lip = "#945806",
     perk_green = "#448B44",
     perk_blue = "#2F7B9E",
     perk_gold = "#B57816",
@@ -74,6 +82,18 @@ M.THEME = {
 M.PERK_SHORT = {
     honey = "蜜蜂", meat_bone = "攻+3", cake = "蛋糕", garlic = "蒜甲", bread = "面包",
     chili = "辣椒", melon = "瓜甲", mushroom = "蘑菇", steak = "牛排", peanut = "花生", coconut = "椰盾",
+}
+
+M.PERK_ICON_ID = {
+    honey = 111047, garlic = 111019, meat_bone = 111015, melon = 103069, chili = 103068,
+    steak = 105205, mushroom = 111003, peanut = 111029, coconut = 103070, cake = 105070, bread = 111023,
+}
+
+M.ICON_ID = {
+    circle = 100002,
+    snowflake = 102004,
+    pause = 101019,
+    play = 101018,
 }
 
 -- G1 unified resource/stat tags (Attack first, HP second, zero +X/+Y or +X攻 drift)
@@ -122,17 +142,17 @@ M.STRETCH_PLATES = {
     "PetpediaBase/Card1", "PetpediaBase/Card2", "PetpediaBase/Card3",
     "PetpediaBase/Card4", "PetpediaBase/Card5", "PetpediaBase/Card6",
     "TopHud/GoldBg", "TopHud/LivesBg", "TopHud/WinsBg", "TopHud/RoundBg",
+    "TopHud/BtnStandingsBg", "TopHud/BtnCodexBg", "TopHud/BtnSettingsBg", "TopHud/BtnLobbyBg",
     "LobbyFront/BtnRoomLip", "LobbyFront/BtnRoomBg",
     "LobbyFront/BtnArenaLip", "LobbyFront/BtnArenaBg",
     "LobbyFront/BtnContinueBg",
-    "ShopFront/Tooltip/Paper", "ShopFront/Tooltip/TipTierBg",
+    "ShopFront/Tooltip/Paper",
     "ShopFront/BtnRerollLip", "ShopFront/BtnRerollBg",
     "ShopFront/CtxActionLip", "ShopFront/BtnFreezeBg", "ShopFront/BtnSellBg",
     "ShopFront/BtnBattleLip", "ShopFront/BtnBattleBg",
-    "PetpediaFront/DetailTierBg", "Overlays/ModalPaper",
-    "UnitBases/FoodFrame1", "UnitBases/FoodFrame2",
-    "UnitBases/OfferFrame1", "UnitBases/OfferFrame2", "UnitBases/OfferFrame3", "UnitBases/OfferFrame4", "UnitBases/OfferFrame5",
-    "UnitBases/RewardFrame",
+    "BattleFront/BtnPrevBg", "BattleFront/BtnPauseBg", "BattleFront/BtnNextBg",
+    "BattleFront/BtnSpeedBg", "BattleFront/BtnSkipBg",
+    "Overlays/ModalPaper",
 }
 
 function M.apply_9slice_plates(stage)
@@ -202,16 +222,21 @@ end
 function M.set_btn_vis(parent, prefix, on)
     M.set_vis(M.opt_child(parent, prefix .. "Lip"), on)
     M.set_vis(M.opt_child(parent, prefix .. "Bg"), on)
+    M.set_vis(M.opt_child(parent, prefix .. "Icon"), on)
+    M.set_vis(M.opt_child(parent, prefix .. "AliveIcon"), on)
+    M.set_vis(M.opt_child(parent, prefix .. "RankIcon"), on)
     M.set_vis(M.opt_child(parent, prefix .. "Label"), on)
     M.set_vis(M.opt_child(parent, prefix .. "Hit"), on)
 end
 function M.set_btn_pos(parent, prefix, x, y, lip_dy)
     local lip = M.opt_child(parent, prefix .. "Lip")
     local bg = M.opt_child(parent, prefix .. "Bg")
+    local ico = M.opt_child(parent, prefix .. "Icon")
     local lbl = M.opt_child(parent, prefix .. "Label")
     local hit_n = M.opt_child(parent, prefix .. "Hit")
     if lip then lip:SetAnchoredPosition(x, y + (lip_dy or -6)) end
     if bg then bg:SetAnchoredPosition(x, y) end
+    if ico then ico:SetAnchoredPosition(x, y) end
     if lbl then lbl:SetAnchoredPosition(x, y + 1) end
     if hit_n then hit_n:SetAnchoredPosition(x, y) end
 end
