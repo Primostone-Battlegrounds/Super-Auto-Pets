@@ -2010,5 +2010,128 @@ test("Turtle achievement emitter exceptions do not block higher slots", function
     assert(table.concat(attempts, ",") == "1,2,1" and #errors == 2, "only the failed slot should retry")
 end)
 
+for _, scenario in ipairs({"exit first", "restart first", "false", "prepare throws", "send throws before queue", "send throws after queue"}) do
+    test("Turtle solo terminal exit: " .. scenario, function()
+        local env, node, _, _, _, _, requests, _, _, _, app_ref = host("platform/turtle_ui.lua", "")
+        local old_color, old_enum, old_game = _G.Color, _G.Enum, _G.game
+        _G.Color, _G.Enum, _G.game = env.Color, env.Enum, env.game
+        local ok, err = pcall(function()
+            local function click(path)
+                return assert(node("Stage/" .. path).click, path)
+            end
+            local function press(path)
+                click(path)({touchId = 1})
+            end
+            local function exits()
+                local result = {}
+                for _, request in ipairs(requests) do
+                    if request.signal == "AP_StageExit" then result[#result + 1] = request end
+                end
+                return result
+            end
+            env.OnStart()
+            press("LobbyFront/BtnArenaHit")
+            local app = app_ref()
+            assert(app.buy_pet(1))
+            local terminal = app.raw.session
+            terminal.run.wins, terminal.run.opponent = 9, {}
+            assert(app.submit_turn())
+            assert(terminal.run.battle.outcome == "win")
+            press("BattleFront/BtnSkipHit")
+            assert(app.raw.last_settlement.ended and app.raw.last_settlement.victory)
+            assert(app.exit_qualification().outcome_code == 1 and #exits() == 0,
+                "terminal outcome qualifies before the user submits a stage exit")
+
+            local restart = click("SettlementFront/BtnNextRoundHit")
+            press("SettlementFront/BtnToLobbyHit")
+            press("Overlays/BtnConfirmHit")
+            press("LobbyFront/BtnExitHit")
+            local confirm = click("Overlays/BtnConfirmHit")
+            if scenario == "exit first" then
+                confirm({touchId = 1})
+                restart({touchId = 1})
+                press("LobbyFront/BtnArenaHit")
+                assert(app.raw.session == terminal, "a pending terminal stage exit must prevent a new run")
+                confirm({touchId = 1})
+                press("LobbyFront/BtnExitHit")
+                local repeat_confirm = node("Stage/Overlays/BtnConfirmHit").click
+                if repeat_confirm then repeat_confirm({touchId = 1}) end
+                local sent = exits()
+                assert(#sent == 1 and sent[1][1] == 1 and sent[1][2] == true and sent[1][3] == 10,
+                    "the terminal exit must send the winning payload exactly once")
+            elseif scenario == "restart first" then
+                press("Overlays/BtnCloseHit")
+                press("LobbyFront/BtnArenaHit")
+                local fresh = app.raw.session
+                assert(fresh ~= terminal and app.raw.screen == "shop")
+                confirm({touchId = 1})
+                restart({touchId = 1})
+                assert(app.raw.session == fresh and app.raw.last_settlement == nil and fresh.run.wins == 0,
+                    "late callbacks from the old terminal must keep the new run")
+                assert(#exits() == 0, "a stale confirmation must not submit a stage exit")
+            else
+                local original_signal = env.game.ServerSignal
+                local fault, attempts = scenario, 0
+                env.game.ServerSignal = function(name)
+                    local signal = original_signal(name)
+                    if name ~= "AP_StageExit" then return signal end
+                    if fault == "prepare throws" then error("cannot construct exit signal") end
+                    local enqueue = signal.SendSignal
+                    signal.SendSignal = function(self)
+                        attempts = attempts + 1
+                        if fault == "false" then return false end
+                        if fault == "send throws before queue" then error("throw before queue") end
+                        enqueue(self)
+                        if fault == "send throws after queue" then error("throw after queue") end
+                    end
+                    return signal
+                end
+
+                confirm({touchId = 1})
+                local queued = scenario == "send throws after queue" and 1 or 0
+                local uncertain = scenario == "send throws before queue" or queued == 1
+                local initial_attempts = scenario == "prepare throws" and 0 or 1
+                assert(#exits() == queued and attempts == initial_attempts)
+                env.OnUpdate(120)
+                env.OnEnable()
+                local exit_hit = node("Stage/LobbyFront/BtnExitHit")
+                local arena_hit = node("Stage/LobbyFront/BtnArenaHit")
+                assert(exit_hit.active and exit_hit.visible, "exit must stay available for manual retry")
+                assert(arena_hit.active == not uncertain, "only uncertain delivery should block a new run")
+                press("LobbyFront/BtnExitHit")
+                local cancelled = click("Overlays/BtnConfirmHit")
+                press("Overlays/BtnCloseHit")
+                cancelled({touchId = 1})
+                assert(attempts == initial_attempts and #exits() == queued, "cancel must not send")
+                assert(app.raw.session == terminal and exit_hit.active, "cancel must preserve the exit entry")
+
+                if uncertain then
+                    press("LobbyFront/BtnArenaHit")
+                    assert(app.raw.session == terminal, "uncertain delivery must prevent restart")
+                    terminal.run.wins = 3 -- The retry must retain the original result, even if state changes.
+                    fault = "false"
+                    press("LobbyFront/BtnExitHit")
+                    press("Overlays/BtnConfirmHit")
+                    assert(not arena_hit.active and exit_hit.active,
+                        "later explicit failure must preserve the earlier uncertain result")
+                end
+                fault = nil
+                press("LobbyFront/BtnExitHit")
+                press("Overlays/BtnConfirmHit")
+                local sent = exits()
+                assert(#sent == queued + 1)
+                for _, request in ipairs(sent) do
+                    assert(request[1] == 1 and request[2] == true and request[3] == 10 and request[4] == 1 and request[5] == 1,
+                        "every dispatch must use the original terminal payload")
+                end
+                assert(not arena_hit.active and not exit_hit.active, "normal dispatch must block restart and repeat sends")
+            end
+            env.OnDestroy()
+        end)
+        _G.Color, _G.Enum, _G.game = old_color, old_enum, old_game
+        assert(ok, err)
+    end)
+end
+
 assert(not failed, "native juice runtime checks failed")
 print("Native juice runtime passed")
