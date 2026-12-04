@@ -1,10 +1,10 @@
 ---
 id: TASK-60
 title: Wave 3：SPDD 活文档沉淀、全量 64 种子回归与双候选发版验收
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-04'
-updated_date: '2026-12-04 11:45'
+updated_date: '2026-12-04 11:55'
 labels:
   - docs
   - spdd

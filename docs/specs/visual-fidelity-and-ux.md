@@ -113,7 +113,7 @@
 
 | 维度 | 官方 / 工具链硬上限 | 项目生效红线（v3.0.0） | 强制守卫与说明 |
 | --- | ---: | ---: | --- |
-| **单界面控件组总控件数** | `1,000`（官方指南 `mh74ae9fsg8i.md`） | **`<= 996`**（`WIDGET_BUDGET_CAP`） | `verify-turtle-native.mjs`、`verify-turtle-v4-sim.mjs` 与布局测试强断言；双模式 `--delivery`（`994`）与 `--formal`（`992`）均留安全余量 |
+| **单界面控件组总控件数** | `1,000`（官方指南 `mh74ae9fsg8i.md`） | **`<= 996`**（`WIDGET_BUDGET_CAP`） | `verify-turtle-native.mjs`、`verify-turtle-v4-sim.mjs` 与布局测试强断言；双模式 `--delivery`（`996`）与 `--formal`（`994`）均严守 `< 1,000` 官方硬上限 |
 | **多控件组扩展（`<= 1,050`）** | 官方多组能力 | **`PENDING_OFFICIAL_CLIENT`** | 仅在官方千星客户端真机实测通过跨组挂载、层级与生命周期后方可启用；此前一律严守单组 `<= 996` 主路径 |
 | **单容器直属子节点** | `60`（MCP schema） | **`<= 48`**（`MAX_DIRECT_CHILDREN`） | 实测最大 `45`（`44L` 肖像 + `1` `FlashOverlay`） |
 | **Lua 脚本总体积** | 受加载与包体约束 | **`<= 800,000 B`**（建议警戒 `<= 792,000 B`） | 4 模块原生 `require` 拆分，入口 `turtle_ui.lua` 启用 `stripLuaCommentsAndIndent` |
