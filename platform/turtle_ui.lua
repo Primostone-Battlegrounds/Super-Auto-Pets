@@ -431,7 +431,7 @@ local function refresh_all()
 
     update_confirm_hit(ui_overlays.render_overlays(stage, vm, standings_open, online_ctl and online_ctl.lobby_view() or nil))
     update_close_hit()
-    if achievements_tracker then achievements_tracker.evaluate_vm(vm) end
+    if achievements_tracker then achievements_tracker.evaluate_vm(vm, nil, idle_clock) end
     sync_bgm(false, desired_bgm_track(vm))
     play_feedback_sounds(scr, coach_active)
 end
@@ -1076,7 +1076,10 @@ function OnStart()
     pool, audio = common.new_portrait_pool(stage, raw_client.art), common.new_audio()
     last_bgm_enabled, last_bgm_track = nil, nil
     if client_pkg.achievements and client_pkg.achievements.new then
-        achievements_tracker = client_pkg.achievements.new({emit = emit_achievement_unlock})
+        achievements_tracker = client_pkg.achievements.new({
+            emit = emit_achievement_unlock,
+            on_emit_error = function(slot, err) log_err("achievement " .. slot, err) end,
+        })
     end
     -- BEGIN FRIEND DUEL
     if friend_duel and ui_online and client_pkg.online_bridge then
@@ -1122,6 +1125,7 @@ function OnUpdate(dt)
     if audio then safe_call("OnUpdate:audio", function() audio.tick(delta) end) end
     if online_ctl then safe_call("OnUpdate:online", function() online_ctl.update(delta) end) end
     if not (app and stage) then return end
+    if achievements_tracker then achievements_tracker.retry_pending(idle_clock) end
     if app.record_play_time and raw_client and raw_client.screen ~= "petpedia" then
         app.record_play_time(delta)
     end
