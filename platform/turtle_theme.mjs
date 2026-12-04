@@ -41,11 +41,41 @@ export const IMG = {
   gearIcon: 100161,
   closeIcon: 100101,
 
+  // Verified playback & top-bar circular icons (v3.0.0)
+  prevIcon: 100104,
+  pauseIcon: 101019,
+  playIcon: 101018,
+  nextIcon: 100103,
+  skipIcon: 101045,
+  codexIcon: 101062,
+  settingsIcon: 101063,
+  lobbyIcon: 101061,
+  aliveIcon: 100146,
+
+  // Verified 11 Turtle Pack single-widget food perk icons (v3.0.0)
+  perkHoney: 111047,
+  perkGarlic: 111019,
+  perkMeatBone: 111015,
+  perkMelon: 103069,
+  perkChili: 103068,
+  perkSteak: 105205,
+  perkMushroom: 111003,
+  perkPeanut: 111029,
+  perkCoconut: 103070,
+  perkCake: 105070,
+  perkBread: 111023,
+
   // Verified storybook scene props
   cloudA: 105102,
   cloudB: 105103,
   bushA: 105135,
   bushB: 105136,
+  pineTree: 105098,
+  fence: 105099,
+  boulder: 105071,
+  flower: 105134,
+  bunting: 105124,
+  pawMedallion: 105193,
 };
 
 export const PALETTE = {
@@ -91,6 +121,18 @@ export const PALETTE = {
   padStone: '#EDE2C6',
   padShadow: '#5C8A47',
   padMesaShadow: '#7A4A33',
+
+  // Translucent dark floating controls & HUD (v3.0.0 dual-material layer)
+  floatDark: '#1A1410',
+  lvDarkBg: '#1A1410',
+  lvGold: '#FFD966',
+
+  // Novice coach high-contrast highlights (v3.0.0)
+  padCoach: '#FFB830',
+  padCoachHi: '#FFE27A',
+  priceCoach: '#FFD45C',
+  ctaBattleCoach: '#2F8F46',
+  ctaBattleCoachLip: '#F2B730',
 
   // Typography & stat badges
   inkOutline: '#4A2E1A',
@@ -206,6 +248,19 @@ export function btnFlat(name, position, size, label, plateId, plateTint, textCol
       outlineOpacity: 0.65,
       ...(opts.txtOpts || {}),
     }),
+    hit(`${name}Hit`, position, size, opts.hitOpts),
+  ];
+}
+
+// Translucent dark floating icon button (3 controls: Bg 107370 @ 0.72 + light official Icon + Hit)
+export function btnIconFloat(name, position, size, iconId, opts = {}) {
+  const iconSize = opts.iconSize ?? [24, 24];
+  const plateTint = opts.plateTint ?? PALETTE.floatDark;
+  const plateOpacity = opts.plateOpacity ?? 0.72;
+  const iconTint = opts.iconTint ?? PALETTE.creamText;
+  return [
+    img(`${name}Bg`, position, size, plateTint, IMG.whitePlate, { opacity: plateOpacity, ...(opts.bgOpts || {}) }),
+    img(`${name}Icon`, position, iconSize, iconTint, iconId, opts.iconOpts),
     hit(`${name}Hit`, position, size, opts.hitOpts),
   ];
 }

@@ -228,11 +228,22 @@ local function play_battle_cues(cues, is_champion)
     end
 end
 
-local function play_feedback_sounds(scr)
+local function play_feedback_sounds(scr, coach_active)
     if not app or not audio then return end
     local enabled = raw_client.settings and raw_client.settings.sound_enabled ~= false
     local evs = app.drain_feedback()
-    if #evs > 0 then last_fb_seq, feedback_ttl = evs[#evs].seq or (last_fb_seq + 1), 4.0 end
+    if #evs > 0 then
+        local last_ev = evs[#evs]
+        local ev_seq = last_ev.seq or (last_fb_seq + 1)
+        if ev_seq > last_fb_seq then
+            last_fb_seq = ev_seq
+            if coach_active then
+                feedback_ttl = (last_ev.kind == "error") and 2.5 or 0
+            else
+                feedback_ttl = 4.0
+            end
+        end
+    end
     if scr == "shop" then
         ui_shop.ingest_feedback(evs, nil, {food_offset = food_offset})
     end
@@ -304,6 +315,7 @@ end
 local function reset_press_pops()
     for _, item in pairs(press_pops) do
         if item.bg and item.bg.alive then pcall(item.bg.SetLocalScale, item.bg, 1, 1, 1) end
+        if item.ico and item.ico.alive then pcall(item.ico.SetLocalScale, item.ico, 1, 1, 1) end
         if item.lbl and item.lbl.alive then pcall(item.lbl.SetLocalScale, item.lbl, 1, 1, 1) end
     end
     press_pops = {}
@@ -314,10 +326,12 @@ local function trigger_press_pop(hit_path)
     local base_path = hit_path:gsub("Hit$", "")
     if base_path == hit_path then return end
     local bg = stage:FindChild(base_path .. "Bg")
+    local ico = stage:FindChild(base_path .. "Icon")
     local lbl = stage:FindChild(base_path .. "Label")
-    if not bg and not lbl then return end
-    press_pops[base_path] = {bg = bg, lbl = lbl, t = 0}
+    if not bg and not ico and not lbl then return end
+    press_pops[base_path] = {bg = bg, ico = ico, lbl = lbl, t = 0}
     if bg then pcall(bg.SetLocalScale, bg, 0.96, 0.94, 1) end
+    if ico then pcall(ico.SetLocalScale, ico, 0.96, 0.94, 1) end
     if lbl then pcall(lbl.SetLocalScale, lbl, 0.96, 0.94, 1) end
 end
 
@@ -328,6 +342,7 @@ local function tick_press_pops(dt)
         item.t = item.t + dt
         if item.t >= PRESS_POP_DURATION then
             if item.bg and item.bg.alive then pcall(item.bg.SetLocalScale, item.bg, 1, 1, 1) end
+            if item.ico and item.ico.alive then pcall(item.ico.SetLocalScale, item.ico, 1, 1, 1) end
             if item.lbl and item.lbl.alive then pcall(item.lbl.SetLocalScale, item.lbl, 1, 1, 1) end
             done = done or {}
             done[#done + 1] = k
@@ -336,6 +351,7 @@ local function tick_press_pops(dt)
             local sx = 0.96 + 0.04 * (1 - (1 - u) * (1 - u))
             local sy = 0.94 + 0.06 * (1 - (1 - u) * (1 - u))
             if item.bg and item.bg.alive then pcall(item.bg.SetLocalScale, item.bg, sx, sy, 1) end
+            if item.ico and item.ico.alive then pcall(item.ico.SetLocalScale, item.ico, sx, sy, 1) end
             if item.lbl and item.lbl.alive then pcall(item.lbl.SetLocalScale, item.lbl, sx, sy, 1) end
         end
     end
@@ -363,6 +379,7 @@ local function refresh_all()
     end
     ui_shop.render_hud(stage, vm)
 
+    local coach_active = vm.coach ~= nil and vm.coach.active == true
     if scr == "lobby" then
         ui_overlays.render_lobby(stage, pool, vm, idle_clock, online_ctl and online_ctl.lobby_view() or nil, lobby_unavailable)
     elseif scr == "shop" then
@@ -390,7 +407,12 @@ local function refresh_all()
             vm = app.view_model()
         end
         if vm.last_feedback and (vm.last_feedback.seq or 0) > last_fb_seq then
-            last_fb_seq, feedback_ttl = vm.last_feedback.seq, 4.0
+            last_fb_seq = vm.last_feedback.seq
+            if coach_active then
+                feedback_ttl = (vm.last_feedback.kind == "error") and 2.5 or 0
+            else
+                feedback_ttl = 4.0
+            end
         end
         ui_shop.render(stage, pool, vm, {food_offset = food_offset, show_fb = feedback_ttl > 0})
         if drag and is_room_stock_drag(vm, drag) and not overlay_open() and same_drag_source(vm, drag) then
@@ -411,7 +433,7 @@ local function refresh_all()
     update_close_hit()
     if achievements_tracker then achievements_tracker.evaluate_vm(vm) end
     sync_bgm(false, desired_bgm_track(vm))
-    play_feedback_sounds(scr)
+    play_feedback_sounds(scr, coach_active)
 end
 
 local function bind_ev(node, ev_type, fn)
@@ -720,7 +742,7 @@ local function wire_shop_slot(path, kind, idx)
 end
 
 local function start_solo_mode(mode)
-    standings_open, food_offset, last_shop_round = false, 0, nil
+    standings_open, food_offset, last_shop_round, feedback_ttl = false, 0, nil, 0
     return app.start_mode(mode)
 end
 
@@ -937,6 +959,8 @@ local function wire_all()
         if sel and sel.kind == "team" then app.sell_pet(sel.index) end
     end)
     on_click("ShopFront/BtnCoachSkipHit", function()
+        feedback_ttl = 0
+        if app.clear_last_feedback then app.clear_last_feedback() end
         if app.skip_coach then app.skip_coach() end
         if audio then audio.play("cancel", raw_client.settings.sound_enabled) end
     end)
@@ -966,7 +990,7 @@ local function wire_all()
         if raw_client.last_settlement and raw_client.last_settlement.can_replay_battle then app.replay_battle() end
     end)
     on_click("SettlementFront/BtnNextRoundHit", function()
-        food_offset, last_shop_round = 0, nil
+        food_offset, last_shop_round, feedback_ttl = 0, nil, 0
         local st = raw_client.last_settlement
         if st and st.authority == "server" then
             if st.ended then request_return_to_lobby()
@@ -1060,7 +1084,7 @@ function OnStart()
             online_ctl = ui_online.create({
                 script = script, transport = make_entry_transport(), require_lifecycle = true,
                 online_bridge_mod = client_pkg.online_bridge, app = app, raw_client = raw_client,
-                on_mode_enter = function() standings_open, food_offset, last_shop_round = false, 0, nil end,
+                on_mode_enter = function() standings_open, food_offset, last_shop_round, feedback_ttl = false, 0, nil, 0 end,
                 on_refresh = function() safe_call("online:refresh", refresh_all) end,
             })
         end)
@@ -1124,6 +1148,9 @@ function OnUpdate(dt)
             end
         elseif raw_client.screen == "shop" then
             if not drag and ui_shop.has_active_juice() then ui_shop.tick_juice(stage, pool, nil, delta) end
+            if not drag and not overlay_open() and ui_shop.tick_coach then
+                ui_shop.tick_coach(stage, nil, idle_clock, press_pops["ShopFront/BtnBattle"] ~= nil)
+            end
             if feedback_ttl > 0 then
                 feedback_ttl = feedback_ttl - delta
                 if feedback_ttl <= 0 then

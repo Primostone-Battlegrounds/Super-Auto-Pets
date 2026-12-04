@@ -347,6 +347,8 @@ function controller:view_model()
     local total_commits = #self.plan.commits
     local cues = {}
     for i = 1, #(self.pending_sounds or {}) do cues[i] = self.pending_sounds[i] end
+    local ev_type = self.frame and self.frame.event and self.frame.event.type or nil
+    local hud_phase = (self.finished or ev_type == "result") and "post" or "pre"
     return {
         active = true,
         finished = self.finished,
@@ -363,6 +365,8 @@ function controller:view_model()
         round = meta.round or 1,
         opponent_label = meta.opponent_label or "对手",
         opponent_seat = meta.opponent_seat,
+        hud_snapshot = meta.hud_snapshot,
+        hud_phase = hud_phase,
         board = {
             player = enrich_side(board.player, self.pet_index),
             enemy = enrich_side(board.enemy, self.pet_index),

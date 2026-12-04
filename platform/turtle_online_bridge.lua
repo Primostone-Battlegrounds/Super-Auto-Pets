@@ -611,10 +611,14 @@ function M.new(opts)
             seats[seat] = {seat = seat, kind = "human", lives = lives, wins = 0, active = lives > 0 and phase ~= "ended", ready = is_ready, opponent = opp, outcome = my_out, place = phase == "ended" and (winner == seat and 1 or 2) or nil}
             seats[opp] = {seat = opp, kind = "human", lives = opp_lives, wins = 0, active = opp_lives > 0 and phase ~= "ended", ready = false, opponent = seat, outcome = opp_out, place = phase == "ended" and (winner == opp and 1 or 2) or nil}
         end
+        local prev_round_snap = snapshots_by_round[round]
+        local pre_lives = (phase == "preparation") and lives or (prev_round_snap and prev_round_snap.pre_lives) or nil
+        local pre_opp_lives = (phase == "preparation") and opp_lives or (prev_round_snap and prev_round_snap.pre_opponent_lives) or nil
         match = {
             authority = "server", mode = "friend_duel", match_id = lb.match_id, capacity = 2, players = players, seat = seat, round = round, phase = phase,
             phase_id = phase_id, version = version, next_sequence = next_seq, ready = is_ready, continued = continued,
-            settlements = settlements, lives = lives, opponent_lives = opp_lives, active = seat > 0 and lives > 0 and phase ~= "ended",
+            settlements = settlements, lives = lives, opponent_lives = opp_lives, pre_lives = pre_lives, pre_opponent_lives = pre_opp_lives,
+            active = seat > 0 and lives > 0 and phase ~= "ended",
             winner = winner > 0 and winner or nil, place = phase == "ended" and (winner == seat and 1 or 2) or nil, reason = reason,
             remaining = remaining, seats = seats, shop = shop_snap and shop_snap.round == round and shop_snap or nil, battle = replays_by_round[round],
         }

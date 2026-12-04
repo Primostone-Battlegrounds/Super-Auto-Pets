@@ -502,19 +502,33 @@ for (const cfg of [
   assert.equal(findControl('Stage/ShopFront/BtnFreezeBg').visible, false, 'BtnFreeze must be hidden when nothing is selected');
   assert.equal(findControl('Stage/ShopFront/BtnSellBg').visible, false, 'BtnSell must be hidden when nothing is selected');
   if (cfg.canvasId === 'pc-16-9') {
-    report.push(await auditAndCapture(`sim-shop-coach-${cfg.tag}.png`, `Shop Round-1 Coach Idle (${cfg.tag})`));
+    report.push(await auditAndCapture(`sim-shop-coach-${cfg.tag}.png`, `Shop Round-1 Coach Step 1 Idle (${cfg.tag})`));
   }
   click('Stage/OfferFront/Offer1/Hit');
   assert.equal(findControl('Stage/ShopFront/BtnFreezeBg').visible, true, 'Selecting Offer1 must reveal contextual BtnFreeze');
   assert.equal(findControl('Stage/ShopFront/BtnSellBg').visible, false, 'BtnSell must remain hidden when Offer1 is selected');
+  assert.match(readText('Stage/ShopFront/ToastBar'), /引导 1\/3.*石台/, 'Selecting Offer1 in Step 1 must guide placing onto highlighted stone pad');
+  if (cfg.canvasId === 'pc-16-9') {
+    report.push(await auditAndCapture(`sim-coach-step1-sel-${cfg.tag}.png`, `Coach Step 1 Selected + Near Tooltip (${cfg.tag})`));
+  }
   click('Stage/TeamFront/Team1/Hit');
+  // Wave 1 Novice Coach: buying pet IMMEDIATELY transitions ToastBar to Step 2 (zero 4s burial!)
+  assert.match(readText('Stage/ShopFront/ToastBar'), /引导 2\/3/, 'Buying pet in Step 1 must IMMEDIATELY display Step 2 coach prompt');
+  if (cfg.canvasId === 'pc-16-9') {
+    report.push(await auditAndCapture(`sim-coach-step2-${cfg.tag}.png`, `Coach Step 2 Feed Prompt (${cfg.tag})`));
+  }
+  click('Stage/OfferFront/Food1/Hit');
+  assert.match(readText('Stage/ShopFront/ToastBar'), /引导 2\/3/, 'Selecting Food1 in Step 2 must keep Step 2 ally target prompt');
+  click('Stage/TeamFront/Team1/Hit');
+  assert.match(readText('Stage/ShopFront/ToastBar'), /引导 3\/3/, 'Feeding pet in Step 2 must IMMEDIATELY display Step 3 battle prompt');
+  if (cfg.canvasId === 'pc-16-9') {
+    report.push(await auditAndCapture(`sim-coach-step3-${cfg.tag}.png`, `Coach Step 3 Battle Highlight (${cfg.tag})`));
+  }
   click('Stage/OfferFront/Offer2/Hit');
   click('Stage/TeamFront/Team2/Hit');
   click('Stage/ShopFront/BtnRerollHit');
   click('Stage/OfferFront/Offer1/Hit');
   click('Stage/ShopFront/BtnFreezeHit');
-  click('Stage/OfferFront/Food1/Hit');
-  click('Stage/TeamFront/Team1/Hit');
   for (let i = 0; i < 24; i++) simSession.stepPlay(session, 1 / 60);
   click('Stage/OfferFront/Offer2/Hit');
   assertLifeRibbon(true);
@@ -526,13 +540,21 @@ for (const cfg of [
     click('Stage/ShopFront/BtnFreezeHit');
   }
 
-  // Arena Battle + playback controls (speed, pause, step, skip)
+  // Arena Battle + translucent floating icon playback controls (speed, pause/play icon, step, skip) + honest Arena HUD
   const arenaName = startNamedBattle('arena');
-  assert.equal(readText('Stage/BattleFront/PlayerTag').trim(), arenaName + '  0 胜');
+  assert.equal(readText('Stage/BattleFront/PlayerTag').trim(), arenaName);
+  assert.equal(readText('Stage/TopHud/WinsVal'), '0/10');
+  assert.equal(findControl('Stage/BattleFront/EnemyHeartIcon').visible, false, 'Arena must NOT fabricate enemy lives');
+  assert.equal(findControl('Stage/BattleFront/EnemyWinIcon').visible, false, 'Arena must NOT fabricate enemy wins');
+  assert.equal(findControl('Stage/BattleFront/EnemyRoundIcon').visible, true, 'Arena enemy HUD shows round');
+  assert.match(readText('Stage/BattleFront/EventText'), /引导 3\/3/, 'Round-1 battle must display battle coach watch hint');
+  if (cfg.canvasId === 'pc-16-9') {
+    report.push(await auditAndCapture(`sim-battle-arena-${cfg.tag}.png`, `Battle Arena Both-Sides HUD & Coach (${cfg.tag})`));
+  }
   click('Stage/BattleFront/BtnSpeedHit');
   assert.equal(readText('Stage/BattleFront/BtnSpeedLabel'), '2x');
   click('Stage/BattleFront/BtnPauseHit');
-  assert.equal(readText('Stage/BattleFront/BtnPauseLabel'), '继续');
+  assert.equal(findControl('Stage/BattleFront/BtnPauseIcon').imageId, 101018, 'Pausing battle must swap BtnPauseIcon to Play (101018)');
   click('Stage/BattleFront/BtnNextHit');
   click('Stage/BattleFront/BtnSkipHit');
   assert.match(readText('Stage/SettlementFront/ModeBadge'), /单人竞技场/);
@@ -583,13 +605,15 @@ for (const cfg of [
     let pigeonOfferIdx = null;
     for (let oi = 1; oi <= 5; oi++) {
       const card = findControl(`Stage/OfferFront/Offer${oi}`);
-      if (card.visible && readText(`Stage/OfferFront/Offer${oi}/Name`) === '鸽子') {
-        pigeonOfferIdx = oi;
-        break;
+      if (card.visible) {
+        click(`Stage/OfferFront/Offer${oi}/Hit`);
+        if (readText('Stage/ShopFront/Tooltip/Header').startsWith('鸽子')) {
+          pigeonOfferIdx = oi;
+          break;
+        }
       }
     }
     assert.ok(pigeonOfferIdx !== null, 'Frozen 鸽子 must carry over into Round 2 shop');
-    click(`Stage/OfferFront/Offer${pigeonOfferIdx}/Hit`);
     click('Stage/TeamFront/Team3/Hit');
     for (let i = 0; i < 24; i++) simSession.stepPlay(session, 1 / 60);
     click('Stage/TeamFront/Team3/Hit');
@@ -597,7 +621,6 @@ for (const cfg of [
     assert.equal(findControl('Stage/ShopFront/BtnFreezeBg').visible, false, 'Selected team pet must keep BtnFreeze hidden');
     assert.match(readText('Stage/ShopFront/BtnSellLabel'), /出售 \+1/, 'Selected team pet must activate terracotta 出售 +1');
     assert.equal(findControl('Stage/ShopFront/BtnSellCoin').visible, true, 'BtnSellCoin must be visible when team pet selected');
-    assert.equal(findControl('Stage/ShopFront/Tooltip/TipTierBg').visible, true, 'Tooltip TipTierBg must be visible');
     assert.match(readText('Stage/ShopFront/Tooltip/TipTierVal'), /^★\d$/, 'Tooltip TipTierVal must show ★N');
     assert.equal(findControl('Stage/ShopFront/Tooltip/TipCoinIcon').visible, true, 'Tooltip TipCoinIcon must be visible');
     assert.equal(readText('Stage/ShopFront/Tooltip/TipCoinVal'), '+1', 'Selected team pet TipCoinVal must show +1');
@@ -633,7 +656,6 @@ for (const cfg of [
   assert.equal(readText('Stage/PetpediaFront/Heading'), '动物图鉴', 'Petpedia heading must be 动物图鉴');
   assert.equal(readText('Stage/PetpediaFront/BtnCloseLabel'), '返回', 'Petpedia close CTA must be 返回');
   click('Stage/PetpediaFront/CardHit2');
-  assert.equal(findControl('Stage/PetpediaFront/DetailTierBg').visible, true, 'Petpedia DetailTierBg must be visible');
   assert.match(readText('Stage/PetpediaFront/DetailTierVal'), /^★\d$/, 'Petpedia DetailTierVal must show ★N');
   assert.equal(findControl('Stage/PetpediaFront/DetailCoinIcon').visible, true, 'Petpedia DetailCoinIcon must be visible');
   assert.match(readText('Stage/PetpediaFront/DetailCoinVal'), /^\d+$/, 'Petpedia DetailCoinVal must show cost');
@@ -717,9 +739,11 @@ for (const cfg of [
   // First-entry solo_room opens straight into Shop with non-blocking Round-1 coach (ZERO blocking modal wall!)
   assert.equal(findControl('Stage/Overlays').visible, false, 'First solo_room entry must NOT open a blocking modal wall');
 
-  // Verify 5-life ribbon, Round 1, and 8-seat live Standings badge
+  // Verify 5-life ribbon, Round 1, and 8-seat graphical live Standings badge
   assert.match(readText('Stage/TopHud/RoundVal'), /第1轮/, 'solo_room must start at Round 1');
-  assert.match(readText('Stage/TopHud/BtnStandingsLabel'), /八人局 8存活/, 'solo_room must display 8 alive seats');
+  assert.match(readText('Stage/TopHud/BtnStandingsLabel'), /8\s+#1/, 'solo_room must display graphical 8 alive & #1 rank');
+  assert.equal(findControl('Stage/TopHud/BtnStandingsAliveIcon').visible, true, 'BtnStandingsAliveIcon must be visible');
+  assert.equal(findControl('Stage/TopHud/BtnStandingsRankIcon').visible, true, 'BtnStandingsRankIcon must be visible');
   assertLifeRibbon(true);
 
   // Verify 8-seat graphical Standings drawer opens cleanly with all 8 structured rows (#1..#8) and ZERO X命X胜 log text
@@ -752,7 +776,11 @@ for (const cfg of [
   const roomName = startNamedBattle('solo_room');
   assert.equal(findControl('Stage/BattleFront').visible, true, 'solo_room battle must start immediately with zero countdown');
   const tag = findControl('Stage/BattleFront/PlayerTag');
-  assert.equal(tag.text.trim(), roomName + '  0 胜', `solo_room Battle PlayerTag (${cfg.tag})`);
+  assert.equal(tag.text.trim(), roomName, `solo_room Battle PlayerTag (${cfg.tag})`);
+  assert.equal(findControl('Stage/BattleFront/EnemyHeartIcon').visible, true, 'solo_room Enemy HUD must show real lives');
+  assert.equal(findControl('Stage/BattleFront/EnemyWinIcon').visible, true, 'solo_room Enemy HUD must show real wins');
+  assert.equal(findControl('Stage/BattleFront/EnemyRoundIcon').visible, true, 'solo_room Enemy HUD must show real round');
+  assert.equal(readText('Stage/BattleFront/EnemyHeartVal'), '5', 'solo_room frame-0 enemy HUD must show pre-battle lives (zero spoiler)');
   const { paint: battleStartPaint } = simSession.playSnapshot(session, { paint: true });
   for (let i = 1; i <= 5; i++) {
     const heart = findControl(`Stage/Heart${i}`);
@@ -1085,9 +1113,9 @@ print(string.format(
 
   assert.equal(findControl('Stage/Overlays').visible, false, 'First Duel entry must NOT open a blocking modal wall for P1');
   assert.equal(readText('Stage/TopHud/GoldVal'), '10');
-  assert.equal(readText('Stage/OfferFront/Offer1/Name'), '芦纹龟');
 
   click('Stage/OfferFront/Offer1/Hit');
+  assert.match(readText('Stage/ShopFront/Tooltip/Header'), /^芦纹龟/, 'P1 shelf Offer1 must be 芦纹龟');
   click('Stage/TeamFront/Team1/Hit');
   const p1Buy = session.server.inbound().filter(e => e.playerIndex === 1 && e.name === 'AP_DuelRequest' && e.values[0] === 11).at(-1);
   assert.ok(p1Buy, 'P1 must transmit real AP_DuelRequest(action=11 buy)');
@@ -1108,9 +1136,9 @@ print(string.format(
   simSession.stepPlay(session, 1 / 60);
   assert.equal(findControl('Stage/Overlays').visible, false, 'First Duel entry must NOT open a blocking modal wall for P2');
   assert.equal(readText('Stage/TopHud/GoldVal'), '10', 'P2 gold must remain strictly isolated at 10');
-  assert.equal(readText('Stage/OfferFront/Offer1/Name'), '赤桤旱獭', 'P2 shelf must remain strictly isolated');
 
   click('Stage/OfferFront/Offer1/Hit');
+  assert.match(readText('Stage/ShopFront/Tooltip/Header'), /^赤桤旱獭/, 'P2 shelf must remain strictly isolated');
   click('Stage/TeamFront/Team1/Hit');
   const p2Buy = session.server.inbound().filter(e => e.playerIndex === 2 && e.name === 'AP_DuelRequest' && e.values[0] === 11).at(-1);
   assert.ok(p2Buy, 'P2 must transmit real AP_DuelRequest(action=11 buy)');

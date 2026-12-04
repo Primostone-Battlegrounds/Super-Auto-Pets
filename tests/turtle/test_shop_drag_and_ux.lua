@@ -68,7 +68,7 @@ local function make_node(name, x, y, w, h, children)
 end
 
 local function make_btn(prefix)
-    return { make_node(prefix .. "Bg"), make_node(prefix .. "Label"), make_node(prefix .. "Hit") }
+    return { make_node(prefix .. "Lip"), make_node(prefix .. "Bg"), make_node(prefix .. "Label"), make_node(prefix .. "Hit") }
 end
 
 local function add_all(dst, list)
@@ -100,32 +100,32 @@ local function build_mock_root()
     local team_cards = {}
     for i = 1, 5 do
         team_cards[#team_cards + 1] = make_node("Team" .. i, 0, 0, 132, 174, {
-            make_node("LvPill"), make_node("PerkTag"),
+            make_node("LvPill"), make_node("PerkIcon"),
             make_node("AtkFace"), make_node("AtkVal"),
             make_node("HpRim"), make_node("HpFace"), make_node("HpVal"),
-            make_node("Name"), make_node("Hit"),
+            make_node("Hit"),
         })
     end
     local offer_cards = {}
     for i = 1, 5 do
-        offer_cards[#offer_cards + 1] = make_node("Offer" .. i, 0, 0, 134, 202, {
+        offer_cards[#offer_cards + 1] = make_node("Offer" .. i, 0, 0, 132, 174, {
             make_node("TopLeft"), make_node("TopRight"), make_node("CoinIcon"), make_node("FreezeIcon"),
             make_node("AtkFace"), make_node("AtkVal"),
             make_node("HpRim"), make_node("HpFace"), make_node("HpVal"),
-            make_node("Name"), make_node("Hit"),
+            make_node("Hit"),
         })
     end
     for i = 1, 2 do
-        offer_cards[#offer_cards + 1] = make_node("Food" .. i, 0, 0, 134, 202, {
+        offer_cards[#offer_cards + 1] = make_node("Food" .. i, 0, 0, 132, 174, {
             make_node("TopRight"), make_node("CoinIcon"), make_node("FreezeIcon"),
-            make_node("EffectTag"), make_node("Name"), make_node("Hit"),
+            make_node("Hit"),
         })
     end
-    offer_cards[#offer_cards + 1] = make_node("Reward1", 0, 0, 136, 202, {
+    offer_cards[#offer_cards + 1] = make_node("Reward1", 0, 0, 132, 174, {
         make_node("TopTag"), make_node("CoinIcon"),
         make_node("AtkFace"), make_node("AtkVal"),
         make_node("HpRim"), make_node("HpFace"), make_node("HpVal"),
-        make_node("Name"), make_node("Hit"),
+        make_node("Hit"),
     })
 
     local hud_ch = {
@@ -133,6 +133,8 @@ local function build_mock_root()
         make_node("LivesBg"), make_node("LivesIcon"), make_node("LivesVal"),
         make_node("WinsBg"), make_node("WinsIcon"), make_node("WinsVal"),
         make_node("RoundBg"), make_node("RoundIcon"), make_node("RoundVal"),
+        make_node("BtnStandingsAliveIcon"), make_node("BtnStandingsRankIcon"),
+        make_node("BtnCodexIcon"), make_node("BtnSettingsIcon"), make_node("BtnLobbyIcon"),
     }
     add_all(hud_ch, make_btn("BtnStandings"))
     add_all(hud_ch, make_btn("BtnCodex"))
@@ -162,15 +164,15 @@ local function build_mock_root()
     local sf_ch = {
         make_node("FrontSign"), make_node("ShelfSign"),
         make_node("BtnFoodNextLabel"), make_node("BtnFoodNextHit"),
-        make_node("Tooltip", 392, 214, 464, 152, {
+        make_node("Tooltip", -240, 12, 376, 128, {
             make_node("Paper"), make_node("Header"),
-            make_node("TipTierBg"), make_node("TipTierVal"),
+            make_node("TipTierVal"),
             make_node("TipCoinIcon"), make_node("TipCoinVal"),
             make_node("Body"),
         }),
         make_node("BtnRerollCoin"), make_node("BtnSellCoin"), make_node("CtxActionLip"),
         make_node("BtnCoachSkipLabel"), make_node("BtnCoachSkipHit"),
-        make_node("ToastBar", 96, -314, 344, 46),
+        make_node("ToastBar", 96, -314, 344, 58),
     }
     for _, b in ipairs({"BtnReroll", "BtnFreeze", "BtnSell", "BtnBattle"}) do add_all(sf_ch, make_btn(b)) end
 
@@ -188,6 +190,24 @@ local function build_mock_root()
     add_all(ov_ch, make_btn("BtnClose"))
     add_all(ov_ch, make_btn("BtnConfirm"))
 
+    local bf_ch = {
+        make_node("PlayerTag"), make_node("EnemyTag"), make_node("EventText"),
+        make_node("BtnPauseIcon"), make_node("BtnSpeedLabel"),
+        make_node("EnemyHeartIcon"), make_node("EnemyHeartVal"),
+        make_node("EnemyWinIcon"), make_node("EnemyWinVal"),
+        make_node("EnemyRoundIcon"), make_node("EnemyRoundVal"),
+        make_node("ImpactOuter"), make_node("ImpactInner"),
+        make_node("ProjCore"), make_node("ProjTrail"),
+        make_node("Dust1"), make_node("Dust2"),
+        make_node("Pop1"), make_node("Pop2"), make_node("Pop3"), make_node("Pop4"),
+    }
+    for i = 1, 5 do
+        bf_ch[#bf_ch + 1] = make_node("EnemyPad" .. i)
+        bf_ch[#bf_ch + 1] = make_node("Enemy" .. i, 0, 0, 124, 150, {
+            make_node("LvPill"), make_node("AtkFace"), make_node("AtkVal"),
+            make_node("HpRim"), make_node("HpFace"), make_node("HpVal"),
+        })
+    end
     local stage = make_node("Stage", 0, 0, 1280, 720, {
         make_node("SceneBg", 0, 0, 1280, 720, { make_node("BattleRightBg"), make_node("WoodShelfBg") }),
         make_node("LobbyBase"),
@@ -196,11 +216,12 @@ local function build_mock_root()
         make_node("PetpediaBase", 0, 0, 1280, 720, codex_base),
         make_node("PortraitPool", 0, 0, 1280, 720, slots),
         make_node("TopHud", 0, 322, 1280, 56, hud_ch),
+        make_node("WinVal"), make_node("Summary"),
         make_node("LobbyFront", 0, 0, 1280, 720, lobby_ch),
         make_node("TeamFront", 0, 0, 1280, 720, team_cards),
         make_node("OfferFront", 0, 0, 1280, 720, offer_cards),
         make_node("ShopFront", 0, 0, 1280, 720, sf_ch),
-        make_node("BattleFront"),
+        make_node("BattleFront", 0, 0, 1280, 720, bf_ch),
         make_node("SettlementFront"),
         make_node("PetpediaFront", 0, 0, 1280, 720, codex_front),
         make_node("Overlays", 0, 0, 1280, 720, ov_ch),
@@ -292,25 +313,28 @@ local offer1_hit = stage:FindChild("OfferFront/Offer1/Hit")
 drag_between(offer1_hit, common.COORDS.shop_offer_x[1], common.COORDS.shop_shelf_y,
     common.COORDS.shop_team_x[1], common.COORDS.shop_team_y, 10)
 assert(stage:FindChild("TopHud/GoldVal").text == "7", "dragging Offer1 onto Team1 must buy pet (10 -> 7 gold)")
-assert(stage:FindChild("TeamFront/Team1/Name").visible == true, "Team1 must now hold the dragged pet")
+assert(stage:FindChild("TeamFront/Team1/LvPill").visible == true, "Team1 must now hold the dragged pet")
 
 -- 2. Drag Offer2 -> Team2
 local offer2_hit = stage:FindChild("OfferFront/Offer2/Hit")
 drag_between(offer2_hit, common.COORDS.shop_offer_x[2], common.COORDS.shop_shelf_y,
     common.COORDS.shop_team_x[2], common.COORDS.shop_team_y, 11)
 assert(stage:FindChild("TopHud/GoldVal").text == "4", "dragging Offer2 onto Team2 must buy second pet (7 -> 4 gold)")
-local name1_before = stage:FindChild("TeamFront/Team1/Name").text
-local name2_before = stage:FindChild("TeamFront/Team2/Name").text
+local s_before = test_client:view_model().shop
+local name1_before = s_before.team_slots[1] and s_before.team_slots[1].name or ""
+local name2_before = s_before.team_slots[2] and s_before.team_slots[2].name or ""
 
 -- 3. Drag Team1 -> Team2 (swap or merge if same species)
 local team1_hit = stage:FindChild("TeamFront/Team1/Hit")
 drag_between(team1_hit, common.COORDS.shop_team_x[1], common.COORDS.shop_team_y,
     common.COORDS.shop_team_x[2], common.COORDS.shop_team_y, 12)
+local s_after = test_client:view_model().shop
 if name1_before ~= name2_before then
-    assert(stage:FindChild("TeamFront/Team1/Name").text == name2_before, "dragging Team1 -> Team2 must swap positions")
-    assert(stage:FindChild("TeamFront/Team2/Name").text == name1_before, "dragging Team1 -> Team2 must move Team1 to Team2")
+    assert(s_after.team_slots[1].name == name2_before, "dragging Team1 -> Team2 must swap positions")
+    assert(s_after.team_slots[2].name == name1_before, "dragging Team1 -> Team2 must move Team1 to Team2")
 else
-    assert(stage:FindChild("TeamFront/Team2/Name").visible == false, "dragging same-species Team1 -> Team2 must merge")
+    assert(s_after.team_slots[2].empty == true and stage:FindChild("TeamFront/Team2/LvPill").visible == false,
+        "dragging same-species Team1 -> Team2 must merge")
 end
 
 -- 4. Drag Offer3 -> Freeze button (freezes offer)
@@ -357,14 +381,14 @@ local shelf_y, team_y = common.COORDS.shop_shelf_y, common.COORDS.shop_team_y
 local offer1_path, team1_path = "OfferFront/Offer1", "TeamFront/Team1"
 
 local function read_shop_state()
-    local team1 = stage:FindChild(team1_path .. "/Name")
-    local team2 = stage:FindChild("TeamFront/Team2/Name")
+    local sv = test_client:view_model().shop
+    local t1, t2, o1 = sv.team_slots[1], sv.team_slots[2], sv.pets[1]
     local offer = stage:FindChild(offer1_path)
     return string.format("gold=%s, team1=%s, team2=%s, offer1=%s, frozen=%s",
         stage:FindChild("TopHud/GoldVal").text,
-        team1.visible and team1.text or "empty",
-        team2.visible and team2.text or "empty",
-        offer.visible and offer:GetChild("Name").text or "empty",
+        (t1 and not t1.empty) and (t1.name .. ":" .. tostring(t1.xp)) or "empty",
+        (t2 and not t2.empty) and (t2.name .. ":" .. tostring(t2.xp)) or "empty",
+        (o1 and not o1.empty) and o1.name or "empty",
         tostring(offer.visible and offer:GetChild("FreezeIcon").visible))
 end
 
@@ -466,7 +490,7 @@ do
     local crumbs = shop().foods[2]
     assert(shop().team_size == 0 and crumbs and crumbs.id == "bread_crumbs" and crumbs.cost == 0,
         "selling the lone pigeon must generate free Bread Crumbs")
-    assert(stage:FindChild("OfferFront/Food2/Name").text == "面包屑")
+    assert(stage:FindChild("OfferFront/Food2/TopRight").text == "免费" and not stage:FindChild("OfferFront/Food2/CoinIcon").visible)
     click("OfferFront/Food2/Hit")
     local function assert_food_hint(frozen, action, note)
         local tooltip = stage:FindChild("ShopFront/Tooltip")
@@ -1254,4 +1278,79 @@ end
 click("PetpediaFront/BtnCloseHit")
 assert(path("LobbyFront").visible)
 OnDestroy()
-print("solo Turtle lobby and full 106-entry Petpedia bindings passed (" .. _VERSION .. ")")
+
+-- Wave 1: Full 3-step Novice Coach end-to-end UX contract (zero 4s burial, selection-aware highlights,
+-- immediate step transition, error recovery without stale text, battle EventText watch hint, settlement completion).
+do
+    client_seed = 7
+    root, stage = build_mock_root()
+    script.object = root
+    OnStart()
+    local p = function(n) return stage:FindChild(n) end
+    local tap = function(n) p(n):fire("CursorClick") end
+    local C_COACH = common.hex(common.THEME.pad_coach)
+    local C_BTL_COACH = common.hex(common.THEME.cta_battle_coach)
+    local C_BTL_COACH_LIP = common.hex(common.THEME.cta_battle_coach_lip)
+
+    tap("LobbyFront/BtnArenaHit")
+    -- Step 1 idle: ToastBar shows 引导 1/3 and OfferFrame1 is coach-highlighted
+    assert(p("ShopFront/ToastBar").visible and p("ShopFront/ToastBar").text:find("引导 1/3", 1, true),
+        "Step 1 idle must show coach 1/3, got " .. tostring(p("ShopFront/ToastBar").text))
+    assert(p("UnitBases/OfferFrame1").imageColor == C_COACH, "Step 1 idle must highlight affordable OfferFrame1")
+
+    -- Step 1 illegal op (click battle with empty team) shows error, then TTL restores coach 1/3!
+    tap("ShopFront/BtnBattleHit")
+    assert(p("ShopFront/ToastBar").visible and not p("ShopFront/ToastBar").text:find("引导 1/3", 1, true),
+        "illegal battle click must surface error message immediately")
+    OnUpdate(3.0)
+    assert(p("ShopFront/ToastBar").visible and p("ShopFront/ToastBar").text:find("引导 1/3", 1, true),
+        "after error TTL expires, ToastBar must cleanly restore coach 1/3")
+
+    -- Step 1 selected: clicking Offer1 switches highlight to empty TeamPad1 & updates prompt!
+    tap("OfferFront/Offer1/Hit")
+    assert(p("ShopFront/ToastBar").text:find("引导 1/3", 1, true) and p("ShopFront/ToastBar").text:find("石台", 1, true),
+        "Step 1 selected must guide placing onto highlighted stone pad")
+    assert(p("UnitBases/TeamPad1").imageColor == C_COACH, "Step 1 selected must highlight empty TeamPad1")
+
+    -- Step 1 -> Step 2 transition: buying pet IMMEDIATELY shows 引导 2/3 (0s wait, NOT buried by '购入'!)
+    tap("TeamFront/Team1/Hit")
+    assert(test_client:view_model().shop.team_size == 1)
+    assert(p("ShopFront/ToastBar").visible and p("ShopFront/ToastBar").text:find("引导 2/3", 1, true),
+        "buying pet must IMMEDIATELY show coach 2/3, got " .. tostring(p("ShopFront/ToastBar").text))
+    assert(p("UnitBases/FoodFrame1").imageColor == C_COACH, "Step 2 idle must highlight legal affordable FoodFrame1")
+
+    -- Let buy-glow micro-animation settle, then select Food1 -> occupied ally TeamPad1 highlights!
+    OnUpdate(0.5)
+    tap("OfferFront/Food1/Hit")
+    assert(p("ShopFront/ToastBar").text:find("引导 2/3", 1, true),
+        "Step 2 selected must keep coach 2/3 prompt")
+    assert(p("UnitBases/TeamPad1").imageColor == C_COACH, "Step 2 selected must highlight occupied ally TeamPad1")
+
+    -- Step 2 -> Step 3 transition: feeding pet IMMEDIATELY shows 引导 3/3 and highlights BtnBattle!
+    tap("TeamFront/Team1/Hit")
+    assert(p("ShopFront/ToastBar").visible and p("ShopFront/ToastBar").text:find("引导 3/3", 1, true),
+        "feeding pet must IMMEDIATELY show coach 3/3, got " .. tostring(p("ShopFront/ToastBar").text))
+    assert(p("ShopFront/BtnBattleBg").imageColor == C_BTL_COACH
+        and p("ShopFront/BtnBattleLip").imageColor == C_BTL_COACH_LIP,
+        "Step 3 must highlight BtnBattle face and golden lip")
+
+    -- BtnCoachSkip cleanly hides ToastBar & never leaks stale hidden '购入'/'喂食' text!
+    tap("ShopFront/BtnCoachSkipHit")
+    assert(not p("ShopFront/ToastBar").visible, "skipping coach must clear ToastBar cleanly")
+
+    -- Re-enable coach, verify reduce_flash static highlight & battle-phase EventText watch hint
+    test_client:update_settings({beginner_tips = true, reduce_flash = true})
+    test_client:clear_selection()
+    OnEnable()
+    assert(p("ShopFront/ToastBar").text:find("引导 2/3", 1, true) or p("ShopFront/ToastBar").text:find("引导 3/3", 1, true))
+    assert(test_client:submit_turn())
+    OnEnable()
+    local bvm = test_client:battle_frame_view_model()
+    assert(bvm.coach and bvm.coach.active == true and bvm.coach.target_kind == "battle_watch",
+        "battle_frame_view_model must include active battle_watch coach")
+    assert(p("BattleFront/EventText").visible and p("BattleFront/EventText").text:find("引导 3/3", 1, true),
+        "battle EventText must visibly render the Round 1 coach watch hint")
+    OnDestroy()
+end
+
+print("solo Turtle lobby, Wave 1 3-step coach, and full 106-entry Petpedia bindings passed (" .. _VERSION .. ")")

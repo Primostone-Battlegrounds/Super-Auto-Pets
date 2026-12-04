@@ -34,7 +34,10 @@ local function right(control) return control.x + control.w / 2 end
 local unnamed = client_state.new({seed = 10})
 assert(unnamed:start_mode("arena") and unnamed:buy_pet(1) and unnamed:submit_turn())
 battle_ui.render(stage, pool, unnamed:battle_frame_view_model(), unnamed.pet_index)
-assert(tag.text == " 我方阵容  0 胜" and tag.w == 284 and heart1.x == -446)
+assert(tag.text == "我方阵容" and opponent.text == "镜像战队")
+assert(stage:GetChild("TopHud"):GetChild("WinsVal").text == "0/10")
+assert(not front:GetChild("EnemyHeartIcon").visible and not front:GetChild("EnemyWinIcon").visible)
+assert(front:GetChild("EnemyRoundIcon").visible and front:GetChild("EnemyRoundVal").text == "1")
 assert(unnamed:skip_battle())
 overlays.render_settlement(stage, pool, unnamed:view_model())
 assert(summary.text == "第 1 轮 本轮阵容" and summary.w == 182)
@@ -44,28 +47,32 @@ assert(c:start_mode("arena") and c:buy_pet(1) and c:request_battle())
 assert(c:select_team_name_word("prefix", 1) and c:select_team_name_word("suffix", 1) and c:confirm_team_name())
 local name = "圆滚滚纸飞机"
 assert(c:view_model().team_name == name)
-c.session.run.lives = 4
 
 for round = 1, 2 do
+    c.battle_ctrl.meta.hud_snapshot.pre.player.lives = 4
+    c.battle_ctrl.meta.hud_snapshot.pre.player.wins = 10
+    c.battle_ctrl.meta.hud_snapshot.pre.enemy.name = "好友 2 号"
     local frame = c:battle_frame_view_model()
     assert(frame.team_name == name)
-    frame.hud.wins, frame.battle.opponent_label = 10, "好友 2 号"
     battle_ui.render(stage, pool, frame, c.pet_index)
-    assert(tag.text == " " .. name .. "  10 胜" and opponent.text == "对手 好友 2 号")
-    assert(left(tag) + utf8.len(tag.text) * 16 < left(heart1) and right(heart5) < right(tag))
+    assert(tag.text == name and opponent.text == "好友 2 号")
+    assert(stage:GetChild("TopHud"):GetChild("WinsVal").text == "10/10")
+    assert(right(heart5) < left(tag))
     assert(heart1.imageColor == red and heart5.imageColor == gray and not wins.visible)
 
     if round == 2 then
-        frame.hud.lives, frame.hud.max_lives = 4, 9
+        c.battle_ctrl.meta.hud_snapshot.pre.player.max_lives = 9
+        frame = c:battle_frame_view_model()
         battle_ui.render(stage, pool, frame, c.pet_index)
         local heart2 = stage:GetChild("Heart2")
         assert(heart1.imageColor == red and heart2.imageColor == gray and not heart5.visible)
         assert(wins.text == "x4" and summary.text == "x5")
-        assert(right(wins) < left(heart2) and right(summary) < right(tag))
+        assert(right(wins) < left(heart2))
     end
 
     assert(c:skip_battle())
     local vm = c:view_model()
+    vm.settlement.lives = 4
     vm.settlement.standings = {{name = "我", rank = 1, active = true, lives = 4, wins = 0, is_self = true}}
     overlays.render_settlement(stage, pool, vm)
     assert(summary.text == string.format("第 %d 轮 %s", round, name))
@@ -78,10 +85,14 @@ for round = 1, 2 do
     if round == 1 then assert(c:next_round() and c:request_battle() and not c:team_name_picker()) end
 end
 
+for _, snap in ipairs({c.battle_ctrl.meta.hud_snapshot.pre, c.battle_ctrl.meta.hud_snapshot.post}) do
+    snap.player.wins_unknown = true
+    snap.player.max_lives = 5
+end
 local frame = c:battle_frame_view_model()
-frame.hud.wins, frame.hud.wins_unknown = 3, true
 battle_ui.render(stage, pool, frame, c.pet_index)
-assert(tag.text == " " .. name .. "  —")
+assert(tag.text == name)
+assert(not stage:GetChild("TopHud"):GetChild("WinsIcon").visible and not stage:GetChild("TopHud"):GetChild("WinsVal").visible)
 assert(heart1.imageColor == red and heart5.imageColor == gray)
 
 local vm = c:view_model()

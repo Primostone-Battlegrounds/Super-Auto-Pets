@@ -499,13 +499,21 @@ function M.render_petpedia(stage, pool, vm)
         front:GetChild("DetailHeader").text = sel.name or ""
         local t_txt, t_col = common.tier_badge_info(sel.tier, sel.entry_kind or sel.kind, sel.generated, sel.rare)
         local has_cost = sel.cost ~= nil
-        local tbg, tval = common.opt_child(front, "DetailTierBg"), common.opt_child(front, "DetailTierVal")
+        local is_free = has_cost and (tonumber(sel.cost) or 0) <= 0
+        local tval = common.opt_child(front, "DetailTierVal")
         local cico, cval = common.opt_child(front, "DetailCoinIcon"), common.opt_child(front, "DetailCoinVal")
         local tx = has_cost and 378 or 456
-        if tbg then tbg:SetAnchoredPosition(tx, 208); tbg.imageColor = t_col; common.set_img_vis(tbg, true) end
-        if tval then tval:SetAnchoredPosition(tx, 208); tval.text = t_txt; common.set_img_vis(tval, true) end
-        if cico then common.set_img_vis(cico, has_cost) end
-        if cval then common.set_img_vis(cval, has_cost); if has_cost then cval.text = tostring(sel.cost) end end
+        if tval then
+            tval:SetAnchoredPosition(tx, 208)
+            tval.text = t_txt
+            pcall(function() tval.bgColor = t_col; tval.fontColor = C_TEXT_CREAM end)
+            common.set_img_vis(tval, true)
+        end
+        if cico then common.set_img_vis(cico, has_cost and not is_free) end
+        if cval then
+            common.set_img_vis(cval, has_cost)
+            if has_cost then cval.text = is_free and "免费" or tostring(sel.cost) end
+        end
         local stat_part = sel.attack and string.format("攻 %d 命 %d  ", sel.attack, sel.health) or ""
         front:GetChild("DetailStats").text = stat_part .. (sel.trigger_label or "")
         local d1 = sel.desc_lv1 or ""
