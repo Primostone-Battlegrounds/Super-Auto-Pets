@@ -557,6 +557,7 @@ function M.new_portrait_pool(stage, art)
             dx = opts.dx or 0, dy = opts.dy or 0,
             scaleX = opts.scaleX or 1, scaleY = opts.scaleY or 1,
             rotZ = opts.rotZ or 0, mirrored = opts.mirrored == true,
+            flashColor = opts.flashColor,
             flash = opts.flash or 0, opacity = opts.opacity or 1, visible = true,
         })
         return key
