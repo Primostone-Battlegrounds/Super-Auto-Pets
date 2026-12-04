@@ -397,6 +397,14 @@ local function build_hints(kind, entry, ctx, offer, unit)
     return hints
 end
 
+function petpedia.sell_value(unit, catalog)
+    local pet_by_id = (catalog or catalog_mod).pet_by_id
+    local def = pet_by_id and pet_by_id[unit.id]
+    local level = unit.level or 1
+    local bonus_per_level = def and def.sell_gold_per_level or 0
+    return level + (unit.cake_bonus or 0) + level * bonus_per_level
+end
+
 function petpedia.build_tooltip(ctx, catalog, art, index)
     if not ctx then return nil end
     local idx = get_index(index)
@@ -449,7 +457,7 @@ function petpedia.build_tooltip(ctx, catalog, art, index)
         temp_atk = unit and unit.temp_atk or 0, temp_hp = unit and unit.temp_hp or 0,
         level = level, xp = xp, xp_next = xp_next, xp_progress_text = xp_text,
         cost = offer and offer.cost or entry.cost,
-        sell_value = unit and ((unit.level or 1) + (unit.cake_bonus or 0)) or nil,
+        sell_value = unit and petpedia.sell_value(unit, catalog) or nil,
         frozen = offer and offer.frozen == true or false, trigger_label = entry.trigger_label,
         desc = entry.desc, desc_lv1 = entry.desc_lv1, desc_lv2 = entry.desc_lv2, desc_lv3 = entry.desc_lv3,
         active_desc = active_desc,
