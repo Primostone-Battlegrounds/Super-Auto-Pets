@@ -9,7 +9,7 @@
  * Slot containers exhibit non-zero scale/rotation/offset motion during each action
  * and return cleanly to exact rest (dx=0, dy=0, scale=(1,1), rotZ=0) afterwards,
  * and stitches authentic renderPaintPng frames into contact-strip PNGs + animated GIFs
- * under docs/evidence/sim-shop-juice/ (or --out <dir>).
+ * under build/evidence/sim-shop-juice/ (or --out <dir>).
  */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -34,7 +34,7 @@ const argVal = (flag, fallback) => {
   return idx >= 0 && args[idx + 1] ? args[idx + 1] : fallback;
 };
 const gilArg = argVal('--gil', null) ? path.resolve(argVal('--gil', null)) : null;
-const outDir = path.resolve(argVal('--out', path.join(repoRoot, 'docs/evidence/sim-shop-juice')));
+const outDir = path.resolve(argVal('--out', path.join(repoRoot, 'build/evidence/sim-shop-juice')));
 const canvasId = argVal('--canvas', 'mobile-16-9');
 const dtStep = 1 / 30;
 

@@ -800,7 +800,11 @@ test("mounted Turtle authenticates and preserves authoritative lifecycle across 
         assert(current.match_id == 2 and app.raw.screen == "shop")
         press("Overlays/BtnCloseHit")
         press("TopHud/BtnLobbyHit")
+        local host_press = {}
+        env.press = host_press
         press("Overlays/BtnConfirmHit")
+        assert(env.press == host_press, "confirmation must preserve host globals")
+        env.press = nil
         assert(app.raw.session == current and app.raw.screen == "lobby")
         view(2, 2)
         assert(app.raw.screen == "lobby", "new server state must not navigate away from the lobby")

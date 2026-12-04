@@ -21,8 +21,7 @@
  *      real AP_DuelRequest buy/ready/continue, tampered AP_DuelReplay rejection
  *      (replay_mismatch), genuine AP_DuelReplay playback & authoritative settlement.
  *
- * Captures go to docs/evidence/golden-ui/ and the receipt goes to docs/evidence/.
- * With --out <dir>, both go to that directory.
+ * Captures and receipt.json go to build/evidence/turtle-v4-sim/ (or --out <dir>).
  */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -55,13 +54,12 @@ const argVal = (flag, fallback) => {
   return idx >= 0 && args[idx + 1] ? path.resolve(args[idx + 1]) : fallback;
 };
 const gilArg = argVal('--gil', null);
-const requestedOut = argVal('--out', null);
 const soloFlag = args.includes('--solo') || args.includes('--formal');
 const friendFlag = args.includes('--with-friend') || args.includes('--delivery');
 assert.ok(!(soloFlag && friendFlag), 'Cannot pass both --solo and --with-friend');
 const explicitFriendDuel = friendFlag ? true : (soloFlag ? false : null);
 
-const outDir = requestedOut ?? path.join(repoRoot, 'docs/evidence/golden-ui');
+const outDir = argVal('--out', path.join(repoRoot, 'build/evidence/turtle-v4-sim'));
 fs.mkdirSync(scratchRoot, { recursive: true });
 fs.mkdirSync(outDir, { recursive: true });
 
@@ -1223,7 +1221,6 @@ const receiptPayload = {
   modes: modeReceipts,
   captures: report,
 };
-const receiptPath = requestedOut ? path.join(requestedOut, 'receipt.json')
-  : path.join(repoRoot, 'docs/evidence/v4-sim-3modes-receipt.json');
+const receiptPath = path.join(outDir, 'receipt.json');
 fs.writeFileSync(receiptPath, JSON.stringify(receiptPayload, null, 2) + '\n', 'utf8');
 console.log(JSON.stringify(receiptPayload, null, 2));
