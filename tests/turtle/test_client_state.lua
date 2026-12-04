@@ -985,6 +985,26 @@ tests.ws1_coach_and_tooltip_polish = function()
     assert(c:submit_turn() and c:skip_battle())
     assert(c:view_model().coach.completed == true and c:view_model().coach.active == false)
 
+    for _, mode in ipairs({"arena", "solo_room"}) do
+        local skip_client = client_mod.new({seed = 7})
+        assert(skip_client:start_mode(mode))
+        local shop = skip_client:view_model().shop
+        assert(shop.round == 1 and shop.team_size == 0 and not shop.pets[1].empty and shop.pets[1].cost <= shop.gold)
+        assert(skip_client:skip_coach())
+        assert(skip_client:view_model().hud.beginner_tip == "点选宠物后点草坪空位，或拖宠物上阵。",
+            mode .. ": skipped coach must keep the placement tip when a pet is affordable")
+
+        assert(skip_client:replay_coach())
+        for _ = 1, shop.gold do assert(skip_client:reroll()) end
+        local exhausted = skip_client:view_model()
+        assert(exhausted.shop.round == 1 and exhausted.shop.team_size == 0 and exhausted.shop.gold == 0)
+        assert(exhausted.coach.active and exhausted.coach.can_skip)
+        assert(skip_client:skip_coach())
+        local skipped = skip_client:view_model()
+        assert(skipped.coach.skipped and skipped.settings.beginner_tips)
+        assert(skipped.hud.beginner_tip == nil, mode .. ": skipped coach must clear the placement tip at zero gold")
+    end
+
     -- Dynamic scaled skill previews (Dodo/Crab/Rooster/Leopard) & 0-remaining trigger limit hint
     local petpedia = require("turtle_petpedia")
     local dodo_tip = petpedia.build_tooltip({kind = "team", unit = {id = "dodo", level = 2, attack = 8, health = 4}}, nil, nil, c.pet_index)
