@@ -1,7 +1,7 @@
 # 《小动物自走棋》视觉保真突破与双候选发版验收证据（Wave 1–3）
 
 > **设计版本**：`v3.0.0`（指纹 `3441feb99b80b6fec788630ab68a3dcc233b29f502acbc4f76696db275888751`，冻结 `v2.0.0` 树未改动）
-> **关联任务**：`TASK-58`（Wave 1）、`TASK-59`（Wave 2）、`TASK-60`（Wave 3） · **长期活文档**：[`docs/specs/visual-fidelity-and-ux.md`](../specs/visual-fidelity-and-ux.md)
+> **关联任务**：`TASK-64`（Wave 1）、`TASK-65`（Wave 2）、`TASK-66`（Wave 3） · **长期活文档**：[`docs/specs/visual-fidelity-and-ux.md`](../specs/visual-fidelity-and-ux.md)
 > **对比基线（BEFORE）**：`5742623a6064657658dccd672fcb456a113c1094`（Wave 1 前 `develop` 基线）
 > **实测构建提交（AFTER）**：`25f483f925c57df33ed35047c7a3c4bbf87e38af`（本文件由紧随其后的纯文档提交合入，`git diff 25f483f HEAD -- platform/ src/ tests/ scripts/` 为空，代码、布局、Lua 与节点图 100% 字节一致）
 > **安全红线**：全程严格执行 `MILIASTRA_ALLOW_LIVE_WRITE=0`，零触碰任何官方/实时存档。

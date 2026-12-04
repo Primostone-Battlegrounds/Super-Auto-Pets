@@ -2,7 +2,7 @@
 
 > **生效设计基线**：[`v3.0.0`](../design/revisions/v3.0.0/SPECIFICATION.md)（见 [`docs/design/manifest.json`](../design/manifest.json)） · **设计总纲**：[`DESIGN.md`](../../DESIGN.md) · **验证证据**：[`docs/evidence/visual-breakthrough-verification.md`](../evidence/visual-breakthrough-verification.md)
 > **适用范围**：Turtle Pack v4 原生千星 UI（[`platform/turtle_layout.mjs`](../../platform/turtle_layout.mjs)、[`platform/turtle_theme.mjs`](../../platform/turtle_theme.mjs)、`platform/turtle_ui*.lua`、[`platform/turtle_petpedia.lua`](../../platform/turtle_petpedia.lua) 与 [`src/autopets/juice.lua`](../../src/autopets/juice.lua)）。
-> **定位**：沉淀 Wave 1（`TASK-58`）、Wave 2（`TASK-59`）与 Wave 3（`TASK-60`）已稳定落地的 8 项视觉与交互契约，作为后续迭代与回归的长期权威规范。
+> **定位**：沉淀 Wave 1（`TASK-64`）、Wave 2（`TASK-65`）与 Wave 3（`TASK-66`）已稳定落地的 8 项视觉与交互契约，作为后续迭代与回归的长期权威规范。
 
 ---
 

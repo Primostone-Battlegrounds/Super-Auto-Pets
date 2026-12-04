@@ -1,5 +1,5 @@
 ---
-id: TASK-59
+id: TASK-65
 title: Wave 2：原版食物投喂瞄准、战斗去日志与 1x 速度校准及遮罩对齐
 status: Done
 assignee: []
@@ -11,7 +11,7 @@ labels:
   - polish
   - wave2
 dependencies:
-  - TASK-58
+  - TASK-64
 ordinal: 50000
 ---
 

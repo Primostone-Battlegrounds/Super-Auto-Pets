@@ -1,5 +1,5 @@
 ---
-id: TASK-60
+id: TASK-66
 title: Wave 3：SPDD 活文档沉淀、全量 64 种子回归与双候选发版验收
 status: Done
 assignee: []
@@ -12,8 +12,8 @@ labels:
   - release
   - wave3
 dependencies:
-  - TASK-58
-  - TASK-59
+  - TASK-64
+  - TASK-65
 ordinal: 51000
 ---
 
