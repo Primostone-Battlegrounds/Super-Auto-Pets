@@ -278,7 +278,7 @@ function makeRewardSlot() {
   ], { visible: false });
 }
 
-function buildShopFront() {
+function buildShopFront(solo) {
   return container('ShopFront', [0, 0], [1280, 720], [
     txt('FrontSign', [194, 108], [136, 34], '我方前排', 16, PALETTE.inkOutline, { background: PALETTE.shopSignBg, backgroundOpacity: 0.94 }),
     ...pillFlat('BtnFoodNext', [440, -56], [116, 34], '更多食物 ›', PALETTE.ctaParchment, PALETTE.inkText, 16, { txtOpts: { visible: false }, hitOpts: { active: false } }),
@@ -320,7 +320,9 @@ function buildShopFront() {
       txtOpts: { visible: false, active: false },
       hitOpts: { visible: false, active: false },
     }),
-    ...btn3D('BtnBattle', [502, -314], [224, 62], '出战！', IMG.whitePlate, PALETTE.ctaPrimary, PALETTE.ctaPrimaryLip, PALETTE.creamText, 24),
+    ...btn3D('BtnBattle', [502, -314], [224, 62], '出战！', IMG.whitePlate, PALETTE.ctaPrimary, PALETTE.ctaPrimaryLip, PALETTE.creamText, 24, {
+      hitOpts: solo ? { size: [224, 82] } : undefined,
+    }),
   ], { visible: false, active: false });
 }
 
@@ -366,7 +368,7 @@ function buildBattleFront() {
   ], { visible: false, active: false });
 }
 
-function buildSettlementFront() {
+function buildSettlementFront(solo) {
   return container('SettlementFront', [0, 0], [1280, 720], [
     txt('ModeBadge', [0, 244], [320, 38], '单人竞技场 第 1 轮', 18, PALETTE.priceInk, { background: PALETTE.priceGold }),
     txt('ResultTitle', [0, 184], [640, 74], '本轮胜利！', 42, PALETTE.ctaPrimary, {
@@ -379,7 +381,10 @@ function buildSettlementFront() {
 
     ...pillFlat('BtnReplay', [-248, -226], [204, 58], '回看最后一战', PALETTE.ctaWalnut, PALETTE.inkText, 19),
     ...btn3D('BtnNextRound', [0, -226], [236, 62], '进入下一轮', IMG.whitePlate, PALETTE.ctaPrimary, PALETTE.ctaPrimaryLip, PALETTE.creamText, 22),
-    ...pillFlat('BtnToLobby', [248, -226], [204, 58], '返回大厅', PALETTE.ctaWalnut, PALETTE.inkText, 19),
+    ...pillFlat('BtnToLobby', [248, -226], [204, 58], '返回大厅', PALETTE.ctaWalnut, PALETTE.inkText, 19, {
+      // Keep the enlarged hit clear of the return confirmation button.
+      hitOpts: solo ? { size: [204, 82], pivot: [0.5, 0.625] } : undefined,
+    }),
   ], { visible: false, active: false });
 }
 
@@ -500,9 +505,9 @@ export function buildTurtleLayout(interfaceName, scriptName, { friendDuel, forma
       makeFoodSlot(2),
       makeRewardSlot(),
     ], { visible: false, active: false }),
-    buildShopFront(),
+    buildShopFront(!enableFriendDuel),
     buildBattleFront(),
-    buildSettlementFront(),
+    buildSettlementFront(!enableFriendDuel),
     buildPetpediaFront(),
     // Battle and settlement share these controls within the native control budget.
     txt('WinVal', [-196, 122], [78, 36], '0/10', 19, PALETTE.inkText, { align: 'left', visible: false }),
