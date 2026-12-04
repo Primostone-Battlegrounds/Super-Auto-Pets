@@ -734,7 +734,7 @@ function tests.p5a_polish_regressions()
     end
     for _, f in ipairs(catalog.foods) do
         local layers = lookup(f.id, "food")
-        assert(type(layers) == "table" and #layers > 0 and #layers <= 24, "food exceeds 24L: " .. f.id .. " (" .. tostring(layers and #layers) .. ")")
+        assert(type(layers) == "table" and #layers > 0 and #layers <= 20, "food exceeds 20L: " .. f.id .. " (" .. tostring(layers and #layers) .. ")")
     end
 
     -- (e) Official Miliastra 7.1 Color.FromRGBA table API compatibility

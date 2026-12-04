@@ -542,7 +542,6 @@ end
 local function render_team_name(ov, picker, busy)
     local sb = ov:GetChild("SettingsBody")
     common.set_vis(sb, true)
-    common.set_vis(ov:GetChild("StandingsBody"), false)
     common.set_vis(ov:GetChild("GuideBody"), false)
     common.set_btn_vis(sb, "ToggleFlash", false)
     for row, buttons in ipairs(NAME_WORDS) do

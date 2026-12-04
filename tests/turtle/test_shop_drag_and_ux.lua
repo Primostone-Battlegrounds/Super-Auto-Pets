@@ -183,7 +183,6 @@ local function build_mock_root()
             make_node("ToggleSpeedLabel"), make_node("ToggleSpeedHit"),
             make_node("ToggleTipsLabel"), make_node("ToggleTipsHit"),
         }),
-        make_node("StandingsBody", 0, 0, 0, 0, { make_node("ColLeft"), make_node("ColRight") }),
         make_node("GuideBody"),
     }
     add_all(ov_ch, make_btn("BtnClose"))

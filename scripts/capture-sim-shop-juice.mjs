@@ -18,6 +18,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { nativeTurtle, turtleInterface, turtleScript, turtleSeed, turtleSignals } from '../platform/turtle-native.mjs';
+import { WIDGET_BUDGET_CAP } from '../platform/turtle_layout.mjs';
 
 process.env.MILIASTRA_ALLOW_LIVE_WRITE = '0';
 
@@ -177,8 +178,8 @@ function loadNativeProject(gilPath, uiName) {
 }
 
 const { project, scripts, controlCount, scriptParameters } = loadNativeProject(mapPath, turtleInterface);
-// v3.0.0 Widget Budget Ledger: single UIControlGroup <= 960
-assert.ok(controlCount <= 960, `Control count ${controlCount} exceeds 960 v3.0.0 budget!`);
+// v3.0.0 Widget Budget Ledger: single UIControlGroup <= WIDGET_BUDGET_CAP
+assert.ok(controlCount <= WIDGET_BUDGET_CAP, `Control count ${controlCount} exceeds ${WIDGET_BUDGET_CAP} v3.0.0 budget!`);
 
 const origMount = LuaRuntime.prototype.mountScript;
 LuaRuntime.prototype.mountScript = function mountWithParams(options) {

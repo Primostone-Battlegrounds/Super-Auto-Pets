@@ -1,4 +1,4 @@
--- Shared visual helpers, 9-slice plate setup, strict Best-Fit 13-slot PortraitPool (11x44L + 2x24L),
+-- Shared visual helpers, 9-slice plate setup, strict Best-Fit 13-slot PortraitPool (11x44L + 2x20L),
 -- SSOT warm FFT-verified SFX catalog delegation, and unified 2-voice natural-tail audio arbiter.
 local portrait_renderer = require("turtle_portrait_renderer")
 local petpedia = require("turtle_petpedia")
@@ -312,7 +312,7 @@ function M.make_sticker_lookup(art)
     end
 end
 
--- Complete, visually-designed 12-layer faint/knockout spirit portrait (canvas=100, v5, <= 24L).
+-- Complete, visually-designed 12-layer faint/knockout spirit portrait (canvas=100, v5, <= 20L).
 -- Used ONLY for concurrent overflow exiting ghosts when all 44L slots are occupied by live actors
 -- (never truncates ordinary 44L animal art).
 M.EXIT_GHOST_LAYERS = setmetatable({
@@ -340,12 +340,12 @@ local function new_pool_stats()
     }
 end
 
--- Shared 13-slot strict Best-Fit PortraitPool scheduler (11x44L + 2x24L).
+-- Shared 13-slot strict Best-Fit PortraitPool scheduler (11x44L + 2x20L).
 -- Invariants:
 --   1. NEVER assigns an asset of N layers into a slot with capacity < N (zero silent truncation).
 --   2. Reuses assigned slots stably across frames with zero eviction/rebuild thrash.
 --   3. Live actors have priority over exiting ghosts for 44L slots; overflow exiting ghosts
---      (opts.allow_exit_fallback = true) render the complete 12L M.EXIT_GHOST_LAYERS into a free 24L slot.
+--      (opts.allow_exit_fallback = true) render the complete 12L M.EXIT_GHOST_LAYERS into a free 20L slot.
 function M.new_portrait_pool(stage, art)
     local holder_root = stage:GetChild("PortraitPool")
     local lookup = M.make_sticker_lookup(art)

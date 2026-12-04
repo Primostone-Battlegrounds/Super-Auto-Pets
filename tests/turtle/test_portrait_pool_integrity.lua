@@ -150,18 +150,17 @@ local function make_stage()
     })
 
     local settle_base = make_node("SettlementBase", {
-        make_node("Scrim"), make_node("CardPaper"), make_node("Showcase"),
+        make_node("CardPaper"), make_node("Showcase"),
     })
     local settle_front = make_node("SettlementFront", {
         make_node("ModeBadge"), make_node("ResultTitle"),
         make_node("WinIcon"), make_node("RoundIcon"),
-        make_node("SelfRowBg"), make_node("RanksLeft"), make_node("RanksRight"),
         make_node("BtnReplayBg"), make_node("BtnReplayLabel"), make_node("BtnReplayHit"),
         make_node("BtnNextRoundBg"), make_node("BtnNextRoundLabel"), make_node("BtnNextRoundHit"),
         make_node("BtnToLobbyBg"), make_node("BtnToLobbyLabel"), make_node("BtnToLobbyHit"),
     })
 
-    local codex_base_ch = { make_node("Scrim"), make_node("BookPaper"), make_node("DetailStage") }
+    local codex_base_ch = { make_node("BookPaper"), make_node("DetailStage") }
     local codex_front_ch = {
         make_node("Heading"), make_node("Counts"),
         make_node("BtnCloseLabel"), make_node("BtnCloseHit"),
