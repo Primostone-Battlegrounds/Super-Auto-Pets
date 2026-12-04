@@ -1910,5 +1910,105 @@ test("WS2+WS3+WS4 turtle_ui wiring: final-frame battle cues, 2-voice shop batch,
     assert(ok, err)
 end)
 
+test("Turtle retries a rejected Arena achievement after leaving settlement", function()
+    local env, node, _, _, _, _, requests, _, _, _, app_ref = host("platform/turtle_ui.lua", "")
+    local old_color, old_enum, old_game = _G.Color, _G.Enum, _G.game
+    _G.Color, _G.Enum, _G.game = env.Color, env.Enum, env.game
+    local achievements = assert(package.loaded.turtle_achievements)
+    local original_new, champion_attempts = achievements.new, 0
+    achievements.new = function(opts)
+        local emit = opts.emit
+        opts.emit = function(slot, def)
+            if slot == 4 then champion_attempts = champion_attempts + 1 end
+            return emit(slot, def)
+        end
+        return original_new(opts)
+    end
+    local ok, err = pcall(function()
+        local function press(path)
+            assert(node("Stage/" .. path).click)({touchId = 1})
+        end
+        local function champion_signals()
+            local count = 0
+            for _, request in ipairs(requests) do
+                if request.signal == "AP_AchievementUnlock" and request[1] == 4 then count = count + 1 end
+            end
+            return count
+        end
+
+        env.OnStart()
+        achievements.new = original_new
+        press("LobbyFront/BtnArenaHit")
+        local app = assert(app_ref())
+        assert(app.buy_pet(1))
+        -- Seed the last win of a run and use the real battle-to-settlement UI path.
+        local run = app.raw.session.run
+        run.wins = 9
+        run.opponent = {}
+        assert(app.submit_turn())
+        assert(run.battle.outcome == "win", "fixture must win the final battle")
+
+        local server_signal = env.game.ServerSignal
+        env.game.ServerSignal = nil -- send_solo_achievement explicitly returns false.
+        press("BattleFront/BtnSkipHit")
+        assert(app.raw.screen == "settlement" and app.raw.last_settlement.victory == true)
+        assert(champion_attempts == 1 and champion_signals() == 0, "first attempt must be immediate")
+        for _ = 1, 4 do env.OnEnable() end
+        env.OnUpdate(0.5)
+        for _ = 1, 4 do env.OnEnable() end
+        assert(champion_attempts == 1, "eight refreshes and an early update must stay at one attempt, got "
+            .. champion_attempts)
+
+        press("SettlementFront/BtnToLobbyHit")
+        press("Overlays/BtnConfirmHit")
+        assert(app.raw.screen == "lobby")
+        press("LobbyFront/BtnArenaHit")
+        assert(app.raw.screen == "shop" and app.view_model().settlement == nil)
+        assert(app.raw.session.run.wins == 0 and champion_signals() == 0)
+
+        env.OnUpdate(0.5)
+        assert(champion_attempts == 2 and champion_signals() == 0, "only one retry after a full second")
+        env.game.ServerSignal = server_signal
+        for _ = 1, 4 do env.OnEnable() end
+        env.OnUpdate(0.5)
+        assert(champion_attempts == 2, "recovery must respect the same retry deadline")
+        env.OnUpdate(0.5)
+        assert(champion_attempts == 3 and champion_signals() == 1, "the previously earned champion slot must send after recovery")
+        env.OnUpdate(2)
+        env.OnEnable()
+        assert(champion_attempts == 3 and champion_signals() == 1, "a successful retry must not send again")
+        env.OnDestroy()
+    end)
+    achievements.new = original_new
+    _G.Color, _G.Enum, _G.game = old_color, old_enum, old_game
+    assert(ok, err)
+end)
+
+test("Turtle achievement emitter exceptions do not block higher slots", function()
+    local achievements = dofile("platform/turtle_achievements.lua")
+    local attempts, errors = {}, {}
+    local ticker = achievements.new({
+        emit = function(slot)
+            attempts[#attempts + 1] = slot
+            if slot == 1 then error("first clash transport failure") end
+            -- Returning nil remains a successful dispatch.
+        end,
+        on_emit_error = function(slot, err)
+            errors[#errors + 1] = slot
+            assert(err:find("first clash transport failure", 1, true))
+        end,
+    })
+    local emitted = ticker.evaluate({
+        screen = "shop", mode = "arena", completed_battles = 1, team = {{level = 3}},
+    }, 0)
+    assert(#emitted == 1 and emitted[1] == 2, "higher slot must dispatch in the same evaluation")
+    assert(table.concat(attempts, ",") == "1,2" and #errors == 1 and errors[1] == 1)
+    assert(not ticker.is_unlocked(1) and ticker.is_unlocked(2))
+    ticker.retry_pending(0.5)
+    assert(#attempts == 2, "exception uses the same cooldown as explicit false")
+    ticker.retry_pending(1)
+    assert(table.concat(attempts, ",") == "1,2,1" and #errors == 2, "only the failed slot should retry")
+end)
+
 assert(not failed, "native juice runtime checks failed")
 print("Native juice runtime passed")
