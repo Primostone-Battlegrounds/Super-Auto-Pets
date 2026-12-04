@@ -1,10 +1,10 @@
 ---
 id: TASK-65
 title: Wave 2：原版食物投喂瞄准、战斗去日志与 1x 速度校准及遮罩对齐
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-04'
-updated_date: '2026-12-04 11:05'
+updated_date: '2026-12-04 11:45'
 labels:
   - ui-ux
   - battle
