@@ -844,7 +844,7 @@ update_confirm_hit = function(kind, owner)
             app.select_team_name_word("suffix", 3)
         else
             if picker then return end
-            press, drag = nil, nil
+            drag = nil
             if kind == "abandon" then
                 if raw_client.confirm_abandon ~= owner then return end
                 app.close_abandon()
