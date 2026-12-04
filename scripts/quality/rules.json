@@ -1,0 +1,120 @@
+{
+  "schema": 1,
+  "limits": {
+    "moduleLines": 1000,
+    "complexity": 15,
+    "prLines": 400,
+    "prFiles": 10
+  },
+  "owners": {
+    "session": [
+      "src/autopets/{connections,duel,duel_host,room,room_host,run,versus}.lua",
+      "src/autopets/turtle/{multiplayer,run}.lua",
+      "platform/turtle_{client_state,session_adapter}.lua"
+    ],
+    "adapter": [
+      "platform/turtle_{ui,online_bridge,ui_online,achievements}.lua"
+    ],
+    "presentation": [
+      "src/autopets/{juice,replay_view}.lua",
+      "platform/turtle_{battle_controller,petpedia,portrait_renderer,shop_controller,shop_juice,shop_viewmodel,team_name,ui_*}.lua"
+    ],
+    "assets": [
+      "src/autopets/{art,art_palette,art_turtle,art_turtle_t1_t3,art_turtle_t4_t6,art_turtle_items,audio_catalog}.lua",
+      "src/autopets/turtle/{foods,tokens}.lua"
+    ]
+  },
+  "allowedLuaEdges": {
+    "domain": [
+      "domain",
+      "assets"
+    ],
+    "session": [
+      "domain",
+      "session",
+      "presentation",
+      "assets"
+    ],
+    "presentation": [
+      "domain",
+      "presentation",
+      "assets"
+    ],
+    "adapter": [
+      "domain",
+      "session",
+      "presentation",
+      "adapter",
+      "assets"
+    ],
+    "assets": [
+      "assets"
+    ]
+  },
+  "sdkGlobals": [
+    "Enum",
+    "game",
+    "script",
+    "Vector2",
+    "Vector3",
+    "Color",
+    "Rect",
+    "Quaternion",
+    "UI",
+    "printerr",
+    "OnStart",
+    "OnUpdate",
+    "OnDestroy",
+    "OnEnable",
+    "OnDisable"
+  ],
+  "friendOnly": [
+    "platform/turtle_online_bridge.lua",
+    "platform/turtle_ui_online.lua"
+  ],
+  "nativePackages": {
+    "turtle_client_pkg": [
+      "turtle_achievements",
+      "turtle_client_state",
+      "turtle_ui_common",
+      "turtle_ui_shop",
+      "turtle_ui_battle",
+      "turtle_ui_overlays",
+      "turtle_online_bridge",
+      "turtle_ui_online"
+    ]
+  },
+  "dynamicRequires": {
+    "src/autopets/catalog.lua": {
+      "assert(modules[profile or \"compatibility\"], \"unknown content profile: \" .. tostring(profile))": [
+        "autopets.data",
+        "autopets.release_data",
+        "autopets.expanded_data"
+      ]
+    },
+    "src/autopets/turtle/bot.lua": {
+      "prefix .. \"catalog\"": [
+        "autopets.turtle.catalog"
+      ],
+      "prefix .. \"foods\"": [
+        "autopets.turtle.foods"
+      ],
+      "prefix .. \"tiers.t\" .. tier": [
+        "autopets.turtle.tiers.t1",
+        "autopets.turtle.tiers.t2",
+        "autopets.turtle.tiers.t3",
+        "autopets.turtle.tiers.t4",
+        "autopets.turtle.tiers.t5",
+        "autopets.turtle.tiers.t6"
+      ],
+      "prefix .. \"tokens\"": [
+        "autopets.turtle.tokens"
+      ]
+    },
+    "platform/turtle_session_adapter.lua": {
+      "mod_name": [
+        "turtle_online_bridge"
+      ]
+    }
+  }
+}
