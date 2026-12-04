@@ -720,7 +720,7 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
     battle_front:GetChild("BtnSpeedLabel").text = tostring(bvm.speed or 1) .. "x"
 
     local ev_node = battle_front:GetChild("EventText")
-    local banner = format_event_banner(bvm, pet_index)
+    local banner = format_event_banner(bvm)
     local coach = vm.coach
     local coach_on = coach ~= nil and coach.active == true and coach.text and coach.text ~= ""
     if coach_on then
