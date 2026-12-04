@@ -759,7 +759,48 @@ local function size_button(parent, key, w, h)
     if hit_n and hit_n.SetSizeDelta then hit_n:SetSizeDelta(w, h) end
 end
 
+local function reset_overlay_geometry(ov)
+    local paper = common.opt_child(ov, "ModalPaper")
+    if paper then
+        paper:SetAnchoredPosition(0, 0)
+        if paper.SetSizeDelta then paper:SetSizeDelta(760, 444) end
+        common.set_img_vis(paper, true)
+    end
+    size_button(ov, "BtnClose", 186, 48)
+    size_button(ov, "BtnConfirm", 186, 48)
+    common.set_btn_pos(ov, "BtnClose", 0, -168)
+    common.set_btn_pos(ov, "BtnConfirm", 118, -168)
+    local sb = common.opt_child(ov, "SettingsBody")
+    if sb then
+        sb:SetAnchoredPosition(0, 10)
+        common.set_btn_vis(sb, "ToggleFlash", true)
+        for i, key in ipairs(SETTINGS_BUTTONS) do
+            size_button(sb, key, 430, 42)
+            common.set_btn_pos(sb, key, 0, 156 - 52 * i)
+        end
+    end
+end
+
+local function sync_backdrop(stage, ov, vm, open, show_scrim)
+    local scrim = common.opt_child(ov, "Scrim")
+    if scrim then common.set_img_vis(scrim, show_scrim == true) end
+    local scrim_hit = common.opt_child(ov, "ScrimHit")
+    if scrim_hit then common.set_vis(scrim_hit, open == true) end
+    local mscrim = common.opt_child(stage, "ModalScrim")
+    if mscrim and vm and (vm.screen == "settlement" or vm.screen == "petpedia") then
+        if open then
+            common.set_vis(mscrim, false)
+        else
+            common.set_plate_image(mscrim, common.ICON_ID.rect, common.hex(common.THEME.scrim, 133))
+            mscrim:SetAnchoredPosition(0, 0)
+            if mscrim.SetSizeDelta then mscrim:SetSizeDelta(1280, 720) end
+            common.set_vis(mscrim, true)
+        end
+    end
+end
+
 local function render_team_name(ov, picker, busy)
+    reset_overlay_geometry(ov)
     hide_overlay_plates(ov)
     local sb = ov:GetChild("SettingsBody")
     common.set_vis(sb, true)
@@ -804,6 +845,8 @@ function M.render_overlays(stage, vm, standings_open, online_lb)
     common.set_btn_vis(ov, "NameCommit", picker ~= nil)
     if picker then
         common.set_vis(ov, true)
+        sync_backdrop(stage, ov, vm, true, false)
+        if vm.screen ~= "battle" then common.set_battle_front_mode(stage, "off") end
         render_standings_table(stage, nil, {visible = false})
         render_team_name(ov, picker, vm.team_name_busy)
         return "suffix", picker
@@ -816,13 +859,19 @@ function M.render_overlays(stage, vm, standings_open, online_lb)
     local show_guide = (not show_settings) and (not show_confirm) and (not show_exit) and (vm.guide_open == true)
     local show_standings = (not show_settings) and (not show_confirm) and (not show_exit) and (not show_guide) and (standings_open == true)
     local any = show_settings or show_confirm or show_exit or show_guide or show_standings
-    common.set_vis(ov, any)
     if not any then
+        reset_overlay_geometry(ov)
         hide_overlay_plates(ov)
+        sync_backdrop(stage, ov, vm, false, true)
+        common.set_vis(ov, false)
         return
     end
 
+    common.set_vis(ov, true)
+    reset_overlay_geometry(ov)
     hide_overlay_plates(ov)
+    sync_backdrop(stage, ov, vm, true, true)
+    if vm.screen ~= "battle" then common.set_battle_front_mode(stage, "off") end
 
     -- Any non-standings overlay must hide shared StandingsTable (e.g. ConfirmLobby opened over Settlement)
     if not show_standings then
@@ -836,6 +885,7 @@ function M.render_overlays(stage, vm, standings_open, online_lb)
     local close_lbl, confirm_lbl = ov:GetChild("BtnCloseLabel"), ov:GetChild("BtnConfirmLabel")
     local is_multi = online_lb and online_lb.connected and (online_lb.present or 0) > 1
     local show_solo_exit = show_exit and not is_multi
+    common.set_btn_vis(ov, "BtnClose", true)
     common.set_btn_vis(ov, "BtnConfirm", show_confirm or show_solo_exit)
     if show_abandon then
         common.set_btn_pos(ov, "BtnClose", -118, -168); common.set_btn_pos(ov, "BtnConfirm", 118, -168)

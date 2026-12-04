@@ -57,67 +57,21 @@ end
 
 local RAD2DEG = 180 / math.pi
 
--- Wave 1 lightweight feedback: suppress noisy banners for plain melee attacks / plain damage / silent faints.
--- Let lunge motion, starburst, hit-flash, and borderless damage popups carry ordinary combat.
-local function format_event_banner(bvm, pet_index)
+-- Wave 2 R6: pure graphical combat presentation — suppress mechanical combat log prose completely.
+-- EventText is reserved strictly for novice coach tips or genuine system prompts.
+local function format_event_banner(bvm)
+    if not bvm then return nil end
+    if type(bvm.system_prompt) == "string" and bvm.system_prompt ~= "" then
+        return bvm.system_prompt
+    end
     local f = bvm.frame
     local ev = (f and f.displayEvent) or (f and f.event)
-    local meta = (f and f.displayMeta) or (f and f.eventMeta)
-    if not ev then return nil end
-    local function uname(id)
-        if not id then return "小动物" end
-        local entry = pet_index and pet_index.by_id and pet_index.by_id[id]
-        return entry and entry.name or tostring(id)
-    end
-    local t = ev.type
-    if t == "start" or t == "attack" then
-        return nil
-    elseif t == "damage" then
-        local blk, dmg = ev.blocked or ev.absorbed or 0, ev.amount or ev.health_loss or 0
-        if blk > 0 and dmg <= 0 then return string.format("护盾完全抵挡 %d 点伤害", blk) end
-        if blk > 0 then return string.format("护盾抵挡 %d，受到 %d 点伤害", blk, dmg) end
-        if ev.kind == "splash" then return string.format("%s 辣椒溅射 %d 点伤害", uname(ev.source_id), dmg) end
-        return nil
-    elseif t == "buff" then
-        local da = ev.delta_attack or ev.attack_amount or ev.attack_delta or 0
-        local dh = ev.delta_health or ev.health_amount or ev.health_delta or 0
-        if da < 0 or (dh < 0 and da == 0) then
-            return string.format("%s 受到削弱", uname(ev.id))
-        end
-        return string.format("%s 获得属性强化", uname(ev.id))
-    elseif t == "summon" then
-        return string.format("召唤 %s 入场", uname(ev.id))
-    elseif t == "faint" then
-        if meta and meta.hasEffect then
-            return string.format("%s 退场触发亡语", uname(ev.id))
-        end
-        return nil
-    elseif t == "snipe" then
-        return string.format("%s 发动远程狙击", uname(ev.source_id or ev.id))
-    elseif t == "skill" then
-        if ev.copied then return string.format("老虎复制 %s 技能", uname(ev.id)) end
-        return string.format("%s 发动技能", uname(ev.source_id or ev.id))
-    elseif t == "shield" then
-        return string.format("%s 护盾抵挡 %d 点伤害", uname(ev.id), ev.amount or 0)
-    elseif t == "perk" then
-        if ev.perk == nil and (ev.previous_perk == "melon" or ev.previous_perk == "coconut") then
-            return string.format("%s 护盾破碎", uname(ev.id))
-        end
-        return string.format("%s 装备效果触发", uname(ev.id))
-    elseif t == "knock_out" then
-        if meta and meta.hasEffect then
-            return string.format("%s 击倒触发效果", uname(ev.source_id or ev.id))
-        end
-        return nil
-    elseif t == "swallow" then
-        return string.format("%s 吞噬友军", uname(ev.source_id or ev.id))
-    elseif t == "transform" then
-        return string.format("%s 形态变化", uname(ev.id))
-    elseif t == "result" then
-        return "战斗结束 · " .. (bvm.outcome_label or "")
+    if ev and type(ev.system_prompt) == "string" and ev.system_prompt ~= "" then
+        return ev.system_prompt
     end
     return nil
 end
+M.format_event_banner = format_event_banner
 
 local function find_primary_lunge_trail(frame)
     local poses = frame and frame.poses
@@ -493,6 +447,8 @@ local function ensure_shake_overscan(stage)
     if not bg then return end
     -- Extend outer viewport edges by +36px so screen shake up to ±16px never exposes sky/border gaps,
     -- while preserving the exact x=0 center seam and y=144 horizon line (+0 extra controls).
+    local hill = common.opt_child(bg, "HillFarL")
+    if hill then hill:SetAnchoredPosition(0, 118); hill:SetSizeDelta(1352, 184) end
     local mb = common.opt_child(bg, "MeadowBase")
     if mb then mb:SetAnchoredPosition(0, -126); mb:SetSizeDelta(1352, 540) end
     local rbg = common.opt_child(bg, "BattleRightBg")
@@ -542,6 +498,7 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
     local bvm = vm.battle
     if not bvm or not bvm.active then return end
     ensure_shake_overscan(stage)
+    common.set_battle_front_mode(stage, "battle")
     local enemy_shadow_col = apply_battle_biome(stage, (vm.hud and vm.hud.round) or bvm.round or 1)
 
     local bases, team_front = stage:GetChild("UnitBases"), stage:GetChild("TeamFront")
