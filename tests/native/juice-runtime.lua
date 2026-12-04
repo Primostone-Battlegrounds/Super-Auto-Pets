@@ -15,7 +15,7 @@ local native_color = setmetatable({
     __call = function(_, r, g, b, a) return ((a or 255) << 24) | (r << 16) | (g << 8) | b end,
 })
 
-local function host(file, prefix, source, withTurtleOnline)
+local function host(file, prefix, source, withTurtleOnline, seed)
     local is_turtle = file == "platform/turtle_ui.lua"
     local ui, handlers, audio, requests = {}, {}, {}, {}
     local active, active_set, register_counts, ticking = nil, {}, {}, false
@@ -68,7 +68,7 @@ local function host(file, prefix, source, withTurtleOnline)
         bind_online_badges = function() end,
         script = {
             object = {FindChild = function(_, path) return node(path) end, GetChild = function(_, path) return node(path) end},
-            EnableUpdate = function(_, value) ticking = value end, GetParam = function() return 7 end,
+            EnableUpdate = function(_, value) ticking = value end, GetParam = function() return seed or 7 end,
             RegisterServerSignalHandler = function(_, key, callback)
                 assert(not handlers[key], "duplicate signal handler registration: " .. key)
                 handlers[key] = callback
@@ -169,6 +169,234 @@ local function host(file, prefix, source, withTurtleOnline)
         function(name, values) assert(handlers[name], "missing handler: " .. name)(name, values) end,
         audio, function() return is_turtle and next(active_set) or active end, requests, handlers, register_counts, function() return ticking end,
         function() return turtleApp end
+end
+
+-- Manual regression: lua5.4 -E tests/native/juice-runtime.lua arena-ten-wins
+if ... == "arena-ten-wins" then
+    -- P = pet offer, T = team slot, F = food offer. Two slots are clicked in order.
+    local rounds = {
+        {"P3 T1 P1 T2 P2 T3 T1 T2 T2 T3", "win", 1, 5},
+        {"P2 T4 P1 T5 T2 T5 P3 T5 T1 T4 T2 T3 T3 T4", "win", 2, 5},
+        {"P3 T1 F2 T1 F1 T1", "loss", 2, 4},
+        {"P1 T2 P3 T3 F1 T2", "loss", 2, 3},
+        {"T5 Sell P2 T5 F1 T1 Reroll P1 T5 T2 T5 T4 T5", "loss", 2, 2},
+        {"P4 T2 P2 T1 F1 T2", "win", 3, 2},
+        {"F2 T3 Reroll T5 Sell P2 T5 F2 T1 T1 T2 T3 T5", "loss", 3, 1},
+        {"F1 T3 Reroll F1 T1", "win", 4, 1},
+        {"T4 Sell P5 T5 F2 F2 F1 T1 T3 T5 T4 T5", "win", 5, 1},
+        {"F2 T1 Reroll F2 T1 T2 T3", "win", 6, 1},
+        {"T5 Sell P4 T5 P5 T4 F1 T1 T2 T5 T3 T4 T4 T5", "win", 7, 1},
+        {"T4 Sell P5 T5 Reroll P3 T4 F1 T1 T3 T5", "win", 8, 1},
+        {"P3 T5 F2 T2 Reroll P3 T1 T4 T5", "win", 9, 1},
+        {"F2 T3 Reroll Reroll F1 T1", "win", 10, 1},
+    }
+    local env, node, _, _, _, _, _, _, _, _, app_ref = host("platform/turtle_ui.lua", "", nil, false, 8)
+    _G.Color, _G.Enum, _G.game = env.Color, env.Enum, env.game
+    env.printerr = error
+
+    local touch = 0
+    local function press(path)
+        local hit = node("Stage/" .. path .. "Hit")
+        assert(hit.click and hit.visible ~= false and hit.active ~= false, path)
+        touch = touch + 1
+        local event = {touchId = touch}
+        if hit.down then hit.down(event) end
+        if hit.up then hit.up(event) end
+        hit.click(event)
+    end
+
+    env.OnStart()
+    press("LobbyFront/BtnArena")
+    local client = app_ref().raw
+    local session = client.session
+    local run = session.run
+    assert(session.seed == 8 and session.mode == "arena" and session.authority == "local_arena")
+    assert(run.wins == 0 and run.lives == 5)
+
+    local slots = {P = "OfferFront/Offer", T = "TeamFront/Team", F = "OfferFront/Food"}
+    for round, step in ipairs(rounds) do
+        local clicks, outcome, wins, lives = table.unpack(step)
+        assert(client.screen == "shop" and run.shop.round == round)
+        for token in clicks:gmatch("%S+") do
+            local kind, index = token:match("^([PTF])(%d)$")
+            press(kind and (slots[kind] .. index .. "/") or ("ShopFront/Btn" .. token))
+        end
+        press("ShopFront/BtnBattle")
+        if round == 1 then
+            press("Overlays/SettingsBody/ToggleSound")
+            press("Overlays/BtnConfirm")
+            press("Overlays/NameCommit")
+        end
+        assert(client.screen == "battle" and run.battle.status == "resolved")
+        assert(run.battle.outcome == outcome, "unexpected battle outcome at round " .. round)
+        press("BattleFront/BtnSkip")
+        assert(client.screen == "settlement" and client.completed_battles == round)
+        assert(run.wins == wins and run.lives == lives, "unexpected score at round " .. round)
+        assert(node("Stage/WinVal").text == wins .. "/10")
+        if round < #rounds then press("SettlementFront/BtnNextRound") end
+    end
+
+    local function assert_champion()
+        local settlement = client.last_settlement
+        assert(client.screen == "settlement" and node("Stage/SettlementFront").visible)
+        assert(run.phase == "ended" and run.final == "win" and run.wins == 10 and run.lives == 1)
+        assert(settlement.ended and settlement.victory and not settlement.can_next_round)
+        assert(client.completed_battles == #rounds and client.last_completed_run.rounds == #rounds)
+        assert(node("Stage/SettlementFront/ResultTitle").text == "十胜夺冠！")
+        assert(node("Stage/WinVal").text == "10/10")
+        assert(node("Stage/SettlementFront/BtnNextRoundLabel").text == "再来一局")
+    end
+    assert_champion()
+    local ok, reason = run:settle()
+    assert(not ok and reason == "wrong_phase")
+    ok, reason = client:next_round()
+    assert(not ok and reason == "match_ended")
+    press("SettlementFront/BtnReplay")
+    assert(client.screen == "battle" and client.is_replaying_battle)
+    press("BattleFront/BtnSkip")
+    assert_champion()
+
+    press("SettlementFront/BtnNextRound")
+    local restarted = client.session.run
+    assert(client.screen == "shop" and restarted ~= run and restarted.shop.round == 1)
+    assert(restarted.wins == 0 and restarted.lives == 5)
+    print("Turtle Arena Lua Host: seed 8 reached 10/10 in round 14, replay stable, restart OK")
+    return
+end
+
+-- Opt-in TASK-49 replay. Run from the repository root:
+-- lua5.4 -E tests/native/juice-runtime.lua --solo-room-winner
+if arg and arg[1] == "--solo-room-winner" then
+    -- Seed 1074 is run 2 in test_solo_room_perf.lua. One row per shop round.
+    local turns = {
+        {{"buy_pet", 3, 1}, {"buy_pet", 1, 2}, {"buy_pet", 2, 3}},
+        {{"buy_pet", 2, 4}, {"buy_pet", 1, 5}, {"feed_food", 1, 1}, {"move_pet", 4, 3}, {"move_pet", 5, 4}},
+        {{"combine_pet", 2, 5}, {"feed_food", 2, 5}, {"feed_food", 1, 5},
+         {"move_pet", 5, 1}, {"move_pet", 5, 2}, {"move_pet", 5, 3}, {"move_pet", 5, 4}},
+        {{"sell_pet", 5}, {"buy_pet", 1, 5}, {"combine_pet", 2, 4},
+         {"feed_food", 1, 1}, {"move_pet", 4, 2}, {"move_pet", 5, 3}},
+        {{"combine_pet", 4, 1}, {"combine_pet", 3, 3}, {"sell_pet", 5},
+         {"buy_pet", 1, 5, true}, {"move_pet", 3, 2}, {"move_pet", 5, 4}},
+        {{"feed_food", 1, 2}, {"feed_food", 2, 3}, {"reroll"}, {"feed_food", 1, 4}},
+        {{"combine_pet", 2, 5}, {"sell_pet", 3}, {"buy_pet", 4, 5},
+         {"feed_food", 2, 5}, {"move_pet", 5, 1}, {"move_pet", 5, 2}, {"move_pet", 5, 3}, {"move_pet", 5, 4}},
+        {{"feed_food", 1, 2}, {"reroll"}, {"feed_food", 1, 2}, {"feed_food", 2, 2}},
+        {{"combine_pet", 3, 3}, {"sell_pet", 5}, {"buy_pet", 1, 5, true},
+         {"reroll"}, {"feed_food", 1, 2}, {"move_pet", 5, 3}, {"move_pet", 5, 4}},
+        {{"combine_pet", 3, 4}, {"feed_food", 2, 3}, {"reroll"}, {"combine_pet", 3, 5}},
+        {{"reroll"}, {"sell_pet", 5}, {"buy_pet", 5, 5},
+         {"sell_pet", 1}, {"buy_pet", 3, 5}, {"feed_food", 2, 4}, {"move_pet", 4, 1}, {"move_pet", 4, 2}, {"move_pet", 5, 3}},
+        {{"feed_food", 2, 3}, {"reroll"}, {"reroll"}, {"combine_pet", 2, 5}, {"move_pet", 3, 2}, {"move_pet", 5, 4}},
+        {{"reroll"}, {"combine_pet", 3, 5}, {"feed_food", 2, 3}},
+        {{"combine_pet", 4, 2}, {"feed_food", 2, 3}, {"reroll"}, {"combine_pet", 4, 4}, {"move_pet", 3, 2}},
+        {{"reroll"}, {"combine_pet", 4, 1}, {"feed_food", 1}, {"move_pet", 3, 2}, {"move_pet", 5, 4}},
+        {{"feed_food", 1}, {"reroll"}, {"combine_pet", 4, 1}, {"feed_food", 1}, {"move_pet", 5, 3}, {"move_pet", 5, 4}},
+        {{"combine_pet", 4, 1}, {"feed_food", 1}, {"reroll"}, {"feed_food", 2, 1}},
+        {{"feed_food", 2}, {"reroll"}, {"combine_pet", 3, 4}, {"feed_food", 1}, {"move_pet", 4, 2}, {"move_pet", 4, 3}},
+    }
+
+    local function living_seats(snapshot)
+        local count = 0
+        for _, seat in ipairs(snapshot.seats) do
+            if seat.lives > 0 then count = count + 1 end
+        end
+        return count
+    end
+
+    local env, node, _, _, _, _, signals, _, _, _, app_ref = host("platform/turtle_ui.lua", "")
+    local old_color, old_enum, old_game = _G.Color, _G.Enum, _G.game
+    _G.Color, _G.Enum, _G.game = env.Color, env.Enum, env.game
+    env.printerr = function(message) error(message) end
+
+    local touch = 0
+    local function press(path)
+        touch = touch + 1
+        local hit = assert(node("Stage/" .. path .. "Hit").click, "missing " .. path)
+        hit({touchId = touch})
+    end
+
+    local function check_champion_unlocks(checkpoint, expected)
+        local count = 0
+        for _, signal in ipairs(signals) do
+            if signal.signal == "AP_AchievementUnlock" and signal[1] == 5 then
+                count = count + 1
+            end
+        end
+        print(("TASK49_CHAMPION_UNLOCKS checkpoint=%s count=%d expected=%d"):format(checkpoint, count, expected))
+        assert(count == expected, ("%s: expected %d champion unlocks, got %d"):format(checkpoint, expected, count))
+    end
+
+    env.OnStart()
+    local client = app_ref().raw
+    assert(client:start_mode("solo_room", {seed = 1074}))
+    assert(client:close_mode_intro())
+    local session = client.session
+    local function snapshot()
+        return assert(session.room:snapshot(session.player_id))
+    end
+    local initial = snapshot()
+    assert(initial.capacity == 8 and initial.human_count == 1 and initial.bot_count == 7)
+    assert(initial.lives == 5 and living_seats(initial) == 8)
+
+    for round, actions in ipairs(turns) do
+        assert(client.screen == "shop" and snapshot().round == round)
+        for step, action in ipairs(actions) do
+            local method = action[1]
+            local ok, reason = client[method](client, table.unpack(action, 2))
+            assert(ok, ("round %d action %d (%s): %s"):format(round, step, method, tostring(reason)))
+        end
+
+        env.OnUpdate(0.016)
+        local completed = client.completed_battles
+        press("ShopFront/BtnBattle")
+        if round == 1 then
+            assert(client:team_name_picker())
+            press("Overlays/SettingsBody/ToggleSound")
+            press("Overlays/BtnConfirm")
+            press("Overlays/NameCommit")
+        end
+        local played = client.screen == "battle"
+        if played then press("BattleFront/BtnSkip") end
+        assert(client.screen == "settlement")
+        assert(client.completed_battles == completed + (played and 1 or 0))
+
+        local settlement = assert(client:view_model().settlement)
+        local settled = snapshot()
+        assert(settlement.round == round and settlement.mode == "solo_room")
+        if round == 17 then
+            assert(settlement.wins == 10 and settlement.can_next_round)
+            assert(settled.phase == "settlement" and living_seats(settled) == 2)
+            check_champion_unlocks("round17_before_continue", 0)
+        end
+        if round < #turns then
+            assert(not settlement.ended and not settlement.room_ended and not client.last_completed_run)
+            press("SettlementFront/BtnNextRound")
+        else
+            assert(played and client.completed_battles == 15 and settlement.wins == 11 and settlement.lives == 2)
+            assert(settled.phase == "ended" and settled.reason == "last_player" and living_seats(settled) == 1)
+            assert(settlement.ended and settlement.room_ended and settlement.victory and settlement.place == 1)
+            assert(settled.winner == initial.seat and settlement.winner_seat == initial.seat)
+            assert(#settlement.standings == 8 and node("Stage/SettlementFront/ResultTitle").text == "八人锦标赛夺冠！")
+            check_champion_unlocks("round18_before_lobby", 1)
+        end
+    end
+
+    local run = assert(client.last_completed_run)
+    assert(run.mode == "solo_room" and run.outcome_code == 1 and run.placement == 1 and run.rounds == 18)
+    press("SettlementFront/BtnToLobby")
+    assert(client.confirm_lobby_open and client.screen == "settlement")
+    press("Overlays/BtnConfirm")
+    env.OnUpdate(0.016)
+    assert(client.screen == "lobby" and not client:can_continue() and not client.confirm_lobby_open)
+    assert(client.last_completed_run == run and client.completed_battles == 15)
+    check_champion_unlocks("returned_to_lobby", 1)
+    for _, signal in ipairs(signals) do
+        assert(signal.signal ~= "AP_StageExit")
+    end
+    env.OnDestroy()
+    _G.Color, _G.Enum, _G.game = old_color, old_enum, old_game
+    print("TASK49_SOLO_ROOM_WINNER_OK seed=1074 round=18 battles=15 champion_unlocks=1 lobby=true")
+    return
 end
 
 local function practice()
