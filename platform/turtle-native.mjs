@@ -345,7 +345,7 @@ export function bundleTurtlePackages(parse, buildStartupLog, opts = {}) {
   if (buildStartupLog) {
     const start = 'function OnStart()';
     assert.equal(entrySource.split(start).length, 2, 'Expected one Turtle client startup');
-    entrySource = entrySource.replace(start, `${start}\nprint(${JSON.stringify(buildStartupLog)})`);
+    entrySource = entrySource.replace(start, `${start}\n    print(${JSON.stringify(buildStartupLog)})`);
   }
   parse(entrySource, { luaVersion: '5.3' });
 
