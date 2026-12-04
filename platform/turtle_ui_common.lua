@@ -24,49 +24,51 @@ M.AUDIO_CATALOG = audio_catalog
 M.SOUND_IDS = audio_catalog.SOUND_IDS
 M.MAX_VOICES = audio_catalog.MAX_VOICES
 
--- Runtime mirror of platform/turtle_theme.mjs Candidate A tokens
+-- Runtime mirror of platform/turtle_theme.mjs Wave 1 tokens
 M.THEME = {
     parchment = "#FFFDF6",
-    parchment_warm = "#F8EED6",
+    parchment_warm = "#F5E9CE",
     parchment_card = "#FFFDF4",
-    parchment_frozen = "#D8F3FF",
+    parchment_inset = "#EFE0BF",
+    parchment_frozen = "#BCEBFF",
     parchment_green = "#EBF6DC",
     parchment_teal = "#E1F2F8",
     parchment_gold = "#FFF3D1",
     parchment_rose = "#FBE2DC",
     slot_selected = "#FFE28A",
     slot_reward = "#FFF3CC",
-    pad_stone = "#EDE2C6",
+    pad_stone = "#C2AE87",
     pad_legal = "#CBE89E",
     pad_selected = "#FFE28A",
-    pad_shadow = "#5C8A47",
+    pad_shadow = "#548441",
     pad_mesa_shadow = "#7A4A33",
-    ink = "#3B2618",
-    ink_muted = "#664D3B",
+    ink = "#3B281A",
+    ink_muted = "#634A38",
     ink_out = "#8A7F70",
     cream = "#FFFDF7",
     row_self = "#FFE192",
-    row_alive = "#F8EED6",
+    row_alive = "#F5E9CE",
     row_out = "#E7DEC9",
-    cta_primary = "#236D35",
+    plate_native = "#FFFFFF",
+    cta_primary = "#28783C",
     cta_primary_lip = "#174B24",
-    cta_champion = "#B5740A",
+    cta_champion = "#C27A14",
     cta_champion_lip = "#7A4C05",
-    cta_teal = "#1F627E",
+    cta_teal = "#1F6A84",
     cta_teal_lip = "#134156",
-    cta_honey = "#884E06",
+    cta_honey = "#C27A14",
     cta_honey_lip = "#5C3304",
-    cta_walnut = "#F7EBD0",
-    cta_walnut_light = "#FFF9EB",
-    cta_parchment = "#FFF8E6",
+    cta_walnut = "#F5E9CE",
+    cta_walnut_light = "#FAF1DC",
+    cta_parchment = "#F5E9CE",
     cta_parchment_lip = "#CBB68C",
-    cta_danger = "#9E372D",
+    cta_danger = "#A6382E",
     cta_danger_lip = "#6D221B",
-    cta_exit_soft = "#F6DDD8",
-    cta_exit_ink = "#8A2B22",
-    cta_disabled = "#C9BEA9",
-    cta_disabled_lip = "#A69B87",
-    cta_disabled_ink = "#665A4C",
+    cta_exit_soft = "#A6382E",
+    cta_exit_ink = "#FFFDF7",
+    cta_disabled = "#A09A92",
+    cta_disabled_lip = "#8A847C",
+    cta_disabled_ink = "#DCD6CC",
     lv_bg = "#2E5230",
     lv_dark_bg = "#1A1410",
     lv_gold = "#FFD966",
@@ -80,7 +82,7 @@ M.THEME = {
     perk_blue = "#2F7B9E",
     perk_gold = "#B57816",
     heart_on = "#E03A4A",
-    heart_off = "#C5B6A2",
+    heart_off = "#9E9386",
 }
 
 M.PERK_SHORT = {
@@ -95,11 +97,32 @@ M.PERK_ICON_ID = {
 
 M.ICON_ID = {
     circle = 100002,
+    atk_fist = 110018,
+    heart = 103102,
+    heart_mono = 100186,
+    coin = 105077,
+    star = 100188,
+    ice_cube = 105020,
     snowflake = 102004,
+    ice_flake = 105274,
+    reticle = 100203,
+    vs_glyph = 109030,
     pause = 101019,
     play = 101018,
     pine_tree = 105098,
     boulder = 105071,
+    wood_plate = 107089,
+    parchment_soft = 107103,
+    btn_green = 107360,
+    btn_green_banner = 107151,
+    btn_gold = 107268,
+    btn_teal = 107175,
+    btn_blue = 107176,
+    btn_deep_blue = 107178,
+    btn_ivory = 107315,
+    btn_ivory_rect = 107251,
+    btn_crimson = 107341,
+    btn_red_rect = 107181,
 }
 
 -- G1 unified resource/stat tags (Attack first, HP second, zero +X/+Y or +X攻 drift)
@@ -123,40 +146,22 @@ function M.format_gold(amount)
     return tostring(n) .. " 金币"
 end
 
-function M.normalize_stat_text(text)
-    if type(text) ~= "string" or text == "" then return "" end
-    local s = text
-    -- Normalize +A/+H, +A/+0, +0/+H into Attack-first, HP-second Chinese notation
-    s = s:gsub("%+(%d+)/%+(%d+)", function(a, h)
-        local an, hn = tonumber(a) or 0, tonumber(h) or 0
-        if an > 0 and hn > 0 then return string.format("攻+%d 命+%d", an, hn) end
-        if an > 0 then return string.format("攻+%d", an) end
-        if hn > 0 then return string.format("命+%d", hn) end
-        return "攻+0 命+0"
-    end)
-    s = s:gsub("(%d+)%s*金币", function(n)
-        return (tonumber(n) == 0) and "免费" or (n .. " 金币")
-    end)
-    s = s:gsub("0金币", "免费")
-    s = s:gsub("%s+免费", "免费")
-    return s
-end
+-- Single Source of Truth delegation to turtle_petpedia.lua (zero duplicate regex logic)
+M.normalize_stat_text = petpedia.normalize_stat_text
+M.strip_leading_trigger = petpedia.strip_leading_trigger
 
 M.STRETCH_PLATES = {
+    "SceneBg/WoodShelfBg/DockSurface",
     "SettlementBase/CardPaper", "SettlementBase/Showcase",
-    "SettlementFront/BtnNextRoundLip", "SettlementFront/BtnNextRoundBg",
+    "SettlementFront/BtnNextRoundBg",
     "PetpediaBase/BookPaper", "PetpediaBase/DetailStage",
     "PetpediaBase/Card1", "PetpediaBase/Card2", "PetpediaBase/Card3",
     "PetpediaBase/Card4", "PetpediaBase/Card5", "PetpediaBase/Card6",
     "TopHud/GoldBg", "TopHud/LivesBg", "TopHud/WinsBg", "TopHud/RoundBg",
     "TopHud/BtnStandingsBg", "TopHud/BtnCodexBg", "TopHud/BtnSettingsBg", "TopHud/BtnLobbyBg",
-    "LobbyFront/BtnRoomLip", "LobbyFront/BtnRoomBg",
-    "LobbyFront/BtnArenaLip", "LobbyFront/BtnArenaBg",
-    "LobbyFront/BtnContinueBg",
-    "ShopFront/Tooltip/Paper",
-    "ShopFront/BtnRerollLip", "ShopFront/BtnRerollBg",
-    "ShopFront/CtxActionLip", "ShopFront/BtnFreezeBg", "ShopFront/BtnSellBg",
-    "ShopFront/BtnBattleLip", "ShopFront/BtnBattleBg",
+    "LobbyFront/BtnRoomBg", "LobbyFront/BtnArenaBg", "LobbyFront/BtnContinueBg",
+    "ShopFront/Tooltip/Paper", "ShopFront/Tooltip/PreviewBg",
+    "ShopFront/BtnRerollBg", "ShopFront/BtnCtxActionBg", "ShopFront/ToastBg", "ShopFront/BtnBattleBg",
     "BattleFront/BtnPrevBg", "BattleFront/BtnPauseBg", "BattleFront/BtnNextBg",
     "BattleFront/BtnSpeedBg", "BattleFront/BtnSkipBg",
     "Overlays/ModalPaper",
@@ -169,6 +174,18 @@ function M.apply_9slice_plates(stage)
         local node = stage:FindChild(M.STRETCH_PLATES[i])
         if node then pcall(function() node.imageType = stretch end) end
     end
+end
+
+function M.set_plate_image(node, image_id, color)
+    if not node then return end
+    if image_id and node.SetImage and Enum and Enum.ImageSource then
+        node:SetImage(Enum.ImageSource.StaticReference, image_id)
+        local stretch = Enum.ImageType and Enum.ImageType.Stretch
+        if stretch and (image_id == 100001 or image_id > 100006) then
+            pcall(function() node.imageType = stretch end)
+        end
+    end
+    if color ~= nil then node.imageColor = color end
 end
 
 local color_cache = {}
@@ -207,8 +224,16 @@ function M.set_vis(node, on)
 end
 function M.set_img_vis(node, on) if node then node:SetVisible(on == true) end end
 M.LIFE_HEART_SLOTS = 5
-local C_HEART_ON = M.hex(M.THEME.heart_on, 255)
+local C_WHITE = M.hex("#FFFFFF", 255)
 local C_HEART_OFF = M.hex(M.THEME.heart_off, 255)
+
+function M.apply_heart_sprite(node, filled)
+    if not node then return end
+    if node.SetImage and Enum and Enum.ImageSource then
+        node:SetImage(Enum.ImageSource.StaticReference, filled and M.ICON_ID.heart or M.ICON_ID.heart_mono)
+    end
+    node.imageColor = filled and C_WHITE or C_HEART_OFF
+end
 
 function M.set_life_heart(stage, index, filled, x, y, size)
     local heart = stage:GetChild("Heart" .. index)
@@ -216,7 +241,7 @@ function M.set_life_heart(stage, index, filled, x, y, size)
     if filled ~= nil then
         heart:SetAnchoredPosition(x, y)
         heart:SetSizeDelta(size, size)
-        heart.imageColor = filled and C_HEART_ON or C_HEART_OFF
+        M.apply_heart_sprite(heart, filled == true)
     end
 end
 
@@ -254,7 +279,7 @@ function M.set_btn_size(parent, prefix, w, h)
     local hit_n = M.opt_child(parent, prefix .. "Hit")
     if lip and lip.SetSizeDelta then lip:SetSizeDelta(w, h) end
     if bg and bg.SetSizeDelta then bg:SetSizeDelta(w, h) end
-    if lbl and lbl.SetSizeDelta then lbl:SetSizeDelta(math.max(40, w - 12), math.max(34, h - 4)) end
+    if lbl and lbl.SetSizeDelta then lbl:SetSizeDelta(math.max(40, w - 16), math.max(34, h - 4)) end
     if hit_n and hit_n.SetSizeDelta then hit_n:SetSizeDelta(w, h) end
 end
 
@@ -393,6 +418,23 @@ function M.new_portrait_pool(stage, art)
         slot_keys[i] = key
         local bound = renderer.bind_slot(key, holder_root:GetChild(key), {max_layers = M.SLOT_CAPS[i], scale = 2.15})
         slot_caps[i] = bound and bound.capacity or M.SLOT_CAPS[i]
+    end
+
+    local preview_holder = nil
+    if stage and type(stage.FindChild) == "function" then
+        local ok_p, found = pcall(stage.FindChild, stage, "ShopFront/Tooltip/PreviewPortrait")
+        if ok_p and found then preview_holder = found end
+    elseif stage then
+        local sf = M.opt_child(stage, "ShopFront")
+        local tb = M.opt_child(sf, "Tooltip")
+        preview_holder = M.opt_child(tb, "PreviewPortrait")
+    end
+    local preview_bound = false
+    if preview_holder then
+        renderer.bind_slot("TooltipPreview", preview_holder, {
+            max_layers = 44, scale = 1.48, flash_overlay = false, veil_overlay = false,
+        })
+        preview_bound = true
     end
 
     local used, tag_to_slot, tag_to_idx, idx_to_tag = {}, {}, {}, {}
@@ -575,6 +617,33 @@ function M.new_portrait_pool(stage, art)
         if key then renderer.set_pose(key, pose) end
     end
 
+    function pool.render_preview(art_id, art_kind, opts)
+        if not preview_bound or not art_id then
+            if preview_bound then renderer.clear_slot("TooltipPreview") end
+            return false
+        end
+        opts = opts or {}
+        if opts.x ~= nil and opts.y ~= nil then
+            renderer.set_base_position("TooltipPreview", opts.x, opts.y)
+        end
+        renderer.set_portrait("TooltipPreview", art_id, {
+            kind = art_kind,
+            mirrored = opts.mirrored == true,
+            scale = opts.scale or 1.48,
+        })
+        renderer.set_pose("TooltipPreview", {
+            dx = 0, dy = 0, scaleX = 1, scaleY = 1, rotZ = 0,
+            mirrored = opts.mirrored == true, flash = 0, opacity = 1, visible = true,
+        })
+        return true
+    end
+
+    function pool.clear_preview()
+        if preview_bound then renderer.clear_slot("TooltipPreview") end
+    end
+
+    function pool.has_preview_slot() return preview_bound end
+
     function pool.get_key(tag) return tag_to_slot[tag] end
     function pool.slot_capacity(tag)
         local idx = tag_to_idx[tag]
@@ -588,6 +657,121 @@ function M.new_portrait_pool(stage, art)
     end
     function pool.reset_stats() stats_data = new_pool_stats() end
     return pool
+end
+
+local C_STAR_GOLD = M.hex("#E8B230", 255)
+local C_PREVIEW_BG = M.hex(M.THEME.parchment_inset, 255)
+
+-- Renders the fixed-slot 44-layer preview card inside ShopFront/Tooltip (reused by Petpedia at +0 controls).
+function M.render_tooltip_preview(tip_box, pool, preview, opts)
+    if not tip_box then return false end
+    opts = opts or {}
+    local bg = M.opt_child(tip_box, "PreviewBg")
+    local port = M.opt_child(tip_box, "PreviewPortrait")
+    local pico = M.opt_child(tip_box, "PreviewPerkIcon")
+    local af = M.opt_child(tip_box, "PreviewAtkFace")
+    local av = M.opt_child(tip_box, "PreviewAtkVal")
+    local hf = M.opt_child(tip_box, "PreviewHpFace")
+    local hv = M.opt_child(tip_box, "PreviewHpVal")
+    local nm = M.opt_child(tip_box, "PreviewName")
+    local ds = M.opt_child(tip_box, "PreviewDesc")
+
+    if not preview then
+        M.set_img_vis(bg, false)
+        M.set_img_vis(port, false)
+        M.set_img_vis(pico, false)
+        M.set_img_vis(af, false); M.set_img_vis(av, false)
+        M.set_img_vis(hf, false); M.set_img_vis(hv, false)
+        M.set_img_vis(nm, false); M.set_img_vis(ds, false)
+        if pool and type(pool.clear_preview) == "function" then pool.clear_preview() end
+        return false
+    end
+
+    local card_w = opts.width or 364
+    local card_h = opts.height or 94
+    local cy = opts.y or -56
+    local left_x = -card_w * 0.5
+    local portrait_x = left_x + 48
+    local text_x = left_x + 98 + (card_w - 108) * 0.5
+    local text_w = math.max(120, card_w - 108)
+
+    if bg then
+        bg:SetAnchoredPosition(0, cy)
+        if bg.SetSizeDelta then bg:SetSizeDelta(card_w, card_h) end
+        bg.imageColor = C_PREVIEW_BG
+        M.set_img_vis(bg, true)
+    end
+
+    local rendered_art = false
+    if preview.art_id and pool and type(pool.render_preview) == "function" then
+        local sc = preview.art_kind == "food" and 1.36 or (preview.art_kind == "perk" and 1.24 or 1.40)
+        rendered_art = pool.render_preview(preview.art_id, preview.art_kind, {
+            x = portrait_x, y = cy + 10, scale = sc,
+        })
+    elseif pool and type(pool.clear_preview) == "function" then
+        pool.clear_preview()
+    end
+
+    if pico then
+        if preview.emblem_id and not rendered_art then
+            if pico.SetImage and Enum and Enum.ImageSource then
+                pico:SetImage(Enum.ImageSource.StaticReference, preview.emblem_id)
+            end
+            pico:SetAnchoredPosition(portrait_x, cy + 8)
+            if pico.SetSizeDelta then pico:SetSizeDelta(42, 42) end
+            pico.imageColor = C_STAR_GOLD
+            M.set_img_vis(pico, true)
+        elseif preview.perk_id and preview.kind == "token" and M.PERK_ICON_ID[preview.perk_id] then
+            if pico.SetImage and Enum and Enum.ImageSource then
+                pico:SetImage(Enum.ImageSource.StaticReference, M.PERK_ICON_ID[preview.perk_id])
+            end
+            pico:SetAnchoredPosition(portrait_x + 28, cy + 24)
+            if pico.SetSizeDelta then pico:SetSizeDelta(24, 24) end
+            pico.imageColor = C_WHITE
+            M.set_img_vis(pico, true)
+        else
+            M.set_img_vis(pico, false)
+        end
+    end
+
+    local has_stats = preview.attack ~= nil and preview.health ~= nil
+    if af and av and hf and hv then
+        M.set_img_vis(af, has_stats); M.set_img_vis(av, has_stats)
+        M.set_img_vis(hf, has_stats); M.set_img_vis(hv, has_stats)
+        if has_stats then
+            if af.SetImage and Enum and Enum.ImageSource then
+                af:SetImage(Enum.ImageSource.StaticReference, M.ICON_ID.atk_fist)
+            end
+            if hf.SetImage and Enum and Enum.ImageSource then
+                hf:SetImage(Enum.ImageSource.StaticReference, M.ICON_ID.heart)
+            end
+            local stat_y = cy - 28
+            af:SetAnchoredPosition(portrait_x - 24, stat_y)
+            av:SetAnchoredPosition(portrait_x - 24, stat_y + 1)
+            av.text = tostring(preview.attack)
+            hf:SetAnchoredPosition(portrait_x + 24, stat_y)
+            hv:SetAnchoredPosition(portrait_x + 24, stat_y + 1)
+            hv.text = tostring(preview.health)
+        end
+    end
+
+    if nm then
+        local title = preview.name or ""
+        if preview.count and preview.count > 1 then
+            title = title .. " ×" .. tostring(preview.count)
+        end
+        nm:SetAnchoredPosition(text_x, cy + 24)
+        if nm.SetSizeDelta then nm:SetSizeDelta(text_w, 34) end
+        nm.text = title
+        M.set_img_vis(nm, true)
+    end
+    if ds then
+        ds:SetAnchoredPosition(text_x, cy - 16)
+        if ds.SetSizeDelta then ds:SetSizeDelta(text_w, 52) end
+        ds.text = M.normalize_stat_text(preview.desc or "")
+        M.set_img_vis(ds, true)
+    end
+    return true
 end
 
 -- Unified 2-voice natural-tail audio arbiter backed by autopets.audio_catalog SSOT.

@@ -161,6 +161,8 @@ local function build_mock_root()
         codex_front[#codex_front + 1] = make_node("CardLabel" .. i)
     end
 
+    local preview_layers = {}
+    for l = 1, 44 do preview_layers[l] = make_node("Layer" .. l) end
     local sf_ch = {
         make_node("FrontSign"), make_node("ShelfSign"),
         make_node("BtnFoodNextLabel"), make_node("BtnFoodNextHit"),
@@ -169,15 +171,21 @@ local function build_mock_root()
             make_node("TipTierVal"),
             make_node("TipCoinIcon"), make_node("TipCoinVal"),
             make_node("Body"),
+            make_node("PreviewBg"), make_node("PreviewPortrait", 0, 0, 76, 76, preview_layers),
+            make_node("PreviewName"), make_node("PreviewDesc"),
+            make_node("PreviewAtkFace"), make_node("PreviewAtkVal"),
+            make_node("PreviewHpFace"), make_node("PreviewHpVal"),
+            make_node("PreviewPerkIcon"),
         }),
-        make_node("BtnRerollCoin"), make_node("BtnSellCoin"), make_node("CtxActionLip"),
+        make_node("BtnRerollCoin"), make_node("BtnSellCoin"),
         make_node("BtnCoachSkipLabel"), make_node("BtnCoachSkipHit"),
-        make_node("ToastBar", 96, -314, 344, 58),
+        make_node("ToastBg", 70, -314, 590, 58),
+        make_node("ToastBar", 70, -314, 590, 58),
     }
-    for _, b in ipairs({"BtnReroll", "BtnFreeze", "BtnSell", "BtnBattle"}) do add_all(sf_ch, make_btn(b)) end
+    for _, b in ipairs({"BtnReroll", "BtnCtxAction", "BtnBattle"}) do add_all(sf_ch, make_btn(b)) end
 
     local ov_ch = {
-        make_node("Scrim"), make_node("ModalPaper"), make_node("ModalTitle"),
+        make_node("Scrim"), make_node("ScrimHit"), make_node("ModalPaper"), make_node("ModalTitle"),
         make_node("SettingsBody", 0, 0, 0, 0, {
             make_node("ToggleSoundLabel"), make_node("ToggleSoundHit"),
             make_node("ToggleShakeLabel"), make_node("ToggleShakeHit"),
@@ -194,8 +202,8 @@ local function build_mock_root()
         make_node("PlayerTag"), make_node("EnemyTag"), make_node("EventText"),
         make_node("BtnPauseIcon"), make_node("BtnSpeedLabel"),
         make_node("EnemyHeartIcon"), make_node("EnemyHeartVal"),
-        make_node("EnemyWinIcon"), make_node("EnemyWinVal"),
-        make_node("EnemyRoundIcon"), make_node("EnemyRoundVal"),
+        make_node("EnemyWinIcon"),
+        make_node("EnemyRoundIcon"),
         make_node("ImpactOuter"), make_node("ImpactInner"),
         make_node("ProjCore"), make_node("ProjTrail"),
         make_node("Dust1"), make_node("Dust2"),
@@ -302,10 +310,8 @@ end
 stage:FindChild("LobbyFront/BtnArenaHit"):fire("CursorClick")
 local toast = stage:FindChild("ShopFront/ToastBar")
 assert(toast.visible == true and toast.text:find("引导 1/3", 1, true), "Round-1 non-blocking 3-step coach must be active on entry")
-assert(stage:FindChild("ShopFront/BtnFreezeBg").visible == false and stage:FindChild("ShopFront/BtnFreezeHit").active == false,
-    "BtnFreeze must be hidden + Hit inactive when no shop item is selected")
-assert(stage:FindChild("ShopFront/BtnSellBg").visible == false and stage:FindChild("ShopFront/BtnSellHit").active == false,
-    "BtnSell must be hidden + Hit inactive when no team pet is selected")
+assert(stage:FindChild("ShopFront/BtnCtxActionBg").visible == false and stage:FindChild("ShopFront/BtnCtxActionHit").active == false,
+    "BtnCtxAction must be hidden + Hit inactive when nothing is selected")
 assert(stage:FindChild("TopHud/GoldVal").text == "10", "started with 10 gold")
 
 -- 1. Drag Offer1 -> Team1 (Desktop 1600x900 @ 1.25x scale)
@@ -339,11 +345,11 @@ end
 
 -- 4. Drag Offer3 -> Freeze button (freezes offer)
 local offer3_hit = stage:FindChild("OfferFront/Offer3/Hit")
-drag_between(offer3_hit, common.COORDS.shop_offer_x[3], common.COORDS.shop_shelf_y, -340, -314, 13)
+drag_between(offer3_hit, common.COORDS.shop_offer_x[3], common.COORDS.shop_shelf_y, -332, -314, 13)
 assert(stage:FindChild("OfferFront/Offer3/FreezeIcon").visible == true, "dragging Offer3 onto Freeze button must freeze it")
 
 -- 5. Drag Offer3 -> Freeze button again (unfreezes offer)
-drag_between(offer3_hit, common.COORDS.shop_offer_x[3], common.COORDS.shop_shelf_y, -340, -314, 14)
+drag_between(offer3_hit, common.COORDS.shop_offer_x[3], common.COORDS.shop_shelf_y, -332, -314, 14)
 assert(stage:FindChild("OfferFront/Offer3/FreezeIcon").visible == false, "dragging frozen Offer3 onto Freeze button must unfreeze it")
 
 -- 6. Drag Food1 -> Team1 (Mobile 1280x720 @ 1.0x scale)
@@ -355,7 +361,7 @@ drag_between(food1_hit, common.COORDS.shop_food_x[1], common.COORDS.shop_shelf_y
 assert(stage:FindChild("TopHud/GoldVal").text == "1", "dragging Food1 onto Team1 must feed pet (4 -> 1 gold)")
 
 -- 7. Drag Team1 -> Sell button (sells pet & earns +1 gold)
-drag_between(team1_hit, common.COORDS.shop_team_x[1], common.COORDS.shop_team_y, -170, -314, 16)
+drag_between(team1_hit, common.COORDS.shop_team_x[1], common.COORDS.shop_team_y, -332, -314, 16)
 assert(stage:FindChild("TopHud/GoldVal").text == "2", "dragging Team1 onto Sell button must sell pet (1 -> 2 gold)")
 
 -- 8. Drag & release on empty area cancels cleanly without leaving selection
@@ -398,12 +404,10 @@ local function read_drop_indicators()
         local pad = stage:FindChild("UnitBases/TeamPad" .. i)
         state[#state + 1] = string.format("%d,%d,%s", pad.w, pad.h, tostring(pad.imageColor))
     end
-    for _, button in ipairs({"BtnFreeze", "BtnSell"}) do
-        local bg = stage:FindChild("ShopFront/" .. button .. "Bg")
-        local label = stage:FindChild("ShopFront/" .. button .. "Label")
-        state[#state + 1] = string.format("%s,%d,%s,%s", label.text, label.x,
-            tostring(bg.imageColor), tostring(label.fontColor))
-    end
+    local bg = stage:FindChild("ShopFront/BtnCtxActionBg")
+    local label = stage:FindChild("ShopFront/BtnCtxActionLabel")
+    state[#state + 1] = string.format("%s,%s,%d,%s,%s", tostring(bg.visible), label.text, label.x,
+        tostring(bg.imageId), tostring(bg.imageColor))
     state[#state + 1] = tostring(stage:FindChild("ShopFront/BtnSellCoin").visible)
     return table.concat(state, "|")
 end
@@ -414,11 +418,11 @@ local cases = {
     {name = "merge", team_size = 2, source = team1_path, x = team_x[1], y = team_y,
         target_x = team_x[2], target_y = team_y, hint = "松手合体升星"},
     {name = "sell", team_size = 1, source = team1_path, x = team_x[1], y = team_y,
-        target_x = -170, target_y = -314, hint = "松手出售 +1 金币"},
+        target_x = -332, target_y = -314, hint = "松手出售 +1 金币"},
     {name = "freeze", team_size = 0, source = offer1_path, x = offer_x[1], y = shelf_y,
-        target_x = -340, target_y = -314, hint = "松手冻结"},
+        target_x = -332, target_y = -314, hint = "松手冻结"},
     {name = "freeze without CursorDown", team_size = 0, source = offer1_path, x = offer_x[1], y = shelf_y,
-        target_x = -340, target_y = -314, hint = "松手冻结", skip_down = true},
+        target_x = -332, target_y = -314, hint = "松手冻结", skip_down = true},
 }
 
 local failures = {}
@@ -486,7 +490,7 @@ do
     click("TeamFront/Team1/Hit")
     assert(shop().team_size == 1 and shop().team_slots[1].id == "pigeon")
     click("TeamFront/Team1/Hit")
-    click("ShopFront/BtnSellHit")
+    click("ShopFront/BtnCtxActionHit")
     local crumbs = shop().foods[2]
     assert(shop().team_size == 0 and crumbs and crumbs.id == "bread_crumbs" and crumbs.cost == 0,
         "selling the lone pigeon must generate free Bread Crumbs")
@@ -496,15 +500,15 @@ do
         local tooltip = stage:FindChild("ShopFront/Tooltip")
         assert(tooltip.visible and tooltip:GetChild("Header").text == "面包屑  食物")
         assert(shop().foods[2].frozen == frozen and stage:FindChild("OfferFront/Food2/FreezeIcon").visible == frozen)
-        assert(stage:FindChild("ShopFront/BtnFreezeLabel").text == action)
+        assert(stage:FindChild("ShopFront/BtnCtxActionLabel").text == action)
         local body = tooltip:GetChild("Body").text
         assert(body:match("[^\n]+$") == note, "unexpected Bread Crumbs hint: " .. body)
     end
     assert_food_hint(false, "冻结", "暂无友军可喂食，可先冻结。")
-    click("ShopFront/BtnFreezeHit")
+    click("ShopFront/BtnCtxActionHit")
     click("OfferFront/Food2/Hit")
     assert_food_hint(true, "解冻", "暂无友军可喂食，已冻结。")
-    click("ShopFront/BtnFreezeHit")
+    click("ShopFront/BtnCtxActionHit")
     click("OfferFront/Food2/Hit")
     assert_food_hint(false, "冻结", "暂无友军可喂食，可先冻结。")
     OnDestroy()
@@ -564,12 +568,12 @@ end
 
 local duel_cases = {
     {name = "replaced source cannot merge", uid = 3, x = team_x[2], y = team_y},
-    {name = "replaced source cannot sell", uid = 3, x = -170, y = -358},
+    {name = "replaced source cannot sell", uid = 3, x = -332, y = -358},
     {name = "new round cannot use old drag", round = 2, x = team_x[2], y = team_y},
     {name = "same source merges at pocket edge", x = team_x[2] + 72, y = team_y, action = 15},
-    {name = "same source sells at boundary", x = -170, y = -358, action = 13},
-    {name = "release outside sell boundary cancels", x = -170, y = -359},
-    {name = "release offscreen cancels", x = -170, y = -361},
+    {name = "same source sells at boundary", x = -332, y = -358, action = 13},
+    {name = "release outside sell boundary cancels", x = -332, y = -359},
+    {name = "release offscreen cancels", x = -332, y = -361},
     {name = "release without coordinates cancels"},
 }
 for _, case in ipairs(duel_cases) do
@@ -1417,9 +1421,9 @@ local function check_two_cancelled_drags(reverse)
     start_interrupted_drag_case("arena", 29)
     local team = stage:FindChild("TeamFront/Team1/Hit")
     local offer = stage:FindChild("OfferFront/Offer2/Hit")
-    local first = drag_to(team, team_x[1], team_y, -170, -314, 75)
+    local first = drag_to(team, team_x[1], team_y, -332, -314, 75)
     interrupt_for_lobby()
-    local second = drag_to(offer, offer_x[2], shelf_y, -340, -314, 76)
+    local second = drag_to(offer, offer_x[2], shelf_y, -332, -314, 76)
     interrupt_for_lobby()
     local releases = {{team, first}, {offer, second}}
     if reverse then releases[1], releases[2] = releases[2], releases[1] end
@@ -1497,7 +1501,6 @@ click("TopHud/BtnLobbyHit")
 click("Overlays/BtnConfirmHit")
 assert(path("LobbyFront").visible)
 click("LobbyFront/BtnCodexHit")
-assert(path("PetpediaFront/Counts").text == "60宠物 1树懒 7召唤 27食物 11装备")
 assert(path("PetpediaFront/TabPetsLabel").text == "宠物 (60)")
 assert(path("PetpediaFront/PageInfo").text == "第 1 / 10 页")
 click("PetpediaFront/BtnNextPageHit")
@@ -1527,8 +1530,6 @@ do
     local p = function(n) return stage:FindChild(n) end
     local tap = function(n) p(n):fire("CursorClick") end
     local C_COACH = common.hex(common.THEME.pad_coach)
-    local C_BTL_COACH = common.hex(common.THEME.cta_battle_coach)
-    local C_BTL_COACH_LIP = common.hex(common.THEME.cta_battle_coach_lip)
 
     tap("LobbyFront/BtnArenaHit")
     -- Step 1 idle: ToastBar shows 引导 1/3 and OfferFrame1 is coach-highlighted
@@ -1570,9 +1571,9 @@ do
     tap("TeamFront/Team1/Hit")
     assert(p("ShopFront/ToastBar").visible and p("ShopFront/ToastBar").text:find("引导 3/3", 1, true),
         "feeding pet must IMMEDIATELY show coach 3/3, got " .. tostring(p("ShopFront/ToastBar").text))
-    assert(p("ShopFront/BtnBattleBg").imageColor == C_BTL_COACH
-        and p("ShopFront/BtnBattleLip").imageColor == C_BTL_COACH_LIP,
-        "Step 3 must highlight BtnBattle face and golden lip")
+    assert(p("ShopFront/BtnBattleBg").imageId == common.ICON_ID.btn_gold
+        and p("ShopFront/BtnBattleBg").imageColor == common.hex("#FFFFFF"),
+        "Step 3 must highlight BtnBattle with native 3D gold plate")
 
     -- BtnCoachSkip cleanly hides ToastBar & never leaks stale hidden '购入'/'喂食' text!
     tap("ShopFront/BtnCoachSkipHit")

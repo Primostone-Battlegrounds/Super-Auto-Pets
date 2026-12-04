@@ -329,12 +329,18 @@ function M.new(opts)
         end
 
         local flash_overlay = slot_opts.flash_overlay
-        if flash_overlay == nil and type(holder.GetChild) == "function" then
-            flash_overlay = holder:GetChild("FlashOverlay")
+        if flash_overlay == false then
+            flash_overlay = nil
+        elseif flash_overlay == nil and type(holder.GetChild) == "function" then
+            local ok_f, child_f = pcall(holder.GetChild, holder, "FlashOverlay")
+            flash_overlay = ok_f and child_f or nil
         end
         local veil_overlay = slot_opts.veil_overlay
-        if veil_overlay == nil and type(holder.GetChild) == "function" then
-            veil_overlay = holder:GetChild("VeilOverlay")
+        if veil_overlay == false then
+            veil_overlay = nil
+        elseif veil_overlay == nil and type(holder.GetChild) == "function" then
+            local ok_v, child_v = pcall(holder.GetChild, holder, "VeilOverlay")
+            veil_overlay = ok_v and child_v or nil
         end
 
         local slot = {

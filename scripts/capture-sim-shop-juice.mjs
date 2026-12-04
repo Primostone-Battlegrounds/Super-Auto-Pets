@@ -404,7 +404,7 @@ actions.push(await captureAction('buy', () => clickRaw('Stage/TeamFront/Team1/Hi
 
 // 2. FREEZE: Offer2 -> Freeze (7g -> 7g)
 click('Stage/OfferFront/Offer2/Hit');
-actions.push(await captureAction('freeze', () => clickRaw('Stage/ShopFront/BtnFreezeHit'), 12));
+actions.push(await captureAction('freeze', () => clickRaw('Stage/ShopFront/BtnCtxActionHit'), 12));
 
 // 3. REROLL: Reroll shelf with Offer2 frozen (7g -> 6g)
 actions.push(await captureAction('reroll', () => clickRaw('Stage/ShopFront/BtnRerollHit'), 15));
@@ -438,7 +438,7 @@ if (!merged) {
 const team2Card = findControl('Stage/TeamFront/Team2/Name');
 const sellSlot = team2Card.visible !== false && team2Card.text !== '' ? 2 : 1;
 click(`Stage/TeamFront/Team${sellSlot}/Hit`);
-actions.push(await captureAction('sell', () => clickRaw('Stage/ShopFront/BtnSellHit'), 13));
+actions.push(await captureAction('sell', () => clickRaw('Stage/ShopFront/BtnCtxActionHit'), 13));
 
 // Pack combined real-simulator animated GIF across all actions
 const allFrames = actions.flatMap(a => a.framePaths);

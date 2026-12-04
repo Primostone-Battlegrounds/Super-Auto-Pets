@@ -226,7 +226,7 @@ if (buildStartupLog) {
   assert.equal(git(['rev-parse', 'HEAD']), build.sourceRevision, 'Simulate from the delivered GIL source revision');
   assert.equal(git(['status', '--porcelain', '--untracked-files=all']), '', 'Simulate delivery from a clean checkout');
 }
-// v3.0.0 Widget budget ledger: single UIControlGroup <= 960
+// v3.0.0 Wave 1 Widget budget ledger: single UIControlGroup <= 996 (official Miliastra limit 1,000)
 assert.ok(controlCount <= WIDGET_BUDGET_CAP, `Control count ${controlCount} exceeds ${WIDGET_BUDGET_CAP} v3 budget!`);
 
 const origMount = LuaRuntime.prototype.mountScript;
@@ -235,7 +235,9 @@ LuaRuntime.prototype.mountScript = function mountWithParams(options) {
   return origMount.call(this, { ...options, params: scriptParameters[name] ?? {} });
 };
 
-const imageAssets = new ImageAssetStore({ cacheDir: path.join(scratchRoot, 'image-cache') });
+const imageAssets = new ImageAssetStore({
+  cacheDir: process.env.QXQY_IMAGE_CACHE_DIR || path.join(scratchRoot, 'image-cache'),
+});
 
 function countExitRequests(session) {
   return session.server.inbound().filter(({ name, values }) =>
@@ -499,14 +501,13 @@ for (const cfg of [
   assert.match(readText('Stage/TopHud/RoundVal'), /第1轮/, 'Arena must start at Round 1');
   assert.match(readText('Stage/ShopFront/ToastBar'), /引导 1\/3/, 'Round-1 non-blocking coach Step 1 must appear in ToastBar');
   assert.equal(findControl('Stage/ShopFront/BtnCoachSkipLabel').visible, true, 'BtnCoachSkip must be visible during coach');
-  assert.equal(findControl('Stage/ShopFront/BtnFreezeBg').visible, false, 'BtnFreeze must be hidden when nothing is selected');
-  assert.equal(findControl('Stage/ShopFront/BtnSellBg').visible, false, 'BtnSell must be hidden when nothing is selected');
+  assert.equal(findControl('Stage/ShopFront/BtnCtxActionBg').visible, false, 'BtnCtxAction must be hidden when nothing is selected');
   if (cfg.canvasId === 'pc-16-9') {
     report.push(await auditAndCapture(`sim-shop-coach-${cfg.tag}.png`, `Shop Round-1 Coach Step 1 Idle (${cfg.tag})`));
   }
   click('Stage/OfferFront/Offer1/Hit');
-  assert.equal(findControl('Stage/ShopFront/BtnFreezeBg').visible, true, 'Selecting Offer1 must reveal contextual BtnFreeze');
-  assert.equal(findControl('Stage/ShopFront/BtnSellBg').visible, false, 'BtnSell must remain hidden when Offer1 is selected');
+  assert.equal(findControl('Stage/ShopFront/BtnCtxActionBg').visible, true, 'Selecting Offer1 must reveal contextual BtnCtxAction');
+  assert.equal(readText('Stage/ShopFront/BtnCtxActionLabel'), '冻结', 'Selecting unfrozen Offer1 must show 冻结');
   assert.match(readText('Stage/ShopFront/ToastBar'), /引导 1\/3.*石台/, 'Selecting Offer1 in Step 1 must guide placing onto highlighted stone pad');
   if (cfg.canvasId === 'pc-16-9') {
     report.push(await auditAndCapture(`sim-coach-step1-sel-${cfg.tag}.png`, `Coach Step 1 Selected + Near Tooltip (${cfg.tag})`));
@@ -541,16 +542,19 @@ for (const cfg of [
   click('Stage/TeamFront/Team2/Hit');
   click('Stage/ShopFront/BtnRerollHit');
   click('Stage/OfferFront/Offer1/Hit');
-  click('Stage/ShopFront/BtnFreezeHit');
+  click('Stage/ShopFront/BtnCtxActionHit');
+  // R4 Freeze fidelity: frozen Offer1 encased in 105020 3D ice cube
+  assert.equal(findControl('Stage/OfferFront/Offer1/FreezeIcon').visible, true, 'Freezing Offer1 must show 3D ice cube');
+  assert.equal(findControl('Stage/OfferFront/Offer1/FreezeIcon').imageId, 105020, 'Frozen pet must use 105020 3D ice cube');
   for (let i = 0; i < 24; i++) simSession.stepPlay(session, 1 / 60);
   click('Stage/OfferFront/Offer2/Hit');
   assertLifeRibbon(true);
   assertFrontSignPaint('我方前排');
   report.push(await auditAndCapture(`sim-shop-${cfg.tag}.png`, `Shop Arena (${cfg.tag})`));
   if (cfg.canvasId === 'pc-16-9') {
-    // Freeze Offer3 (Pigeon, keyword-bearing pet) so Round 2 has Pigeon available to buy onto team
+    // Freeze Offer3 (Pigeon, derived-food generator) so Round 2 has Pigeon available to buy onto team
     click('Stage/OfferFront/Offer3/Hit');
-    click('Stage/ShopFront/BtnFreezeHit');
+    click('Stage/ShopFront/BtnCtxActionHit');
   }
 
   // Arena Battle + translucent floating icon playback controls (speed, pause/play icon, step, skip) + honest Arena HUD
@@ -630,15 +634,18 @@ for (const cfg of [
     click('Stage/TeamFront/Team3/Hit');
     for (let i = 0; i < 24; i++) simSession.stepPlay(session, 1 / 60);
     click('Stage/TeamFront/Team3/Hit');
-    assert.equal(findControl('Stage/ShopFront/BtnSellBg').visible, true, 'Selected team pet must reveal BtnSell');
-    assert.equal(findControl('Stage/ShopFront/BtnFreezeBg').visible, false, 'Selected team pet must keep BtnFreeze hidden');
-    assert.match(readText('Stage/ShopFront/BtnSellLabel'), /出售 \+1/, 'Selected team pet must activate terracotta 出售 +1');
+    assert.equal(findControl('Stage/ShopFront/BtnCtxActionBg').visible, true, 'Selected team pet must reveal unified BtnCtxAction');
+    assert.match(readText('Stage/ShopFront/BtnCtxActionLabel'), /出售 \+1/, 'Selected team pet must activate red 出售 +1');
     assert.equal(findControl('Stage/ShopFront/BtnSellCoin').visible, true, 'BtnSellCoin must be visible when team pet selected');
     assert.match(readText('Stage/ShopFront/Tooltip/TipTierVal'), /^★\d$/, 'Tooltip TipTierVal must show ★N');
-    assert.equal(findControl('Stage/ShopFront/Tooltip/TipCoinIcon').visible, true, 'Tooltip TipCoinIcon must be visible');
-    assert.equal(readText('Stage/ShopFront/Tooltip/TipCoinVal'), '+1', 'Selected team pet TipCoinVal must show +1');
-    assert.match(readText('Stage/ShopFront/Tooltip/Body'), /注：面包屑（免费）/, 'Pigeon tooltip must display G1 normalized keyword glossary');
-    report.push(await auditAndCapture(`sim-shop-tooltip-${cfg.tag}.png`, `Shop Active Sell & Keyword Tooltip (${cfg.tag})`));
+    // R4 Sell fidelity: squad pet tooltip hides buy-price coin & value!
+    assert.equal(findControl('Stage/ShopFront/Tooltip/TipCoinIcon').visible, false, 'R4: Selected team pet must hide buy-price TipCoinIcon');
+    assert.equal(findControl('Stage/ShopFront/Tooltip/TipCoinVal').visible, false, 'R4: Selected team pet must hide buy-price TipCoinVal');
+    // R1 Graphical entity preview: Pigeon shows Bread Crumbs card instead of prose "注：面包屑"
+    assert.equal(findControl('Stage/ShopFront/Tooltip/PreviewBg').visible, true, 'R1: Pigeon tooltip must display graphical PreviewBg');
+    assert.match(readText('Stage/ShopFront/Tooltip/PreviewName'), /面包屑/, 'R1: Pigeon preview card must show 面包屑');
+    assert.doesNotMatch(readText('Stage/ShopFront/Tooltip/Body'), /注：/, 'R1: Body must not duplicate 注： prose when graphical preview is shown');
+    report.push(await auditAndCapture(`sim-shop-tooltip-${cfg.tag}.png`, `Shop Active Sell & Graphical Preview Tooltip (${cfg.tag})`));
   }
 
   // Settings overlay 3-state audio cycle + reduce_flash toggle + AP_AudioBgm signal verification
@@ -664,14 +671,18 @@ for (const cfg of [
   }
   click('Stage/Overlays/BtnCloseHit');
 
-  // 106-entry Petpedia capture on BOTH resolutions
+  // 106-entry Petpedia capture on BOTH resolutions (CardHit3 = Cricket -> verify 44-layer Zombie Cricket preview reuse!)
   click('Stage/TopHud/BtnCodexHit');
   assert.equal(readText('Stage/PetpediaFront/Heading'), '动物图鉴', 'Petpedia heading must be 动物图鉴');
   assert.equal(readText('Stage/PetpediaFront/BtnCloseLabel'), '返回', 'Petpedia close CTA must be 返回');
-  click('Stage/PetpediaFront/CardHit2');
+  click('Stage/PetpediaFront/CardHit3');
   assert.match(readText('Stage/PetpediaFront/DetailTierVal'), /^★\d$/, 'Petpedia DetailTierVal must show ★N');
   assert.equal(findControl('Stage/PetpediaFront/DetailCoinIcon').visible, true, 'Petpedia DetailCoinIcon must be visible');
   assert.match(readText('Stage/PetpediaFront/DetailCoinVal'), /^\d+$/, 'Petpedia DetailCoinVal must show cost');
+  if (readText('Stage/PetpediaFront/DetailHeader') === '蟋蟀') {
+    assert.equal(findControl('Stage/ShopFront/Tooltip/PreviewBg').visible, true, 'R1: Petpedia Cricket must show 44L Zombie Cricket preview');
+    assert.equal(readText('Stage/ShopFront/Tooltip/PreviewName'), '僵尸蟋蟀', 'R1: Petpedia Cricket preview must show 僵尸蟋蟀');
+  }
   report.push(await auditAndCapture(`sim-petpedia-${cfg.tag}.png`, `Petpedia (${cfg.tag})`));
   if (cfg.canvasId === 'pc-16-9') {
     click('Stage/PetpediaFront/BtnTierFilterHit');
@@ -777,6 +788,23 @@ for (const cfg of [
     assert.equal(findControl('Stage/StandingsTable').visible, false);
   }
 
+  // Wave 1 R1+R4 showcase: freeze Offer1 in 105020 3D ice cube and select Cricket (Offer2) for 44-layer Zombie Cricket Tooltip preview
+  if (cfg.fullVerify) {
+    click('Stage/OfferFront/Offer1/Hit');
+    click('Stage/ShopFront/BtnCtxActionHit');
+    assert.equal(findControl('Stage/OfferFront/Offer1/FreezeIcon').visible, true, 'Offer1 must show 105020 ice cube');
+    assert.equal(findControl('Stage/OfferFront/Offer1/FreezeIcon').imageId, 105020, 'Frozen Offer1 uses 105020 ice cube');
+    click('Stage/OfferFront/Offer2/Hit');
+    assert.match(readText('Stage/ShopFront/Tooltip/Header'), /^蟋蟀/, 'solo_room Offer2 must be Cricket');
+    assert.equal(findControl('Stage/ShopFront/Tooltip/PreviewBg').visible, true, 'Cricket tooltip must display 44L preview card');
+    assert.equal(readText('Stage/ShopFront/Tooltip/PreviewName'), '僵尸蟋蟀', 'Cricket tooltip preview must show 僵尸蟋蟀');
+    assert.equal(readText('Stage/ShopFront/Tooltip/PreviewAtkVal'), '1', 'Zombie Cricket preview Atk = 1');
+    assert.equal(readText('Stage/ShopFront/Tooltip/PreviewHpVal'), '1', 'Zombie Cricket preview Hp = 1');
+    report.push(await auditAndCapture(`sim-shop-cricket-preview-${cfg.tag}.png`, `Shop Cricket 44L Preview & Frozen Ice Cube (${cfg.tag})`));
+    click('Stage/OfferFront/Offer1/Hit');
+    click('Stage/ShopFront/BtnCtxActionHit');
+  }
+
   // Buy 2 full-Turtle pets onto Team1 & Team2 and capture solo_room shop
   click('Stage/OfferFront/Offer1/Hit');
   click('Stage/TeamFront/Team1/Hit');
@@ -793,7 +821,7 @@ for (const cfg of [
   assert.equal(findControl('Stage/BattleFront/EnemyHeartIcon').visible, true, 'solo_room Enemy HUD must show real lives');
   assert.equal(findControl('Stage/BattleFront/EnemyWinIcon').visible, true, 'solo_room Enemy HUD must show real wins');
   assert.equal(findControl('Stage/BattleFront/EnemyRoundIcon').visible, true, 'solo_room Enemy HUD must show real round');
-  assert.equal(readText('Stage/BattleFront/EnemyHeartVal'), '5', 'solo_room frame-0 enemy HUD must show pre-battle lives (zero spoiler)');
+  assert.match(readText('Stage/BattleFront/EnemyHeartVal'), /^5\s+0\s+1$/, 'solo_room frame-0 enemy HUD must show pre-battle lives, wins, round (zero spoiler)');
   const { paint: battleStartPaint } = simSession.playSnapshot(session, { paint: true });
   for (let i = 1; i <= 5; i++) {
     const heart = findControl(`Stage/Heart${i}`);

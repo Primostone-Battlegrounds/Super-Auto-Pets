@@ -388,31 +388,44 @@ local function render_battle_huds(stage, battle_front, vm, bvm)
     e_tag.text = e_name
 
     local eh_ico, eh_val = common.opt_child(battle_front, "EnemyHeartIcon"), common.opt_child(battle_front, "EnemyHeartVal")
-    local ew_ico, ew_val = common.opt_child(battle_front, "EnemyWinIcon"), common.opt_child(battle_front, "EnemyWinVal")
-    local er_ico, er_val = common.opt_child(battle_front, "EnemyRoundIcon"), common.opt_child(battle_front, "EnemyRoundVal")
+    local ew_ico = common.opt_child(battle_front, "EnemyWinIcon")
+    local er_ico = common.opt_child(battle_front, "EnemyRoundIcon")
 
-    if eh_ico and eh_val then
-        common.set_img_vis(eh_ico, show_e_lives); common.set_img_vis(eh_val, show_e_lives)
+    if eh_ico then
+        common.set_img_vis(eh_ico, show_e_lives)
         if show_e_lives then
-            local hx = show_e_wins and 362 or 432
-            eh_ico:SetAnchoredPosition(hx, -322)
-            eh_val:SetAnchoredPosition(hx + 38, -322)
-            eh_val.text = tostring(e.lives)
+            eh_ico:SetAnchoredPosition(show_e_wins and 362 or 434, -322)
+            common.apply_heart_sprite(eh_ico, true)
         end
     end
-    if ew_ico and ew_val then
-        common.set_img_vis(ew_ico, show_e_wins); common.set_img_vis(ew_val, show_e_wins)
-        if show_e_wins then
-            ew_ico:SetAnchoredPosition(450, -322)
-            ew_val:SetAnchoredPosition(488, -322)
-            ew_val.text = tostring(e.wins)
-        end
+    if ew_ico then
+        common.set_img_vis(ew_ico, show_e_wins)
+        if show_e_wins then ew_ico:SetAnchoredPosition(432, -322) end
     end
-    if er_ico and er_val then
-        common.set_img_vis(er_ico, true); common.set_img_vis(er_val, true)
-        er_ico:SetAnchoredPosition(540, -322)
-        er_val:SetAnchoredPosition(578, -322)
-        er_val.text = tostring(e_round)
+    if er_ico then
+        common.set_img_vis(er_ico, true)
+        er_ico:SetAnchoredPosition((show_e_lives and show_e_wins) and 506 or (show_e_lives and 516 or 538), -322)
+    end
+    if eh_val then
+        common.set_img_vis(eh_val, true)
+        if show_e_lives and show_e_wins then
+            eh_val:SetAnchoredPosition(496, -322)
+            if eh_val.SetSizeDelta then eh_val:SetSizeDelta(236, 34) end
+            local lv_s, wn_s = tostring(e.lives), tostring(e.wins)
+            local gap1 = #lv_s >= 2 and "             " or "               "
+            local gap2 = #wn_s >= 2 and "             " or "               "
+            eh_val.text = lv_s .. gap1 .. wn_s .. gap2 .. tostring(e_round)
+        elseif show_e_lives then
+            eh_val:SetAnchoredPosition(532, -322)
+            if eh_val.SetSizeDelta then eh_val:SetSizeDelta(164, 34) end
+            local lv_s = tostring(e.lives)
+            local gap = #lv_s >= 2 and "               " or "                 "
+            eh_val.text = lv_s .. gap .. tostring(e_round)
+        else
+            eh_val:SetAnchoredPosition(584, -322)
+            if eh_val.SetSizeDelta then eh_val:SetSizeDelta(60, 34) end
+            eh_val.text = tostring(e_round)
+        end
     end
 end
 
@@ -433,10 +446,11 @@ local function apply_perk_icon(node, perk_id, x, y, shield_scale)
     end
 end
 
--- Wave 2: 3 rotating battle right-half biomes (0 per-frame writes; cached by stage + biome_idx).
+-- Wave 2 + Wave 1 R3: 3 rotating battle right-half biomes (0 per-frame writes; cached by stage + biome_idx).
 local BATTLE_BIOMES = {
     { -- Round 1, 4, 7...: Dusk Terracotta Canyon
         sky = common.hex("#C4806B"),
+        sky_grad = common.hex("#FFE2C2", 115),
         peak_l = common.hex("#A6624D", 214),
         peak_r = common.hex("#965440", 204),
         hill = common.hex("#B67D66"),
@@ -447,6 +461,7 @@ local BATTLE_BIOMES = {
     },
     { -- Round 2, 5, 8...: Twilight Pine Valley
         sky = common.hex("#6D93B0"),
+        sky_grad = common.hex("#C8E4F8", 115),
         peak_l = common.hex("#53768C", 214),
         peak_r = common.hex("#47687D", 204),
         hill = common.hex("#5B8770"),
@@ -457,6 +472,7 @@ local BATTLE_BIOMES = {
     },
     { -- Round 3, 6, 9...: Amethyst Storybook Cavern
         sky = common.hex("#7A6B99"),
+        sky_grad = common.hex("#CFC2EB", 115),
         peak_l = common.hex("#635482", 214),
         peak_r = common.hex("#574875", 204),
         hill = common.hex("#86759E"),
@@ -483,10 +499,12 @@ local function ensure_shake_overscan(stage)
     if rbg then
         local msky = common.opt_child(rbg, "MesaSkyTop")
         if msky then msky:SetAnchoredPosition(18, 228); msky:SetSizeDelta(676, 336) end
+        local bgrad = common.opt_child(rbg, "BiomeSkyGrad")
+        if bgrad then bgrad:SetAnchoredPosition(18, 228); bgrad:SetSizeDelta(676, 336) end
         local mgnd = common.opt_child(rbg, "MesaGround")
         if mgnd then mgnd:SetAnchoredPosition(18, -126); mgnd:SetSizeDelta(676, 540) end
         local seam = common.opt_child(rbg, "BiomeSeam")
-        if seam then seam:SetAnchoredPosition(-318, 0); seam:SetSizeDelta(4, 792) end
+        if seam then seam:SetAnchoredPosition(-318, 0); seam:SetSizeDelta(18, 792) end
     end
 end
 
@@ -500,6 +518,8 @@ local function apply_battle_biome(stage, round)
     if not rbg then return biome.shadow end
     local sky = common.opt_child(rbg, "MesaSkyTop")
     if sky then sky.imageColor = biome.sky end
+    local bgrad = common.opt_child(rbg, "BiomeSkyGrad")
+    if bgrad then bgrad.imageColor = biome.sky_grad end
     local pl = common.opt_child(rbg, "BiomePeakL")
     if pl then pl.imageColor = biome.peak_l end
     local pr = common.opt_child(rbg, "BiomePeakR")

@@ -343,7 +343,7 @@ test('Turtle compile-time friendDuel switch controls BtnDuel while preserving so
   assert.ok(friendMetrics.maxChildren <= 48);
 });
 
-test('Turtle v3.0.0 PortraitPool (11x44L+2x20L) and shared StandingsTable stay within 960-widget and 48-children budgets', () => {
+test('Turtle v3.0.0 PortraitPool (11x44L+2x20L), 44L Tooltip Preview, and shared StandingsTable stay within 996-widget and 48-children budgets', () => {
   assert.deepEqual(PORTRAIT_CAPACITIES, [44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 20, 20]);
   for (const [label, layout] of [
     ['diagnostic', turtleLayout()],
@@ -363,9 +363,14 @@ test('Turtle v3.0.0 PortraitPool (11x44L+2x20L) and shared StandingsTable stay w
       assert.ok(slot.children.length <= 48, `${label} ${slot.name} direct children <= 48`);
     });
 
-    // Shared structured 8-row StandingsTable exists with 40 flat controls (8 x 5)
+    // Dedicated 44-layer Tooltip preview portrait (independent of 13-slot PortraitPool)
+    const previewPortrait = at(layout, 'Stage/ShopFront/Tooltip/PreviewPortrait');
+    assert.ok(previewPortrait, `${label} missing Tooltip/PreviewPortrait`);
+    assert.equal(previewPortrait.children.filter(c => /^Layer\d+$/u.test(c.name)).length, 44, `${label} PreviewPortrait must have 44 layers`);
+
+    // Shared structured 8-row StandingsTable with 32 flat controls (8 x 4: Text + Heart + Trophy + merged Life/Win)
     const standings = at(layout, 'Stage/StandingsTable');
-    assert.equal(standings.children.length, 40, `${label} StandingsTable flat 8x5 child count`);
+    assert.equal(standings.children.length, 32, `${label} StandingsTable flat 8x4 child count`);
     assert.equal(at(layout, 'Stage/Overlays').children.some(c => c.name === 'StandingsBody'), false, `${label} legacy StandingsBody removed`);
     assert.equal(at(layout, 'Stage/SettlementFront').children.some(c => c.name === 'RanksLeft' || c.name === 'SelfRowBg'), false, `${label} legacy settlement ranks removed`);
 
@@ -375,17 +380,29 @@ test('Turtle v3.0.0 PortraitPool (11x44L+2x20L) and shared StandingsTable stay w
     for (const removed of ['OfferPaper1', 'OfferPaper5', 'FoodPaper1', 'FoodPaper2', 'RewardPaper']) {
       assert.equal(unitBaseNames.has(removed), false, `${label} ${removed} reclaimed`);
     }
+    const shopFrontNames = new Set(at(layout, 'Stage/ShopFront').children.map(c => c.name));
+    for (const removed of ['BtnFreezeBg', 'BtnSellBg', 'BtnRerollLip', 'BtnBattleLip', 'CtxActionLip']) {
+      assert.equal(shopFrontNames.has(removed), false, `${label} ShopFront/${removed} reclaimed`);
+    }
+    assert.equal(at(layout, 'Stage/SettlementFront').children.some(c => c.name === 'BtnNextRoundLip'), false, `${label} BtnNextRoundLip reclaimed`);
+    assert.equal(at(layout, 'Stage/PetpediaFront').children.some(c => c.name === 'Counts'), false, `${label} PetpediaFront/Counts reclaimed`);
+    const battleFrontNames = new Set(at(layout, 'Stage/BattleFront').children.map(c => c.name));
+    assert.equal(battleFrontNames.has('EnemyWinVal') || battleFrontNames.has('EnemyRoundVal'), false, `${label} EnemyWinVal/EnemyRoundVal reclaimed`);
 
-    // Wave 2 scene depth, rotating battle biome pool, Lobby brand, and 3D Settlement CTA
+    // Wave 1 R1/R2/R3 scene depth, unified BtnCtxAction, ToastBg, 44L Tooltip preview, and single-sprite 3D CTAs
     for (const reqPath of [
-      'Stage/SceneBg/CloudR', 'Stage/SceneBg/MtnFarL', 'Stage/SceneBg/TreeL',
-      'Stage/SceneBg/BushMidL', 'Stage/SceneBg/FenceProp', 'Stage/SceneBg/FgFlower',
+      'Stage/SceneBg/SkyGrad', 'Stage/SceneBg/CloudR', 'Stage/SceneBg/MtnFarL', 'Stage/SceneBg/TreeL',
+      'Stage/SceneBg/BushMidL', 'Stage/SceneBg/FenceProp', 'Stage/SceneBg/FgFlower', 'Stage/SceneBg/FgFlowerR',
+      'Stage/SceneBg/ShopGrassFringeL', 'Stage/SceneBg/ShopGrassFringeR',
+      'Stage/SceneBg/BattleRightBg/BiomeSkyGrad',
       'Stage/SceneBg/BattleRightBg/BiomePeakL', 'Stage/SceneBg/BattleRightBg/BiomePeakR',
       'Stage/SceneBg/BattleRightBg/BiomePropA', 'Stage/SceneBg/BattleRightBg/BiomeSeam',
       'Stage/LobbyFront/BrandBunting', 'Stage/LobbyFront/BrandMedallion',
-      'Stage/SettlementFront/BtnNextRoundLip', 'Stage/SettlementFront/BtnNextRoundBg',
+      'Stage/ShopFront/BtnCtxActionBg', 'Stage/ShopFront/BtnCtxActionHit', 'Stage/ShopFront/ToastBg',
+      'Stage/ShopFront/Tooltip/PreviewBg', 'Stage/ShopFront/Tooltip/PreviewName',
+      'Stage/SettlementFront/BtnNextRoundBg', 'Stage/Overlays/ScrimHit',
     ]) {
-      assert.ok(at(layout, reqPath), `${label} missing Wave 2 control ${reqPath}`);
+      assert.ok(at(layout, reqPath), `${label} missing Wave 1 control ${reqPath}`);
     }
   }
 });

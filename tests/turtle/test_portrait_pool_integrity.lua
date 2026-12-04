@@ -120,6 +120,8 @@ local function make_stage()
         make_node("Name"), make_node("Hit"),
     })
 
+    local preview_layers = {}
+    for l = 1, 44 do preview_layers[l] = make_node("Layer" .. l) end
     local shop_front = make_node("ShopFront", {
         make_node("FrontSign"), make_node("ShelfSign"),
         make_node("BtnFoodNextLabel"), make_node("BtnFoodNextHit"),
@@ -128,11 +130,15 @@ local function make_stage()
             make_node("TipTierBg"), make_node("TipTierVal"),
             make_node("TipCoinIcon"), make_node("TipCoinVal"),
             make_node("Body"),
+            make_node("PreviewBg"), make_node("PreviewPortrait", preview_layers),
+            make_node("PreviewName"), make_node("PreviewDesc"),
+            make_node("PreviewAtkFace"), make_node("PreviewAtkVal"),
+            make_node("PreviewHpFace"), make_node("PreviewHpVal"),
+            make_node("PreviewPerkIcon"),
         }),
         make_node("BtnRerollBg"), make_node("BtnRerollLabel"), make_node("BtnRerollHit"), make_node("BtnRerollCoin"),
-        make_node("BtnFreezeBg"), make_node("BtnFreezeLabel"), make_node("BtnFreezeHit"),
-        make_node("BtnSellBg"), make_node("BtnSellLabel"), make_node("BtnSellHit"), make_node("BtnSellCoin"),
-        make_node("ToastBar"),
+        make_node("BtnCtxActionBg"), make_node("BtnCtxActionLabel"), make_node("BtnCtxActionHit"), make_node("BtnSellCoin"),
+        make_node("ToastBg"), make_node("ToastBar"),
         make_node("BtnBattleBg"), make_node("BtnBattleLabel"), make_node("BtnBattleHit"),
     })
 
