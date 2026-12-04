@@ -1086,8 +1086,13 @@ function tests.friend_1v1_reconnect_on_disable_enable_and_full_destroy_rebuild_a
     assert(ctl1.bridge.is_disconnected() == true)
     assert(not ctl1.bridge.send_shop_action("reroll", {}))
     assert(ctl1.attach())
-    bus.deliver("p2", "AP_DuelSnapshot", {2, 2, 65538, 0, false, false, 1, 4, 1, 0, 0, 52, 0, 4, 3, 0})
-    assert(ctl1.bridge.is_disconnected() == false and ctl1.bridge.send_shop_action("reroll", {}))
+    local recovery = bus.sent[#bus.sent]
+    assert(recovery.name == "AP_AuthAction" and recovery.values[4] == 2
+        and recovery.values[5] == 0 and recovery.values[8] > 0)
+    bus.deliver("p2", "AP_DuelSnapshot", {2, 2, 65538, 0, false, false, 1, 4, 1, 0, 0, 52, recovery.values[8], 4, 3, 0})
+    assert(not ctl1.bridge.is_disconnected() and not ctl1.bridge.send_shop_action("reroll", {}))
+    bus.deliver("p2", "AP_DuelMarket", {65538, 4, make_rel_shop(2, 10, 2)})
+    assert(ctl1.bridge.send_shop_action("reroll", {}))
 
     -- 3. Full OnDestroy -> OnStart rebuild recovery!
     ctl1.destroy()

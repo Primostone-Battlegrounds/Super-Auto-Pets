@@ -344,6 +344,10 @@ local function is_room_stock_drag(vm, d)
     return vm.hud and vm.hud.authority == "server" and (d.kind == "pet" or d.kind == "food")
 end
 
+local function can_preview_shop_drag(vm, d)
+    return not is_room_stock_drag(vm, d) or same_drag_source(vm, d)
+end
+
 local function reset_press_pops()
     for _, item in pairs(press_pops) do
         if item.bg and item.bg.alive then pcall(item.bg.SetLocalScale, item.bg, 1, 1, 1) end
@@ -459,8 +463,11 @@ local function refresh_all()
                 feedback_ttl = 4.0
             end
         end
+        if drag and is_room_stock_drag(vm, drag) and drag.session.online_bridge.is_disconnected() then
+            cancel_shop_input(feedback_ttl > 0, vm)
+        end
         ui_shop.render(stage, pool, vm, {food_offset = food_offset, show_fb = feedback_ttl > 0})
-        if drag and is_room_stock_drag(vm, drag) and not overlay_open() and same_drag_source(vm, drag) then
+        if drag and is_room_stock_drag(vm, drag) and not overlay_open() and can_preview_shop_drag(vm, drag) then
             ui_shop.render_drag_preview(stage, pool, vm, drag, feedback_ttl > 0)
         end
     elseif scr == "battle" then ui_battle.render(stage, pool, vm, raw_client.pet_index, idle_clock)
@@ -559,6 +566,8 @@ end
 
 same_drag_source = function(vm, d)
     if d.session ~= raw_client.session or not vm.shop or d.round ~= vm.shop.round then return false end
+    if vm.mode == "friend_duel" and is_room_stock_drag(vm, d)
+        and not d.session.online_bridge.is_shop_stock_current() then return false end
     local item = drag_source_item(vm, d.kind, d.index)
     if not item then return false end
     if d.kind == "team" then
@@ -684,12 +693,14 @@ local function wire_shop_slot(path, kind, idx)
             lx, ly = lx or src.base_x, ly or src.base_y
             local is_server = vm and vm.hud and vm.hud.authority == "server"
             local tk, ti = hit_test_drop(lx, ly, kind, src.item, is_server)
-            drag = {
+            local candidate = {
                 press = press, kind = kind, index = ri, slot_idx = idx,
                 session = raw_client.session, round = vm.shop.round,
                 tag = src.tag, base_x = src.base_x, base_y = src.base_y, item = src.item,
                 x = lx, y = ly, target_kind = tk, target_idx = ti,
             }
+            if not can_preview_shop_drag(vm, candidate) then return end
+            drag = candidate
             if audio then audio.play("select", raw_client.settings.sound_enabled) end
             ui_shop.render_drag_preview(stage, pool, vm, drag, feedback_ttl > 0)
         end)
@@ -698,7 +709,7 @@ local function wire_shop_slot(path, kind, idx)
         bind_ev(hit, DRAG, function(event)
             if not owns_drag(event) or overlay_open() or not raw_client or raw_client.screen ~= "shop" then return end
             local vm = app.view_model()
-            if is_room_stock_drag(vm, drag) and not same_drag_source(vm, drag) then return end
+            if not can_preview_shop_drag(vm, drag) then return end
             local lx, ly = event_to_stage_pos(event)
             if lx and ly then
                 drag.x, drag.y = lx, ly
@@ -1208,7 +1219,7 @@ function OnUpdate(dt)
                 if feedback_ttl <= 0 then
                     feedback_ttl = 0
                     local vm = app.view_model()
-                    if drag then
+                    if drag and can_preview_shop_drag(vm, drag) then
                         ui_shop.render_drag_preview(stage, pool, vm, drag, false)
                     else
                         ui_shop.render(stage, pool, vm, {food_offset = food_offset, show_fb = false})
