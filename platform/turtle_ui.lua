@@ -400,15 +400,25 @@ local function refresh_all()
     if not app or not stage then return end
     local vm = app.view_model()
     local scr, bg = vm.screen, stage:GetChild("SceneBg")
+    local show_shelf = scr == "shop" or scr == "lobby"
     common.set_vis(bg:GetChild("BattleRightBg"), scr == "battle")
-    common.set_vis(bg:GetChild("WoodShelfBg"), scr == "shop" or scr == "lobby")
+    common.set_vis(bg:GetChild("WoodShelfBg"), show_shelf)
+    common.set_img_vis(common.opt_child(bg, "ShopGrassFringeL"), show_shelf)
+    common.set_img_vis(common.opt_child(bg, "ShopGrassFringeR"), show_shelf)
     common.set_img_vis(common.opt_child(bg, "FenceProp"), scr ~= "battle")
+    local show_flower = scr == "lobby" or scr == "battle"
     local fg_flower = common.opt_child(bg, "FgFlower")
     if fg_flower then
-        local show_flower = scr == "lobby" or scr == "battle"
         common.set_img_vis(fg_flower, show_flower)
         if show_flower then
-            if scr == "lobby" then fg_flower:SetAnchoredPosition(-556, 14) else fg_flower:SetAnchoredPosition(-580, -238) end
+            if scr == "lobby" then fg_flower:SetAnchoredPosition(-566, 14) else fg_flower:SetAnchoredPosition(-580, -238) end
+        end
+    end
+    local fg_flower_r = common.opt_child(bg, "FgFlowerR")
+    if fg_flower_r then
+        common.set_img_vis(fg_flower_r, show_flower)
+        if show_flower then
+            if scr == "lobby" then fg_flower_r:SetAnchoredPosition(566, 14) else fg_flower_r:SetAnchoredPosition(580, -238) end
         end
     end
     if scr ~= "battle" then stage:SetAnchoredPosition(0, 0) end
@@ -418,6 +428,9 @@ local function refresh_all()
         if g then common.set_vis(g, false) end
     end
     common.hide_life_stats(stage)
+    if scr ~= "shop" and scr ~= "petpedia" and pool and type(pool.clear_preview) == "function" then
+        pool.clear_preview()
+    end
     if scr ~= "shop" then
         cancel_shop_input(false, vm)
         ui_shop.reset_juice(pool, stage)
@@ -432,6 +445,8 @@ local function refresh_all()
             common.set_btn_vis(front, "BtnArena", false)
             common.set_btn_vis(front, "BtnRoom", false)
             common.set_btn_vis(front, "BtnExit", solo_terminal_exit.retry)
+            local bases = common.opt_child(stage, "UnitBases")
+            if bases then common.set_img_vis(common.opt_child(bases, "OfferFrame4"), solo_terminal_exit.retry == true) end
             front:GetChild("BtnExitLabel").text = "重试退出"
             front:GetChild("LobbyTip").text = solo_terminal_exit.retry
                 and "未能确认退出请求是否送达，可重试退出。"
@@ -482,11 +497,19 @@ local function refresh_all()
     elseif scr == "battle" then ui_battle.render(stage, pool, vm, raw_client.pet_index, idle_clock)
     elseif scr == "settlement" then
         local scrim = common.opt_child(stage, "ModalScrim")
-        if scrim then common.set_vis(scrim, true) end
+        if scrim then
+            common.set_plate_image(scrim, common.ICON_ID.rect, common.hex(common.THEME.scrim, 133))
+            scrim:SetAnchoredPosition(0, 0); scrim:SetSizeDelta(1280, 720)
+            common.set_vis(scrim, true)
+        end
         ui_overlays.render_settlement(stage, pool, vm)
     elseif scr == "petpedia" then
         local scrim = common.opt_child(stage, "ModalScrim")
-        if scrim then common.set_vis(scrim, true) end
+        if scrim then
+            common.set_plate_image(scrim, common.ICON_ID.rect, common.hex(common.THEME.scrim, 133))
+            scrim:SetAnchoredPosition(0, 0); scrim:SetSizeDelta(1280, 720)
+            common.set_vis(scrim, true)
+        end
         ui_overlays.render_petpedia(stage, pool, vm)
     end
 
@@ -506,7 +529,13 @@ end
 local function on_click(path, fn, name_action, can_click)
     local is_overlay = string.sub(path, 1, 9) == "Overlays/"
     local is_settings = path:find("Overlays/SettingsBody/", 1, true) == 1
-    bind_ev(stage:FindChild(path), CLICK, function()
+    local node = stage:FindChild(path)
+    bind_ev(node, DOWN, function()
+        if solo_terminal_exit and not (solo_terminal_exit.retry and path == "LobbyFront/BtnExitHit") then return end
+        if not is_overlay and overlay_open() and not app.team_name_picker() then return end
+        trigger_press_pop(path)
+    end)
+    bind_ev(node, CLICK, function()
         if solo_terminal_exit and not (solo_terminal_exit.retry and path == "LobbyFront/BtnExitHit") then return end
         if app.team_name_picker() then
             if name_action then name_action(); refresh_all() end
@@ -601,12 +630,11 @@ local function hit_test_drop(lx, ly, src_kind, src_item, is_server)
             return "board", nil
         end
     end
-    if src_kind == "team" and math.abs(lx - (-170)) <= 84 and math.abs(ly - (-314)) <= 44 then
-        return "sell", nil
-    end
-    if (src_kind == "pet" or src_kind == "food" or (src_kind == "reward" and not is_server))
-        and math.abs(lx - (-340)) <= 82 and math.abs(ly - (-314)) <= 44 then
-        return "freeze", nil
+    if math.abs(lx - (-332)) <= 92 and math.abs(ly - (-314)) <= 44 then
+        if src_kind == "team" then return "sell", nil end
+        if src_kind == "pet" or src_kind == "food" or (src_kind == "reward" and not is_server) then
+            return "freeze", nil
+        end
     end
     return nil, nil
 end
@@ -911,7 +939,7 @@ update_confirm_hit = function(kind, owner)
             app.select_team_name_word("suffix", 3)
         else
             if picker then return end
-            press, drag = nil, nil
+            cancel_shop_input(false)
             if kind == "abandon" then
                 if raw_client.confirm_abandon ~= owner then return end
                 app.close_abandon()
@@ -1018,13 +1046,14 @@ local function wire_all()
         refresh_all()
     end)
     on_click("ShopFront/BtnRerollHit", function() food_offset = 0; app.reroll() end)
-    on_click("ShopFront/BtnFreezeHit", function()
+    on_click("ShopFront/BtnCtxActionHit", function()
         local sel = raw_client.shop_ctrl and raw_client.shop_ctrl.selection
-        if sel and (sel.kind == "pet" or sel.kind == "food" or sel.kind == "reward") then app.toggle_freeze(sel.kind, sel.index) end
-    end)
-    on_click("ShopFront/BtnSellHit", function()
-        local sel = raw_client.shop_ctrl and raw_client.shop_ctrl.selection
-        if sel and sel.kind == "team" then app.sell_pet(sel.index) end
+        if not sel then return end
+        if sel.kind == "team" then
+            app.sell_pet(sel.index)
+        elseif sel.kind == "pet" or sel.kind == "food" or sel.kind == "reward" then
+            app.toggle_freeze(sel.kind, sel.index)
+        end
     end)
     on_click("ShopFront/BtnCoachSkipHit", function()
         feedback_ttl = 0

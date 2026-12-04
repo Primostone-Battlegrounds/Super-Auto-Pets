@@ -213,7 +213,7 @@ if arg and arg[1] == "--solo-mode-switch" then
         press("TeamFront/Team" .. pair[2] .. "/")
     end
     press("OfferFront/Food1/")
-    press("ShopFront/BtnFreeze")
+    press("ShopFront/BtnCtxAction")
     local shop = view().shop
     assert(shop.team_size == 3 and shop.gold == 1 and shop.foods[1].frozen)
     press("ShopFront/BtnBattle")
@@ -266,7 +266,7 @@ if arg and arg[1] == "--solo-mode-switch" then
     press("OfferFront/Offer1/")
     press("TeamFront/Team1/")
     press("OfferFront/Food1/")
-    press("ShopFront/BtnFreeze")
+    press("ShopFront/BtnCtxAction")
     local room_shop = view().shop
     local room_pet = assert(room_shop.team[1])
     assert(room_shop.team_size == 1 and room_shop.gold == 7 and room_shop.foods[1].frozen)
@@ -1785,7 +1785,7 @@ for _, mode in ipairs({
                 for i = 1, 5 do
                     local heart = node("Stage/Heart" .. i)
                     assert(heart.visible == true)
-                    assert(heart.imageColor == (i <= filled and 0xffe03a4a or 0xffc5b6a2),
+                    assert(heart.imageColor == (i <= filled and 0xffffffff or 0xff9e9386),
                         ("heart %d has the wrong color at %d lives"):format(i, filled))
                 end
             end
@@ -1831,9 +1831,8 @@ for _, canvas in ipairs({{1600, 900}, {1280, 720}, {960, 540}}) do
                 "Round-1 Step 1 coach prompt must appear in ToastBar")
             assert(node("ShopFront/BtnCoachSkipHit").active, "skip coach button must be active during coach")
 
-            -- Strictly contextual Freeze & Sell: hidden when idle!
-            assert(not node("ShopFront/BtnFreezeBg").visible and not node("ShopFront/BtnFreezeHit").active)
-            assert(not node("ShopFront/BtnSellBg").visible and not node("ShopFront/BtnSellHit").active)
+            -- Strictly contextual Freeze & Sell (unified BtnCtxAction): hidden when idle!
+            assert(not node("ShopFront/BtnCtxActionBg").visible and not node("ShopFront/BtnCtxActionHit").active)
 
             tap("ShopFront/BtnBattleHit")
             local feedback = assert(app.view_model().last_feedback).text
@@ -1856,8 +1855,8 @@ for _, canvas in ipairs({{1600, 900}, {1280, 720}, {960, 540}}) do
             tap("OfferFront/Offer1/Hit")
             local tooltip, body = node("ShopFront/Tooltip"), node("ShopFront/Tooltip/Body")
             assert(tooltip.visible and body.text and body.text ~= "", "pet selection must show near-object tooltip")
-            assert(node("ShopFront/BtnFreezeBg").visible and node("ShopFront/BtnFreezeHit").active, "selecting offer reveals Freeze")
-            assert(not node("ShopFront/BtnSellBg").visible and not node("ShopFront/BtnSellHit").active, "Sell remains hidden when offer selected")
+            assert(node("ShopFront/BtnCtxActionBg").visible and node("ShopFront/BtnCtxActionHit").active, "selecting offer reveals contextual Freeze")
+            assert(node("ShopFront/BtnCtxActionLabel").text == "冻结", "selecting unfrozen offer shows 冻结 on BtnCtxAction")
             local function pointer(x, y)
                 local scale = width / 1280
                 return {touchId = 2, GetUIPos = function() return width / 2 + x * scale, height / 2 + y * scale end}

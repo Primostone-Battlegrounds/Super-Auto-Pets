@@ -345,7 +345,7 @@ local function switch_arena_food_group()
     local hit = node("ShopFront/BtnFoodNextHit")
     assert(not label.visible and not hit.active, "two foods must not show the switch")
     click("TeamFront/Team2/Hit")
-    click("ShopFront/BtnSellHit")
+    click("ShopFront/BtnCtxActionHit")
 
     for index, names in ipairs({
         {"纸杯蛋糕", "蜂蜜"}, {"面包屑"}, {"蜂蜜", "面包屑"}, {"纸杯蛋糕", "蜂蜜"},
@@ -426,7 +426,7 @@ local function skip_empty_arena_food_group()
     end
     for slot = 4, 2, -1 do
         click("TeamFront/Team" .. slot .. "/Hit")
-        click("ShopFront/BtnSellHit")
+        click("ShopFront/BtnCtxActionHit")
     end
     local foods = app.view_model().shop.foods
     for slot = 3, 5 do assert(foods[slot].id == "bread_crumbs") end
@@ -441,7 +441,7 @@ local function skip_empty_arena_food_group()
         "the next nonempty food group must expose slot 5")
     click("OfferFront/Food1/Hit")
     assert(node("ShopFront/Tooltip/Header").text == "面包屑  食物")
-    click("ShopFront/BtnFreezeHit")
+    click("ShopFront/BtnCtxActionHit")
     foods = app.view_model().shop.foods
     assert(foods[5].frozen and not foods[1].frozen and not foods[2].frozen)
 
@@ -467,7 +467,7 @@ local function align_even_arena_food_group()
     end
     local function sell(slot)
         click("TeamFront/Team" .. slot .. "/Hit")
-        click("ShopFront/BtnSellHit")
+        click("ShopFront/BtnCtxActionHit")
     end
     local function advance()
         start_food_test_battle(app, click)
@@ -514,7 +514,7 @@ local function align_even_arena_food_group()
     click(next_food)
     assert(node("OfferFront/Food2").visible and node("OfferFront/Food2/TopRight").text == "免费")
     local old_tooltip_visible = tooltip.visible
-    click("ShopFront/BtnFreezeHit")
+    click("ShopFront/BtnCtxActionHit")
     foods = app.view_model().shop.foods
     assert(not old_tooltip_visible and not foods[2].frozen and not foods[4].frozen,
         "leaving a food page must close its tooltip and block freeze on hidden food")
@@ -531,7 +531,7 @@ local function align_even_arena_food_group()
     foods = app.view_model().shop.foods
     assert(foods[5].empty and foods[6].empty and foods[4].id == "bread_crumbs")
     select_food(2, 4)
-    click("ShopFront/BtnFreezeHit")
+    click("ShopFront/BtnCtxActionHit")
     assert(app.view_model().shop.foods[4].frozen, "after five to four slots, visible slot 2 must still freeze original slot 4")
 
     click(next_food)
@@ -547,7 +547,7 @@ end
 
 local function battle_hud_lifecycle()
     local common = require("turtle_ui_common")
-    local red, gray = common.hex(common.THEME.heart_on), common.hex(common.THEME.heart_off)
+    local red, gray = common.hex("#FFFFFF"), common.hex(common.THEME.heart_off)
     local failures, reported = {}, {}
     local function expect(label, actual, expected)
         if actual ~= expected and not reported[label] then
@@ -566,13 +566,19 @@ local function battle_hud_lifecycle()
             expect(label .. " heart " .. i .. " visibility", heart.visible, true)
             expect(label .. " heart " .. i .. " color", heart.imageColor, i <= player and red or gray)
         end
-        local enemy_lives = node("BattleFront/EnemyHeartVal")
-        expect(label .. " enemy lives visibility", enemy_lives.visible, true)
-        expect(label .. " enemy lives", enemy_lives.text, tostring(enemy))
+        local enemy_stats = node("BattleFront/EnemyHeartVal")
+        expect(label .. " enemy stats visibility", enemy_stats.visible, true)
+        expect(label .. " enemy heart icon visibility", node("BattleFront/EnemyHeartIcon").visible, true)
+        local tokens = {}
+        for tok in tostring(enemy_stats.text or ""):gmatch("%S+") do tokens[#tokens + 1] = tok end
+        expect(label .. " enemy lives", tokens[1], tostring(enemy))
         if enemy_wins ~= nil then
-            expect(label .. " enemy wins", node("BattleFront/EnemyWinVal").text, tostring(enemy_wins))
+            expect(label .. " enemy win icon visibility", node("BattleFront/EnemyWinIcon").visible, true)
+            expect(label .. " enemy wins", tokens[2], tostring(enemy_wins))
+            expect(label .. " enemy round", tokens[3], tostring(round))
         else
-            expect(label .. " enemy wins visibility", node("BattleFront/EnemyWinVal").visible, false)
+            expect(label .. " enemy win icon visibility", node("BattleFront/EnemyWinIcon").visible, false)
+            expect(label .. " enemy round", tokens[2], tostring(round))
             expect(label .. " player wins visibility", node("TopHud/WinsVal").visible, false)
         end
         return vm.battle

@@ -21,37 +21,31 @@ local C = {
     hud_dark = common.hex(T.float_dark or "#1A1410", 184),
     lv_dark_bg = common.hex(T.lv_dark_bg or "#1A1410", 200),
     lv_gold = common.hex(T.lv_gold or "#FFD966"),
-    btn_pri = common.hex(T.cta_primary),
-    btn_pri_lip = common.hex(T.cta_primary_lip),
-    btn_battle_coach = common.hex(T.cta_battle_coach or "#2F8F46"),
-    btn_battle_coach_lip = common.hex(T.cta_battle_coach_lip or "#F2B730"),
+    plate_native = common.hex("#FFFFFF"),
+    plate_hover = common.hex("#FFF2C8"),
+    plate_dis = common.hex(T.cta_disabled or "#A09A92", 215),
     btn_parch = common.hex(T.cta_parchment),
-    btn_parch_lip = common.hex(T.cta_parchment_lip),
-    btn_danger = common.hex(T.cta_danger),
-    btn_danger_lip = common.hex(T.cta_danger_lip),
-    btn_danger_hi = common.hex("#C94134"),
-    btn_frz_hi = common.hex("#297FA0"),
-    btn_frz_lip = common.hex("#4B99B8"),
     btn_dis = common.hex(T.cta_disabled),
-    btn_dis_lip = common.hex(T.cta_disabled_lip),
     btn_dis_ink = common.hex(T.cta_disabled_ink),
     ink = common.hex(T.ink),
     cream = common.hex(T.cream),
     white = common.hex("#FFFFFF"),
-    freeze_tint = common.hex("#6ACCF2"),
+    ice_cube_tint = common.hex("#CBEFFF", 185),
+    ice_flake_tint = common.hex("#D8F5FF"),
     parch = common.hex(T.parchment),
-    toast_bg = common.hex(T.parchment, 240),
-    toast_coach = common.hex("#FFF3CC", 246),
+    toast_bg = common.hex("#F3E7CE", 232),
+    toast_coach = common.hex("#FFEFA8", 244),
+    clear_bg = common.rgba(0, 0, 0, 0),
     price_bg = common.hex("#F7E8BE", 245),
     price_coach = common.hex(T.price_coach or "#FFD45C", 252),
     coin_on = common.hex("#FFFFFF"),
-    coin_off = common.hex("#C8B8A2"),
+    coin_off = common.hex("#B8ADA0"),
 }
 
 local STAT_NODES = {"AtkFace", "AtkVal", "HpRim", "HpFace", "HpVal"}
 local HUD_SHOP_ONLY = {"GoldIcon", "GoldVal", "WinsBg", "RoundBg"}
 local SLOT_BADGE_GEOM = {
-    {"AtkFace", -36, -44, 36, 36}, {"AtkVal", -36, -43},
+    {"AtkFace", -36, -44, 38, 38}, {"AtkVal", -36, -43},
     {"HpFace", 36, -44, 36, 34}, {"HpVal", 36, -43},
 }
 
@@ -60,7 +54,7 @@ local dirty_slots, ghost_placed = {}, {}
 local last_stage, last_vm, last_food_offset = nil, nil, 0
 local last_show_fb = false
 local STARTING_TEXT = "正在开战…"
-local pending_sound, toast_dirty, toast_base_x = nil, false, 132
+local pending_sound, toast_dirty, toast_base_x, toast_width = nil, false, 70, 590
 local battle_coach_scaled = false
 
 local function clamp(x, lo, hi) return x < lo and lo or (x > hi and hi or x) end
@@ -250,6 +244,36 @@ local function resolve_dock_toast(vm, shop_vm, show_fb, food_offset)
     return "", false
 end
 
+local function set_toast_visual(sf, msg, is_coach, dx, lift, pop_color)
+    local toast = sf and sf:GetChild("ToastBar")
+    if not toast then return end
+    local bg = common.opt_child(sf, "ToastBg")
+    local show = msg ~= nil and msg ~= ""
+    local tx = toast_base_x + (dx or 0)
+    local ty = -314 + (lift or 0)
+    toast:SetAnchoredPosition(tx, ty)
+    if toast.SetSizeDelta then toast:SetSizeDelta(math.max(120, toast_width - 24), 54) end
+    if bg then
+        bg:SetAnchoredPosition(tx, ty)
+        if bg.SetSizeDelta then bg:SetSizeDelta(toast_width, 54) end
+        common.set_img_vis(bg, show)
+        if show then
+            bg.imageColor = pop_color and common.hex(pop_color, 232) or (is_coach and C.toast_coach or C.toast_bg)
+        end
+        pcall(function()
+            toast.bgColor = C.clear_bg
+            toast.fontColor = pop_color and C.cream or C.ink
+        end)
+    else
+        pcall(function()
+            toast.bgColor = pop_color and common.hex(pop_color, 232) or (is_coach and C.toast_coach or C.toast_bg)
+            toast.fontColor = pop_color and C.cream or C.ink
+        end)
+    end
+    toast.text = show and msg or ""
+    common.set_img_vis(toast, show)
+end
+
 local function apply_toast_fx(stage, use_vm, dx, popup_text, popup_color, popup_alpha, popup_y)
     local sf = stage and stage:GetChild("ShopFront")
     local toast = sf and sf:GetChild("ToastBar")
@@ -260,36 +284,20 @@ local function apply_toast_fx(stage, use_vm, dx, popup_text, popup_color, popup_
     if not status and ((dx and dx ~= 0) or has_pop) then
         local msg, is_coach = resolve_dock_toast(use_vm, use_vm and use_vm.shop, last_show_fb, last_food_offset)
         local lift = popup_y and math.min(4, math.max(0, popup_y * 0.12)) or 0
-        toast:SetAnchoredPosition(toast_base_x + (dx or 0), -314 + lift)
         if is_coach then
-            toast.text = msg
-            pcall(function() toast.bgColor = C.toast_coach; toast.fontColor = C.ink end)
-            common.set_img_vis(toast, msg ~= "")
+            set_toast_visual(sf, msg, true, dx, lift, nil)
         else
-            common.set_img_vis(toast, true)
-            if has_pop then
-                pcall(function()
-                    toast.bgColor = common.hex(popup_color, 232)
-                    toast.fontColor = C.cream
-                end)
-            end
             local has_fb = last_show_fb and use_vm and use_vm.last_feedback and use_vm.last_feedback.text and use_vm.last_feedback.text ~= ""
+            local show_msg = msg
             if popup_text and popup_text ~= "" and not has_fb and not coach_active then
-                toast.text = popup_text
-            elseif msg ~= "" then
-                toast.text = msg
+                show_msg = popup_text
             end
+            set_toast_visual(sf, show_msg, false, dx, lift, has_pop and popup_color or nil)
         end
         toast_dirty = true
     elseif toast_dirty then
-        toast:SetAnchoredPosition(toast_base_x, -314)
         local msg, is_coach = resolve_dock_toast(use_vm, use_vm and use_vm.shop, last_show_fb, last_food_offset)
-        toast.text = msg
-        pcall(function()
-            toast.bgColor = is_coach and C.toast_coach or C.toast_bg
-            toast.fontColor = C.ink
-        end)
-        common.set_img_vis(toast, msg ~= "")
+        set_toast_visual(sf, msg, is_coach, 0, 0, nil)
         toast_dirty = false
     end
 end
@@ -361,7 +369,7 @@ end
 
 local function reset_battle_coach_scale(sf)
     if not battle_coach_scaled or not sf then return end
-    for _, nm in ipairs({"BtnBattleBg", "BtnBattleLip", "BtnBattleLabel"}) do
+    for _, nm in ipairs({"BtnBattleBg", "BtnBattleLabel"}) do
         local n = common.opt_child(sf, nm)
         if n then pcall(n.SetLocalScale, n, 1, 1, 1) end
     end
@@ -383,7 +391,7 @@ function M.tick_coach(stage, vm, clock, battle_pop_active)
     local tk = coach.target_kind
     if tk == "battle" and sf and not battle_pop_active then
         local sc = 1.0 + 0.035 * p
-        for _, nm in ipairs({"BtnBattleBg", "BtnBattleLip", "BtnBattleLabel"}) do
+        for _, nm in ipairs({"BtnBattleBg", "BtnBattleLabel"}) do
             local n = common.opt_child(sf, nm)
             if n then pcall(n.SetLocalScale, n, sc, sc, 1) end
         end
@@ -501,45 +509,86 @@ function M.render_hud(stage, vm)
     common.set_btn_vis(hud, "BtnCodex", in_shop)
 end
 
--- Wave 1 near-object dynamic Tooltip positioning: directly above selected shop slot or team pet,
--- allowing gentle local overlap of unused background/empty pads while eliminating 360px eye jumps.
-local function compute_tooltip_anchor(sel, food_offset)
+-- Wave 1 near-object non-occluding Tooltip positioning (compact 128px or expanded 224px with preview).
+local function compute_tooltip_anchor(sel, food_offset, has_preview)
     if not sel then return 0, 12 end
-    local ax, ay = 0, 12
+    local half_h = has_preview and 112 or 64
+    local ax, ay = 0, has_preview and 60 or 12
     if sel.kind == "team" then
-        ax = common.COORDS.shop_team_x[sel.index] or 0
-        ay = common.COORDS.shop_team_y + 146 -- 204 (top 268, safely clear of TopHud bottom 294)
+        if has_preview then
+            -- Open right meadow: 0% occlusion of Team1..5, Offers, Foods, Reward, or TopHud.
+            ax, ay = 396, 152
+        else
+            ax = common.COORDS.shop_team_x[sel.index] or 0
+            ay = common.COORDS.shop_team_y + 146 -- 204 (top 268, safely clear of TopHud bottom 300)
+        end
     elseif sel.kind == "pet" then
         ax = common.COORDS.shop_offer_x[sel.index] or 0
-        ay = common.COORDS.shop_shelf_y + 158 -- 12 (directly above selected offer's price badge)
+        ay = has_preview and 62 or (common.COORDS.shop_shelf_y + 158)
     elseif sel.kind == "food" then
         local vis_i = (sel.index or 1) - (food_offset or 0)
-        -- Bias rightward so the 376px Tooltip ([148, 524]) stays directly above Food1/Food2
-        -- while keeping frontline ally Team1 ([-18, 114]) 100% unobstructed for feeding & Coach Step 2.
-        ax = math.max(common.COORDS.shop_food_x[vis_i] or common.COORDS.shop_food_x[1] or 208, 336)
-        ay = common.COORDS.shop_shelf_y + 158
+        -- Bias rightward so the 388px Tooltip stays directly above Food1/Food2 while keeping Team1 unobstructed.
+        ax = math.max(common.COORDS.shop_food_x[vis_i] or common.COORDS.shop_food_x[1] or 208, 340)
+        ay = has_preview and 56 or (common.COORDS.shop_shelf_y + 158)
     elseif sel.kind == "reward" then
         ax = common.COORDS.shop_reward_x or 512
-        ay = common.COORDS.shop_shelf_y + 158
+        ay = has_preview and 56 or (common.COORDS.shop_shelf_y + 158)
     end
-    -- Clamp horizontally so 376px Tooltip stays cleanly inside [-620, +620] canvas safe margins.
-    return clamp(ax, -430, 430), clamp(ay, -20, 206)
+    return clamp(ax, -426, 426), clamp(ay, -276 + half_h, 292 - half_h)
 end
 
-local function render_tooltip(shop_front, shop_vm, food_offset)
+local function sync_front_sign_for_tooltip(shop_front, tip_visible, tx_pos, ty_pos, box_h)
+    local fs = common.opt_child(shop_front, "FrontSign")
+    if not fs then return end
+    if not tip_visible then
+        common.set_vis(fs, true)
+        return
+    end
+    local tip_l, tip_r = tx_pos - 196, tx_pos + 196
+    local tip_b, tip_t = ty_pos - box_h * 0.5 - 4, ty_pos + box_h * 0.5 + 4
+    local fs_l, fs_r, fs_b, fs_t = 104, 286, 88, 128
+    local overlaps = not (tip_r < fs_l or tip_l > fs_r or tip_t < fs_b or tip_b > fs_t)
+    common.set_vis(fs, not overlaps)
+end
+
+local function render_tooltip(shop_front, pool, shop_vm, food_offset)
     local tip_box, tip = shop_front:GetChild("Tooltip"), shop_vm and shop_vm.tooltip
-    if not tip then common.set_vis(tip_box, false); return end
+    if not tip then
+        common.set_vis(tip_box, false)
+        common.render_tooltip_preview(tip_box, pool, nil)
+        sync_front_sign_for_tooltip(shop_front, false)
+        return
+    end
     common.set_vis(tip_box, true)
-    local tx_pos, ty_pos = compute_tooltip_anchor(shop_vm.selection, food_offset)
+    local has_preview = tip.preview ~= nil
+    local box_h = has_preview and 224 or 128
+    local header_y = has_preview and 88 or 42
+    local body_y = has_preview and 32 or -16
+    local body_h = has_preview and 74 or 82
+
+    local tx_pos, ty_pos = compute_tooltip_anchor(shop_vm.selection, food_offset, has_preview)
     tip_box:SetAnchoredPosition(tx_pos, ty_pos)
+    if tip_box.SetSizeDelta then tip_box:SetSizeDelta(388, box_h) end
+    sync_front_sign_for_tooltip(shop_front, true, tx_pos, ty_pos, box_h)
+
+    local paper = common.opt_child(tip_box, "Paper")
+    if paper then
+        paper:SetAnchoredPosition(0, 0)
+        if paper.SetSizeDelta then paper:SetSizeDelta(388, box_h) end
+        common.set_img_vis(paper, true)
+    end
+
+    local hdr = tip_box:GetChild("Header")
     local sub = tip.kind == "food" and "食物" or (tip.trigger_label or "")
     local perk_str = tip.perk and (" [" .. tip.perk.name .. "]") or ""
-    tip_box:GetChild("Header").text = (tip.name or "") .. (sub ~= "" and ("  " .. sub) or "") .. perk_str
+    hdr:SetAnchoredPosition(-58, header_y)
+    hdr.text = (tip.name or "") .. (sub ~= "" and ("  " .. sub) or "") .. perk_str
+    common.set_img_vis(hdr, true)
+
+    -- R4 Sell Fidelity: hide duplicate sell coin icon/val on squad pets (bottom BtnCtxAction is sole sell CTA)
     local t_txt, t_col = common.tier_badge_info(tip.tier, tip.entry_kind, tip.generated, tip.rare)
     local is_free, coin_str = false, nil
-    if tip.kind == "team" and tip.sell_value ~= nil then
-        coin_str = "+" .. tostring(tip.sell_value)
-    elseif tip.cost ~= nil then
+    if tip.kind ~= "team" and tip.cost ~= nil then
         if (tonumber(tip.cost) or 0) <= 0 then
             is_free, coin_str = true, "免费"
         else
@@ -548,66 +597,128 @@ local function render_tooltip(shop_front, shop_vm, food_offset)
     end
     local tval = common.opt_child(tip_box, "TipTierVal")
     local cico, cval = common.opt_child(tip_box, "TipCoinIcon"), common.opt_child(tip_box, "TipCoinVal")
-    local tx = coin_str and 86 or 152
+    local tx = coin_str and 92 or 156
     if tval then
-        tval:SetAnchoredPosition(tx, 42)
+        tval:SetAnchoredPosition(tx, header_y)
         tval.text = t_txt
         pcall(function() tval.bgColor = t_col; tval.fontColor = C.cream end)
         common.set_img_vis(tval, true)
     end
-    if cico then common.set_img_vis(cico, coin_str ~= nil and not is_free) end
+    if cico then
+        cico:SetAnchoredPosition(134, header_y)
+        common.set_img_vis(cico, coin_str ~= nil and not is_free)
+    end
     if cval then
         common.set_img_vis(cval, coin_str ~= nil)
         if coin_str then
-            cval:SetAnchoredPosition(is_free and 148 or 160, 42)
+            cval:SetAnchoredPosition(is_free and 152 or 166, header_y)
             cval.text = coin_str
         end
     end
-    local lines, desc, hint = {}, tip.active_desc or tip.desc_lv1 or "", (tip.hints and tip.hints[1]) or ""
-    if desc ~= "" then lines[#lines + 1] = common.normalize_stat_text(desc) end
-    if tip.perk and tip.perk.desc and tip.perk.desc ~= "" then
-        lines[#lines + 1] = common.normalize_stat_text("装备：" .. tip.perk.desc)
-    elseif tip.keyword_hint and tip.keyword_hint ~= "" then
-        lines[#lines + 1] = common.normalize_stat_text(tip.keyword_hint)
+
+    local lines = {}
+    local raw_desc = tip.active_desc or tip.desc_lv1 or ""
+    if tip.kind ~= "food" and sub ~= "" then
+        raw_desc = common.strip_leading_trigger(raw_desc, sub)
     end
+    if raw_desc ~= "" then lines[#lines + 1] = common.normalize_stat_text(raw_desc) end
+    -- When graphical preview is active, do NOT append redundant "注：..." prose text!
+    if not has_preview then
+        if tip.perk and tip.perk.desc and tip.perk.desc ~= "" then
+            lines[#lines + 1] = common.normalize_stat_text("装备：" .. tip.perk.desc)
+        elseif tip.keyword_hint and tip.keyword_hint ~= "" then
+            lines[#lines + 1] = common.normalize_stat_text(tip.keyword_hint)
+        end
+    end
+    local hint = (tip.hints and tip.hints[1]) or ""
     if hint ~= "" then lines[#lines + 1] = hint end
-    tip_box:GetChild("Body").text = table.concat(lines, "\n")
-end
 
-local function set_ctx_lip(shop_front, on, x, w, col)
-    local lip = common.opt_child(shop_front, "CtxActionLip")
-    if not lip then return end
-    common.set_vis(lip, on == true)
-    if on then
-        lip:SetAnchoredPosition(x, -320)
-        if lip.SetSizeDelta then lip:SetSizeDelta(w, 58) end
-        lip.imageColor = col
+    local body = tip_box:GetChild("Body")
+    body:SetAnchoredPosition(0, body_y)
+    if body.SetSizeDelta then body:SetSizeDelta(360, body_h) end
+    body.text = table.concat(lines, "\n")
+    common.set_img_vis(body, true)
+
+    if has_preview then
+        common.render_tooltip_preview(tip_box, pool, tip.preview, {y = -56, width = 364, height = 94})
+    else
+        common.render_tooltip_preview(tip_box, pool, nil)
     end
 end
 
-local function render_dock(shop_front, vm, shop_vm, show_fb, food_offset)
+local function style_ctx_button(shop_front, mode, opts)
+    opts = opts or {}
+    local active = mode == "freeze" or mode == "sell"
+    common.set_btn_vis(shop_front, "BtnCtxAction", active)
+    local ctx_ico = common.opt_child(shop_front, "BtnSellCoin")
+    common.set_img_vis(ctx_ico, active)
+    local bg = common.opt_child(shop_front, "BtnCtxActionBg")
+    local lbl = common.opt_child(shop_front, "BtnCtxActionLabel")
+    if not active then
+        if bg then common.set_plate_image(bg, common.ICON_ID.btn_blue, C.plate_native) end
+        if lbl then
+            lbl:SetAnchoredPosition(-332, -313)
+            lbl.text = ""
+        end
+        return
+    end
+    local hovered = opts.hovered == true
+    if mode == "freeze" then
+        local is_frozen = opts.is_frozen == true
+        local plate = is_frozen and common.ICON_ID.btn_deep_blue or common.ICON_ID.btn_blue
+        common.set_plate_image(bg, plate, hovered and C.plate_hover or C.plate_native)
+        if lbl then
+            lbl:SetAnchoredPosition(-314, -313)
+            lbl.text = is_frozen and "解冻" or "冻结"
+            pcall(function() lbl.fontColor = C.cream end)
+        end
+        if ctx_ico then
+            if ctx_ico.SetImage and Enum and Enum.ImageSource then
+                ctx_ico:SetImage(Enum.ImageSource.StaticReference,
+                    is_frozen and common.ICON_ID.snowflake or common.ICON_ID.ice_flake)
+            end
+            ctx_ico:SetAnchoredPosition(-380, -314)
+            ctx_ico.imageColor = is_frozen and C.ice_flake_tint or C.white
+        end
+    elseif mode == "sell" then
+        local sell_val = opts.sell_val or 1
+        common.set_plate_image(bg, common.ICON_ID.btn_crimson, hovered and C.plate_hover or C.plate_native)
+        if lbl then
+            lbl:SetAnchoredPosition(-312, -313)
+            lbl.text = string.format("出售 +%d", sell_val)
+            pcall(function() lbl.fontColor = C.cream end)
+        end
+        if ctx_ico then
+            if ctx_ico.SetImage and Enum and Enum.ImageSource then
+                ctx_ico:SetImage(Enum.ImageSource.StaticReference, common.ICON_ID.coin)
+            end
+            ctx_ico:SetAnchoredPosition(-384, -314)
+            ctx_ico.imageColor = C.white
+        end
+    end
+end
+
+local function render_dock(stage, shop_front, vm, shop_vm, show_fb, food_offset)
     local coach = vm and vm.coach or nil
     local coach_active = coach ~= nil and coach.active == true and coach.text and coach.text ~= ""
     local coach_reroll = coach_active and coach.target_kind == "reroll" and shop_vm.can_reroll == true
     local coach_battle = coach_active and coach.target_kind == "battle"
 
-    local sel, reroll_lbl = shop_vm.selection, shop_front:GetChild("BtnRerollLabel")
-    local rr_lip = common.opt_child(shop_front, "BtnRerollLip")
-    shop_front:GetChild("BtnRerollBg").imageColor = coach_reroll and C.price_coach
-        or (shop_vm.can_reroll and C.btn_parch or C.btn_dis)
-    if rr_lip then
-        rr_lip.imageColor = coach_reroll and C.btn_battle_coach_lip
-            or (shop_vm.can_reroll and C.btn_parch_lip or C.btn_dis_lip)
-    end
+    local sel = shop_vm.selection
+    local reroll_bg = shop_front:GetChild("BtnRerollBg")
+    local reroll_lbl = shop_front:GetChild("BtnRerollLabel")
+    common.set_plate_image(reroll_bg,
+        coach_reroll and common.ICON_ID.btn_gold or common.ICON_ID.btn_blue,
+        shop_vm.can_reroll and C.plate_native or C.plate_dis)
     reroll_lbl.text = "刷新 1"
-    pcall(function() reroll_lbl.fontColor = shop_vm.can_reroll and C.ink or C.btn_dis_ink end)
+    pcall(function() reroll_lbl.fontColor = shop_vm.can_reroll and C.cream or C.btn_dis_ink end)
     local rr_coin = common.opt_child(shop_front, "BtnRerollCoin")
     if rr_coin then common.set_img_vis(rr_coin, true); rr_coin.imageColor = shop_vm.can_reroll and C.coin_on or C.coin_off end
 
-    -- Strictly contextual Freeze & Sell (HIDE visual + Hit when inapplicable; zero grey box!)
+    -- R-C strictly contextual unified BtnCtxAction (Freeze / Unfreeze / Sell; hidden + hit inactive when idle)
     local is_server, can_freeze, is_frozen = vm.hud and vm.hud.authority == "server", false, false
     if sel and (sel.kind == "pet" or sel.kind == "food" or (sel.kind == "reward" and not is_server)) then
-        local bucket = sel.kind == "pet" and shop_vm.pets or sel.kind == "food" and shop_vm.foods or shop_vm.rewards
+        local bucket = sel.kind == "pet" and shop_vm.pets or (sel.kind == "food" and shop_vm.foods or shop_vm.rewards)
         local offer = bucket and bucket[sel.index]
         if offer and not offer.empty then can_freeze, is_frozen = true, offer.frozen == true end
     end
@@ -617,77 +728,55 @@ local function render_dock(shop_front, vm, shop_vm, show_fb, food_offset)
         if unit and not unit.empty then can_sell, sell_val = true, unit.sell_value or 1 end
     end
 
-    common.set_btn_vis(shop_front, "BtnFreeze", can_freeze)
-    local frz_lbl = shop_front:GetChild("BtnFreezeLabel")
-    local frz_bg = shop_front:GetChild("BtnFreezeBg")
     if can_freeze then
-        frz_lbl.text = is_frozen and "解冻" or "冻结"
-        frz_bg.imageColor = is_frozen and C.pap_f or C.btn_parch
-        pcall(function() frz_lbl.fontColor = C.ink end)
-    else
-        frz_lbl.text = "冻结"
-        frz_bg.imageColor = C.btn_parch
-        pcall(function() frz_lbl.fontColor = C.ink end)
-    end
-
-    common.set_btn_vis(shop_front, "BtnSell", can_sell)
-    common.set_img_vis(common.opt_child(shop_front, "BtnSellCoin"), can_sell)
-    local sell_lbl = shop_front:GetChild("BtnSellLabel")
-    local sell_bg = shop_front:GetChild("BtnSellBg")
-    if can_sell then
-        sell_lbl:SetAnchoredPosition(-156, -313)
-        sell_lbl.text = string.format("出售 +%d", sell_val)
-        sell_bg.imageColor = C.btn_danger
-        pcall(function() sell_lbl.fontColor = C.cream end)
-    else
-        sell_lbl:SetAnchoredPosition(-170, -313)
-        sell_lbl.text = "出售"
-        sell_bg.imageColor = C.btn_danger
-        pcall(function() sell_lbl.fontColor = C.cream end)
-    end
-
-    if can_freeze then
-        set_ctx_lip(shop_front, true, -340, 150, is_frozen and C.btn_frz_lip or C.btn_parch_lip)
+        style_ctx_button(shop_front, "freeze", {is_frozen = is_frozen})
     elseif can_sell then
-        set_ctx_lip(shop_front, true, -170, 156, C.btn_danger_lip)
+        style_ctx_button(shop_front, "sell", {sell_val = sell_val})
     else
-        set_ctx_lip(shop_front, false)
+        style_ctx_button(shop_front, nil)
     end
 
     local waiting = vm.waiting_opponent == true
     local starting = vm.battle_starting == true
     local syncing = room_syncing(vm)
     local battle_ready = shop_vm.can_battle and not waiting and not starting and not syncing
+    local b_bg = shop_front:GetChild("BtnBattleBg")
     local b_lbl = shop_front:GetChild("BtnBattleLabel")
-    local b_lip = common.opt_child(shop_front, "BtnBattleLip")
     b_lbl.text = syncing and "等待同步…"
         or (starting and STARTING_TEXT or (waiting and "等待对手…" or "出战！"))
     if battle_ready and coach_battle then
-        shop_front:GetChild("BtnBattleBg").imageColor = C.btn_battle_coach
-        if b_lip then b_lip.imageColor = C.btn_battle_coach_lip end
+        common.set_plate_image(b_bg, common.ICON_ID.btn_gold, C.plate_native)
     else
-        shop_front:GetChild("BtnBattleBg").imageColor = battle_ready and C.btn_pri or C.btn_dis
-        if b_lip then b_lip.imageColor = battle_ready and C.btn_pri_lip or C.btn_dis_lip end
+        common.set_plate_image(b_bg, common.ICON_ID.btn_green, battle_ready and C.plate_native or C.plate_dis)
         reset_battle_coach_scale(shop_front)
     end
     pcall(function() b_lbl.fontColor = battle_ready and C.cream or C.btn_dis_ink end)
     shop_front:GetChild("BtnBattleHit"):SetActive(not starting and not syncing)
 
-    local toast = shop_front:GetChild("ToastBar")
     local show_skip = coach_active and coach.can_skip == true
     common.set_btn_vis(shop_front, "BtnCoachSkip", show_skip)
-    toast_base_x = show_skip and 96 or 132
-    toast:SetAnchoredPosition(toast_base_x, -314)
-    if toast.SetSizeDelta then toast:SetSizeDelta(show_skip and 344 or 412, 58) end
+    -- Reuse idle Stage/ModalScrim (+0 widgets) to give BtnCoachSkip a native 3D ivory plate (107315).
+    local skip_plate = stage and common.opt_child(stage, "ModalScrim")
+    local skip_lbl = common.opt_child(shop_front, "BtnCoachSkipLabel")
+    if skip_plate then
+        if show_skip then
+            common.set_plate_image(skip_plate, common.ICON_ID.btn_ivory, C.plate_native)
+            skip_plate:SetAnchoredPosition(322, -314)
+            if skip_plate.SetSizeDelta then skip_plate:SetSizeDelta(110, 44) end
+            common.set_vis(skip_plate, true)
+            if skip_lbl then pcall(function() skip_lbl.bgColor = C.clear_bg; skip_lbl.fontColor = C.ink end) end
+        else
+            common.set_vis(skip_plate, false)
+        end
+    elseif skip_lbl and show_skip then
+        pcall(function() skip_lbl.bgColor = C.btn_parch; skip_lbl.fontColor = C.ink end)
+    end
+    toast_base_x = show_skip and 12 or 70
+    toast_width = show_skip and 480 or 590
 
     local msg, is_coach_msg = resolve_dock_toast(vm, shop_vm, show_fb, food_offset)
     last_show_fb = show_fb
-    toast.text = msg
-    pcall(function()
-        toast.bgColor = is_coach_msg and C.toast_coach or C.toast_bg
-        toast.fontColor = C.ink
-    end)
-    common.set_img_vis(toast, msg ~= "")
+    set_toast_visual(shop_front, msg, is_coach_msg, 0, 0, nil)
 end
 
 local function drag_offer(shop_vm, kind, index)
@@ -727,7 +816,12 @@ function M.render_drag_preview(stage, pool, vm, drag, show_fb)
     local can_sell_drag = drag.kind == "team" and src_item and not src_item.empty
 
     -- Auto-hide Tooltip while dragging so board and drop zones are 100% unobstructed.
-    if sf then common.set_vis(common.opt_child(sf, "Tooltip"), false) end
+    if sf then
+        local tb = common.opt_child(sf, "Tooltip")
+        common.set_vis(tb, false)
+        common.render_tooltip_preview(tb, pool, nil)
+        sync_front_sign_for_tooltip(sf, false)
+    end
 
     -- Move dragged portrait smoothly under cursor & bring to front
     if pool and drag.tag and drag.x ~= nil and drag.y ~= nil then
@@ -778,47 +872,27 @@ function M.render_drag_preview(stage, pool, vm, drag, show_fb)
         hint_text = "松手使用"
     end
 
-    -- Strictly contextual Freeze / Sell drop zones during drag (only show the applicable one!)
+    -- Strictly contextual unified Freeze / Sell drop zone during drag
     if sf then
-        common.set_btn_vis(sf, "BtnFreeze", can_frz_drag == true)
-        common.set_btn_vis(sf, "BtnSell", can_sell_drag == true)
-        common.set_img_vis(common.opt_child(sf, "BtnSellCoin"), can_sell_drag == true)
         if can_frz_drag then
-            local frz_bg, frz_lbl = sf:GetChild("BtnFreezeBg"), sf:GetChild("BtnFreezeLabel")
             local hov_frz = drag.target_kind == "freeze"
             local is_frz = src_item.frozen == true
-            frz_bg.imageColor = hov_frz and C.btn_frz_hi or C.btn_parch
-            frz_lbl.text = is_frz and "解冻" or "冻结"
-            pcall(function() frz_lbl.fontColor = hov_frz and C.cream or C.ink end)
-            set_ctx_lip(sf, true, -340, 150, hov_frz and C.btn_frz_lip or C.btn_parch_lip)
+            style_ctx_button(sf, "freeze", {is_frozen = is_frz, hovered = hov_frz})
             if hov_frz then hint_text = is_frz and "松手解冻" or "松手冻结" end
         elseif can_sell_drag then
-            local sell_bg, sell_lbl = sf:GetChild("BtnSellBg"), sf:GetChild("BtnSellLabel")
             local hov_sell = drag.target_kind == "sell"
             local sv = src_item.sell_value or 1
-            sell_lbl:SetAnchoredPosition(-156, -313)
-            sell_lbl.text = string.format("出售 +%d", sv)
-            sell_bg.imageColor = hov_sell and C.btn_danger_hi or C.btn_danger
-            pcall(function() sell_lbl.fontColor = C.cream end)
-            set_ctx_lip(sf, true, -170, 156, C.btn_danger_lip)
+            style_ctx_button(sf, "sell", {sell_val = sv, hovered = hov_sell})
             if hov_sell then hint_text = string.format("松手出售 +%d 金币", sv) end
         else
-            set_ctx_lip(sf, false)
+            style_ctx_button(sf, nil)
         end
-        local toast = sf:GetChild("ToastBar")
-        if toast then
-            local coach = use_vm and use_vm.coach
-            local coach_fallback = (coach and coach.active and (coach.drag_hint or coach.text)) or ""
-            local status = room_dock_status(use_vm, show_fb)
-            local msg = status or (hint_text ~= "" and hint_text or coach_fallback)
-            local is_coach_bar = (not status) and hint_text == "" and coach_fallback ~= ""
-            toast.text = msg
-            pcall(function()
-                toast.bgColor = is_coach_bar and C.toast_coach or C.toast_bg
-                toast.fontColor = C.ink
-            end)
-            common.set_img_vis(toast, msg ~= "")
-        end
+        local coach = use_vm and use_vm.coach
+        local coach_fallback = (coach and coach.active and (coach.drag_hint or coach.text)) or ""
+        local status = room_dock_status(use_vm, show_fb)
+        local msg = status or (hint_text ~= "" and hint_text or coach_fallback)
+        local is_coach_bar = (not status) and hint_text == "" and coach_fallback ~= ""
+        set_toast_visual(sf, msg, is_coach_bar, 0, 0, nil)
     end
 end
 
@@ -844,8 +918,8 @@ function M.clear_drag_preview(stage, pool, vm, opts)
             end
         end
         local sf = st:GetChild("ShopFront")
-        render_tooltip(sf, use_vm.shop, last_food_offset)
-        render_dock(sf, use_vm, use_vm.shop, opts and opts.show_fb ~= false, last_food_offset)
+        render_tooltip(sf, pool, use_vm.shop, last_food_offset)
+        render_dock(st, sf, use_vm, use_vm.shop, opts and opts.show_fb ~= false, last_food_offset)
     end
 end
 
@@ -866,12 +940,19 @@ local function render_price_pill(lbl, coin_ico, cost, is_coach)
     if coin_ico then common.set_img_vis(coin_ico, not is_free) end
 end
 
-local function restore_freeze_icon(node, frozen)
+-- R4 Freeze Fidelity: encase frozen shop pets & foods in 3D faceted translucent ice cube (105020).
+-- Symmetric with turtle_ui_battle.lua's apply_perk_icon reuse of Offer1..5/FreezeIcon.
+local function restore_freeze_icon(node, frozen, is_food)
     if not node then return end
-    node:SetImage(Enum.ImageSource.StaticReference, common.ICON_ID.snowflake)
-    node:SetAnchoredPosition(-44, 34)
-    node:SetSizeDelta(24, 24)
-    node.imageColor = C.freeze_tint
+    node:SetImage(Enum.ImageSource.StaticReference, common.ICON_ID.ice_cube)
+    if is_food then
+        node:SetAnchoredPosition(0, 10)
+        node:SetSizeDelta(92, 92)
+    else
+        node:SetAnchoredPosition(0, 8)
+        node:SetSizeDelta(106, 106)
+    end
+    node.imageColor = C.ice_cube_tint
     pcall(node.SetLocalScale, node, 1, 1, 1)
     common.set_img_vis(node, frozen == true)
 end
@@ -885,7 +966,16 @@ function M.render(stage, pool, vm, opts)
     local offer_front, shop_front = stage:GetChild("OfferFront"), stage:GetChild("ShopFront")
     common.set_vis(bases, true); common.set_vis(team_front, true)
     common.set_vis(offer_front, true); common.set_vis(shop_front, true)
-    shop_front:GetChild("FrontSign").text = vm.team_name and (vm.team_name .. " 前排") or "我方前排"
+    -- Restore ShopFront chrome in case Petpedia reused ShopFront/Tooltip for preview rendering.
+    local front_sign = shop_front:GetChild("FrontSign")
+    common.set_vis(front_sign, true)
+    front_sign.text = vm.team_name and (vm.team_name .. " 前排") or "我方前排"
+    for _, name in ipairs({ "BtnRerollCoin", "BtnSellCoin", "ToastBg", "ToastBar", "BtnFoodNextLabel" }) do
+        local n = common.opt_child(shop_front, name)
+        if n and n.SetActive then n:SetActive(true) end
+    end
+    common.set_btn_vis(shop_front, "BtnReroll", true)
+    common.set_btn_vis(shop_front, "BtnBattle", true)
     local shelf_sign = common.opt_child(shop_front, "ShelfSign")
     if shelf_sign then common.set_img_vis(shelf_sign, false) end
 
@@ -917,6 +1007,10 @@ function M.render(stage, pool, vm, opts)
     for i = 1, 5 do
         local x, slot_vm = common.COORDS.shop_team_x[i], shop_vm.team_slots[i]
         local pad, card = bases:GetChild("TeamPad" .. i), team_front:GetChild("Team" .. i)
+        -- Restore circle shadow pad after Petpedia tab-plate reuse (100002 — NEVER set .imageType!)
+        if pad and pad.SetImage and Enum and Enum.ImageSource then
+            pad:SetImage(Enum.ImageSource.StaticReference, common.ICON_ID.circle)
+        end
         local pad_col, pad_w, pad_h = rest_pad_style(vm, shop_vm, "team", i, food_offset, 0)
         pad:SetAnchoredPosition(x, ty - 34); pad:SetSizeDelta(pad_w, pad_h); common.set_img_vis(pad, true)
         pad.imageColor = pad_col
@@ -971,7 +1065,7 @@ function M.render(stage, pool, vm, opts)
             pcall(function() tl.bgColor = t_col; tl.fontColor = C.cream end)
             common.set_img_vis(tl, true); tl.text = t_txt
             render_price_pill(tr, common.opt_child(card, "CoinIcon"), offer.cost, is_coach)
-            restore_freeze_icon(common.opt_child(card, "FreezeIcon"), offer.frozen)
+            restore_freeze_icon(common.opt_child(card, "FreezeIcon"), offer.frozen, false)
             show_slot_stats(card, true); apply_badge_geom(card, SLOT_BADGE_GEOM)
             card:GetChild("AtkVal").text, card:GetChild("HpVal").text = tostring(offer.attack or 1), tostring(offer.health or 1)
             pool.place("pet_" .. i, offer.art_id, offer.art_kind, x, sy + 8, {scale = 2.18, mirrored = false})
@@ -980,6 +1074,9 @@ function M.render(stage, pool, vm, opts)
 
     -- Place reward_1 (44L) before food_1..2 (<=20L) so all 11x44L animal slots are claimed before foods.
     local rw_frame, rw_paper, rw_card = bases:GetChild("RewardFrame"), common.opt_child(bases, "RewardPaper"), offer_front:GetChild("Reward1")
+    if rw_frame and rw_frame.SetImage and Enum and Enum.ImageSource then
+        rw_frame:SetImage(Enum.ImageSource.StaticReference, common.ICON_ID.circle)
+    end
     common.set_img_vis(rw_frame, rw_active); common.set_vis(rw_card, rw_active)
     if rw_paper then common.set_img_vis(rw_paper, false) end
     if rw_active then
@@ -1018,6 +1115,9 @@ function M.render(stage, pool, vm, opts)
         local x, offer = common.COORDS.shop_food_x[i], shop_vm.foods[food_offset + i]
         local frame, paper, card = bases:GetChild("FoodFrame" .. i), common.opt_child(bases, "FoodPaper" .. i), offer_front:GetChild("Food" .. i)
         local active = offer ~= nil and not offer.empty
+        if frame and frame.SetImage and Enum and Enum.ImageSource then
+            frame:SetImage(Enum.ImageSource.StaticReference, common.ICON_ID.circle)
+        end
         common.set_img_vis(frame, active); common.set_vis(card, active)
         if paper then common.set_img_vis(paper, false) end
         if active then
@@ -1025,14 +1125,14 @@ function M.render(stage, pool, vm, opts)
             frame:SetAnchoredPosition(x, sy - 34); frame:SetSizeDelta(pad_w, pad_h)
             frame.imageColor = pad_col
             render_price_pill(card:GetChild("TopRight"), common.opt_child(card, "CoinIcon"), offer.cost, is_coach)
-            restore_freeze_icon(common.opt_child(card, "FreezeIcon"), offer.frozen)
+            restore_freeze_icon(common.opt_child(card, "FreezeIcon"), offer.frozen, true)
             pool.place("food_" .. i, offer.art_id, "food", x, sy + 10, {scale = 2.05, mirrored = false})
         end
     end
 
     if pool.end_frame then pool.end_frame() end
-    render_tooltip(shop_front, shop_vm, food_offset)
-    render_dock(shop_front, vm, shop_vm, show_fb, food_offset)
+    render_tooltip(shop_front, pool, shop_vm, food_offset)
+    render_dock(stage, shop_front, vm, shop_vm, show_fb, food_offset)
     last_stage, last_vm, last_food_offset, ghost_placed = stage, vm, food_offset, {}
     if M.has_active_juice() then M.tick_juice(stage, pool, vm, 0) end
 end

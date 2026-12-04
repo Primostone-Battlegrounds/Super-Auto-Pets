@@ -872,13 +872,14 @@ function tests.battle_uses_current_lives_and_mode_capacity()
             SetVisible = function(self, value) self.visible = value end,
             SetAnchoredPosition = function() end,
             SetSizeDelta = function() end,
-            SetImage = function() end,
+            SetImage = function(self, _, id) self.imageId = id end,
         }
     end
     local stage, pool = node(), {clear_all = function() end, place = function() end}
     local previous_enum = _G.Enum
     _G.Enum = {ImageSource = {StaticReference = 0}}
-    local red, grey = common.hex(common.THEME.heart_on), common.hex(common.THEME.heart_off)
+    local red, grey = common.hex("#FFFFFF"), common.hex(common.THEME.heart_off)
+    local full_id, empty_id = common.ICON_ID.heart, common.ICON_ID.heart_mono
     local function render(lives, capacity)
         local vm = c:battle_frame_view_model()
         assert(c.screen == "battle" and vm.battle.active and #vm.battle.board.player > 0)
@@ -889,7 +890,10 @@ function tests.battle_uses_current_lives_and_mode_capacity()
         for i = 1, 5 do
             local heart = stage:GetChild("Heart" .. i)
             assert(heart.visible == (i <= capacity))
-            if heart.visible then assert(heart.imageColor == (i <= lives and red or grey)) end
+            if heart.visible then
+                assert(heart.imageColor == (i <= lives and red or grey))
+                assert(heart.imageId == (i <= lives and full_id or empty_id))
+            end
         end
         assert(not stage:GetChild("WinVal").visible and not stage:GetChild("Summary").visible)
     end
@@ -929,8 +933,8 @@ function tests.battle_uses_current_lives_and_mode_capacity()
                 check_individual_hearts(lives, capacity)
             else
                 local full, empty = stage:GetChild("Heart1"), stage:GetChild("Heart2")
-                assert(full.visible == (lives > 0) and (lives == 0 or full.imageColor == red))
-                assert(empty.visible == (lives < capacity) and (lives == capacity or empty.imageColor == grey))
+                assert(full.visible == (lives > 0) and (lives == 0 or (full.imageColor == red and full.imageId == full_id)))
+                assert(empty.visible == (lives < capacity) and (lives == capacity or (empty.imageColor == grey and empty.imageId == empty_id)))
                 for i = 3, 5 do assert(not stage:GetChild("Heart" .. i).visible) end
                 local full_count, empty_count = stage:GetChild("WinVal"), stage:GetChild("Summary")
                 assert(full_count.visible == (lives > 0))
@@ -1030,7 +1034,7 @@ tests.ws1_coach_and_tooltip_polish = function()
     -- P1 #1 regression: meadow/mesa shadow tokens present in THEME and applied in battle_ui.render (never #FFFFFF)
     local common = require("turtle_ui_common")
     local battle_ui = require("turtle_ui_battle")
-    assert(common.THEME.pad_shadow == "#5C8A47" and common.THEME.pad_mesa_shadow == "#7A4A33")
+    assert(common.THEME.pad_shadow == "#548441" and common.THEME.pad_mesa_shadow == "#7A4A33")
     local function mock_node()
         local children = {}
         return {
@@ -1052,7 +1056,7 @@ tests.ws1_coach_and_tooltip_polish = function()
     assert(c_sh:start_mode("arena") and c_sh:buy_pet(1) and c_sh:submit_turn())
     battle_ui.render(st_sh, pl_sh, c_sh:battle_frame_view_model(), c_sh.pet_index)
     local bases_sh = st_sh:GetChild("UnitBases")
-    assert(bases_sh:GetChild("TeamPad1").imageColor == common.hex("#5C8A47", 110), "player battle pad must use meadow shadow")
+    assert(bases_sh:GetChild("TeamPad1").imageColor == common.hex("#548441", 110), "player battle pad must use meadow shadow")
     assert(bases_sh:GetChild("OfferFrame1").imageColor == common.hex("#7A4A33", 125), "enemy battle pad must use mesa shadow")
     _G.Enum = prev_enum
 

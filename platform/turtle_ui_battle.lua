@@ -388,31 +388,44 @@ local function render_battle_huds(stage, battle_front, vm, bvm)
     e_tag.text = e_name
 
     local eh_ico, eh_val = common.opt_child(battle_front, "EnemyHeartIcon"), common.opt_child(battle_front, "EnemyHeartVal")
-    local ew_ico, ew_val = common.opt_child(battle_front, "EnemyWinIcon"), common.opt_child(battle_front, "EnemyWinVal")
-    local er_ico, er_val = common.opt_child(battle_front, "EnemyRoundIcon"), common.opt_child(battle_front, "EnemyRoundVal")
+    local ew_ico = common.opt_child(battle_front, "EnemyWinIcon")
+    local er_ico = common.opt_child(battle_front, "EnemyRoundIcon")
 
-    if eh_ico and eh_val then
-        common.set_img_vis(eh_ico, show_e_lives); common.set_img_vis(eh_val, show_e_lives)
+    if eh_ico then
+        common.set_img_vis(eh_ico, show_e_lives)
         if show_e_lives then
-            local hx = show_e_wins and 362 or 432
-            eh_ico:SetAnchoredPosition(hx, -322)
-            eh_val:SetAnchoredPosition(hx + 38, -322)
-            eh_val.text = tostring(e.lives)
+            eh_ico:SetAnchoredPosition(show_e_wins and 362 or 434, -322)
+            common.apply_heart_sprite(eh_ico, true)
         end
     end
-    if ew_ico and ew_val then
-        common.set_img_vis(ew_ico, show_e_wins); common.set_img_vis(ew_val, show_e_wins)
-        if show_e_wins then
-            ew_ico:SetAnchoredPosition(450, -322)
-            ew_val:SetAnchoredPosition(488, -322)
-            ew_val.text = tostring(e.wins)
-        end
+    if ew_ico then
+        common.set_img_vis(ew_ico, show_e_wins)
+        if show_e_wins then ew_ico:SetAnchoredPosition(432, -322) end
     end
-    if er_ico and er_val then
-        common.set_img_vis(er_ico, true); common.set_img_vis(er_val, true)
-        er_ico:SetAnchoredPosition(540, -322)
-        er_val:SetAnchoredPosition(578, -322)
-        er_val.text = tostring(e_round)
+    if er_ico then
+        common.set_img_vis(er_ico, true)
+        er_ico:SetAnchoredPosition((show_e_lives and show_e_wins) and 500 or (show_e_lives and 510 or 538), -322)
+    end
+    if eh_val then
+        common.set_img_vis(eh_val, true)
+        if show_e_lives and show_e_wins then
+            eh_val:SetAnchoredPosition(496, -322)
+            if eh_val.SetSizeDelta then eh_val:SetSizeDelta(236, 34) end
+            local lv_s, wn_s = tostring(e.lives), tostring(e.wins)
+            local gap1 = #lv_s >= 2 and "             " or "               "
+            local gap2 = #wn_s >= 2 and "              " or "                "
+            eh_val.text = lv_s .. gap1 .. wn_s .. gap2 .. tostring(e_round)
+        elseif show_e_lives then
+            eh_val:SetAnchoredPosition(532, -322)
+            if eh_val.SetSizeDelta then eh_val:SetSizeDelta(164, 34) end
+            local lv_s = tostring(e.lives)
+            local gap = #lv_s >= 2 and "                " or "                  "
+            eh_val.text = lv_s .. gap .. tostring(e_round)
+        else
+            eh_val:SetAnchoredPosition(584, -322)
+            if eh_val.SetSizeDelta then eh_val:SetSizeDelta(60, 34) end
+            eh_val.text = tostring(e_round)
+        end
     end
 end
 
@@ -433,10 +446,11 @@ local function apply_perk_icon(node, perk_id, x, y, shield_scale)
     end
 end
 
--- Wave 2: 3 rotating battle right-half biomes (0 per-frame writes; cached by stage + biome_idx).
+-- Wave 2 + Wave 1 R3: 3 rotating battle right-half biomes (0 per-frame writes; cached by stage + biome_idx).
 local BATTLE_BIOMES = {
     { -- Round 1, 4, 7...: Dusk Terracotta Canyon
         sky = common.hex("#C4806B"),
+        sky_grad = common.hex("#FFE2C2", 115),
         peak_l = common.hex("#A6624D", 214),
         peak_r = common.hex("#965440", 204),
         hill = common.hex("#B67D66"),
@@ -447,6 +461,7 @@ local BATTLE_BIOMES = {
     },
     { -- Round 2, 5, 8...: Twilight Pine Valley
         sky = common.hex("#6D93B0"),
+        sky_grad = common.hex("#C8E4F8", 115),
         peak_l = common.hex("#53768C", 214),
         peak_r = common.hex("#47687D", 204),
         hill = common.hex("#5B8770"),
@@ -457,6 +472,7 @@ local BATTLE_BIOMES = {
     },
     { -- Round 3, 6, 9...: Amethyst Storybook Cavern
         sky = common.hex("#7A6B99"),
+        sky_grad = common.hex("#CFC2EB", 115),
         peak_l = common.hex("#635482", 214),
         peak_r = common.hex("#574875", 204),
         hill = common.hex("#86759E"),
@@ -483,10 +499,12 @@ local function ensure_shake_overscan(stage)
     if rbg then
         local msky = common.opt_child(rbg, "MesaSkyTop")
         if msky then msky:SetAnchoredPosition(18, 228); msky:SetSizeDelta(676, 336) end
+        local bgrad = common.opt_child(rbg, "BiomeSkyGrad")
+        if bgrad then bgrad:SetAnchoredPosition(18, 228); bgrad:SetSizeDelta(676, 336) end
         local mgnd = common.opt_child(rbg, "MesaGround")
         if mgnd then mgnd:SetAnchoredPosition(18, -126); mgnd:SetSizeDelta(676, 540) end
         local seam = common.opt_child(rbg, "BiomeSeam")
-        if seam then seam:SetAnchoredPosition(-318, 0); seam:SetSizeDelta(4, 792) end
+        if seam then seam:SetAnchoredPosition(-318, 0); seam:SetSizeDelta(18, 792) end
     end
 end
 
@@ -500,6 +518,8 @@ local function apply_battle_biome(stage, round)
     if not rbg then return biome.shadow end
     local sky = common.opt_child(rbg, "MesaSkyTop")
     if sky then sky.imageColor = biome.sky end
+    local bgrad = common.opt_child(rbg, "BiomeSkyGrad")
+    if bgrad then bgrad.imageColor = biome.sky_grad end
     local pl = common.opt_child(rbg, "BiomePeakL")
     if pl then pl.imageColor = biome.peak_l end
     local pr = common.opt_child(rbg, "BiomePeakR")
@@ -624,85 +644,92 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
         pool.clear_all()
     end
 
-    -- 1. Render Player 5 battle units (left half, facing right)
+    -- 1 & 2. Render Player and Enemy battle units frontline-first (P1, E1, P2, E2 -> Slot1..4 FlashOverlay fast path)
     for i = 1, 5 do
-        local u, bx = p_units[i], common.COORDS.battle_player_x[i]
-        local pad, card = bases:GetChild("TeamPad" .. i), team_front:GetChild("Team" .. i)
-        local pose = u and (u.uid ~= nil and poses[u.uid] or {}) or nil
-        if u and not pose.offscreen then
-            local airborne = pose.knockback == true
-            local dx, dy = (pose.dx or 0) * (airborne and 1.25 or 1.56), pose.dy or 0
-            local breath = (not airborne and dx == 0 and dy == 0) and (0.02 * math.sin(t_idle * 5 + i)) or 0
-            if airborne then
-                common.set_img_vis(pad, false)
-                common.set_vis(card, false)
-            else
-                pad:SetAnchoredPosition(bx + dx, by - 36); pad:SetSizeDelta(100, 22)
-                pad.imageColor = C_SHADOW_MEADOW; common.set_img_vis(pad, true)
-
-                card:SetAnchoredPosition(bx + dx, by + dy); common.set_vis(card, true)
-                card:GetChild("Hit"):SetActive(false)
-                local lv = card:GetChild("LvPill")
-                lv:SetAnchoredPosition(0, 68); lv:SetSizeDelta(78, 34)
-                pcall(function() lv.bgColor = C_LV_BG; lv.fontColor = C_LV_GOLD end)
-                common.set_img_vis(lv, true)
-                lv.text = common.level_text(u.level, u.xp)
-                show_stats(card, true); sync_battle_badges(card)
-                card:GetChild("AtkVal").text, card:GetChild("HpVal").text = tostring(u.attack or 0), tostring(u.health or 0)
-                apply_perk_icon(common.opt_child(card, "PerkIcon"), u.perk, -42, 34, pose.shieldScale)
-            end
-            local shield_pulse = pose.shieldScale and (1 + (pose.shieldScale - 1) * 0.58) or 1
-            pool.place(unit_tag("player", u, i), u.art_id, u.art_kind, bx, by + 10, {
-                scale = 2.15, mirrored = false, allow_exit_fallback = airborne, dx = dx, dy = dy,
-                scaleX = ((pose.scaleX or 1) - breath * 0.6) * shield_pulse,
-                scaleY = ((pose.scaleY or 1) + breath) * shield_pulse,
-                rotZ = pose.rotZ or 0, flash = pose_flash(pose), flashColor = pose.flashColor, opacity = pose.alpha or 1,
-            })
-        else
-            common.set_img_vis(pad, false); common.set_vis(card, false)
-        end
-    end
-
-    -- 2. Render Enemy 5 battle units (right half, mirrored facing left)
-    for i = 1, 5 do
-        local u, bx = e_units[i], common.COORDS.battle_enemy_x[i]
-        local pad, paper, card = bases:GetChild("OfferFrame" .. i), common.opt_child(bases, "OfferPaper" .. i), offer_front:GetChild("Offer" .. i)
-        if paper then common.set_img_vis(paper, false) end
-        local pose = u and (u.uid ~= nil and poses[u.uid] or {}) or nil
-        if u and not pose.offscreen then
-            local airborne = pose.knockback == true
-            local dx, dy = (pose.dx or 0) * (airborne and 1.25 or 1.56), pose.dy or 0
-            local breath = (not airborne and dx == 0 and dy == 0) and (0.02 * math.sin(t_idle * 5 + i + 3)) or 0
-            if airborne then
-                common.set_img_vis(pad, false)
-                common.set_vis(card, false)
-            else
+        -- Player slot i (left half, facing right)
+        do
+            local u, bx = p_units[i], common.COORDS.battle_player_x[i]
+            local pad, card = bases:GetChild("TeamPad" .. i), team_front:GetChild("Team" .. i)
+            -- Restore circle shadow pad after Petpedia tab-plate reuse (100002 — NEVER set .imageType!)
+            if pad and pad.SetImage and Enum and Enum.ImageSource then
                 pad:SetImage(Enum.ImageSource.StaticReference, common.ICON_ID.circle)
-                pad:SetAnchoredPosition(bx + dx, by - 36); pad:SetSizeDelta(100, 22)
-                pad.imageColor = enemy_shadow_col; common.set_img_vis(pad, true)
-
-                card:SetAnchoredPosition(bx + dx, by + dy); common.set_vis(card, true)
-                card:GetChild("Hit"):SetActive(false)
-                common.set_img_vis(common.opt_child(card, "CoinIcon"), false)
-                local tl, tr = card:GetChild("TopLeft"), card:GetChild("TopRight")
-                tl:SetAnchoredPosition(0, 68); tl:SetSizeDelta(78, 34)
-                pcall(function() tl.bgColor = C_LV_BG; tl.fontColor = C_LV_GOLD end)
-                common.set_img_vis(tl, true); tl.text = common.level_text(u.level, u.xp)
-                common.set_img_vis(tr, false)
-                -- Reuse battle-idle FreezeIcon on enemy shoulder for single-widget official food perk icon (0 extra widgets)
-                apply_perk_icon(common.opt_child(card, "FreezeIcon"), u.perk, 42, 34, pose.shieldScale)
-                show_stats(card, true); sync_battle_badges(card)
-                card:GetChild("AtkVal").text, card:GetChild("HpVal").text = tostring(u.attack or 0), tostring(u.health or 0)
             end
-            local shield_pulse = pose.shieldScale and (1 + (pose.shieldScale - 1) * 0.58) or 1
-            pool.place(unit_tag("enemy", u, i), u.art_id, u.art_kind, bx, by + 10, {
-                scale = 2.15, mirrored = true, allow_exit_fallback = airborne, dx = dx, dy = dy,
-                scaleX = ((pose.scaleX or 1) - breath * 0.6) * shield_pulse,
-                scaleY = ((pose.scaleY or 1) + breath) * shield_pulse,
-                rotZ = pose.rotZ or 0, flash = pose_flash(pose), flashColor = pose.flashColor, opacity = pose.alpha or 1,
-            })
-        else
-            common.set_img_vis(pad, false); common.set_vis(card, false)
+            local pose = u and (u.uid ~= nil and poses[u.uid] or {}) or nil
+            if u and not pose.offscreen then
+                local airborne = pose.knockback == true
+                local dx, dy = (pose.dx or 0) * (airborne and 1.25 or 1.56), pose.dy or 0
+                local breath = (not airborne and dx == 0 and dy == 0) and (0.02 * math.sin(t_idle * 5 + i)) or 0
+                if airborne then
+                    common.set_img_vis(pad, false)
+                    common.set_vis(card, false)
+                else
+                    pad:SetAnchoredPosition(bx + dx, by - 36); pad:SetSizeDelta(100, 22)
+                    pad.imageColor = C_SHADOW_MEADOW; common.set_img_vis(pad, true)
+
+                    card:SetAnchoredPosition(bx + dx, by + dy); common.set_vis(card, true)
+                    card:GetChild("Hit"):SetActive(false)
+                    local lv = card:GetChild("LvPill")
+                    lv:SetAnchoredPosition(0, 68); lv:SetSizeDelta(78, 34)
+                    pcall(function() lv.bgColor = C_LV_BG; lv.fontColor = C_LV_GOLD end)
+                    common.set_img_vis(lv, true)
+                    lv.text = common.level_text(u.level, u.xp)
+                    show_stats(card, true); sync_battle_badges(card)
+                    card:GetChild("AtkVal").text, card:GetChild("HpVal").text = tostring(u.attack or 0), tostring(u.health or 0)
+                    apply_perk_icon(common.opt_child(card, "PerkIcon"), u.perk, -42, 34, pose.shieldScale)
+                end
+                local shield_pulse = pose.shieldScale and (1 + (pose.shieldScale - 1) * 0.58) or 1
+                pool.place(unit_tag("player", u, i), u.art_id, u.art_kind, bx, by + 10, {
+                    scale = 2.15, mirrored = false, allow_exit_fallback = airborne, dx = dx, dy = dy,
+                    scaleX = ((pose.scaleX or 1) - breath * 0.6) * shield_pulse,
+                    scaleY = ((pose.scaleY or 1) + breath) * shield_pulse,
+                    rotZ = pose.rotZ or 0, flash = pose_flash(pose), flashColor = pose.flashColor, opacity = pose.alpha or 1,
+                })
+            else
+                common.set_img_vis(pad, false); common.set_vis(card, false)
+            end
+        end
+
+        -- Enemy slot i (right half, mirrored facing left)
+        do
+            local u, bx = e_units[i], common.COORDS.battle_enemy_x[i]
+            local pad, paper, card = bases:GetChild("OfferFrame" .. i), common.opt_child(bases, "OfferPaper" .. i), offer_front:GetChild("Offer" .. i)
+            if paper then common.set_img_vis(paper, false) end
+            local pose = u and (u.uid ~= nil and poses[u.uid] or {}) or nil
+            if u and not pose.offscreen then
+                local airborne = pose.knockback == true
+                local dx, dy = (pose.dx or 0) * (airborne and 1.25 or 1.56), pose.dy or 0
+                local breath = (not airborne and dx == 0 and dy == 0) and (0.02 * math.sin(t_idle * 5 + i + 3)) or 0
+                if airborne then
+                    common.set_img_vis(pad, false)
+                    common.set_vis(card, false)
+                else
+                    pad:SetImage(Enum.ImageSource.StaticReference, common.ICON_ID.circle)
+                    pad:SetAnchoredPosition(bx + dx, by - 36); pad:SetSizeDelta(100, 22)
+                    pad.imageColor = enemy_shadow_col; common.set_img_vis(pad, true)
+
+                    card:SetAnchoredPosition(bx + dx, by + dy); common.set_vis(card, true)
+                    card:GetChild("Hit"):SetActive(false)
+                    common.set_img_vis(common.opt_child(card, "CoinIcon"), false)
+                    local tl, tr = card:GetChild("TopLeft"), card:GetChild("TopRight")
+                    tl:SetAnchoredPosition(0, 68); tl:SetSizeDelta(78, 34)
+                    pcall(function() tl.bgColor = C_LV_BG; tl.fontColor = C_LV_GOLD end)
+                    common.set_img_vis(tl, true); tl.text = common.level_text(u.level, u.xp)
+                    common.set_img_vis(tr, false)
+                    -- Reuse battle-idle FreezeIcon on enemy shoulder for single-widget official food perk icon (0 extra widgets)
+                    apply_perk_icon(common.opt_child(card, "FreezeIcon"), u.perk, 42, 34, pose.shieldScale)
+                    show_stats(card, true); sync_battle_badges(card)
+                    card:GetChild("AtkVal").text, card:GetChild("HpVal").text = tostring(u.attack or 0), tostring(u.health or 0)
+                end
+                local shield_pulse = pose.shieldScale and (1 + (pose.shieldScale - 1) * 0.58) or 1
+                pool.place(unit_tag("enemy", u, i), u.art_id, u.art_kind, bx, by + 10, {
+                    scale = 2.15, mirrored = true, allow_exit_fallback = airborne, dx = dx, dy = dy,
+                    scaleX = ((pose.scaleX or 1) - breath * 0.6) * shield_pulse,
+                    scaleY = ((pose.scaleY or 1) + breath) * shield_pulse,
+                    rotZ = pose.rotZ or 0, flash = pose_flash(pose), flashColor = pose.flashColor, opacity = pose.alpha or 1,
+                })
+            else
+                common.set_img_vis(pad, false); common.set_vis(card, false)
+            end
         end
     end
 

@@ -19,24 +19,41 @@ export const IMG = {
   glowMd: 106056,
   glowLg: 106057,
   gradStrip: 106091,
+  skyGrad: 106096,
 
-  // Cohesive 9-slice parchment & rounded plate family
+  // Cohesive 9-slice parchment, timber & native 3D beveled button plate family
   parchment: 107102,
   parchmentSoft: 107103,
   parchmentBright: 107104,
   woodPlate: 107089,
+  woodTimber: 107187,
   whitePlate: 107370,
+  btnGreen: 107360,
+  btnGreenBanner: 107151,
+  btnGold: 107268,
+  btnTeal: 107175,
+  btnBlue: 107176,
+  btnDeepBlue: 107178,
+  btnIvory: 107315,
+  btnIvoryRect: 107251,
+  btnCrimson: 107341,
+  btnRedRect: 107181,
 
-  // Verified functional icons
+  // Verified global graphic semantic icons (Wave 1 R1/R4)
   atkFist: 110018,
-  heart: 102018,
+  heart: 103102,
+  heartMono: 100186,
+  iceCube: 105020,
   snowflake: 102004,
+  iceFlake: 105274,
   coin: 105077,
   hourglass: 103139,
   trophyIcon: 105115,
   crown: 102024,
   shopStall: 102025,
-  starIcon: 100138,
+  starIcon: 100188,
+  reticle: 100203,
+  vsGlyph: 109030,
   rerollIcon: 100126,
   gearIcon: 100161,
   closeIcon: 100101,
@@ -65,39 +82,46 @@ export const IMG = {
   perkCake: 105070,
   perkBread: 111023,
 
-  // Verified storybook scene props
+  // Verified storybook scene props (Wave 1 R3)
   cloudA: 105102,
   cloudB: 105103,
+  cloudTall: 105101,
   bushA: 105135,
   bushB: 105136,
+  grassTuft: 105137,
   pineTree: 105098,
   fence: 105099,
   boulder: 105071,
   flower: 105134,
+  flowerOrange: 105174,
+  flowerPurple: 105175,
   bunting: 105124,
   pawMedallion: 105193,
 };
 
 export const PALETTE = {
-  // Sky & atmosphere (Soft Storybook Pasture 60%)
-  skyTop: '#90D8F4',
-  sunCore: '#FFF4BF',
+  // Sky & atmosphere (Wave 1 luminous storybook pasture)
+  skyTop: '#63BBE8',
+  skyHorizon: '#D8F5FF',
+  sunCore: '#FFF5C4',
   sunGlow: '#FFEFA8',
   cloud: '#FFFDF7',
 
   // Meadow & rolling storybook hills
-  mtnFarL: '#72BA8A',
-  hillFar: '#84CA7A',
+  mtnFarL: '#6FB88D',
+  hillFar: '#86CC74',
   hillNear: '#74BD68',
-  bushDark: '#4D8E52',
-  bushMid: '#63A85E',
+  bushDark: '#48884D',
+  bushMid: '#5FA65A',
   fenceWood: '#D8BE94',
   flowerCream: '#FFF6D6',
-  meadowBase: '#95D270',
+  meadowBase: '#78C257',
   meadowLight: '#BCE88E',
+  grassFringe: '#8FD668',
 
   // Battle right-half biome 1 default: dusk terracotta canyon (rotates with Twilight Pine & Amethyst Cavern at runtime)
   mesaSkyTop: '#C4806B',
+  mesaSkyHorizon: '#FFE2C2',
   mesaSunCore: '#FFE8B8',
   mesaPeakL: '#A6624D',
   mesaPeakR: '#965440',
@@ -106,29 +130,30 @@ export const PALETTE = {
   mesaProp: '#8E5A44',
   mesaLane: '#E0B28C',
 
-  // Warm sunlit pasture sand lane & grounded timber action dock (30% secondary, zero heavy dark slabs)
+  // Warm sunlit pasture sand lane & grounded wood timber action dock
   woodWalnut: '#7A5B3E',
-  woodDock: '#D9C398',
+  woodDock: '#F2DFC4',
   woodDockLip: '#F7EBD0',
-  woodOak: '#EBDAB6',
-  woodOakDark: '#DFCAA0',
+  woodOak: '#E2CFA8',
+  woodOakDark: '#D4BE92',
   shopSignBg: '#EFE0BE',
   slotFrame: '#CBB68C',
   slotSelected: '#FFE28A',
-  slotFrozen: '#D8F3FF',
+  slotFrozen: '#BCEBFF',
   slotReward: '#FFF3CC',
 
-  // Storybook ivory cards, warm parchment & pads
+  // Storybook ivory cards, warm parchment & grounded earth/stone pads
   parchment: '#FFFDF6',
-  parchmentWarm: '#F8EED6',
+  parchmentWarm: '#F5E9CE',
   parchmentCard: '#FFFDF4',
-  parchmentFrozen: '#D8F3FF',
+  parchmentInset: '#EFE0BF',
+  parchmentFrozen: '#BCEBFF',
   parchmentGreen: '#EBF6DC',
   parchmentTeal: '#E1F2F8',
   parchmentGold: '#FFF3D1',
   parchmentRose: '#FBE2DC',
-  padStone: '#EDE2C6',
-  padShadow: '#5C8A47',
+  padStone: '#C2AE87',
+  padShadow: '#548441',
   padMesaShadow: '#7A4A33',
 
   // Translucent dark floating controls & HUD (v3.0.0 dual-material layer)
@@ -144,38 +169,39 @@ export const PALETTE = {
   ctaBattleCoachLip: '#945806',
 
   // Typography & stat badges
-  inkOutline: '#4A2E1A',
-  inkText: '#3B2618',
-  inkMuted: '#664D3B',
+  inkOutline: '#382012',
+  inkText: '#3B281A',
+  inkMuted: '#634A38',
   creamText: '#FFFDF7',
-  woodText: '#3B2618',
+  woodText: '#3B281A',
   hpCrimson: '#E03A4A',
-  heartLost: '#C5B6A2',
+  heartLost: '#9E9386',
   perkGreen: '#448B44',
   perkBg: '#FFFDF4',
   priceGold: '#F7E8BE',
-  priceInk: '#3B2618',
-  freezeTint: '#6ACCF2',
+  priceInk: '#3B281A',
+  freezeTint: '#CBEFFF',
   lvBg: '#2E5230',
 
-  // Tactile 3D beveled button roles (>= 6:1 WCAG contrast on all primary CTAs)
-  ctaPrimary: '#236D35',        // Rich Meadow Green (6.24:1 vs #FFFDF7)
-  ctaPrimaryLip: '#174B24',     // 3D bottom lip
-  ctaTeal: '#1F627E',           // Storybook Teal-Blue for 8P mode (6.65:1 vs #FFFDF7)
-  ctaTealLip: '#134156',        // 3D bottom lip
-  ctaHoney: '#884E06',          // Deep Honey-Amber for Active-Run Continue (6.58:1 vs #FFFDF7)
-  ctaHoneyLip: '#5C3304',       // 3D bottom lip
-  ctaWalnut: '#F7EBD0',         // Airy Warm Cream Nav pill (12.8:1 vs #3B2618)
-  ctaWalnutLight: '#FFF9EB',    // Airy Cream Utility pill (13.5:1 vs #3B2618)
-  ctaParchment: '#FFF8E6',      // Tactile Ivory Utility button (13.4:1 vs #3B2618)
-  ctaParchmentLip: '#CBB68C',   // 3D bottom lip
-  ctaDanger: '#9E372D',         // Warm Terracotta Sell/Confirm (6.80:1 vs #FFFDF7)
-  ctaDangerLip: '#6D221B',      // 3D bottom lip
-  ctaExitSoft: '#F6DDD8',       // Soft Blush Exit/Abandon pill (6.64:1 vs #8A2B22)
-  ctaExitInk: '#8A2B22',
-  ctaDisabled: '#C9BEA9',       // Soft Muted Stone
-  ctaDisabledLip: '#A69B87',
-  ctaDisabledInk: '#665A4C',
+  // Tactile 3D beveled button roles & pill tints (>= 6:1 WCAG contrast)
+  plateNative: '#FFFFFF',
+  ctaPrimary: '#28783C',
+  ctaPrimaryLip: '#174B24',
+  ctaTeal: '#1F6A84',
+  ctaTealLip: '#134156',
+  ctaHoney: '#C27A14',
+  ctaHoneyLip: '#5C3304',
+  ctaWalnut: '#F5E9CE',
+  ctaWalnutLight: '#FAF1DC',
+  ctaParchment: '#F5E9CE',
+  ctaParchmentLip: '#CBB68C',
+  ctaDanger: '#A6382E',
+  ctaDangerLip: '#6D221B',
+  ctaExitSoft: '#A6382E',
+  ctaExitInk: '#FFFDF7',
+  ctaDisabled: '#A09A92',
+  ctaDisabledLip: '#8A847C',
+  ctaDisabledInk: '#DCD6CC',
 
   // VFX & borderless floating popups
   vfxGold: '#FFD65E',
@@ -274,22 +300,21 @@ export function btnIconFloat(name, position, size, iconId, opts = {}) {
   ];
 }
 
-// Tactile 3D beveled button (4 controls: Lip shadow plate shifted y-6 + Face Bg + Label + Hit)
-export function btn3D(name, position, size, label, plateId, plateTint, lipTint, textColour = PALETTE.creamText, fontSize = 20, opts = {}) {
+// Native single-sprite 3D beveled button (3 controls: Bg + Label + Hit; zero fake stacked Lip!)
+export function btn3D(name, position, size, label, plateId, plateTint = PALETTE.plateNative, textColour = PALETTE.creamText, fontSize = 20, opts = {}) {
   const safeFont = Math.max(16, fontSize);
   const lines = opts.lines ?? 1;
-  const lipOffset = opts.lipOffset ?? 6;
   const labelH = Math.min(size[1] - 4, textHeight(safeFont, lines));
   const lx = opts.labelX ?? position[0];
-  const lw = opts.labelW ?? (size[0] - 16);
+  const lw = opts.labelW ?? (size[0] - 20);
+  const wantOutline = opts.outline !== undefined ? opts.outline === true : textColour === PALETTE.creamText;
   return [
-    img(`${name}Lip`, [position[0], position[1] - lipOffset], size, lipTint, plateId, opts.bgOpts),
     img(`${name}Bg`, position, size, plateTint, plateId, opts.bgOpts),
     txt(`${name}Label`, [lx, position[1] + 1], [lw, labelH], label, safeFont, textColour, {
       lines,
-      outline: opts.outline === true,
+      outline: wantOutline,
       outlineColour: PALETTE.inkOutline,
-      outlineOpacity: 0.65,
+      outlineOpacity: 0.90,
       ...(opts.txtOpts || {}),
     }),
     hit(`${name}Hit`, position, size, opts.hitOpts),

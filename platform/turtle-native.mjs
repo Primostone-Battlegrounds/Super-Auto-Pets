@@ -341,11 +341,11 @@ export function bundleTurtlePackages(parse, buildStartupLog, opts = {}) {
     { friendDuel },
   );
 
-  let entrySource = readLuaSource('./turtle_ui.lua', friendDuel);
+  let entrySource = stripLuaCommentsAndIndent(readLuaSource('./turtle_ui.lua', friendDuel), parse);
   if (buildStartupLog) {
     const start = 'function OnStart()';
     assert.equal(entrySource.split(start).length, 2, 'Expected one Turtle client startup');
-    entrySource = entrySource.replace(start, `${start}\n    print(${JSON.stringify(buildStartupLog)})`);
+    entrySource = entrySource.replace(start, `${start}\nprint(${JSON.stringify(buildStartupLog)})`);
   }
   parse(entrySource, { luaVersion: '5.3' });
 
@@ -367,7 +367,7 @@ export function nativeTurtle(parse, { friendDuel, buildProfile, formal, buildSta
   const enableFriendDuel = resolveFriendDuel({ friendDuel, buildProfile, formal });
   const layout = turtleLayout({ friendDuel: enableFriendDuel });
   const layoutMetrics = countLayoutMetrics(layout);
-  // v3.0.0 Widget Budget Ledger: single UIControlGroup <= 960, maxChildren <= 48
+  // v3.0.0 Wave 1 Widget Budget Ledger: single UIControlGroup <= 996 (< 1000 hard limit), maxChildren <= 48
   assert.ok(layoutMetrics.total <= WIDGET_BUDGET_CAP, `Layout exceeds ${WIDGET_BUDGET_CAP} control budget (${layoutMetrics.total})`);
   assert.ok(layoutMetrics.maxChildren <= MAX_DIRECT_CHILDREN, `Container exceeds ${MAX_DIRECT_CHILDREN} child budget (${layoutMetrics.maxChildren})`);
   const { libraryScripts, entrySource } = bundleTurtlePackages(parse, buildStartupLog, { friendDuel: enableFriendDuel });
