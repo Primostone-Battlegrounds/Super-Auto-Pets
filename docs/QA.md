@@ -12,6 +12,24 @@
 
 旧离线绘图用于调试 GIL 控件树。每个候选包的 `ACCEPTANCE.json` 标注各层证据和待验项。成品验收使用 `node scripts/acceptance-gate.mjs <package> --require-go`。
 
+## REASONS Canvas
+
+REASONS Canvas 的七维及分级以 Owner 原始模板为唯一权威，按以下顺序使用。
+
+- R — Requirements：需求边界与验收标准。
+- E — Entities：核心领域实体与状态归属。
+- A — Approach：技术选型与设计策略。
+- S — Structure：目录结构与依赖方向。
+- O — Operations：可执行的实现步骤。
+- N — Norms：跨模块通用规范。
+- S — Safeguards：不可逾越的架构红线。
+
+- **Lite**：七维各一句话。
+- **Standard**：使用完整七维。
+- **Full**：使用完整规约及详细评审。
+
+任务 Canvas 记录本次实施与验收。Lite 默认不另建仓库规约。Living Spec 维护长期有效的已批准设计意图、契约和验收条件，普通 Living Spec 按内容组织即可。历史原始提示词保留当轮授权及原有写法。知识沉淀、独立评审及主控调度沿用 SPDD 工作流。
+
 ## PR 集成
 
 沿用主仓 `develop` 隔离短分支与同仓 PR 集成流程（以线上 `Core branch protection` Ruleset 为准：保留 PR 集成、防强推与防删除，`develop` 无强制 CI 状态检查）：
