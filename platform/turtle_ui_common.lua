@@ -939,4 +939,89 @@ function M.new_audio()
     return audio
 end
 
+M.AIM_RETICLE_NAMES = {"SkillGlow1", "SkillGlow2", "ImpactOuter", "ImpactInner", "ProjTrail"}
+M.AIM_DOT_NAMES = {
+    "ProjCore", "Dust1", "Dust2", "EnemyHeartIcon", "EnemyWinIcon",
+    "EnemyRoundIcon", "BtnPrevIcon", "BtnPauseIcon", "BtnNextIcon", "BtnSkipIcon",
+}
+
+local BF_CHROME_ON = {
+    "BtnPrevBg", "BtnPrevHit", "BtnPauseBg", "BtnPauseHit", "BtnNextBg", "BtnNextHit",
+    "BtnSpeedBg", "BtnSpeedLabel", "BtnSpeedHit", "BtnSkipBg", "BtnSkipHit", "PlayerTag", "EnemyTag",
+}
+local BF_CHROME_DYN = {"EventText", "EnemyHeartVal", "Pop1", "Pop2", "Pop3", "Pop4"}
+local BF_AIM_DEFAULTS = {
+    {"SkillGlow1", 106056, -80, 0, 128, 128, "#FFD65E", 184, false},
+    {"SkillGlow2", 106056, 80, 0, 128, 128, "#FFD65E", 184, false},
+    {"ImpactOuter", 100005, 0, 8, 108, 108, "#FF7D2E", 255, false},
+    {"ImpactInner", 100004, 0, 8, 68, 68, "#FFFDF5", 255, false},
+    {"ProjTrail", 106091, 0, 64, 34, 10, "#FFD65E", 191, false},
+    {"ProjCore", 100002, 0, 64, 20, 20, "#FF7D2E", 255, false},
+    {"Dust1", 100002, -80, -36, 30, 22, "#F7E3BA", 191, false},
+    {"Dust2", 100002, -62, -30, 24, 18, "#FFFDF5", 191, false},
+    {"EnemyHeartIcon", 103102, 362, -322, 22, 22, "#FFFFFF", 255, false},
+    {"EnemyWinIcon", 105115, 450, -322, 22, 22, "#FFFFFF", 255, false},
+    {"EnemyRoundIcon", 103139, 538, -322, 22, 22, "#FFFFFF", 255, false},
+    {"BtnPrevIcon", 100104, -128, 322, 24, 24, "#FFFDF7", 255, true},
+    {"BtnPauseIcon", 101019, -64, 322, 24, 24, "#FFFDF7", 255, true},
+    {"BtnNextIcon", 100103, 0, 322, 24, 24, "#FFFDF7", 255, true},
+    {"BtnSkipIcon", 101045, 128, 322, 24, 24, "#FFFDF7", 255, true},
+}
+
+local bf_aim_dirty = setmetatable({}, {__mode = "k"})
+local bf_mode = setmetatable({}, {__mode = "k"})
+
+function M.set_battle_front_mode(stage, mode)
+    if not stage then return end
+    local bf = M.opt_child(stage, "BattleFront")
+    if not bf then return end
+    if mode == "shop_aim" then
+        M.set_vis(bf, true)
+        if bf_mode[stage] ~= "shop_aim" then
+            for i = 1, #BF_CHROME_ON do M.set_vis(M.opt_child(bf, BF_CHROME_ON[i]), false) end
+            for i = 1, #BF_CHROME_DYN do M.set_vis(M.opt_child(bf, BF_CHROME_DYN[i]), false) end
+            for i = 1, #BF_AIM_DEFAULTS do
+                local n = M.opt_child(bf, BF_AIM_DEFAULTS[i][1])
+                if n then n:SetActive(true); n:SetVisible(false) end
+            end
+        end
+        bf_aim_dirty[stage] = true
+        bf_mode[stage] = "shop_aim"
+    elseif mode == "off" then
+        if bf_aim_dirty[stage] or bf_mode[stage] == "shop_aim" then
+            for i = 1, #BF_AIM_DEFAULTS do M.set_img_vis(M.opt_child(bf, BF_AIM_DEFAULTS[i][1]), false) end
+            bf_aim_dirty[stage] = true
+        end
+        M.set_vis(bf, false)
+        bf_mode[stage] = "off"
+    elseif mode == "battle" then
+        if bf_aim_dirty[stage] then
+            local src = Enum and Enum.ImageSource and Enum.ImageSource.StaticReference
+            for i = 1, #BF_CHROME_ON do M.set_vis(M.opt_child(bf, BF_CHROME_ON[i]), true) end
+            for i = 1, #BF_CHROME_DYN do
+                local n = M.opt_child(bf, BF_CHROME_DYN[i])
+                if n then n:SetActive(true); n:SetVisible(false) end
+            end
+            for i = 1, #BF_AIM_DEFAULTS do
+                local d = BF_AIM_DEFAULTS[i]
+                local n = M.opt_child(bf, d[1])
+                if n then
+                    if src and n.SetImage then n:SetImage(src, d[2]) end
+                    n:SetAnchoredPosition(d[3], d[4])
+                    if n.SetSizeDelta then n:SetSizeDelta(d[5], d[6]) end
+                    n.imageColor = M.hex(d[7], d[8])
+                    if n.SetLocalScale then pcall(n.SetLocalScale, n, 1, 1, 1) end
+                    if n.SetLocalRotation then pcall(n.SetLocalRotation, n, 0, 0, 0) end
+                    n:SetActive(true)
+                    n:SetVisible(d[9])
+                end
+            end
+            bf_aim_dirty[stage] = false
+        end
+        bf_mode[stage] = "battle"
+    end
+end
+
+function M.is_battle_front_aim_dirty(stage) return bf_aim_dirty[stage] == true end
+
 return M

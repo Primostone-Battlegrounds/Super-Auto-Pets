@@ -16,7 +16,7 @@ end
 M.KNOCKBACK_EXIT_X = 660
 local PACES = {
     legacy = make_pace({300, 320, 120, 180, 140, 240, 200, 160, 220, 180, 320, 220, 80, 180, 220, 270, 320, 112, 90, 96, 112, 16, 32, 140, 84, 48, 60, 120, 56, 24, 120, 180, 44, 100, 110, 70, 160, 300, 66, 74, 135, 300, 360, 280, 220, 160, 300, false}),
-    comfortable = make_pace({520, 600, 260, 340, 280, 420, 360, 320, 400, 340, 440, 380, 140, 270, 345, 430, 500, 165, 165, 170, 160, 20, 64, 260, 124, 70, 110, 225, 110, 40, 200, 310, 80, 190, 210, 130, 260, 620, 110, 110, 380, 560, 520, 440, 315, 180, 180, true}),
+    comfortable = make_pace({520, 780, 260, 400, 340, 480, 440, 360, 460, 340, 440, 380, 175, 335, 445, 565, 680, 165, 165, 170, 160, 20, 64, 260, 124, 70, 110, 225, 110, 40, 200, 310, 80, 190, 210, 130, 300, 620, 110, 110, 380, 420, 520, 520, 405, 210, 180, true}),
 }
 local direct = {buy = true, sell = true, reroll = true, freeze = true, unfreeze = true, merge = true, level_up = true, feed = true, faint = true, summon = true, swap = true, swallow = true, transform = true, error = true}
 local results = {win = {"victory", "胜利", "#25623A"}, loss = {"defeat", "落败", "#9C2D49"}, draw = {"draw", "平局", "#6F4B2A"}}
@@ -557,8 +557,8 @@ function M.compile(events, openingBoard, opts)
                 local is_heavy = weight >= 3 or effective_force >= 10
                 local hitstop_end = cfg.hitstopEnd
                 if comfortable then
-                    if is_heavy then hitstop_end = cfg.lungeEnd + 86
-                    elseif weight == 2 then hitstop_end = cfg.lungeEnd + 62
+                    if is_heavy then hitstop_end = cfg.hitstopEnd
+                    elseif weight == 2 then hitstop_end = math.floor((cfg.normalHitstopEnd + cfg.hitstopEnd) * 0.5)
                     else hitstop_end = cfg.normalHitstopEnd end
                 end
                 local hitstop_ms = hitstop_end - cfg.lungeEnd

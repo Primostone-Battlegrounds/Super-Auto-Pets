@@ -421,7 +421,10 @@ local function refresh_all()
             if scr == "lobby" then fg_flower_r:SetAnchoredPosition(566, 14) else fg_flower_r:SetAnchoredPosition(580, -238) end
         end
     end
-    if scr ~= "battle" then stage:SetAnchoredPosition(0, 0) end
+    if scr ~= "battle" then
+        stage:SetAnchoredPosition(0, 0)
+        common.set_battle_front_mode(stage, "off")
+    end
 
     for i = 1, #HIDE_GROUPS do
         local g = common.opt_child(stage, HIDE_GROUPS[i])
@@ -438,6 +441,7 @@ local function refresh_all()
     ui_shop.render_hud(stage, vm)
 
     local coach_active = vm.coach ~= nil and vm.coach.active == true
+    local ov_open = overlay_open()
     if scr == "lobby" then
         ui_overlays.render_lobby(stage, pool, vm, idle_clock, online_ctl and online_ctl.lobby_view() or nil, lobby_unavailable)
         local front = stage:GetChild("LobbyFront")
@@ -490,14 +494,14 @@ local function refresh_all()
         if drag and is_room_stock_drag(vm, drag) and drag.session.online_bridge.is_disconnected() then
             cancel_shop_input(feedback_ttl > 0, vm)
         end
-        ui_shop.render(stage, pool, vm, {food_offset = food_offset, show_fb = feedback_ttl > 0})
-        if drag and is_room_stock_drag(vm, drag) and not overlay_open() and can_preview_shop_drag(vm, drag) then
+        ui_shop.render(stage, pool, vm, {food_offset = food_offset, show_fb = feedback_ttl > 0, overlay_open = ov_open})
+        if drag and is_room_stock_drag(vm, drag) and not ov_open and can_preview_shop_drag(vm, drag) then
             ui_shop.render_drag_preview(stage, pool, vm, drag, feedback_ttl > 0)
         end
     elseif scr == "battle" then ui_battle.render(stage, pool, vm, raw_client.pet_index, idle_clock)
     elseif scr == "settlement" then
         local scrim = common.opt_child(stage, "ModalScrim")
-        if scrim then
+        if scrim and not ov_open then
             common.set_plate_image(scrim, common.ICON_ID.rect, common.hex(common.THEME.scrim, 133))
             scrim:SetAnchoredPosition(0, 0); scrim:SetSizeDelta(1280, 720)
             common.set_vis(scrim, true)
@@ -505,7 +509,7 @@ local function refresh_all()
         ui_overlays.render_settlement(stage, pool, vm)
     elseif scr == "petpedia" then
         local scrim = common.opt_child(stage, "ModalScrim")
-        if scrim then
+        if scrim and not ov_open then
             common.set_plate_image(scrim, common.ICON_ID.rect, common.hex(common.THEME.scrim, 133))
             scrim:SetAnchoredPosition(0, 0); scrim:SetSizeDelta(1280, 720)
             common.set_vis(scrim, true)
@@ -593,11 +597,11 @@ local function drag_source_info(vm, kind, ri, slot_idx)
     if kind == "team" then
         tag, bx, by = "team_" .. tostring(slot_idx), common.COORDS.shop_team_x[slot_idx], common.COORDS.shop_team_y + 8
     elseif kind == "pet" then
-        tag, bx, by = "pet_" .. tostring(slot_idx), common.COORDS.shop_offer_x[slot_idx], common.COORDS.shop_shelf_y + 14
+        tag, bx, by = "pet_" .. tostring(slot_idx), common.COORDS.shop_offer_x[slot_idx], common.COORDS.shop_shelf_y + 8
     elseif kind == "food" then
-        tag, bx, by = "food_" .. tostring(slot_idx), common.COORDS.shop_food_x[slot_idx], common.COORDS.shop_shelf_y + 16
+        tag, bx, by = "food_" .. tostring(slot_idx), common.COORDS.shop_food_x[slot_idx], common.COORDS.shop_shelf_y + 10
     elseif kind == "reward" then
-        tag, bx, by = "reward_1", common.COORDS.shop_reward_x, common.COORDS.shop_shelf_y + 14
+        tag, bx, by = "reward_1", common.COORDS.shop_reward_x, common.COORDS.shop_shelf_y + 8
     end
     return {item = item, tag = tag, base_x = bx, base_y = by}
 end
@@ -626,7 +630,7 @@ local function hit_test_drop(lx, ly, src_kind, src_item, is_server)
             if d <= best_d then best_i, best_d = i, d end
         end
         if best_i then return "team", best_i end
-        if src_kind == "food" and src_item and src_item.auto_target and lx >= -600 and lx <= 260 then
+        if src_kind == "food" and src_item and src_item.auto_target and lx >= -600 and lx <= 440 then
             return "board", nil
         end
     end
@@ -798,6 +802,7 @@ local function wire_shop_slot(path, kind, idx)
                     return
                 end
             end
+            if d.kind == "food" and app.clear_selection then app.clear_selection() end
             if audio then audio.play("cancel", raw_client.settings.sound_enabled) end
             refresh_all()
         end)
@@ -1130,6 +1135,19 @@ local function wire_all()
     end
 
     -- Overlays (Settings 3-state audio / Shake / Reduce Flash / Speed / Guide / Exit / Confirm Lobby)
+    bind_ev(stage:FindChild("Overlays/ScrimHit"), CLICK, function(event)
+        if not overlay_open() then return end
+        if app.team_name_picker() or (raw_client and (raw_client.confirm_abandon or raw_client.confirm_lobby_open or raw_client.exit_open)) then
+            return
+        end
+        local lx, ly = event_to_stage_pos(event)
+        if lx and ly and math.abs(lx) <= 380 and math.abs(ly) <= 222 then return end
+        if standings_open or (raw_client and (raw_client.settings_open or raw_client.guide_open)) then
+            cancel_shop_input(feedback_ttl > 0)
+            close_all_overlays()
+            refresh_all()
+        end
+    end)
     bind_ev(stage:FindChild("Overlays/BtnConfirmHit"), DOWN, function(event)
         local touch = event and event.touchId
         if confirm_binding and touch ~= nil then confirm_down[touch] = confirm_binding.generation end
@@ -1257,10 +1275,10 @@ function OnUpdate(dt)
                 if feedback_ttl <= 0 then
                     feedback_ttl = 0
                     local vm = app.view_model()
-                    if drag and can_preview_shop_drag(vm, drag) then
+                    if drag and not overlay_open() and can_preview_shop_drag(vm, drag) then
                         ui_shop.render_drag_preview(stage, pool, vm, drag, false)
                     else
-                        ui_shop.render(stage, pool, vm, {food_offset = food_offset, show_fb = false})
+                        ui_shop.render(stage, pool, vm, {food_offset = food_offset, show_fb = false, overlay_open = overlay_open()})
                     end
                 end
             end
