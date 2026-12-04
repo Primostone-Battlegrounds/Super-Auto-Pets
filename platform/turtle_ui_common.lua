@@ -32,6 +32,8 @@ M.THEME = {
     parchment_frozen = "#D8F3FF",
     parchment_green = "#EBF6DC",
     parchment_teal = "#E1F2F8",
+    parchment_gold = "#FFF3D1",
+    parchment_rose = "#FBE2DC",
     slot_selected = "#FFE28A",
     slot_reward = "#FFF3CC",
     pad_stone = "#EDE2C6",
@@ -48,6 +50,8 @@ M.THEME = {
     row_out = "#E7DEC9",
     cta_primary = "#236D35",
     cta_primary_lip = "#174B24",
+    cta_champion = "#B5740A",
+    cta_champion_lip = "#7A4C05",
     cta_teal = "#1F627E",
     cta_teal_lip = "#134156",
     cta_honey = "#884E06",
@@ -94,6 +98,8 @@ M.ICON_ID = {
     snowflake = 102004,
     pause = 101019,
     play = 101018,
+    pine_tree = 105098,
+    boulder = 105071,
 }
 
 -- G1 unified resource/stat tags (Attack first, HP second, zero +X/+Y or +X攻 drift)
@@ -138,6 +144,7 @@ end
 
 M.STRETCH_PLATES = {
     "SettlementBase/CardPaper", "SettlementBase/Showcase",
+    "SettlementFront/BtnNextRoundLip", "SettlementFront/BtnNextRoundBg",
     "PetpediaBase/BookPaper", "PetpediaBase/DetailStage",
     "PetpediaBase/Card1", "PetpediaBase/Card2", "PetpediaBase/Card3",
     "PetpediaBase/Card4", "PetpediaBase/Card5", "PetpediaBase/Card6",

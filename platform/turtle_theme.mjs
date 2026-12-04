@@ -86,26 +86,33 @@ export const PALETTE = {
   cloud: '#FFFDF7',
 
   // Meadow & rolling storybook hills
+  mtnFarL: '#72BA8A',
   hillFar: '#84CA7A',
   hillNear: '#74BD68',
   bushDark: '#4D8E52',
   bushMid: '#63A85E',
+  fenceWood: '#D8BE94',
+  flowerCream: '#FFF6D6',
   meadowBase: '#95D270',
   meadowLight: '#BCE88E',
 
-  // Battle right-half low-saturation dusk terracotta mesa
+  // Battle right-half biome 1 default: dusk terracotta canyon (rotates with Twilight Pine & Amethyst Cavern at runtime)
   mesaSkyTop: '#C4806B',
   mesaSunCore: '#FFE8B8',
+  mesaPeakL: '#A6624D',
+  mesaPeakR: '#965440',
   mesaHillNear: '#B67D66',
   mesaGround: '#D09976',
+  mesaProp: '#8E5A44',
   mesaLane: '#E0B28C',
 
-  // Soft oatmeal-sand tabletop & warm biscuit-linen dock (30% secondary, zero heavy dark slabs)
+  // Warm sunlit pasture sand lane & grounded timber action dock (30% secondary, zero heavy dark slabs)
   woodWalnut: '#7A5B3E',
-  woodDock: '#E4D4B0',
+  woodDock: '#D9C398',
   woodDockLip: '#F7EBD0',
-  woodOak: '#F1E4C6',
-  woodOakDark: '#E3D1AB',
+  woodOak: '#EBDAB6',
+  woodOakDark: '#DFCAA0',
+  shopSignBg: '#EFE0BE',
   slotFrame: '#CBB68C',
   slotSelected: '#FFE28A',
   slotFrozen: '#D8F3FF',
@@ -118,6 +125,8 @@ export const PALETTE = {
   parchmentFrozen: '#D8F3FF',
   parchmentGreen: '#EBF6DC',
   parchmentTeal: '#E1F2F8',
+  parchmentGold: '#FFF3D1',
+  parchmentRose: '#FBE2DC',
   padStone: '#EDE2C6',
   padShadow: '#5C8A47',
   padMesaShadow: '#7A4A33',

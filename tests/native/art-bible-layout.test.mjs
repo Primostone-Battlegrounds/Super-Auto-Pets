@@ -375,5 +375,17 @@ test('Turtle v3.0.0 PortraitPool (11x44L+2x20L) and shared StandingsTable stay w
     for (const removed of ['OfferPaper1', 'OfferPaper5', 'FoodPaper1', 'FoodPaper2', 'RewardPaper']) {
       assert.equal(unitBaseNames.has(removed), false, `${label} ${removed} reclaimed`);
     }
+
+    // Wave 2 scene depth, rotating battle biome pool, Lobby brand, and 3D Settlement CTA
+    for (const reqPath of [
+      'Stage/SceneBg/CloudR', 'Stage/SceneBg/MtnFarL', 'Stage/SceneBg/TreeL',
+      'Stage/SceneBg/BushMidL', 'Stage/SceneBg/FenceProp', 'Stage/SceneBg/FgFlower',
+      'Stage/SceneBg/BattleRightBg/BiomePeakL', 'Stage/SceneBg/BattleRightBg/BiomePeakR',
+      'Stage/SceneBg/BattleRightBg/BiomePropA', 'Stage/SceneBg/BattleRightBg/BiomeSeam',
+      'Stage/LobbyFront/BrandBunting', 'Stage/LobbyFront/BrandMedallion',
+      'Stage/SettlementFront/BtnNextRoundLip', 'Stage/SettlementFront/BtnNextRoundBg',
+    ]) {
+      assert.ok(at(layout, reqPath), `${label} missing Wave 2 control ${reqPath}`);
+    }
   }
 });

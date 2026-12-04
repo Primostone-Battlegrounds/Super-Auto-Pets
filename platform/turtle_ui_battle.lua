@@ -433,7 +433,43 @@ local function apply_perk_icon(node, perk_id, x, y, shield_scale)
     end
 end
 
+-- Wave 2: 3 rotating battle right-half biomes (0 per-frame writes; cached by stage + biome_idx).
+local BATTLE_BIOMES = {
+    { -- Round 1, 4, 7...: Dusk Terracotta Canyon
+        sky = common.hex("#C4806B"),
+        peak_l = common.hex("#A6624D", 214),
+        peak_r = common.hex("#965440", 204),
+        hill = common.hex("#B67D66"),
+        ground = common.hex("#D09976"),
+        prop_id = common.ICON_ID.boulder,
+        prop_col = common.hex("#8E5A44", 240),
+        shadow = C_SHADOW_MESA,
+    },
+    { -- Round 2, 5, 8...: Twilight Pine Valley
+        sky = common.hex("#6D93B0"),
+        peak_l = common.hex("#53768C", 214),
+        peak_r = common.hex("#47687D", 204),
+        hill = common.hex("#5B8770"),
+        ground = common.hex("#7AA384"),
+        prop_id = common.ICON_ID.pine_tree,
+        prop_col = common.hex("#3B6B54", 240),
+        shadow = common.hex("#3D5E4A", 125),
+    },
+    { -- Round 3, 6, 9...: Amethyst Storybook Cavern
+        sky = common.hex("#7A6B99"),
+        peak_l = common.hex("#635482", 214),
+        peak_r = common.hex("#574875", 204),
+        hill = common.hex("#86759E"),
+        ground = common.hex("#9B8CB3"),
+        prop_id = common.ICON_ID.boulder,
+        prop_col = common.hex("#655682", 240),
+        shadow = common.hex("#4E3E68", 125),
+    },
+}
+
 local overscan_stages = setmetatable({}, {__mode = "k"})
+local last_biome_by_stage = setmetatable({}, {__mode = "k"})
+
 local function ensure_shake_overscan(stage)
     if overscan_stages[stage] then return end
     overscan_stages[stage] = true
@@ -449,13 +485,44 @@ local function ensure_shake_overscan(stage)
         if msky then msky:SetAnchoredPosition(18, 228); msky:SetSizeDelta(676, 336) end
         local mgnd = common.opt_child(rbg, "MesaGround")
         if mgnd then mgnd:SetAnchoredPosition(18, -126); mgnd:SetSizeDelta(676, 540) end
+        local seam = common.opt_child(rbg, "BiomeSeam")
+        if seam then seam:SetAnchoredPosition(-318, 0); seam:SetSizeDelta(4, 792) end
     end
+end
+
+local function apply_battle_biome(stage, round)
+    local idx = ((math.max(1, math.floor(tonumber(round) or 1)) - 1) % #BATTLE_BIOMES) + 1
+    local biome = BATTLE_BIOMES[idx]
+    if last_biome_by_stage[stage] == idx then return biome.shadow end
+    last_biome_by_stage[stage] = idx
+    local bg = common.opt_child(stage, "SceneBg")
+    local rbg = bg and common.opt_child(bg, "BattleRightBg")
+    if not rbg then return biome.shadow end
+    local sky = common.opt_child(rbg, "MesaSkyTop")
+    if sky then sky.imageColor = biome.sky end
+    local pl = common.opt_child(rbg, "BiomePeakL")
+    if pl then pl.imageColor = biome.peak_l end
+    local pr = common.opt_child(rbg, "BiomePeakR")
+    if pr then pr.imageColor = biome.peak_r end
+    local hill = common.opt_child(rbg, "MesaHillNear")
+    if hill then hill.imageColor = biome.hill end
+    local gnd = common.opt_child(rbg, "MesaGround")
+    if gnd then gnd.imageColor = biome.ground end
+    local prop = common.opt_child(rbg, "BiomePropA")
+    if prop then
+        if prop.SetImage and Enum and Enum.ImageSource then
+            prop:SetImage(Enum.ImageSource.StaticReference, biome.prop_id)
+        end
+        prop.imageColor = biome.prop_col
+    end
+    return biome.shadow
 end
 
 function M.render(stage, pool, vm, pet_index, idle_clock)
     local bvm = vm.battle
     if not bvm or not bvm.active then return end
     ensure_shake_overscan(stage)
+    local enemy_shadow_col = apply_battle_biome(stage, (vm.hud and vm.hud.round) or bvm.round or 1)
 
     local bases, team_front = stage:GetChild("UnitBases"), stage:GetChild("TeamFront")
     local offer_front, battle_front = stage:GetChild("OfferFront"), stage:GetChild("BattleFront")
@@ -612,7 +679,7 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
             else
                 pad:SetImage(Enum.ImageSource.StaticReference, common.ICON_ID.circle)
                 pad:SetAnchoredPosition(bx + dx, by - 36); pad:SetSizeDelta(100, 22)
-                pad.imageColor = C_SHADOW_MESA; common.set_img_vis(pad, true)
+                pad.imageColor = enemy_shadow_col; common.set_img_vis(pad, true)
 
                 card:SetAnchoredPosition(bx + dx, by + dy); common.set_vis(card, true)
                 card:GetChild("Hit"):SetActive(false)

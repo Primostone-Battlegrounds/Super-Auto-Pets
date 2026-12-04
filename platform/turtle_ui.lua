@@ -402,6 +402,15 @@ local function refresh_all()
     local scr, bg = vm.screen, stage:GetChild("SceneBg")
     common.set_vis(bg:GetChild("BattleRightBg"), scr == "battle")
     common.set_vis(bg:GetChild("WoodShelfBg"), scr == "shop" or scr == "lobby")
+    common.set_img_vis(common.opt_child(bg, "FenceProp"), scr ~= "battle")
+    local fg_flower = common.opt_child(bg, "FgFlower")
+    if fg_flower then
+        local show_flower = scr == "lobby" or scr == "battle"
+        common.set_img_vis(fg_flower, show_flower)
+        if show_flower then
+            if scr == "lobby" then fg_flower:SetAnchoredPosition(-556, 14) else fg_flower:SetAnchoredPosition(-580, -238) end
+        end
+    end
     if scr ~= "battle" then stage:SetAnchoredPosition(0, 0) end
 
     for i = 1, #HIDE_GROUPS do

@@ -1,10 +1,10 @@
 ---
 id: TASK-57
 title: 'Wave 1B: 战斗演出表现力与张力突破'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-04 03:05'
-updated_date: '2026-12-04 04:05'
+updated_date: '2026-12-04 04:57'
 labels: []
 dependencies: []
 ordinal: 48000
