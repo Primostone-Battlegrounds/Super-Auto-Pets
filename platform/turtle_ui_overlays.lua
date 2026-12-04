@@ -310,12 +310,12 @@ local function render_standings_table(stage, rows, opts)
             local row_ink = is_self and C_TEXT_INK or (alive and C_TEXT_INK or C_TEXT_OUT)
             local mark = is_self and "★ " or ""
             local raw_name = utf8_clip(r.name or "", is_self and 7 or 9)
-            local rank_num = r.rank or i
+            local rank = r.rank_unknown and "—" or string.format("#%d", r.rank or i)
             if txt_n then
                 txt_n:SetAnchoredPosition(cx, ry)
                 txt_n:SetSizeDelta(338, 34)
                 pcall(function() txt_n.bgColor = row_bg; txt_n.fontColor = row_ink end)
-                txt_n.text = string.format(" #%d %s%s", rank_num, mark, raw_name)
+                txt_n.text = string.format(" %s %s%s", rank, mark, raw_name)
                 common.set_img_vis(txt_n, true)
             end
             local heart_x = hide_wins and (cx + 102) or (cx + 52)
@@ -323,12 +323,12 @@ local function render_standings_table(stage, rows, opts)
             if hrt_n then
                 hrt_n:SetAnchoredPosition(heart_x, ry)
                 hrt_n.imageColor = alive and C_HEART_ON or C_HEART_OFF
-                common.set_img_vis(hrt_n, true)
+                common.set_img_vis(hrt_n, r.lives ~= nil)
             end
             if lif_n then
                 lif_n:SetAnchoredPosition(life_x, ry)
                 pcall(function() lif_n.fontColor = alive and C_TEXT_INK or C_TEXT_OUT end)
-                lif_n.text = alive and tostring(r.lives or 0) or "淘汰"
+                lif_n.text = r.lives == nil and "—" or (alive and tostring(r.lives) or "淘汰")
                 common.set_img_vis(lif_n, true)
             end
             local show_wins = not hide_wins
@@ -360,13 +360,16 @@ function M.render_settlement(stage, pool, vm)
     local s = vm.settlement
     if not s then return end
     local mode_lbl = s.mode == "arena" and "单人竞技场" or s.mode == "friend_duel" and "好友 1v1" or "八人锦标赛"
-    local place_lbl = s.place and string.format(" 第 %d 名", s.place) or string.format(" 第 %d 轮", s.round or 1)
+    local show_victory = not s.historical_duel and s.victory
+    local show_ended = not s.historical_duel and s.ended
+    local place_lbl = not s.historical_duel and s.place and string.format(" 第 %d 名", s.place)
+        or string.format(" 第 %d 轮", s.round or 1)
     front:GetChild("ModeBadge").text = mode_lbl .. place_lbl
 
     local title_node = front:GetChild("ResultTitle")
     title_node.text = s.final_title or s.outcome_label or "对局结算"
     pcall(function()
-        title_node.fontColor = (s.victory or s.outcome == "win") and C_WIN
+        title_node.fontColor = (show_victory or s.outcome == "win") and C_WIN
             or (s.outcome == "loss" and C_LOSS or C_DRAW)
     end)
 
@@ -384,21 +387,21 @@ function M.render_settlement(stage, pool, vm)
     end
     common.set_img_vis(win_val, true)
 
-    local lives = s.lives or 0
+    local lives = s.lives
     for i = 1, common.LIFE_HEART_SLOTS do
-        common.set_life_heart(stage, i, i <= lives, -64 + (i - 1) * 32, 122, 26)
+        common.set_life_heart(stage, i, lives and i <= lives, -64 + (i - 1) * 32, 122, 26)
     end
     local summary = stage:GetChild("Summary")
     local width = vm.team_name and 280 or 182
     summary:SetAnchoredPosition(145 + width / 2, 122); summary:SetSizeDelta(width, 36)
     summary.fontColor = C_TEXT_MUTED
-    local showcase_lbl = vm.team_name or (s.victory and "夺冠阵容" or (s.ended and "淘汰阵容" or "本轮阵容"))
+    local showcase_lbl = vm.team_name or (show_victory and "夺冠阵容" or (show_ended and "淘汰阵容" or "本轮阵容"))
     summary.text = string.format("第 %d 轮 %s", s.round or 1, showcase_lbl)
     common.set_img_vis(summary, true)
 
     local remain = math.max(1, (s.max_wins or 10) - (s.wins or 0))
-    local empty_msg = s.victory and "十胜封王！点击下方「再来一局」开启新一轮挑战！"
-        or s.ended and "本轮征程已结束，点击「再来一局」重新配队再战！"
+    local empty_msg = show_victory and "十胜封王！点击下方「再来一局」开启新一轮挑战！"
+        or show_ended and "本轮征程已结束，点击「再来一局」重新配队再战！"
         or string.format("距离十胜夺冠还差 %d 场胜利，点击「进入下一轮」继续强化阵容！", remain)
     render_standings_table(stage, s.standings, {
         visible = true,
