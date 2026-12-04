@@ -501,11 +501,10 @@ eq(juice.sample(c_hit, 270).cursorSeq, 4)
 -- Normal melee (non-lethal light 3 dmg): 45ms hitstop (270..315ms), subtle squash (1.18, 0.80), light trauma^2 shake
 for _, row in ipairs({
     -- t,   dx,     dy,     scaleX, scaleY, rotZ
-    {70,   -2.75,   0.875,  0.975,  1.025,  -2.0},
-    {140, -11.0,    3.5,    0.90,   1.10,   -8.0},
-    {205,   4.5,    1.75,   1.02,   0.99,    1.5},
-    {270,  20.0,   -1.5,    1.18,   0.80,    6.0},
-    {314,  20.0,   -1.5,    1.18,   0.80,    6.0},
+    {70,   -2.5,    0.875,  0.975,  1.025,  -2.0},
+    {140, -10.0,    3.5,    0.90,   1.10,   -8.0},
+    {270,  20.0,   -1.5,    1.18,   0.80,   10.0},
+    {314,  20.0,   -1.5,    1.18,   0.80,   10.0},
     {430,  -6.0,    0.0,    0.94,   1.07,   -4.0},
     {500,   0.0,    0.0,    1.0,    1.0,     0.0},
     {550,   0.0,    0.0,    1.0,    1.0,     0.0},
@@ -521,10 +520,14 @@ for _, row in ipairs({
     near(p2.dx, -row[2])
     near(p2.rotZ, -row[6])
 end
+-- Whip-snap lunge accelerates late: at early lunge (190ms, lu=0.38) pet stays coiled with no trail, then snaps hard at 235ms with soft trail
+assert(juice.sample(c_hit, 190).poses[1].dx < 0 and juice.sample(c_hit, 190).poses[1].trail == nil,
+    "whip-snap lunge must stay coiled early with no premature trail pill")
+assert(juice.sample(c_hit, 235).poses[1].trail ~= nil and juice.sample(c_hit, 235).poses[1].trail.alpha <= 0.60,
+    "fast snap phase must emit a soft velocity-gated trail")
 eq(juice.sample(c_hit, 270).poses[1].hitstop, true)
 eq(juice.sample(c_hit, 314).poses[1].hitstop, true)
 eq(juice.sample(c_hit, 315).poses[1].hitstop, nil)
-eq(juice.sample(c_hit, 205).poses[1].trail.w, 52)
 eq(juice.sample(c_hit, 270).impacts[1].hitstop, true)
 eq(juice.sample(c_hit, 314).impacts[1].hitstop, true)
 eq(juice.sample(c_hit, 315).impacts[1].hitstop, false)
@@ -538,27 +541,28 @@ assert(math.abs(c_hit_sh0.x) > 0.5 and math.abs(c_hit_sh0.x) <= 3.0, "light hit 
 eq(juice.sample(c_hit, 430).shake.x, 0)
 eq(juice.sample(c_hit, 430).shake.y, 0)
 
--- Heavy impact: 75ms hitstop (270..345ms), stronger squash (1.32, 0.66), stronger trauma^2 shake, heavy_impact sound (51049)
+-- Heavy impact: 86ms hitstop (270..356ms), flush Frame-0 contact, stronger squash (1.36, 0.62), stronger trauma^2 shake, heavy_impact sound
 local c_heavy = juice.compile({attack(1, 2), attack(2, 1), damage(2, 1, 12, 0, heavy_after, 8),
     damage(1, 2, 10, 0, heavy_after, 10)}, heavy_board, {pace = "comfortable"})
 eq(c_heavy.sounds[1].soundKey, "heavy_impact")
 eq(c_heavy.sounds[1].staticId, audio_catalog.SOUND_IDS.heavy_impact)
 eq(c_heavy.sounds[1].atMs, 270)
 eq(juice.sample(c_heavy, 270).poses[1].hitstop, true)
-eq(juice.sample(c_heavy, 344).poses[1].hitstop, true)
-eq(juice.sample(c_heavy, 345).poses[1].hitstop, nil)
-near(juice.sample(c_heavy, 270).poses[1].scaleX, 1.32)
-near(juice.sample(c_heavy, 270).poses[1].scaleY, 0.66)
-eq(juice.sample(c_heavy, 205).poses[1].trail.w, 68)
+near(juice.sample(c_heavy, 270).poses[1].dx, 20.0)
+eq(juice.sample(c_heavy, 355).poses[1].hitstop, true)
+eq(juice.sample(c_heavy, 356).poses[1].hitstop, nil)
+near(juice.sample(c_heavy, 270).poses[1].scaleX, 1.36)
+near(juice.sample(c_heavy, 270).poses[1].scaleY, 0.62)
+assert(juice.sample(c_heavy, 235).poses[1].trail ~= nil and juice.sample(c_heavy, 235).poses[1].trail.w > 48)
 local c_heavy_sh0 = juice.sample(c_heavy, 270).shake
 assert(math.abs(c_heavy_sh0.x) > math.abs(c_hit_sh0.x) * 3, "heavy hit trauma^2 shake must dwarf light hit")
-eq(juice.sample(c_heavy, 500).shake.x, 0)
+eq(juice.sample(c_heavy, 550).shake.x, 0)
 
--- Popup 620ms: 0..110 pop-in, 110..380 solid hold (320ms still opaque), 380..620 fade, lookback beyond beat.endMs
+-- Popup 620ms: 0..110 pop-in (stratified peak 1.24 for medium 4-dmg hit), 110..380 solid hold, 380..620 fade
 local c_pop = juice.compile({damage(2, 1, 4, 0, board(10, 6))}, board(), {pace = "comfortable"})
 eq(c_pop.endMs, 260)
-near(juice.sample(c_pop, 0).popups[1].scale, 0.80)
-near(juice.sample(c_pop, 110).popups[1].scale, 1.12)
+near(juice.sample(c_pop, 0).popups[1].scale, 0.78)
+near(juice.sample(c_pop, 110).popups[1].scale, 1.24)
 near(juice.sample(c_pop, 320).popups[1].alpha, 1.0)
 near(juice.sample(c_pop, 320).popups[1].scale, 1.0)
 near(juice.sample(c_pop, 380).popups[1].alpha, 1.0)
@@ -625,7 +629,7 @@ do
     local mutual_b = turtle.resolve({pet("ant", 1, 2, nil, 3)}, {pet("fish", 2, 2, nil, 3)}, 17)
     local mp = juice.compile(mutual_b.events, nil, {pace = "comfortable"})
     local atk_beat = mp.beats[2]
-    local hitstop_end = atk_beat.startMs + mp.cfg.hitstopEnd
+    local hitstop_end = atk_beat.startMs + (atk_beat.cues[1].hitstopEnd or mp.cfg.hitstopEnd)
     local fly_dur = mp.cfg.kbAtkDur
     -- Check continuous handoff from hitstop contact pose (zero backward snap)
     local at_hs_end = juice.sample(mp, hitstop_end - 1)
@@ -673,7 +677,7 @@ do
     -- Cricket (uid=1, lethal) flies left; Fish (uid=2, non-lethal) recoils back to slot and settles to dx=0
     local mid = juice.sample(op, atk.startMs + op.cfg.recoilEnd)
     assert(mid.poses[1].knockback and mid.poses[1].dx < -80, "dying cricket must fly off-screen")
-    near(mid.poses[2].dx, 6.0, 0.1) -- enemy d=-1 -> recoil overshoot -6*d = +6
+    near(mid.poses[2].dx, 10.0, 0.1) -- enemy d=-1 -> medium recoil overshoot -10*d = +10
     local settled = juice.sample(op, atk.startMs + op.cfg.settleEnd)
     near(settled.poses[2].dx, 0.0, 1e-4)
     near(settled.poses[2].rotZ, 0.0, 1e-4)
@@ -867,7 +871,7 @@ do
     local recoil1 = juice.sample(sp, atk1.startMs + sp.cfg.recoilEnd)
     eq(recoil1.poses[1].knockback, nil)
     eq(recoil1.poses[1].offscreen, nil)
-    near(recoil1.poses[1].dx, -6.0, 0.1) -- crisp recoil overshoot
+    near(recoil1.poses[1].dx, -10.0, 0.1) -- crisp medium recoil overshoot
     local settled1 = juice.sample(sp, atk1.startMs + sp.cfg.settleEnd)
     near(settled1.poses[1].dx, 0.0, 1e-4)
     eq(settled1.poses[1].alpha, 1)
@@ -891,7 +895,7 @@ do
         if kb.uid == 1 then kb_fish = kb end
     end
     assert(kb_fish and kb_fish.fromAttack, "fish must launch from clash #2 hitstop")
-    eq(kb_fish.launchMs, atk_beats[2].startMs + tp.cfg.hitstopEnd)
+    eq(kb_fish.launchMs, atk_beats[2].startMs + (atk_beats[2].cues[1].hitstopEnd or tp.cfg.hitstopEnd))
 end
 
 -- 11g. Regression: Whale swallow (Deer + Whale vs strong Fish) swallows Deer without knockback,
@@ -979,14 +983,15 @@ do
         for _, g in ipairs(f.glows) do assert(g.color ~= "#FFE08A") end
     end
     local stream = collect_due_stream(p)
-    local saw_start, saw_heavy, saw_draw = false, false, false
+    local saw_start, saw_impact, saw_faint, saw_draw = false, false, false, false
     for _, s in ipairs(stream) do
         assert(s.soundKey ~= "skill", "vanilla mutual KO must emit ZERO ghost skill cues")
         if s.soundKey == "start_clash" then saw_start = true end
-        if s.soundKey == "heavy_impact" then saw_heavy = true end
+        if s.soundKey == "impact" then saw_impact = true end
+        if s.soundKey == "faint" then saw_faint = true end
         if s.soundKey == "draw" then saw_draw = true end
     end
-    assert(saw_start and saw_heavy and saw_draw, "expected start_clash, heavy_impact, and draw cues")
+    assert(saw_start and saw_impact and saw_faint and saw_draw, "expected start_clash, impact, faint, and draw cues")
     -- Step prev/next/skip/replay remain 100% accurate and monotonic
     local pl = juice.player(p)
     for seq = 1, #b.events do eq(pl.step_next().cursorSeq, seq) end
@@ -1176,7 +1181,8 @@ do
     local rf_explicit = juice.sample(c_heavy, 270, {reduceFlash = true})
     local rf_derived = juice.sample(c_heavy, 270, {reduceMotion = true})
     local rf_disabled = juice.sample(c_heavy, 270, {reduceMotion = true, reduceFlash = false})
-    eq(heavy_f.poses[2].flashColor, "#FFFDF5")
+    eq(heavy_f.poses[2].flashColor, "#FFF4C2")
+    eq(juice.sample(c_hit, 270).poses[2].flashColor, "#FFFDF5")
     near(heavy_f.poses[2].flashAlpha, 1.0)
     eq(rf_explicit.poses[2].flashColor, "#FFD89B")
     assert(rf_explicit.poses[2].flashAlpha <= 0.36, "reduceFlash must attenuate hit flash to soft tint")
@@ -1185,7 +1191,7 @@ do
     eq(rf_derived.poses[2].flashColor, "#FFD89B")
     assert(rf_derived.poses[2].flashAlpha <= 0.36 and rf_derived.shake.x == 0 and rf_derived.shake.y == 0)
     -- Explicit reduceFlash=false overrides derivation even with reduceMotion=true
-    eq(rf_disabled.poses[2].flashColor, "#FFFDF5")
+    eq(rf_disabled.poses[2].flashColor, "#FFF4C2")
     near(rf_disabled.poses[2].flashAlpha, 1.0)
     eq(rf_disabled.shake.x, 0)
 end
@@ -1233,6 +1239,64 @@ do
         if lf_bc.finished then break end
     end
     assert(lf_bc.finished and lf_bc.frame.cursorSeq == fp.endSeq and lf_bc.frame.result.outcome == full_b.outcome)
+end
+
+-- 13. Wave 1B (TASK-57): Force Gradient, Low-HP/Melon Heavy Detection, Snipe/Splash Starbursts, Symmetric Dust & Audio Tail-Reclaim
+do
+    -- 13a. High-attack Rhino (14/12) vs Melon-shielded Turtle (3/4) + low-HP Cricket (2/2):
+    -- True attacker force triggers heavy_impact & weight=3 even when damage is clamped by Melon or low HP!
+    local heavy_b = turtle.resolve(
+        {pet("rhino", 1, 12, nil, 14), pet("turtle", 2, 4, nil, 3)},
+        {pet("turtle", 3, 4, "melon", 3), pet("cricket", 4, 2, nil, 2)},
+        202, catalog
+    )
+    local hp = juice.compile(heavy_b.events, nil, {pace = "comfortable"})
+    local saw_heavy_sfx, saw_shield_break, saw_snipe_sfx, saw_faint_synced = false, false, false, false
+    local first_kb_ms = hp.knockbacks[1] and hp.knockbacks[1].launchMs
+    for _, s in ipairs(hp.sounds) do
+        if s.soundKey == "heavy_impact" then saw_heavy_sfx = true end
+        if s.soundKey == "shield_break" then saw_shield_break = true end
+        if s.soundKey == "snipe" or s.soundKey == "snipe_launch" then saw_snipe_sfx = true end
+        if s.soundKey == "faint" and first_kb_ms and math.abs(s.atMs - first_kb_ms) <= 2 then saw_faint_synced = true end
+    end
+    assert(saw_heavy_sfx and saw_shield_break and saw_snipe_sfx and saw_faint_synced,
+        "14-Atk Rhino vs Melon Turtle must trigger heavy_impact, shield_break, snipe, and knockback-synced faint")
+
+    -- Verify weak defender (3-Atk Turtle) does NOT inherit Rhino's 14-Atk crimson lunge trail
+    local atk1 = hp.beats[2]
+    local snap_f = juice.sample(hp, atk1.startMs + 235)
+    assert(snap_f.poses[1].trail and snap_f.poses[1].trail.color == "#FF6E40", "14-Atk Rhino must emit heavy trail")
+    assert(snap_f.poses[3].trail and snap_f.poses[3].trail.color ~= "#FF6E40", "3-Atk Turtle must emit light trail, not Rhino heavy trail")
+
+    -- Verify Melon break peak shake >> light 2/2 clash peak shake, and screen_shake=false stays strictly (0,0)
+    local peak_heavy_x = 0
+    for t = 0, hp.endMs, 16 do
+        local f = juice.sample(hp, t)
+        if math.abs(f.shake.x) > peak_heavy_x then peak_heavy_x = math.abs(f.shake.x) end
+        local fn = juice.sample(hp, t, {screen_shake = false})
+        eq(fn.shake.x, 0); eq(fn.shake.y, 0)
+        local fr = juice.sample(hp, t, {reduceFlash = true})
+        for _, imp in ipairs(fr.impacts) do
+            assert(imp.layers[1].alpha <= 0.39, "reduceFlash must cap starburst alpha <= 0.38")
+        end
+    end
+    assert(peak_heavy_x >= 9.0 and peak_heavy_x <= 12.6, ("expected heavy peak shake in [9.0, 12.6], got %.2f"):format(peak_heavy_x))
+
+    -- 13b. Non-melee ranged snipe & Chili splash emit starbursts, and comfortable summon dust is symmetric 2-puff
+    local snipe_b = turtle.resolve({pet("beaver", 1, 2, nil, 2)}, {pet("mosquito", 2, 2, nil, 2)}, 101, catalog)
+    local sp = juice.compile(snipe_b.events, nil, {pace = "comfortable"})
+    local saw_snipe_burst = false
+    for t = 0, sp.endMs, 16 do
+        for _, imp in ipairs(juice.sample(sp, t).impacts) do
+            if imp.kind == "ability" or imp.kind == "snipe" or imp.kind == "skill_hit" then saw_snipe_burst = true end
+        end
+    end
+    assert(saw_snipe_burst, "ranged snipe damage must emit a visible starburst in comfortable pace")
+
+    local sum_p = juice.compile({{type = "summon", side = "player", slot = 1, board = replacement}}, opening, {pace = "comfortable"})
+    local sdust = juice.sample(sum_p, 40).dusts
+    eq(#sdust, 2)
+    assert(sdust[1].x < -50 and sdust[2].x > -50, "comfortable summon dust must symmetrically flank the summoned pet")
 end
 
 print("juice tests passed")

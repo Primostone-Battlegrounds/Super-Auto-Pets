@@ -654,12 +654,13 @@ function M.new_audio()
         local min_gap = entry and (entry.minGapMs / 1000) or 0.08
         local preemptable = entry == nil or entry.preemptable ~= false
         local dur_s = entry and (entry.durationMs / 1000) or 1.2
-        return sid, key_tag, prio, min_gap, preemptable, dur_s
+        local occ_s = entry and (entry.occupancyMs / 1000) or 0.12
+        return sid, key_tag, prio, min_gap, preemptable, dur_s, occ_s
     end
 
     function audio.play(key_or_id, enabled, prio_override)
         if enabled == false then return false end
-        local sid, key_tag, prio, min_gap, preemptable, dur_s = resolve_cue(key_or_id, prio_override)
+        local sid, key_tag, prio, min_gap, preemptable, dur_s, occ_s = resolve_cue(key_or_id, prio_override)
         if not sid then return false end
 
         local prev_k = key_last_t[key_tag]
@@ -675,10 +676,18 @@ function M.new_audio()
             for i = 1, #voices do
                 local v = voices[i]
                 local protected = (not v.preemptable) and (clock - v.started_at) < PROTECT_WINDOW_S and prio <= v.prio
-                if not protected and prio >= v.prio then
-                    if not victim or v.prio < voices[victim].prio
-                        or (v.prio == voices[victim].prio and v.started_at < voices[victim].started_at) then
+                local tail_reclaimable = v.preemptable and (clock - v.started_at) >= (v.occ_s or 0.12)
+                if not protected and (prio >= v.prio or tail_reclaimable) then
+                    if not victim then
                         victim = i
+                    else
+                        local cur = voices[victim]
+                        local v_tail = tail_reclaimable and prio < v.prio
+                        local cur_tail = cur.preemptable and (clock - cur.started_at) >= (cur.occ_s or 0.12) and prio < cur.prio
+                        if (not v_tail and cur_tail)
+                            or (v_tail == cur_tail and (v.prio < cur.prio or (v.prio == cur.prio and v.started_at < cur.started_at))) then
+                            victim = i
+                        end
                     end
                 end
             end
@@ -691,7 +700,7 @@ function M.new_audio()
         if ok then
             voices[#voices + 1] = {
                 inst = handle, stop_fn = stop, key = key_tag, sid = sid,
-                prio = prio, preemptable = preemptable, dur_s = dur_s, started_at = clock,
+                prio = prio, preemptable = preemptable, dur_s = dur_s, occ_s = occ_s, started_at = clock,
             }
             key_last_t[key_tag] = clock
             return true

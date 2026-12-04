@@ -1706,7 +1706,7 @@ test("Turtle battle UI flies lethal knockbacks monotonically past full bbox and 
             local ctrl = ctrl_mod.new({speed = 3, pet_index = pet_index})
             assert(ctrl:load(b.events))
             local launch_ms = ctrl.plan.knockbacks[1].launchMs
-            while ctrl.clock_ms < launch_ms - 30 do ctrl:update(0.016) end
+            while ctrl.clock_ms < launch_ms - 55 do ctrl:update(0.016) end
             ctrl:update(0.400) -- 400ms long frame at 3x (1200ms battle delta)
             local bvm = ctrl:view_model()
             battle_ui.render(stage, pool, {battle = bvm, hud = {lives = 5, max_lives = 5, wins = 0}, settings = {screen_shake = false}}, pet_index, 0)
