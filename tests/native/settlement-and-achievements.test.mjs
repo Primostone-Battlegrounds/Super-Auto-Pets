@@ -274,6 +274,17 @@ test('useAchievementBindings=true emits direct achievementSerial(key) markers fo
   }
 });
 
+test('custom bases disable native achievement queries and writes in solo and both friend routes', () => {
+  for (const [ids, friendDuel] of [[soloIds, false], [friendIds, true]]) {
+    const bundle = turtleOnlineGraphs(lua53, lua54, parse, ids, { friendDuel, enableAchievements: false });
+    for (const { code } of bundle.graphs) {
+      assert.doesNotMatch(code, /\b(?:queryIfAchievementIsCompleted|setAchievementProgressTally|changeAchievementProgressTally)\b/u);
+    }
+    const lobby = bundle.graphs.find(graph => graph.key === 'lobby').code;
+    assert.equal([...lobby.matchAll(/AUTO_PETS_ACH disabled_for_base_gil/gu)].length, friendDuel ? 2 : 1);
+  }
+});
+
 for (const lua of [lua53, lua54]) {
   test(`${lua}: pure-Lua evaluate_exit_qualification and turtle_achievements enforce all 3 exit layers, 5 achievement rules, replay/codex exclusions, and dedupe`, () => {
     const script = `

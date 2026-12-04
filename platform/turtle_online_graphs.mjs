@@ -192,16 +192,22 @@ function renderBgmBranches(enabledExpr, trackExpr, actorExpr, playerExpr, indent
     + `${indent}}`;
 }
 
-function renderAchievementBranches(slotExpr, targetExpr, useAchievementBindings, indent = '  ') {
+function renderAchievementBranches(slotExpr, targetExpr, { enableAchievements, useAchievementBindings }, entryName, indent = '  ') {
+  if (!enableAchievements) {
+    // Keep the signal parameter wired without querying or changing any native serial.
+    return `${indent}if (${slotExpr} > 0n) { f.printString('AUTO_PETS_ACH disabled_for_base_gil'); }`;
+  }
   return achievementConfig.achievements.map((entry, idx) => {
     const serialArg = useAchievementBindings
       ? `achievementSerial(${JSON.stringify(entry.key)})`
       : `${entry.serial}n`;
     const kw = idx === 0 ? 'if' : 'else if';
+    const unlockLog = `AUTO_PETS_ACH unlocked_${entry.key}`
+      + (useAchievementBindings ? ` entry=${entryName} slot=${entry.slotIndex}` : '');
     return `${indent}${kw} (${slotExpr} === ${entry.slotIndex}n) {\n`
       + `${indent}  if (!f.queryIfAchievementIsCompleted(${targetExpr}, ${serialArg})) {\n`
       + `${indent}    f.setAchievementProgressTally(${targetExpr}, ${serialArg}, ${entry.threshold}n);\n`
-      + `${indent}    f.printString('AUTO_PETS_ACH unlocked_${entry.key}');\n`
+      + `${indent}    f.printString('${unlockLog}');\n`
       + `${indent}  }\n`
       + `${indent}}`;
   }).join('\n');
@@ -236,7 +242,7 @@ function renderTieredExitBody(playerExpr, outcomeExpr, qualifiedExpr, winsExpr, 
     + `${indent}f.settleStage();`;
 }
 
-function buildSoloLifecycleGraph(lobbyId, buildStartupLog, { useAchievementBindings = false } = {}) {
+function buildSoloLifecycleGraph(lobbyId, buildStartupLog, achievementOptions) {
   return `/// <reference types="genshin-ts" />
 import { defineSignal, g } from 'genshin-ts/runtime/core';
 import { SettlementStatus } from 'genshin-ts/definitions/enum';
@@ -353,12 +359,12 @@ ${renderTieredExitBody(
     return;
   }
   const slot = event.params.slotIndex;
-${renderAchievementBranches('slot', 'actor', useAchievementBindings, '  ')}
+${renderAchievementBranches('slot', 'actor', achievementOptions, 'AP_AchievementUnlock', '  ')}
 });
 `;
 }
 
-function extendFriendLobbyWithBgm(source, buildStartupLog, { useAchievementBindings = false } = {}) {
+function extendFriendLobbyWithBgm(source, buildStartupLog, achievementOptions) {
   const enumAnchor = "import { GameplayMode } from 'genshin-ts/definitions/enum';";
   const sigAnchor = "const lobbyView = defineSignal('client:AP_GameLobby', [";
   const varsAnchor = "variables: { starter: list('entity', []), logged: false },";
@@ -584,7 +590,7 @@ ${renderBgmBranches('event.params.p1 !== 0n', 'event.params.p2', 'actor', 'playe
     );
   } else if (kind === 6n) {
     const achSlot = event.params.p1;
-${renderAchievementBranches('achSlot', 'actor', useAchievementBindings, '    ')}
+${renderAchievementBranches('achSlot', 'actor', achievementOptions, 'AP_AuthAction', '    ')}
   }
 }).onSignal(audioBgm, (event, f) => {
   const stage = f.getSelfEntity();
@@ -662,7 +668,7 @@ ${renderBgmBranches('event.params.enabled', 'event.params.trackId', 'actor', 'pl
     return;
   }
   const achSlot = event.params.slotIndex;
-${renderAchievementBranches('achSlot', 'actor', useAchievementBindings, '  ')}
+${renderAchievementBranches('achSlot', 'actor', achievementOptions, 'AP_AchievementUnlock', '  ')}
 });\n`;
   return out;
 }
@@ -869,14 +875,16 @@ export function turtleOnlineGraphs(lua53, lua54, parse, ids, {
   catalogProfile = 'release',
   startingLives = 5,
   buildStartupLog,
+  enableAchievements = true,
   useAchievementBindings = false,
 } = {}) {
+  const achievementOptions = { enableAchievements, useAchievementBindings };
   const enableFriendDuel = friendDuel !== undefined ? Boolean(friendDuel) : Boolean(includeDuel);
   assert.ok(catalogProfile === 'compatibility' || catalogProfile === 'release', 'Invalid server catalog profile');
   assert.ok(ids && ids.lobby, 'Missing required lobby graph ID');
 
   if (!enableFriendDuel) {
-    const soloLobby = buildSoloLifecycleGraph(ids.lobby, buildStartupLog, { useAchievementBindings });
+    const soloLobby = buildSoloLifecycleGraph(ids.lobby, buildStartupLog, achievementOptions);
     assert.ok(soloLobby.includes(`id: ${ids.lobby},`), 'Failed to bind solo lobby graph ID');
     return {
       friendDuel: false,
@@ -912,7 +920,7 @@ export function turtleOnlineGraphs(lua53, lua54, parse, ids, {
     lobbyWithFriendDuelMatch(selectSource(read('./game_lobby.ts'), true)
       .replace('id: 1073741825,', `id: ${ids.lobby},`)),
     buildStartupLog,
-    { useAchievementBindings },
+    achievementOptions,
   );
   assert.ok(lobbySource.includes(`id: ${ids.lobby},`), 'Failed to bind lobby graph ID');
 
