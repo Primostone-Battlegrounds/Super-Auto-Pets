@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "scope": "miliastra-game",
-  "implementation": "v2.0.0",
+  "implementation": "v3.0.0",
   "revisions": {
     "v1.0.0": {
       "status": "Superseded",
@@ -14,7 +14,7 @@
       "importedFrom": "ab73443adee5a2b5b37268779356c2fe67220886"
     },
     "v2.0.0": {
-      "status": "Active",
+      "status": "Superseded",
       "gameVersion": "0.5.0",
       "original": {
         "version": null,
@@ -52,7 +52,7 @@
       }
     },
     "v3.0.0": {
-      "status": "Proposed",
+      "status": "Active",
       "gameVersion": "0.6.0",
       "original": {
         "version": "sap-steam-v2-refs",
@@ -70,7 +70,15 @@
         "v2.0.0/steam-trailer/frame-27-0s.jpg",
         "v2.0.0/steam-trailer/frame-28-0s.jpg",
         "v2.0.0/steam-trailer/frame-29-0s.jpg"
-      ]
+      ],
+      "approval": {
+        "reviewer": "independent_design_review",
+        "author": "orchestrator",
+        "reviewedRevision": "964686d1eabfd9d239ae192483879b2e30be08dc",
+        "designFingerprint": "3441feb99b80b6fec788630ab68a3dcc233b29f502acbc4f76696db275888751",
+        "evidence": "docs/evidence/v3-design-review.md",
+        "evidenceSha256": "999492b81bd53f6c2c7a5a0d1750cc4e991dca6176ee28a669590bb4de873d81"
+      }
     }
   }
 }

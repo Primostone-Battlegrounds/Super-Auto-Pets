@@ -12,12 +12,12 @@ M.COORDS = {
     shop_reward_x = 512, shop_shelf_y = -146,
     battle_player_x = {-80, -198, -316, -434, -552}, battle_enemy_x = {80, 198, 316, 434, 552}, battle_y = -18,
     lobby_mascot_x = {-210, 0, 210}, lobby_mascot_y = 58,
-    settlement_x = {-240, -120, 0, 120, 240}, settlement_y = 16,
+    settlement_x = {-240, -120, 0, 120, 240}, settlement_y = 26,
     codex_grid_x = {-376, -184, 8, -376, -184, 8}, codex_grid_y = {88, 88, 88, -88, -88, -88},
     codex_preview_x = 336, codex_preview_y = 92,
 }
 
-M.SLOT_CAPS = {44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 24, 24}
+M.SLOT_CAPS = {44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 20, 20}
 
 -- Single Source of Truth delegation (autopets.audio_catalog)
 M.AUDIO_CATALOG = audio_catalog
@@ -41,7 +41,11 @@ M.THEME = {
     pad_mesa_shadow = "#7A4A33",
     ink = "#3B2618",
     ink_muted = "#664D3B",
+    ink_out = "#8A7F70",
     cream = "#FFFDF7",
+    row_self = "#FFE192",
+    row_alive = "#F8EED6",
+    row_out = "#E7DEC9",
     cta_primary = "#236D35",
     cta_primary_lip = "#174B24",
     cta_teal = "#1F627E",
@@ -125,7 +129,6 @@ M.STRETCH_PLATES = {
     "ShopFront/BtnRerollLip", "ShopFront/BtnRerollBg",
     "ShopFront/CtxActionLip", "ShopFront/BtnFreezeBg", "ShopFront/BtnSellBg",
     "ShopFront/BtnBattleLip", "ShopFront/BtnBattleBg",
-    "SettlementFront/SelfRowBg",
     "PetpediaFront/DetailTierBg", "Overlays/ModalPaper",
     "UnitBases/FoodFrame1", "UnitBases/FoodFrame2",
     "UnitBases/OfferFrame1", "UnitBases/OfferFrame2", "UnitBases/OfferFrame3", "UnitBases/OfferFrame4", "UnitBases/OfferFrame5",

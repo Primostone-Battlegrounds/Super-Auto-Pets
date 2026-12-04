@@ -343,8 +343,8 @@ test('Turtle compile-time friendDuel switch controls BtnDuel while preserving so
   assert.ok(friendMetrics.maxChildren <= 48);
 });
 
-test('Turtle A5 PortraitPool provides 11x44L + 2x24L within 920-widget and 48-children budgets', () => {
-  assert.deepEqual(PORTRAIT_CAPACITIES, [44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 24, 24]);
+test('Turtle v3.0.0 PortraitPool (11x44L+2x20L) and shared StandingsTable stay within 960-widget and 48-children budgets', () => {
+  assert.deepEqual(PORTRAIT_CAPACITIES, [44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 20, 20]);
   for (const [label, layout] of [
     ['diagnostic', turtleLayout()],
     ['formal', turtleLayout({ formal: true })],
@@ -362,6 +362,12 @@ test('Turtle A5 PortraitPool provides 11x44L + 2x24L within 920-widget and 48-ch
       assert.equal(layerCount, cap, `${label} ${slot.name} layer capacity`);
       assert.ok(slot.children.length <= 48, `${label} ${slot.name} direct children <= 48`);
     });
+
+    // Shared structured 8-row StandingsTable exists with 40 flat controls (8 x 5)
+    const standings = at(layout, 'Stage/StandingsTable');
+    assert.equal(standings.children.length, 40, `${label} StandingsTable flat 8x5 child count`);
+    assert.equal(at(layout, 'Stage/Overlays').children.some(c => c.name === 'StandingsBody'), false, `${label} legacy StandingsBody removed`);
+    assert.equal(at(layout, 'Stage/SettlementFront').children.some(c => c.name === 'RanksLeft' || c.name === 'SelfRowBg'), false, `${label} legacy settlement ranks removed`);
 
     // Reclaimed obsolete/redundant controls must stay absent
     assert.equal(at(layout, 'Stage/TopHud').children.some(c => c.name === 'LivesIcon'), false, `${label} LivesIcon reclaimed`);

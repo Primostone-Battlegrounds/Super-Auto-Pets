@@ -9,8 +9,9 @@ local EV = Enum.CursorEventType
 local CLICK, DOWN = EV.CursorClick, EV.CursorDown
 local BEGIN_DRAG, DRAG, END_DRAG = EV.CursorBeginDrag, EV.CursorDrag, EV.CursorEndDrag
 local HIDE_GROUPS = {
-    "LobbyFront", "UnitBases", "TeamFront", "OfferFront", "ShopFront",
+    "LobbyFront", "UnitBases", "ModalScrim", "TeamFront", "OfferFront", "ShopFront",
     "BattleFront", "SettlementBase", "SettlementFront", "PetpediaBase", "PetpediaFront",
+    "StandingsTable",
 }
 local CANCELLED_CLICK_TTL, CANCELLED_CONTACTS_PER_HIT = 2, 16
 local AUDIO_CYCLE = {all = "sfx", sfx = "mute", mute = "all"}
@@ -396,8 +397,15 @@ local function refresh_all()
             ui_shop.render_drag_preview(stage, pool, vm, drag, feedback_ttl > 0)
         end
     elseif scr == "battle" then ui_battle.render(stage, pool, vm, raw_client.pet_index, idle_clock)
-    elseif scr == "settlement" then ui_overlays.render_settlement(stage, pool, vm)
-    elseif scr == "petpedia" then ui_overlays.render_petpedia(stage, pool, vm) end
+    elseif scr == "settlement" then
+        local scrim = common.opt_child(stage, "ModalScrim")
+        if scrim then common.set_vis(scrim, true) end
+        ui_overlays.render_settlement(stage, pool, vm)
+    elseif scr == "petpedia" then
+        local scrim = common.opt_child(stage, "ModalScrim")
+        if scrim then common.set_vis(scrim, true) end
+        ui_overlays.render_petpedia(stage, pool, vm)
+    end
 
     update_confirm_hit(ui_overlays.render_overlays(stage, vm, standings_open, online_ctl and online_ctl.lobby_view() or nil))
     update_close_hit()

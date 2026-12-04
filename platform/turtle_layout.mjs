@@ -3,13 +3,15 @@
 //   - Airy sky + sunlit meadow + warm oatmeal-sand tabletop (zero heavy dark-brown slabs)
 //   - Tactile 3D beveled CTAs (6px bottom lip on IMG.whitePlate 107370, >= 6:1 contrast)
 //   - Strictly contextual Shop Freeze & Sell (hidden + hit disabled when inapplicable)
-//   - Shared 13-slot PortraitPool: 11x44L + 2x24L (532 layers, maxChildren 45 <= 48)
-//   - Total controls = 916 (--solo) / 918 (--with-friend) <= 920
+//   - Shared 13-slot PortraitPool: 11x44L + 2x20L (524 layers, maxChildren 45 <= 48, zero truncation)
+//   - Total controls <= 960 (Wave 0B: 942 --solo / 944 --with-friend)
 
 import { IMG, PALETTE, btn3D, btnFlat, container, hit, img, pillFlat, txt } from './turtle_theme.mjs';
 
-export const PORTRAIT_CAPACITIES = [44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 24, 24];
-export const WIDGET_BUDGET_CAP = 920;
+export const PORTRAIT_CAPACITIES = [44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 20, 20];
+export const WIDGET_BUDGET_CAP = 960;
+export const MAX_DIRECT_CHILDREN = 48;
+export const GIL_BUDGET_BYTES = 5 * 1024 * 1024;
 
 export const LAYOUT_COORDS = {
   shopTeamX: [48, -96, -240, -384, -528],
@@ -24,7 +26,7 @@ export const LAYOUT_COORDS = {
   lobbyMascotX: [-210, 0, 210],
   lobbyMascotY: 58,
   settlementX: [-240, -120, 0, 120, 240],
-  settlementY: 16,
+  settlementY: 26,
   codexGridX: [-376, -184, 8, -376, -184, 8],
   codexGridY: [88, 88, 88, -88, -88, -88],
   codexPreview: [336, 92],
@@ -106,14 +108,14 @@ function buildBases() {
     img('RewardFrame', [LAYOUT_COORDS.shopRewardX, LAYOUT_COORDS.shopShelfY + 12], [136, 164], PALETTE.slotReward, IMG.parchment, { visible: false }),
   );
 
+  const modalScrim = img('ModalScrim', [0, 0], [1280, 720], PALETTE.scrim, IMG.rect, { opacity: 0.52, visible: false, active: false });
+
   const settlementBase = container('SettlementBase', [0, 0], [1280, 720], [
-    img('Scrim', [0, 0], [1280, 720], PALETTE.scrim, IMG.rect, { opacity: 0.52 }),
     img('CardPaper', [0, 0], [892, 584], PALETTE.parchment, IMG.parchment),
-    img('Showcase', [0, 18], [736, 144], PALETTE.parchmentGreen, IMG.whitePlate),
+    img('Showcase', [0, 26], [736, 132], PALETTE.parchmentGreen, IMG.whitePlate),
   ], { visible: false, active: false });
 
   const codexBaseChildren = [
-    img('Scrim', [0, 0], [1280, 720], PALETTE.scrim, IMG.rect, { opacity: 0.52 }),
     img('BookPaper', [0, 0], [1104, 624], PALETTE.parchment, IMG.parchment),
     img('DetailStage', [LAYOUT_COORDS.codexPreview[0], LAYOUT_COORDS.codexPreview[1]], [308, 166], PALETTE.parchmentGreen, IMG.whitePlate),
   ];
@@ -126,6 +128,7 @@ function buildBases() {
 
   return [
     container('UnitBases', [0, 0], [1280, 720], unitBases, { visible: false, active: false }),
+    modalScrim,
     settlementBase,
     petpediaBase,
   ];
@@ -355,16 +358,9 @@ function buildSettlementFront() {
     img('WinIcon', [-252, 122], [28, 28], '#FFFFFF', IMG.trophyIcon),
     img('RoundIcon', [132, 122], [24, 24], '#FFFFFF', IMG.hourglass),
 
-    img('SelfRowBg', [-186, -84], [354, 26], '#FFE192', IMG.whitePlate, { visible: false }),
-    txt('RanksLeft', [-184, -112], [344, 112], '', 16, PALETTE.inkText, {
-      align: 'left', lines: 4, background: PALETTE.parchmentWarm, backgroundOpacity: 0.82,
-    }),
-    txt('RanksRight', [184, -112], [344, 112], '', 16, PALETTE.inkText, {
-      align: 'left', lines: 4, background: PALETTE.parchmentWarm, backgroundOpacity: 0.82,
-    }),
-    ...pillFlat('BtnReplay', [-248, -220], [204, 58], '回看最后一战', PALETTE.ctaWalnut, PALETTE.inkText, 19),
-    ...pillFlat('BtnNextRound', [0, -220], [230, 62], '进入下一轮', PALETTE.ctaPrimary, PALETTE.creamText, 22),
-    ...pillFlat('BtnToLobby', [248, -220], [204, 58], '返回大厅', PALETTE.ctaExitSoft, PALETTE.ctaExitInk, 19),
+    ...pillFlat('BtnReplay', [-248, -226], [204, 58], '回看最后一战', PALETTE.ctaWalnut, PALETTE.inkText, 19),
+    ...pillFlat('BtnNextRound', [0, -226], [230, 62], '进入下一轮', PALETTE.ctaPrimary, PALETTE.creamText, 22),
+    ...pillFlat('BtnToLobby', [248, -226], [204, 58], '返回大厅', PALETTE.ctaWalnut, PALETTE.inkText, 19),
   ], { visible: false, active: false });
 }
 
@@ -372,7 +368,7 @@ function buildPetpediaFront() {
   const children = [
     txt('Heading', [-308, 266], [420, 48], '动物图鉴', 26, PALETTE.inkText, { align: 'left' }),
     txt('Counts', [140, 266], [340, 38], '60宠物 1树懒 7召唤 27食物 11装备', 16, PALETTE.priceInk, { background: PALETTE.priceGold }),
-    ...pillFlat('BtnClose', [492, 266], [76, 44], '返回', PALETTE.ctaExitSoft, PALETTE.ctaExitInk, 18),
+    ...pillFlat('BtnClose', [492, 266], [76, 44], '返回', PALETTE.ctaWalnut, PALETTE.inkText, 18),
     ...pillFlat('TabPets', [-466, 208], [102, 38], '宠物 (60)', PALETTE.ctaPrimary, PALETTE.creamText, 16),
     ...pillFlat('TabRare', [-359, 208], [96, 38], '树懒 (1)', PALETTE.ctaWalnut, PALETTE.inkText, 16),
     ...pillFlat('TabTokens', [-255, 208], [96, 38], '召唤 (7)', PALETTE.ctaWalnut, PALETTE.inkText, 16),
@@ -406,7 +402,7 @@ function buildPetpediaFront() {
 function buildOverlays() {
   return container('Overlays', [0, 0], [1280, 720], [
     img('Scrim', [0, 0], [1280, 720], PALETTE.scrim, IMG.rect, { opacity: 0.52 }),
-    img('ModalPaper', [0, 0], [720, 444], PALETTE.parchment, IMG.parchment),
+    img('ModalPaper', [0, 0], [760, 444], PALETTE.parchment, IMG.parchment),
     txt('ModalTitle', [0, 180], [640, 46], '游戏设置', 25, PALETTE.inkText),
     ...pillFlat('BtnClose', [0, -168], [186, 48], '返回', PALETTE.ctaPrimary, PALETTE.creamText, 19),
     ...pillFlat('BtnConfirm', [118, -168], [186, 48], '返回大厅', PALETTE.ctaDanger, PALETTE.creamText, 19, {
@@ -426,20 +422,32 @@ function buildOverlays() {
       ...pillFlat('ToggleTips', [0, -104], [430, 42], '新手引导：开启', PALETTE.ctaWalnut, PALETTE.inkText, 17),
     ], { visible: false, active: false }),
 
-    container('StandingsBody', [0, 12], [680, 250], [
-      txt('ColLeft', [-166, 0], [316, 232], '', 17, PALETTE.inkText, {
-        align: 'left', valign: 'top', lines: 6, background: PALETTE.parchmentWarm, backgroundOpacity: 0.92,
-      }),
-      txt('ColRight', [166, 0], [316, 232], '', 17, PALETTE.inkText, {
-        align: 'left', valign: 'top', lines: 6, background: PALETTE.parchmentWarm, backgroundOpacity: 0.92,
-      }),
-    ], { visible: false, active: false }),
-
     txt('GuideBody', [0, 12], [660, 240], '', 17, PALETTE.inkText, {
       align: 'left', valign: 'top', lines: 6, background: PALETTE.parchmentWarm, backgroundOpacity: 0.92,
       visible: false, active: false,
     }),
   ], { visible: false, active: false });
+}
+
+// Shared mutually-exclusive 8-row structured standings table (reused by Live Standings Drawer & Settlement).
+// Flat 40-child container (<= 48 maxChildren): 8 rows x (RowText + Heart + Life + Trophy + Win).
+function buildStandingsTable() {
+  const rowY = [57, 19, -19, -57];
+  const children = [];
+  for (let i = 1; i <= 8; i++) {
+    const cx = i <= 4 ? -176 : 176;
+    const ry = rowY[i <= 4 ? i - 1 : i - 5];
+    children.push(
+      txt(`Row${i}Text`, [cx, ry], [338, 34], '', 16, PALETTE.inkText, {
+        align: 'left', background: PALETTE.parchmentWarm, backgroundOpacity: 0.94, visible: false,
+      }),
+      img(`Row${i}Heart`, [cx + 52, ry], [18, 18], PALETTE.hpCrimson, IMG.heart, { visible: false }),
+      txt(`Row${i}Life`, [cx + 84, ry], [42, 34], '', 16, PALETTE.inkText, { align: 'left', visible: false }),
+      img(`Row${i}Trophy`, [cx + 120, ry], [18, 18], '#FFFFFF', IMG.trophyIcon, { visible: false }),
+      txt(`Row${i}Win`, [cx + 148, ry], [34, 34], '', 16, PALETTE.inkText, { align: 'left', visible: false }),
+    );
+  }
+  return container('StandingsTable', [0, -118], [720, 152], children, { visible: false, active: false });
 }
 
 export function countLayoutMetrics(layout) {
@@ -485,6 +493,7 @@ export function buildTurtleLayout(interfaceName, scriptName, { friendDuel, forma
     img('Heart5', [64, 122], [26, 26], PALETTE.hpCrimson, IMG.heart, { visible: false }),
     txt('Summary', [236, 122], [182, 36], '第 1 轮 本轮阵容', 17, PALETTE.inkMuted, { align: 'left', visible: false }),
     buildOverlays(),
+    buildStandingsTable(),
   ];
 
   return {

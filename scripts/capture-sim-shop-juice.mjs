@@ -177,8 +177,8 @@ function loadNativeProject(gilPath, uiName) {
 }
 
 const { project, scripts, controlCount, scriptParameters } = loadNativeProject(mapPath, turtleInterface);
-// A4.4 Widget Budget Ledger: 915 <= 920 (>= 85 safety margin below 1,000 official cap)
-assert.ok(controlCount <= 920, `Control count ${controlCount} exceeds 920 v5 budget!`);
+// v3.0.0 Widget Budget Ledger: single UIControlGroup <= 960
+assert.ok(controlCount <= 960, `Control count ${controlCount} exceeds 960 v3.0.0 budget!`);
 
 const origMount = LuaRuntime.prototype.mountScript;
 LuaRuntime.prototype.mountScript = function mountWithParams(options) {

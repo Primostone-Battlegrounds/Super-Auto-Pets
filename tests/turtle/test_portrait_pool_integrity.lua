@@ -179,8 +179,18 @@ local function make_stage()
         codex_front_ch[#codex_front_ch + 1] = make_node("CardHit" .. i)
     end
 
+    local standings_ch = {}
+    for i = 1, 8 do
+        standings_ch[#standings_ch + 1] = make_node("Row" .. i .. "Text")
+        standings_ch[#standings_ch + 1] = make_node("Row" .. i .. "Heart")
+        standings_ch[#standings_ch + 1] = make_node("Row" .. i .. "Life")
+        standings_ch[#standings_ch + 1] = make_node("Row" .. i .. "Trophy")
+        standings_ch[#standings_ch + 1] = make_node("Row" .. i .. "Win")
+    end
+
     local stage = make_node("Stage", {
         make_node("UnitBases", unit_bases),
+        make_node("ModalScrim"),
         make_node("PortraitPool", pool_slots),
         make_node("TeamFront", team_cards),
         make_node("OfferFront", offer_cards),
@@ -188,6 +198,7 @@ local function make_stage()
         battle_front,
         settle_base,
         settle_front,
+        make_node("StandingsTable", standings_ch),
         make_node("PetpediaBase", codex_base_ch),
         make_node("PetpediaFront", codex_front_ch),
         make_node("WinVal"),
@@ -269,8 +280,8 @@ local ok_all, err_all = pcall(function()
         -- Meanwhile both 24L slots remain intact and accept 20L foods cleanly
         local kf1 = pool.place("food_1", "chocolate", "food", 200, 0, { scale = 2.0 })
         local kf2 = pool.place("food_2", "apple", "food", 300, 0, { scale = 2.0 })
-        assert(kf1 and pool.slot_capacity("food_1") == 24, "food_1 must use 24L slot")
-        assert(kf2 and pool.slot_capacity("food_2") == 24, "food_2 must use 24L slot")
+        assert(kf1 and pool.slot_capacity("food_1") == 20, "food_1 must use 24L slot")
+        assert(kf2 and pool.slot_capacity("food_2") == 20, "food_2 must use 24L slot")
         pool.end_frame()
     end
 
@@ -379,8 +390,8 @@ local ok_all, err_all = pcall(function()
             assert_full_44l(pool, "pet_" .. i)
         end
         assert_full_44l(pool, "reward_1")
-        assert(pool.slot_capacity("food_1") == 24 and pool.renderer.get_slot(pool.get_key("food_1")).active_count == #lookup("chocolate", "food"))
-        assert(pool.slot_capacity("food_2") == 24 and pool.renderer.get_slot(pool.get_key("food_2")).active_count == #lookup("melon", "food"))
+        assert(pool.slot_capacity("food_1") == 20 and pool.renderer.get_slot(pool.get_key("food_1")).active_count == #lookup("chocolate", "food"))
+        assert(pool.slot_capacity("food_2") == 20 and pool.renderer.get_slot(pool.get_key("food_2")).active_count == #lookup("melon", "food"))
         assert(pool.renderer.stats().capacity_errors == 0)
 
         -- Re-render Shop (selecting a slot) -> ZERO layer_setup writes & ZERO evictions
@@ -494,7 +505,7 @@ local ok_all, err_all = pcall(function()
             local slot = pool.renderer.get_slot(key)
             if pool.is_exit_fallback(tag) then
                 fallback_ghosts = fallback_ghosts + 1
-                assert(slot.capacity == 24 and slot.active_count == #common.EXIT_GHOST_LAYERS,
+                assert(slot.capacity == 20 and slot.active_count == #common.EXIT_GHOST_LAYERS,
                     "fallback ghost must render complete 12L exit spirit in 24L slot")
             else
                 full_ghosts = full_ghosts + 1
@@ -586,8 +597,8 @@ local ok_all, err_all = pcall(function()
         }
         ui_overlays.render_settlement(stage, pool, vm)
         for i = 1, 5 do assert_full_44l(pool, "win_" .. i) end
-        assert(stage:FindChild("SettlementFront/RanksLeft").text:find("#1", 1, true))
-        assert(stage:FindChild("SettlementFront/RanksRight").text:find("#8", 1, true))
+        assert(stage:FindChild("StandingsTable/Row1Text").text:find("#1", 1, true))
+        assert(stage:FindChild("StandingsTable/Row8Text").text:find("#8", 1, true))
         assert(pool.renderer.stats().capacity_errors == 0)
         pool.renderer.reset_stats()
         pool.reset_stats()
@@ -613,10 +624,10 @@ local ok_all, err_all = pcall(function()
                 assert(slot.active_count == expected_layers,
                     string.format("%s:%s active_count=%d expected=%d", kind, id, slot.active_count, expected_layers))
                 if kind == "pet" or kind == "token" then
-                    assert(slot.capacity == 44 and expected_layers > 24 and expected_layers <= 44,
+                    assert(slot.capacity == 44 and expected_layers > 20 and expected_layers <= 44,
                         string.format("%s:%s expected 25..44L in 44L slot, got %dL in %dL", kind, id, expected_layers, slot.capacity))
                 else
-                    assert(slot.capacity == 24 and expected_layers <= 24)
+                    assert(slot.capacity == 20 and expected_layers <= 20)
                 end
                 pool.end_frame()
                 checked = checked + 1
@@ -650,14 +661,14 @@ local ok_all, err_all = pcall(function()
         local gk = assert(pool.place("ghost_team_2", "turtle", "pet", -96, 84, {
             scale = 2.28, allow_exit_fallback = true,
         }))
-        assert(gk == "Slot13" and pool.slot_capacity("ghost_team_2") == 24 and pool.is_exit_fallback("ghost_team_2"))
+        assert(gk == "Slot13" and pool.slot_capacity("ghost_team_2") == 20 and pool.is_exit_fallback("ghost_team_2"))
         -- Free Slot 11 (10 live animals + food_1 in Slot 12 + ghost_team_2 in Slot 13, Slot 11 free)
         assert(pool.release("live_11") == true)
         pool.reset_stats()
 
         -- Now place food_2 (20L) BEFORE reward_1 (44L): pick_slot MUST demote ghost_team_2 in Slot 13 (24L)!
         local fk2 = assert(pool.place("food_2", "melon", "food", 354, -130, { scale = 2.05 }))
-        assert(fk2 == "Slot13" and pool.slot_capacity("food_2") == 24,
+        assert(fk2 == "Slot13" and pool.slot_capacity("food_2") == 20,
             "food_2 (20L) must demote exiting ghost in 24L Slot13 instead of spilling into 44L Slot11; got " .. tostring(fk2))
         assert(pool.stats().exit_demotions == 1, "expected 1 tighter-slot exit demotion")
         local rk1 = assert(pool.place("reward_1", "mammoth", "pet", 512, -132, { scale = 2.18 }))
@@ -711,7 +722,7 @@ local ok_all, err_all = pcall(function()
             assert_full_44l(pool2, "pet_" .. i)
         end
         assert_full_44l(pool2, "reward_1")
-        assert(pool2.slot_capacity("food_1") == 24 and pool2.slot_capacity("food_2") == 24,
+        assert(pool2.slot_capacity("food_1") == 20 and pool2.slot_capacity("food_2") == 20,
             "both shop foods must stay in 24L slots")
         assert(pool2.stats().capacity_rejections == 0 and pool2.renderer.stats().capacity_errors == 0)
 
@@ -727,7 +738,7 @@ local ok_all, err_all = pcall(function()
         local reuse_k1 = assert(pool3.place("shared_tag", "turtle", "pet", 0, 0, {
             scale = 2.0, allow_exit_fallback = true,
         }))
-        assert(pool3.slot_capacity("shared_tag") == 24 and pool3.is_exit_fallback("shared_tag") == true,
+        assert(pool3.slot_capacity("shared_tag") == 20 and pool3.is_exit_fallback("shared_tag") == true,
             "shared_tag must initially enter 24L exit fallback")
         -- Reuse same tag for a normal 20L food (non-exit, non-fallback) -> stays on same 24L slot, clears fallback flag!
         local reuse_k2 = assert(pool3.place("shared_tag", "chocolate", "food", 0, 0, { scale = 2.0 }))
