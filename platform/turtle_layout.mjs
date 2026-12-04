@@ -52,8 +52,8 @@ function makePortraitLayers(layers) {
 
 function makePortraitSlot(index, layers) {
   const children = makePortraitLayers(layers);
-  // R-B reclaim: 20L food/ghost slots (Slot12..13) omit FlashOverlay (-2 controls)
-  if (layers > 20) {
+  // Frontline Slot1..4 keep 1-layer FlashOverlay; Slot5..13 use renderer's built-in silhouette layer-tint hit-flash.
+  if (index <= 4 && layers > 20) {
     children.push({
       name: 'FlashOverlay',
       kind: 'image',
@@ -157,11 +157,12 @@ function buildBases() {
   }
   const petpediaBase = container('PetpediaBase', [0, 0], [1280, 720], codexBaseChildren, { visible: false, active: false });
 
+  // Z-order: ModalScrim -> SettlementBase/PetpediaBase -> UnitBases so UnitBases can back Settlement & Petpedia 3D buttons at +0 widgets.
   return [
-    container('UnitBases', [0, 0], [1280, 720], unitBases, { visible: false, active: false }),
     modalScrim,
     settlementBase,
     petpediaBase,
+    container('UnitBases', [0, 0], [1280, 720], unitBases, { visible: false, active: false }),
   ];
 }
 
@@ -447,10 +448,15 @@ function buildPetpediaFront() {
 }
 
 function buildOverlays() {
+  const plates = [];
+  for (let i = 1; i <= 7; i++) {
+    plates.push(img(`OverlayPlate${i}`, [0, -168], [186, 48], PALETTE.plateNative, IMG.btnIvory, { visible: false }));
+  }
   return container('Overlays', [0, 0], [1280, 720], [
     img('Scrim', [0, 0], [1280, 720], PALETTE.scrim, IMG.rect, { opacity: 0.52 }),
     hit('ScrimHit', [0, 0], [1280, 720], { active: false }),
     img('ModalPaper', [0, 0], [760, 444], PALETTE.parchment, IMG.parchment),
+    ...plates,
     txt('ModalTitle', [0, 180], [640, 46], '游戏设置', 25, PALETTE.inkText),
     ...pillFlat('BtnClose', [0, -168], [186, 48], '返回', PALETTE.ctaPrimary, PALETTE.creamText, 19),
     ...pillFlat('BtnConfirm', [118, -168], [186, 48], '返回大厅', PALETTE.ctaDanger, PALETTE.creamText, 19, {

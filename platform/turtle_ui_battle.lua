@@ -404,7 +404,7 @@ local function render_battle_huds(stage, battle_front, vm, bvm)
     end
     if er_ico then
         common.set_img_vis(er_ico, true)
-        er_ico:SetAnchoredPosition((show_e_lives and show_e_wins) and 506 or (show_e_lives and 516 or 538), -322)
+        er_ico:SetAnchoredPosition((show_e_lives and show_e_wins) and 500 or (show_e_lives and 510 or 538), -322)
     end
     if eh_val then
         common.set_img_vis(eh_val, true)
@@ -413,13 +413,13 @@ local function render_battle_huds(stage, battle_front, vm, bvm)
             if eh_val.SetSizeDelta then eh_val:SetSizeDelta(236, 34) end
             local lv_s, wn_s = tostring(e.lives), tostring(e.wins)
             local gap1 = #lv_s >= 2 and "             " or "               "
-            local gap2 = #wn_s >= 2 and "             " or "               "
+            local gap2 = #wn_s >= 2 and "              " or "                "
             eh_val.text = lv_s .. gap1 .. wn_s .. gap2 .. tostring(e_round)
         elseif show_e_lives then
             eh_val:SetAnchoredPosition(532, -322)
             if eh_val.SetSizeDelta then eh_val:SetSizeDelta(164, 34) end
             local lv_s = tostring(e.lives)
-            local gap = #lv_s >= 2 and "               " or "                 "
+            local gap = #lv_s >= 2 and "                " or "                  "
             eh_val.text = lv_s .. gap .. tostring(e_round)
         else
             eh_val:SetAnchoredPosition(584, -322)

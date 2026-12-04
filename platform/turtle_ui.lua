@@ -497,11 +497,19 @@ local function refresh_all()
     elseif scr == "battle" then ui_battle.render(stage, pool, vm, raw_client.pet_index, idle_clock)
     elseif scr == "settlement" then
         local scrim = common.opt_child(stage, "ModalScrim")
-        if scrim then common.set_vis(scrim, true) end
+        if scrim then
+            common.set_plate_image(scrim, common.ICON_ID.rect, common.hex(common.THEME.scrim, 133))
+            scrim:SetAnchoredPosition(0, 0); scrim:SetSizeDelta(1280, 720)
+            common.set_vis(scrim, true)
+        end
         ui_overlays.render_settlement(stage, pool, vm)
     elseif scr == "petpedia" then
         local scrim = common.opt_child(stage, "ModalScrim")
-        if scrim then common.set_vis(scrim, true) end
+        if scrim then
+            common.set_plate_image(scrim, common.ICON_ID.rect, common.hex(common.THEME.scrim, 133))
+            scrim:SetAnchoredPosition(0, 0); scrim:SetSizeDelta(1280, 720)
+            common.set_vis(scrim, true)
+        end
         ui_overlays.render_petpedia(stage, pool, vm)
     end
 

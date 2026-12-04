@@ -83,6 +83,7 @@ M.THEME = {
     perk_gold = "#B57816",
     heart_on = "#E03A4A",
     heart_off = "#9E9386",
+    scrim = "#161412",
 }
 
 M.PERK_SHORT = {
@@ -96,6 +97,7 @@ M.PERK_ICON_ID = {
 }
 
 M.ICON_ID = {
+    rect = 100001,
     circle = 100002,
     atk_fist = 110018,
     heart = 103102,

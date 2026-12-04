@@ -537,11 +537,26 @@ local function compute_tooltip_anchor(sel, food_offset, has_preview)
     return clamp(ax, -426, 426), clamp(ay, -276 + half_h, 292 - half_h)
 end
 
+local function sync_front_sign_for_tooltip(shop_front, tip_visible, tx_pos, ty_pos, box_h)
+    local fs = common.opt_child(shop_front, "FrontSign")
+    if not fs then return end
+    if not tip_visible then
+        common.set_vis(fs, true)
+        return
+    end
+    local tip_l, tip_r = tx_pos - 196, tx_pos + 196
+    local tip_b, tip_t = ty_pos - box_h * 0.5 - 4, ty_pos + box_h * 0.5 + 4
+    local fs_l, fs_r, fs_b, fs_t = 104, 286, 88, 128
+    local overlaps = not (tip_r < fs_l or tip_l > fs_r or tip_t < fs_b or tip_b > fs_t)
+    common.set_vis(fs, not overlaps)
+end
+
 local function render_tooltip(shop_front, pool, shop_vm, food_offset)
     local tip_box, tip = shop_front:GetChild("Tooltip"), shop_vm and shop_vm.tooltip
     if not tip then
         common.set_vis(tip_box, false)
         common.render_tooltip_preview(tip_box, pool, nil)
+        sync_front_sign_for_tooltip(shop_front, false)
         return
     end
     common.set_vis(tip_box, true)
@@ -554,6 +569,7 @@ local function render_tooltip(shop_front, pool, shop_vm, food_offset)
     local tx_pos, ty_pos = compute_tooltip_anchor(shop_vm.selection, food_offset, has_preview)
     tip_box:SetAnchoredPosition(tx_pos, ty_pos)
     if tip_box.SetSizeDelta then tip_box:SetSizeDelta(388, box_h) end
+    sync_front_sign_for_tooltip(shop_front, true, tx_pos, ty_pos, box_h)
 
     local paper = common.opt_child(tip_box, "Paper")
     if paper then
@@ -682,7 +698,7 @@ local function style_ctx_button(shop_front, mode, opts)
     end
 end
 
-local function render_dock(shop_front, vm, shop_vm, show_fb, food_offset)
+local function render_dock(stage, shop_front, vm, shop_vm, show_fb, food_offset)
     local coach = vm and vm.coach or nil
     local coach_active = coach ~= nil and coach.active == true and coach.text and coach.text ~= ""
     local coach_reroll = coach_active and coach.target_kind == "reroll" and shop_vm.can_reroll == true
@@ -702,7 +718,7 @@ local function render_dock(shop_front, vm, shop_vm, show_fb, food_offset)
     -- R-C strictly contextual unified BtnCtxAction (Freeze / Unfreeze / Sell; hidden + hit inactive when idle)
     local is_server, can_freeze, is_frozen = vm.hud and vm.hud.authority == "server", false, false
     if sel and (sel.kind == "pet" or sel.kind == "food" or (sel.kind == "reward" and not is_server)) then
-        local bucket = sel.kind == "pet" and shop_vm.pets or sel.kind == "food" and shop_vm.foods or shop_vm.rewards
+        local bucket = sel.kind == "pet" and shop_vm.pets or (sel.kind == "food" and shop_vm.foods or shop_vm.rewards)
         local offer = bucket and bucket[sel.index]
         if offer and not offer.empty then can_freeze, is_frozen = true, offer.frozen == true end
     end
@@ -739,6 +755,22 @@ local function render_dock(shop_front, vm, shop_vm, show_fb, food_offset)
 
     local show_skip = coach_active and coach.can_skip == true
     common.set_btn_vis(shop_front, "BtnCoachSkip", show_skip)
+    -- Reuse idle Stage/ModalScrim (+0 widgets) to give BtnCoachSkip a native 3D ivory plate (107315).
+    local skip_plate = stage and common.opt_child(stage, "ModalScrim")
+    local skip_lbl = common.opt_child(shop_front, "BtnCoachSkipLabel")
+    if skip_plate then
+        if show_skip then
+            common.set_plate_image(skip_plate, common.ICON_ID.btn_ivory, C.plate_native)
+            skip_plate:SetAnchoredPosition(322, -314)
+            if skip_plate.SetSizeDelta then skip_plate:SetSizeDelta(110, 44) end
+            common.set_vis(skip_plate, true)
+            if skip_lbl then pcall(function() skip_lbl.bgColor = C.clear_bg; skip_lbl.fontColor = C.ink end) end
+        else
+            common.set_vis(skip_plate, false)
+        end
+    elseif skip_lbl and show_skip then
+        pcall(function() skip_lbl.bgColor = C.btn_parch; skip_lbl.fontColor = C.ink end)
+    end
     toast_base_x = show_skip and 12 or 70
     toast_width = show_skip and 480 or 590
 
@@ -788,6 +820,7 @@ function M.render_drag_preview(stage, pool, vm, drag, show_fb)
         local tb = common.opt_child(sf, "Tooltip")
         common.set_vis(tb, false)
         common.render_tooltip_preview(tb, pool, nil)
+        sync_front_sign_for_tooltip(sf, false)
     end
 
     -- Move dragged portrait smoothly under cursor & bring to front
@@ -886,7 +919,7 @@ function M.clear_drag_preview(stage, pool, vm, opts)
         end
         local sf = st:GetChild("ShopFront")
         render_tooltip(sf, pool, use_vm.shop, last_food_offset)
-        render_dock(sf, use_vm, use_vm.shop, opts and opts.show_fb ~= false, last_food_offset)
+        render_dock(st, sf, use_vm, use_vm.shop, opts and opts.show_fb ~= false, last_food_offset)
     end
 end
 
@@ -1091,7 +1124,7 @@ function M.render(stage, pool, vm, opts)
 
     if pool.end_frame then pool.end_frame() end
     render_tooltip(shop_front, pool, shop_vm, food_offset)
-    render_dock(shop_front, vm, shop_vm, show_fb, food_offset)
+    render_dock(stage, shop_front, vm, shop_vm, show_fb, food_offset)
     last_stage, last_vm, last_food_offset, ghost_placed = stage, vm, food_offset, {}
     if M.has_active_juice() then M.tick_juice(stage, pool, vm, 0) end
 end
