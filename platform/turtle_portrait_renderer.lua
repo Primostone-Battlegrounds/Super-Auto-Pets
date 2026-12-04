@@ -236,7 +236,21 @@ function M.new(opts)
         end
     end
 
-    local function apply_layer_tint_alpha(slot, flash, opacity)
+    local function parse_hex_rgb(fc, default_rgb)
+        local fr, fg, fb = default_rgb[1], default_rgb[2], default_rgb[3]
+        if type(fc) == "string" and #fc >= 7 then
+            local hex_s = fc:sub(1, 1) == "#" and fc:sub(2, 7) or fc:sub(1, 6)
+            local n = tonumber(hex_s, 16)
+            if n then
+                fr = math.floor(n / 65536) % 256
+                fg = math.floor(n / 256) % 256
+                fb = n % 256
+            end
+        end
+        return fr, fg, fb
+    end
+
+    local function apply_layer_tint_alpha(slot, flash, opacity, fr, fg, fb)
         local step = self.alpha_step
         local q_flash = flash <= 0 and 0 or (flash >= 1 and 255 or round_int(flash * 255))
         if q_flash > 0 and q_flash < 255 and step > 1 then
@@ -246,16 +260,20 @@ function M.new(opts)
         if q_alpha > 0 and q_alpha < 255 and step > 1 then
             q_alpha = clamp(round_int(q_alpha / step) * step, 0, 255)
         end
-        if slot.cur_layer_flash == q_flash and slot.cur_layer_alpha == q_alpha then
+        fr = fr or self.flash_color[1]
+        fg = fg or self.flash_color[2]
+        fb = fb or self.flash_color[3]
+        local flash_rgb = q_flash == 0 and 0 or (((fr & 0xFF) << 16) | ((fg & 0xFF) << 8) | (fb & 0xFF))
+        if slot.cur_layer_flash == q_flash and slot.cur_layer_alpha == q_alpha and slot.cur_layer_flash_rgb == flash_rgb then
             bump(self.stats_data, "skipped_writes")
             return
         end
         slot.cur_layer_flash = q_flash
         slot.cur_layer_alpha = q_alpha
+        slot.cur_layer_flash_rgb = flash_rgb
 
         local f = q_flash / 255
         local op = q_alpha / 255
-        local fr, fg, fb = self.flash_color[1], self.flash_color[2], self.flash_color[3]
         for i = 1, slot.active_count do
             local lc = slot.layers[i]
             local r = f == 0 and lc.base_r or round_int(lc.base_r + (fr - lc.base_r) * f)
@@ -365,6 +383,7 @@ function M.new(opts)
             layers_ref = nil,
             cur_layer_flash = 0,
             cur_layer_alpha = 255,
+            cur_layer_flash_rgb = 0,
             flash_overlay = flash_overlay,
             flash_cache = { active = nil, visible = nil, rgba = nil },
             veil_overlay = veil_overlay,
@@ -409,6 +428,7 @@ function M.new(opts)
         slot.mirrored = false
         slot.cur_layer_flash = 0
         slot.cur_layer_alpha = 255
+        slot.cur_layer_flash_rgb = 0
         apply_parent_pos(slot, slot.base_x, slot.base_y)
         apply_parent_scale(slot, 1, 1)
         apply_parent_rot(slot, 0, 0, 0)
@@ -452,21 +472,13 @@ function M.new(opts)
         end
 
         -- Hit flash: prefer 1-layer FlashOverlay (<= 2 writes/frame) over 32-40 layer color writes.
+        -- Parse pose.flashColor once so BOTH FlashOverlay (Slot1..4) and layer-tint fallback (Slot5..11)
+        -- respect reduceFlash (#FFD89B) identically.
+        local fr, fg, fb = parse_hex_rgb(pose.flashColor or pose.flash_color, self.flash_color)
         local use_overlay_flash = (self.flash_mode == "overlay") and (slot.flash_overlay ~= nil)
         if use_overlay_flash then
             if flash > 0.01 then
                 local fa = round_int(clamp(flash * 0.88, 0, 1) * 255)
-                local fr, fg, fb = self.flash_color[1], self.flash_color[2], self.flash_color[3]
-                local fc = pose.flashColor or pose.flash_color
-                if type(fc) == "string" and #fc >= 7 then
-                    local hex_s = fc:sub(1, 1) == "#" and fc:sub(2, 7) or fc:sub(1, 6)
-                    local n = tonumber(hex_s, 16)
-                    if n then
-                        fr = math.floor(n / 65536) % 256
-                        fg = math.floor(n / 256) % 256
-                        fb = n % 256
-                    end
-                end
                 set_overlay_state(slot.flash_overlay, slot.flash_cache, true, fr, fg, fb, fa)
             else
                 set_overlay_state(slot.flash_overlay, slot.flash_cache, false)
@@ -477,10 +489,10 @@ function M.new(opts)
         local layer_flash = use_overlay_flash and 0 or flash
         if self.fade_mode == "quantized_alpha" then
             set_overlay_state(slot.veil_overlay, slot.veil_cache, false)
-            apply_layer_tint_alpha(slot, layer_flash, opacity)
+            apply_layer_tint_alpha(slot, layer_flash, opacity, fr, fg, fb)
         elseif self.fade_mode == "veil" then
             if layer_flash > 0 or slot.cur_layer_flash > 0 then
-                apply_layer_tint_alpha(slot, layer_flash, 1)
+                apply_layer_tint_alpha(slot, layer_flash, 1, fr, fg, fb)
             end
             if opacity < 0.99 and slot.veil_overlay then
                 local va = round_int(clamp((1 - opacity) * 0.88, 0, 1) * 255)
@@ -495,7 +507,7 @@ function M.new(opts)
             -- "transform_only": zero per-layer writes even on faint; caller drives collapse via scale/dy/rz.
             set_overlay_state(slot.veil_overlay, slot.veil_cache, false)
             if layer_flash > 0 or slot.cur_layer_flash > 0 then
-                apply_layer_tint_alpha(slot, layer_flash, 1)
+                apply_layer_tint_alpha(slot, layer_flash, 1, fr, fg, fb)
             end
         end
     end
@@ -629,6 +641,7 @@ function M.new(opts)
             slot.layers_ref = layers_ref
             slot.cur_layer_flash = 0
             slot.cur_layer_alpha = 255
+            slot.cur_layer_flash_rgb = 0
         end
 
         -- Mirroring is a 1-write parent container operation (never rewrites Layer1..N).

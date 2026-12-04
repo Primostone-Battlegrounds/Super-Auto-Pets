@@ -690,6 +690,17 @@ for (const cfg of [
     click('Stage/PetpediaFront/TabFoodsHit');
   }
   click('Stage/PetpediaFront/BtnCloseHit');
+  // P0-1 & P0-2 regression: Shop -> Petpedia (Cricket preview) -> Shop must keep all 5 ShopFront visual controls
+  // active=true and restore UnitBases/TeamPad1..5 back to circle (100002) instead of leaving tab button plates.
+  assert.equal(findControl('Stage/ShopFront').visible, true, 'Closing Petpedia must return to ShopFront');
+  for (const name of ['ToastBg', 'ToastBar', 'BtnRerollCoin', 'BtnSellCoin', 'BtnFoodNextLabel']) {
+    const ctrl = findControl(`Stage/ShopFront/${name}`);
+    assert.equal(ctrl.active, true, `P0-1 regression: Stage/ShopFront/${name} must stay active=true after Petpedia preview`);
+  }
+  for (let i = 1; i <= 5; i++) {
+    const pad = findControl(`Stage/UnitBases/TeamPad${i}`);
+    assert.equal(pad.imageId, 100002, `P0-2 regression: Stage/UnitBases/TeamPad${i} must restore to circle (100002) after Petpedia`);
+  }
 
   // Verify subsequent Arena entry stays clean (no blocking modal, completed coach stays off)
   click('Stage/TopHud/BtnLobbyHit');

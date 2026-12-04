@@ -106,8 +106,8 @@ function buildSceneBg() {
     ]),
 
     // Tufted meadow grass fringe bridging the lawn (#78C257) and sandy shop ground (#E2CFA8)
-    img('ShopGrassFringeL', [-312, -28], [656, 40], PALETTE.grassFringe, IMG.grassTuft, { opacity: 0.96 }),
-    img('ShopGrassFringeR', [312, -28], [656, 40], PALETTE.grassFringe, IMG.grassTuft, { opacity: 0.96 }),
+    img('ShopGrassFringeL', [-280, -28], [720, 40], PALETTE.grassFringe, IMG.grassTuft),
+    img('ShopGrassFringeR', [280, -28], [720, 40], PALETTE.grassFringe, IMG.grassTuft),
 
     // Foreground meadow wildflower clusters framing left & right edges (visible in Lobby & Battle)
     img('FgFlower', [-566, 14], [56, 52], '#FFFFFF', IMG.flowerOrange, { opacity: 0.96 }),

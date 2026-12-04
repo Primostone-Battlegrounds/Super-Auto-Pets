@@ -187,7 +187,7 @@ local function make_full_stage()
     for i = 1, 13 do
         local ls = {}
         for l = 1, common.SLOT_CAPS[i] do ls[#ls + 1] = make_node("Layer" .. l) end
-        if i <= 11 then ls[#ls + 1] = make_node("FlashOverlay") end
+        if i <= 4 then ls[#ls + 1] = make_node("FlashOverlay") end
         slots[#slots + 1] = make_node("Slot" .. i, ls)
     end
     local bases, team_cards, offer_cards = {}, {}, {}
@@ -443,7 +443,7 @@ do
     local stage = make_full_stage()
     local pool = common.new_portrait_pool(stage, app.art)
 
-    assert(app:open_petpedia({ tab = "pets" }))
+    assert(app:open_petpedia({ category = "pets" }))
     assert(app:select_petpedia_item("cricket", "pet"))
     ui_overlays.render_petpedia(stage, pool, app:view_model(), app.pet_index)
 
@@ -462,6 +462,109 @@ do
     ui_overlays.render_petpedia(stage, pool, app:view_model(), app.pet_index)
     assert(not sf.visible and not tip:GetChild("PreviewBg").visible,
         "Petpedia entry without preview must cleanly hide ShopFront & PreviewBg")
+end
+
+-- =========================================================================
+-- 4. P0-1 & P0-2 Regression: Shop -> Petpedia (Cricket preview) -> Shop / Battle
+-- =========================================================================
+do
+    local app = client_mod.new({ seed = 7 })
+    assert(app:start_mode("arena"))
+    local stage = make_full_stage()
+    local pool = common.new_portrait_pool(stage, app.art)
+
+    -- Initial Shop render
+    ui_shop.render(stage, pool, app:view_model())
+    local sf = stage:GetChild("ShopFront")
+    local bases = stage:GetChild("UnitBases")
+    local shop_visual_controls = { "ToastBg", "ToastBar", "BtnRerollCoin", "BtnSellCoin", "BtnFoodNextLabel" }
+
+    -- Open Petpedia and select Cricket so ShopFront/Tooltip preview & TeamPad1..5 tab plates both engage
+    assert(app:open_petpedia({ category = "pets" }))
+    assert(app:select_petpedia_item("cricket", "pet"))
+    ui_overlays.render_petpedia(stage, pool, app:view_model(), app.pet_index)
+
+    assert(sf:GetChild("Tooltip"):GetChild("PreviewBg").visible, "Petpedia Cricket preview must be open")
+    for _, name in ipairs(shop_visual_controls) do
+        eq(sf:GetChild(name).active, true, "P0-1: Petpedia preview must NOT deactivate ShopFront/" .. name)
+        eq(sf:GetChild(name).visible, false, "Petpedia preview must still hide ShopFront/" .. name)
+    end
+    assert(bases:GetChild("TeamPad1").imageId == common.ICON_ID.btn_green, "Petpedia tab 1 reuses TeamPad1 as btn_green")
+    assert(bases:GetChild("TeamPad2").imageId == common.ICON_ID.btn_ivory, "Petpedia tab 2 reuses TeamPad2 as btn_ivory")
+
+    -- Close Petpedia and return to Shop: all 5 visual controls active=true & TeamPad1..5 restored to circle (100002)
+    assert(app:close_petpedia())
+    ui_shop.render(stage, pool, app:view_model())
+    for _, name in ipairs(shop_visual_controls) do
+        eq(sf:GetChild(name).active, true, "P0-1: ShopFront/" .. name .. " must remain active=true after Petpedia -> Shop")
+    end
+    for i = 1, 5 do
+        eq(bases:GetChild("TeamPad" .. i).imageId, common.ICON_ID.circle,
+            "P0-2: UnitBases/TeamPad" .. i .. " must restore to circle (100002) on Petpedia -> Shop")
+    end
+
+    -- Re-open Petpedia so TeamPad1..5 are tab plates again, then render Battle directly: TeamPad1..5 must restore to 100002,
+    -- AND frontline Player 1, Enemy 1, Player 2, Enemy 2 must claim Slot1..4 (FlashOverlay fast path) while Slot5 respects reduceFlash!
+    assert(app:open_petpedia({ category = "pets" }))
+    assert(app:select_petpedia_item("cricket", "pet"))
+    ui_overlays.render_petpedia(stage, pool, app:view_model(), app.pet_index)
+
+    local battle_vm = {
+        settings = { reduce_flash = true, screen_shake = true },
+        hud = { round = 1, lives = 5, max_lives = 5, wins = 0, max_wins = 10, mode = "arena" },
+        battle = {
+            active = true, round = 1, speed = 1, paused = false,
+            board = {
+                player = {
+                    { uid = 101, id = "ant", art_id = "ant", art_kind = "pet", attack = 2, health = 2, level = 1, xp = 0 },
+                    { uid = 102, id = "duck", art_id = "duck", art_kind = "pet", attack = 2, health = 2, level = 1, xp = 0 },
+                    { uid = 103, id = "fish", art_id = "fish", art_kind = "pet", attack = 2, health = 3, level = 1, xp = 0 },
+                },
+                enemy = {
+                    { uid = 201, id = "fish", art_id = "fish", art_kind = "pet", attack = 2, health = 3, level = 1, xp = 0 },
+                    { uid = 202, id = "otter", art_id = "otter", art_kind = "pet", attack = 1, health = 2, level = 1, xp = 0 },
+                    { uid = 203, id = "pig", art_id = "pig", art_kind = "pet", attack = 3, health = 1, level = 1, xp = 0 },
+                },
+            },
+            frame = {
+                poses = {
+                    [201] = { flashAlpha = 0.35, flashColor = "#FFD89B", alpha = 1 },
+                    [103] = { flashAlpha = 0.35, flashColor = "#FFD89B", alpha = 1 },
+                },
+            },
+        },
+    }
+    ui_battle.render(stage, pool, battle_vm, app.pet_index, 0)
+    for i = 1, 5 do
+        eq(bases:GetChild("TeamPad" .. i).imageId, common.ICON_ID.circle,
+            "P0-2: UnitBases/TeamPad" .. i .. " must restore to circle (100002) in Battle")
+    end
+
+    local pp = stage:GetChild("PortraitPool")
+    local k_p1 = assert(pool.get_key("bu_player_101"))
+    local k_e1 = assert(pool.get_key("bu_enemy_201"))
+    local k_p2 = assert(pool.get_key("bu_player_102"))
+    local k_e2 = assert(pool.get_key("bu_enemy_202"))
+    local k_p3 = assert(pool.get_key("bu_player_103"))
+    assert(pp:GetChild(k_p1):GetChild("FlashOverlay") ~= nil, "P1-1: Player 1 must occupy FlashOverlay Slot1..4 (" .. k_p1 .. ")")
+    assert(pp:GetChild(k_e1):GetChild("FlashOverlay") ~= nil, "P1-1: Enemy 1 must occupy FlashOverlay Slot1..4 (" .. k_e1 .. ")")
+    assert(pp:GetChild(k_p2):GetChild("FlashOverlay") ~= nil, "P1-1: Player 2 must occupy FlashOverlay Slot1..4 (" .. k_p2 .. ")")
+    assert(pp:GetChild(k_e2):GetChild("FlashOverlay") ~= nil, "P1-1: Enemy 2 must occupy FlashOverlay Slot1..4 (" .. k_e2 .. ")")
+    assert(pp:GetChild(k_p3):GetChild("FlashOverlay") == nil, "P1-1: Backline Player 3 occupies no-FlashOverlay Slot5+ (" .. k_p3 .. ")")
+
+    local e1_ov = pp:GetChild(k_e1):GetChild("FlashOverlay")
+    assert(e1_ov.visible, "Enemy 1 FlashOverlay must be visible on hit")
+    eq(e1_ov.imageColor & 0xffffff, 0xffd89b, "P1-1: Enemy 1 FlashOverlay must use reduceFlash #FFD89B")
+
+    -- Verify Slot5 backline Player 3 (fish) blends Layer1 toward #FFD89B (not default #FFFDF5)
+    local fish_l1 = assert(app.art.get("fish", "pet"))[1]
+    local br, bg, bb = fish_l1[6] or 255, fish_l1[7] or 255, fish_l1[8] or 255
+    local f = 96 / 255
+    local exp_amber = (math.floor(br + (0xff - br) * f + 0.5) << 16)
+        | (math.floor(bg + (0xd8 - bg) * f + 0.5) << 8)
+        | math.floor(bb + (0x9b - bb) * f + 0.5)
+    eq(pp:GetChild(k_p3):GetChild("Layer1").imageColor & 0xffffff, exp_amber,
+        "P1-1: Backline Slot5 layer-tint fallback must match reduceFlash #FFD89B")
 end
 
 print("wave1 visual preview & fidelity tests passed (" .. _VERSION .. ")")

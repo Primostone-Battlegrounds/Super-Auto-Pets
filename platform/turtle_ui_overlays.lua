@@ -251,6 +251,12 @@ function M.render_lobby(stage, pool, vm, clock, online_lb, unavailable_message)
     local bases = common.opt_child(stage, "UnitBases")
     if bases and common.opt_child(bases, "TeamPad2") then
         common.set_vis(bases, true)
+        for i = 1, 5 do
+            local pad = common.opt_child(bases, "TeamPad" .. i)
+            if pad and pad.SetImage and Enum and Enum.ImageSource then
+                pad:SetImage(Enum.ImageSource.StaticReference, common.ICON_ID.circle)
+            end
+        end
         common.set_img_vis(common.opt_child(bases, "TeamPad1"), false)
         common.set_img_vis(common.opt_child(bases, "TeamPad5"), false)
         common.set_img_vis(common.opt_child(bases, "FoodFrame2"), false)
@@ -258,9 +264,6 @@ function M.render_lobby(stage, pool, vm, clock, online_lb, unavailable_message)
         for i = 1, 3 do
             local pad = common.opt_child(bases, "TeamPad" .. (i + 1))
             if pad then
-                if pad.SetImage and Enum and Enum.ImageSource then
-                    pad:SetImage(Enum.ImageSource.StaticReference, common.ICON_ID.circle)
-                end
                 pad:SetAnchoredPosition(common.COORDS.lobby_mascot_x[i], common.COORDS.lobby_mascot_y - 38)
                 pad:SetSizeDelta(116, 22)
                 pad.imageColor = C_SHADOW_MEADOW
@@ -554,9 +557,14 @@ local TAB_META = {
 
 local SHOP_HIDE_FOR_PETPEDIA = {
     "FrontSign", "BtnRerollCoin", "BtnSellCoin", "ToastBg", "ToastBar",
+    "BtnFoodNextLabel",
+    "BtnRerollBg", "BtnRerollLabel",
+    "BtnCtxActionBg", "BtnCtxActionLabel",
+    "BtnCoachSkipLabel",
+    "BtnBattleBg", "BtnBattleLabel",
 }
-local SHOP_BTNS_FOR_PETPEDIA = {
-    "BtnFoodNext", "BtnReroll", "BtnCtxAction", "BtnCoachSkip", "BtnBattle",
+local SHOP_HITS_FOR_PETPEDIA = {
+    "BtnFoodNextHit", "BtnRerollHit", "BtnCtxActionHit", "BtnCoachSkipHit", "BtnBattleHit",
 }
 local TIP_HIDE_FOR_PETPEDIA = {
     "Paper", "Header", "TipTierVal", "TipCoinIcon", "TipCoinVal", "Body",
@@ -575,13 +583,14 @@ local function render_petpedia_preview(stage, pool, preview)
         common.set_vis(sf, false)
         return false
     end
-    -- Reuse ShopFront/Tooltip's Preview* block at +0 extra controls while keeping all shop chrome hidden & inactive.
+    -- Reuse ShopFront/Tooltip's Preview* block at +0 extra controls: hide visual-only chrome via set_img_vis
+    -- (preserving active=true on ShopFront controls) and only deactivate interactive *Hit nodes.
     common.set_vis(sf, true)
     for i = 1, #SHOP_HIDE_FOR_PETPEDIA do
-        common.set_vis(common.opt_child(sf, SHOP_HIDE_FOR_PETPEDIA[i]), false)
+        common.set_img_vis(common.opt_child(sf, SHOP_HIDE_FOR_PETPEDIA[i]), false)
     end
-    for i = 1, #SHOP_BTNS_FOR_PETPEDIA do
-        common.set_btn_vis(sf, SHOP_BTNS_FOR_PETPEDIA[i], false)
+    for i = 1, #SHOP_HITS_FOR_PETPEDIA do
+        common.set_vis(common.opt_child(sf, SHOP_HITS_FOR_PETPEDIA[i]), false)
     end
     common.set_vis(tip_box, true)
     tip_box:SetAnchoredPosition(340, -216)

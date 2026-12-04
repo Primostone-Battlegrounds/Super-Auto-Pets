@@ -970,6 +970,10 @@ function M.render(stage, pool, vm, opts)
     local front_sign = shop_front:GetChild("FrontSign")
     common.set_vis(front_sign, true)
     front_sign.text = vm.team_name and (vm.team_name .. " 前排") or "我方前排"
+    for _, name in ipairs({ "BtnRerollCoin", "BtnSellCoin", "ToastBg", "ToastBar", "BtnFoodNextLabel" }) do
+        local n = common.opt_child(shop_front, name)
+        if n and n.SetActive then n:SetActive(true) end
+    end
     common.set_btn_vis(shop_front, "BtnReroll", true)
     common.set_btn_vis(shop_front, "BtnBattle", true)
     local shelf_sign = common.opt_child(shop_front, "ShelfSign")
@@ -1003,6 +1007,10 @@ function M.render(stage, pool, vm, opts)
     for i = 1, 5 do
         local x, slot_vm = common.COORDS.shop_team_x[i], shop_vm.team_slots[i]
         local pad, card = bases:GetChild("TeamPad" .. i), team_front:GetChild("Team" .. i)
+        -- Restore circle shadow pad after Petpedia tab-plate reuse (100002 — NEVER set .imageType!)
+        if pad and pad.SetImage and Enum and Enum.ImageSource then
+            pad:SetImage(Enum.ImageSource.StaticReference, common.ICON_ID.circle)
+        end
         local pad_col, pad_w, pad_h = rest_pad_style(vm, shop_vm, "team", i, food_offset, 0)
         pad:SetAnchoredPosition(x, ty - 34); pad:SetSizeDelta(pad_w, pad_h); common.set_img_vis(pad, true)
         pad.imageColor = pad_col
