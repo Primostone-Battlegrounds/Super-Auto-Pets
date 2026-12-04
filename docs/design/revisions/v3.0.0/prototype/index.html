@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>小动物自走棋 v3.0.0 Visual Golden Target Prototype</title>
+<style>
+  :root {
+    --sky: #90d8f4; --mtn: #68b2ca; --hill: #78c26d; --meadow: #8ad066; --path: #e6c270;
+    --float-bg: rgba(26, 20, 16, 0.72); --cream: #fffdf7; --parchment: #fffdf6; --ink: #3b2618;
+    --cta-green: #236d35; --cta-teal: #1f627e; --cta-amber: #884e06; --cta-ivory: #fff8e6;
+  }
+  * { box-sizing: border-box; font-family: "Noto Sans CJK SC", system-ui, sans-serif; }
+  body { margin: 0; background: #181c20; color: #f5f2eb; display: flex; flex-direction: column; align-items: center; padding: 16px; }
+  nav { display: flex; gap: 8px; margin-bottom: 12px; }
+  nav button { border: 0; border-radius: 8px; padding: 8px 16px; cursor: pointer; background: #2c333a; color: #fff; font-weight: 600; }
+  nav button.active { background: var(--cta-green); }
+  .stage { width: 960px; height: 540px; border-radius: 12px; overflow: hidden; position: relative; box-shadow: 0 18px 40px rgba(0,0,0,.45); }
+  .screen { display: none; width: 100%; height: 100%; position: relative; }
+  .screen.active { display: block; }
+  .float-pill { background: var(--float-bg); color: var(--cream); border-radius: 10px; padding: 6px 12px; display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: 14px; }
+  .cta { border-radius: 10px; padding: 10px 20px; font-weight: 800; color: var(--cream); box-shadow: 0 5px 0 rgba(0,0,0,.35); display: inline-flex; align-items: center; justify-content: center; }
+  /* Shop */
+  .pasture-sky { position: absolute; inset: 0 0 65% 0; background: linear-gradient(#7fd0f2, #b8e8fa); }
+  .pasture-ground { position: absolute; inset: 35% 0 0 0; background: var(--meadow); }
+  .dirt-lane { position: absolute; left: 0; right: 0; height: 92px; background: var(--path); border-top: 4px solid #c9a14c; border-bottom: 4px solid #f0d48a; }
+  .stone-pad { width: 88px; height: 22px; border-radius: 50%; background: #ede2c6; border: 2px solid #c5b696; }
+  .pet-box { position: relative; width: 96px; display: flex; flex-direction: column; align-items: center; }
+  .lv-chip { background: var(--float-bg); color: #ffd966; font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px; margin-bottom: 4px; }
+  .pet-art { width: 58px; height: 58px; border-radius: 50%; background: #ffe08a; border: 3px solid #3b2618; display: grid; place-items: center; font-weight: 900; color: #3b2618; }
+  .stats { display: flex; gap: 14px; margin-top: -8px; }
+  .atk { background: #c45808; color: #fff; border-radius: 6px; padding: 1px 7px; font-size: 13px; font-weight: 900; border: 2px solid #281408; }
+  .hp { background: #e03a4a; color: #fff; border-radius: 999px; padding: 1px 7px; font-size: 13px; font-weight: 900; border: 2px solid #3a1216; }
+  .perk-dot { position: absolute; right: 6px; top: 20px; width: 22px; height: 22px; border-radius: 50%; background: #46a85c; border: 2px solid #fff; font-size: 11px; display: grid; place-items: center; color: #fff; font-weight: 800; }
+  .tooltip { position: absolute; left: 260px; top: 210px; width: 280px; background: var(--parchment); color: var(--ink); border: 2px solid #c9b58c; border-radius: 12px; padding: 10px 12px; box-shadow: 0 8px 20px rgba(0,0,0,.22); font-size: 13px; z-index: 5; }
+  /* Battle split */
+  .battle-left { position: absolute; inset: 0 50% 0 0; background: linear-gradient(#82d2f4 0 36%, #79c469 36% 100%); }
+  .battle-right { position: absolute; inset: 0 0 0 50%; background: linear-gradient(#4a3248 0 38%, #6d473b 38% 100%); border-left: 3px solid rgba(255,255,255,.35); }
+  .standings-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 16px; }
+  .s-row { background: #f8eed6; color: var(--ink); border-radius: 8px; padding: 6px 10px; display: grid; grid-template-columns: 36px 1fr 56px 52px; align-items: center; font-weight: 700; font-size: 13px; }
+  .s-row.self { background: #ffe192; }
+  .s-row.out { background: #e7dec9; color: #7e7365; }
+</style>
+</head>
+<body>
+  <nav>
+    <button class="active" data-view="shop">商店场景化 + 近物浮层</button>
+    <button data-view="battle">双生态战场 + 双方 HUD</button>
+    <button data-view="standings">统一结构化 8 行排行</button>
+    <button data-view="lobby">主菜单牧场构图</button>
+  </nav>
+  <div class="stage">
+    <section id="shop" class="screen active">
+      <div class="pasture-sky"></div>
+      <div class="pasture-ground"></div>
+      <div class="dirt-lane" style="top:195px"></div>
+      <div class="dirt-lane" style="top:345px"></div>
+      <div style="position:absolute;top:12px;left:14px;display:flex;gap:8px">
+        <span class="float-pill">币 7</span><span class="float-pill">心 5</span><span class="float-pill">杯 4/10</span><span class="float-pill">漏 第5轮</span>
+      </div>
+      <div style="position:absolute;top:12px;right:14px;display:flex;gap:8px">
+        <span class="float-pill">人 6 · 冠 #2</span><span class="float-pill">鉴</span><span class="float-pill">设</span><span class="float-pill">厅</span>
+      </div>
+      <div class="tooltip">
+        <div style="display:flex;justify-content:space-between;font-weight:800;margin-bottom:4px">
+          <span>水獭 · 购买</span><span>★1 · 币 3</span>
+        </div>
+        <div>购买时使 1 名随机友军 攻+1 命+1。就近锚定于选中对象上方，消除大块留白。</div>
+      </div>
+      <div style="position:absolute;top:172px;left:120px;display:flex;gap:26px">
+        <div class="pet-box"><span class="lv-chip">Lv2 ●○</span><span class="perk-dot">盾</span><div class="pet-art">龟</div><div class="stone-pad"></div><div class="stats"><span class="atk">4</span><span class="hp">8</span></div></div>
+        <div class="pet-box"><span class="lv-chip">Lv1 ○○</span><span class="perk-dot">蜜</span><div class="pet-art">獭</div><div class="stone-pad"></div><div class="stats"><span class="atk">3</span><span class="hp">5</span></div></div>
+      </div>
+      <div style="position:absolute;top:330px;left:120px;display:flex;gap:26px">
+        <div class="pet-box"><div class="pet-art">鸭</div><div class="stone-pad"></div><div class="stats"><span class="atk">2</span><span class="hp">3</span></div></div>
+        <div class="pet-box"><div class="pet-art">蚁</div><div class="stone-pad"></div><div class="stats"><span class="atk">2</span><span class="hp">2</span></div></div>
+      </div>
+      <div style="position:absolute;bottom:14px;left:16px;right:16px;display:flex;justify-content:space-between">
+        <div style="display:flex;gap:10px"><span class="cta" style="background:var(--cta-ivory);color:var(--ink)">刷新 1</span><span class="cta" style="background:#378ec2">冻结</span></div>
+        <span class="cta" style="background:var(--cta-green);min-width:150px">出战！</span>
+      </div>
+    </section>
+    <section id="battle" class="screen">
+      <div class="battle-left"></div>
+      <div class="battle-right"></div>
+      <div style="position:absolute;top:14px;left:50%;transform:translateX(-50%);display:flex;gap:8px">
+        <span class="float-pill">◀</span><span class="float-pill">❚❚</span><span class="float-pill">▶</span><span class="float-pill">2x</span><span class="float-pill">▶|</span>
+      </div>
+      <div style="position:absolute;top:14px;right:14px;display:flex;gap:8px"><span class="float-pill">设</span><span class="float-pill">厅</span></div>
+      <div style="position:absolute;top:240px;left:80px;display:flex;gap:18px">
+        <div class="pet-box"><span class="lv-chip">Lv2 ●○</span><div class="pet-art">龟</div><div class="stats"><span class="atk">4</span><span class="hp">8</span></div></div>
+        <div class="pet-box"><span class="lv-chip">Lv1 ○○</span><span class="perk-dot">蒜</span><div class="pet-art">鸭</div><div class="stats"><span class="atk">3</span><span class="hp">4</span></div></div>
+      </div>
+      <div style="position:absolute;top:240px;right:80px;display:flex;gap:18px">
+        <div class="pet-box"><span class="lv-chip">Lv1 ○○</span><span class="perk-dot">瓜</span><div class="pet-art">鸽</div><div class="stats"><span class="atk">3</span><span class="hp">3</span></div></div>
+        <div class="pet-box"><span class="lv-chip">Lv2 ●●</span><div class="pet-art">蚁</div><div class="stats"><span class="atk">4</span><span class="hp">4</span></div></div>
+      </div>
+      <div style="position:absolute;bottom:14px;left:16px"><span class="float-pill">漏 5 · 杯 3 · 心 4 · 歪头茶壶</span></div>
+      <div style="position:absolute;bottom:14px;right:16px"><span class="float-pill">均衡流机器人 #8 · 漏 5 · 杯 2 · 心 5</span></div>
+    </section>
+    <section id="standings" class="screen" style="background:rgba(30,20,14,.62);padding:56px 90px">
+      <div style="background:var(--parchment);color:var(--ink);border-radius:16px;padding:18px">
+        <h3 style="margin:0 0 8px;text-align:center">八人锦标赛 · 统一结构化 8 行排行（实时/结算共享）</h3>
+        <div class="standings-grid">
+          <div class="s-row self"><span>#1</span><span>★ 歪头茶壶</span><span>♥ 5</span><span>🏆 3</span></div>
+          <div class="s-row"><span>#5</span><span>召唤流机器人 #5</span><span>♥ 3</span><span>🏆 1</span></div>
+          <div class="s-row"><span>#2</span><span>均衡流机器人 #4</span><span>♥ 5</span><span>🏆 2</span></div>
+          <div class="s-row"><span>#6</span><span>狙击流机器人 #7</span><span>♥ 2</span><span>🏆 1</span></div>
+          <div class="s-row"><span>#3</span><span>养成流机器人 #2</span><span>♥ 4</span><span>🏆 2</span></div>
+          <div class="s-row out"><span>#7</span><span>养成流机器人 #6</span><span>♡ 淘汰</span><span>🏆 0</span></div>
+          <div class="s-row"><span>#4</span><span>狙击流机器人 #3</span><span>♥ 4</span><span>🏆 1</span></div>
+          <div class="s-row out"><span>#8</span><span>均衡流机器人 #8</span><span>♡ 淘汰</span><span>🏆 0</span></div>
+        </div>
+      </div>
+    </section>
+    <section id="lobby" class="screen">
+      <div class="pasture-sky"></div>
+      <div class="pasture-ground"></div>
+      <div style="position:absolute;top:24px;width:100%;text-align:center">
+        <div style="font-size:38px;font-weight:900;color:#fffdf7;text-shadow:0 3px 0 #4a2e1a">小动物自走棋</div>
+        <div style="display:inline-block;margin-top:4px;background:var(--float-bg);color:#fffdf7;padding:4px 16px;border-radius:999px;font-size:13px">收集可爱小动物，轻松搭阵自动对战</div>
+      </div>
+      <div style="position:absolute;top:190px;width:100%;display:flex;justify-content:center;gap:48px">
+        <div class="pet-art" style="width:72px;height:72px">龟</div>
+        <div class="pet-art" style="width:76px;height:76px">獭</div>
+        <div class="pet-art" style="width:72px;height:72px">企</div>
+      </div>
+      <div style="position:absolute;bottom:92px;width:100%;display:flex;justify-content:center;gap:24px">
+        <span class="cta" style="background:var(--cta-green);width:260px;height:68px">单人竞技场 · 十胜闯关</span>
+        <span class="cta" style="background:var(--cta-teal);width:260px;height:68px">八人锦标赛 · 1真人+7AI</span>
+      </div>
+      <div style="position:absolute;bottom:22px;width:100%;display:flex;justify-content:center;gap:12px">
+        <span class="float-pill">动物图鉴</span><span class="float-pill">玩法指引</span><span class="float-pill">游戏设置</span><span class="float-pill" style="background:rgba(158,55,45,.82)">退出游戏</span>
+      </div>
+    </section>
+  </div>
+  <script>
+    document.querySelectorAll('nav button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById(btn.dataset.view).classList.add('active');
+      });
+    });
+  </script>
+</body>
+</html>

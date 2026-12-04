@@ -50,6 +50,27 @@
         "evidence": "docs/evidence/v2-design-basis-review.md",
         "evidenceSha256": "cdf20a2fb5b474cb992056faa03c6544d7a0c72d03276f7f72583194e1654647"
       }
+    },
+    "v3.0.0": {
+      "status": "Proposed",
+      "gameVersion": "0.6.0",
+      "original": {
+        "version": "sap-steam-v2-refs",
+        "verification": "partial"
+      },
+      "references": [
+        "v2.0.0/official-shop.jpg",
+        "v2.0.0/official-battle.jpg",
+        "v2.0.0/steam-trailer/frame-4-0s.jpg",
+        "v2.0.0/steam-trailer/frame-5-0s.jpg",
+        "v2.0.0/steam-trailer/frame-8-5s.jpg",
+        "v2.0.0/steam-trailer/frame-9-5s.jpg",
+        "v2.0.0/steam-trailer/frame-18-0s.jpg",
+        "v2.0.0/steam-trailer/frame-26-0s.jpg",
+        "v2.0.0/steam-trailer/frame-27-0s.jpg",
+        "v2.0.0/steam-trailer/frame-28-0s.jpg",
+        "v2.0.0/steam-trailer/frame-29-0s.jpg"
+      ]
     }
   }
 }
