@@ -120,7 +120,7 @@ function vm.build(snap, selection, catalog, art, pet_index)
                 level = unit.level, xp = unit.xp, perk = unit.perk,
                 perk_name = perk_entry and perk_entry.name or nil,
                 triggers_used = unit.triggers_used or 0,
-                sell_value = (unit.level or 1) + (unit.cake_bonus or 0),
+                sell_value = petpedia.sell_value(unit, catalog),
                 can_merge = (id_counts[unit.id] or 0) > 1, selected = selected,
             }
             team[#team + 1] = item

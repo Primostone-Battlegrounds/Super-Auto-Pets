@@ -101,8 +101,10 @@ local function otter_buy(ctx, pet, level)
     end
 end
 
+local PIG_SELL_GOLD_PER_LEVEL = 1
+
 local function pig_sell(ctx, _, level)
-    ctx:add_gold(level)
+    ctx:add_gold(level * PIG_SELL_GOLD_PER_LEVEL)
 end
 
 local function pigeon_sell(ctx, _, level)
@@ -171,7 +173,7 @@ return {
     },
     {
         id = "pig", name = "猪", en_name = "Pig", tier = 1, attack = 4, health = 1,
-        trigger = "sell", shop_fn = pig_sell,
+        trigger = "sell", shop_fn = pig_sell, sell_gold_per_level = PIG_SELL_GOLD_PER_LEVEL,
         desc = {"出售：额外获得 1 金币。", "出售：额外获得 2 金币。", "出售：额外获得 3 金币。"},
     },
     {
