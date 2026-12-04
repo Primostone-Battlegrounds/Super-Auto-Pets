@@ -280,7 +280,7 @@ function makeRewardSlot() {
 
 function buildShopFront() {
   return container('ShopFront', [0, 0], [1280, 720], [
-    txt('FrontSign', [194, 58], [136, 34], '我方前排', 16, PALETTE.inkOutline, { background: PALETTE.shopSignBg, backgroundOpacity: 0.94 }),
+    txt('FrontSign', [194, 108], [136, 34], '我方前排', 16, PALETTE.inkOutline, { background: PALETTE.shopSignBg, backgroundOpacity: 0.94 }),
     ...pillFlat('BtnFoodNext', [440, -56], [116, 34], '更多食物 ›', PALETTE.ctaParchment, PALETTE.inkText, 16, { txtOpts: { visible: false }, hitOpts: { active: false } }),
 
     container('Tooltip', [-240, 12], [376, 128], [
