@@ -1,6 +1,6 @@
 package.path = "./src/?.lua;./platform/?.lua;" .. package.path
 
--- Wave 2 (TASK-59) comprehensive regression suite:
+-- Wave 2 (TASK-65) comprehensive regression suite:
 --   R5: Steam-faithful food targeting aim (+0 widgets via idle BattleFront pool),
 --       anchored food portrait, 5 reticles (100203) + 10 Bezier dots (100002, never .imageType),
 --       white -> black lock-on, auto-target food isolation + Food2 vertical drop fix,
