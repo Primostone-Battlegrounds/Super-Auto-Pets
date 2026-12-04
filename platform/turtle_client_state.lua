@@ -27,7 +27,13 @@ local function beginner_tip(self, shop_vm)
         return "选择模式即可开玩，对局进度随时自动保存"
     end
     if self.screen == "shop" and shop_vm then
-        if shop_vm.team_size == 0 then return "点选宠物后点草坪空位，或拖宠物上阵。" end
+        if shop_vm.team_size == 0 then
+            if shop_vm.round == 1 and shop_vm.gold == 0 and self.coach and self.coach.skipped
+                and self.session and session_mod.is_solo_mode(self.session.mode) then
+                return nil
+            end
+            return "点选宠物后点草坪空位，或拖宠物上阵。"
+        end
         if #shop_vm.rewards > 0 then return "升级奖励货位已解锁更高阶宠物，点击即可查看或购买。" end
         if shop_vm.gold >= 3 then return "同名动物叠放可合并升星，也可给主力喂食或冻结货位。" end
         return "金币不足购买时可刷新或冻结商品，准备好即可点击出战。"
