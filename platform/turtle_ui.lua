@@ -19,6 +19,7 @@ local CODEX_TABS = {{"Pets", "pets"}, {"Rare", "rare"}, {"Tokens", "tokens"}, {"
 
 local root, stage, app, raw_client, pool, audio, online_ctl, achievements_tracker
 local lobby_unavailable, confirm_binding, update_confirm_hit
+local solo_terminal_exit, solo_exit_failed_session
 local confirm_generation, confirm_down = 0, {}
 local close_binding, update_close_hit, close_down, next_close_expiry = nil, nil, {}, nil
 local bindings, standings_open, idle_clock, drag = {}, false, 0, nil
@@ -47,8 +48,8 @@ local function send_solo_bgm(enabled, track_id)
     return true
 end
 
-local function send_solo_exit(exit_info)
-    if not game or type(game.ServerSignal) ~= "function" then return false end
+local function build_solo_exit_signal(exit_info)
+    if not game or type(game.ServerSignal) ~= "function" then return nil end
     local info = type(exit_info) == "table" and exit_info or {}
     local outcome_code = math.floor(tonumber(info.outcome_code) or 0)
     if outcome_code ~= 1 and outcome_code ~= 2 then outcome_code = 0 end
@@ -63,9 +64,40 @@ local function send_solo_exit(exit_info)
     s:AddInt(wins)
     s:AddInt(rounds)
     s:AddInt(placement)
-    s:SendSignal()
-    print("AUTO_PETS_LOBBY exit_stage_requested")
-    return true
+    return s
+end
+
+local function send_solo_exit(exit_info)
+    if friend_duel or exit_info.outcome_code == 0 then
+        local signal = build_solo_exit_signal(exit_info)
+        if signal then signal:SendSignal(); print("AUTO_PETS_LOBBY exit_stage_requested") end
+        return
+    end
+
+    local previous = solo_terminal_exit
+    local exit = previous or {info = exit_info}
+    local prepared, signal = pcall(build_solo_exit_signal, exit.info)
+    if not prepared or not signal then
+        if not prepared then log_err("solo_terminal_exit:prepare", signal) end
+        solo_exit_failed_session = raw_client.session
+        return
+    end
+
+    -- A thrown send may already have queued the signal. Keep the original result
+    -- and let the solo graph deduplicate any retry of that same payload.
+    solo_exit_failed_session = nil
+    exit.retry = false
+    solo_terminal_exit = exit
+    local ok, accepted = pcall(function() return signal:SendSignal() end)
+    if not ok then
+        log_err("solo_terminal_exit:send", accepted)
+        exit.retry = true
+    elseif accepted == false then
+        solo_terminal_exit = previous
+        if previous then exit.retry = true else solo_exit_failed_session = raw_client.session end
+    else
+        print("AUTO_PETS_LOBBY exit_stage_requested")
+    end
 end
 
 local function send_solo_achievement(slot_index)
@@ -382,6 +414,19 @@ local function refresh_all()
     local coach_active = vm.coach ~= nil and vm.coach.active == true
     if scr == "lobby" then
         ui_overlays.render_lobby(stage, pool, vm, idle_clock, online_ctl and online_ctl.lobby_view() or nil, lobby_unavailable)
+        local front = stage:GetChild("LobbyFront")
+        if solo_terminal_exit then
+            common.set_btn_vis(front, "BtnArena", false)
+            common.set_btn_vis(front, "BtnRoom", false)
+            common.set_btn_vis(front, "BtnExit", solo_terminal_exit.retry)
+            front:GetChild("BtnExitLabel").text = "重试退出"
+            front:GetChild("LobbyTip").text = solo_terminal_exit.retry
+                and "未能确认退出请求是否送达，可重试退出。"
+                or "正在结束关卡。"
+        elseif solo_exit_failed_session and solo_exit_failed_session == raw_client.session then
+            common.set_btn_vis(front, "BtnExit", true)
+            front:GetChild("LobbyTip").text = "退出请求未发送，请重试退出。"
+        end
     elseif scr == "shop" then
         -- P1-7: normalize food_offset on round change or empty food page
         local cur_round = vm.hud and vm.hud.round or nil
@@ -446,6 +491,7 @@ local function on_click(path, fn, name_action, can_click)
     local is_overlay = string.sub(path, 1, 9) == "Overlays/"
     local is_settings = path:find("Overlays/SettingsBody/", 1, true) == 1
     bind_ev(stage:FindChild(path), CLICK, function()
+        if solo_terminal_exit and not (solo_terminal_exit.retry and path == "LobbyFront/BtnExitHit") then return end
         if app.team_name_picker() then
             if name_action then name_action(); refresh_all() end
             return
@@ -821,6 +867,7 @@ local function clear_confirm_hit()
 end
 
 update_confirm_hit = function(kind, owner)
+    if kind == "exit" and not friend_duel then owner = raw_client.session end
     if confirm_binding and confirm_binding.kind == kind and confirm_binding.owner == owner then return end
     clear_confirm_hit()
     if not kind then return end
@@ -854,9 +901,10 @@ update_confirm_hit = function(kind, owner)
                     if owner.target == "arena" or owner.target == "solo_room" then start_solo_mode(owner.target) end
                 end
             elseif kind == "exit" then
-                if not raw_client.exit_open then return end
+                if not raw_client.exit_open or (solo_terminal_exit and not solo_terminal_exit.retry) then return end
+                if not friend_duel and (raw_client.screen ~= "lobby" or raw_client.session ~= owner) then return end
                 app.toggle_exit(false); if audio then audio.stop() end
-                local exit_info = app.exit_qualification()
+                local exit_info = solo_terminal_exit and solo_terminal_exit.info or app.exit_qualification()
                 if online_ctl and online_ctl.request_exit_stage then online_ctl.request_exit_stage(exit_info)
                 else send_solo_exit(exit_info) end
             elseif kind == "lobby" then
@@ -1002,7 +1050,7 @@ local function wire_all()
         elseif st and st.can_next_round then app.next_round()
         elseif st and st.can_fast_forward then app.fast_forward_room()
         else app.restart() end
-    end)
+    end, nil, function() return raw_client.screen == "settlement" end)
     on_click("SettlementFront/BtnToLobbyHit", request_return_to_lobby)
 
     -- Petpedia Codex
@@ -1181,6 +1229,7 @@ function OnDestroy()
     end
     bindings, confirm_down, close_down, cancelled_shop_presses = {}, {}, {}, {}
     next_close_expiry, last_bgm_enabled, last_bgm_track = nil, nil, nil
+    solo_terminal_exit, solo_exit_failed_session = nil, nil
     if pool then pool.clear_all() end
     app, raw_client, pool, audio, online_ctl, achievements_tracker, stage, root = nil, nil, nil, nil, nil, nil, nil, nil
 end
