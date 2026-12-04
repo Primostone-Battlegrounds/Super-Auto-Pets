@@ -1299,4 +1299,97 @@ do
     assert(sdust[1].x < -50 and sdust[2].x > -50, "comfortable summon dust must symmetrically flank the summoned pet")
 end
 
+-- Standalone damage keeps the legacy pose for default, explicit and unknown pace.
+do
+    local events = {damage(1, 2, 1, 0, board(9, 10), 9)}
+    events[1].kind = "ability"
+    for _, opts in ipairs({{}, {pace = "legacy"}, {pace = "unavailable"}}) do
+        local p = juice.compile(events, board(), opts)
+        local pose = juice.sample(p, 0).poses[1]
+        eq(p.pace, "legacy")
+        near(pose.scaleX, 1.06)
+        near(pose.scaleY, 0.94)
+        eq(pose.rotZ, 6)
+    end
+end
+
+-- Lethal Chili splash: one rear starburst and one faint on the launch frame.
+do
+    local b = turtle.resolve({pet("fish", 1, 12, "chili", 6)},
+        {pet("beaver", 2, 20, nil, 2), pet("pig", 3, 1, nil, 1)}, 17)
+    local p = juice.compile(b.events, nil, {pace = "comfortable"})
+    local beat = p.beats[2]
+    local splash, rear
+    for _, c in ipairs(beat.cues) do
+        if c.dmgKind == "splash" and c.uid == 3 then splash = c end
+    end
+    for _, kb in ipairs(p.knockbacks) do
+        if kb.uid == 3 then rear = kb end
+    end
+    assert(splash and splash.lethal and rear and not rear.fromAttack, "Chili must knock out the rear pet")
+    local stars = {}
+    for _, impact in ipairs(juice.sample(p, splash.atMs).impacts) do
+        if impact.kind == "splash" then stars[#stars + 1] = impact.x end
+    end
+    same(stars, {rear.x})
+
+    local scheduled = {}
+    for _, sound in ipairs(p.sounds) do
+        if sound.soundKey == "faint" and sound.atMs >= beat.startMs and sound.atMs < beat.endMs then
+            scheduled[#scheduled + 1] = sound.atMs
+        end
+    end
+    same(scheduled, {rear.launchMs})
+
+    local player = juice.player(p)
+    local launch_frame, faint_frames = nil, {}
+    for ms = 1, beat.endMs - 1 do
+        local frame = player.update(0.001)
+        if frame.poses[3] and frame.poses[3].knockback then launch_frame = launch_frame or ms end
+        for _, sound in ipairs(player.due_sounds()) do
+            if sound.soundKey == "faint" then faint_frames[#faint_frames + 1] = ms end
+        end
+    end
+    eq(launch_frame, rear.launchMs)
+    same(faint_frames, {launch_frame})
+end
+
+-- Two Chili splashes crossing one long frame must both become visible within the two-star limit.
+do
+    local b = turtle.resolve({pet("fish", 1, 20, "chili", 6), pet("pig", 2, 1)},
+        {pet("beaver", 3, 20, "chili", 6), pet("pig", 4, 1)}, 17)
+    local p = juice.compile(b.events, nil, {pace = "comfortable"})
+    local splashes = {}
+    for _, c in ipairs(p.beats[2].cues) do
+        if c.dmgKind == "splash" then splashes[#splashes + 1] = {c.atMs, c.x} end
+    end
+    same(splashes, {{854, 150}, {982, -150}})
+
+    local player = juice.player(p)
+    local previous, appearances = {}, {}
+    local function record(frame)
+        assert(#frame.impacts <= 2, "a frame can display at most two starbursts")
+        local visible = {}
+        for _, impact in ipairs(frame.impacts) do
+            if impact.kind == "splash" then
+                local x = impact.x
+                assert(not visible[x], "duplicate Chili starburst in one frame")
+                visible[x] = true
+                if not previous[x] then appearances[#appearances + 1] = x end
+            end
+        end
+        previous = visible
+    end
+
+    record(player.update(0.75))
+    eq(#appearances, 0)
+    record(player.update(0.45))
+    same(appearances, {150})
+    for _ = 1, math.ceil((p.endMs + p.tailMs - player.clock_ms()) / 16) do
+        record(player.update(0.016))
+    end
+    assert(appearances[2] == -150, "second Chili starburst must appear after the long frame")
+    eq(#appearances, 2)
+end
+
 print("juice tests passed")
