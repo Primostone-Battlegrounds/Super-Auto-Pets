@@ -449,11 +449,19 @@ function M.new(opts)
         local use_overlay_flash = (self.flash_mode == "overlay") and (slot.flash_overlay ~= nil)
         if use_overlay_flash then
             if flash > 0.01 then
-                local fa = round_int(clamp(flash * 0.85, 0, 1) * 255)
-                set_overlay_state(
-                    slot.flash_overlay, slot.flash_cache, true,
-                    self.flash_color[1], self.flash_color[2], self.flash_color[3], fa
-                )
+                local fa = round_int(clamp(flash * 0.88, 0, 1) * 255)
+                local fr, fg, fb = self.flash_color[1], self.flash_color[2], self.flash_color[3]
+                local fc = pose.flashColor or pose.flash_color
+                if type(fc) == "string" and #fc >= 7 then
+                    local hex_s = fc:sub(1, 1) == "#" and fc:sub(2, 7) or fc:sub(1, 6)
+                    local n = tonumber(hex_s, 16)
+                    if n then
+                        fr = math.floor(n / 65536) % 256
+                        fg = math.floor(n / 256) % 256
+                        fb = n % 256
+                    end
+                end
+                set_overlay_state(slot.flash_overlay, slot.flash_cache, true, fr, fg, fb, fa)
             else
                 set_overlay_state(slot.flash_overlay, slot.flash_cache, false)
             end

@@ -1,10 +1,10 @@
 ---
 id: TASK-55
 title: Turtle Pack · 原版视觉语言突破 Wave 1（双材质图形控件、双方战斗 HUD 与对象附着）
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-03'
-updated_date: '2026-12-04 03:05'
+updated_date: '2026-12-04 04:05'
 labels:
   - ui-ux
   - polish

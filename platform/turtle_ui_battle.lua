@@ -119,14 +119,16 @@ local function format_event_banner(bvm, pet_index)
     return nil
 end
 
-local function find_active_lunge_trail(frame)
+local function find_primary_lunge_trail(frame)
     local poses = frame and frame.poses
     if not poses then return nil end
-    local best_uid, best_trail = nil, nil
+    local best_prio, best_uid, best_trail = -1, nil, nil
     for uid, pose in pairs(poses) do
         if pose and pose.trail then
-            if best_uid == nil or tostring(uid) < tostring(best_uid) then
-                best_uid, best_trail = uid, pose.trail
+            local pr = pose.trail.priority or 0
+            local suid = tostring(uid)
+            if pr > best_prio or (pr == best_prio and (best_uid == nil or suid < best_uid)) then
+                best_prio, best_uid, best_trail = pr, suid, pose.trail
             end
         end
     end
@@ -157,33 +159,47 @@ local function render_vfx(battle_front, frame, reduce_flash)
         end
     end
 
-    -- 2. Differentiated comic clash starburst (normal warm gold vs heavy/lethal crimson-amber + reduceFlash attenuation)
-    local imp = frame and frame.impacts and frame.impacts[1]
+    -- 2. Differentiated comic clash starburst (priority selector across melee/snipe/splash/AoE + continuous spin)
+    local imp = nil
+    local impacts = frame and frame.impacts
+    if impacts and #impacts > 0 then
+        local best_score = -1
+        for i = 1, #impacts do
+            local cand = impacts[i]
+            local l1c = cand.layers and cand.layers[1]
+            local sc = (cand.heavy and 400 or 0) + (cand.lethal and 120 or 0) + ((cand.weight or 1) * 50)
+                + (cand.hitstop and 30 or 0) + math.floor((l1c and l1c.alpha or 0) * 20)
+            if sc > best_score then best_score, imp = sc, cand end
+        end
+    end
     local imp_out, imp_in = battle_front:GetChild("ImpactOuter"), battle_front:GetChild("ImpactInner")
     if imp then
         local ix, iy = map_x(imp.x), common.COORDS.battle_y + 18
         local l1 = imp.layers and imp.layers[1]
-        local heavy = imp.heavy == true or (imp.weight or 1) >= 3 or imp.lethal == true
-        local w1 = (l1 and (l1.w * 2.1) or 96) * (heavy and 1.12 or 1.0)
-        local raw_a = math.max(0.20, math.min(1, (l1 and l1.alpha or 0.85) * 1.2))
-        if reduce_flash and not imp.reducedFlash then raw_a = raw_a * 0.45 end
+        local heavy = imp.heavy == true or (imp.weight or 1) >= 3
+        local med = (not heavy) and ((imp.weight or 1) == 2 or imp.lethal == true)
+        local w1 = (l1 and (l1.w * 2.12) or 96) * (heavy and 1.12 or (med and 1.05 or 1.0))
+        local raw_a = math.max(0.20, math.min(1, l1 and l1.alpha or 0.85))
+        if reduce_flash and not imp.reducedFlash then raw_a = math.min(raw_a * 0.42, 0.38) end
         local a1 = math.floor(raw_a * 255)
-        local out_hex = heavy and "#FF4D36" or "#FF8C36"
+        local out_hex = (l1 and l1.color) or (heavy and "#FF4530" or (med and "#FF9A36" or "#FFD76B"))
         local in_hex = (reduce_flash or imp.reducedFlash) and "#FFE7B3" or "#FFFDF5"
+        local prog = imp.progress or (imp.hitstop and 0.25 or 0.75)
+        local spin = heavy and (28 - prog * 54) or (med and (18 - prog * 36) or (12 - prog * 24))
         common.set_img_vis(imp_out, true); common.set_img_vis(imp_in, true)
         imp_out:SetAnchoredPosition(ix, iy); imp_out:SetSizeDelta(w1, w1); imp_out.imageColor = common.hex(out_hex, a1)
         imp_in:SetAnchoredPosition(ix, iy); imp_in:SetSizeDelta(w1 * 0.62, w1 * 0.62); imp_in.imageColor = common.hex(in_hex, a1)
-        set_rot_z(imp_out, heavy and (imp.hitstop and 18 or -10) or (imp.hitstop and 8 or 0))
-        set_rot_z(imp_in, heavy and (imp.hitstop and -15 or 12) or 0)
+        set_rot_z(imp_out, spin)
+        set_rot_z(imp_in, -spin * 1.15)
     else
         common.set_img_vis(imp_out, false); common.set_img_vis(imp_in, false)
         set_rot_z(imp_out, 0); set_rot_z(imp_in, 0)
     end
 
-    -- 3. Ranged projectile (with directional rotZ) OR splash/buff/debuff directional arc OR lunge motion trail
+    -- 3. Ranged projectile (with directional rotZ) OR splash/buff/debuff directional arc OR sleek lunge motion streak
     local proj = frame and frame.projectiles and frame.projectiles[1]
     local arc = (not proj) and frame and frame.arcs and frame.arcs[1] or nil
-    local lunge_trail = (not proj) and (not arc) and find_active_lunge_trail(frame) or nil
+    local lunge_t = (not proj) and (not arc) and find_primary_lunge_trail(frame) or nil
     local p_core, p_trail = battle_front:GetChild("ProjCore"), battle_front:GetChild("ProjTrail")
     if proj then
         common.set_img_vis(p_core, true)
@@ -218,21 +234,21 @@ local function render_vfx(battle_front, frame, reduce_flash)
         p_trail:SetAnchoredPosition(map_x(bx), common.COORDS.battle_y + by - 24)
         p_trail:SetSizeDelta(38, 12); p_trail.imageColor = common.hex(arc.color or "#FF5A36", math.floor(a * 0.85))
         set_rot_z(p_trail, arc_rot)
-    elseif lunge_trail and (lunge_trail.alpha or 0) > 0.05 then
+    elseif lunge_t and (lunge_t.alpha or 0) > 0.05 then
         common.set_img_vis(p_core, false)
         common.set_img_vis(p_trail, true)
-        p_trail:SetAnchoredPosition(map_x(lunge_trail.x), common.COORDS.battle_y + (lunge_trail.y or 44) - 34)
-        p_trail:SetSizeDelta((lunge_trail.w or 52) * 1.35, (lunge_trail.h or 9) * 1.5)
-        local ta = math.max(0, math.min(1, lunge_trail.alpha or 0.68))
-        if reduce_flash then ta = ta * 0.65 end
-        p_trail.imageColor = common.hex(lunge_trail.color or "#FFD76B", math.floor(ta * 255))
+        p_trail:SetAnchoredPosition(map_x(lunge_t.x), common.COORDS.battle_y + (lunge_t.y or 44) - 34)
+        p_trail:SetSizeDelta((lunge_t.w or 48) * 1.18, (lunge_t.h or 8) * 1.15)
+        local ta = math.max(0, math.min(1, lunge_t.alpha or 0.48))
+        if reduce_flash then ta = ta * 0.60 end
+        p_trail.imageColor = common.hex(lunge_t.color or "#FFE07D", math.floor(ta * 255))
         set_rot_z(p_trail, 0)
     else
         common.set_img_vis(p_core, false); common.set_img_vis(p_trail, false)
         set_rot_z(p_core, 0); set_rot_z(p_trail, 0)
     end
 
-    -- 4. Summon dust puffs & shield-shatter shards (2 puffs)
+    -- 4. Symmetric 2-puff summon dust & icy shield-shatter shards
     local dusts = frame and frame.dusts or {}
     for i = 1, 2 do
         local node, d = battle_front:GetChild("Dust" .. i), dusts[i]
@@ -417,9 +433,29 @@ local function apply_perk_icon(node, perk_id, x, y, shield_scale)
     end
 end
 
+local overscan_stages = setmetatable({}, {__mode = "k"})
+local function ensure_shake_overscan(stage)
+    if overscan_stages[stage] then return end
+    overscan_stages[stage] = true
+    local bg = common.opt_child(stage, "SceneBg")
+    if not bg then return end
+    -- Extend outer viewport edges by +36px so screen shake up to ±16px never exposes sky/border gaps,
+    -- while preserving the exact x=0 center seam and y=144 horizon line (+0 extra controls).
+    local mb = common.opt_child(bg, "MeadowBase")
+    if mb then mb:SetAnchoredPosition(0, -126); mb:SetSizeDelta(1352, 540) end
+    local rbg = common.opt_child(bg, "BattleRightBg")
+    if rbg then
+        local msky = common.opt_child(rbg, "MesaSkyTop")
+        if msky then msky:SetAnchoredPosition(18, 228); msky:SetSizeDelta(676, 336) end
+        local mgnd = common.opt_child(rbg, "MesaGround")
+        if mgnd then mgnd:SetAnchoredPosition(18, -126); mgnd:SetSizeDelta(676, 540) end
+    end
+end
+
 function M.render(stage, pool, vm, pet_index, idle_clock)
     local bvm = vm.battle
     if not bvm or not bvm.active then return end
+    ensure_shake_overscan(stage)
 
     local bases, team_front = stage:GetChild("UnitBases"), stage:GetChild("TeamFront")
     local offer_front, battle_front = stage:GetChild("OfferFront"), stage:GetChild("BattleFront")
@@ -527,8 +563,8 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
         local pad, card = bases:GetChild("TeamPad" .. i), team_front:GetChild("Team" .. i)
         local pose = u and (u.uid ~= nil and poses[u.uid] or {}) or nil
         if u and not pose.offscreen then
-            local dx, dy = (pose.dx or 0) * 1.25, pose.dy or 0
             local airborne = pose.knockback == true
+            local dx, dy = (pose.dx or 0) * (airborne and 1.25 or 1.56), pose.dy or 0
             local breath = (not airborne and dx == 0 and dy == 0) and (0.02 * math.sin(t_idle * 5 + i)) or 0
             if airborne then
                 common.set_img_vis(pad, false)
@@ -548,12 +584,12 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
                 card:GetChild("AtkVal").text, card:GetChild("HpVal").text = tostring(u.attack or 0), tostring(u.health or 0)
                 apply_perk_icon(common.opt_child(card, "PerkIcon"), u.perk, -42, 34, pose.shieldScale)
             end
-            local shield_pulse = pose.shieldScale and (1 + (pose.shieldScale - 1) * 0.25) or 1
+            local shield_pulse = pose.shieldScale and (1 + (pose.shieldScale - 1) * 0.58) or 1
             pool.place(unit_tag("player", u, i), u.art_id, u.art_kind, bx, by + 10, {
                 scale = 2.15, mirrored = false, allow_exit_fallback = airborne, dx = dx, dy = dy,
                 scaleX = ((pose.scaleX or 1) - breath * 0.6) * shield_pulse,
                 scaleY = ((pose.scaleY or 1) + breath) * shield_pulse,
-                rotZ = pose.rotZ or 0, flash = pose_flash(pose), opacity = pose.alpha or 1,
+                rotZ = pose.rotZ or 0, flash = pose_flash(pose), flashColor = pose.flashColor, opacity = pose.alpha or 1,
             })
         else
             common.set_img_vis(pad, false); common.set_vis(card, false)
@@ -567,8 +603,8 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
         if paper then common.set_img_vis(paper, false) end
         local pose = u and (u.uid ~= nil and poses[u.uid] or {}) or nil
         if u and not pose.offscreen then
-            local dx, dy = (pose.dx or 0) * 1.25, pose.dy or 0
             local airborne = pose.knockback == true
+            local dx, dy = (pose.dx or 0) * (airborne and 1.25 or 1.56), pose.dy or 0
             local breath = (not airborne and dx == 0 and dy == 0) and (0.02 * math.sin(t_idle * 5 + i + 3)) or 0
             if airborne then
                 common.set_img_vis(pad, false)
@@ -591,12 +627,12 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
                 show_stats(card, true); sync_battle_badges(card)
                 card:GetChild("AtkVal").text, card:GetChild("HpVal").text = tostring(u.attack or 0), tostring(u.health or 0)
             end
-            local shield_pulse = pose.shieldScale and (1 + (pose.shieldScale - 1) * 0.25) or 1
+            local shield_pulse = pose.shieldScale and (1 + (pose.shieldScale - 1) * 0.58) or 1
             pool.place(unit_tag("enemy", u, i), u.art_id, u.art_kind, bx, by + 10, {
                 scale = 2.15, mirrored = true, allow_exit_fallback = airborne, dx = dx, dy = dy,
                 scaleX = ((pose.scaleX or 1) - breath * 0.6) * shield_pulse,
                 scaleY = ((pose.scaleY or 1) + breath) * shield_pulse,
-                rotZ = pose.rotZ or 0, flash = pose_flash(pose), opacity = pose.alpha or 1,
+                rotZ = pose.rotZ or 0, flash = pose_flash(pose), flashColor = pose.flashColor, opacity = pose.alpha or 1,
             })
         else
             common.set_img_vis(pad, false); common.set_vis(card, false)
@@ -616,7 +652,7 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
                 scale = 2.15, mirrored = side == "enemy", allow_exit_fallback = true,
                 dx = (pose.dx or 0) * 1.25, dy = pose.dy or 0,
                 scaleX = pose.scaleX or 1, scaleY = pose.scaleY or 1,
-                rotZ = pose.rotZ or 0, flash = pose_flash(pose), opacity = pose.alpha or 1,
+                rotZ = pose.rotZ or 0, flash = pose_flash(pose), flashColor = pose.flashColor, opacity = pose.alpha or 1,
             })
         end
     end

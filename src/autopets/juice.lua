@@ -18,16 +18,16 @@ local PACES = {
     legacy = make_pace({300, 320, 120, 180, 140, 240, 200, 160, 220, 180, 320, 220, 80, 180, 220, 270, 320, 112, 90, 96, 112, 16, 32, 140, 84, 48, 60, 120, 56, 24, 120, 180, 44, 100, 110, 70, 160, 300, 66, 74, 135, 300, 360, 280, 220, 160, 300, false}),
     comfortable = make_pace({520, 600, 260, 340, 280, 420, 360, 320, 400, 340, 440, 380, 140, 270, 345, 430, 500, 165, 165, 170, 160, 20, 64, 260, 124, 70, 110, 225, 110, 40, 200, 310, 80, 190, 210, 130, 260, 620, 110, 110, 380, 560, 520, 440, 315, 180, 180, true}),
 }
-local direct = {buy = true, sell = true, reroll = true, freeze = true, unfreeze = true, merge = true, level_up = true, feed = true, faint = true, summon = true, swap = true, error = true}
+local direct = {buy = true, sell = true, reroll = true, freeze = true, unfreeze = true, merge = true, level_up = true, feed = true, faint = true, summon = true, swap = true, swallow = true, transform = true, error = true}
 local results = {win = {"victory", "胜利", "#25623A"}, loss = {"defeat", "落败", "#9C2D49"}, draw = {"draw", "平局", "#6F4B2A"}}
 local INTENT_COLORS = {
     buff = "#5CE676", debuff = "#E84A6F", offense = "#FF7A3D",
     summon = "#64C8FF", defense = "#5AC8FF", swallow = "#B67DFF",
     transform = "#C084FF", skill = "#FFB84D",
 }
-local TRAUMA_BY_WEIGHT = {0.40, 0.64, 0.92}
-local TRAUMA_DECAY = 4.2 -- trauma lost per second (~95ms light / ~152ms mid / ~219ms heavy)
-local TRAUMA_MAX_X, TRAUMA_MAX_Y = 12, 7
+local TRAUMA_BY_WEIGHT = {0.44, 0.70, 1.00}
+local TRAUMA_DECAY = 4.0 -- trauma lost per second (~110ms light / ~175ms mid / ~250ms heavy)
+local TRAUMA_MAX_X, TRAUMA_MAX_Y = 12.5, 6.8
 local sides, RAD2DEG = {"player", "enemy"}, 180 / math.pi
 local function fraction(t, d) if d <= 0 then return 1 end; return math.max(0, math.min(1, t / d)) end
 local function lerp(a, b, u) return a + (b - a) * u end
@@ -45,7 +45,15 @@ local function index(board)
 end
 local function locate(board, side, slot) return ((board[side] or {})[slot] or {}).uid end
 local function delta(old, key, new) return old and old.unit[key] and new and new - old.unit[key] end
-local function shake_weight(loss, lethal) return (lethal or (loss or 0) >= 8) and 3 or (loss or 0) >= 4 and 2 or 1 end
+local function shake_weight(loss, lethal, comfortable)
+    local dmg = loss or 0
+    if comfortable then
+        if dmg >= 8 or (lethal and dmg >= 6) then return 3 end
+        if dmg >= 4 or lethal then return 2 end
+        return 1
+    end
+    return (lethal or dmg >= 8) and 3 or dmg >= 4 and 2 or 1
+end
 local function uid_lt(a, b)
     local na, nb = tonumber(a), tonumber(b)
     if na and nb and na ~= nb then return na < nb end
@@ -54,8 +62,8 @@ end
 local function impact_squash(c, cfg)
     if not (cfg and cfg.traumaShake) then return 1.22, 0.74 end
     local w = c and c.weight or 1
-    if w >= 3 or (c and c.lethal) then return 1.32, 0.66 end
-    if w == 2 then return 1.24, 0.74 end
+    if w >= 3 or (c and c.heavy) then return 1.36, 0.62 end
+    if w == 2 then return 1.26, 0.72 end
     return 1.18, 0.80
 end
 local function normalize(events, opening)
@@ -297,6 +305,7 @@ local function popup(plan, beat, r, at, label, value, caption, atk, hp)
     local c = add_cue(beat, r, at, "popup", plan.popupDur)
     c.label, c.value, c.text, c.atk, c.hp = label, value, caption, atk, hp
     c.color, c.priority, c.text = colors[label], priorities[label], popup_text(c)
+    return c
 end
 local function commit_record(plan, beat, r, at)
     local meta = {noop = r.causal_noop == true or r.delegates_to_skill == true, hasEffect = r.has_effect == true,
@@ -320,6 +329,9 @@ local function emit(plan, beat, r, at, paired, impact, suppress_sound, dur_overr
         or ((r.atk or 0) ~= 0 or (r.hp or 0) ~= 0) and "buff") or nil
     local perk_break = k == "perk" and e.perk == nil and (e.previous_perk == "melon" or e.previous_perk == "coconut")
     local perk_grant = k == "perk" and e.perk ~= nil and e.perk ~= e.previous_perk
+    local is_def_perk = perk_grant and (e.perk == "melon" or e.perk == "coconut" or e.perk == "garlic")
+    local is_splash = k == "damage" and e.kind == "splash"
+    local is_ranged_dmg = k == "damage" and not impact and (r.loss or 0) > 0 and (e.kind == "snipe" or e.kind == "ability" or e.kind == "skill" or (r.source ~= nil and r.source ~= r.uid))
     local key
     if not suppress_sound then
         if result then key = result[1]
@@ -328,9 +340,12 @@ local function emit(plan, beat, r, at, paired, impact, suppress_sound, dur_overr
         elseif k == "snipe" then key = "skill"
         elseif (k == "skill" or k == "knock_out") and not r.causal_noop and r.live_caster then key = "skill"
         elseif perk_break then key = "shield_break"
+        elseif is_def_perk and comfortable then key = "shield_gain"
         elseif buff_key then key = buff_key
         elseif k == "damage" then
             if absorbed > 0 then key = comfortable and "shield_block" or "guard"
+            elseif is_splash and comfortable then key = "splash"
+            elseif is_ranged_dmg and comfortable and (e.kind == "snipe" or (r.origin and r.actor and math.abs(r.origin.x - r.actor.x) > 100)) then key = "snipe"
             elseif (r.loss or 0) > 0 and (not impact or at > impact.atMs) then key = "hurt" end
         elseif direct[k] then key = k end
     end
@@ -339,8 +354,10 @@ local function emit(plan, beat, r, at, paired, impact, suppress_sound, dur_overr
     local cast_actor, cast_uid = (k == "skill" or k == "knock_out") and r.cast_actor or nil, (k == "skill" or k == "knock_out") and r.cast_uid or nil
     local c = add_cue(beat, r, at, k, cue_dur, key, cast_actor, cast_uid)
     c.paired, c.value, c.absorbed, c.old, c.lethal = paired, r.loss, absorbed, r.old, r.lethal
-    c.atk, c.hp, c.weight = r.atk or 0, r.hp or 0, k == "damage" and shake_weight(r.loss, r.lethal) or nil
-    c.splashFromX = k == "damage" and e.kind == "splash" and (c.side == "player" and -50 or 50) or nil
+    c.atk, c.hp, c.weight = r.atk or 0, r.hp or 0, k == "damage" and shake_weight(r.loss, r.lethal, comfortable) or nil
+    c.fromAttackImpact = impact ~= nil
+    c.dmgKind = k == "damage" and e.kind or nil
+    c.splashFromX = is_splash and (c.side == "player" and -50 or 50) or nil
     c.originX = r.origin_x
     c.intent, c.noop, c.liveCaster = r.intent, r.causal_noop == true or r.delegates_to_skill == true, r.live_caster == true
     c.castUid = cast_uid
@@ -352,8 +369,14 @@ local function emit(plan, beat, r, at, paired, impact, suppress_sound, dur_overr
     end
     if key then add_sound(plan, at, r.seq, key, e, result, key == "hurt" and impact and impact.seq or nil) end
     if k == "damage" then
-        if (r.loss or 0) > 0 then popup(plan, beat, r, at, "loss", r.loss) end
-        if absorbed > 0 then popup(plan, beat, r, at, "shield", absorbed) end
+        if (r.loss or 0) > 0 then
+            local pc = popup(plan, beat, r, at, "loss", r.loss)
+            if pc then pc.weight, pc.lethal = c.weight, r.lethal end
+        end
+        if absorbed > 0 then
+            local pc = popup(plan, beat, r, at, "shield", absorbed)
+            if pc then pc.weight = 2 end
+        end
         if (r.loss or 0) <= 0 and absorbed == 0 then popup(plan, beat, r, at, "state", nil, c.text) end
     elseif k == "buff" then
         local atk, hp = r.atk or 0, r.hp or 0
@@ -470,7 +493,7 @@ function M.compile(events, openingBoard, opts)
                 -- 1ms micro-step on each new attack-lethal removal preserves staggered removeMs for classic replays
                 -- while eliminating 360ms*N sequential empty-stage faint waits on simultaneous kills.
                 duration = records_new and 1 or 0
-                if not records_new or (at - last_faint_sound_at) <= 2 then
+                if not records_new or plan.pace == "comfortable" or (at - last_faint_sound_at) <= 2 then
                     suppress_sound = true
                 else
                     last_faint_sound_at = at
@@ -496,7 +519,7 @@ function M.compile(events, openingBoard, opts)
                 local impact = add_cue(beat, a, at + cfg.lungeEnd, "impact", math.max(cfg.burstDur, cfg.shakeDur), "impact")
                 impact.paired, impact.weight = paired, 1
                 local snd = add_sound(plan, impact.atMs, a.seq, "impact", a.event, false, nil)
-                local n, hit, first_d, max_loss, lethal = 0, impact.atMs, nil, 0, false
+                local n, hit, first_d, max_loss, max_abs, lethal = 0, impact.atMs, nil, 0, 0, false
                 while follows(a, records[i]) or (paired and follows(b, records[i]))
                     or (records[i] and records[i].kind == "perk" and not records[i].repositioned
                         and records[i].event.perk == nil and records[i].event.strike == a.event.strike) do
@@ -506,6 +529,8 @@ function M.compile(events, openingBoard, opts)
                         local mutual = n == 1 and paired and first_d.source == d.uid and first_d.uid == d.source
                         if n > 0 and not mutual then hit = hit + cfg.splashStep end
                         if (d.loss or 0) > max_loss then max_loss = d.loss end
+                        local d_abs = d.event.blocked or d.event.absorbed or 0
+                        if d_abs > max_abs then max_abs = d_abs end
                         if d.lethal then
                             lethal = true
                             if d.uid ~= nil then
@@ -520,17 +545,37 @@ function M.compile(events, openingBoard, opts)
                         beat.endMs = math.max(beat.endMs, hit + cfg.splashTail)
                     end
                 end
-                local weight = shake_weight(max_loss, lethal)
-                local is_heavy = weight == 3 or lethal or max_loss >= 10
-                local hitstop_end = (plan.pace == "comfortable" and not is_heavy) and cfg.normalHitstopEnd or cfg.hitstopEnd
+                local comfortable = plan.pace == "comfortable"
+                local atk_force = 0
+                local a_atk = a.actor and a.actor.unit and a.actor.unit.attack or 0
+                local b_atk = (paired and b and b.actor and b.actor.unit and b.actor.unit.attack) or 0
+                if comfortable and (max_loss > 0 or max_abs > 0) then
+                    atk_force = math.max(a_atk, b_atk)
+                end
+                local effective_force = comfortable and math.max(max_loss, max_abs, atk_force) or max_loss
+                local weight = shake_weight(effective_force, lethal, comfortable)
+                local is_heavy = weight >= 3 or effective_force >= 10
+                local hitstop_end = cfg.hitstopEnd
+                if comfortable then
+                    if is_heavy then hitstop_end = cfg.lungeEnd + 86
+                    elseif weight == 2 then hitstop_end = cfg.lungeEnd + 62
+                    else hitstop_end = cfg.normalHitstopEnd end
+                end
                 local hitstop_ms = hitstop_end - cfg.lungeEnd
                 impact.value, impact.lethal, impact.weight, impact.heavy, impact.hitstopMs = max_loss, lethal, weight, is_heavy, hitstop_ms
-                a_cue.weight, a_cue.lethal, a_cue.heavy, a_cue.hitstopEnd = weight, lethal, is_heavy, hitstop_end
-                if b_cue then b_cue.weight, b_cue.lethal, b_cue.heavy, b_cue.hitstopEnd = weight, lethal, is_heavy, hitstop_end end
-                for _, dc in ipairs(dmg_cues) do dc.hitstopMs = hitstop_ms end
+                a_cue.weight, a_cue.lethal, a_cue.heavy, a_cue.hitstopEnd, a_cue.selfAtk = weight, lethal, is_heavy, hitstop_end, a_atk
+                if b_cue then b_cue.weight, b_cue.lethal, b_cue.heavy, b_cue.hitstopEnd, b_cue.selfAtk = weight, lethal, is_heavy, hitstop_end, b_atk end
+                for _, dc in ipairs(dmg_cues) do dc.hitstopMs = hitstop_ms; if comfortable and weight > (dc.weight or 1) then dc.weight = weight end end
                 for _, pl in ipairs(pending_lethal) do pl.hitstopEnd, pl.hitstopMs = at + hitstop_end, hitstop_ms end
-                if max_loss >= 10 or (plan.pace == "comfortable" and lethal) then
+                if effective_force >= 10 or (comfortable and is_heavy) then
                     impact.soundKey, snd.soundKey, snd.staticId = "heavy_impact", "heavy_impact", M.SOUND_HOOKS.heavy_impact.staticId
+                end
+                if comfortable and #pending_lethal > 0 then
+                    local launch_at = at + hitstop_end
+                    if launch_at - last_faint_sound_at > 2 then
+                        add_sound(plan, launch_at, pending_lethal[1].seq, "faint", a.event, false, nil)
+                        last_faint_sound_at = launch_at
+                    end
                 end
             end
         end
@@ -597,61 +642,99 @@ local function attack_pose(p, c, t, width, cfg)
     local d, dx = contact(c, width)
     local hs_end = c.hitstopEnd or cfg.hitstopEnd
     local isx, isy = impact_squash(c, cfg)
-    local heavy = cfg.traumaShake and (c.heavy or (c.weight or 1) >= 3)
+    local w = c.weight or 1
+    local comfort = cfg.traumaShake == true
+    local heavy = comfort and (c.heavy or w >= 3)
+    local med = comfort and (not heavy) and w == 2
+    local pull = heavy and 18 or (med and 14 or (comfort and 10 or 11))
+    local impact_rot = heavy and 14 or (med and 12 or (comfort and 10 or 6))
+    local lunge_rot = comfort and impact_rot or 11
+    local recoil_dx = heavy and -14 or (med and -10 or -6)
     if t < cfg.windup then
         local u = (t / cfg.windup) ^ 2
-        local pull = heavy and 14 or 11
-        p.dx, p.dy, p.scaleX, p.scaleY, p.rotZ = -pull * d * u, 3.5 * u, 1 - .10 * u, 1 + .10 * u, -8 * d * u
+        local lean = heavy and -13 or (med and -10 or -8)
+        local sq = heavy and .14 or (med and .12 or .10)
+        p.dx, p.dy, p.scaleX, p.scaleY, p.rotZ = -pull * d * u, (heavy and 6 or 3.5) * u, 1 - sq * u, 1 + sq * u, lean * d * u
     elseif t < cfg.lungeEnd then
-        local u = ease_io((t - cfg.windup) / (cfg.lungeEnd - cfg.windup))
-        local pull = heavy and 14 or 11
-        p.dx, p.dy = lerp(-pull * d, dx, u), 3.5 * (1 - u)
-        p.scaleX, p.scaleY = lerp(.90, heavy and 1.18 or 1.14, u), lerp(1.10, heavy and .84 or .88, u)
-        p.rotZ = lerp(-8 * d, (heavy and 13 or 11) * d, u)
-        local tw = heavy and 68 or (cfg.traumaShake and c.weight == 2 and 58 or 52)
-        local th = heavy and 13 or (cfg.traumaShake and c.weight == 2 and 10 or 9)
-        local tcol = heavy and "#FF7D3B" or (cfg.traumaShake and c.weight == 2 and "#FFC247" or "#FFD76B")
-        p.trail = {x = c.x + p.dx - 26 * d, y = 44 + p.dy, w = tw, h = th, dir = d, alpha = heavy and .84 or .68, color = tcol, shape = 106025}
+        local lu = (t - cfg.windup) / (cfg.lungeEnd - cfg.windup)
+        local u = comfort and (lu ^ 2.15) or ease_io(lu)
+        local lean = heavy and -13 or (med and -10 or -8)
+        local sq = heavy and .14 or (med and .12 or .10)
+        p.dx, p.dy = lerp(-pull * d, dx, u), (heavy and 6 or 3.5) * (1 - u)
+        p.scaleX, p.scaleY = lerp(1 - sq, heavy and 1.26 or (med and 1.19 or 1.14), u), lerp(1 + sq, heavy and .76 or (med and .83 or .88), u)
+        p.rotZ = lerp(lean * d, lunge_rot * d, u)
+        if not comfort then
+            p.trail = {x = c.x + p.dx - 26 * d, y = 44 + p.dy, w = 52, h = 9, dir = d, alpha = .68, color = "#FFD76B", shape = 106025}
+        elseif lu >= 0.42 then
+            local self_atk = c.selfAtk or 0
+            local heavy_self = self_atk >= 8 or (c.selfAtk == nil and heavy)
+            local med_self = (not heavy_self) and (self_atk >= 4 or (c.selfAtk == nil and med))
+            local vel = (lu - 0.42) / 0.58
+            local env = math.sin(math.max(0, math.min(1, vel)) * math.pi)
+            local tw = (heavy_self and 62 or (med_self and 50 or 42)) * (0.65 + 0.35 * vel)
+            local th = heavy_self and 10 or (med_self and 8 or 7)
+            local tcol = heavy_self and "#FF6E40" or (med_self and "#FFBE47" or "#FFE07D")
+            local t_alpha = (heavy_self and 0.58 or (med_self and 0.48 or 0.40)) * env
+            if t_alpha > 0.05 then
+                p.trail = {x = c.x + p.dx - 32 * d, y = 44 + p.dy, w = tw, h = th, dir = d, alpha = t_alpha,
+                    color = tcol, priority = self_atk, shape = 106025}
+            end
+        end
     elseif t < hs_end then
-        p.dx, p.dy, p.scaleX, p.scaleY, p.rotZ, p.hitstop = dx, -1.5, isx, isy, 6 * d, true
+        local shudder = 0
+        local hs_age = t - cfg.lungeEnd
+        if heavy and hs_age >= 22 and (hs_end - t) > 12 then
+            shudder = 2.0 * math.sin((hs_age - 22) * 0.42) * d
+        end
+        p.dx, p.dy, p.scaleX, p.scaleY, p.rotZ, p.hitstop = dx + shudder, heavy and -3 or -1.5, isx, isy, impact_rot * d, true
     elseif c.lethalLaunchAt then return
     elseif t < cfg.recoilEnd then
         local u = ease(fraction(t - hs_end, cfg.recoilEnd - hs_end))
-        p.dx, p.dy = lerp(dx, -6 * d, u), lerp(-1.5, 2, math.sin(u * math.pi))
-        p.scaleX, p.scaleY = lerp(isx, .94, u), lerp(isy, 1.07, u)
-        p.rotZ = lerp(6 * d, -4 * d, u)
+        p.dx, p.dy = lerp(dx, recoil_dx * d, u), lerp(heavy and -3 or -1.5, heavy and 5 or 2, math.sin(u * math.pi))
+        p.scaleX, p.scaleY = lerp(isx, heavy and .90 or .94, u), lerp(isy, heavy and 1.12 or 1.07, u)
+        p.rotZ = lerp(impact_rot * d, (heavy and -7 or -4) * d, u)
     elseif t < cfg.settleEnd then
         local u = 1 - smooth(fraction(t - cfg.recoilEnd, cfg.settleEnd - cfg.recoilEnd))
-        p.dx, p.dy, p.scaleX, p.scaleY, p.rotZ = -6 * d * u, 0, 1 - .06 * u, 1 + .07 * u, -4 * d * u
+        p.dx, p.dy, p.scaleX, p.scaleY, p.rotZ = recoil_dx * d * u, 0, 1 - (heavy and .10 or .06) * u, 1 + (heavy and .12 or .07) * u, (heavy and -7 or -4) * d * u
     end
 end
 local function knockback_pose(p, kb, age, width, cfg)
     local u = fraction(age, kb.flyDur)
+    local comfort = cfg and cfg.traumaShake == true
     local out_dir = kb.side == "player" and -1 or 1
     local start_dx, start_dy, start_rot, start_sx, start_sy = 0, 0, 0, 1, 1
     if kb.fromAttack and kb.attackCue then
         local d, cdx = contact(kb.attackCue, width)
-        start_dx, start_dy, start_rot = cdx, -1.5, 6 * d
+        local heavy = comfort and (kb.attackCue.heavy or (kb.attackCue.weight or 1) >= 3)
+        local med = comfort and (not heavy) and (kb.attackCue.weight or 1) == 2
+        local irot = heavy and 14 or (med and 12 or (comfort and 10 or 6))
+        start_dx, start_dy, start_rot = cdx, heavy and -3 or -1.5, irot * d
         start_sx, start_sy = impact_squash(kb.attackCue, cfg)
     end
     local end_dx = out_dir * M.KNOCKBACK_EXIT_X - kb.x
-    local hx = u * (1.25 - 0.25 * u)
+    local hx = comfort and (1 - (1 - u) ^ 1.85) or (u * (1.25 - 0.25 * u))
     local dist_ratio = math.min(1, math.abs(end_dx - start_dx) / 600)
-    local v_up, grav = 280 + 80 * dist_ratio, 320 + 95 * dist_ratio
-    local spin = 280 + 180 * dist_ratio
+    local v_up = comfort and (320 + 100 * dist_ratio) or (280 + 80 * dist_ratio)
+    local grav = comfort and (360 + 115 * dist_ratio) or (320 + 95 * dist_ratio)
+    local spin = comfort and (340 + 200 * dist_ratio) or (280 + 180 * dist_ratio)
     local rot_blend = ease(math.min(1, u * 4))
     p.dx = lerp(start_dx, end_dx, hx)
     p.dy = start_dy * (1 - u) + v_up * u - grav * u * u
     p.rotZ = start_rot * (1 - rot_blend) + out_dir * spin * u
     if kb.fromAttack then
-        local su = ease(math.min(1, u / 0.16))
-        p.scaleX, p.scaleY = lerp(start_sx, 0.98, su), lerp(start_sy, 0.98, su)
+        if comfort and u < 0.14 then
+            local su = ease(u / 0.14)
+            p.scaleX, p.scaleY = lerp(start_sx, 1.18, su), lerp(start_sy, 0.84, su)
+        else
+            local su = ease(math.min(1, (u - (comfort and 0.14 or 0)) / 0.18))
+            p.scaleX, p.scaleY = lerp(comfort and 1.18 or start_sx, 0.98, su), lerp(comfort and 0.84 or start_sy, 0.98, su)
+        end
     elseif u < 0.10 then
         local su = ease(u / 0.10)
-        p.scaleX, p.scaleY = lerp(1, 1.08, su), lerp(1, 0.92, su)
+        p.scaleX, p.scaleY = lerp(1, comfort and 1.14 or 1.08, su), lerp(1, comfort and 0.86 or 0.92, su)
     else
         local su = ease(math.min(1, (u - 0.10) / 0.18))
-        p.scaleX, p.scaleY = lerp(1.08, 0.98, su), lerp(0.92, 0.98, su)
+        p.scaleX, p.scaleY = lerp(comfort and 1.14 or 1.08, 0.98, su), lerp(comfort and 0.86 or 0.92, 0.98, su)
     end
     p.alpha, p.knockback, p.launchMs, p.offscreen = 1, true, kb.launchMs, false
 end
@@ -682,37 +765,60 @@ local function effect(f, c, t, width, present, carry, active_atk, active_kb, cfg
                 progress = ease(fraction(t, cfg.arcProg)), alpha = 1 - fraction(t - cfg.arcFade, cfg.dmgCueDur - cfg.arcFade),
                 color = "#FF5A36", core = "#FFD166"})
         end
+        -- Emit starburst on non-melee damage (ranged snipe, Chili splash, Hedgehog/Badger AoE) in comfortable pace
+        if cfg.traumaShake and (not c.fromAttackImpact) and (c.value or 0) > 0 and t < cfg.burstDur and #f.impacts < 2 then
+            local u = ease(t / cfg.burstDur)
+            local w = c.weight or 1
+            local heavy = w >= 3
+            local is_sp = c.dmgKind == "splash"
+            local boost = heavy and 1.32 or (w == 2 and 1.12 or (is_sp and 1.06 or 0.94))
+            local raw_alpha = t < 55 and (heavy and .90 or .78) or .72 * (1 - (t - 55) / math.max(1, cfg.burstDur - 55))
+            local alpha = reduce_flash and math.min(raw_alpha * 0.45, 0.36) or raw_alpha
+            local outer_col = is_sp and "#FF5A36" or (heavy and "#FF4A36" or "#FF9D3B")
+            local inner_col = reduce_flash and "#FFE7B3" or "#FFFDF5"
+            append(f.impacts, {x = x, y = 44, weight = w, heavy = heavy, lethal = c.lethal or false,
+                progress = u, hitstop = t < 55, reducedFlash = reduce_flash or nil, kind = c.dmgKind or "skill_hit",
+                layer = "back", layers = {
+                {shape = 106025, w = lerp(20, 48 * boost, u), h = lerp(20, 36 * boost, u), color = outer_col, alpha = alpha},
+                {shape = 106025, w = lerp(14, 34 * boost, u), h = lerp(14, 26 * boost, u), color = inner_col, alpha = alpha * .88}}})
+        end
         if t < fd and p and (c.value or 0) > 0 then
             local raw_fa = t < hs and 1 or 1 - fraction(t - hs, fd - hs)
             local fa = reduce_flash and (raw_fa * 0.35) or raw_fa
-            p.flashColor = reduce_flash and "#FFD89B" or "#FFFDF5"
+            local heavy_hit = cfg.traumaShake and ((c.weight or 1) >= 3 or c.lethal)
+            p.flashColor = reduce_flash and "#FFD89B" or (heavy_hit and "#FFF4C2" or "#FFFDF5")
             p.flashAlpha = math.max(p.flashAlpha, fa)
             if not active_atk[uid] and not active_kb[uid] then
                 local j, kd = 1 - t / fd, c.side == "player" and -1 or 1
-                p.dx, p.rotZ = p.dx + 4.5 * kd * math.sin(t * .16) * j, p.rotZ - 6 * kd * j
-                p.scaleX, p.scaleY = p.scaleX + .06 * j, p.scaleY - .06 * j
+                local k_amp = cfg.traumaShake and ((c.weight or 1) >= 3 and 9.5 or ((c.weight or 1) == 2 and 7.0 or 5.2)) or 4.5
+                p.dx, p.rotZ = p.dx + k_amp * kd * math.sin(t * .16) * j, p.rotZ - (k_amp + 2.5) * kd * j
+                p.scaleX, p.scaleY = p.scaleX + .09 * j, p.scaleY - .09 * j
             end
         end
         if t < fd and p and c.absorbed > 0 then
             local h = fd / 2
             local u = 1 - math.abs(t - h) / h
-            p.shieldColor, p.shieldScale = "#BCEBFF", 1 + .20 * u
+            p.shieldColor, p.shieldScale = "#BCEBFF", 1 + (cfg.traumaShake and .24 or .20) * u
             push_glow(f, {uid = uid, kind = "shield_block", x = x, y = 44, shape = 107012,
-                color = "#5AC8FF", scale = lerp(0.95, 1.32, u), alpha = 0.62 * u}, reduce_flash)
+                color = "#5AC8FF", scale = lerp(0.95, cfg.traumaShake and 1.38 or 1.32, u), alpha = (cfg.traumaShake and 0.68 or 0.62) * u}, reduce_flash)
         end
     elseif k == "impact" and t < cfg.burstDur and #f.impacts < 2 then
         local d, dx = contact(c, width)
-        local heavy = cfg.traumaShake and (c.heavy or c.weight == 3)
+        local w = c.weight or 1
+        local heavy = cfg.traumaShake and (c.heavy or w >= 3)
+        local med = cfg.traumaShake and (not heavy) and w == 2
         local u, center = ease(t / cfg.burstDur), x + dx + d * (width / 2 - 3)
-        local boost = heavy and 1.35 or (c.weight == 3 and 1.20 or 1)
-        local raw_alpha = t < hs and .58 or .50 * (1 - (t - hs) / (cfg.burstDur - hs))
-        local alpha = reduce_flash and (raw_alpha * 0.45) or raw_alpha
-        local outer_col = heavy and "#FF5E36" or "#FFD76B"
+        local boost = heavy and 1.36 or (med and 1.18 or (w == 3 and 1.20 or 1.00))
+        local peak_a = cfg.traumaShake and (heavy and .88 or (med and .82 or .74)) or .58
+        local tail_a = cfg.traumaShake and (heavy and .78 or (med and .70 or .62)) or .50
+        local raw_alpha = t < hs and peak_a or tail_a * (1 - (t - hs) / math.max(1, cfg.burstDur - hs))
+        local alpha = reduce_flash and math.min(raw_alpha * 0.42, 0.38) or raw_alpha
+        local outer_col = heavy and "#FF4530" or (med and "#FF9A36" or "#FFD76B")
         local inner_col = reduce_flash and "#FFE7B3" or "#FFFDF5"
-        append(f.impacts, {x = center, y = 44, weight = c.weight or 1, heavy = heavy or false, lethal = c.lethal or false,
-            hitstop = t < hs, reducedFlash = reduce_flash or nil, layer = "back", layers = {
-            {shape = 106025, w = lerp(22, 52 * boost, u), h = lerp(22, 38 * boost, u), color = outer_col, alpha = alpha},
-            {shape = 106025, w = lerp(18, 38 * boost, u), h = lerp(18, 28 * boost, u), color = inner_col, alpha = alpha * .88}}})
+        append(f.impacts, {x = center, y = 44, weight = w, heavy = heavy or false, lethal = c.lethal or false,
+            progress = u, hitstop = t < hs, reducedFlash = reduce_flash or nil, layer = "back", layers = {
+            {shape = 106025, w = lerp(24, 56 * boost, u), h = lerp(24, 42 * boost, u), color = outer_col, alpha = alpha},
+            {shape = 106025, w = lerp(18, 40 * boost, u), h = lerp(18, 30 * boost, u), color = inner_col, alpha = alpha * .90}}})
     elseif k == "buff" and p and not active_kb[uid] then
         local sd = c.side == "enemy" and -1 or 1
         local is_debuff = (c.atk or 0) < 0 or ((c.hp or 0) < 0 and (c.atk or 0) == 0)
@@ -720,31 +826,33 @@ local function effect(f, c, t, width, present, carry, active_atk, active_kb, cfg
         if is_debuff then
             local u = fraction(t, dur)
             local pulse = math.sin(u * math.pi)
-            p.dy, p.rotZ = p.dy - 5 * pulse, p.rotZ - 5 * sd * (1 - u)
-            p.scaleX, p.scaleY = p.scaleX * (1 - .08 * pulse), p.scaleY * (1 - .10 * pulse)
+            local drop = cfg.traumaShake and 9 or 5
+            p.dy, p.rotZ = p.dy - drop * pulse, p.rotZ - (cfg.traumaShake and 9 or 5) * sd * (1 - u)
+            p.scaleX, p.scaleY = p.scaleX * (1 - .11 * pulse), p.scaleY * (1 - .13 * pulse)
             p.debuffGlow = pulse
             push_glow(f, {uid = uid, kind = "debuff", x = x, y = 44, shape = 107012,
-                color = "#E84A6F", scale = lerp(1.18, 0.90, u), alpha = 0.56 * pulse}, reduce_flash)
+                color = "#E84A6F", scale = lerp(1.24, 0.90, u), alpha = 0.62 * pulse}, reduce_flash)
             if c.originX and c.originX ~= x and t < cfg.buff2 and #f.arcs < 2 then
                 append(f.arcs, {kind = "debuff", fromX = c.originX, toX = x, y = 44,
                     progress = ease(fraction(t, cfg.buff1)), alpha = 1 - fraction(t - cfg.buff1, cfg.buff2 - cfg.buff1),
                     color = "#E84A6F", core = "#FFB3C6"})
             end
         else
+            local hop = cfg.traumaShake and 17 or 13
             if t < cfg.buff1 then
                 local u = ease(t / cfg.buff1)
-                p.dy, p.scaleX, p.scaleY, p.rotZ, p.buffGlow = p.dy + 13 * u, lerp(1, 1.10, u), lerp(1, 1.15, u), p.rotZ + 5 * sd * u, u
+                p.dy, p.scaleX, p.scaleY, p.rotZ, p.buffGlow = p.dy + hop * u, lerp(1, 1.13, u), lerp(1, 1.19, u), p.rotZ + 6 * sd * u, u
             elseif t < cfg.buff2 then
                 local u = smooth((t - cfg.buff1) / (cfg.buff2 - cfg.buff1))
-                p.dy, p.scaleX, p.scaleY, p.rotZ, p.buffGlow = p.dy + lerp(13, -2, u), lerp(1.10, 1.05, u), lerp(1.15, .95, u), p.rotZ + lerp(5, -3, u) * sd, 1 - u
+                p.dy, p.scaleX, p.scaleY, p.rotZ, p.buffGlow = p.dy + lerp(hop, -3, u), lerp(1.13, 1.06, u), lerp(1.19, .94, u), p.rotZ + lerp(6, -3, u) * sd, 1 - u
             else
                 local u = smooth((t - cfg.buff2) / (cfg.buffDur - cfg.buff2))
-                p.dy, p.scaleX, p.scaleY, p.rotZ = p.dy + lerp(-2, 0, u), lerp(1.05, 1, u), lerp(.95, 1, u), p.rotZ + lerp(-3, 0, u) * sd
+                p.dy, p.scaleX, p.scaleY, p.rotZ = p.dy + lerp(-3, 0, u), lerp(1.06, 1, u), lerp(.94, 1, u), p.rotZ + lerp(-3, 0, u) * sd
             end
-            local g_alpha = (p.buffGlow or 0) * 0.58
+            local g_alpha = (p.buffGlow or 0) * 0.62
             if g_alpha > 0.04 then
                 push_glow(f, {uid = uid, kind = "buff", x = x, y = 44, shape = 107012,
-                    color = "#5CE676", scale = lerp(0.95, 1.34, p.buffGlow or 0), alpha = g_alpha}, reduce_flash)
+                    color = "#5CE676", scale = lerp(0.95, 1.40, p.buffGlow or 0), alpha = g_alpha}, reduce_flash)
             end
             if c.originX and c.originX ~= x and t < cfg.buff2 and #f.arcs < 2 then
                 append(f.arcs, {kind = "buff", fromX = c.originX, toX = x, y = 44,
@@ -758,26 +866,26 @@ local function effect(f, c, t, width, present, carry, active_atk, active_kb, cfg
         if c.shieldBreak then
             local fade = 1 - ease(u)
             if p then
-                p.shieldColor, p.shieldScale, p.shieldBroken = "#8CE6FF", lerp(1.10, 1.48, ease(u)), true
+                p.shieldColor, p.shieldScale, p.shieldBroken = "#8CE6FF", lerp(1.12, 1.56, ease(u)), true
             end
             push_glow(f, {uid = uid, kind = "shield_break", x = x, y = 44, shape = 107012,
-                color = "#8CE6FF", scale = lerp(1.05, 1.56, ease(u)), alpha = 0.70 * fade}, reduce_flash)
+                color = "#8CE6FF", scale = lerp(1.08, 1.64, ease(u)), alpha = 0.76 * fade}, reduce_flash)
             if u < 0.72 and #f.dusts <= 3 then
                 local eu = ease(u / 0.72)
                 for i = -1, 1, 2 do
-                    append(f.dusts, {x = x + (16 + 22 * eu) * i, y = 48 + 14 * eu - 18 * eu * eu,
-                        w = lerp(14, 7, eu), h = lerp(12, 6, eu), alpha = (1 - eu) * 0.9,
+                    append(f.dusts, {x = x + (16 + 26 * eu) * i, y = 48 + 18 * eu - 20 * eu * eu,
+                        w = lerp(16, 7, eu), h = lerp(14, 6, eu), alpha = (1 - eu) * 0.95,
                         shape = 106025, color = i < 0 and "#8CE6FF" or "#E6FAFF"})
                 end
             end
         elseif c.perkGranted and present[uid] then
             local pulse = math.sin(u * math.pi)
             if p and not active_kb[uid] then
-                p.scaleX, p.scaleY = p.scaleX * (1 + .08 * pulse), p.scaleY * (1 + .08 * pulse)
+                p.scaleX, p.scaleY = p.scaleX * (1 + .10 * pulse), p.scaleY * (1 + .10 * pulse)
             end
             local is_def = c.perkId == "melon" or c.perkId == "coconut" or c.perkId == "garlic"
             push_glow(f, {uid = uid, kind = "perk", x = x, y = 44, shape = 107012,
-                color = is_def and "#5AC8FF" or "#5CE676", scale = lerp(0.92, 1.28, pulse), alpha = 0.55 * pulse}, reduce_flash)
+                color = is_def and "#5AC8FF" or "#5CE676", scale = lerp(0.92, 1.32, pulse), alpha = 0.60 * pulse}, reduce_flash)
         end
     elseif (k == "skill" or k == "knock_out") and not c.noop and c.liveCaster and present[c.castUid or uid] then
         local dur = c.durMs > 0 and c.durMs or cfg.skillDur
@@ -788,33 +896,43 @@ local function effect(f, c, t, width, present, carry, active_atk, active_kb, cfg
         local cp = f.poses[c.castUid or uid]
         if cp and not active_atk[c.castUid or uid] and not active_kb[c.castUid or uid] then
             local lift = up and ease(u) or (1 - smooth(u))
-            cp.dy = cp.dy + 7 * lift
-            cp.scaleX = cp.scaleX * (1 + 0.06 * lift)
-            cp.scaleY = cp.scaleY * (1 + 0.08 * lift)
+            cp.dy = cp.dy + (cfg.traumaShake and 12 or 7) * lift
+            cp.scaleX = cp.scaleX * (1 + (cfg.traumaShake and 0.09 or 0.06) * lift)
+            cp.scaleY = cp.scaleY * (1 + (cfg.traumaShake and 0.12 or 0.08) * lift)
         end
+        local gs = cfg.traumaShake and 1.48 or 1.42
+        local ga = cfg.traumaShake and .74 or .68
         push_glow(f, {uid = c.castUid or uid, kind = c.intent or "skill", x = x, y = 44, shape = 107012, color = col,
-            scale = up and lerp(1, 1.42, u) or lerp(1.42, 1.10, u),
-            alpha = up and lerp(.20, .68, u) or lerp(.68, 0, u)}, reduce_flash)
+            scale = up and lerp(1, gs, u) or lerp(gs, 1.10, u),
+            alpha = up and lerp(cfg.traumaShake and .24 or .20, ga, u) or lerp(ga, 0, u)}, reduce_flash)
     elseif k == "snipe" and #f.projectiles < 2 then
         local px, py, rot = projectile(x, c.targetX, t / cfg.snipeDur)
         local tx, ty, trot = projectile(x, c.targetX, fraction(t - cfg.snipeLag, cfg.snipeDur))
         local tx2, ty2 = projectile(x, c.targetX, fraction(t - 2 * cfg.snipeLag, cfg.snipeDur))
-        append(f.projectiles, {x = px, y = py, w = 13, h = 13, rotZ = rot, color = "#FF8C3B",
-            trail = {x = tx, y = ty, w = 22, h = 7, rotZ = trot}, tail = {x = tx2, y = ty2, alpha = .38}})
+        append(f.projectiles, {x = px, y = py, w = 15, h = 15, rotZ = rot, color = "#FF8C3B",
+            trail = {x = tx, y = ty, w = 26, h = 8, rotZ = trot}, tail = {x = tx2, y = ty2, alpha = .42}})
     elseif k == "summon" then
         local sd, up = c.side == "enemy" and -1 or 1, t < cfg.sum1
         local u = up and t / cfg.sum1 or (t < cfg.sum2 and (t - cfg.sum1) / (cfg.sum2 - cfg.sum1) or (t - cfg.sum2) / (cfg.summonDur - cfg.sum2))
-        if p and up then local eu = ease(u); p.alpha, p.dy, p.scaleX, p.scaleY, p.rotZ = lerp(.30, 1, u), lerp(18, -3, eu), lerp(.76, 1.12, eu), lerp(.68, .90, eu), lerp(-6, 4, eu) * sd
-        elseif p and t < cfg.sum2 then local su = smooth(u); p.dy, p.scaleX, p.scaleY, p.rotZ = lerp(-3, 4, su), lerp(1.12, .96, su), lerp(.90, 1.06, su), lerp(4, -2, su) * sd
-        elseif p and t < cfg.summonDur then local su = smooth(u); p.dy, p.scaleX, p.scaleY, p.rotZ = lerp(4, 0, su), lerp(.96, 1, su), lerp(1.06, 1, su), lerp(-2, 0, su) * sd end
+        if p and up then local eu = ease(u); p.alpha, p.dy, p.scaleX, p.scaleY, p.rotZ = lerp(.30, 1, u), lerp(22, -4, eu), lerp(.74, 1.15, eu), lerp(.66, .88, eu), lerp(-7, 5, eu) * sd
+        elseif p and t < cfg.sum2 then local su = smooth(u); p.dy, p.scaleX, p.scaleY, p.rotZ = lerp(-4, 5, su), lerp(1.15, .95, su), lerp(.88, 1.08, su), lerp(5, -2, su) * sd
+        elseif p and t < cfg.summonDur then local su = smooth(u); p.dy, p.scaleX, p.scaleY, p.rotZ = lerp(5, 0, su), lerp(.95, 1, su), lerp(1.08, 1, su), lerp(-2, 0, su) * sd end
         if up then
             push_glow(f, {uid = uid, kind = "summon", x = x, y = 44, shape = 107012,
-                color = "#64C8FF", scale = lerp(0.85, 1.30, ease(u)), alpha = 0.50 * (1 - u)}, reduce_flash)
+                color = "#64C8FF", scale = lerp(0.85, 1.36, ease(u)), alpha = 0.56 * (1 - u)}, reduce_flash)
         end
         if (up or carry) and #f.dusts <= 3 then
-            local du = carry and 0 or u; local eu = ease(du); local size = 1 + .85 * eu
-            for i = -1, 1 do append(f.dusts, {x = x + (13 + 11 * eu) * i, y = 44 - (i == 0 and 9 or 6) + 5 * eu,
-                w = (i == 0 and 15 or 11) * size, h = (i == 0 and 11 or 8) * size, alpha = 1 - du, shape = 106025, color = i == 0 and "#FFF3D1" or "#F5D8A3"}) end
+            local du = carry and 0 or u; local eu = ease(du); local size = 1 + .95 * eu
+            if cfg.traumaShake then
+                for _, i in ipairs({-1, 1}) do
+                    append(f.dusts, {x = x + (15 + 14 * eu) * i, y = 44 - 7 + 6 * eu,
+                        w = 15 * size, h = 11 * size, alpha = 1 - du, shape = 106025,
+                        color = i < 0 and "#FFF3D1" or "#F5D8A3"})
+                end
+            else
+                for i = -1, 1 do append(f.dusts, {x = x + (13 + 11 * eu) * i, y = 44 - (i == 0 and 9 or 6) + 5 * eu,
+                    w = (i == 0 and 15 or 11) * size, h = (i == 0 and 11 or 8) * size, alpha = 1 - du, shape = 106025, color = i == 0 and "#FFF3D1" or "#F5D8A3"}) end
+            end
         end
     elseif k == "shift" and p and not active_kb[uid] then p.dx = p.dx + c.value * (1 - smooth(t / cfg.shiftDur))
     elseif departing and p and c.old then
@@ -826,7 +944,7 @@ local function effect(f, c, t, width, present, carry, active_atk, active_kb, cfg
         p.scaleX = lerp(.80, 1, ease(u))
         p.scaleY, p.previousId, p.previousAlpha = p.scaleX, c.old and c.old.unit.id, 1 - fraction(t, cfg.transFade)
         push_glow(f, {uid = uid, kind = "transform", x = x, y = 44, shape = 107012,
-            color = "#C084FF", scale = lerp(0.95, 1.38, ease(u)), alpha = 0.60 * (1 - u)}, reduce_flash)
+            color = "#C084FF", scale = lerp(0.95, 1.44, ease(u)), alpha = 0.64 * (1 - u)}, reduce_flash)
     end
 end
 local function popups(f, pending, cfg)
@@ -838,9 +956,15 @@ local function popups(f, pending, cfg)
         for _, placed in ipairs(f.popups) do if math.abs(placed.x - c.x) < 104 then placed.lane = placed.lane or 137; placed.y, lanes[placed.lane] = placed.lane, false end end
         if lanes[98] or lanes[137] then
             local t = c.age; c.lane = not lanes[137] and 98 or not lanes[98] and 137 or nil
-            c.floatY = 16 * ease(fraction(t - cfg.popIn, rise))
-            c.y = c.lane or (t < cfg.popIn and lerp(90, 112, ease(t / cfg.popIn)) or lerp(112, 130, ease((t - cfg.popIn) / rise)))
-            c.scale = t < cfg.popIn and lerp(.80, 1.12, ease(t / cfg.popIn)) or lerp(1.12, 1, smooth(fraction(t - cfg.popIn, cfg.popSettle)))
+            local peak_sc = 1.12
+            if cfg.traumaShake then
+                if c.label == "loss" and ((c.weight or 1) >= 3 or (c.value or 0) >= 8) then peak_sc = 1.36
+                elseif (c.label == "loss" and ((c.weight or 1) == 2 or c.lethal)) or c.label == "shield" then peak_sc = 1.24 end
+            end
+            local base_sc = cfg.traumaShake and .78 or .80
+            c.floatY = (cfg.traumaShake and 18 or 16) * ease(fraction(t - cfg.popIn, rise))
+            c.y = c.lane or (t < cfg.popIn and lerp(90, 114, ease(t / cfg.popIn)) or lerp(114, 134, ease((t - cfg.popIn) / rise)))
+            c.scale = t < cfg.popIn and lerp(base_sc, peak_sc, ease(t / cfg.popIn)) or lerp(peak_sc, 1, smooth(fraction(t - cfg.popIn, cfg.popSettle)))
             c.alpha, c.w, c.h, c.fontSize, c.text = 1 - fraction(t - cfg.popFadeAt, fade), 96, 38, 18, popup_text(c)
             c.plateColor, c.plateAlpha, c.icon = "#FFF5DA", .96, c.label == "state" and c.value or 107015
             append(f.popups, c)
