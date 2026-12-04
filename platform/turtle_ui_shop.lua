@@ -495,7 +495,7 @@ function M.render_hud(stage, vm)
         local show_rank = h.mode == "solo_room"
         if rank_ico then common.set_img_vis(rank_ico, show_rank) end
         hud:GetChild("BtnStandingsLabel").text = show_rank
-            and string.format("%d         #%d", h.alive_count or 1, my_rank)
+            and string.format("%d          #%d", h.alive_count or 1, my_rank)
             or string.format("%d   1v1", h.alive_count or 2)
     end
     common.set_btn_vis(hud, "BtnCodex", in_shop)
@@ -514,7 +514,9 @@ local function compute_tooltip_anchor(sel, food_offset)
         ay = common.COORDS.shop_shelf_y + 158 -- 12 (directly above selected offer's price badge)
     elseif sel.kind == "food" then
         local vis_i = (sel.index or 1) - (food_offset or 0)
-        ax = common.COORDS.shop_food_x[vis_i] or common.COORDS.shop_food_x[1] or 208
+        -- Bias rightward so the 376px Tooltip ([148, 524]) stays directly above Food1/Food2
+        -- while keeping frontline ally Team1 ([-18, 114]) 100% unobstructed for feeding & Coach Step 2.
+        ax = math.max(common.COORDS.shop_food_x[vis_i] or common.COORDS.shop_food_x[1] or 208, 336)
         ay = common.COORDS.shop_shelf_y + 158
     elseif sel.kind == "reward" then
         ax = common.COORDS.shop_reward_x or 512

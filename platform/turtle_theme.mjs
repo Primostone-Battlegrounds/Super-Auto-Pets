@@ -131,8 +131,8 @@ export const PALETTE = {
   padCoach: '#FFB830',
   padCoachHi: '#FFE27A',
   priceCoach: '#FFD45C',
-  ctaBattleCoach: '#2F8F46',
-  ctaBattleCoachLip: '#F2B730',
+  ctaBattleCoach: '#D98814',
+  ctaBattleCoachLip: '#945806',
 
   // Typography & stat badges
   inkOutline: '#4A2E1A',

@@ -158,8 +158,8 @@ function buildTopHud() {
 
     img('BtnStandingsBg', [344, 0], [160, 44], PALETTE.floatDark, IMG.whitePlate, { opacity: 0.72 }),
     img('BtnStandingsAliveIcon', [286, 0], [22, 22], PALETTE.creamText, IMG.aliveIcon),
-    img('BtnStandingsRankIcon', [342, 0], [22, 22], '#FFD966', IMG.crown),
-    txt('BtnStandingsLabel', [364, 0], [124, 36], '8         #1', 17, PALETTE.creamText, { align: 'left' }),
+    img('BtnStandingsRankIcon', [336, 0], [22, 22], '#FFD966', IMG.crown),
+    txt('BtnStandingsLabel', [364, 0], [124, 36], '8          #1', 17, PALETTE.creamText, { align: 'left' }),
     hit('BtnStandingsHit', [344, 0], [160, 44]),
 
     ...btnIconFloat('BtnCodex', [464, 0], [48, 44], IMG.codexIcon),

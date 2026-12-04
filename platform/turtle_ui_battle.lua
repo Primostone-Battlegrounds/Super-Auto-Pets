@@ -306,7 +306,7 @@ local function render_battle_huds(stage, battle_front, vm, bvm)
         local r_val = common.opt_child(top_hud, "RoundVal")
         if r_ico then r_ico:SetAnchoredPosition(-596, -644); common.set_img_vis(r_ico, true) end
         if r_val then
-            r_val:SetAnchoredPosition(-566, -644); r_val:SetSizeDelta(42, 34)
+            r_val:SetAnchoredPosition(-558, -644); r_val:SetSizeDelta(42, 34)
             r_val.text = tostring(p_round)
             pcall(function() r_val.fontColor = C_CREAM end)
             common.set_img_vis(r_val, true)

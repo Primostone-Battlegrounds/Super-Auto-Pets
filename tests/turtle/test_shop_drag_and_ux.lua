@@ -1324,6 +1324,8 @@ do
     tap("OfferFront/Food1/Hit")
     assert(p("ShopFront/ToastBar").text:find("引导 2/3", 1, true),
         "Step 2 selected must keep coach 2/3 prompt")
+    assert(p("ShopFront/Tooltip").visible and (p("ShopFront/Tooltip").x - 188) > (common.COORDS.shop_team_x[1] + 66),
+        "Food1 Tooltip must completely clear frontline Team1")
     assert(p("UnitBases/TeamPad1").imageColor == C_COACH, "Step 2 selected must highlight occupied ally TeamPad1")
 
     -- Step 2 -> Step 3 transition: feeding pet IMMEDIATELY shows 引导 3/3 and highlights BtnBattle!

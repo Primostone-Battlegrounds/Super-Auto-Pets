@@ -444,7 +444,7 @@ for (const cfg of [
   assert.equal(session.mountError, null, `Arena mountError (${cfg.tag}): ${session.mountError}`);
   for (let i = 0; i < 6; i++) simSession.stepPlay(session, 1 / 60);
   const {
-    findControlOptional, findControl, click, readText, startNamedBattle,
+    findControlOptional, findControl, screenRect, click, readText, startNamedBattle,
     auditAndCapture, assertLifeRibbon, assertFrontSignPaint,
   } = makeHelpers(session);
 
@@ -517,8 +517,21 @@ for (const cfg of [
   if (cfg.canvasId === 'pc-16-9') {
     report.push(await auditAndCapture(`sim-coach-step2-${cfg.tag}.png`, `Coach Step 2 Feed Prompt (${cfg.tag})`));
   }
+  for (let i = 0; i < 30; i++) simSession.stepPlay(session, 1 / 60); // let buy-glow settle to golden coach highlight
   click('Stage/OfferFront/Food1/Hit');
   assert.match(readText('Stage/ShopFront/ToastBar'), /引导 2\/3/, 'Selecting Food1 in Step 2 must keep Step 2 ally target prompt');
+  {
+    const tipCtl = findControl('Stage/ShopFront/Tooltip');
+    const team1Ctl = findControl('Stage/TeamFront/Team1');
+    assert.equal(tipCtl.visible, true, 'Selecting Food1 must show near-object Tooltip');
+    const tipR = screenRect(tipCtl);
+    const team1R = screenRect(team1Ctl);
+    assert.ok(tipR.left > team1R.right,
+      `Food1 Tooltip left (${tipR.left.toFixed(1)}) must clear Team1 right (${team1R.right.toFixed(1)})`);
+  }
+  if (cfg.canvasId === 'pc-16-9') {
+    report.push(await auditAndCapture(`sim-coach-step2-sel-${cfg.tag}.png`, `Coach Step 2 Selected + Clear Team1 (${cfg.tag})`));
+  }
   click('Stage/TeamFront/Team1/Hit');
   assert.match(readText('Stage/ShopFront/ToastBar'), /引导 3\/3/, 'Feeding pet in Step 2 must IMMEDIATELY display Step 3 battle prompt');
   if (cfg.canvasId === 'pc-16-9') {
