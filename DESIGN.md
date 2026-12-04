@@ -1,6 +1,6 @@
 # 《小动物自走棋》视觉与体验设计总纲（DESIGN.md）
 
-> **Runtime Token SSOT**：[`platform/turtle_theme.mjs`](platform/turtle_theme.mjs) · **生效规范版本**：[`docs/design/revisions/v3.0.0/SPECIFICATION.md`](docs/design/revisions/v3.0.0/SPECIFICATION.md) · **美术圣经**：[`docs/design/ART_BIBLE.md`](docs/design/ART_BIBLE.md)
+> **Runtime Token SSOT**：[`platform/turtle_theme.mjs`](platform/turtle_theme.mjs) · **当前生效清单**：[`docs/design/manifest.json`](docs/design/manifest.json)（`v2.0.0` Active；`v3.0.0` Proposed，见 [`docs/design/revisions/v3.0.0/SPECIFICATION.md`](docs/design/revisions/v3.0.0/SPECIFICATION.md)） · **美术圣经**：[`docs/design/ART_BIBLE.md`](docs/design/ART_BIBLE.md)
 > **锁定方向**：**柔和绘本牧场风（Soft Storybook Pasture）+ 原版 SAP 轻量化信息架构 + 双材质交互体系（半透明深色浮动控件 × 立体实体操作钮）**
 
 ## 1. 核心视觉原则与双材质体系
