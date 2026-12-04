@@ -385,7 +385,10 @@ function adapter.update(ses, dt)
     if ses and ses.authority == "server" and ses.online_bridge then ses.online_bridge.update(dt) end
 end
 
-function adapter.own_wins(_ses, _current, fallback)
+function adapter.own_wins(ses, _current, fallback)
+    if ses and ses.authority == "server" and ses.mode == "friend_duel" then
+        return 0, true, 0
+    end
     return fallback
 end
 

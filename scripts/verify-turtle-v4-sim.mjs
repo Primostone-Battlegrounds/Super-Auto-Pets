@@ -35,6 +35,7 @@ import {
   nativeTurtle, turtleFriendGraphNames, turtleInterface, turtleOnlineGraphs,
   turtleScript, turtleSeed, turtleSignals, turtleSoloSignals,
 } from '../platform/turtle-native.mjs';
+import { WIDGET_BUDGET_CAP } from '../platform/turtle_layout.mjs';
 import { createLobbyGraph, GameplayMode } from '../tests/native/lobby-graph.mjs';
 import { readProductRelease, turtleBuildStartupLog } from './product-release.mjs';
 
@@ -225,8 +226,8 @@ if (buildStartupLog) {
   assert.equal(git(['rev-parse', 'HEAD']), build.sourceRevision, 'Simulate from the delivered GIL source revision');
   assert.equal(git(['status', '--porcelain', '--untracked-files=all']), '', 'Simulate delivery from a clean checkout');
 }
-// Widget budget ledger: solo=912, with-friend=915, both <= 920 (>= 80 safety margin below 1,000 official cap)
-assert.ok(controlCount <= 920, `Control count ${controlCount} exceeds 920 v5 budget!`);
+// v3.0.0 Widget budget ledger: single UIControlGroup <= 960
+assert.ok(controlCount <= WIDGET_BUDGET_CAP, `Control count ${controlCount} exceeds ${WIDGET_BUDGET_CAP} v3 budget!`);
 
 const origMount = LuaRuntime.prototype.mountScript;
 LuaRuntime.prototype.mountScript = function mountWithParams(options) {
@@ -721,14 +722,22 @@ for (const cfg of [
   assert.match(readText('Stage/TopHud/BtnStandingsLabel'), /八人局 8存活/, 'solo_room must display 8 alive seats');
   assertLifeRibbon(true);
 
-  // Verify 8-seat Standings drawer opens cleanly with all 8 seats (#1..#8)
+  // Verify 8-seat graphical Standings drawer opens cleanly with all 8 structured rows (#1..#8) and ZERO X命X胜 log text
   if (cfg.fullVerify) {
     click('Stage/TopHud/BtnStandingsHit');
     assert.match(readText('Stage/Overlays/ModalTitle'), /实时榜单/);
-    assert.match(readText('Stage/Overlays/StandingsBody/ColLeft'), /#1/);
-    assert.match(readText('Stage/Overlays/StandingsBody/ColRight'), /#8/);
+    assert.equal(findControl('Stage/StandingsTable').visible, true, 'Shared StandingsTable must be visible in Live Standings drawer');
+    for (let r = 1; r <= 8; r++) {
+      const rowTxt = readText(`Stage/StandingsTable/Row${r}Text`);
+      assert.match(rowTxt, new RegExp(`#${r}`), `Live standings row ${r} must display rank #${r}: ${rowTxt}`);
+      assert.doesNotMatch(rowTxt, /[命胜]/, `Live standings row ${r} must not use log-style X命X胜: ${rowTxt}`);
+      assert.equal(findControl(`Stage/StandingsTable/Row${r}Heart`).visible, true, `Row${r}Heart must be visible`);
+      assert.equal(findControl(`Stage/StandingsTable/Row${r}Trophy`).visible, true, `Row${r}Trophy must be visible`);
+    }
+    report.push(await auditAndCapture(`sim-standings-${cfg.tag}.png`, `Live Standings Drawer (${cfg.tag})`));
     click('Stage/Overlays/BtnCloseHit');
     assert.equal(findControl('Stage/Overlays').visible, false);
+    assert.equal(findControl('Stage/StandingsTable').visible, false);
   }
 
   // Buy 2 full-Turtle pets onto Team1 & Team2 and capture solo_room shop
@@ -768,13 +777,19 @@ for (const cfg of [
   if (cfg.fullVerify) soloRoomClashFrames = frames;
   report.push(await auditAndCapture(`sim-battle-${cfg.tag}.png`, `Battle Solo Room (${cfg.tag})`));
 
-  // Skip to Settlement -> verify 8-seat standings, SelfRowBg highlight, ribbon alignment, and capture
+  // Skip to Settlement -> verify shared 8-row graphical StandingsTable, self highlight, ribbon alignment, and capture
   click('Stage/BattleFront/BtnSkipHit');
   assert.match(readText('Stage/SettlementFront/ModeBadge'), /八人锦标赛/);
   assert.equal(readText('Stage/Summary'), '第 1 轮 ' + roomName);
-  assert.equal(findControl('Stage/SettlementFront/SelfRowBg').visible, true, 'SelfRowBg must highlight self row in 8-seat settlement');
-  assert.match(readText('Stage/SettlementFront/RanksLeft'), /#1/);
-  assert.match(readText('Stage/SettlementFront/RanksRight'), /#8/);
+  assert.equal(findControl('Stage/StandingsTable').visible, true, 'Shared StandingsTable must be visible in 8-seat settlement');
+  let sawSelfRow = false;
+  for (let r = 1; r <= 8; r++) {
+    const rowTxt = readText(`Stage/StandingsTable/Row${r}Text`);
+    assert.match(rowTxt, new RegExp(`#${r}`), `Settlement row ${r} must display rank #${r}: ${rowTxt}`);
+    assert.doesNotMatch(rowTxt, /[命胜]/, `Settlement row ${r} must not use log-style X命X胜: ${rowTxt}`);
+    if (rowTxt.includes('★')) sawSelfRow = true;
+  }
+  assert.ok(sawSelfRow, '8-seat settlement StandingsTable must highlight self row with ★');
   assert.equal(readText('Stage/SettlementFront/BtnNextRoundLabel'), '进入下一轮');
   const { paint: settlementPaint } = simSession.playSnapshot(session, { paint: true });
   const settlementPaper = findControl('Stage/SettlementBase/CardPaper');

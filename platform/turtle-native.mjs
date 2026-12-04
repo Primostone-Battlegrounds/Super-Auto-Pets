@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { buildTurtleLayout, countLayoutMetrics, WIDGET_BUDGET_CAP } from './turtle_layout.mjs';
+import { buildTurtleLayout, countLayoutMetrics, MAX_DIRECT_CHILDREN, WIDGET_BUDGET_CAP } from './turtle_layout.mjs';
 export {
   turtleOnlineGraphs,
   turtleGraphNames,
@@ -367,9 +367,9 @@ export function nativeTurtle(parse, { friendDuel, buildProfile, formal, buildSta
   const enableFriendDuel = resolveFriendDuel({ friendDuel, buildProfile, formal });
   const layout = turtleLayout({ friendDuel: enableFriendDuel });
   const layoutMetrics = countLayoutMetrics(layout);
-  // A5 Widget Budget Ledger: 11x44L + 2x24L PortraitPool (532 layers) with -21 reclaimed widgets = 916 (--solo) / 918 (--with-friend) <= 920
+  // v3.0.0 Widget Budget Ledger: single UIControlGroup <= 960, maxChildren <= 48
   assert.ok(layoutMetrics.total <= WIDGET_BUDGET_CAP, `Layout exceeds ${WIDGET_BUDGET_CAP} control budget (${layoutMetrics.total})`);
-  assert.ok(layoutMetrics.maxChildren <= 48, `Container exceeds 48 child budget (${layoutMetrics.maxChildren})`);
+  assert.ok(layoutMetrics.maxChildren <= MAX_DIRECT_CHILDREN, `Container exceeds ${MAX_DIRECT_CHILDREN} child budget (${layoutMetrics.maxChildren})`);
   const { libraryScripts, entrySource } = bundleTurtlePackages(parse, buildStartupLog, { friendDuel: enableFriendDuel });
   return {
     interface: turtleInterface,

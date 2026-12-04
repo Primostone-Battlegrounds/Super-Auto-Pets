@@ -1,7 +1,7 @@
 ---
 id: TASK-53
 title: Turtle Pack · 原版视觉语言突破 Wave 0A（根因复盘、预算审计与 v3.0.0 设计提案）
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-03'
 labels: [design, polish, wave0, spdd]

@@ -193,17 +193,17 @@ assert(palette.v5.D and palette.v5.H == palette.heart and palette.v5.TR == palet
     and palette.v5.G == palette.glow and palette.v5.Gm == palette.glow_md and palette.v5.HD == palette.half_disc,
     "palette.v5 compact short aliases missing")
 
--- 6. SLOT_CAPS widget budget check (A5: 11x44L + 2x24L = 532 layers)
-local cap_sum, cap_max, full44_count, food24_count = 0, 0, 0, 0
+-- 6. SLOT_CAPS widget budget check (v3.0.0: 11x44L + 2x20L = 524 layers, zero truncation across all 106 art items)
+local cap_sum, cap_max, full44_count, food20_count = 0, 0, 0, 0
 for i = 1, #common.SLOT_CAPS do
     local c = common.SLOT_CAPS[i]
     cap_sum = cap_sum + c
     if c > cap_max then cap_max = c end
     if c == 44 then full44_count = full44_count + 1 end
-    if c == 24 then food24_count = food24_count + 1 end
+    if c == 20 then food20_count = food20_count + 1 end
 end
-assert(#common.SLOT_CAPS == 13 and cap_max == 44 and cap_sum == 532 and full44_count == 11 and food24_count == 2,
-    string.format("SLOT_CAPS mismatch: n=%d max=%d sum=%d full44=%d food24=%d",
-        #common.SLOT_CAPS, cap_max, cap_sum, full44_count, food24_count))
+assert(#common.SLOT_CAPS == 13 and cap_max == 44 and cap_sum == 524 and full44_count == 11 and food20_count == 2,
+    string.format("SLOT_CAPS mismatch: n=%d max=%d sum=%d full44=%d food20=%d",
+        #common.SLOT_CAPS, cap_max, cap_sum, full44_count, food20_count))
 
-print("test_art_v5_infra: PASSED (17 primitives, canvas=100, STH 3D rot, 11x44L+2x24L pool, v5 no-auto-rim)")
+print("test_art_v5_infra: PASSED (17 primitives, canvas=100, STH 3D rot, 11x44L+2x20L pool, v5 no-auto-rim)")

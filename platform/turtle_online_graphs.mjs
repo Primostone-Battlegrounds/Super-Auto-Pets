@@ -118,7 +118,7 @@ export const turtleServerAuthorityCapabilities = {
   platformLimits: {
     maxNodesPerGraph: 3000,
     maxListLength: 100,
-    maxGilBytes: 4 * 1024 * 1024,
+    maxGilBytes: 5 * 1024 * 1024,
   },
   authoritativeResponsibilities: [
     'solo_stage_lifecycle_bgm_and_exit',

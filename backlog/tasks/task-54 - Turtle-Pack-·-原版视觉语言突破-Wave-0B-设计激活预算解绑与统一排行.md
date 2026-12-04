@@ -1,7 +1,7 @@
 ---
 id: TASK-54
 title: Turtle Pack · 原版视觉语言突破 Wave 0B（v3.0.0 激活、预算门禁与统一结构化排行）
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-03'
 labels: [ui-ux, polish, wave0, standings]

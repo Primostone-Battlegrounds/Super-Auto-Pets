@@ -71,7 +71,10 @@ for round = 1, 2 do
     assert(summary.text == string.format("第 %d 轮 %s", round, name))
     assert(left(summary) == 145 and utf8.len(summary.text) * 17 < summary.w and right(summary) < 446)
     assert(heart1.imageColor == red and heart5.imageColor == gray and wins.visible)
-    assert(stage:GetChild("SettlementFront"):GetChild("RanksLeft").text:find("★", 1, true))
+    local st = stage:GetChild("StandingsTable")
+    assert(st.visible and st:GetChild("Row1Text").text:find("★", 1, true))
+    assert(st:GetChild("Row1Heart").visible and st:GetChild("Row1Life").text == "4")
+    assert(not st:GetChild("Row1Text").text:find("命", 1, true))
     if round == 1 then assert(c:next_round() and c:request_battle() and not c:team_name_picker()) end
 end
 
@@ -90,7 +93,7 @@ vm.settlement.wins_unknown = nil
 overlays.render_settlement(stage, pool, vm)
 assert(wins.text == "3 胜" and heart1.imageColor == red and heart5.imageColor == gray)
 
--- Verify solo_room displays real wins & lives across all 8 seats in settlement and standings overlay
+-- Verify solo_room displays real graphical wins & lives across all 8 seats in settlement and live standings overlay
 local solo = client_state.new({seed = 10, player_name = "本席"})
 assert(solo:start_mode("solo_room"))
 solo:close_mode_intro()
@@ -99,17 +102,33 @@ if solo:view_model().screen == "battle" then assert(solo:skip_battle()) end
 local solo_vm = solo:view_model()
 assert(#solo_vm.standings == 8)
 overlays.render_settlement(stage, pool, solo_vm)
-local settlement_ranks = stage:GetChild("SettlementFront"):GetChild("RanksLeft").text
-assert(settlement_ranks:find("★ 本席", 1, true) or stage:GetChild("SettlementFront"):GetChild("RanksRight").text:find("★ 本席", 1, true))
-overlays.render_overlays(stage, solo_vm, true)
-local shop_ranks = stage:GetChild("Overlays"):GetChild("StandingsBody"):GetChild("ColLeft").text
-    .. "\n" .. stage:GetChild("Overlays"):GetChild("StandingsBody"):GetChild("ColRight").text
-assert(shop_ranks:find("★ 本席", 1, true), shop_ranks)
+local st = stage:GetChild("StandingsTable")
+assert(st.visible)
+local found_self_settle = false
+for i = 1, 8 do
+    local row_txt = st:GetChild("Row" .. i .. "Text").text
+    assert(not row_txt:find("命", 1, true) and not row_txt:find("胜", 1, true), "no log-style X命X胜 in standings: " .. row_txt)
+    assert(st:GetChild("Row" .. i .. "Heart").visible and st:GetChild("Row" .. i .. "Trophy").visible)
+    if row_txt:find("★ 本席", 1, true) then found_self_settle = true end
+end
+assert(found_self_settle, "self row missing in settlement StandingsTable")
 
+overlays.render_overlays(stage, solo_vm, true)
+local found_self_live = false
+for i = 1, 8 do
+    local row_txt = st:GetChild("Row" .. i .. "Text").text
+    assert(not row_txt:find("命", 1, true) and not row_txt:find("胜", 1, true), "no log-style X命X胜 in live standings: " .. row_txt)
+    if row_txt:find("★ 本席", 1, true) then found_self_live = true end
+end
+assert(found_self_live, "self row missing in live StandingsTable")
+
+-- Verify server friend_duel hides unknown wins cleanly instead of fabricating 0 wins
 overlays.render_overlays(stage, {
-    hud = {mode = "friend_duel", authority = "server"},
+    hud = {mode = "friend_duel", authority = "server", wins_unknown = true},
     standings = {{rank = 1, name = "好友 1 号", lives = 5, wins = 0, active = true}},
 }, true)
-assert(stage:GetChild("Overlays"):GetChild("StandingsBody"):GetChild("ColLeft").text:find("5 命 0 胜", 1, true))
+assert(st:GetChild("Row1Text").text:find("#1 好友 1 号", 1, true))
+assert(st:GetChild("Row1Heart").visible and st:GetChild("Row1Life").text == "5")
+assert(not st:GetChild("Row1Trophy").visible and not st:GetChild("Row1Win").visible)
 
 print("team name display tests passed (" .. _VERSION .. ")")

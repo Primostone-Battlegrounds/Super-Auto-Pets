@@ -1,4 +1,4 @@
--- Shared visual helpers, 9-slice plate setup, strict Best-Fit 13-slot PortraitPool (11x44L + 2x24L),
+-- Shared visual helpers, 9-slice plate setup, strict Best-Fit 13-slot PortraitPool (11x44L + 2x20L),
 -- SSOT warm FFT-verified SFX catalog delegation, and unified 2-voice natural-tail audio arbiter.
 local portrait_renderer = require("turtle_portrait_renderer")
 local petpedia = require("turtle_petpedia")
@@ -12,12 +12,12 @@ M.COORDS = {
     shop_reward_x = 512, shop_shelf_y = -146,
     battle_player_x = {-80, -198, -316, -434, -552}, battle_enemy_x = {80, 198, 316, 434, 552}, battle_y = -18,
     lobby_mascot_x = {-210, 0, 210}, lobby_mascot_y = 58,
-    settlement_x = {-240, -120, 0, 120, 240}, settlement_y = 16,
+    settlement_x = {-240, -120, 0, 120, 240}, settlement_y = 26,
     codex_grid_x = {-376, -184, 8, -376, -184, 8}, codex_grid_y = {88, 88, 88, -88, -88, -88},
     codex_preview_x = 336, codex_preview_y = 92,
 }
 
-M.SLOT_CAPS = {44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 24, 24}
+M.SLOT_CAPS = {44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 20, 20}
 
 -- Single Source of Truth delegation (autopets.audio_catalog)
 M.AUDIO_CATALOG = audio_catalog
@@ -41,7 +41,11 @@ M.THEME = {
     pad_mesa_shadow = "#7A4A33",
     ink = "#3B2618",
     ink_muted = "#664D3B",
+    ink_out = "#8A7F70",
     cream = "#FFFDF7",
+    row_self = "#FFE192",
+    row_alive = "#F8EED6",
+    row_out = "#E7DEC9",
     cta_primary = "#236D35",
     cta_primary_lip = "#174B24",
     cta_teal = "#1F627E",
@@ -125,7 +129,6 @@ M.STRETCH_PLATES = {
     "ShopFront/BtnRerollLip", "ShopFront/BtnRerollBg",
     "ShopFront/CtxActionLip", "ShopFront/BtnFreezeBg", "ShopFront/BtnSellBg",
     "ShopFront/BtnBattleLip", "ShopFront/BtnBattleBg",
-    "SettlementFront/SelfRowBg",
     "PetpediaFront/DetailTierBg", "Overlays/ModalPaper",
     "UnitBases/FoodFrame1", "UnitBases/FoodFrame2",
     "UnitBases/OfferFrame1", "UnitBases/OfferFrame2", "UnitBases/OfferFrame3", "UnitBases/OfferFrame4", "UnitBases/OfferFrame5",
@@ -309,7 +312,7 @@ function M.make_sticker_lookup(art)
     end
 end
 
--- Complete, visually-designed 12-layer faint/knockout spirit portrait (canvas=100, v5, <= 24L).
+-- Complete, visually-designed 12-layer faint/knockout spirit portrait (canvas=100, v5, <= 20L).
 -- Used ONLY for concurrent overflow exiting ghosts when all 44L slots are occupied by live actors
 -- (never truncates ordinary 44L animal art).
 M.EXIT_GHOST_LAYERS = setmetatable({
@@ -337,12 +340,12 @@ local function new_pool_stats()
     }
 end
 
--- Shared 13-slot strict Best-Fit PortraitPool scheduler (11x44L + 2x24L).
+-- Shared 13-slot strict Best-Fit PortraitPool scheduler (11x44L + 2x20L).
 -- Invariants:
 --   1. NEVER assigns an asset of N layers into a slot with capacity < N (zero silent truncation).
 --   2. Reuses assigned slots stably across frames with zero eviction/rebuild thrash.
 --   3. Live actors have priority over exiting ghosts for 44L slots; overflow exiting ghosts
---      (opts.allow_exit_fallback = true) render the complete 12L M.EXIT_GHOST_LAYERS into a free 24L slot.
+--      (opts.allow_exit_fallback = true) render the complete 12L M.EXIT_GHOST_LAYERS into a free 20L slot.
 function M.new_portrait_pool(stage, art)
     local holder_root = stage:GetChild("PortraitPool")
     local lookup = M.make_sticker_lookup(art)

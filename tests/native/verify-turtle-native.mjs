@@ -16,6 +16,7 @@ import {
   turtleSeed,
   turtleSoloGraphNames,
 } from '../../platform/turtle-native.mjs';
+import { GIL_BUDGET_BYTES, MAX_DIRECT_CHILDREN, WIDGET_BUDGET_CAP } from '../../platform/turtle_layout.mjs';
 import { assertAssemblySourceLimits, gilListAudit } from './gil-list-limits.mjs';
 import { initialAcceptance } from '../../scripts/acceptance-gate.mjs';
 import { readDesign } from '../../scripts/design-contract.mjs';
@@ -117,8 +118,8 @@ for (const s of allScriptSpecs) {
   totalLuaBytes += bytes;
 }
 assert.ok(totalLuaBytes <= 800_000, `Total multi-script Lua exceeds 800KB budget (${totalLuaBytes})`);
-assert.ok(bundle.layoutMetrics.total <= 920, `Control count exceeds 920 v5 budget (${bundle.layoutMetrics.total})`);
-assert.ok(bundle.layoutMetrics.maxChildren <= 48, `Max children exceeds 48 budget (${bundle.layoutMetrics.maxChildren})`);
+assert.ok(bundle.layoutMetrics.total <= WIDGET_BUDGET_CAP, `Control count exceeds ${WIDGET_BUDGET_CAP} v3 budget (${bundle.layoutMetrics.total})`);
+assert.ok(bundle.layoutMetrics.maxChildren <= MAX_DIRECT_CHILDREN, `Max children exceeds ${MAX_DIRECT_CHILDREN} budget (${bundle.layoutMetrics.maxChildren})`);
 
 fs.mkdirSync(scratch, { recursive: true });
 const workspace = fs.mkdtempSync(path.join(fs.realpathSync(scratch), 'auto-pets-turtle-v4-'));
@@ -235,7 +236,7 @@ const built = await stage('scene_add_client_ui', {
 });
 assert.equal(built.offPhoneCanvas, undefined, `offPhoneCanvas detected: ${JSON.stringify(built.offPhoneCanvas)}`);
 const builtControlCount = (built.controls?.length ?? 0) + 1;
-assert.ok(builtControlCount <= 920, `Built control count exceeds 920 v5 budget: ${builtControlCount}`);
+assert.ok(builtControlCount <= WIDGET_BUDGET_CAP, `Built control count exceeds ${WIDGET_BUDGET_CAP} v3 budget: ${builtControlCount}`);
 
 // Verify exact player count (1..1 vs 1..2) and same level/save GUID!
 const { players } = scene.listRespawnPoints({ mapPath });
@@ -261,7 +262,7 @@ if (!friendDuel) {
 
 const gilBytes = fs.readFileSync(mapPath);
 const inspected = { bytes: gilBytes.length, sha256: sha256(gilBytes) };
-assert.ok(inspected.bytes <= 4 * 1024 * 1024, `GIL exceeds 4MB budget (${inspected.bytes} B)`);
+assert.ok(inspected.bytes <= GIL_BUDGET_BYTES, `GIL exceeds ${GIL_BUDGET_BYTES / (1024 * 1024)}MiB budget (${inspected.bytes} B)`);
 
 // Read the shipped graph sections after all UI and Lua writes.
 const inspectedGraphs = service.inspectMap({ mapPath });
@@ -701,7 +702,7 @@ fs.writeFileSync(path.join(output, 'SHA256SUMS'),
 console.log(`Turtle v4 GIL: ${path.join(output, gil)} (${hash})`);
 console.log(`Config: friendDuel=${friendDuel}, players=${players.min}..${players.max}, stageGuid=${attached.guid}, modes=${buildConfig.modes.join(',')}`);
 console.log(`Achievements: ${achievementRegistration} (query644=${queryAchNodes.length}, set645=${setAchNodes.length}, serials=${boundSerials.map(s => s.serial).join(',')})`);
-console.log(`Controls: ${builtControlCount}/920 (maxChildren=${bundle.layoutMetrics.maxChildren}/48), GIL=${(inspected.bytes / 1024).toFixed(1)}KB`);
+console.log(`Controls: ${builtControlCount}/${WIDGET_BUDGET_CAP} (maxChildren=${bundle.layoutMetrics.maxChildren}/${MAX_DIRECT_CHILDREN}), GIL=${(inspected.bytes / 1024).toFixed(1)}KB`);
 console.log(`Graphs (${graphs.length}):`, graphs.map(g => `${g.name}=${g.nodeCount}n/${g.editorCount}w`).join(', '));
 console.log(`Signals (${Object.keys(online.signals).length}): ${Object.keys(online.signals).sort().join(', ')}`);
 console.log(`Scripts (${totalLuaBytes} B):`, scriptSizes);

@@ -241,17 +241,116 @@ function M.animate_lobby(pool, clock)
     end
 end
 
-local function format_standings_pair(rows, _view)
-    local left, right = {}, {}
-    for i, r in ipairs(rows or {}) do
-        local mark = r.is_self and "★ " or ""
-        local wins = r.wins or 0
-        local state = r.place == 1 and string.format("冠军 %d 命", r.lives or 0)
-            or ((r.active or (r.lives or 0) > 0) and string.format("%d 命 %d 胜", r.lives or 0, wins) or "已淘汰")
-        local line = string.format("#%d %s%s  %s", r.rank or i, mark, r.name or "", state)
-        if i <= 4 then left[#left + 1] = line else right[#right + 1] = line end
+local C_ROW_SELF = common.hex(T.row_self or "#FFE192", 248)
+local C_ROW_ALIVE = common.hex(T.row_alive or "#F8EED6", 240)
+local C_ROW_OUT = common.hex(T.row_out or "#E7DEC9", 232)
+local C_TEXT_OUT = common.hex(T.ink_out or "#8A7F70")
+local C_HEART_ON = common.hex(T.heart_on or "#E03A4A")
+local C_HEART_OFF = common.hex(T.heart_off or "#C5B6A2")
+local C_TROPHY_ON = common.hex("#FFFFFF", 255)
+local C_TROPHY_OUT = common.hex("#FFFFFF", 130)
+
+local STANDINGS_ROW_Y = {57, 19, -19, -57}
+
+local function utf8_clip(s, max_chars)
+    s = tostring(s or "")
+    if not utf8 or not utf8.len or not utf8.offset then
+        return #s > max_chars * 3 and (string.sub(s, 1, max_chars * 3) .. "…") or s
     end
-    return table.concat(left, "\n"), table.concat(right, "\n")
+    local len = utf8.len(s)
+    if not len or len <= max_chars then return s end
+    local cut = utf8.offset(s, max_chars)
+    return cut and (string.sub(s, 1, cut - 1) .. "…") or s
+end
+
+local function render_standings_table(stage, rows, opts)
+    local tbl = common.opt_child(stage, "StandingsTable")
+    if not tbl then return end
+    opts = opts or {}
+    local show = opts.visible == true
+    common.set_vis(tbl, show)
+    if not show then return end
+    tbl:SetAnchoredPosition(0, opts.y or -118)
+
+    local list = rows or {}
+    local count = #list
+    if count == 0 then
+        local r1 = common.opt_child(tbl, "Row1Text")
+        if r1 then
+            r1:SetAnchoredPosition(0, 0)
+            r1:SetSizeDelta(680, 64)
+            pcall(function() r1.bgColor = C_ROW_ALIVE; r1.fontColor = C_TEXT_INK end)
+            r1.text = opts.empty_text or ""
+            common.set_img_vis(r1, opts.empty_text ~= nil and opts.empty_text ~= "")
+        end
+        for i = 1, 8 do
+            if i > 1 then common.set_img_vis(common.opt_child(tbl, "Row" .. i .. "Text"), false) end
+            common.set_img_vis(common.opt_child(tbl, "Row" .. i .. "Heart"), false)
+            common.set_img_vis(common.opt_child(tbl, "Row" .. i .. "Life"), false)
+            common.set_img_vis(common.opt_child(tbl, "Row" .. i .. "Trophy"), false)
+            common.set_img_vis(common.opt_child(tbl, "Row" .. i .. "Win"), false)
+        end
+        return
+    end
+
+    local hide_wins = opts.wins_unknown == true
+    for i = 1, 8 do
+        local r = list[i]
+        local txt_n = common.opt_child(tbl, "Row" .. i .. "Text")
+        local hrt_n = common.opt_child(tbl, "Row" .. i .. "Heart")
+        local lif_n = common.opt_child(tbl, "Row" .. i .. "Life")
+        local trp_n = common.opt_child(tbl, "Row" .. i .. "Trophy")
+        local win_n = common.opt_child(tbl, "Row" .. i .. "Win")
+        if r then
+            local cx = i <= 4 and -176 or 176
+            local ry = STANDINGS_ROW_Y[i <= 4 and i or (i - 4)]
+            local alive = (r.active == true) or ((r.lives or 0) > 0)
+            local is_self = r.is_self == true
+            local row_bg = is_self and C_ROW_SELF or (alive and C_ROW_ALIVE or C_ROW_OUT)
+            local row_ink = is_self and C_TEXT_INK or (alive and C_TEXT_INK or C_TEXT_OUT)
+            local mark = is_self and "★ " or ""
+            local raw_name = utf8_clip(r.name or "", is_self and 7 or 9)
+            local rank_num = r.rank or i
+            if txt_n then
+                txt_n:SetAnchoredPosition(cx, ry)
+                txt_n:SetSizeDelta(338, 34)
+                pcall(function() txt_n.bgColor = row_bg; txt_n.fontColor = row_ink end)
+                txt_n.text = string.format(" #%d %s%s", rank_num, mark, raw_name)
+                common.set_img_vis(txt_n, true)
+            end
+            local heart_x = hide_wins and (cx + 102) or (cx + 52)
+            local life_x = hide_wins and (cx + 136) or (cx + 84)
+            if hrt_n then
+                hrt_n:SetAnchoredPosition(heart_x, ry)
+                hrt_n.imageColor = alive and C_HEART_ON or C_HEART_OFF
+                common.set_img_vis(hrt_n, true)
+            end
+            if lif_n then
+                lif_n:SetAnchoredPosition(life_x, ry)
+                pcall(function() lif_n.fontColor = alive and C_TEXT_INK or C_TEXT_OUT end)
+                lif_n.text = alive and tostring(r.lives or 0) or "淘汰"
+                common.set_img_vis(lif_n, true)
+            end
+            local show_wins = not hide_wins
+            if trp_n then
+                trp_n:SetAnchoredPosition(cx + 120, ry)
+                trp_n.imageColor = alive and C_TROPHY_ON or C_TROPHY_OUT
+                common.set_img_vis(trp_n, show_wins)
+            end
+            if win_n then
+                win_n:SetAnchoredPosition(cx + 148, ry)
+                pcall(function() win_n.fontColor = alive and C_TEXT_INK or C_TEXT_OUT end)
+                win_n.text = tostring(r.wins or 0)
+                common.set_img_vis(win_n, show_wins)
+            end
+        else
+            common.set_img_vis(txt_n, false)
+            common.set_img_vis(hrt_n, false)
+            common.set_img_vis(lif_n, false)
+            common.set_img_vis(trp_n, false)
+            common.set_img_vis(win_n, false)
+        end
+    end
 end
 
 function M.render_settlement(stage, pool, vm)
@@ -297,35 +396,16 @@ function M.render_settlement(stage, pool, vm)
     summary.text = string.format("第 %d 轮 %s", s.round or 1, showcase_lbl)
     common.set_img_vis(summary, true)
 
-    local self_bg = front:GetChild("SelfRowBg")
-    local rl, rr = front:GetChild("RanksLeft"), front:GetChild("RanksRight")
-    if s.standings and #s.standings > 0 then
-        rl:SetAnchoredPosition(-184, -112); rl:SetSizeDelta(344, 112)
-        common.set_img_vis(rr, true)
-        local r_left, r_right = format_standings_pair(s.standings, s)
-        rl.text, rr.text = r_left, r_right
-        local self_idx = nil
-        for i, r in ipairs(s.standings) do if r.is_self then self_idx = i; break end end
-        if self_idx and self_bg then
-            local col_x = (self_idx <= 4 and -184 or 184) - 2
-            local row_in_col = self_idx <= 4 and self_idx or (self_idx - 4)
-            local total_in_col = self_idx <= 4 and math.min(4, #s.standings) or math.max(1, #s.standings - 4)
-            local line_h = 19.2
-            local top_y = -112 + ((total_in_col - 1) * line_h) / 2
-            self_bg:SetAnchoredPosition(col_x, top_y - (row_in_col - 1) * line_h)
-            common.set_img_vis(self_bg, true)
-        elseif self_bg then
-            common.set_img_vis(self_bg, false)
-        end
-    else
-        common.set_img_vis(self_bg, false); common.set_img_vis(rr, false)
-        rl:SetAnchoredPosition(0, -112); rl:SetSizeDelta(680, 64)
-        local remain = math.max(1, (s.max_wins or 10) - (s.wins or 0))
-        rl.text = s.victory and "十胜封王！点击下方「再来一局」开启新一轮挑战！"
-            or s.ended and "本轮征程已结束，点击「再来一局」重新配队再战！"
-            or string.format("距离十胜夺冠还差 %d 场胜利，点击「进入下一轮」继续强化阵容！", remain)
-        rr.text = ""
-    end
+    local remain = math.max(1, (s.max_wins or 10) - (s.wins or 0))
+    local empty_msg = s.victory and "十胜封王！点击下方「再来一局」开启新一轮挑战！"
+        or s.ended and "本轮征程已结束，点击「再来一局」重新配队再战！"
+        or string.format("距离十胜夺冠还差 %d 场胜利，点击「进入下一轮」继续强化阵容！", remain)
+    render_standings_table(stage, s.standings, {
+        visible = true,
+        y = -118,
+        wins_unknown = s.wins_unknown == true or (s.authority == "server" and s.mode == "friend_duel"),
+        empty_text = empty_msg,
+    })
 
     local next_lbl
     if s.authority == "server" then
@@ -340,12 +420,12 @@ function M.render_settlement(stage, pool, vm)
     local hide_dup_lobby = (s.authority == "server" and s.ended == true)
     common.set_btn_vis(front, "BtnToLobby", not hide_dup_lobby)
     if hide_dup_lobby then
-        common.set_btn_pos(front, "BtnReplay", -136, -220)
-        common.set_btn_pos(front, "BtnNextRound", 136, -220)
+        common.set_btn_pos(front, "BtnReplay", -136, -226)
+        common.set_btn_pos(front, "BtnNextRound", 136, -226)
     else
-        common.set_btn_pos(front, "BtnReplay", -248, -220)
-        common.set_btn_pos(front, "BtnNextRound", 0, -220)
-        common.set_btn_pos(front, "BtnToLobby", 248, -220)
+        common.set_btn_pos(front, "BtnReplay", -248, -226)
+        common.set_btn_pos(front, "BtnNextRound", 0, -226)
+        common.set_btn_pos(front, "BtnToLobby", 248, -226)
     end
 
     if pool.begin_frame then pool.begin_frame("settlement") else pool.clear_all() end
@@ -462,7 +542,6 @@ end
 local function render_team_name(ov, picker, busy)
     local sb = ov:GetChild("SettingsBody")
     common.set_vis(sb, true)
-    common.set_vis(ov:GetChild("StandingsBody"), false)
     common.set_vis(ov:GetChild("GuideBody"), false)
     common.set_btn_vis(sb, "ToggleFlash", false)
     for row, buttons in ipairs(NAME_WORDS) do
@@ -498,6 +577,7 @@ function M.render_overlays(stage, vm, standings_open, online_lb)
     common.set_btn_vis(ov, "NameCommit", picker ~= nil)
     if picker then
         common.set_vis(ov, true)
+        render_standings_table(stage, nil, {visible = false})
         render_team_name(ov, picker, vm.team_name_busy)
         return "suffix", picker
     end
@@ -512,8 +592,13 @@ function M.render_overlays(stage, vm, standings_open, online_lb)
     common.set_vis(ov, any)
     if not any then return end
 
-    local sb, st, gb = ov:GetChild("SettingsBody"), ov:GetChild("StandingsBody"), ov:GetChild("GuideBody")
-    common.set_vis(sb, show_settings); common.set_vis(st, show_standings)
+    -- Any non-standings overlay must hide shared StandingsTable (e.g. ConfirmLobby opened over Settlement)
+    if not show_standings then
+        render_standings_table(stage, nil, {visible = false})
+    end
+
+    local sb, gb = ov:GetChild("SettingsBody"), ov:GetChild("GuideBody")
+    common.set_vis(sb, show_settings)
     common.set_vis(gb, show_guide or show_exit or show_confirm)
 
     local close_lbl, confirm_lbl = ov:GetChild("BtnCloseLabel"), ov:GetChild("BtnConfirmLabel")
@@ -577,8 +662,13 @@ function M.render_overlays(stage, vm, standings_open, online_lb)
             ov:GetChild("ModalTitle").text, gb.text, close_lbl.text = "退出游戏", EXIT_MULTI_TEXT, "知道了"
         elseif show_standings then
             ov:GetChild("ModalTitle").text, close_lbl.text = "本局实时榜单", "返回"
-            local left, right = format_standings_pair(vm.standings, vm.hud)
-            st:GetChild("ColLeft").text, st:GetChild("ColRight").text = left ~= "" and left or "当前为单人竞技场模式", right
+            local hud = vm.hud or {}
+            render_standings_table(stage, vm.standings, {
+                visible = true,
+                y = 14,
+                wins_unknown = hud.wins_unknown == true or (hud.authority == "server" and hud.mode == "friend_duel"),
+                empty_text = "当前为单人竞技场模式",
+            })
         elseif show_guide then
             ov:GetChild("ModalTitle").text, close_lbl.text = "玩法指引", "返回"
             gb.text = table.concat((vm.lobby and vm.lobby.guide_steps) or {}, "\n\n")
