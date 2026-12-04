@@ -295,6 +295,8 @@ function makeHelpers(session) {
     const overlay = 'Stage/Overlays/';
     click('Stage/ShopFront/BtnBattleHit');
     assert.equal(findControl('Stage/Overlays').visible, true, 'First battle must open the team name picker');
+    assert.equal(findControl('Stage/Overlays/Scrim').visible, false, 'R8: TeamNamePicker must hide Overlays/Scrim (un-scrimmed over live scene)');
+    assert.equal(findControl('Stage/Overlays/ScrimHit').active, true, 'R8: TeamNamePicker must activate Overlays/ScrimHit to block underlying clicks');
     const readWords = controls => controls.map(control => readText(overlay + control + 'Label'));
     const prefixes = readWords(['SettingsBody/ToggleSound', 'SettingsBody/ToggleSpeed', 'BtnClose']);
     const suffixes = readWords(['SettingsBody/ToggleShake', 'SettingsBody/ToggleTips', 'BtnConfirm']);
@@ -366,7 +368,9 @@ function makeHelpers(session) {
     }
 
     const overlaysVisible = findControl('Stage/Overlays')?.visible === true;
-    const hitLayer = overlaysVisible ? activeHits.filter(h => h.trail.startsWith('Stage/Overlays/')) : activeHits;
+    const hitLayer = overlaysVisible
+      ? activeHits.filter(h => h.trail.startsWith('Stage/Overlays/') && h.trail !== 'Stage/Overlays/ScrimHit')
+      : activeHits;
     const overlaps = [];
     for (let i = 0; i < hitLayer.length; i++) {
       for (let j = i + 1; j < hitLayer.length; j++) {
@@ -531,7 +535,31 @@ for (const cfg of [
       `Food1 Tooltip left (${tipR.left.toFixed(1)}) must clear Team1 right (${team1R.right.toFixed(1)})`);
   }
   if (cfg.canvasId === 'pc-16-9') {
+    assert.equal(findControl('Stage/BattleFront').visible, true, 'R5: Selecting targeted Food1 must enable BattleFront shop_aim');
+    assert.equal(findControl('Stage/BattleFront/SkillGlow1').visible, true, 'R5: Valid ally Team1 must show crosshair reticle');
+    assert.equal(findControl('Stage/BattleFront/SkillGlow1').imageId, 100203, 'R5: Crosshair reticle must use IMG.reticle (100203)');
     report.push(await auditAndCapture(`sim-coach-step2-sel-${cfg.tag}.png`, `Coach Step 2 Selected + Clear Team1 (${cfg.tag})`));
+
+    // Wave 2 R5: Mid-drag targeted Food1 locked onto Team1 -> curved dark circular-dot arc + dark crosshair while food stays on pad!
+    const f1Rect = screenRect(findControl('Stage/OfferFront/Food1/Hit'));
+    const t1Rect = screenRect(findControl('Stage/TeamFront/Team1/Hit'));
+    simSession.injectPlayPointer(session, 'down', f1Rect.cx, f1Rect.cy);
+    simSession.injectPlayPointer(session, 'move', f1Rect.cx - 24, f1Rect.cy + 40);
+    simSession.injectPlayPointer(session, 'move', t1Rect.cx, t1Rect.cy);
+    simSession.stepPlay(session, 1 / 60);
+    assert.equal(findControl('Stage/BattleFront').visible, true, 'R5: Mid-drag targeted food must keep BattleFront shop_aim active');
+    assert.equal(findControl('Stage/BattleFront/SkillGlow1').imageId, 100203, 'R5: Locked reticle must be 100203');
+    assert.equal(findControl('Stage/BattleFront/ProjCore').visible, true, 'R5: Mid-drag arc dots must be visible');
+    assert.equal(findControl('Stage/BattleFront/ProjCore').imageId, 100002, 'R5: Arc dots must use IMG.circle (100002)');
+    assert.equal(findControl('Stage/BattleFront/ProjCore').imageColor >>> 0, 0xFF1E1814, 'R5: Locked arc dots must turn solid dark (#1E1814)');
+    assert.equal(findControl('Stage/BattleFront/SkillGlow1').imageColor >>> 0, 0xFF1E1814, 'R5: Locked crosshair must turn solid dark (#1E1814)');
+    report.push(await auditAndCapture(`sim-shop-food-aim-${cfg.tag}.png`, `Shop Food Aim Lock-On (${cfg.tag})`));
+    // Release in open space to verify 100% drag-cancel teardown, then re-select Food1 for step 2 click-feed
+    simSession.injectPlayPointer(session, 'move', f1Rect.cx, f1Rect.cy - 120);
+    simSession.injectPlayPointer(session, 'up', f1Rect.cx, f1Rect.cy - 120);
+    simSession.stepPlay(session, 1 / 60);
+    assert.equal(findControl('Stage/BattleFront').visible, false, 'R5: Drag cancel must tear down BattleFront aim pool completely');
+    click('Stage/OfferFront/Food1/Hit');
   }
   click('Stage/TeamFront/Team1/Hit');
   assert.match(readText('Stage/ShopFront/ToastBar'), /引导 3\/3/, 'Feeding pet in Step 2 must IMMEDIATELY display Step 3 battle prompt');
@@ -667,9 +695,23 @@ for (const cfg of [
   assert.deepEqual(bgmSignals.map(e => e.values[0]), [false, false, true], '3-state audio cycle must emit AP_AudioBgm(false, false, true)');
   if (cfg.canvasId === 'pc-16-9') {
     assert.equal(readText('Stage/Overlays/BtnCloseLabel'), '返回', 'Settings modal close CTA must say 返回');
+    assert.equal(findControl('Stage/Overlays/Scrim').visible, true, 'R8: Settings must show dark Overlays/Scrim');
+    assert.equal(findControl('Stage/Overlays/ScrimHit').active, true, 'R8: Settings must activate Overlays/ScrimHit');
     report.push(await auditAndCapture(`sim-overlays-${cfg.tag}.png`, `Settings Overlay (${cfg.tag})`));
   }
-  click('Stage/Overlays/BtnCloseHit');
+  // Wave 2 R8: clicking Overlays/ScrimHit outside ModalPaper dismisses Settings cleanly and restores Shop interactivity!
+  {
+    const scrimR = screenRect(findControl('Stage/Overlays/ScrimHit'));
+    const outX = scrimR.left + 40;
+    const outY = scrimR.cy;
+    const hitScrim = simSession.hitPlayControl(session, outX, outY);
+    assert.equal(hitScrim?.Id, findControl('Stage/Overlays/ScrimHit').Id, 'Outer scrim click must hit Overlays/ScrimHit');
+    simSession.injectPlayPointer(session, 'down', outX, outY);
+    simSession.injectPlayPointer(session, 'up', outX, outY);
+    simSession.stepPlay(session, 1 / 60);
+    assert.equal(findControl('Stage/Overlays').visible, false, 'R8: Clicking Overlays/ScrimHit outside ModalPaper must dismiss Settings');
+    assert.equal(findControl('Stage/ShopFront').visible, true, 'R8: Dismissing Settings via ScrimHit must restore Shop');
+  }
 
   // 106-entry Petpedia capture on BOTH resolutions (CardHit3 = Cricket -> verify 44-layer Zombie Cricket preview reuse!)
   click('Stage/TopHud/BtnCodexHit');
@@ -719,6 +761,31 @@ for (const cfg of [
   for (let i = 1; i <= 5; i++) {
     const heart = findControl(`Stage/Heart${i}`);
     assert.ok(freshBattlePaint.some(item => item.id === heart.Id), `Fresh Arena battle must paint heart ${i}`);
+  }
+  // Wave 2 R6: Non-coach routine battle must keep EventText hidden and empty, and restore all 4 playback icons!
+  for (const [iconName, expectedId] of [
+    ['BtnPrevIcon', 100104], ['BtnPauseIcon', 101019], ['BtnNextIcon', 100103], ['BtnSkipIcon', 101045],
+  ]) {
+    const ic = findControl(`Stage/BattleFront/${iconName}`);
+    assert.equal(ic.visible, true, `R5 restore: BattleFront/${iconName} must be visible in battle`);
+    assert.equal(ic.imageId, expectedId, `R5 restore: BattleFront/${iconName} must have imageId ${expectedId}`);
+  }
+  let capturedNoLog = false;
+  for (let f = 0; f < 180; f++) {
+    simSession.stepPlay(session, 1 / 60);
+    if (findControl('Stage/BattleFront').visible) {
+      assert.equal(findControl('Stage/BattleFront/EventText').visible, false, 'R6: Non-coach battle EventText must stay hidden during routine combat');
+      assert.equal(readText('Stage/BattleFront/EventText'), '', 'R6: Non-coach battle EventText must stay empty during routine combat');
+      const snap = simSession.playSnapshot(session, { paint: true });
+      if (snap.paint.some(p => p.name === 'ImpactOuter' || p.name === 'Pop1' || p.name === 'Pop2')) {
+        capturedNoLog = true;
+        break;
+      }
+    }
+  }
+  assert.ok(capturedNoLog, `R6: Non-coach battle (${cfg.tag}) did not render impact/popup VFX within 180 frames`);
+  if (cfg.canvasId === 'pc-16-9') {
+    report.push(await auditAndCapture(`sim-battle-nolog-${cfg.tag}.png`, `Battle Non-Coach De-Logged (${cfg.tag})`));
   }
 
   const finalSnap = simSession.playSnapshot(session, { inspect: true, paint: false });

@@ -40,6 +40,10 @@ local C = {
     price_coach = common.hex(T.price_coach or "#FFD45C", 252),
     coin_on = common.hex("#FFFFFF"),
     coin_off = common.hex("#B8ADA0"),
+    aim_white_ret = common.hex("#FFFFFF", 215),
+    aim_white_ret_sub = common.hex("#FFFFFF", 170),
+    aim_white_dot = common.hex("#FFFFFF", 235),
+    aim_black = common.hex("#1E1814", 255),
 }
 
 local STAT_NODES = {"AtkFace", "AtkVal", "HpRim", "HpFace", "HpVal"}
@@ -438,6 +442,7 @@ function M.reset_juice(pool, stage)
         reset_pool_tag(pool, "reward_1", false)
     end
     if st then
+        common.set_battle_front_mode(st, "off")
         apply_toast_fx(st, use_vm, 0, nil, nil, 0, 0)
         reset_battle_coach_scale(common.opt_child(st, "ShopFront"))
     end
@@ -802,6 +807,110 @@ local function is_legal_drag_pad(drag, src_item, slot_idx, sv, team_size)
     return false
 end
 
+local function is_targeted_affordable_food(shop_vm, item)
+    if not item or item.empty or item.auto_target then return false end
+    if item.affordable ~= nil then return item.affordable == true end
+    return (shop_vm and shop_vm.gold or 0) >= (item.cost or 0)
+end
+
+-- Wave 2 R5: Steam-faithful food targeting aim (+0 widgets via idle BattleFront pool).
+-- Driven strictly by authoritative hit_test_drop + is_legal_drag_pad (zero duplicate target logic).
+local function render_food_aim(stage, shop_vm, food_item, drag_info)
+    if not stage or not shop_vm or not is_targeted_affordable_food(shop_vm, food_item) then
+        common.set_battle_front_mode(stage, "off")
+        return false
+    end
+    local probe = drag_info or {kind = "food"}
+    local valid_slots, valid_count = {}, 0
+    for i = 1, 5 do
+        local sv = shop_vm.team_slots and shop_vm.team_slots[i]
+        if is_legal_drag_pad(probe, food_item, i, sv, shop_vm.team_size) then
+            valid_slots[i] = true
+            valid_count = valid_count + 1
+        end
+    end
+    if valid_count == 0 then
+        common.set_battle_front_mode(stage, "off")
+        return false
+    end
+    common.set_battle_front_mode(stage, "shop_aim")
+    local bf = common.opt_child(stage, "BattleFront")
+    if not bf then return false end
+
+    local locked_slot = nil
+    if drag_info and drag_info.target_kind == "team" and drag_info.target_idx and valid_slots[drag_info.target_idx] then
+        locked_slot = drag_info.target_idx
+    end
+    local src = Enum and Enum.ImageSource and Enum.ImageSource.StaticReference
+    local ty = common.COORDS.shop_team_y + 8
+    for i = 1, 5 do
+        local n = common.opt_child(bf, common.AIM_RETICLE_NAMES[i])
+        if n then
+            if valid_slots[i] then
+                if src and n.SetImage then n:SetImage(src, common.ICON_ID.reticle) end
+                n:SetAnchoredPosition(common.COORDS.shop_team_x[i], ty)
+                if n.SetSizeDelta then n:SetSizeDelta(78, 78) end
+                if n.SetLocalRotation then pcall(n.SetLocalRotation, n, 0, 0, 0) end
+                local is_lock = locked_slot == i
+                local sc = is_lock and 1.14 or 1
+                if n.SetLocalScale then pcall(n.SetLocalScale, n, sc, sc, 1) end
+                n.imageColor = is_lock and C.aim_black or (locked_slot and C.aim_white_ret_sub or C.aim_white_ret)
+                common.set_img_vis(n, true)
+            else
+                common.set_img_vis(n, false)
+            end
+        end
+    end
+    if drag_info and drag_info.x ~= nil and drag_info.y ~= nil then
+        local x0 = drag_info.base_x or 0
+        local y0 = drag_info.base_y or (common.COORDS.shop_shelf_y + 10)
+        local x2 = locked_slot and common.COORDS.shop_team_x[locked_slot] or drag_info.x
+        local y2 = locked_slot and ty or drag_info.y
+        local dx, dy = x2 - x0, y2 - y0
+        local dist = math.sqrt(dx * dx + dy * dy)
+        local x1 = (x0 + x2) * 0.5
+        local y1 = math.max(y0, y2) + clamp(dist * 0.28, 70, 145)
+        local dot_col = locked_slot and C.aim_black or C.aim_white_dot
+        local steps, sx, sy, sl = 20, {}, {}, {[0] = 0}
+        sx[0], sy[0] = x0, y0
+        for s = 1, steps do
+            local u = s / steps
+            local omu = 1 - u
+            local px = omu * omu * x0 + 2 * omu * u * x1 + u * u * x2
+            local py = omu * omu * y0 + 2 * omu * u * y1 + u * u * y2
+            sx[s], sy[s] = px, py
+            local sdx, sdy = px - sx[s - 1], py - sy[s - 1]
+            sl[s] = sl[s - 1] + math.sqrt(sdx * sdx + sdy * sdy)
+        end
+        local total_len = sl[steps]
+        local s_idx = 1
+        for k = 1, 10 do
+            local n = common.opt_child(bf, common.AIM_DOT_NAMES[k])
+            if n then
+                local frac = 0.14 + (k - 1) * (0.70 / 9)
+                local target_len = total_len * frac
+                while s_idx < steps and sl[s_idx] < target_len do s_idx = s_idx + 1 end
+                local seg = sl[s_idx] - sl[s_idx - 1]
+                local alpha = seg > 1e-4 and ((target_len - sl[s_idx - 1]) / seg) or 0
+                local bx = sx[s_idx - 1] + (sx[s_idx] - sx[s_idx - 1]) * alpha
+                local by = sy[s_idx - 1] + (sy[s_idx] - sy[s_idx - 1]) * alpha
+                local sz = 12 + 3 * math.sin(frac * math.pi)
+                -- IMG.circle (100002): NEVER write .imageType!
+                if src and n.SetImage then n:SetImage(src, common.ICON_ID.circle) end
+                n:SetAnchoredPosition(bx, by)
+                if n.SetSizeDelta then n:SetSizeDelta(sz, sz) end
+                if n.SetLocalScale then pcall(n.SetLocalScale, n, 1, 1, 1) end
+                if n.SetLocalRotation then pcall(n.SetLocalRotation, n, 0, 0, 0) end
+                n.imageColor = dot_col
+                common.set_img_vis(n, true)
+            end
+        end
+    else
+        for k = 1, 10 do common.set_img_vis(common.opt_child(bf, common.AIM_DOT_NAMES[k]), false) end
+    end
+    return true
+end
+
 function M.render_drag_preview(stage, pool, vm, drag, show_fb)
     if not stage or not drag then return end
     local use_vm = vm or last_vm
@@ -814,6 +923,7 @@ function M.render_drag_preview(stage, pool, vm, drag, show_fb)
     local can_frz_drag = src_item and not src_item.empty
         and (drag.kind == "pet" or drag.kind == "food" or (drag.kind == "reward" and not is_server))
     local can_sell_drag = drag.kind == "team" and src_item and not src_item.empty
+    local is_targeted_food = drag.kind == "food" and src_item and not src_item.empty and not src_item.auto_target
 
     -- Auto-hide Tooltip while dragging so board and drop zones are 100% unobstructed.
     if sf then
@@ -823,18 +933,29 @@ function M.render_drag_preview(stage, pool, vm, drag, show_fb)
         sync_front_sign_for_tooltip(sf, false)
     end
 
-    -- Move dragged portrait smoothly under cursor & bring to front
-    if pool and drag.tag and drag.x ~= nil and drag.y ~= nil then
-        local key = type(pool.get_key) == "function" and pool.get_key(drag.tag) or nil
-        if key then
-            local holder = common.opt_child(stage:GetChild("PortraitPool"), key)
-            if holder and type(holder.SetAsLastSibling) == "function" then pcall(holder.SetAsLastSibling, holder) end
+    -- Targeted single-pet food stays anchored on its stone pad and projects Steam-style aim reticles + dot arc.
+    if is_targeted_food then
+        render_food_aim(stage, shop_vm, src_item, drag)
+        if pool and drag.tag then
+            apply_pool_pose(pool, drag.tag, {
+                dx = 0, dy = 0, scaleX = 1.06, scaleY = 1.06, rotZ = 0, flash = 0, opacity = 1, mirrored = false, visible = true,
+            })
         end
-        apply_pool_pose(pool, drag.tag, {
-            dx = drag.x - (drag.base_x or 0),
-            dy = (drag.y + 14) - (drag.base_y or 0),
-            scaleX = 1.12, scaleY = 1.12, rotZ = 0, flash = 0, opacity = 1, mirrored = false, visible = true,
-        })
+    else
+        common.set_battle_front_mode(stage, "off")
+        -- Move dragged portrait smoothly under cursor & bring to front
+        if pool and drag.tag and drag.x ~= nil and drag.y ~= nil then
+            local key = type(pool.get_key) == "function" and pool.get_key(drag.tag) or nil
+            if key then
+                local holder = common.opt_child(stage:GetChild("PortraitPool"), key)
+                if holder and type(holder.SetAsLastSibling) == "function" then pcall(holder.SetAsLastSibling, holder) end
+            end
+            apply_pool_pose(pool, drag.tag, {
+                dx = drag.x - (drag.base_x or 0),
+                dy = (drag.y + 14) - (drag.base_y or 0),
+                scaleX = 1.12, scaleY = 1.12, rotZ = 0, flash = 0, opacity = 1, mirrored = false, visible = true,
+            })
+        end
     end
 
     -- Highlight legal target pads gently and hovered target pad brightly (green for merge, gold for place/swap/feed)
@@ -899,6 +1020,7 @@ end
 function M.clear_drag_preview(stage, pool, vm, opts)
     local st = stage or last_stage
     local use_vm = vm or last_vm
+    common.set_battle_front_mode(st, "off")
     if pool then
         for i = 1, 5 do
             reset_pool_tag(pool, "team_" .. i, false)
@@ -1133,6 +1255,14 @@ function M.render(stage, pool, vm, opts)
     if pool.end_frame then pool.end_frame() end
     render_tooltip(shop_front, pool, shop_vm, food_offset)
     render_dock(stage, shop_front, vm, shop_vm, show_fb, food_offset)
+    local sel = shop_vm.selection
+    local sel_food = (not opts.overlay_open) and (not vm.waiting_opponent) and (not vm.battle_starting)
+        and sel and sel.kind == "food" and shop_vm.foods and shop_vm.foods[sel.index] or nil
+    if sel_food then
+        render_food_aim(stage, shop_vm, sel_food, nil)
+    else
+        common.set_battle_front_mode(stage, "off")
+    end
     last_stage, last_vm, last_food_offset, ghost_placed = stage, vm, food_offset, {}
     if M.has_active_juice() then M.tick_juice(stage, pool, vm, 0) end
 end

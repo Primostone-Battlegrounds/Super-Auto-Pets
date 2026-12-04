@@ -463,20 +463,21 @@ eq(ingested.lastSound.staticId, audio_catalog.SOUND_IDS.level_up)
 sj.reset()
 eq(sj.is_active(), false)
 
--- 10. Comfortable battle pace (Turtle v4 default) + legacy zero-regression verification
+-- 10. Comfortable battle pace (Turtle v4 default, Wave 2 R7 1x calibrated) + legacy zero-regression verification
 local c_plan = juice.compile(battle.events, battle.events[1].board, {pace = "comfortable"})
 eq(plan.pace, "legacy")
 eq(plan.tailMs, 300)
 eq(plan.popupDur, 300)
 eq(c_plan.pace, "comfortable")
-eq(c_plan.tailMs, 560)
+eq(c_plan.tailMs, 420)
 eq(c_plan.popupDur, 620)
 eq(c_plan.endSeq, plan.endSeq)
 assert(c_plan.endMs > plan.endMs, "comfortable pace must give battles more breathing room than legacy")
 for k, v in pairs({
-    atkDur = 600, windup = 140, lungeEnd = 270, hitstopEnd = 345, recoilEnd = 430, settleEnd = 500,
-    popupDur = 620, flashDur = 165, shakeDur = 160, burstDur = 170, snipeDur = 400, summonDur = 420,
-    faintDur = 360, buffDur = 340, shiftDur = 260, tailMs = 560,
+    atkDur = 780, windup = 175, lungeEnd = 335, normalHitstopEnd = 405, hitstopEnd = 445,
+    recoilEnd = 565, settleEnd = 680, popupDur = 620, flashDur = 165, shakeDur = 160,
+    burstDur = 170, snipeDur = 460, summonDur = 480, faintDur = 440, buffDur = 400,
+    skillDur = 360, skillCastDur = 210, shiftDur = 300, tailMs = 420, emptyTailMs = 180,
 }) do eq(c_plan.cfg[k], v) end
 
 -- start=520ms with fade in 380..520ms
@@ -486,29 +487,29 @@ near(juice.sample(c_start, 380).frontAlpha, 1.0)
 near(juice.sample(c_start, 450).frontAlpha, 0.5)
 near(juice.sample(c_start, 520).frontAlpha, 0.0)
 
--- attack=600ms: windup 0..140, lunge 140..270, hitstop 270..345 (75ms), recoil 345..430, settle 430..500, gap 500..600
+-- attack=780ms: windup 0..175, lunge 175..335, normal hitstop 335..405 (70ms), heavy 335..445 (110ms), recoil ..565, settle ..680, gap 680..780
 local c_hit = juice.compile({attack(1, 2), attack(2, 1), damage(2, 1, 3, 0, board(10, 7)),
     damage(1, 2, 2, 0, board(8, 7))}, board(), {pace = "comfortable"})
 eq(#c_hit.beats, 1)
-eq(c_hit.endMs, 600)
-eq(c_hit.beats[1].commit[3].atMs, 270)
-eq(c_hit.beats[1].commit[4].atMs, 270)
+eq(c_hit.endMs, 780)
+eq(c_hit.beats[1].commit[3].atMs, 335)
+eq(c_hit.beats[1].commit[4].atMs, 335)
 eq(c_hit.sounds[1].soundKey, "impact")
-eq(c_hit.sounds[1].atMs, 270)
-eq(juice.sample(c_hit, 269).cursorSeq, 2)
-eq(juice.sample(c_hit, 270).cursorSeq, 4)
+eq(c_hit.sounds[1].atMs, 335)
+eq(juice.sample(c_hit, 334).cursorSeq, 2)
+eq(juice.sample(c_hit, 335).cursorSeq, 4)
 
--- Normal melee (non-lethal light 3 dmg): 45ms hitstop (270..315ms), subtle squash (1.18, 0.80), light trauma^2 shake
+-- Normal melee (non-lethal light 3 dmg): 70ms hitstop (335..405ms), subtle squash (1.18, 0.80), light trauma^2 shake
 for _, row in ipairs({
     -- t,   dx,     dy,     scaleX, scaleY, rotZ
-    {70,   -2.5,    0.875,  0.975,  1.025,  -2.0},
-    {140, -10.0,    3.5,    0.90,   1.10,   -8.0},
-    {270,  20.0,   -1.5,    1.18,   0.80,   10.0},
-    {314,  20.0,   -1.5,    1.18,   0.80,   10.0},
-    {430,  -6.0,    0.0,    0.94,   1.07,   -4.0},
-    {500,   0.0,    0.0,    1.0,    1.0,     0.0},
-    {550,   0.0,    0.0,    1.0,    1.0,     0.0},
-    {599,   0.0,    0.0,    1.0,    1.0,     0.0},
+    {87.5, -2.5,    0.875,  0.975,  1.025,  -2.0},
+    {175, -10.0,    3.5,    0.90,   1.10,   -8.0},
+    {335,  20.0,   -1.5,    1.18,   0.80,   10.0},
+    {404,  20.0,   -1.5,    1.18,   0.80,   10.0},
+    {565,  -6.0,    0.0,    0.94,   1.07,   -4.0},
+    {680,   0.0,    0.0,    1.0,    1.0,     0.0},
+    {730,   0.0,    0.0,    1.0,    1.0,     0.0},
+    {779,   0.0,    0.0,    1.0,    1.0,     0.0},
 }) do
     local f = juice.sample(c_hit, row[1])
     local p1, p2 = f.poses[1], f.poses[2]
@@ -520,43 +521,43 @@ for _, row in ipairs({
     near(p2.dx, -row[2])
     near(p2.rotZ, -row[6])
 end
--- Whip-snap lunge accelerates late: at early lunge (190ms, lu=0.38) pet stays coiled with no trail, then snaps hard at 235ms with soft trail
-assert(juice.sample(c_hit, 190).poses[1].dx < 0 and juice.sample(c_hit, 190).poses[1].trail == nil,
+-- Whip-snap lunge accelerates late: at early lunge (225ms, lu=0.31) pet stays coiled with no trail, then snaps hard at 295ms with soft trail
+assert(juice.sample(c_hit, 225).poses[1].dx < 0 and juice.sample(c_hit, 225).poses[1].trail == nil,
     "whip-snap lunge must stay coiled early with no premature trail pill")
-assert(juice.sample(c_hit, 235).poses[1].trail ~= nil and juice.sample(c_hit, 235).poses[1].trail.alpha <= 0.60,
+assert(juice.sample(c_hit, 295).poses[1].trail ~= nil and juice.sample(c_hit, 295).poses[1].trail.alpha <= 0.60,
     "fast snap phase must emit a soft velocity-gated trail")
-eq(juice.sample(c_hit, 270).poses[1].hitstop, true)
-eq(juice.sample(c_hit, 314).poses[1].hitstop, true)
-eq(juice.sample(c_hit, 315).poses[1].hitstop, nil)
-eq(juice.sample(c_hit, 270).impacts[1].hitstop, true)
-eq(juice.sample(c_hit, 314).impacts[1].hitstop, true)
-eq(juice.sample(c_hit, 315).impacts[1].hitstop, false)
-eq(#juice.sample(c_hit, 439).impacts, 1)
-eq(#juice.sample(c_hit, 440).impacts, 0)
-near(juice.sample(c_hit, 314).poses[2].flashAlpha, 1.0)
-near(juice.sample(c_hit, 375).poses[2].flashAlpha, 0.5)
-near(juice.sample(c_hit, 435).poses[2].flashAlpha, 0.0)
-local c_hit_sh0 = juice.sample(c_hit, 270).shake
+eq(juice.sample(c_hit, 335).poses[1].hitstop, true)
+eq(juice.sample(c_hit, 404).poses[1].hitstop, true)
+eq(juice.sample(c_hit, 405).poses[1].hitstop, nil)
+eq(juice.sample(c_hit, 335).impacts[1].hitstop, true)
+eq(juice.sample(c_hit, 404).impacts[1].hitstop, true)
+eq(juice.sample(c_hit, 405).impacts[1].hitstop, false)
+eq(#juice.sample(c_hit, 504).impacts, 1)
+eq(#juice.sample(c_hit, 505).impacts, 0)
+near(juice.sample(c_hit, 404).poses[2].flashAlpha, 1.0)
+near(juice.sample(c_hit, 452.5).poses[2].flashAlpha, 0.5)
+near(juice.sample(c_hit, 500).poses[2].flashAlpha, 0.0)
+local c_hit_sh0 = juice.sample(c_hit, 335).shake
 assert(math.abs(c_hit_sh0.x) > 0.5 and math.abs(c_hit_sh0.x) <= 3.0, "light hit trauma^2 shake must be subtle")
-eq(juice.sample(c_hit, 430).shake.x, 0)
-eq(juice.sample(c_hit, 430).shake.y, 0)
+eq(juice.sample(c_hit, 495).shake.x, 0)
+eq(juice.sample(c_hit, 495).shake.y, 0)
 
--- Heavy impact: 86ms hitstop (270..356ms), flush Frame-0 contact, stronger squash (1.36, 0.62), stronger trauma^2 shake, heavy_impact sound
+-- Heavy impact: 110ms hitstop (335..445ms), flush Frame-0 contact, stronger squash (1.36, 0.62), stronger trauma^2 shake, heavy_impact sound
 local c_heavy = juice.compile({attack(1, 2), attack(2, 1), damage(2, 1, 12, 0, heavy_after, 8),
     damage(1, 2, 10, 0, heavy_after, 10)}, heavy_board, {pace = "comfortable"})
 eq(c_heavy.sounds[1].soundKey, "heavy_impact")
 eq(c_heavy.sounds[1].staticId, audio_catalog.SOUND_IDS.heavy_impact)
-eq(c_heavy.sounds[1].atMs, 270)
-eq(juice.sample(c_heavy, 270).poses[1].hitstop, true)
-near(juice.sample(c_heavy, 270).poses[1].dx, 20.0)
-eq(juice.sample(c_heavy, 355).poses[1].hitstop, true)
-eq(juice.sample(c_heavy, 356).poses[1].hitstop, nil)
-near(juice.sample(c_heavy, 270).poses[1].scaleX, 1.36)
-near(juice.sample(c_heavy, 270).poses[1].scaleY, 0.62)
-assert(juice.sample(c_heavy, 235).poses[1].trail ~= nil and juice.sample(c_heavy, 235).poses[1].trail.w > 48)
-local c_heavy_sh0 = juice.sample(c_heavy, 270).shake
+eq(c_heavy.sounds[1].atMs, 335)
+eq(juice.sample(c_heavy, 335).poses[1].hitstop, true)
+near(juice.sample(c_heavy, 335).poses[1].dx, 20.0)
+eq(juice.sample(c_heavy, 444).poses[1].hitstop, true)
+eq(juice.sample(c_heavy, 445).poses[1].hitstop, nil)
+near(juice.sample(c_heavy, 335).poses[1].scaleX, 1.36)
+near(juice.sample(c_heavy, 335).poses[1].scaleY, 0.62)
+assert(juice.sample(c_heavy, 295).poses[1].trail ~= nil and juice.sample(c_heavy, 295).poses[1].trail.w > 48)
+local c_heavy_sh0 = juice.sample(c_heavy, 335).shake
 assert(math.abs(c_heavy_sh0.x) > math.abs(c_hit_sh0.x) * 3, "heavy hit trauma^2 shake must dwarf light hit")
-eq(juice.sample(c_heavy, 550).shake.x, 0)
+eq(juice.sample(c_heavy, 615).shake.x, 0)
 
 -- Popup 620ms: 0..110 pop-in (stratified peak 1.24 for medium 4-dmg hit), 110..380 solid hold, 380..620 fade
 local c_pop = juice.compile({damage(2, 1, 4, 0, board(10, 6))}, board(), {pace = "comfortable"})
@@ -569,22 +570,22 @@ near(juice.sample(c_pop, 380).popups[1].alpha, 1.0)
 near(juice.sample(c_pop, 500).popups[1].alpha, 0.5)
 assert(juice.sample(c_pop, 619).popups[1].alpha > 0 and juice.sample(c_pop, 619).popups[1].alpha < 0.01)
 eq(#juice.sample(c_pop, 620).popups, 0)
--- Attack popup emitted at 270ms remains visible after beat.endMs=600ms until 270+620=890ms
-near(juice.sample(c_hit, 270 + 320).popups[1].alpha, 1.0)
-eq(#juice.sample(c_hit, 270 + 619).popups, 2)
-eq(#juice.sample(c_hit, 270 + 620).popups, 0)
+-- Attack popup emitted at 335ms remains visible after beat.endMs=780ms until 335+620=955ms
+near(juice.sample(c_hit, 335 + 320).popups[1].alpha, 1.0)
+eq(#juice.sample(c_hit, 335 + 619).popups, 2)
+eq(#juice.sample(c_hit, 335 + 620).popups, 0)
 
--- All standalone comfortable beat durations + result 440ms + tailMs 560ms = 1000ms
+-- All standalone comfortable beat durations + result 440ms + tailMs 420ms = 860ms
 for _, pair in ipairs({
     {{type = "damage", uid = 2, source_uid = 1, health_loss = 2}, 260},
-    {{type = "snipe", uid = 1, target_uid = 2}, 400},
-    {{type = "skill", uid = 1}, 320},
-    {{type = "knock_out", uid = 1}, 320},
-    {{type = "buff", uid = 1, delta_attack = 1, delta_health = 1}, 340},
-    {{type = "perk", uid = 1, perk = "melon"}, 280},
-    {{type = "shield", uid = 1, amount = 5}, 280},
-    {{type = "summon", side = "player", slot = 1, board = replacement}, 420},
-    {{type = "faint", uid = 1, board = empty}, 360},
+    {{type = "snipe", uid = 1, target_uid = 2}, 460},
+    {{type = "skill", uid = 1}, 360},
+    {{type = "knock_out", uid = 1}, 360},
+    {{type = "buff", uid = 1, delta_attack = 1, delta_health = 1}, 400},
+    {{type = "perk", uid = 1, perk = "melon"}, 340},
+    {{type = "shield", uid = 1, amount = 5}, 340},
+    {{type = "summon", side = "player", slot = 1, board = replacement}, 480},
+    {{type = "faint", uid = 1, board = empty}, 440},
     {{type = "swallow", uid = 3, source_uid = 2, board = board()}, 340},
     {{type = "transform", uid = 1, board = transformed}, 340},
     {{type = "result", outcome = "win"}, 440},
@@ -593,12 +594,22 @@ for _, pair in ipairs({
     eq(p_one.endMs, pair[2])
 end
 local c_res = juice.compile({{type = "result", outcome = "win"}}, board(), {pace = "comfortable"})
-eq(c_res.endMs + c_res.tailMs, 1000)
+eq(c_res.endMs + c_res.tailMs, 860)
 
--- 1x / 2x / 3x determinism in comfortable pace: identical final state and event sequence order
+-- 1x / 2x / 3x determinism & exact linear speed ratio (single dt * speed, zero speed^2) + pause/resume + empty-board draw
+local ratio_clocks = {}
 for speed = 1, 3 do
     local cp = juice.player(c_plan)
     cp.set_speed(speed)
+    cp.update(0.100)
+    ratio_clocks[speed] = cp.clock_ms()
+    near(ratio_clocks[speed], 100 * speed, 1e-4)
+    cp.toggle_pause()
+    cp.update(0.250)
+    near(cp.clock_ms(), 100 * speed, 1e-4)
+    cp.toggle_pause()
+    cp.update(0.050)
+    near(cp.clock_ms(), 150 * speed, 1e-4)
     local seen_seq, prev_seq = {}, 0
     for _ = 1, math.ceil((c_plan.endMs + c_plan.tailMs) / (37 * speed)) + 2 do
         local f = cp.update(0.037)
@@ -609,14 +620,24 @@ for speed = 1, 3 do
     assert(#seen_seq > 0 and seen_seq[#seen_seq] == c_plan.endSeq)
     final(cp.skip_to_end())
 end
+near(ratio_clocks[2] / ratio_clocks[1], 2.0, 1e-6)
+near(ratio_clocks[3] / ratio_clocks[1], 3.0, 1e-6)
+
+-- Empty-board draw preserves emptyTailMs=180
+do
+    local draw_b = turtle.resolve({pet("fish", 1, 2, nil, 3)}, {pet("pig", 2, 2, nil, 3)}, 17)
+    local dp = juice.compile(draw_b.events, nil, {pace = "comfortable"})
+    eq(dp.tailMs, 180)
+    eq(juice.player(dp).skip_to_end().result.outcome, "draw")
+end
 
 -- Battle controller defaults to comfortable pace and consumes plan.tailMs
 local battle_ctrl_mod = require("turtle_battle_controller")
 local bctrl = battle_ctrl_mod.new({speed = 1})
 assert(bctrl:load(battle.events))
 eq(bctrl.plan.pace, "comfortable")
-eq(bctrl.plan.tailMs, 560)
-eq(bctrl.total_ms, bctrl.plan.endMs + 560)
+eq(bctrl.plan.tailMs, 420)
+eq(bctrl.total_ms, bctrl.plan.endMs + 420)
 
 -- 11. A7 Regression Suite: Lethal Off-Screen Knockback, UID Lifecycle, Simultaneous Deaths, Summon Isolation & Playback Parity
 local STAGE_HALF_W = 640
@@ -1177,12 +1198,12 @@ end
 
 -- 12g. Accessibility: reduceFlash explicit & derived from reduceMotion attenuates white flashes, starbursts, and glows
 do
-    local heavy_f = juice.sample(c_heavy, 270)
-    local rf_explicit = juice.sample(c_heavy, 270, {reduceFlash = true})
-    local rf_derived = juice.sample(c_heavy, 270, {reduceMotion = true})
-    local rf_disabled = juice.sample(c_heavy, 270, {reduceMotion = true, reduceFlash = false})
+    local heavy_f = juice.sample(c_heavy, 335)
+    local rf_explicit = juice.sample(c_heavy, 335, {reduceFlash = true})
+    local rf_derived = juice.sample(c_heavy, 335, {reduceMotion = true})
+    local rf_disabled = juice.sample(c_heavy, 335, {reduceMotion = true, reduceFlash = false})
     eq(heavy_f.poses[2].flashColor, "#FFF4C2")
-    eq(juice.sample(c_hit, 270).poses[2].flashColor, "#FFFDF5")
+    eq(juice.sample(c_hit, 335).poses[2].flashColor, "#FFFDF5")
     near(heavy_f.poses[2].flashAlpha, 1.0)
     eq(rf_explicit.poses[2].flashColor, "#FFD89B")
     assert(rf_explicit.poses[2].flashAlpha <= 0.36, "reduceFlash must attenuate hit flash to soft tint")
@@ -1264,7 +1285,7 @@ do
 
     -- Verify weak defender (3-Atk Turtle) does NOT inherit Rhino's 14-Atk crimson lunge trail
     local atk1 = hp.beats[2]
-    local snap_f = juice.sample(hp, atk1.startMs + 235)
+    local snap_f = juice.sample(hp, atk1.startMs + 295)
     assert(snap_f.poses[1].trail and snap_f.poses[1].trail.color == "#FF6E40", "14-Atk Rhino must emit heavy trail")
     assert(snap_f.poses[3].trail and snap_f.poses[3].trail.color ~= "#FF6E40", "3-Atk Turtle must emit light trail, not Rhino heavy trail")
 
@@ -1363,7 +1384,7 @@ do
     for _, c in ipairs(p.beats[2].cues) do
         if c.dmgKind == "splash" then splashes[#splashes + 1] = {c.atMs, c.x} end
     end
-    same(splashes, {{854, 150}, {982, -150}})
+    same(splashes, {{919, 150}, {1047, -150}})
 
     local player = juice.player(p)
     local previous, appearances = {}, {}
