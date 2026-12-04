@@ -4,7 +4,7 @@
 //   - Tactile 3D beveled CTAs (6px bottom lip on IMG.whitePlate 107370, >= 6:1 contrast)
 //   - Strictly contextual Shop Freeze & Sell (hidden + hit disabled when inapplicable)
 //   - Shared 13-slot PortraitPool: 11x44L + 2x20L (524 layers, maxChildren 45 <= 48, zero truncation)
-//   - Total controls <= 960 (Wave 0B: 942 --solo / 944 --with-friend)
+//   - Total controls <= 960 (Wave 2: 956 --solo / 958 --with-friend)
 
 import { IMG, PALETTE, btn3D, btnFlat, btnIconFloat, container, hit, img, pillFlat, txt } from './turtle_theme.mjs';
 
@@ -62,26 +62,40 @@ function makePortraitSlot(index, layers) {
 
 function buildSceneBg() {
   return container('SceneBg', [0, 0], [1280, 720], [
-    // Soft storybook day sky: sun far-left, fluffy cloud right (zero collision with title/tooltips)
+    // Far layer: sunlit sky, sun far-left, fluffy storybook clouds & distant mountain ridge
     img('SunCore', [-512, 238], [92, 92], PALETTE.sunCore, IMG.disc),
     img('CloudL', [328, 250], [196, 58], PALETTE.cloud, IMG.cloudA, { opacity: 0.92 }),
+    img('CloudR', [-304, 260], [148, 44], PALETTE.cloud, IMG.cloudB, { opacity: 0.86 }),
+    img('MtnFarL', [-430, 182], [360, 128], PALETTE.mtnFarL, IMG.triangle, { opacity: 0.62 }),
 
     // Rolling storybook hill & sunlit pastel pasture lawn
     img('HillFarL', [0, 118], [1280, 184], PALETTE.hillFar, IMG.circle),
     img('MeadowBase', [0, -108], [1280, 504], PALETTE.meadowBase),
 
-    // Battle right-half: desaturated warm dusk terracotta mesa (hidden in Shop/Lobby)
+    // Midground pasture props anchored cleanly along the y=144 horizon
+    img('TreeL', [-576, 178], [98, 122], PALETTE.bushDark, IMG.pineTree, { opacity: 0.92 }),
+    img('BushMidL', [-498, 148], [114, 46], PALETTE.bushMid, IMG.bushA, { opacity: 0.94 }),
+    img('FenceProp', [556, 148], [116, 50], PALETTE.fenceWood, IMG.fence, { opacity: 0.92 }),
+
+    // Battle right-half: reusable biome pool (Dusk Canyon / Twilight Pine / Amethyst Cavern, hidden in Shop/Lobby)
     container('BattleRightBg', [320, 0], [640, 720], [
       img('MesaSkyTop', [0, 210], [640, 300], PALETTE.mesaSkyTop),
+      img('BiomePeakL', [-118, 178], [248, 132], PALETTE.mesaPeakL, IMG.triangle, { opacity: 0.84 }),
+      img('BiomePeakR', [174, 186], [272, 146], PALETTE.mesaPeakR, IMG.triangle, { opacity: 0.80 }),
       img('MesaHillNear', [40, 108], [560, 172], PALETTE.mesaHillNear, IMG.circle),
       img('MesaGround', [0, -108], [640, 504], PALETTE.mesaGround),
+      img('BiomePropA', [236, 168], [98, 108], PALETTE.mesaProp, IMG.boulder, { opacity: 0.94 }),
+      img('BiomeSeam', [-318, 0], [4, 720], PALETTE.vfxWhite, IMG.rect, { opacity: 0.30 }),
     ], { visible: false, active: false }),
 
-    // Soft oatmeal-sand pasture tabletop & warm biscuit-linen dock (visible in Shop & Lobby)
+    // Warm sunlit pasture sand lane & grounded timber action dock (visible in Shop & Lobby)
     container('WoodShelfBg', [0, -196], [1280, 328], [
       img('WoodSurface', [0, 42], [1280, 244], PALETTE.woodOak),
       img('DockSurface', [0, -122], [1280, 84], PALETTE.woodDock),
     ]),
+
+    // Foreground meadow wildflower cluster (visible in Lobby & Battle, hidden in Shop)
+    img('FgFlower', [-580, -238], [52, 46], PALETTE.flowerCream, IMG.flower, { opacity: 0.90 }),
   ]);
 }
 
@@ -170,6 +184,8 @@ function buildTopHud() {
 
 function buildLobbyFront(friendDuel) {
   return container('LobbyFront', [0, 0], [1280, 720], [
+    img('BrandBunting', [0, 326], [640, 56], '#FFF8E6', IMG.bunting, { opacity: 0.92 }),
+    img('BrandMedallion', [-198, 250], [56, 56], PALETTE.lvGold, IMG.pawMedallion, { opacity: 0.96 }),
     txt('TitleText', [0, 250], [520, 88], '小动物自走棋', 50, PALETTE.creamText, {
       outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 0.95,
     }),
@@ -264,7 +280,7 @@ function makeRewardSlot() {
 
 function buildShopFront() {
   return container('ShopFront', [0, 0], [1280, 720], [
-    txt('FrontSign', [194, 58], [136, 34], '我方前排', 16, '#265224', { background: PALETTE.parchmentGreen, backgroundOpacity: 0.92 }),
+    txt('FrontSign', [194, 58], [136, 34], '我方前排', 16, PALETTE.inkOutline, { background: PALETTE.shopSignBg, backgroundOpacity: 0.94 }),
     ...pillFlat('BtnFoodNext', [440, -56], [116, 34], '更多食物 ›', PALETTE.ctaParchment, PALETTE.inkText, 16, { txtOpts: { visible: false }, hitOpts: { active: false } }),
 
     container('Tooltip', [-240, 12], [376, 128], [
@@ -362,7 +378,7 @@ function buildSettlementFront() {
     img('RoundIcon', [132, 122], [24, 24], '#FFFFFF', IMG.hourglass),
 
     ...pillFlat('BtnReplay', [-248, -226], [204, 58], '回看最后一战', PALETTE.ctaWalnut, PALETTE.inkText, 19),
-    ...pillFlat('BtnNextRound', [0, -226], [230, 62], '进入下一轮', PALETTE.ctaPrimary, PALETTE.creamText, 22),
+    ...btn3D('BtnNextRound', [0, -226], [236, 62], '进入下一轮', IMG.whitePlate, PALETTE.ctaPrimary, PALETTE.ctaPrimaryLip, PALETTE.creamText, 22),
     ...pillFlat('BtnToLobby', [248, -226], [204, 58], '返回大厅', PALETTE.ctaWalnut, PALETTE.inkText, 19),
   ], { visible: false, active: false });
 }

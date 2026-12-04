@@ -28,12 +28,21 @@ local C_BTN_DANGER_LIP = common.hex(T.cta_danger_lip)
 local C_BTN_EXIT_SOFT = common.hex(T.cta_exit_soft)
 local C_BTN_EXIT_INK = common.hex(T.cta_exit_ink)
 local C_BTN_DISABLED = common.hex(T.cta_disabled)
+local C_BTN_DISABLED_LIP = common.hex(T.cta_disabled_lip or "#A69B87")
 local C_BTN_DISABLED_INK = common.hex(T.cta_disabled_ink)
+local C_BTN_CHAMPION = common.hex(T.cta_champion or "#B5740A")
+local C_BTN_CHAMPION_LIP = common.hex(T.cta_champion_lip or "#7A4C05")
 local C_SEC_GREEN_BG = common.hex(T.parchment_green)
 local C_SEC_GREEN_INK = common.hex("#215226")
 local C_SEC_TEAL_BG = common.hex(T.parchment_teal)
 local C_SEC_TEAL_INK = common.hex("#1A4D63")
+local C_SHOWCASE_WIN = common.hex(T.parchment_green)
+local C_SHOWCASE_CHAMPION = common.hex(T.parchment_gold or "#FFF3D1")
+local C_SHOWCASE_LOSS = common.hex(T.parchment_rose or "#F7E8E5")
+local C_SHOWCASE_DRAW = common.hex(T.parchment_warm)
+local C_SHADOW_MEADOW = common.hex(T.pad_shadow or "#5C8A47", 110)
 local C_WIN = common.hex(T.cta_primary)
+local C_CHAMPION = common.hex(T.cta_champion or "#B5740A")
 local C_LOSS = common.hex(T.cta_danger)
 local C_DRAW = common.hex(T.cta_honey)
 
@@ -217,6 +226,26 @@ function M.render_lobby(stage, pool, vm, clock, online_lb, unavailable_message)
     end
     front:GetChild("LobbyTip").text = tip_text
 
+    -- Ground the 3 Lobby mascots on soft meadow shadows by reusing idle UnitBases/TeamPad2..4 (0 extra controls)
+    local bases = common.opt_child(stage, "UnitBases")
+    if bases and common.opt_child(bases, "TeamPad2") then
+        common.set_vis(bases, true)
+        common.set_img_vis(common.opt_child(bases, "TeamPad1"), false)
+        common.set_img_vis(common.opt_child(bases, "TeamPad5"), false)
+        for i = 1, 5 do common.set_img_vis(common.opt_child(bases, "OfferFrame" .. i), false) end
+        for i = 1, 2 do common.set_img_vis(common.opt_child(bases, "FoodFrame" .. i), false) end
+        common.set_img_vis(common.opt_child(bases, "RewardFrame"), false)
+        for i = 1, 3 do
+            local pad = common.opt_child(bases, "TeamPad" .. (i + 1))
+            if pad then
+                pad:SetAnchoredPosition(common.COORDS.lobby_mascot_x[i], common.COORDS.lobby_mascot_y - 38)
+                pad:SetSizeDelta(116, 22)
+                pad.imageColor = C_SHADOW_MEADOW
+                common.set_img_vis(pad, true)
+            end
+        end
+    end
+
     if pool.begin_frame then pool.begin_frame("lobby") else pool.clear_all() end
     local t = clock or 0
     for i = 1, 3 do
@@ -368,10 +397,17 @@ function M.render_settlement(stage, pool, vm)
 
     local title_node = front:GetChild("ResultTitle")
     title_node.text = s.final_title or s.outcome_label or "对局结算"
+    local is_loss = (show_ended and not show_victory) or s.outcome == "loss"
+    local is_win = (not show_victory) and (s.outcome == "win")
     pcall(function()
-        title_node.fontColor = (show_victory or s.outcome == "win") and C_WIN
-            or (s.outcome == "loss" and C_LOSS or C_DRAW)
+        title_node.fontColor = show_victory and C_CHAMPION
+            or (is_win and C_WIN or (is_loss and C_LOSS or C_DRAW))
     end)
+    local showcase = common.opt_child(base, "Showcase")
+    if showcase then
+        showcase.imageColor = show_victory and C_SHOWCASE_CHAMPION
+            or (is_win and C_SHOWCASE_WIN or (is_loss and C_SHOWCASE_LOSS or C_SHOWCASE_DRAW))
+    end
 
     -- Graphical Stats Ribbon: Trophy + Wins/Place | 5 Crimson/Grey Hearts | Hourglass + Dynamic Showcase Heading
     local win_val = stage:GetChild("WinVal")
@@ -411,12 +447,20 @@ function M.render_settlement(stage, pool, vm)
     })
 
     local next_lbl
+    local next_waiting = false
     if s.authority == "server" then
         next_lbl = s.ended and "返回大厅" or (s.can_next_round and "确认下一轮" or "等待下一轮")
+        next_waiting = (not s.ended) and (not s.can_next_round)
     else
         next_lbl = s.can_next_round and "进入下一轮" or (s.can_fast_forward and "快进终局" or "再来一局")
     end
     front:GetChild("BtnNextRoundLabel").text = next_lbl
+    local next_bg = next_waiting and C_BTN_DISABLED or (show_victory and C_BTN_CHAMPION or C_BTN_PRIMARY)
+    local next_lip = next_waiting and C_BTN_DISABLED_LIP or (show_victory and C_BTN_CHAMPION_LIP or C_BTN_PRIMARY_LIP)
+    local next_ink = next_waiting and C_BTN_DISABLED_INK or C_TEXT_CREAM
+    style_btn_face(front, "BtnNextRound", next_bg, next_ink)
+    local next_lip_n = common.opt_child(front, "BtnNextRoundLip")
+    if next_lip_n then next_lip_n.imageColor = next_lip end
     style_btn_face(front, "BtnReplay", s.can_replay_battle and C_BTN_CREAM or C_BTN_DISABLED,
         s.can_replay_battle and C_TEXT_INK or C_BTN_DISABLED_INK)
 
