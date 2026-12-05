@@ -9,11 +9,13 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import cv2
 import numpy as np
@@ -25,7 +27,8 @@ if str(ART_FIT_DIR) not in sys.path:
 
 import primitives
 from fitter import extract_eye_groups, extract_face_features
-from qa_gate import VERIFIED_PRIMITIVES, run_qa_audit, validate_export_gate
+from qa_gate import VERIFIED_PRIMITIVES, _count_significant_components, run_qa_audit, validate_export_gate
+from render_utils import load_lua_portraits
 
 
 def _draw_synthetic_colored_eye_with_body_highlight() -> np.ndarray:
@@ -79,6 +82,38 @@ def _draw_synthetic_boar_snout_trap() -> np.ndarray:
 
 
 class ArtPipelineQATests(unittest.TestCase):
+    def test_mirrored_asymmetric_sprite_matches_parent_reflection(self) -> None:
+        # An asymmetric trimmed sprite with non-uniform scale and 3D rotation.
+        alpha = np.zeros((21, 35), dtype=np.float32)
+        alpha[2:19, 3:12] = 1.0
+        alpha[13:18, 12:30] = 0.7
+        layer = {"image": 100181, "x": 6.3, "y": -3.5, "w": 41.1, "h": 24.3,
+                 "rz": 37, "rx": 17, "ry": 23, "r": 100, "g": 60, "b": 27}
+
+        with patch.object(primitives, "load_restored_sprite_alpha", return_value=alpha):
+            for size in (62, 95, 125):
+                right = np.asarray(primitives.render_layers_rgba([layer], size))
+                left = np.asarray(primitives.render_layers_rgba([layer], size, mirrored=True))
+                np.testing.assert_array_equal(left, right[:, ::-1])
+
+    @unittest.skipUnless(any(shutil.which(lua) for lua in ("lua5.4", "lua5.3", "lua")), "Lua not installed")
+    def test_launch_portrait_head_coverage_and_dirty_rat_tail_island(self) -> None:
+        portraits = load_lua_portraits(REPO_ROOT, ["otter", "dirty_rat"])
+        for name, head_roi in (("otter", (270, 55, 290, 77)), ("dirty_rat", (317, 102, 332, 119))):
+            with self.subTest(portrait=name):
+                canvas, layers = portraits[name]
+                rgba = primitives.render_layers_rgba(layers, 400, coord_span=canvas, supersample=4)
+                solid = (np.asarray(rgba.getchannel("A")) >= 128).astype(np.uint8)
+                exterior = np.pad(solid, 1)
+                cv2.floodFill(exterior, None, (0, 0), 2, flags=4)
+                x0, y0, x1, y1 = head_roi
+                enclosed_gap = (exterior[1:-1, 1:-1] == 0)[y0:y1, x0:x1]
+                self.assertEqual(_count_significant_components(enclosed_gap, min_area=8), 0)
+                # The large open area between the tail and body remains exterior.
+                self.assertEqual(exterior[260, 96], 2)
+                if name == "dirty_rat":
+                    self.assertEqual(_count_significant_components(solid, min_area=16), 1)
+
     def test_colored_eye_not_hijacked_by_body_highlight(self) -> None:
         """Anti-example 1: body dark+white highlight MUST NOT hijack eyes or skip colored-eye detection."""
         rgba = _draw_synthetic_colored_eye_with_body_highlight()

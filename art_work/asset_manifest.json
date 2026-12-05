@@ -637,7 +637,7 @@
       ],
       "fit_route": "Route_B2_v6.5_paired_outline",
       "fitted_json": "art_work/rollout/dirty_rat.json",
-      "layer_count": 44,
+      "layer_count": 43,
       "canvas": 100,
       "no_auto_rim": true,
       "metrics": {
@@ -652,7 +652,16 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-67",
+        "defect": "ART-03",
+        "base_revision": "3adc427fae06a113948a26f6edf7368146ccc432",
+        "method": "production_lua_calibration",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "c5d20619ce732e83494b55c3e68abe2900f51ce3fc8f03ed931a70c151e6d43d"
+      }
     },
     "pet.dodo": {
       "id": "dodo",
@@ -1225,15 +1234,15 @@
       "canvas": 100,
       "no_auto_rim": true,
       "metrics": {
-        "silhouette_iou": 0.9532,
-        "bleed_ratio": 0.0156,
-        "weighted_psnr": 18.93,
-        "face_roi_psnr": 14.1,
-        "fg_psnr": 14.34,
+        "silhouette_iou": 0.9151,
+        "bleed_ratio": 0.0069,
+        "weighted_psnr": 21.83,
+        "face_roi_psnr": 16.76,
+        "fg_psnr": 16.35,
         "rendered_components": 1,
         "eyes_rendered": 1,
         "eyes_in_master": 1,
-        "thin_appendage_recall": 0.9299
+        "thin_appendage_recall": 0.8959
       },
       "remediated_round": "m2_batch_c_v7",
       "target_lua": "src/autopets/art_turtle_t4_t6.lua",
@@ -1243,12 +1252,19 @@
       "review_status": "m2_verified",
       "anchor_file": "art_work/anchors/mammoth.json",
       "anchor_sha256": "0f9548e00fbb98981803aa47f3174d4d01d7b2c2ca8e9f805f55daf900c0de9e",
-      "fitted_json_sha256": "fb64d643fd625f783dab6ee2fd246137be8430e7397042330216a641b63afd3f",
+      "fitted_json_sha256": "1438d20469d620ebfd86fa04064c81cd6bcfa0960760c08b2c0986f91a3f2358",
       "prompt_ref": "art_work/prompts/m2_batch_c_prompts.json",
       "fitter_version": "v7.0_anchored_paired_outline",
       "fitter_sha256": "f7686e4cc4b7620c785b810932ae2b2c1c6164938e84c3fb4e13bbeb78832ab7",
       "qa_pass": true,
-      "qa_flags": []
+      "qa_flags": [],
+      "calibration": {
+        "work_item": "TASK-67",
+        "defect": "ART-05",
+        "base_revision": "3adc427fae06a113948a26f6edf7368146ccc432",
+        "method": "master_guided_structural_fit",
+        "base_fitted_json_sha256": "fb64d643fd625f783dab6ee2fd246137be8430e7397042330216a641b63afd3f"
+      }
     },
     "pet.monkey": {
       "id": "monkey",
@@ -1346,7 +1362,16 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-67",
+        "defect": "ART-01",
+        "base_revision": "3adc427fae06a113948a26f6edf7368146ccc432",
+        "method": "production_lua_calibration",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "e76bd8a8a6046cff2d62af5707d975fc077c9cd3d3144574b5468baa86dec150"
+      }
     },
     "pet.ox": {
       "id": "ox",
@@ -1463,11 +1488,11 @@
       "canvas": 100,
       "no_auto_rim": true,
       "metrics": {
-        "silhouette_iou": 0.9574,
-        "bleed_ratio": 0.0079,
-        "weighted_psnr": 19.94,
-        "face_roi_psnr": 12.97,
-        "fg_psnr": 13.86,
+        "silhouette_iou": 0.981,
+        "bleed_ratio": 0.0077,
+        "weighted_psnr": 21.37,
+        "face_roi_psnr": 14.34,
+        "fg_psnr": 15.88,
         "rendered_components": 1,
         "eyes_rendered": 2,
         "eyes_in_master": 2
@@ -1480,12 +1505,19 @@
       "review_status": "m1_verified",
       "anchor_file": "art_work/anchors/penguin.json",
       "anchor_sha256": "70912f2a9cde45e866840b60c4c088b4bda93b0ff2b8077fe0a217c561aa1743",
-      "fitted_json_sha256": "181ab9a59ba941393d2e23fde046651c1c0686be8f7913e8d87a341a662fe202",
+      "fitted_json_sha256": "a304d0d42ec15bc5bd49e50d663651ab083f142d018fb8c6bc17c7d5c81a1873",
       "prompt_ref": "art_work/prompts/m1_rep7_prompts.json",
       "fitter_version": "v7.0",
       "fitter_sha256": "468de2ab8b0af8d5be505e7161953d6a41782ec1d6016436793ab57cda782b40",
       "qa_pass": true,
-      "qa_flags": []
+      "qa_flags": [],
+      "calibration": {
+        "work_item": "TASK-67",
+        "defect": "ART-02",
+        "base_revision": "3adc427fae06a113948a26f6edf7368146ccc432",
+        "method": "master_guided_layer_calibration",
+        "base_fitted_json_sha256": "181ab9a59ba941393d2e23fde046651c1c0686be8f7913e8d87a341a662fe202"
+      }
     },
     "pet.pig": {
       "id": "pig",
@@ -1995,7 +2027,16 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-67",
+        "defect": "ART-04",
+        "base_revision": "3adc427fae06a113948a26f6edf7368146ccc432",
+        "method": "production_lua_calibration",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "a01d798c690b21130784accb8324f593b3560135a1f549096611bd2cbad6db19"
+      }
     },
     "pet.spider": {
       "id": "spider",
@@ -2152,11 +2193,11 @@
       "canvas": 100,
       "no_auto_rim": true,
       "metrics": {
-        "silhouette_iou": 0.9609,
-        "bleed_ratio": 0.0135,
-        "weighted_psnr": 20.36,
+        "silhouette_iou": 0.9567,
+        "bleed_ratio": 0.0161,
+        "weighted_psnr": 20.27,
         "face_roi_psnr": 13.96,
-        "fg_psnr": 12.35,
+        "fg_psnr": 12.36,
         "rendered_components": 1,
         "eyes_rendered": 2,
         "eyes_in_master": 2,
@@ -2170,12 +2211,19 @@
       "review_status": "m2_verified",
       "anchor_file": "art_work/anchors/turkey.json",
       "anchor_sha256": "7db1c98ba0cf20cab3b7c404b1785ebd5e978a57209a0da98c08eb6cba995b1d",
-      "fitted_json_sha256": "05c197455d166e5fad1030e9c9270675d606132799cebde07050b20474d22a12",
+      "fitted_json_sha256": "7729f72baa69f5c6ede9c4a44f2730d3e65f9444cf29e30d6ae9a56866ad9f25",
       "prompt_ref": "art_work/prompts/m2_batch_d_prompts.json",
       "fitter_version": "v7.0_anchored_paired_outline",
       "fitter_sha256": "f7686e4cc4b7620c785b810932ae2b2c1c6164938e84c3fb4e13bbeb78832ab7",
       "qa_pass": true,
-      "qa_flags": []
+      "qa_flags": [],
+      "calibration": {
+        "work_item": "TASK-67",
+        "defect": "ART-06",
+        "base_revision": "3adc427fae06a113948a26f6edf7368146ccc432",
+        "method": "master_guided_layer_calibration",
+        "base_fitted_json_sha256": "05c197455d166e5fad1030e9c9270675d606132799cebde07050b20474d22a12"
+      }
     },
     "pet.turtle": {
       "id": "turtle",
