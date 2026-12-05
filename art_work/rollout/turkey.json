@@ -15,22 +15,20 @@
   "qa_flags": [],
   "metrics": {
     "layers": 44,
-    "silhouette_iou": 0.9609,
-    "bleed_ratio": 0.0135,
-    "fg_psnr": 12.35,
-    "weighted_psnr": 20.36,
+    "silhouette_iou": 0.9567,
+    "bleed_ratio": 0.0161,
+    "fg_psnr": 12.36,
+    "weighted_psnr": 20.27,
     "face_roi_psnr": 13.96,
     "prim_counts": {
-      "100002": 35,
-      "100181": 7,
+      "100002": 37,
+      "100181": 5,
       "100157": 2
     },
     "tri_3d_count": 0,
-    "runtime_sec": 9.06,
     "mode": "B2",
     "budget": 44,
     "fitter_version": "v7.0",
-    "outline_t_u": 2.45,
     "eyes_in_master": 2,
     "eyes_rendered": 2,
     "rendered_eyes": [
@@ -69,14 +67,6 @@
         ]
       }
     ],
-    "spiky_peaks_detected": 0,
-    "pass_counts": {
-      "base_paired_parts": 13,
-      "base_layers": 26,
-      "cel_and_fg_layers": 13,
-      "face_layers": 5
-    },
-    "total_sec": 9.73,
     "qa_audit": {
       "eyes_in_master": 2,
       "eyes_rendered": 2,
@@ -88,7 +78,7 @@
       "bright_feature_px": 0,
       "bright_feature_recall": 1.0,
       "signature_spots_px": 11804,
-      "signature_spots_recall": 0.7262,
+      "signature_spots_recall": 0.7278,
       "anchor_checked": true,
       "qa_flags": [],
       "qa_pass": true
@@ -163,7 +153,7 @@
     },
     {
       "image": 100181,
-      "x": -0.0,
+      "x": 0.0,
       "y": -36.4,
       "w": 23.9,
       "h": 13.5,
@@ -206,15 +196,15 @@
       "rz": 74.6
     },
     {
-      "image": 100181,
-      "x": 25.4,
-      "y": -5.7,
-      "w": 33.2,
-      "h": 20.8,
+      "image": 100002,
+      "x": 22.0,
+      "y": -2.9,
+      "w": 16.8,
+      "h": 30.0,
       "r": 50,
       "g": 25,
       "b": 11,
-      "rz": 79.8
+      "rz": 4
     },
     {
       "image": 100181,
@@ -306,7 +296,7 @@
     },
     {
       "image": 100181,
-      "x": -0.0,
+      "x": 0.0,
       "y": -36.4,
       "w": 15.1,
       "h": 6.0,
@@ -349,15 +339,15 @@
       "rz": 74.6
     },
     {
-      "image": 100181,
-      "x": 25.4,
-      "y": -5.7,
-      "w": 23.8,
-      "h": 12.8,
+      "image": 100002,
+      "x": 21.9,
+      "y": -2.0,
+      "w": 13.6,
+      "h": 26.7,
       "r": 224,
       "g": 158,
       "b": 96,
-      "rz": 79.8
+      "rz": 4
     },
     {
       "image": 100181,
@@ -579,5 +569,12 @@
       "b": 255,
       "rz": 0.0
     }
-  ]
+  ],
+  "calibration": {
+    "work_item": "TASK-67",
+    "defect": "ART-06",
+    "base_revision": "3adc427fae06a113948a26f6edf7368146ccc432",
+    "method": "master_guided_layer_calibration",
+    "base_fitted_json_sha256": "05c197455d166e5fad1030e9c9270675d606132799cebde07050b20474d22a12"
+  }
 }

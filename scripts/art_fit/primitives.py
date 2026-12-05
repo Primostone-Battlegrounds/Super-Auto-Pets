@@ -399,18 +399,18 @@ def rasterize_layer_mask_roi(
     if w <= 0.15 or h <= 0.15 or alpha_255 <= 0.5:
         return None
 
-    # Handle horizontal mirror cleanly (mirror world X and invert rotation signs)
-    if mirrored:
-        x = -x
-        rz = -rz
-        ry = -ry
-
     bbox = layer_bbox_px(x, y, w, h, rx, ry, rz, canvas_px, coord_span, pad=2)
     if bbox is None:
         return None
     x0, y0, x1, y1 = bbox
 
     a, b, c, d = rotation_matrix_2d(rx, ry, rz)
+    if mirrored:
+        # The parent negates world X after the child's rotation, including asymmetric sprite texels.
+        x = -x
+        a, c = -a, -c
+        x0, x1 = canvas_px - x1, canvas_px - x0
+        bbox = (x0, y0, x1, y1)
     det = a * d - b * c
     if abs(det) < 1e-6:
         return None

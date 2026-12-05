@@ -32,29 +32,29 @@
 
 ## 3. 官方已实测图元白名单（17 个）
 
-所有扩展图元均已通过 Beyond Simulator 实绘染色、旋转、非均匀拉伸、镜像与透明叠加测试（`art_work/probes/verified-primitives.json`、`verified-primitives-sim.png`）。
+所有扩展图元均已通过 Beyond Simulator 实绘染色、旋转、非均匀拉伸、镜像与透明叠加测试。生产 ID 以 `src/autopets/art_palette.lua` 为准，官方客户端结果单独记录。
 
 | 分类 | Image ID | 调色板别名 (`palette.v5`) | 备注与平台限制 |
 |---|---|---|---|
 | 基础几何（6） | `100001` | `R` (Rect) | 支持 `imageType` 写入 |
 | | `100002` | `C` (Circle/Ellipse) | **禁止写 `imageType`**（千星运行期报错） |
 | | `100003` | `T` (Triangle) | **禁止写 `imageType`**；支持 `rx/ry` 3D 剪切 |
-| | `100004` | `RT` (Right Triangle) | **禁止写 `imageType`** |
-| | `100005` | `RR` (Rounded Rect) | **禁止写 `imageType`** |
-| | `100006` | `Hex` (Hexagon) | **禁止写 `imageType`** |
-| 高表达纯白可染色图元（11） | `100103` | `S` (Soft Square) | 纯白可染色 |
-| | `100157` | `RR2` (Soft Rounded Square) | 躯干/耳朵/大色块主力 |
-| | `100181` | `Cap` (Capsule Pill) | 四肢/尾巴/颈部/长条主力 |
-| | `100182` | `CapW` (Wide Capsule) | **含 9-slice `m_Border`，强制 `imageType = Basic`** |
-| | `100186` | `HD` (Half-Disk / Dome) | 龟壳/背脊/脸颊/圆顶 |
-| | `106025` | `H` (Heart) | 强制 `Basic` |
-| | `106026` | `Chev` (Chevron) | 强制 `Basic` |
-| | `106055` | `TR` (Teardrop / Petal) | 喙/尾尖/耳尖/水滴，强制 `Basic` |
-| | `106056` | `G` (Drop / Gem) | 强制 `Basic` |
-| | `106081` | `Gm` (Diamond / Spark) | 强制 `Basic` |
-| | `106084` | `Arc` (Curved Arc / Crescent) | 微笑/眼眉/弯尾/纹路，强制 `Basic` |
+| | `100004` | `S4`（四角星） | **禁止写 `imageType`** |
+| | `100005` | `S5`（五角星） | **禁止写 `imageType`** |
+| | `100006` | `Ring`（圆环） | **禁止写 `imageType`** |
+| 高表达纯白可染色图元（11） | `100103` | `Chev`（箭头） | 纯白可染色 |
+| | `100157` | `Cap`（胶囊） | 官方纹理为横向细长轮廓 |
+| | `100181` | `RT`（圆角三角） | 默认尖端向右 |
+| | `100182` | `RR`（圆角方形） | 含 9-slice 边界，v5 默认 `Basic` |
+| | `100186` | `H`（心形） | 纯白可染色 |
+| | `106025` | `D`（圆盘） | v5 默认 `Basic` |
+| | `106026` | `TR`（细圆环） | v5 默认 `Basic` |
+| | `106055` | `G`（柔光） | v5 默认 `Basic` |
+| | `106056` | `Gm`（柔光） | v5 默认 `Basic` |
+| | `106081` | `HD`（半圆盘） | v5 默认 `Basic` |
+| | `106084` | `Arc`（弧线） | v5 默认 `Basic` |
 
-> **关键平台规则**：`platform/turtle_portrait_renderer.lua` 必须通过 `supports_image_type_write(id)` 严格保护 `100002..100006` 不写 `imageType`，并对所有 `id > 100006` 强制设置 `Enum.ImageType.Basic`（除非显式指定 `stretch`）以避免 9-slice 拉伸失真。
+`platform/turtle_portrait_renderer.lua` 用 `supports_image_type_write(id)` 保护 `100002..100006`。生产 v5 图层对带 9-slice 边界的默认列表使用 `Basic`，其余可写图元沿用 `Stretch`，并接受层内显式指定的合法模式。
 
 ---
 
@@ -124,3 +124,12 @@ MILIASTRA_ALLOW_LIVE_WRITE=0 node scripts/verify-turtle-v4-sim.mjs \
 - 早期版本沿用 [PR #5](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/pull/5) 的手工图元构造与 [Steam 参照](REFERENCE_MATRIX.md#steam-官方参照) 基线，以及 [原塔生产规约](https://github.com/FurinyaWorks/Slay-the-Heavens/blob/73c21489efaab409d4c0c46bee517d410d3427fc/docs/art/NATIVE_MONSTER_PRODUCTION.md) 的读回取证与实例动效复验思想。
 - `develop @ 9459f58`（v4）全库 68 项动物存在 90.77% 圆/椭圆瓶颈、20% 预算浪费于鼓包厚白边以及跳过精品设计稿等系统性缺陷，详见 `docs/evidence/v5-gate1-root-cause-audit.md`。
 - 本 v5/v6 管线已将全库 **68 项动物/召唤物**与 **38 项食物/装备**（清除全部 143 层旧厚白边）统一至深棕描边绘本风格，详见 `docs/evidence/v5-gate3-final-delivery.md`。
+
+
+## 首发局部缺陷验收
+
+固定生产图元、设计像素尺寸和朝向，在草地绿、图鉴浅米色、深色及透明棋盘上合成同一张前景，检查 Alpha。局部疑点用逐层消融确认。内部孔洞、失去结构作用的游离图元及主体轮廓外的覆盖是独立的检查项。尾巴与躯干之间的开放空间、正常肢体间隙、舌头和肉垂需结合结构判断。整体 IoU 和连通域合格后，仍需在实际尺寸检查五官与装配关系。
+
+离线左向光栅化按父容器负 X 缩放复现，先执行层缩放和旋转，再反射世界 X。回归用非对称图元检查反射后的 Alpha 和颜色，另检查水獭、脏老鼠的头部 Alpha 及脏老鼠尾部飞片。场景复验同时核对图鉴网格、详情和专用召唤预览槽的不同倍率。运行 `python3 tests/art/test_art_pipeline_qa.py` 复验。
+
+局部校准在清单 `calibration` 内标注基础提交、任务和方法。已记录原稿的拟合数据重新计算同一原稿的指标与 QA 并经现有导出器生成生产 Lua。历史 v6.3 从生产 Lua 校准，缺失的原稿和拟合数据继续保留原有溯源状态，旧指标只对应基线。
