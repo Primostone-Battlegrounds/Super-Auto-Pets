@@ -849,6 +849,12 @@ for (const cfg of [
     assert.equal(findControl('Stage/ShopFront/Tooltip/PreviewName').visible, true, 'R1: Pigeon tooltip must display the related heading');
     assert.match(readText('Stage/ShopFront/Tooltip/PreviewName'), /面包屑/, 'R1: Pigeon preview card must show 面包屑');
     assert.doesNotMatch(readText('Stage/ShopFront/Tooltip/Body'), /注：/, 'R1: Body must not duplicate 注： prose when graphical preview is shown');
+    const [header, tier, price, ability, relatedName, relatedDesc] = ['Header', 'TipTierVal', 'TipCoinVal', 'Body', 'PreviewName', 'PreviewDesc']
+      .map(node => screenRect(findControl(`Stage/ShopFront/Tooltip/${node}`)));
+    for (const [upper, lower] of [[header, ability], [tier, ability], [price, ability], [ability, relatedName], [relatedName, relatedDesc]]) {
+      assert.ok(upper.bottom - lower.top >= 0.5,
+        `Shop detail text rows must be separated (${upper.bottom.toFixed(2)} vs ${lower.top.toFixed(2)})`);
+    }
     report.push(await auditAndCapture(`sim-shop-tooltip-${cfg.tag}.png`, `Shop Active Sell & Graphical Preview Tooltip (${cfg.tag})`));
   }
 

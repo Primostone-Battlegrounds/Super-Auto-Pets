@@ -552,7 +552,7 @@ local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset)
     local tip_box, tip = shop_front:GetChild("Tooltip"), shop_vm and shop_vm.tooltip
     local tc = common.COORDS.shop_tooltip
     local has_preview = tip and tip.preview ~= nil
-    local height = has_preview and tc.h or 122
+    local height = has_preview and tc.h or 134
     local x, y
     if tip then x, y = tooltip_anchor(shop_vm, food_offset, height) end
     vis(tip_box, x ~= nil)
@@ -616,8 +616,8 @@ local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset)
     end
 
     local body = tip_box:GetChild("Body")
-    local body_h = has_preview and 48 or 78
-    body:SetAnchoredPosition(28, top - 39 - body_h / 2)
+    local body_h = has_preview and 42 or 78
+    body:SetAnchoredPosition(28, top - 35 - body_h / 2)
     body:SetSizeDelta(278, body_h)
     body.text = table.concat(lines, "\n")
     ivis(body, true)

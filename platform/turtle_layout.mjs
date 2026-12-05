@@ -41,7 +41,7 @@ export const LAYOUT_COORDS = {
   shopShelfY: -132,
   shopOfferHitSize: [100, 152],
   // Hidden at startup; the shop renderer anchors it above the current source.
-  shopTooltip: { x: 0, y: 0, w: 360, h: 142, subjectX: -137, subjectFromTop: 36 },
+  shopTooltip: { x: 0, y: 0, w: 360, h: 144, subjectX: -137, subjectFromTop: 36 },
   // Shop bottom bar & centered context action / drop zone
   shopReroll: { x: -479, y: -296, w: 275, h: 90 },
   shopBattle: { x: 456, y: -296, w: 322, h: 90 },
@@ -404,13 +404,13 @@ function buildShopFront() {
     container('Tooltip', [tip.x, tip.y], [tip.w, tip.h], [
       img('Paper', [0, 0], [tip.w, tip.h], PALETTE.inkOutline, IMG.roundedPlate),
       img('PreviewBg', [0, 0], [tip.w - 6, tip.h - 6], PALETTE.parchment, IMG.roundedPlate),
-      txt('Header', [-42, 42], [124, 34], '', 19, PALETTE.inkText, { align: 'left', minFontSize: 14 }),
-      txt('TipTierVal', [52, 42], [64, 28], '★1', 14, PALETTE.creamText, {
-        minFontSize: 13,
+      txt('Header', [-42, 51], [124, 26], '', 19, PALETTE.inkText, { align: 'left', minFontSize: 14, exactHeight: true }),
+      txt('TipTierVal', [52, 51], [64, 26], '★1', 14, PALETTE.creamText, {
+        minFontSize: 13, exactHeight: true,
         background: '#4C8B48', backgroundOpacity: 0.94,
       }),
-      img('TipCoinIcon', [97, 42], [16, 16], '#FFFFFF', IMG.coin),
-      txt('TipCoinVal', [138, 42], [66, 34], '3', 14, PALETTE.inkText, { align: 'left', minFontSize: 13 }),
+      img('TipCoinIcon', [97, 51], [16, 16], '#FFFFFF', IMG.coin),
+      txt('TipCoinVal', [138, 51], [66, 26], '3', 14, PALETTE.inkText, { align: 'left', minFontSize: 13, exactHeight: true }),
       txt('Body', [28, 10], [278, 46], '', 16, PALETTE.inkMuted, { align: 'left', valign: 'top', lines: 3, minFontSize: 14 }),
       container('PreviewPortrait', [-140, -48], [68, 68], makePortraitLayers(44), { visible: false }),
       img('PreviewPerkIcon', [-110, -28], [24, 24], '#FFFFFF', IMG.perkChili, { visible: false }),
@@ -422,7 +422,7 @@ function buildShopFront() {
       txt('PreviewHpVal', [-118, -81], [34, 34], '1', 16, PALETTE.creamText, {
         outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1, visible: false,
       }),
-      txt('PreviewName', [42, -32], [268, 34], '', 17, PALETTE.inkText, { align: 'left', visible: false }),
+      txt('PreviewName', [42, -32], [268, 34], '', 17, PALETTE.inkText, { align: 'left', minFontSize: 13, visible: false }),
       txt('PreviewDesc', [42, -70], [268, 56], '', 16, PALETTE.inkMuted, { align: 'left', valign: 'top', lines: 2, minFontSize: 14, visible: false }),
     ], { visible: false }),
 
