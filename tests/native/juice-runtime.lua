@@ -1,4 +1,5 @@
 package.path = "src/?.lua;" .. package.path
+local semantic_text = require("tests.support.semantic_ui_text")
 package.preload["autopets.shop_input"] = function() return dofile("platform/shop-input.lua") end
 
 local data = require("autopets.data")
@@ -387,9 +388,9 @@ if ... == "arena-ten-wins" then
         assert(run.phase == "ended" and run.final == "win" and run.wins == 10 and run.lives == 1)
         assert(settlement.ended and settlement.victory and not settlement.can_next_round)
         assert(client.completed_battles == #rounds and client.last_completed_run.rounds == #rounds)
-        assert(node("Stage/SettlementFront/ResultTitle").text == "十胜夺冠！")
+        assert(semantic_text(node("Stage/SettlementFront/ResultTitle")) == "十胜夺冠！")
         assert(node("Stage/WinVal").text == "10/10")
-        assert(node("Stage/SettlementFront/BtnNextRoundLabel").text == "再来一局")
+        assert(semantic_text(node("Stage/SettlementFront/BtnNextRoundLabel")) == "再来一局")
     end
     assert_champion()
     local ok, reason = run:settle()
@@ -521,7 +522,7 @@ if arg and arg[1] == "--solo-room-winner" then
             assert(settled.phase == "ended" and settled.reason == "last_player" and living_seats(settled) == 1)
             assert(settlement.ended and settlement.room_ended and settlement.victory and settlement.place == 1)
             assert(settled.winner == initial.seat and settlement.winner_seat == initial.seat)
-            assert(#settlement.standings == 8 and node("Stage/SettlementFront/ResultTitle").text == "八人锦标赛夺冠！")
+            assert(#settlement.standings == 8 and semantic_text(node("Stage/SettlementFront/ResultTitle")) == "八人锦标赛夺冠！")
             check_champion_unlocks("round18_before_lobby", 1)
         end
     end
@@ -1160,7 +1161,7 @@ test("mounted Turtle authenticates and preserves authoritative lifecycle across 
         lobby(0, 0, poll, 0, 0, 0)
         press("LobbyFront/BtnDuelHit")
         lobby(2, 2, last_auth(1, 2, 0), 1, 1, 1)
-        assert(app.raw.session == nil and node("Stage/LobbyFront/BtnContinueLabel").text == "取消开局")
+        assert(app.raw.session == nil and semantic_text(node("Stage/LobbyFront/BtnContinueLabel")) == "取消开局")
         press("LobbyFront/BtnContinueHit")
         lobby(2, 3, last_auth(1, 3, 1), 1, 3, 1)
         env.OnUpdate(4)
@@ -1861,7 +1862,7 @@ for _, canvas in ipairs({{1600, 900}, {1280, 720}, {960, 540}}) do
             local tooltip, body = node("ShopFront/Tooltip"), node("ShopFront/Tooltip/Body")
             assert(tooltip.visible and body.text and body.text ~= "", "pet selection must show near-object tooltip")
             assert(node("ShopFront/BtnCtxActionBg").visible and node("ShopFront/BtnCtxActionHit").active, "selecting offer reveals contextual Freeze")
-            assert(node("ShopFront/BtnCtxActionLabel").text == "冻结", "selecting unfrozen offer shows 冻结 on BtnCtxAction")
+            assert(semantic_text(node("ShopFront/BtnCtxActionLabel")) == "冻结", "selecting unfrozen offer shows 冻结 on BtnCtxAction")
             local function pointer(x, y)
                 local scale = width / 1280
                 return {touchId = 2, GetUIPos = function() return width / 2 + x * scale, height / 2 + y * scale end}
@@ -1884,7 +1885,7 @@ for _, canvas in ipairs({{1600, 900}, {1280, 720}, {960, 540}}) do
             tap("Overlays/SettingsBody/ToggleSoundHit")
             tap("Overlays/SettingsBody/ToggleExtraHit")
             local longest = "乐呵呵纸飞机"
-            assert(node("Overlays/NamePreviewText").text == longest, "TeamName preview must show composed name: " .. tostring(node("Overlays/NamePreviewText").text))
+            assert(semantic_text(node("Overlays/NamePreviewText")) == longest, "TeamName preview must show composed name: " .. tostring(node("Overlays/NamePreviewText").text))
             tap("Overlays/NameCommitHit")
             assert(node("BattleFront/PlayerTag").text:find(longest, 1, true))
             tap("BattleFront/BtnSkipHit")

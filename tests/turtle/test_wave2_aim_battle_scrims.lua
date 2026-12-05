@@ -1,4 +1,5 @@
 package.path = "./src/?.lua;./platform/?.lua;" .. package.path
+local semantic_text = require("tests.support.semantic_ui_text")
 
 -- Wave 2 (TASK-65) comprehensive regression suite:
 --   R5: Steam-faithful food targeting aim (+0 widgets via idle BattleFront pool),
@@ -376,7 +377,7 @@ do
     eq(bf.visible, true, "BattleFront visible in shop_aim")
     eq(bf.active, true, "BattleFront active in shop_aim")
     eq(common.is_battle_front_aim_dirty(stage), true, "BattleFront aim dirty flag set")
-    for _, name in ipairs({"BtnPrevHit", "BtnPauseHit", "BtnNextHit", "BtnSkipHit", "BtnSpeedHit", "EventText", "PlayerTag", "EnemyTag", "EnemyHeartVal", "Pop1", "Pop2", "Pop3", "Pop4"}) do
+    for _, name in ipairs({"BtnPrevHit", "BtnPauseHit", "BtnNextHit", "BtnSkipHit", "BtnSpeedHit", "BtnSpeedIcon", "EventText", "PlayerTag", "EnemyTag", "EnemyHeartVal", "Pop1", "Pop2", "Pop3", "Pop4"}) do
         local ch = bf:GetChild(name)
         eq(ch.visible, false, name .. " hidden during shop_aim")
         eq(ch.active, false, name .. " inactive during shop_aim")
@@ -400,7 +401,7 @@ do
     eq(node("ShopFront/BtnCtxPrimaryBg").visible, false, "single-target food hides BtnCtxPrimary")
     eq(node("ShopFront/BtnCtxPrimaryHit").active, false, "single-target food deactivates BtnCtxPrimaryHit")
     eq(node("ShopFront/BtnCtxActionBg").visible, true, "single-target food shows centered Freeze")
-    eq(node("ShopFront/BtnCtxActionLabel").text, "冻结", "single-target food shows 冻结")
+    eq(semantic_text(node("ShopFront/BtnCtxActionLabel")), "冻结", "single-target food shows 冻结")
 
     -- Hovering valid ally Team1 while single-target food is selected locks reticle 1 to dark 1.14x without mutating selection!
     node("TeamFront/Team1/Hit"):fire("CursorEnter")
@@ -538,15 +539,15 @@ do
     local expected_ids = {
         SkillGlow1 = 106056, SkillGlow2 = 106056, ImpactOuter = 100005, ImpactInner = 100004,
         ProjTrail = 106091, ProjCore = 100002, Dust1 = 100002, Dust2 = 100002,
-        EnemyHeartIcon = 103102, EnemyWinIcon = 105115, EnemyRoundIcon = 103139,
-        BtnPrevIcon = 100104, BtnPauseIcon = 101019, BtnNextIcon = 100103, BtnSkipIcon = 101045,
+        EnemyHeartIcon = 103102, EnemyWinIcon = 105114, EnemyRoundIcon = 103139,
+        BtnPrevIcon = 100104, BtnPauseIcon = 101019, BtnNextIcon = 100174, BtnSkipIcon = 101045,
     }
     for name, eid in pairs(expected_ids) do
         local ch = bf:GetChild(name)
         eq(ch.imageId, eid, "Battle restore imageId for " .. name)
         eq(ch.active, true, "Battle restore active for " .. name)
     end
-    for _, name in ipairs({"BtnPrevHit", "BtnPauseHit", "BtnNextHit", "BtnSpeedHit", "BtnSkipHit", "BtnPrevIcon", "BtnPauseIcon", "BtnNextIcon", "BtnSkipIcon"}) do
+    for _, name in ipairs({"BtnPrevHit", "BtnPauseHit", "BtnNextHit", "BtnSpeedHit", "BtnSkipHit", "BtnPrevIcon", "BtnPauseIcon", "BtnNextIcon", "BtnSpeedIcon", "BtnSkipIcon"}) do
         eq(bf:GetChild(name).active, true, "Battle chrome active: " .. name)
         eq(bf:GetChild(name).visible, true, "Battle chrome visible: " .. name)
     end
@@ -584,17 +585,17 @@ do
     eq(node("Overlays/Scrim").visible, true, "R8: Settings shows Overlays/Scrim")
     eq(node("Overlays/ScrimHit").active, true, "R8: Settings activates ScrimHit")
     eq(node("Overlays/ModalPaper").w, 440, "Primary Settings ModalPaper width = 440")
-    eq(node("Overlays/ModalPaper").h, 292, "Primary Settings ModalPaper height = 292")
-    eq(node("Overlays/BtnCloseLabel").x, 0, "BtnClose x restored after TeamNamePicker")
-    eq(node("Overlays/BtnCloseLabel").y, -101, "Primary Settings BtnClose y = -101")
-    eq(node("Overlays/SettingsBody/ToggleSoundHit").w, 92, "Primary 1x width = 92")
+    eq(node("Overlays/ModalPaper").h, 270, "Primary Settings ModalPaper height = 270")
+    eq(node("Overlays/BtnCloseHit").x, 183, "Close hit moves from naming footer to Settings header")
+    eq(node("Overlays/BtnCloseHit").y, 106, "Close hit is in the Settings header")
+    eq(node("Overlays/SettingsBody/ToggleSoundHit").w, 56, "Primary 1x width fits the three-button row")
     click(stage, "Overlays/SettingsBody/ToggleShakeHit")
     eq(app.raw.settings.default_speed, 2, "Primary 2x button updates default_speed = 2")
     -- Toggle into secondary "更多设置" layer
     click(stage, "Overlays/SettingsBody/ToggleExtraHit")
     eq(app.raw.settings_more, true, "ToggleExtra opens More Settings layer")
     eq(node("Overlays/ModalPaper").w, 500, "More Settings ModalPaper width = 500")
-    eq(node("Overlays/ModalPaper").h, 464, "More Settings ModalPaper height = 464")
+    eq(node("Overlays/ModalPaper").h, 444, "More Settings ModalPaper height = 444")
     eq(node("Overlays/SettingsBody/ToggleFlashLabel").visible, true, "ToggleFlash visible in More Settings")
     for _, key in ipairs({"ToggleSound", "ToggleShake", "ToggleFlash", "ToggleTips"}) do
         eq(node("Overlays/SettingsBody/" .. key .. "Hit").w, 430, key .. " width restored to 430")
@@ -653,7 +654,7 @@ do
     eq(node("Overlays").visible, false, "R8: ScrimHit dismisses Standings")
     eq(node("StandingsTable").visible, false, "R8: StandingsTable hidden when dismissed by ScrimHit")
 
-    -- Regression: entering Battle directly without prior shop_aim must keep all 4 playback icons visible!
+    -- Entering Battle directly without prior shop_aim keeps all five playback icons visible.
     click(stage, "OfferFront/Offer1/Hit")
     click(stage, "TeamFront/Team1/Hit")
     click(stage, "ShopFront/BtnBattleHit")
@@ -661,7 +662,7 @@ do
     click(stage, "Overlays/SettingsBody/ToggleShakeHit")
     click(stage, "Overlays/NameCommitHit")
     eq(app.raw.screen, "battle", "entered solo_room battle without prior shop_aim")
-    for _, icon_name in ipairs({"BtnPrevIcon", "BtnPauseIcon", "BtnNextIcon", "BtnSkipIcon"}) do
+    for _, icon_name in ipairs({"BtnPrevIcon", "BtnPauseIcon", "BtnNextIcon", "BtnSpeedIcon", "BtnSkipIcon"}) do
         eq(bf:GetChild(icon_name).visible, true, "non-aim Battle entry keeps " .. icon_name .. " visible")
     end
 end
@@ -760,7 +761,8 @@ do
     local bc = app.raw.battle_ctrl
     eq(bc.auto_play, true, "CP3: AUTOPLAY defaults to ON")
     eq(bc.paused, false, "CP3: Battle starts unpaused")
-    eq(node("BattleFront/BtnNextLabel").text, "自动开", "CP3: BtnNext shows 自动开")
+    eq(semantic_text(node("BattleFront/BtnNextLabel")), "自动开", "CP3: BtnNext shows 自动开")
+    eq(node("BattleFront/BtnNextIcon").imageId, 100174, "CP3: auto shows repeat arrows")
     eq(node("BattleFront/BtnNextIcon").imageColor, common.hex(common.THEME.cream), "CP3: AUTOPLAY ON icon is cream")
     OnUpdate(0.40) -- advance 400ms into event #1 (start)
     local t_mid = bc.clock_ms
@@ -768,7 +770,7 @@ do
     local stops_before = alog.stops
     click(stage, "BattleFront/BtnPauseHit")
     eq(bc.paused, true, "CP3: PAUSE-PLAY pauses immediately in AUTOPLAY ON")
-    eq(node("BattleFront/BtnPauseLabel").text, "继续", "CP3: paused label shows 继续")
+    eq(semantic_text(node("BattleFront/BtnPauseLabel")), "继续", "CP3: paused label shows 继续")
     eq(node("BattleFront/BtnPauseIcon").imageId, common.ICON_ID.play, "CP3: paused icon switches to play")
     OnUpdate(0.50)
     eq(bc.clock_ms, t_mid, "CP3: paused battle does not advance")
@@ -777,7 +779,9 @@ do
     click(stage, "BattleFront/BtnNextHit")
     eq(bc.auto_play, false, "CP3: AUTOPLAY toggled OFF")
     eq(bc.paused, true, "CP3: turning AUTOPLAY OFF while paused stays paused")
-    eq(node("BattleFront/BtnNextLabel").text, "手动步", "CP3: Manual mode shows 手动步")
+    eq(semantic_text(node("BattleFront/BtnNextLabel")), "手动步", "CP3: Manual mode shows 手动步")
+    eq(node("BattleFront/BtnNextIcon").imageId, 100181, "CP3: manual shows the plain single-step triangle")
+    eq(node("BattleFront/BtnSkipIcon").imageId, 101045, "CP3: skip retains its terminal-bar symbol")
     eq(node("BattleFront/BtnNextIcon").imageColor, common.hex("#FFE234", 255), "CP3: Manual mode icon turns yellow")
     OnUpdate(0.50)
     eq(bc.clock_ms, t_mid, "CP3: turning AUTOPLAY OFF while paused NEVER advances")
@@ -786,7 +790,7 @@ do
     click(stage, "BattleFront/BtnNextHit")
     eq(bc.auto_play, true, "CP3: AUTOPLAY toggled back ON")
     eq(bc.paused, false, "CP3: turning AUTOPLAY ON resumes playback when no modal open")
-    eq(node("BattleFront/BtnNextLabel").text, "自动开", "CP3: AUTOPLAY ON restores 自动开 label")
+    eq(semantic_text(node("BattleFront/BtnNextLabel")), "自动开", "CP3: AUTOPLAY ON restores 自动开 label")
     local evs = bc.plan.event_boundaries
     assert(#evs >= 3, "CP3: battle must have >= 3 meaningful event boundaries")
     -- Advance into event #2 (first clash, mid-windup)
@@ -821,9 +825,12 @@ do
     eq(node("BattleMenu").visible, true, "CP3: TopHud/BtnLobbyHit opens BattleMenu")
     eq(node("BattleMenu/BtnBattleReplayHit").active, true, "CP3: BattleMenu has Replay")
     eq(node("BattleMenu/BtnBattleLobbyHit").active, true, "CP3: BattleMenu has Return Lobby")
+    node("BattleMenu/BtnBattleLobbyHit"):fire("CursorDown")
+    eq(node("BattleMenu/BtnBattleLobbyIcon").sx, 0.96, "CP3: menu press includes its icon")
     click(stage, "BattleMenu/BtnBattleLobbyHit")
     eq(app.raw.confirm_lobby_open, true, "CP3: BattleMenu Return Lobby opens ConfirmLobby")
     eq(node("BattleMenu").visible, false, "CP3: BattleMenu hides when ConfirmLobby opens")
+    eq(node("BattleMenu/BtnBattleLobbyIcon").sx, 1, "CP3: hidden menu clears press feedback")
     eq(bc.paused, true, "CP3: ConfirmLobby auto-pauses battle")
     -- Turning AUTOPLAY back ON while ConfirmLobby is open MUST NOT start playing past modal!
     app.set_battle_auto_play(true)
@@ -859,13 +866,21 @@ do
     eq(bc.speed, 1, "CP3: initial speed 1x")
     click(stage, "BattleFront/BtnSpeedHit")
     eq(bc.speed, 2, "CP3: speed cycled to 2x")
-    eq(node("BattleFront/BtnSpeedLabel").text, "2x", "CP3: speed label 2x")
+    eq(semantic_text(node("BattleFront/BtnSpeedLabel")), "2x 速", "CP3: speed label 2x")
+    for _, part in ipairs({"Bg", "Label", "Icon"}) do
+        eq(node("BattleFront/BtnSpeed" .. part).sx, 0.96, "CP3: speed press scales " .. part)
+    end
+    eq(node("BattleFront/BtnSpeedHit").sx, 1, "CP3: speed press preserves the hit area")
     eq(bc.clock_ms, clock_before_speed, "CP3: speed change NEVER resets clock")
     click(stage, "BattleFront/BtnSpeedHit")
     eq(bc.speed, 3, "CP3: speed cycled to 3x")
     eq(bc.clock_ms, clock_before_speed, "CP3: speed 3x NEVER resets clock")
     click(stage, "BattleFront/BtnSpeedHit")
     eq(bc.speed, 1, "CP3: speed wrapped to 1x")
+    OnUpdate(0.12)
+    for _, part in ipairs({"Bg", "Label", "Icon"}) do
+        eq(node("BattleFront/BtnSpeed" .. part).sx, 1, "CP3: speed press restores " .. part)
+    end
 
     -- 3i. BattleMenu REPLAY reuses exact record from 0 with ZERO double accounting!
     local wins_before_rep = app.raw.session.run.wins
@@ -926,9 +941,12 @@ do
     click(stage, "ShopFront/BtnBattleHit")
     eq(app.raw.screen, "battle", "CP3: entered Round 2 battle after Feeding -> Almanac -> Shop")
     eq(common.is_battle_front_aim_dirty(stage), false, "CP3: Battle cleared dirty flag on Round 2")
-    eq(node("BattleFront/BtnNextIcon").imageId, 100103, "CP3: BtnNextIcon sprite restored")
+    eq(node("BattleFront/BtnNextIcon").imageId, 100174, "CP3: BtnNextIcon sprite restored")
+    eq(node("BattleFront/BtnNextIcon").y, 291, "CP3: restored icon stays below the caption")
+    eq(node("BattleFront/BtnNextIcon").w, 24, "CP3: restored icon width")
+    eq(node("BattleFront/BtnNextIcon").h, 24, "CP3: restored icon height")
     eq(node("BattleFront/BtnNextIcon").imageColor, common.hex(common.THEME.cream), "CP3: BtnNextIcon color restored")
-    eq(node("BattleFront/BtnNextLabel").text, "自动开", "CP3: BtnNextLabel restored to 自动开")
+    eq(semantic_text(node("BattleFront/BtnNextLabel")), "自动开", "CP3: BtnNextLabel restored to 自动开")
     eq(node("BattleFront/BtnNextIcon").sx, 1, "CP3: BtnNextIcon scale restored to 1")
     eq(node("BattleFront/BtnNextIcon").rz, 0, "CP3: BtnNextIcon rotation restored to 0")
 
@@ -952,7 +970,7 @@ do
     click(stage, "Overlays/NameCommitHit")
     eq(app.raw.screen, "battle", "CP3: entered Solo Room battle")
     eq(app.raw.battle_ctrl.speed, 2, "CP3: new run inherits settings.default_speed = 2x")
-    eq(node("BattleFront/BtnSpeedLabel").text, "2x", "CP3: speed label reflects inherited 2x")
+    eq(semantic_text(node("BattleFront/BtnSpeedLabel")), "2x 速", "CP3: speed label reflects inherited 2x")
     eq(node("BattleFront/EnemyHeartIcon").visible, true, "CP3: Solo Room shows real enemy heart icon")
     eq(node("BattleFront/EnemyHeartVal").visible, true, "CP3: Solo Room shows real enemy heart val")
     eq(node("BattleFront/EnemyWinIcon").visible, true, "CP3: Solo Room shows real enemy win icon")
@@ -969,6 +987,37 @@ do
     sbc.frame = sbc.player.update(0)
     sbc.clock_ms = sbc.player.clock_ms()
     eq(sbc:view_model().hud_phase, "post", "CP3: result frame switches hud_phase to post")
+end
+
+-- Exercise renderer capacity independently of the event combinations a match happens to produce.
+do
+    local _, stage = build_full_mock_root()
+    local battle = stage:GetChild("BattleFront")
+    local frame = {popups = {}}
+    local vm = {battle = {active = true, frame = frame}}
+    local pool = {begin_frame = function() end}
+    local scales = {0.78, 1.12, 1.36, 1}
+    for _, sizes in ipairs({{54,54,54,54}, {32,32,32,32}, {54,32,54,32}, {32,54,32,54}}) do
+        for i, size in ipairs(sizes) do
+            local damage = size == 54
+            frame.popups[i] = {
+                label = damage and "loss" or "gain", text = damage and ("−" .. (i * 37)) or ("攻+123 命+" .. (i * 25)),
+                x = (i - 2.5) * 120, scale = scales[i],
+            }
+        end
+        ui_battle.render(stage, pool, vm)
+        for i, size in ipairs(sizes) do
+            local pop = battle:GetChild("Pop" .. i)
+            eq(pop.visible, true, "all four popup slots render")
+            eq(pop.fontSize, size, "each slot independently switches semantic size")
+            eq(semantic_text(pop), frame.popups[i].text, "concurrent popup text kept")
+            eq(pop.sx, scales[i], "semantic size preserves X pulse scale")
+            eq(pop.sy, scales[i], "semantic size preserves Y pulse scale")
+        end
+    end
+    frame.popups = {}
+    ui_battle.render(stage, pool, vm)
+    for i = 1, 4 do eq(battle:GetChild("Pop" .. i).visible, false, "expired popup slot hidden") end
 end
 
 -- Verify ZERO illegal .imageType writes on 100002..100006 across the entire suite

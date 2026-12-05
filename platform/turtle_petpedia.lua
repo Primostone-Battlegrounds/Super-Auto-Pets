@@ -5,6 +5,7 @@ local release_data = require("autopets.release_data")
 local animal_ability = require("autopets.animal_ability")
 
 local petpedia = {}
+petpedia.PAGE_SIZE, petpedia.ROW_WIDTH, petpedia.ROW_COUNT = 8, 4, 4
 
 petpedia.RELEASE_ART_MAP = {
     -- 18 release server pets -> v4 art_turtle sticker portraits
@@ -194,7 +195,7 @@ end
 
 function petpedia.build_index(catalog, art, formal)
     catalog, art = catalog or catalog_mod, art or art_mod
-    local all, by_key, by_id = {}, {}, {}
+    local all, by_key, by_id, ordinal = {}, {}, {}, {}
     local buckets = {
         pets = {}, rare = {}, tokens = {}, foods = {}, foods_regular = {}, foods_generated = {}, perks = {},
         t0 = {}, t1 = {}, t2 = {}, t3 = {}, t4 = {}, t5 = {}, t6 = {},
@@ -205,6 +206,7 @@ function petpedia.build_index(catalog, art, formal)
     end
     local function list_entry(entry, bucket_list)
         all[#all + 1] = entry
+        ordinal[entry] = #all
         for _, name in ipairs(bucket_list) do buckets[name][#buckets[name] + 1] = entry end
     end
     local function push(entry, bucket_list)
@@ -269,8 +271,17 @@ function petpedia.build_index(catalog, art, formal)
         local entry = reg_release(f.id, "food", f.name, f.tier, nil, nil, 3, nil, fd)
         if formal then list_entry(entry, {"foods", "foods_regular"}) end
     end
+    local function tier_order(a, b)
+        local at, bt = a.tier, b.tier
+        if at == bt then return ordinal[a] < ordinal[b] end
+        return at ~= 0 and (bt == 0 or at < bt)
+    end
+    table.sort(all, tier_order)
     local counts = {all = #all}
-    for k, list in pairs(buckets) do counts[k] = #list end
+    for k, list in pairs(buckets) do
+        table.sort(list, tier_order)
+        counts[k] = #list
+    end
     return {all = all, buckets = buckets, by_key = by_key, by_id = by_id, counts = counts, formal = formal == true}
 end
 
@@ -315,11 +326,20 @@ function petpedia.list(opts, index)
             filtered[#filtered + 1] = entry
         end
     end
-    local page_size = math.max(1, math.tointeger(opts.page_size) or 12)
+    local page_size = math.max(1, math.min(petpedia.PAGE_SIZE, math.tointeger(opts.page_size) or petpedia.PAGE_SIZE))
     local total = #filtered
-    local total_pages = math.max(1, math.ceil(total / page_size))
+    local starts, row, col, tier = {1}, 0, 0, nil
+    for i, entry in ipairs(filtered) do
+        local next_row = tier ~= entry.tier or col == petpedia.ROW_WIDTH
+        if i - starts[#starts] == page_size or (next_row and row == petpedia.ROW_COUNT) then
+            starts[#starts + 1], row, next_row = i, 0, true
+        end
+        if next_row then row, col = row + 1, 0 end
+        tier, col = entry.tier, col + 1
+    end
+    local total_pages = #starts
     local page = math.max(1, math.min(total_pages, math.tointeger(opts.page) or 1))
-    local first, last, items = (page - 1) * page_size + 1, math.min(total, page * page_size), {}
+    local first, last, items = starts[page], (starts[page + 1] or total + 1) - 1, {}
     for i = first, last do items[#items + 1] = filtered[i] end
     local tabs = {}
     for _, tab in ipairs(idx.formal and FORMAL_CATEGORIES or petpedia.CATEGORIES) do

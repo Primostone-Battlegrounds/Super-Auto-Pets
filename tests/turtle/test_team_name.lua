@@ -1,6 +1,7 @@
 package.path = "./src/?.lua;./platform/?.lua;" .. package.path
 
 local client_mod = require("turtle_client_state")
+local semantic_text = require("tests.support.semantic_ui_text")
 
 local function noop() end
 
@@ -106,8 +107,9 @@ local function test_native_first_battle_button()
     end
 
     assert(not overlay("NameCommitHit").active)
-    assert(not overlay("BtnConfirmLabel").visible and not overlay("BtnConfirmHit").listeners.click,
-        "BtnConfirm must not be overloaded as a word slot")
+    assert(semantic_text(overlay("BtnConfirmLabel")) == "选择后缀（3 选 1）"
+        and not overlay("BtnConfirmHit").active and not overlay("BtnConfirmHit").listeners.click,
+        "The shared caption must stay non-interactive and NameCommit must remain the only submit button")
     click("Overlays/NameCommitHit")
     click("ShopFront/BtnBattleHit")
     assert(client:team_name_picker() == picker and rendered_battles == 0)
@@ -122,7 +124,7 @@ local function test_native_first_battle_button()
         assert(not seen_combos[key], "9-combo cycle repeated early at step " .. step)
         seen_combos[key] = true
         if step == 1 then first_combo = key end
-        assert(overlay("NamePreviewText").text == picker.preview and overlay("NameCommitHit").active)
+        assert(semantic_text(overlay("NamePreviewText")) == picker.preview and overlay("NameCommitHit").active)
     end
     click("Overlays/BtnCycleComboHit")
     assert(tostring(picker.prefixId) .. ":" .. tostring(picker.suffixId) == first_combo,
@@ -138,7 +140,7 @@ local function test_native_first_battle_button()
     click("Overlays/SettingsBody/ToggleSoundHit")
     assert(client.settings.audio_mode == audio_mode)
     click("Overlays/SettingsBody/ToggleExtraHit")
-    assert(overlay("NamePreviewText").text == picker.prefixes[1].text .. picker.suffixes[3].text)
+    assert(semantic_text(overlay("NamePreviewText")) == picker.prefixes[1].text .. picker.suffixes[3].text)
 
     -- Stale-touch protection on BtnCloseHit ("再想想") across disable/enable and long-hold expiry
     local close = overlay("BtnCloseHit").listeners
@@ -196,7 +198,7 @@ local function test_native_first_battle_button()
     click("Overlays/SettingsBody/ToggleFlashHit")
     click("Overlays/SettingsBody/ToggleExtraHit")
     local chosen = picker2.prefixes[3].text .. picker2.suffixes[3].text
-    assert(overlay("NamePreviewText").text == chosen and overlay("NameCommitHit").active)
+    assert(semantic_text(overlay("NamePreviewText")) == chosen and overlay("NameCommitHit").active)
     assert(client.session.run.battle_rng.state == rng_before)
 
     local close2 = overlay("BtnCloseHit").listeners
@@ -236,10 +238,10 @@ local function test_native_first_battle_button()
     assert(client:skip_battle() and client:return_to_lobby() and client:continue_match())
     assert(client:view_model().team_name == chosen and client:next_round())
     click("TopHud/BtnSettingsHit")
-    assert(overlay("SettingsBody/ToggleSoundHit").w == 92, "Primary settings shows compact 1x speed button")
+    assert(overlay("SettingsBody/ToggleSoundHit").w == 56, "Primary settings shows compact 1x speed button")
     click("Overlays/SettingsBody/ToggleExtraHit")
     assert(client.settings_more and overlay("SettingsBody/ToggleSoundHit").w == 430, "Secondary More Settings restores 430px toggle rows")
-    click("Overlays/BtnCloseHit")
+    click("Overlays/BtnConfirmHit")
     assert(not client.settings_open and not client.settings_more)
     local before_second_battle = rendered_battles
     click("ShopFront/BtnBattleHit")

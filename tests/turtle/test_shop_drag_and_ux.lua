@@ -1,4 +1,5 @@
 package.path = "./src/?.lua;./platform/?.lua;" .. package.path
+local semantic_text = require("tests.support.semantic_ui_text")
 
 -- End-to-end Lua 5.3/5.4 test for native Miliastra shop drag-and-drop (CursorBeginDrag/Drag/EndDrag),
 -- click-to-select compatibility, and clean ToastBar (no beginner 1/3..3/3 clutter).
@@ -148,21 +149,23 @@ local function build_mock_root()
         add_all(lobby_ch, make_btn(b))
     end
 
-    local codex_base = { make_node("DetailStage"), make_node("DetailCircle"), make_node("RowDieBg1"), make_node("RowDieBg2") }
+    local codex_base = { make_node("DetailStage") }
     local codex_front = {
-        make_node("Counts"), make_node("PageInfo"), make_node("DetailHeader"),
+        make_node("CountBadge"), make_node("PageInfo"), make_node("DetailHeader"),
         make_node("DetailStats"), make_node("DetailSkills"),
-        make_node("RowHead1"), make_node("RowHead2"),
     }
     for _, b in ipairs({"BtnClose", "TabAll", "TabPets", "TabRare", "TabTokens", "TabFoods", "TabPerks",
-        "BtnTierFilter", "BtnPrevPage", "BtnNextPage"}) do
+        "BtnTierFilter", "BtnPrevPage", "BtnNextPage", "Lv1", "Lv2", "Lv3"}) do
         add_all(codex_front, make_btn(b))
     end
     for i = 0, 6 do
         add_all(codex_front, make_btn("TierDie" .. i))
     end
-    for i = 1, 10 do
-        codex_base[#codex_base + 1] = make_node("Card" .. i)
+    for i = 1, 4 do
+        codex_base[#codex_base + 1] = make_node("RowDieBg" .. i)
+        codex_front[#codex_front + 1] = make_node("RowHead" .. i)
+    end
+    for i = 1, 8 do
         codex_front[#codex_front + 1] = make_node("CardHit" .. i)
         codex_front[#codex_front + 1] = make_node("CardLabel" .. i)
     end
@@ -519,7 +522,7 @@ do
         local tooltip = stage:FindChild("ShopFront/Tooltip")
         assert(tooltip.visible and tooltip:GetChild("Header").text == "面包屑  食物")
         assert(shop().foods[2].frozen == frozen and stage:FindChild("OfferFront/Food2/FreezeIcon").visible == frozen)
-        assert(stage:FindChild("ShopFront/BtnCtxActionLabel").text == action)
+        assert(semantic_text(stage:FindChild("ShopFront/BtnCtxActionLabel")) == action)
         local body = tooltip:GetChild("Body").text
         assert(body:match("[^\n]+$") == note, "unexpected Bread Crumbs hint: " .. body)
     end
@@ -1522,18 +1525,31 @@ assert(path("LobbyFront").visible)
 click("LobbyFront/BtnCodexHit")
 assert(path("PetpediaFront/TabAllLabel").text == "全部 106")
 assert(path("PetpediaFront/TabPetsLabel").text == "宠物 60")
-assert(path("PetpediaFront/PageInfo").text == "第 1 / 11 页")
+assert(path("PetpediaFront/PageInfo").text == "第 1 / 14 页")
+assert(not path("PetpediaFront/BtnPrevPageHit").active, "First catalog page disables previous input")
+assert(path("PetpediaFront/RowHead1").text == "●")
+assert(path("PetpediaFront/RowHead2").text == "●")
+assert(not path("PetpediaFront/RowHead3").visible)
+click("PetpediaFront/CardHit3")
+assert(path("PetpediaFront/DetailHeader").text == "蟋蟀")
+local lv1_desc = path("PetpediaFront/DetailSkills").text
+click("PetpediaFront/Lv3Hit")
+assert(path("PetpediaFront/DetailSkills").text ~= lv1_desc)
+assert(path("ShopFront/Tooltip/PreviewAtkVal").text == "3")
 click("PetpediaFront/BtnNextPageHit")
-assert(path("PetpediaFront/PageInfo").text == "第 2 / 11 页")
+assert(path("PetpediaFront/PageInfo").text == "第 2 / 14 页")
+assert(test_client:view_model().petpedia.level == 1)
 click("PetpediaFront/CardHit2")
 click("PetpediaFront/TabFoodsHit")
 assert(path("PetpediaFront/TabFoodsLabel").text == "食物 27")
-assert(path("PetpediaFront/PageInfo").text == "第 1 / 3 页")
+assert(path("PetpediaFront/PageInfo").text == "第 1 / 4 页")
 local first_food = test_client:view_model().petpedia.items[1]
 assert(first_food and require("autopets.turtle.catalog").food_by_id[first_food.id])
 assert(path("PetpediaFront/DetailHeader").text == first_food.name)
 click("PetpediaFront/TierDie0Hit")
 assert(test_client:view_model().petpedia.total == 11, "TierDie0 must filter all 11 non-tier equipment perks")
+assert(path("PetpediaFront/RowHead1").text == "非阶位")
+assert(not path("PetpediaFront/Lv3Hit").active, "Equipment cannot claim an ability level")
 for _, tab in ipairs({"All", "Pets", "Rare", "Tokens", "Foods", "Perks"}) do
     assert(path("PetpediaFront/Tab" .. tab .. "Hit").listeners.CursorClick ~= nil, "all 6 Petpedia tabs must stay active")
 end
@@ -1643,14 +1659,14 @@ do
     local tap = function(n) p(n):fire("CursorClick") end
 
     -- O1: Clean Home vertical stack & Baton 2 labels
-    assert(p("LobbyFront/TitleText").text == "小动物自走棋")
+    assert(semantic_text(p("LobbyFront/TitleText")) == "小动物自走棋")
     assert(p("LobbyFront/TitleRibbonBg") == nil and p("LobbyFront/Subtitle") == nil)
     assert(p("LobbyFront/BtnArenaBg").x == 0 and p("LobbyFront/BtnArenaBg").y == -39)
     assert(p("LobbyFront/BtnRoomBg").x == 0 and p("LobbyFront/BtnRoomBg").y == -114)
-    assert(p("LobbyFront/BtnCodexLabel").text == "图鉴")
-    assert(p("LobbyFront/BtnGuideLabel").text == "玩法指引")
-    assert(p("LobbyFront/BtnSettingsLabel").text == "设置")
-    assert(p("LobbyFront/BtnExitLabel").text == "退出游戏")
+    assert(semantic_text(p("LobbyFront/BtnCodexLabel")) == "图鉴")
+    assert(semantic_text(p("LobbyFront/BtnGuideLabel")) == "玩法指引")
+    assert(semantic_text(p("LobbyFront/BtnSettingsLabel")) == "设置")
+    assert(semantic_text(p("LobbyFront/BtnExitLabel")) == "退出游戏")
     assert(not p("LobbyFront/BtnContinueHit").active and not p("LobbyFront/BtnAbandonHit").active)
 
     -- Start Arena -> fill all 13 shop sources (5 team + 5 pets + 2 foods + 1 reward)
@@ -1700,8 +1716,8 @@ do
     tap("OfferFront/Offer2/Hit")
     assert(test_client.shop_ctrl.selection and test_client.shop_ctrl.selection.kind == "pet" and test_client.shop_ctrl.selection.index == 2)
     assert(p("ShopFront/Tooltip/Header").text:find("蟋蟀", 1, true))
-    assert(p("ShopFront/BtnCtxPrimaryHit").active and p("ShopFront/BtnCtxPrimaryLabel").text == "购买 (3金)")
-    assert(p("ShopFront/BtnCtxActionHit").active and p("ShopFront/BtnCtxActionLabel").text == "冻结")
+    assert(p("ShopFront/BtnCtxPrimaryHit").active and semantic_text(p("ShopFront/BtnCtxPrimaryLabel")) == "购买 (3金)")
+    assert(p("ShopFront/BtnCtxActionHit").active and semantic_text(p("ShopFront/BtnCtxActionLabel")) == "冻结")
     p("TeamFront/Team1/Hit"):fire("CursorEnter")
     assert(p("ShopFront/Tooltip/Header").text:find("鱼", 1, true), "hover must preview hovered Team1")
     assert(test_client.shop_ctrl.selection.kind == "pet" and test_client.shop_ctrl.selection.index == 2,
@@ -1717,7 +1733,7 @@ do
     tap("TeamFront/Team1/Hit")
     assert(p("ShopFront/Tooltip/Header").text:find("鱼", 1, true))
     assert(not p("ShopFront/BtnCtxPrimaryHit").active, "team selection hides BtnCtxPrimary")
-    assert(p("ShopFront/BtnCtxActionLabel").text:find("出售 %+", 1), "team selection shows Sell")
+    assert(semantic_text(p("ShopFront/BtnCtxActionLabel")):find("出售 %+", 1), "team selection shows Sell")
     p("OfferFront/Offer3/Hit"):fire("CursorEnter")
     assert(p("ShopFront/Tooltip/Header").text:find("公鸡", 1, true), "hover previews Rooster")
     p("OfferFront/Offer3/Hit"):fire("CursorExit")
@@ -1730,16 +1746,16 @@ do
     assert(not p("ShopFront/BtnCtxPrimaryHit").active and not p("ShopFront/BtnCtxPrimaryBg").visible,
         "single-target food MUST NOT show direct Use button")
     assert(p("ShopFront/BtnCtxActionHit").active and p("ShopFront/BtnCtxActionBg").x == 0
-        and p("ShopFront/BtnCtxActionLabel").text == "冻结", "single-target food centers Freeze")
+        and semantic_text(p("ShopFront/BtnCtxActionLabel")) == "冻结", "single-target food centers Freeze")
     local gold_before_noop = shop.gold
     p("ShopFront/BtnCtxPrimaryHit"):fire("CursorClick")
     assert(shop.gold == gold_before_noop and shop.foods[1] ~= false, "single-target food ignores direct Use click")
 
     tap("OfferFront/Food2/Hit")
     assert(p("ShopFront/BtnCtxPrimaryHit").active and p("ShopFront/BtnCtxPrimaryBg").x == -116
-        and p("ShopFront/BtnCtxPrimaryLabel").text == "使用 (3金)", "auto food shows Use on left")
+        and semantic_text(p("ShopFront/BtnCtxPrimaryLabel")) == "使用 (3金)", "auto food shows Use on left")
     assert(p("ShopFront/BtnCtxActionHit").active and p("ShopFront/BtnCtxActionBg").x == 116
-        and p("ShopFront/BtnCtxActionLabel").text == "冻结", "auto food shows Freeze on right")
+        and semantic_text(p("ShopFront/BtnCtxActionLabel")) == "冻结", "auto food shows Freeze on right")
     local gold_before_can = shop.gold
     tap("ShopFront/BtnCtxPrimaryHit")
     assert(shop.gold == gold_before_can - 3 and shop.foods[2] == false, "BtnCtxPrimary executes auto food cleanly")
@@ -1747,10 +1763,10 @@ do
     -- Petpedia round-trip restoration of Tooltip (424, 58, 400x212)
     tap("TopHud/BtnCodexHit")
     assert(test_client.screen == "petpedia")
-    -- Select Cricket in Petpedia so Tooltip gets repositioned to Petpedia preview box (346, -226, 268x86)
+    -- Select Cricket so Petpedia reuses Tooltip at its taller related-preview bounds.
     assert(test_client:select_petpedia_item("cricket", "pet"))
     OnEnable()
-    assert(tip.x == 346 and tip.y == -226 and tip.w == 268 and tip.h == 86, "Petpedia borrows Tooltip geometry")
+    assert(tip.x == 346 and tip.y == -204 and tip.w == 268 and tip.h == 130, "Petpedia borrows Tooltip geometry")
     tap("PetpediaFront/BtnCloseHit")
     assert(test_client.screen == "shop")
     assert(tip.x == 424 and tip.y == 58 and tip.w == 400 and tip.h == 212,
@@ -1766,7 +1782,7 @@ do
     tap("Overlays/BtnConfirmHit")
     assert(test_client.screen == "lobby" and test_client:can_continue())
     assert(p("LobbyFront/BtnContinueHit").active and p("LobbyFront/BtnAbandonHit").active)
-    assert(p("LobbyFront/BtnContinueLabel").text:find("继续对局（单人竞技场 第 9 轮）", 1, true))
+    assert(semantic_text(p("LobbyFront/BtnContinueLabel")):find("继续对局（单人竞技场 第 9 轮）", 1, true))
     -- Starting other mode triggers Abandon confirm; cancelling keeps Arena session intact!
     tap("LobbyFront/BtnRoomHit")
     assert(p("Overlays/ModalTitle").text == "放弃本局")

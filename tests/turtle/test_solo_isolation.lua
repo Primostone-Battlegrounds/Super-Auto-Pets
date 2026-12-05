@@ -1,4 +1,5 @@
 -- Dedicated Solo Mode Decoupling & Isolation Anti-Example Suite.
+local semantic_text = require("tests.support.semantic_ui_text")
 -- Verifies:
 --   1. Solo modes (arena, solo_room) complete locally BEFORE consulting any multiplayer bridge,
 --      even when bridge is disconnected, unsynced, pending, STARTING, ENDING, or present == 2.
@@ -366,7 +367,7 @@ for _, target in ipairs({{btn = "BtnArenaHit", mode = "arena"}, {btn = "BtnRoomH
     node("root/Stage/LobbyFront/BtnDuelHit").click({touchId = 1})
     local duel_req = last_choose_id()
     handlers.AP_GameLobby(nil, {0, 2, 0, 2, 10, duel_req, 2, 0, 4, duel_req, 0, 0, 0})
-    assert(node("root/Stage/LobbyFront/BtnContinueLabel").text == "取消准备")
+    assert(semantic_text(node("root/Stage/LobbyFront/BtnContinueLabel")) == "取消准备")
 
     -- Now player changes mind and clicks Arena / Solo Room in mounted UI!
     local before = #sent

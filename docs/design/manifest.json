@@ -88,6 +88,7 @@
         "verification": "partial"
       },
       "references": [
+        "v4.0.0/owner-home-target-text.md",
         "v2.0.0/official-shop.jpg",
         "v2.0.0/official-battle.jpg",
         "v2.0.0/steam-trailer/frame-4-0s.jpg",

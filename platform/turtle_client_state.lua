@@ -244,7 +244,7 @@ function client.new(opts)
             screen_shake = s_in.screen_shake ~= false, reduce_flash = reduce_flash,
             default_speed = speed, beginner_tips = s_in.beginner_tips ~= false,
         },
-        petpedia_state = {category = "all", tier = nil, search = "", page = 1, page_size = 10, selected_id = nil, selected_kind = nil},
+        petpedia_state = {category = "all", tier = nil, search = "", page = 1, page_size = petpedia.PAGE_SIZE, level = 1},
         session = nil, last_settlement = nil,
         completed_battles = 0, play_seconds = 0, is_replaying_battle = false, last_completed_run = nil,
         shop_ctrl = shop_ctrl_mod.new({catalog = catalog, art = art, pet_index = pet_index}),
@@ -386,16 +386,20 @@ function client:set_petpedia_filter(opts)
         if t ~= st.tier then st.tier, reset = t, true end
     end
     if opts.search ~= nil and opts.search ~= st.search then st.search, reset = opts.search, true end
-    if opts.page_size ~= nil then st.page_size = math.max(1, math.tointeger(opts.page_size) or st.page_size) end
+    if opts.page_size ~= nil then st.page_size = math.max(1, math.min(petpedia.PAGE_SIZE, math.tointeger(opts.page_size) or st.page_size)) end
     if opts.page ~= nil then st.page = math.max(1, math.tointeger(opts.page) or 1) elseif reset then st.page = 1 end
     if reset or st.page ~= previous_page or st.page_size ~= previous_size then
-        st.selected_id, st.selected_kind = nil, nil
+        st.selected_id, st.selected_kind, st.level = nil, nil, 1
     end
+    local level = math.tointeger(opts.level)
+    if level and level >= 1 and level <= 3 then st.level = level end
     return true
 end
 function client:select_petpedia_item(id, kind)
     local entry = petpedia.get(id, kind, self.pet_index)
-    self.petpedia_state.selected_id, self.petpedia_state.selected_kind = id, kind
+    local st = self.petpedia_state
+    if st.selected_id ~= id or st.selected_kind ~= kind then st.level = 1 end
+    st.selected_id, st.selected_kind = id, kind
     return entry ~= nil
 end
 local function toggle_flag(self, field, open)
@@ -1181,6 +1185,7 @@ function client:view_model()
     if hud then hud.beginner_tip = beginner_tip(self, shop_vm) end
     local settlement = self.last_settlement
     local ped_vm = petpedia.list(self.petpedia_state, self.pet_index)
+    ped_vm.level = self.petpedia_state.level
     if self.petpedia_state.selected_id then
         ped_vm.selected = petpedia.build_tooltip({
             kind = "petpedia", id = self.petpedia_state.selected_id, entry_kind = self.petpedia_state.selected_kind,

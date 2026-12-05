@@ -23,12 +23,12 @@ M.COORDS = {
     battle_keys_x = {-232, -116, 0, 116, 232}, battle_keys_y = 303,
     battle_hud_y = -322, battle_hud_h = 46,
     battle_hud_left = {x = -372, w = 496}, battle_hud_right = {x = 372, w = 496},
-    lobby_mascot_x = {-460, -340, 460}, lobby_mascot_y = -220,
+    lobby_mascot_x = {-516, -400, -285, 285, 400, 516}, lobby_mascot_y = -237,
     settlement_x = {-280, -140, 0, 140, 280}, settlement_y = 16,
-    codex_grid_x = {-356, -242, -128, -14, 100, -356, -242, -128, -14, 100},
-    codex_grid_y = {88, 88, 88, 88, 88, -74, -74, -74, -74, -74},
+    codex_grid_x = {-270, -149, -28, 93},
+    codex_grid_y = {136, 38, -60, -158},
     codex_preview_x = 346, codex_preview_y = 136,
-    standings_row_y = {186, 134, 82, 30, -22, -74, -126, -178},
+    standings_row_y = {207, 146, 85, 24, -37, -98, -159, -220},
 }
 
 M.SLOT_CAPS = {44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 20, 20}
@@ -40,29 +40,23 @@ M.MAX_VOICES = audio_catalog.MAX_VOICES
 
 -- Runtime mirror of platform/turtle_theme.mjs Baton 2 tokens
 M.THEME = {
-    sky_top = "#4CAEF8",
-    sky_horizon = "#78C7FF",
-    meadow_base = "#449621",
-    meadow_light = "#52A828",
-    dirt_road_main = "#DCAE2E",
-    dirt_road_edge = "#C2901E",
     orange_primary = "#FF7C18",
-    orange_icon = "#F67C18",
     orange_ink = "#632708",
+    primary_ink = "#FFC29A",
+    orange_bevel = "#D45806",
+    orange_highlight = "#FFAA4C",
     secondary_cream = "#EFE0BC",
+    secondary_bevel = "#D4BC8B",
     hud_badge_bg = "#F4F4F1",
-    modal_header = "#FF9E2C",
     action_green = "#46A826",
     action_blue = "#3DAEE8",
     action_red = "#E53935",
     action_gold = "#FFB81C",
     parchment = "#FFF8E8",
     parchment_warm = "#F5ECD7",
-    parchment_card = "#FFFCF3",
     parchment_inset = "#F3E7CB",
     parchment_frozen = "#9BE3FF",
     parchment_green = "#EAF6E0",
-    parchment_teal = "#E1F2F8",
     parchment_gold = "#FFE8A3",
     parchment_rose = "#FFF5F3",
     slot_selected = "#FFE234",
@@ -78,38 +72,24 @@ M.THEME = {
     row_self = "#FFE7A8",
     row_alive = "#F5ECD7",
     row_out = "#E8E2D4",
-    plate_native = "#FFFFFF",
     cta_primary = "#46A826",
-    cta_primary_lip = "#2C7514",
     cta_champion = "#FFB81C",
-    cta_champion_lip = "#C98408",
     cta_teal = "#3DAEE8",
-    cta_teal_lip = "#207CB0",
     cta_honey = "#FFB81C",
-    cta_honey_lip = "#C98408",
-    cta_parchment = "#EFE0BC",
-    cta_parchment_lip = "#D9C296",
     cta_danger = "#E53935",
     cta_danger_lip = "#A61F1C",
-    cta_exit_soft = "#E53935",
-    cta_exit_ink = "#FFFDF7",
     cta_disabled = "#A09A92",
     cta_disabled_lip = "#8A847C",
     cta_disabled_ink = "#DCD6CC",
-    lv_bg = "#2E5230",
     lv_dark_bg = "#1A1410",
     lv_gold = "#FFD34E",
     float_dark = "#22344A",
     battle_chrome_active = "#DA5C10",
     battle_chrome_manual = "#375680",
-    battle_nameplate = "#142C12",
     pad_coach = "#FFB830",
     pad_coach_hi = "#FFE27A",
     price_coach = "#FFD45C",
     cta_battle_coach = "#FF9E2C",
-    perk_green = "#46A826",
-    perk_blue = "#3DAEE8",
-    perk_gold = "#FFB81C",
     heart_on = "#E53535",
     heart_off = "#9E9386",
     scrim = "#122A14",
@@ -132,17 +112,15 @@ M.ICON_ID = {
     snowflake = 102004,
     ice_flake = 105274,
     reticle = 100203,
-    vs_glyph = 109030,
     pause = 101019,
     play = 101018,
-    parchment_soft = 107103,
-    white_plate = 107370,
-    btn_green = 107360,
-    btn_gold = 107268,
-    btn_teal = 107175,
-    btn_blue = 107176,
-    btn_ivory = 107315,
-    btn_crimson = 107341,
+    battle_repeat = 100174,
+    battle_step = 100181,
+    rounded_plate = 106007,
+    skull = 102034,
+    crown = 102024,
+    win_mark = 105114,
+    bolt = 100139,
 }
 
 function M.clip_text(s, max_chars)
@@ -171,22 +149,14 @@ M.FOOD_TAG = {
     honeyed_taro = "攻+3 命+3", pearl_broth = "邻 攻+1 命+3", winter_roselle = "攻+4 命+3", night_orchard = "邻 攻+2 命+3",
 }
 
-function M.format_gold(amount)
-    local n = math.floor(tonumber(amount) or 0)
-    if n <= 0 then return "免费" end
-    return tostring(n) .. " 金币"
-end
-
 -- Single Source of Truth delegation to turtle_petpedia.lua (zero duplicate regex logic)
 M.normalize_stat_text = petpedia.normalize_stat_text
 M.strip_leading_trigger = petpedia.strip_leading_trigger
 
 M.STRETCH_PLATES = {
-    "SettlementBase/CardPaper", "SettlementBase/HeaderRibbon", "SettlementBase/Showcase",
+    "SettlementBase/CardPaper", "SettlementBase/HeaderRibbon",
     "PetpediaBase/BookPaper", "PetpediaBase/DetailStage",
-    "PetpediaBase/RowDieBg1", "PetpediaBase/RowDieBg2",
-    "PetpediaBase/Card1", "PetpediaBase/Card2", "PetpediaBase/Card3", "PetpediaBase/Card4", "PetpediaBase/Card5",
-    "PetpediaBase/Card6", "PetpediaBase/Card7", "PetpediaBase/Card8", "PetpediaBase/Card9", "PetpediaBase/Card10",
+    "PetpediaBase/RowDieBg1", "PetpediaBase/RowDieBg2", "PetpediaBase/RowDieBg3", "PetpediaBase/RowDieBg4",
     "TopHud/GoldBg", "TopHud/LivesBg", "TopHud/WinsBg", "TopHud/RoundBg",
     "TopHud/BtnStandingsBg", "TopHud/BtnCodexBg", "TopHud/BtnSettingsBg", "TopHud/BtnLobbyBg",
     "LobbyFront/BtnRoomBg", "LobbyFront/BtnArenaBg", "LobbyFront/BtnContinueBg",
@@ -202,7 +172,7 @@ M.STRETCH_PLATES_OVERLAY = {
     "SettlementFront/BtnReplayBg", "SettlementFront/BtnNextRoundBg",
     "SettlementFront/BtnFastForwardBg", "SettlementFront/BtnToLobbyBg",
     "BattleMenu/MenuBg", "BattleMenu/BtnBattleReplayBg", "BattleMenu/BtnBattleLobbyBg",
-    "Overlays/ModalPaper", "Overlays/NamePreviewBg",
+    "Overlays/ModalPaper", "Overlays/ModalHeaderBg", "Overlays/NamePreviewBg",
     "Overlays/OverlayPlate1", "Overlays/OverlayPlate2", "Overlays/OverlayPlate3",
     "Overlays/OverlayPlate4", "Overlays/OverlayPlate5", "Overlays/OverlayPlate6", "Overlays/OverlayPlate7",
 }
@@ -240,7 +210,7 @@ function M.find_overlay_child(stage_or_s2, path)
     return cur
 end
 
-local OVERLAY_HIDE_GROUPS = {"SettlementFront", "PetpediaFront", "BattleMenu", "StandingsTable"}
+local OVERLAY_HIDE_GROUPS = {"SettlementFront", "PetpediaFront", "BattleMenu", "StandingsTable", "StandingsCrown"}
 function M.hide_overlay_groups(stage_or_s2)
     local s2 = M.get_overlay_stage(stage_or_s2)
     if not s2 then return end
@@ -253,28 +223,40 @@ end
 function M.apply_9slice_plates(stage, stage2)
     local stretch = Enum and Enum.ImageType and Enum.ImageType.Stretch
     if not stretch then return end
-    if stage and type(stage.FindChild) == "function" then
-        for i = 1, #M.STRETCH_PLATES do
-            local ok, node = pcall(stage.FindChild, stage, M.STRETCH_PLATES[i])
-            if ok and node then pcall(function() node.imageType = stretch end) end
+    local function set_stretch(root, path)
+        local ok, node = pcall(root.FindChild, root, path)
+        if ok and node then pcall(function() node.imageType = stretch end) end
+    end
+    local function apply(root, paths)
+        if not root or type(root.FindChild) ~= "function" then return end
+        for _, path in ipairs(paths) do
+            set_stretch(root, path)
+            local prefix = path:match("^(.-/Btn.+)Bg$")
+            if prefix then
+                set_stretch(root, prefix .. "Rim")
+                set_stretch(root, prefix .. "Lip")
+            end
         end
     end
-    local s2 = stage2 or M.get_overlay_stage(stage)
-    if s2 and type(s2.FindChild) == "function" then
-        for i = 1, #M.STRETCH_PLATES_OVERLAY do
-            local ok, node = pcall(s2.FindChild, s2, M.STRETCH_PLATES_OVERLAY[i])
-            if ok and node then pcall(function() node.imageType = stretch end) end
-        end
-    end
+    apply(stage, M.STRETCH_PLATES)
+    apply(stage2 or M.get_overlay_stage(stage), M.STRETCH_PLATES_OVERLAY)
 end
 
 -- Unified MeadowBackdrop mode switcher (replaces legacy BattleRightBg, WoodShelfBg, ShopGrassFringeL/R).
 -- Modes: "lobby" (home parade road), "shop" (dual upper+lower roads + wood battle sign), "battle" (single continuous road).
 local MEADOW_SHIFT = {
-    lobby  = {cloud_dy = -20, mtn_dy = -32, forest_dy = -64, meadow_y = -178, meadow_h = 364, road_y = -236, road_h = 96,  stripes = {-60, -136, -310}},
-    shop   = {cloud_dy =  24, mtn_dy =  34, forest_dy =   0, meadow_y = -105, meadow_h = 510, road_y =   50, road_h = 108, stripes = {-40, -116, -268}},
-    battle = {cloud_dy = -48, mtn_dy = -68, forest_dy = -96, meadow_y = -189, meadow_h = 342, road_y = -126, road_h = 128, stripes = {-64, -224, -304}},
+    lobby  = {cloud_dy = -20, mtn_dy = -32, forest_dy = -92, meadow_y = -178, meadow_h = 364, road_y = -236, road_h = 96,  stripes = {-7, -83}},
+    shop   = {cloud_dy =  24, mtn_dy =  34, forest_dy =   0, meadow_y = -105, meadow_h = 510, road_y =   50, road_h = 108, stripes = {-40, -116}},
+    battle = {cloud_dy = -48, mtn_dy = -68, forest_dy = -132, meadow_y = -189, meadow_h = 342, road_y = -126, road_h = 128, stripes = {-29, -257}},
 }
+
+local function place_scene_band(bg, name, y, sy)
+    local band = M.opt_child(bg, name)
+    if not band then return end
+    band:SetAnchoredPosition(0, y)
+    if band.SetLocalScale then band:SetLocalScale(1.4, sy or 1, 1) end
+    return band
+end
 
 function M.set_meadow_mode(stage, scr)
     local bg = stage and M.opt_child(stage, "SceneBg")
@@ -282,28 +264,15 @@ function M.set_meadow_mode(stage, scr)
     local mode = (scr == "shop") and "shop" or ((scr == "lobby") and "lobby" or "battle")
     local cfg = MEADOW_SHIFT[mode]
 
-    local c1, c2, c3 = M.opt_child(bg, "CloudL1"), M.opt_child(bg, "CloudL2"), M.opt_child(bg, "CloudR1")
-    if c1 then c1:SetAnchoredPosition(-340, 250 + cfg.cloud_dy) end
-    if c2 then c2:SetAnchoredPosition(-120, 268 + cfg.cloud_dy) end
-    if c3 then c3:SetAnchoredPosition(330, 254 + cfg.cloud_dy) end
-
-    local ml, mm, mr = M.opt_child(bg, "MtnL"), M.opt_child(bg, "MtnMid"), M.opt_child(bg, "MtnR")
-    if ml then ml:SetAnchoredPosition(-420, 150 + cfg.mtn_dy) end
-    if mm then mm:SetAnchoredPosition(20, 160 + cfg.mtn_dy) end
-    if mr then mr:SetAnchoredPosition(430, 148 + cfg.mtn_dy) end
+    place_scene_band(bg, "Clouds", cfg.cloud_dy)
+    place_scene_band(bg, "MountainRidge", cfg.mtn_dy)
+    place_scene_band(bg, "ForestBack", cfg.forest_dy)
+    place_scene_band(bg, "RoadUpper", cfg.road_y, cfg.road_h / 108)
+    M.set_vis(place_scene_band(bg, "RoadLower", -138), mode == "shop")
 
     local bw = 1760
     local sky = M.opt_child(bg, "SkyGrad")
     if sky and sky.SetSizeDelta then sky:SetSizeDelta(bw, 420) end
-    local fb, fm = M.opt_child(bg, "ForestBack"), M.opt_child(bg, "ForestMid")
-    if fb then
-        fb:SetAnchoredPosition(0, 118 + cfg.forest_dy)
-        if fb.SetSizeDelta then fb:SetSizeDelta(bw, 96) end
-    end
-    if fm then
-        fm:SetAnchoredPosition(0, 96 + cfg.forest_dy)
-        if fm.SetSizeDelta then fm:SetSizeDelta(bw, 84) end
-    end
 
     local mb = M.opt_child(bg, "MeadowBase")
     if mb then
@@ -313,7 +282,7 @@ function M.set_meadow_mode(stage, scr)
         if mb.SetSizeDelta then mb:SetSizeDelta(bw, h) end
     end
 
-    for i = 1, 3 do
+    for i = 1, #cfg.stripes do
         local st = M.opt_child(bg, "GrassStripe" .. i)
         if st then
             st:SetAnchoredPosition(0, cfg.stripes[i])
@@ -321,49 +290,10 @@ function M.set_meadow_mode(stage, scr)
         end
     end
 
-    local ru = M.opt_child(bg, "RoadUpper")
-    if ru then
-        M.set_vis(ru, true)
-        ru:SetAnchoredPosition(0, cfg.road_y)
-        if ru.SetSizeDelta then ru:SetSizeDelta(bw, cfg.road_h) end
-        local rim = M.opt_child(ru, "Rim")
-        local fill = M.opt_child(ru, "Fill")
-        if rim and rim.SetSizeDelta then rim:SetSizeDelta(bw, cfg.road_h) end
-        if fill and fill.SetSizeDelta then fill:SetSizeDelta(bw, math.max(60, cfg.road_h - 12)) end
-    end
-    local rl = M.opt_child(bg, "RoadLower")
-    if rl then
-        M.set_vis(rl, mode == "shop")
-        if mode == "shop" then
-            if rl.SetSizeDelta then rl:SetSizeDelta(bw, 108) end
-            local rim = M.opt_child(rl, "Rim")
-            local fill = M.opt_child(rl, "Fill")
-            if rim and rim.SetSizeDelta then rim:SetSizeDelta(bw, 108) end
-            if fill and fill.SetSizeDelta then fill:SetSizeDelta(bw, 96) end
-        end
-    end
-
     local show_sign = mode == "shop"
-    M.set_img_vis(M.opt_child(bg, "TuftL"), show_sign)
-    M.set_img_vis(M.opt_child(bg, "TuftR"), show_sign)
     M.set_img_vis(M.opt_child(bg, "SignBattlePost"), show_sign)
     M.set_img_vis(M.opt_child(bg, "SignBattleBoard"), show_sign)
 
-    local show_flower = scr == "lobby" or scr == "battle"
-    local fl = M.opt_child(bg, "FgFlower")
-    if fl then
-        M.set_img_vis(fl, show_flower)
-        if show_flower then
-            if scr == "lobby" then fl:SetAnchoredPosition(-566, -156) else fl:SetAnchoredPosition(-580, -238) end
-        end
-    end
-    local fr = M.opt_child(bg, "FgFlowerR")
-    if fr then
-        M.set_img_vis(fr, show_flower)
-        if show_flower then
-            if scr == "lobby" then fr:SetAnchoredPosition(566, -156) else fr:SetAnchoredPosition(580, -238) end
-        end
-    end
 end
 
 function M.set_plate_image(node, image_id, color)
@@ -392,6 +322,15 @@ end
 function M.hex(s, a)
     local n = tonumber(string.gsub(s or "#FFFFFF", "#", ""), 16) or 0xFFFFFF
     return M.rgba((n >> 16) & 0xFF, (n >> 8) & 0xFF, n & 0xFF, a or 255)
+end
+
+function M.set_ui_text(node, text, role)
+    if not node then return end
+    if role == "damage" or role == "gain" then
+        local size = role == "damage" and 54 or 32
+        pcall(function() node.fontSize = size end)
+    end
+    node.text = (role and text ~= "") and ("<b>" .. text .. "</b>") or text
 end
 
 function M.quantize_alpha(v)
@@ -456,36 +395,114 @@ function M.hide_life_stats(stage)
     M.set_img_vis(stage:GetChild("Summary"), false)
 end
 
+local overlay_button_plates = setmetatable({}, {__mode = "k"})
+
+function M.set_overlay_button_plates(label, plates)
+    -- GetChild can return a fresh Lua wrapper for the same native control.
+    if label then overlay_button_plates[label.id or label] = plates end
+end
+
+local function get_overlay_button_plates(label)
+    return label and overlay_button_plates[label.id or label]
+end
+
+local BUTTON_PARTS = {"Rim", "Lip", "Bg", "Shine", "Icon", "IconBack", "IconFoot", "IconMirror", "Coin", "AliveIcon", "RankIcon", "Label", "Badge"}
+local function button_parts(parent, prefix)
+    local parts, lobby_icons = {}, M.opt_child(parent, "LobbyIcons")
+    local shine_is_borrowed = prefix == "BtnArena" and get_overlay_button_plates(M.opt_child(parent, "BtnContinueLabel"))
+    for _, suffix in ipairs(BUTTON_PARTS) do
+        local name = prefix .. suffix
+        local node = M.opt_child(parent, name) or M.opt_child(lobby_icons, name)
+        if node and not (shine_is_borrowed and suffix == "Shine") then
+            parts[#parts + 1] = node
+            if suffix == "IconMirror" then parts.mirrored_icon = node end
+        end
+    end
+    return parts
+end
+
 function M.set_btn_vis(parent, prefix, on)
-    M.set_vis(M.opt_child(parent, prefix .. "Lip"), on)
-    M.set_vis(M.opt_child(parent, prefix .. "Bg"), on)
-    M.set_vis(M.opt_child(parent, prefix .. "Icon"), on)
-    M.set_vis(M.opt_child(parent, prefix .. "AliveIcon"), on)
-    M.set_vis(M.opt_child(parent, prefix .. "RankIcon"), on)
-    M.set_vis(M.opt_child(parent, prefix .. "Label"), on)
+    for _, node in ipairs(button_parts(parent, prefix)) do M.set_vis(node, on) end
+    if prefix == "BtnContinue" then
+        local borrowed = get_overlay_button_plates(M.opt_child(parent, "BtnContinueLabel"))
+        if borrowed then M.set_vis(borrowed[1], on) end
+    end
     M.set_vis(M.opt_child(parent, prefix .. "Hit"), on)
 end
-function M.set_btn_pos(parent, prefix, x, y, lip_dy)
+function M.set_btn_pos(parent, prefix, x, y, h)
+    local rim = M.opt_child(parent, prefix .. "Rim")
     local lip = M.opt_child(parent, prefix .. "Lip")
     local bg = M.opt_child(parent, prefix .. "Bg")
+    local shine = M.opt_child(parent, prefix .. "Shine")
     local ico = M.opt_child(parent, prefix .. "Icon")
     local lbl = M.opt_child(parent, prefix .. "Label")
     local hit_n = M.opt_child(parent, prefix .. "Hit")
-    if lip then lip:SetAnchoredPosition(x, y + (lip_dy or -6)) end
-    if bg then bg:SetAnchoredPosition(x, y) end
+    if rim then rim:SetAnchoredPosition(x, y) end
+    if lip then lip:SetAnchoredPosition(x, y) end
+    if bg then bg:SetAnchoredPosition(x, y + (rim and 2 or 0)) end
+    if shine then shine:SetAnchoredPosition(x, y + math.floor((h or 48) / 2) - 9) end
     if ico then ico:SetAnchoredPosition(x, y) end
     if lbl then lbl:SetAnchoredPosition(x, y + 1) end
     if hit_n then hit_n:SetAnchoredPosition(x, y) end
 end
 function M.set_btn_size(parent, prefix, w, h)
+    local rim = M.opt_child(parent, prefix .. "Rim")
     local lip = M.opt_child(parent, prefix .. "Lip")
     local bg = M.opt_child(parent, prefix .. "Bg")
+    local shine = M.opt_child(parent, prefix .. "Shine")
     local lbl = M.opt_child(parent, prefix .. "Label")
     local hit_n = M.opt_child(parent, prefix .. "Hit")
-    if lip and lip.SetSizeDelta then lip:SetSizeDelta(w, h) end
-    if bg and bg.SetSizeDelta then bg:SetSizeDelta(w, h) end
+    if rim and rim.SetSizeDelta then rim:SetSizeDelta(w, h) end
+    if lip and lip.SetSizeDelta then lip:SetSizeDelta(w - 6, h - 6) end
+    if bg and bg.SetSizeDelta then bg:SetSizeDelta(rim and w - 8 or w, rim and h - 13 or h) end
+    if shine and shine.SetSizeDelta then shine:SetSizeDelta(math.max(14, w - 34), 3) end
     if lbl and lbl.SetSizeDelta then lbl:SetSizeDelta(math.max(40, w - 16), math.max(34, h - 4)) end
     if hit_n and hit_n.SetSizeDelta then hit_n:SetSizeDelta(w, h) end
+end
+
+function M.set_btn_rect(parent, prefix, x, y, w, h)
+    M.set_btn_pos(parent, prefix, x, y, h)
+    M.set_btn_size(parent, prefix, w, h)
+end
+
+function M.apply_btn_style(parent, prefix, fill, ink)
+    local bg = M.opt_child(parent, prefix .. "Bg")
+    local lbl = M.opt_child(parent, prefix .. "Label")
+    local lip = M.opt_child(parent, prefix .. "Lip")
+    local t = M.THEME
+    local is_primary = fill == M.hex(t.orange_primary) or fill == M.hex(t.cta_battle_coach)
+    if bg then bg.imageColor = fill
+    elseif lbl then pcall(function() lbl.bgColor = fill end) end
+    if lip then
+        lip.imageColor = is_primary and M.hex(t.orange_bevel)
+            or (fill == M.hex(t.secondary_cream) and M.hex(t.secondary_bevel))
+            or (fill == M.hex(t.cta_danger) and M.hex(t.cta_danger_lip))
+            or M.hex(t.cta_disabled_lip)
+    end
+    M.set_img_vis(M.opt_child(parent, prefix .. "Shine"), is_primary)
+    if lbl and ink then pcall(function() lbl.fontColor = ink end) end
+end
+
+function M.get_button_parts(parent, prefix)
+    local parts = button_parts(parent, prefix)
+    if prefix == "BtnCtxAction" then
+        local icon = M.opt_child(parent, "BtnSellCoin")
+        if icon then parts[#parts + 1] = icon end
+    end
+    local label = M.opt_child(parent, prefix .. "Label")
+    local overlay_plates = get_overlay_button_plates(label)
+    if overlay_plates then
+        for _, plate in ipairs(overlay_plates) do parts[#parts + 1] = plate end
+    end
+    return parts
+end
+
+function M.scale_button_parts(parts, sx, sy)
+    for _, node in ipairs(parts) do
+        if node.alive ~= false then
+            pcall(node.SetLocalScale, node, node == parts.mirrored_icon and -sx or sx, sy, 1)
+        end
+    end
 end
 
 function M.level_text(level, xp)
@@ -639,8 +656,10 @@ function M.new_portrait_pool(stage, art)
         renderer.bind_slot("TooltipPreview", preview_holder, {
             max_layers = 44, scale = 1.48, flash_overlay = false, veil_overlay = false,
         })
+        renderer.clear_slot("TooltipPreview")
         preview_bound = true
     end
+    local subject_holder
 
     local used, tag_to_slot, tag_to_idx, idx_to_tag = {}, {}, {}, {}
     local tag_is_exit, tag_fallback = {}, {}
@@ -672,6 +691,7 @@ function M.new_portrait_pool(stage, art)
         for i = 1, slot_count do
             unbind_slot(i)
         end
+        if subject_holder then renderer.clear_slot("ShopSubject") end
         tag_to_slot, tag_to_idx, idx_to_tag = {}, {}, {}
         tag_is_exit, tag_fallback = {}, {}
         frame_touched, pool_scope = nil, nil
@@ -822,25 +842,42 @@ function M.new_portrait_pool(stage, art)
         if key then renderer.set_pose(key, pose) end
     end
 
-    function pool.render_preview(art_id, art_kind, opts)
-        if not preview_bound or not art_id then
-            if preview_bound then renderer.clear_slot("TooltipPreview") end
-            return false
-        end
+    local function render_detail_portrait(key, art_id, art_kind, opts)
         opts = opts or {}
         if opts.x ~= nil and opts.y ~= nil then
-            renderer.set_base_position("TooltipPreview", opts.x, opts.y)
+            renderer.set_base_position(key, opts.x, opts.y)
         end
-        renderer.set_portrait("TooltipPreview", art_id, {
+        renderer.set_portrait(key, art_id, {
             kind = art_kind,
             mirrored = opts.mirrored == true,
             scale = opts.scale or 1.48,
         })
-        renderer.set_pose("TooltipPreview", {
+        renderer.set_pose(key, {
             dx = 0, dy = 0, scaleX = 1, scaleY = 1, rotZ = 0,
             mirrored = opts.mirrored == true, flash = 0, opacity = 1, visible = true,
         })
         return true
+    end
+
+    function pool.render_preview(art_id, art_kind, opts)
+        if preview_bound and art_id then return render_detail_portrait("TooltipPreview", art_id, art_kind, opts) end
+        if preview_bound then renderer.clear_slot("TooltipPreview") end
+        return false
+    end
+
+    function pool.render_subject(holder, art_id, art_kind)
+        if not holder or not art_id then
+            if subject_holder then renderer.clear_slot("ShopSubject") end
+            return
+        end
+        if subject_holder ~= holder then
+            if subject_holder then renderer.clear_slot("ShopSubject") end
+            local bound = renderer.bind_slot("ShopSubject", holder, {max_layers = 44, flash_overlay = false, veil_overlay = false})
+            assert(bound.capacity == 44, "ShopDetail needs 44 portrait layers")
+            renderer.clear_slot("ShopSubject")
+            subject_holder = holder
+        end
+        render_detail_portrait("ShopSubject", art_id, art_kind)
     end
 
     function pool.clear_preview()
@@ -1159,7 +1196,7 @@ local BF_CHROME_ON = {
     "BtnPrevBg", "BtnPrevLabel", "BtnPrevHit",
     "BtnPauseBg", "BtnPauseLabel", "BtnPauseHit",
     "BtnNextBg", "BtnNextLabel", "BtnNextHit",
-    "BtnSpeedBg", "BtnSpeedLabel", "BtnSpeedHit",
+    "BtnSpeedBg", "BtnSpeedLabel", "BtnSpeedIcon", "BtnSpeedHit",
     "BtnSkipBg", "BtnSkipLabel", "BtnSkipHit",
     "PlayerTag", "EnemyTag",
 }
@@ -1167,6 +1204,7 @@ local BF_CHROME_DYN = {
     "EventText", "EnemyHeartVal", "EnemyWinVal", "EnemyRoundVal",
     "Pop1", "Pop2", "Pop3", "Pop4",
 }
+local battle_icon_x, battle_icon_y = M.COORDS.battle_keys_x, M.COORDS.battle_keys_y - 12
 local BF_AIM_DEFAULTS = {
     {"SkillGlow1", 106056, -109, -112, 169, 135, "#FFE85C", 217, false},
     {"SkillGlow2", 106056, 109, -112, 169, 135, "#FFE85C", 217, false},
@@ -1177,12 +1215,12 @@ local BF_AIM_DEFAULTS = {
     {"Dust1", 100002, -109, -158, 30, 22, "#F7E3BA", 191, false},
     {"Dust2", 100002, -91, -152, 24, 18, "#FFFDF5", 191, false},
     {"EnemyHeartIcon", 103102, 358, -322, 22, 22, "#FFFFFF", 255, false},
-    {"EnemyWinIcon", 105115, 444, -322, 22, 22, "#FFFFFF", 255, false},
+    {"EnemyWinIcon", M.ICON_ID.win_mark, 444, -322, 22, 22, "#FFFFFF", 255, false},
     {"EnemyRoundIcon", 103139, 538, -322, 22, 22, "#FFFFFF", 255, false},
-    {"BtnPrevIcon", 100104, -232, 315, 26, 26, "#FFFDF7", 255, true},
-    {"BtnPauseIcon", 101019, -116, 315, 26, 26, "#FFFDF7", 255, true},
-    {"BtnNextIcon", 100103, 0, 315, 26, 26, "#FFFDF7", 255, true},
-    {"BtnSkipIcon", 101045, 232, 315, 26, 26, "#FFFDF7", 255, true},
+    {"BtnPrevIcon", 100104, battle_icon_x[1], battle_icon_y, 24, 24, "#FFFDF7", 255, true},
+    {"BtnPauseIcon", M.ICON_ID.pause, battle_icon_x[2], battle_icon_y, 24, 24, "#FFFDF7", 255, true},
+    {"BtnNextIcon", M.ICON_ID.battle_repeat, battle_icon_x[3], battle_icon_y, 24, 24, "#FFFDF7", 255, true},
+    {"BtnSkipIcon", 101045, battle_icon_x[5], battle_icon_y, 24, 24, "#FFFDF7", 255, true},
 }
 
 local bf_aim_dirty = setmetatable({}, {__mode = "k"})

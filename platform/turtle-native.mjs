@@ -437,7 +437,7 @@ export function nativeTurtle(parse, { friendDuel, buildProfile, formal, buildSta
   const overlayLayoutMetrics = countLayoutMetrics(overlayLayout);
   const totalControlCount = layoutMetrics.total + overlayLayoutMetrics.total;
   const maxChildren = Math.max(layoutMetrics.maxChildren, overlayLayoutMetrics.maxChildren);
-  // Baton 2 Two-Group Widget Budget: Group 1 <= 996 (< 1000 official cap), Group 2 <= 204, Combined <= 1200, maxChildren <= 48
+  // Both groups share the 1,200 physical-control allocation and the 48-child parent limit.
   assert.ok(layoutMetrics.total <= WIDGET_BUDGET_CAP, `Primary layout exceeds ${WIDGET_BUDGET_CAP} control budget (${layoutMetrics.total})`);
   assert.ok(overlayLayoutMetrics.total <= OVERLAY_WIDGET_BUDGET_CAP, `Overlay layout exceeds ${OVERLAY_WIDGET_BUDGET_CAP} control budget (${overlayLayoutMetrics.total})`);
   assert.ok(totalControlCount <= TOTAL_WIDGET_BUDGET_CAP, `Combined two-group layout exceeds ${TOTAL_WIDGET_BUDGET_CAP} control budget (${totalControlCount})`);

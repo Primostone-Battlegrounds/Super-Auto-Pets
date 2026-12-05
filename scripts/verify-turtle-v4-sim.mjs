@@ -12,7 +12,7 @@
  *   2. Local 1+7 AI 8-Seat Battle Royale (`solo_room`, pc-16-9 & mobile-16-9, ALL builds):
  *      zero multiplayer signals, mode intro once, full 106-entry Turtle catalog,
  *      5-life ribbon, 8-seat live Standings drawer, immediate battle (zero ready countdown)
- *      with clash/popup VFX capture, 8-seat settlement with self-row highlight,
+ *      with clash/popup VFX capture, 8-seat settlement standings and live self-row highlight,
  *      Round 2 progression, and return to lobby / Continue / Abandon.
  *   3. Native 1v1 Friend Duel (`friend_duel`, playerCount: 2, ONLY when friendDuel === true):
  *      unsynced click-to-retry on BtnDuelHit, AP_GameLobby sync, multiplayer exit safeguard,
@@ -243,7 +243,7 @@ if (buildStartupLog) {
   assert.equal(git(['rev-parse', 'HEAD']), build.sourceRevision, 'Simulate from the delivered GIL source revision');
   assert.equal(git(['status', '--porcelain', '--untracked-files=all']), '', 'Simulate delivery from a clean checkout');
 }
-// Dual-group widget budget ledger: G1 <= 996, G2 <= 204, combined <= 1200
+// Physical controls count toward the group allocations and combined budget.
 assert.ok(controlCount <= WIDGET_BUDGET_CAP, `Primary control count ${controlCount} exceeds ${WIDGET_BUDGET_CAP} budget!`);
 if (overlayLoaded) {
   assert.ok(overlayControlCount <= OVERLAY_WIDGET_BUDGET_CAP, `Overlay control count ${overlayControlCount} exceeds ${OVERLAY_WIDGET_BUDGET_CAP} budget!`);
@@ -340,7 +340,10 @@ function makeHelpers(session) {
     simSession.stepPlay(session, 1 / 60);
   };
 
-  const readText = trail => findControl(trail).text;
+  function readText(trail) {
+    const text = findControl(trail).text;
+    return typeof text === 'string' ? text.replace(/^<b>([\s\S]*)<\/b>$/, '$1') : text;
+  }
 
   const startNamedBattle = (mode = 'arena') => {
     const isServerDuel = mode === 'duel' || mode === 'friend_duel';
@@ -359,6 +362,9 @@ function makeHelpers(session) {
     assert.equal(readText(overlay + 'BtnCloseLabel'), '再想想');
     assert.equal(readText(overlay + 'BtnCycleComboLabel'), '换个组合');
     assert.equal(findControl(overlay + 'BtnConfirmHit').active, false, 'Baton 2: BtnConfirm must stay inactive in TeamNamePicker');
+    const captionId = findControl(overlay + 'BtnConfirmLabel').Id;
+    assert.ok(simSession.playSnapshot(session, { paint: true }).paint.some(item => item.id === captionId),
+      'Naming suffix caption must paint without activating the shared confirmation hit');
     const readWords = controls => controls.map(control => readText(overlay + control + 'Label'));
     const prefixes = readWords(['SettingsBody/ToggleSound', 'SettingsBody/ToggleSpeed', 'SettingsBody/ToggleFlash']);
     const suffixes = readWords(['SettingsBody/ToggleShake', 'SettingsBody/ToggleTips', 'SettingsBody/ToggleExtra']);
@@ -527,7 +533,7 @@ for (const cfg of [
   if (cfg.canvasId === 'pc-16-9') {
     click('Stage/LobbyFront/BtnCodexHit');
     assert.equal(findControl('Stage/PetpediaFront').visible, true, 'TASK-68: Lobby BtnCodexHit must open Petpedia');
-    assert.equal(findControl('Stage/OfferFront').visible, false, 'Baton 2: Compact 10-tile Petpedia hides OfferFront');
+    assert.equal(findControl('Stage/OfferFront').visible, false, 'Petpedia hides OfferFront');
     assert.equal(findControl('Stage/TeamFront').visible, true, 'TASK-68: Petpedia from Lobby shows graphical detail badges');
     click('Stage/PetpediaFront/BtnCloseHit');
     assert.equal(findControl('Stage/LobbyFront').visible, true, 'TASK-68: Closing Petpedia from Lobby returns to Lobby');
@@ -622,6 +628,7 @@ for (const cfg of [
     simSession.injectPlayPointer(session, 'move', t1Rect.cx, t1Rect.cy);
     simSession.stepPlay(session, 1 / 60);
     assert.equal(findControl('Stage/BattleFront').visible, true, 'R5: Mid-drag targeted food must keep BattleFront shop_aim active');
+    assert.equal(findControl('Stage2/ShopDetail').visible, false, 'Dragging must hide the independent subject portrait');
     assert.equal(findControl('Stage/BattleFront/SkillGlow1').imageId, 100203, 'R5: Locked reticle must be 100203');
     assert.equal(findControl('Stage/BattleFront/ProjCore').visible, true, 'R5: Mid-drag arc dots must be visible');
     assert.equal(findControl('Stage/BattleFront/ProjCore').imageId, 100002, 'R5: Arc dots must use IMG.circle (100002)');
@@ -659,7 +666,7 @@ for (const cfg of [
     click('Stage/ShopFront/BtnCtxActionHit');
   }
 
-  // Arena Battle + translucent floating icon playback controls (speed, pause/play icon, step, skip) + honest Arena HUD
+  // Arena Battle with five playback keys and the real Arena HUD.
   const arenaName = startNamedBattle('arena');
   assert.equal(readText('Stage/BattleFront/PlayerTag').trim(), arenaName);
   assert.equal(readText('Stage/TopHud/WinsVal'), '0/10');
@@ -667,17 +674,81 @@ for (const cfg of [
   assert.equal(findControl('Stage/BattleFront/EnemyWinIcon').visible, false, 'Arena must NOT fabricate enemy wins');
   assert.equal(findControl('Stage/BattleFront/EnemyRoundIcon').visible, true, 'Arena enemy HUD shows round');
   assert.match(readText('Stage/BattleFront/EventText'), /引导 3\/3/, 'Round-1 battle must display battle coach watch hint');
+  const playbackKeys = [
+    ['BtnPrev', -232, 100104, '后退'],
+    ['BtnPause', -116, 101019, '暂停'],
+    ['BtnNext', 0, 100174, '自动开'],
+    ['BtnSpeed', 116, 101017, '1x 速'],
+    ['BtnSkip', 232, 101045, '跳过'],
+  ];
+  const { paint: playbackPaint } = simSession.playSnapshot(session, { paint: true });
+  for (const [key, x, imageId, caption] of playbackKeys) {
+    const front = `Stage/BattleFront/${key}`;
+    const hit = findControl(front + 'Hit');
+    const label = findControl(front + 'Label');
+    const icon = findControl(front + 'Icon');
+    assert.deepEqual(hit.GetAnchoredPosition(), [x, 303], `${key} must keep its 36px spacing and original hit center`);
+    assert.deepEqual(hit.GetSizeDelta(), [80, 78]);
+    assert.deepEqual(label.GetAnchoredPosition(), [x, 321], `${key} caption must sit above the icon`);
+    assert.equal(readText(front + 'Label'), caption);
+    assert.equal(label.fontSize, 13);
+    assert.deepEqual(icon.GetAnchoredPosition(), [x, 291]);
+    assert.deepEqual(icon.GetSizeDelta(), [24, 24]);
+    assert.equal(icon.imageId, imageId);
+    const paintedLabel = playbackPaint.find(item => item.id === label.Id);
+    assert.ok(paintedLabel?.textLayout?.fits, `${key} caption must paint and fit`);
+    assert.ok(playbackPaint.some(item => item.id === icon.Id), `${key} icon must paint`);
+  }
   if (cfg.canvasId === 'pc-16-9') {
     report.push(await auditAndCapture(`sim-battle-arena-${cfg.tag}.png`, `Battle Arena Both-Sides HUD & Coach (${cfg.tag})`));
   }
   click('Stage/BattleFront/BtnSpeedHit');
-  assert.equal(readText('Stage/BattleFront/BtnSpeedLabel'), '2x');
+  assert.equal(readText('Stage/BattleFront/BtnSpeedLabel'), '2x 速');
   click('Stage/BattleFront/BtnPauseHit');
   assert.equal(findControl('Stage/BattleFront/BtnPauseIcon').imageId, 101018, 'Pausing battle must swap BtnPauseIcon to Play (101018)');
-  // Baton 2 O4: BtnNext is repurposed to AUTOPLAY toggle (自动开 <-> 手动步)
+  click('Stage/BattleFront/BtnSpeedHit');
+  assert.equal(readText('Stage/BattleFront/BtnSpeedLabel'), '3x 速');
+  click('Stage/BattleFront/BtnSpeedHit');
+  assert.equal(readText('Stage/BattleFront/BtnSpeedLabel'), '1x 速');
   assert.equal(readText('Stage/BattleFront/BtnNextLabel'), '自动开');
   click('Stage/BattleFront/BtnNextHit');
   assert.equal(readText('Stage/BattleFront/BtnNextLabel'), '手动步');
+  assert.equal(findControl('Stage/BattleFront/BtnNextIcon').imageId, 100181, 'Manual playback must show a plain triangle');
+  assert.equal(findControl('Stage/BattleFront/BtnSkipIcon').imageId, 101045, 'Skip must keep its terminal-bar symbol');
+
+  const battleMenu = 'Stage/BattleMenu';
+  click('Stage/TopHud/BtnLobbyHit');
+  const { paint: menuPaint } = simSession.playSnapshot(session, { paint: true });
+  const panel = findControl(battleMenu + '/MenuBg');
+  assert.equal(panel.imageColor >>> 0, 0xFFFFF8E8, 'Battle menu must show the cream panel');
+  assert.ok(menuPaint.some(item => item.id === panel.Id), 'Battle menu panel must paint');
+  for (const [key, imageId, caption] of [
+    ['BtnBattleReplay', 100127, '重播战斗'],
+    ['BtnBattleLobby', 102025, '返回大厅'],
+  ]) {
+    const icon = findControl(`${battleMenu}/${key}Icon`);
+    assert.equal(icon.imageId, imageId);
+    assert.equal(readText(`${battleMenu}/${key}Label`), caption);
+    assert.ok(menuPaint.some(item => item.id === icon.Id), `${key} icon must paint`);
+  }
+  if (cfg.canvasId === 'pc-16-9') {
+    report.push(await auditAndCapture(`sim-battle-menu-${cfg.tag}.png`, `Battle Menu (${cfg.tag})`));
+  }
+  click(battleMenu + '/BtnBattleLobbyHit');
+  assert.equal(readText('Stage/Overlays/ModalTitle'), '返回大厅');
+  assert.equal(findControl(battleMenu).visible, false, 'The confirmation must replace the battle menu');
+  click('Stage/Overlays/BtnCloseHit');
+  assert.equal(findControl('Stage/Overlays').visible, false);
+  assert.equal(readText('Stage/BattleFront/BtnNextLabel'), '手动步', 'Cancel must restore manual playback');
+  assert.equal(findControl('Stage/BattleFront/BtnPauseIcon').imageId, 101018, 'Cancel must preserve a paused fight');
+  click('Stage/BattleFront/BtnNextHit');
+  assert.equal(readText('Stage/BattleFront/BtnNextLabel'), '自动开');
+  assert.equal(findControl('Stage/BattleFront/BtnNextIcon').imageId, 100174, 'Autoplay must restore the repeat symbol');
+  click('Stage/TopHud/BtnLobbyHit');
+  click(battleMenu + '/BtnBattleReplayHit');
+  assert.equal(findControl(battleMenu).visible, false, 'Replay must dismiss its menu');
+  assert.equal(findControl('Stage/BattleFront').visible, true, 'Replay must keep the real battle open');
+  assert.equal(findControl('Stage/BattleFront/BtnPauseIcon').imageId, 101019, 'Replay must restart playback');
   click('Stage/BattleFront/BtnSkipHit');
   assert.match(readText('Stage/SettlementFront/ModeBadge'), /单人竞技场/);
   assert.equal(readText('Stage/Summary'), '第 1 轮');
@@ -694,6 +765,15 @@ for (const cfg of [
   click('Stage/SettlementFront/BtnToLobbyHit');
   click('Stage/Overlays/BtnConfirmHit');
   assert.equal(findControl('Stage/LobbyFront').visible, true, 'Settlement BtnConfirmHit must return to Lobby');
+  const continueRim = findControl('Stage/LobbyFront/BtnContinueRim');
+  assert.equal(continueRim.active, true, 'Resumable lobby must reactivate the Continue rim');
+  const { paint: resumedLobbyPaint } = simSession.playSnapshot(session, { paint: true });
+  assert.ok(resumedLobbyPaint.some(item => item.id === continueRim.Id), 'Continue rim must actually paint');
+  const continueShine = findControl('Stage/LobbyFront/BtnArenaShine');
+  assert.equal(continueShine.imageColor >>> 0, 0xFFFFAA4C);
+  assert.deepEqual(continueShine.GetAnchoredPosition(), [-74, -12]);
+  assert.ok(resumedLobbyPaint.findIndex(item => item.id === continueShine.Id)
+    > resumedLobbyPaint.findIndex(item => item.id === findControl('Stage/LobbyFront/BtnContinueBg').Id), 'Continue shine must paint above its face');
   assertLifeRibbon();
   assertFrontSignPaint();
   click('Stage/LobbyFront/BtnContinueHit');
@@ -742,10 +822,13 @@ for (const cfg of [
     assert.equal(findControl('Stage/ShopFront/BtnCtxActionBg').visible, true, 'Selected team pet must reveal unified BtnCtxAction');
     assert.match(readText('Stage/ShopFront/BtnCtxActionLabel'), /出售 \+1/, 'Selected team pet must activate red 出售 +1');
     assert.equal(findControl('Stage/ShopFront/BtnSellCoin').visible, true, 'BtnSellCoin must be visible when team pet selected');
-    assert.match(readText('Stage/ShopFront/Tooltip/TipTierVal'), /^★\d$/, 'Tooltip TipTierVal must show ★N');
-    // R4 Sell fidelity: squad pet tooltip hides buy-price coin & value!
-    assert.equal(findControl('Stage/ShopFront/Tooltip/TipCoinIcon').visible, false, 'R4: Selected team pet must hide buy-price TipCoinIcon');
-    assert.equal(findControl('Stage/ShopFront/Tooltip/TipCoinVal').visible, false, 'R4: Selected team pet must hide buy-price TipCoinVal');
+    assert.match(readText('Stage/ShopFront/Tooltip/TipTierVal'), /^★\d\s+Lv\d$/, 'Tooltip shows the subject tier and live level');
+    assert.equal(findControl('Stage/ShopFront/Tooltip/TipCoinIcon').visible, true, 'Team detail must show the sale coin');
+    assert.equal(readText('Stage/ShopFront/Tooltip/TipCoinVal'), '售价 +1 金', 'Team detail must show the live sell value');
+    assert.equal(findControl('Stage2/ShopDetail').visible, true, 'Team detail must show its own subject portrait');
+    assert.equal(findControl('Stage2/ShopDetail/AtkFace').imageId, 110018, 'Subject shows the standard attack face');
+    assert.equal(findControl('Stage2/ShopDetail/HpFace').imageId, 103102, 'Subject shows the standard health face');
+    assert.equal(findControl('Stage/ShopFront/Tooltip/PreviewPortrait').visible, true, 'The related portrait holder renders alongside the subject');
     // R1 Graphical entity preview: Pigeon shows Bread Crumbs card instead of prose "注：面包屑"
     assert.equal(findControl('Stage/ShopFront/Tooltip/PreviewBg').visible, true, 'R1: Pigeon tooltip must display graphical PreviewBg');
     assert.match(readText('Stage/ShopFront/Tooltip/PreviewName'), /面包屑/, 'R1: Pigeon preview card must show 面包屑');
@@ -778,7 +861,7 @@ for (const cfg of [
   const bgmSignals = session.server.inbound().filter(e => e.name === 'AP_AudioBgm').slice(bgmBefore);
   assert.deepEqual(bgmSignals.map(e => e.values[0]), [false, false, true], '3-state audio cycle must emit AP_AudioBgm(false, false, true)');
   if (cfg.canvasId === 'pc-16-9') {
-    assert.equal(readText('Stage/Overlays/BtnCloseLabel'), '返回', 'Settings modal close CTA must say 返回');
+    assert.equal(readText('Stage/Overlays/BtnCloseLabel'), '×', 'Settings modal must show the close symbol');
     assert.equal(findControl('Stage/Overlays/Scrim').visible, true, 'R8: Settings must show dark Overlays/Scrim');
     assert.equal(findControl('Stage/Overlays/ScrimHit').active, true, 'R8: Settings must activate Overlays/ScrimHit');
     report.push(await auditAndCapture(`sim-overlays-${cfg.tag}.png`, `Settings Overlay (${cfg.tag})`));
@@ -797,33 +880,49 @@ for (const cfg of [
     assert.equal(findControl('Stage/ShopFront').visible, true, 'R8: Dismissing Settings via ScrimHit must restore Shop');
   }
 
-  // 106-entry Petpedia capture on BOTH resolutions (CardHit3 = Cricket -> verify compact 10-tile + 44-layer Zombie Cricket preview!)
+  // 106-entry Petpedia on both resolutions, including Cricket's separate Zombie Cricket preview.
   click('Stage/TopHud/BtnCodexHit');
+  assert.equal(findControl('Stage2/ShopDetail').visible, false, 'Petpedia must release the shop subject');
   assert.equal(readText('Stage/PetpediaFront/Heading'), '乌龟包图鉴', 'Petpedia heading must be 乌龟包图鉴');
   assert.equal(readText('Stage/PetpediaFront/BtnCloseLabel'), '返回', 'Petpedia close CTA must be 返回');
   click('Stage/PetpediaFront/CardHit3');
   assert.match(readText('Stage/PetpediaFront/DetailTierVal'), /^★\d$/, 'Petpedia DetailTierVal must show ★N');
   assert.equal(findControl('Stage/PetpediaFront/DetailCoinIcon').visible, true, 'Petpedia DetailCoinIcon must be visible');
   assert.match(readText('Stage/PetpediaFront/DetailCoinVal'), /^\d+$/, 'Petpedia DetailCoinVal must show cost');
-  // Baton 2 O6 + TASK-68: Compact 10-tile grid hides OfferFront; right detail uses TeamFront/Team1 graphical fist + heart badges
-  assert.equal(findControl('Stage/OfferFront').visible, false, 'Baton 2: Compact 10-tile Petpedia hides OfferFront');
+  assert.equal(findControl('Stage/OfferFront').visible, false, 'Petpedia hides OfferFront');
   assert.equal(findControl('Stage/TeamFront').visible, true, 'TASK-68: Petpedia selected Pet must show TeamFront/Team1 detail badges');
-  for (let i = 1; i <= 10; i++) {
+  for (let i = 1; i <= 8; i++) {
     const lbl = readText(`Stage/PetpediaFront/CardLabel${i}`);
     assert.ok(lbl && !lbl.includes('攻') && !lbl.includes('命'), `TASK-68: CardLabel${i} must not contain 攻/命 text (got ${lbl})`);
   }
+  const rowPips = row => (readText(`Stage/PetpediaFront/RowHead${row}`).match(/●/gu) || []).length;
+  assert.equal(rowPips(1), 1);
+  assert.equal(rowPips(2), 1);
+  assert.equal(findControl('Stage/PetpediaFront/RowHead3').visible, false);
   assert.equal(findControl('Stage/TeamFront/Team1/AtkFace').imageId, 110018, 'TASK-68: Detail AtkFace must use 110018 fist');
   assert.equal(findControl('Stage/TeamFront/Team1/HpFace').imageId, 103102, 'TASK-68: Detail HpFace must use 103102 heart');
   assert.equal(findControl('Stage/TeamFront/Team1/Hit').active, false, 'TASK-68: Detail Team1/Hit must be inactive in Petpedia');
   assert.ok(!readText('Stage/PetpediaFront/DetailStats').includes('攻') && !readText('Stage/PetpediaFront/DetailStats').includes('命'),
     'TASK-68: Petpedia DetailStats must not show 攻/命 prose');
-  if (readText('Stage/PetpediaFront/DetailHeader') === '蟋蟀') {
+  assert.equal(readText('Stage/PetpediaFront/DetailHeader'), '蟋蟀', 'Third catalog tile keeps its click identity');
+  {
     assert.equal(readText('Stage/TeamFront/Team1/AtkVal'), '1', 'TASK-68: Cricket detail AtkVal = 1');
     assert.equal(readText('Stage/TeamFront/Team1/HpVal'), '3', 'TASK-68: Cricket detail HpVal = 3');
     assert.equal(findControl('Stage/ShopFront/Tooltip/PreviewBg').visible, true, 'R1: Petpedia Cricket must show 44L Zombie Cricket preview');
     assert.equal(readText('Stage/ShopFront/Tooltip/PreviewName'), '僵尸蟋蟀', 'R1: Petpedia Cricket preview must show 僵尸蟋蟀');
     assert.equal(readText('Stage/ShopFront/Tooltip/PreviewAtkVal'), '1', 'TASK-68: Preview Zombie Cricket AtkVal stays isolated');
     assert.equal(readText('Stage/ShopFront/Tooltip/PreviewHpVal'), '1', 'TASK-68: Preview Zombie Cricket HpVal stays isolated');
+    const level1 = readText('Stage/PetpediaFront/DetailSkills');
+    click('Stage/PetpediaFront/Lv2Hit');
+    assert.notEqual(readText('Stage/PetpediaFront/DetailSkills'), level1);
+    assert.equal(readText('Stage/ShopFront/Tooltip/PreviewAtkVal'), '2');
+    click('Stage/PetpediaFront/Lv3Hit');
+    assert.equal(readText('Stage/ShopFront/Tooltip/PreviewAtkVal'), '3');
+    assert.equal(readText('Stage/ShopFront/Tooltip/PreviewHpVal'), '3');
+    assert.equal(readText('Stage/TeamFront/Team1/AtkVal'), '1', 'Level preview preserves the subject stats');
+    report.push(await auditAndCapture(`sim-petpedia-level3-${cfg.tag}.png`, `Petpedia Cricket Level 3 (${cfg.tag})`));
+    click('Stage/PetpediaFront/Lv1Hit');
+    assert.equal(readText('Stage/PetpediaFront/DetailSkills'), level1);
   }
   report.push(await auditAndCapture(`sim-petpedia-${cfg.tag}.png`, `Petpedia (${cfg.tag})`));
   if (cfg.canvasId === 'pc-16-9') {
@@ -835,19 +934,26 @@ for (const cfg of [
     assert.equal(findControl('Stage/PetpediaFront/CardLabel1').visible, true, 'Rare sloth card 1 visible');
     assert.equal(findControl('Stage/PetpediaFront/CardLabel2').visible, false, 'Rare empty slot 2 hidden');
     click('Stage/PetpediaFront/TabTokensHit');
-    assert.equal(findControl('Stage/PetpediaFront/CardLabel7').visible, true, 'Tokens 7th card visible on 10-tile page 1');
+    assert.equal(findControl('Stage/PetpediaFront/CardLabel7').visible, true, 'Tokens 7th card visible on page 1');
     assert.equal(findControl('Stage/PetpediaFront/CardLabel8').visible, false, 'Tokens empty slot 8 hidden');
     click('Stage/PetpediaFront/TabFoodsHit');
     assert.equal(findControl('Stage/OfferFront').visible, false, 'TASK-68: Foods must hide OfferFront stat badges');
     assert.equal(findControl('Stage/TeamFront').visible, false, 'TASK-68: Foods must hide TeamFront detail badges');
+    report.push(await auditAndCapture(`sim-petpedia-foods-page1-${cfg.tag}.png`, `Petpedia Foods Long Names (${cfg.tag})`));
     click('Stage/PetpediaFront/BtnNextPageHit');
-    assert.match(readText('Stage/PetpediaFront/PageInfo'), /第 2 \/ 3 页/);
+    assert.match(readText('Stage/PetpediaFront/PageInfo'), /第 2 \/ 4 页/);
+    assert.deepEqual([1, 2, 3].map(rowPips), [1, 2, 3]);
     report.push(await auditAndCapture(`sim-petpedia-foods-${cfg.tag}.png`, `Petpedia Foods (${cfg.tag})`));
+    click('Stage/PetpediaFront/BtnNextPageHit');
+    assert.deepEqual([1, 2, 3, 4].map(rowPips), [3, 4, 5, 6]);
+    report.push(await auditAndCapture(`sim-petpedia-foods-page3-${cfg.tag}.png`, `Petpedia Foods Tier Rows (${cfg.tag})`));
     click('Stage/PetpediaFront/TabPerksHit');
     assert.equal(findControl('Stage/OfferFront').visible, false, 'TASK-68: Perks must hide OfferFront stat badges');
     assert.equal(findControl('Stage/TeamFront').visible, false, 'TASK-68: Perks must hide TeamFront detail badges');
     click('Stage/PetpediaFront/TierDie0Hit');
     assert.match(readText('Stage/PetpediaFront/CountBadge'), /非阶位/);
+    assert.equal(readText('Stage/PetpediaFront/RowHead1'), '非阶位');
+    assert.equal(findControl('Stage/PetpediaFront/Lv3Hit').active, false);
   }
   click('Stage/PetpediaFront/BtnCloseHit');
   // P0-1, P0-2 & TASK-68 regression: Shop -> Petpedia -> Shop restores ShopFront, TeamPad1..5, Team1..5 & Offer1..5!
@@ -881,13 +987,11 @@ for (const cfg of [
     const heart = findControl(`Stage/Heart${i}`);
     assert.ok(freshBattlePaint.some(item => item.id === heart.Id), `Fresh Arena battle must paint heart ${i}`);
   }
-  // Wave 2 R6: Non-coach routine battle must keep EventText hidden and empty, and restore all 4 playback icons!
-  for (const [iconName, expectedId] of [
-    ['BtnPrevIcon', 100104], ['BtnPauseIcon', 101019], ['BtnNextIcon', 100103], ['BtnSkipIcon', 101045],
-  ]) {
-    const ic = findControl(`Stage/BattleFront/${iconName}`);
-    assert.equal(ic.visible, true, `R5 restore: BattleFront/${iconName} must be visible in battle`);
-    assert.equal(ic.imageId, expectedId, `R5 restore: BattleFront/${iconName} must have imageId ${expectedId}`);
+  // Wave 2 R6: Routine battle keeps EventText empty and restores all five playback icons.
+  for (const [key, , expectedId] of playbackKeys) {
+    const icon = findControl(`Stage/BattleFront/${key}Icon`);
+    assert.equal(icon.imageId, expectedId, `R5 restore: ${key} must use its playback icon`);
+    assert.ok(freshBattlePaint.some(item => item.id === icon.Id), `R5 restore: ${key} icon must paint`);
   }
   let capturedNoLog = false;
   for (let f = 0; f < 180; f++) {
@@ -920,7 +1024,8 @@ modeReceipts.arena = {
   contextualSellFreezeVerified: true,
   activeRunLobbyHierarchyVerified: true,
   reduceFlashToggleVerified: true,
-  playbackControlsVerified: ['speed_2x', 'pause', 'step_next', 'skip'],
+  playbackControlsVerified: ['five_keys', 'speed_1x_2x_3x', 'pause', 'step_next', 'repeat', 'skip'],
+  battleMenuVerified: ['cream_panel', 'replay', 'return_lobby_cancel_preserves_pause_and_manual'],
   advancedToRound: 2,
   pauseLobbyConfirmVerified: true,
   settlementLobbyConfirmVerified: true,
@@ -962,8 +1067,9 @@ for (const cfg of [
 
   // Verify 5-life ribbon, Round 1, and 8-seat graphical live Standings icon button
   assert.match(readText('Stage/TopHud/RoundVal'), /第1轮/, 'solo_room must start at Round 1');
-  assert.match(readText('Stage/TopHud/BtnStandingsLabel'), /8\s+#1/, 'solo_room must track 8 alive & #1 rank');
+  assert.match(readText('Stage/TopHud/BtnStandingsLabel'), /^1\s*·\s*8$/, 'solo_room must show the #1 starting rank and 8 living seats');
   assert.equal(findControl('Stage/TopHud/BtnStandingsBg').visible, true, 'BtnStandingsBg must be visible');
+  assert.equal(findControl('Stage/TopHud/BtnStandingsRankIcon').visible, true, 'BtnStandingsRankIcon must be visible');
   assert.equal(findControl('Stage/TopHud/BtnStandingsAliveIcon').visible, true, 'BtnStandingsAliveIcon must be visible');
   assertLifeRibbon(true);
 
@@ -971,18 +1077,41 @@ for (const cfg of [
   if (cfg.fullVerify) {
     click('Stage/TopHud/BtnStandingsHit');
     assert.match(readText('Stage/Overlays/ModalTitle'), /八席房实时排行|实时榜单/);
+    assert.equal(readText('Stage/Overlays/NamePreviewText'), '存活 8/8');
+    const selfName = findControl('Stage/StandingsTable/Row1Text');
+    const selfBadge = findControl('Stage/Overlays/GuideBody');
+    const selfPlate = findControl('Stage/Overlays/OverlayPlate1');
+    assert.equal(readText('Stage/StandingsTable/Row1Text'), '我');
+    assert.equal(readText('Stage/Overlays/GuideBody').trim(), '我方');
+    assert.equal(selfPlate.imageColor >>> 0, 0xFFFFE7A8, 'The self row must use the highlighted plate');
+    const row = screenRect(selfPlate);
+    const name = screenRect(selfName);
+    const badge = screenRect(selfBadge);
+    assert.ok(Math.abs(name.cy - row.cy) < 0.01, 'Self name must align with its highlighted plate');
+    assert.ok(badge.left >= name.right && badge.top <= row.top && badge.bottom >= row.bottom,
+      'The self badge must sit beside the name within the highlighted row');
+    const { paint: standingsPaint } = simSession.playSnapshot(session, { paint: true });
+    for (const control of [findControl('Stage/Overlays/NamePreviewText'), selfBadge, selfPlate, selfName]) {
+      assert.ok(standingsPaint.some(item => item.id === control.Id), `${control.name} must paint in Standings`);
+    }
+    assert.equal(findControl('Stage/StandingsCrown').imageId, 102024);
+    assert.equal(findControl('Stage/StandingsCrown').visible, true);
     assert.equal(findControl('Stage/StandingsTable').visible, true, 'Shared StandingsTable must be visible in Live Standings drawer');
     for (let r = 1; r <= 8; r++) {
       const rowTxt = readText(`Stage/StandingsTable/Row${r}Text`);
-      assert.match(rowTxt, new RegExp(`#${r}`), `Live standings row ${r} must display rank #${r}: ${rowTxt}`);
+      assert.equal(readText(`Stage/StandingsTable/Row${r}Rank`), `#${r}`);
       assert.doesNotMatch(rowTxt, /[命胜]/, `Live standings row ${r} must not use log-style X命X胜: ${rowTxt}`);
       assert.equal(findControl(`Stage/StandingsTable/Row${r}Heart`).visible, true, `Row${r}Heart must be visible`);
-      assert.equal(findControl(`Stage/StandingsTable/Row${r}Trophy`).visible, true, `Row${r}Trophy must be visible`);
+      const winMark = findControl(`Stage/StandingsTable/Row${r}Trophy`);
+      assert.equal(winMark.visible, true, `Row ${r} win marker must be visible`);
+      assert.equal(winMark.imageId, 105114, `Row ${r} wins must use the laurel`);
+      assert.ok(standingsPaint.some(item => item.id === winMark.Id), `Row ${r} win marker must paint`);
     }
     report.push(await auditAndCapture(`sim-standings-${cfg.tag}.png`, `Live Standings Drawer (${cfg.tag})`));
     click('Stage/Overlays/BtnCloseHit');
     assert.equal(findControl('Stage/Overlays').visible, false);
     assert.equal(findControl('Stage/StandingsTable').visible, false);
+    assert.equal(findControl('Stage/StandingsCrown').visible, false);
   }
 
   // Wave 1 R1+R4 showcase: freeze Offer1 in 105020 3D ice cube and select Cricket (Offer2) for 44-layer Zombie Cricket Tooltip preview
@@ -1023,6 +1152,11 @@ for (const cfg of [
   assert.equal(readText('Stage/BattleFront/EnemyWinVal'), '0', 'solo_room frame-0 enemy HUD wins=0 (zero spoiler)');
   assert.equal(readText('Stage/BattleFront/EnemyRoundVal'), '1', 'solo_room frame-0 enemy HUD round=1');
   const { paint: battleStartPaint } = simSession.playSnapshot(session, { paint: true });
+  for (const trail of ['Stage/TopHud/WinsIcon', 'Stage/BattleFront/EnemyWinIcon']) {
+    const winMark = findControl(trail);
+    assert.equal(winMark.imageId, 105114, `${trail} must restore the win laurel`);
+    assert.ok(battleStartPaint.some(item => item.id === winMark.Id), `${trail} must paint the win laurel`);
+  }
   for (let i = 1; i <= 5; i++) {
     const heart = findControl(`Stage/Heart${i}`);
     assert.ok(battleStartPaint.some(item => item.id === heart.Id), `solo_room battle must paint heart ${i}`);
@@ -1048,28 +1182,35 @@ for (const cfg of [
 
   // Skip to Settlement -> verify compact round settlement card, populated 8-row StandingsTable, ribbon alignment, and capture
   click('Stage/BattleFront/BtnSkipHit');
-  assert.match(readText('Stage/SettlementFront/ModeBadge'), /八人锦标赛/);
+  assert.match(readText('Stage/SettlementFront/ModeBadge'), /本地八席吃鸡/);
   assert.equal(readText('Stage/Summary'), '第 1 轮');
-  // Baton 2 O7: StandingsTable is populated for room mode and hidden on compact round settlement card
-  let sawSelfRow = false;
+  // The compact settlement carries local seat data, while Battle shows the chosen team name.
+  assert.equal(findControl('Stage/StandingsTable').visible, false);
+  let selfRowCount = 0;
   for (let r = 1; r <= 8; r++) {
     const rowTxt = readText(`Stage/StandingsTable/Row${r}Text`);
-    assert.match(rowTxt, new RegExp(`#${r}`), `Settlement row ${r} must display rank #${r}: ${rowTxt}`);
+    assert.equal(readText(`Stage/StandingsTable/Row${r}Rank`), `#${r}`);
     assert.doesNotMatch(rowTxt, /[命胜]/, `Settlement row ${r} must not use log-style X命X胜: ${rowTxt}`);
-    if (rowTxt.includes('★') || rowTxt.includes('你')) sawSelfRow = true;
+    if (rowTxt === '我') selfRowCount++;
   }
-  assert.ok(sawSelfRow, '8-seat settlement StandingsTable must highlight self row');
+  assert.equal(selfRowCount, 1, '8-seat settlement data must keep exactly one local seat row');
   assert.equal(readText('Stage/SettlementFront/BtnNextRoundLabel'), '下一轮');
   const { paint: settlementPaint } = simSession.playSnapshot(session, { paint: true });
+  assert.equal(findControl('Stage/SettlementFront/WinIcon').imageId, 105114, 'Settlement wins must use the laurel');
   const settlementPaper = findControl('Stage/SettlementBase/CardPaper');
   const paperIndex = settlementPaint.findIndex(item => item.id === settlementPaper.Id);
   assert.ok(paperIndex >= 0, `Settlement paper must paint (${cfg.tag})`);
   const ribbonY = screenRect(findControl('Stage/SettlementFront/WinIcon')).cy;
-  for (const name of ['WinVal', 'Heart1', 'Heart2', 'Heart3', 'Heart4', 'Heart5', 'Summary']) {
+  const lossLives = readText('Stage/SettlementFront/SubtitleText').match(/^生命.*→\s*(\d+)/u);
+  assert.equal(readText('Stage/SettlementFront/LifeCount'), `生命 ${lossLives?.[1] ?? 5}`);
+  for (const name of ['WinVal', 'Heart1', 'Summary', 'SettlementFront/LifeCount']) {
     const control = findControl('Stage/' + name);
     assert.ok(settlementPaint.findIndex(item => item.id === control.Id) > paperIndex,
       `${name} must paint above settlement paper (${cfg.tag})`);
     assert.ok(Math.abs(screenRect(control).cy - ribbonY) < 0.01, `${name} must align with settlement ribbon (${cfg.tag})`);
+  }
+  for (const name of ['Heart2', 'Heart3', 'Heart4', 'Heart5']) {
+    assert.equal(findControl('Stage/' + name).visible, false, `${name} should be replaced by the numeric life capsule`);
   }
   report.push(await auditAndCapture(`sim-settlement-${cfg.tag}.png`, `Settlement Solo Room (${cfg.tag})`));
 
@@ -1115,7 +1256,8 @@ modeReceipts.solo_room = {
   nonBlockingCoachVerified: true,
   standingsDrawer8SeatsVerified: true,
   battleFramesToClash: soloRoomClashFrames,
-  settlement8SeatsSelfHighlightVerified: true,
+  standingsSelfHighlightVerified: true,
+  settlement8SeatsSelfDataVerified: true,
   advancedToRound: 2,
   continueAndAbandonVerified: true,
 };
@@ -1423,9 +1565,10 @@ print(string.format(
   // Genuine AP_DuelReplay -> playback -> authoritative settlement
   session.server.sendToClient('AP_DuelReplay', [duelGeneration + 1, wireOracle.duel.seed, dOut, wireOracle.duel.first, wireOracle.duel.second], { target: 'AllPlayers' });
   for (let f = 0; f < 30; f++) simSession.stepPlay(session, 1 / 60);
+  assert.equal(readText('Stage/BattleFront/PlayerTag').trim(), duelName);
   click('Stage/BattleFront/BtnSkipHit');
   assert.match(readText('Stage/SettlementFront/ModeBadge'), /好友 1v1/);
-  assert.equal(readText('Stage/Summary'), '第 1 轮 ' + duelName);
+  assert.equal(readText('Stage/Summary'), '第 1 轮');
   assert.equal(readText('Stage/SettlementFront/BtnNextRoundLabel'), '确认下一轮');
   click('Stage/SettlementFront/BtnNextRoundHit');
   const p1Cont = session.server.inbound().filter(e => e.playerIndex === 1 && e.name === 'AP_DuelRequest' && e.values[0] === 2).at(-1);

@@ -356,9 +356,7 @@ end
 
 local function reset_press_pops()
     for _, item in pairs(press_pops) do
-        if item.bg and item.bg.alive then pcall(item.bg.SetLocalScale, item.bg, 1, 1, 1) end
-        if item.ico and item.ico.alive then pcall(item.ico.SetLocalScale, item.ico, 1, 1, 1) end
-        if item.lbl and item.lbl.alive then pcall(item.lbl.SetLocalScale, item.lbl, 1, 1, 1) end
+        common.scale_button_parts(item.parts, 1, 1)
     end
     press_pops = {}
 end
@@ -370,14 +368,12 @@ local function trigger_press_pop(hit_path, is_group2)
     local find = is_group2
         and function(p) return common.find_overlay_child(stage, p) end
         or function(p) return stage:FindChild(p) end
-    local bg = find(base_path .. "Bg")
-    local ico = find(base_path .. "Icon")
-    local lbl = find(base_path .. "Label")
-    if not bg and not ico and not lbl then return end
-    press_pops[base_path] = {bg = bg, ico = ico, lbl = lbl, t = 0}
-    if bg then pcall(bg.SetLocalScale, bg, 0.96, 0.94, 1) end
-    if ico then pcall(ico.SetLocalScale, ico, 0.96, 0.94, 1) end
-    if lbl then pcall(lbl.SetLocalScale, lbl, 0.96, 0.94, 1) end
+    local parent_path, prefix = base_path:match("^(.*)/([^/]+)$")
+    if not parent_path then return end
+    local parts = common.get_button_parts(find(parent_path), prefix)
+    if #parts == 0 then return end
+    press_pops[base_path] = {parts = parts, t = 0}
+    common.scale_button_parts(parts, 0.96, 0.94)
 end
 
 local function tick_press_pops(dt)
@@ -386,18 +382,14 @@ local function tick_press_pops(dt)
     for k, item in pairs(press_pops) do
         item.t = item.t + dt
         if item.t >= PRESS_POP_DURATION then
-            if item.bg and item.bg.alive then pcall(item.bg.SetLocalScale, item.bg, 1, 1, 1) end
-            if item.ico and item.ico.alive then pcall(item.ico.SetLocalScale, item.ico, 1, 1, 1) end
-            if item.lbl and item.lbl.alive then pcall(item.lbl.SetLocalScale, item.lbl, 1, 1, 1) end
+            common.scale_button_parts(item.parts, 1, 1)
             done = done or {}
             done[#done + 1] = k
         else
             local u = item.t / PRESS_POP_DURATION
             local sx = 0.96 + 0.04 * (1 - (1 - u) * (1 - u))
             local sy = 0.94 + 0.06 * (1 - (1 - u) * (1 - u))
-            if item.bg and item.bg.alive then pcall(item.bg.SetLocalScale, item.bg, sx, sy, 1) end
-            if item.ico and item.ico.alive then pcall(item.ico.SetLocalScale, item.ico, sx, sy, 1) end
-            if item.lbl and item.lbl.alive then pcall(item.lbl.SetLocalScale, item.lbl, sx, sy, 1) end
+            common.scale_button_parts(item.parts, sx, sy)
         end
     end
     if done then
@@ -405,10 +397,16 @@ local function tick_press_pops(dt)
     end
 end
 
+local press_overlay, press_settings_more, press_battle_menu
 local function refresh_all()
     if not app or not stage then return end
     local vm = app.view_model()
     local scr = vm.screen
+    if scr ~= last_screen or vm.active_overlay ~= press_overlay or vm.settings_more ~= press_settings_more
+        or vm.battle_menu_open ~= press_battle_menu then
+        reset_press_pops()
+        press_overlay, press_settings_more, press_battle_menu = vm.active_overlay, vm.settings_more, vm.battle_menu_open
+    end
     if last_screen == "battle" and scr ~= "battle" and scr ~= "settlement" and audio then audio.stop() end
     last_screen = scr
     common.set_meadow_mode(stage, scr)
@@ -442,7 +440,7 @@ local function refresh_all()
             common.set_btn_vis(front, "BtnArena", false)
             common.set_btn_vis(front, "BtnRoom", false)
             common.set_btn_vis(front, "BtnExit", solo_terminal_exit.retry)
-            front:GetChild("BtnExitLabel").text = "重试退出"
+            common.set_ui_text(front:GetChild("BtnExitLabel"), "重试退出", "button")
             front:GetChild("LobbyTip").text = solo_terminal_exit.retry
                 and "未能确认退出请求是否送达，可重试退出。"
                 or "正在结束关卡。"
@@ -975,6 +973,9 @@ update_confirm_hit = function(kind, owner)
         elseif kind == "lobby" then
             if not raw_client.confirm_lobby_open then return end
             close_all_overlays(); return_to_lobby()
+        elseif kind == "settings_close" then
+            if not raw_client.settings_open or raw_client.settings_more ~= owner then return end
+            close_all_overlays()
         end
         refresh_all()
     end
@@ -1051,23 +1052,23 @@ local function wire_overlay_stage()
         on_return_lobby = request_return_to_lobby,
         on_codex_close = function() app.close_petpedia() end,
         on_codex_tab = function(category)
-            app.set_petpedia_filter({category = category, clear_tier = true, page_size = 10, page = 1})
+            app.set_petpedia_filter({category = category, clear_tier = true, page = 1})
         end,
         on_codex_tier = function(tier)
             local st = raw_client.petpedia_state
             if st.tier == tier then
-                app.set_petpedia_filter({clear_tier = true, page_size = 10, page = 1})
+                app.set_petpedia_filter({clear_tier = true, page = 1})
             else
                 local cat = st.category
                 if tier == 0 and cat ~= "all" and cat ~= "perks" then cat = "all"
                 elseif tier >= 1 and cat == "perks" then cat = "all" end
-                app.set_petpedia_filter({category = cat, tier = tier, page_size = 10, page = 1})
+                app.set_petpedia_filter({category = cat, tier = tier, page = 1})
             end
         end,
         on_codex_tier_cycle = function()
             local cur = raw_client.petpedia_state.tier
             local nxt = cur == nil and 1 or (cur >= 6 and 0 or (cur == 0 and "all" or cur + 1))
-            app.set_petpedia_filter({category = "all", tier = nxt, page_size = 10, page = 1})
+            app.set_petpedia_filter({category = "all", tier = nxt, page = 1})
         end,
         on_codex_prev_page = function()
             local p = raw_client.petpedia_state.page or 1
@@ -1082,6 +1083,7 @@ local function wire_overlay_stage()
             local it = vm.petpedia and vm.petpedia.items and vm.petpedia.items[i]
             if it then app.select_petpedia_item(it.id, it.art_kind) end
         end,
+        on_codex_level = function(level) app.set_petpedia_filter({level = level}) end,
         on_scrim_click = function(event)
             if not overlay_open() then return end
             if app.team_name_picker() or (raw_client and (raw_client.confirm_abandon or raw_client.confirm_lobby_open or raw_client.exit_open)) then
@@ -1092,7 +1094,7 @@ local function wire_overlay_stage()
             if raw_client and raw_client.settings_open then
                 hw, hh = raw_client.settings_more and 250 or 220, raw_client.settings_more and 222 or 135
             elseif standings_open then
-                hw, hh = 310, 290
+                hw, hh = 310, 300
             end
             if lx and ly and math.abs(lx) <= hw and math.abs(ly) <= hh then return end
             if standings_open or (raw_client and (raw_client.settings_open or raw_client.guide_open)) then
@@ -1104,10 +1106,12 @@ local function wire_overlay_stage()
         on_confirm_down = function(event)
             local touch = event and event.touchId
             if confirm_binding and touch ~= nil then confirm_down[touch] = confirm_binding.generation end
+            if confirm_binding then trigger_press_pop("Overlays/BtnConfirmHit", true) end
         end,
         on_close_down = function(event)
             local touch = event and event.touchId
             if close_binding and touch ~= nil then close_down[touch] = close_binding.generation end
+            if close_binding then trigger_press_pop("Overlays/BtnCloseHit", true) end
         end,
         on_name_commit = function() app.confirm_team_name() end,
         on_name_cycle = function()
@@ -1311,7 +1315,6 @@ function OnStart()
     local seed = math.tointeger(script:GetParam("seed")) or 7
     app = client_pkg.create_client({seed = seed, auto_enter_settlement = true, friend_duel = friend_duel})
     raw_client = app.raw
-    app.set_petpedia_filter({category = "all", clear_tier = true, page_size = 10, page = 1})
     pool, audio = common.new_portrait_pool(stage, raw_client.art), common.new_audio()
     last_bgm_enabled, last_bgm_track = nil, nil
     if client_pkg.achievements and client_pkg.achievements.new then

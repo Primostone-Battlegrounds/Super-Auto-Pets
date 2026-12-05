@@ -239,7 +239,7 @@ local function render_vfx(battle_front, frame, reduce_flash, sx, sy)
             node:SetAnchoredPosition(map_x(p.x) + sx, common.COORDS.battle_y + (p.y or 96) + (p.floatY or 0) + 22 + sy)
             local sc = p.scale or 1
             pcall(node.SetLocalScale, node, sc, sc, 1)
-            node.text = common.normalize_stat_text(p.text)
+            common.set_ui_text(node, common.normalize_stat_text(p.text), p.label == "loss" and "damage" or "gain")
             local col = common.hex(POP_HEX[p.label] or POP_HEX.state, q_alpha(p.alpha or 1))
             pcall(function() node.fontColor = col end)
         else
@@ -626,15 +626,19 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
         pause_ico:SetImage(Enum.ImageSource.StaticReference, is_paused and common.ICON_ID.play or common.ICON_ID.pause)
     end
     local pause_lbl = opt(battle_front, "BtnPauseLabel")
-    if pause_lbl then pause_lbl.text = is_paused and "继续" or "暂停" end
+    common.set_ui_text(pause_lbl, is_paused and "继续" or "暂停", "button")
     local next_ico = opt(battle_front, "BtnNextIcon")
-    if next_ico then next_ico.imageColor = auto_on and C_CREAM or C_KEY_YELLOW end
+    if next_ico then
+        local icon = auto_on and common.ICON_ID.battle_repeat or common.ICON_ID.battle_step
+        if next_ico.imageId ~= icon then next_ico:SetImage(Enum.ImageSource.StaticReference, icon) end
+        next_ico.imageColor = auto_on and C_CREAM or C_KEY_YELLOW
+    end
     local next_lbl = opt(battle_front, "BtnNextLabel")
     if next_lbl then
-        next_lbl.text = auto_on and "自动开" or "手动步"
+        common.set_ui_text(next_lbl, auto_on and "自动开" or "手动步", "button")
         pcall(function() next_lbl.fontColor = auto_on and C_CREAM or C_KEY_YELLOW end)
     end
-    battle_front:GetChild("BtnSpeedLabel").text = tostring(sp) .. "x"
+    common.set_ui_text(battle_front:GetChild("BtnSpeedLabel"), tostring(sp) .. "x 速", "button")
 
     local ev_node = battle_front:GetChild("EventText")
     local banner = format_event_banner(bvm)
