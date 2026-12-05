@@ -1763,10 +1763,10 @@ do
     -- Petpedia round-trip restoration of Tooltip (424, 58, 400x212)
     tap("TopHud/BtnCodexHit")
     assert(test_client.screen == "petpedia")
-    -- Select Cricket in Petpedia so Tooltip gets repositioned to Petpedia preview box (346, -226, 268x86)
+    -- Select Cricket so Petpedia reuses Tooltip at its taller related-preview bounds.
     assert(test_client:select_petpedia_item("cricket", "pet"))
     OnEnable()
-    assert(tip.x == 346 and tip.y == -226 and tip.w == 268 and tip.h == 86, "Petpedia borrows Tooltip geometry")
+    assert(tip.x == 346 and tip.y == -204 and tip.w == 268 and tip.h == 130, "Petpedia borrows Tooltip geometry")
     tap("PetpediaFront/BtnCloseHit")
     assert(test_client.screen == "shop")
     assert(tip.x == 424 and tip.y == 58 and tip.w == 400 and tip.h == 212,

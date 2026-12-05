@@ -792,7 +792,7 @@ for (const cfg of [
   const bgmSignals = session.server.inbound().filter(e => e.name === 'AP_AudioBgm').slice(bgmBefore);
   assert.deepEqual(bgmSignals.map(e => e.values[0]), [false, false, true], '3-state audio cycle must emit AP_AudioBgm(false, false, true)');
   if (cfg.canvasId === 'pc-16-9') {
-    assert.equal(readText('Stage/Overlays/BtnCloseLabel'), '返回', 'Settings modal close CTA must say 返回');
+    assert.equal(readText('Stage/Overlays/BtnCloseLabel'), '×', 'Settings modal must show the close symbol');
     assert.equal(findControl('Stage/Overlays/Scrim').visible, true, 'R8: Settings must show dark Overlays/Scrim');
     assert.equal(findControl('Stage/Overlays/ScrimHit').active, true, 'R8: Settings must activate Overlays/ScrimHit');
     report.push(await auditAndCapture(`sim-overlays-${cfg.tag}.png`, `Settings Overlay (${cfg.tag})`));
