@@ -27,6 +27,8 @@ local C_ORANGE_BTN = common.hex(T.orange_primary or "#FF7C18")
 local C_ORANGE_INK = common.hex(T.orange_ink)
 local C_PRIMARY_INK = common.hex(T.primary_ink)
 local C_SEC_CREAM = common.hex(T.secondary_cream or "#FFF4DA")
+local C_PARCHMENT = common.hex(T.parchment)
+local C_MODAL_HEADER = common.hex("#FF9E2C")
 local C_SHADOW_MEADOW = common.hex(T.pad_shadow or "#8C6B1A", 110)
 
 local EXIT_SOLO_TEXT = "确定要退出《小动物自走棋》并结束当前千星关卡吗？\n\n点击「确认退出」将直接触发千星官方退出结算流程；也可随时按 ESC 键退出。"
@@ -138,7 +140,7 @@ function M.render_lobby(stage, pool, vm, clock, online_lb, unavailable_message)
     local cont_x = show_abandon and -74 or 0
     local cont_label, shared_shine = opt(front, "BtnContinueLabel"), opt(front, "BtnArenaShine")
     local borrow_shine = show_cont and not cancel_start
-    if cont_label then common.overlay_button_plates[cont_label] = borrow_shine and shared_shine or nil end
+    if cont_label then common.overlay_button_plates[cont_label] = borrow_shine and shared_shine and {shared_shine} or nil end
 
     common.set_btn_vis(front, "BtnContinue", show_cont)
     common.set_btn_vis(front, "BtnAbandon", show_abandon)
@@ -284,7 +286,8 @@ local function render_standings_table(stage, rows, opts)
             local plate = opt(panel, i == 8 and "NamePreviewBg" or "OverlayPlate" .. i)
             if plate then
                 set_rect(plate, 0, y, 574, 51)
-                plate.imageColor = r.is_self and C_ROW_SELF or (eliminated and C_ROW_OUT or C_ROW_ALIVE)
+                common.set_plate_image(plate, common.ICON_ID.rounded_plate,
+                    r.is_self and C_ROW_SELF or (eliminated and C_ROW_OUT or C_ROW_ALIVE))
                 vis(plate, true)
             end
             if name then
@@ -426,6 +429,7 @@ function M.render_settlement(stage, pool, vm)
     local mode_lbl = active_mode_title(s.mode)
     local show_victory = not s.historical_duel and s.victory == true
     local show_ended = not s.historical_duel and s.ended == true
+    local arena_finale = show_ended and s.mode == "arena"
     local is_loss = (show_ended and not show_victory) or s.outcome == "loss"
     local is_win = (not show_victory) and (s.outcome == "win")
     local is_bye = s.bye == true
@@ -438,7 +442,8 @@ function M.render_settlement(stage, pool, vm)
     hide_all_unit_bases(bases)
     local title_y = show_ended and 251 or 206
     local emblem_x, emblem_y = show_ended and -235 or 0, show_ended and 166 or 105
-    set_rect(opt(base, "CardPaper"), 0, 0, show_ended and 820 or 548, show_ended and 512 or 407)
+    set_rect(opt(base, "CardPaper"), 0, arena_finale and 23 or 0, show_ended and 820 or 548,
+        arena_finale and 466 or (show_ended and 512 or 407))
     if ribbon then
         set_rect(ribbon, 0, title_y, show_ended and 440 or 288, show_ended and 58 or 54)
         ribbon.imageColor = favored and C_BTN_CHAMPION
@@ -461,6 +466,12 @@ function M.render_settlement(stage, pool, vm)
         end
         emblem.imageColor = is_loss and C_BTN_DANGER or (show_ended and s.mode == "solo_room" and C_BTN_CHAMPION or C_TEXT_INK)
         ivis(emblem, true)
+    end
+    if is_loss and not (show_ended and s.mode == "solo_room") then
+        local crack = opt(bases, "OfferFrame5")
+        common.set_plate_image(crack, common.ICON_ID.bolt, C_TEXT_INK)
+        set_rect(crack, emblem_x, emblem_y + 1, 31, 42)
+        ivis(crack, true)
     end
 
     local place_lbl = not s.historical_duel and s.place and string.format(" 第 %d 名", s.place)
@@ -558,7 +569,7 @@ function M.render_settlement(stage, pool, vm)
         common.apply_btn_style(front, "BtnFastForward", C_SEC_CREAM, C_ORANGE_INK)
     end
 
-    local btn_y = show_ended and -207 or -148
+    local btn_y = arena_finale and -149 or (show_ended and -207 or -148)
     local btn_h = show_ended and 58 or 54
     if hide_dup_lobby then
         common.set_btn_rect(front, "BtnReplay", -136, btn_y, 180, btn_h)
@@ -940,16 +951,20 @@ local function hide_overlay_plates(ov)
     end
 end
 
-local function place_overlay_plate(ov, idx, x, y, w, h, label_node, fill, ink)
-    local plate = opt(ov, "OverlayPlate" .. idx)
+local function render_overlay_plate(ov, idx, x, y, w, h, fill, image_id)
+    local plate = idx and opt(ov, "OverlayPlate" .. idx)
     if plate then
-        plate.imageColor = fill
-        plate:SetAnchoredPosition(x, y)
-        if plate.SetSizeDelta then plate:SetSizeDelta(w, h) end
+        common.set_plate_image(plate, image_id or common.ICON_ID.rounded_plate, fill)
+        set_rect(plate, x, y, w, h)
         ivis(plate, true)
     end
+    return plate
+end
+
+local function place_overlay_plate(ov, idx, x, y, w, h, label_node, fill, ink)
+    local plate = render_overlay_plate(ov, idx, x, y, w, h, fill)
     if label_node then
-        common.overlay_button_plates[label_node] = plate
+        common.overlay_button_plates[label_node] = plate and {plate}
         pcall(function()
             label_node.bgColor = plate and C_CLEAR or fill
             label_node.fontColor = fill == C_ORANGE_BTN and C_PRIMARY_INK or ink
@@ -957,19 +972,44 @@ local function place_overlay_plate(ov, idx, x, y, w, h, label_node, fill, ink)
     end
 end
 
-local function style_modal_box(ov, w, h, header_h)
+local function place_overlay_primary(ov, idx, x, y, w, h, label, disabled)
+    local lip = common.hex(disabled and T.cta_disabled_lip or T.orange_bevel)
+    local face = disabled and C_BTN_DISABLED or C_ORANGE_BTN
+    local layers = {}
+    local function layer(i, cy, width, height, fill, image_id)
+        local plate = render_overlay_plate(ov, idx + i, x, cy, width, height, fill, image_id)
+        if plate then layers[#layers + 1] = plate end
+    end
+    layer(0, y, w, h, C_PLATE_NATIVE)
+    layer(1, y, w - 6, h - 6, lip)
+    layer(2, y + 2, w - 8, h - 13, face)
+    if not disabled then
+        layer(3, y + math.floor(h / 2) - 9, w - 34, 3, common.hex(T.orange_highlight), common.ICON_ID.rect)
+    end
+    common.overlay_button_plates[label] = layers
+    label.bgColor = #layers > 0 and C_CLEAR or face
+    label.fontColor = disabled and C_BTN_DISABLED_INK or C_PRIMARY_INK
+end
+
+local function style_modal_box(ov, w, h, header_h, bordered)
     local paper = opt(ov, "ModalPaper")
     if paper then
-        paper:SetAnchoredPosition(0, 0)
-        if paper.SetSizeDelta then paper:SetSizeDelta(w, h) end
+        set_rect(paper, 0, 0, w, h)
+        paper.imageColor = bordered and C_TEXT_INK or C_PARCHMENT
         ivis(paper, true)
     end
     local hh = header_h or 62
     local hy = math.floor(h / 2 - hh / 2)
     local hbg = opt(ov, "ModalHeaderBg")
     if hbg then
-        hbg:SetAnchoredPosition(0, hy)
-        if hbg.SetSizeDelta then hbg:SetSizeDelta(w, hh) end
+        if bordered then
+            set_rect(hbg, 0, 0, w - 10, h - 10)
+            hbg.imageColor = C_PARCHMENT
+            place_overlay_plate(ov, 1, 0, hy - 2, w - 10, hh - 4, nil, C_MODAL_HEADER)
+        else
+            set_rect(hbg, 0, hy, w, hh)
+            hbg.imageColor = C_MODAL_HEADER
+        end
         ivis(hbg, true)
     end
     local title = opt(ov, "ModalTitle")
@@ -1037,24 +1077,26 @@ local function sync_backdrop(stage, ov, vm, open, show_scrim)
     end
 end
 
-local function style_word_slot(ov, plate_idx, x, y, sb, key, text, selected, is_suffix)
+local function style_word_slot(ov, x, y, sb, key, text, selected, is_suffix)
     local lbl = opt(sb, key .. "Label")
     if not lbl then return end
     common.set_ui_text(lbl, text, "button")
     local bg = selected and (is_suffix and C_BTN_PRIMARY or C_ORANGE_BTN) or C_CARD_IDLE
     local ink = selected and (is_suffix and C_TEXT_CREAM or C_PRIMARY_INK) or C_TEXT_INK
-    place_overlay_plate(ov, plate_idx, x, y, 204, 48, lbl, bg, ink)
+    -- Each option keeps its label background and hit area. Only the two selected
+    -- words need their rounded plates while the layered primary uses slots 4–7.
+    place_overlay_plate(ov, selected and (is_suffix and 3 or 2) or nil, x, y, 204, 48, lbl, bg, ink)
 end
 
 local function render_team_name(ov, picker, busy)
     reset_overlay_geometry(ov)
     hide_overlay_plates(ov)
-    style_modal_box(ov, 500, 430, 62)
+    style_modal_box(ov, 500, 430, 62, true)
 
     local sb = ov:GetChild("SettingsBody")
     vis(sb, true)
     local prefix_header = ov:GetChild("GuideBody")
-    set_rect(prefix_header, -112, 74, 204, 33)
+    set_rect(prefix_header, -112, 79, 204, 33)
     prefix_header.bgColor, prefix_header.fontColor = C_CLEAR, C_TEXT_MUTED
     common.set_ui_text(prefix_header, "选择前缀（3 选 1）", "title")
     vis(prefix_header, true)
@@ -1104,7 +1146,6 @@ local function render_team_name(ov, picker, busy)
     end
 
     -- Dedicated 2x3 word grid in SettingsBody (anchored at (0, 10) -> Stage2 Y = +46, -12, -70; ZERO BtnClose/BtnConfirm overload!)
-    local p_idx = 1
     for row = 1, 3 do
         local buttons = NAME_WORDS[row]
         local ly = 36 - (row - 1) * 58
@@ -1115,16 +1156,14 @@ local function render_team_name(ov, picker, busy)
         size_button(sb, buttons[2], 204, 48)
         common.set_btn_pos(sb, buttons[1], -112, ly)
         common.set_btn_pos(sb, buttons[2], 112, ly)
-        style_word_slot(ov, p_idx, -112, ly + 10, sb, buttons[1], prefix.text, picker.prefixId == prefix.id, false)
-        p_idx = p_idx + 1
-        style_word_slot(ov, p_idx, 112, ly + 10, sb, buttons[2], suffix.text, picker.suffixId == suffix.id, true)
-        p_idx = p_idx + 1
+        style_word_slot(ov, -112, ly + 10, sb, buttons[1], prefix.text, picker.prefixId == prefix.id, false)
+        style_word_slot(ov, 112, ly + 10, sb, buttons[2], suffix.text, picker.suffixId == suffix.id, true)
     end
 
     -- The confirmation hit stays disabled; its label serves as the second column heading.
     common.set_btn_vis(ov, "BtnConfirm", false)
     local suffix_header = ov:GetChild("BtnConfirmLabel")
-    set_rect(suffix_header, 100, 75, 174, 34)
+    set_rect(suffix_header, 100, 86, 174, 34)
     suffix_header.bgColor, suffix_header.fontColor = C_CLEAR, C_TEXT_MUTED
     common.set_ui_text(suffix_header, "选择后缀（3 选 1）", "title")
     vis(suffix_header, true)
@@ -1150,9 +1189,7 @@ local function render_team_name(ov, picker, busy)
         swords.imageColor = available and C_PRIMARY_INK or C_BTN_DISABLED_INK
     end
     common.set_ui_text(commit, busy and "等待就绪确认…" or ((picker.retry or picker.submission) and "重试出战" or "确认出战"), "button")
-    place_overlay_plate(ov, 7, 72, -160, 290, 52, commit,
-        available and C_ORANGE_BTN or C_BTN_DISABLED,
-        available and C_PRIMARY_INK or C_BTN_DISABLED_INK)
+    place_overlay_primary(ov, 4, 72, -160, 290, 52, commit, not available)
     ov:GetChild("NameCommitHit"):SetActive(available)
 end
 
@@ -1255,7 +1292,7 @@ function M.render_overlays(stage, vm, standings_open, online_lb)
                     common.set_btn_pos(sb, key, 0, ly)
                     local lbl = opt(sb, key .. "Label")
                     common.set_ui_text(lbl, texts[i], "button")
-                    place_overlay_plate(ov, i, 0, ly + 10, 430, 48, lbl,
+                    place_overlay_plate(ov, nil, 0, ly + 10, 430, 48, lbl,
                         selected[i] and C_ROW_SELF or C_CARD_IDLE, C_TEXT_INK)
                 end
                 common.set_btn_vis(sb, "ToggleExtra", true)
@@ -1263,7 +1300,7 @@ function M.render_overlays(stage, vm, standings_open, online_lb)
                 common.set_btn_pos(sb, "ToggleExtra", 0, -101)
                 local ex_lbl = opt(sb, "ToggleExtraLabel")
                 if ex_lbl then ex_lbl.text = "‹ 返回基础设置" end
-                place_overlay_plate(ov, 5, 0, -90, 240, 48, ex_lbl, C_SEC_CREAM, C_ORANGE_INK)
+                place_overlay_plate(ov, 2, 0, -90, 240, 48, ex_lbl, C_SEC_CREAM, C_ORANGE_INK)
 
             else
                 -- Primary Settings layer (settings.png): Default Battle Speed (1x/2x/3x) + "更多设置" + Close
@@ -1287,23 +1324,23 @@ function M.render_overlays(stage, vm, standings_open, online_lb)
                     local act = sp == i
                     local bg = act and C_ORANGE_BTN or C_SEC_CREAM
                     local ink = act and C_PRIMARY_INK or C_TEXT_INK
-                    place_overlay_plate(ov, i + 1, x, 39, 56, 48, lbl, bg, ink)
+                    place_overlay_plate(ov, nil, x, 39, 56, 48, lbl, bg, ink)
                 end
                 common.set_btn_vis(sb, "ToggleExtra", true)
                 size_button(sb, "ToggleExtra", 220, 48)
                 common.set_btn_pos(sb, "ToggleExtra", 0, -46)
                 local ex_lbl = opt(sb, "ToggleExtraLabel")
                 if ex_lbl then ex_lbl.text = "更多设置 ›" end
-                place_overlay_plate(ov, 5, 0, -36, 220, 48, ex_lbl, C_SEC_CREAM, C_ORANGE_INK)
+                place_overlay_plate(ov, 2, 0, -36, 220, 48, ex_lbl, C_SEC_CREAM, C_ORANGE_INK)
             end
             local close_y = vm.settings_more and -173 or -94
             common.set_btn_vis(ov, "BtnConfirm", true)
             common.set_btn_rect(ov, "BtnConfirm", 0, close_y, 220, 48)
             common.set_ui_text(confirm_lbl, "返回", "button")
-            place_overlay_plate(ov, 6, 0, close_y, 220, 48, confirm_lbl, C_ORANGE_BTN, C_PRIMARY_INK)
+            place_overlay_primary(ov, 4, 0, close_y, 220, 48, confirm_lbl)
             return "settings_close", vm.settings_more == true
         elseif show_exit then
-            place_overlay_plate(ov, 1, 0, -164, 186, 48, close_lbl, C_ORANGE_BTN, C_ORANGE_INK)
+            place_overlay_primary(ov, 4, 0, -164, 186, 48, close_lbl)
             ov:GetChild("ModalTitle").text, gb.text, close_lbl.text = "退出游戏", EXIT_MULTI_TEXT, "知道了"
         elseif show_standings then
             style_modal_box(ov, 620, 600, 64)
@@ -1328,7 +1365,7 @@ function M.render_overlays(stage, vm, standings_open, online_lb)
                 empty_text = "当前为单人竞技场模式",
             })
         elseif show_guide then
-            place_overlay_plate(ov, 1, 0, -164, 186, 48, close_lbl, C_ORANGE_BTN, C_ORANGE_INK)
+            place_overlay_primary(ov, 4, 0, -164, 186, 48, close_lbl)
             common.set_ui_text(ov:GetChild("ModalTitle"), "玩法指引", "title")
             common.set_ui_text(close_lbl, "返回", "button")
             set_rect(gb, 0, 3, 540, 215)

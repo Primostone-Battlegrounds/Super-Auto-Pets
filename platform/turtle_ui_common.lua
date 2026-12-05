@@ -44,6 +44,7 @@ M.THEME = {
     orange_ink = "#632708",
     primary_ink = "#FFC29A",
     orange_bevel = "#D45806",
+    orange_highlight = "#FFAA4C",
     secondary_cream = "#EFE0BC",
     secondary_bevel = "#D4BC8B",
     hud_badge_bg = "#F4F4F1",
@@ -119,6 +120,7 @@ M.ICON_ID = {
     skull = 102034,
     crown = 102024,
     win_mark = 105114,
+    bolt = 100139,
 }
 
 function M.clip_text(s, max_chars)
@@ -396,7 +398,8 @@ end
 local BUTTON_PARTS = {"Rim", "Lip", "Bg", "Shine", "Icon", "IconBack", "IconFoot", "IconMirror", "Coin", "AliveIcon", "RankIcon", "Label", "Badge"}
 local function button_parts(parent, prefix)
     local parts, lobby_icons = {}, M.opt_child(parent, "LobbyIcons")
-    local borrowed_shine = prefix == "BtnArena" and M.overlay_button_plates[M.opt_child(parent, "BtnContinueLabel")]
+    local borrowed = prefix == "BtnArena" and M.overlay_button_plates[M.opt_child(parent, "BtnContinueLabel")]
+    local borrowed_shine = borrowed and borrowed[1]
     for _, suffix in ipairs(BUTTON_PARTS) do
         local name = prefix .. suffix
         local node = M.opt_child(parent, name) or M.opt_child(lobby_icons, name)
@@ -411,7 +414,8 @@ end
 function M.set_btn_vis(parent, prefix, on)
     for _, node in ipairs(button_parts(parent, prefix)) do M.set_vis(node, on) end
     if prefix == "BtnContinue" then
-        M.set_vis(M.overlay_button_plates[M.opt_child(parent, "BtnContinueLabel")], on)
+        local borrowed = M.overlay_button_plates[M.opt_child(parent, "BtnContinueLabel")]
+        if borrowed then M.set_vis(borrowed[1], on) end
     end
     M.set_vis(M.opt_child(parent, prefix .. "Hit"), on)
 end
@@ -469,7 +473,7 @@ function M.apply_btn_style(parent, prefix, fill, ink)
     if lbl and ink then pcall(function() lbl.fontColor = ink end) end
 end
 
-M.overlay_button_plates = setmetatable({}, {__mode = "kv"})
+M.overlay_button_plates = setmetatable({}, {__mode = "k"})
 
 function M.get_button_parts(parent, prefix)
     local parts = button_parts(parent, prefix)
@@ -478,8 +482,10 @@ function M.get_button_parts(parent, prefix)
         if icon then parts[#parts + 1] = icon end
     end
     local label = M.opt_child(parent, prefix .. "Label")
-    local overlay_plate = label and M.overlay_button_plates[label]
-    if overlay_plate then parts[#parts + 1] = overlay_plate end
+    local overlay_plates = label and M.overlay_button_plates[label]
+    if overlay_plates then
+        for _, plate in ipairs(overlay_plates) do parts[#parts + 1] = plate end
+    end
     return parts
 end
 

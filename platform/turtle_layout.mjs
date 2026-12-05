@@ -651,8 +651,7 @@ function buildOverlays() {
     }),
     img('BtnCycleComboIcon', [131, 182], [18, 18], PALETTE.orangeInk, IMG.diePips, { visible: false }),
     ...pillFlat('BtnClose', [0, -168], [186, 50], '返回', PALETTE.orangePrimary, PALETTE.orangeInk, 19),
-    ...pillFlat('BtnConfirm', [118, -168], [186, 50], '确认', PALETTE.actionRed, PALETTE.creamText, 19, {
-      outline: true,
+    ...pillFlat('BtnConfirm', [118, -168], [186, 50], '确认', PALETTE.actionRed, PALETTE.creamText, 17, {
       txtOpts: { visible: false, active: false },
       hitOpts: { visible: false, active: false },
     }),
