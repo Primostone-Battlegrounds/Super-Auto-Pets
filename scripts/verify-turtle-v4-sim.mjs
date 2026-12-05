@@ -666,7 +666,7 @@ for (const cfg of [
     click('Stage/ShopFront/BtnCtxActionHit');
   }
 
-  // Arena Battle + translucent floating icon playback controls (speed, pause/play icon, step, skip) + honest Arena HUD
+  // Arena Battle with five playback keys and the real Arena HUD.
   const arenaName = startNamedBattle('arena');
   assert.equal(readText('Stage/BattleFront/PlayerTag').trim(), arenaName);
   assert.equal(readText('Stage/TopHud/WinsVal'), '0/10');
@@ -674,17 +674,80 @@ for (const cfg of [
   assert.equal(findControl('Stage/BattleFront/EnemyWinIcon').visible, false, 'Arena must NOT fabricate enemy wins');
   assert.equal(findControl('Stage/BattleFront/EnemyRoundIcon').visible, true, 'Arena enemy HUD shows round');
   assert.match(readText('Stage/BattleFront/EventText'), /引导 3\/3/, 'Round-1 battle must display battle coach watch hint');
+  const playbackKeys = [
+    ['BtnPrev', -232, 100104, '后退'],
+    ['BtnPause', -116, 101019, '暂停'],
+    ['BtnNext', 0, 100174, '自动开'],
+    ['BtnSpeed', 116, 101017, '1x 速'],
+    ['BtnSkip', 232, 101045, '跳过'],
+  ];
+  const { paint: playbackPaint } = simSession.playSnapshot(session, { paint: true });
+  for (const [key, x, imageId, caption] of playbackKeys) {
+    const front = `Stage/BattleFront/${key}`;
+    const hit = findControl(front + 'Hit');
+    const label = findControl(front + 'Label');
+    const icon = findControl(front + 'Icon');
+    assert.deepEqual(hit.GetAnchoredPosition(), [x, 303], `${key} must keep its 36px spacing and original hit center`);
+    assert.deepEqual(hit.GetSizeDelta(), [80, 78]);
+    assert.deepEqual(label.GetAnchoredPosition(), [x, 321], `${key} caption must sit above the icon`);
+    assert.equal(readText(front + 'Label'), caption);
+    assert.equal(label.fontSize, 13);
+    assert.deepEqual(icon.GetAnchoredPosition(), [x, 291]);
+    assert.deepEqual(icon.GetSizeDelta(), [24, 24]);
+    assert.equal(icon.imageId, imageId);
+    const paintedLabel = playbackPaint.find(item => item.id === label.Id);
+    assert.ok(paintedLabel?.textLayout?.fits, `${key} caption must paint and fit`);
+    assert.ok(playbackPaint.some(item => item.id === icon.Id), `${key} icon must paint`);
+  }
   if (cfg.canvasId === 'pc-16-9') {
     report.push(await auditAndCapture(`sim-battle-arena-${cfg.tag}.png`, `Battle Arena Both-Sides HUD & Coach (${cfg.tag})`));
   }
   click('Stage/BattleFront/BtnSpeedHit');
-  assert.equal(readText('Stage/BattleFront/BtnSpeedLabel'), '2x');
+  assert.equal(readText('Stage/BattleFront/BtnSpeedLabel'), '2x 速');
   click('Stage/BattleFront/BtnPauseHit');
   assert.equal(findControl('Stage/BattleFront/BtnPauseIcon').imageId, 101018, 'Pausing battle must swap BtnPauseIcon to Play (101018)');
-  // Baton 2 O4: BtnNext is repurposed to AUTOPLAY toggle (自动开 <-> 手动步)
+  click('Stage/BattleFront/BtnSpeedHit');
+  assert.equal(readText('Stage/BattleFront/BtnSpeedLabel'), '3x 速');
+  click('Stage/BattleFront/BtnSpeedHit');
+  assert.equal(readText('Stage/BattleFront/BtnSpeedLabel'), '1x 速');
   assert.equal(readText('Stage/BattleFront/BtnNextLabel'), '自动开');
   click('Stage/BattleFront/BtnNextHit');
   assert.equal(readText('Stage/BattleFront/BtnNextLabel'), '手动步');
+  assert.equal(findControl('Stage/BattleFront/BtnNextIcon').imageId, 101045, 'Manual playback must show the single-step symbol');
+
+  const battleMenu = 'Stage/BattleMenu';
+  click('Stage/TopHud/BtnLobbyHit');
+  const { paint: menuPaint } = simSession.playSnapshot(session, { paint: true });
+  const panel = findControl(battleMenu + '/MenuBg');
+  assert.equal(panel.imageColor >>> 0, 0xFFFFF8E8, 'Battle menu must show the cream panel');
+  assert.ok(menuPaint.some(item => item.id === panel.Id), 'Battle menu panel must paint');
+  for (const [key, imageId, caption] of [
+    ['BtnBattleReplay', 100127, '重播战斗'],
+    ['BtnBattleLobby', 100166, '返回大厅'],
+  ]) {
+    const icon = findControl(`${battleMenu}/${key}Icon`);
+    assert.equal(icon.imageId, imageId);
+    assert.equal(readText(`${battleMenu}/${key}Label`), caption);
+    assert.ok(menuPaint.some(item => item.id === icon.Id), `${key} icon must paint`);
+  }
+  if (cfg.canvasId === 'pc-16-9') {
+    report.push(await auditAndCapture(`sim-battle-menu-${cfg.tag}.png`, `Battle Menu (${cfg.tag})`));
+  }
+  click(battleMenu + '/BtnBattleLobbyHit');
+  assert.equal(readText('Stage/Overlays/ModalTitle'), '返回大厅');
+  assert.equal(findControl(battleMenu).visible, false, 'The confirmation must replace the battle menu');
+  click('Stage/Overlays/BtnCloseHit');
+  assert.equal(findControl('Stage/Overlays').visible, false);
+  assert.equal(readText('Stage/BattleFront/BtnNextLabel'), '手动步', 'Cancel must restore manual playback');
+  assert.equal(findControl('Stage/BattleFront/BtnPauseIcon').imageId, 101018, 'Cancel must preserve a paused fight');
+  click('Stage/BattleFront/BtnNextHit');
+  assert.equal(readText('Stage/BattleFront/BtnNextLabel'), '自动开');
+  assert.equal(findControl('Stage/BattleFront/BtnNextIcon').imageId, 100174, 'Autoplay must restore the repeat symbol');
+  click('Stage/TopHud/BtnLobbyHit');
+  click(battleMenu + '/BtnBattleReplayHit');
+  assert.equal(findControl(battleMenu).visible, false, 'Replay must dismiss its menu');
+  assert.equal(findControl('Stage/BattleFront').visible, true, 'Replay must keep the real battle open');
+  assert.equal(findControl('Stage/BattleFront/BtnPauseIcon').imageId, 101019, 'Replay must restart playback');
   click('Stage/BattleFront/BtnSkipHit');
   assert.match(readText('Stage/SettlementFront/ModeBadge'), /单人竞技场/);
   assert.equal(readText('Stage/Summary'), '第 1 轮');
@@ -918,13 +981,11 @@ for (const cfg of [
     const heart = findControl(`Stage/Heart${i}`);
     assert.ok(freshBattlePaint.some(item => item.id === heart.Id), `Fresh Arena battle must paint heart ${i}`);
   }
-  // Wave 2 R6: Non-coach routine battle must keep EventText hidden and empty, and restore all 4 playback icons!
-  for (const [iconName, expectedId] of [
-    ['BtnPrevIcon', 100104], ['BtnPauseIcon', 101019], ['BtnNextIcon', 100103], ['BtnSkipIcon', 101045],
-  ]) {
-    const ic = findControl(`Stage/BattleFront/${iconName}`);
-    assert.equal(ic.visible, true, `R5 restore: BattleFront/${iconName} must be visible in battle`);
-    assert.equal(ic.imageId, expectedId, `R5 restore: BattleFront/${iconName} must have imageId ${expectedId}`);
+  // Wave 2 R6: Routine battle keeps EventText empty and restores all five playback icons.
+  for (const [key, , expectedId] of playbackKeys) {
+    const icon = findControl(`Stage/BattleFront/${key}Icon`);
+    assert.equal(icon.imageId, expectedId, `R5 restore: ${key} must use its playback icon`);
+    assert.ok(freshBattlePaint.some(item => item.id === icon.Id), `R5 restore: ${key} icon must paint`);
   }
   let capturedNoLog = false;
   for (let f = 0; f < 180; f++) {
@@ -957,7 +1018,8 @@ modeReceipts.arena = {
   contextualSellFreezeVerified: true,
   activeRunLobbyHierarchyVerified: true,
   reduceFlashToggleVerified: true,
-  playbackControlsVerified: ['speed_2x', 'pause', 'step_next', 'skip'],
+  playbackControlsVerified: ['five_keys', 'speed_1x_2x_3x', 'pause', 'step_next', 'repeat', 'skip'],
+  battleMenuVerified: ['cream_panel', 'replay', 'return_lobby_cancel_preserves_pause_and_manual'],
   advancedToRound: 2,
   pauseLobbyConfirmVerified: true,
   settlementLobbyConfirmVerified: true,
