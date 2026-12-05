@@ -224,6 +224,8 @@ local function make_full_stage()
 
     local preview_layers = {}
     for l = 1, 44 do preview_layers[l] = make_node("Layer" .. l) end
+    local subject_layers = {make_node("AtkFace"), make_node("AtkVal"), make_node("HpFace"), make_node("HpVal")}
+    for i = 1, 44 do subject_layers[#subject_layers + 1] = make_node("Layer" .. i) end
     local shop_front = make_node("ShopFront", {
         make_node("FrontSign"), make_node("ShelfSign"),
         make_node("BtnFoodNextLabel"), make_node("BtnFoodNextHit"),
@@ -299,6 +301,7 @@ local function make_full_stage()
         }),
         make_node("UnitBases", bases),
         make_node("PortraitPool", slots),
+        make_node("ShopDetail", subject_layers),
         make_node("TopHud", hud_ch),
         make_node("WinVal"), make_node("Summary"),
         make_node("TeamFront", team_cards),
@@ -381,6 +384,26 @@ do
     end
     eq(active_pv_layers, #zc_layers, "Tooltip PreviewPortrait must render ALL zombie_cricket layers (zero truncation)")
 
+    local subject = stage:GetChild("ShopDetail")
+    local subject_slot = pool.renderer.get_slot("ShopSubject")
+    assert(subject.visible and subject_slot.active_count == #pool.lookup("cricket", "pet"))
+    eq(subject:GetChild("AtkVal").text, "1", "live subject attack")
+    eq(subject:GetChild("HpVal").text, "3", "live subject health")
+    for _, shelf in ipairs({{"team", 5}, {"pet", 5}, {"reward", 1}, {"food", 2}}) do
+        for i = 1, shelf[2] do
+            assert(app:set_shop_hover(shelf[1], i))
+            local vm = app:view_model()
+            ui_shop.refresh_tooltip(stage, pool, vm)
+            eq(vm.shop.selection.kind, "pet", "hover keeps trading selection kind")
+            eq(vm.shop.selection.index, 1, "hover keeps trading selection index")
+            local hovered = vm.shop.tooltip
+            eq(subject_slot.active_count, #pool.lookup(hovered.art_id, hovered.art_kind), "complete hovered subject layers")
+            eq(subject:GetChild("AtkFace").visible, hovered.attack ~= nil, "subject lacks fictional stats")
+        end
+    end
+    app:clear_shop_hover("food", 2)
+    ui_shop.refresh_tooltip(stage, pool, app:view_model())
+
     -- Unified BtnCtxAction shows Freeze + snowflake icon on shop offer selection
     local sf = stage:GetChild("ShopFront")
     eq(sf:GetChild("BtnCtxActionBg").visible, true, "BtnCtxAction visible for offer")
@@ -399,12 +422,13 @@ do
     eq(food1_frz.w, 88, "frozen food ice cube width 88")
     eq(food1_frz.h, 88, "frozen food ice cube height 88")
 
-    -- R4 Sell fidelity: select squad pet (Team1 = Cricket) -> buy-price coin HIDDEN, BtnCtxAction shows Sell + coin!
+    -- Team detail shows its sell price while the context action remains the transaction entry.
     assert(app:select_shop_slot("team", 1))
     ui_shop.render(stage, pool, app:view_model())
     assert(tip.visible, "Team1 Cricket tooltip visible")
-    assert(not tip:GetChild("TipCoinIcon").visible and not tip:GetChild("TipCoinVal").visible,
-        "R4: Squad pet tooltip MUST hide buy-price TipCoinIcon and TipCoinVal")
+    assert(tip:GetChild("TipCoinIcon").visible and tip:GetChild("TipCoinVal").visible)
+    eq(semantic_text(tip:GetChild("TipCoinVal")), "售价 +1 金", "Team1 detail shows the actual refund")
+    assert(semantic_text(tip:GetChild("TipTierVal")):find("Lv1", 1, true), "Team1 detail shows the current level")
     assert(tip:GetChild("PreviewBg").visible, "Squad Cricket still displays Zombie Cricket preview")
     eq(semantic_text(sf:GetChild("BtnCtxActionLabel")), "出售 +1", "BtnCtxAction shows sell refund")
     eq(sf:GetChild("BtnSellCoin").visible, true, "Sell mode shows coin icon")

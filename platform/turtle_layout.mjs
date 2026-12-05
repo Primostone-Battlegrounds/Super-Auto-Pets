@@ -1,6 +1,5 @@
 // Full 16:9 adaptive two-group native Miliastra UI layout for SAP Baton 2.
-//   - Group 1 (AutoPetsTurtleV3): <= 996 controls (<= 1,000 official single-group cap), mounts ONLY entry script
-//   - Group 2 (AutoPetsTurtleV3Overlay): <= 204 controls, 0 scripts (click-through when hidden), paints OVER Group 1
+//   - Group 1 (AutoPetsTurtleV3) mounts the entry script; Group 2 paints above it and is scriptless.
 //   - Combined Group 1 + Group 2 <= 1,200 physical controls; maxDirectChildren <= 48 in every container
 //   - Unified MeadowBackdrop (bright sky, clouds, faceted mountains, forest, meadow, organic ochre dirt roads)
 //   - Dedicated 13-slot PortraitPool (11x44L + 2x20L) + 44L Tooltip PreviewPortrait + 15 cross-page shared nodes in Group 1
@@ -22,8 +21,8 @@ import {
 } from './turtle_theme.mjs';
 
 export const PORTRAIT_CAPACITIES = [44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 20, 20];
-export const WIDGET_BUDGET_CAP = 996;
-export const OVERLAY_WIDGET_BUDGET_CAP = 204;
+export const WIDGET_BUDGET_CAP = 965;
+export const OVERLAY_WIDGET_BUDGET_CAP = 235;
 export const TOTAL_WIDGET_BUDGET_CAP = 1200;
 export const MAX_DIRECT_CHILDREN = 48;
 export const GIL_BUDGET_BYTES = 5 * 1024 * 1024;
@@ -64,8 +63,8 @@ export const LAYOUT_COORDS = {
   battleHudLeft: { x: -372, w: 496 },
   battleHudRight: { x: 372, w: 496 },
   // Home idle parade mascots (clear of center buttons)
-  lobbyMascotX: [-460, -340, 460],
-  lobbyMascotY: -220,
+  lobbyMascotX: [-516, -400, -285, 285, 400, 516],
+  lobbyMascotY: -237,
   // Settlement 5-slot business lineup strip
   settlementX: [-280, -140, 0, 140, 280],
   settlementY: 16,
@@ -126,7 +125,7 @@ function buildOrganicRoad(name, y, height, opts = {}) {
     img('Lobe4', [-376, -edgeY], [368, 22], PALETTE.dirtRoadMain, IMG.circle),
     img('Lobe5', [35, -edgeY - 2], [416, 25], PALETTE.dirtRoadMain, IMG.circle),
     img('Lobe6', [464, -edgeY], [330, 22], PALETTE.dirtRoadMain, IMG.circle),
-    img('Glow', [0, 0], [1190, 74], PALETTE.dirtRoadHighlight, IMG.glowLg, { opacity: 0.62 }),
+    ...(name === 'RoadUpper' ? [img('Glow', [0, 0], [1190, 74], PALETTE.dirtRoadHighlight, IMG.glowLg, { opacity: 0.62 })] : []),
   ], opts);
 }
 
@@ -147,7 +146,6 @@ function buildSceneBg() {
       img('PeakR', [405, 139], [458, 168], PALETTE.mtnMid, IMG.triangle),
       img('FacetML', [-245, 162], [195, 140], PALETTE.mtnLight, IMG.triangle),
       img('FacetMR', [186, 164], [234, 142], PALETTE.mtnShadow, IMG.triangle),
-      img('FacetR', [370, 153], [188, 132], PALETTE.mtnLight, IMG.triangle),
     ]),
 
     // Three runs of overlapping scalloped shrub silhouettes. Tints compensate
@@ -263,13 +261,13 @@ function buildTopHud() {
     txt('RoundVal', [-180, -5], [68, 36], '第1轮', 18, PALETTE.inkText, { align: 'left' }),
 
     // Top-right 4 orange icon buttons (.sap-icon-btn 48x48, gap 8px)
-    ...btnIconOrange('BtnCodex', [428, -3], [48, 48], IMG.codexIcon, { highlight: true }),
+    ...btnIconOrange('BtnCodex', [355, -3], [48, 48], IMG.codexIcon, { highlight: true }),
 
-    ...primaryPlate('BtnStandings', [484, -3], [48, 48]),
-    img('BtnStandingsAliveIcon', [484, -3], [24, 24], PALETTE.primaryInk, IMG.aliveIcon),
-    img('BtnStandingsRankIcon', [484, -3], [22, 22], PALETTE.primaryInk, IMG.crown, { visible: false }),
-    txt('BtnStandingsLabel', [484, -3], [44, 34], '', 16, PALETTE.primaryInk, { visible: false }),
-    hit('BtnStandingsHit', [484, -3], [48, 48]),
+    ...primaryPlate('BtnStandings', [449, -3], [126, 48]),
+    img('BtnStandingsRankIcon', [405, -3], [20, 20], PALETTE.primaryInk, IMG.crown, { visible: false }),
+    img('BtnStandingsAliveIcon', [493, -3], [21, 21], PALETTE.primaryInk, IMG.aliveIcon, { visible: false }),
+    txt('BtnStandingsLabel', [449, -3], [62, 34], '', 17, PALETTE.primaryInk, { visible: false }),
+    hit('BtnStandingsHit', [449, -3], [126, 48]),
 
     ...btnIconOrange('BtnSettings', [540, -3], [48, 48], IMG.settingsIcon),
     ...btnIconOrange('BtnLobby', [596, -3], [48, 48], IMG.lobbyIcon),
@@ -283,8 +281,16 @@ function buildLobbyFront(friendDuel) {
     }),
 
     // Vertical primary mode stack.
-    ...btnOrange('BtnArena', [0, -39], [340, 60], '单人竞技场 · 10胜', 22, { highlight: true }),
-    ...btnOrange('BtnRoom', [0, -114], [340, 56], '八人锦标赛 · 1+7 AI', 21, { highlight: true }),
+    ...btnOrange('BtnArena', [0, -39], [340, 60], '单人竞技场', 22, { labelX: -81, labelW: 144, highlight: true }),
+    img('BtnArenaIcon', [128, -39], [27, 27], PALETTE.primaryInk, IMG.crossedSwords),
+    txt('BtnArenaBadge', [24, -39], [54, 24], '10胜', 14, PALETTE.primaryInk, {
+      background: PALETTE.modeBadge, minFontSize: 14, bold: true,
+    }),
+    ...btnOrange('BtnRoom', [0, -114], [340, 56], '本地八席吃鸡', 21, { labelX: -74, labelW: 156, highlight: true }),
+    img('BtnRoomIcon', [128, -114], [27, 27], PALETTE.primaryInk, IMG.cupIcon),
+    txt('BtnRoomBadge', [43, -114], [66, 24], '1+7 AI', 14, PALETTE.primaryInk, {
+      background: PALETTE.modeBadge, minFontSize: 14, bold: true,
+    }),
     ...btnOrange('BtnContinue', [-74, -34], [340, 62], '继续对局', 22, {
       bgOpts: { visible: false, active: false },
       txtOpts: { visible: false, active: false },
@@ -300,12 +306,15 @@ function buildLobbyFront(friendDuel) {
     ] : []),
 
     // Secondary row: Almanac / Settings / Guide + bottom Exit
-    ...btnOrange('BtnCodex', [-89, -186], [162, 54], '图鉴', 20, { highlight: true }),
-    ...btnOrange('BtnSettings', [90, -186], [162, 54], '设置', 20, { highlight: true }),
+    ...btnOrange('BtnCodex', [-89, -186], [162, 54], '图鉴', 20, { labelX: -75, highlight: true }),
+    img('BtnCodexIcon', [-120, -186], [22, 22], PALETTE.primaryInk, IMG.codexIcon),
+    ...btnOrange('BtnSettings', [90, -186], [162, 54], '设置', 20, { labelX: 104, highlight: true }),
+    img('BtnSettingsIcon', [58, -186], [22, 22], PALETTE.primaryInk, IMG.gearIcon),
     ...btnSecondary('BtnGuide', [248, -186], [128, 54], '玩法指引', 18),
     ...btnSecondary('BtnExit', [0, -255], [230, 50], '退出游戏', 18, {
-      plateTint: PALETTE.homeExit, textColour: PALETTE.primaryInk,
+      labelX: 12, plateTint: PALETTE.homeExit, textColour: PALETTE.primaryInk,
     }),
+    img('BtnExitIcon', [-52, -255], [22, 22], PALETTE.primaryInk, IMG.exitArrow),
     txt('LobbyTip', [0, -323], [760, 34], '选择模式即可开玩，对局进度自动保存', 16, PALETTE.creamText, {
       outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 0.85,
     }),
@@ -419,8 +428,8 @@ function buildShopFront() {
     ], { visible: false }),
 
     // Bottom-left Reroll.
-    ...btnOrange('BtnReroll', [rr.x, rr.y], [rr.w, rr.h], '刷新 1', 28, { labelX: rr.x + 16, labelW: 210, highlight: true }),
-    img('BtnRerollCoin', [rr.x - 78, rr.y], [26, 26], '#FFFFFF', IMG.coin),
+    ...btnOrange('BtnReroll', [rr.x, rr.y], [rr.w, rr.h], '刷新 1 金', 28, { labelX: rr.x - 19, labelW: 202, highlight: true }),
+    img('BtnRerollCoin', [rr.x + 90, rr.y], [32, 32], PALETTE.primaryInk, IMG.dieIcon),
 
     // Bottom-center dual Context Action Zone (100% empty grass when unselected):
     //   - BtnCtxPrimary (Buy/Use green or Claim gold) + BtnCtxAction (Freeze blue or Sell red)
@@ -447,7 +456,8 @@ function buildShopFront() {
     }),
 
     // Bottom-right End Turn.
-    ...btnOrange('BtnBattle', [bt.x, bt.y], [bt.w, bt.h], '结束回合', 28, { highlight: true }),
+    ...btnOrange('BtnBattle', [bt.x, bt.y], [bt.w, bt.h], '结束回合', 28, { labelX: bt.x - 23, highlight: true }),
+    img('BtnBattleIcon', [bt.x + 98, bt.y], [34, 34], PALETTE.primaryInk, IMG.crossedSwords),
   ], { visible: false, active: false });
 }
 
@@ -502,6 +512,18 @@ function buildBattleFront() {
 // =========================================================================
 // Group 2 (AutoPetsTurtleV3Overlay) builders — 0 scripts, paints OVER Group 1
 // =========================================================================
+
+function buildShopDetail() {
+  const { x, y } = LAYOUT_COORDS.shopTooltip;
+  const valueStyle = { outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1 };
+  return container('ShopDetail', [x - 146, y + 54], [72, 72], [
+    ...makePortraitLayers(44),
+    img('AtkFace', [-18, -30], [26, 26], PALETTE.atkShield, IMG.atkFist),
+    txt('AtkVal', [-18, -29], [32, 34], '', 16, PALETTE.creamText, valueStyle),
+    img('HpFace', [18, -30], [25, 24], '#FFFFFF', IMG.heart),
+    txt('HpVal', [18, -29], [32, 34], '', 16, PALETTE.creamText, valueStyle),
+  ], { visible: false });
+}
 
 function buildSettlementFront() {
   return container('SettlementFront', [0, 0], [1280, 720], [
@@ -737,6 +759,7 @@ export function buildTurtleLayout(interfaceName, scriptName, { friendDuel, forma
 
 export function buildTurtleOverlayLayout(interfaceName = 'AutoPetsTurtleV3Overlay') {
   const stage2Children = [
+    buildShopDetail(),
     buildPetpediaFront(),
     buildSettlementFront(),
     buildBattleMenu(),

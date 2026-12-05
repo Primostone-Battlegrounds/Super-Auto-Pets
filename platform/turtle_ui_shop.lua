@@ -508,28 +508,35 @@ function M.render_hud(stage, vm)
     local has_standings = h.mode ~= "arena"
     common.set_btn_vis(hud, "BtnStandings", in_shop and has_standings)
     if in_shop and has_standings then
-        local my_rank = 1
-        for _, row in ipairs(vm.standings or {}) do if row.is_self then my_rank = row.rank or 1; break end end
-        local rank_ico = opt(hud, "BtnStandingsRankIcon")
-        local alive_ico = opt(hud, "BtnStandingsAliveIcon")
-        local lbl = opt(hud, "BtnStandingsLabel")
-        if alive_ico then ivis(alive_ico, true) end
-        if rank_ico then ivis(rank_ico, false) end
-        if lbl then
-            ivis(lbl, false)
-            lbl.text = h.mode == "solo_room"
-                and string.format("%d #%d", h.alive_count or 1, my_rank)
-                or string.format("%d 1v1", h.alive_count or 2)
+        local my_rank = h.place
+        for _, row in ipairs(vm.standings or {}) do
+            if row.is_self then my_rank = row.place or row.rank or my_rank; break end
         end
+        common.set_ui_text(opt(hud, "BtnStandingsLabel"),
+            tostring(my_rank or "—") .. "  ·  " .. tostring(h.alive_count or "—"), "value")
     end
     common.set_btn_vis(hud, "BtnCodex", in_shop)
-    common.set_btn_pos(hud, "BtnCodex", has_standings and 428 or 484, -3)
+    common.set_btn_pos(hud, "BtnCodex", has_standings and 355 or 484, -3)
     common.set_btn_vis(hud, "BtnSettings", in_shop)
 end
 
--- Fixed Upper-Right Skill Detail Card (Baton 2 O2 / R2.1):
--- Always anchored at (424, 58) with fixed size (400 x 212). Never moves, never resizes, never hides FrontSign!
-local function render_tooltip(shop_front, pool, shop_vm)
+local function render_subject(stage, pool, tip)
+    if not pool or not pool.render_subject then return end
+    local overlay = common.get_overlay_stage(stage)
+    local holder = opt(overlay, "ShopDetail")
+    if overlay ~= stage then assert(holder, "Stage2 ShopDetail missing") end
+    pool.render_subject(holder, tip and tip.art_id, tip and tip.art_kind)
+    if not holder or not tip then return end
+    local has_stats = tip.attack ~= nil and tip.health ~= nil
+    ivis(holder:GetChild("AtkFace"), has_stats)
+    ivis(holder:GetChild("HpFace"), has_stats)
+    local atk, hp = holder:GetChild("AtkVal"), holder:GetChild("HpVal")
+    ivis(atk, has_stats)
+    ivis(hp, has_stats)
+    if has_stats then common.set_stat_val(atk, tip.attack); common.set_stat_val(hp, tip.health) end
+end
+
+local function render_tooltip(stage, shop_front, pool, shop_vm)
     local tip_box, tip = shop_front:GetChild("Tooltip"), shop_vm and shop_vm.tooltip
     local tc = common.COORDS.shop_tooltip
     tip_box:SetAnchoredPosition(tc.x, tc.y)
@@ -539,58 +546,49 @@ local function render_tooltip(shop_front, pool, shop_vm)
         paper:SetAnchoredPosition(0, 0)
         if paper.SetSizeDelta then paper:SetSizeDelta(tc.w, tc.h) end
     end
+    render_subject(stage, pool, tip)
+    vis(tip_box, tip ~= nil)
     if not tip then
-        vis(tip_box, false)
         common.render_tooltip_preview(tip_box, pool, nil)
         return
     end
-    vis(tip_box, true)
-    if paper then ivis(paper, true) end
+    ivis(paper, true)
 
     local has_preview = tip.preview ~= nil
-    local header_y = 82
-    local body_y = has_preview and 26 or -14
-    local body_h = has_preview and 74 or 146
-
     local hdr = tip_box:GetChild("Header")
     local sub = tip.kind == "food" and "食物" or (tip.trigger_label or "")
-    local perk_str = tip.perk and (" [" .. tip.perk.name .. "]") or ""
-    hdr:SetAnchoredPosition(-54, header_y)
-    if hdr.SetSizeDelta then hdr:SetSizeDelta(264, 38) end
-    hdr.text = (tip.name or "") .. (sub ~= "" and ("  " .. sub) or "") .. perk_str
+    hdr:SetAnchoredPosition(0, 80)
+    if hdr.SetSizeDelta then hdr:SetSizeDelta(180, 36) end
+    common.set_ui_text(hdr, (tip.name or "") .. (sub ~= "" and ("  " .. sub) or ""))
     ivis(hdr, true)
 
-    -- Hide duplicate sell coin icon/val on squad pets (bottom centered Sell button is sole sell CTA)
     local t_txt, t_col = common.tier_badge_info(tip.tier, tip.entry_kind, tip.generated, tip.rare)
-    local is_free, coin_str = false, nil
-    if tip.kind ~= "team" and tip.cost ~= nil then
-        if (tonumber(tip.cost) or 0) <= 0 then
-            is_free, coin_str = true, "免费"
-        else
-            coin_str = tostring(tip.cost)
-        end
-    end
+    local is_team = tip.kind == "team"
+    local price = tip.cost
+    if is_team then price = tip.sell_value end
+    local is_free = not is_team and price == 0
     local tval = opt(tip_box, "TipTierVal")
     local cico, cval = opt(tip_box, "TipCoinIcon"), opt(tip_box, "TipCoinVal")
-    local tx = coin_str and 104 or 162
     if tval then
-        tval:SetAnchoredPosition(tx, header_y)
-        if tval.SetSizeDelta then tval:SetSizeDelta(54, 34) end
-        tval.text = t_txt
+        tval:SetAnchoredPosition(139, 80)
+        if tval.SetSizeDelta then tval:SetSizeDelta(98, 30) end
+        common.set_ui_text(tval, t_txt .. (tip.attack and tip.level and ("  Lv" .. tip.level) or ""), "value")
         pcall(function() tval.bgColor = t_col; tval.fontColor = C.cream end)
         ivis(tval, true)
     end
+    local has_price = price ~= nil
     if cico then
-        cico:SetAnchoredPosition(144, header_y)
+        cico:SetAnchoredPosition(-79, 51)
         if cico.SetSizeDelta then cico:SetSizeDelta(20, 20) end
-        ivis(cico, coin_str ~= nil and not is_free)
+        ivis(cico, has_price and not is_free)
     end
     if cval then
-        ivis(cval, coin_str ~= nil)
-        if coin_str then
-            cval:SetAnchoredPosition(is_free and 160 or 172, header_y)
-            if cval.SetSizeDelta then cval:SetSizeDelta(44, 34) end
-            cval.text = coin_str
+        ivis(cval, has_price)
+        if has_price then
+            cval:SetAnchoredPosition(is_free and 38 or 58, 51)
+            if cval.SetSizeDelta then cval:SetSizeDelta(248, 32) end
+            local label = is_team and ("售价 +" .. price .. " 金") or (is_free and "免费" or ("购买 " .. price .. " 金"))
+            common.set_ui_text(cval, label, "value")
         end
     end
 
@@ -611,13 +609,13 @@ local function render_tooltip(shop_front, pool, shop_vm)
     end
 
     local body = tip_box:GetChild("Body")
-    body:SetAnchoredPosition(0, body_y)
-    if body.SetSizeDelta then body:SetSizeDelta(376, body_h) end
+    body:SetAnchoredPosition(has_preview and 47 or 0, has_preview and 8 or -39)
+    if body.SetSizeDelta then body:SetSizeDelta(has_preview and 282 or 376, has_preview and 72 or 102) end
     body.text = table.concat(lines, "\n")
     ivis(body, true)
 
     if has_preview then
-        common.render_tooltip_preview(tip_box, pool, tip.preview, {y = -56, width = 376, height = 84})
+        common.render_tooltip_preview(tip_box, pool, tip.preview, {y = -63, width = 376, height = 76})
     else
         common.render_tooltip_preview(tip_box, pool, nil)
     end
@@ -727,7 +725,8 @@ local function render_dock(stage, shop_front, vm, shop_vm, show_fb, food_offset)
     common.apply_btn_style(shop_front, "BtnReroll", shop_vm.can_reroll and C.orange_btn or C.plate_dis,
         shop_vm.can_reroll and C.primary_ink or C.btn_dis_ink)
     local rr_coin = opt(shop_front, "BtnRerollCoin")
-    if rr_coin then ivis(rr_coin, true); rr_coin.imageColor = shop_vm.can_reroll and C.coin_on or C.coin_off end
+    ivis(rr_coin, true)
+    if rr_coin then rr_coin.imageColor = shop_vm.can_reroll and C.primary_ink or C.btn_dis_ink end
 
     -- Centered bottom Context Action Zone (100% empty grass when nothing selected; strictly driven by selection, never hover!)
     local is_server = vm.hud and vm.hud.authority == "server"
@@ -797,6 +796,8 @@ local function render_dock(stage, shop_front, vm, shop_vm, show_fb, food_offset)
         or (starting and STARTING_TEXT or (waiting and "等待对手…" or "结束回合")), "button")
     common.apply_btn_style(shop_front, "BtnBattle", battle_ready and (coach_battle and C.battle_coach or C.orange_btn) or C.plate_dis,
         battle_ready and C.primary_ink or C.btn_dis_ink)
+    local battle_icon = opt(shop_front, "BtnBattleIcon")
+    if battle_icon then battle_icon.imageColor = battle_ready and C.primary_ink or C.btn_dis_ink end
     if not (battle_ready and coach_battle) then
         reset_battle_coach_scale(shop_front)
     end
@@ -964,6 +965,7 @@ function M.render_drag_preview(stage, pool, vm, drag, show_fb)
         local tb = opt(sf, "Tooltip")
         vis(tb, false)
         common.render_tooltip_preview(tb, pool, nil)
+        render_subject(stage, pool, nil)
     end
 
     -- Targeted single-pet food stays anchored on its stone pad and projects Steam-style aim reticles + dot arc.
@@ -1074,7 +1076,7 @@ function M.clear_drag_preview(stage, pool, vm, opts)
             end
         end
         local sf = st:GetChild("ShopFront")
-        render_tooltip(sf, pool, use_vm.shop, last_food_offset)
+        render_tooltip(st, sf, pool, use_vm.shop)
         render_dock(st, sf, use_vm, use_vm.shop, opts and opts.show_fb ~= false, last_food_offset)
     end
 end
@@ -1294,7 +1296,7 @@ function M.render(stage, pool, vm, opts)
     end
 
     if pool.end_frame then pool.end_frame() end
-    render_tooltip(shop_front, pool, shop_vm)
+    render_tooltip(stage, shop_front, pool, shop_vm)
     render_dock(stage, shop_front, vm, shop_vm, show_fb, food_offset)
     local sel = shop_vm.selection
     local sel_food = (not opts.overlay_open) and (not vm.waiting_opponent) and (not vm.battle_starting)
@@ -1315,7 +1317,7 @@ function M.refresh_tooltip(stage, pool, vm, opts)
     local shop_vm = use_vm and use_vm.shop
     if not st or not shop_vm then return end
     local sf = opt(st, "ShopFront")
-    if sf then render_tooltip(sf, pool, shop_vm) end
+    if sf then render_tooltip(st, sf, pool, shop_vm) end
     local sel = shop_vm.selection
     local sel_food = (not opts.overlay_open) and (not use_vm.waiting_opponent) and (not use_vm.battle_starting)
         and sel and sel.kind == "food" and shop_vm.foods and shop_vm.foods[sel.index] or nil

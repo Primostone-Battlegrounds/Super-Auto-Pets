@@ -381,6 +381,10 @@ test('Turtle Baton 2 preserves 13-slot PortraitPool, 44L Tooltip, Z-order bases,
   assert.deepEqual(PORTRAIT_CAPACITIES, [44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 20, 20]);
   const overlay = turtleOverlayLayout();
   const stage2Children = at(overlay, 'Stage2').children.map(c => c.name);
+  assert.equal(stage2Children[0], 'ShopDetail', 'Shop subject must paint below modal and catalog overlays');
+  const shopDetail = at(overlay, 'Stage2/ShopDetail');
+  assert.equal(shopDetail.children.filter(c => /^Layer\d+$/u.test(c.name)).length, 44);
+  assert.equal(shopDetail.children.some(c => c.kind === 'cursorArea'), false, 'Shop subject must never intercept input');
   for (const req of ['SettlementFront', 'PetpediaFront', 'BattleMenu', 'Overlays', 'StandingsTable']) {
     assert.ok(stage2Children.includes(req), `Stage2 missing ${req}`);
   }

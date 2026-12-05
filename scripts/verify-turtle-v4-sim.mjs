@@ -243,7 +243,7 @@ if (buildStartupLog) {
   assert.equal(git(['rev-parse', 'HEAD']), build.sourceRevision, 'Simulate from the delivered GIL source revision');
   assert.equal(git(['status', '--porcelain', '--untracked-files=all']), '', 'Simulate delivery from a clean checkout');
 }
-// Dual-group widget budget ledger: G1 <= 996, G2 <= 204, combined <= 1200
+// Physical controls count toward the group allocations and combined budget.
 assert.ok(controlCount <= WIDGET_BUDGET_CAP, `Primary control count ${controlCount} exceeds ${WIDGET_BUDGET_CAP} budget!`);
 if (overlayLoaded) {
   assert.ok(overlayControlCount <= OVERLAY_WIDGET_BUDGET_CAP, `Overlay control count ${overlayControlCount} exceeds ${OVERLAY_WIDGET_BUDGET_CAP} budget!`);
@@ -625,6 +625,7 @@ for (const cfg of [
     simSession.injectPlayPointer(session, 'move', t1Rect.cx, t1Rect.cy);
     simSession.stepPlay(session, 1 / 60);
     assert.equal(findControl('Stage/BattleFront').visible, true, 'R5: Mid-drag targeted food must keep BattleFront shop_aim active');
+    assert.equal(findControl('Stage2/ShopDetail').visible, false, 'Dragging must hide the independent subject portrait');
     assert.equal(findControl('Stage/BattleFront/SkillGlow1').imageId, 100203, 'R5: Locked reticle must be 100203');
     assert.equal(findControl('Stage/BattleFront/ProjCore').visible, true, 'R5: Mid-drag arc dots must be visible');
     assert.equal(findControl('Stage/BattleFront/ProjCore').imageId, 100002, 'R5: Arc dots must use IMG.circle (100002)');
@@ -745,10 +746,12 @@ for (const cfg of [
     assert.equal(findControl('Stage/ShopFront/BtnCtxActionBg').visible, true, 'Selected team pet must reveal unified BtnCtxAction');
     assert.match(readText('Stage/ShopFront/BtnCtxActionLabel'), /出售 \+1/, 'Selected team pet must activate red 出售 +1');
     assert.equal(findControl('Stage/ShopFront/BtnSellCoin').visible, true, 'BtnSellCoin must be visible when team pet selected');
-    assert.match(readText('Stage/ShopFront/Tooltip/TipTierVal'), /^★\d$/, 'Tooltip TipTierVal must show ★N');
-    // R4 Sell fidelity: squad pet tooltip hides buy-price coin & value!
-    assert.equal(findControl('Stage/ShopFront/Tooltip/TipCoinIcon').visible, false, 'R4: Selected team pet must hide buy-price TipCoinIcon');
-    assert.equal(findControl('Stage/ShopFront/Tooltip/TipCoinVal').visible, false, 'R4: Selected team pet must hide buy-price TipCoinVal');
+    assert.match(readText('Stage/ShopFront/Tooltip/TipTierVal'), /^★\d\s+Lv\d$/, 'Tooltip shows the subject tier and live level');
+    assert.equal(findControl('Stage/ShopFront/Tooltip/TipCoinIcon').visible, true, 'Team detail must show the sale coin');
+    assert.equal(readText('Stage/ShopFront/Tooltip/TipCoinVal'), '售价 +1 金', 'Team detail must show the live sell value');
+    assert.equal(findControl('Stage2/ShopDetail').visible, true, 'Team detail must show its own subject portrait');
+    assert.equal(findControl('Stage2/ShopDetail/AtkFace').imageId, 110018, 'Subject shows the standard attack face');
+    assert.equal(findControl('Stage2/ShopDetail/HpFace').imageId, 103102, 'Subject shows the standard health face');
     // R1 Graphical entity preview: Pigeon shows Bread Crumbs card instead of prose "注：面包屑"
     assert.equal(findControl('Stage/ShopFront/Tooltip/PreviewBg').visible, true, 'R1: Pigeon tooltip must display graphical PreviewBg');
     assert.match(readText('Stage/ShopFront/Tooltip/PreviewName'), /面包屑/, 'R1: Pigeon preview card must show 面包屑');
@@ -802,6 +805,7 @@ for (const cfg of [
 
   // 106-entry Petpedia capture on BOTH resolutions (CardHit3 = Cricket -> verify compact 10-tile + 44-layer Zombie Cricket preview!)
   click('Stage/TopHud/BtnCodexHit');
+  assert.equal(findControl('Stage2/ShopDetail').visible, false, 'Petpedia must release the shop subject');
   assert.equal(readText('Stage/PetpediaFront/Heading'), '乌龟包图鉴', 'Petpedia heading must be 乌龟包图鉴');
   assert.equal(readText('Stage/PetpediaFront/BtnCloseLabel'), '返回', 'Petpedia close CTA must be 返回');
   click('Stage/PetpediaFront/CardHit3');
@@ -972,6 +976,9 @@ for (const cfg of [
 
   // Verify 8-seat graphical Standings drawer opens cleanly with all 8 structured rows (#1..#8) and ZERO X命X胜 log text
   if (cfg.fullVerify) {
+    assert.match(readText('Stage/TopHud/BtnStandingsLabel'), /^[1-8]\s*·\s*8$/, 'Round 1 shows the actual rank and eight living seats');
+    assert.equal(findControl('Stage/TopHud/BtnStandingsRankIcon').visible, true);
+    assert.equal(findControl('Stage/TopHud/BtnStandingsAliveIcon').visible, true);
     click('Stage/TopHud/BtnStandingsHit');
     assert.match(readText('Stage/Overlays/ModalTitle'), /八席房实时排行|实时榜单/);
     assert.equal(findControl('Stage/StandingsTable').visible, true, 'Shared StandingsTable must be visible in Live Standings drawer');

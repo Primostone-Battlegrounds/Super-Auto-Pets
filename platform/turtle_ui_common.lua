@@ -23,7 +23,7 @@ M.COORDS = {
     battle_keys_x = {-232, -116, 0, 116, 232}, battle_keys_y = 303,
     battle_hud_y = -322, battle_hud_h = 46,
     battle_hud_left = {x = -372, w = 496}, battle_hud_right = {x = 372, w = 496},
-    lobby_mascot_x = {-460, -340, 460}, lobby_mascot_y = -220,
+    lobby_mascot_x = {-516, -400, -285, 285, 400, 516}, lobby_mascot_y = -237,
     settlement_x = {-280, -140, 0, 140, 280}, settlement_y = 16,
     codex_grid_x = {-356, -242, -128, -14, 100, -356, -242, -128, -14, 100},
     codex_grid_y = {88, 88, 88, 88, 88, -74, -74, -74, -74, -74},
@@ -398,6 +398,7 @@ function M.set_btn_vis(parent, prefix, on)
     M.set_vis(M.opt_child(parent, prefix .. "AliveIcon"), on)
     M.set_vis(M.opt_child(parent, prefix .. "RankIcon"), on)
     M.set_vis(M.opt_child(parent, prefix .. "Label"), on)
+    M.set_vis(M.opt_child(parent, prefix .. "Badge"), on)
     M.set_vis(M.opt_child(parent, prefix .. "Hit"), on)
 end
 function M.set_btn_pos(parent, prefix, x, y, h)
@@ -456,7 +457,7 @@ end
 
 M.overlay_button_plates = setmetatable({}, {__mode = "kv"})
 
-local BUTTON_PARTS = {"Rim", "Lip", "Bg", "Shine", "Icon", "Coin", "AliveIcon", "RankIcon", "Label"}
+local BUTTON_PARTS = {"Rim", "Lip", "Bg", "Shine", "Icon", "Coin", "AliveIcon", "RankIcon", "Label", "Badge"}
 function M.get_button_parts(parent, prefix)
     local parts = {}
     for _, suffix in ipairs(BUTTON_PARTS) do
@@ -632,6 +633,7 @@ function M.new_portrait_pool(stage, art)
         })
         preview_bound = true
     end
+    local subject_holder
 
     local used, tag_to_slot, tag_to_idx, idx_to_tag = {}, {}, {}, {}
     local tag_is_exit, tag_fallback = {}, {}
@@ -663,6 +665,7 @@ function M.new_portrait_pool(stage, art)
         for i = 1, slot_count do
             unbind_slot(i)
         end
+        if subject_holder then renderer.clear_slot("ShopSubject") end
         tag_to_slot, tag_to_idx, idx_to_tag = {}, {}, {}
         tag_is_exit, tag_fallback = {}, {}
         frame_touched, pool_scope = nil, nil
@@ -813,25 +816,42 @@ function M.new_portrait_pool(stage, art)
         if key then renderer.set_pose(key, pose) end
     end
 
-    function pool.render_preview(art_id, art_kind, opts)
-        if not preview_bound or not art_id then
-            if preview_bound then renderer.clear_slot("TooltipPreview") end
-            return false
-        end
+    local function render_detail_portrait(key, art_id, art_kind, opts)
         opts = opts or {}
         if opts.x ~= nil and opts.y ~= nil then
-            renderer.set_base_position("TooltipPreview", opts.x, opts.y)
+            renderer.set_base_position(key, opts.x, opts.y)
         end
-        renderer.set_portrait("TooltipPreview", art_id, {
+        renderer.set_portrait(key, art_id, {
             kind = art_kind,
             mirrored = opts.mirrored == true,
             scale = opts.scale or 1.48,
         })
-        renderer.set_pose("TooltipPreview", {
+        renderer.set_pose(key, {
             dx = 0, dy = 0, scaleX = 1, scaleY = 1, rotZ = 0,
             mirrored = opts.mirrored == true, flash = 0, opacity = 1, visible = true,
         })
         return true
+    end
+
+    function pool.render_preview(art_id, art_kind, opts)
+        if preview_bound and art_id then return render_detail_portrait("TooltipPreview", art_id, art_kind, opts) end
+        if preview_bound then renderer.clear_slot("TooltipPreview") end
+        return false
+    end
+
+    function pool.render_subject(holder, art_id, art_kind)
+        if not holder or not art_id then
+            if subject_holder then renderer.clear_slot("ShopSubject") end
+            return
+        end
+        if subject_holder ~= holder then
+            if subject_holder then renderer.clear_slot("ShopSubject") end
+            local bound = renderer.bind_slot("ShopSubject", holder, {max_layers = 44, flash_overlay = false, veil_overlay = false})
+            assert(bound.capacity == 44, "ShopDetail needs 44 portrait layers")
+            renderer.clear_slot("ShopSubject")
+            subject_holder = holder
+        end
+        render_detail_portrait("ShopSubject", art_id, art_kind)
     end
 
     function pool.clear_preview()

@@ -7,7 +7,8 @@ local M = {}
 local T = common.THEME
 local opt, vis, ivis = common.opt_child, common.set_vis, common.set_img_vis
 
-local LOBBY_MASCOTS = {"turtle", "otter", "penguin"}
+local LOBBY_MASCOTS = {"giraffe", "whale", "cricket", "parrot", "penguin", "hippo"}
+local LOBBY_PADS = {"TeamPad1", "TeamPad2", "TeamPad3", "TeamPad4", "TeamPad5", "RewardFrame"}
 local C_TEXT_CREAM = common.hex(T.cream)
 local C_TEXT_INK = common.hex(T.ink)
 local C_TEXT_MUTED = common.hex(T.ink_muted)
@@ -46,7 +47,7 @@ local AUDIO_MODE_LABELS = {
 }
 
 local function active_mode_title(mode)
-    if mode == "solo_room" then return "八人锦标赛" end
+    if mode == "solo_room" then return "本地八席吃鸡" end
     if mode == "friend_duel" then return "好友 1v1" end
     return "单人竞技场"
 end
@@ -61,6 +62,26 @@ local function hide_all_unit_bases(bases)
     if not bases then return end
     for i = 1, #ALL_UNIT_BASE_NAMES do
         ivis(opt(bases, ALL_UNIT_BASE_NAMES[i]), false)
+    end
+end
+
+local function render_lobby_mode(front, key, label, badge_x, x, y, w, h, has_run)
+    local fill, ink = C_ORANGE_BTN, C_PRIMARY_INK
+    if has_run then label, fill, ink = "新开：" .. label, C_SEC_CREAM, C_ORANGE_INK end
+    common.set_btn_rect(front, key, x, y, w, h)
+    common.apply_btn_style(front, key, fill, ink)
+    local text = front:GetChild(key .. "Label")
+    text:SetAnchoredPosition(x - (has_run and 18 or 76), y + 1)
+    if not has_run and text.SetSizeDelta then text:SetSizeDelta(156, 40) end
+    common.set_ui_text(text, label, "button")
+    local icon, badge = opt(front, key .. "Icon"), opt(front, key .. "Badge")
+    if icon then
+        icon:SetAnchoredPosition(x + w / 2 - 42, y)
+        icon.imageColor = ink
+    end
+    if badge then
+        badge:SetAnchoredPosition(x + badge_x, y)
+        ivis(badge, not has_run)
     end
 end
 
@@ -133,21 +154,11 @@ function M.render_lobby(stage, pool, vm, clock, online_lb, unavailable_message)
             common.apply_btn_style(front, "BtnAbandon", C_BTN_DANGER, C_TEXT_CREAM)
         end
 
-        common.set_btn_rect(front, "BtnArena", -168, -114, 290, 50)
-        common.set_btn_rect(front, "BtnRoom", 168, -114, 290, 50)
-        common.set_ui_text(front:GetChild("BtnArenaLabel"), "新开：单人竞技场", "button")
-        common.set_ui_text(front:GetChild("BtnRoomLabel"), "新开：八人锦标赛", "button")
-        common.apply_btn_style(front, "BtnArena", C_SEC_CREAM, C_ORANGE_INK)
-        common.apply_btn_style(front, "BtnRoom", C_SEC_CREAM, C_ORANGE_INK)
+        render_lobby_mode(front, "BtnArena", "单人竞技场", 24, -168, -114, 290, 50, true)
+        render_lobby_mode(front, "BtnRoom", "本地八席吃鸡", 43, 168, -114, 290, 50, true)
     else
-        -- Clean Home: vertical stack of 2 bright-orange mode entry buttons matching home.png
-        common.set_btn_rect(front, "BtnArena", 0, -39, 340, 60)
-        common.set_ui_text(front:GetChild("BtnArenaLabel"), "单人竞技场 · 10胜", "button")
-        common.apply_btn_style(front, "BtnArena", C_ORANGE_BTN, C_PRIMARY_INK)
-
-        common.set_btn_rect(front, "BtnRoom", 0, -114, 340, 56)
-        common.set_ui_text(front:GetChild("BtnRoomLabel"), "八人锦标赛 · 1+7 AI", "button")
-        common.apply_btn_style(front, "BtnRoom", C_ORANGE_BTN, C_PRIMARY_INK)
+        render_lobby_mode(front, "BtnArena", "单人竞技场", 24, 0, -39, 340, 60, false)
+        render_lobby_mode(front, "BtnRoom", "本地八席吃鸡", 43, 0, -114, 340, 56, false)
     end
 
     local tip_text = (has_friend and not ol and unavailable_message) or lb.tip
@@ -169,13 +180,13 @@ function M.render_lobby(stage, pool, vm, clock, online_lb, unavailable_message)
     end
     front:GetChild("LobbyTip").text = tip_text
 
-    -- Ground the 3 bottom mascots cleanly on the meadow road (0 extra controls via UnitBases/TeamPad2..4).
+    -- The lobby uses shop pads and portraits while neither shop shelf nor team is rendered.
     local bases = opt(stage, "UnitBases")
-    if bases and opt(bases, "TeamPad2") then
+    if bases then
         vis(bases, true)
         hide_all_unit_bases(bases)
-        for i = 1, 3 do
-            local pad = opt(bases, "TeamPad" .. (i + 1))
+        for i = 1, #LOBBY_MASCOTS do
+            local pad = opt(bases, LOBBY_PADS[i])
             if pad then
                 if pad.SetImage and Enum and Enum.ImageSource then
                     pad:SetImage(Enum.ImageSource.StaticReference, common.ICON_ID.circle)
@@ -190,11 +201,11 @@ function M.render_lobby(stage, pool, vm, clock, online_lb, unavailable_message)
 
     if pool.begin_frame then pool.begin_frame("lobby") else pool.clear_all() end
     local t = clock or 0
-    for i = 1, 3 do
+    for i = 1, #LOBBY_MASCOTS do
         local x, y = common.COORDS.lobby_mascot_x[i], common.COORDS.lobby_mascot_y
         local phase = t * 3.2 + i * 1.4
         pool.place("mascot_" .. i, LOBBY_MASCOTS[i], "pet", x, y, {
-            scale = 2.15, mirrored = i == 3, dy = 3.2 * math.sin(phase),
+            scale = 2.15, mirrored = i > 3, dy = 3.2 * math.sin(phase),
             scaleX = 1 - 0.02 * math.sin(phase), scaleY = 1 + 0.025 * math.sin(phase),
         })
     end
@@ -203,11 +214,11 @@ end
 
 function M.animate_lobby(pool, clock)
     local t = clock or 0
-    for i = 1, 3 do
+    for i = 1, #LOBBY_MASCOTS do
         local phase = t * 3.2 + i * 1.4
         pool.pose("mascot_" .. i, {
             dy = 3.5 * math.sin(phase), scaleX = 1 - 0.02 * math.sin(phase),
-            scaleY = 1 + 0.025 * math.sin(phase), mirrored = i == 3, visible = true,
+            scaleY = 1 + 0.025 * math.sin(phase), mirrored = i > 3, visible = true,
         })
     end
 end
@@ -620,7 +631,7 @@ local SHOP_HIDE_FOR_PETPEDIA = {
     "BtnCtxPrimaryBg", "BtnCtxPrimaryLabel",
     "BtnCtxActionBg", "BtnCtxActionLabel",
     "BtnCoachSkipLabel",
-    "BtnBattleRim", "BtnBattleLip", "BtnBattleBg", "BtnBattleShine", "BtnBattleLabel",
+    "BtnBattleRim", "BtnBattleLip", "BtnBattleBg", "BtnBattleShine", "BtnBattleIcon", "BtnBattleLabel",
 }
 local SHOP_HITS_FOR_PETPEDIA = {
     "BtnFoodNextHit", "BtnRerollHit", "BtnCtxPrimaryHit", "BtnCtxActionHit", "BtnCoachSkipHit", "BtnBattleHit",

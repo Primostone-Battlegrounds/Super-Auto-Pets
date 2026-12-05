@@ -49,6 +49,10 @@ export const IMG = {
   coin: 105077,
   hourglass: 103139,
   trophyIcon: 105115,
+  cupIcon: 103120,
+  crossedSwords: 102035,
+  exitArrow: 100166,
+  dieIcon: 111135,
   crown: 102024,
   shopStall: 102025,
   starIcon: 100188,
@@ -144,6 +148,7 @@ export const PALETTE = {
 
   // Primary orange buttons, secondary cream buttons & top-right icon buttons
   orangePrimary: '#FF7C18',
+  modeBadge: '#8E3B09',
   orangeBevel: '#D45806',
   orangeHighlight: '#FFAA4C',
   orangeIcon: '#FF7C18',
