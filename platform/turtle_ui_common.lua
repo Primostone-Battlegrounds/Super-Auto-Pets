@@ -395,15 +395,25 @@ function M.hide_life_stats(stage)
     M.set_img_vis(stage:GetChild("Summary"), false)
 end
 
+local overlay_button_plates = setmetatable({}, {__mode = "k"})
+
+function M.set_overlay_button_plates(label, plates)
+    -- GetChild can return a fresh Lua wrapper for the same native control.
+    if label then overlay_button_plates[label.id or label] = plates end
+end
+
+local function get_overlay_button_plates(label)
+    return label and overlay_button_plates[label.id or label]
+end
+
 local BUTTON_PARTS = {"Rim", "Lip", "Bg", "Shine", "Icon", "IconBack", "IconFoot", "IconMirror", "Coin", "AliveIcon", "RankIcon", "Label", "Badge"}
 local function button_parts(parent, prefix)
     local parts, lobby_icons = {}, M.opt_child(parent, "LobbyIcons")
-    local borrowed = prefix == "BtnArena" and M.overlay_button_plates[M.opt_child(parent, "BtnContinueLabel")]
-    local borrowed_shine = borrowed and borrowed[1]
+    local shine_is_borrowed = prefix == "BtnArena" and get_overlay_button_plates(M.opt_child(parent, "BtnContinueLabel"))
     for _, suffix in ipairs(BUTTON_PARTS) do
         local name = prefix .. suffix
         local node = M.opt_child(parent, name) or M.opt_child(lobby_icons, name)
-        if node and node ~= borrowed_shine then
+        if node and not (shine_is_borrowed and suffix == "Shine") then
             parts[#parts + 1] = node
             if suffix == "IconMirror" then parts.mirrored_icon = node end
         end
@@ -414,7 +424,7 @@ end
 function M.set_btn_vis(parent, prefix, on)
     for _, node in ipairs(button_parts(parent, prefix)) do M.set_vis(node, on) end
     if prefix == "BtnContinue" then
-        local borrowed = M.overlay_button_plates[M.opt_child(parent, "BtnContinueLabel")]
+        local borrowed = get_overlay_button_plates(M.opt_child(parent, "BtnContinueLabel"))
         if borrowed then M.set_vis(borrowed[1], on) end
     end
     M.set_vis(M.opt_child(parent, prefix .. "Hit"), on)
@@ -473,13 +483,6 @@ function M.apply_btn_style(parent, prefix, fill, ink)
     if lbl and ink then pcall(function() lbl.fontColor = ink end) end
 end
 
-local overlay_button_plates = setmetatable({}, {__mode = "k"})
-
-function M.set_overlay_button_plates(label, plates)
-    -- GetChild can return a fresh Lua wrapper for the same native control.
-    if label then overlay_button_plates[label.id or label] = plates end
-end
-
 function M.get_button_parts(parent, prefix)
     local parts = button_parts(parent, prefix)
     if prefix == "BtnCtxAction" then
@@ -487,7 +490,7 @@ function M.get_button_parts(parent, prefix)
         if icon then parts[#parts + 1] = icon end
     end
     local label = M.opt_child(parent, prefix .. "Label")
-    local overlay_plates = label and overlay_button_plates[label.id or label]
+    local overlay_plates = get_overlay_button_plates(label)
     if overlay_plates then
         for _, plate in ipairs(overlay_plates) do parts[#parts + 1] = plate end
     end

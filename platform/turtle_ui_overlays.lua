@@ -140,7 +140,7 @@ function M.render_lobby(stage, pool, vm, clock, online_lb, unavailable_message)
     local cont_x = show_abandon and -74 or 0
     local cont_label, shared_shine = opt(front, "BtnContinueLabel"), opt(front, "BtnArenaShine")
     local borrow_shine = show_cont and not cancel_start
-    if cont_label then common.overlay_button_plates[cont_label] = borrow_shine and shared_shine and {shared_shine} or nil end
+    common.set_overlay_button_plates(cont_label, borrow_shine and shared_shine and {shared_shine} or nil)
 
     common.set_btn_vis(front, "BtnContinue", show_cont)
     common.set_btn_vis(front, "BtnAbandon", show_abandon)
@@ -246,7 +246,7 @@ local C_ROW_ALIVE = common.hex(T.row_alive)
 local C_ROW_OUT = common.hex(T.row_out)
 local C_TEXT_OUT = common.hex(T.ink_out)
 local C_METRIC = common.hex(T.hud_badge_bg)
-local C_WIN_MARK_OUT = common.hex("#FFFFFF", 150)
+local C_WIN_MARK_OUT = common.hex(T.orange_ink, 150)
 
 local utf8_clip = common.clip_text
 
@@ -314,7 +314,7 @@ local function render_standings_table(stage, rows, opts)
                 common.set_ui_text(life, eliminated and "已淘汰" or tostring(r.lives or "—"), "number")
                 life.fontColor = row_ink
             end
-            if win_mark then win_mark.imageColor = eliminated and C_WIN_MARK_OUT or C_PLATE_NATIVE end
+            if win_mark then win_mark.imageColor = eliminated and C_WIN_MARK_OUT or C_ORANGE_INK end
             if wins then
                 common.set_ui_text(wins, tostring(r.wins or "—"), "number")
                 wins.fontColor = row_ink
@@ -504,7 +504,7 @@ function M.render_settlement(stage, pool, vm)
     set_rect(opt(front, "RoundIcon"), met_x - 46, met_y, 22, 22)
     set_rect(opt(front, "WinIcon"), met_x + 111, met_y, 24, 24)
     local win_val = stage:GetChild("WinVal")
-    set_rect(win_val, met_x + 167, met_y, 98, 39)
+    set_rect(win_val, met_x + 171, met_y, 90, 39)
     win_val.fontColor = C_TEXT_INK
     if s.mode == "solo_room" and s.place and (s.ended or s.is_final or (not s.wins_unknown and (s.wins or 0) == 0)) then
         win_val.text = string.format("第 %d 名", s.place)

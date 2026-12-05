@@ -534,7 +534,7 @@ function buildSettlementFront() {
     txt('SubtitleText', [0, 148], [560, 34], '', 16, PALETTE.inkMuted),
     txt('LifeCount', [0, 102], [94, 34], '', 17, PALETTE.inkText, { visible: false }),
 
-    img('WinIcon', [-212, 136], [28, 28], '#FFFFFF', IMG.winMark),
+    img('WinIcon', [-212, 136], [28, 28], PALETTE.orangeInk, IMG.winMark),
     img('RoundIcon', [104, 136], [24, 24], '#FFFFFF', IMG.hourglass),
 
     ...btnSecondary('BtnReplay', [-244, -220], [166, 56], '回看战斗', 18),
