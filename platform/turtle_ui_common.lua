@@ -390,13 +390,16 @@ function M.hide_life_stats(stage)
     M.set_img_vis(stage:GetChild("Summary"), false)
 end
 
-local BUTTON_PARTS = {"Rim", "Lip", "Bg", "Shine", "Icon", "IconBack", "IconFoot", "Coin", "AliveIcon", "RankIcon", "Label", "Badge"}
+local BUTTON_PARTS = {"Rim", "Lip", "Bg", "Shine", "Icon", "IconBack", "IconFoot", "IconMirror", "Coin", "AliveIcon", "RankIcon", "Label", "Badge"}
 local function button_parts(parent, prefix)
     local parts, lobby_icons = {}, M.opt_child(parent, "LobbyIcons")
     for _, suffix in ipairs(BUTTON_PARTS) do
         local name = prefix .. suffix
         local node = M.opt_child(parent, name) or M.opt_child(lobby_icons, name)
-        if node then parts[#parts + 1] = node end
+        if node then
+            parts[#parts + 1] = node
+            if suffix == "IconMirror" then parts.mirrored_icon = node end
+        end
     end
     return parts
 end
@@ -475,7 +478,9 @@ end
 
 function M.scale_button_parts(parts, sx, sy)
     for _, node in ipairs(parts) do
-        if node.alive ~= false then pcall(node.SetLocalScale, node, sx, sy, 1) end
+        if node.alive ~= false then
+            pcall(node.SetLocalScale, node, node == parts.mirrored_icon and -sx or sx, sy, 1)
+        end
     end
 end
 

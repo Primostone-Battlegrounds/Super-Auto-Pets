@@ -298,7 +298,6 @@ function buildLobbyFront(friendDuel) {
 
     // Secondary row: Almanac / Settings / Guide + bottom Exit
     ...btnOrange('BtnCodex', [-89, -186], [162, 54], '图鉴', 20, { labelX: -75, highlight: true }),
-    img('BtnCodexIcon', [-120, -186], [22, 22], PALETTE.primaryInk, IMG.codexIcon),
     ...btnOrange('BtnSettings', [90, -186], [162, 54], '设置', 20, { labelX: 104, highlight: true }),
     img('BtnSettingsIcon', [58, -186], [22, 22], PALETTE.primaryInk, IMG.gearIcon),
     ...btnSecondary('BtnGuide', [186, -255], [128, 50], '玩法指引', 18),
@@ -313,6 +312,8 @@ function buildLobbyFront(friendDuel) {
       img('BtnRoomIconBack', [128, -110], [25, 10], PALETTE.primaryInk, IMG.ring),
       img('BtnRoomIconFoot', [128, -119.5], [13, 11], PALETTE.primaryInk, IMG.triangle),
       img('BtnRoomIcon', [128, -110], [17, 11], PALETTE.primaryInk, IMG.smallRoundedSquare),
+      img('BtnCodexIconMirror', [-125.1, -186], [13, 18], PALETTE.primaryInk, IMG.codexIcon, { scale: [-1, 1] }),
+      img('BtnCodexIcon', [-114.9, -186], [13, 18], PALETTE.primaryInk, IMG.codexIcon),
     ]),
   ]);
 }
