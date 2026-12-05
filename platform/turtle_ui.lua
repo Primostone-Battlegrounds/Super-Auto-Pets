@@ -7,6 +7,7 @@ local ui_battle, ui_overlays, ui_online = client_pkg.ui_battle, client_pkg.ui_ov
 
 local EV = Enum.CursorEventType
 local CLICK, DOWN = EV.CursorClick, EV.CursorDown
+local ENTER, EXIT = EV.CursorEnter, EV.CursorExit
 local BEGIN_DRAG, DRAG, END_DRAG = EV.CursorBeginDrag, EV.CursorDrag, EV.CursorEndDrag
 local HIDE_GROUPS = {
     "LobbyFront", "UnitBases", "ModalScrim", "TeamFront", "OfferFront", "ShopFront",
@@ -325,6 +326,7 @@ local function cancel_shop_input(show_feedback, vm)
         remember_cancelled_shop_press(press)
     end
     shop_presses = {}
+    if app and app.clear_shop_hover then app.clear_shop_hover() end
     if drag then
         drag = nil
         ui_shop.clear_drag_preview(stage, pool, vm or app.view_model(), {show_fb = show_feedback})
@@ -433,8 +435,6 @@ local function refresh_all()
             common.set_btn_vis(front, "BtnArena", false)
             common.set_btn_vis(front, "BtnRoom", false)
             common.set_btn_vis(front, "BtnExit", solo_terminal_exit.retry)
-            local bases = common.opt_child(stage, "UnitBases")
-            if bases then common.set_img_vis(common.opt_child(bases, "OfferFrame4"), solo_terminal_exit.retry == true) end
             front:GetChild("BtnExitLabel").text = "重试退出"
             front:GetChild("LobbyTip").text = solo_terminal_exit.retry
                 and "未能确认退出请求是否送达，可重试退出。"
@@ -696,6 +696,24 @@ local function wire_shop_slot(path, kind, idx)
         return not cancelled_press(touch)
     end
 
+    if ENTER then
+        bind_ev(hit, ENTER, function()
+            if overlay_open() or drag or not raw_client or raw_client.screen ~= "shop" then return end
+            if app and app.set_shop_hover and app.set_shop_hover(kind, real_idx()) then
+                ui_shop.refresh_tooltip(stage, pool, app.view_model())
+            end
+        end)
+    end
+    if EXIT then
+        bind_ev(hit, EXIT, function()
+            if not raw_client or raw_client.screen ~= "shop" then return end
+            if app and app.clear_shop_hover and app.clear_shop_hover(kind, real_idx()) then
+                if not drag and not overlay_open() then
+                    ui_shop.refresh_tooltip(stage, pool, app.view_model())
+                end
+            end
+        end)
+    end
     bind_ev(hit, DOWN, function(event)
         if overlay_open() or not raw_client or raw_client.screen ~= "shop" then
             shop_presses = {}
@@ -730,6 +748,7 @@ local function wire_shop_slot(path, kind, idx)
                 x = lx, y = ly, target_kind = tk, target_idx = ti,
             }
             if not can_preview_shop_drag(vm, candidate) then return end
+            if app.clear_shop_hover then app.clear_shop_hover() end
             drag = candidate
             if audio then audio.play("select", raw_client.settings.sound_enabled) end
             ui_shop.render_drag_preview(stage, pool, vm, drag, feedback_ttl > 0)
@@ -1151,7 +1170,33 @@ local function wire_all()
     end)
     on_click("ShopFront/BtnRerollHit", function() food_offset = 0; app.reroll() end)
     on_click("ShopFront/BtnCtxPrimaryHit", function()
-        -- Reserved for CP2 centered primary context action (Buy/Use).
+        local sel = raw_client.shop_ctrl and raw_client.shop_ctrl.selection
+        if not sel then return end
+        local vm = app.view_model()
+        local shop_vm = vm and vm.shop
+        if not shop_vm then return end
+        if sel.kind == "food" then
+            local fo = shop_vm.foods and shop_vm.foods[sel.index]
+            if fo and not fo.empty and fo.auto_target then
+                app.feed_food(sel.index, nil)
+            end
+        elseif sel.kind == "pet" or sel.kind == "reward" then
+            local offer = (sel.kind == "reward" and shop_vm.rewards or shop_vm.pets)[sel.index]
+            if not offer or offer.empty then return end
+            local target = nil
+            if (shop_vm.team_size or 0) < 5 then
+                target = (shop_vm.team_size or 0) + 1
+            else
+                for i = 1, 5 do
+                    local u = shop_vm.team_slots and shop_vm.team_slots[i]
+                    if u and not u.empty and u.id == offer.id and (u.level or 1) < 3 then
+                        target = i; break
+                    end
+                end
+                target = target or 1
+            end
+            app.drop_shop_item(sel.kind, sel.index, "team", target, {prefer_merge = true})
+        end
     end)
     on_click("ShopFront/BtnCtxActionHit", function()
         local sel = raw_client.shop_ctrl and raw_client.shop_ctrl.selection

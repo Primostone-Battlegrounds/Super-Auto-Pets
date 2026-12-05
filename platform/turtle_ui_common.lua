@@ -147,6 +147,7 @@ M.ICON_ID = {
     boulder = 105071,
     wood_plate = 107089,
     parchment_soft = 107103,
+    white_plate = 107370,
     btn_green = 107360,
     btn_green_banner = 107151,
     btn_gold = 107268,
@@ -835,6 +836,7 @@ end
 
 local C_STAR_GOLD = M.hex("#E8B230", 255)
 local C_PREVIEW_BG = M.hex(M.THEME.parchment_inset, 255)
+local C_PREVIEW_PERK_BG = M.hex(M.THEME.parchment_green, 255)
 
 -- Renders the fixed-slot 44-layer preview card inside ShopFront/Tooltip (reused by Petpedia at +0 controls).
 function M.render_tooltip_preview(tip_box, pool, preview, opts)
@@ -861,8 +863,8 @@ function M.render_tooltip_preview(tip_box, pool, preview, opts)
         return false
     end
 
-    local card_w = opts.width or 364
-    local card_h = opts.height or 94
+    local card_w = opts.width or 376
+    local card_h = opts.height or 84
     local cy = opts.y or -56
     local left_x = -card_w * 0.5
     local portrait_x = left_x + 48
@@ -872,15 +874,15 @@ function M.render_tooltip_preview(tip_box, pool, preview, opts)
     if bg then
         bg:SetAnchoredPosition(0, cy)
         if bg.SetSizeDelta then bg:SetSizeDelta(card_w, card_h) end
-        bg.imageColor = C_PREVIEW_BG
+        bg.imageColor = preview.kind == "perk" and C_PREVIEW_PERK_BG or C_PREVIEW_BG
         M.set_img_vis(bg, true)
     end
 
     local rendered_art = false
     if preview.art_id and pool and type(pool.render_preview) == "function" then
-        local sc = preview.art_kind == "food" and 1.36 or (preview.art_kind == "perk" and 1.24 or 1.40)
+        local sc = preview.art_kind == "food" and 1.32 or (preview.art_kind == "perk" and 1.22 or 1.34)
         rendered_art = pool.render_preview(preview.art_id, preview.art_kind, {
-            x = portrait_x, y = cy + 10, scale = sc,
+            x = portrait_x, y = cy + 8, scale = sc,
         })
     elseif pool and type(pool.clear_preview) == "function" then
         pool.clear_preview()
@@ -892,14 +894,14 @@ function M.render_tooltip_preview(tip_box, pool, preview, opts)
                 pico:SetImage(Enum.ImageSource.StaticReference, preview.emblem_id)
             end
             pico:SetAnchoredPosition(portrait_x, cy + 8)
-            if pico.SetSizeDelta then pico:SetSizeDelta(42, 42) end
+            if pico.SetSizeDelta then pico:SetSizeDelta(40, 40) end
             pico.imageColor = C_STAR_GOLD
             M.set_img_vis(pico, true)
         elseif preview.perk_id and preview.kind == "token" and M.PERK_ICON_ID[preview.perk_id] then
             if pico.SetImage and Enum and Enum.ImageSource then
                 pico:SetImage(Enum.ImageSource.StaticReference, M.PERK_ICON_ID[preview.perk_id])
             end
-            pico:SetAnchoredPosition(portrait_x + 28, cy + 24)
+            pico:SetAnchoredPosition(portrait_x + 26, cy + 22)
             if pico.SetSizeDelta then pico:SetSizeDelta(24, 24) end
             pico.imageColor = C_WHITE
             M.set_img_vis(pico, true)
@@ -919,12 +921,12 @@ function M.render_tooltip_preview(tip_box, pool, preview, opts)
             if hf.SetImage and Enum and Enum.ImageSource then
                 hf:SetImage(Enum.ImageSource.StaticReference, M.ICON_ID.heart)
             end
-            local stat_y = cy - 28
-            af:SetAnchoredPosition(portrait_x - 24, stat_y)
-            av:SetAnchoredPosition(portrait_x - 24, stat_y + 1)
+            local stat_y = cy - 26
+            af:SetAnchoredPosition(portrait_x - 22, stat_y)
+            av:SetAnchoredPosition(portrait_x - 22, stat_y + 1)
             av.text = tostring(preview.attack)
-            hf:SetAnchoredPosition(portrait_x + 24, stat_y)
-            hv:SetAnchoredPosition(portrait_x + 24, stat_y + 1)
+            hf:SetAnchoredPosition(portrait_x + 22, stat_y)
+            hv:SetAnchoredPosition(portrait_x + 22, stat_y + 1)
             hv.text = tostring(preview.health)
         end
     end
@@ -935,13 +937,13 @@ function M.render_tooltip_preview(tip_box, pool, preview, opts)
             title = title .. " ×" .. tostring(preview.count)
         end
         nm:SetAnchoredPosition(text_x, cy + 24)
-        if nm.SetSizeDelta then nm:SetSizeDelta(text_w, 34) end
+        if nm.SetSizeDelta then nm:SetSizeDelta(text_w, 30) end
         nm.text = title
         M.set_img_vis(nm, true)
     end
     if ds then
-        ds:SetAnchoredPosition(text_x, cy - 16)
-        if ds.SetSizeDelta then ds:SetSizeDelta(text_w, 52) end
+        ds:SetAnchoredPosition(text_x, cy - 14)
+        if ds.SetSizeDelta then ds:SetSizeDelta(text_w, 56) end
         ds.text = M.normalize_stat_text(preview.desc or "")
         M.set_img_vis(ds, true)
     end

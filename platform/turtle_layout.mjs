@@ -270,23 +270,23 @@ function buildLobbyFront(friendDuel) {
       outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1,
     }),
     img('TitleRibbonBg', [0, 156], [384, 38], PALETTE.titleRibbonBg, IMG.whitePlate),
-    txt('Subtitle', [0, 156], [384, 36], 'SUPER AUTO PETS', 18, PALETTE.creamText, { outline: false }),
+    txt('Subtitle', [0, 156], [384, 36], '龟龟包 · 经典模式', 18, PALETTE.creamText, { outline: false }),
 
     // Vertical primary mode stack (bright orange #FF7C18, deep brown #632708 bold, ZERO outline)
     ...btnOrange('BtnArena', [0, -39], [340, 60], '单人竞技场 · 10胜', 22),
-    ...btnOrange('BtnRoom', [0, -114], [340, 56], '本地八席吃鸡 · 1+7 AI', 21),
-    ...btnOrange('BtnContinue', [-70, -30], [340, 64], '继续对局', 22, {
+    ...btnOrange('BtnRoom', [0, -114], [340, 56], '八人锦标赛 · 1+7 AI', 21),
+    ...btnOrange('BtnContinue', [-74, -34], [340, 62], '继续对局', 22, {
       bgOpts: { visible: false, active: false },
       txtOpts: { visible: false, active: false },
       hitOpts: { visible: false, active: false },
     }),
-    ...pillFlat('BtnAbandon', [186, -30], [144, 48], '放弃本局', PALETTE.actionRed, PALETTE.creamText, 17, {
+    ...pillFlat('BtnAbandon', [182, -34], [144, 50], '放弃本局', PALETTE.actionRed, PALETTE.creamText, 17, {
       outline: true,
       txtOpts: { visible: false, active: false },
       hitOpts: { visible: false, active: false },
     }),
     ...(friendDuel ? [
-      ...pillFlat('BtnDuel', [0, -148], [220, 44], '好友 1v1', PALETTE.secondaryCream, PALETTE.orangeInk, 17),
+      ...pillFlat('BtnDuel', [-244, -186], [120, 44], '好友 1v1', PALETTE.secondaryCream, PALETTE.orangeInk, 16),
     ] : []),
 
     // Secondary row: Almanac / Settings / Guide + bottom Exit
@@ -390,8 +390,8 @@ function buildShopFront() {
       }),
       img('TipCoinIcon', [144, 82], [20, 20], '#FFFFFF', IMG.coin),
       txt('TipCoinVal', [172, 82], [44, 34], '3', 17, PALETTE.inkText, { align: 'left' }),
-      txt('Body', [0, -14], [372, 146], '', 16, PALETTE.inkMuted, { align: 'left', valign: 'top', lines: 3 }),
-      img('PreviewBg', [0, -54], [376, 88], PALETTE.parchmentInset, IMG.parchmentSoft, { visible: false }),
+      txt('Body', [0, -14], [376, 146], '', 16, PALETTE.inkMuted, { align: 'left', valign: 'top', lines: 3, minFontSize: 14 }),
+      img('PreviewBg', [0, -56], [376, 84], PALETTE.parchmentInset, IMG.parchmentSoft, { visible: false }),
       container('PreviewPortrait', [-140, -48], [68, 68], makePortraitLayers(44), { visible: false }),
       img('PreviewPerkIcon', [-110, -28], [24, 24], '#FFFFFF', IMG.perkChili, { visible: false }),
       img('PreviewAtkFace', [-160, -82], [24, 24], PALETTE.atkShield, IMG.atkFist, { visible: false }),
@@ -402,8 +402,8 @@ function buildShopFront() {
       txt('PreviewHpVal', [-118, -81], [34, 34], '1', 16, PALETTE.creamText, {
         outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1, visible: false,
       }),
-      txt('PreviewName', [42, -30], [256, 36], '', 17, PALETTE.inkText, { align: 'left', visible: false }),
-      txt('PreviewDesc', [42, -68], [256, 58], '', 16, PALETTE.inkMuted, { align: 'left', valign: 'top', lines: 2, visible: false }),
+      txt('PreviewName', [42, -32], [268, 34], '', 17, PALETTE.inkText, { align: 'left', visible: false }),
+      txt('PreviewDesc', [42, -70], [268, 56], '', 16, PALETTE.inkMuted, { align: 'left', valign: 'top', lines: 2, minFontSize: 14, visible: false }),
     ], { visible: false }),
 
     // Bottom-left Reroll (bright orange, deep brown #632708 bold, NO outline)

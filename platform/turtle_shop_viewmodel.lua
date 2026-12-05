@@ -100,8 +100,51 @@ local function build_offer(snap, kind, index, offer, selection, pet_index)
     }
 end
 
-function vm.build(snap, selection, catalog, art, pet_index)
-    if not snap then return nil, selection end
+local function validate_target(snap, target)
+    if not target then return nil end
+    local k, i = target.kind, target.index
+    if (k == "team" and snap.team[i]) or (k == "pet" and snap.pets[i])
+        or (k == "reward" and snap.rewards[i]) or (k == "food" and snap.foods[i]) then
+        return target
+    end
+    return nil
+end
+
+local function build_target_tooltip(snap, target, team_size, id_counts, catalog, art, pet_index)
+    if not target then return nil end
+    local sk, si = target.kind, target.index
+    if sk == "team" and snap.team[si] then
+        local unit = snap.team[si]
+        local max_other_hp = 0
+        for idx, other in ipairs(snap.team or {}) do
+            if idx ~= si and (other.health or 0) > max_other_hp then
+                max_other_hp = other.health or 0
+            end
+        end
+        return petpedia.build_tooltip({
+            kind = "team", unit = unit, slot = si, team_size = team_size,
+            has_same_ally = (id_counts[unit.id] or 0) > 1,
+            max_other_ally_hp = max_other_hp,
+        }, catalog, art, pet_index)
+    elseif (sk == "pet" and snap.pets[si]) or (sk == "reward" and snap.rewards[si]) then
+        local offer = sk == "reward" and snap.rewards[si] or snap.pets[si]
+        return petpedia.build_tooltip({
+            kind = sk, offer = offer, index = si, gold = snap.gold, team_size = team_size,
+            shop_buff_atk = snap.shop_buff_atk, shop_buff_hp = snap.shop_buff_hp,
+            can_combine = (id_counts[offer.id] or 0) > 0,
+        }, catalog, art, pet_index)
+    elseif sk == "food" and snap.foods[si] then
+        return petpedia.build_tooltip({
+            kind = "food", offer = snap.foods[si], index = si, gold = snap.gold, team_size = team_size,
+        }, catalog, art, pet_index)
+    end
+    return nil
+end
+
+function vm.build(snap, selection, catalog, art, pet_index, hovered)
+    if not snap then return nil, selection, hovered end
+    local next_sel = validate_target(snap, selection)
+    local next_hov = validate_target(snap, hovered)
     local team, team_slots, id_counts = {}, {}, {}
     for _, unit in ipairs(snap.team or {}) do id_counts[unit.id] = (id_counts[unit.id] or 0) + 1 end
     for slot = 1, 5 do
@@ -109,7 +152,7 @@ function vm.build(snap, selection, catalog, art, pet_index)
         if unit then
             local entry = petpedia.get(unit.id, nil, pet_index)
             local perk_entry = unit.perk and petpedia.get(unit.perk, "perk", pet_index) or nil
-            local selected = selection and selection.kind == "team" and selection.index == slot or false
+            local selected = next_sel and next_sel.kind == "team" and next_sel.index == slot or false
             local item = {
                 slot = slot, empty = false, uid = unit.uid, id = unit.id,
                 name = entry and entry.name or unit.id, en_name = entry and entry.en_name or unit.id,
@@ -134,47 +177,17 @@ function vm.build(snap, selection, catalog, art, pet_index)
     local pet_slots = round < 5 and 3 or round < 9 and 4 or 5
     local pets, foods, rewards = {}, {}, {}
     for i = 1, math.max(pet_slots, #(snap.pets or {})) do
-        pets[i] = build_offer(snap, "pet", i, (snap.pets or {})[i], selection, pet_index)
+        pets[i] = build_offer(snap, "pet", i, (snap.pets or {})[i], next_sel, pet_index)
     end
     local food_slots = math.max(snap.food_slots or (round < 3 and 1 or 2), #(snap.foods or {}))
     for i = 1, food_slots do
-        foods[i] = build_offer(snap, "food", i, (snap.foods or {})[i], selection, pet_index)
+        foods[i] = build_offer(snap, "food", i, (snap.foods or {})[i], next_sel, pet_index)
     end
     for i = 1, #(snap.rewards or {}) do
-        rewards[i] = build_offer(snap, "reward", i, snap.rewards[i], selection, pet_index)
+        rewards[i] = build_offer(snap, "reward", i, snap.rewards[i], next_sel, pet_index)
     end
 
-    local tooltip, next_sel = nil, selection
-    if selection then
-        local sk, si = selection.kind, selection.index
-        if sk == "team" and snap.team[si] then
-            local unit = snap.team[si]
-            local max_other_hp = 0
-            for idx, other in ipairs(snap.team or {}) do
-                if idx ~= si and (other.health or 0) > max_other_hp then
-                    max_other_hp = other.health or 0
-                end
-            end
-            tooltip = petpedia.build_tooltip({
-                kind = "team", unit = unit, slot = si, team_size = #team,
-                has_same_ally = (id_counts[unit.id] or 0) > 1,
-                max_other_ally_hp = max_other_hp,
-            }, catalog, art, pet_index)
-        elseif (sk == "pet" and snap.pets[si]) or (sk == "reward" and snap.rewards[si]) then
-            local offer = sk == "reward" and snap.rewards[si] or snap.pets[si]
-            tooltip = petpedia.build_tooltip({
-                kind = sk, offer = offer, index = si, gold = snap.gold, team_size = #team,
-                shop_buff_atk = snap.shop_buff_atk, shop_buff_hp = snap.shop_buff_hp,
-                can_combine = (id_counts[offer.id] or 0) > 0,
-            }, catalog, art, pet_index)
-        elseif sk == "food" and snap.foods[si] then
-            tooltip = petpedia.build_tooltip({
-                kind = "food", offer = snap.foods[si], index = si, gold = snap.gold, team_size = #team,
-            }, catalog, art, pet_index)
-        else
-            next_sel = nil
-        end
-    end
+    local tooltip = build_target_tooltip(snap, next_hov or next_sel, #team, id_counts, catalog, art, pet_index)
 
     return {
         round = round, tier = snap.tier or 1, gold = snap.gold or 0,
@@ -183,8 +196,9 @@ function vm.build(snap, selection, catalog, art, pet_index)
         team = team, team_slots = team_slots, team_size = #team,
         pets = pets, foods = foods, rewards = rewards,
         selection = next_sel and {kind = next_sel.kind, index = next_sel.index} or nil,
+        hovered = next_hov and {kind = next_hov.kind, index = next_hov.index} or nil,
         tooltip = tooltip, can_reroll = (snap.gold or 0) >= 1, can_battle = #team > 0,
-    }, next_sel
+    }, next_sel, next_hov
 end
 
 return vm

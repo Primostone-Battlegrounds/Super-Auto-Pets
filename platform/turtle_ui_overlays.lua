@@ -35,7 +35,10 @@ local C_SHOWCASE_WIN = common.hex(T.parchment_green)
 local C_SHOWCASE_CHAMPION = common.hex(T.parchment_gold or "#FFF3D1")
 local C_SHOWCASE_LOSS = common.hex(T.parchment_rose or "#F7E8E5")
 local C_SHOWCASE_DRAW = common.hex(T.parchment_warm)
-local C_SHADOW_MEADOW = common.hex(T.pad_shadow or "#548441", 110)
+local C_ORANGE_BTN = common.hex(T.orange_primary or "#FF7C18")
+local C_ORANGE_INK = common.hex(T.orange_ink or "#632708")
+local C_SEC_CREAM = common.hex(T.secondary_cream or "#FFF4DA")
+local C_SHADOW_MEADOW = common.hex(T.pad_shadow or "#8C6B1A", 110)
 local C_WIN = common.hex(T.cta_primary)
 local C_CHAMPION = common.hex(T.cta_champion or "#C27A14")
 local C_LOSS = common.hex(T.cta_danger)
@@ -118,30 +121,49 @@ function M.render_lobby(stage, pool, vm, clock, online_lb, unavailable_message)
     local lb = vm.lobby or {}
     local has_friend = lb.friend_duel == true
     local ol = has_friend and online_lb and online_lb.connected and online_lb or nil
-    front:GetChild("BtnCodexLabel").text = "动物图鉴"
-    local guide_lbl = common.opt_child(front, "BtnGuideLabel")
-    if guide_lbl then guide_lbl.text = "玩法指引" end
 
+    local title = common.opt_child(front, "TitleText")
+    if title then title.text = "小动物自走棋" end
     local sub = common.opt_child(front, "Subtitle")
     if sub then
         sub.text = (ol and (ol.synced or (ol.feedback_text and ol.feedback_text ~= "")))
-            and (ol.status_text or "正在连接千星关卡") or "收集可爱小动物，轻松搭阵自动对战"
+            and (ol.status_text or "正在连接千星关卡") or "龟龟包 · 经典模式"
     end
 
-    local duel_plate_id = common.ICON_ID.btn_ivory
-    local duel_fallback, duel_ink = C_BTN_IVORY, C_TEXT_INK
+    local codex_lbl = common.opt_child(front, "BtnCodexLabel")
+    if codex_lbl then codex_lbl.text = "图鉴" end
+    local set_lbl = common.opt_child(front, "BtnSettingsLabel")
+    if set_lbl then set_lbl.text = "设置" end
+    local guide_lbl = common.opt_child(front, "BtnGuideLabel")
+    if guide_lbl then
+        guide_lbl.text = "玩法指引"
+        pcall(function() guide_lbl.bgColor = C_SEC_CREAM; guide_lbl.fontColor = C_ORANGE_INK end)
+    end
+    local exit_lbl = common.opt_child(front, "BtnExitLabel")
+    if exit_lbl then exit_lbl.text = "退出游戏" end
+    common.set_plate_image(common.opt_child(front, "BtnCodexBg"), common.ICON_ID.white_plate, C_ORANGE_BTN)
+    style_btn_face(front, "BtnCodex", C_ORANGE_BTN, C_ORANGE_INK)
+    common.set_plate_image(common.opt_child(front, "BtnSettingsBg"), common.ICON_ID.white_plate, C_ORANGE_BTN)
+    style_btn_face(front, "BtnSettings", C_ORANGE_BTN, C_ORANGE_INK)
+    common.set_plate_image(common.opt_child(front, "BtnExitBg"), common.ICON_ID.white_plate, C_SEC_CREAM)
+    style_btn_face(front, "BtnExit", C_SEC_CREAM, C_ORANGE_INK)
+
     if has_friend then
         local duel_lbl = common.opt_child(front, "BtnDuelLabel")
+        common.set_btn_pos(front, "BtnDuel", -244, -186)
+        common.set_btn_size(front, "BtnDuel", 120, 44)
         if duel_lbl then
+            local duel_bg, duel_ink = C_SEC_CREAM, C_ORANGE_INK
             local duel_busy = ol and ((ol.start_pending and ol.pending_mode == "friend_duel")
                 or ((ol.starting or ol.ending) and (ol.mode == "friend_duel" or ol.mode == nil)))
             if ol and ol.friend_ready then
-                duel_lbl.text, duel_plate_id, duel_fallback, duel_ink = "等待好友准备…", common.ICON_ID.btn_gold, C_BTN_HONEY, C_TEXT_CREAM
+                duel_lbl.text, duel_bg, duel_ink = "等待好友准备…", C_BTN_HONEY, C_ORANGE_INK
             elseif duel_busy or (ol and (ol.start_pending or ol.starting or ol.ending)) then
-                duel_lbl.text, duel_plate_id, duel_fallback, duel_ink = ol.ending and "正在清理对局…" or "正在进入 1v1…", common.ICON_ID.btn_ivory, C_BTN_CREAM, C_TEXT_INK
+                duel_lbl.text = ol.ending and "正在清理对局…" or "正在进入 1v1…"
             else
                 duel_lbl.text = "好友 1v1"
             end
+            pcall(function() duel_lbl.bgColor = duel_bg; duel_lbl.fontColor = duel_ink end)
         end
     end
 
@@ -157,21 +179,18 @@ function M.render_lobby(stage, pool, vm, clock, online_lb, unavailable_message)
     common.set_btn_vis(front, "BtnContinue", show_cont)
     common.set_btn_vis(front, "BtnAbandon", show_abandon)
 
-    local duel_x, duel_y, duel_w, duel_h = 0, -214, 220, 48
     if show_cont then
-        -- Active-run hierarchy: Continue is the unmistakable 3D amber-gold Hero; Abandon is crimson;
-        -- New-game mode buttons recede into ivory 3D beveled secondary row below.
-        local cont_x = show_abandon and -56 or 0
-        common.set_btn_pos(front, "BtnContinue", cont_x, -104)
-        common.set_btn_size(front, "BtnContinue", 488, 76)
+        local cont_x = show_abandon and -74 or 0
+        common.set_btn_pos(front, "BtnContinue", cont_x, -34)
+        common.set_btn_size(front, "BtnContinue", 340, 62)
         local cont_bg = common.opt_child(front, "BtnContinueBg")
         if cancel_start then
-            common.set_plate_image(cont_bg, common.ICON_ID.btn_crimson, C_PLATE_NATIVE)
-            style_btn_face(front, "BtnContinue", C_PLATE_NATIVE, C_TEXT_CREAM)
+            common.set_plate_image(cont_bg, common.ICON_ID.white_plate, C_BTN_DANGER)
+            style_btn_face(front, "BtnContinue", C_BTN_DANGER, C_TEXT_CREAM)
             front:GetChild("BtnContinueLabel").text = ol.friend_ready and "取消准备" or "取消开局"
         else
-            common.set_plate_image(cont_bg, common.ICON_ID.btn_gold, C_PLATE_NATIVE)
-            style_btn_face(front, "BtnContinue", C_PLATE_NATIVE, C_TEXT_CREAM)
+            common.set_plate_image(cont_bg, common.ICON_ID.white_plate, C_ORANGE_BTN)
+            style_btn_face(front, "BtnContinue", C_ORANGE_BTN, C_ORANGE_INK)
             local r_num = lb.active_round
             local m_lbl = lb.active_mode and active_mode_title(lb.active_mode) or nil
             if m_lbl and r_num then
@@ -183,52 +202,38 @@ function M.render_lobby(stage, pool, vm, clock, online_lb, unavailable_message)
             end
         end
         if show_abandon then
-            common.set_btn_pos(front, "BtnAbandon", 286, -104)
-            common.set_btn_size(front, "BtnAbandon", 142, 48)
+            common.set_btn_pos(front, "BtnAbandon", 182, -34)
+            common.set_btn_size(front, "BtnAbandon", 144, 50)
+            style_btn_face(front, "BtnAbandon", C_BTN_DANGER, C_TEXT_CREAM)
         end
 
-        if has_friend then
-            common.set_btn_pos(front, "BtnArena", -260, -200)
-            common.set_btn_size(front, "BtnArena", 230, 48)
-            common.set_btn_pos(front, "BtnRoom", 0, -200)
-            common.set_btn_size(front, "BtnRoom", 230, 48)
-            duel_x, duel_y, duel_w, duel_h = 260, -200, 230, 48
-            common.set_btn_pos(front, "BtnDuel", duel_x, duel_y)
-            common.set_btn_size(front, "BtnDuel", duel_w, duel_h)
-        else
-            common.set_btn_pos(front, "BtnArena", -148, -200)
-            common.set_btn_size(front, "BtnArena", 260, 48)
-            common.set_btn_pos(front, "BtnRoom", 148, -200)
-            common.set_btn_size(front, "BtnRoom", 260, 48)
-        end
+        common.set_btn_pos(front, "BtnArena", -168, -114)
+        common.set_btn_size(front, "BtnArena", 290, 50)
+        common.set_btn_pos(front, "BtnRoom", 168, -114)
+        common.set_btn_size(front, "BtnRoom", 290, 50)
         front:GetChild("BtnArenaLabel").text = "新开：单人竞技场"
         front:GetChild("BtnRoomLabel").text = "新开：八人锦标赛"
-        common.set_plate_image(common.opt_child(front, "BtnArenaBg"), common.ICON_ID.btn_green, C_PLATE_NATIVE)
-        common.set_plate_image(common.opt_child(front, "BtnRoomBg"), common.ICON_ID.btn_teal, C_PLATE_NATIVE)
-        style_btn_face(front, "BtnArena", C_PLATE_NATIVE, C_TEXT_CREAM)
-        style_btn_face(front, "BtnRoom", C_PLATE_NATIVE, C_TEXT_CREAM)
+        common.set_plate_image(common.opt_child(front, "BtnArenaBg"), common.ICON_ID.white_plate, C_SEC_CREAM)
+        common.set_plate_image(common.opt_child(front, "BtnRoomBg"), common.ICON_ID.white_plate, C_SEC_CREAM)
+        style_btn_face(front, "BtnArena", C_SEC_CREAM, C_ORANGE_INK)
+        style_btn_face(front, "BtnRoom", C_SEC_CREAM, C_ORANGE_INK)
     else
-        -- Clean Lobby: equal-weight single-sprite native 3D beveled side-by-side mode cards
-        common.set_btn_size(front, "BtnArena", 380, 96)
-        common.set_btn_pos(front, "BtnArena", -212, -114)
-        common.set_plate_image(common.opt_child(front, "BtnArenaBg"), common.ICON_ID.btn_green, C_PLATE_NATIVE)
-        front:GetChild("BtnArenaLabel").text = "单人竞技场\n十胜闯关 自由配队"
-        style_btn_face(front, "BtnArena", C_PLATE_NATIVE, C_TEXT_CREAM)
+        -- Clean Home: vertical stack of 2 bright-orange mode entry buttons matching home.png
+        common.set_btn_pos(front, "BtnArena", 0, -39)
+        common.set_btn_size(front, "BtnArena", 340, 60)
+        common.set_plate_image(common.opt_child(front, "BtnArenaBg"), common.ICON_ID.white_plate, C_ORANGE_BTN)
+        front:GetChild("BtnArenaLabel").text = "单人竞技场 · 10胜"
+        style_btn_face(front, "BtnArena", C_ORANGE_BTN, C_ORANGE_INK)
 
-        common.set_btn_size(front, "BtnRoom", 380, 96)
-        common.set_btn_pos(front, "BtnRoom", 212, -114)
-        common.set_plate_image(common.opt_child(front, "BtnRoomBg"), common.ICON_ID.btn_teal, C_PLATE_NATIVE)
-        front:GetChild("BtnRoomLabel").text = "八人锦标赛\n1真人 + 7 AI 同场混战"
-        style_btn_face(front, "BtnRoom", C_PLATE_NATIVE, C_TEXT_CREAM)
-
-        if has_friend then
-            common.set_btn_size(front, "BtnDuel", duel_w, duel_h)
-            common.set_btn_pos(front, "BtnDuel", duel_x, duel_y)
-        end
+        common.set_btn_pos(front, "BtnRoom", 0, -114)
+        common.set_btn_size(front, "BtnRoom", 340, 56)
+        common.set_plate_image(common.opt_child(front, "BtnRoomBg"), common.ICON_ID.white_plate, C_ORANGE_BTN)
+        front:GetChild("BtnRoomLabel").text = "八人锦标赛 · 1+7 AI"
+        style_btn_face(front, "BtnRoom", C_ORANGE_BTN, C_ORANGE_INK)
     end
 
     local tip_text = (has_friend and not ol and unavailable_message) or lb.tip
-        or "选择模式即可开玩，对局进度随时自动保存"
+        or "选择模式即可开玩，返回大厅可保留当前对局"
     if ol then
         if ol.ending then
             tip_text = "正在清理对局，单人模式仍可随时畅玩。"
@@ -246,45 +251,23 @@ function M.render_lobby(stage, pool, vm, clock, online_lb, unavailable_message)
     end
     front:GetChild("LobbyTip").text = tip_text
 
-    -- Ground the 3 Lobby mascots & back all secondary Lobby buttons with native 3D beveled sprites
-    -- by reusing idle UnitBases images (0 extra controls; Shop/Battle cleanly restore them to IMG.circle).
+    -- Ground the 3 bottom mascots cleanly on the meadow road (0 extra controls via UnitBases/TeamPad2..4).
     local bases = common.opt_child(stage, "UnitBases")
     if bases and common.opt_child(bases, "TeamPad2") then
         common.set_vis(bases, true)
-        for i = 1, 5 do
-            local pad = common.opt_child(bases, "TeamPad" .. i)
-            if pad and pad.SetImage and Enum and Enum.ImageSource then
-                pad:SetImage(Enum.ImageSource.StaticReference, common.ICON_ID.circle)
-            end
-        end
-        common.set_img_vis(common.opt_child(bases, "TeamPad1"), false)
-        common.set_img_vis(common.opt_child(bases, "TeamPad5"), false)
-        common.set_img_vis(common.opt_child(bases, "FoodFrame2"), false)
-        common.set_img_vis(common.opt_child(bases, "RewardFrame"), false)
+        hide_all_unit_bases(bases)
         for i = 1, 3 do
             local pad = common.opt_child(bases, "TeamPad" .. (i + 1))
             if pad then
-                pad:SetAnchoredPosition(common.COORDS.lobby_mascot_x[i], common.COORDS.lobby_mascot_y - 38)
-                pad:SetSizeDelta(116, 22)
+                if pad.SetImage and Enum and Enum.ImageSource then
+                    pad:SetImage(Enum.ImageSource.StaticReference, common.ICON_ID.circle)
+                end
+                pad:SetAnchoredPosition(common.COORDS.lobby_mascot_x[i], common.COORDS.lobby_mascot_y - 36)
+                pad:SetSizeDelta(94, 22)
                 pad.imageColor = C_SHADOW_MEADOW
                 common.set_img_vis(pad, true)
             end
         end
-        place_lobby_plate(bases, "OfferFrame1", -300, -288, 176, 46, common.ICON_ID.btn_ivory, true,
-            common.opt_child(front, "BtnCodexLabel"), C_BTN_IVORY, C_TEXT_INK)
-        place_lobby_plate(bases, "OfferFrame2", -100, -288, 176, 46, common.ICON_ID.btn_ivory, true,
-            common.opt_child(front, "BtnGuideLabel"), C_BTN_IVORY, C_TEXT_INK)
-        place_lobby_plate(bases, "OfferFrame3", 100, -288, 176, 46, common.ICON_ID.btn_ivory, true,
-            common.opt_child(front, "BtnSettingsLabel"), C_BTN_IVORY, C_TEXT_INK)
-        place_lobby_plate(bases, "OfferFrame4", 300, -288, 176, 46, common.ICON_ID.btn_crimson, true,
-            common.opt_child(front, "BtnExitLabel"), C_BTN_DANGER, C_TEXT_CREAM)
-        place_lobby_plate(bases, "OfferFrame5", 286, -104, 142, 48, common.ICON_ID.btn_crimson, show_abandon,
-            common.opt_child(front, "BtnAbandonLabel"), C_BTN_DANGER, C_TEXT_CREAM)
-        place_lobby_plate(bases, "FoodFrame1", duel_x, duel_y, duel_w, duel_h, duel_plate_id, has_friend,
-            common.opt_child(front, "BtnDuelLabel"), duel_fallback, duel_ink)
-    else
-        style_btn_face(front, "BtnAbandon", C_BTN_DANGER, C_TEXT_CREAM)
-        if has_friend then style_btn_face(front, "BtnDuel", duel_fallback, duel_ink) end
     end
 
     if pool.begin_frame then pool.begin_frame("lobby") else pool.clear_all() end
@@ -293,7 +276,7 @@ function M.render_lobby(stage, pool, vm, clock, online_lb, unavailable_message)
         local x, y = common.COORDS.lobby_mascot_x[i], common.COORDS.lobby_mascot_y
         local phase = t * 3.2 + i * 1.4
         pool.place("mascot_" .. i, LOBBY_MASCOTS[i], "pet", x, y, {
-            scale = 2.45, mirrored = i == 3, dy = 3.5 * math.sin(phase),
+            scale = 2.15, mirrored = i == 3, dy = 3.2 * math.sin(phase),
             scaleX = 1 - 0.02 * math.sin(phase), scaleY = 1 + 0.025 * math.sin(phase),
         })
     end

@@ -10,6 +10,8 @@ _G.Enum = {
         CursorClick = "CursorClick",
         CursorDown = "CursorDown",
         CursorUp = "CursorUp",
+        CursorEnter = "CursorEnter",
+        CursorExit = "CursorExit",
         CursorBeginDrag = "CursorBeginDrag",
         CursorDrag = "CursorDrag",
         CursorEndDrag = "CursorEndDrag",
@@ -141,8 +143,8 @@ local function build_mock_root()
     add_all(hud_ch, make_btn("BtnSettings"))
     add_all(hud_ch, make_btn("BtnLobby"))
 
-    local lobby_ch = { make_node("TitleText"), make_node("Subtitle"), make_node("LobbyTip") }
-    for _, b in ipairs({"BtnRoom", "BtnArena", "BtnDuel", "BtnContinue", "BtnCodex", "BtnGuide", "BtnSettings", "BtnExit"}) do
+    local lobby_ch = { make_node("TitleText"), make_node("TitleRibbonBg"), make_node("Subtitle"), make_node("LobbyTip") }
+    for _, b in ipairs({"BtnRoom", "BtnArena", "BtnDuel", "BtnContinue", "BtnAbandon", "BtnCodex", "BtnGuide", "BtnSettings", "BtnExit"}) do
         add_all(lobby_ch, make_btn(b))
     end
 
@@ -182,7 +184,7 @@ local function build_mock_root()
         make_node("ToastBg", 70, -314, 590, 58),
         make_node("ToastBar", 70, -314, 590, 58),
     }
-    for _, b in ipairs({"BtnReroll", "BtnCtxAction", "BtnBattle"}) do add_all(sf_ch, make_btn(b)) end
+    for _, b in ipairs({"BtnReroll", "BtnCtxPrimary", "BtnCtxAction", "BtnBattle"}) do add_all(sf_ch, make_btn(b)) end
 
     local ov_ch = {
         make_node("Scrim"), make_node("ScrimHit"), make_node("ModalPaper"), make_node("ModalTitle"),
@@ -216,11 +218,13 @@ local function build_mock_root()
             make_node("HpRim"), make_node("HpFace"), make_node("HpVal"),
         })
     end
+    local settle_ch = { make_node("ModeBadge"), make_node("ResultTitle"), make_node("WinIcon"), make_node("RoundIcon") }
+    for _, b in ipairs({"BtnReplay", "BtnNextRound", "BtnToLobby"}) do add_all(settle_ch, make_btn(b)) end
     local stage = make_node("Stage", 0, 0, 1280, 720, {
         make_node("SceneBg", 0, 0, 1280, 720, { make_node("BattleRightBg"), make_node("WoodShelfBg") }),
         make_node("LobbyBase"),
         make_node("UnitBases", 0, 0, 1280, 720, bases),
-        make_node("SettlementBase"),
+        make_node("SettlementBase", 0, 0, 1280, 720, { make_node("CardPaper"), make_node("Showcase") }),
         make_node("PetpediaBase", 0, 0, 1280, 720, codex_base),
         make_node("PortraitPool", 0, 0, 1280, 720, slots),
         make_node("TopHud", 0, 322, 1280, 56, hud_ch),
@@ -230,7 +234,7 @@ local function build_mock_root()
         make_node("OfferFront", 0, 0, 1280, 720, offer_cards),
         make_node("ShopFront", 0, 0, 1280, 720, sf_ch),
         make_node("BattleFront", 0, 0, 1280, 720, bf_ch),
-        make_node("SettlementFront"),
+        make_node("SettlementFront", 0, 0, 1280, 720, settle_ch),
         make_node("PetpediaFront", 0, 0, 1280, 720, codex_front),
         make_node("Overlays", 0, 0, 1280, 720, ov_ch),
     })
@@ -1597,3 +1601,208 @@ do
 end
 
 print("solo Turtle lobby, Wave 1 3-step coach, and full 106-entry Petpedia bindings passed (" .. _VERSION .. ")")
+
+-- CP2-A O1 + O2 Regression Suite:
+--   1. Home vertical layout, Continue/Abandon/Return-Lobby/Exit strict separation & phase resume
+--   2. Hover vs Selection separation (CursorEnter/CursorExit previews without mutating buy/sell/freeze target)
+--   3. Unique fixed Tooltip (424, 58, 400x212) across all 13 sources + Petpedia round-trip restoration
+--   4. Bottom context bar: Buy+Freeze (pet), Freeze-ONLY (single-target food), Use+Freeze (auto food), Sell (team)
+do
+    client_seed = 7
+    local exit_signals = {}
+    local orig_server_signal = _G.game.ServerSignal
+    _G.game.ServerSignal = function(name)
+        local vals = {}
+        return {
+            AddInt = function(_, v) vals[#vals + 1] = v end,
+            AddBool = function(_, v) vals[#vals + 1] = v end,
+            SendSignal = function()
+                if name == "AP_StageExit" then exit_signals[#exit_signals + 1] = {name = name, vals = vals} end
+                return true
+            end,
+        }
+    end
+    root, stage = build_mock_root()
+    script.object = root
+    OnStart()
+    local p = function(n) return stage:FindChild(n) end
+    local tap = function(n) p(n):fire("CursorClick") end
+
+    -- O1: Clean Home vertical stack & Baton 2 labels
+    assert(p("LobbyFront/TitleText").text == "小动物自走棋")
+    assert(p("LobbyFront/Subtitle").text == "龟龟包 · 经典模式")
+    assert(p("LobbyFront/BtnArenaBg").x == 0 and p("LobbyFront/BtnArenaBg").y == -39)
+    assert(p("LobbyFront/BtnRoomBg").x == 0 and p("LobbyFront/BtnRoomBg").y == -114)
+    assert(p("LobbyFront/BtnCodexLabel").text == "图鉴")
+    assert(p("LobbyFront/BtnGuideLabel").text == "玩法指引")
+    assert(p("LobbyFront/BtnSettingsLabel").text == "设置")
+    assert(p("LobbyFront/BtnExitLabel").text == "退出游戏")
+    assert(not p("LobbyFront/BtnContinueHit").active and not p("LobbyFront/BtnAbandonHit").active)
+
+    -- Start Arena -> fill all 13 shop sources (5 team + 5 pets + 2 foods + 1 reward)
+    tap("LobbyFront/BtnArenaHit")
+    local shop = test_client.session.run.shop
+    shop.gold = 20
+    shop.round = 9
+    shop.pets = {
+        {id = "ant", cost = 3, base_cost = 3, frozen = false},
+        {id = "cricket", cost = 3, base_cost = 3, frozen = false},
+        {id = "rooster", cost = 3, base_cost = 3, frozen = false},
+        {id = "deer", cost = 3, base_cost = 3, frozen = false},
+        {id = "cow", cost = 3, base_cost = 3, frozen = false},
+    }
+    shop.foods = {
+        {id = "apple", cost = 3, base_cost = 3, frozen = false},
+        {id = "canned_food", cost = 3, base_cost = 3, frozen = false},
+    }
+    shop.rewards = {{id = "leopard", cost = 0, base_cost = 0, frozen = false}}
+    while #shop.team < 5 do assert(shop:summon_shop("fish")) end
+    OnEnable()
+
+    -- Verify all 13 sources share ONE fixed Tooltip at (424, 58) size 400x212 via CursorEnter hover (zero FrontSign hide)
+    local all_13 = {
+        "TeamFront/Team1/Hit", "TeamFront/Team2/Hit", "TeamFront/Team3/Hit", "TeamFront/Team4/Hit", "TeamFront/Team5/Hit",
+        "OfferFront/Offer1/Hit", "OfferFront/Offer2/Hit", "OfferFront/Offer3/Hit", "OfferFront/Offer4/Hit", "OfferFront/Offer5/Hit",
+        "OfferFront/Food1/Hit", "OfferFront/Food2/Hit", "OfferFront/Reward1/Hit",
+    }
+    local tip = p("ShopFront/Tooltip")
+    local tip_paper = p("ShopFront/Tooltip/Paper")
+    for _, hpath in ipairs(all_13) do
+        p(hpath):fire("CursorEnter")
+        assert(tip.visible, "hover must show fixed Tooltip for " .. hpath)
+        assert(tip.x == 424 and tip.y == 58 and tip.w == 400 and tip.h == 212,
+            "fixed Tooltip must stay (424, 58, 400x212) for " .. hpath)
+        assert(tip_paper.w == 400 and tip_paper.h == 212, "Tooltip Paper must stay 400x212")
+        assert(p("ShopFront/FrontSign").visible, "FrontSign must never be hidden by Tooltip")
+        assert(not test_client.shop_ctrl.selection, "hover must NOT mutate selection")
+        assert(not p("ShopFront/BtnCtxPrimaryHit").active and not p("ShopFront/BtnCtxActionHit").active,
+            "hover alone must leave bottom context bar empty")
+        p(hpath):fire("CursorExit")
+        assert(not tip.visible, "hover exit with no selection must hide Tooltip for " .. hpath)
+    end
+
+    -- Hover vs Selection separation: select Offer2 (Cricket), hover Team1 (Fish) -> Tooltip previews Fish,
+    -- hover exit restores Cricket, and BtnCtxAction freezes Offer2 (NOT selling Team1)!
+    tap("OfferFront/Offer2/Hit")
+    assert(test_client.shop_ctrl.selection and test_client.shop_ctrl.selection.kind == "pet" and test_client.shop_ctrl.selection.index == 2)
+    assert(p("ShopFront/Tooltip/Header").text:find("蟋蟀", 1, true))
+    assert(p("ShopFront/BtnCtxPrimaryHit").active and p("ShopFront/BtnCtxPrimaryLabel").text == "购买 (3金)")
+    assert(p("ShopFront/BtnCtxActionHit").active and p("ShopFront/BtnCtxActionLabel").text == "冻结")
+    p("TeamFront/Team1/Hit"):fire("CursorEnter")
+    assert(p("ShopFront/Tooltip/Header").text:find("鱼", 1, true), "hover must preview hovered Team1")
+    assert(test_client.shop_ctrl.selection.kind == "pet" and test_client.shop_ctrl.selection.index == 2,
+        "hovering Team1 must NOT mutate Offer2 selection")
+    -- Freeze while hovering Team1 must act strictly on selection (Offer2) and keep Team1 alive!
+    local team_before = #shop.team
+    tap("ShopFront/BtnCtxActionHit")
+    assert(shop.pets[2].frozen == true and #shop.team == team_before,
+        "BtnCtxAction must freeze selected Offer2, never sell hovered Team1")
+    assert(not test_client.shop_ctrl.hovered, "executing action clears stale hover")
+
+    -- Select Team1, hover Offer3 (Rooster), exit hover -> restores Team1 Tooltip, BtnCtxAction sells Team1
+    tap("TeamFront/Team1/Hit")
+    assert(p("ShopFront/Tooltip/Header").text:find("鱼", 1, true))
+    assert(not p("ShopFront/BtnCtxPrimaryHit").active, "team selection hides BtnCtxPrimary")
+    assert(p("ShopFront/BtnCtxActionLabel").text:find("出售 %+", 1), "team selection shows Sell")
+    p("OfferFront/Offer3/Hit"):fire("CursorEnter")
+    assert(p("ShopFront/Tooltip/Header").text:find("公鸡", 1, true), "hover previews Rooster")
+    p("OfferFront/Offer3/Hit"):fire("CursorExit")
+    assert(p("ShopFront/Tooltip/Header").text:find("鱼", 1, true), "hover exit immediately restores Team1")
+    tap("ShopFront/BtnCtxActionHit")
+    assert(#shop.team == 4, "BtnCtxAction sold selected Team1")
+
+    -- Single-target food (apple) bottom bar shows ONLY Freeze (NO BtnCtxPrimary!), auto food (canned_food) shows Use + Freeze!
+    tap("OfferFront/Food1/Hit")
+    assert(not p("ShopFront/BtnCtxPrimaryHit").active and not p("ShopFront/BtnCtxPrimaryBg").visible,
+        "single-target food MUST NOT show direct Use button")
+    assert(p("ShopFront/BtnCtxActionHit").active and p("ShopFront/BtnCtxActionBg").x == 0
+        and p("ShopFront/BtnCtxActionLabel").text == "冻结", "single-target food centers Freeze")
+    local gold_before_noop = shop.gold
+    p("ShopFront/BtnCtxPrimaryHit"):fire("CursorClick")
+    assert(shop.gold == gold_before_noop and shop.foods[1] ~= false, "single-target food ignores direct Use click")
+
+    tap("OfferFront/Food2/Hit")
+    assert(p("ShopFront/BtnCtxPrimaryHit").active and p("ShopFront/BtnCtxPrimaryBg").x == -116
+        and p("ShopFront/BtnCtxPrimaryLabel").text == "使用 (3金)", "auto food shows Use on left")
+    assert(p("ShopFront/BtnCtxActionHit").active and p("ShopFront/BtnCtxActionBg").x == 116
+        and p("ShopFront/BtnCtxActionLabel").text == "冻结", "auto food shows Freeze on right")
+    local gold_before_can = shop.gold
+    tap("ShopFront/BtnCtxPrimaryHit")
+    assert(shop.gold == gold_before_can - 3 and shop.foods[2] == false, "BtnCtxPrimary executes auto food cleanly")
+
+    -- Petpedia round-trip restoration of Tooltip (424, 58, 400x212)
+    tap("TopHud/BtnCodexHit")
+    assert(test_client.screen == "petpedia")
+    -- Select Cricket in Petpedia so Tooltip gets repositioned to Petpedia preview box (346, -214, 278x90)
+    assert(test_client:select_petpedia_item("cricket", "pet"))
+    OnEnable()
+    assert(tip.x == 346 and tip.y == -214 and tip.w == 278 and tip.h == 90, "Petpedia borrows Tooltip geometry")
+    tap("PetpediaFront/BtnCloseHit")
+    assert(test_client.screen == "shop")
+    assert(tip.x == 424 and tip.y == 58 and tip.w == 400 and tip.h == 212,
+        "returning from Petpedia must immediately restore Tooltip to (424, 58, 400x212)")
+    assert(tip_paper.w == 400 and tip_paper.h == 212, "Tooltip Paper restored to 400x212")
+    tap("OfferFront/Offer3/Hit")
+    assert(tip.visible and tip.x == 424 and tip.y == 58 and tip.w == 400 and tip.h == 212)
+    assert(p("ShopFront/Tooltip/PreviewBg").visible and p("ShopFront/Tooltip/PreviewName").text == "小鸡")
+
+    -- O1: Return to Lobby preserves session & exact phase (shop -> battle -> settlement); Abandon clears only session; Exit fires AP_StageExit
+    tap("TopHud/BtnLobbyHit")
+    assert(p("Overlays/ModalTitle").text == "返回大厅")
+    tap("Overlays/BtnConfirmHit")
+    assert(test_client.screen == "lobby" and test_client:can_continue())
+    assert(p("LobbyFront/BtnContinueHit").active and p("LobbyFront/BtnAbandonHit").active)
+    assert(p("LobbyFront/BtnContinueLabel").text:find("继续对局（单人竞技场 第 9 轮）", 1, true))
+    -- Starting other mode triggers Abandon confirm; cancelling keeps Arena session intact!
+    tap("LobbyFront/BtnRoomHit")
+    assert(p("Overlays/ModalTitle").text == "放弃本局")
+    tap("Overlays/BtnCloseHit")
+    assert(test_client:can_continue() and test_client.session.mode == "arena")
+    -- Continue resumes exact Shop phase with squad intact
+    tap("LobbyFront/BtnContinueHit")
+    assert(test_client.screen == "shop" and #test_client.session.run.shop.team == 4)
+
+    -- Enter Battle -> Return to Lobby -> Continue resumes Battle
+    assert(test_client:submit_turn())
+    OnEnable()
+    assert(test_client.screen == "battle")
+    tap("TopHud/BtnLobbyHit")
+    tap("Overlays/BtnConfirmHit")
+    assert(test_client.screen == "lobby")
+    tap("LobbyFront/BtnContinueHit")
+    assert(test_client.screen == "battle", "Continue must resume exact Battle phase")
+
+    -- Settle -> Return to Lobby -> Continue resumes Settlement
+    assert(test_client:enter_settlement())
+    OnEnable()
+    assert(test_client.screen == "settlement")
+    tap("TopHud/BtnLobbyHit")
+    tap("Overlays/BtnConfirmHit")
+    assert(test_client.screen == "lobby")
+    tap("LobbyFront/BtnContinueHit")
+    assert(test_client.screen == "settlement", "Continue must resume exact Settlement phase")
+
+    -- Return to Lobby -> Abandon clears session cleanly
+    tap("TopHud/BtnLobbyHit")
+    tap("Overlays/BtnConfirmHit")
+    tap("LobbyFront/BtnAbandonHit")
+    assert(p("Overlays/ModalTitle").text == "放弃本局")
+    tap("Overlays/BtnConfirmHit")
+    assert(test_client.screen == "lobby" and not test_client:can_continue() and test_client.session == nil)
+    assert(not p("LobbyFront/BtnContinueHit").active and not p("LobbyFront/BtnAbandonHit").active)
+
+    -- Exit modal uses real exit qualification & AP_StageExit
+    tap("LobbyFront/BtnExitHit")
+    assert(p("Overlays").visible and (p("Overlays/ModalTitle").text == "提前退出提示" or p("Overlays/ModalTitle").text == "退出游戏"))
+    tap("Overlays/BtnCloseHit")
+    assert(#exit_signals == 0, "cancelling Exit must not send AP_StageExit")
+    tap("LobbyFront/BtnExitHit")
+    tap("Overlays/BtnConfirmHit")
+    local sent_exit = false
+    for _, sig in ipairs(exit_signals) do if sig.name == "AP_StageExit" then sent_exit = true end end
+    assert(sent_exit, "confirming Exit must emit real AP_StageExit signal")
+
+    OnDestroy()
+    _G.game.ServerSignal = orig_server_signal
+end
+print("CP2-A O1/O2 home, navigation, hover vs selection, fixed tooltip & context bar tests passed (" .. _VERSION .. ")")

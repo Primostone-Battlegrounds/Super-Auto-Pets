@@ -17,6 +17,8 @@ _G.Enum = {
     CursorEventType = {
         CursorClick = "CursorClick",
         CursorDown = "CursorDown",
+        CursorEnter = "CursorEnter",
+        CursorExit = "CursorExit",
         CursorBeginDrag = "CursorBeginDrag",
         CursorDrag = "CursorDrag",
         CursorEndDrag = "CursorEndDrag",
@@ -167,7 +169,7 @@ local function build_full_mock_root()
             make_node("PreviewName"), make_node("PreviewDesc"),
         }),
     }
-    for _, p in ipairs({"BtnReroll", "BtnCtxAction", "BtnCoachSkip", "BtnBattle", "BtnFoodNext"}) do
+    for _, p in ipairs({"BtnReroll", "BtnCtxPrimary", "BtnCtxAction", "BtnCoachSkip", "BtnBattle", "BtnFoodNext"}) do
         add_all(sf_ch, make_btn(p))
     end
 
@@ -376,8 +378,22 @@ do
     for k = 1, 10 do
         eq(bf:GetChild(common.AIM_DOT_NAMES[k]).visible, false, "arc dot " .. k .. " hidden when only selected")
     end
+    -- Single-target food bottom context bar shows ONLY Freeze (BtnCtxPrimary hidden!)
+    eq(node("ShopFront/BtnCtxPrimaryBg").visible, false, "single-target food hides BtnCtxPrimary")
+    eq(node("ShopFront/BtnCtxPrimaryHit").active, false, "single-target food deactivates BtnCtxPrimaryHit")
+    eq(node("ShopFront/BtnCtxActionBg").visible, true, "single-target food shows centered Freeze")
+    eq(node("ShopFront/BtnCtxActionLabel").text, "冻结", "single-target food shows 冻结")
 
-    -- Mid-drag targeted food in open space: food portrait stays anchored on pad, 10 WHITE parabolic dots
+    -- Hovering valid ally Team1 while single-target food is selected locks reticle 1 to dark 1.14x without mutating selection!
+    node("TeamFront/Team1/Hit"):fire("CursorEnter")
+    eq(bf:GetChild(common.AIM_RETICLE_NAMES[1]).imageColor, common.hex("#1E1814", 255), "hover-aim darkens reticle 1")
+    assert(math.abs(bf:GetChild(common.AIM_RETICLE_NAMES[1]).sx - 1.14) < 1e-4, "hover-aim scales reticle 1 to 1.14x")
+    eq(app.raw.shop_ctrl.selection.kind, "food", "hovering ally keeps food selected")
+    node("TeamFront/Team1/Hit"):fire("CursorExit")
+    eq(bf:GetChild(common.AIM_RETICLE_NAMES[1]).imageColor, common.hex("#FFFFFF", 215), "hover-aim exit restores white reticle 1")
+    eq(bf:GetChild(common.AIM_RETICLE_NAMES[1]).sx, 1, "hover-aim exit restores 1.0x scale")
+
+    -- Mid-drag targeted food in open space: food portrait stays anchored on pad, Tooltip hides immediately, 10 WHITE parabolic dots
     local f1_hit = node("OfferFront/Food1/Hit")
     local f1_x, f1_y = common.COORDS.shop_food_x[1], common.COORDS.shop_shelf_y + 10
     local pool_root = stage:GetChild("PortraitPool")
@@ -391,6 +407,7 @@ do
 
     f1_hit:fire("CursorDown", ui_ev(f1_x, f1_y, 1))
     f1_hit:fire("CursorBeginDrag", ui_ev(f1_x, f1_y, 1))
+    eq(node("ShopFront/Tooltip").visible, false, "drag start immediately hides fixed Tooltip")
     f1_hit:fire("CursorDrag", ui_ev(160, -80, 1))
     eq(f1_slot_before.x, f1_x, "Food1 portrait stays anchored X on pad during drag")
     eq(f1_slot_before.y, f1_y, "Food1 portrait stays anchored Y on pad during drag")
@@ -448,13 +465,17 @@ do
     eq(shop.foods[1].frozen, true, "unaffordable food can still be frozen by drag")
     eq(bf.visible, false, "freeze teardown keeps BattleFront off")
 
-    -- Restore gold, unfreeze Food1, verify auto-target Food2 (salad_bowl/sushi/pizza/canned_food) NEVER shows aim & Food2 vertical drop hits board!
+    -- Restore gold, unfreeze Food1, verify auto-target Food2 (salad_bowl/sushi/pizza/canned_food) NEVER shows aim,
+    -- shows direct Use (BtnCtxPrimary) + Freeze, & Food2 vertical drop hits board!
     shop.gold = 20
     shop.foods[1].frozen = false
     for idx_a, auto_id in ipairs({"salad_bowl", "sushi", "pizza", "canned_food"}) do
         shop.foods[2] = {id = auto_id, cost = 3, base_cost = 3, frozen = false}
         click(stage, "OfferFront/Food2/Hit")
         eq(bf.visible, false, auto_id .. " select must NEVER show single-pet reticles")
+        eq(node("ShopFront/BtnCtxPrimaryBg").visible, true, auto_id .. " must show direct Use button")
+        eq(node("ShopFront/BtnCtxPrimaryHit").active, true, auto_id .. " must activate BtnCtxPrimaryHit")
+        eq(node("ShopFront/BtnCtxActionBg").visible, true, auto_id .. " must show Freeze alongside Use")
         local f2_hit = node("OfferFront/Food2/Hit")
         local f2_x, f2_y = common.COORDS.shop_food_x[2], common.COORDS.shop_shelf_y + 10
         local gold_before = shop.gold

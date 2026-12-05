@@ -24,7 +24,7 @@ end
 local function beginner_tip(self, shop_vm)
     if not self.settings.beginner_tips then return nil end
     if self.screen == "lobby" then
-        return "选择模式即可开玩，对局进度随时自动保存"
+        return "选择模式即可开玩，返回大厅可保留当前对局"
     end
     if self.screen == "shop" and shop_vm then
         if shop_vm.team_size == 0 then
@@ -458,6 +458,8 @@ function client:reroll() return self.shop_ctrl:execute(self.backend, "reroll", {
 function client:toggle_freeze(kind, i) return self.shop_ctrl:execute(self.backend, "freeze", {kind = kind, offer = i}) end
 function client:set_freeze(kind, i, fr) return self.shop_ctrl:execute(self.backend, "freeze", {kind = kind, offer = i, frozen = fr == true}) end
 function client:select_shop_slot(kind, i) return self.shop_ctrl:select(session_mod.shop_snapshot(self.session), kind, i) end
+function client:set_shop_hover(kind, i) return self.shop_ctrl:set_hover(session_mod.shop_snapshot(self.session), kind, i) end
+function client:clear_shop_hover(kind, i) return self.shop_ctrl:clear_hover(kind, i) end
 function client:clear_selection() self.shop_ctrl:reset(); return true end
 function client:clear_last_feedback() self.shop_ctrl:clear_last_feedback(); return true end
 function client:click_shop_slot(kind, i, opts) return self.shop_ctrl:click_slot(self.backend, kind, i, opts) end
