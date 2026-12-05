@@ -87,8 +87,6 @@ M.THEME = {
     cta_teal_lip = "#207CB0",
     cta_honey = "#FFB81C",
     cta_honey_lip = "#C98408",
-    cta_walnut = "#F5ECD7",
-    cta_walnut_light = "#FFF4DA",
     cta_parchment = "#FFF4DA",
     cta_parchment_lip = "#D9C296",
     cta_danger = "#E53935",
@@ -109,18 +107,12 @@ M.THEME = {
     pad_coach_hi = "#FFE27A",
     price_coach = "#FFD45C",
     cta_battle_coach = "#FF9E2C",
-    cta_battle_coach_lip = "#D45806",
     perk_green = "#46A826",
     perk_blue = "#3DAEE8",
     perk_gold = "#FFB81C",
     heart_on = "#E53535",
     heart_off = "#9E9386",
     scrim = "#122A14",
-}
-
-M.PERK_SHORT = {
-    honey = "蜜蜂", meat_bone = "攻+3", cake = "蛋糕", garlic = "蒜甲", bread = "面包",
-    chili = "辣椒", melon = "瓜甲", mushroom = "蘑菇", steak = "牛排", peanut = "花生", coconut = "椰盾",
 }
 
 M.PERK_ICON_ID = {
@@ -143,22 +135,26 @@ M.ICON_ID = {
     vs_glyph = 109030,
     pause = 101019,
     play = 101018,
-    pine_tree = 105098,
-    boulder = 105071,
-    wood_plate = 107089,
     parchment_soft = 107103,
     white_plate = 107370,
     btn_green = 107360,
-    btn_green_banner = 107151,
     btn_gold = 107268,
     btn_teal = 107175,
     btn_blue = 107176,
-    btn_deep_blue = 107178,
     btn_ivory = 107315,
-    btn_ivory_rect = 107251,
     btn_crimson = 107341,
-    btn_red_rect = 107181,
 }
+
+function M.clip_text(s, max_chars)
+    s = tostring(s or "")
+    if not utf8 or not utf8.len or not utf8.offset then
+        return #s > max_chars * 3 and (string.sub(s, 1, max_chars * 3) .. "…") or s
+    end
+    local len = utf8.len(s)
+    if not len or len <= max_chars then return s end
+    local cut = utf8.offset(s, max_chars)
+    return cut and (string.sub(s, 1, cut - 1) .. "…") or s
+end
 
 -- G1 unified resource/stat tags (Attack first, HP second, zero +X/+Y or +X攻 drift)
 M.FOOD_TAG = {
@@ -295,9 +291,17 @@ function M.set_meadow_mode(stage, scr)
     if mm then mm:SetAnchoredPosition(20, 160 + cfg.mtn_dy) end
     if mr then mr:SetAnchoredPosition(430, 148 + cfg.mtn_dy) end
 
+    local sky = M.opt_child(bg, "SkyGrad")
+    if sky and sky.SetSizeDelta then sky:SetSizeDelta(mode == "battle" and 1352 or 1280, 420) end
     local fb, fm = M.opt_child(bg, "ForestBack"), M.opt_child(bg, "ForestMid")
-    if fb then fb:SetAnchoredPosition(0, 118 + cfg.forest_dy) end
-    if fm then fm:SetAnchoredPosition(0, 96 + cfg.forest_dy) end
+    if fb then
+        fb:SetAnchoredPosition(0, 118 + cfg.forest_dy)
+        if fb.SetSizeDelta then fb:SetSizeDelta(mode == "battle" and 1352 or 1280, 96) end
+    end
+    if fm then
+        fm:SetAnchoredPosition(0, 96 + cfg.forest_dy)
+        if fm.SetSizeDelta then fm:SetSizeDelta(mode == "battle" and 1352 or 1280, 84) end
+    end
 
     local mb = M.opt_child(bg, "MeadowBase")
     if mb then
@@ -377,6 +381,21 @@ end
 function M.hex(s, a)
     local n = tonumber(string.gsub(s or "#FFFFFF", "#", ""), 16) or 0xFFFFFF
     return M.rgba((n >> 16) & 0xFF, (n >> 8) & 0xFF, n & 0xFF, a or 255)
+end
+
+function M.quantize_alpha(v)
+    local c = math.max(0, math.min(1, tonumber(v) or 0))
+    if c <= 0 then return 0 end
+    if c >= 1 then return 255 end
+    return math.min(255, math.floor((c * 255) / 32 + 0.5) * 32)
+end
+
+function M.set_stat_val(node, val)
+    if not node then return end
+    local n = tonumber(val) or 0
+    node.text = tostring(n)
+    local sc = n >= 100 and 0.74 or (n >= 10 and 0.94 or 1)
+    if node.SetLocalScale then pcall(node.SetLocalScale, node, sc, sc, 1) end
 end
 
 M.TIER_HEX = {"#4C8B48", "#357B9E", "#8354A8", "#C26D1F", "#B83D32", "#B27E16"}

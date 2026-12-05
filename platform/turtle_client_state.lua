@@ -189,9 +189,21 @@ local function fail(self, reason, custom_msg)
     self.shop_ctrl:emit_feedback({kind = "error", reason = reason, text = msg})
     return nil, reason, msg
 end
+local function has_blocking_battle_overlay(self)
+    return self.confirm_lobby_open == true or self.settings_open == true
+        or self.guide_open == true or self.exit_open == true or self.confirm_abandon ~= nil
+end
+local function sync_battle_modal_pause(self)
+    if self.screen ~= "battle" or not (self.battle_ctrl and self.battle_ctrl:has_battle()) then return end
+    if has_blocking_battle_overlay(self) then
+        self.battle_ctrl:save_playback_state()
+    else
+        self.battle_ctrl:restore_playback_state()
+    end
+end
 local function clear_overlays(self)
     self.settings_open, self.settings_more, self.guide_open, self.exit_open, self.confirm_lobby_open, self.mode_intro_open = false, false, false, false, false, nil
-    self.confirm_abandon = nil
+    self.confirm_abandon, self.battle_menu_open = nil, false
 end
 local function new_battle_ctrl(self)
     return battle_ctrl_mod.new({
@@ -224,7 +236,7 @@ function client.new(opts)
         player_id = opts.player_id or "player_1", player_name = opts.player_name or "我",
         next_seed = opts.seed or 7, auto_enter_settlement = opts.auto_enter_settlement ~= false,
         screen = "lobby", previous_screen = "lobby",
-        settings_open = false, settings_more = false, guide_open = false, exit_open = false, confirm_lobby_open = false,
+        settings_open = false, settings_more = false, guide_open = false, exit_open = false, confirm_lobby_open = false, battle_menu_open = false,
         seen_mode_intros = {arena = false, solo_room = false, friend_duel = false}, mode_intro_open = nil,
         coach = {active = false, completed = false, skipped = false, fed = false, pending_feed = nil},
         settings = {
@@ -307,7 +319,10 @@ function client:restart(opts)
     for k, v in pairs(opts or {}) do merged[k] = v end
     return self:start_mode(mode, merged)
 end
-function client:return_to_lobby() clear_overlays(self); self.shop_ctrl:reset(); self.screen = "lobby"; return true end
+function client:return_to_lobby()
+    if self.battle_ctrl then self.battle_ctrl:clear_saved_playback() end
+    clear_overlays(self); self.shop_ctrl:reset(); self.screen = "lobby"; return true
+end
 function client:can_continue() return session_mod.can_resume(self.session) end
 function client:record_play_time(dt)
     local delta = tonumber(dt) or 0
@@ -320,9 +335,10 @@ end
 function client:open_abandon(target, fill)
     clear_overlays(self)
     self.confirm_abandon = {target = target, fill = fill == true}
+    sync_battle_modal_pause(self)
     return true
 end
-function client:close_abandon() self.confirm_abandon = nil; return true end
+function client:close_abandon() self.confirm_abandon = nil; sync_battle_modal_pause(self); return true end
 function client:abandon_match()
     self.session, self.last_settlement, self.is_replaying_battle = nil, nil, false
     self.shop_ctrl:reset_round()
@@ -385,10 +401,18 @@ end
 local function toggle_flag(self, field, open)
     local next_on = open == nil and (not self[field]) or (open == true)
     if next_on then clear_overlays(self) end
-    self[field] = next_on; return next_on
+    self[field] = next_on
+    sync_battle_modal_pause(self)
+    return next_on
 end
-function client:open_settings() clear_overlays(self); self.settings_open = true; self.settings_more = false; return true end
-function client:close_settings() self.settings_open = false; self.settings_more = false; return true end
+function client:open_settings()
+    clear_overlays(self); self.settings_open = true; self.settings_more = false
+    sync_battle_modal_pause(self); return true
+end
+function client:close_settings()
+    self.settings_open = false; self.settings_more = false
+    sync_battle_modal_pause(self); return true
+end
 function client:toggle_settings() return toggle_flag(self, "settings_open", nil) end
 function client:toggle_settings_more(open)
     if not self.settings_open then return false end
@@ -398,6 +422,14 @@ end
 function client:toggle_guide(open) return toggle_flag(self, "guide_open", open) end
 function client:toggle_exit(open) return toggle_flag(self, "exit_open", open) end
 function client:toggle_confirm_lobby(open) return toggle_flag(self, "confirm_lobby_open", open) end
+function client:toggle_battle_menu(open)
+    if self.screen ~= "battle" or has_blocking_battle_overlay(self) then
+        self.battle_menu_open = false
+        return false
+    end
+    self.battle_menu_open = open == nil and (not self.battle_menu_open) or (open == true)
+    return self.battle_menu_open
+end
 function client:close_mode_intro() self.mode_intro_open = nil; return true end
 function client:skip_coach()
     if self.coach then self.coach.skipped = true; self.coach.active = false; self.coach.pending_feed = nil end
@@ -850,6 +882,8 @@ client.start_battle = client.submit_turn
 function client:enter_settlement()
     local ses = self.session
     if not ses then return fail(self, "wrong_phase") end
+    self.battle_menu_open = false
+    if self.battle_ctrl then self.battle_ctrl:clear_saved_playback() end
     if ses.mode == "arena" and ses.run.phase == "battle" then assert(ses.run:settle()) end
     local round_hint = self.battle_ctrl and self.battle_ctrl:has_battle() and self.battle_ctrl.round or nil
     self.last_settlement = session_mod.build_settlement(ses, self.battle_ctrl, self.player_name, false, round_hint)
@@ -861,21 +895,41 @@ function client:set_battle_speed(speed)
     if not ok then return fail(self, reason, "战斗倍速只能设为 1x、2x 或 3x。") end
     return true
 end
-function client:toggle_battle_pause() return self.battle_ctrl:toggle_pause() end
+function client:toggle_battle_pause()
+    if has_blocking_battle_overlay(self) then return self.battle_ctrl and self.battle_ctrl.paused == true or false end
+    local res = self.battle_ctrl:toggle_pause()
+    if self.battle_ctrl.finished and self.auto_enter_settlement and self.screen == "battle" then
+        self:enter_settlement()
+    end
+    return res
+end
 function client:set_battle_paused(paused) return self.battle_ctrl:set_paused(paused) end
+function client:toggle_battle_auto_play()
+    return self.battle_ctrl:toggle_auto_play({blocked = has_blocking_battle_overlay(self)})
+end
+function client:set_battle_auto_play(enabled)
+    return self.battle_ctrl:set_auto_play(enabled, {blocked = has_blocking_battle_overlay(self)})
+end
+function client:rewind_battle()
+    self.battle_menu_open = false
+    return self.battle_ctrl:rewind_event()
+end
 function client:step_battle_next() return self.battle_ctrl:step_next() end
 function client:step_battle_prev() return self.battle_ctrl:step_prev() end
 function client:skip_battle()
     if not self.battle_ctrl:has_battle() then return fail(self, "no_battle", "当前没有进行中的战斗。") end
+    self.battle_menu_open = false
     self.battle_ctrl:skip_to_end(); return self:enter_settlement()
 end
 function client:replay_battle()
     if not self.battle_ctrl:has_battle() then return fail(self, "no_battle", "本轮没有可重看的战斗录像。") end
+    self.battle_menu_open = false
     self.is_replaying_battle = true
     self.battle_ctrl:restart(); self.screen = "battle"; return true
 end
 function client:update(dt)
     if self.screen ~= "battle" or not self.battle_ctrl:has_battle() then return nil end
+    if has_blocking_battle_overlay(self) then return self.battle_ctrl.frame end
     local frame = self.battle_ctrl:update(dt)
     if self.battle_ctrl.finished and self.auto_enter_settlement then self:enter_settlement() end
     return frame
@@ -1139,6 +1193,7 @@ function client:view_model()
         screen = self.screen, effective_screen = self.settings_open and "settings" or self.screen,
         active_overlay = ov, settings_open = self.settings_open, settings_more = self.settings_more == true, guide_open = self.guide_open,
         exit_open = self.exit_open, confirm_lobby_open = self.confirm_lobby_open, confirm_abandon = self.confirm_abandon,
+        battle_menu_open = self.battle_menu_open == true,
         mode_intro_open = self.mode_intro_open,
         overlays = {mode_intro = self.mode_intro_open, active = ov},
         coach = coach_vm,

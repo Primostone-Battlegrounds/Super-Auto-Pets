@@ -212,7 +212,7 @@ local function build_full_mock_root()
     local bf_ch = {
         make_node("EventText"), make_node("PlayerTag"), make_node("EnemyTag"),
         make_node("EnemyHeartIcon"), make_node("EnemyWinIcon"), make_node("EnemyRoundIcon"),
-        make_node("EnemyHeartVal"),
+        make_node("EnemyHeartVal"), make_node("EnemyWinVal"), make_node("EnemyRoundVal"),
         make_node("SkillGlow1"), make_node("SkillGlow2"),
         make_node("ImpactOuter"), make_node("ImpactInner"),
         make_node("ProjTrail"), make_node("ProjCore"),
@@ -222,6 +222,9 @@ local function build_full_mock_root()
     for _, p in ipairs({"BtnPrev", "BtnPause", "BtnNext", "BtnSpeed", "BtnSkip"}) do
         add_all(bf_ch, make_btn(p))
     end
+
+    local battle_menu_ch = {make_node("MenuBg")}
+    for _, p in ipairs({"BtnBattleReplay", "BtnBattleLobby"}) do add_all(battle_menu_ch, make_btn(p)) end
 
     local settle_front = {make_node("ModeBadge"), make_node("ResultTitle"), make_node("WinIcon"), make_node("RoundIcon")}
     for _, p in ipairs({"BtnReplay", "BtnNextRound", "BtnToLobby"}) do add_all(settle_front, make_btn(p)) end
@@ -276,6 +279,7 @@ local function build_full_mock_root()
         make_node("BattleFront", 0, 0, 1280, 720, bf_ch),
         make_node("SettlementFront", 0, 0, 1280, 720, settle_front),
         make_node("PetpediaFront", 0, 0, 1280, 720, codex_front),
+        make_node("BattleMenu", 489, 202, 256, 136, battle_menu_ch),
         make_node("WinVal"), make_node("Heart1"), make_node("Heart2"),
         make_node("Heart3"), make_node("Heart4"), make_node("Heart5"), make_node("Summary"),
         make_node("Overlays", 0, 0, 1280, 720, ov_ch),
@@ -297,6 +301,8 @@ local function mount_turtle_ui()
     local client_state = require("turtle_client_state")
     local wrapped_client
     local orig_new = client_state.new
+    local audio_log = {plays = {}, stops = 0, alive = {}}
+    local next_h = 0
     package.loaded["turtle_client_pkg"] = {
         friend_duel = false,
         ui_common = common,
@@ -317,9 +323,17 @@ local function mount_turtle_ui()
     }
     _G.game = {
         GetUICanvasSize = function() return 1600, 900 end,
-        PlayAudio2D = function() return 1 end,
-        StopAudio = function() end,
-        IsAudioAlive = function() return false end,
+        PlayAudio2D = function(sid)
+            next_h = next_h + 1
+            audio_log.alive[next_h] = true
+            audio_log.plays[#audio_log.plays + 1] = sid
+            return next_h
+        end,
+        StopAudio = function(h)
+            if audio_log.alive[h] then audio_log.alive[h] = nil end
+            audio_log.stops = audio_log.stops + 1
+        end,
+        IsAudioAlive = function(h) return audio_log.alive[h] == true end,
     }
     _G.script = {
         object = root,
@@ -328,7 +342,7 @@ local function mount_turtle_ui()
     }
     assert(loadfile("platform/turtle_ui.lua"))()
     OnStart()
-    return stage, wrapped_client
+    return stage, wrapped_client, audio_log
 end
 
 local function click(stage, path, ev)
@@ -687,7 +701,277 @@ do
     eq(ui_battle.format_event_banner({system_prompt = "连接中断，正在重连"}), "连接中断，正在重连", "system_prompt preserved")
 end
 
+-- =========================================================================
+-- 3. CP3: O4 5-Key Bar Truth Table, BattleMenu Auto-Pause/Restore, Arena vs Solo HUD,
+--    Zero-HUD-Shake, 2/3-Digit Badge Scaling, Continuous KO Flyout, Audio Stop & Cross-Page Restore
+-- =========================================================================
+do
+    local stage, app, alog = mount_turtle_ui()
+    local bf = stage:GetChild("BattleFront")
+    local function node(p) return assert(stage:FindChild(p), "missing " .. p) end
+
+    -- Enter Arena, buy 3 pets for multi-event battle, feed Food1 (cross-page 15-node test), start Battle
+    click(stage, "LobbyFront/BtnArenaHit")
+    local shop = app.raw.session.run.shop
+    shop.gold = 20
+    click(stage, "OfferFront/Offer1/Hit")
+    click(stage, "TeamFront/Team1/Hit")
+    click(stage, "OfferFront/Offer2/Hit")
+    click(stage, "TeamFront/Team2/Hit")
+    click(stage, "OfferFront/Offer3/Hit")
+    click(stage, "TeamFront/Team3/Hit")
+    -- Test 2-digit & 3-digit Atk/Hp stat badge scaling in Shop & Battle!
+    shop.team[1].attack, shop.team[1].health = 18, 120
+    shop.foods[1] = {id = "apple", cost = 3, base_cost = 3, frozen = false}
+    click(stage, "OfferFront/Food1/Hit") -- activates shop_aim on all 15 BattleFront nodes
+    eq(bf.visible, true, "CP3: shop_aim active before battle")
+    click(stage, "ShopFront/BtnBattleHit")
+    click(stage, "Overlays/SettingsBody/ToggleSoundHit")
+    click(stage, "Overlays/SettingsBody/ToggleShakeHit")
+    click(stage, "Overlays/NameCommitHit")
+    eq(app.raw.screen, "battle", "CP3: entered Arena battle")
+
+    -- 3a. Top-right in Battle shows ONLY BtnLobby (BtnSettings/BtnCodex/BtnStandings hidden!)
+    eq(node("TopHud/BtnSettingsHit").active, false, "CP3: TopHud/BtnSettings hidden in battle")
+    eq(node("TopHud/BtnCodexHit").active, false, "CP3: TopHud/BtnCodex hidden in battle")
+    eq(node("TopHud/BtnStandingsHit").active, false, "CP3: TopHud/BtnStandings hidden in battle")
+    eq(node("TopHud/BtnLobbyHit").active, true, "CP3: TopHud/BtnLobby active as BattleMenu trigger")
+
+    -- 3b. Arena HUD: FIXED right frame, NO fabricated enemy hearts/wins, real round only!
+    eq(node("TopHud/LivesBg").x, 372, "CP3: Arena right HUD frame fixed at X=+372")
+    eq(node("TopHud/LivesBg").w, 496, "CP3: Arena right HUD frame fixed W=496")
+    eq(node("BattleFront/EnemyHeartIcon").visible, false, "CP3: Arena hides enemy heart icon")
+    eq(node("BattleFront/EnemyHeartVal").visible, false, "CP3: Arena hides enemy heart val")
+    eq(node("BattleFront/EnemyWinIcon").visible, false, "CP3: Arena hides enemy win icon")
+    eq(node("BattleFront/EnemyWinVal").visible, false, "CP3: Arena hides enemy win val")
+    eq(node("BattleFront/EnemyRoundIcon").visible, true, "CP3: Arena shows real enemy round icon")
+    eq(node("BattleFront/EnemyRoundVal").visible, true, "CP3: Arena shows real enemy round val")
+    eq(node("BattleFront/EnemyRoundVal").text, "1", "CP3: Arena enemy round val = 1")
+    -- 2-digit (0.94x), 3-digit (0.74x), and 1-digit (1.0x) badge scaling!
+    assert(math.abs(node("TeamFront/Team1/AtkVal").sx - 0.94) < 1e-4, "CP3: 2-digit Atk scales to 0.94x")
+    assert(math.abs(node("TeamFront/Team1/HpVal").sx - 0.94) < 1e-4, "CP3: 50-capped Hp scales to 0.94x")
+    local tmp_val = make_node("TmpStat")
+    common.set_stat_val(tmp_val, 120)
+    assert(math.abs(tmp_val.sx - 0.74) < 1e-4 and tmp_val.text == "120", "CP3: 3-digit stat scales to 0.74x")
+    common.set_stat_val(tmp_val, 5)
+    assert(math.abs(tmp_val.sx - 1.0) < 1e-4 and tmp_val.text == "5", "CP3: 1-digit stat resets to 1.0x")
+
+    -- 3c. AUTOPLAY ON (default): continuous playback + PAUSE-PLAY pauses immediately & stops audio
+    local bc = app.raw.battle_ctrl
+    eq(bc.auto_play, true, "CP3: AUTOPLAY defaults to ON")
+    eq(bc.paused, false, "CP3: Battle starts unpaused")
+    eq(node("BattleFront/BtnNextLabel").text, "自动开", "CP3: BtnNext shows 自动开")
+    eq(node("BattleFront/BtnNextIcon").imageColor, common.hex(common.THEME.cream), "CP3: AUTOPLAY ON icon is cream")
+    OnUpdate(0.40) -- advance 400ms into event #1 (start)
+    local t_mid = bc.clock_ms
+    assert(t_mid >= 390 and t_mid < 940, "CP3: continuous playback advanced into start event")
+    local stops_before = alog.stops
+    click(stage, "BattleFront/BtnPauseHit")
+    eq(bc.paused, true, "CP3: PAUSE-PLAY pauses immediately in AUTOPLAY ON")
+    eq(node("BattleFront/BtnPauseLabel").text, "继续", "CP3: paused label shows 继续")
+    eq(node("BattleFront/BtnPauseIcon").imageId, common.ICON_ID.play, "CP3: paused icon switches to play")
+    OnUpdate(0.50)
+    eq(bc.clock_ms, t_mid, "CP3: paused battle does not advance")
+
+    -- 3d. Turn AUTOPLAY OFF while ALREADY paused -> stays paused, NEVER advances!
+    click(stage, "BattleFront/BtnNextHit")
+    eq(bc.auto_play, false, "CP3: AUTOPLAY toggled OFF")
+    eq(bc.paused, true, "CP3: turning AUTOPLAY OFF while paused stays paused")
+    eq(node("BattleFront/BtnNextLabel").text, "手动步", "CP3: Manual mode shows 手动步")
+    eq(node("BattleFront/BtnNextIcon").imageColor, common.hex("#FFE234", 255), "CP3: Manual mode icon turns yellow")
+    OnUpdate(0.50)
+    eq(bc.clock_ms, t_mid, "CP3: turning AUTOPLAY OFF while paused NEVER advances")
+
+    -- 3e. Turn AUTOPLAY back ON (no modal) -> resumes continuous playback from current position!
+    click(stage, "BattleFront/BtnNextHit")
+    eq(bc.auto_play, true, "CP3: AUTOPLAY toggled back ON")
+    eq(bc.paused, false, "CP3: turning AUTOPLAY ON resumes playback when no modal open")
+    eq(node("BattleFront/BtnNextLabel").text, "自动开", "CP3: AUTOPLAY ON restores 自动开 label")
+    local evs = bc.plan.event_boundaries
+    assert(#evs >= 3, "CP3: battle must have >= 3 meaningful event boundaries")
+    -- Advance into event #2 (first clash, mid-windup)
+    while bc.clock_ms < evs[2].startMs + 100 do OnUpdate(0.05) end
+    assert(bc.clock_ms > evs[2].startMs and bc.clock_ms < evs[2].endMs, "CP3: inside event #2")
+    -- Turn AUTOPLAY OFF while PLAYING -> completes CURRENT meaningful event #2 then pauses cleanly at boundary!
+    click(stage, "BattleFront/BtnNextHit")
+    eq(bc.auto_play, false, "CP3: AUTOPLAY turned OFF mid-event #2")
+    eq(bc.paused, false, "CP3: does NOT stop mid-windup/hitstop/recoil")
+    eq(bc.player.stop_at_ms(), evs[2].endMs, "CP3: armed stop at end of current event #2")
+    for _ = 1, 200 do OnUpdate(0.016); if bc.paused then break end end
+    eq(bc.paused, true, "CP3: paused cleanly at end of event #2")
+    assert(math.abs(bc.clock_ms - evs[2].endMs) < 1e-3, "CP3: clock stopped exactly at event #2 boundary")
+
+    -- 3f. REWIND (BtnPrevHit): pauses, stops audio, jumps to previous event boundary #1 with ZERO RNG mutation!
+    local rng_before_rw = app.raw.session.run.battle_rng.state
+    click(stage, "BattleFront/BtnPrevHit")
+    eq(bc.paused, true, "CP3: REWIND pauses immediately")
+    assert(math.abs(bc.clock_ms - evs[1].endMs) < 1e-3, "CP3: REWIND jumped to event #1 boundary")
+    eq(app.raw.session.run.battle_rng.state, rng_before_rw, "CP3: REWIND never mutates RNG")
+    eq(next(bc.frame.ghosts), nil, "CP3: REWIND clears stale ghosts/VFX")
+
+    -- 3g. Manual mode click PLAY (BtnPauseHit): plays ONE complete event (#2), pause/resume mid-event finishes SAME target!
+    click(stage, "BattleFront/BtnPauseHit")
+    eq(bc.paused, false, "CP3: Manual PLAY begins stepping event #2")
+    eq(bc.player.stop_at_ms(), evs[2].endMs, "CP3: Manual step targets event #2 end")
+    OnUpdate(0.15)
+    local mid_step_t = bc.clock_ms
+    assert(mid_step_t > evs[1].endMs and mid_step_t < evs[2].endMs, "CP3: mid-way through manual step #2")
+    -- BattleMenu -> Return-Lobby Confirm mid-manual-event -> Cancel -> MUST resume completing SAME event #2!
+    click(stage, "TopHud/BtnLobbyHit")
+    eq(node("BattleMenu").visible, true, "CP3: TopHud/BtnLobbyHit opens BattleMenu")
+    eq(node("BattleMenu/BtnBattleReplayHit").active, true, "CP3: BattleMenu has Replay")
+    eq(node("BattleMenu/BtnBattleLobbyHit").active, true, "CP3: BattleMenu has Return Lobby")
+    click(stage, "BattleMenu/BtnBattleLobbyHit")
+    eq(app.raw.confirm_lobby_open, true, "CP3: BattleMenu Return Lobby opens ConfirmLobby")
+    eq(node("BattleMenu").visible, false, "CP3: BattleMenu hides when ConfirmLobby opens")
+    eq(bc.paused, true, "CP3: ConfirmLobby auto-pauses battle")
+    -- Turning AUTOPLAY back ON while ConfirmLobby is open MUST NOT start playing past modal!
+    app.set_battle_auto_play(true)
+    eq(bc.paused, true, "CP3: AUTOPLAY ON blocked while ConfirmLobby is open")
+    OnUpdate(0.40)
+    eq(bc.clock_ms, mid_step_t, "CP3: battle stays frozen while ConfirmLobby is open")
+    -- Cancel ConfirmLobby -> restores EXACT pre-modal state (auto_play=false, paused=false, stop_at_ms=evs[2].endMs)!
+    click(stage, "Overlays/BtnCloseHit")
+    eq(app.raw.confirm_lobby_open, false, "CP3: ConfirmLobby closed")
+    eq(bc.auto_play, false, "CP3: Cancel restored manual mode auto_play=false")
+    eq(bc.paused, false, "CP3: Cancel restored active manual step")
+    eq(bc.player.stop_at_ms(), evs[2].endMs, "CP3: Cancel preserved exact same manual target event #2")
+    -- Pause mid-event #2 manually, then resume -> still finishes SAME event #2!
+    click(stage, "BattleFront/BtnPauseHit")
+    eq(bc.paused, true, "CP3: manual mid-event pause")
+    -- Open & close ConfirmLobby TWICE while PAUSED -> MUST NEVER force originally paused battle to play!
+    for _ = 1, 2 do
+        click(stage, "TopHud/BtnLobbyHit")
+        click(stage, "BattleMenu/BtnBattleLobbyHit")
+        eq(bc.paused, true, "CP3: ConfirmLobby keeps battle paused")
+        click(stage, "Overlays/BtnCloseHit")
+        eq(bc.paused, true, "CP3: repeated ConfirmLobby cancel NEVER forces originally paused battle to play")
+    end
+    click(stage, "BattleFront/BtnPauseHit") -- resume manual event #2
+    eq(bc.paused, false, "CP3: resume manual event #2")
+    eq(bc.player.stop_at_ms(), evs[2].endMs, "CP3: resumed manual event still targets event #2 end")
+    for _ = 1, 200 do OnUpdate(0.016); if bc.paused then break end end
+    eq(bc.paused, true, "CP3: finished event #2 and paused cleanly")
+    assert(math.abs(bc.clock_ms - evs[2].endMs) < 1e-3, "CP3: stopped at exact event #2 boundary")
+
+    -- 3h. SPEED (BtnSpeedHit): cycles 1x -> 2x -> 3x -> 1x without restarting or resetting clock!
+    local clock_before_speed = bc.clock_ms
+    eq(bc.speed, 1, "CP3: initial speed 1x")
+    click(stage, "BattleFront/BtnSpeedHit")
+    eq(bc.speed, 2, "CP3: speed cycled to 2x")
+    eq(node("BattleFront/BtnSpeedLabel").text, "2x", "CP3: speed label 2x")
+    eq(bc.clock_ms, clock_before_speed, "CP3: speed change NEVER resets clock")
+    click(stage, "BattleFront/BtnSpeedHit")
+    eq(bc.speed, 3, "CP3: speed cycled to 3x")
+    eq(bc.clock_ms, clock_before_speed, "CP3: speed 3x NEVER resets clock")
+    click(stage, "BattleFront/BtnSpeedHit")
+    eq(bc.speed, 1, "CP3: speed wrapped to 1x")
+
+    -- 3i. BattleMenu REPLAY reuses exact record from 0 with ZERO double accounting!
+    local wins_before_rep = app.raw.session.run.wins
+    local lives_before_rep = app.raw.session.run.lives
+    local done_before_rep = app.raw.completed_battles
+    click(stage, "TopHud/BtnLobbyHit")
+    click(stage, "BattleMenu/BtnBattleReplayHit")
+    eq(app.raw.screen, "battle", "CP3: BattleMenu Replay stays in battle")
+    eq(app.raw.is_replaying_battle, true, "CP3: BattleMenu Replay marks is_replaying_battle")
+    eq(bc.clock_ms, 0, "CP3: BattleMenu Replay resets clock to 0")
+    eq(bc.paused, false, "CP3: BattleMenu Replay starts playing")
+    eq(bc.auto_play, true, "CP3: BattleMenu Replay resets AUTOPLAY ON")
+
+    -- Zero-HUD-shake & continuous KO flyout check during live playback!
+    local saw_world_shake = false
+    for _ = 1, 200 do
+        OnUpdate(0.016)
+        if app.raw.screen ~= "battle" then break end
+        eq(stage.x, 0, "CP3: Stage.x always 0 (zero HUD shake)")
+        eq(stage.y, 0, "CP3: Stage.y always 0 (zero HUD shake)")
+        eq(node("TopHud").x, 0, "CP3: TopHud.x stays 0")
+        eq(node("BattleFront").x, 0, "CP3: BattleFront.x stays 0")
+        if node("SceneBg").x ~= 0 or node("SceneBg").y ~= 0 then saw_world_shake = true end
+    end
+    assert(saw_world_shake, "CP3: world layers (SceneBg etc.) must shake during heavy combat while HUD stays static")
+
+    -- 3j. SKIP settles ONCE only, and Settlement Replay + Skip NEVER double-accounts!
+    app.raw.is_replaying_battle = false -- simulate first-time battle completion via Skip
+    app.raw.battle_ctrl:restart()
+    app.raw.screen = "battle"
+    click(stage, "BattleFront/BtnSkipHit")
+    eq(app.raw.screen, "settlement", "CP3: SKIP enters settlement")
+    local wins_after_settle = app.raw.session.run.wins
+    local lives_after_settle = app.raw.session.run.lives
+    local done_after_settle = app.raw.completed_battles
+    eq(done_after_settle, done_before_rep + 1, "CP3: first settle counts completed_battles once")
+    -- Replay from settlement -> Skip again -> ZERO extra wins/lives/completed_battles mutation!
+    click(stage, "SettlementFront/BtnReplayHit")
+    eq(app.raw.screen, "battle", "CP3: Settlement Replay re-enters battle")
+    eq(app.raw.is_replaying_battle, true, "CP3: Settlement Replay sets is_replaying_battle")
+    click(stage, "BattleFront/BtnSkipHit")
+    eq(app.raw.screen, "settlement", "CP3: Replay Skip returns to settlement")
+    eq(app.raw.session.run.wins, wins_after_settle, "CP3: Replay never double-adds wins")
+    eq(app.raw.session.run.lives, lives_after_settle, "CP3: Replay never double-deducts hearts")
+    eq(app.raw.completed_battles, done_after_settle, "CP3: Replay never double-counts completed_battles")
+
+    -- 3k. Cross-page restoration: Settlement -> Shop -> Almanac -> Shop -> Battle restores ALL 15 nodes + BtnNext AUTOPLAY!
+    click(stage, "SettlementFront/BtnNextRoundHit")
+    eq(app.raw.screen, "shop", "CP3: Round 2 shop")
+    -- Verify 1-digit shop pet resets AtkVal/HpVal scale cleanly back to 1.0x
+    local r2_shop = app.raw.session.run.shop
+    r2_shop.foods[1] = {id = "apple", cost = 3, base_cost = 3, frozen = false}
+    click(stage, "OfferFront/Food1/Hit") -- dirty BattleFront 15 nodes again
+    click(stage, "TopHud/BtnCodexHit")
+    eq(app.raw.screen, "petpedia", "CP3: opened Almanac")
+    click(stage, "PetpediaFront/BtnCloseHit")
+    eq(app.raw.screen, "shop", "CP3: closed Almanac back to Shop")
+    click(stage, "ShopFront/BtnBattleHit")
+    eq(app.raw.screen, "battle", "CP3: entered Round 2 battle after Feeding -> Almanac -> Shop")
+    eq(common.is_battle_front_aim_dirty(stage), false, "CP3: Battle cleared dirty flag on Round 2")
+    eq(node("BattleFront/BtnNextIcon").imageId, 100103, "CP3: BtnNextIcon sprite restored")
+    eq(node("BattleFront/BtnNextIcon").imageColor, common.hex(common.THEME.cream), "CP3: BtnNextIcon color restored")
+    eq(node("BattleFront/BtnNextLabel").text, "自动开", "CP3: BtnNextLabel restored to 自动开")
+    eq(node("BattleFront/BtnNextIcon").sx, 1, "CP3: BtnNextIcon scale restored to 1")
+    eq(node("BattleFront/BtnNextIcon").rz, 0, "CP3: BtnNextIcon rotation restored to 0")
+
+    -- 3l. Solo Room HUD: real EnemyHeartVal, EnemyWinVal, EnemyRoundVal + pre->post transition + default_speed inheritance!
+    click(stage, "TopHud/BtnLobbyHit")
+    click(stage, "BattleMenu/BtnBattleLobbyHit")
+    click(stage, "Overlays/BtnConfirmHit")
+    -- Set default_speed = 2 in Settings, then start a new Solo Room run -> battle must inherit 2x!
+    click(stage, "LobbyFront/BtnSettingsHit")
+    click(stage, "Overlays/SettingsBody/ToggleShakeHit") -- 2x button
+    click(stage, "Overlays/BtnCloseHit")
+    eq(app.raw.settings.default_speed, 2, "CP3: settings default_speed = 2")
+    click(stage, "LobbyFront/BtnRoomHit")
+    click(stage, "Overlays/BtnConfirmHit") -- abandon Arena, start Solo Room
+    eq(app.raw.screen, "shop", "CP3: started Solo Room")
+    click(stage, "OfferFront/Offer1/Hit")
+    click(stage, "TeamFront/Team1/Hit")
+    click(stage, "ShopFront/BtnBattleHit")
+    click(stage, "Overlays/SettingsBody/ToggleSoundHit")
+    click(stage, "Overlays/SettingsBody/ToggleShakeHit")
+    click(stage, "Overlays/NameCommitHit")
+    eq(app.raw.screen, "battle", "CP3: entered Solo Room battle")
+    eq(app.raw.battle_ctrl.speed, 2, "CP3: new run inherits settings.default_speed = 2x")
+    eq(node("BattleFront/BtnSpeedLabel").text, "2x", "CP3: speed label reflects inherited 2x")
+    eq(node("BattleFront/EnemyHeartIcon").visible, true, "CP3: Solo Room shows real enemy heart icon")
+    eq(node("BattleFront/EnemyHeartVal").visible, true, "CP3: Solo Room shows real enemy heart val")
+    eq(node("BattleFront/EnemyWinIcon").visible, true, "CP3: Solo Room shows real enemy win icon")
+    eq(node("BattleFront/EnemyWinVal").visible, true, "CP3: Solo Room shows real enemy win val")
+    eq(node("BattleFront/EnemyRoundIcon").visible, true, "CP3: Solo Room shows real enemy round icon")
+    eq(node("BattleFront/EnemyRoundVal").visible, true, "CP3: Solo Room shows real enemy round val")
+    eq(node("BattleFront/EnemyHeartVal").text, "5", "CP3: Solo Room pre-battle enemy lives = 5")
+    eq(node("BattleFront/EnemyWinVal").text, "0", "CP3: Solo Room pre-battle enemy wins = 0")
+    eq(node("BattleFront/EnemyRoundVal").text, "1", "CP3: Solo Room pre-battle enemy round = 1")
+    -- Step to final event boundary (result) and verify hud_phase flips pre -> post!
+    local sbc = app.raw.battle_ctrl
+    local sevs = sbc.plan.event_boundaries
+    sbc.player.seek_event(#sevs)
+    sbc.frame = sbc.player.update(0)
+    sbc.clock_ms = sbc.player.clock_ms()
+    eq(sbc:view_model().hud_phase, "post", "CP3: result frame switches hud_phase to post")
+end
+
 -- Verify ZERO illegal .imageType writes on 100002..100006 across the entire suite
 eq(#illegal_image_type_writes, 0, "NEVER write .imageType on 100002..100006")
 
-print("wave2 aim, battle de-logging, and scrim alignment tests passed")
+print("wave2 aim, battle de-logging, CP3 O4/O5 playback, and scrim alignment tests passed")

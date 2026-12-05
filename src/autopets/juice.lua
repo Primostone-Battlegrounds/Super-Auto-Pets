@@ -1552,6 +1552,9 @@ function M.player(plan, opts)
     function p.clear_event_stop()
         stop_at_ms, pending_stop_at_ms = nil, nil
     end
+    function p.set_event_stop(s, ps)
+        stop_at_ms, pending_stop_at_ms = s, ps
+    end
     function p.set_stop_at_current_event_end()
         if paused then return nil end
         if stop_at_ms ~= nil and stop_at_ms > clock + 1e-6 then

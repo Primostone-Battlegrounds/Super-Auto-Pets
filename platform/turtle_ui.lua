@@ -25,7 +25,7 @@ local close_binding, update_close_hit, close_down, next_close_expiry = nil, nil,
 local bindings, standings_open, idle_clock, drag = {}, false, 0, nil
 local shop_presses, cancelled_shop_presses, cancelled_shop_order = {}, {}, 0
 local food_offset, last_shop_round, last_fb_seq, feedback_ttl = 0, nil, 0, 0
-local last_bgm_enabled, last_bgm_track = nil, nil
+local last_bgm_enabled, last_bgm_track, last_screen = nil, nil, nil
 local press_pops = {}
 local PRESS_POP_DURATION = 0.12
 
@@ -186,12 +186,17 @@ local function close_all_overlays()
     app.close_abandon(); app.close_mode_intro()
 end
 local function return_to_lobby()
+    if audio then audio.stop() end
     app.return_to_lobby()
     if online_ctl and online_ctl.query_lobby then online_ctl.query_lobby() end
 end
 local function request_return_to_lobby()
     standings_open = false
-    if raw_client and (raw_client.screen == "shop" or raw_client.screen == "battle" or raw_client.screen == "settlement") then
+    if raw_client and raw_client.screen == "battle" then
+        if app.toggle_battle_menu then app.toggle_battle_menu(false) end
+        if audio then audio.stop() end
+        app.toggle_confirm_lobby(true)
+    elseif raw_client and (raw_client.screen == "shop" or raw_client.screen == "settlement") then
         app.toggle_confirm_lobby(true)
     else return_to_lobby() end
 end
@@ -404,6 +409,8 @@ local function refresh_all()
     if not app or not stage then return end
     local vm = app.view_model()
     local scr = vm.screen
+    if last_screen == "battle" and scr ~= "battle" and scr ~= "settlement" and audio then audio.stop() end
+    last_screen = scr
     common.set_meadow_mode(stage, scr)
     if scr ~= "battle" then
         stage:SetAnchoredPosition(0, 0)
@@ -482,7 +489,9 @@ local function refresh_all()
         if drag and is_room_stock_drag(vm, drag) and not ov_open and can_preview_shop_drag(vm, drag) then
             ui_shop.render_drag_preview(stage, pool, vm, drag, feedback_ttl > 0)
         end
-    elseif scr == "battle" then ui_battle.render(stage, pool, vm, raw_client.pet_index, idle_clock)
+    elseif scr == "battle" then
+        ui_battle.render(stage, pool, vm, raw_client.pet_index, idle_clock)
+        if ui_overlays.render_battle_menu then ui_overlays.render_battle_menu(stage, vm) end
     elseif scr == "settlement" then
         local scrim = common.opt_child(stage, "ModalScrim")
         if scrim and not ov_open then
@@ -1007,7 +1016,10 @@ local function wire_overlay_stage()
             on_node_click(node, path, fn, name_action, can_click, true)
         end,
         on_settlement_replay = function()
-            if raw_client.last_settlement and raw_client.last_settlement.can_replay_battle then app.replay_battle() end
+            if raw_client.last_settlement and raw_client.last_settlement.can_replay_battle then
+                if audio then audio.stop() end
+                app.replay_battle()
+            end
         end,
         on_settlement_next = function()
             food_offset, last_shop_round, feedback_ttl = 0, nil, 0
@@ -1033,6 +1045,7 @@ local function wire_overlay_stage()
         end,
         can_settlement_next = function() return raw_client.screen == "settlement" end,
         on_battle_replay = function()
+            if audio then audio.stop() end
             if app.replay_battle then app.replay_battle() end
         end,
         on_return_lobby = request_return_to_lobby,
@@ -1167,8 +1180,18 @@ local function wire_all()
         standings_open = not standings_open
     end)
     on_click("TopHud/BtnCodexHit", function() standings_open = false; app.open_petpedia({category = "all", clear_tier = true, page_size = 10, page = 1}) end)
-    on_click("TopHud/BtnSettingsHit", function() standings_open = false; app.open_settings() end)
-    on_click("TopHud/BtnLobbyHit", request_return_to_lobby)
+    on_click("TopHud/BtnSettingsHit", function()
+        standings_open = false
+        if raw_client and raw_client.screen == "battle" and audio then audio.stop() end
+        app.open_settings()
+    end)
+    on_click("TopHud/BtnLobbyHit", function()
+        if raw_client and raw_client.screen == "battle" and app.toggle_battle_menu then
+            app.toggle_battle_menu()
+        else
+            request_return_to_lobby()
+        end
+    end)
 
     -- Shop slots & dock CTAs
     for i = 1, 5 do
@@ -1247,13 +1270,20 @@ local function wire_all()
         return not app.room_battle_input_blocked()
     end)
 
-    -- Battle Playback
-    on_click("BattleFront/BtnPrevHit", function() app.step_battle_prev() end)
+    -- Battle Playback (O4 5-key bar: REWIND / PAUSE-PLAY / AUTOPLAY / SPEED / SKIP)
+    on_click("BattleFront/BtnPrevHit", function()
+        if audio then audio.stop() end
+        app.rewind_battle()
+    end)
     on_click("BattleFront/BtnPauseHit", function()
+        if app.toggle_battle_menu then app.toggle_battle_menu(false) end
         app.toggle_battle_pause()
         if raw_client and raw_client.battle_ctrl and raw_client.battle_ctrl.paused and audio then audio.stop() end
     end)
-    on_click("BattleFront/BtnNextHit", function() app.step_battle_next() end)
+    on_click("BattleFront/BtnNextHit", function()
+        if app.toggle_battle_menu then app.toggle_battle_menu(false) end
+        app.toggle_battle_auto_play()
+    end)
     on_click("BattleFront/BtnSpeedHit", function()
         local cur = raw_client.battle_ctrl and raw_client.battle_ctrl.speed or 1
         app.set_battle_speed(cur == 1 and 2 or cur == 2 and 3 or 1)
@@ -1397,7 +1427,7 @@ function OnDestroy()
         if b[1] and b[1].alive then pcall(function() b[1]:RemoveCursorEventListener(b[2], b[3]) end) end
     end
     bindings, confirm_down, close_down, cancelled_shop_presses = {}, {}, {}, {}
-    next_close_expiry, last_bgm_enabled, last_bgm_track = nil, nil, nil
+    next_close_expiry, last_bgm_enabled, last_bgm_track, last_screen = nil, nil, nil, nil
     solo_terminal_exit, solo_exit_failed_session, overlay_wired_stage = nil, nil, nil
     if pool then pool.clear_all() end
     app, raw_client, pool, audio, online_ctl, achievements_tracker, stage, root = nil, nil, nil, nil, nil, nil, nil, nil

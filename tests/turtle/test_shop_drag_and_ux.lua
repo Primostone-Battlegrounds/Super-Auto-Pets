@@ -243,6 +243,11 @@ local function build_mock_root()
         make_node("BattleFront", 0, 0, 1280, 720, bf_ch),
         make_node("SettlementFront", 0, 0, 1280, 720, settle_ch),
         make_node("PetpediaFront", 0, 0, 1280, 720, codex_front),
+        make_node("BattleMenu", 489, 202, 256, 136, {
+            make_node("MenuBg"),
+            make_node("BtnBattleReplayBg"), make_node("BtnBattleReplayLabel"), make_node("BtnBattleReplayHit"),
+            make_node("BtnBattleLobbyBg"), make_node("BtnBattleLobbyLabel"), make_node("BtnBattleLobbyHit"),
+        }),
         make_node("Overlays", 0, 0, 1280, 720, ov_ch),
     })
     for i = 1, common.LIFE_HEART_SLOTS do
@@ -1771,11 +1776,13 @@ do
     tap("LobbyFront/BtnContinueHit")
     assert(test_client.screen == "shop" and #test_client.session.run.shop.team == 4)
 
-    -- Enter Battle -> Return to Lobby -> Continue resumes Battle
+    -- Enter Battle -> BattleMenu -> Return to Lobby -> Continue resumes Battle
     assert(test_client:submit_turn())
     OnEnable()
     assert(test_client.screen == "battle")
     tap("TopHud/BtnLobbyHit")
+    assert(p("BattleMenu").visible, "BtnLobbyHit opens BattleMenu in battle")
+    tap("BattleMenu/BtnBattleLobbyHit")
     tap("Overlays/BtnConfirmHit")
     assert(test_client.screen == "lobby")
     tap("LobbyFront/BtnContinueHit")
