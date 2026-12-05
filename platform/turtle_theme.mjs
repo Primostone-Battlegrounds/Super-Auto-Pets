@@ -139,7 +139,6 @@ export const PALETTE = {
   woodSignFill: '#E08C38',
   woodSignPost: '#7B431E',
   woodSignInk: '#261206',
-  titleRibbonBg: '#DE8937',
 
   // Primary orange buttons, secondary cream buttons & top-right icon buttons
   orangePrimary: '#FF7C18',

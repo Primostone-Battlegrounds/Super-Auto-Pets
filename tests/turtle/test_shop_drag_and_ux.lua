@@ -143,7 +143,7 @@ local function build_mock_root()
     add_all(hud_ch, make_btn("BtnSettings"))
     add_all(hud_ch, make_btn("BtnLobby"))
 
-    local lobby_ch = { make_node("TitleText"), make_node("TitleRibbonBg"), make_node("Subtitle"), make_node("LobbyTip") }
+    local lobby_ch = { make_node("TitleText"), make_node("LobbyTip") }
     for _, b in ipairs({"BtnRoom", "BtnArena", "BtnDuel", "BtnContinue", "BtnAbandon", "BtnCodex", "BtnGuide", "BtnSettings", "BtnExit"}) do
         add_all(lobby_ch, make_btn(b))
     end
@@ -1644,7 +1644,7 @@ do
 
     -- O1: Clean Home vertical stack & Baton 2 labels
     assert(p("LobbyFront/TitleText").text == "小动物自走棋")
-    assert(p("LobbyFront/Subtitle").text == "龟龟包 · 经典模式")
+    assert(p("LobbyFront/TitleRibbonBg") == nil and p("LobbyFront/Subtitle") == nil)
     assert(p("LobbyFront/BtnArenaBg").x == 0 and p("LobbyFront/BtnArenaBg").y == -39)
     assert(p("LobbyFront/BtnRoomBg").x == 0 and p("LobbyFront/BtnRoomBg").y == -114)
     assert(p("LobbyFront/BtnCodexLabel").text == "图鉴")
