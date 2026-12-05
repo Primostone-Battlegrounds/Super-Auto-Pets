@@ -579,7 +579,9 @@ function buildPetpediaFront() {
 
   const gridChildren = [
     ...LAYOUT_COORDS.codexGridY.map((y, i) =>
-      txt(`RowHead${i + 1}`, [-367, y], [78, 40], '', 22, PALETTE.inkText, { visible: false, autoSize: false })),
+      txt(`RowHead${i + 1}`, [-367, y], [58, 58], '', 13, PALETTE.inkText, {
+        visible: false, autoSize: false, minFontSize: 13, background: PALETTE.hudBadgeBg,
+      })),
     txt('DetailHeader', [280, 46], [132, 38], '', 19, PALETTE.inkText, { align: 'left' }),
     txt('DetailTierVal', [376, 46], [52, 34], '★1', 16, PALETTE.creamText, {
       background: '#4C8B48', backgroundOpacity: 0.94,
@@ -600,7 +602,7 @@ function buildPetpediaFront() {
     const cx = LAYOUT_COORDS.codexGridX[(i - 1) % LAYOUT_COORDS.codexGridX.length];
     const cy = LAYOUT_COORDS.codexGridY[Math.floor((i - 1) / LAYOUT_COORDS.codexGridX.length)];
     gridChildren.push(
-      txt(`CardLabel${i}`, [cx, cy - 27], [110, 25], '', 16, PALETTE.inkText),
+      txt(`CardLabel${i}`, [cx, cy - 27], [120, 25], '', 16, PALETTE.inkText),
       hit(`CardHit${i}`, [cx, cy], [110, 84]),
     );
   }

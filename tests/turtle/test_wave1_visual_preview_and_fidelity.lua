@@ -633,8 +633,8 @@ do
         eq(hit.y, common.COORDS.codex_grid_y[expected_row], "Horizontal row hit tracks the displayed card")
         eq(it.tier, 1, "First pet rows contain only tier 1")
     end
-    eq(ped_front:GetChild("RowHead1").text, "⚀ 1", "First row is marked with a tier 1 die")
-    eq(ped_front:GetChild("RowHead2").text, "⚀ 1", "Second row continues tier 1")
+    eq(ped_front:GetChild("RowHead1").text, "●", "First row is marked with a tier 1 die")
+    eq(ped_front:GetChild("RowHead2").text, "●", "Second row continues tier 1")
 
     -- Right detail panel (Cricket 1/3) coexists cleanly with ShopFront/Tooltip/Preview* (Zombie Cricket 1/1)
     local d_slot = team_front:GetChild("Team1")

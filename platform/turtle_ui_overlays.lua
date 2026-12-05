@@ -679,7 +679,16 @@ local function render_petpedia_preview(stage, pool, preview)
 end
 
 local CODEX_DETAIL_HIDE = {"LvPill", "PerkIcon", "HpRim"}
-local TIER_DICE = {[0] = "非阶位", "⚀ 1", "⚁ 2", "⚂ 3", "⚃ 4", "⚄ 5", "⚅ 6"}
+-- The pinned renderer has solid dots and CJK spacing, but lacks Unicode die faces.
+local TIER_DICE = {
+    [0] = "非阶位",
+    "●",
+    "●　\n　●",
+    "●　　\n　●　\n　　●",
+    "●　●\n●　●",
+    "●　●\n●\n●　●",
+    "●　●\n●　●\n●　●",
+}
 
 local function has_base_unit_stats(it)
     local k = it and (it.kind or it.entry_kind)

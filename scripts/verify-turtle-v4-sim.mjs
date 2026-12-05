@@ -823,8 +823,9 @@ for (const cfg of [
     const lbl = readText(`Stage/PetpediaFront/CardLabel${i}`);
     assert.ok(lbl && !lbl.includes('攻') && !lbl.includes('命'), `TASK-68: CardLabel${i} must not contain 攻/命 text (got ${lbl})`);
   }
-  assert.equal(readText('Stage/PetpediaFront/RowHead1'), '⚀ 1');
-  assert.equal(readText('Stage/PetpediaFront/RowHead2'), '⚀ 1');
+  const rowPips = row => (readText(`Stage/PetpediaFront/RowHead${row}`).match(/●/gu) || []).length;
+  assert.equal(rowPips(1), 1);
+  assert.equal(rowPips(2), 1);
   assert.equal(findControl('Stage/PetpediaFront/RowHead3').visible, false);
   assert.equal(findControl('Stage/TeamFront/Team1/AtkFace').imageId, 110018, 'TASK-68: Detail AtkFace must use 110018 fist');
   assert.equal(findControl('Stage/TeamFront/Team1/HpFace').imageId, 103102, 'TASK-68: Detail HpFace must use 103102 heart');
@@ -866,17 +867,14 @@ for (const cfg of [
     click('Stage/PetpediaFront/TabFoodsHit');
     assert.equal(findControl('Stage/OfferFront').visible, false, 'TASK-68: Foods must hide OfferFront stat badges');
     assert.equal(findControl('Stage/TeamFront').visible, false, 'TASK-68: Foods must hide TeamFront detail badges');
+    report.push(await auditAndCapture(`sim-petpedia-foods-page1-${cfg.tag}.png`, `Petpedia Foods Long Names (${cfg.tag})`));
     click('Stage/PetpediaFront/BtnNextPageHit');
     assert.match(readText('Stage/PetpediaFront/PageInfo'), /第 2 \/ 4 页/);
-    assert.equal(readText('Stage/PetpediaFront/RowHead1'), '⚀ 1');
-    assert.equal(readText('Stage/PetpediaFront/RowHead2'), '⚁ 2');
-    assert.equal(readText('Stage/PetpediaFront/RowHead3'), '⚂ 3');
+    assert.deepEqual([1, 2, 3].map(rowPips), [1, 2, 3]);
     report.push(await auditAndCapture(`sim-petpedia-foods-${cfg.tag}.png`, `Petpedia Foods (${cfg.tag})`));
     click('Stage/PetpediaFront/BtnNextPageHit');
-    assert.equal(readText('Stage/PetpediaFront/RowHead1'), '⚂ 3');
-    assert.equal(readText('Stage/PetpediaFront/RowHead2'), '⚃ 4');
-    assert.equal(readText('Stage/PetpediaFront/RowHead3'), '⚄ 5');
-    assert.equal(readText('Stage/PetpediaFront/RowHead4'), '⚅ 6');
+    assert.deepEqual([1, 2, 3, 4].map(rowPips), [3, 4, 5, 6]);
+    report.push(await auditAndCapture(`sim-petpedia-foods-page3-${cfg.tag}.png`, `Petpedia Foods Tier Rows (${cfg.tag})`));
     click('Stage/PetpediaFront/TabPerksHit');
     assert.equal(findControl('Stage/OfferFront').visible, false, 'TASK-68: Perks must hide OfferFront stat badges');
     assert.equal(findControl('Stage/TeamFront').visible, false, 'TASK-68: Perks must hide TeamFront detail badges');
