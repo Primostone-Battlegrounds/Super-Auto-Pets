@@ -257,7 +257,7 @@ export function img(name, position, size, colour, image = IMG.rect, opts = {}) {
 
 export function txt(name, position, size, content = '', fontSize = 18, colour = PALETTE.inkText, opts = {}) {
   const safeFont = Math.max(opts.minFontSize ?? 16, fontSize);
-  const safeH = Math.max(size[1], textHeight(safeFont, opts.lines ?? 1));
+  const safeH = opts.exactHeight ? size[1] : Math.max(size[1], textHeight(safeFont, opts.lines ?? 1));
   const {
     align = 'centre',
     valign = 'middle',

@@ -12,7 +12,7 @@ M.COORDS = {
     shop_offer_x = {-365, -256, -147, -38, 70}, shop_food_x = {224, 333},
     shop_reward_x = 454, shop_shelf_y = -132,
     shop_offer_hit_w = 100, shop_offer_hit_h = 152,
-    shop_tooltip = {x = 0, y = 0, w = 360, h = 142, subject_x = -137, subject_from_top = 36},
+    shop_tooltip = {x = 0, y = 0, w = 360, h = 144, subject_x = -137, subject_from_top = 36},
     shop_reroll = {x = -479, y = -296, w = 275, h = 90},
     shop_battle = {x = 456, y = -296, w = 322, h = 90},
     shop_ctx_single = {x = 0, y = -296, w = 220, h = 60},
@@ -1002,14 +1002,14 @@ function M.render_tooltip_preview(tip_box, pool, preview, opts)
         if preview.count and preview.count > 1 then
             title = title .. " ×" .. tostring(preview.count)
         end
-        nm:SetAnchoredPosition(text_x, cy + (compact and 21 or 24))
-        if nm.SetSizeDelta then nm:SetSizeDelta(text_w, 30) end
+        nm:SetAnchoredPosition(text_x, cy + (compact and 20 or 24))
+        if nm.SetSizeDelta then nm:SetSizeDelta(text_w, compact and 24 or 30) end
         nm.text = title
         M.set_img_vis(nm, true)
     end
     if ds then
-        ds:SetAnchoredPosition(text_x, cy - (compact and 6 or 14))
-        if ds.SetSizeDelta then ds:SetSizeDelta(text_w, compact and 54 or 56) end
+        ds:SetAnchoredPosition(text_x, cy - 14)
+        if ds.SetSizeDelta then ds:SetSizeDelta(text_w, compact and 42 or 56) end
         ds.text = M.normalize_stat_text(preview.desc or "")
         M.set_img_vis(ds, true)
     end
