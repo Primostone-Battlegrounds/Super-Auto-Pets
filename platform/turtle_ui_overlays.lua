@@ -665,12 +665,22 @@ local function render_petpedia_preview(stage, pool, preview)
         vis(opt(sf, SHOP_HITS_FOR_PETPEDIA[i]), false)
     end
     vis(tip_box, true)
-    tip_box:SetAnchoredPosition(346, -226)
-    if tip_box.SetSizeDelta then tip_box:SetSizeDelta(268, 86) end
+    tip_box:SetAnchoredPosition(346, -204)
+    if tip_box.SetSizeDelta then tip_box:SetSizeDelta(268, 130) end
     for i = 1, #TIP_HIDE_FOR_PETPEDIA do
         ivis(opt(tip_box, TIP_HIDE_FOR_PETPEDIA[i]), false)
     end
-    return common.render_tooltip_preview(tip_box, pool, preview, {y = 0, width = 268, height = 86})
+    local shown = common.render_tooltip_preview(tip_box, pool, preview, {y = 0, width = 268, height = 130})
+    local name, desc = opt(tip_box, "PreviewName"), opt(tip_box, "PreviewDesc")
+    if name then
+        name:SetAnchoredPosition(41, 44)
+        if name.SetSizeDelta then name:SetSizeDelta(178, 30) end
+    end
+    if desc then
+        desc:SetAnchoredPosition(41, -17)
+        if desc.SetSizeDelta then desc:SetSizeDelta(178, 92) end
+    end
+    return shown
 end
 
 local CODEX_DETAIL_HIDE = {"LvPill", "PerkIcon", "HpRim"}
@@ -887,7 +897,7 @@ function M.render_petpedia(stage, pool, vm)
         local showed_preview = render_petpedia_preview(stage, pool, preview)
         local skills_n = ped_child(front, "CodexGrid", "DetailSkills")
         if skills_n then
-            local top, bottom = show_levels and -71 or -17, showed_preview and -180 or -269
+            local top, bottom = show_levels and -71 or -17, showed_preview and -138 or -269
             skills_n:SetAnchoredPosition(346, (top + bottom) / 2)
             if skills_n.SetSizeDelta then skills_n:SetSizeDelta(250, top - bottom) end
             local desc = sel.desc and (sel.desc[level] or sel.desc[1]) or sel.desc_lv1

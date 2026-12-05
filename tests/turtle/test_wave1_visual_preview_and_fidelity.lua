@@ -492,6 +492,13 @@ do
     assert(not sf:GetChild("BtnRerollBg").visible and not sf:GetChild("BtnBattleBg").visible and not sf:GetChild("FrontSign").visible,
         "Petpedia preview reuse must NOT leak ShopFront buttons or signs")
 
+    assert(app:select_petpedia_item("mushroom", "food"))
+    ui_overlays.render_petpedia(stage, pool, app:view_model(), app.pet_index)
+    local long = tip:GetChild("PreviewDesc")
+    assert(long.visible and long.text:find("继承经验与已用次数", 1, true), "Long related effect keeps its trailing conditions")
+    eq(long.w, 178, "Catalog preview provides width for long CJK text")
+    eq(long.h, 92, "Catalog preview reserves four full text lines")
+
     -- Switching to an entry without preview (e.g. ant) hides PreviewBg cleanly
     assert(app:select_petpedia_item("ant", "pet"))
     ui_overlays.render_petpedia(stage, pool, app:view_model(), app.pet_index)
@@ -505,6 +512,7 @@ end
 do
     local app = client_mod.new({ seed = 7 })
     assert(app:start_mode("arena"))
+    assert(app.session.run.shop:summon_shop("cricket", 1))
     local stage = make_full_stage()
     local pool = common.new_portrait_pool(stage, app.art)
 
@@ -530,7 +538,13 @@ do
 
     -- Close Petpedia and return to Shop: all 5 visual controls active=true & TeamPad1..5 restored to circle (100002)
     assert(app:close_petpedia())
+    assert(app:select_shop_slot("team", 1))
     ui_shop.render(stage, pool, app:view_model())
+    local shop_preview = sf:GetChild("Tooltip"):GetChild("PreviewDesc")
+    assert(shop_preview.visible, "Shop's related preview remains visible after returning from catalog")
+    eq(shop_preview.w, 268, "Shop related preview restores its full-width geometry")
+    eq(shop_preview.h, 56, "Shop related preview restores its detail-card height")
+    eq(shop_preview.y, -77, "Shop related preview restores its local anchor")
     for _, name in ipairs(shop_visual_controls) do
         eq(sf:GetChild(name).active, true, "P0-1: ShopFront/" .. name .. " must remain active=true after Petpedia -> Shop")
     end
