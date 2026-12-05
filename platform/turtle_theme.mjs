@@ -390,8 +390,10 @@ export function btn3D(name, position, size, label, plateId, plateTint = PALETTE.
 
 // Flat compact pill button (2 controls: Label + Hit) for tabs/toggles/secondary actions
 export function pillFlat(name, position, size, label, bg, textColour = PALETTE.orangeInk, fontSize = 16, opts = {}) {
+  const primary = bg === PALETTE.orangePrimary;
   return [
-    txt(`${name}Label`, position, [size[0], Math.max(size[1], textHeight(fontSize, 1))], label, fontSize, textColour, {
+    txt(`${name}Label`, position, [size[0], Math.max(size[1], textHeight(fontSize, 1))], label, fontSize,
+      primary ? PALETTE.primaryInk : textColour, {
       background: bg,
       backgroundOpacity: opts.bgOpacity ?? 0.96,
       outline: opts.outline ?? false,

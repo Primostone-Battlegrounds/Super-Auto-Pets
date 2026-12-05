@@ -1307,10 +1307,10 @@ function tests.cp2b_almanac_leaderboard_settings_settlement()
         assert(semantic_text(sf:GetChild("BtnNextRoundLabel")) == "再来一局", "finale primary button must be 再来一局, never 下一轮")
         if fc.want == "solo_eliminated" then
             assert(sf:GetChild("BtnFastForwardHit").active == true, "solo_eliminated before room end must expose BtnFastForward")
-            assert(sf:GetChild("BtnFastForwardLabel").text == "快进查看房间最终排行")
+            assert(semantic_text(sf:GetChild("BtnFastForwardLabel")) == "快进查看房间最终排行")
         elseif fc.want == "solo_champion" then
             assert(sf:GetChild("BtnFastForwardHit").active == true, "solo_champion exposes final room standings button")
-            assert(sf:GetChild("BtnFastForwardLabel").text == "查看房间最终排行")
+            assert(semantic_text(sf:GetChild("BtnFastForwardLabel")) == "查看房间最终排行")
         else
             assert(sf:GetChild("BtnFastForwardHit").active == false, "arena finale hides room standings fast-forward")
         end

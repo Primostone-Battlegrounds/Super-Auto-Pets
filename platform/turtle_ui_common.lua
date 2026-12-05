@@ -288,21 +288,6 @@ function M.set_meadow_mode(stage, scr)
     M.set_img_vis(M.opt_child(bg, "SignBattlePost"), show_sign)
     M.set_img_vis(M.opt_child(bg, "SignBattleBoard"), show_sign)
 
-    local show_flower = scr == "lobby" or scr == "battle"
-    local fl = M.opt_child(bg, "FgFlower")
-    if fl then
-        M.set_img_vis(fl, show_flower)
-        if show_flower then
-            if scr == "lobby" then fl:SetAnchoredPosition(-566, -156) else fl:SetAnchoredPosition(-580, -238) end
-        end
-    end
-    local fr = M.opt_child(bg, "FgFlowerR")
-    if fr then
-        M.set_img_vis(fr, show_flower)
-        if show_flower then
-            if scr == "lobby" then fr:SetAnchoredPosition(566, -156) else fr:SetAnchoredPosition(580, -238) end
-        end
-    end
 end
 
 function M.set_plate_image(node, image_id, color)

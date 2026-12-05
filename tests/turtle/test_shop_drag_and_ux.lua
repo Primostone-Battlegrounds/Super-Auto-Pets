@@ -1644,14 +1644,14 @@ do
     local tap = function(n) p(n):fire("CursorClick") end
 
     -- O1: Clean Home vertical stack & Baton 2 labels
-    assert(p("LobbyFront/TitleText").text == "小动物自走棋")
+    assert(semantic_text(p("LobbyFront/TitleText")) == "小动物自走棋")
     assert(p("LobbyFront/TitleRibbonBg") == nil and p("LobbyFront/Subtitle") == nil)
     assert(p("LobbyFront/BtnArenaBg").x == 0 and p("LobbyFront/BtnArenaBg").y == -39)
     assert(p("LobbyFront/BtnRoomBg").x == 0 and p("LobbyFront/BtnRoomBg").y == -114)
-    assert(p("LobbyFront/BtnCodexLabel").text == "图鉴")
-    assert(p("LobbyFront/BtnGuideLabel").text == "玩法指引")
-    assert(p("LobbyFront/BtnSettingsLabel").text == "设置")
-    assert(p("LobbyFront/BtnExitLabel").text == "退出游戏")
+    assert(semantic_text(p("LobbyFront/BtnCodexLabel")) == "图鉴")
+    assert(semantic_text(p("LobbyFront/BtnGuideLabel")) == "玩法指引")
+    assert(semantic_text(p("LobbyFront/BtnSettingsLabel")) == "设置")
+    assert(semantic_text(p("LobbyFront/BtnExitLabel")) == "退出游戏")
     assert(not p("LobbyFront/BtnContinueHit").active and not p("LobbyFront/BtnAbandonHit").active)
 
     -- Start Arena -> fill all 13 shop sources (5 team + 5 pets + 2 foods + 1 reward)
@@ -1701,8 +1701,8 @@ do
     tap("OfferFront/Offer2/Hit")
     assert(test_client.shop_ctrl.selection and test_client.shop_ctrl.selection.kind == "pet" and test_client.shop_ctrl.selection.index == 2)
     assert(p("ShopFront/Tooltip/Header").text:find("蟋蟀", 1, true))
-    assert(p("ShopFront/BtnCtxPrimaryHit").active and p("ShopFront/BtnCtxPrimaryLabel").text == "购买 (3金)")
-    assert(p("ShopFront/BtnCtxActionHit").active and p("ShopFront/BtnCtxActionLabel").text == "冻结")
+    assert(p("ShopFront/BtnCtxPrimaryHit").active and semantic_text(p("ShopFront/BtnCtxPrimaryLabel")) == "购买 (3金)")
+    assert(p("ShopFront/BtnCtxActionHit").active and semantic_text(p("ShopFront/BtnCtxActionLabel")) == "冻结")
     p("TeamFront/Team1/Hit"):fire("CursorEnter")
     assert(p("ShopFront/Tooltip/Header").text:find("鱼", 1, true), "hover must preview hovered Team1")
     assert(test_client.shop_ctrl.selection.kind == "pet" and test_client.shop_ctrl.selection.index == 2,
@@ -1718,7 +1718,7 @@ do
     tap("TeamFront/Team1/Hit")
     assert(p("ShopFront/Tooltip/Header").text:find("鱼", 1, true))
     assert(not p("ShopFront/BtnCtxPrimaryHit").active, "team selection hides BtnCtxPrimary")
-    assert(p("ShopFront/BtnCtxActionLabel").text:find("出售 %+", 1), "team selection shows Sell")
+    assert(semantic_text(p("ShopFront/BtnCtxActionLabel")):find("出售 %+", 1), "team selection shows Sell")
     p("OfferFront/Offer3/Hit"):fire("CursorEnter")
     assert(p("ShopFront/Tooltip/Header").text:find("公鸡", 1, true), "hover previews Rooster")
     p("OfferFront/Offer3/Hit"):fire("CursorExit")
@@ -1731,16 +1731,16 @@ do
     assert(not p("ShopFront/BtnCtxPrimaryHit").active and not p("ShopFront/BtnCtxPrimaryBg").visible,
         "single-target food MUST NOT show direct Use button")
     assert(p("ShopFront/BtnCtxActionHit").active and p("ShopFront/BtnCtxActionBg").x == 0
-        and p("ShopFront/BtnCtxActionLabel").text == "冻结", "single-target food centers Freeze")
+        and semantic_text(p("ShopFront/BtnCtxActionLabel")) == "冻结", "single-target food centers Freeze")
     local gold_before_noop = shop.gold
     p("ShopFront/BtnCtxPrimaryHit"):fire("CursorClick")
     assert(shop.gold == gold_before_noop and shop.foods[1] ~= false, "single-target food ignores direct Use click")
 
     tap("OfferFront/Food2/Hit")
     assert(p("ShopFront/BtnCtxPrimaryHit").active and p("ShopFront/BtnCtxPrimaryBg").x == -116
-        and p("ShopFront/BtnCtxPrimaryLabel").text == "使用 (3金)", "auto food shows Use on left")
+        and semantic_text(p("ShopFront/BtnCtxPrimaryLabel")) == "使用 (3金)", "auto food shows Use on left")
     assert(p("ShopFront/BtnCtxActionHit").active and p("ShopFront/BtnCtxActionBg").x == 116
-        and p("ShopFront/BtnCtxActionLabel").text == "冻结", "auto food shows Freeze on right")
+        and semantic_text(p("ShopFront/BtnCtxActionLabel")) == "冻结", "auto food shows Freeze on right")
     local gold_before_can = shop.gold
     tap("ShopFront/BtnCtxPrimaryHit")
     assert(shop.gold == gold_before_can - 3 and shop.foods[2] == false, "BtnCtxPrimary executes auto food cleanly")
@@ -1767,7 +1767,7 @@ do
     tap("Overlays/BtnConfirmHit")
     assert(test_client.screen == "lobby" and test_client:can_continue())
     assert(p("LobbyFront/BtnContinueHit").active and p("LobbyFront/BtnAbandonHit").active)
-    assert(p("LobbyFront/BtnContinueLabel").text:find("继续对局（单人竞技场 第 9 轮）", 1, true))
+    assert(semantic_text(p("LobbyFront/BtnContinueLabel")):find("继续对局（单人竞技场 第 9 轮）", 1, true))
     -- Starting other mode triggers Abandon confirm; cancelling keeps Arena session intact!
     tap("LobbyFront/BtnRoomHit")
     assert(p("Overlays/ModalTitle").text == "放弃本局")

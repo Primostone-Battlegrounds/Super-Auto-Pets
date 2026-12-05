@@ -118,8 +118,8 @@ function makePortraitSlot(index, layers) {
 function buildOrganicRoad(name, y, height, opts = {}) {
   const edgeY = Math.round(height / 2) - 5;
   return container(name, [0, y], [1280, height], [
-    img('Rim', [0, 0], [1280, height], PALETTE.dirtRoadEdge, IMG.rect),
-    img('Fill', [0, 0], [1280, height - 8], PALETTE.dirtRoadMain, IMG.rect),
+    img('Rim', [0, -2], [1280, height], PALETTE.dirtRoadEdge, IMG.rect),
+    img('Fill', [0, 0], [1280, height - 4], PALETTE.dirtRoadMain, IMG.rect),
     img('Lobe1', [-450, edgeY], [336, 25], PALETTE.dirtRoadMain, IMG.circle),
     img('Lobe2', [-54, edgeY + 2], [420, 20], PALETTE.dirtRoadMain, IMG.circle),
     img('Lobe3', [402, edgeY], [382, 24], PALETTE.dirtRoadMain, IMG.circle),
@@ -174,11 +174,9 @@ function buildSceneBg() {
     buildOrganicRoad('RoadUpper', 50, 108),
     buildOrganicRoad('RoadLower', -138, 108, { visible: false, active: false }),
 
-    // Decorative Shop battle wooden sign (covered intentionally by fixed Tooltip), and foreground flowers.
+    // Decorative Shop battle wooden sign (covered intentionally by fixed Tooltip).
     img('SignBattlePost', [282, 106], [14, 46], PALETTE.woodSignPost, IMG.rect, { visible: false }),
     img('SignBattleBoard', [282, 137], [94, 36], PALETTE.woodSignFill, IMG.rect, { rotation: -6, visible: false }),
-    img('FgFlower', [-580, -238], [52, 48], '#FFFFFF', IMG.flowerOrange, { opacity: 0.94 }),
-    img('FgFlowerR', [580, -238], [52, 48], '#FFFFFF', IMG.flowerPurple, { opacity: 0.94 }),
   ]);
 }
 
@@ -302,8 +300,8 @@ function buildLobbyFront(friendDuel) {
     ] : []),
 
     // Secondary row: Almanac / Settings / Guide + bottom Exit
-    ...btnOrange('BtnCodex', [-89, -186], [162, 54], '图鉴', 20),
-    ...btnOrange('BtnSettings', [90, -186], [162, 54], '设置', 20),
+    ...btnOrange('BtnCodex', [-89, -186], [162, 54], '图鉴', 20, { highlight: true }),
+    ...btnOrange('BtnSettings', [90, -186], [162, 54], '设置', 20, { highlight: true }),
     ...btnSecondary('BtnGuide', [248, -186], [128, 54], '玩法指引', 18),
     ...btnSecondary('BtnExit', [0, -255], [230, 50], '退出游戏', 18, {
       plateTint: PALETTE.homeExit, textColour: PALETTE.primaryInk,
@@ -421,7 +419,7 @@ function buildShopFront() {
     ], { visible: false }),
 
     // Bottom-left Reroll.
-    ...btnOrange('BtnReroll', [rr.x, rr.y], [rr.w, rr.h], '刷新 1', 28, { labelX: rr.x + 16, labelW: 210 }),
+    ...btnOrange('BtnReroll', [rr.x, rr.y], [rr.w, rr.h], '刷新 1', 28, { labelX: rr.x + 16, labelW: 210, highlight: true }),
     img('BtnRerollCoin', [rr.x - 78, rr.y], [26, 26], '#FFFFFF', IMG.coin),
 
     // Bottom-center dual Context Action Zone (100% empty grass when unselected):

@@ -74,6 +74,10 @@ function M.render_lobby(stage, pool, vm, clock, online_lb, unavailable_message)
     local has_friend = lb.friend_duel == true
     local ol = has_friend and online_lb and online_lb.connected and online_lb or nil
 
+    common.set_ui_text(opt(front, "TitleText"), "小动物自走棋", "title")
+    common.set_ui_text(opt(front, "BtnCodexLabel"), "图鉴", "button")
+    common.set_ui_text(opt(front, "BtnSettingsLabel"), "设置", "button")
+    common.set_ui_text(opt(front, "BtnGuideLabel"), "玩法指引", "button")
     common.set_ui_text(opt(front, "BtnExitLabel"), "退出游戏", "button")
 
     if has_friend then
@@ -946,7 +950,7 @@ local function place_overlay_plate(ov, idx, x, y, w, h, label_node, fill, ink)
         common.overlay_button_plates[label_node] = plate
         pcall(function()
             label_node.bgColor = plate and C_CLEAR or fill
-            label_node.fontColor = ink
+            label_node.fontColor = fill == C_ORANGE_BTN and C_PRIMARY_INK or ink
         end)
     end
 end
