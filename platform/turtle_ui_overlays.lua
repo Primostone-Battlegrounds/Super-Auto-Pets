@@ -1399,19 +1399,22 @@ function M.wire_overlay_hits(stage, hooks)
     local s2 = common.get_overlay_stage(stage)
     if not s2 or not hooks then return nil end
     local on_node_click = hooks.on_node_click
+    local function click(path, ...)
+        on_node_click(common.find_overlay_child(stage, path), path, ...)
+    end
     local bind_ev = hooks.bind_ev
     local CLICK = hooks.CLICK
     local DOWN = hooks.DOWN
 
     -- Settlement
-    on_node_click(common.find_overlay_child(stage, "SettlementFront/BtnReplayHit"), "SettlementFront/BtnReplayHit", hooks.on_settlement_replay)
-    on_node_click(common.find_overlay_child(stage, "SettlementFront/BtnNextRoundHit"), "SettlementFront/BtnNextRoundHit", hooks.on_settlement_next, nil, hooks.can_settlement_next)
-    on_node_click(common.find_overlay_child(stage, "SettlementFront/BtnFastForwardHit"), "SettlementFront/BtnFastForwardHit", hooks.on_settlement_fast_forward, nil, hooks.can_settlement_next)
-    on_node_click(common.find_overlay_child(stage, "SettlementFront/BtnToLobbyHit"), "SettlementFront/BtnToLobbyHit", hooks.on_return_lobby)
+    click("SettlementFront/BtnReplayHit", hooks.on_settlement_replay)
+    click("SettlementFront/BtnNextRoundHit", hooks.on_settlement_next, nil, hooks.can_settlement_next)
+    click("SettlementFront/BtnFastForwardHit", hooks.on_settlement_fast_forward, nil, hooks.can_settlement_next)
+    click("SettlementFront/BtnToLobbyHit", hooks.on_return_lobby)
 
     -- Battle Menu (Group 2)
-    on_node_click(common.find_overlay_child(stage, "BattleMenu/BtnBattleReplayHit"), "BattleMenu/BtnBattleReplayHit", hooks.on_battle_replay)
-    on_node_click(common.find_overlay_child(stage, "BattleMenu/BtnBattleLobbyHit"), "BattleMenu/BtnBattleLobbyHit", hooks.on_return_lobby)
+    click("BattleMenu/BtnBattleReplayHit", hooks.on_battle_replay)
+    click("BattleMenu/BtnBattleLobbyHit", hooks.on_return_lobby)
 
     -- Petpedia Codex
     on_node_click(find_ped_hit(s2, "CodexTabs", "BtnCloseHit"), "PetpediaFront/CodexTabs/BtnCloseHit", hooks.on_codex_close)
@@ -1446,14 +1449,14 @@ function M.wire_overlay_hits(stage, hooks)
     bind_ev(common.find_overlay_child(stage, "Overlays/ScrimHit"), CLICK, hooks.on_scrim_click)
     bind_ev(common.find_overlay_child(stage, "Overlays/BtnConfirmHit"), DOWN, hooks.on_confirm_down)
     bind_ev(common.find_overlay_child(stage, "Overlays/BtnCloseHit"), DOWN, hooks.on_close_down)
-    on_node_click(common.find_overlay_child(stage, "Overlays/NameCommitHit"), "Overlays/NameCommitHit", nil, hooks.on_name_commit)
-    on_node_click(common.find_overlay_child(stage, "Overlays/BtnCycleComboHit"), "Overlays/BtnCycleComboHit", nil, hooks.on_name_cycle)
-    on_node_click(common.find_overlay_child(stage, "Overlays/SettingsBody/ToggleSoundHit"), "Overlays/SettingsBody/ToggleSoundHit", hooks.on_toggle_sound, hooks.on_name_word("prefix", 1))
-    on_node_click(common.find_overlay_child(stage, "Overlays/SettingsBody/ToggleShakeHit"), "Overlays/SettingsBody/ToggleShakeHit", hooks.on_toggle_shake, hooks.on_name_word("suffix", 1))
-    on_node_click(common.find_overlay_child(stage, "Overlays/SettingsBody/ToggleFlashHit"), "Overlays/SettingsBody/ToggleFlashHit", hooks.on_toggle_flash, hooks.on_name_word("prefix", 3))
-    on_node_click(common.find_overlay_child(stage, "Overlays/SettingsBody/ToggleSpeedHit"), "Overlays/SettingsBody/ToggleSpeedHit", hooks.on_toggle_speed, hooks.on_name_word("prefix", 2))
-    on_node_click(common.find_overlay_child(stage, "Overlays/SettingsBody/ToggleTipsHit"), "Overlays/SettingsBody/ToggleTipsHit", hooks.on_toggle_tips, hooks.on_name_word("suffix", 2))
-    on_node_click(common.find_overlay_child(stage, "Overlays/SettingsBody/ToggleExtraHit"), "Overlays/SettingsBody/ToggleExtraHit", hooks.on_toggle_extra, hooks.on_name_word("suffix", 3))
+    click("Overlays/NameCommitHit", nil, hooks.on_name_commit)
+    click("Overlays/BtnCycleComboHit", nil, hooks.on_name_cycle)
+    click("Overlays/SettingsBody/ToggleSoundHit", hooks.on_toggle_sound, hooks.on_name_word("prefix", 1))
+    click("Overlays/SettingsBody/ToggleShakeHit", hooks.on_toggle_shake, hooks.on_name_word("suffix", 1))
+    click("Overlays/SettingsBody/ToggleFlashHit", hooks.on_toggle_flash, hooks.on_name_word("prefix", 3))
+    click("Overlays/SettingsBody/ToggleSpeedHit", hooks.on_toggle_speed, hooks.on_name_word("prefix", 2))
+    click("Overlays/SettingsBody/ToggleTipsHit", hooks.on_toggle_tips, hooks.on_name_word("suffix", 2))
+    click("Overlays/SettingsBody/ToggleExtraHit", hooks.on_toggle_extra, hooks.on_name_word("suffix", 3))
 
     return s2
 end

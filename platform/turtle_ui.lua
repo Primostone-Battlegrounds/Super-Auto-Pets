@@ -559,7 +559,7 @@ local function on_node_click(node, path, fn, name_action, can_click, is_group2)
             cancel_shop_input(feedback_ttl > 0)
             fn()
         end) then return end
-        local drawn = safe_call("render:" .. path, refresh_all)
+        local drawn = safe_call("render:" .. path, refresh_all) and render_retries == 0
         if trace then
             print("AUTO_PETS_UI result=" .. path .. " screen=" .. raw_client.screen
                 .. " picker=" .. tostring(app.team_name_picker() ~= nil) .. " drawn=" .. tostring(drawn))
