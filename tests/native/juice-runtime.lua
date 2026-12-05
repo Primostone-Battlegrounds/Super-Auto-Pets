@@ -1827,7 +1827,7 @@ for _, canvas in ipairs({{1600, 900}, {1280, 720}, {960, 540}}) do
             assert(not node("Overlays").visible, "first Arena entry must NOT block with a modal intro wall")
             local app, toast = assert(app_ref()), node("ShopFront/ToastBar")
             local sign = node("ShopFront/FrontSign")
-            assert(sign.text == "我方前排", "shop must mark the player side cleanly without middle dots or arrows")
+            assert(sign.text == "战斗", "shop FrontSign must show decorative 战斗 sign matching prototype")
             assert(app.view_model().shop.team_size == 0)
             local coach1 = assert(app.view_model().coach)
             assert(coach1.active and coach1.step == 1 and toast.visible and toast.text == coach1.text,
@@ -1891,7 +1891,7 @@ for _, canvas in ipairs({{1600, 900}, {1280, 720}, {960, 540}}) do
             assert(node("Summary").text == "第 1 轮", "round settlement summary shows round badge")
             tap("SettlementFront/BtnNextRoundHit")
             assert(app.view_model().screen == "shop")
-            assert(sign.text == longest .. " 前排", "shop must show clean team name + front label")
+            assert(sign.text == "战斗", "shop FrontSign remains decorative 战斗 sign")
             env.OnDestroy()
         end)
         _G.Color, _G.Enum, _G.game = old_color, old_enum, old_game

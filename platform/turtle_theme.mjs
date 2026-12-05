@@ -147,8 +147,8 @@ export const PALETTE = {
   orangeHighlight: '#FFAA4C',
   orangeIcon: '#F67C18',
   orangeInk: '#632708',
-  secondaryCream: '#FFF4DA',
-  secondaryBevel: '#D9C296',
+  secondaryCream: '#EFE0BC',
+  secondaryBevel: '#D4BC8B',
 
   // Light HUD badges, cream panels & modal headers
   hudBadgeBg: '#F4F4F1',

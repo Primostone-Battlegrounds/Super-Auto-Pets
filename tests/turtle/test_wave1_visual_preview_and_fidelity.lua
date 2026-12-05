@@ -630,7 +630,7 @@ do
     eq(d_slot:GetChild("HpVal").text, "3", "Detail Cricket HpVal = 3")
     assert(d_slot:GetChild("AtkFace").x < d_slot:GetChild("HpFace").x, "Detail Attack fist must precede Health heart")
     eq(ped_front:GetChild("DetailStats").text, "阵亡", "DetailStats shows pure trigger label without 攻/命 prose")
-    eq(ped_front:GetChild("DetailStats").w, 192, "DetailStats narrows to leave clear room for detail badges")
+    eq(ped_front:GetChild("DetailStats").w, 176, "DetailStats narrows inside DetailStage to leave clear room for detail badges")
     local tip = stage:GetChild("ShopFront"):GetChild("Tooltip")
     assert(tip:GetChild("PreviewBg").visible, "Cricket preview remains active alongside detail badges")
     eq(tip:GetChild("PreviewAtkVal").text, "1", "Preview Zombie Cricket AtkVal untouched")
@@ -664,7 +664,7 @@ do
         assert(not lbl:find("攻", 1, true) and not lbl:find("命", 1, true), "Food CardLabel must not fabricate 攻/命")
         assert(not card_slot(i).visible, "Food slot " .. i .. " must stay hidden")
     end
-    eq(ped_front:GetChild("DetailStats").w, 308, "Food DetailStats restores full width 308")
+    eq(ped_front:GetChild("DetailStats").w, 264, "Food DetailStats fits strictly inside DetailStage (264)")
     assert(not ped_front:GetChild("DetailStats").text:find("攻", 1, true), "Food DetailStats must not show fake attack")
 
     -- 5E. Perks category (11 items) -> ZERO stat badges!
@@ -672,7 +672,7 @@ do
     ui_overlays.render_petpedia(stage, pool, app:view_model(), app.pet_index)
     assert(not offer_front.visible, "Perks must NOT show card attack/health badges")
     assert(not team_front.visible, "Perks must NOT show detail attack/health badges")
-    eq(ped_front:GetChild("DetailStats").w, 308, "Perk DetailStats restores full width 308")
+    eq(ped_front:GetChild("DetailStats").w, 264, "Perk DetailStats fits strictly inside DetailStage (264)")
 
     -- Close Petpedia back to Lobby
     assert(app:close_petpedia())

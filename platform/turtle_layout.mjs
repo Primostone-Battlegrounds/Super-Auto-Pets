@@ -70,8 +70,8 @@ export const LAYOUT_COORDS = {
   settlementY: 16,
   // Almanac 2x5 compact tile grid + right fixed detail pane
   codexGridX: [-356, -242, -128, -14, 100, -356, -242, -128, -14, 100],
-  codexGridY: [84, 84, 84, 84, 84, -68, -68, -68, -68, -68],
-  codexPreview: [346, 124],
+  codexGridY: [88, 88, 88, 88, 88, -74, -74, -74, -74, -74],
+  codexPreview: [346, 136],
   // Leaderboard 8 single-column rows
   standingsRowY: [186, 134, 82, 30, -22, -74, -126, -178],
 };
@@ -209,8 +209,8 @@ function buildBases() {
     img('HeaderBg', [0, 276], [1000, 68], PALETTE.modalHeader, IMG.rect),
     img('DetailStage', [346, -24], [278, 520], PALETTE.parchmentWarm, IMG.whitePlate),
     img('DetailCircle', [LAYOUT_COORDS.codexPreview[0], LAYOUT_COORDS.codexPreview[1]], [126, 126], PALETTE.parchment, IMG.circle),
-    img('RowDieBg1', [-356, 146], [110, 32], PALETTE.parchmentGold, IMG.whitePlate, { visible: false }),
-    img('RowDieBg2', [-356, -6], [110, 32], PALETTE.parchmentGold, IMG.whitePlate, { visible: false }),
+    img('RowDieBg1', [-356, 166], [110, 30], PALETTE.parchmentGold, IMG.whitePlate, { visible: false }),
+    img('RowDieBg2', [-356, 4], [110, 30], PALETTE.parchmentGold, IMG.whitePlate, { visible: false }),
   ];
   for (let i = 1; i <= 10; i++) {
     codexBaseChildren.push(
@@ -286,13 +286,13 @@ function buildLobbyFront(friendDuel) {
       hitOpts: { visible: false, active: false },
     }),
     ...(friendDuel ? [
-      ...pillFlat('BtnDuel', [-244, -186], [120, 44], '好友 1v1', PALETTE.secondaryCream, PALETTE.orangeInk, 16),
+      ...pillFlat('BtnDuel', [-248, -186], [128, 48], '好友 1v1', PALETTE.secondaryCream, PALETTE.orangeInk, 16),
     ] : []),
 
     // Secondary row: Almanac / Settings / Guide + bottom Exit
     ...btnOrange('BtnCodex', [-89, -186], [162, 54], '图鉴', 20),
     ...btnOrange('BtnSettings', [90, -186], [162, 54], '设置', 20),
-    ...pillFlat('BtnGuide', [244, -186], [120, 44], '玩法指引', PALETTE.secondaryCream, PALETTE.orangeInk, 16),
+    ...btnSecondary('BtnGuide', [248, -186], [128, 54], '玩法指引', 18),
     ...btnSecondary('BtnExit', [0, -255], [230, 50], '退出游戏', 18),
     txt('LobbyTip', [0, -323], [760, 34], '选择模式即可开玩，对局进度自动保存', 16, PALETTE.creamText, {
       outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 0.85,
@@ -305,7 +305,7 @@ function makeTeamSlot(i) {
   const y = LAYOUT_COORDS.shopTeamY;
   const [hw, hh] = LAYOUT_COORDS.shopTeamHitSize;
   return container(`Team${i}`, [x, y], [hw, hh], [
-    txt('LvPill', [0, 62], [78, 34], 'Lv1 ○○', 16, PALETTE.lvGold, {
+    txt('LvPill', [0, 62], [94, 34], 'Lv1 ○○', 16, PALETTE.lvGold, {
       background: PALETTE.lvDarkBg, backgroundOpacity: 0.82,
       outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 0.95,
     }),
@@ -429,7 +429,7 @@ function buildShopFront() {
     // Lightweight transient error / coach toast (top center, never blocks bottom context zone)
     img('ToastBg', [0, 202], [560, 48], PALETTE.parchmentGold, IMG.parchmentSoft, { opacity: 0.94, visible: false }),
     txt('ToastBar', [0, 202], [536, 48], '', 17, PALETTE.inkText, { lines: 1, visible: false }),
-    ...pillFlat('BtnCoachSkip', [322, 254], [104, 38], '跳过引导', PALETTE.secondaryCream, PALETTE.orangeInk, 16, {
+    ...pillFlat('BtnCoachSkip', [322, 254], [104, 48], '跳过引导', PALETTE.secondaryCream, PALETTE.orangeInk, 16, {
       txtOpts: { visible: false, active: false },
       hitOpts: { visible: false, active: false },
     }),
@@ -493,25 +493,26 @@ function buildBattleFront() {
 
 function buildSettlementFront() {
   return container('SettlementFront', [0, 0], [1280, 720], [
-    txt('ModeBadge', [0, 280], [360, 38], '单人竞技场 第 1 轮', 18, PALETTE.creamText, {
-      outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 0.95,
+    txt('ModeBadge', [0, 214], [360, 38], '单人竞技场 第 1 轮', 18, PALETTE.inkMuted, {
+      outline: false,
     }),
-    txt('ResultTitle', [0, 212], [640, 68], '本轮胜利！', 36, PALETTE.titleGold, {
+    txt('ResultTitle', [0, 280], [640, 68], '本轮胜利！', 36, PALETTE.titleGold, {
       outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 0.95,
     }),
     txt('SubtitleText', [0, 148], [560, 34], '', 16, PALETTE.inkMuted),
     txt('LineupHeading', [0, 102], [360, 34], '主力阵容纪念', 16, PALETTE.inkText, { visible: false }),
 
-    img('WinIcon', [-252, 122], [28, 28], '#FFFFFF', IMG.trophyIcon),
-    img('RoundIcon', [132, 122], [24, 24], '#FFFFFF', IMG.hourglass),
+    img('WinIcon', [-212, 136], [28, 28], '#FFFFFF', IMG.trophyIcon),
+    img('RoundIcon', [104, 136], [24, 24], '#FFFFFF', IMG.hourglass),
 
-    ...pillFlat('BtnReplay', [-244, -220], [166, 56], '回看战斗', PALETTE.secondaryCream, PALETTE.orangeInk, 18),
+    ...btnSecondary('BtnReplay', [-244, -220], [166, 56], '回看战斗', 18),
     ...btnOrange('BtnNextRound', [0, -220], [282, 58], '下一轮', 22),
-    ...pillFlat('BtnFastForward', [0, -148], [240, 44], '快进查看最终排行', PALETTE.secondaryCream, PALETTE.orangeInk, 16, {
+    ...btnSecondary('BtnFastForward', [0, -144], [268, 48], '快进查看房间最终排行', 16, {
+      bgOpts: { visible: false, active: false },
       txtOpts: { visible: false, active: false },
       hitOpts: { visible: false, active: false },
     }),
-    ...pillFlat('BtnToLobby', [244, -220], [166, 56], '返回大厅', PALETTE.secondaryCream, PALETTE.orangeInk, 18),
+    ...btnSecondary('BtnToLobby', [244, -220], [166, 56], '返回大厅', 18),
   ], { visible: false, active: false });
 }
 
@@ -524,44 +525,45 @@ function buildPetpediaFront() {
     txt('CountBadge', [-40, 276], [310, 34], '5 类 · 106 项', 16, PALETTE.orangeInk, {
       background: PALETTE.parchmentGold, backgroundOpacity: 0.96,
     }),
-    ...pillFlat('BtnClose', [448, 276], [84, 44], '返回', PALETTE.secondaryCream, PALETTE.orangeInk, 18),
+    ...pillFlat('BtnClose', [448, 276], [84, 48], '返回', PALETTE.secondaryCream, PALETTE.orangeInk, 18),
 
     // 6 category tabs (All 106 + 5 real categories)
-    ...pillFlat('TabAll', [-428, 212], [110, 38], '全部 106', PALETTE.orangePrimary, PALETTE.orangeInk, 16),
-    ...pillFlat('TabPets', [-310, 212], [110, 38], '宠物 60', PALETTE.secondaryCream, PALETTE.orangeInk, 16),
-    ...pillFlat('TabRare', [-198, 212], [98, 38], '树懒 1', PALETTE.secondaryCream, PALETTE.orangeInk, 16),
-    ...pillFlat('TabTokens', [-92, 212], [98, 38], '召唤 7', PALETTE.secondaryCream, PALETTE.orangeInk, 16),
-    ...pillFlat('TabFoods', [18, 212], [106, 38], '食物 27', PALETTE.secondaryCream, PALETTE.orangeInk, 16),
-    ...pillFlat('TabPerks', [130, 212], [106, 38], '装备 11', PALETTE.secondaryCream, PALETTE.orangeInk, 16),
+    ...pillFlat('TabAll', [-428, 212], [110, 48], '全部 106', PALETTE.orangePrimary, PALETTE.orangeInk, 16),
+    ...pillFlat('TabPets', [-310, 212], [110, 48], '宠物 60', PALETTE.secondaryCream, PALETTE.orangeInk, 16),
+    ...pillFlat('TabRare', [-198, 212], [98, 48], '树懒 1', PALETTE.secondaryCream, PALETTE.orangeInk, 16),
+    ...pillFlat('TabTokens', [-92, 212], [98, 48], '召唤 7', PALETTE.secondaryCream, PALETTE.orangeInk, 16),
+    ...pillFlat('TabFoods', [18, 212], [106, 48], '食物 27', PALETTE.secondaryCream, PALETTE.orangeInk, 16),
+    ...pillFlat('TabPerks', [130, 212], [106, 48], '装备 11', PALETTE.secondaryCream, PALETTE.orangeInk, 16),
   ];
 
   // 7 clickable Tier-Die rail buttons (1..6 + 0 = 非阶位 for tier=0 entries)
   const dieY = [144, 92, 40, -12, -64, -116, -168];
   for (let t = 1; t <= 6; t++) {
     tabChildren.push(
-      ...pillFlat(`TierDie${t}`, [-446, dieY[t - 1]], [56, 44], `★${t}`, PALETTE.secondaryCream, PALETTE.orangeInk, 16),
+      ...pillFlat(`TierDie${t}`, [-446, dieY[t - 1]], [56, 48], `★${t}`, PALETTE.secondaryCream, PALETTE.orangeInk, 16),
     );
   }
   tabChildren.push(
-    ...pillFlat('TierDie0', [-446, dieY[6]], [56, 44], '非阶', PALETTE.secondaryCream, PALETTE.orangeInk, 16),
+    ...pillFlat('TierDie0', [-446, dieY[6]], [56, 48], '非阶', PALETTE.secondaryCream, PALETTE.orangeInk, 16),
   );
 
   const gridChildren = [
-    txt('RowHead1', [-356, 146], [104, 34], '★1', 16, PALETTE.orangeInk),
-    txt('RowHead2', [-356, -6], [104, 34], '★2', 16, PALETTE.orangeInk),
-    txt('DetailHeader', [308, 34], [184, 40], '', 20, PALETTE.inkText, { align: 'left' }),
-    txt('DetailTierVal', [426, 34], [54, 34], '★1', 16, PALETTE.creamText, {
+    txt('RowHead1', [-356, 166], [104, 34], '★1', 16, PALETTE.orangeInk),
+    txt('RowHead2', [-356, 4], [104, 34], '★2', 16, PALETTE.orangeInk),
+    txt('DetailHeader', [280, 46], [132, 38], '', 19, PALETTE.inkText, { align: 'left' }),
+    txt('DetailTierVal', [376, 46], [52, 34], '★1', 16, PALETTE.creamText, {
       background: '#4C8B48', backgroundOpacity: 0.94,
     }),
-    img('DetailCoinIcon', [416, -6], [20, 20], '#FFFFFF', IMG.coin),
-    txt('DetailCoinVal', [448, -6], [48, 34], '3', 17, PALETTE.inkText, { align: 'left' }),
-    txt('DetailStats', [346, -6], [264, 36], '', 16, PALETTE.priceInk, { background: PALETTE.priceGold }),
-    txt('DetailSkills', [346, -116], [264, 152], '', 16, PALETTE.inkText, {
-      align: 'left', valign: 'top', lines: 5, background: PALETTE.parchment, backgroundOpacity: 0.96,
+    img('DetailCoinIcon', [418, 46], [20, 20], '#FFFFFF', IMG.coin),
+    txt('DetailCoinVal', [454, 46], [48, 34], '3', 17, PALETTE.inkText, { align: 'left' }),
+    txt('DetailStats', [346, 6], [264, 36], '', 16, PALETTE.priceInk, { background: PALETTE.priceGold }),
+    txt('DetailSkills', [346, -97], [264, 160], '', 16, PALETTE.inkText, {
+      align: 'left', valign: 'top', lines: 5, autoSize: true, minFontSize: 13,
+      background: PALETTE.parchment, backgroundOpacity: 0.96,
     }),
-    ...pillFlat('BtnPrevPage', [-266, -256], [116, 42], '‹ 上一页', PALETTE.secondaryCream, PALETTE.orangeInk, 16),
+    ...pillFlat('BtnPrevPage', [-266, -256], [116, 48], '‹ 上一页', PALETTE.secondaryCream, PALETTE.orangeInk, 16),
     txt('PageInfo', [-128, -256], [140, 38], '第 1 / 11 页', 16, PALETTE.inkText),
-    ...pillFlat('BtnNextPage', [10, -256], [116, 42], '下一页 ›', PALETTE.secondaryCream, PALETTE.orangeInk, 16),
+    ...pillFlat('BtnNextPage', [10, -256], [116, 48], '下一页 ›', PALETTE.secondaryCream, PALETTE.orangeInk, 16),
   ];
   for (let i = 1; i <= 10; i++) {
     const cx = LAYOUT_COORDS.codexGridX[i - 1];
@@ -601,10 +603,10 @@ function buildOverlays() {
       outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 0.95,
     }),
     img('NamePreviewBg', [0, 116], [444, 48], PALETTE.parchmentGold, IMG.whitePlate, { visible: false }),
-    txt('NamePreviewText', [0, 116], [432, 46], '', 24, PALETTE.creamText, {
-      outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 0.95, visible: false,
+    txt('NamePreviewText', [0, 116], [432, 46], '', 24, PALETTE.orangeInk, {
+      outline: false, visible: false,
     }),
-    ...pillFlat('BtnCycleCombo', [176, 182], [118, 36], '换个组合', PALETTE.secondaryCream, PALETTE.orangeInk, 16, {
+    ...pillFlat('BtnCycleCombo', [176, 182], [118, 48], '换个组合', PALETTE.secondaryCream, PALETTE.orangeInk, 16, {
       txtOpts: { visible: false, active: false },
       hitOpts: { visible: false, active: false },
     }),

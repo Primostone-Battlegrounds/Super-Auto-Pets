@@ -41,10 +41,14 @@ assert(front:GetChild("EnemyRoundIcon").visible and front:GetChild("EnemyRoundVa
     and front:GetChild("EnemyRoundVal").text == "1")
 assert(unnamed:skip_battle())
 overlays.render_settlement(stage, pool, unnamed:view_model())
-assert(summary.text == "第 1 轮" and summary.w == 150)
+assert(summary.text == "第 1 轮" and summary.w == 148)
 
+local shop_ui = require("turtle_ui_shop")
 local c = client_state.new({seed = 10})
-assert(c:start_mode("arena") and c:buy_pet(1) and c:request_battle())
+assert(c:start_mode("arena") and c:buy_pet(1))
+shop_ui.render(stage, pool, c:view_model())
+assert(stage:GetChild("ShopFront"):GetChild("FrontSign").text == "战斗")
+assert(c:request_battle())
 assert(c:select_team_name_word("prefix", 1) and c:select_team_name_word("suffix", 1) and c:confirm_team_name())
 local name = "圆滚滚纸飞机"
 assert(c:view_model().team_name == name)

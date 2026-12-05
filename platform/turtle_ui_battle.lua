@@ -565,7 +565,7 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
                     card:SetAnchoredPosition(bx + dx, by + dy); vis(card, true)
                     card:GetChild("Hit"):SetActive(false)
                     local lv = is_enemy and card:GetChild("TopLeft") or card:GetChild("LvPill")
-                    lv:SetAnchoredPosition(0, 64); lv:SetSizeDelta(78, 34)
+                    lv:SetAnchoredPosition(0, 64); lv:SetSizeDelta(94, 34)
                     pcall(function() lv.bgColor = C_LV_BG; lv.fontColor = C_LV_GOLD end)
                     ivis(lv, true); lv.text = common.level_text(u.level, u.xp)
                     if is_enemy then

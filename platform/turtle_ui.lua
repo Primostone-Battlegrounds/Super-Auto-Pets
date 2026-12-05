@@ -496,7 +496,7 @@ local function refresh_all()
         local scrim = common.opt_child(stage, "ModalScrim")
         if scrim and not ov_open then
             common.set_plate_image(scrim, common.ICON_ID.rect, common.hex(common.THEME.scrim, 133))
-            scrim:SetAnchoredPosition(0, 0); scrim:SetSizeDelta(1280, 720)
+            scrim:SetAnchoredPosition(0, 0); scrim:SetSizeDelta(1760, 760)
             common.set_vis(scrim, true)
         end
         ui_overlays.render_settlement(stage, pool, vm)
@@ -504,7 +504,7 @@ local function refresh_all()
         local scrim = common.opt_child(stage, "ModalScrim")
         if scrim and not ov_open then
             common.set_plate_image(scrim, common.ICON_ID.rect, common.hex(common.THEME.scrim, 133))
-            scrim:SetAnchoredPosition(0, 0); scrim:SetSizeDelta(1280, 720)
+            scrim:SetAnchoredPosition(0, 0); scrim:SetSizeDelta(1760, 760)
             common.set_vis(scrim, true)
         end
         ui_overlays.render_petpedia(stage, pool, vm)

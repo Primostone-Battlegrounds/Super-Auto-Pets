@@ -26,8 +26,8 @@ M.COORDS = {
     lobby_mascot_x = {-460, -340, 460}, lobby_mascot_y = -220,
     settlement_x = {-280, -140, 0, 140, 280}, settlement_y = 16,
     codex_grid_x = {-356, -242, -128, -14, 100, -356, -242, -128, -14, 100},
-    codex_grid_y = {84, 84, 84, 84, 84, -68, -68, -68, -68, -68},
-    codex_preview_x = 346, codex_preview_y = 124,
+    codex_grid_y = {88, 88, 88, 88, 88, -74, -74, -74, -74, -74},
+    codex_preview_x = 346, codex_preview_y = 136,
     standings_row_y = {186, 134, 82, 30, -22, -74, -126, -178},
 }
 
@@ -49,7 +49,7 @@ M.THEME = {
     orange_primary = "#FF7C18",
     orange_icon = "#F67C18",
     orange_ink = "#632708",
-    secondary_cream = "#FFF4DA",
+    secondary_cream = "#EFE0BC",
     hud_badge_bg = "#F4F4F1",
     modal_header = "#FF9E2C",
     action_green = "#46A826",
@@ -87,7 +87,7 @@ M.THEME = {
     cta_teal_lip = "#207CB0",
     cta_honey = "#FFB81C",
     cta_honey_lip = "#C98408",
-    cta_parchment = "#FFF4DA",
+    cta_parchment = "#EFE0BC",
     cta_parchment_lip = "#D9C296",
     cta_danger = "#E53935",
     cta_danger_lip = "#A61F1C",
@@ -190,7 +190,7 @@ M.STRETCH_PLATES = {
     "TopHud/GoldBg", "TopHud/LivesBg", "TopHud/WinsBg", "TopHud/RoundBg",
     "TopHud/BtnStandingsBg", "TopHud/BtnCodexBg", "TopHud/BtnSettingsBg", "TopHud/BtnLobbyBg",
     "LobbyFront/TitleRibbonBg", "LobbyFront/BtnRoomBg", "LobbyFront/BtnArenaBg", "LobbyFront/BtnContinueBg",
-    "LobbyFront/BtnCodexBg", "LobbyFront/BtnSettingsBg", "LobbyFront/BtnExitBg",
+    "LobbyFront/BtnCodexBg", "LobbyFront/BtnSettingsBg", "LobbyFront/BtnGuideBg", "LobbyFront/BtnExitBg",
     "ShopFront/Tooltip/Paper", "ShopFront/Tooltip/PreviewBg",
     "ShopFront/BtnRerollBg", "ShopFront/BtnCtxPrimaryBg", "ShopFront/BtnCtxActionBg",
     "ShopFront/ToastBg", "ShopFront/BtnBattleBg",
@@ -199,7 +199,8 @@ M.STRETCH_PLATES = {
 }
 
 M.STRETCH_PLATES_OVERLAY = {
-    "SettlementFront/BtnNextRoundBg",
+    "SettlementFront/BtnReplayBg", "SettlementFront/BtnNextRoundBg",
+    "SettlementFront/BtnFastForwardBg", "SettlementFront/BtnToLobbyBg",
     "BattleMenu/MenuBg", "BattleMenu/BtnBattleReplayBg", "BattleMenu/BtnBattleLobbyBg",
     "Overlays/ModalPaper", "Overlays/NamePreviewBg",
     "Overlays/OverlayPlate1", "Overlays/OverlayPlate2", "Overlays/OverlayPlate3",
@@ -291,32 +292,32 @@ function M.set_meadow_mode(stage, scr)
     if mm then mm:SetAnchoredPosition(20, 160 + cfg.mtn_dy) end
     if mr then mr:SetAnchoredPosition(430, 148 + cfg.mtn_dy) end
 
+    local bw = 1760
     local sky = M.opt_child(bg, "SkyGrad")
-    if sky and sky.SetSizeDelta then sky:SetSizeDelta(mode == "battle" and 1352 or 1280, 420) end
+    if sky and sky.SetSizeDelta then sky:SetSizeDelta(bw, 420) end
     local fb, fm = M.opt_child(bg, "ForestBack"), M.opt_child(bg, "ForestMid")
     if fb then
         fb:SetAnchoredPosition(0, 118 + cfg.forest_dy)
-        if fb.SetSizeDelta then fb:SetSizeDelta(mode == "battle" and 1352 or 1280, 96) end
+        if fb.SetSizeDelta then fb:SetSizeDelta(bw, 96) end
     end
     if fm then
         fm:SetAnchoredPosition(0, 96 + cfg.forest_dy)
-        if fm.SetSizeDelta then fm:SetSizeDelta(mode == "battle" and 1352 or 1280, 84) end
+        if fm.SetSizeDelta then fm:SetSizeDelta(bw, 84) end
     end
 
     local mb = M.opt_child(bg, "MeadowBase")
     if mb then
-        local w = mode == "battle" and 1352 or 1280
         local h = mode == "battle" and (cfg.meadow_h + 36) or cfg.meadow_h
         local my = mode == "battle" and (cfg.meadow_y - 18) or cfg.meadow_y
         mb:SetAnchoredPosition(0, my)
-        if mb.SetSizeDelta then mb:SetSizeDelta(w, h) end
+        if mb.SetSizeDelta then mb:SetSizeDelta(bw, h) end
     end
 
     for i = 1, 3 do
         local st = M.opt_child(bg, "GrassStripe" .. i)
         if st then
             st:SetAnchoredPosition(0, cfg.stripes[i])
-            if st.SetSizeDelta then st:SetSizeDelta(mode == "battle" and 1352 or 1280, 22) end
+            if st.SetSizeDelta then st:SetSizeDelta(bw, 22) end
         end
     end
 
@@ -324,17 +325,27 @@ function M.set_meadow_mode(stage, scr)
     if ru then
         M.set_vis(ru, true)
         ru:SetAnchoredPosition(0, cfg.road_y)
-        local rw = mode == "battle" and 1352 or 1280
-        if ru.SetSizeDelta then ru:SetSizeDelta(rw, cfg.road_h) end
+        if ru.SetSizeDelta then ru:SetSizeDelta(bw, cfg.road_h) end
         local rim = M.opt_child(ru, "Rim")
         local fill = M.opt_child(ru, "Fill")
-        if rim and rim.SetSizeDelta then rim:SetSizeDelta(rw, cfg.road_h) end
-        if fill and fill.SetSizeDelta then fill:SetSizeDelta(rw, math.max(60, cfg.road_h - 12)) end
+        if rim and rim.SetSizeDelta then rim:SetSizeDelta(bw, cfg.road_h) end
+        if fill and fill.SetSizeDelta then fill:SetSizeDelta(bw, math.max(60, cfg.road_h - 12)) end
     end
     local rl = M.opt_child(bg, "RoadLower")
-    if rl then M.set_vis(rl, mode == "shop") end
+    if rl then
+        M.set_vis(rl, mode == "shop")
+        if mode == "shop" then
+            if rl.SetSizeDelta then rl:SetSizeDelta(bw, 108) end
+            local rim = M.opt_child(rl, "Rim")
+            local fill = M.opt_child(rl, "Fill")
+            if rim and rim.SetSizeDelta then rim:SetSizeDelta(bw, 108) end
+            if fill and fill.SetSizeDelta then fill:SetSizeDelta(bw, 96) end
+        end
+    end
 
     local show_sign = mode == "shop"
+    M.set_img_vis(M.opt_child(bg, "TuftL"), show_sign)
+    M.set_img_vis(M.opt_child(bg, "TuftR"), show_sign)
     M.set_img_vis(M.opt_child(bg, "SignBattlePost"), show_sign)
     M.set_img_vis(M.opt_child(bg, "SignBattleBoard"), show_sign)
 

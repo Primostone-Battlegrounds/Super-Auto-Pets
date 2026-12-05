@@ -213,8 +213,7 @@ if (overlayLoaded) {
   const origAddRoot = LuaRuntime.prototype.addRoot;
   LuaRuntime.prototype.addRoot = function addRootWithOverlay(spec) {
     if (spec?.name === turtleInterface && this.roots.length === 0) {
-      const cid = this.platform === 'TOUCHSCREEN' ? 'mobile-16-9' : 'pc-16-9';
-      const overlaySpec = compileProject(overlayLoaded.project, [], cid).root;
+      const overlaySpec = compileProject(overlayLoaded.project, [], canvasId).root;
       const primaryRoot = origAddRoot.call(this, { ...spec, scripts: [] });
       origAddRoot.call(this, overlaySpec);
       this.mountSpecScripts(spec, primaryRoot);
@@ -462,12 +461,16 @@ click('Stage/OfferFront/Food1/Hit');
 actions.push(await captureAction('feed', () => clickRaw('Stage/TeamFront/Team1/Hit'), 15));
 
 // 5. MERGE (if matching species on shelf) or BUY+SWAP
-const team1Name = findControl('Stage/TeamFront/Team1/Name').text;
+const readSelectedSpecies = trail => {
+  click(trail);
+  const hdr = findControl('Stage/ShopFront/Tooltip/Header').text || '';
+  return hdr.split(/\s+/)[0];
+};
+const team1Name = readSelectedSpecies('Stage/TeamFront/Team1/Hit');
 let merged = false;
 for (let i = 1; i <= 3; i++) {
   const card = findControl(`Stage/OfferFront/Offer${i}`);
-  if (card.visible !== false && card.active !== false && findControl(`Stage/OfferFront/Offer${i}/Name`).text === team1Name) {
-    click(`Stage/OfferFront/Offer${i}/Hit`);
+  if (card.visible !== false && card.active !== false && readSelectedSpecies(`Stage/OfferFront/Offer${i}/Hit`) === team1Name) {
     actions.push(await captureAction('merge', () => clickRaw('Stage/TeamFront/Team1/Hit'), 16));
     merged = true;
     break;
@@ -483,8 +486,8 @@ if (!merged) {
 }
 
 // 6. SELL: Sell last occupied team slot (Team2 if present, else Team1)
-const team2Card = findControl('Stage/TeamFront/Team2/Name');
-const sellSlot = team2Card.visible !== false && team2Card.text !== '' ? 2 : 1;
+const team2Lv = findControl('Stage/TeamFront/Team2/LvPill');
+const sellSlot = team2Lv.visible !== false && team2Lv.active !== false ? 2 : 1;
 click(`Stage/TeamFront/Team${sellSlot}/Hit`);
 actions.push(await captureAction('sell', () => clickRaw('Stage/ShopFront/BtnCtxActionHit'), 13));
 

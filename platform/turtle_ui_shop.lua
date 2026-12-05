@@ -286,6 +286,7 @@ local function set_toast_visual(sf, msg, is_coach, dx, lift, pop_color)
     end
     toast.text = show and msg or ""
     ivis(toast, show)
+    common.set_btn_pos(sf, "BtnCoachSkip", 322, ty)
 end
 
 local function apply_toast_fx(stage, use_vm, dx, popup_text, popup_color, popup_alpha, popup_y)
@@ -527,6 +528,7 @@ function M.render_hud(stage, vm)
         end
     end
     common.set_btn_vis(hud, "BtnCodex", in_shop)
+    common.set_btn_pos(hud, "BtnCodex", has_standings and 428 or 484, -3)
     common.set_btn_vis(hud, "BtnSettings", in_shop)
 end
 
@@ -1132,7 +1134,7 @@ function M.render(stage, pool, vm, opts)
     -- Restore ShopFront chrome in case Petpedia reused ShopFront/Tooltip for preview rendering.
     local front_sign = shop_front:GetChild("FrontSign")
     vis(front_sign, true)
-    front_sign.text = vm.team_name and (vm.team_name .. " 前排") or "我方前排"
+    front_sign.text = "战斗"
     for _, name in ipairs({ "BtnRerollCoin", "BtnSellCoin", "ToastBg", "ToastBar", "BtnFoodNextLabel" }) do
         local n = opt(shop_front, name)
         if n and n.SetActive then n:SetActive(true) end
@@ -1180,7 +1182,7 @@ function M.render(stage, pool, vm, opts)
         card:SetAnchoredPosition(x, ty); vis(card, true); card:GetChild("Hit"):SetActive(true)
         if slot_vm and not slot_vm.empty then
             local lv = card:GetChild("LvPill")
-            lv:SetAnchoredPosition(0, 62); lv:SetSizeDelta(78, 34)
+            lv:SetAnchoredPosition(0, 62); lv:SetSizeDelta(94, 34)
             pcall(function() lv.bgColor = C.lv_dark_bg; lv.fontColor = C.lv_gold end)
             ivis(lv, true)
             lv.text = common.level_text(slot_vm.level, slot_vm.xp)

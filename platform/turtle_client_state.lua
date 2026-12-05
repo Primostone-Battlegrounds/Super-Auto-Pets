@@ -172,7 +172,7 @@ local function build_coach_vm(self, shop_vm)
         end
         return {
             active = true, step = 3, total = 3, target_kind = "battle", substate = "ready", can_skip = true,
-            text = "引导 3/3：点右侧「出战！」开始首战",
+            text = "引导 3/3：点右侧「结束回合」开始首战",
         }
     end
     if self.screen == "battle" then
