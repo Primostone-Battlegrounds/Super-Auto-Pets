@@ -408,7 +408,8 @@ do
             eq(vm.shop.selection.index, 1, "hover keeps trading selection index")
             local hovered = vm.shop.tooltip
             eq(subject_slot.active_count, #pool.lookup(hovered.art_id, hovered.art_kind), "complete hovered subject layers")
-            eq(subject:GetChild("AtkFace").visible, hovered.attack ~= nil, "subject lacks fictional stats")
+            eq(subject:GetChild("AtkFace").visible, hovered.kind ~= "food" and hovered.attack ~= nil and hovered.health ~= nil,
+                "subject shows real animal stats only")
         end
     end
     app:clear_shop_hover("food", 2)

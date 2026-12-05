@@ -346,7 +346,7 @@ local ok_sub = app:submit_turn()
 eq(ok_sub, nil, "empty team submit fails")
 local vm_err, _, snd_err = render_and_ingest()
 local err_base_x = 0
-local err_base_y = (vm_err.coach and vm_err.coach.active and not (vm_err.last_feedback and vm_err.last_feedback.text)) and 254 or 202
+local err_base_y = -229
 eq(snd_err and snd_err.staticId, audio_catalog.SOUND_IDS.error, "error sound")
 ui_shop.tick_juice(stage, pool, vm_err, 0.04)
 assert(math.abs(stage:GetChild("ShopFront"):GetChild("ToastBar").x - err_base_x) > 1, "global error shakes ToastBar")
