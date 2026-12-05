@@ -23,14 +23,14 @@ local C_BTN_DANGER = common.hex(T.cta_danger)
 local C_BTN_DISABLED = common.hex(T.cta_disabled)
 local C_BTN_DISABLED_INK = common.hex(T.cta_disabled_ink)
 local C_BTN_CHAMPION = common.hex(T.cta_champion)
-local C_ORANGE_BTN = common.hex(T.orange_primary or "#FF7C18")
+local C_ORANGE_BTN = common.hex(T.orange_primary)
 local C_ORANGE_INK = common.hex(T.orange_ink)
 local C_PRIMARY_INK = common.hex(T.primary_ink)
 local C_LOBBY_BUTTON_INK = common.hex(T.lobby_button_ink)
-local C_SEC_CREAM = common.hex(T.secondary_cream or "#FFF4DA")
+local C_SEC_CREAM = common.hex(T.secondary_cream)
 local C_PARCHMENT = common.hex(T.parchment)
 local C_MODAL_HEADER = common.hex("#FF9E2C")
-local C_SHADOW_MEADOW = common.hex(T.pad_shadow or "#8C6B1A", 110)
+local C_SHADOW_MEADOW = common.hex(T.pad_shadow, 110)
 
 local EXIT_SOLO_TEXT = "确定要退出《小动物自走棋》并结束当前千星关卡吗？\n\n点击「确认退出」将直接触发千星官方退出结算流程；也可随时按 ESC 键退出。"
 local EXIT_MULTI_TEXT = "当前为多人房间，直接结束关卡会影响其他玩家。\n\n"
