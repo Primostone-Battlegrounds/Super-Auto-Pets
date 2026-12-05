@@ -28,7 +28,7 @@ M.COORDS = {
     codex_grid_x = {-270, -149, -28, 93},
     codex_grid_y = {136, 38, -60, -158},
     codex_preview_x = 346, codex_preview_y = 136,
-    standings_row_y = {186, 134, 82, 30, -22, -74, -126, -178},
+    standings_row_y = {207, 146, 85, 24, -37, -98, -159, -220},
 }
 
 M.SLOT_CAPS = {44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 20, 20}
@@ -113,6 +113,9 @@ M.ICON_ID = {
     reticle = 100203,
     pause = 101019,
     play = 101018,
+    rounded_plate = 106007,
+    skull = 102034,
+    crown = 102024,
 }
 
 function M.clip_text(s, max_chars)
@@ -146,7 +149,7 @@ M.normalize_stat_text = petpedia.normalize_stat_text
 M.strip_leading_trigger = petpedia.strip_leading_trigger
 
 M.STRETCH_PLATES = {
-    "SettlementBase/CardPaper", "SettlementBase/HeaderRibbon", "SettlementBase/Showcase",
+    "SettlementBase/CardPaper", "SettlementBase/HeaderRibbon",
     "PetpediaBase/BookPaper", "PetpediaBase/DetailStage",
     "PetpediaBase/RowDieBg1", "PetpediaBase/RowDieBg2", "PetpediaBase/RowDieBg3", "PetpediaBase/RowDieBg4",
     "TopHud/GoldBg", "TopHud/LivesBg", "TopHud/WinsBg", "TopHud/RoundBg",
@@ -164,7 +167,7 @@ M.STRETCH_PLATES_OVERLAY = {
     "SettlementFront/BtnReplayBg", "SettlementFront/BtnNextRoundBg",
     "SettlementFront/BtnFastForwardBg", "SettlementFront/BtnToLobbyBg",
     "BattleMenu/MenuBg", "BattleMenu/BtnBattleReplayBg", "BattleMenu/BtnBattleLobbyBg",
-    "Overlays/ModalPaper", "Overlays/NamePreviewBg",
+    "Overlays/ModalPaper", "Overlays/ModalHeaderBg", "Overlays/NamePreviewBg",
     "Overlays/OverlayPlate1", "Overlays/OverlayPlate2", "Overlays/OverlayPlate3",
     "Overlays/OverlayPlate4", "Overlays/OverlayPlate5", "Overlays/OverlayPlate6", "Overlays/OverlayPlate7",
 }
@@ -202,7 +205,7 @@ function M.find_overlay_child(stage_or_s2, path)
     return cur
 end
 
-local OVERLAY_HIDE_GROUPS = {"SettlementFront", "PetpediaFront", "BattleMenu", "StandingsTable"}
+local OVERLAY_HIDE_GROUPS = {"SettlementFront", "PetpediaFront", "BattleMenu", "StandingsTable", "StandingsCrown"}
 function M.hide_overlay_groups(stage_or_s2)
     local s2 = M.get_overlay_stage(stage_or_s2)
     if not s2 then return end

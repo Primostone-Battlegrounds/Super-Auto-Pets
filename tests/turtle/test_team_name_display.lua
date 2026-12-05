@@ -4,6 +4,7 @@ local client_state = require("turtle_client_state")
 local battle_ui = require("turtle_ui_battle")
 local overlays = require("turtle_ui_overlays")
 local common = require("turtle_ui_common")
+local semantic_text = require("tests.support.semantic_ui_text")
 
 local function noop() end
 local function node()
@@ -41,7 +42,7 @@ assert(front:GetChild("EnemyRoundIcon").visible and front:GetChild("EnemyRoundVa
     and front:GetChild("EnemyRoundVal").text == "1")
 assert(unnamed:skip_battle())
 overlays.render_settlement(stage, pool, unnamed:view_model())
-assert(summary.text == "第 1 轮" and summary.w == 148)
+assert(summary.text == "第 1 轮" and summary.w == 104)
 
 local shop_ui = require("turtle_ui_shop")
 local c = client_state.new({seed = 10})
@@ -81,15 +82,17 @@ for round = 1, 2 do
     vm.settlement.standings = {{name = "我", rank = 1, active = true, lives = 4, wins = 0, is_self = true}}
     overlays.render_settlement(stage, pool, vm)
     assert(summary.text == string.format("第 %d 轮", round))
-    assert(heart1.imageColor == red and heart5.imageColor == gray and wins.visible)
+    assert(heart1.imageColor == red and not heart5.visible and wins.visible)
+    assert(semantic_text(stage:GetChild("SettlementFront"):GetChild("LifeCount")) == "生命 4")
     local st = stage:GetChild("StandingsTable")
-    assert(not st.visible and st:GetChild("Row1Text").text:find("★", 1, true))
-    assert(st:GetChild("Row1Heart").visible and st:GetChild("Row1Life").text == "4" and st:GetChild("Row1Wins").text == "0")
+    assert(not st.visible and st:GetChild("Row1Rank").text == "#1" and semantic_text(st:GetChild("Row1Text")) == "我")
+    assert(st:GetChild("Row1Heart").visible and semantic_text(st:GetChild("Row1Life")) == "4" and semantic_text(st:GetChild("Row1Wins")) == "0")
     assert(not st:GetChild("Row1Text").text:find("命", 1, true))
     -- Opening Leaderboard modal shows StandingsTable visible with aligned columns
     vm.standings = vm.settlement.standings
     overlays.render_overlays(stage, vm, true)
-    assert(st.visible and st:GetChild("Row1Text").text:find("我方", 1, true))
+    assert(st.visible and semantic_text(stage:GetChild("Overlays"):GetChild("GuideBody")) == " 我方")
+    assert(stage:GetChild("StandingsCrown").visible)
     if round == 1 then assert(c:next_round() and c:request_battle() and not c:team_name_picker()) end
 end
 
@@ -110,7 +113,7 @@ overlays.render_settlement(stage, pool, vm)
 assert(wins.text == "—" and summary.text == "第 2 轮")
 vm.settlement.wins_unknown = nil
 overlays.render_settlement(stage, pool, vm)
-assert(wins.text == "3 胜" and heart1.imageColor == red and heart5.imageColor == gray)
+assert(wins.text == "3 胜" and heart1.imageColor == red and not heart5.visible)
 
 -- Verify solo_room displays real graphical wins & lives across all 8 seats in settlement data and live standings overlay
 local solo = client_state.new({seed = 10, player_name = "本席"})
@@ -125,10 +128,10 @@ local st = stage:GetChild("StandingsTable")
 assert(not st.visible, "settlement card keeps StandingsTable hidden until Leaderboard modal opens")
 local found_self_settle = false
 for i = 1, 8 do
-    local row_txt = st:GetChild("Row" .. i .. "Text").text
+    local row_txt = semantic_text(st:GetChild("Row" .. i .. "Text"))
     assert(not row_txt:find("命", 1, true) and not row_txt:find("胜", 1, true), "no log-style X命X胜 in standings: " .. row_txt)
     assert(st:GetChild("Row" .. i .. "Heart").visible and st:GetChild("Row" .. i .. "Trophy").visible)
-    if row_txt:find("★ 本席", 1, true) then found_self_settle = true end
+    if row_txt == "本席" then found_self_settle = true end
 end
 assert(found_self_settle, "self row missing in settlement StandingsTable")
 
@@ -136,19 +139,19 @@ overlays.render_overlays(stage, solo_vm, true)
 assert(st.visible, "Leaderboard modal must show 8-row StandingsTable")
 local found_self_live = false
 for i = 1, 8 do
-    local row_txt = st:GetChild("Row" .. i .. "Text").text
+    local row_txt = semantic_text(st:GetChild("Row" .. i .. "Text"))
     assert(not row_txt:find("命", 1, true) and not row_txt:find("胜", 1, true), "no log-style X命X胜 in live standings: " .. row_txt)
-    if row_txt:find("★ 本席", 1, true) then found_self_live = true end
+    if row_txt == "本席" then found_self_live = true end
 end
-assert(found_self_live, "self row missing in live StandingsTable")
+assert(found_self_live and semantic_text(stage:GetChild("Overlays"):GetChild("GuideBody")) == " 我方", "self row missing in live StandingsTable")
 
 -- Verify server friend_duel hides unknown wins cleanly instead of fabricating 0 wins
 overlays.render_overlays(stage, {
     hud = {mode = "friend_duel", authority = "server", wins_unknown = true},
     standings = {{rank = 1, name = "好友 1 号", lives = 5, wins = 0, active = true}},
 }, true)
-assert(st:GetChild("Row1Text").text:find("#1 好友 1 号", 1, true))
-assert(st:GetChild("Row1Heart").visible and st:GetChild("Row1Life").text == "5")
+assert(st:GetChild("Row1Rank").text == "#1" and semantic_text(st:GetChild("Row1Text")) == "好友 1 号")
+assert(st:GetChild("Row1Heart").visible and semantic_text(st:GetChild("Row1Life")) == "5")
 assert(not st:GetChild("Row1Trophy").visible)
 
 print("team name display tests passed (" .. _VERSION .. ")")

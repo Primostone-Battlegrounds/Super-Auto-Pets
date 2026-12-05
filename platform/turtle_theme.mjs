@@ -59,6 +59,7 @@ export const IMG = {
   reticle: 100203,
   vsGlyph: 109030,
   rerollIcon: 100126,
+  replayIcon: 100127,
   gearIcon: 100161,
   closeIcon: 100101,
 

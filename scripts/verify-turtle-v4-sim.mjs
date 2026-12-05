@@ -1006,10 +1006,14 @@ for (const cfg of [
   if (cfg.fullVerify) {
     click('Stage/TopHud/BtnStandingsHit');
     assert.match(readText('Stage/Overlays/ModalTitle'), /八席房实时排行|实时榜单/);
+    assert.equal(readText('Stage/Overlays/NamePreviewText'), '存活 8/8');
+    assert.equal(readText('Stage/Overlays/GuideBody').trim(), '我方');
+    assert.equal(findControl('Stage/StandingsCrown').imageId, 102024);
+    assert.equal(findControl('Stage/StandingsCrown').visible, true);
     assert.equal(findControl('Stage/StandingsTable').visible, true, 'Shared StandingsTable must be visible in Live Standings drawer');
     for (let r = 1; r <= 8; r++) {
       const rowTxt = readText(`Stage/StandingsTable/Row${r}Text`);
-      assert.match(rowTxt, new RegExp(`#${r}`), `Live standings row ${r} must display rank #${r}: ${rowTxt}`);
+      assert.equal(readText(`Stage/StandingsTable/Row${r}Rank`), `#${r}`);
       assert.doesNotMatch(rowTxt, /[命胜]/, `Live standings row ${r} must not use log-style X命X胜: ${rowTxt}`);
       assert.equal(findControl(`Stage/StandingsTable/Row${r}Heart`).visible, true, `Row${r}Heart must be visible`);
       assert.equal(findControl(`Stage/StandingsTable/Row${r}Trophy`).visible, true, `Row${r}Trophy must be visible`);
@@ -1018,6 +1022,7 @@ for (const cfg of [
     click('Stage/Overlays/BtnCloseHit');
     assert.equal(findControl('Stage/Overlays').visible, false);
     assert.equal(findControl('Stage/StandingsTable').visible, false);
+    assert.equal(findControl('Stage/StandingsCrown').visible, false);
   }
 
   // Wave 1 R1+R4 showcase: freeze Offer1 in 105020 3D ice cube and select Cricket (Offer2) for 44-layer Zombie Cricket Tooltip preview
@@ -1083,15 +1088,15 @@ for (const cfg of [
 
   // Skip to Settlement -> verify compact round settlement card, populated 8-row StandingsTable, ribbon alignment, and capture
   click('Stage/BattleFront/BtnSkipHit');
-  assert.match(readText('Stage/SettlementFront/ModeBadge'), /八人锦标赛/);
+  assert.match(readText('Stage/SettlementFront/ModeBadge'), /本地八席吃鸡/);
   assert.equal(readText('Stage/Summary'), '第 1 轮');
   // Baton 2 O7: StandingsTable is populated for room mode and hidden on compact round settlement card
   let sawSelfRow = false;
   for (let r = 1; r <= 8; r++) {
     const rowTxt = readText(`Stage/StandingsTable/Row${r}Text`);
-    assert.match(rowTxt, new RegExp(`#${r}`), `Settlement row ${r} must display rank #${r}: ${rowTxt}`);
+    assert.equal(readText(`Stage/StandingsTable/Row${r}Rank`), `#${r}`);
     assert.doesNotMatch(rowTxt, /[命胜]/, `Settlement row ${r} must not use log-style X命X胜: ${rowTxt}`);
-    if (rowTxt.includes('★') || rowTxt.includes('你')) sawSelfRow = true;
+    if (rowTxt === roomName) sawSelfRow = true;
   }
   assert.ok(sawSelfRow, '8-seat settlement StandingsTable must highlight self row');
   assert.equal(readText('Stage/SettlementFront/BtnNextRoundLabel'), '下一轮');
@@ -1100,11 +1105,16 @@ for (const cfg of [
   const paperIndex = settlementPaint.findIndex(item => item.id === settlementPaper.Id);
   assert.ok(paperIndex >= 0, `Settlement paper must paint (${cfg.tag})`);
   const ribbonY = screenRect(findControl('Stage/SettlementFront/WinIcon')).cy;
-  for (const name of ['WinVal', 'Heart1', 'Heart2', 'Heart3', 'Heart4', 'Heart5', 'Summary']) {
+  const lossLives = readText('Stage/SettlementFront/SubtitleText').match(/^生命.*→\s*(\d+)/u);
+  assert.equal(readText('Stage/SettlementFront/LifeCount'), `生命 ${lossLives?.[1] ?? 5}`);
+  for (const name of ['WinVal', 'Heart1', 'Summary', 'SettlementFront/LifeCount']) {
     const control = findControl('Stage/' + name);
     assert.ok(settlementPaint.findIndex(item => item.id === control.Id) > paperIndex,
       `${name} must paint above settlement paper (${cfg.tag})`);
     assert.ok(Math.abs(screenRect(control).cy - ribbonY) < 0.01, `${name} must align with settlement ribbon (${cfg.tag})`);
+  }
+  for (const name of ['Heart2', 'Heart3', 'Heart4', 'Heart5']) {
+    assert.equal(findControl('Stage/' + name).visible, false, `${name} should be replaced by the numeric life capsule`);
   }
   report.push(await auditAndCapture(`sim-settlement-${cfg.tag}.png`, `Settlement Solo Room (${cfg.tag})`));
 
@@ -1458,9 +1468,10 @@ print(string.format(
   // Genuine AP_DuelReplay -> playback -> authoritative settlement
   session.server.sendToClient('AP_DuelReplay', [duelGeneration + 1, wireOracle.duel.seed, dOut, wireOracle.duel.first, wireOracle.duel.second], { target: 'AllPlayers' });
   for (let f = 0; f < 30; f++) simSession.stepPlay(session, 1 / 60);
+  assert.equal(readText('Stage/BattleFront/PlayerTag').trim(), duelName);
   click('Stage/BattleFront/BtnSkipHit');
   assert.match(readText('Stage/SettlementFront/ModeBadge'), /好友 1v1/);
-  assert.equal(readText('Stage/Summary'), '第 1 轮 ' + duelName);
+  assert.equal(readText('Stage/Summary'), '第 1 轮');
   assert.equal(readText('Stage/SettlementFront/BtnNextRoundLabel'), '确认下一轮');
   click('Stage/SettlementFront/BtnNextRoundHit');
   const p1Cont = session.server.inbound().filter(e => e.playerIndex === 1 && e.name === 'AP_DuelRequest' && e.values[0] === 2).at(-1);

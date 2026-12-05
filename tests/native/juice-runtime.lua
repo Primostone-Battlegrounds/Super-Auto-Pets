@@ -388,7 +388,7 @@ if ... == "arena-ten-wins" then
         assert(run.phase == "ended" and run.final == "win" and run.wins == 10 and run.lives == 1)
         assert(settlement.ended and settlement.victory and not settlement.can_next_round)
         assert(client.completed_battles == #rounds and client.last_completed_run.rounds == #rounds)
-        assert(node("Stage/SettlementFront/ResultTitle").text == "十胜夺冠！")
+        assert(semantic_text(node("Stage/SettlementFront/ResultTitle")) == "十胜夺冠！")
         assert(node("Stage/WinVal").text == "10/10")
         assert(semantic_text(node("Stage/SettlementFront/BtnNextRoundLabel")) == "再来一局")
     end
@@ -522,7 +522,7 @@ if arg and arg[1] == "--solo-room-winner" then
             assert(settled.phase == "ended" and settled.reason == "last_player" and living_seats(settled) == 1)
             assert(settlement.ended and settlement.room_ended and settlement.victory and settlement.place == 1)
             assert(settled.winner == initial.seat and settlement.winner_seat == initial.seat)
-            assert(#settlement.standings == 8 and node("Stage/SettlementFront/ResultTitle").text == "八人锦标赛夺冠！")
+            assert(#settlement.standings == 8 and semantic_text(node("Stage/SettlementFront/ResultTitle")) == "八人锦标赛夺冠！")
             check_champion_unlocks("round18_before_lobby", 1)
         end
     end
@@ -1885,7 +1885,7 @@ for _, canvas in ipairs({{1600, 900}, {1280, 720}, {960, 540}}) do
             tap("Overlays/SettingsBody/ToggleSoundHit")
             tap("Overlays/SettingsBody/ToggleExtraHit")
             local longest = "乐呵呵纸飞机"
-            assert(node("Overlays/NamePreviewText").text == longest, "TeamName preview must show composed name: " .. tostring(node("Overlays/NamePreviewText").text))
+            assert(semantic_text(node("Overlays/NamePreviewText")) == longest, "TeamName preview must show composed name: " .. tostring(node("Overlays/NamePreviewText").text))
             tap("Overlays/NameCommitHit")
             assert(node("BattleFront/PlayerTag").text:find(longest, 1, true))
             tap("BattleFront/BtnSkipHit")

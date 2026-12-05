@@ -972,6 +972,9 @@ update_confirm_hit = function(kind, owner)
         elseif kind == "lobby" then
             if not raw_client.confirm_lobby_open then return end
             close_all_overlays(); return_to_lobby()
+        elseif kind == "settings_close" then
+            if not raw_client.settings_open or raw_client.settings_more ~= owner then return end
+            close_all_overlays()
         end
         refresh_all()
     end
@@ -1090,7 +1093,7 @@ local function wire_overlay_stage()
             if raw_client and raw_client.settings_open then
                 hw, hh = raw_client.settings_more and 250 or 220, raw_client.settings_more and 222 or 135
             elseif standings_open then
-                hw, hh = 310, 290
+                hw, hh = 310, 300
             end
             if lx and ly and math.abs(lx) <= hw and math.abs(ly) <= hh then return end
             if standings_open or (raw_client and (raw_client.settings_open or raw_client.guide_open)) then
@@ -1102,10 +1105,12 @@ local function wire_overlay_stage()
         on_confirm_down = function(event)
             local touch = event and event.touchId
             if confirm_binding and touch ~= nil then confirm_down[touch] = confirm_binding.generation end
+            if confirm_binding then trigger_press_pop("Overlays/BtnConfirmHit", true) end
         end,
         on_close_down = function(event)
             local touch = event and event.touchId
             if close_binding and touch ~= nil then close_down[touch] = close_binding.generation end
+            if close_binding then trigger_press_pop("Overlays/BtnCloseHit", true) end
         end,
         on_name_commit = function() app.confirm_team_name() end,
         on_name_cycle = function()

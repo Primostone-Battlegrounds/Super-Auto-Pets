@@ -74,7 +74,7 @@ export const LAYOUT_COORDS = {
   codexPageSize: 8,
   codexPreview: [346, 136],
   // Leaderboard 8 single-column rows
-  standingsRowY: [186, 134, 82, 30, -22, -74, -126, -178],
+  standingsRowY: [207, 146, 85, 24, -37, -98, -159, -220],
 };
 
 function makePortraitLayers(layers) {
@@ -209,9 +209,7 @@ function buildBases() {
   const settlementBase = container('SettlementBase', [0, 0], [1280, 720], [
     img('CardPaper', [0, 0], [820, 562], PALETTE.parchmentCard, IMG.parchment),
     img('HeaderRibbon', [0, 280], [380, 58], PALETTE.actionGold, IMG.roundedPlate),
-    img('Sunburst', [0, 168], [96, 96], PALETTE.vfxGlow, IMG.glowMd, { opacity: 0.62 }),
     img('EmblemIcon', [0, 168], [64, 64], '#FFFFFF', IMG.trophyIcon),
-    img('Showcase', [0, 16], [756, 152], PALETTE.parchmentWarm, IMG.roundedPlate),
   ], { visible: false, active: false });
 
   // Paint tier strips below the shared catalog portraits.
@@ -530,12 +528,13 @@ function buildSettlementFront() {
       outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 0.95,
     }),
     txt('SubtitleText', [0, 148], [560, 34], '', 16, PALETTE.inkMuted),
-    txt('LineupHeading', [0, 102], [360, 34], '主力阵容纪念', 16, PALETTE.inkText, { visible: false }),
+    txt('LifeCount', [0, 102], [94, 34], '', 17, PALETTE.inkText, { visible: false }),
 
     img('WinIcon', [-212, 136], [28, 28], '#FFFFFF', IMG.trophyIcon),
     img('RoundIcon', [104, 136], [24, 24], '#FFFFFF', IMG.hourglass),
 
     ...btnSecondary('BtnReplay', [-244, -220], [166, 56], '回看战斗', 18),
+    img('BtnReplayIcon', [-297, -220], [20, 20], PALETTE.orangeInk, IMG.replayIcon),
     ...btnOrange('BtnNextRound', [0, -220], [282, 58], '下一轮', 22, { highlight: true }),
     ...btnSecondary('BtnFastForward', [0, -144], [268, 48], '快进查看房间最终排行', 16, {
       bgOpts: { visible: false, active: false },
@@ -543,6 +542,7 @@ function buildSettlementFront() {
       hitOpts: { visible: false, active: false },
     }),
     ...btnSecondary('BtnToLobby', [244, -220], [166, 56], '返回大厅', 18),
+    img('BtnToLobbyIcon', [191, -220], [20, 20], PALETTE.orangeInk, IMG.lobbyIcon),
   ], { visible: false, active: false });
 }
 
@@ -629,8 +629,8 @@ function buildOverlays() {
   return container('Overlays', [0, 0], [1280, 720], [
     img('Scrim', [0, 0], [1280, 720], PALETTE.scrim, IMG.rect, { opacity: 0.44 }),
     hit('ScrimHit', [0, 0], [1280, 720], { active: false }),
-    img('ModalPaper', [0, 0], [500, 430], PALETTE.parchment, IMG.parchment),
-    img('ModalHeaderBg', [0, 182], [500, 62], PALETTE.modalHeader, IMG.rect),
+    img('ModalPaper', [0, 0], [500, 430], PALETTE.parchment, IMG.roundedPlate),
+    img('ModalHeaderBg', [0, 182], [500, 62], PALETTE.modalHeader, IMG.roundedPlate),
     ...plates,
     txt('ModalTitle', [0, 182], [420, 44], '设置', 24, PALETTE.creamText, {
       outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 0.95,
@@ -643,6 +643,7 @@ function buildOverlays() {
       txtOpts: { visible: false, active: false },
       hitOpts: { visible: false, active: false },
     }),
+    img('BtnCycleComboIcon', [131, 182], [18, 18], PALETTE.orangeInk, IMG.diePips, { visible: false }),
     ...pillFlat('BtnClose', [0, -168], [186, 50], '返回', PALETTE.orangePrimary, PALETTE.orangeInk, 19),
     ...pillFlat('BtnConfirm', [118, -168], [186, 50], '确认', PALETTE.actionRed, PALETTE.creamText, 19, {
       outline: true,
@@ -653,6 +654,7 @@ function buildOverlays() {
       txtOpts: { visible: false, active: false },
       hitOpts: { visible: false, active: false },
     }),
+    img('NameCommitIcon', [151, -160], [24, 24], PALETTE.primaryInk, IMG.crossedSwords, { visible: false }),
 
     // 6 dedicated toggle/word slots (hosts 2x3 TeamName words cleanly with ZERO BtnClose/BtnConfirm overload,
     // plus 2-layer Settings: primary 1x/2x/3x + "更多设置" -> secondary Audio/Shake/Flash/Tips).
@@ -675,20 +677,21 @@ function buildOverlays() {
   ], { visible: false, active: false });
 }
 
-// 8 single-column Leaderboard rows (40 flat children <= 48): Row{i}Text, Row{i}Heart, Row{i}Life, Row{i}Trophy, Row{i}Wins
+// Exactly 48 children. The shared modal plates underlay the eight foreground rows.
 function buildStandingsTable() {
   const rowY = LAYOUT_COORDS.standingsRowY;
   const children = [];
   for (let i = 1; i <= 8; i++) {
     const ry = rowY[i - 1];
     children.push(
-      txt(`Row${i}Text`, [-72, ry], [380, 44], '', 16, PALETTE.inkText, {
-        align: 'left', background: PALETTE.parchmentWarm, backgroundOpacity: 0.96, visible: false,
+      txt(`Row${i}Rank`, [-247, ry], [39, 38], '', 16, PALETTE.inkText, {
+        background: PALETTE.hudBadgeBg, backgroundOpacity: 1, visible: false,
       }),
-      img(`Row${i}Heart`, [150, ry], [20, 20], '#FFFFFF', IMG.heart, { visible: false }),
-      txt(`Row${i}Life`, [184, ry], [44, 34], '', 16, PALETTE.inkText, { align: 'left', visible: false }),
-      img(`Row${i}Trophy`, [228, ry], [20, 20], '#FFFFFF', IMG.trophyIcon, { visible: false }),
-      txt(`Row${i}Wins`, [258, ry], [44, 34], '', 16, PALETTE.inkText, { align: 'left', visible: false }),
+      txt(`Row${i}Text`, [-122, ry], [190, 44], '', 18, PALETTE.inkText, { align: 'left', visible: false }),
+      img(`Row${i}Heart`, [198, ry], [22, 22], '#FFFFFF', IMG.heart, { visible: false }),
+      txt(`Row${i}Life`, [250, ry], [74, 34], '', 16, PALETTE.inkText, { align: 'left', visible: false }),
+      img(`Row${i}Trophy`, [111, ry], [22, 22], '#FFFFFF', IMG.trophyIcon, { visible: false }),
+      txt(`Row${i}Wins`, [143, ry], [40, 34], '', 16, PALETTE.inkText, { visible: false }),
     );
   }
   return container('StandingsTable', [0, 0], [620, 580], children, { visible: false, active: false });
@@ -764,6 +767,9 @@ export function buildTurtleOverlayLayout(interfaceName = 'AutoPetsTurtleV3Overla
     buildBattleMenu(),
     buildOverlays(),
     buildStandingsTable(),
+    img('StandingsCrown', [-247, LAYOUT_COORDS.standingsRowY[0]], [24, 24], PALETTE.inkText, IMG.crown, {
+      visible: false, active: false,
+    }),
   ];
 
   return {
