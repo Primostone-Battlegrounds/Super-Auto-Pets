@@ -537,12 +537,14 @@ local function on_node_click(node, path, fn, name_action, can_click, is_group2)
     if not node then return end
     local is_overlay = string.sub(path, 1, 9) == "Overlays/"
     local is_settings = path:find("Overlays/SettingsBody/", 1, true) == 1
+    local trace = path:match("^LobbyFront/") or path == "TopHud/BtnCodexHit" or path == "ShopFront/BtnBattleHit"
     bind_ev(node, DOWN, function()
         if solo_terminal_exit and not (solo_terminal_exit.retry and path == "LobbyFront/BtnExitHit") then return end
         if not is_overlay and overlay_open() and not app.team_name_picker() then return end
         safe_call("button:press", function() trigger_press_pop(path, is_group2) end)
     end)
     bind_ev(node, CLICK, function()
+        if trace then print("AUTO_PETS_UI click=" .. path .. " screen=" .. raw_client.screen) end
         if solo_terminal_exit and not (solo_terminal_exit.retry and path == "LobbyFront/BtnExitHit") then return end
         if app.team_name_picker() then
             if name_action then name_action(); refresh_all() end
@@ -553,8 +555,15 @@ local function on_node_click(node, path, fn, name_action, can_click, is_group2)
         if can_click and not can_click() then return end
         if not is_overlay and raw_client and raw_client.mode_intro_open then app.close_mode_intro() end
         safe_call("button:press", function() trigger_press_pop(path, is_group2) end)
-        cancel_shop_input(feedback_ttl > 0)
-        fn(); refresh_all()
+        if not safe_call("click:" .. path, function()
+            cancel_shop_input(feedback_ttl > 0)
+            fn()
+        end) then return end
+        local drawn = safe_call("render:" .. path, refresh_all)
+        if trace then
+            print("AUTO_PETS_UI result=" .. path .. " screen=" .. raw_client.screen
+                .. " picker=" .. tostring(app.team_name_picker() ~= nil) .. " drawn=" .. tostring(drawn))
+        end
     end)
 end
 
