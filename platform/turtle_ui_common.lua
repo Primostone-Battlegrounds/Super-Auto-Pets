@@ -118,6 +118,7 @@ M.ICON_ID = {
     rounded_plate = 106007,
     skull = 102034,
     crown = 102024,
+    win_mark = 105114,
 }
 
 function M.clip_text(s, max_chars)
@@ -395,10 +396,11 @@ end
 local BUTTON_PARTS = {"Rim", "Lip", "Bg", "Shine", "Icon", "IconBack", "IconFoot", "IconMirror", "Coin", "AliveIcon", "RankIcon", "Label", "Badge"}
 local function button_parts(parent, prefix)
     local parts, lobby_icons = {}, M.opt_child(parent, "LobbyIcons")
+    local borrowed_shine = prefix == "BtnArena" and M.overlay_button_plates[M.opt_child(parent, "BtnContinueLabel")]
     for _, suffix in ipairs(BUTTON_PARTS) do
         local name = prefix .. suffix
         local node = M.opt_child(parent, name) or M.opt_child(lobby_icons, name)
-        if node then
+        if node and node ~= borrowed_shine then
             parts[#parts + 1] = node
             if suffix == "IconMirror" then parts.mirrored_icon = node end
         end
@@ -408,6 +410,9 @@ end
 
 function M.set_btn_vis(parent, prefix, on)
     for _, node in ipairs(button_parts(parent, prefix)) do M.set_vis(node, on) end
+    if prefix == "BtnContinue" then
+        M.set_vis(M.overlay_button_plates[M.opt_child(parent, "BtnContinueLabel")], on)
+    end
     M.set_vis(M.opt_child(parent, prefix .. "Hit"), on)
 end
 function M.set_btn_pos(parent, prefix, x, y, h)
@@ -1196,7 +1201,7 @@ local BF_AIM_DEFAULTS = {
     {"Dust1", 100002, -109, -158, 30, 22, "#F7E3BA", 191, false},
     {"Dust2", 100002, -91, -152, 24, 18, "#FFFDF5", 191, false},
     {"EnemyHeartIcon", 103102, 358, -322, 22, 22, "#FFFFFF", 255, false},
-    {"EnemyWinIcon", 105115, 444, -322, 22, 22, "#FFFFFF", 255, false},
+    {"EnemyWinIcon", M.ICON_ID.win_mark, 444, -322, 22, 22, "#FFFFFF", 255, false},
     {"EnemyRoundIcon", 103139, 538, -322, 22, 22, "#FFFFFF", 255, false},
     {"BtnPrevIcon", 100104, battle_icon_x[1], battle_icon_y, 24, 24, "#FFFDF7", 255, true},
     {"BtnPauseIcon", M.ICON_ID.pause, battle_icon_x[2], battle_icon_y, 24, 24, "#FFFDF7", 255, true},

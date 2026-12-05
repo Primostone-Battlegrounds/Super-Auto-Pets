@@ -768,6 +768,11 @@ for (const cfg of [
   assert.equal(continueRim.active, true, 'Resumable lobby must reactivate the Continue rim');
   const { paint: resumedLobbyPaint } = simSession.playSnapshot(session, { paint: true });
   assert.ok(resumedLobbyPaint.some(item => item.id === continueRim.Id), 'Continue rim must actually paint');
+  const continueShine = findControl('Stage/LobbyFront/BtnArenaShine');
+  assert.equal(continueShine.imageColor >>> 0, 0xFFFFAA4C);
+  assert.deepEqual(continueShine.GetAnchoredPosition(), [-74, -12]);
+  assert.ok(resumedLobbyPaint.findIndex(item => item.id === continueShine.Id)
+    > resumedLobbyPaint.findIndex(item => item.id === findControl('Stage/LobbyFront/BtnContinueBg').Id), 'Continue shine must paint above its face');
   assertLifeRibbon();
   assertFrontSignPaint();
   click('Stage/LobbyFront/BtnContinueHit');
@@ -1096,7 +1101,10 @@ for (const cfg of [
       assert.equal(readText(`Stage/StandingsTable/Row${r}Rank`), `#${r}`);
       assert.doesNotMatch(rowTxt, /[命胜]/, `Live standings row ${r} must not use log-style X命X胜: ${rowTxt}`);
       assert.equal(findControl(`Stage/StandingsTable/Row${r}Heart`).visible, true, `Row${r}Heart must be visible`);
-      assert.equal(findControl(`Stage/StandingsTable/Row${r}Trophy`).visible, true, `Row${r}Trophy must be visible`);
+      const winMark = findControl(`Stage/StandingsTable/Row${r}Trophy`);
+      assert.equal(winMark.visible, true, `Row ${r} win marker must be visible`);
+      assert.equal(winMark.imageId, 105114, `Row ${r} wins must use the laurel`);
+      assert.ok(standingsPaint.some(item => item.id === winMark.Id), `Row ${r} win marker must paint`);
     }
     report.push(await auditAndCapture(`sim-standings-${cfg.tag}.png`, `Live Standings Drawer (${cfg.tag})`));
     click('Stage/Overlays/BtnCloseHit');
@@ -1143,6 +1151,11 @@ for (const cfg of [
   assert.equal(readText('Stage/BattleFront/EnemyWinVal'), '0', 'solo_room frame-0 enemy HUD wins=0 (zero spoiler)');
   assert.equal(readText('Stage/BattleFront/EnemyRoundVal'), '1', 'solo_room frame-0 enemy HUD round=1');
   const { paint: battleStartPaint } = simSession.playSnapshot(session, { paint: true });
+  for (const trail of ['Stage/TopHud/WinsIcon', 'Stage/BattleFront/EnemyWinIcon']) {
+    const winMark = findControl(trail);
+    assert.equal(winMark.imageId, 105114, `${trail} must restore the win laurel`);
+    assert.ok(battleStartPaint.some(item => item.id === winMark.Id), `${trail} must paint the win laurel`);
+  }
   for (let i = 1; i <= 5; i++) {
     const heart = findControl(`Stage/Heart${i}`);
     assert.ok(battleStartPaint.some(item => item.id === heart.Id), `solo_room battle must paint heart ${i}`);
@@ -1182,6 +1195,7 @@ for (const cfg of [
   assert.equal(selfRowCount, 1, '8-seat settlement data must keep exactly one local seat row');
   assert.equal(readText('Stage/SettlementFront/BtnNextRoundLabel'), '下一轮');
   const { paint: settlementPaint } = simSession.playSnapshot(session, { paint: true });
+  assert.equal(findControl('Stage/SettlementFront/WinIcon').imageId, 105114, 'Settlement wins must use the laurel');
   const settlementPaper = findControl('Stage/SettlementBase/CardPaper');
   const paperIndex = settlementPaint.findIndex(item => item.id === settlementPaper.Id);
   assert.ok(paperIndex >= 0, `Settlement paper must paint (${cfg.tag})`);

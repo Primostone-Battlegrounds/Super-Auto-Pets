@@ -1250,15 +1250,19 @@ function M.render(stage, pool, vm, opts)
         local rw_cost = tonumber(rw.cost) or 0
         local rw_free = rw_cost <= 0
         local tag = rw_card:GetChild("TopTag")
+        tag:SetAnchoredPosition(rw_free and 0 or -10, 58)
+        if tag.SetSizeDelta then tag:SetSizeDelta(rw_free and 96 or 76, 34) end
         pcall(function() tag.bgColor = is_coach and C.price_coach or C.price_bg; tag.fontColor = C.ink end)
         if rw_free then
             tag.text = rw_count > 1 and string.format(" 奖×%d  免费", rw_count) or " 奖励  免费"
         else
-            tag.text = rw_count > 1 and string.format(" 奖×%d     %d", rw_count, rw_cost)
-                or string.format(" 奖励      %d", rw_cost)
+            tag.text = rw_count > 1 and string.format(" 奖×%d %d", rw_count, rw_cost)
+                or string.format(" 奖励 %d", rw_cost)
         end
         ivis(tag, true)
-        ivis(opt(rw_card, "CoinIcon"), not rw_free)
+        local coin = opt(rw_card, "CoinIcon")
+        if coin then coin:SetAnchoredPosition(38, 58) end
+        ivis(coin, not rw_free)
         show_slot_stats(rw_card, true); apply_badge_geom(rw_card, SLOT_BADGE_GEOM)
         common.set_stat_val(rw_card:GetChild("AtkVal"), rw.attack or 1)
         common.set_stat_val(rw_card:GetChild("HpVal"), rw.health or 1)

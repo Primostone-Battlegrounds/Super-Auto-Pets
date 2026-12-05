@@ -905,16 +905,20 @@ end
 
 function tests.friend_1v1_button_isolation_does_not_overwrite_room_button()
     local overlays = require("turtle_ui_overlays")
+    local ui_common = require("turtle_ui_common")
     local function node(text)
         return {text = text or "", imageColor = nil, visible = true, active = true,
-            SetAnchoredPosition = function() end, SetActive = function(self, v) self.active = v end,
+            SetAnchoredPosition = function(self, x, y) self.x, self.y = x, y end,
+            SetSizeDelta = function(self, w, h) self.w, self.h = w, h end,
+            SetLocalScale = function(self, x, y) self.scale_x, self.scale_y = x, y end,
+            SetActive = function(self, v) self.active = v end,
             SetVisible = function(self, v) self.visible = v end}
     end
     local nodes = {
         BtnCodexLabel = node(),
         BtnRoomLabel = node("开始对局 · 八人吃鸡"), BtnRoomBg = node(),
         BtnDuelLabel = node("好友 1v1"), BtnDuelBg = node(),
-        BtnArenaBg = node(), BtnArenaLabel = node(), BtnArenaHit = node(),
+        BtnArenaBg = node(), BtnArenaLabel = node(), BtnArenaHit = node(), BtnArenaShine = node(),
         BtnDuelHit = node(), BtnContinueBg = node(), BtnContinueLabel = node(), BtnContinueHit = node(),
         BtnAbandonBg = node(), BtnAbandonLabel = node(), BtnAbandonHit = node(),
         LobbyTip = node(),
@@ -939,6 +943,7 @@ function tests.friend_1v1_button_isolation_does_not_overwrite_room_button()
     assert(nodes.BtnDuelLabel.text == "正在进入 1v1…", "BtnDuel must show pending state")
     assert(semantic_text(nodes.BtnRoomLabel):find("本地八席吃鸡", 1, true), "BtnRoom must NEVER be overwritten by Friend 1v1 pending")
     assert(semantic_text(nodes.BtnContinueLabel) == "取消开局", "Cancel CTA must appear during start_pending before ACK")
+    assert(not nodes.BtnArenaShine.visible, "Red cancel startup has no orange shine")
 
     -- Friend 1v1 ready (reason=10) updates BtnDuel to waiting and Continue to cancel ready
     overlays.render_lobby(stage, pool, vm, 0, {
@@ -950,6 +955,22 @@ function tests.friend_1v1_button_isolation_does_not_overwrite_room_button()
     assert(nodes.BtnDuelLabel.text == "等待好友准备…", "BtnDuel must show friend_ready state")
     assert(semantic_text(nodes.BtnRoomLabel):find("本地八席吃鸡", 1, true), "BtnRoom stays solo-local")
     assert(semantic_text(nodes.BtnContinueLabel) == "取消准备", "Cancel ready CTA must appear during friend_ready")
+    assert(not nodes.BtnArenaShine.visible, "Red cancel ready has no orange shine")
+
+    vm.lobby.can_continue = true
+    overlays.render_lobby(stage, pool, vm, 0)
+    local shine = nodes.BtnArenaShine
+    assert(shine.visible and shine.x == -74 and shine.y == -12 and shine.w == 306)
+    ui_common.scale_button_parts(ui_common.get_button_parts(front, "BtnArena"), 0.96, 0.94)
+    assert(shine.scale_x == nil, "Cream Arena cannot press the borrowed Continue shine")
+    local continue_parts = ui_common.get_button_parts(front, "BtnContinue")
+    ui_common.scale_button_parts(continue_parts, 0.96, 0.94)
+    assert(shine.scale_x == 0.96 and shine.scale_y == 0.94, "Continue presses the borrowed shine")
+    ui_common.scale_button_parts(continue_parts, 1, 1)
+    assert(shine.scale_x == 1 and shine.scale_y == 1, "Continue releases the borrowed shine")
+    vm.lobby.can_continue = false
+    overlays.render_lobby(stage, pool, vm, 0)
+    assert(shine.visible and shine.x == 0 and shine.y == -18 and shine.w == 306, "Arena regains its shine")
 end
 
 function tests.friend_1v1_cancel_before_ack_and_late_starting_to_running_race()

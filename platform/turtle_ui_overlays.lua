@@ -135,12 +135,15 @@ function M.render_lobby(stage, pool, vm, clock, online_lb, unavailable_message)
     local show_cont = lb.can_continue == true or cancel_start or (ol and ol.can_resume == true)
     local show_leave = lb.can_continue == true or (ol and ol.phase == 2 and ol.participant == 1)
     local show_abandon = show_leave and not (ol and (ol.pending or ol.ending))
+    local cont_x = show_abandon and -74 or 0
+    local cont_label, shared_shine = opt(front, "BtnContinueLabel"), opt(front, "BtnArenaShine")
+    local borrow_shine = show_cont and not cancel_start
+    if cont_label then common.overlay_button_plates[cont_label] = borrow_shine and shared_shine or nil end
 
     common.set_btn_vis(front, "BtnContinue", show_cont)
     common.set_btn_vis(front, "BtnAbandon", show_abandon)
 
     if show_cont then
-        local cont_x = show_abandon and -74 or 0
         common.set_btn_rect(front, "BtnContinue", cont_x, -34, 340, 62)
         if cancel_start then
             common.apply_btn_style(front, "BtnContinue", C_BTN_DANGER, C_TEXT_CREAM)
@@ -167,6 +170,11 @@ function M.render_lobby(stage, pool, vm, clock, online_lb, unavailable_message)
     else
         render_lobby_mode(front, "BtnArena", "单人竞技场", 24, 0, -39, 340, 60, false)
         render_lobby_mode(front, "BtnRoom", "本地八席吃鸡", 43, 0, -114, 340, 56, false)
+    end
+    if borrow_shine and shared_shine then
+        shared_shine:SetAnchoredPosition(cont_x, -12)
+        shared_shine:SetSizeDelta(306, 3)
+        vis(shared_shine, true)
     end
 
     local tip_text = (has_friend and not ol and unavailable_message) or lb.tip
@@ -236,7 +244,7 @@ local C_ROW_ALIVE = common.hex(T.row_alive)
 local C_ROW_OUT = common.hex(T.row_out)
 local C_TEXT_OUT = common.hex(T.ink_out)
 local C_METRIC = common.hex(T.hud_badge_bg)
-local C_TROPHY_OUT = common.hex("#FFFFFF", 150)
+local C_WIN_MARK_OUT = common.hex("#FFFFFF", 150)
 
 local utf8_clip = common.clip_text
 
@@ -265,7 +273,7 @@ local function render_standings_table(stage, rows, opts)
         local r = rows and rows[i]
         local name, rank = opt(tbl, prefix .. "Text"), opt(tbl, prefix .. "Rank")
         local heart, life = opt(tbl, prefix .. "Heart"), opt(tbl, prefix .. "Life")
-        local trophy, wins = opt(tbl, prefix .. "Trophy"), opt(tbl, prefix .. "Wins")
+        local win_mark, wins = opt(tbl, prefix .. "Trophy"), opt(tbl, prefix .. "Wins")
         local y = common.COORDS.standings_row_y[i]
         if r then
             local alive = r.active == true or (r.lives or 0) > 0
@@ -303,7 +311,7 @@ local function render_standings_table(stage, rows, opts)
                 common.set_ui_text(life, eliminated and "已淘汰" or tostring(r.lives or "—"), "number")
                 life.fontColor = row_ink
             end
-            if trophy then trophy.imageColor = eliminated and C_TROPHY_OUT or C_PLATE_NATIVE end
+            if win_mark then win_mark.imageColor = eliminated and C_WIN_MARK_OUT or C_PLATE_NATIVE end
             if wins then
                 common.set_ui_text(wins, tostring(r.wins or "—"), "number")
                 wins.fontColor = row_ink
@@ -324,7 +332,7 @@ local function render_standings_table(stage, rows, opts)
         ivis(rank, r ~= nil)
         ivis(heart, r ~= nil and r.lives ~= nil)
         ivis(life, r ~= nil)
-        ivis(trophy, r ~= nil and not opts.wins_unknown and r.wins ~= nil)
+        ivis(win_mark, r ~= nil and not opts.wins_unknown and r.wins ~= nil)
         ivis(wins, r ~= nil and not opts.wins_unknown)
     end
     if show and crown and crown_y then
@@ -446,7 +454,7 @@ function M.render_settlement(stage, pool, vm)
     if emblem then
         set_rect(emblem, emblem_x, emblem_y, 60, 60)
         if emblem.SetImage and Enum and Enum.ImageSource then
-            local icon_id = favored and (show_ended and s.mode == "solo_room" and common.ICON_ID.crown or 105115)
+            local icon_id = favored and (show_ended and s.mode == "solo_room" and common.ICON_ID.crown or common.ICON_ID.win_mark)
                 or (is_loss and (s.mode == "solo_room" and show_ended and common.ICON_ID.skull or common.ICON_ID.heart_mono))
                 or (is_bye and 103139 or common.ICON_ID.star)
             emblem:SetImage(Enum.ImageSource.StaticReference, icon_id)

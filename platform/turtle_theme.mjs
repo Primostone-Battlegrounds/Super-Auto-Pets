@@ -49,7 +49,7 @@ export const IMG = {
   iceFlake: 105274,
   coin: 105077,
   hourglass: 103139,
-  trophyIcon: 105115,
+  winMark: 105114,
   crossedSwords: 102035,
   exitArrow: 100166,
   diePips: 100193,

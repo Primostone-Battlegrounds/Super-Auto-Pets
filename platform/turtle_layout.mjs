@@ -208,7 +208,7 @@ function buildBases() {
   const settlementBase = container('SettlementBase', [0, 0], [1280, 720], [
     img('CardPaper', [0, 0], [820, 562], PALETTE.parchmentCard, IMG.parchment),
     img('HeaderRibbon', [0, 280], [380, 58], PALETTE.actionGold, IMG.roundedPlate),
-    img('EmblemIcon', [0, 168], [64, 64], '#FFFFFF', IMG.trophyIcon),
+    img('EmblemIcon', [0, 168], [64, 64], '#FFFFFF', IMG.winMark),
   ], { visible: false, active: false });
 
   // Paint tier strips below the shared catalog portraits.
@@ -245,7 +245,7 @@ function buildTopHud() {
     img('LivesBg', [-449, -5], [114, 52], PALETTE.hudBadgeBg, IMG.roundedPlate),
 
     img('WinsBg', [-321, -5], [122, 52], PALETTE.hudBadgeBg, IMG.roundedPlate),
-    img('WinsIcon', [-358, -5], [24, 24], '#FFFFFF', IMG.trophyIcon),
+    img('WinsIcon', [-358, -5], [24, 24], '#FFFFFF', IMG.winMark),
     txt('WinsVal', [-306, -5], [76, 36], '0/10', 20, PALETTE.inkText),
 
     img('RoundBg', [-196, -5], [108, 52], PALETTE.hudBadgeBg, IMG.roundedPlate),
@@ -273,7 +273,7 @@ function buildLobbyFront(friendDuel) {
     }),
 
     // Vertical primary mode stack.
-    ...btnOrange('BtnArena', [0, -39], [340, 60], '单人竞技场', 22, { labelX: -81, labelW: 144, highlight: true }),
+    ...btnOrange('BtnArena', [0, -39], [340, 60], '单人竞技场', 22, { labelX: -81, labelW: 144 }),
     img('BtnArenaIcon', [128, -39], [27, 27], PALETTE.primaryInk, IMG.crossedSwords),
     txt('BtnArenaBadge', [24, -39], [54, 24], '10胜', 14, PALETTE.primaryInk, {
       background: PALETTE.modeBadge, minFontSize: 14, bold: true,
@@ -308,6 +308,8 @@ function buildLobbyFront(friendDuel) {
     txt('LobbyTip', [0, -323], [760, 34], '选择模式即可开玩，对局进度自动保存', 16, PALETTE.creamText, {
       outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 0.85,
     }),
+    // Paint over both faces so Continue can borrow this inactive shine when Arena is cream.
+    img('BtnArenaShine', [0, -18], [306, 3], PALETTE.orangeHighlight, IMG.rect),
     container('LobbyIcons', [0, 0], [1280, 720], [
       img('BtnRoomIconBack', [128, -110], [25, 10], PALETTE.primaryInk, IMG.ring),
       img('BtnRoomIconFoot', [128, -119.5], [13, 11], PALETTE.primaryInk, IMG.triangle),
@@ -373,8 +375,8 @@ function makeRewardSlot() {
   const y = LAYOUT_COORDS.shopShelfY;
   const [hw, hh] = LAYOUT_COORDS.shopOfferHitSize;
   return container('Reward1', [x, y], [hw, hh], [
-    txt('TopTag', [0, 58], [96, 34], ' 奖励 0', 16, PALETTE.priceInk, { align: 'left', background: PALETTE.priceGold, backgroundOpacity: 0.96 }),
-    img('CoinIcon', [22, 58], [18, 18], '#FFFFFF', IMG.coin),
+    txt('TopTag', [-10, 58], [76, 34], ' 奖励 3', 16, PALETTE.priceInk, { align: 'left', background: PALETTE.priceGold, backgroundOpacity: 0.96 }),
+    img('CoinIcon', [38, 58], [18, 18], '#FFFFFF', IMG.coin),
     img('AtkFace', [-30, -44], [38, 38], PALETTE.atkShield, IMG.atkFist),
     txt('AtkVal', [-30, -43], [40, 36], '3', 17, '#FFFDF5', { outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1 }),
     img('HpFace', [30, -44], [36, 34], '#FFFFFF', IMG.heart),
@@ -484,7 +486,7 @@ function buildBattleFront() {
     txt('EnemyTag', [232, hy], [196, 36], '镜像战队', 16, PALETTE.creamText, { align: 'left' }),
     img('EnemyHeartIcon', [358, hy], [22, 22], '#FFFFFF', IMG.heart, { visible: false }),
     txt('EnemyHeartVal', [394, hy], [44, 34], '', 17, PALETTE.creamText, { align: 'left', visible: false }),
-    img('EnemyWinIcon', [444, hy], [22, 22], '#FFFFFF', IMG.trophyIcon, { visible: false }),
+    img('EnemyWinIcon', [444, hy], [22, 22], '#FFFFFF', IMG.winMark, { visible: false }),
     txt('EnemyWinVal', [482, hy], [50, 34], '', 17, PALETTE.creamText, { align: 'left', visible: false }),
     img('EnemyRoundIcon', [538, hy], [22, 22], '#FFFFFF', IMG.hourglass, { visible: false }),
     txt('EnemyRoundVal', [578, hy], [54, 34], '', 17, PALETTE.creamText, { align: 'left', visible: false }),
@@ -532,7 +534,7 @@ function buildSettlementFront() {
     txt('SubtitleText', [0, 148], [560, 34], '', 16, PALETTE.inkMuted),
     txt('LifeCount', [0, 102], [94, 34], '', 17, PALETTE.inkText, { visible: false }),
 
-    img('WinIcon', [-212, 136], [28, 28], '#FFFFFF', IMG.trophyIcon),
+    img('WinIcon', [-212, 136], [28, 28], '#FFFFFF', IMG.winMark),
     img('RoundIcon', [104, 136], [24, 24], '#FFFFFF', IMG.hourglass),
 
     ...btnSecondary('BtnReplay', [-244, -220], [166, 56], '回看战斗', 18),
@@ -694,7 +696,7 @@ function buildStandingsTable() {
       txt(`Row${i}Text`, [-122, ry], [190, 44], '', 18, PALETTE.inkText, { align: 'left', visible: false }),
       img(`Row${i}Heart`, [198, ry], [22, 22], '#FFFFFF', IMG.heart, { visible: false }),
       txt(`Row${i}Life`, [250, ry], [74, 34], '', 16, PALETTE.inkText, { align: 'left', visible: false }),
-      img(`Row${i}Trophy`, [111, ry], [22, 22], '#FFFFFF', IMG.trophyIcon, { visible: false }),
+      img(`Row${i}Trophy`, [111, ry], [22, 22], '#FFFFFF', IMG.winMark, { visible: false }),
       txt(`Row${i}Wins`, [143, ry], [40, 34], '', 16, PALETTE.inkText, { visible: false }),
     );
   }
