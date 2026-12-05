@@ -362,6 +362,9 @@ function makeHelpers(session) {
     assert.equal(readText(overlay + 'BtnCloseLabel'), '再想想');
     assert.equal(readText(overlay + 'BtnCycleComboLabel'), '换个组合');
     assert.equal(findControl(overlay + 'BtnConfirmHit').active, false, 'Baton 2: BtnConfirm must stay inactive in TeamNamePicker');
+    const captionId = findControl(overlay + 'BtnConfirmLabel').Id;
+    assert.ok(simSession.playSnapshot(session, { paint: true }).paint.some(item => item.id === captionId),
+      'Naming suffix caption must paint without activating the shared confirmation hit');
     const readWords = controls => controls.map(control => readText(overlay + control + 'Label'));
     const prefixes = readWords(['SettingsBody/ToggleSound', 'SettingsBody/ToggleSpeed', 'SettingsBody/ToggleFlash']);
     const suffixes = readWords(['SettingsBody/ToggleShake', 'SettingsBody/ToggleTips', 'SettingsBody/ToggleExtra']);
@@ -1008,6 +1011,11 @@ for (const cfg of [
     assert.match(readText('Stage/Overlays/ModalTitle'), /八席房实时排行|实时榜单/);
     assert.equal(readText('Stage/Overlays/NamePreviewText'), '存活 8/8');
     assert.equal(readText('Stage/Overlays/GuideBody').trim(), '我方');
+    const { paint: standingsPaint } = simSession.playSnapshot(session, { paint: true });
+    for (const name of ['NamePreviewText', 'GuideBody', 'NamePreviewBg']) {
+      const control = findControl('Stage/Overlays/' + name);
+      assert.ok(standingsPaint.some(item => item.id === control.Id), `${name} must paint in Standings`);
+    }
     assert.equal(findControl('Stage/StandingsCrown').imageId, 102024);
     assert.equal(findControl('Stage/StandingsCrown').visible, true);
     assert.equal(findControl('Stage/StandingsTable').visible, true, 'Shared StandingsTable must be visible in Live Standings drawer');

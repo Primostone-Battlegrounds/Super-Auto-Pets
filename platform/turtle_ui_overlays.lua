@@ -258,7 +258,7 @@ local function render_standings_table(stage, rows, opts)
 
     local panel = show and opt(s2, "Overlays")
     local self_badge = opt(panel, "GuideBody")
-    ivis(self_badge, false)
+    vis(self_badge, false)
     local crown_y
     for i = 1, 8 do
         local prefix = "Row" .. i
@@ -277,7 +277,7 @@ local function render_standings_table(stage, rows, opts)
             if plate then
                 set_rect(plate, 0, y, 574, 51)
                 plate.imageColor = r.is_self and C_ROW_SELF or (eliminated and C_ROW_OUT or C_ROW_ALIVE)
-                ivis(plate, true)
+                vis(plate, true)
             end
             if name then
                 set_rect(name, -122, y, 190, 44)
@@ -312,7 +312,7 @@ local function render_standings_table(stage, rows, opts)
                 set_rect(self_badge, 42, y - 2, 53, 31)
                 self_badge.bgColor, self_badge.fontColor = C_ORANGE_BTN, C_PRIMARY_INK
                 common.set_ui_text(self_badge, " 我方", "button")
-                ivis(self_badge, true)
+                vis(self_badge, true)
             end
         end
         local empty = i == 1 and not r and opts.empty_text
@@ -1109,7 +1109,7 @@ local function render_team_name(ov, picker, busy)
     set_rect(suffix_header, 100, 75, 174, 34)
     suffix_header.bgColor, suffix_header.fontColor = C_CLEAR, C_TEXT_MUTED
     common.set_ui_text(suffix_header, "选择后缀（3 选 1）", "title")
-    ivis(suffix_header, true)
+    vis(suffix_header, true)
     common.set_btn_vis(ov, "BtnClose", true)
     common.set_btn_rect(ov, "BtnClose", -155, -160, 124, 52)
     local close_lbl = ov:GetChild("BtnCloseLabel")
@@ -1300,7 +1300,7 @@ function M.render_overlays(stage, vm, standings_open, online_lb)
                 set_rect(living, 60, 268, 146, 36)
                 living.bgColor, living.fontColor = C_METRIC, C_TEXT_INK
                 common.set_ui_text(living, string.format("存活 %d/%d", alive, #rows), "number")
-                ivis(living, true)
+                vis(living, true)
             end
             style_overlay_close(ov, 273, 268, close_lbl)
             local hud = vm.hud or {}
