@@ -43,4 +43,4 @@
 - 本版本处于 `Proposed` 状态，允许显式 `SAP_DESIGN_VERSION=v4.0.0` 进行隔离构建与评审；不得伪造 `Active` 或评审记录，激活须按既有独立设计评审流程完成。
 - 千星 MCP 全程保持 `MILIASTRA_ALLOW_LIVE_WRITE=0`、`allowLive:false`、`saveRoots:[]`，严禁写入正式存档。
 - 模拟器与原型证据**不得冒充官方 PC/手机客户端真机验收**；真实设备渲染、真机音频听感、官方关卡实际退出协议与真机触控手感单独列出待验步骤，正式发布由 Owner 人工确认执行。
-- 本轮匹配 [Owner 文字参照](../../references/v4.0.0/owner-home-target-text.md) 与冻结原型。独立复审读取最终 diff 及同一 GIL 的画面、输入与动态证据，分别判定功能和视觉，具体状态见 [TASK-71](<../../../../backlog/tasks/task-71 - 全产品视觉保真返工.md>)。原目标 PNG 缺失造成的直接图像对照缺口单列记录。
+- 本轮匹配 [Owner 文字参照](../../references/v4.0.0/owner-home-target-text.md) 与冻结原型。独立复审读取最终 diff 及同一 GIL 的画面、输入与动态证据，分别判定功能和视觉，具体状态见 [TASK-72](<../../../../backlog/tasks/task-72 - 全产品视觉保真返工.md>)。原目标 PNG 缺失造成的直接图像对照缺口单列记录。

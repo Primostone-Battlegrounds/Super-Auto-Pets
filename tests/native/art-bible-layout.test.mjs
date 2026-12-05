@@ -392,7 +392,12 @@ test('Turtle Baton 2 preserves 13-slot PortraitPool, 44L Tooltip, Z-order bases,
   for (const req of ['SettlementFront', 'PetpediaFront', 'BattleMenu', 'Overlays', 'StandingsTable']) {
     assert.ok(stage2Children.includes(req), `Stage2 missing ${req}`);
   }
-  assert.equal(at(overlay, 'Stage2/StandingsTable').children.length, 40, 'StandingsTable must hold 8x5 independent columns');
+  const standingsColumns = ['Rank', 'Text', 'Heart', 'Life', 'Trophy', 'Wins'];
+  assert.deepEqual(
+    at(overlay, 'Stage2/StandingsTable').children.map(control => control.name),
+    Array.from({ length: 8 }, (_, index) => standingsColumns.map(column => `Row${index + 1}${column}`)).flat(),
+    'StandingsTable must hold eight rows with independent rank, seat, life and win indicators',
+  );
   for (const reqOverlay of [
     'Stage2/SettlementFront/BtnFastForwardHit',
     'Stage2/BattleMenu/BtnBattleReplayHit',

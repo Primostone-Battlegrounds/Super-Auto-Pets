@@ -1,5 +1,5 @@
 ---
-id: TASK-71
+id: TASK-72
 title: 全产品视觉保真返工
 status: In Progress
 assignee: []
@@ -19,6 +19,8 @@ ordinal: 55000
 Design-Version: v4.0.0
 
 SPDD · REASONS Canvas Standard。生产基线 `147f8f0e69e90409df4ab234891757d231f59243` 包含 #147 Baton 2 与 #148 首页副标题删除。冻结原型 `FurinyaWorks/SAP-prototype @ 53bdf106a471e174cbdb09182d6d2f2c651b9d41`，以 Native / B 组 / 1× / 默认视觉比例运行。首页使用 [Owner 文字参照](../../docs/design/references/v4.0.0/owner-home-target-text.md)。
+
+集成基线更新为 `bb8fca6e75abf75dadfdba9ab6a7545947787e10`，包含 #149 的版本与玩家日志治理变更。
 
 - **R — Requirements**　按下表逐页对照，保留两种正式模式、在途续玩、交易及结算行为。覆盖适用的按压、选中、禁用和跨页恢复。
 - **E — Entities**　渲染读取真实会话与单位、商品、排名和结算数据。主体肖像、关联预览、悬停和交易选中各保留身份。四个跳字槽保持全部事件组合的有效并发。

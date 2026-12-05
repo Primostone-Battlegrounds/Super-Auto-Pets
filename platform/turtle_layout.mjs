@@ -21,8 +21,8 @@ import {
 } from './turtle_theme.mjs';
 
 export const PORTRAIT_CAPACITIES = [44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 20, 20];
-export const WIDGET_BUDGET_CAP = 965;
-export const OVERLAY_WIDGET_BUDGET_CAP = 235;
+export const WIDGET_BUDGET_CAP = 956;
+export const OVERLAY_WIDGET_BUDGET_CAP = 244;
 export const TOTAL_WIDGET_BUDGET_CAP = 1200;
 export const MAX_DIRECT_CHILDREN = 48;
 export const GIL_BUDGET_BYTES = 5 * 1024 * 1024;
