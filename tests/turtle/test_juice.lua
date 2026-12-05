@@ -1012,7 +1012,8 @@ do
         if s.soundKey == "faint" then saw_faint = true end
         if s.soundKey == "draw" then saw_draw = true end
     end
-    assert(saw_start and saw_impact and saw_faint and saw_draw, "expected start_clash, impact, faint, and draw cues")
+    assert(saw_start and saw_impact and not saw_faint and saw_draw,
+        "vanilla melee mutual KO must emit start_clash, crisp impact, and draw without redundant melee faint stacking")
     -- Step prev/next/skip/replay remain 100% accurate and monotonic
     local pl = juice.player(p)
     for seq = 1, #b.events do eq(pl.step_next().cursorSeq, seq) end
@@ -1272,16 +1273,25 @@ do
         202, catalog
     )
     local hp = juice.compile(heavy_b.events, nil, {pace = "comfortable"})
-    local saw_heavy_sfx, saw_shield_break, saw_snipe_sfx, saw_faint_synced = false, false, false, false
-    local first_kb_ms = hp.knockbacks[1] and hp.knockbacks[1].launchMs
+    local saw_heavy_sfx, saw_shield_break, saw_snipe_sfx, saw_non_melee_faint = false, false, false, false
+    local melee_kb_ms, non_melee_kb_ms = {}, nil
+    for _, kb in ipairs(hp.knockbacks) do
+        if kb.fromAttack then melee_kb_ms[#melee_kb_ms + 1] = kb.launchMs
+        elseif not non_melee_kb_ms then non_melee_kb_ms = kb.launchMs end
+    end
     for _, s in ipairs(hp.sounds) do
         if s.soundKey == "heavy_impact" then saw_heavy_sfx = true end
         if s.soundKey == "shield_break" then saw_shield_break = true end
         if s.soundKey == "snipe" or s.soundKey == "snipe_launch" then saw_snipe_sfx = true end
-        if s.soundKey == "faint" and first_kb_ms and math.abs(s.atMs - first_kb_ms) <= 2 then saw_faint_synced = true end
+        if s.soundKey == "faint" then
+            for _, mms in ipairs(melee_kb_ms) do
+                assert(math.abs(s.atMs - mms) > 2, "melee knockback must not stack redundant faint behind heavy_impact")
+            end
+            if non_melee_kb_ms and math.abs(s.atMs - non_melee_kb_ms) <= 2 then saw_non_melee_faint = true end
+        end
     end
-    assert(saw_heavy_sfx and saw_shield_break and saw_snipe_sfx and saw_faint_synced,
-        "14-Atk Rhino vs Melon Turtle must trigger heavy_impact, shield_break, snipe, and knockback-synced faint")
+    assert(saw_heavy_sfx and saw_shield_break and saw_snipe_sfx and saw_non_melee_faint,
+        "14-Atk Rhino vs Melon Turtle must trigger heavy_impact, shield_break, snipe, and non-melee knockback-synced faint")
 
     -- Verify weak defender (3-Atk Turtle) does NOT inherit Rhino's 14-Atk crimson lunge trail
     local atk1 = hp.beats[2]

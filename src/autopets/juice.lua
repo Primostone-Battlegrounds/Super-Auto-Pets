@@ -346,7 +346,7 @@ local function emit(plan, beat, r, at, paired, impact, suppress_sound, dur_overr
             if absorbed > 0 then key = comfortable and "shield_block" or "guard"
             elseif is_splash and comfortable then key = "splash"
             elseif is_ranged_dmg and comfortable and (e.kind == "snipe" or (r.origin and r.actor and math.abs(r.origin.x - r.actor.x) > 100)) then key = "snipe"
-            elseif (r.loss or 0) > 0 and (not impact or at > impact.atMs) then key = "hurt" end
+            elseif (r.loss or 0) > 0 and (not impact or (not comfortable and at > impact.atMs)) then key = "hurt" end
         elseif direct[k] then key = k end
     end
     commit_record(plan, beat, r, at)
@@ -573,10 +573,12 @@ function M.compile(events, openingBoard, opts)
                 if comfortable and #pending_lethal > 0 then
                     local launch_at, launch_seq = math.huge, nil
                     for _, pl in ipairs(pending_lethal) do
-                        local launch = pl.attackCue and pl.hitstopEnd or pl.dmgAt + pl.hitstopMs
-                        if launch < launch_at then launch_at, launch_seq = launch, pl.seq end
+                        if not pl.attackCue then
+                            local launch = pl.dmgAt + pl.hitstopMs
+                            if launch < launch_at then launch_at, launch_seq = launch, pl.seq end
+                        end
                     end
-                    if launch_at - last_faint_sound_at > 2 then
+                    if launch_seq ~= nil and launch_at - last_faint_sound_at > 2 then
                         add_sound(plan, launch_at, launch_seq, "faint", a.event, false, nil)
                         last_faint_sound_at = launch_at
                     end
