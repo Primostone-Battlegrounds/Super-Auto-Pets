@@ -1200,8 +1200,11 @@ function M.render(stage, pool, vm, opts)
         rw_frame:SetImage(Enum.ImageSource.StaticReference, common.ICON_ID.circle)
     end
     common.set_img_vis(rw_frame, rw_active); common.set_vis(rw_card, rw_active)
+    if rw_card then rw_card:SetAnchoredPosition(common.COORDS.shop_reward_x, sy) end
     if rw_paper then common.set_img_vis(rw_paper, false) end
     if rw_active then
+        local rw_hit = common.opt_child(rw_card, "Hit")
+        if rw_hit then rw_hit:SetActive(true) end
         local pad_col, pad_w, pad_h, is_coach = rest_pad_style(vm, shop_vm, "reward", 1, food_offset, 0)
         rw_frame:SetAnchoredPosition(common.COORDS.shop_reward_x, sy - 34)
         rw_frame:SetSizeDelta(pad_w, pad_h)
@@ -1216,6 +1219,7 @@ function M.render(stage, pool, vm, opts)
             tag.text = rw_count > 1 and string.format(" 奖×%d     %d", rw_count, rw_cost)
                 or string.format(" 奖励      %d", rw_cost)
         end
+        common.set_img_vis(tag, true)
         common.set_img_vis(common.opt_child(rw_card, "CoinIcon"), not rw_free)
         show_slot_stats(rw_card, true); apply_badge_geom(rw_card, SLOT_BADGE_GEOM)
         rw_card:GetChild("AtkVal").text, rw_card:GetChild("HpVal").text = tostring(rw.attack or 1), tostring(rw.health or 1)

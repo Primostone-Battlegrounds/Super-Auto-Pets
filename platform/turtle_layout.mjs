@@ -428,7 +428,7 @@ function buildPetpediaFront() {
     }),
     img('DetailCoinIcon', [430, 208], [22, 22], '#FFFFFF', IMG.coin),
     txt('DetailCoinVal', [466, 208], [44, 34], '3', 18, PALETTE.inkText, { align: 'left' }),
-    txt('DetailStats', [336, -14], [308, 38], '攻 1 命 3 购买触发', 16, PALETTE.priceInk, { background: PALETTE.priceGold }),
+    txt('DetailStats', [336, -14], [308, 38], '购买', 16, PALETTE.priceInk, { background: PALETTE.priceGold }),
     txt('DetailSkills', [340, -144], [304, 194], '', 16, PALETTE.inkText, {
       align: 'left', valign: 'top', lines: 6, background: PALETTE.parchmentWarm, backgroundOpacity: 0.92,
     }),

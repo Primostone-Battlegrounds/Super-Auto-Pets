@@ -461,6 +461,18 @@ for (const cfg of [
   // Capture Lobby (clean initial state)
   report.push(await auditAndCapture(`sim-lobby-${cfg.tag}.png`, `Lobby (${cfg.tag})`));
 
+  // TASK-67: Verify Lobby -> Petpedia -> Lobby entry & clean return
+  if (cfg.canvasId === 'pc-16-9') {
+    click('Stage/LobbyFront/BtnCodexHit');
+    assert.equal(findControl('Stage/PetpediaFront').visible, true, 'TASK-67: Lobby BtnCodexHit must open Petpedia');
+    assert.equal(findControl('Stage/OfferFront').visible, true, 'TASK-67: Petpedia from Lobby shows graphical card badges');
+    assert.equal(findControl('Stage/TeamFront').visible, true, 'TASK-67: Petpedia from Lobby shows graphical detail badges');
+    click('Stage/PetpediaFront/BtnCloseHit');
+    assert.equal(findControl('Stage/LobbyFront').visible, true, 'TASK-67: Closing Petpedia from Lobby returns to Lobby');
+    assert.equal(findControl('Stage/OfferFront').visible, false, 'TASK-67: Returning to Lobby hides OfferFront');
+    assert.equal(findControl('Stage/TeamFront').visible, false, 'TASK-67: Returning to Lobby hides TeamFront');
+  }
+
   // Verify Lobby Guide Quick-Ref Card (clean concise copy, zero 10 金币 / 1~5 号位)
   if (cfg.canvasId === 'pc-16-9') {
     click('Stage/LobbyFront/BtnGuideHit');
@@ -713,7 +725,7 @@ for (const cfg of [
     assert.equal(findControl('Stage/ShopFront').visible, true, 'R8: Dismissing Settings via ScrimHit must restore Shop');
   }
 
-  // 106-entry Petpedia capture on BOTH resolutions (CardHit3 = Cricket -> verify 44-layer Zombie Cricket preview reuse!)
+  // 106-entry Petpedia capture on BOTH resolutions (CardHit3 = Cricket -> verify graphical badges + 44-layer Zombie Cricket preview!)
   click('Stage/TopHud/BtnCodexHit');
   assert.equal(readText('Stage/PetpediaFront/Heading'), '动物图鉴', 'Petpedia heading must be 动物图鉴');
   assert.equal(readText('Stage/PetpediaFront/BtnCloseLabel'), '返回', 'Petpedia close CTA must be 返回');
@@ -721,20 +733,57 @@ for (const cfg of [
   assert.match(readText('Stage/PetpediaFront/DetailTierVal'), /^★\d$/, 'Petpedia DetailTierVal must show ★N');
   assert.equal(findControl('Stage/PetpediaFront/DetailCoinIcon').visible, true, 'Petpedia DetailCoinIcon must be visible');
   assert.match(readText('Stage/PetpediaFront/DetailCoinVal'), /^\d+$/, 'Petpedia DetailCoinVal must show cost');
+  // TASK-67: Left 6 cards & right detail use unified graphical fist (110018) + heart (103102) badges at +0 widgets
+  assert.equal(findControl('Stage/OfferFront').visible, true, 'TASK-67: Petpedia Pets must show OfferFront stat badges');
+  assert.equal(findControl('Stage/TeamFront').visible, true, 'TASK-67: Petpedia selected Pet must show TeamFront/Team1 detail badges');
+  for (let i = 1; i <= 6; i++) {
+    const lbl = readText(`Stage/PetpediaFront/CardLabel${i}`);
+    assert.ok(lbl && !lbl.includes('攻') && !lbl.includes('命'), `TASK-67: CardLabel${i} must not contain 攻/命 text (got ${lbl})`);
+    const slotPath = i <= 5 ? `Stage/OfferFront/Offer${i}` : 'Stage/OfferFront/Reward1';
+    assert.equal(findControl(slotPath).visible, true, `TASK-67: ${slotPath} badge slot must be visible`);
+    assert.equal(findControl(`${slotPath}/Hit`).active, false, `TASK-67: ${slotPath}/Hit must be inactive in Petpedia`);
+    assert.equal(findControl(`${slotPath}/AtkFace`).imageId, 110018, `TASK-67: ${slotPath}/AtkFace must use 110018 fist`);
+    assert.equal(findControl(`${slotPath}/HpFace`).imageId, 103102, `TASK-67: ${slotPath}/HpFace must use 103102 heart`);
+  }
+  assert.equal(findControl('Stage/TeamFront/Team1/AtkFace').imageId, 110018, 'TASK-67: Detail AtkFace must use 110018 fist');
+  assert.equal(findControl('Stage/TeamFront/Team1/HpFace').imageId, 103102, 'TASK-67: Detail HpFace must use 103102 heart');
+  assert.equal(findControl('Stage/TeamFront/Team1/Hit').active, false, 'TASK-67: Detail Team1/Hit must be inactive in Petpedia');
+  assert.ok(!readText('Stage/PetpediaFront/DetailStats').includes('攻') && !readText('Stage/PetpediaFront/DetailStats').includes('命'),
+    'TASK-67: Petpedia DetailStats must not show 攻/命 prose');
   if (readText('Stage/PetpediaFront/DetailHeader') === '蟋蟀') {
+    assert.equal(readText('Stage/TeamFront/Team1/AtkVal'), '1', 'TASK-67: Cricket detail AtkVal = 1');
+    assert.equal(readText('Stage/TeamFront/Team1/HpVal'), '3', 'TASK-67: Cricket detail HpVal = 3');
     assert.equal(findControl('Stage/ShopFront/Tooltip/PreviewBg').visible, true, 'R1: Petpedia Cricket must show 44L Zombie Cricket preview');
     assert.equal(readText('Stage/ShopFront/Tooltip/PreviewName'), '僵尸蟋蟀', 'R1: Petpedia Cricket preview must show 僵尸蟋蟀');
+    assert.equal(readText('Stage/ShopFront/Tooltip/PreviewAtkVal'), '1', 'TASK-67: Preview Zombie Cricket AtkVal stays isolated');
+    assert.equal(readText('Stage/ShopFront/Tooltip/PreviewHpVal'), '1', 'TASK-67: Preview Zombie Cricket HpVal stays isolated');
   }
   report.push(await auditAndCapture(`sim-petpedia-${cfg.tag}.png`, `Petpedia (${cfg.tag})`));
   if (cfg.canvasId === 'pc-16-9') {
     click('Stage/PetpediaFront/BtnTierFilterHit');
     assert.equal(readText('Stage/PetpediaFront/BtnTierFilterLabel'), '★1');
+    // Verify 5 categories + pagination + zero fake stats on Foods & Perks
+    click('Stage/PetpediaFront/TabRareHit');
+    assert.equal(findControl('Stage/OfferFront/Offer1').visible, true, 'TASK-67: Rare sloth card 1 badge visible');
+    assert.equal(findControl('Stage/OfferFront/Offer2').visible, false, 'TASK-67: Rare empty slot 2 hidden');
+    click('Stage/PetpediaFront/TabTokensHit');
+    assert.equal(findControl('Stage/OfferFront/Reward1').visible, true, 'TASK-67: Tokens page 1 card 6 badge visible');
+    click('Stage/PetpediaFront/BtnNextPageHit');
+    assert.equal(findControl('Stage/OfferFront/Offer1').visible, true, 'TASK-67: Tokens page 2 card 1 badge visible');
+    assert.equal(findControl('Stage/OfferFront/Offer2').visible, false, 'TASK-67: Tokens page 2 empty slot 2 hidden');
     click('Stage/PetpediaFront/TabFoodsHit');
+    assert.equal(findControl('Stage/OfferFront').visible, false, 'TASK-67: Foods must hide OfferFront stat badges');
+    assert.equal(findControl('Stage/TeamFront').visible, false, 'TASK-67: Foods must hide TeamFront detail badges');
+    report.push(await auditAndCapture(`sim-petpedia-foods-${cfg.tag}.png`, `Petpedia Foods (${cfg.tag})`));
+    click('Stage/PetpediaFront/TabPerksHit');
+    assert.equal(findControl('Stage/OfferFront').visible, false, 'TASK-67: Perks must hide OfferFront stat badges');
+    assert.equal(findControl('Stage/TeamFront').visible, false, 'TASK-67: Perks must hide TeamFront detail badges');
   }
   click('Stage/PetpediaFront/BtnCloseHit');
-  // P0-1 & P0-2 regression: Shop -> Petpedia (Cricket preview) -> Shop must keep all 5 ShopFront visual controls
-  // active=true and restore UnitBases/TeamPad1..5 back to circle (100002) instead of leaving tab button plates.
+  // P0-1, P0-2 & TASK-67 regression: Shop -> Petpedia -> Shop restores ShopFront, TeamPad1..5, Team1..5 & Offer1..5!
   assert.equal(findControl('Stage/ShopFront').visible, true, 'Closing Petpedia must return to ShopFront');
+  assert.equal(findControl('Stage/TeamFront').visible, true, 'TASK-67: Closing Petpedia restores TeamFront in Shop');
+  assert.equal(findControl('Stage/TeamFront/Team1/Hit').active, true, 'TASK-67: Closing Petpedia restores Team1/Hit active in Shop');
   for (const name of ['ToastBg', 'ToastBar', 'BtnRerollCoin', 'BtnSellCoin', 'BtnFoodNextLabel']) {
     const ctrl = findControl(`Stage/ShopFront/${name}`);
     assert.equal(ctrl.active, true, `P0-1 regression: Stage/ShopFront/${name} must stay active=true after Petpedia preview`);
