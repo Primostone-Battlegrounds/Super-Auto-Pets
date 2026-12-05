@@ -625,7 +625,7 @@ local TAB_META = {
 }
 
 local SHOP_HIDE_FOR_PETPEDIA = {
-    "FrontSign", "BtnRerollCoin", "BtnSellCoin", "ToastBg", "ToastBar",
+    "FrontSign", "BtnRerollIcon", "BtnRerollCoin", "BtnSellCoin", "ToastBg", "ToastBar",
     "BtnFoodNextLabel",
     "BtnRerollRim", "BtnRerollLip", "BtnRerollBg", "BtnRerollShine", "BtnRerollLabel",
     "BtnCtxPrimaryBg", "BtnCtxPrimaryLabel",

@@ -310,7 +310,7 @@ function buildLobbyFront(friendDuel) {
     img('BtnCodexIcon', [-120, -186], [22, 22], PALETTE.primaryInk, IMG.codexIcon),
     ...btnOrange('BtnSettings', [90, -186], [162, 54], '设置', 20, { labelX: 104, highlight: true }),
     img('BtnSettingsIcon', [58, -186], [22, 22], PALETTE.primaryInk, IMG.gearIcon),
-    ...btnSecondary('BtnGuide', [248, -186], [128, 54], '玩法指引', 18),
+    ...btnSecondary('BtnGuide', [186, -255], [128, 50], '玩法指引', 18),
     ...btnSecondary('BtnExit', [0, -255], [230, 50], '退出游戏', 18, {
       labelX: 12, plateTint: PALETTE.homeExit, textColour: PALETTE.primaryInk,
     }),
@@ -429,7 +429,8 @@ function buildShopFront() {
 
     // Bottom-left Reroll.
     ...btnOrange('BtnReroll', [rr.x, rr.y], [rr.w, rr.h], '刷新 1 金', 28, { labelX: rr.x - 19, labelW: 202, highlight: true }),
-    img('BtnRerollCoin', [rr.x + 90, rr.y], [32, 32], PALETTE.primaryInk, IMG.dieIcon),
+    img('BtnRerollIcon', [rr.x + 90, rr.y], [32, 32], PALETTE.primaryInk, IMG.roundedPlate),
+    img('BtnRerollCoin', [rr.x + 90, rr.y], [20, 20], PALETTE.modeBadge, IMG.diePips),
 
     // Bottom-center dual Context Action Zone (100% empty grass when unselected):
     //   - BtnCtxPrimary (Buy/Use green or Claim gold) + BtnCtxAction (Freeze blue or Sell red)

@@ -724,9 +724,9 @@ local function render_dock(stage, shop_front, vm, shop_vm, show_fb, food_offset)
     local sel = shop_vm.selection
     common.apply_btn_style(shop_front, "BtnReroll", shop_vm.can_reroll and C.orange_btn or C.plate_dis,
         shop_vm.can_reroll and C.primary_ink or C.btn_dis_ink)
-    local rr_coin = opt(shop_front, "BtnRerollCoin")
-    ivis(rr_coin, true)
-    if rr_coin then rr_coin.imageColor = shop_vm.can_reroll and C.primary_ink or C.btn_dis_ink end
+    local die, pips = opt(shop_front, "BtnRerollIcon"), opt(shop_front, "BtnRerollCoin")
+    if die then die.imageColor = shop_vm.can_reroll and C.primary_ink or C.btn_dis_ink end
+    ivis(pips, true)
 
     -- Centered bottom Context Action Zone (100% empty grass when nothing selected; strictly driven by selection, never hover!)
     local is_server = vm.hud and vm.hud.authority == "server"

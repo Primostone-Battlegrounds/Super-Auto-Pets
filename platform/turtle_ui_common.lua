@@ -390,8 +390,8 @@ function M.hide_life_stats(stage)
 end
 
 function M.set_btn_vis(parent, prefix, on)
-    M.set_img_vis(M.opt_child(parent, prefix .. "Rim"), on)
-    M.set_img_vis(M.opt_child(parent, prefix .. "Shine"), on)
+    M.set_vis(M.opt_child(parent, prefix .. "Rim"), on)
+    M.set_vis(M.opt_child(parent, prefix .. "Shine"), on)
     M.set_vis(M.opt_child(parent, prefix .. "Lip"), on)
     M.set_vis(M.opt_child(parent, prefix .. "Bg"), on)
     M.set_vis(M.opt_child(parent, prefix .. "Icon"), on)
@@ -631,6 +631,7 @@ function M.new_portrait_pool(stage, art)
         renderer.bind_slot("TooltipPreview", preview_holder, {
             max_layers = 44, scale = 1.48, flash_overlay = false, veil_overlay = false,
         })
+        renderer.clear_slot("TooltipPreview")
         preview_bound = true
     end
     local subject_holder

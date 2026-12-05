@@ -52,7 +52,7 @@ export const IMG = {
   cupIcon: 103120,
   crossedSwords: 102035,
   exitArrow: 100166,
-  dieIcon: 111135,
+  diePips: 100193,
   crown: 102024,
   shopStall: 102025,
   starIcon: 100188,

@@ -226,6 +226,8 @@ local function make_full_stage()
     for l = 1, 44 do preview_layers[l] = make_node("Layer" .. l) end
     local subject_layers = {make_node("AtkFace"), make_node("AtkVal"), make_node("HpFace"), make_node("HpVal")}
     for i = 1, 44 do subject_layers[#subject_layers + 1] = make_node("Layer" .. i) end
+    local preview_holder = make_node("PreviewPortrait", preview_layers)
+    preview_holder:SetVisible(false)
     local shop_front = make_node("ShopFront", {
         make_node("FrontSign"), make_node("ShelfSign"),
         make_node("BtnFoodNextLabel"), make_node("BtnFoodNextHit"),
@@ -233,7 +235,7 @@ local function make_full_stage()
             make_node("Paper"), make_node("Header"),
             make_node("TipTierVal"), make_node("TipCoinIcon"), make_node("TipCoinVal"),
             make_node("Body"),
-            make_node("PreviewBg"), make_node("PreviewPortrait", preview_layers),
+            make_node("PreviewBg"), preview_holder,
             make_node("PreviewName"), make_node("PreviewDesc"),
             make_node("PreviewAtkFace"), make_node("PreviewAtkVal"),
             make_node("PreviewHpFace"), make_node("PreviewHpVal"),
@@ -378,6 +380,7 @@ do
     local zc_layers = pool.lookup("zombie_cricket", "token")
     assert(zc_layers and #zc_layers >= 40, "zombie_cricket must have >= 40 art layers")
     local pv_portrait = tip:GetChild("PreviewPortrait")
+    assert(pv_portrait.visible, "Tooltip must show the initially hidden related portrait holder")
     local active_pv_layers = 0
     for l = 1, 44 do
         if pv_portrait:GetChild("Layer" .. l).visible then active_pv_layers = active_pv_layers + 1 end

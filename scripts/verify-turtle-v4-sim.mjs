@@ -698,6 +698,10 @@ for (const cfg of [
   click('Stage/SettlementFront/BtnToLobbyHit');
   click('Stage/Overlays/BtnConfirmHit');
   assert.equal(findControl('Stage/LobbyFront').visible, true, 'Settlement BtnConfirmHit must return to Lobby');
+  const continueRim = findControl('Stage/LobbyFront/BtnContinueRim');
+  assert.equal(continueRim.active, true, 'Resumable lobby must reactivate the Continue rim');
+  const { paint: resumedLobbyPaint } = simSession.playSnapshot(session, { paint: true });
+  assert.ok(resumedLobbyPaint.some(item => item.id === continueRim.Id), 'Continue rim must actually paint');
   assertLifeRibbon();
   assertFrontSignPaint();
   click('Stage/LobbyFront/BtnContinueHit');
@@ -752,6 +756,7 @@ for (const cfg of [
     assert.equal(findControl('Stage2/ShopDetail').visible, true, 'Team detail must show its own subject portrait');
     assert.equal(findControl('Stage2/ShopDetail/AtkFace').imageId, 110018, 'Subject shows the standard attack face');
     assert.equal(findControl('Stage2/ShopDetail/HpFace').imageId, 103102, 'Subject shows the standard health face');
+    assert.equal(findControl('Stage/ShopFront/Tooltip/PreviewPortrait').visible, true, 'The related portrait holder renders alongside the subject');
     // R1 Graphical entity preview: Pigeon shows Bread Crumbs card instead of prose "注：面包屑"
     assert.equal(findControl('Stage/ShopFront/Tooltip/PreviewBg').visible, true, 'R1: Pigeon tooltip must display graphical PreviewBg');
     assert.match(readText('Stage/ShopFront/Tooltip/PreviewName'), /面包屑/, 'R1: Pigeon preview card must show 面包屑');
@@ -969,16 +974,14 @@ for (const cfg of [
 
   // Verify 5-life ribbon, Round 1, and 8-seat graphical live Standings icon button
   assert.match(readText('Stage/TopHud/RoundVal'), /第1轮/, 'solo_room must start at Round 1');
-  assert.match(readText('Stage/TopHud/BtnStandingsLabel'), /8\s+#1/, 'solo_room must track 8 alive & #1 rank');
+  assert.match(readText('Stage/TopHud/BtnStandingsLabel'), /^1\s*·\s*8$/, 'solo_room must show the #1 starting rank and 8 living seats');
   assert.equal(findControl('Stage/TopHud/BtnStandingsBg').visible, true, 'BtnStandingsBg must be visible');
+  assert.equal(findControl('Stage/TopHud/BtnStandingsRankIcon').visible, true, 'BtnStandingsRankIcon must be visible');
   assert.equal(findControl('Stage/TopHud/BtnStandingsAliveIcon').visible, true, 'BtnStandingsAliveIcon must be visible');
   assertLifeRibbon(true);
 
   // Verify 8-seat graphical Standings drawer opens cleanly with all 8 structured rows (#1..#8) and ZERO X命X胜 log text
   if (cfg.fullVerify) {
-    assert.match(readText('Stage/TopHud/BtnStandingsLabel'), /^[1-8]\s*·\s*8$/, 'Round 1 shows the actual rank and eight living seats');
-    assert.equal(findControl('Stage/TopHud/BtnStandingsRankIcon').visible, true);
-    assert.equal(findControl('Stage/TopHud/BtnStandingsAliveIcon').visible, true);
     click('Stage/TopHud/BtnStandingsHit');
     assert.match(readText('Stage/Overlays/ModalTitle'), /八席房实时排行|实时榜单/);
     assert.equal(findControl('Stage/StandingsTable').visible, true, 'Shared StandingsTable must be visible in Live Standings drawer');
