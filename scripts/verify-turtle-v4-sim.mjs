@@ -12,7 +12,7 @@
  *   2. Local 1+7 AI 8-Seat Battle Royale (`solo_room`, pc-16-9 & mobile-16-9, ALL builds):
  *      zero multiplayer signals, mode intro once, full 106-entry Turtle catalog,
  *      5-life ribbon, 8-seat live Standings drawer, immediate battle (zero ready countdown)
- *      with clash/popup VFX capture, 8-seat settlement with self-row highlight,
+ *      with clash/popup VFX capture, 8-seat settlement standings and live self-row highlight,
  *      Round 2 progression, and return to lobby / Continue / Abandon.
  *   3. Native 1v1 Friend Duel (`friend_duel`, playerCount: 2, ONLY when friendDuel === true):
  *      unsynced click-to-retry on BtnDuelHit, AP_GameLobby sync, multiplayer exit safeguard,
@@ -1010,11 +1010,21 @@ for (const cfg of [
     click('Stage/TopHud/BtnStandingsHit');
     assert.match(readText('Stage/Overlays/ModalTitle'), /八席房实时排行|实时榜单/);
     assert.equal(readText('Stage/Overlays/NamePreviewText'), '存活 8/8');
+    const selfName = findControl('Stage/StandingsTable/Row1Text');
+    const selfBadge = findControl('Stage/Overlays/GuideBody');
+    const selfPlate = findControl('Stage/Overlays/OverlayPlate1');
+    assert.equal(readText('Stage/StandingsTable/Row1Text'), '我');
     assert.equal(readText('Stage/Overlays/GuideBody').trim(), '我方');
+    assert.equal(selfPlate.imageColor >>> 0, 0xFFFFE7A8, 'The self row must use the highlighted plate');
+    const row = screenRect(selfPlate);
+    const name = screenRect(selfName);
+    const badge = screenRect(selfBadge);
+    assert.ok(Math.abs(name.cy - row.cy) < 0.01, 'Self name must align with its highlighted plate');
+    assert.ok(badge.left >= name.right && badge.top <= row.top && badge.bottom >= row.bottom,
+      'The self badge must sit beside the name within the highlighted row');
     const { paint: standingsPaint } = simSession.playSnapshot(session, { paint: true });
-    for (const name of ['NamePreviewText', 'GuideBody', 'NamePreviewBg']) {
-      const control = findControl('Stage/Overlays/' + name);
-      assert.ok(standingsPaint.some(item => item.id === control.Id), `${name} must paint in Standings`);
+    for (const control of [findControl('Stage/Overlays/NamePreviewText'), selfBadge, selfPlate, selfName]) {
+      assert.ok(standingsPaint.some(item => item.id === control.Id), `${control.name} must paint in Standings`);
     }
     assert.equal(findControl('Stage/StandingsCrown').imageId, 102024);
     assert.equal(findControl('Stage/StandingsCrown').visible, true);
@@ -1098,15 +1108,16 @@ for (const cfg of [
   click('Stage/BattleFront/BtnSkipHit');
   assert.match(readText('Stage/SettlementFront/ModeBadge'), /本地八席吃鸡/);
   assert.equal(readText('Stage/Summary'), '第 1 轮');
-  // Baton 2 O7: StandingsTable is populated for room mode and hidden on compact round settlement card
-  let sawSelfRow = false;
+  // The compact settlement carries local seat data, while Battle shows the chosen team name.
+  assert.equal(findControl('Stage/StandingsTable').visible, false);
+  let selfRowCount = 0;
   for (let r = 1; r <= 8; r++) {
     const rowTxt = readText(`Stage/StandingsTable/Row${r}Text`);
     assert.equal(readText(`Stage/StandingsTable/Row${r}Rank`), `#${r}`);
     assert.doesNotMatch(rowTxt, /[命胜]/, `Settlement row ${r} must not use log-style X命X胜: ${rowTxt}`);
-    if (rowTxt === roomName) sawSelfRow = true;
+    if (rowTxt === '我') selfRowCount++;
   }
-  assert.ok(sawSelfRow, '8-seat settlement StandingsTable must highlight self row');
+  assert.equal(selfRowCount, 1, '8-seat settlement data must keep exactly one local seat row');
   assert.equal(readText('Stage/SettlementFront/BtnNextRoundLabel'), '下一轮');
   const { paint: settlementPaint } = simSession.playSnapshot(session, { paint: true });
   const settlementPaper = findControl('Stage/SettlementBase/CardPaper');
@@ -1168,7 +1179,8 @@ modeReceipts.solo_room = {
   nonBlockingCoachVerified: true,
   standingsDrawer8SeatsVerified: true,
   battleFramesToClash: soloRoomClashFrames,
-  settlement8SeatsSelfHighlightVerified: true,
+  standingsSelfHighlightVerified: true,
+  settlement8SeatsSelfDataVerified: true,
   advancedToRound: 2,
   continueAndAbandonVerified: true,
 };
