@@ -411,6 +411,8 @@ local function render_finale_slot(team_front, slot_idx, sx, y, u)
             end
             perk:SetAnchoredPosition(-36, 28)
             if perk.SetSizeDelta then perk:SetSizeDelta(24, 24) end
+            perk.imageColor = C_PLATE_NATIVE
+            pcall(perk.SetLocalScale, perk, 1, 1, 1)
         end
     end
     local src = Enum and Enum.ImageSource and Enum.ImageSource.StaticReference
@@ -420,14 +422,14 @@ local function render_finale_slot(team_front, slot_idx, sx, y, u)
         af:SetAnchoredPosition(-28, -44); if af.SetSizeDelta then af:SetSizeDelta(34, 34) end
         ivis(af, true)
     end
-    if av then av:SetAnchoredPosition(-28, -43); av.text = tostring(u.attack or 1); ivis(av, true) end
+    if av then av:SetAnchoredPosition(-28, -43); common.set_stat_val(av, u.attack or 1); ivis(av, true) end
     local hf, hv = opt(card, "HpFace"), opt(card, "HpVal")
     if hf then
         if src and hf.SetImage then hf:SetImage(src, common.ICON_ID.heart) end
         hf:SetAnchoredPosition(28, -44); if hf.SetSizeDelta then hf:SetSizeDelta(32, 30) end
         ivis(hf, true)
     end
-    if hv then hv:SetAnchoredPosition(28, -43); hv.text = tostring(u.health or 1); ivis(hv, true) end
+    if hv then hv:SetAnchoredPosition(28, -43); common.set_stat_val(hv, u.health or 1); ivis(hv, true) end
 end
 
 function M.render_settlement(stage, pool, vm)
@@ -656,7 +658,7 @@ function M.render_settlement(stage, pool, vm)
             for i = 1, n do
                 local u = team[i]
                 if u and not u.empty then
-                    local slot_x = (i - (n + 1) / 2) * (show_ended and 124 or 86)
+                    local slot_x = ((n + 1) / 2 - i) * (show_ended and 124 or 86)
                     pool.place("win_" .. i, u.art_id or u.id, u.art_kind or "pet", slot_x, py, {scale = sc, mirrored = false})
                 end
             end
@@ -744,7 +746,7 @@ local function set_codex_stat(slot, f_nm, v_nm, icon_id, x, y, w, h, val)
         f:SetAnchoredPosition(x, y); if f.SetSizeDelta then f:SetSizeDelta(w, h) end
         ivis(f, true)
     end
-    if v then v:SetAnchoredPosition(x, y + 1); v.text = tostring(val); ivis(v, true) end
+    if v then v:SetAnchoredPosition(x, y + 1); common.set_stat_val(v, val); ivis(v, true) end
 end
 
 local function place_codex_badges(slot, x, y, hide, ax, ay, asz, hx, hy, hw, hh, atk, hp)

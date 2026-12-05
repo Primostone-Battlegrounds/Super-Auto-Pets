@@ -781,7 +781,7 @@ end
 local function record_settlement_progress(self, ses, settlement)
     if not (ses and type(settlement) == "table") then return end
     if not self.is_replaying_battle then
-        if settlement.bye ~= true then
+        if settlement.bye ~= true and not ses.completed_run_recorded then
             local round = tonumber(settlement.round) or 0
             if round > 0 and (ses.last_counted_battle_round or 0) < round then
                 ses.last_counted_battle_round = round
@@ -795,12 +795,13 @@ local function record_settlement_progress(self, ses, settlement)
         end
         if settlement.ended == true and not ses.completed_run_recorded then
             ses.completed_run_recorded = true
+            ses.eliminated_round = ses.eliminated_round or settlement.round
             local victory = settlement.victory == true
             self.last_completed_run = {
                 mode = settlement.mode or ses.mode,
                 outcome_code = victory and 1 or 2,
                 wins = tonumber(settlement.wins) or 0,
-                rounds = tonumber(settlement.round) or 0,
+                rounds = tonumber(ses.eliminated_round or settlement.round) or 0,
                 placement = tonumber(settlement.place) or (victory and 1 or 0),
             }
         end
@@ -984,13 +985,15 @@ end
 function client:fast_forward_room()
     local ses = self.session
     if not ses or not ses.room then return fail(self, "wrong_phase") end
+    local prev_round = ses.eliminated_round or (self.last_settlement and self.last_settlement.round) or ses.room.round
+    if prev_round then ses.eliminated_round = prev_round end
     local guard = 0
     while ses.room.phase == "settlement" and guard < 60 do
         guard = guard + 1
         if not ses.room:advance() then break end
     end
     self.last_settlement = session_mod.build_settlement(ses, self.battle_ctrl, self.player_name, false)
-    record_settlement_progress(self, ses, self.last_settlement)
+    if prev_round then self.last_settlement.round = prev_round end
     return true
 end
 function client:submit_remote_request(player_id, request)

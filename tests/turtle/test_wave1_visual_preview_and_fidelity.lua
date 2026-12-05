@@ -725,4 +725,43 @@ do
     eq(offer_front:GetChild("Offer1"):GetChild("AtkFace").x, -32, "Battle Offer1 AtkFace x restored to -32")
 end
 
+-- =========================================================================
+-- 6. P1-2 Regression: Shop (>2 foods) -> Petpedia (Cricket preview) -> Shop
+--    restores BOTH BtnFoodNextHit.active == true AND BtnFoodNextHit.visible == true
+-- =========================================================================
+do
+    local app = client_mod.new({ seed = 11 })
+    assert(app:start_mode("arena"))
+    local shop_ref = app.session.run.shop
+    shop_ref.foods = {
+        { id = "apple", cost = 3, base_cost = 3, frozen = false },
+        { id = "honey", cost = 3, base_cost = 3, frozen = false },
+        { id = "cupcake", cost = 3, base_cost = 3, frozen = false },
+    }
+    local stage = make_full_stage()
+    local pool = common.new_portrait_pool(stage, app.art)
+    local sf = stage:GetChild("ShopFront")
+    local btn_fnext_hit = sf:GetChild("BtnFoodNextHit")
+    local btn_fnext_lbl = sf:GetChild("BtnFoodNextLabel")
+
+    ui_shop.render(stage, pool, app:view_model())
+    eq(btn_fnext_hit.active, true, "Initial Shop (>2 foods): BtnFoodNextHit.active")
+    eq(btn_fnext_hit.visible, true, "Initial Shop (>2 foods): BtnFoodNextHit.visible")
+    eq(btn_fnext_lbl.visible, true, "Initial Shop (>2 foods): BtnFoodNextLabel.visible")
+
+    -- Open Petpedia & select preview item (cricket -> zombie_cricket), which hides ShopFront hits via vis(hit, false)
+    assert(app:open_petpedia({ category = "pets" }))
+    assert(app:select_petpedia_item("cricket", "pet"))
+    ui_overlays.render_petpedia(stage, pool, app:view_model(), app.pet_index)
+    eq(btn_fnext_hit.active, false, "Petpedia preview hides BtnFoodNextHit.active")
+    eq(btn_fnext_hit.visible, false, "Petpedia preview hides BtnFoodNextHit.visible")
+
+    -- Return to Shop: BtnFoodNextHit MUST restore BOTH active == true AND visible == true
+    assert(app:close_petpedia())
+    ui_shop.render(stage, pool, app:view_model())
+    eq(btn_fnext_hit.active, true, "P1-2: Petpedia -> Shop (>2 foods) must restore BtnFoodNextHit.active == true")
+    eq(btn_fnext_hit.visible, true, "P1-2: Petpedia -> Shop (>2 foods) must restore BtnFoodNextHit.visible == true")
+    eq(btn_fnext_lbl.visible, true, "P1-2: Petpedia -> Shop (>2 foods) must restore BtnFoodNextLabel.visible == true")
+end
+
 print("wave1 visual preview & fidelity tests passed (" .. _VERSION .. ")")

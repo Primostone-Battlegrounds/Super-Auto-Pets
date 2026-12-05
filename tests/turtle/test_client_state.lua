@@ -1355,10 +1355,22 @@ function tests.cp2b_almanac_leaderboard_settings_settlement()
         assert(r_fin.last_completed_run == run_rec_1, "replay must NEVER re-emit completed_run")
         assert(r_fin.session.lineup_snapshot == snap_before_replay, "replay must NEVER overwrite lineup_snapshot")
     end
-    if not set1.room_ended then
-        assert(r_fin:fast_forward_room() and r_fin:view_model().settlement.room_ended == true)
-        assert(r_fin.session.lineup_snapshot == snap_before_replay, "fast_forward_room must NEVER overwrite lineup_snapshot")
-    end
+    assert(not set1.room_ended, "solo_room must still have bots alive after player R1 elimination")
+    local exit_before_ff = r_fin:exit_qualification()
+    assert(exit_before_ff.rounds == round_after, "exit_qualification().rounds must match elimination round before fast_forward")
+    assert(r_fin:fast_forward_room())
+    local set_ff = r_fin:view_model().settlement
+    local exit_after_ff = r_fin:exit_qualification()
+    assert(set_ff.room_ended == true and set_ff.can_fast_forward == false, "fast_forward_room must advance AI room to end")
+    assert(r_fin.session.room.round > round_after, "AI room must actually advance beyond eliminated player's round")
+    assert(r_fin.completed_battles == battles_after, "fast_forward_room must NEVER double-count completed_battles")
+    assert(set_ff.round == round_after, "fast_forward_room must preserve eliminated player's settlement.round")
+    assert(r_fin.last_completed_run == run_rec_1 and r_fin.last_completed_run.rounds == round_after,
+        "fast_forward_room must preserve last_completed_run.rounds")
+    assert(exit_after_ff.rounds == round_after and exit_after_ff.completed_battles == battles_after,
+        "fast_forward_room must preserve exit_qualification().rounds and completed_battles")
+    assert(set_ff.standings and #set_ff.standings == 8, "fast_forward_room must update final 8-seat standings")
+    assert(r_fin.session.lineup_snapshot == snap_before_replay, "fast_forward_room must NEVER overwrite lineup_snapshot")
     assert(r_fin:restart() and r_fin.screen == "shop" and r_fin.is_replaying_battle == false)
     assert(r_fin.last_completed_run == nil, "Restart must clear old completed_run so old scores/achievements are never re-emitted")
     assert(r_fin:view_model().hud.round == 1 and r_fin:view_model().hud.wins == 0)

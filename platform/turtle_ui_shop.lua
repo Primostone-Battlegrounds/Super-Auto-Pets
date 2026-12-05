@@ -1274,7 +1274,7 @@ function M.render(stage, pool, vm, opts)
 
     local btn_fnext_lbl, btn_fnext_hit = shop_front:GetChild("BtnFoodNextLabel"), shop_front:GetChild("BtnFoodNextHit")
     ivis(btn_fnext_lbl, has_more_foods)
-    if btn_fnext_hit then btn_fnext_hit:SetActive(has_more_foods) end
+    vis(btn_fnext_hit, has_more_foods)
     if has_more_foods then
         btn_fnext_lbl.text = "切换食物 ›"
         local need_page = coach_food_needs_page(vm.coach, food_offset)

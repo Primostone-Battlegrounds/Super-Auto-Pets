@@ -522,7 +522,7 @@ function adapter.build_settlement(ses, battle_ctrl, player_name, bye_flag, round
     local pre_l, post_l, dl, pre_w, post_w, dw = resolve_deltas(hud, lives, wins, outcome == "bye")
     return {
         mode = ses.mode, authority = auth, authority_label = adapter.AUTHORITY_LABELS[auth],
-        round = round, outcome = outcome,
+        round = (player_ended and ses.eliminated_round) or round, outcome = outcome,
         outcome_label = adapter.OUTCOME_LABELS[outcome] or tostring(outcome),
         final_title = title, finale_state = finale_state,
         historical_duel = historical_duel, bye = outcome == "bye", ended = player_ended,
@@ -622,7 +622,7 @@ local function extract_session_exit_stats(ses, last_settlement)
         return {
             outcome_code = outcome_code,
             wins = wins,
-            rounds = non_neg_int(snap.round),
+            rounds = non_neg_int((ended and ses.eliminated_round) or snap.round),
             placement = ended and place or 0,
             ended = ended,
         }
