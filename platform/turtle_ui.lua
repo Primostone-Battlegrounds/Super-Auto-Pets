@@ -17,7 +17,7 @@ local CANCELLED_CLICK_TTL, CANCELLED_CONTACTS_PER_HIT = 2, 16
 local AUDIO_CYCLE = {all = "sfx", sfx = "mute", mute = "all"}
 
 local root, stage, app, raw_client, pool, audio, online_ctl, achievements_tracker
-local overlay_key, overlay_ready, overlay_probe_at = nil, false, 0
+local overlay_root, overlay_ready, overlay_probe_at = nil, false, 0
 local overlay_first_binding
 local render_retries = 0
 local lobby_unavailable, confirm_binding, update_confirm_hit
@@ -522,14 +522,25 @@ end
 
 local function bind_ev(node, ev_type, fn)
     if not node then return end
-    node:AddCursorEventListener(ev_type, fn)
-    bindings[#bindings + 1] = {node, ev_type, fn}
+    local binding = {node = node, event = ev_type}
+    binding.callback = function(...)
+        if binding.active then fn(...) end
+    end
+    -- Registration can throw after the native listener has been installed.
+    bindings[#bindings + 1] = binding
+    node:AddCursorEventListener(ev_type, binding.callback)
+    binding.active = true
 end
 
 local function unbind_events(first)
     for i = #bindings, first, -1 do
-        local b = table.remove(bindings)
-        if b[1].alive then pcall(b[1].RemoveCursorEventListener, b[1], b[2], b[3]) end
+        local binding = table.remove(bindings)
+        binding.active = false
+        pcall(function()
+            if binding.node.alive ~= false then
+                binding.node:RemoveCursorEventListener(binding.event, binding.callback)
+            end
+        end)
     end
 end
 
@@ -1183,10 +1194,11 @@ local function poll_overlay_stage()
     local s2 = common.refresh_overlay_stage(stage)
     local key = s2 and (s2.id or s2)
     overlay_first_binding = overlay_first_binding or #bindings + 1
-    if key ~= overlay_key then
+    local previous = overlay_root and overlay_root.alive ~= false and (overlay_root.id or overlay_root)
+    if key ~= previous then
+        overlay_root, overlay_ready = s2, false
         clear_confirm_hit()
         clear_close_hit()
-        overlay_key, overlay_ready = key, false
     end
     if overlay_ready then return false end
     unbind_events(overlay_first_binding)
@@ -1471,7 +1483,7 @@ function OnDestroy()
     bindings, confirm_down, close_down, cancelled_shop_presses = {}, {}, {}, {}
     next_close_expiry, last_bgm_enabled, last_bgm_track, last_screen = nil, nil, nil, nil
     solo_terminal_exit, solo_exit_failed_session = nil, nil
-    overlay_first_binding, overlay_key, overlay_ready, overlay_probe_at, render_retries = nil, nil, false, 0, 0
+    overlay_first_binding, overlay_root, overlay_ready, overlay_probe_at, render_retries = nil, nil, false, 0, 0
     common.refresh_overlay_stage()
     if pool then pool.clear_all() end
     app, raw_client, pool, audio, online_ctl, achievements_tracker, stage, root = nil, nil, nil, nil, nil, nil, nil, nil

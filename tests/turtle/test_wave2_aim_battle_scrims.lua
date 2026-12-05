@@ -1069,19 +1069,22 @@ do
     card.AddCursorEventListener = function(control, event, callback)
         if event == "CursorClick" and fail_registration then
             fail_registration = false
+            old_add(control, event, callback)
             error("once-only native listener registration failure")
         end
         return old_add(control, event, callback)
     end
     codex.children.BtnCloseHit = late_close
     OnUpdate(0.25)
-    eq(#card.listeners.CursorClick, 0, "failed registration does not leave a stale click")
+    local failed_click = card.listeners.CursorClick[1]
     eq(#card.listeners.CursorDown, 1, "partial attempt can leave one cancellable listener")
     OnUpdate(0.25)
     eq(#late_close.listeners.CursorClick, 1, "same Stage2 should retry the late hit")
     eq(#card.listeners.CursorDown, 1, "retry rolls back earlier partial listeners")
     eq(#card.listeners.CursorClick, 1, "retry installs the failed listener once")
     eq(stage:GetChild("LobbyFront").visible, false, "late root resolution redraws the requested screen")
+    failed_click()
+    eq(app.raw.petpedia_state.selected_id, nil, "queued click from failed registration is ignored")
     click(second, "PetpediaFront/BtnCloseHit")
     eq(app.raw.screen, "lobby", "Codex close works after late binding")
     local old_reads = reads
@@ -1094,12 +1097,18 @@ do
     root_visible = true
 
     local _, replacement_stage = build_full_mock_root()
-    active_root = split_overlay_stage(replacement_stage, 7002)
+    local queued_close = late_close.listeners.CursorClick[1]
+    second.alive = false
+    active_root = split_overlay_stage(replacement_stage, second.id)
     OnUpdate(0.25)
     eq(#late_close.listeners.CursorClick, 0, "old static listener removed on root replacement")
     eq(#second:FindChild("Overlays/BtnCloseHit").listeners.CursorClick, 0, "old dynamic listener removed on root replacement")
     local close = active_root:FindChild("PetpediaFront/BtnCloseHit")
     eq(#close.listeners.CursorClick, 1, "replacement root binds its own hit once")
+    click(stage, "LobbyFront/BtnCodexHit")
+    queued_close()
+    eq(app.raw.screen, "petpedia", "queued click from destroyed Stage2 is ignored")
+    click(active_root, "PetpediaFront/BtnCloseHit")
     local title = active_root:FindChild("Overlays/ModalTitle")
     local old_write = title.SetAnchoredPosition
     local attempts = 0
