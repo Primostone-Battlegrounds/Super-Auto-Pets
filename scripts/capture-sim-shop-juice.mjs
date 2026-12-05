@@ -17,8 +17,12 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { nativeTurtle, turtleInterface, turtleScript, turtleSeed, turtleSignals } from '../platform/turtle-native.mjs';
-import { WIDGET_BUDGET_CAP } from '../platform/turtle_layout.mjs';
+import {
+  nativeTurtle, turtleInterface, turtleOverlayInterface, turtleScript, turtleSeed, turtleSignals,
+} from '../platform/turtle-native.mjs';
+import {
+  OVERLAY_WIDGET_BUDGET_CAP, TOTAL_WIDGET_BUDGET_CAP, WIDGET_BUDGET_CAP,
+} from '../platform/turtle_layout.mjs';
 
 process.env.MILIASTRA_ALLOW_LIVE_WRITE = '0';
 
@@ -43,6 +47,7 @@ fs.mkdirSync(outDir, { recursive: true });
 
 const sceneSave = await import(pathToFileURL(path.join(mcpRoot, 'src/scene-save.mjs')));
 const simSession = await import(pathToFileURL(path.join(simRoot, 'studio/play/session.js')));
+const { compileProject } = await import(pathToFileURL(path.join(simRoot, 'studio/play/compile.js')));
 const { renderPaintPng } = await import(pathToFileURL(path.join(simRoot, 'studio/host-png.js')));
 const { ImageAssetStore } = await import(pathToFileURL(path.join(simRoot, 'studio/host/image-assets.js')));
 const { LuaRuntime } = await import(pathToFileURL(path.join(simRoot, 'client/lua-runtime/src/index.js')));
@@ -75,10 +80,16 @@ if (!mapPath) {
     mapPath: cur,
     ...bundle.layout,
     script: { name: turtleScript, values: { seed: turtleSeed } },
+    outputName: 'v4-shop-juice-ui-primary',
+  }, workDir);
+  assert.equal(uiRes.offPhoneCanvas, undefined, `Primary offPhoneCanvas: ${JSON.stringify(uiRes.offPhoneCanvas)}`);
+  const ovRes = sceneSave.addClientUi({
+    mapPath: uiRes.mapPath,
+    ...bundle.overlayLayout,
     outputName: 'v4-shop-juice-ui',
   }, workDir);
-  assert.equal(uiRes.offPhoneCanvas, undefined, `offPhoneCanvas: ${JSON.stringify(uiRes.offPhoneCanvas)}`);
-  mapPath = uiRes.mapPath;
+  assert.equal(ovRes.offPhoneCanvas, undefined, `Overlay offPhoneCanvas: ${JSON.stringify(ovRes.offPhoneCanvas)}`);
+  mapPath = ovRes.mapPath;
   const check = sceneSave.checkClientScripts({ mapPath });
   assert.equal(check.errors, 0, `scene_check_client errors: ${JSON.stringify(check.problems)}`);
 }
@@ -178,8 +189,19 @@ function loadNativeProject(gilPath, uiName) {
 }
 
 const { project, scripts, controlCount, scriptParameters } = loadNativeProject(mapPath, turtleInterface);
-// v3.0.0 Widget Budget Ledger: single UIControlGroup <= WIDGET_BUDGET_CAP
-assert.ok(controlCount <= WIDGET_BUDGET_CAP, `Control count ${controlCount} exceeds ${WIDGET_BUDGET_CAP} v3.0.0 budget!`);
+let overlayLoaded = null;
+try {
+  overlayLoaded = loadNativeProject(mapPath, turtleOverlayInterface);
+} catch {
+  overlayLoaded = null;
+}
+const overlayControlCount = overlayLoaded?.controlCount ?? 0;
+const totalControlCount = controlCount + overlayControlCount;
+assert.ok(controlCount <= WIDGET_BUDGET_CAP, `Primary control count ${controlCount} exceeds ${WIDGET_BUDGET_CAP} budget!`);
+if (overlayLoaded) {
+  assert.ok(overlayControlCount <= OVERLAY_WIDGET_BUDGET_CAP, `Overlay control count ${overlayControlCount} exceeds ${OVERLAY_WIDGET_BUDGET_CAP} budget!`);
+  assert.ok(totalControlCount <= TOTAL_WIDGET_BUDGET_CAP, `Combined control count ${totalControlCount} exceeds ${TOTAL_WIDGET_BUDGET_CAP} budget!`);
+}
 
 const origMount = LuaRuntime.prototype.mountScript;
 LuaRuntime.prototype.mountScript = function mountWithParams(options) {
@@ -187,18 +209,43 @@ LuaRuntime.prototype.mountScript = function mountWithParams(options) {
   return origMount.call(this, { ...options, params: scriptParameters[name] ?? {} });
 };
 
+if (overlayLoaded) {
+  const origAddRoot = LuaRuntime.prototype.addRoot;
+  LuaRuntime.prototype.addRoot = function addRootWithOverlay(spec) {
+    if (spec?.name === turtleInterface && this.roots.length === 0) {
+      const overlaySpec = compileProject(overlayLoaded.project, [], canvasId).root;
+      const primaryRoot = origAddRoot.call(this, { ...spec, scripts: [] });
+      origAddRoot.call(this, overlaySpec);
+      this.mountSpecScripts(spec, primaryRoot);
+      return primaryRoot;
+    }
+    return origAddRoot.call(this, spec);
+  };
+}
+
 const imageAssets = new ImageAssetStore({ cacheDir: path.join(scratchRoot, 'image-cache') });
 const session = simSession.startPlay(project, { scripts, canvasId, language: 'zh-CN' });
 assert.equal(session.mountError, null, `mountError: ${session.mountError}`);
 for (let i = 0; i < 4; i++) simSession.stepPlay(session, 1 / 60);
 
 const findControl = trail => {
-  let node = session.runtime.roots[0];
-  for (const part of trail.split('/')) {
-    node = node?.children.find(c => c.name === part);
+  const parts = trail.split('/');
+  for (const root of session.runtime.roots) {
+    let node = root;
+    for (const part of parts) {
+      node = node?.children.find(c => c.name === part);
+    }
+    if (node) return node;
   }
-  assert.ok(node, `Missing control: ${trail}`);
-  return node;
+  if (parts[0] === 'Stage' && session.runtime.roots.length > 1) {
+    const alt = ['Stage2', ...parts.slice(1)];
+    let node = session.runtime.roots[1];
+    for (const part of alt) {
+      node = node?.children.find(c => c.name === part);
+    }
+    if (node) return node;
+  }
+  assert.fail(`Missing control: ${trail}`);
 };
 
 const screenRect = node => {
@@ -414,12 +461,16 @@ click('Stage/OfferFront/Food1/Hit');
 actions.push(await captureAction('feed', () => clickRaw('Stage/TeamFront/Team1/Hit'), 15));
 
 // 5. MERGE (if matching species on shelf) or BUY+SWAP
-const team1Name = findControl('Stage/TeamFront/Team1/Name').text;
+const readSelectedSpecies = trail => {
+  click(trail);
+  const hdr = findControl('Stage/ShopFront/Tooltip/Header').text || '';
+  return hdr.split(/\s+/)[0];
+};
+const team1Name = readSelectedSpecies('Stage/TeamFront/Team1/Hit');
 let merged = false;
 for (let i = 1; i <= 3; i++) {
   const card = findControl(`Stage/OfferFront/Offer${i}`);
-  if (card.visible !== false && card.active !== false && findControl(`Stage/OfferFront/Offer${i}/Name`).text === team1Name) {
-    click(`Stage/OfferFront/Offer${i}/Hit`);
+  if (card.visible !== false && card.active !== false && readSelectedSpecies(`Stage/OfferFront/Offer${i}/Hit`) === team1Name) {
     actions.push(await captureAction('merge', () => clickRaw('Stage/TeamFront/Team1/Hit'), 16));
     merged = true;
     break;
@@ -435,8 +486,8 @@ if (!merged) {
 }
 
 // 6. SELL: Sell last occupied team slot (Team2 if present, else Team1)
-const team2Card = findControl('Stage/TeamFront/Team2/Name');
-const sellSlot = team2Card.visible !== false && team2Card.text !== '' ? 2 : 1;
+const team2Lv = findControl('Stage/TeamFront/Team2/LvPill');
+const sellSlot = team2Lv.visible !== false && team2Lv.active !== false ? 2 : 1;
 click(`Stage/TeamFront/Team${sellSlot}/Hit`);
 actions.push(await captureAction('sell', () => clickRaw('Stage/ShopFront/BtnCtxActionHit'), 13));
 

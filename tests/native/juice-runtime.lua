@@ -1006,7 +1006,7 @@ test("standalone Turtle updates its sample battle and stops audio on disable and
             queued_settings_clicks[i] = assert(node(settings_body .. hit[1]).click)
         end
         press("Stage/Overlays/SettingsBody/ToggleSoundHit")
-        local queued_suffix_click = assert(node("Stage/Overlays/BtnConfirmHit").click)
+        local queued_suffix_click = assert(node("Stage/Overlays/SettingsBody/ToggleExtraHit").click)
         queued_suffix_click({touchId = 1})
         assert(picker.suffixId == picker.suffixes[3].id, "third suffix must remain selectable")
         press("Stage/Overlays/NameCommitHit")
@@ -1029,16 +1029,19 @@ test("standalone Turtle updates its sample battle and stops audio on disable and
         end
         check_closed_settings("after naming")
         press("Stage/TopHud/BtnSettingsHit")
-        assert(client.settings_open)
+        assert(client.settings_open and not client.settings_more)
+        queued_suffix_click({touchId = 1})
+        assert(client.settings_open and client.settings_more, "ToggleExtra opens secondary settings layer")
         local tips = client.settings.beginner_tips
         press("Stage/Overlays/SettingsBody/ToggleTipsHit")
         assert(client.settings.beginner_tips ~= tips)
-        queued_suffix_click({touchId = 1})
-        assert(client.settings_open and client.screen == "battle", "queued third suffix click must leave settings open")
+        assert(client.settings_open and client.screen == "battle", "settings layer toggle leaves settings open")
         press("Stage/Overlays/BtnCloseHit")
         assert(not client.settings_open)
         press("Stage/TopHud/BtnLobbyHit")
-        assert(client.confirm_lobby_open)
+        assert(client.battle_menu_open and not client.confirm_lobby_open, "BtnLobbyHit in battle toggles BattleMenu")
+        press("Stage/BattleMenu/BtnBattleLobbyHit")
+        assert(client.confirm_lobby_open and not client.battle_menu_open)
         check_closed_settings("during lobby confirmation")
         assert(#settings_regressions == 0, "queued settings clicks changed " .. table.concat(settings_regressions, ", "))
         press("Stage/Overlays/BtnCloseHit")
@@ -1481,7 +1484,7 @@ for _, phase in ipairs({"pressed", "dragging", "dragging without down", "unnumbe
                 return {touchId = touch, GetUIPos = function() return 640 + x, 360 + y end}
             end
             local touch = phase ~= "unnumbered touch" and 40 or nil
-            local start, freeze, empty = event(touch, 208, -146), event(touch, -340, -314), event(touch, 600, 200)
+            local start, freeze, empty = event(touch, 208, -146), event(touch, 0, -296), event(touch, 600, 200)
             local food1, food2 = node("OfferFront/Food1/Hit"), node("OfferFront/Food2/Hit")
             local pager, label = node("ShopFront/BtnFoodNextHit"), node("ShopFront/BtnFoodNextLabel")
             local toast, card1 = node("ShopFront/ToastBar"), node("OfferFront/Food1")
@@ -1622,7 +1625,7 @@ for _, no_id in ipairs({"old EndDrag", "new drag"}) do
         local old_touch, old_end_touch, new_touch = 40, 40, 42
         if no_id == "old EndDrag" then old_end_touch = nil else new_touch = nil end
         local old_start, new_start = event(old_touch, 208, -146), event(new_touch, 354, -146)
-        local old_end, new_end = event(old_end_touch, -340, -314), event(new_touch, -340, -314)
+        local old_end, new_end = event(old_end_touch, 0, -296), event(new_touch, 0, -296)
         food1.down(old_start)
         food1.begin(old_start)
         next_page()
@@ -1642,7 +1645,7 @@ for _, no_id in ipairs({"old EndDrag", "new drag"}) do
 end
 
 test_paged_food_interleave("numbered release after an unnumbered drag", function(food1, _, _, selected, event, store)
-    local start, release = event(nil, 208, -146), event(40, -340, -314)
+    local start, release = event(nil, 208, -146), event(40, 0, -296)
     food1.down(start)
     food1.begin(start)
     food1.finish(release)
@@ -1654,7 +1657,7 @@ end)
 test_paged_food_interleave("numbered release after paging cancels an unnumbered drag",
     function(food1, _, next_page, selected, event, store)
         local start = event(nil, 208, -146)
-        local release = event(40, -340, -314)
+        local release = event(40, 0, -296)
         local independent = event(42, 208, -146)
         food1.down(start)
         food1.begin(start)
@@ -1673,7 +1676,7 @@ test_paged_food_interleave("numbered release after paging cancels an unnumbered 
     end)
 
 test_paged_food_interleave("independent click and fresh Down after a numbered release", function(food1, _, _, selected, event, store)
-    local start, release = event(nil, 208, -146), event(40, -340, -314)
+    local start, release = event(nil, 208, -146), event(40, 0, -296)
     local independent = event(42, 208, -146)
     food1.down(start)
     food1.begin(start)
@@ -1724,7 +1727,7 @@ test("Turtle food pagination returns to the base slots after the last bonus food
         local first, last = event(43, 208, -146), event(44, 354, -146)
         food1.down(first)
         food1.begin(first)
-        food1.finish(event(43, 48, 76))
+        food1.finish(event(43, 160, 56))
         food1.click(first)
         assert(not store.foods[3] and store.foods[4] and pager.active and label.visible
             and not card1.visible and card2.visible,
@@ -1732,7 +1735,7 @@ test("Turtle food pagination returns to the base slots after the last bonus food
 
         food2.down(last)
         food2.begin(last)
-        food2.finish(event(44, 48, 76))
+        food2.finish(event(44, 160, 56))
         food2.click(last)
         local after = app.view_model().shop.foods
         assert(#after == 4 and after[3].empty and after[4].empty, "the view model retains the empty rows")
@@ -1824,7 +1827,7 @@ for _, canvas in ipairs({{1600, 900}, {1280, 720}, {960, 540}}) do
             assert(not node("Overlays").visible, "first Arena entry must NOT block with a modal intro wall")
             local app, toast = assert(app_ref()), node("ShopFront/ToastBar")
             local sign = node("ShopFront/FrontSign")
-            assert(sign.text == "我方前排", "shop must mark the player side cleanly without middle dots or arrows")
+            assert(sign.text == "战斗", "shop FrontSign must show decorative 战斗 sign matching prototype")
             assert(app.view_model().shop.team_size == 0)
             local coach1 = assert(app.view_model().coach)
             assert(coach1.active and coach1.step == 1 and toast.visible and toast.text == coach1.text,
@@ -1841,12 +1844,14 @@ for _, canvas in ipairs({{1600, 900}, {1280, 720}, {960, 540}}) do
             assert(toast.visible and toast.text == coach1.text, "coach prompt must return when feedback expires")
 
             tap("TopHud/BtnSettingsHit")
+            tap("Overlays/SettingsBody/ToggleExtraHit")
             tap("Overlays/SettingsBody/ToggleFlashHit")
             assert(app.view_model().settings.reduce_flash == true, "ToggleFlash must enable reduce_flash")
             tap("Overlays/SettingsBody/ToggleTipsHit")
             tap("Overlays/BtnCloseHit")
             assert(not app.view_model().coach.active and not toast.visible, "tips setting must hide coach and empty-team hint")
             tap("TopHud/BtnSettingsHit")
+            tap("Overlays/SettingsBody/ToggleExtraHit")
             tap("Overlays/SettingsBody/ToggleTipsHit")
             tap("Overlays/BtnCloseHit")
             assert(toast.visible and toast.text == coach1.text, "enabling tips must replay Round-1 coach")
@@ -1877,16 +1882,16 @@ for _, canvas in ipairs({{1600, 900}, {1280, 720}, {960, 540}}) do
 
             tap("ShopFront/BtnBattleHit")
             tap("Overlays/SettingsBody/ToggleSoundHit")
-            tap("Overlays/BtnConfirmHit")
+            tap("Overlays/SettingsBody/ToggleExtraHit")
             local longest = "乐呵呵纸飞机"
-            assert(node("Overlays/ModalTitle").text == longest)
+            assert(node("Overlays/NamePreviewText").text == longest, "TeamName preview must show composed name: " .. tostring(node("Overlays/NamePreviewText").text))
             tap("Overlays/NameCommitHit")
             assert(node("BattleFront/PlayerTag").text:find(longest, 1, true))
             tap("BattleFront/BtnSkipHit")
-            assert(node("Summary").text:find(longest, 1, true))
+            assert(node("Summary").text == "第 1 轮", "round settlement summary shows round badge")
             tap("SettlementFront/BtnNextRoundHit")
             assert(app.view_model().screen == "shop")
-            assert(sign.text == longest .. " 前排", "shop must show clean team name + front label")
+            assert(sign.text == "战斗", "shop FrontSign remains decorative 战斗 sign")
             env.OnDestroy()
         end)
         _G.Color, _G.Enum, _G.game = old_color, old_enum, old_game
@@ -1934,27 +1939,28 @@ test("Turtle battle UI flies lethal knockbacks monotonically past full bbox and 
             return make_node("Stage"), make_node
         end
 
-        local STAGE_HALF_W, HALF_BBOX = 640, 77
-
-        -- 1. Mutual lethal clash: continuous slot ownership, monotonic off-screen trajectory past full bbox, full alpha on-screen
+        -- 1. Mutual lethal clash: continuous slot ownership, monotonic Group B 420ms flyout (435px/520deg), smooth alpha fade, clean retirement
         do
             local stage, get_node = make_stage()
             local pool = common.new_portrait_pool(stage, art)
             local b = engine.resolve({{id = "ant", attack = 3, health = 2}}, {{id = "fish", attack = 3, health = 2}}, 17, catalog)
             local ctrl = ctrl_mod.new({speed = 1, pet_index = pet_index})
             assert(ctrl:load(b.events))
+            assert(ctrl.plan.tailMs == 220, "empty-board mutual draw must replace endFreeze with 220ms emptyTailMs")
             local p_slot, e_slot
             local prev_px, prev_ex, min_px, max_ex = nil, nil, 0, 0
+            local max_p_rot, max_e_rot = 0, 0
+            local p_first_alpha, p_last_alpha = nil, nil
             local p_seen_kb, e_seen_kb = false, false
             local p_retired, e_retired = false, false
-            for _ = 1, 200 do
+            for _ = 1, 240 do
                 ctrl:update(0.016)
                 local bvm = ctrl:view_model()
                 battle_ui.render(stage, pool, {battle = bvm, hud = {lives = 5, max_lives = 5, wins = 0}, settings = {screen_shake = false}}, pet_index, 0)
                 local pk = pool.get_key("bu_player_1")
                 local ek = pool.get_key("bu_enemy_2")
                 if pk then
-                    assert(not p_retired, "player portrait must not reappear after off-screen retirement")
+                    assert(not p_retired, "player portrait must not reappear after flyout retirement")
                     p_slot = p_slot or pk
                     assert(pk == p_slot, "player portrait must keep same PortraitPool slot across live -> ghost")
                     local sn = get_node("Stage/PortraitPool/" .. pk)
@@ -1964,16 +1970,16 @@ test("Turtle battle UI flies lethal knockbacks monotonically past full bbox and 
                         if p_seen_kb then assert(sn.x < prev_px, ("player slot x must move monotonically left: %f vs %f"):format(sn.x, prev_px)) end
                         p_seen_kb, prev_px = true, sn.x
                         if sn.x < min_px then min_px = sn.x end
-                        if math.abs(sn.x) <= STAGE_HALF_W then
-                            local slot_data = pool.renderer.get_slot(pk)
-                            assert(slot_data.cur_layer_alpha >= 230, "player portrait alpha must stay visible inside stage")
-                        end
+                        if math.abs(sn.rz) > max_p_rot then max_p_rot = math.abs(sn.rz) end
+                        local slot_data = pool.renderer.get_slot(pk)
+                        p_first_alpha = p_first_alpha or slot_data.cur_layer_alpha
+                        p_last_alpha = slot_data.cur_layer_alpha
                     end
                 elseif p_seen_kb then
                     p_retired = true
                 end
                 if ek then
-                    assert(not e_retired, "enemy portrait must not reappear after off-screen retirement")
+                    assert(not e_retired, "enemy portrait must not reappear after flyout retirement")
                     e_slot = e_slot or ek
                     assert(ek == e_slot, "enemy portrait must keep same PortraitPool slot across live -> ghost")
                     local sn = get_node("Stage/PortraitPool/" .. ek)
@@ -1982,20 +1988,19 @@ test("Turtle battle UI flies lethal knockbacks monotonically past full bbox and 
                         if e_seen_kb then assert(sn.x > prev_ex, ("enemy slot x must move monotonically right: %f vs %f"):format(sn.x, prev_ex)) end
                         e_seen_kb, prev_ex = true, sn.x
                         if sn.x > max_ex then max_ex = sn.x end
-                        if math.abs(sn.x) <= STAGE_HALF_W then
-                            local slot_data = pool.renderer.get_slot(ek)
-                            assert(slot_data.cur_layer_alpha >= 230, "enemy portrait alpha must stay visible inside stage")
-                        end
+                        if math.abs(sn.rz) > max_e_rot then max_e_rot = math.abs(sn.rz) end
                     end
                 elseif e_seen_kb then
                     e_retired = true
                 end
                 if ctrl.finished then break end
             end
-            assert(p_seen_kb and p_retired and (min_px + HALF_BBOX < -STAGE_HALF_W),
-                ("player full bbox must clear left edge before retirement: min_x=%f"):format(min_px))
-            assert(e_seen_kb and e_retired and (max_ex - HALF_BBOX > STAGE_HALF_W),
-                ("enemy full bbox must clear right edge before retirement: max_x=%f"):format(max_ex))
+            assert(p_seen_kb and p_retired and min_px < -450 and max_p_rot > 400,
+                ("player Group B flyout must travel left with ~520deg spin: min_x=%f rot=%f"):format(min_px, max_p_rot))
+            assert(e_seen_kb and e_retired and max_ex > 450 and max_e_rot > 400,
+                ("enemy Group B flyout must travel right with ~520deg spin: max_x=%f rot=%f"):format(max_ex, max_e_rot))
+            assert(p_first_alpha and p_first_alpha >= 200 and p_last_alpha and p_last_alpha < p_first_alpha,
+                ("player flyout must start opaque and fade cleanly: first=%s last=%s"):format(tostring(p_first_alpha), tostring(p_last_alpha)))
         end
 
         -- 2. Simultaneous 4+ AoE deaths: ALL 4 ghosts render simultaneously (no gc>=3 flicker, zero disappearance)
@@ -2018,14 +2023,17 @@ test("Turtle battle UI flies lethal knockbacks monotonically past full bbox and 
                 local active_ghost_slots = 0
                 local seen_keys = {}
                 for uid, old in pairs(bvm.frame.ghosts or {}) do
-                    local tag = "bu_" .. old.side .. "_" .. tostring(uid)
-                    local key = pool.get_key(tag)
-                    assert(key, ("ghost uid %d must receive a PortraitPool slot without gc>=3 eviction"):format(uid))
-                    assert(not seen_keys[key], "two simultaneous ghosts must not share a PortraitPool slot")
-                    seen_keys[key] = true
-                    local sn = get_node("Stage/PortraitPool/" .. key)
-                    assert(sn.visible, "active ghost slot must be visible")
-                    active_ghost_slots = active_ghost_slots + 1
+                    local gp = bvm.frame.poses and bvm.frame.poses[uid]
+                    if gp and not gp.offscreen and (gp.alpha or 0) > 0.03 then
+                        local tag = "bu_" .. old.side .. "_" .. tostring(uid)
+                        local key = pool.get_key(tag)
+                        assert(key, ("ghost uid %d must receive a PortraitPool slot without gc>=3 eviction"):format(uid))
+                        assert(not seen_keys[key], "two simultaneous ghosts must not share a PortraitPool slot")
+                        seen_keys[key] = true
+                        local sn = get_node("Stage/PortraitPool/" .. key)
+                        assert(sn.visible, "active ghost slot must be visible")
+                        active_ghost_slots = active_ghost_slots + 1
+                    end
                 end
                 if active_ghost_slots > max_simultaneous_ghosts then max_simultaneous_ghosts = active_ghost_slots end
                 for _, kb in ipairs(ctrl.plan.knockbacks) do
@@ -2046,28 +2054,29 @@ test("Turtle battle UI flies lethal knockbacks monotonically past full bbox and 
         do
             local stage, get_node = make_stage()
             local pool = common.new_portrait_pool(stage, art)
-            local events = {
-                {type = "start", board = {player = {{id = "cricket", uid = 1, attack = 1, health = 2, side = "player"}}, enemy = {{id = "fish", uid = 2, attack = 3, health = 5, side = "enemy"}}}},
-                {type = "faint", uid = 1, side = "player", slot = 1, board = {player = {}, enemy = {{id = "fish", uid = 2, attack = 3, health = 5, side = "enemy"}}}},
-                {type = "summon", uid = 99, id = "zombie_cricket", side = "player", slot = 1, board = {player = {{id = "zombie_cricket", uid = 99, attack = 1, health = 1, side = "player"}}, enemy = {{id = "fish", uid = 2, attack = 3, health = 5, side = "enemy"}}}},
-            }
+            local b = engine.resolve({{id = "cricket", attack = 1, health = 2}}, {{id = "fish", attack = 3, health = 5}}, 17, catalog)
             local ctrl = ctrl_mod.new({speed = 1, pet_index = pet_index})
-            assert(ctrl:load(events))
-            -- Advance in normal 16ms frames until right after summon starts while dying uid=1 is STILL flying off-screen!
-            local summon_at = ctrl.plan.commits[3].atMs
-            while ctrl.clock_ms < summon_at + 20 do
+            assert(ctrl:load(b.events))
+            local summon_c
+            for _, c in ipairs(ctrl.plan.commits) do
+                if c.event.type == "summon" and c.event.id == "zombie_cricket" then summon_c = c; break end
+            end
+            assert(summon_c, "expected zombie_cricket summon commit")
+            local z_tag = "bu_player_" .. tostring(summon_c.event.uid)
+            -- Advance in normal 16ms frames until right after summon starts while dying cricket uid=1 is STILL flying!
+            while ctrl.clock_ms < summon_c.atMs + 10 do
                 ctrl:update(0.016)
             end
             local bvm = ctrl:view_model()
             battle_ui.render(stage, pool, {battle = bvm, hud = {lives = 5, max_lives = 5, wins = 0}, settings = {screen_shake = false}}, pet_index, 0)
-            local k_old = assert(pool.get_key("bu_player_1"), "dying cricket uid=1 must still be flying off-screen")
-            local k_new = assert(pool.get_key("bu_player_99"), "summoned zombie_cricket uid=99 must have its own slot")
+            local k_old = assert(pool.get_key("bu_player_1"), "dying cricket uid=1 must still be flying")
+            local k_new = assert(pool.get_key(z_tag), "summoned zombie_cricket must have its own slot")
             assert(k_old ~= k_new, "summoned uid must never share or steal dying actor's PortraitPool slot")
             local n_old = get_node("Stage/PortraitPool/" .. k_old)
             local n_new = get_node("Stage/PortraitPool/" .. k_new)
-            assert(n_old.x < -500 and math.abs(n_old.rz) > 100, ("dying cricket must be flying left with tumble spin: x=%f rz=%f"):format(n_old.x, n_old.rz))
+            assert(n_old.x < -300 and math.abs(n_old.rz) > 200, ("dying cricket must be flying left with tumble spin: x=%f rz=%f"):format(n_old.x, n_old.rz))
             near(n_new.x, common.COORDS.battle_player_x[1])
-            assert(math.abs(n_new.rz) <= 7, ("summoned zombie_cricket must not inherit spin: %f"):format(n_new.rz))
+            assert(math.abs(n_new.rz) <= 1, ("summoned zombie_cricket must not inherit spin: %f"):format(n_new.rz))
         end
 
         -- 4. Skip cleans all ghost slots & Long-frame at 3x still renders visible knockback & Replay repeats identically

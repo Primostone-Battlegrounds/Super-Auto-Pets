@@ -10,6 +10,8 @@ _G.Enum = {
         CursorClick = "CursorClick",
         CursorDown = "CursorDown",
         CursorUp = "CursorUp",
+        CursorEnter = "CursorEnter",
+        CursorExit = "CursorExit",
         CursorBeginDrag = "CursorBeginDrag",
         CursorDrag = "CursorDrag",
         CursorEndDrag = "CursorEndDrag",
@@ -141,22 +143,26 @@ local function build_mock_root()
     add_all(hud_ch, make_btn("BtnSettings"))
     add_all(hud_ch, make_btn("BtnLobby"))
 
-    local lobby_ch = { make_node("TitleText"), make_node("Subtitle"), make_node("LobbyTip") }
-    for _, b in ipairs({"BtnRoom", "BtnArena", "BtnDuel", "BtnContinue", "BtnCodex", "BtnGuide", "BtnSettings", "BtnExit"}) do
+    local lobby_ch = { make_node("TitleText"), make_node("TitleRibbonBg"), make_node("Subtitle"), make_node("LobbyTip") }
+    for _, b in ipairs({"BtnRoom", "BtnArena", "BtnDuel", "BtnContinue", "BtnAbandon", "BtnCodex", "BtnGuide", "BtnSettings", "BtnExit"}) do
         add_all(lobby_ch, make_btn(b))
     end
 
-    local codex_base = {}
+    local codex_base = { make_node("DetailStage"), make_node("DetailCircle"), make_node("RowDieBg1"), make_node("RowDieBg2") }
     local codex_front = {
         make_node("Counts"), make_node("PageInfo"), make_node("DetailHeader"),
         make_node("DetailStats"), make_node("DetailSkills"),
+        make_node("RowHead1"), make_node("RowHead2"),
     }
-    for _, b in ipairs({"BtnClose", "TabPets", "TabRare", "TabTokens", "TabFoods", "TabPerks",
+    for _, b in ipairs({"BtnClose", "TabAll", "TabPets", "TabRare", "TabTokens", "TabFoods", "TabPerks",
         "BtnTierFilter", "BtnPrevPage", "BtnNextPage"}) do
         add_all(codex_front, make_btn(b))
     end
-    for i = 1, 6 do
-        codex_base[i] = make_node("Card" .. i)
+    for i = 0, 6 do
+        add_all(codex_front, make_btn("TierDie" .. i))
+    end
+    for i = 1, 10 do
+        codex_base[#codex_base + 1] = make_node("Card" .. i)
         codex_front[#codex_front + 1] = make_node("CardHit" .. i)
         codex_front[#codex_front + 1] = make_node("CardLabel" .. i)
     end
@@ -182,21 +188,24 @@ local function build_mock_root()
         make_node("ToastBg", 70, -314, 590, 58),
         make_node("ToastBar", 70, -314, 590, 58),
     }
-    for _, b in ipairs({"BtnReroll", "BtnCtxAction", "BtnBattle"}) do add_all(sf_ch, make_btn(b)) end
+    for _, b in ipairs({"BtnReroll", "BtnCtxPrimary", "BtnCtxAction", "BtnBattle"}) do add_all(sf_ch, make_btn(b)) end
 
     local ov_ch = {
-        make_node("Scrim"), make_node("ScrimHit"), make_node("ModalPaper"), make_node("ModalTitle"),
+        make_node("Scrim"), make_node("ScrimHit"), make_node("ModalPaper"), make_node("ModalHeaderBg"), make_node("ModalTitle"),
+        make_node("NamePreviewBg"), make_node("NamePreviewText"),
         make_node("SettingsBody", 0, 0, 0, 0, {
             make_node("ToggleSoundLabel"), make_node("ToggleSoundHit"),
             make_node("ToggleShakeLabel"), make_node("ToggleShakeHit"),
             make_node("ToggleFlashLabel"), make_node("ToggleFlashHit"),
             make_node("ToggleSpeedLabel"), make_node("ToggleSpeedHit"),
             make_node("ToggleTipsLabel"), make_node("ToggleTipsHit"),
+            make_node("ToggleExtraLabel"), make_node("ToggleExtraHit"),
         }),
         make_node("GuideBody"),
     }
     add_all(ov_ch, make_btn("BtnClose"))
     add_all(ov_ch, make_btn("BtnConfirm"))
+    add_all(ov_ch, make_btn("BtnCycleCombo"))
 
     local bf_ch = {
         make_node("PlayerTag"), make_node("EnemyTag"), make_node("EventText"),
@@ -216,11 +225,13 @@ local function build_mock_root()
             make_node("HpRim"), make_node("HpFace"), make_node("HpVal"),
         })
     end
+    local settle_ch = { make_node("ModeBadge"), make_node("ResultTitle"), make_node("WinIcon"), make_node("RoundIcon") }
+    for _, b in ipairs({"BtnReplay", "BtnNextRound", "BtnToLobby"}) do add_all(settle_ch, make_btn(b)) end
     local stage = make_node("Stage", 0, 0, 1280, 720, {
         make_node("SceneBg", 0, 0, 1280, 720, { make_node("BattleRightBg"), make_node("WoodShelfBg") }),
         make_node("LobbyBase"),
         make_node("UnitBases", 0, 0, 1280, 720, bases),
-        make_node("SettlementBase"),
+        make_node("SettlementBase", 0, 0, 1280, 720, { make_node("CardPaper"), make_node("Showcase") }),
         make_node("PetpediaBase", 0, 0, 1280, 720, codex_base),
         make_node("PortraitPool", 0, 0, 1280, 720, slots),
         make_node("TopHud", 0, 322, 1280, 56, hud_ch),
@@ -230,8 +241,13 @@ local function build_mock_root()
         make_node("OfferFront", 0, 0, 1280, 720, offer_cards),
         make_node("ShopFront", 0, 0, 1280, 720, sf_ch),
         make_node("BattleFront", 0, 0, 1280, 720, bf_ch),
-        make_node("SettlementFront"),
+        make_node("SettlementFront", 0, 0, 1280, 720, settle_ch),
         make_node("PetpediaFront", 0, 0, 1280, 720, codex_front),
+        make_node("BattleMenu", 489, 202, 256, 136, {
+            make_node("MenuBg"),
+            make_node("BtnBattleReplayBg"), make_node("BtnBattleReplayLabel"), make_node("BtnBattleReplayHit"),
+            make_node("BtnBattleLobbyBg"), make_node("BtnBattleLobbyLabel"), make_node("BtnBattleLobbyHit"),
+        }),
         make_node("Overlays", 0, 0, 1280, 720, ov_ch),
     })
     for i = 1, common.LIFE_HEART_SLOTS do
@@ -344,12 +360,15 @@ else
 end
 
 -- 4. Drag Offer3 -> Freeze button (freezes offer)
+local dz = common.COORDS.shop_drop_zone
+local dz_x, dz_y = dz.x, dz.y
+local dz_edge_y = dz.y - dz.half_h
 local offer3_hit = stage:FindChild("OfferFront/Offer3/Hit")
-drag_between(offer3_hit, common.COORDS.shop_offer_x[3], common.COORDS.shop_shelf_y, -332, -314, 13)
+drag_between(offer3_hit, common.COORDS.shop_offer_x[3], common.COORDS.shop_shelf_y, dz_x, dz_y, 13)
 assert(stage:FindChild("OfferFront/Offer3/FreezeIcon").visible == true, "dragging Offer3 onto Freeze button must freeze it")
 
 -- 5. Drag Offer3 -> Freeze button again (unfreezes offer)
-drag_between(offer3_hit, common.COORDS.shop_offer_x[3], common.COORDS.shop_shelf_y, -332, -314, 14)
+drag_between(offer3_hit, common.COORDS.shop_offer_x[3], common.COORDS.shop_shelf_y, dz_x, dz_y, 14)
 assert(stage:FindChild("OfferFront/Offer3/FreezeIcon").visible == false, "dragging frozen Offer3 onto Freeze button must unfreeze it")
 
 -- 6. Drag Food1 -> Team1 (Mobile 1280x720 @ 1.0x scale)
@@ -361,7 +380,7 @@ drag_between(food1_hit, common.COORDS.shop_food_x[1], common.COORDS.shop_shelf_y
 assert(stage:FindChild("TopHud/GoldVal").text == "1", "dragging Food1 onto Team1 must feed pet (4 -> 1 gold)")
 
 -- 7. Drag Team1 -> Sell button (sells pet & earns +1 gold)
-drag_between(team1_hit, common.COORDS.shop_team_x[1], common.COORDS.shop_team_y, -332, -314, 16)
+drag_between(team1_hit, common.COORDS.shop_team_x[1], common.COORDS.shop_team_y, dz_x, dz_y, 16)
 assert(stage:FindChild("TopHud/GoldVal").text == "2", "dragging Team1 onto Sell button must sell pet (1 -> 2 gold)")
 
 -- 8. Drag & release on empty area cancels cleanly without leaving selection
@@ -418,11 +437,11 @@ local cases = {
     {name = "merge", team_size = 2, source = team1_path, x = team_x[1], y = team_y,
         target_x = team_x[2], target_y = team_y, hint = "松手合体升星"},
     {name = "sell", team_size = 1, source = team1_path, x = team_x[1], y = team_y,
-        target_x = -332, target_y = -314, hint = "松手出售 +1 金币"},
+        target_x = dz_x, target_y = dz_y, hint = "松手出售 +1 金币"},
     {name = "freeze", team_size = 0, source = offer1_path, x = offer_x[1], y = shelf_y,
-        target_x = -332, target_y = -314, hint = "松手冻结"},
+        target_x = dz_x, target_y = dz_y, hint = "松手冻结"},
     {name = "freeze without CursorDown", team_size = 0, source = offer1_path, x = offer_x[1], y = shelf_y,
-        target_x = -332, target_y = -314, hint = "松手冻结", skip_down = true},
+        target_x = dz_x, target_y = dz_y, hint = "松手冻结", skip_down = true},
 }
 
 local failures = {}
@@ -568,12 +587,12 @@ end
 
 local duel_cases = {
     {name = "replaced source cannot merge", uid = 3, x = team_x[2], y = team_y},
-    {name = "replaced source cannot sell", uid = 3, x = -332, y = -358},
+    {name = "replaced source cannot sell", uid = 3, x = dz_x, y = dz_edge_y},
     {name = "new round cannot use old drag", round = 2, x = team_x[2], y = team_y},
-    {name = "same source merges at pocket edge", x = team_x[2] + 72, y = team_y, action = 15},
-    {name = "same source sells at boundary", x = -332, y = -358, action = 13},
-    {name = "release outside sell boundary cancels", x = -332, y = -359},
-    {name = "release offscreen cancels", x = -332, y = -361},
+    {name = "same source merges at pocket edge", x = team_x[2] + 60, y = team_y, action = 15},
+    {name = "same source sells at boundary", x = dz_x, y = dz_edge_y, action = 13},
+    {name = "release outside sell boundary cancels", x = dz_x, y = dz_edge_y - 1},
+    {name = "release offscreen cancels", x = dz_x, y = -361},
     {name = "release without coordinates cancels"},
 }
 for _, case in ipairs(duel_cases) do
@@ -650,7 +669,7 @@ local market_cases = {
     {name = "replacement food cannot be fed", kind = "food", replacement = seed, target = 2},
     {name = "unchanged pet can be bought at Team3", kind = "pet", target = 3, action = 11},
     {name = "unchanged food can be fed at Team2", kind = "food", target = 2, action = 16},
-    {name = "unchanged food freezes at the boundary", kind = "food", x = -340, y = -358, action = 17},
+    {name = "unchanged food freezes at the boundary", kind = "food", x = dz_x, y = dz_edge_y, action = 17},
 }
 for _, case in ipairs(market_cases) do
     start_duel_market_drag()
@@ -759,7 +778,7 @@ local duel_same_id = {
     {name = "reward", shelf = "rewards", path = "OfferFront/Reward1", x = common.COORDS.shop_reward_x,
         to_x = team_x[1], to_y = team_y, action = 11, reward = true},
     {name = "rejected reroll", shelf = "foods", path = "OfferFront/Food1", x = common.COORDS.shop_food_x[1],
-        to_x = -340, to_y = -314, action = 17, rejected = true},
+        to_x = dz_x, to_y = dz_y, action = 17, rejected = true},
     {name = "ACK without stock", shelf = "pets", path = offer1_path, x = offer_x[1],
         to_x = team_x[1], to_y = team_y, action = 11, stale = true, missing_stock = true},
     {name = "countdown", shelf = "pets", path = offer1_path, x = offer_x[1],
@@ -1177,7 +1196,7 @@ client_seed = arena_seed
 arena_case("in-place discount", function(shop)
     local food = assert(shop.foods[1])
     local hit = stage:FindChild("OfferFront/Food1/Hit")
-    local release = drag_to(hit, common.COORDS.shop_food_x[1], shelf_y, -340, -314, 63)
+    local release = drag_to(hit, common.COORDS.shop_food_x[1], shelf_y, dz_x, dz_y, 63)
     shop:discount_foods(1)
     assert(shop.foods[1] == food and food.cost < food.base_cost)
     hit:fire("CursorEndDrag", release)
@@ -1189,7 +1208,7 @@ arena_case("same-price generated food", function(shop)
     local id = shop.foods[1].id
     local cost = shop.foods[1].cost
     local hit = stage:FindChild("OfferFront/Food1/Hit")
-    local release = drag_to(hit, common.COORDS.shop_food_x[1], shelf_y, -340, -314, 65)
+    local release = drag_to(hit, common.COORDS.shop_food_x[1], shelf_y, dz_x, dz_y, 65)
     assert(test_client:feed_food(1, team.slot))
     local replacement = assert(shop:add_food_offer(id, {cost = cost}))
     assert(shop.foods[1] == replacement)
@@ -1206,12 +1225,12 @@ arena_case("same-price reward advances into slot", function(shop)
     assert(before and after and before.id == after.id and before.cost == after.cost and before ~= after)
     local hit = stage:FindChild("OfferFront/Reward1/Hit")
     local x = common.COORDS.shop_reward_x
-    local release = drag_to(hit, x, shelf_y, -340, -314, 67)
+    local release = drag_to(hit, x, shelf_y, dz_x, dz_y, 67)
     assert(test_client:buy_pet(1, 2, true))
     assert(shop.rewards[1] == after)
     hit:fire("CursorEndDrag", release)
     assert(not after.frozen, "stale drag froze the same-price replacement reward")
-    drag_between(hit, x, shelf_y, -340, -314, 68)
+    drag_between(hit, x, shelf_y, dz_x, dz_y, 68)
     assert(after.frozen)
 end)
 
@@ -1251,14 +1270,14 @@ local function check_interleaved_touch(mode, seed_value, fresh_first, unnumbered
     local index = mode == "friend_duel" and 1 or 2
     local hit = stage:FindChild("OfferFront/Offer" .. index .. "/Hit")
     local before = #shop_packets()
-    local old = ui_ev(-340, -314, 73)
+    local old = ui_ev(dz_x, dz_y, 73)
     if unnumbered then
         local start = anonymous_event(offer_x[index], shelf_y)
         hit:fire("CursorDown", start)
         hit:fire("CursorBeginDrag", start)
-        hit:fire("CursorDrag", anonymous_event(-340, -314))
+        hit:fire("CursorDrag", anonymous_event(dz_x, dz_y))
     else
-        drag_to(hit, offer_x[index], shelf_y, -340, -314, 73)
+        drag_to(hit, offer_x[index], shelf_y, dz_x, dz_y, 73)
     end
     if mode == "friend_duel" then
         OnDisable()
@@ -1273,7 +1292,7 @@ local function check_interleaved_touch(mode, seed_value, fresh_first, unnumbered
 
     local fresh = ui_ev(offer_x[index], shelf_y, 74)
     hit:fire("CursorDown", fresh)
-    hit:fire("CursorEndDrag", anonymous_event(-340, -314))
+    hit:fire("CursorEndDrag", anonymous_event(dz_x, dz_y))
     if fresh_first then hit:fire("CursorClick", fresh) end
     local selection = test_client.shop_ctrl.selection
     assert((selection and selection.index or false) == (fresh_first and index or false))
@@ -1297,7 +1316,7 @@ local function check_interleaved_touch(mode, seed_value, fresh_first, unnumbered
 end
 
 local function cancel_offer_drag(mode, hit, index, touch)
-    local release = drag_to(hit, offer_x[index], shelf_y, -340, -314, touch)
+    local release = drag_to(hit, offer_x[index], shelf_y, dz_x, dz_y, touch)
     if mode == "friend_duel" then
         OnDisable()
         OnEnable()
@@ -1343,7 +1362,7 @@ local function check_same_hit_cancelled_drags(mode, seed_value, swap_ids, end_or
     local older, latest = first, second
     if end_order == "first-last" then older, latest = second, first end
     if end_order == "ambiguous" then
-        hit:fire("CursorEndDrag", anonymous_event(-340, -314))
+        hit:fire("CursorEndDrag", anonymous_event(dz_x, dz_y))
     else
         if end_order ~= "second-only" then hit:fire("CursorEndDrag", older) end
         hit:fire("CursorEndDrag", latest)
@@ -1395,7 +1414,7 @@ local function check_anonymous_cancelled_click(same_hit, fresh_first)
     start_interrupted_drag_case("arena", 23)
     local old = stage:FindChild("OfferFront/Offer2/Hit")
     local start = anonymous_event(offer_x[2], shelf_y)
-    local finish = anonymous_event(-340, -314)
+    local finish = anonymous_event(dz_x, dz_y)
     old:fire("CursorDown", start)
     old:fire("CursorBeginDrag", start)
     old:fire("CursorDrag", finish)
@@ -1421,9 +1440,9 @@ local function check_two_cancelled_drags(reverse)
     start_interrupted_drag_case("arena", 29)
     local team = stage:FindChild("TeamFront/Team1/Hit")
     local offer = stage:FindChild("OfferFront/Offer2/Hit")
-    local first = drag_to(team, team_x[1], team_y, -332, -314, 75)
+    local first = drag_to(team, team_x[1], team_y, dz_x, dz_y, 75)
     interrupt_for_lobby()
-    local second = drag_to(offer, offer_x[2], shelf_y, -332, -314, 76)
+    local second = drag_to(offer, offer_x[2], shelf_y, dz_x, dz_y, 76)
     interrupt_for_lobby()
     local releases = {{team, first}, {offer, second}}
     if reverse then releases[1], releases[2] = releases[2], releases[1] end
@@ -1501,20 +1520,22 @@ click("TopHud/BtnLobbyHit")
 click("Overlays/BtnConfirmHit")
 assert(path("LobbyFront").visible)
 click("LobbyFront/BtnCodexHit")
-assert(path("PetpediaFront/TabPetsLabel").text == "宠物 (60)")
-assert(path("PetpediaFront/PageInfo").text == "第 1 / 10 页")
+assert(path("PetpediaFront/TabAllLabel").text == "全部 106")
+assert(path("PetpediaFront/TabPetsLabel").text == "宠物 60")
+assert(path("PetpediaFront/PageInfo").text == "第 1 / 11 页")
 click("PetpediaFront/BtnNextPageHit")
-assert(path("PetpediaFront/PageInfo").text == "第 2 / 10 页")
+assert(path("PetpediaFront/PageInfo").text == "第 2 / 11 页")
 click("PetpediaFront/CardHit2")
 click("PetpediaFront/TabFoodsHit")
-assert(path("PetpediaFront/TabFoodsLabel").text == "食物 (27)")
-assert(path("PetpediaFront/PageInfo").text == "第 1 / 5 页")
+assert(path("PetpediaFront/TabFoodsLabel").text == "食物 27")
+assert(path("PetpediaFront/PageInfo").text == "第 1 / 3 页")
 local first_food = test_client:view_model().petpedia.items[1]
 assert(first_food and require("autopets.turtle.catalog").food_by_id[first_food.id])
 assert(path("PetpediaFront/DetailHeader").text == first_food.name)
-assert(not path("PetpediaFront/BtnTierFilterHit").active)
-for _, tab in ipairs({"Rare", "Tokens", "Perks"}) do
-    assert(path("PetpediaFront/Tab" .. tab .. "Hit").listeners.CursorClick ~= nil, "all 5 Petpedia tabs must stay active")
+click("PetpediaFront/TierDie0Hit")
+assert(test_client:view_model().petpedia.total == 11, "TierDie0 must filter all 11 non-tier equipment perks")
+for _, tab in ipairs({"All", "Pets", "Rare", "Tokens", "Foods", "Perks"}) do
+    assert(path("PetpediaFront/Tab" .. tab .. "Hit").listeners.CursorClick ~= nil, "all 6 Petpedia tabs must stay active")
 end
 click("PetpediaFront/BtnCloseHit")
 assert(path("LobbyFront").visible)
@@ -1571,9 +1592,8 @@ do
     tap("TeamFront/Team1/Hit")
     assert(p("ShopFront/ToastBar").visible and p("ShopFront/ToastBar").text:find("引导 3/3", 1, true),
         "feeding pet must IMMEDIATELY show coach 3/3, got " .. tostring(p("ShopFront/ToastBar").text))
-    assert(p("ShopFront/BtnBattleBg").imageId == common.ICON_ID.btn_gold
-        and p("ShopFront/BtnBattleBg").imageColor == common.hex("#FFFFFF"),
-        "Step 3 must highlight BtnBattle with native 3D gold plate")
+    assert(p("ShopFront/BtnBattleBg").imageColor == common.hex(common.THEME.cta_battle_coach),
+        "Step 3 must highlight BtnBattle with warm golden-orange coach tint")
 
     -- BtnCoachSkip cleanly hides ToastBar & never leaks stale hidden '购入'/'喂食' text!
     tap("ShopFront/BtnCoachSkipHit")
@@ -1595,3 +1615,210 @@ do
 end
 
 print("solo Turtle lobby, Wave 1 3-step coach, and full 106-entry Petpedia bindings passed (" .. _VERSION .. ")")
+
+-- CP2-A O1 + O2 Regression Suite:
+--   1. Home vertical layout, Continue/Abandon/Return-Lobby/Exit strict separation & phase resume
+--   2. Hover vs Selection separation (CursorEnter/CursorExit previews without mutating buy/sell/freeze target)
+--   3. Unique fixed Tooltip (424, 58, 400x212) across all 13 sources + Petpedia round-trip restoration
+--   4. Bottom context bar: Buy+Freeze (pet), Freeze-ONLY (single-target food), Use+Freeze (auto food), Sell (team)
+do
+    client_seed = 7
+    local exit_signals = {}
+    local orig_server_signal = _G.game.ServerSignal
+    _G.game.ServerSignal = function(name)
+        local vals = {}
+        return {
+            AddInt = function(_, v) vals[#vals + 1] = v end,
+            AddBool = function(_, v) vals[#vals + 1] = v end,
+            SendSignal = function()
+                if name == "AP_StageExit" then exit_signals[#exit_signals + 1] = {name = name, vals = vals} end
+                return true
+            end,
+        }
+    end
+    root, stage = build_mock_root()
+    script.object = root
+    OnStart()
+    local p = function(n) return stage:FindChild(n) end
+    local tap = function(n) p(n):fire("CursorClick") end
+
+    -- O1: Clean Home vertical stack & Baton 2 labels
+    assert(p("LobbyFront/TitleText").text == "小动物自走棋")
+    assert(p("LobbyFront/Subtitle").text == "龟龟包 · 经典模式")
+    assert(p("LobbyFront/BtnArenaBg").x == 0 and p("LobbyFront/BtnArenaBg").y == -39)
+    assert(p("LobbyFront/BtnRoomBg").x == 0 and p("LobbyFront/BtnRoomBg").y == -114)
+    assert(p("LobbyFront/BtnCodexLabel").text == "图鉴")
+    assert(p("LobbyFront/BtnGuideLabel").text == "玩法指引")
+    assert(p("LobbyFront/BtnSettingsLabel").text == "设置")
+    assert(p("LobbyFront/BtnExitLabel").text == "退出游戏")
+    assert(not p("LobbyFront/BtnContinueHit").active and not p("LobbyFront/BtnAbandonHit").active)
+
+    -- Start Arena -> fill all 13 shop sources (5 team + 5 pets + 2 foods + 1 reward)
+    tap("LobbyFront/BtnArenaHit")
+    local shop = test_client.session.run.shop
+    shop.gold = 20
+    shop.round = 9
+    shop.pets = {
+        {id = "ant", cost = 3, base_cost = 3, frozen = false},
+        {id = "cricket", cost = 3, base_cost = 3, frozen = false},
+        {id = "rooster", cost = 3, base_cost = 3, frozen = false},
+        {id = "deer", cost = 3, base_cost = 3, frozen = false},
+        {id = "cow", cost = 3, base_cost = 3, frozen = false},
+    }
+    shop.foods = {
+        {id = "apple", cost = 3, base_cost = 3, frozen = false},
+        {id = "canned_food", cost = 3, base_cost = 3, frozen = false},
+    }
+    shop.rewards = {{id = "leopard", cost = 0, base_cost = 0, frozen = false}}
+    while #shop.team < 5 do assert(shop:summon_shop("fish")) end
+    OnEnable()
+
+    -- Verify all 13 sources share ONE fixed Tooltip at (424, 58) size 400x212 via CursorEnter hover (zero FrontSign hide)
+    local all_13 = {
+        "TeamFront/Team1/Hit", "TeamFront/Team2/Hit", "TeamFront/Team3/Hit", "TeamFront/Team4/Hit", "TeamFront/Team5/Hit",
+        "OfferFront/Offer1/Hit", "OfferFront/Offer2/Hit", "OfferFront/Offer3/Hit", "OfferFront/Offer4/Hit", "OfferFront/Offer5/Hit",
+        "OfferFront/Food1/Hit", "OfferFront/Food2/Hit", "OfferFront/Reward1/Hit",
+    }
+    local tip = p("ShopFront/Tooltip")
+    local tip_paper = p("ShopFront/Tooltip/Paper")
+    for _, hpath in ipairs(all_13) do
+        p(hpath):fire("CursorEnter")
+        assert(tip.visible, "hover must show fixed Tooltip for " .. hpath)
+        assert(tip.x == 424 and tip.y == 58 and tip.w == 400 and tip.h == 212,
+            "fixed Tooltip must stay (424, 58, 400x212) for " .. hpath)
+        assert(tip_paper.w == 400 and tip_paper.h == 212, "Tooltip Paper must stay 400x212")
+        assert(p("ShopFront/FrontSign").visible, "FrontSign must never be hidden by Tooltip")
+        assert(not test_client.shop_ctrl.selection, "hover must NOT mutate selection")
+        assert(not p("ShopFront/BtnCtxPrimaryHit").active and not p("ShopFront/BtnCtxActionHit").active,
+            "hover alone must leave bottom context bar empty")
+        p(hpath):fire("CursorExit")
+        assert(not tip.visible, "hover exit with no selection must hide Tooltip for " .. hpath)
+    end
+
+    -- Hover vs Selection separation: select Offer2 (Cricket), hover Team1 (Fish) -> Tooltip previews Fish,
+    -- hover exit restores Cricket, and BtnCtxAction freezes Offer2 (NOT selling Team1)!
+    tap("OfferFront/Offer2/Hit")
+    assert(test_client.shop_ctrl.selection and test_client.shop_ctrl.selection.kind == "pet" and test_client.shop_ctrl.selection.index == 2)
+    assert(p("ShopFront/Tooltip/Header").text:find("蟋蟀", 1, true))
+    assert(p("ShopFront/BtnCtxPrimaryHit").active and p("ShopFront/BtnCtxPrimaryLabel").text == "购买 (3金)")
+    assert(p("ShopFront/BtnCtxActionHit").active and p("ShopFront/BtnCtxActionLabel").text == "冻结")
+    p("TeamFront/Team1/Hit"):fire("CursorEnter")
+    assert(p("ShopFront/Tooltip/Header").text:find("鱼", 1, true), "hover must preview hovered Team1")
+    assert(test_client.shop_ctrl.selection.kind == "pet" and test_client.shop_ctrl.selection.index == 2,
+        "hovering Team1 must NOT mutate Offer2 selection")
+    -- Freeze while hovering Team1 must act strictly on selection (Offer2) and keep Team1 alive!
+    local team_before = #shop.team
+    tap("ShopFront/BtnCtxActionHit")
+    assert(shop.pets[2].frozen == true and #shop.team == team_before,
+        "BtnCtxAction must freeze selected Offer2, never sell hovered Team1")
+    assert(not test_client.shop_ctrl.hovered, "executing action clears stale hover")
+
+    -- Select Team1, hover Offer3 (Rooster), exit hover -> restores Team1 Tooltip, BtnCtxAction sells Team1
+    tap("TeamFront/Team1/Hit")
+    assert(p("ShopFront/Tooltip/Header").text:find("鱼", 1, true))
+    assert(not p("ShopFront/BtnCtxPrimaryHit").active, "team selection hides BtnCtxPrimary")
+    assert(p("ShopFront/BtnCtxActionLabel").text:find("出售 %+", 1), "team selection shows Sell")
+    p("OfferFront/Offer3/Hit"):fire("CursorEnter")
+    assert(p("ShopFront/Tooltip/Header").text:find("公鸡", 1, true), "hover previews Rooster")
+    p("OfferFront/Offer3/Hit"):fire("CursorExit")
+    assert(p("ShopFront/Tooltip/Header").text:find("鱼", 1, true), "hover exit immediately restores Team1")
+    tap("ShopFront/BtnCtxActionHit")
+    assert(#shop.team == 4, "BtnCtxAction sold selected Team1")
+
+    -- Single-target food (apple) bottom bar shows ONLY Freeze (NO BtnCtxPrimary!), auto food (canned_food) shows Use + Freeze!
+    tap("OfferFront/Food1/Hit")
+    assert(not p("ShopFront/BtnCtxPrimaryHit").active and not p("ShopFront/BtnCtxPrimaryBg").visible,
+        "single-target food MUST NOT show direct Use button")
+    assert(p("ShopFront/BtnCtxActionHit").active and p("ShopFront/BtnCtxActionBg").x == 0
+        and p("ShopFront/BtnCtxActionLabel").text == "冻结", "single-target food centers Freeze")
+    local gold_before_noop = shop.gold
+    p("ShopFront/BtnCtxPrimaryHit"):fire("CursorClick")
+    assert(shop.gold == gold_before_noop and shop.foods[1] ~= false, "single-target food ignores direct Use click")
+
+    tap("OfferFront/Food2/Hit")
+    assert(p("ShopFront/BtnCtxPrimaryHit").active and p("ShopFront/BtnCtxPrimaryBg").x == -116
+        and p("ShopFront/BtnCtxPrimaryLabel").text == "使用 (3金)", "auto food shows Use on left")
+    assert(p("ShopFront/BtnCtxActionHit").active and p("ShopFront/BtnCtxActionBg").x == 116
+        and p("ShopFront/BtnCtxActionLabel").text == "冻结", "auto food shows Freeze on right")
+    local gold_before_can = shop.gold
+    tap("ShopFront/BtnCtxPrimaryHit")
+    assert(shop.gold == gold_before_can - 3 and shop.foods[2] == false, "BtnCtxPrimary executes auto food cleanly")
+
+    -- Petpedia round-trip restoration of Tooltip (424, 58, 400x212)
+    tap("TopHud/BtnCodexHit")
+    assert(test_client.screen == "petpedia")
+    -- Select Cricket in Petpedia so Tooltip gets repositioned to Petpedia preview box (346, -226, 268x86)
+    assert(test_client:select_petpedia_item("cricket", "pet"))
+    OnEnable()
+    assert(tip.x == 346 and tip.y == -226 and tip.w == 268 and tip.h == 86, "Petpedia borrows Tooltip geometry")
+    tap("PetpediaFront/BtnCloseHit")
+    assert(test_client.screen == "shop")
+    assert(tip.x == 424 and tip.y == 58 and tip.w == 400 and tip.h == 212,
+        "returning from Petpedia must immediately restore Tooltip to (424, 58, 400x212)")
+    assert(tip_paper.w == 400 and tip_paper.h == 212, "Tooltip Paper restored to 400x212")
+    tap("OfferFront/Offer3/Hit")
+    assert(tip.visible and tip.x == 424 and tip.y == 58 and tip.w == 400 and tip.h == 212)
+    assert(p("ShopFront/Tooltip/PreviewBg").visible and p("ShopFront/Tooltip/PreviewName").text == "小鸡")
+
+    -- O1: Return to Lobby preserves session & exact phase (shop -> battle -> settlement); Abandon clears only session; Exit fires AP_StageExit
+    tap("TopHud/BtnLobbyHit")
+    assert(p("Overlays/ModalTitle").text == "返回大厅")
+    tap("Overlays/BtnConfirmHit")
+    assert(test_client.screen == "lobby" and test_client:can_continue())
+    assert(p("LobbyFront/BtnContinueHit").active and p("LobbyFront/BtnAbandonHit").active)
+    assert(p("LobbyFront/BtnContinueLabel").text:find("继续对局（单人竞技场 第 9 轮）", 1, true))
+    -- Starting other mode triggers Abandon confirm; cancelling keeps Arena session intact!
+    tap("LobbyFront/BtnRoomHit")
+    assert(p("Overlays/ModalTitle").text == "放弃本局")
+    tap("Overlays/BtnCloseHit")
+    assert(test_client:can_continue() and test_client.session.mode == "arena")
+    -- Continue resumes exact Shop phase with squad intact
+    tap("LobbyFront/BtnContinueHit")
+    assert(test_client.screen == "shop" and #test_client.session.run.shop.team == 4)
+
+    -- Enter Battle -> BattleMenu -> Return to Lobby -> Continue resumes Battle
+    assert(test_client:submit_turn())
+    OnEnable()
+    assert(test_client.screen == "battle")
+    tap("TopHud/BtnLobbyHit")
+    assert(p("BattleMenu").visible, "BtnLobbyHit opens BattleMenu in battle")
+    tap("BattleMenu/BtnBattleLobbyHit")
+    tap("Overlays/BtnConfirmHit")
+    assert(test_client.screen == "lobby")
+    tap("LobbyFront/BtnContinueHit")
+    assert(test_client.screen == "battle", "Continue must resume exact Battle phase")
+
+    -- Settle -> Return to Lobby -> Continue resumes Settlement
+    assert(test_client:enter_settlement())
+    OnEnable()
+    assert(test_client.screen == "settlement")
+    tap("TopHud/BtnLobbyHit")
+    tap("Overlays/BtnConfirmHit")
+    assert(test_client.screen == "lobby")
+    tap("LobbyFront/BtnContinueHit")
+    assert(test_client.screen == "settlement", "Continue must resume exact Settlement phase")
+
+    -- Return to Lobby -> Abandon clears session cleanly
+    tap("TopHud/BtnLobbyHit")
+    tap("Overlays/BtnConfirmHit")
+    tap("LobbyFront/BtnAbandonHit")
+    assert(p("Overlays/ModalTitle").text == "放弃本局")
+    tap("Overlays/BtnConfirmHit")
+    assert(test_client.screen == "lobby" and not test_client:can_continue() and test_client.session == nil)
+    assert(not p("LobbyFront/BtnContinueHit").active and not p("LobbyFront/BtnAbandonHit").active)
+
+    -- Exit modal uses real exit qualification & AP_StageExit
+    tap("LobbyFront/BtnExitHit")
+    assert(p("Overlays").visible and (p("Overlays/ModalTitle").text == "提前退出提示" or p("Overlays/ModalTitle").text == "退出游戏"))
+    tap("Overlays/BtnCloseHit")
+    assert(#exit_signals == 0, "cancelling Exit must not send AP_StageExit")
+    tap("LobbyFront/BtnExitHit")
+    tap("Overlays/BtnConfirmHit")
+    local sent_exit = false
+    for _, sig in ipairs(exit_signals) do if sig.name == "AP_StageExit" then sent_exit = true end end
+    assert(sent_exit, "confirming Exit must emit real AP_StageExit signal")
+
+    OnDestroy()
+    _G.game.ServerSignal = orig_server_signal
+end
+print("CP2-A O1/O2 home, navigation, hover vs selection, fixed tooltip & context bar tests passed (" .. _VERSION .. ")")

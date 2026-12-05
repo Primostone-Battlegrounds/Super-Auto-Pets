@@ -356,11 +356,27 @@ assert(c:skip_battle())
 assert(c.completed_battles == 1, "first real battle counted once")
 assert(c:exit_qualification().qualified == true and c:exit_qualification().outcome_code == 0)
 
--- Replay battle must set is_replaying_battle=true and NEVER increment completed_battles
+-- Replay battle must set is_replaying_battle=true and NEVER increment completed_battles or mutate lineup_snapshot
+local snap_before = assert(c:view_model().settlement.lineup_snapshot)
+assert(#snap_before == 5)
 assert(c:replay_battle())
 assert(c.is_replaying_battle == true)
 assert(c:skip_battle())
 assert(c.completed_battles == 1, "replaying a battle must never increment completed_battles")
+assert(c:view_model().settlement.lineup_snapshot == snap_before, "replay must not mutate lineup_snapshot")
+
+-- growing_pal recognizes Lv3 unit in business lineup_snapshot on real play (never on replay/petpedia)
+local t_snap = ach_mod.new()
+assert(#t_snap.evaluate({screen = "settlement", mode = "arena", authority = "local_arena", is_replay = true,
+    completed_battles = 1, settlement = {mode = "arena", lineup_snapshot = {{slot = 1, empty = false, id = "ant", level = 3}}}}) == 0)
+local u_snap = t_snap.evaluate({screen = "settlement", mode = "arena", authority = "local_arena",
+    completed_battles = 1, settlement = {mode = "arena", lineup_snapshot = {{slot = 1, empty = false, id = "ant", level = 3}}}})
+assert(t_snap.is_unlocked("growing_pal"), "growing_pal must recognize Lv3 unit in business lineup_snapshot")
+
+-- Restart starts one clean session and clears old last_completed_run
+c.last_completed_run = {mode = "arena", outcome_code = 1, wins = 10, rounds = 11, placement = 1}
+assert(c:restart())
+assert(c.last_completed_run == nil and c.is_replaying_battle == false, "restart must clear old run outcome")
 
 -- 5. Online bridge encodes multi-track BGM, tiered exit, and achievement unlock
 local sent, handlers = {}, {}

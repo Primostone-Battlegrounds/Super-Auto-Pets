@@ -880,7 +880,67 @@ for _, mode in ipairs({"arena", "solo_room"}) do
     print("PASS " .. mode .. " local round entry")
 end
 
+local function cp2b_solo_eliminated_and_arena_standings_guard()
+    local app, node, _, _, check_errors, click = mount(nil, false)
+    -- Arena hides standings and clicking BtnStandingsHit never opens StandingsTable
+    click("LobbyFront/BtnArenaHit")
+    check_errors()
+    assert(app.raw.session.mode == "arena")
+    assert(not node("TopHud/BtnStandingsBg").visible)
+    click("TopHud/BtnStandingsHit")
+    check_errors()
+    assert(not node("StandingsTable").visible, "Arena must never open 8-row StandingsTable")
+
+    -- Solo Room eliminated before room ends: BtnNextRound="再来一局", BtnFastForward="快进查看房间最终排行"
+    app, node, _, _, check_errors, click = mount(nil, false)
+    click("LobbyFront/BtnRoomHit")
+    check_errors()
+    local seat = app.raw.session.room.seats[app.raw.session.seat]
+    seat.lives = 1
+    assert(app.raw:buy_pet(1))
+    seat.store.team[1].attack, seat.store.team[1].health = 1, 1
+    local tries = 0
+    while not (app.raw:view_model().settlement and app.raw:view_model().settlement.ended) and tries < 25 do
+        tries = tries + 1
+        local sc = app.raw.screen
+        if sc == "shop" then
+            if #seat.store.team == 0 then assert(app.raw:buy_pet(1)) end
+            seat.store.team[1].attack, seat.store.team[1].health = 1, 1
+            click("ShopFront/BtnBattleHit")
+            if app.team_name_picker() then
+                click("Overlays/BtnCycleComboHit")
+                click("Overlays/NameCommitHit")
+            end
+        elseif sc == "battle" then
+            click("BattleFront/BtnSkipHit")
+        elseif sc == "settlement" then
+            click("SettlementFront/BtnNextRoundHit")
+        end
+        check_errors()
+    end
+    local set = app.raw:view_model().settlement
+    assert(set and set.ended == true and set.finale_state == "solo_eliminated")
+    assert(node("SettlementFront/BtnNextRoundLabel").text == "再来一局",
+        "eliminated player must see 再来一局, never 下一轮")
+    assert(node("SettlementFront/BtnFastForwardHit").active == true)
+    assert(node("SettlementFront/BtnFastForwardLabel").text == "快进查看房间最终排行")
+    local snap_before = app.raw.session.lineup_snapshot
+    click("SettlementFront/BtnFastForwardHit")
+    check_errors()
+    assert(app.raw:view_model().settlement.room_ended == true, "BtnFastForward must finish remaining AI room")
+    assert(node("StandingsTable").visible == true, "BtnFastForward must open final 8-row Leaderboard")
+    assert(app.raw.session.lineup_snapshot == snap_before, "BtnFastForward must preserve business lineup_snapshot")
+    click("Overlays/BtnCloseHit")
+    assert(not node("StandingsTable").visible)
+    click("SettlementFront/BtnNextRoundHit")
+    check_errors()
+    assert(app.raw.screen == "shop" and app.raw:view_model().hud.round == 1,
+        "clicking 再来一局 on finale must start a clean fresh solo_room run")
+    print("PASS CP2-B solo_room eliminated BtnFastForward/Restart & Arena standings guard")
+end
+
 solo_room_round_entry()
+cp2b_solo_eliminated_and_arena_standings_guard()
 duel_continue_and_advance()
 duel_battle_starting()
 switch_arena_food_group()

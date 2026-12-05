@@ -197,7 +197,7 @@ function petpedia.build_index(catalog, art, formal)
     local all, by_key, by_id = {}, {}, {}
     local buckets = {
         pets = {}, rare = {}, tokens = {}, foods = {}, foods_regular = {}, foods_generated = {}, perks = {},
-        t1 = {}, t2 = {}, t3 = {}, t4 = {}, t5 = {}, t6 = {},
+        t0 = {}, t1 = {}, t2 = {}, t3 = {}, t4 = {}, t5 = {}, t6 = {},
     }
     local function register(entry, kind)
         by_key[kind .. ":" .. entry.id] = entry
@@ -223,7 +223,7 @@ function petpedia.build_index(catalog, art, formal)
         for _, def in ipairs(catalog.tokens) do push(make_entry("token", "token", def, art), {"tokens"}) end
         for _, def in ipairs(catalog.regular_foods) do push(make_entry("food", "food", def, art), {"foods", "foods_regular"}) end
         for _, def in ipairs(catalog.generated_foods) do push(make_entry("food", "food", def, art), {"foods", "foods_generated"}) end
-        for _, def in ipairs(catalog.perks) do push(make_entry("perk", "perk", def, art), {"perks"}) end
+        for _, def in ipairs(catalog.perks) do push(make_entry("perk", "perk", def, art), {"perks", "t0"}) end
     end
     -- Both profiles need the online catalog for tooltips and art. Formal listings include its pets and foods.
     local rel_triggers = {start = "start_of_battle", faint = "faint", hurt = "hurt", attack = "attacks", summon = "friend_summoned"}
@@ -304,9 +304,12 @@ function petpedia.list(opts, index)
     local idx = get_index(index)
     local category = opts.category or "all"
     local source = category == "all" and idx.all or idx.buckets[category] or idx.all
+    local tier_filter = opts.tier
+    if tier_filter == "all" or tier_filter == -1 then tier_filter = nil
+    elseif tier_filter == "none" then tier_filter = 0 end
     local filtered = {}
     for _, entry in ipairs(source) do
-        local ok_tier = not opts.tier or opts.tier == 0 or entry.tier == opts.tier
+        local ok_tier = tier_filter == nil or entry.tier == tier_filter
         local ok_gen = opts.generated == nil or entry.generated == opts.generated
         if ok_tier and ok_gen and matches_search(entry, opts.search) then
             filtered[#filtered + 1] = entry
@@ -323,7 +326,7 @@ function petpedia.list(opts, index)
         tabs[#tabs + 1] = {id = tab.id, label = tab.label, count = idx.counts[tab.id] or 0, active = tab.id == category}
     end
     return {
-        category = category, tier = opts.tier or 0, search = opts.search or "",
+        category = category, tier = tier_filter, search = opts.search or "",
         page = page, page_size = page_size, total = total, total_pages = total_pages,
         has_prev = page > 1, has_next = page < total_pages,
         items = items, counts = idx.counts, category_tabs = tabs, formal = idx.formal,

@@ -12,11 +12,18 @@ import {
   turtleInterface,
   turtleModules,
   turtleOnlineGraphs,
+  turtleOverlayInterface,
   turtleScript,
   turtleSeed,
   turtleSoloGraphNames,
 } from '../../platform/turtle-native.mjs';
-import { GIL_BUDGET_BYTES, MAX_DIRECT_CHILDREN, WIDGET_BUDGET_CAP } from '../../platform/turtle_layout.mjs';
+import {
+  GIL_BUDGET_BYTES,
+  MAX_DIRECT_CHILDREN,
+  OVERLAY_WIDGET_BUDGET_CAP,
+  TOTAL_WIDGET_BUDGET_CAP,
+  WIDGET_BUDGET_CAP,
+} from '../../platform/turtle_layout.mjs';
 import { achievementNodeIds, verifyAchievementReadback } from './achievement-readback.mjs';
 import { assertAssemblySourceLimits, gilListAudit } from './gil-list-limits.mjs';
 import { initialAcceptance } from '../../scripts/acceptance-gate.mjs';
@@ -132,8 +139,10 @@ for (const s of allScriptSpecs) {
   totalLuaBytes += bytes;
 }
 assert.ok(totalLuaBytes <= 800_000, `Total multi-script Lua exceeds 800KB budget (${totalLuaBytes})`);
-assert.ok(bundle.layoutMetrics.total <= WIDGET_BUDGET_CAP, `Control count exceeds ${WIDGET_BUDGET_CAP} v3 budget (${bundle.layoutMetrics.total})`);
-assert.ok(bundle.layoutMetrics.maxChildren <= MAX_DIRECT_CHILDREN, `Max children exceeds ${MAX_DIRECT_CHILDREN} budget (${bundle.layoutMetrics.maxChildren})`);
+assert.ok(bundle.layoutMetrics.total <= WIDGET_BUDGET_CAP, `Primary control count exceeds ${WIDGET_BUDGET_CAP} budget (${bundle.layoutMetrics.total})`);
+assert.ok(bundle.overlayLayoutMetrics.total <= OVERLAY_WIDGET_BUDGET_CAP, `Overlay control count exceeds ${OVERLAY_WIDGET_BUDGET_CAP} budget (${bundle.overlayLayoutMetrics.total})`);
+assert.ok(bundle.totalControlCount <= TOTAL_WIDGET_BUDGET_CAP, `Combined dual-group control count exceeds ${TOTAL_WIDGET_BUDGET_CAP} budget (${bundle.totalControlCount})`);
+assert.ok(bundle.maxChildren <= MAX_DIRECT_CHILDREN, `Max children exceeds ${MAX_DIRECT_CHILDREN} budget (${bundle.maxChildren})`);
 
 fs.mkdirSync(scratch, { recursive: true });
 const workspace = fs.mkdtempSync(path.join(fs.realpathSync(scratch), 'auto-pets-turtle-v4-'));
@@ -251,14 +260,25 @@ if (applyAchievementsFlag) {
 for (const s of allScriptSpecs) {
   await stage('scene_set_client_script', s);
 }
-const built = await stage('scene_add_client_ui', {
+const builtPrimary = await stage('scene_add_client_ui', {
   ...bundle.layout,
   script: { name: turtleScript, values: { seed: turtleSeed } },
+  outputName: 'super-auto-pets-turtle-v3-primary',
+});
+assert.equal(builtPrimary.offPhoneCanvas, undefined, `Primary offPhoneCanvas detected: ${JSON.stringify(builtPrimary.offPhoneCanvas)}`);
+const builtPrimaryCount = (builtPrimary.controls?.length ?? 0) + 1;
+assert.ok(builtPrimaryCount <= WIDGET_BUDGET_CAP, `Primary built control count exceeds ${WIDGET_BUDGET_CAP} budget: ${builtPrimaryCount}`);
+
+const builtOverlay = await stage('scene_add_client_ui', {
+  ...bundle.overlayLayout,
   outputName: 'super-auto-pets-turtle-v3',
 });
-assert.equal(built.offPhoneCanvas, undefined, `offPhoneCanvas detected: ${JSON.stringify(built.offPhoneCanvas)}`);
-const builtControlCount = (built.controls?.length ?? 0) + 1;
-assert.ok(builtControlCount <= WIDGET_BUDGET_CAP, `Built control count exceeds ${WIDGET_BUDGET_CAP} v3 budget: ${builtControlCount}`);
+assert.equal(builtOverlay.offPhoneCanvas, undefined, `Overlay offPhoneCanvas detected: ${JSON.stringify(builtOverlay.offPhoneCanvas)}`);
+const builtOverlayCount = (builtOverlay.controls?.length ?? 0) + 1;
+assert.ok(builtOverlayCount <= OVERLAY_WIDGET_BUDGET_CAP, `Overlay built control count exceeds ${OVERLAY_WIDGET_BUDGET_CAP} budget: ${builtOverlayCount}`);
+const builtTotalCount = builtPrimaryCount + builtOverlayCount;
+assert.ok(builtTotalCount <= TOTAL_WIDGET_BUDGET_CAP, `Combined built control count exceeds ${TOTAL_WIDGET_BUDGET_CAP} budget: ${builtTotalCount}`);
+const builtControlCount = builtPrimaryCount;
 
 let achievementDefinitionReadback;
 if (baseAchievementInspect) {
@@ -532,19 +552,27 @@ if (identified) {
 }
 
 const { interface: ui, ids: controlIds } = await call('scene_get_client_ui', { ui: turtleInterface });
+const { interface: overlayUi, ids: overlayIds } = await call('scene_get_client_ui', { ui: turtleOverlayInterface });
+assert.equal(Object.keys(controlIds).length - 1, builtPrimaryCount, 'Primary GIL readback control count mismatch');
+assert.equal(Object.keys(overlayIds).length - 1, builtOverlayCount, 'Overlay GIL readback control count mismatch');
 const modeHits = Object.keys(controlIds).filter(name => /^Stage\/LobbyFront\/Btn(?:Arena|Duel|Room)Hit$/u.test(name)).sort();
 assert.deepEqual(modeHits, buildConfig.lobbyModeHits, 'Lobby mode hit controls must match compile-time friendDuel switch');
-// Both Friend OFF and Friend ON MUST preserve all 5 full Turtle Pack Petpedia tabs!
-const tabs = Object.keys(controlIds).filter(name => /^Stage\/PetpediaFront\/Tab\w+Hit$/u.test(name)).sort();
+// Both Friend OFF and Friend ON MUST preserve all 6 Baton 2 Turtle Pack Petpedia tabs under Stage2!
+const tabs = Object.keys(overlayIds).filter(name => /^Stage2\/PetpediaFront\/CodexTabs\/Tab\w+Hit$/u.test(name)).sort();
 assert.deepEqual(tabs, [
-  'Stage/PetpediaFront/TabFoodsHit',
-  'Stage/PetpediaFront/TabPerksHit',
-  'Stage/PetpediaFront/TabPetsHit',
-  'Stage/PetpediaFront/TabRareHit',
-  'Stage/PetpediaFront/TabTokensHit',
+  'Stage2/PetpediaFront/CodexTabs/TabAllHit',
+  'Stage2/PetpediaFront/CodexTabs/TabFoodsHit',
+  'Stage2/PetpediaFront/CodexTabs/TabPerksHit',
+  'Stage2/PetpediaFront/CodexTabs/TabPetsHit',
+  'Stage2/PetpediaFront/CodexTabs/TabRareHit',
+  'Stage2/PetpediaFront/CodexTabs/TabTokensHit',
 ]);
 assert.deepEqual(ui.scripts, [{ name: turtleScript, values: { seed: turtleSeed } }]);
-for (const f of ['showCursor', 'blockCursor', 'blockKeys']) assert.equal(ui[f], bundle.layout[f], f);
+assert.deepEqual(overlayUi.scripts ?? [], [], 'AutoPetsTurtleV3Overlay must be scriptless (0 scripts)');
+for (const f of ['showCursor', 'blockCursor', 'blockKeys']) {
+  assert.equal(Boolean(ui[f]), Boolean(bundle.layout[f]), `primary.${f}`);
+  assert.equal(Boolean(overlayUi[f]), Boolean(bundle.overlayLayout[f]), `overlay.${f}`);
+}
 
 const diagnosticsScoped = await call('scene_check_client', { scripts: expectedScriptNames });
 assert.equal(diagnosticsScoped.errors, 0, `Client check errors: ${JSON.stringify(diagnosticsScoped.problems)}`);
@@ -741,7 +769,11 @@ const build = {
   sha256: hash,
   bytes: inspected.bytes,
   controlCount: builtControlCount,
-  maxChildren: bundle.layoutMetrics.maxChildren,
+  overlayControlCount: builtOverlayCount,
+  totalControlCount: builtTotalCount,
+  maxChildren: bundle.maxChildren,
+  primaryMaxChildren: bundle.layoutMetrics.maxChildren,
+  overlayMaxChildren: bundle.overlayLayoutMetrics.maxChildren,
   totalLuaBytes,
   scriptSizes,
   players,
@@ -774,7 +806,7 @@ fs.writeFileSync(path.join(output, 'SHA256SUMS'),
 console.log(`Turtle v4 GIL: ${path.join(output, gil)} (${hash})`);
 console.log(`Config: friendDuel=${friendDuel}, players=${players.min}..${players.max}, stageGuid=${attached.guid}, modes=${buildConfig.modes.join(',')}`);
 console.log(`Achievements: ${achievementRegistration} (query644=${queryAchNodes.length}, set645=${setAchNodes.length}, serials=${boundSerials.map(s => s.serial).join(',')})`);
-console.log(`Controls: ${builtControlCount}/${WIDGET_BUDGET_CAP} (maxChildren=${bundle.layoutMetrics.maxChildren}/${MAX_DIRECT_CHILDREN}), GIL=${(inspected.bytes / 1024).toFixed(1)}KB`);
+console.log(`Controls: G1=${builtPrimaryCount}/${WIDGET_BUDGET_CAP} (maxCh=${bundle.layoutMetrics.maxChildren}), G2=${builtOverlayCount}/${OVERLAY_WIDGET_BUDGET_CAP} (maxCh=${bundle.overlayLayoutMetrics.maxChildren}), Total=${builtTotalCount}/${TOTAL_WIDGET_BUDGET_CAP}, GIL=${(inspected.bytes / 1024).toFixed(1)}KB`);
 console.log(`Graphs (${graphs.length}):`, graphs.map(g => `${g.name}=${g.nodeCount}n/${g.editorCount}w`).join(', '));
 console.log(`Signals (${Object.keys(online.signals).length}): ${Object.keys(online.signals).sort().join(', ')}`);
 console.log(`Scripts (${totalLuaBytes} B):`, scriptSizes);

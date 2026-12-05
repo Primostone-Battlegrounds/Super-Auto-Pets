@@ -106,21 +106,47 @@ local function test_native_first_battle_button()
     end
 
     assert(not overlay("NameCommitHit").active)
+    assert(not overlay("BtnConfirmLabel").visible and not overlay("BtnConfirmHit").listeners.click,
+        "BtnConfirm must not be overloaded as a word slot")
     click("Overlays/NameCommitHit")
     click("ShopFront/BtnBattleHit")
     assert(client:team_name_picker() == picker and rendered_battles == 0)
+
+    -- Cycle through all 9 combinations via "换个组合" without redrawing words, changing IDs, or mutating RNG
+    local orig_p = {picker.prefixes[1].id, picker.prefixes[2].id, picker.prefixes[3].id}
+    local orig_s = {picker.suffixes[1].id, picker.suffixes[2].id, picker.suffixes[3].id}
+    local seen_combos, first_combo = {}, nil
+    for step = 1, 9 do
+        click("Overlays/BtnCycleComboHit")
+        local key = tostring(picker.prefixId) .. ":" .. tostring(picker.suffixId)
+        assert(not seen_combos[key], "9-combo cycle repeated early at step " .. step)
+        seen_combos[key] = true
+        if step == 1 then first_combo = key end
+        assert(overlay("NamePreviewText").text == picker.preview and overlay("NameCommitHit").active)
+    end
+    click("Overlays/BtnCycleComboHit")
+    assert(tostring(picker.prefixId) .. ":" .. tostring(picker.suffixId) == first_combo,
+        "10th cycle must wrap cleanly back to combo #1")
+    for i = 1, 3 do
+        assert(picker.prefixes[i].id == orig_p[i] and picker.suffixes[i].id == orig_s[i],
+            "combo cycle must never redraw words or change stable IDs")
+    end
+    assert(client.session.run.battle_rng.state == rng_before, "combo cycle must never mutate battle RNG")
+
+    -- Dedicated 2x3 word buttons (including row 3 ToggleFlash / ToggleExtra) must not mutate settings
     local audio_mode = client.settings.audio_mode
     click("Overlays/SettingsBody/ToggleSoundHit")
-    assert(client.settings.audio_mode == audio_mode and not overlay("NameCommitHit").active)
-    click("Overlays/BtnConfirmHit")
-    assert(overlay("ModalTitle").text == picker.prefixes[1].text .. picker.suffixes[3].text)
+    assert(client.settings.audio_mode == audio_mode)
+    click("Overlays/SettingsBody/ToggleExtraHit")
+    assert(overlay("NamePreviewText").text == picker.prefixes[1].text .. picker.suffixes[3].text)
+
+    -- Stale-touch protection on BtnCloseHit ("再想想") across disable/enable and long-hold expiry
     local close = overlay("BtnCloseHit").listeners
     local stale_count = 1024
     local old_click = assert(close.click)
     for touch_id = 1, stale_count do
         close.down({touchId = touch_id})
     end
-    local old_prefix = picker.prefixId
     native.OnUpdate(3)
     native.OnDisable()
     native.OnEnable()
@@ -134,7 +160,7 @@ local function test_native_first_battle_button()
         local callback = touch_id % 2 == 0 and old_click or close.click
         callback({touchId = touch_id})
     end
-    assert(picker.prefixId == old_prefix, "duplicate stale prefix clicks must be ignored after re-enable")
+    assert(client:team_name_picker() == picker, "duplicate stale cancel clicks must be ignored after re-enable")
 
     local held = {touchId = stale_count + 1}
     close.down(held)
@@ -148,16 +174,35 @@ local function test_native_first_battle_button()
     native.OnUpdate(30)
     assert(close_presses(close.click)[held.touchId], "a long hold on the current picker must stay tracked")
     old_click()
-    assert(picker.prefixId == old_prefix, "an old callback must still be ignored after expiry")
+    assert(client:team_name_picker() == picker, "an old callback must still be ignored after expiry")
+
+    -- Releasing current long hold on "再想想" cancels naming cleanly back to Shop without locking name or submitting!
     close.click(held)
-    assert(picker.prefixId == picker.prefixes[3].id, "a current long hold must still select prefix 3")
-    local chosen = picker.prefixes[3].text .. picker.suffixes[3].text
-    assert(overlay("ModalTitle").text == chosen and overlay("NameCommitHit").active)
+    assert(client:team_name_picker() == nil and client.screen == "shop" and rendered_battles == 0,
+        "cancelling via 再想想 must return to Shop without starting battle")
+    assert(client.session.prefixId == nil and client.session.suffixId == nil,
+        "cancelling must not lock team name")
+
+    -- Clicking End Turn again MUST re-open the exact same deterministic naming flow (never skip naming!)
+    click("ShopFront/BtnBattleHit")
+    local picker2 = assert(client:team_name_picker(), "retrying battle after cancel must re-open naming")
+    assert(picker2.preview == nil and not overlay("NameCommitHit").active)
+    for i = 1, 3 do
+        assert(picker2.prefixes[i].id == orig_p[i] and picker2.suffixes[i].id == orig_s[i],
+            "re-opened naming must draw the exact same deterministic word pool")
+    end
+
+    -- Select row-3 prefix (ToggleFlash) + row-3 suffix (ToggleExtra) and commit once
+    click("Overlays/SettingsBody/ToggleFlashHit")
+    click("Overlays/SettingsBody/ToggleExtraHit")
+    local chosen = picker2.prefixes[3].text .. picker2.suffixes[3].text
+    assert(overlay("NamePreviewText").text == chosen and overlay("NameCommitHit").active)
     assert(client.session.run.battle_rng.state == rng_before)
 
-    local stale_prefix_click = assert(close.click)
+    local close2 = overlay("BtnCloseHit").listeners
+    local stale_cancel_click = assert(close2.click)
     local across_modal = {touchId = 42}
-    if close.down then close.down(across_modal) end
+    if close2.down then close2.down(across_modal) end
     click("Overlays/NameCommitHit")
     click("Overlays/NameCommitHit")
     assert(rendered_battles == 1 and client.screen == "battle")
@@ -168,19 +213,22 @@ local function test_native_first_battle_button()
     click("TopHud/BtnSettingsHit")
     assert(client.settings_open)
     native.OnUpdate(6)
-    stale_prefix_click()
-    assert(client.settings_open, "a queued prefix callback must not close settings")
-    close.click(across_modal)
-    assert(client.settings_open, "a prefix touch held across six seconds must not close settings")
+    stale_cancel_click()
+    assert(client.settings_open, "a queued cancel callback must not close settings")
+    close2.click(across_modal)
+    assert(client.settings_open, "a cancel touch held across six seconds must not close settings")
     native.OnUpdate(1)
-    close.click(across_modal)
+    close2.click(across_modal)
     assert(client.settings_open, "a duplicate stale close must not dismiss settings")
     click("Overlays/BtnCloseHit", across_modal)
     assert(not client.settings_open, "fresh touch must close settings")
     click("TopHud/BtnLobbyHit")
-    assert(client.confirm_lobby_open)
+    assert(client.battle_menu_open and not client.confirm_lobby_open, "BtnLobbyHit toggles BattleMenu in battle")
+    click("BattleMenu/BtnBattleLobbyHit")
+    assert(client.confirm_lobby_open and not client.battle_menu_open)
     click("Overlays/BtnCloseHit")
     assert(not client.confirm_lobby_open and client.screen == "battle", "callback-only Close must dismiss lobby confirmation")
+    assert(client:battle_frame_view_model().paused, "closing ConfirmLobby must restore prior paused state")
 
     local direct = client_mod.new({seed = seed})
     assert(direct:start_mode("arena") and direct:buy_pet(1) and direct:submit_turn())
@@ -188,15 +236,18 @@ local function test_native_first_battle_button()
     assert(client:skip_battle() and client:return_to_lobby() and client:continue_match())
     assert(client:view_model().team_name == chosen and client:next_round())
     click("TopHud/BtnSettingsHit")
-    assert(overlay("SettingsBody/ToggleSoundHit").w == 430)
+    assert(overlay("SettingsBody/ToggleSoundHit").w == 92, "Primary settings shows compact 1x speed button")
+    click("Overlays/SettingsBody/ToggleExtraHit")
+    assert(client.settings_more and overlay("SettingsBody/ToggleSoundHit").w == 430, "Secondary More Settings restores 430px toggle rows")
     click("Overlays/BtnCloseHit")
+    assert(not client.settings_open and not client.settings_more)
     local before_second_battle = rendered_battles
     click("ShopFront/BtnBattleHit")
     assert(rendered_battles == before_second_battle + 1 and client:view_model().team_name == chosen)
 
     assert(client:restart() and client:buy_pet(1))
     click("ShopFront/BtnBattleHit")
-    assert(client:team_name_picker() ~= picker and client:team_name_picker().preview == nil)
+    assert(client:team_name_picker() ~= picker2 and client:team_name_picker().preview == nil)
     assert(client.session.prefixId == nil and client.session.suffixId == nil)
     native.OnDestroy()
 end

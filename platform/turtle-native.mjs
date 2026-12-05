@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { buildTurtleLayout, countLayoutMetrics, MAX_DIRECT_CHILDREN, WIDGET_BUDGET_CAP } from './turtle_layout.mjs';
+import {
+  buildTurtleLayout,
+  buildTurtleOverlayLayout,
+  countLayoutMetrics,
+  MAX_DIRECT_CHILDREN,
+  OVERLAY_WIDGET_BUDGET_CAP,
+  TOTAL_WIDGET_BUDGET_CAP,
+  WIDGET_BUDGET_CAP,
+} from './turtle_layout.mjs';
 export {
   turtleOnlineGraphs,
   turtleGraphNames,
@@ -16,6 +24,7 @@ export {
 } from './turtle_online_graphs.mjs';
 
 export const turtleInterface = 'AutoPetsTurtleV3';
+export const turtleOverlayInterface = 'AutoPetsTurtleV3Overlay';
 export const turtleScript = 'auto_pets_turtle_v3';
 export const turtleSeed = 7;
 
@@ -188,6 +197,50 @@ function rewriteRequires(source, relativePath, parse, validModules, loaderName) 
   return source;
 }
 
+function compactLuaLine(line) {
+  let out = '';
+  let i = 0;
+  const n = line.length;
+  let quote = null;
+  while (i < n) {
+    const ch = line[i];
+    if (quote) {
+      out += ch;
+      if (ch === '\\' && i + 1 < n) {
+        out += line[++i];
+      } else if (ch === quote) {
+        quote = null;
+      }
+      i += 1;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      out += ch;
+      i += 1;
+      continue;
+    }
+    if (ch === ' ' || ch === '\t') {
+      while (i < n && (line[i] === ' ' || line[i] === '\t')) i += 1;
+      const prev = out[out.length - 1] || '';
+      const next = line[i] || '';
+      if (!prev || !next) continue;
+      if (',;{('.includes(prev) || ',;})'.includes(next)) continue;
+      if (
+        (prev === '=' && next !== '=' && next !== '[')
+        || (next === '=' && prev !== '=' && prev !== '~' && prev !== '<' && prev !== '>' && prev !== '[')
+      ) {
+        continue;
+      }
+      out += ' ';
+      continue;
+    }
+    out += ch;
+    i += 1;
+  }
+  return out;
+}
+
 function stripLuaCommentsAndIndent(source, parse) {
   const ast = parse(source, { luaVersion: '5.3', comments: true, ranges: true });
   let out = source;
@@ -195,7 +248,9 @@ function stripLuaCommentsAndIndent(source, parse) {
     out = out.slice(0, comment.range[0]) + out.slice(comment.range[1]);
   }
   const hasLongString = /\[=*\[/.test(out);
-  const lines = out.split('\n').map(line => (hasLongString ? line.replace(/[ \t]+$/, '') : line.trim()));
+  const lines = out.split('\n').map(line => (
+    hasLongString ? line.replace(/[ \t]+$/, '') : compactLuaLine(line.trim())
+  ));
   const compact = lines.filter(line => line.length > 0).join('\n');
   parse(compact, { luaVersion: '5.3' });
   return compact;
@@ -221,6 +276,17 @@ function buildPackageScript(moduleList, validSet, parse, preamble, epilogue, { f
 export function turtleLayout(opts = {}) {
   const friendDuel = resolveFriendDuel(opts);
   return buildTurtleLayout(turtleInterface, turtleScript, { friendDuel });
+}
+
+export function turtleOverlayLayout() {
+  return buildTurtleOverlayLayout(turtleOverlayInterface);
+}
+
+export function turtleLayouts(opts = {}) {
+  return {
+    primary: turtleLayout(opts),
+    overlay: turtleOverlayLayout(),
+  };
 }
 
 export function bundleTurtlePackages(parse, buildStartupLog, opts = {}) {
@@ -366,20 +432,34 @@ export function bundleTurtlePackages(parse, buildStartupLog, opts = {}) {
 export function nativeTurtle(parse, { friendDuel, buildProfile, formal, buildStartupLog } = {}) {
   const enableFriendDuel = resolveFriendDuel({ friendDuel, buildProfile, formal });
   const layout = turtleLayout({ friendDuel: enableFriendDuel });
+  const overlayLayout = turtleOverlayLayout();
   const layoutMetrics = countLayoutMetrics(layout);
-  // v3.0.0 Wave 1 Widget Budget Ledger: single UIControlGroup <= 996 (< 1000 hard limit), maxChildren <= 48
-  assert.ok(layoutMetrics.total <= WIDGET_BUDGET_CAP, `Layout exceeds ${WIDGET_BUDGET_CAP} control budget (${layoutMetrics.total})`);
-  assert.ok(layoutMetrics.maxChildren <= MAX_DIRECT_CHILDREN, `Container exceeds ${MAX_DIRECT_CHILDREN} child budget (${layoutMetrics.maxChildren})`);
+  const overlayLayoutMetrics = countLayoutMetrics(overlayLayout);
+  const totalControlCount = layoutMetrics.total + overlayLayoutMetrics.total;
+  const maxChildren = Math.max(layoutMetrics.maxChildren, overlayLayoutMetrics.maxChildren);
+  // Baton 2 Two-Group Widget Budget: Group 1 <= 996 (< 1000 official cap), Group 2 <= 204, Combined <= 1200, maxChildren <= 48
+  assert.ok(layoutMetrics.total <= WIDGET_BUDGET_CAP, `Primary layout exceeds ${WIDGET_BUDGET_CAP} control budget (${layoutMetrics.total})`);
+  assert.ok(overlayLayoutMetrics.total <= OVERLAY_WIDGET_BUDGET_CAP, `Overlay layout exceeds ${OVERLAY_WIDGET_BUDGET_CAP} control budget (${overlayLayoutMetrics.total})`);
+  assert.ok(totalControlCount <= TOTAL_WIDGET_BUDGET_CAP, `Combined two-group layout exceeds ${TOTAL_WIDGET_BUDGET_CAP} control budget (${totalControlCount})`);
+  assert.ok(maxChildren <= MAX_DIRECT_CHILDREN, `Container exceeds ${MAX_DIRECT_CHILDREN} child budget (${maxChildren})`);
   const { libraryScripts, entrySource } = bundleTurtlePackages(parse, buildStartupLog, { friendDuel: enableFriendDuel });
+  const totalLuaBytes = [...libraryScripts, { source: entrySource }]
+    .reduce((sum, item) => sum + Buffer.byteLength(item.source, 'utf8'), 0);
+  assert.ok(totalLuaBytes <= 800_000, `Total multi-script Lua exceeds 800KB budget (${totalLuaBytes} B)`);
   return {
     interface: turtleInterface,
+    overlayInterface: turtleOverlayInterface,
     script: turtleScript,
     seed: turtleSeed,
     friendDuel: enableFriendDuel,
     modules: [...turtleModules],
     clientModules: [...(enableFriendDuel ? clientModules : soloClientModules)],
     layout,
+    overlayLayout,
     layoutMetrics,
+    overlayLayoutMetrics,
+    totalControlCount,
+    maxChildren,
     libraryScripts,
     source: entrySource,
   };

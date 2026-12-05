@@ -202,8 +202,7 @@ ui_shop.tick_juice(stage, pool, vm_buy, 0.25) -- finish > 320ms
 eq(ui_shop.has_active_juice(), false, "buy settled")
 assert_all_slots_at_rest(pool, "after buy")
 near(stage:GetChild("UnitBases"):GetChild("TeamPad1").w, 116, 0.01, "TeamPad1 size restored")
-local expected_tx = (vm_buy.coach and vm_buy.coach.active) and 12 or 70
-near(stage:GetChild("ShopFront"):GetChild("ToastBar").x, expected_tx, 0.01, "ToastBar x restored")
+near(stage:GetChild("ShopFront"):GetChild("ToastBar").x, 0, 0.01, "ToastBar x restored")
 pool.renderer.reset_stats()
 ui_shop.tick_juice(stage, pool, vm_buy, 0.016)
 eq(pool.renderer.stats().total_writes, 0, "zero redundant writes when idle")
@@ -346,13 +345,14 @@ assert_all_slots_at_rest(pool, "after last-slot sell")
 local ok_sub = app:submit_turn()
 eq(ok_sub, nil, "empty team submit fails")
 local vm_err, _, snd_err = render_and_ingest()
-local err_base_x = (vm_err.coach and vm_err.coach.active) and 12 or 70
+local err_base_x = 0
+local err_base_y = (vm_err.coach and vm_err.coach.active and not (vm_err.last_feedback and vm_err.last_feedback.text)) and 254 or 202
 eq(snd_err and snd_err.staticId, audio_catalog.SOUND_IDS.error, "error sound")
 ui_shop.tick_juice(stage, pool, vm_err, 0.04)
 assert(math.abs(stage:GetChild("ShopFront"):GetChild("ToastBar").x - err_base_x) > 1, "global error shakes ToastBar")
 ui_shop.tick_juice(stage, pool, vm_err, 0.35)
 near(stage:GetChild("ShopFront"):GetChild("ToastBar").x, err_base_x, 0.01, "ToastBar x restored after error")
-near(stage:GetChild("ShopFront"):GetChild("ToastBar").y, -314, 0.01, "ToastBar y restored after error")
+near(stage:GetChild("ShopFront"):GetChild("ToastBar").y, err_base_y, 0.01, "ToastBar y restored after error")
 
 -- 9. SLEEPING PILL FAINT + RAPID CLICKS + PAGE-SWITCH reset_juice ZERO RESIDUE
 shop_ref.gold = 20
@@ -381,9 +381,9 @@ ui_shop.reset_juice(pool, stage)
 eq(ui_shop.has_active_juice(), false, "reset_juice clears active flag")
 eq(ui_shop.pop_sound(), nil, "reset_juice clears pending sound")
 assert_all_slots_at_rest(pool, "after reset_juice")
-local pill_base_x = (vm_pill.coach and vm_pill.coach.active) and 12 or 70
-near(stage:GetChild("ShopFront"):GetChild("ToastBar").x, pill_base_x, 0.01, "ToastBar x zeroed on reset_juice")
-near(stage:GetChild("ShopFront"):GetChild("ToastBar").y, -314, 0.01, "ToastBar y zeroed on reset_juice")
+near(stage:GetChild("ShopFront"):GetChild("ToastBar").x, 0, 0.01, "ToastBar x zeroed on reset_juice")
+assert(stage:GetChild("ShopFront"):GetChild("ToastBar").y == 202 or stage:GetChild("ShopFront"):GetChild("ToastBar").y == 254,
+    "ToastBar y zeroed on reset_juice")
 
 -- 10. Non-shop screen feedback uses pick_sound (never pushes stale tracks into shop_juice across screen switch)
 assert(app:return_to_lobby())
@@ -396,8 +396,7 @@ assert(app:continue_match())
 local vm_back = app:view_model()
 ui_shop.render(stage, pool, vm_back)
 eq(ui_shop.has_active_juice(), false, "returning to shop has zero stale ToastBar shake")
-local back_base_x = (vm_back.coach and vm_back.coach.active) and 12 or 70
-near(stage:GetChild("ShopFront"):GetChild("ToastBar").x, back_base_x, 0.01, "ToastBar x clean on return to shop")
+near(stage:GetChild("ShopFront"):GetChild("ToastBar").x, 0, 0.01, "ToastBar x clean on return to shop")
 
 -- 11. Release-profile online sell ghost (e.g. reed_turtle) maps cleanly via RELEASE_ART_MAP in PortraitPool
 local vm_rel = app:view_model()

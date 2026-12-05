@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "scope": "miliastra-game",
-  "implementation": "v3.0.0",
+  "implementation": "v4.0.0",
   "revisions": {
     "v1.0.0": {
       "status": "Superseded",
@@ -79,6 +79,27 @@
         "evidence": "docs/evidence/v3-design-review.md",
         "evidenceSha256": "999492b81bd53f6c2c7a5a0d1750cc4e991dca6176ee28a669590bb4de873d81"
       }
+    },
+    "v4.0.0": {
+      "status": "Proposed",
+      "gameVersion": "0.6.0",
+      "original": {
+        "version": "FurinyaWorks/SAP-prototype@53bdf106a471e174cbdb09182d6d2f2c651b9d41",
+        "verification": "partial"
+      },
+      "references": [
+        "v2.0.0/official-shop.jpg",
+        "v2.0.0/official-battle.jpg",
+        "v2.0.0/steam-trailer/frame-4-0s.jpg",
+        "v2.0.0/steam-trailer/frame-5-0s.jpg",
+        "v2.0.0/steam-trailer/frame-8-5s.jpg",
+        "v2.0.0/steam-trailer/frame-9-5s.jpg",
+        "v2.0.0/steam-trailer/frame-18-0s.jpg",
+        "v2.0.0/steam-trailer/frame-26-0s.jpg",
+        "v2.0.0/steam-trailer/frame-27-0s.jpg",
+        "v2.0.0/steam-trailer/frame-28-0s.jpg",
+        "v2.0.0/steam-trailer/frame-29-0s.jpg"
+      ]
     }
   }
 }

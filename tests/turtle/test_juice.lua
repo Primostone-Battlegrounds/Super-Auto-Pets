@@ -463,145 +463,186 @@ eq(ingested.lastSound.staticId, audio_catalog.SOUND_IDS.level_up)
 sj.reset()
 eq(sj.is_active(), false)
 
--- 10. Comfortable battle pace (Turtle v4 default, Wave 2 R7 1x calibrated) + legacy zero-regression verification
+-- 10. Group B battle pace ("comfortable", Baton 2 frozen 1x) + legacy zero-regression verification
 local c_plan = juice.compile(battle.events, battle.events[1].board, {pace = "comfortable"})
 eq(plan.pace, "legacy")
 eq(plan.tailMs, 300)
 eq(plan.popupDur, 300)
 eq(c_plan.pace, "comfortable")
-eq(c_plan.tailMs, 420)
-eq(c_plan.popupDur, 620)
+eq(c_plan.tailMs, 780)
+eq(c_plan.popupDur, 720)
 eq(c_plan.endSeq, plan.endSeq)
-assert(c_plan.endMs > plan.endMs, "comfortable pace must give battles more breathing room than legacy")
+assert(c_plan.endMs > plan.endMs, "Group B comfortable pace must give battles more breathing room than legacy")
 for k, v in pairs({
-    atkDur = 780, windup = 175, lungeEnd = 335, normalHitstopEnd = 405, hitstopEnd = 445,
-    recoilEnd = 565, settleEnd = 680, popupDur = 620, flashDur = 165, shakeDur = 160,
-    burstDur = 170, snipeDur = 460, summonDur = 480, faintDur = 440, buffDur = 400,
-    skillDur = 360, skillCastDur = 210, shiftDur = 300, tailMs = 420, emptyTailMs = 180,
+    recoilMode = "unified_back", entryMs = 520, introSettle = 420,
+    atkDur = 740, lightClashDur = 740, heavyClashDur = 810,
+    windup = 240, lungeDur = 115, lungeEnd = 355,
+    lightHitstopMs = 95, heavyHitstopMs = 165,
+    normalHitstopEnd = 450, hitstopEnd = 520,
+    recoilTotalMs = 290, popupDur = 720, flashDur = 220, shakeDur = 240,
+    burstDur = 250, heavyBurstDur = 320, snipeDur = 260, summonDur = 360,
+    faintDur = 400, normalFaintMs = 400, kbAtkDur = 420, koFlyoutMs = 420, kbSlotDur = 400,
+    buffDur = 340, skillDur = 380, skillCastDur = 380, shiftDur = 250,
+    resDur = 420, tailMs = 780, endFreezeMs = 780, emptyTailMs = 220,
 }) do eq(c_plan.cfg[k], v) end
 
--- start=520ms with fade in 380..520ms
+-- start = entryMs (520ms) + introSettle (420ms) = 940ms; march hop 0..520, clean pause 520..940
 local c_start = juice.compile({{type = "start", board = board()}}, nil, {pace = "comfortable"})
-eq(c_start.endMs, 520)
+eq(c_start.endMs, 940)
 near(juice.sample(c_start, 380).frontAlpha, 1.0)
 near(juice.sample(c_start, 450).frontAlpha, 0.5)
 near(juice.sample(c_start, 520).frontAlpha, 0.0)
+assert(juice.sample(c_start, 100).poses[1].dx < -100, "entry march starts off-side left for player")
+assert(juice.sample(c_start, 100).poses[2].dx > 100, "entry march starts off-side right for enemy")
+near(juice.sample(c_start, 520).poses[1].dx, 0, 1e-6)
+near(juice.sample(c_start, 700).poses[1].dx, 0, 1e-6)
+near(juice.sample(c_start, 700).poses[1].dy, 0, 1e-6)
 
--- attack=780ms: windup 0..175, lunge 175..335, normal hitstop 335..405 (70ms), heavy 335..445 (110ms), recoil ..565, settle ..680, gap 680..780
+-- Group B Light Clash = 240 + 115 + 95 + 290 = 740ms (unified_back recoil, zero split bounce/settle/rest)
 local c_hit = juice.compile({attack(1, 2), attack(2, 1), damage(2, 1, 3, 0, board(10, 7)),
     damage(1, 2, 2, 0, board(8, 7))}, board(), {pace = "comfortable"})
 eq(#c_hit.beats, 1)
-eq(c_hit.endMs, 780)
-eq(c_hit.beats[1].commit[3].atMs, 335)
-eq(c_hit.beats[1].commit[4].atMs, 335)
+eq(c_hit.endMs, 740)
+eq(c_hit.beats[1].commit[3].atMs, 355)
+eq(c_hit.beats[1].commit[4].atMs, 355)
 eq(c_hit.sounds[1].soundKey, "impact")
-eq(c_hit.sounds[1].atMs, 335)
-eq(juice.sample(c_hit, 334).cursorSeq, 2)
-eq(juice.sample(c_hit, 335).cursorSeq, 4)
+eq(c_hit.sounds[1].atMs, 355)
+eq(juice.sample(c_hit, 354).cursorSeq, 2)
+eq(juice.sample(c_hit, 355).cursorSeq, 4)
 
--- Normal melee (non-lethal light 3 dmg): 70ms hitstop (335..405ms), subtle squash (1.18, 0.80), light trauma^2 shake
-for _, row in ipairs({
-    -- t,   dx,     dy,     scaleX, scaleY, rotZ
-    {87.5, -2.5,    0.875,  0.975,  1.025,  -2.0},
-    {175, -10.0,    3.5,    0.90,   1.10,   -8.0},
-    {335,  20.0,   -1.5,    1.18,   0.80,   10.0},
-    {404,  20.0,   -1.5,    1.18,   0.80,   10.0},
-    {565,  -6.0,    0.0,    0.94,   1.07,   -4.0},
-    {680,   0.0,    0.0,    1.0,    1.0,     0.0},
-    {730,   0.0,    0.0,    1.0,    1.0,     0.0},
-    {779,   0.0,    0.0,    1.0,    1.0,     0.0},
-}) do
-    local f = juice.sample(c_hit, row[1])
-    local p1, p2 = f.poses[1], f.poses[2]
-    near(p1.dx, row[2])
-    near(p1.dy, row[3])
-    near(p1.scaleX, row[4])
-    near(p1.scaleY, row[5])
-    near(p1.rotZ, row[6])
-    near(p2.dx, -row[2])
-    near(p2.rotZ, -row[6])
+-- Exact Group B curve anchors on light clash:
+-- Windup (0..240ms): easeInQuad (t^2); Lunge (240..355ms): easeOutCubic; Hitstop (355..450ms): 95ms squash (0.80, 1.20), rotZ=-10*d;
+-- Unified recoil (450..740ms, 290ms): easeOutBack(min(1, rawT * 1.15)) overshoots past 0 mid-curve and breathes to 0!
+do
+    local f_wmid = juice.sample(c_hit, 120) -- windup 50% -> easeInQuad(0.5) = 0.25
+    near(f_wmid.poses[1].dx, -28 * 0.25)
+    near(f_wmid.poses[1].scaleX, 1 - 0.14 * 0.25)
+    near(f_wmid.poses[1].scaleY, 1 + 0.12 * 0.25)
+    near(f_wmid.poses[1].rotZ, -12 * 0.25)
+    near(f_wmid.poses[2].dx, 28 * 0.25)
+    near(f_wmid.poses[2].rotZ, 12 * 0.25)
+
+    local f_wend = juice.sample(c_hit, 239.999)
+    near(f_wend.poses[1].dx, -28, 1e-2)
+    near(f_wend.poses[1].scaleX, 0.86, 1e-2)
+    near(f_wend.poses[1].scaleY, 1.12, 1e-2)
+    near(f_wend.poses[1].rotZ, -12, 1e-2)
+
+    -- Burst lunge at 50% (t = 240 + 57.5 = 297.5): easeOutCubic(0.5) = 0.875 (snappy front-loaded burst!)
+    local f_lmid = juice.sample(c_hit, 297.5)
+    near(f_lmid.poses[1].dx, -28 + (20 - (-28)) * 0.875, 1e-4)
+    assert(f_lmid.poses[1].dy > 5, "burst lunge lifts along sin(pi*u) arc")
+    assert(f_lmid.poses[1].rotZ > 12, "burst lunge leans forward toward +15 deg")
+    assert(f_lmid.poses[1].trail ~= nil and f_lmid.poses[1].trail.alpha <= 0.60, "lunge emits soft motion trail")
+
+    -- Light hitstop (355..450ms, 95ms): locked at contact with Group B squash (0.80, 1.20), rotZ = -10*d
+    local f_hs0 = juice.sample(c_hit, 355)
+    local f_hs_end = juice.sample(c_hit, 449)
+    eq(f_hs0.poses[1].hitstop, true)
+    eq(f_hs_end.poses[1].hitstop, true)
+    eq(juice.sample(c_hit, 450).poses[1].hitstop, nil)
+    near(f_hs_end.poses[1].dx, 20.0, 1e-4)
+    near(f_hs_end.poses[1].scaleX, 0.80)
+    near(f_hs_end.poses[1].scaleY, 1.20)
+    near(f_hs_end.poses[1].rotZ, -10.0)
+    near(f_hs_end.poses[2].rotZ, 10.0)
+
+    -- Unified elastic recoil (450..740ms): at rawT = 0.52 (t = 450 + 150.8 = 600.8), easeOutBack(min(1, 0.52*1.15)) > 1.0 -> overshoots behind slot (dx < 0)
+    local f_over = juice.sample(c_hit, 450 + 150.8)
+    local expected_el = juice.easings.ease_out_back(math.min(1, 0.52 * 1.15))
+    assert(expected_el > 1.05, "easeOutBack mid-recoil must overshoot > 1.0")
+    near(f_over.poses[1].dx, 20 * (1 - expected_el), 1e-3)
+    assert(f_over.poses[1].dx < 0, "unified elastic recoil must overshoot past standing slot")
+    assert(f_over.poses[1].dy > 20, "unified elastic recoil must include rebound hop")
+
+    -- Breathing tail (rawT >= 1/1.15 -> u = 1): settles cleanly to 0 at end of 290ms recoil (740ms)
+    local f_done = juice.sample(c_hit, 739)
+    near(f_done.poses[1].dx, 0.0, 1e-4)
+    near(f_done.poses[1].dy, 0.0, 1e-4)
+    near(f_done.poses[1].scaleX, 1.0, 1e-4)
+    near(f_done.poses[1].scaleY, 1.0, 1e-4)
+    near(f_done.poses[1].rotZ, 0.0, 1e-4)
 end
--- Whip-snap lunge accelerates late: at early lunge (225ms, lu=0.31) pet stays coiled with no trail, then snaps hard at 295ms with soft trail
-assert(juice.sample(c_hit, 225).poses[1].dx < 0 and juice.sample(c_hit, 225).poses[1].trail == nil,
-    "whip-snap lunge must stay coiled early with no premature trail pill")
-assert(juice.sample(c_hit, 295).poses[1].trail ~= nil and juice.sample(c_hit, 295).poses[1].trail.alpha <= 0.60,
-    "fast snap phase must emit a soft velocity-gated trail")
-eq(juice.sample(c_hit, 335).poses[1].hitstop, true)
-eq(juice.sample(c_hit, 404).poses[1].hitstop, true)
-eq(juice.sample(c_hit, 405).poses[1].hitstop, nil)
-eq(juice.sample(c_hit, 335).impacts[1].hitstop, true)
-eq(juice.sample(c_hit, 404).impacts[1].hitstop, true)
-eq(juice.sample(c_hit, 405).impacts[1].hitstop, false)
-eq(#juice.sample(c_hit, 504).impacts, 1)
-eq(#juice.sample(c_hit, 505).impacts, 0)
-near(juice.sample(c_hit, 404).poses[2].flashAlpha, 1.0)
-near(juice.sample(c_hit, 452.5).poses[2].flashAlpha, 0.5)
-near(juice.sample(c_hit, 500).poses[2].flashAlpha, 0.0)
-local c_hit_sh0 = juice.sample(c_hit, 335).shake
+eq(juice.sample(c_hit, 355).impacts[1].hitstop, true)
+eq(juice.sample(c_hit, 449).impacts[1].hitstop, true)
+eq(juice.sample(c_hit, 450).impacts[1].hitstop, false)
+eq(#juice.sample(c_hit, 355 + 249).impacts, 1)
+eq(#juice.sample(c_hit, 355 + 250).impacts, 0)
+near(juice.sample(c_hit, 449).poses[2].flashAlpha, 1.0)
+near(juice.sample(c_hit, 355 + 95 + 62.5).poses[2].flashAlpha, 0.5)
+near(juice.sample(c_hit, 355 + 220).poses[2].flashAlpha, 0.0)
+local c_hit_sh0 = juice.sample(c_hit, 355).shake
 assert(math.abs(c_hit_sh0.x) > 0.5 and math.abs(c_hit_sh0.x) <= 3.0, "light hit trauma^2 shake must be subtle")
-eq(juice.sample(c_hit, 495).shake.x, 0)
-eq(juice.sample(c_hit, 495).shake.y, 0)
+eq(juice.sample(c_hit, 355 + 200).shake.x, 0)
+eq(juice.sample(c_hit, 355 + 200).shake.y, 0)
 
--- Heavy impact: 110ms hitstop (335..445ms), flush Frame-0 contact, stronger squash (1.36, 0.62), stronger trauma^2 shake, heavy_impact sound
+-- Group B Heavy Clash = 240 + 115 + 165 + 290 = 810ms: 165ms hitstop (355..520ms), squash (0.72, 1.30), heavy_impact sound, 320ms starburst
 local c_heavy = juice.compile({attack(1, 2), attack(2, 1), damage(2, 1, 12, 0, heavy_after, 8),
     damage(1, 2, 10, 0, heavy_after, 10)}, heavy_board, {pace = "comfortable"})
+eq(#c_heavy.beats, 1)
+eq(c_heavy.endMs, 810)
 eq(c_heavy.sounds[1].soundKey, "heavy_impact")
 eq(c_heavy.sounds[1].staticId, audio_catalog.SOUND_IDS.heavy_impact)
-eq(c_heavy.sounds[1].atMs, 335)
-eq(juice.sample(c_heavy, 335).poses[1].hitstop, true)
-near(juice.sample(c_heavy, 335).poses[1].dx, 20.0)
-eq(juice.sample(c_heavy, 444).poses[1].hitstop, true)
-eq(juice.sample(c_heavy, 445).poses[1].hitstop, nil)
-near(juice.sample(c_heavy, 335).poses[1].scaleX, 1.36)
-near(juice.sample(c_heavy, 335).poses[1].scaleY, 0.62)
-assert(juice.sample(c_heavy, 295).poses[1].trail ~= nil and juice.sample(c_heavy, 295).poses[1].trail.w > 48)
-local c_heavy_sh0 = juice.sample(c_heavy, 335).shake
+eq(c_heavy.sounds[1].atMs, 355)
+eq(juice.sample(c_heavy, 355).poses[1].hitstop, true)
+eq(juice.sample(c_heavy, 519).poses[1].hitstop, true)
+eq(juice.sample(c_heavy, 520).poses[1].hitstop, nil)
+near(juice.sample(c_heavy, 519).poses[1].dx, 20.0, 1e-4)
+near(juice.sample(c_heavy, 519).poses[1].scaleX, 0.72)
+near(juice.sample(c_heavy, 519).poses[1].scaleY, 1.30)
+near(juice.sample(c_heavy, 519).poses[1].rotZ, -15.0)
+assert(juice.sample(c_heavy, 297.5).poses[1].trail ~= nil and juice.sample(c_heavy, 297.5).poses[1].trail.w > 48)
+eq(#juice.sample(c_heavy, 355 + 319).impacts, 1)
+eq(#juice.sample(c_heavy, 355 + 320).impacts, 0)
+local c_heavy_sh0 = juice.sample(c_heavy, 355).shake
 assert(math.abs(c_heavy_sh0.x) > math.abs(c_hit_sh0.x) * 3, "heavy hit trauma^2 shake must dwarf light hit")
-eq(juice.sample(c_heavy, 615).shake.x, 0)
+eq(juice.sample(c_heavy, 355 + 280).shake.x, 0)
 
--- Popup 620ms: 0..110 pop-in (stratified peak 1.24 for medium 4-dmg hit), 110..380 solid hold, 380..620 fade
+-- Popup 720ms: 0..158 pop-in, 158..562 solid hold, 562..720 fade
 local c_pop = juice.compile({damage(2, 1, 4, 0, board(10, 6))}, board(), {pace = "comfortable"})
 eq(c_pop.endMs, 260)
 near(juice.sample(c_pop, 0).popups[1].scale, 0.78)
-near(juice.sample(c_pop, 110).popups[1].scale, 1.24)
+near(juice.sample(c_pop, 158).popups[1].scale, 1.24)
 near(juice.sample(c_pop, 320).popups[1].alpha, 1.0)
 near(juice.sample(c_pop, 320).popups[1].scale, 1.0)
-near(juice.sample(c_pop, 380).popups[1].alpha, 1.0)
-near(juice.sample(c_pop, 500).popups[1].alpha, 0.5)
-assert(juice.sample(c_pop, 619).popups[1].alpha > 0 and juice.sample(c_pop, 619).popups[1].alpha < 0.01)
-eq(#juice.sample(c_pop, 620).popups, 0)
--- Attack popup emitted at 335ms remains visible after beat.endMs=780ms until 335+620=955ms
-near(juice.sample(c_hit, 335 + 320).popups[1].alpha, 1.0)
-eq(#juice.sample(c_hit, 335 + 619).popups, 2)
-eq(#juice.sample(c_hit, 335 + 620).popups, 0)
+near(juice.sample(c_pop, 562).popups[1].alpha, 1.0)
+near(juice.sample(c_pop, 641).popups[1].alpha, 0.5)
+assert(juice.sample(c_pop, 719).popups[1].alpha > 0 and juice.sample(c_pop, 719).popups[1].alpha < 0.02)
+eq(#juice.sample(c_pop, 720).popups, 0)
+-- Attack popup emitted at 355ms remains visible after beat.endMs=740ms until 355+720=1075ms
+near(juice.sample(c_hit, 355 + 320).popups[1].alpha, 1.0)
+eq(#juice.sample(c_hit, 355 + 719).popups, 2)
+eq(#juice.sample(c_hit, 355 + 720).popups, 0)
 
--- All standalone comfortable beat durations + result 440ms + tailMs 420ms = 860ms
+-- All standalone Group B beat durations + result 420ms + endFreeze 780ms = 1200ms
 for _, pair in ipairs({
     {{type = "damage", uid = 2, source_uid = 1, health_loss = 2}, 260},
-    {{type = "snipe", uid = 1, target_uid = 2}, 460},
-    {{type = "skill", uid = 1}, 360},
-    {{type = "knock_out", uid = 1}, 360},
-    {{type = "buff", uid = 1, delta_attack = 1, delta_health = 1}, 400},
+    {{type = "snipe", uid = 1, target_uid = 2}, 260},
+    {{type = "skill", uid = 1}, 380},
+    {{type = "knock_out", uid = 1}, 380},
+    {{type = "buff", uid = 1, delta_attack = 1, delta_health = 1}, 340},
     {{type = "perk", uid = 1, perk = "melon"}, 340},
     {{type = "shield", uid = 1, amount = 5}, 340},
-    {{type = "summon", side = "player", slot = 1, board = replacement}, 480},
-    {{type = "faint", uid = 1, board = empty}, 440},
+    {{type = "summon", side = "player", slot = 1, board = replacement}, 360},
+    {{type = "faint", uid = 1, board = empty}, 400},
     {{type = "swallow", uid = 3, source_uid = 2, board = board()}, 340},
     {{type = "transform", uid = 1, board = transformed}, 340},
-    {{type = "result", outcome = "win"}, 440},
+    {{type = "result", outcome = "win"}, 420},
 }) do
     local p_one = juice.compile({pair[1]}, opening, {pace = "comfortable"})
     eq(p_one.endMs, pair[2])
 end
 local c_res = juice.compile({{type = "result", outcome = "win"}}, board(), {pace = "comfortable"})
-eq(c_res.endMs + c_res.tailMs, 860)
+eq(c_res.endMs, 420)
+eq(c_res.tailMs, 780)
+eq(c_res.endMs + c_res.tailMs, 1200)
 
--- 1x / 2x / 3x determinism & exact linear speed ratio (single dt * speed, zero speed^2) + pause/resume + empty-board draw
+-- 1x / 2x / 3x determinism & exact linear speed ratio (single dt * speed, zero speed^2, zero 50ms dt clamp)
 local ratio_clocks = {}
 for speed = 1, 3 do
     local cp = juice.player(c_plan)
     cp.set_speed(speed)
-    cp.update(0.100)
+    cp.update(0.100) -- 100ms > 50ms: proves no 50ms dt clamping!
     ratio_clocks[speed] = cp.clock_ms()
     near(ratio_clocks[speed], 100 * speed, 1e-4)
     cp.toggle_pause()
@@ -623,85 +664,88 @@ end
 near(ratio_clocks[2] / ratio_clocks[1], 2.0, 1e-6)
 near(ratio_clocks[3] / ratio_clocks[1], 3.0, 1e-6)
 
--- Empty-board draw preserves emptyTailMs=180
+-- Empty-board draw replaces 780ms endFreeze with 220ms emptyTailMs (NOT 780+220=1000ms!)
 do
     local draw_b = turtle.resolve({pet("fish", 1, 2, nil, 3)}, {pet("pig", 2, 2, nil, 3)}, 17)
     local dp = juice.compile(draw_b.events, nil, {pace = "comfortable"})
-    eq(dp.tailMs, 180)
+    eq(dp.isEmptyFinalBoard, true)
+    eq(dp.tailMs, 220)
+    eq(dp.endFreezeMs, 220)
     eq(juice.player(dp).skip_to_end().result.outcome, "draw")
 end
 
--- Battle controller defaults to comfortable pace and consumes plan.tailMs
+-- Battle controller defaults to Group B comfortable pace and consumes plan.tailMs (780ms when survivors remain)
 local battle_ctrl_mod = require("turtle_battle_controller")
 local bctrl = battle_ctrl_mod.new({speed = 1})
 assert(bctrl:load(battle.events))
 eq(bctrl.plan.pace, "comfortable")
-eq(bctrl.plan.tailMs, 420)
-eq(bctrl.total_ms, bctrl.plan.endMs + 420)
+eq(bctrl.plan.tailMs, 780)
+eq(bctrl.total_ms, bctrl.plan.endMs + 780)
 
--- 11. A7 Regression Suite: Lethal Off-Screen Knockback, UID Lifecycle, Simultaneous Deaths, Summon Isolation & Playback Parity
-local STAGE_HALF_W = 640
-local PORTRAIT_HALF_EXTENT = 77 -- 108px slot container rotated diagonal/2 ≈ 76.4px
-local BATTLE_PLAYER_X = {-80, -198, -316, -434, -552}
-local BATTLE_ENEMY_X = {80, 198, 316, 434, 552}
-
--- 11a. Mutual lethal clash: player flies monotonically LEFT past -640 - 77, enemy flies monotonically RIGHT past +640 + 77
+-- 11. Group B KO Flyout, UID Lifecycle, Simultaneous Deaths, Summon Isolation & Playback Parity
+-- 11a. Mutual lethal clash: continuous launch from impact pose (zero snap), 425 logical (~435px) travel, 520 deg spin, 420ms arc, zero double-death
 do
     local mutual_b = turtle.resolve({pet("ant", 1, 2, nil, 3)}, {pet("fish", 2, 2, nil, 3)}, 17)
     local mp = juice.compile(mutual_b.events, nil, {pace = "comfortable"})
     local atk_beat = mp.beats[2]
-    local hitstop_end = atk_beat.startMs + (atk_beat.cues[1].hitstopEnd or mp.cfg.hitstopEnd)
+    local hitstop_end = atk_beat.startMs + (atk_beat.cues[1].hitstopEnd or mp.cfg.normalHitstopEnd)
     local fly_dur = mp.cfg.kbAtkDur
-    -- Check continuous handoff from hitstop contact pose (zero backward snap)
+    eq(fly_dur, 420)
+    -- Verify continuous handoff from hitstop contact position, squash & rotation (ZERO snap back to slot!)
     local at_hs_end = juice.sample(mp, hitstop_end - 1)
     local at_launch = juice.sample(mp, hitstop_end)
     near(at_launch.poses[1].dx, at_hs_end.poses[1].dx, 1e-4)
     near(at_launch.poses[2].dx, at_hs_end.poses[2].dx, 1e-4)
+    near(at_launch.poses[1].scaleX, at_hs_end.poses[1].scaleX, 1e-4)
+    near(at_launch.poses[1].scaleY, at_hs_end.poses[1].scaleY, 1e-4)
+    near(at_launch.poses[1].rotZ, at_hs_end.poses[1].rotZ, 1e-4)
+    eq(at_launch.poses[1].koStyle, "flyout")
+    eq(at_launch.poses[2].koStyle, "flyout")
 
-    local prev_p_dx, prev_e_dx = at_launch.poses[1].dx, at_launch.poses[2].dx
+    local start_p_dx, start_e_dx = at_launch.poses[1].dx, at_launch.poses[2].dx
+    local start_p_rot, start_e_rot = at_launch.poses[1].rotZ, at_launch.poses[2].rotZ
+    local prev_p_dx, prev_e_dx = start_p_dx, start_e_dx
     local max_p_dy, max_e_dy = -math.huge, -math.huge
-    local last_p_sx, last_e_sx = 0, 0
     for step = 10, fly_dur - 1, 10 do
         local f = juice.sample(mp, hitstop_end + step)
-        local p1, p2 = assert(f.poses[1], "player must remain active until off-screen"), assert(f.poses[2], "enemy must remain active until off-screen")
+        local p1, p2 = assert(f.poses[1], "player must remain active across 420ms flyout"), assert(f.poses[2], "enemy must remain active across 420ms flyout")
         assert(p1.dx < prev_p_dx, ("player dx must move monotonically left: %f vs %f"):format(p1.dx, prev_p_dx))
         assert(p2.dx > prev_e_dx, ("enemy dx must move monotonically right: %f vs %f"):format(p2.dx, prev_e_dx))
         prev_p_dx, prev_e_dx = p1.dx, p2.dx
         if p1.dy > max_p_dy then max_p_dy = p1.dy end
         if p2.dy > max_e_dy then max_e_dy = p2.dy end
-        local p_sx = BATTLE_PLAYER_X[1] + p1.dx * 1.25
-        local e_sx = BATTLE_ENEMY_X[1] + p2.dx * 1.25
-        if math.abs(p_sx) <= STAGE_HALF_W then
-            assert(p1.alpha >= 0.9, "player alpha must stay >= 0.9 while inside visible stage")
-            assert(p1.scaleX >= 0.90 and p1.scaleY >= 0.70, "player must not shrink to dot while visible")
-        end
-        if math.abs(e_sx) <= STAGE_HALF_W then
-            assert(p2.alpha >= 0.9, "enemy alpha must stay >= 0.9 while inside visible stage")
-        end
-        last_p_sx, last_e_sx = p_sx, e_sx
     end
-    assert(max_p_dy > 50 and max_e_dy > 50, "knockback must have upward parabolic arc")
-    assert(last_p_sx + PORTRAIT_HALF_EXTENT < -STAGE_HALF_W, ("player full bbox must clear left edge: %f"):format(last_p_sx))
-    assert(last_e_sx - PORTRAIT_HALF_EXTENT > STAGE_HALF_W, ("enemy full bbox must clear right edge: %f"):format(last_e_sx))
-    -- Clean retirement immediately after exit
+    local near_end = juice.sample(mp, hitstop_end + fly_dur - 1)
+    local travel_p = start_p_dx - near_end.poses[1].dx
+    local travel_e = near_end.poses[2].dx - start_e_dx
+    near(travel_p, juice.KO_FLYOUT_TRAVEL_X * (419 / 420), 1e-2)
+    near(travel_e, juice.KO_FLYOUT_TRAVEL_X * (419 / 420), 1e-2)
+    near(start_p_rot - near_end.poses[1].rotZ, 520 * (419 / 420), 1e-2)
+    near(near_end.poses[2].rotZ - start_e_rot, 520 * (419 / 420), 1e-2)
+    assert(max_p_dy > 140 and max_e_dy > 140, "Group B KO flyout must follow 180px parabolic arc")
+    assert(near_end.poses[1].alpha < 0.05 and near_end.poses[2].alpha < 0.05, "KO flyout fades smoothly by 420ms")
+    -- Clean retirement immediately after 420ms flyout (and NO second shrink-fade faint after!)
     local retired = juice.sample(mp, hitstop_end + fly_dur)
     eq(retired.poses[1], nil); eq(retired.ghosts[1], nil)
     eq(retired.poses[2], nil); eq(retired.ghosts[2], nil)
+    eq(#mp.knockbacks, 2)
 end
 
--- 11b. One-sided lethal clash: dying unit flies off-screen while surviving attacker retains crisp recoil bounce to slot
+-- 11b. One-sided lethal clash: dying unit flies out from impact pose while surviving attacker executes Group B unified elastic recoil
 do
     local one_b = turtle.resolve({pet("cricket", 1, 2, nil, 1)}, {pet("fish", 2, 5, nil, 3)}, 17)
     local op = juice.compile(one_b.events, nil, {pace = "comfortable"})
     local atk = op.beats[2]
-    local hs_end = atk.startMs + op.cfg.hitstopEnd
-    -- Cricket (uid=1, lethal) flies left; Fish (uid=2, non-lethal) recoils back to slot and settles to dx=0
-    local mid = juice.sample(op, atk.startMs + op.cfg.recoilEnd)
-    assert(mid.poses[1].knockback and mid.poses[1].dx < -80, "dying cricket must fly off-screen")
-    near(mid.poses[2].dx, 10.0, 0.1) -- enemy d=-1 -> medium recoil overshoot -10*d = +10
-    local settled = juice.sample(op, atk.startMs + op.cfg.settleEnd)
-    near(settled.poses[2].dx, 0.0, 1e-4)
-    near(settled.poses[2].rotZ, 0.0, 1e-4)
+    local hs_end = atk.startMs + atk.cues[1].hitstopEnd
+    local cycle_end = atk.startMs + atk.cues[1].cycleEnd
+    -- Cricket (uid=1, lethal) flies left via flyout; Fish (uid=2, surviving) overshoots past slot mid-recoil and settles cleanly to 0
+    local mid = juice.sample(op, hs_end + 150)
+    assert(mid.poses[1].knockback and mid.poses[1].koStyle == "flyout" and mid.poses[1].dx < -100, "dying cricket must fly left")
+    assert(mid.poses[2].dx > 0, "surviving enemy fish must overshoot past standing slot during easeOutBack recoil")
+    assert(mid.poses[2].dy > 15, "surviving enemy fish must include rebound hop during unified recoil")
+    local settled = juice.sample(op, cycle_end - 1)
+    near(settled.poses[2].dx, 0.0, 1e-3)
+    near(settled.poses[2].rotZ, 0.0, 1e-3)
     eq(settled.poses[2].knockback, nil)
 end
 
@@ -721,23 +765,18 @@ do
         local f = juice.sample(cp, summon_c.atMs + dt_off)
         local zp = assert(f.poses[z_uid], "summoned zombie_cricket must have live pose")
         near(zp.dx, 0, 1e-6)
-        assert(math.abs(zp.rotZ) <= 7, ("summoned uid must not inherit knockback spin, got %f"):format(zp.rotZ))
+        near(zp.rotZ, 0, 1e-6)
         eq(zp.knockback, nil)
     end
-    -- Even when summon immediately overlaps ongoing knockback in the same slot (synthetic zero-gap)
-    local overlap_b = {player = {pet("zombie_cricket", 99, 1, nil, 1)}, enemy = {pet("fish", 2, 5, nil, 3)}}
-    local overlap = juice.compile({
-        {type = "faint", uid = 1, side = "player", slot = 1, board = {player = {}, enemy = overlap_b.enemy}},
-        {type = "summon", uid = 99, side = "player", slot = 1, board = overlap_b},
-    }, {player = {pet("cricket", 1, 2, nil, 1)}, enemy = overlap_b.enemy}, {pace = "comfortable"})
-    local ov = juice.sample(overlap, overlap.cfg.faintDur + 10)
-    assert(ov.ghosts[1] and ov.poses[1].knockback and ov.poses[1].dx < -400, "old uid=1 still finishes off-screen flight")
-    assert(ov.poses[99] and ov.poses[99].knockback == nil, "new uid=99 must never inherit knockback")
-    near(ov.poses[99].dx, 0, 1e-6)
-    assert(math.abs(ov.poses[99].rotZ) <= 7, "new uid=99 must never inherit tumble spin")
+    -- Even when summon overlaps an ongoing clash flyout in the same slot (cricket uid=1 still airborne at summon_c.atMs + 10)
+    local ov = juice.sample(cp, summon_c.atMs + 10)
+    assert(ov.ghosts[1] and ov.poses[1].knockback and ov.poses[1].dx < -250, "old uid=1 still finishes flyout independently")
+    assert(ov.poses[z_uid] and ov.poses[z_uid].knockback == nil, "new summoned uid must never inherit knockback")
+    near(ov.poses[z_uid].dx, 0, 1e-6)
+    near(ov.poses[z_uid].rotZ, 0, 1e-6)
 end
 
--- 11d. Simultaneous multi-death (Hedgehog AoE killing 3+ units at once): zero disappearance-then-reappearance, all slots clear stage
+-- 11d. Simultaneous multi-death (Hedgehog AoE killing 3+ units at once): zero disappearance-then-reappearance, non-melee normal_faint (400ms)
 do
     local aoe_b = turtle.resolve(
         {pet("hedgehog", 1, 2, nil, 3), pet("ant", 2, 2, nil, 2)},
@@ -746,7 +785,6 @@ do
     )
     local ap = juice.compile(aoe_b.events, nil, {pace = "comfortable"})
     assert(#ap.knockbacks == 5, ("expected all 5 units to have knockbacks, got %d"):format(#ap.knockbacks))
-    -- Verify zero disappearance-then-reappearance for every dying uid across the entire battle
     local state = {} -- uid -> "alive" | "flying" | "gone"
     for t = 0, ap.endMs + ap.tailMs, 10 do
         local f = juice.sample(ap, t)
@@ -769,32 +807,19 @@ do
             state[uid] = cur
         end
     end
-    -- Verify the 3 AoE victims (uids 2, 4, 5) all fly simultaneously in ghosts with zero eviction
     local aoe_faint_ms
     for _, kb in ipairs(ap.knockbacks) do
         if kb.uid == 2 then aoe_faint_ms = kb.launchMs end
     end
     local sim = juice.sample(ap, aoe_faint_ms + 120)
     assert(sim.ghosts[2] and sim.ghosts[4] and sim.ghosts[5], "all 3 simultaneous AoE deaths must coexist in ghosts")
-    assert(sim.poses[2].dx < -100, "player AoE victim flies left")
-    assert(sim.poses[4].dx > 100 and sim.poses[5].dx > 100, "enemy AoE victims fly right")
-    -- Verify all 5 slots (including backline slot 5) clear full bbox past stage edge
-    local back5_b = {player = {pet("ant",1,2), pet("ant",2,2), pet("ant",3,2), pet("ant",4,2), pet("ant",5,2)},
-        enemy = {pet("fish",6,2), pet("fish",7,2), pet("fish",8,2), pet("fish",9,2), pet("fish",10,2)}}
-    local wipe = juice.compile({{type = "faint", uid = 5, side = "player", slot = 5, board = {player = {}, enemy = {}}}}, back5_b, {pace = "comfortable"})
-    local end_f = juice.sample(wipe, wipe.cfg.kbSlotDur - 1)
-    for s = 1, 5 do
-        local p_sx = BATTLE_PLAYER_X[s] + end_f.poses[s].dx * 1.25
-        local e_sx = BATTLE_ENEMY_X[s] + end_f.poses[s + 5].dx * 1.25
-        assert(p_sx + PORTRAIT_HALF_EXTENT < -STAGE_HALF_W, ("player slot %d did not clear left edge: %f"):format(s, p_sx))
-        assert(e_sx - PORTRAIT_HALF_EXTENT > STAGE_HALF_W, ("enemy slot %d did not clear right edge: %f"):format(s, e_sx))
-    end
+    assert(sim.poses[2].koStyle == "normal_faint" and sim.poses[2].dx < 0 and sim.poses[2].dy < 0, "player AoE victim normal_faint tilts left & drops")
+    assert(sim.poses[4].koStyle == "normal_faint" and sim.poses[4].dx > 0 and sim.poses[5].dx > 0, "enemy AoE victims normal_faint tilt right")
 end
 
 -- 11e. Playback modes parity: 1x/2x/3x, Long Frame (400ms), Pause/Resume, Step, Skip, Replay
 do
     local mutual_b = turtle.resolve({pet("ant", 1, 2, nil, 3)}, {pet("fish", 2, 2, nil, 3)}, 17)
-    -- 1x, 2x, 3x all visibly launch & carry player left off-screen and finish identically
     for speed = 1, 3 do
         local c = battle_ctrl_mod.new({speed = speed})
         assert(c:load(mutual_b.events))
@@ -808,7 +833,7 @@ do
             end
             if c.finished then break end
         end
-        assert(saw_kb and max_left < -450, ("speed %dx must visibly fly unit off-screen, got %f"):format(speed, max_left))
+        assert(saw_kb and max_left < -300, ("speed %dx must visibly fly unit left along 425-unit arc, got %f"):format(speed, max_left))
         assert(c.finished)
         eq(next(c.frame.ghosts), nil)
     end
@@ -818,28 +843,24 @@ do
         local c = battle_ctrl_mod.new({speed = speed})
         assert(c:load(mutual_b.events))
         local launch_ms = c.plan.knockbacks[1].launchMs
-        -- Advance just before launch
         local pre_dt = math.max(0, (launch_ms - 40) / (1000 * speed))
         c:update(pre_dt)
-        -- Deliver a 400ms long frame that crosses launch (and at 3x jumps 1200ms past finishMs!)
         local lf = c:update(0.400)
-        assert(lf.poses[1] and lf.poses[1].knockback and lf.poses[1].alpha >= 0.9,
+        assert(lf.poses[1] and lf.poses[1].knockback and lf.poses[1].alpha >= 0.8,
             ("long frame 400ms at %dx must visibly launch knockback instead of skipping"):format(speed))
         local prev_dx = lf.poses[1].dx
-        local reached_edge = false
+        local max_left = prev_dx
         for _ = 1, 60 do
             local f = c:update(0.033)
             if f.poses[1] and f.poses[1].knockback then
                 assert(f.poses[1].dx < prev_dx, "anchored knockback must continue moving left")
                 prev_dx = f.poses[1].dx
-                if BATTLE_PLAYER_X[1] + prev_dx * 1.25 + PORTRAIT_HALF_EXTENT < -STAGE_HALF_W then
-                    reached_edge = true
-                end
+                if prev_dx < max_left then max_left = prev_dx end
             else
                 break
             end
         end
-        assert(reached_edge, ("anchored knockback at %dx must clear left stage edge"):format(speed))
+        assert(max_left < -300, ("anchored knockback at %dx must complete full flyout travel, got %f"):format(speed, max_left))
     end
 
     -- Pause / Resume, Step, Skip, and Replay consistency + zero clock drift
@@ -850,7 +871,7 @@ do
     local mid_dx, mid_rot, mid_clock = c.frame.poses[1].dx, c.frame.poses[1].rotZ, c.clock_ms
     eq(mid_clock, c.player.clock_ms())
     assert(c:toggle_pause() == true)
-    c:update(0.500) -- paused: zero drift, frozen pose
+    c:update(0.500)
     eq(c.clock_ms, mid_clock)
     eq(c.player.clock_ms(), mid_clock)
     near(c.frame.poses[1].dx, mid_dx)
@@ -858,20 +879,17 @@ do
     assert(c:toggle_pause() == false)
     c:update(0.050)
     assert(c.frame.poses[1].dx < mid_dx, "resumed knockback must continue flying left")
-    -- Step forward & backward with zero clock drift
     c:step_next()
     eq(c.clock_ms, c.player.clock_ms())
     assert(c.paused == true)
     c:step_prev()
     eq(c.clock_ms, c.player.clock_ms())
-    -- Skip cleanly reaches final settled state with zero stuck ghosts
     local skipped = c:skip_to_end()
     assert(c.finished == true and c.paused == true)
     eq(c.clock_ms, c.total_ms)
     eq(c.player.clock_ms(), c.total_ms)
     eq(skipped.cursorSeq, c.plan.endSeq)
     eq(next(skipped.ghosts), nil)
-    -- Replay replays the exact same knockback trajectory cleanly
     c:restart(1)
     assert(c.finished == false and c.paused == false and c.clock_ms == 0)
     c:update((launch_ms + 120) / 1000)
@@ -879,25 +897,24 @@ do
     near(c.frame.poses[1].rotZ, mid_rot, 1e-4)
 end
 
--- 11f. Regression: surviving attacker taking >= 50% HP damage (e.g., 5 HP taking 3 -> 2 HP) is NOT falsely marked lethal,
--- retains recoil bounce on clash #1, and launches cleanly from clash #2 hitstop when it later dies!
+-- 11f. Regression: surviving attacker taking >= 50% HP damage is NOT falsely marked lethal,
+-- retains Group B unified elastic recoil on clash #1, and launches flyout cleanly from clash #2 hitstop!
 do
-    -- Case 1: survives battle completely (5 HP takes 3 damage -> ends alive at 2 HP)
     local surv_b = turtle.resolve({pet("fish", 1, 5, nil, 4)}, {pet("ant", 2, 3, nil, 3)}, 17, catalog)
     local sp = juice.compile(surv_b.events, nil, {pace = "comfortable"})
     for _, kb in ipairs(sp.knockbacks) do
         assert(kb.uid ~= 1, "surviving player fish (5->2 HP) must never receive a knockback")
     end
     local atk1 = sp.beats[2]
-    local recoil1 = juice.sample(sp, atk1.startMs + sp.cfg.recoilEnd)
+    local hs1 = atk1.startMs + atk1.cues[1].hitstopEnd
+    local recoil1 = juice.sample(sp, hs1 + 150)
     eq(recoil1.poses[1].knockback, nil)
     eq(recoil1.poses[1].offscreen, nil)
-    near(recoil1.poses[1].dx, -10.0, 0.1) -- crisp medium recoil overshoot
-    local settled1 = juice.sample(sp, atk1.startMs + sp.cfg.settleEnd)
-    near(settled1.poses[1].dx, 0.0, 1e-4)
+    assert(recoil1.poses[1].dx < 0, "surviving fish overshoots past slot during unified elastic recoil")
+    local settled1 = juice.sample(sp, atk1.startMs + atk1.cues[1].cycleEnd - 1)
+    near(settled1.poses[1].dx, 0.0, 1e-3)
     eq(settled1.poses[1].alpha, 1)
 
-    -- Case 2: survives clash #1 (>= 50% damage: 5 -> 2 HP), then dies in clash #2 (2 -> 0 HP)
     local two_b = turtle.resolve({pet("fish", 1, 5, nil, 2)}, {pet("pig", 2, 8, nil, 3)}, 17, catalog)
     local tp = juice.compile(two_b.events, nil, {pace = "comfortable"})
     local atk_beats = {}
@@ -905,22 +922,19 @@ do
         if beat.commit[1] and beat.commit[1].event.type == "attack" then atk_beats[#atk_beats + 1] = beat end
     end
     assert(#atk_beats == 2, ("expected 2 attack beats, got %d"):format(#atk_beats))
-    -- After clash #1: fish is alive at 2 HP with crisp recoil, NOT knocked back or hidden!
-    local after1 = juice.sample(tp, atk_beats[1].startMs + tp.cfg.recoilEnd)
+    local after1 = juice.sample(tp, atk_beats[1].startMs + atk_beats[1].cues[1].hitstopEnd + 150)
     eq(after1.poses[1].knockback, nil)
     eq(after1.poses[1].offscreen, nil)
-    near(after1.poses[1].dx, -6.0, 0.1)
-    -- Clash #2: fish launches cleanly from clash #2 hitstop!
+    assert(after1.poses[1].dx < 0)
     local kb_fish
     for _, kb in ipairs(tp.knockbacks) do
         if kb.uid == 1 then kb_fish = kb end
     end
     assert(kb_fish and kb_fish.fromAttack, "fish must launch from clash #2 hitstop")
-    eq(kb_fish.launchMs, atk_beats[2].startMs + (atk_beats[2].cues[1].hitstopEnd or tp.cfg.hitstopEnd))
+    eq(kb_fish.launchMs, atk_beats[2].startMs + atk_beats[2].cues[1].hitstopEnd)
 end
 
--- 11g. Regression: Whale swallow (Deer + Whale vs strong Fish) swallows Deer without knockback,
--- while Whale itself STILL gets off-screen knockback when Whale later faints!
+-- 11g. Regression: Whale swallow swallows Deer without knockback, while Whale itself gets flyout when it dies!
 do
     local whale_b = turtle.resolve(
         {pet("deer", 1, 2, nil, 2), pet("whale", 2, 6, nil, 3)},
@@ -934,11 +948,11 @@ do
         if kb.uid == 2 then whale_kb = kb end
     end
     eq(swallowed_deer_kb, nil)
-    assert(whale_kb ~= nil, "Whale must NOT be marked swallowed and must knockback off-screen when it dies")
+    assert(whale_kb ~= nil, "Whale must NOT be marked swallowed and must flyout when it dies")
     assert(whale_kb.fromAttack, "Whale fatal melee death must launch from hitstop")
     local w_mid = juice.sample(wp, whale_kb.launchMs + 180)
     assert(w_mid.poses[whale_kb.uid] and w_mid.poses[whale_kb.uid].knockback and w_mid.poses[whale_kb.uid].dx < -150,
-        "dying Whale must fly off-screen to the left")
+        "dying Whale must fly left")
 end
 
 -- 11h. Regression: classic src/autopets/battle.lua staggered mutual faint launches BOTH units with fromAttack=true from hitstop
@@ -965,7 +979,7 @@ do
         board(),
         {pace = "comfortable"}
     )
-    lone.tailMs = 10 -- artificially shorter than kbSlotDur (440) - faintDur (360) = 80ms
+    lone.tailMs = 10
     local pl = juice.player(lone)
     for _ = 1, 60 do pl.update(0.033) end
     eq(pl.has_active_knockbacks(), false)
@@ -985,7 +999,7 @@ local function collect_due_stream(plan, dt_sec)
     return all
 end
 
--- 12a. Vanilla mutual KO (fish 3/2 vs pig 3/2): ZERO empty-stage glows, ZERO ghost "skill" cues, ZERO empty-stage wait after knockback exit
+-- 12a. Vanilla mutual KO (fish 3/2 vs pig 3/2): ZERO empty-stage glows, ZERO ghost "skill" cues, emptyTailMs = 220ms replacement
 do
     local b = turtle.resolve({pet("fish", 1, 2, nil, 3)}, {pet("pig", 2, 2, nil, 3)}, 17, catalog)
     local p = juice.compile(b.events, nil, {pace = "comfortable"})
@@ -996,8 +1010,8 @@ do
     end
     local result_commit = p.commits[#p.commits]
     eq(result_commit.event.type, "result")
-    eq(result_commit.atMs, max_kb_finish) -- transitions immediately when knockbacks clear stage!
-    assert(p.tailMs <= 200, ("empty-board tailMs must be trimmed, got %d"):format(p.tailMs))
+    eq(result_commit.atMs, max_kb_finish) -- transitions immediately when 420ms flyouts finish!
+    eq(p.tailMs, 220) -- Group B empty-board tail hold replaces 780ms endFreeze (NOT additive!)
     for t = 0, p.endMs + p.tailMs, 10 do
         local f = juice.sample(p, t)
         eq(#f.glows, 0)
@@ -1014,7 +1028,6 @@ do
     end
     assert(saw_start and saw_impact and not saw_faint and saw_draw,
         "vanilla melee mutual KO must emit start_clash, crisp impact, and draw without redundant melee faint stacking")
-    -- Step prev/next/skip/replay remain 100% accurate and monotonic
     local pl = juice.player(p)
     for seq = 1, #b.events do eq(pl.step_next().cursorSeq, seq) end
     for seq = #b.events - 1, 0, -1 do eq(pl.step_prev().cursorSeq, seq) end
@@ -1022,7 +1035,7 @@ do
     eq(pl.restart().cursorSeq, 0)
 end
 
--- 12b. No-target faint mutual KO (ant 2/2 vs ant 2/2, plus flamingo/hedgehog/badger/mammoth solo mutual KO): ZERO glows & ZERO ghost "skill" cues
+-- 12b. No-target faint mutual KO: ZERO glows & ZERO ghost "skill" cues
 for _, species in ipairs({"ant", "flamingo", "hedgehog", "badger", "mammoth"}) do
     local b = turtle.resolve({pet(species, 1, 2, nil, 3)}, {pet(species, 2, 2, nil, 3)}, 17, catalog)
     local p = juice.compile(b.events, nil, {pace = "comfortable"})
@@ -1039,9 +1052,8 @@ for _, species in ipairs({"ant", "flamingo", "hedgehog", "badger", "mammoth"}) d
     end
 end
 
--- 12c. Tiger copy + nested faint (Tiger + Sheep AND Tiger + Ant + live ally): real skills & Tiger-anchored glows & nested summons/buffs intact!
+-- 12c. Tiger copy + nested faint: real skills & Tiger-anchored glows & nested summons/buffs intact!
 do
-    -- Tiger + Sheep -> 4 Rams summoned (2 from Sheep, 2 from Tiger copy anchored on live Tiger)
     local ts = turtle.resolve({pet("sheep", 1, 2, nil, 1), pet("tiger", 2, 5, nil, 2)}, {pet("fish", 3, 2, nil, 3)}, 17, catalog)
     local tsp = juice.compile(ts.events, nil, {pace = "comfortable"})
     eq(tsp.endSeq, #ts.events)
@@ -1052,6 +1064,7 @@ do
     assert(ram_summons >= 3, ("expected Tiger+Sheep to summon >= 3 rams, got %d"):format(ram_summons))
     for t = 0, tsp.endMs, 10 do
         local f = juice.sample(tsp, t)
+        assert(#f.glows <= 2, "concurrent SkillGlow must stay <= 2")
         for _, g in ipairs(f.glows) do
             assert(g.color ~= "#FFE08A", "catch-all pale gold #FFE08A must never be emitted")
             if g.uid == 2 and g.kind == "summon" then saw_tiger_glow = true end
@@ -1059,7 +1072,6 @@ do
     end
     assert(saw_tiger_glow, "Tiger-copied faint skill must anchor its summon glow on live Tiger uid=2")
 
-    -- Tiger + Ant + live allies -> Ant buffs live ally (zero dead-Ant ghost glow), Tiger copies Ant buff anchored on live Tiger
     local ta = turtle.resolve(
         {pet("ant", 1, 2, nil, 1), pet("tiger", 2, 8, nil, 1), pet("fish", 3, 8, nil, 2)},
         {pet("pig", 4, 2, nil, 3)},
@@ -1083,7 +1095,6 @@ do
     assert(not saw_dead_ant_glow, "dead Ant must never emit an empty-stage ghost glow on its departed tile")
     assert(saw_buff_glow and saw_tiger_buff_glow and saw_buff_sfx, "Ant+Tiger faint buff must emit emerald glow on live target/Tiger and buff SFX")
 
-    -- Flamingo faint buffs 2 allies behind -> guaranteed cross-slot directional emerald buff transfer arc!
     local fl = turtle.resolve(
         {pet("flamingo", 1, 2, nil, 1), pet("fish", 2, 8, nil, 2), pet("pig", 3, 8, nil, 2)},
         {pet("ant", 4, 2, nil, 3)},
@@ -1122,17 +1133,18 @@ do
         if s.soundKey == "snipe_launch" then saw_snipe_launch = true end
     end
     assert(saw_proj and saw_snipe_launch, "real Rhino knock_out snipe must render projectile and emit snipe_launch")
-    -- After the final enemy (pig) is dead, no ghost skill glow should appear on empty board before result
     local last_res = rp.commits[#rp.commits]
     local pre_res = juice.sample(rp, math.max(0, last_res.atMs - 20))
     eq(#pre_res.glows, 0)
 end
 
--- 12e. Post-wipe legal summon: Honey bee AND Mushroom revive (empty-ally Ant with Mushroom emits ZERO ghost skill glow, clean revive!)
+-- 12e. Post-wipe legal summon: Honey bee AND Mushroom revive (final board non-empty -> 780ms endFreeze!)
 do
     local hb = turtle.resolve({pet("fish", 1, 2, "honey", 3)}, {pet("pig", 2, 2, nil, 3)}, 17, catalog)
     local hp = juice.compile(hb.events, nil, {pace = "comfortable"})
     eq(hp.endSeq, #hb.events)
+    eq(hp.isEmptyFinalBoard, false)
+    eq(hp.tailMs, 780)
     local saw_summon_sfx, saw_bee_alive = false, false
     for _, s in ipairs(collect_due_stream(hp)) do
         assert(s.soundKey ~= "skill", "Honey bee summon must not emit ghost skill SFX")
@@ -1160,7 +1172,6 @@ end
 
 -- 12f. Shield block vs Shield break differentiation + WS3 due_sounds() & battle_controller vm.sound_cues contract
 do
-    -- Melon absorbs 20 and shatters on attack -> impact + shield_break + shield_block ALL due in same tick without 1-voice swallow!
     local sb = turtle.resolve({pet("fish", 1, 10, nil, 5)}, {pet("pig", 2, 10, "melon", 3)}, 17, catalog)
     local sp = juice.compile(sb.events, nil, {pace = "comfortable"})
     local saw_block_glow, saw_break_glow, saw_shards = false, false, false
@@ -1176,11 +1187,10 @@ do
     end
     assert(saw_block_glow and saw_break_glow and saw_shards, "Melon hit must render both shield_block shimmer and shield_break shatter + shards")
 
-    -- Verify due_sounds() and battle_controller vm.sound_cues expose complementary cues on the exact impact tick
     local bc = battle_ctrl_mod.new({speed = 1})
     assert(bc:load(sb.events))
     local multi_tick_found, saw_impact_c, saw_break_c, saw_block_c = false, false, false, false
-    for _ = 1, 200 do
+    for _ = 1, 300 do
         bc:update(0.016)
         local vm = bc:view_model()
         assert(type(vm.sound_cues) == "table", "vm.sound_cues must be an array")
@@ -1199,20 +1209,18 @@ end
 
 -- 12g. Accessibility: reduceFlash explicit & derived from reduceMotion attenuates white flashes, starbursts, and glows
 do
-    local heavy_f = juice.sample(c_heavy, 335)
-    local rf_explicit = juice.sample(c_heavy, 335, {reduceFlash = true})
-    local rf_derived = juice.sample(c_heavy, 335, {reduceMotion = true})
-    local rf_disabled = juice.sample(c_heavy, 335, {reduceMotion = true, reduceFlash = false})
+    local heavy_f = juice.sample(c_heavy, 355)
+    local rf_explicit = juice.sample(c_heavy, 355, {reduceFlash = true})
+    local rf_derived = juice.sample(c_heavy, 355, {reduceMotion = true})
+    local rf_disabled = juice.sample(c_heavy, 355, {reduceMotion = true, reduceFlash = false})
     eq(heavy_f.poses[2].flashColor, "#FFF4C2")
-    eq(juice.sample(c_hit, 335).poses[2].flashColor, "#FFFDF5")
+    eq(juice.sample(c_hit, 355).poses[2].flashColor, "#FFFDF5")
     near(heavy_f.poses[2].flashAlpha, 1.0)
     eq(rf_explicit.poses[2].flashColor, "#FFD89B")
     assert(rf_explicit.poses[2].flashAlpha <= 0.36, "reduceFlash must attenuate hit flash to soft tint")
     assert(rf_explicit.impacts[1].reducedFlash == true and rf_explicit.impacts[1].layers[1].alpha < heavy_f.impacts[1].layers[1].alpha * 0.55)
-    -- Derived when reduceMotion=true and reduceFlash=nil
     eq(rf_derived.poses[2].flashColor, "#FFD89B")
     assert(rf_derived.poses[2].flashAlpha <= 0.36 and rf_derived.shake.x == 0 and rf_derived.shake.y == 0)
-    -- Explicit reduceFlash=false overrides derivation even with reduceMotion=true
     eq(rf_disabled.poses[2].flashColor, "#FFF4C2")
     near(rf_disabled.poses[2].flashAlpha, 1.0)
     eq(rf_disabled.shake.x, 0)
@@ -1230,6 +1238,7 @@ do
     local saw_debuff_sfx, saw_debuff_glow, saw_snipe_rot = false, false, false
     for t = 0, fp.endMs, 15 do
         local f = juice.sample(fp, t)
+        assert(#f.glows <= 2, "concurrent SkillGlow must stay <= 2 in 5v5")
         for _, g in ipairs(f.glows) do
             assert(g.color ~= "#FFE08A", "catch-all pale gold #FFE08A must never appear in 5v5 battles")
             if g.kind == "debuff" and g.color == "#E84A6F" then saw_debuff_glow = true end
@@ -1245,7 +1254,7 @@ do
     for _, speed in ipairs({1, 2, 3}) do
         local bc = battle_ctrl_mod.new({speed = speed})
         assert(bc:load(full_b.events))
-        for _ = 1, 800 do
+        for _ = 1, 1000 do
             bc:update(0.033)
             if bc.finished then break end
         end
@@ -1253,7 +1262,6 @@ do
         eq(bc.frame.cursorSeq, fp.endSeq)
         eq(bc.frame.result.outcome, full_b.outcome)
     end
-    -- 400ms long-frame parity on 5v5 battle
     local lf_bc = battle_ctrl_mod.new({speed = 2})
     assert(lf_bc:load(full_b.events))
     for _ = 1, 100 do
@@ -1263,10 +1271,8 @@ do
     assert(lf_bc.finished and lf_bc.frame.cursorSeq == fp.endSeq and lf_bc.frame.result.outcome == full_b.outcome)
 end
 
--- 13. Wave 1B (TASK-57): Force Gradient, Low-HP/Melon Heavy Detection, Snipe/Splash Starbursts, Symmetric Dust & Audio Tail-Reclaim
+-- 13. Force Gradient, Low-HP/Melon Heavy Detection, Snipe/Splash Starbursts, Symmetric Dust & Audio Tail-Reclaim
 do
-    -- 13a. High-attack Rhino (14/12) vs Melon-shielded Turtle (3/4) + low-HP Cricket (2/2):
-    -- True attacker force triggers heavy_impact & weight=3 even when damage is clamped by Melon or low HP!
     local heavy_b = turtle.resolve(
         {pet("rhino", 1, 12, nil, 14), pet("turtle", 2, 4, nil, 3)},
         {pet("turtle", 3, 4, "melon", 3), pet("cricket", 4, 2, nil, 2)},
@@ -1295,11 +1301,10 @@ do
 
     -- Verify weak defender (3-Atk Turtle) does NOT inherit Rhino's 14-Atk crimson lunge trail
     local atk1 = hp.beats[2]
-    local snap_f = juice.sample(hp, atk1.startMs + 295)
+    local snap_f = juice.sample(hp, atk1.startMs + 297.5)
     assert(snap_f.poses[1].trail and snap_f.poses[1].trail.color == "#FF6E40", "14-Atk Rhino must emit heavy trail")
     assert(snap_f.poses[3].trail and snap_f.poses[3].trail.color ~= "#FF6E40", "3-Atk Turtle must emit light trail, not Rhino heavy trail")
 
-    -- Verify Melon break peak shake >> light 2/2 clash peak shake, and screen_shake=false stays strictly (0,0)
     local peak_heavy_x = 0
     for t = 0, hp.endMs, 16 do
         local f = juice.sample(hp, t)
@@ -1313,7 +1318,6 @@ do
     end
     assert(peak_heavy_x >= 9.0 and peak_heavy_x <= 12.6, ("expected heavy peak shake in [9.0, 12.6], got %.2f"):format(peak_heavy_x))
 
-    -- 13b. Non-melee ranged snipe & Chili splash emit starbursts, and comfortable summon dust is symmetric 2-puff
     local snipe_b = turtle.resolve({pet("beaver", 1, 2, nil, 2)}, {pet("mosquito", 2, 2, nil, 2)}, 101, catalog)
     local sp = juice.compile(snipe_b.events, nil, {pace = "comfortable"})
     local saw_snipe_burst = false
@@ -1394,7 +1398,8 @@ do
     for _, c in ipairs(p.beats[2].cues) do
         if c.dmgKind == "splash" then splashes[#splashes + 1] = {c.atMs, c.x} end
     end
-    same(splashes, {{919, 150}, {1047, -150}})
+    -- Group B: start=940, lungeEnd=355 -> impact=1295, splash1=1295+64=1359, splash2=1359+128=1487
+    same(splashes, {{1359, 150}, {1487, -150}})
 
     local player = juice.player(p)
     local previous, appearances = {}, {}
@@ -1412,15 +1417,154 @@ do
         previous = visible
     end
 
-    record(player.update(0.75))
+    record(player.update(1.15))
     eq(#appearances, 0)
-    record(player.update(0.45))
+    record(player.update(0.45)) -- crosses both 1359 and 1487 in one long frame (1150 -> 1600)
     same(appearances, {150})
     for _ = 1, math.ceil((p.endMs + p.tailMs - player.clock_ms()) / 16) do
         record(player.update(0.016))
     end
     assert(appearances[2] == -150, "second Chili starburst must appear after the long frame")
     eq(#appearances, 2)
+end
+
+-- 14. Baton 2 O5 + O4 Event Boundaries, 30/60fps/Hitch Invariance, Skill Highlight & Group B Curves
+do
+    -- 14a. Exact mathematical easing curve verification (easeInQuad, easeOutCubic, easeOutBack)
+    near(juice.easings.ease_in_quad(0), 0)
+    near(juice.easings.ease_in_quad(0.5), 0.25)
+    near(juice.easings.ease_in_quad(1), 1)
+    near(juice.easings.ease_out_cubic(0), 0)
+    near(juice.easings.ease_out_cubic(0.5), 0.875)
+    near(juice.easings.ease_out_cubic(1), 1)
+    near(juice.easings.ease_out_back(0), 0)
+    assert(juice.easings.ease_out_back(0.6) > 1.09, "easeOutBack(0.6) must overshoot > 1.09")
+    near(juice.easings.ease_out_back(1), 1)
+
+    -- 14b. 30fps, 60fps, and variable hitch-frame invariance (no 50ms dt clamping!)
+    local inv_b = turtle.resolve(
+        {pet("mosquito", 1, 3, nil, 2), pet("ant", 2, 2, "honey", 3), pet("fish", 3, 6, nil, 4)},
+        {pet("pig", 4, 4, nil, 3), pet("cricket", 5, 2, nil, 2), pet("beaver", 6, 5, nil, 3)},
+        99, catalog
+    )
+    local inv_plan = juice.compile(inv_b.events, nil, {pace = "comfortable"})
+    local function run_schedule(schedule, speed)
+        local pl = juice.player(inv_plan)
+        pl.set_speed(speed)
+        local seqs, prev_seq, saw_kb = {}, 0, false
+        local idx = 1
+        for _ = 1, 2000 do
+            local dt = schedule[idx]
+            idx = (idx % #schedule) + 1
+            local f = pl.update(dt)
+            assert(f.cursorSeq >= prev_seq, "cursorSeq must stay monotonic across varying frame rates")
+            if f.cursorSeq > prev_seq then seqs[#seqs + 1] = f.cursorSeq; prev_seq = f.cursorSeq end
+            for _, p in pairs(f.poses) do if p.knockback then saw_kb = true end end
+            if pl.clock_ms() >= inv_plan.maxClockMs and not pl.has_active_knockbacks() then
+                return f, seqs, saw_kb
+            end
+        end
+        error("schedule did not converge to maxClockMs")
+    end
+    local f60, _, kb60 = run_schedule({1 / 60}, 1)
+    local f30, _, kb30 = run_schedule({1 / 30}, 1)
+    local fhitch, _, kbhitch = run_schedule({0.016, 0.180, 0.033, 0.260, 0.016, 0.095}, 1)
+    local fhitch3x, _, kbhitch3x = run_schedule({0.016, 0.180, 0.033, 0.260}, 3)
+    for _, res in ipairs({f60, f30, fhitch, fhitch3x}) do
+        eq(res.cursorSeq, inv_plan.endSeq)
+        eq(res.result.outcome, inv_b.outcome)
+        same(res.board, inv_b.remaining)
+    end
+    assert(kb60 and kb30 and kbhitch and kbhitch3x, "30fps, 60fps, and hitch frames at 1x/3x must all visibly render knockbacks")
+
+    -- 14c. Meaningful product event boundaries:
+    -- (1) Mutual 1v1 draw has exactly 3 cohesive product events: start, clash (incl. 2 faints + flyouts), result (incl. 220ms emptyTail)
+    local draw_b = turtle.resolve({pet("fish", 1, 2, nil, 3)}, {pet("pig", 2, 2, nil, 3)}, 17, catalog)
+    local draw_p = juice.compile(draw_b.events, nil, {pace = "comfortable"})
+    local evs = draw_p.event_boundaries
+    eq(#evs, 3)
+    eq(evs[1].kind, "start")
+    eq(evs[1].startMs, 0)
+    eq(evs[1].endMs, 940)
+    eq(evs[2].kind, "clash")
+    eq(evs[2].startMs, 940)
+    eq(evs[2].endMs, 1810) -- 940 + 355 + 95 + 420 flyout (NOT split at windup/lunge/hitstop/faint!)
+    eq(evs[3].kind, "result")
+    eq(evs[3].startMs, 1810)
+    eq(evs[3].endMs, 2450) -- 1810 + 420 result + 220 emptyTailMs
+    eq(evs[3].endMs, draw_p.maxClockMs)
+
+    -- (2) O4: Turning AUTOPLAY OFF mid-event completes current meaningful event then pauses cleanly at boundary
+    local pl = juice.player(draw_p)
+    pl.update(1.10) -- 1100ms: mid-windup of clash event #2!
+    eq(pl.is_paused(), false)
+    local target = pl.set_stop_at_current_event_end()
+    eq(target, 1810)
+    for _ = 1, 80 do pl.update(0.016) end
+    eq(pl.is_paused(), true)
+    near(pl.clock_ms(), 1810, 1e-6)
+    eq(pl.current_event_index(), 2)
+    eq(pl.has_active_knockbacks(), false)
+    -- Turning AUTOPLAY OFF while already paused does NOT advance
+    eq(pl.set_stop_at_current_event_end(), nil)
+    pl.update(0.500)
+    near(pl.clock_ms(), 1810, 1e-6)
+    eq(pl.is_paused(), true)
+
+    -- (3) O4: Manual step_event_play plays ONE full event, and pausing/resuming mid-event still finishes the SAME target event!
+    local pl2 = juice.player(inv_plan)
+    pl2.set_paused(true)
+    local b_list = pl2.event_boundaries()
+    assert(#b_list >= 4, "multi-unit battle should have >= 4 meaningful event boundaries")
+    -- Step through event #1 (start)
+    local _, t1 = pl2.step_event_play()
+    eq(t1, b_list[1].endMs)
+    eq(pl2.is_paused(), false)
+    -- Pause mid-event #1, verify no advance while paused, then resume -> finishes SAME event #1!
+    pl2.update(0.300)
+    near(pl2.clock_ms(), 300, 1e-6)
+    pl2.toggle_pause()
+    eq(pl2.is_paused(), true)
+    pl2.update(0.500)
+    near(pl2.clock_ms(), 300, 1e-6)
+    local _, t1_resume = pl2.step_event_play()
+    eq(t1_resume, b_list[1].endMs)
+    for _ = 1, 80 do pl2.update(0.016) end
+    eq(pl2.is_paused(), true)
+    near(pl2.clock_ms(), b_list[1].endMs, 1e-6)
+    eq(pl2.current_event_index(), 1)
+
+    -- Step through event #2 cleanly, then rewind_event back to event #1 boundary
+    local _, t2 = pl2.step_event_play()
+    eq(t2, b_list[2].endMs)
+    for _ = 1, 200 do pl2.update(0.016); if pl2.is_paused() then break end end
+    eq(pl2.is_paused(), true)
+    near(pl2.clock_ms(), b_list[2].endMs, 1e-6)
+    eq(pl2.current_event_index(), 2)
+
+    local rw = pl2.rewind_event()
+    eq(pl2.is_paused(), true)
+    near(pl2.clock_ms(), b_list[1].endMs, 1e-6)
+    eq(pl2.current_event_index(), 1)
+    eq(rw.cursorSeq, b_list[1].endSeq)
+    eq(next(rw.ghosts), nil)
+
+    -- Re-enable continuous AUTOPLAY via clear_event_stop + set_paused(false) -> runs cleanly to end
+    pl2.clear_event_stop()
+    pl2.set_paused(false)
+    for _ = 1, 600 do pl2.update(0.033) end
+    near(pl2.clock_ms(), inv_plan.maxClockMs, 1e-6)
+    eq(pl2.current_event_index(), #b_list)
+
+    -- 14d. Skill highlight: light hop + scale-up + underneath radial glow (layer="under", capped <= 2)
+    local sk_plan = juice.compile({{type = "skill", uid = 1, trigger = "start_of_battle"}, {type = "buff", uid = 1, delta_attack = 1, delta_health = 1}}, board(), {pace = "comfortable"})
+    local sk_mid = juice.sample(sk_plan, 190) -- midpoint of 380ms skill windup
+    assert(sk_mid.poses[1].highlighted == true, "active skill must mark highlighted=true")
+    assert(sk_mid.poses[1].dy > 18, "active skill must emit light hop")
+    assert(sk_mid.poses[1].scaleX > 1.10 and sk_mid.poses[1].scaleY > 1.10, "active skill must emit gentle scale-up")
+    eq(#sk_mid.glows, 1)
+    eq(sk_mid.glows[1].layer, "under")
+    assert(sk_mid.glows[1].alpha >= 0.70)
 end
 
 print("juice tests passed")

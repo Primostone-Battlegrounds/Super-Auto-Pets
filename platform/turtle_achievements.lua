@@ -109,7 +109,7 @@ function M.new(opts)
 
         -- 2. growing_pal: first time any real team pet reaches Lv.3.
         local shop_team = ctx.team or (ctx.shop and (ctx.shop.team or ctx.shop.team_slots))
-        local settle_team = settlement and settlement.surviving_team
+        local settle_team = settlement and (settlement.lineup_snapshot or settlement.surviving_team)
         if has_level_three_pet(shop_team) or has_level_three_pet(settle_team) then
             queue_slot(2)
         end

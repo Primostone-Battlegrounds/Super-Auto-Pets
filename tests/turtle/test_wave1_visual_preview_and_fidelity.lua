@@ -391,12 +391,12 @@ do
     local offer2_frz = stage:GetChild("OfferFront"):GetChild("Offer2"):GetChild("FreezeIcon")
     local food1_frz = stage:GetChild("OfferFront"):GetChild("Food1"):GetChild("FreezeIcon")
     assert(offer2_frz.visible and offer2_frz.imageId == common.ICON_ID.ice_cube, "frozen pet uses 105020 ice cube")
-    eq(offer2_frz.w, 106, "frozen pet ice cube width 106")
-    eq(offer2_frz.h, 106, "frozen pet ice cube height 106")
-    eq(offer2_frz.imageColor, common.hex("#CBEFFF", 185), "frozen pet ice cube tint & alpha")
+    eq(offer2_frz.w, 96, "frozen pet ice cube width 96")
+    eq(offer2_frz.h, 96, "frozen pet ice cube height 96")
+    eq(offer2_frz.imageColor, common.hex(common.THEME.parchment_frozen, 185), "frozen pet ice cube tint & alpha")
     assert(food1_frz.visible and food1_frz.imageId == common.ICON_ID.ice_cube, "frozen food uses 105020 ice cube")
-    eq(food1_frz.w, 92, "frozen food ice cube width 92")
-    eq(food1_frz.h, 92, "frozen food ice cube height 92")
+    eq(food1_frz.w, 88, "frozen food ice cube width 88")
+    eq(food1_frz.h, 88, "frozen food ice cube height 88")
 
     -- R4 Sell fidelity: select squad pet (Team1 = Cricket) -> buy-price coin HIDDEN, BtnCtxAction shows Sell + coin!
     assert(app:select_shop_slot("team", 1))
@@ -424,10 +424,10 @@ do
     ui_battle.render(stage, pool, app:battle_frame_view_model(), app.pet_index)
     assert(app:skip_battle() and app:next_round())
     ui_shop.render(stage, pool, app:view_model())
-    assert(offer2_frz.visible and offer2_frz.imageId == common.ICON_ID.ice_cube and offer2_frz.w == 106,
-        "R4: frozen Offer2 cleanly restores 105020 106x106 ice cube after battle enemy-perk reuse")
-    assert(food1_frz.visible and food1_frz.imageId == common.ICON_ID.ice_cube and food1_frz.w == 92,
-        "R4: frozen Food1 cleanly restores 105020 92x92 ice cube after battle")
+    assert(offer2_frz.visible and offer2_frz.imageId == common.ICON_ID.ice_cube and offer2_frz.w == 96,
+        "R4: frozen Offer2 cleanly restores 105020 96x96 ice cube after battle enemy-perk reuse")
+    assert(food1_frz.visible and food1_frz.imageId == common.ICON_ID.ice_cube and food1_frz.w == 88,
+        "R4: frozen Food1 cleanly restores 105020 88x88 ice cube after battle")
 
     -- Unfreezing hides the ice cube immediately
     assert(app:toggle_freeze("pet", 2))
@@ -489,8 +489,9 @@ do
         eq(sf:GetChild(name).active, true, "P0-1: Petpedia preview must NOT deactivate ShopFront/" .. name)
         eq(sf:GetChild(name).visible, false, "Petpedia preview must still hide ShopFront/" .. name)
     end
-    assert(bases:GetChild("TeamPad1").imageId == common.ICON_ID.btn_green, "Petpedia tab 1 reuses TeamPad1 as btn_green")
-    assert(bases:GetChild("TeamPad2").imageId == common.ICON_ID.btn_ivory, "Petpedia tab 2 reuses TeamPad2 as btn_ivory")
+    assert(not bases.visible, "Baton 2 Petpedia hides UnitBases instead of hijacking TeamPad1..5")
+    assert(bases:GetChild("TeamPad1").imageId == common.ICON_ID.circle, "TeamPad1 remains clean circle (100002)")
+    assert(bases:GetChild("TeamPad2").imageId == common.ICON_ID.circle, "TeamPad2 remains clean circle (100002)")
 
     -- Close Petpedia and return to Shop: all 5 visual controls active=true & TeamPad1..5 restored to circle (100002)
     assert(app:close_petpedia())
@@ -629,7 +630,7 @@ do
     eq(d_slot:GetChild("HpVal").text, "3", "Detail Cricket HpVal = 3")
     assert(d_slot:GetChild("AtkFace").x < d_slot:GetChild("HpFace").x, "Detail Attack fist must precede Health heart")
     eq(ped_front:GetChild("DetailStats").text, "阵亡", "DetailStats shows pure trigger label without 攻/命 prose")
-    eq(ped_front:GetChild("DetailStats").w, 192, "DetailStats narrows to leave clear room for detail badges")
+    eq(ped_front:GetChild("DetailStats").w, 176, "DetailStats narrows inside DetailStage to leave clear room for detail badges")
     local tip = stage:GetChild("ShopFront"):GetChild("Tooltip")
     assert(tip:GetChild("PreviewBg").visible, "Cricket preview remains active alongside detail badges")
     eq(tip:GetChild("PreviewAtkVal").text, "1", "Preview Zombie Cricket AtkVal untouched")
@@ -663,7 +664,7 @@ do
         assert(not lbl:find("攻", 1, true) and not lbl:find("命", 1, true), "Food CardLabel must not fabricate 攻/命")
         assert(not card_slot(i).visible, "Food slot " .. i .. " must stay hidden")
     end
-    eq(ped_front:GetChild("DetailStats").w, 308, "Food DetailStats restores full width 308")
+    eq(ped_front:GetChild("DetailStats").w, 264, "Food DetailStats fits strictly inside DetailStage (264)")
     assert(not ped_front:GetChild("DetailStats").text:find("攻", 1, true), "Food DetailStats must not show fake attack")
 
     -- 5E. Perks category (11 items) -> ZERO stat badges!
@@ -671,7 +672,7 @@ do
     ui_overlays.render_petpedia(stage, pool, app:view_model(), app.pet_index)
     assert(not offer_front.visible, "Perks must NOT show card attack/health badges")
     assert(not team_front.visible, "Perks must NOT show detail attack/health badges")
-    eq(ped_front:GetChild("DetailStats").w, 308, "Perk DetailStats restores full width 308")
+    eq(ped_front:GetChild("DetailStats").w, 264, "Perk DetailStats fits strictly inside DetailStage (264)")
 
     -- Close Petpedia back to Lobby
     assert(app:close_petpedia())
@@ -700,19 +701,19 @@ do
     eq(rw.y, common.COORDS.shop_shelf_y, "Shop Reward1 y restored to shop_shelf_y")
     eq(rw:GetChild("Hit").active, true, "Shop Reward1/Hit restored active")
     eq(rw:GetChild("TopTag").visible, true, "Shop Reward1/TopTag restored visible")
-    eq(rw:GetChild("AtkFace").x, -36, "Shop Reward1 AtkFace x restored to -36")
-    eq(rw:GetChild("HpFace").x, 36, "Shop Reward1 HpFace x restored to 36")
+    eq(rw:GetChild("AtkFace").x, -30, "Shop Reward1 AtkFace x restored to -30")
+    eq(rw:GetChild("HpFace").x, 30, "Shop Reward1 HpFace x restored to 30")
     local t1 = team_front:GetChild("Team1")
     eq(t1.x, common.COORDS.shop_team_x[1], "Shop Team1 x restored")
     eq(t1.y, common.COORDS.shop_team_y, "Shop Team1 y restored")
     eq(t1:GetChild("Hit").active, true, "Shop Team1/Hit restored active")
-    eq(t1:GetChild("AtkFace").x, -36, "Shop Team1 AtkFace x restored to -36")
+    eq(t1:GetChild("AtkFace").x, -30, "Shop Team1 AtkFace x restored to -30")
     for i = 1, 5 do
         local of = offer_front:GetChild("Offer" .. i)
         if of.visible then
             eq(of.x, common.COORDS.shop_offer_x[i], "Shop Offer" .. i .. " x restored")
             eq(of:GetChild("Hit").active, true, "Shop Offer" .. i .. "/Hit restored active")
-            eq(of:GetChild("AtkFace").x, -36, "Shop Offer" .. i .. " AtkFace x restored")
+            eq(of:GetChild("AtkFace").x, -30, "Shop Offer" .. i .. " AtkFace x restored")
         end
     end
 
@@ -722,6 +723,45 @@ do
     assert(not offer_front:GetChild("Reward1").visible, "Battle hides Reward1")
     eq(team_front:GetChild("Team1"):GetChild("AtkFace").x, -32, "Battle Team1 AtkFace x restored to -32")
     eq(offer_front:GetChild("Offer1"):GetChild("AtkFace").x, -32, "Battle Offer1 AtkFace x restored to -32")
+end
+
+-- =========================================================================
+-- 6. P1-2 Regression: Shop (>2 foods) -> Petpedia (Cricket preview) -> Shop
+--    restores BOTH BtnFoodNextHit.active == true AND BtnFoodNextHit.visible == true
+-- =========================================================================
+do
+    local app = client_mod.new({ seed = 11 })
+    assert(app:start_mode("arena"))
+    local shop_ref = app.session.run.shop
+    shop_ref.foods = {
+        { id = "apple", cost = 3, base_cost = 3, frozen = false },
+        { id = "honey", cost = 3, base_cost = 3, frozen = false },
+        { id = "cupcake", cost = 3, base_cost = 3, frozen = false },
+    }
+    local stage = make_full_stage()
+    local pool = common.new_portrait_pool(stage, app.art)
+    local sf = stage:GetChild("ShopFront")
+    local btn_fnext_hit = sf:GetChild("BtnFoodNextHit")
+    local btn_fnext_lbl = sf:GetChild("BtnFoodNextLabel")
+
+    ui_shop.render(stage, pool, app:view_model())
+    eq(btn_fnext_hit.active, true, "Initial Shop (>2 foods): BtnFoodNextHit.active")
+    eq(btn_fnext_hit.visible, true, "Initial Shop (>2 foods): BtnFoodNextHit.visible")
+    eq(btn_fnext_lbl.visible, true, "Initial Shop (>2 foods): BtnFoodNextLabel.visible")
+
+    -- Open Petpedia & select preview item (cricket -> zombie_cricket), which hides ShopFront hits via vis(hit, false)
+    assert(app:open_petpedia({ category = "pets" }))
+    assert(app:select_petpedia_item("cricket", "pet"))
+    ui_overlays.render_petpedia(stage, pool, app:view_model(), app.pet_index)
+    eq(btn_fnext_hit.active, false, "Petpedia preview hides BtnFoodNextHit.active")
+    eq(btn_fnext_hit.visible, false, "Petpedia preview hides BtnFoodNextHit.visible")
+
+    -- Return to Shop: BtnFoodNextHit MUST restore BOTH active == true AND visible == true
+    assert(app:close_petpedia())
+    ui_shop.render(stage, pool, app:view_model())
+    eq(btn_fnext_hit.active, true, "P1-2: Petpedia -> Shop (>2 foods) must restore BtnFoodNextHit.active == true")
+    eq(btn_fnext_hit.visible, true, "P1-2: Petpedia -> Shop (>2 foods) must restore BtnFoodNextHit.visible == true")
+    eq(btn_fnext_lbl.visible, true, "P1-2: Petpedia -> Shop (>2 foods) must restore BtnFoodNextLabel.visible == true")
 end
 
 print("wave1 visual preview & fidelity tests passed (" .. _VERSION .. ")")
