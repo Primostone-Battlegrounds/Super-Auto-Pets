@@ -601,12 +601,44 @@ local function render_petpedia_preview(stage, pool, preview)
     return common.render_tooltip_preview(tip_box, pool, preview, {y = 0, width = 304, height = 92})
 end
 
+local CODEX_CARD_HIDE = {"TopLeft", "TopRight", "TopTag", "CoinIcon", "FreezeIcon", "HpRim"}
+local CODEX_DETAIL_HIDE = {"LvPill", "PerkIcon", "HpRim"}
+
+local function has_base_unit_stats(it)
+    local k = it and (it.kind or it.entry_kind)
+    return it ~= nil and k ~= "food" and k ~= "perk" and it.attack ~= nil and it.health ~= nil
+end
+
+local function set_codex_stat(slot, f_nm, v_nm, icon_id, x, y, w, h, val)
+    local src = Enum and Enum.ImageSource and Enum.ImageSource.StaticReference
+    local f, v = common.opt_child(slot, f_nm), common.opt_child(slot, v_nm)
+    if f then
+        if src and f.SetImage then f:SetImage(src, icon_id) end
+        f:SetAnchoredPosition(x, y); if f.SetSizeDelta then f:SetSizeDelta(w, h) end
+        common.set_img_vis(f, true)
+    end
+    if v then v:SetAnchoredPosition(x, y + 1); v.text = tostring(val); common.set_img_vis(v, true) end
+end
+
+local function place_codex_badges(slot, x, y, hide, ax, ay, asz, hx, hy, hw, hh, atk, hp)
+    if not slot then return end
+    common.set_vis(slot, true); slot:SetAnchoredPosition(x, y)
+    local hit_n = common.opt_child(slot, "Hit"); if hit_n then hit_n:SetActive(false) end
+    for j = 1, #hide do common.set_img_vis(common.opt_child(slot, hide[j]), false) end
+    set_codex_stat(slot, "AtkFace", "AtkVal", common.ICON_ID.atk_fist, ax, ay, asz, asz, atk)
+    set_codex_stat(slot, "HpFace", "HpVal", common.ICON_ID.heart, hx, hy, hw, hh, hp)
+end
+
 function M.render_petpedia(stage, pool, vm)
     local base, front = stage:GetChild("PetpediaBase"), stage:GetChild("PetpediaFront")
     common.set_vis(base, true); common.set_vis(front, true)
 
+    local team_front = common.opt_child(stage, "TeamFront")
+    local offer_front = common.opt_child(stage, "OfferFront")
     local ped = vm.petpedia
     if not ped then
+        if team_front then common.set_vis(team_front, false) end
+        if offer_front then common.set_vis(offer_front, false) end
         render_petpedia_preview(stage, pool, nil)
         return
     end
@@ -647,21 +679,41 @@ function M.render_petpedia(stage, pool, vm)
     if pool.begin_frame then pool.begin_frame("petpedia") else pool.clear_all() end
     local items = ped.items or {}
     local sel = ped.selected or items[1]
+    local any_card_stats = false
+    if offer_front then
+        common.set_vis(common.opt_child(offer_front, "Food1"), false)
+        common.set_vis(common.opt_child(offer_front, "Food2"), false)
+    end
     for i = 1, 6 do
         local it = items[i]
         local card, lbl, hit_area = base:GetChild("Card" .. i), front:GetChild("CardLabel" .. i), front:GetChild("CardHit" .. i)
         local on = it ~= nil
         common.set_img_vis(card, on); common.set_img_vis(lbl, on); hit_area:SetActive(on)
+        local stat_slot = offer_front and common.opt_child(offer_front, i <= 5 and ("Offer" .. i) or "Reward1") or nil
         if on then
             card.imageColor = (sel and sel.id == it.id) and C_CARD_SEL or C_CARD_IDLE
-            local stat_str = it.attack and string.format(" 攻%d 命%d", it.attack, it.health) or ""
-            lbl.text = (it.name or it.id) .. stat_str
+            lbl.text = it.name or it.id
+            local cx, cy = common.COORDS.codex_grid_x[i], common.COORDS.codex_grid_y[i]
+            if stat_slot and has_base_unit_stats(it) then
+                any_card_stats = true
+                place_codex_badges(stat_slot, cx, cy, CODEX_CARD_HIDE, -62, -52, 32, 62, -52, 30, 28, it.attack, it.health)
+            elseif stat_slot then
+                common.set_vis(stat_slot, false)
+            end
             pool.place("codex_" .. i, it.art_id or it.id, it.art_kind,
-                common.COORDS.codex_grid_x[i], common.COORDS.codex_grid_y[i] + 18, {scale = 1.95, mirrored = false})
+                cx, cy + 18, {scale = 1.95, mirrored = false})
+        elseif stat_slot then
+            common.set_vis(stat_slot, false)
         end
     end
+    if offer_front then common.set_vis(offer_front, any_card_stats) end
     front:GetChild("PageInfo").text = string.format("第 %d / %d 页", ped.page or 1, ped.total_pages or 1)
 
+    local detail_stats = front:GetChild("DetailStats")
+    if team_front then
+        for i = 2, 5 do common.set_vis(common.opt_child(team_front, "Team" .. i), false) end
+    end
+    local detail_slot = team_front and common.opt_child(team_front, "Team1") or nil
     if sel then
         front:GetChild("DetailHeader").text = sel.name or ""
         local t_txt, t_col = common.tier_badge_info(sel.tier, sel.entry_kind or sel.kind, sel.generated, sel.rare)
@@ -681,8 +733,18 @@ function M.render_petpedia(stage, pool, vm)
             common.set_img_vis(cval, has_cost)
             if has_cost then cval.text = is_free and "免费" or tostring(sel.cost) end
         end
-        local stat_part = sel.attack and string.format("攻 %d 命 %d  ", sel.attack, sel.health) or ""
-        front:GetChild("DetailStats").text = stat_part .. (sel.trigger_label or "")
+        local show_detail_stats = detail_slot ~= nil and has_base_unit_stats(sel)
+        if team_front then common.set_vis(team_front, show_detail_stats) end
+        if show_detail_stats then
+            place_codex_badges(detail_slot, 336, -14, CODEX_DETAIL_HIDE, -124, 0, 36, -66, 0, 34, 32, sel.attack, sel.health)
+            detail_stats:SetAnchoredPosition(394, -14)
+            if detail_stats.SetSizeDelta then detail_stats:SetSizeDelta(192, 38) end
+        else
+            if detail_slot then common.set_vis(detail_slot, false) end
+            detail_stats:SetAnchoredPosition(336, -14)
+            if detail_stats.SetSizeDelta then detail_stats:SetSizeDelta(308, 38) end
+        end
+        detail_stats.text = sel.trigger_label or ""
         local preview = petpedia.build_preview(sel, 1, sel.attack, nil, nil)
         local showed_preview = render_petpedia_preview(stage, pool, preview)
         local skills_n = front:GetChild("DetailSkills")
@@ -705,6 +767,10 @@ function M.render_petpedia(stage, pool, vm)
         pool.place("codex_preview", sel.art_id or sel.id, sel.art_kind,
             common.COORDS.codex_preview_x, common.COORDS.codex_preview_y, {scale = 2.85, mirrored = false})
     else
+        if team_front then common.set_vis(team_front, false) end
+        detail_stats:SetAnchoredPosition(336, -14)
+        if detail_stats.SetSizeDelta then detail_stats:SetSizeDelta(308, 38) end
+        detail_stats.text = ""
         render_petpedia_preview(stage, pool, nil)
     end
     if pool.end_frame then pool.end_frame() end
