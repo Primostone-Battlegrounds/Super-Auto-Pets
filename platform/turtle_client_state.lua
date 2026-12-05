@@ -190,7 +190,7 @@ local function fail(self, reason, custom_msg)
     return nil, reason, msg
 end
 local function clear_overlays(self)
-    self.settings_open, self.guide_open, self.exit_open, self.confirm_lobby_open, self.mode_intro_open = false, false, false, false, nil
+    self.settings_open, self.settings_more, self.guide_open, self.exit_open, self.confirm_lobby_open, self.mode_intro_open = false, false, false, false, false, nil
     self.confirm_abandon = nil
 end
 local function new_battle_ctrl(self)
@@ -224,7 +224,7 @@ function client.new(opts)
         player_id = opts.player_id or "player_1", player_name = opts.player_name or "我",
         next_seed = opts.seed or 7, auto_enter_settlement = opts.auto_enter_settlement ~= false,
         screen = "lobby", previous_screen = "lobby",
-        settings_open = false, guide_open = false, exit_open = false, confirm_lobby_open = false,
+        settings_open = false, settings_more = false, guide_open = false, exit_open = false, confirm_lobby_open = false,
         seen_mode_intros = {arena = false, solo_room = false, friend_duel = false}, mode_intro_open = nil,
         coach = {active = false, completed = false, skipped = false, fed = false, pending_feed = nil},
         settings = {
@@ -232,7 +232,7 @@ function client.new(opts)
             screen_shake = s_in.screen_shake ~= false, reduce_flash = reduce_flash,
             default_speed = speed, beginner_tips = s_in.beginner_tips ~= false,
         },
-        petpedia_state = {category = "all", tier = 0, search = "", page = 1, page_size = 12, selected_id = nil, selected_kind = nil},
+        petpedia_state = {category = "all", tier = nil, search = "", page = 1, page_size = 10, selected_id = nil, selected_kind = nil},
         session = nil, last_settlement = nil,
         completed_battles = 0, play_seconds = 0, is_replaying_battle = false, last_completed_run = nil,
         shop_ctrl = shop_ctrl_mod.new({catalog = catalog, art = art, pet_index = pet_index}),
@@ -286,7 +286,7 @@ function client:start_mode(mode, opts)
     local ses, reason = session_mod.create(mode, seed, opts.player_id or self.player_id, self.catalog, self.engine, opts)
     if not ses then return fail(self, reason, "不支持的游戏模式：" .. tostring(mode)) end
     if session_mod.is_server_authoritative(ses) then capture_name_scope(ses, session_mod.room_snapshot(ses)) end
-    self.next_seed, self.session, self.last_settlement = seed + 1, ses, nil
+    self.next_seed, self.session, self.last_settlement, self.last_completed_run = seed + 1, ses, nil, nil
     self.is_replaying_battle = false
     self.shop_ctrl:reset_round(); self.battle_ctrl = new_battle_ctrl(self)
     self.screen, self.previous_screen = "shop", "shop"; clear_overlays(self)
@@ -363,7 +363,12 @@ function client:set_petpedia_filter(opts)
     local st, reset = self.petpedia_state, false
     local previous_page, previous_size = st.page, st.page_size
     if opts.category ~= nil and opts.category ~= st.category then st.category, reset = opts.category, true end
-    if opts.tier ~= nil and opts.tier ~= st.tier then st.tier, reset = opts.tier, true end
+    if opts.clear_tier == true or opts.tier == "all" or opts.tier == -1 then
+        if st.tier ~= nil then st.tier, reset = nil, true end
+    elseif opts.tier ~= nil then
+        local t = opts.tier == "none" and 0 or opts.tier
+        if t ~= st.tier then st.tier, reset = t, true end
+    end
     if opts.search ~= nil and opts.search ~= st.search then st.search, reset = opts.search, true end
     if opts.page_size ~= nil then st.page_size = math.max(1, math.tointeger(opts.page_size) or st.page_size) end
     if opts.page ~= nil then st.page = math.max(1, math.tointeger(opts.page) or 1) elseif reset then st.page = 1 end
@@ -382,9 +387,14 @@ local function toggle_flag(self, field, open)
     if next_on then clear_overlays(self) end
     self[field] = next_on; return next_on
 end
-function client:open_settings() clear_overlays(self); self.settings_open = true; return true end
-function client:close_settings() self.settings_open = false; return true end
+function client:open_settings() clear_overlays(self); self.settings_open = true; self.settings_more = false; return true end
+function client:close_settings() self.settings_open = false; self.settings_more = false; return true end
 function client:toggle_settings() return toggle_flag(self, "settings_open", nil) end
+function client:toggle_settings_more(open)
+    if not self.settings_open then return false end
+    self.settings_more = open == nil and (not self.settings_more) or (open == true)
+    return self.settings_more
+end
 function client:toggle_guide(open) return toggle_flag(self, "guide_open", open) end
 function client:toggle_exit(open) return toggle_flag(self, "exit_open", open) end
 function client:toggle_confirm_lobby(open) return toggle_flag(self, "confirm_lobby_open", open) end
@@ -665,6 +675,34 @@ function client:select_team_name_word(kind, index)
     return true
 end
 
+function client:cancel_team_name()
+    local ses = self.session
+    local picker = self:team_name_picker()
+    if not ses or not picker or picker.submission or name_ready_pending(ses, picker) then return false end
+    ses.name_picker = nil
+    return true
+end
+
+function client:cycle_team_name_combo()
+    local picker = self:team_name_picker()
+    if not picker or picker.submission then return false end
+    local pi, si = nil, nil
+    for i = 1, 3 do
+        if picker.prefixes[i] and picker.prefixes[i].id == picker.prefixId then pi = i end
+        if picker.suffixes[i] and picker.suffixes[i].id == picker.suffixId then si = i end
+    end
+    if not pi or not si then
+        pi, si = 1, 1
+    else
+        local nxt = ((pi - 1) * 3 + (si - 1) + 1) % 9
+        pi, si = math.floor(nxt / 3) + 1, (nxt % 3) + 1
+    end
+    picker.prefixId = picker.prefixes[pi].id
+    picker.suffixId = picker.suffixes[si].id
+    picker.preview = team_name.label(picker.prefixId, picker.suffixId)
+    return true
+end
+
 function client:confirm_team_name()
     local ses = self.session
     if not ses then return false end
@@ -723,16 +761,17 @@ local function record_settlement_progress(self, ses, settlement)
             self.coach.active = false
             self.coach.pending_feed = nil
         end
-    end
-    if settlement.ended == true then
-        local victory = settlement.victory == true
-        self.last_completed_run = {
-            mode = settlement.mode or ses.mode,
-            outcome_code = victory and 1 or 2,
-            wins = tonumber(settlement.wins) or 0,
-            rounds = tonumber(settlement.round) or 0,
-            placement = tonumber(settlement.place) or (victory and 1 or 0),
-        }
+        if settlement.ended == true and not ses.completed_run_recorded then
+            ses.completed_run_recorded = true
+            local victory = settlement.victory == true
+            self.last_completed_run = {
+                mode = settlement.mode or ses.mode,
+                outcome_code = victory and 1 or 2,
+                wins = tonumber(settlement.wins) or 0,
+                rounds = tonumber(settlement.round) or 0,
+                placement = tonumber(settlement.place) or (victory and 1 or 0),
+            }
+        end
     end
 end
 
@@ -774,6 +813,7 @@ function client:submit_turn(ready_request)
         if not ok then return fail(self, reason) end
         self.shop_ctrl:reset()
         local snap = ses.run:snapshot()
+        ses.lineup_snapshot = session_mod.capture_lineup_snapshot(snap.shop or shop_snap)
         if ses.ghost_pool and snap.shop and snap.shop.team and #snap.shop.team > 0 then
             pcall(ses.ghost_pool.submit, ses.ghost_pool, snap.round, snap.shop.team, {player_id = ses.player_id})
         end
@@ -787,6 +827,7 @@ function client:submit_turn(ready_request)
     if session_mod.is_server_authoritative(ses) then
         local ok, reason = session_mod.submit_ready(ses, ready_request)
         if not ok then return fail(self, reason) end
+        ses.lineup_snapshot = session_mod.capture_lineup_snapshot(shop_snap)
         self.shop_ctrl:reset()
         return true, "waiting_opponent"
     end
@@ -794,6 +835,7 @@ function client:submit_turn(ready_request)
     local pre_snap = ses.room:snapshot(ses.player_id)
     local ok, reason = ses.room:request(ses.player_id, {round = pre_snap.round, sequence = pre_snap.next_sequence, action = "ready"})
     if not ok then return fail(self, reason) end
+    ses.lineup_snapshot = session_mod.capture_lineup_snapshot(session_mod.shop_snapshot(ses) or pre_snap.shop or shop_snap)
     self.shop_ctrl:reset()
     if ses.room.phase == "preparation" then
         ses.waiting_opponent = true
@@ -1095,7 +1137,7 @@ function client:view_model()
     local coach_vm = build_coach_vm(self, shop_vm)
     return {
         screen = self.screen, effective_screen = self.settings_open and "settings" or self.screen,
-        active_overlay = ov, settings_open = self.settings_open, guide_open = self.guide_open,
+        active_overlay = ov, settings_open = self.settings_open, settings_more = self.settings_more == true, guide_open = self.guide_open,
         exit_open = self.exit_open, confirm_lobby_open = self.confirm_lobby_open, confirm_abandon = self.confirm_abandon,
         mode_intro_open = self.mode_intro_open,
         overlays = {mode_intro = self.mode_intro_open, active = ov},

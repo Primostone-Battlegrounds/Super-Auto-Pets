@@ -489,8 +489,9 @@ do
         eq(sf:GetChild(name).active, true, "P0-1: Petpedia preview must NOT deactivate ShopFront/" .. name)
         eq(sf:GetChild(name).visible, false, "Petpedia preview must still hide ShopFront/" .. name)
     end
-    assert(bases:GetChild("TeamPad1").imageId == common.ICON_ID.btn_green, "Petpedia tab 1 reuses TeamPad1 as btn_green")
-    assert(bases:GetChild("TeamPad2").imageId == common.ICON_ID.btn_ivory, "Petpedia tab 2 reuses TeamPad2 as btn_ivory")
+    assert(not bases.visible, "Baton 2 Petpedia hides UnitBases instead of hijacking TeamPad1..5")
+    assert(bases:GetChild("TeamPad1").imageId == common.ICON_ID.circle, "TeamPad1 remains clean circle (100002)")
+    assert(bases:GetChild("TeamPad2").imageId == common.ICON_ID.circle, "TeamPad2 remains clean circle (100002)")
 
     -- Close Petpedia and return to Shop: all 5 visual controls active=true & TeamPad1..5 restored to circle (100002)
     assert(app:close_petpedia())

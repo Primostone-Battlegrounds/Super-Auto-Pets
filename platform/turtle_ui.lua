@@ -908,7 +908,7 @@ update_close_hit = function()
         if app.team_name_picker() ~= picker then return end
 
         if picker then
-            app.select_team_name_word("prefix", 3)
+            app.cancel_team_name()
         else
             cancel_shop_input(feedback_ttl > 0)
             close_all_overlays()
@@ -946,32 +946,26 @@ update_confirm_hit = function(kind, owner)
             if pressed ~= binding.generation then return end
             confirm_down[touch] = nil
         end
-        local picker = app.team_name_picker()
-        if kind == "suffix" then
-            if picker ~= owner then return end
-            app.select_team_name_word("suffix", 3)
-        else
-            if picker then return end
-            cancel_shop_input(false)
-            if kind == "abandon" then
-                if raw_client.confirm_abandon ~= owner then return end
-                app.close_abandon()
-                if online_ctl then online_ctl.confirm_abandon(owner)
-                else
-                    app.abandon_match()
-                    if owner.target == "arena" or owner.target == "solo_room" then start_solo_mode(owner.target) end
-                end
-            elseif kind == "exit" then
-                if not raw_client.exit_open or (solo_terminal_exit and not solo_terminal_exit.retry) then return end
-                if not friend_duel and (raw_client.screen ~= "lobby" or raw_client.session ~= owner) then return end
-                app.toggle_exit(false); if audio then audio.stop() end
-                local exit_info = solo_terminal_exit and solo_terminal_exit.info or app.exit_qualification()
-                if online_ctl and online_ctl.request_exit_stage then online_ctl.request_exit_stage(exit_info)
-                else send_solo_exit(exit_info) end
-            elseif kind == "lobby" then
-                if not raw_client.confirm_lobby_open then return end
-                close_all_overlays(); return_to_lobby()
+        if app.team_name_picker() then return end
+        cancel_shop_input(false)
+        if kind == "abandon" then
+            if raw_client.confirm_abandon ~= owner then return end
+            app.close_abandon()
+            if online_ctl then online_ctl.confirm_abandon(owner)
+            else
+                app.abandon_match()
+                if owner.target == "arena" or owner.target == "solo_room" then start_solo_mode(owner.target) end
             end
+        elseif kind == "exit" then
+            if not raw_client.exit_open or (solo_terminal_exit and not solo_terminal_exit.retry) then return end
+            if not friend_duel and (raw_client.screen ~= "lobby" or raw_client.session ~= owner) then return end
+            app.toggle_exit(false); if audio then audio.stop() end
+            local exit_info = solo_terminal_exit and solo_terminal_exit.info or app.exit_qualification()
+            if online_ctl and online_ctl.request_exit_stage then online_ctl.request_exit_stage(exit_info)
+            else send_solo_exit(exit_info) end
+        elseif kind == "lobby" then
+            if not raw_client.confirm_lobby_open then return end
+            close_all_overlays(); return_to_lobby()
         end
         refresh_all()
     end
@@ -1026,12 +1020,16 @@ local function wire_overlay_stage()
                     if online_ctl then online_ctl.sync() end
                 end
             elseif st and st.can_next_round then app.next_round()
-            elseif st and st.can_fast_forward then app.fast_forward_room()
             else app.restart() end
         end,
         on_settlement_fast_forward = function()
             local st = raw_client.last_settlement
-            if st and st.can_fast_forward then app.fast_forward_room() end
+            if st and st.can_fast_forward then
+                app.fast_forward_room()
+                standings_open = true
+            elseif st and st.mode == "solo_room" and st.room_ended then
+                standings_open = true
+            end
         end,
         can_settlement_next = function() return raw_client.screen == "settlement" end,
         on_battle_replay = function()
@@ -1040,14 +1038,23 @@ local function wire_overlay_stage()
         on_return_lobby = request_return_to_lobby,
         on_codex_close = function() app.close_petpedia() end,
         on_codex_tab = function(category)
-            app.set_petpedia_filter({category = category, tier = 0, page_size = 6, page = 1})
+            app.set_petpedia_filter({category = category, clear_tier = true, page_size = 10, page = 1})
         end,
         on_codex_tier = function(tier)
-            app.set_petpedia_filter({category = "pets", tier = tier, page_size = 6, page = 1})
+            local st = raw_client.petpedia_state
+            if st.tier == tier then
+                app.set_petpedia_filter({clear_tier = true, page_size = 10, page = 1})
+            else
+                local cat = st.category
+                if tier == 0 and cat ~= "all" and cat ~= "perks" then cat = "all"
+                elseif tier >= 1 and cat == "perks" then cat = "all" end
+                app.set_petpedia_filter({category = cat, tier = tier, page_size = 10, page = 1})
+            end
         end,
         on_codex_tier_cycle = function()
-            local cur = raw_client.petpedia_state.tier or 0
-            app.set_petpedia_filter({category = "pets", tier = cur >= 6 and 0 or (cur + 1), page_size = 6, page = 1})
+            local cur = raw_client.petpedia_state.tier
+            local nxt = cur == nil and 1 or (cur >= 6 and 0 or (cur == 0 and "all" or cur + 1))
+            app.set_petpedia_filter({category = "all", tier = nxt, page_size = 10, page = 1})
         end,
         on_codex_prev_page = function()
             local p = raw_client.petpedia_state.page or 1
@@ -1068,7 +1075,13 @@ local function wire_overlay_stage()
                 return
             end
             local lx, ly = event_to_stage_pos(event)
-            if lx and ly and math.abs(lx) <= 380 and math.abs(ly) <= 222 then return end
+            local hw, hh = 320, 210
+            if raw_client and raw_client.settings_open then
+                hw, hh = raw_client.settings_more and 250 or 220, raw_client.settings_more and 222 or 135
+            elseif standings_open then
+                hw, hh = 310, 290
+            end
+            if lx and ly and math.abs(lx) <= hw and math.abs(ly) <= hh then return end
             if standings_open or (raw_client and (raw_client.settings_open or raw_client.guide_open)) then
                 cancel_shop_input(feedback_ttl > 0)
                 close_all_overlays()
@@ -1089,26 +1102,40 @@ local function wire_overlay_stage()
         end,
         on_name_word = name_word,
         on_toggle_sound = function()
+            if not raw_client.settings_more then
+                app.update_settings({default_speed = 1})
+                return
+            end
             local nxt = AUDIO_CYCLE[raw_client.settings.audio_mode or "all"] or "all"
             app.update_settings({audio_mode = nxt})
             if not raw_client.settings.sound_enabled and audio then audio.stop() end
             sync_bgm(true)
         end,
         on_toggle_shake = function()
+            if not raw_client.settings_more then
+                app.update_settings({default_speed = 2})
+                return
+            end
             app.update_settings({screen_shake = not raw_client.settings.screen_shake})
         end,
         on_toggle_flash = function()
+            if not raw_client.settings_more then return end
             app.update_settings({reduce_flash = not raw_client.settings.reduce_flash})
         end,
         on_toggle_speed = function()
+            if not raw_client.settings_more then
+                app.update_settings({default_speed = 3})
+                return
+            end
             local sp = raw_client.settings.default_speed or 1
             app.update_settings({default_speed = sp == 1 and 2 or sp == 2 and 3 or 1})
         end,
         on_toggle_tips = function()
+            if not raw_client.settings_more then return end
             app.update_settings({beginner_tips = not raw_client.settings.beginner_tips})
         end,
         on_toggle_extra = function()
-            -- Reserved for CP2 2-layer Settings disclosure.
+            if app.toggle_settings_more then app.toggle_settings_more() end
         end,
     })
 end
@@ -1127,7 +1154,7 @@ local function wire_all()
         if online_ctl then online_ctl.request_abandon()
         elseif app.can_continue() then app.open_abandon() end
     end)
-    on_click("LobbyFront/BtnCodexHit", function() app.open_petpedia({category = "pets", tier = 0, page_size = 6, page = 1}) end)
+    on_click("LobbyFront/BtnCodexHit", function() app.open_petpedia({category = "all", clear_tier = true, page_size = 10, page = 1}) end)
     on_click("LobbyFront/BtnGuideHit", function() app.toggle_guide(true) end)
     on_click("LobbyFront/BtnSettingsHit", function() app.open_settings() end)
     on_click("LobbyFront/BtnExitHit", function()
@@ -1135,8 +1162,11 @@ local function wire_all()
     end)
 
     -- Top HUD (BtnLobby opens safe confirmation modal while in-match)
-    on_click("TopHud/BtnStandingsHit", function() standings_open = not standings_open end)
-    on_click("TopHud/BtnCodexHit", function() standings_open = false; app.open_petpedia({category = "pets", tier = 0, page_size = 6, page = 1}) end)
+    on_click("TopHud/BtnStandingsHit", function()
+        if raw_client and raw_client.session and raw_client.session.mode == "arena" then return end
+        standings_open = not standings_open
+    end)
+    on_click("TopHud/BtnCodexHit", function() standings_open = false; app.open_petpedia({category = "all", clear_tier = true, page_size = 10, page = 1}) end)
     on_click("TopHud/BtnSettingsHit", function() standings_open = false; app.open_settings() end)
     on_click("TopHud/BtnLobbyHit", request_return_to_lobby)
 
@@ -1251,7 +1281,7 @@ function OnStart()
     local seed = math.tointeger(script:GetParam("seed")) or 7
     app = client_pkg.create_client({seed = seed, auto_enter_settlement = true, friend_duel = friend_duel})
     raw_client = app.raw
-    app.set_petpedia_filter({category = "pets", tier = 0, page_size = 6, page = 1})
+    app.set_petpedia_filter({category = "all", clear_tier = true, page_size = 10, page = 1})
     pool, audio = common.new_portrait_pool(stage, raw_client.art), common.new_audio()
     last_bgm_enabled, last_bgm_track = nil, nil
     if client_pkg.achievements and client_pkg.achievements.new then

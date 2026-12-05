@@ -396,21 +396,69 @@ function adapter.own_wins(ses, _current, fallback)
     return fallback
 end
 
+function adapter.capture_lineup_snapshot(shop_snap)
+    local team = shop_snap and shop_snap.team or {}
+    local slots = {}
+    for i = 1, 5 do
+        local u = team[i]
+        if u and not u.empty and u.id then
+            slots[i] = {
+                slot = i, empty = false, id = u.id, uid = u.uid,
+                art_id = u.art_id or u.id, art_kind = u.art_kind or "pet",
+                level = u.level or 1, xp = u.xp or 0,
+                attack = u.attack or 1, health = u.health or 1,
+                perk = u.perk,
+            }
+        else
+            slots[i] = {slot = i, empty = true}
+        end
+    end
+    return slots
+end
+
+local function resolve_deltas(hud, cur_lives, cur_wins, is_bye)
+    if is_bye then
+        return cur_lives, cur_lives, 0, cur_wins, cur_wins, 0
+    end
+    local pre_p = hud and hud.pre and hud.pre.player
+    local post_p = hud and hud.post and hud.post.player
+    local pre_l = (pre_p and pre_p.lives ~= nil) and pre_p.lives or cur_lives
+    local post_l = (post_p and post_p.lives ~= nil) and post_p.lives or cur_lives
+    local pre_w = (pre_p and pre_p.wins ~= nil) and pre_p.wins or cur_wins
+    local post_w = (post_p and post_p.wins ~= nil) and post_p.wins or cur_wins
+    local dl = (pre_l ~= nil and post_l ~= nil) and (post_l - pre_l) or 0
+    local dw = (pre_w ~= nil and post_w ~= nil) and (post_w - pre_w) or 0
+    return pre_l, post_l, dl, pre_w, post_w, dw
+end
+
 function adapter.build_settlement(ses, battle_ctrl, player_name, bye_flag, round_hint)
     local final_board = battle_ctrl:has_battle() and battle_ctrl:final_board() or {player = {}, enemy = {}}
     local auth = adapter.authority(ses)
+    local meta = battle_ctrl.meta
+    local hud = meta and meta.hud_snapshot
+    local lineup = ses.lineup_snapshot
+    if not lineup then
+        local live_shop = adapter.shop_snapshot(ses)
+        if live_shop then lineup = adapter.capture_lineup_snapshot(live_shop) end
+    end
     if ses.mode == "arena" then
         local snap = ses.run:snapshot()
         local outcome = snap.battle and snap.battle.outcome or "draw"
         local ended = snap.phase == "ended"
-        local title = ended and (snap.wins >= 10 and "十胜夺冠！" or "征程结束") or adapter.OUTCOME_LABELS[outcome]
+        local victory = ended and snap.wins >= 10
+        local title = ended and (victory and "十胜夺冠！" or "征程结束") or adapter.OUTCOME_LABELS[outcome]
+        local pre_l, post_l, dl, pre_w, post_w, dw = resolve_deltas(hud, snap.lives, snap.wins, false)
         return {
             mode = "arena", authority = auth, authority_label = adapter.AUTHORITY_LABELS[auth],
             round = snap.round, outcome = outcome,
             outcome_label = adapter.OUTCOME_LABELS[outcome] or tostring(outcome),
-            final_title = title, bye = false, ended = ended, victory = ended and snap.wins >= 10,
+            final_title = title, finale_state = ended and (victory and "arena_victory" or "arena_eliminated") or nil,
+            bye = false, ended = ended, victory = victory,
             wins = snap.wins, max_wins = 10, lives = snap.lives, max_lives = 5,
-            place = ended and (snap.wins >= 10 and 1 or nil) or nil,
+            pre_lives = pre_l, post_lives = post_l, lives_delta = dl,
+            pre_wins = pre_w, post_wins = post_w, wins_delta = dw,
+            place = ended and (victory and 1 or nil) or nil,
+            lineup_snapshot = lineup,
             surviving_team = final_board.player, enemy_surviving_team = final_board.enemy,
             standings = {}, can_replay_battle = battle_ctrl:has_battle(),
             can_next_round = not ended, can_fast_forward = false, can_restart = true,
@@ -419,8 +467,6 @@ function adapter.build_settlement(ses, battle_ctrl, player_name, bye_flag, round
     local latest = adapter.room_snapshot(ses) or {round = 1, seats = {}, seat = 0, lives = 0, phase = "settlement"}
     local snap = (round_hint and adapter.round_snapshot(ses, round_hint)) or latest
     local me = adapter.find_seat(snap.seats, snap.seat) or {}
-    local meta = battle_ctrl.meta
-    local hud = meta and meta.hud_snapshot
     local duel_hud = hud and hud.duel_scope and hud.round == round_hint and not bye_flag and hud
     local round = duel_hud and duel_hud.round or snap.round
     local historical_duel = duel_hud and latest.round > round
@@ -456,23 +502,38 @@ function adapter.build_settlement(ses, battle_ctrl, player_name, bye_flag, round
     local room_ended = latest.phase == "ended"
     local player_ended = room_ended or latest.active == false
     local place = latest.place or snap.place
-    local title = player_ended and not historical_duel
-        and (place == 1 and (ses.mode == "friend_duel" and "1v1 决斗获胜！" or "八人锦标赛夺冠！")
+    local victory = player_ended and place == 1
+    local show_finale = player_ended and not historical_duel
+    local title = show_finale
+        and (victory and (ses.mode == "friend_duel" and "1v1 决斗获胜！" or "八人锦标赛夺冠！")
             or string.format("止步第 %d 名", place or #standings))
         or adapter.OUTCOME_LABELS[outcome]
+    local finale_state = nil
+    if show_finale then
+        if ses.mode == "friend_duel" then
+            finale_state = victory and "duel_victory" or "duel_eliminated"
+        else
+            finale_state = victory and "solo_champion" or "solo_eliminated"
+        end
+    end
     local is_server = auth == "server"
     local wins, wins_unknown, own_wins = adapter.own_wins(ses, latest, me.wins or 0)
     local can_next = not player_ended and (not is_server or (ses.mode == "friend_duel" and not latest.continued))
+    local pre_l, post_l, dl, pre_w, post_w, dw = resolve_deltas(hud, lives, wins, outcome == "bye")
     return {
         mode = ses.mode, authority = auth, authority_label = adapter.AUTHORITY_LABELS[auth],
         round = round, outcome = outcome,
         outcome_label = adapter.OUTCOME_LABELS[outcome] or tostring(outcome),
-        final_title = title, historical_duel = historical_duel, bye = outcome == "bye", ended = player_ended,
-        room_ended = room_ended, victory = player_ended and place == 1,
+        final_title = title, finale_state = finale_state,
+        historical_duel = historical_duel, bye = outcome == "bye", ended = player_ended,
+        room_ended = room_ended, victory = victory,
         wins = wins, wins_unknown = wins_unknown, own_wins = own_wins, lives = lives,
+        pre_lives = pre_l, post_lives = post_l, lives_delta = dl,
+        pre_wins = pre_w, post_wins = post_w, wins_delta = dw,
         max_lives = ses.room and ses.room.starting_lives or ses.starting_lives or 5,
         place = place, winner_seat = latest.winner or snap.winner, reason = latest.reason or snap.reason,
         remaining = latest.remaining,
+        lineup_snapshot = lineup,
         surviving_team = outcome == "bye" and {} or final_board.player,
         enemy_surviving_team = outcome == "bye" and {} or final_board.enemy,
         standings = standings, can_replay_battle = outcome ~= "bye" and battle_ctrl:has_battle(),

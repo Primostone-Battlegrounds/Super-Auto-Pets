@@ -1105,6 +1105,265 @@ tests.ws1_coach_and_tooltip_polish = function()
     assert(c_sel.shop_ctrl.selection == nil, "submit_turn must clear shop selection")
 end
 
+-- 11. CP2-B: O6 Almanac (106 items + tier=0 non-tier + Shop round-trip), 8-Row Leaderboard, 2-Layer Settings,
+-- O7 Round Settlement (real delta & bye) + 4-State Finale + immutable 5-slot business lineup_snapshot + anti-duplicate accounting.
+function tests.cp2b_almanac_leaderboard_settings_settlement()
+    local adapter = require("turtle_session_adapter")
+    local petpedia = require("turtle_petpedia")
+    local common = require("turtle_ui_common")
+    local ui_overlays = require("turtle_ui_overlays")
+    local ui_shop = require("turtle_ui_shop")
+
+    -- (a) O6 Almanac: 106 entries, tier=1..6, explicit tier=0 non-tier (11 perks, zero fake tiers), clear_tier
+    local c = client_mod.new({seed = 101})
+    assert(c:start_mode("arena", {seed = 101}))
+    assert(c:open_petpedia())
+    local pv = c:view_model().petpedia
+    assert(pv.counts.all == 106 and pv.counts.pets == 60 and pv.counts.rare == 1
+        and pv.counts.tokens == 7 and pv.counts.foods == 27 and pv.counts.perks == 11 and pv.counts.t0 == 11,
+        "Almanac must expose exact 106-item category counts and t0=11")
+    assert(pv.total == 106 and pv.page_size == 10 and pv.total_pages == 11)
+    local seen_ids = {}
+    for p = 1, pv.total_pages do
+        c:set_petpedia_filter({page = p})
+        for _, item in ipairs(c:view_model().petpedia.items) do
+            seen_ids[item.kind .. ":" .. item.id] = true
+        end
+    end
+    local count_seen = 0
+    for _ in pairs(seen_ids) do count_seen = count_seen + 1 end
+    assert(count_seen == 106, "paging 10/page must reach all 106 entries, reached " .. count_seen)
+    assert(seen_ids["rare:sloth"] == true, "Sloth must exist as rare:sloth")
+    -- Non-tier filter (tier=0) holds all 11 equipment perks, none with fake tier 1..6
+    c:set_petpedia_filter({category = "all", tier = 0})
+    local t0 = c:view_model().petpedia
+    assert(t0.tier == 0 and t0.total == 11, "tier=0 must filter all 11 non-tier equipment perks")
+    for _, item in ipairs(t0.items) do
+        assert(item.kind == "perk" and item.tier == 0, "tier=0 item must be real non-tier perk")
+    end
+    c:set_petpedia_filter({clear_tier = true})
+    assert(c:view_model().petpedia.tier == nil and c:view_model().petpedia.total == 106)
+    -- Petpedia -> Shop round-trip restores Tooltip geometry (424, 58, 400x212) and panels
+    local function mk_node()
+        local ch = {}
+        local n = {visible = true, active = true, text = "", x = 0, y = 0, w = 0, h = 0}
+        function n:GetChild(name)
+            if not ch[name] then ch[name] = mk_node() end
+            return ch[name]
+        end
+        function n:FindChild(path)
+            local cur = self
+            for part in tostring(path):gmatch("[^/]+") do cur = cur:GetChild(part) end
+            return cur
+        end
+        function n:SetVisible(v) self.visible = v end
+        function n:SetActive(v) self.active = v end
+        function n:SetAnchoredPosition(x, y) self.x, self.y = x, y end
+        function n:SetSizeDelta(w, h) self.w, self.h = w, h end
+        function n:SetImage() end
+        return n
+    end
+    local st = mk_node()
+    local placed = {}
+    local pl = {
+        begin_frame = function() placed = {} end,
+        end_frame = function() end,
+        clear_all = function() placed = {} end,
+        place = function(key, id, kind) placed[key] = {id = id, kind = kind} end,
+    }
+    local prev_enum = _G.Enum
+    _G.Enum = {ImageSource = {StaticReference = 0}}
+    ui_overlays.render_petpedia(st, pl, c:view_model())
+    assert(placed.codex_preview ~= nil and placed.codex_1 ~= nil and placed.codex_10 ~= nil,
+        "10-tile Almanac must place detail preview + 10 portrait tiles")
+    assert(c:close_petpedia() and c:view_model().screen == "shop")
+    ui_shop.render(st, pl, c:view_model())
+    _G.Enum = prev_enum
+    local tip = st:GetChild("ShopFront"):GetChild("Tooltip")
+    assert(tip.x == 424 and tip.y == 58 and tip.w == 400 and tip.h == 212,
+        "closing Almanac back to Shop must restore fixed Tooltip (424,58,400x212)")
+    -- Petpedia browsing never emits achievements or scores
+    assert(c:view_model().completed_run == nil)
+
+    -- (b) O6 2-Layer Settings & Novice Coach skip/re-enable
+    assert(c:open_settings() and c:view_model().settings_open and not c:view_model().settings_more)
+    assert(c:toggle_settings_more(true) and c:view_model().settings_more == true)
+    assert(c:update_settings({audio_mode = "sfx", screen_shake = false, reduce_flash = true, beginner_tips = false}))
+    assert(not c:view_model().coach.active)
+    assert(c:update_settings({beginner_tips = true}) and c:view_model().coach.active)
+    assert(c:close_settings() and not c:view_model().settings_open and not c:view_model().settings_more)
+
+    -- (c) O6 8-Row Leaderboard & Arena isolation
+    assert(c:view_model().hud.mode == "arena" and #c:view_model().standings == 0)
+    local room = client_mod.new({seed = 102, player_name = "测试房主"})
+    assert(room:start_mode("solo_room", {seed = 102}))
+    assert(#room:view_model().standings == 8, "solo_room starts with 8 seats")
+    local alive0 = 0
+    for _, row in ipairs(room:view_model().standings) do if not row.eliminated then alive0 = alive0 + 1 end end
+    assert(alive0 == 8, "all 8 seats start alive")
+
+    -- (d) O7 Round Settlement: real multi-life delta + bye (can_replay_battle=false hides Replay)
+    local function mk_bc(has_battle, hud_snap)
+        return {
+            has_battle = function() return has_battle == true end,
+            final_board = function() return {player = {}, enemy = {}} end,
+            meta = {hud_snapshot = hud_snap},
+        }
+    end
+    local s_loss2 = adapter.build_settlement({
+        mode = "arena", authority = "local", lineup_snapshot = {},
+        run = {
+            snapshot = function()
+                return {round = 5, wins = 2, lives = 3, max_lives = 5, phase = "settlement",
+                    battle = {outcome = "loss", opponent_name = "铁甲队"}}
+            end,
+        },
+    }, mk_bc(true, {pre = {player = {lives = 5, wins = 2}}, post = {player = {lives = 3, wins = 2}}}), "测试")
+    assert(s_loss2.lives_delta == -2 and s_loss2.pre_lives == 5 and s_loss2.post_lives == 3,
+        "classic multi-life loss must report real -2 delta, never hardcoded -1")
+    local s_bye = adapter.build_settlement({
+        mode = "solo_room", authority = "local_solo_room", lineup_snapshot = {},
+        remote_snapshot = {
+            round = 3, phase = "settlement", active = true, seat = 1, lives = 4, max_lives = 5,
+            seats = {{seat = 1, name = "测试房主", lives = 4, wins = 1, active = true}},
+        },
+    }, mk_bc(false, nil), "测试房主", true)
+    assert(s_bye.bye == true and s_bye.can_replay_battle == false)
+    ui_overlays.render_settlement(st, pl, {settlement = s_bye, hud = {mode = "solo_room"}})
+    assert(not st:GetChild("SettlementFront"):GetChild("BtnReplayHit").active, "bye settlement must hide Replay")
+
+    -- (e) O7 Immutable 5-slot business lineup_snapshot (empty slots + perk + level preserved, NOT battle summons)
+    local c_snap = client_mod.new({seed = 103})
+    assert(c_snap:start_mode("arena", {seed = 103}))
+    local shop = c_snap.session.run.shop
+    shop.team = {}
+    shop:summon_shop("deer", 1)
+    shop.team[1].perk = "honey"
+    shop.team[1].attack, shop.team[1].health = 7, 6
+    shop:summon_shop("ant", 2)
+    shop.team[2].level, shop.team[2].xp = 2, 2
+    assert(c_snap:submit_turn())
+    assert(c_snap:skip_battle())
+    local snap = c_snap:view_model().settlement.lineup_snapshot
+    assert(snap and #snap == 5, "lineup_snapshot must always contain 5 fixed slots")
+    assert(snap[1].empty == false and snap[1].id == "deer" and snap[1].perk == "honey" and snap[1].attack == 7)
+    assert(snap[2].empty == false and snap[2].id == "ant" and snap[2].level == 2 and snap[2].xp == 2)
+    assert(snap[3].empty == true and snap[4].empty == true and snap[5].empty == true, "empty slots 3-5 must be preserved")
+    local sparse = adapter.capture_lineup_snapshot({
+        team = {
+            [1] = {id = "deer", perk = "honey", attack = 7, health = 6, level = 1, xp = 0},
+            [3] = {id = "ant", level = 2, xp = 2, attack = 3, health = 2},
+        },
+    })
+    assert(#sparse == 5 and sparse[1].id == "deer" and sparse[2].empty == true and sparse[3].id == "ant"
+        and sparse[4].empty == true and sparse[5].empty == true, "sparse empty slot 2 must be preserved")
+
+    -- (f) O7 All 4 Finale states + solo_room eliminated BtnFastForward vs Restart + anti-duplicate accounting
+    local finale_cases = {
+        {
+            want = "arena_victory", mode = "arena",
+            ses = {
+                mode = "arena", authority = "local", lineup_snapshot = snap,
+                run = {snapshot = function() return {round = 12, wins = 10, lives = 3, max_lives = 5, phase = "ended", battle = {outcome = "win"}} end},
+            },
+        },
+        {
+            want = "arena_eliminated", mode = "arena",
+            ses = {
+                mode = "arena", authority = "local", lineup_snapshot = snap,
+                run = {snapshot = function() return {round = 7, wins = 4, lives = 0, max_lives = 5, phase = "ended", battle = {outcome = "loss"}} end},
+            },
+        },
+        {
+            want = "solo_champion", mode = "solo_room",
+            ses = {
+                mode = "solo_room", authority = "local_solo_room", lineup_snapshot = snap,
+                remote_snapshot = {
+                    round = 10, phase = "ended", active = true, seat = 1, lives = 2, max_lives = 5, place = 1,
+                    seats = {{seat = 1, name = "测试", lives = 2, wins = 7, active = true, place = 1, outcome = "win"}},
+                },
+            },
+        },
+        {
+            want = "solo_eliminated", mode = "solo_room",
+            ses = {
+                mode = "solo_room", authority = "local_solo_room", lineup_snapshot = snap,
+                remote_snapshot = {
+                    round = 6, phase = "settlement", active = false, seat = 1, lives = 0, max_lives = 5, place = 5,
+                    seats = {
+                        {seat = 1, name = "测试", lives = 0, wins = 2, active = false, place = 5, outcome = "loss"},
+                        {seat = 2, name = "对手", lives = 3, wins = 4, active = true},
+                    },
+                },
+            },
+        },
+    }
+    for _, fc in ipairs(finale_cases) do
+        local fin = adapter.build_settlement(fc.ses, mk_bc(true, nil), "测试", false)
+        assert(fin.finale_state == fc.want, "expected finale_state=" .. fc.want .. ", got " .. tostring(fin.finale_state))
+        ui_overlays.render_settlement(st, pl, {settlement = fin, hud = {mode = fc.mode}, team_name = "星光队"})
+        local sf = st:GetChild("SettlementFront")
+        assert(sf:GetChild("BtnNextRoundLabel").text == "再来一局", "finale primary button must be 再来一局, never 下一轮")
+        if fc.want == "solo_eliminated" then
+            assert(sf:GetChild("BtnFastForwardHit").active == true, "solo_eliminated before room end must expose BtnFastForward")
+            assert(sf:GetChild("BtnFastForwardLabel").text == "快进查看房间最终排行")
+        elseif fc.want == "solo_champion" then
+            assert(sf:GetChild("BtnFastForwardHit").active == true, "solo_champion exposes final room standings button")
+            assert(sf:GetChild("BtnFastForwardLabel").text == "查看房间最终排行")
+        else
+            assert(sf:GetChild("BtnFastForwardHit").active == false, "arena finale hides room standings fast-forward")
+        end
+    end
+
+    -- Anti-duplicate accounting: replay + skip never double-counts wins/lives/completed_run; Restart clears old completed_run
+    local r_fin = client_mod.new({seed = 104})
+    assert(r_fin:start_mode("solo_room", {seed = 104}))
+    local ps = r_fin.session.room.seats[r_fin.session.seat]
+    ps.lives = 1
+    assert(r_fin:buy_pet(1))
+    -- Force player elimination while room still has other players alive
+    ps.store.team[1].attack = 1
+    ps.store.team[1].health = 1
+    local tries = 0
+    while r_fin.session and not (r_fin:view_model().settlement and r_fin:view_model().settlement.ended) and tries < 25 do
+        tries = tries + 1
+        if r_fin.screen == "shop" then
+            if #ps.store.team == 0 then r_fin:buy_pet(1) end
+            ps.store.team[1].attack = 1
+            ps.store.team[1].health = 1
+            r_fin:submit_turn()
+        elseif r_fin.screen == "battle" then
+            r_fin:skip_battle()
+        elseif r_fin.screen == "settlement" then
+            r_fin:next_round()
+        end
+    end
+    local set1 = r_fin:view_model().settlement
+    assert(set1 and set1.ended == true)
+    local wins_after, lives_after, round_after, battles_after = set1.wins, set1.lives, set1.round, r_fin.completed_battles
+    local run_rec_1 = r_fin.last_completed_run
+    assert(run_rec_1 ~= nil and r_fin.session.completed_run_recorded == true)
+    local snap_before_replay = r_fin.session.lineup_snapshot
+    assert(snap_before_replay and #snap_before_replay == 5)
+    if set1.can_replay_battle then
+        assert(r_fin:replay_battle() and r_fin.is_replaying_battle == true)
+        assert(r_fin:skip_battle() and r_fin.screen == "settlement" and r_fin.is_replaying_battle == true)
+        local set2 = r_fin:view_model().settlement
+        assert(set2.wins == wins_after and set2.lives == lives_after and set2.round == round_after
+            and r_fin.completed_battles == battles_after,
+            "replaying finale must NEVER double-count wins, lives, rounds, or completed_battles")
+        assert(r_fin.last_completed_run == run_rec_1, "replay must NEVER re-emit completed_run")
+        assert(r_fin.session.lineup_snapshot == snap_before_replay, "replay must NEVER overwrite lineup_snapshot")
+    end
+    if not set1.room_ended then
+        assert(r_fin:fast_forward_room() and r_fin:view_model().settlement.room_ended == true)
+        assert(r_fin.session.lineup_snapshot == snap_before_replay, "fast_forward_room must NEVER overwrite lineup_snapshot")
+    end
+    assert(r_fin:restart() and r_fin.screen == "shop" and r_fin.is_replaying_battle == false)
+    assert(r_fin.last_completed_run == nil, "Restart must clear old completed_run so old scores/achievements are never re-emitted")
+    assert(r_fin:view_model().hud.round == 1 and r_fin:view_model().hud.wins == 0)
+end
+
 local names = {}
 for name in pairs(tests) do names[#names + 1] = name end
 table.sort(names)

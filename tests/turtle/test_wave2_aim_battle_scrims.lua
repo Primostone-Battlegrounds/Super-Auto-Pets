@@ -189,18 +189,22 @@ local function build_full_mock_root()
     end
 
     local sb_ch = {}
-    for _, p in ipairs({"ToggleSound", "ToggleShake", "ToggleFlash", "ToggleSpeed", "ToggleTips"}) do
+    for _, p in ipairs({"ToggleSound", "ToggleShake", "ToggleFlash", "ToggleSpeed", "ToggleTips", "ToggleExtra"}) do
         add_all(sb_ch, make_btn(p))
     end
     local ov_ch = {
         make_node("Scrim", 0, 0, 1280, 720),
         make_node("ScrimHit", 0, 0, 1280, 720),
         make_node("ModalPaper", 0, 0, 760, 444),
+        make_node("ModalHeaderBg", 0, 182, 500, 62),
         make_node("ModalTitle"),
+        make_node("NamePreviewBg", 0, 116, 444, 48),
+        make_node("NamePreviewText", 0, 116, 432, 46),
         make_node("SettingsBody", 0, 10, 520, 286, sb_ch),
         make_node("GuideBody"),
     }
     for i = 1, 7 do ov_ch[#ov_ch + 1] = make_node("OverlayPlate" .. i) end
+    add_all(ov_ch, make_btn("BtnCycleCombo"))
     add_all(ov_ch, make_btn("BtnClose"))
     add_all(ov_ch, make_btn("BtnConfirm"))
     add_all(ov_ch, make_btn("NameCommit"))
@@ -499,11 +503,11 @@ do
     click(stage, "Overlays/BtnCloseHit")
     eq(bf.visible, true, "closing Settings restores reticles while Food1 remains selected")
 
-    -- Submit battle -> TeamNamePicker (R8 un-scrimmed!) -> confirm -> Battle restores ALL 15 BattleFront sprites & hits!
+    -- Submit battle -> TeamNamePicker (scrimmed per teamname.png) -> confirm -> Battle restores ALL 15 BattleFront sprites & hits!
     click(stage, "ShopFront/BtnBattleHit")
     eq(node("Overlays").visible, true, "TeamNamePicker opens on first battle")
     eq(bf.visible, false, "TeamNamePicker tears down food aim reticles")
-    eq(node("Overlays/Scrim").visible, false, "R8: TeamNamePicker must hide Overlays/Scrim (un-scrimmed over meadow)")
+    eq(node("Overlays/Scrim").visible, true, "Baton 2 TeamNamePicker shows Overlays/Scrim per teamname.png")
     eq(node("Overlays/ScrimHit").active, true, "R8: TeamNamePicker keeps ScrimHit active to block underlying shop clicks")
     -- Clicking ScrimHit outside ModalPaper does NOT dismiss TeamNamePicker
     click(stage, "Overlays/ScrimHit", ui_ev(-540, 0))
@@ -558,19 +562,27 @@ do
     eq(node("Overlays").visible, false, "BtnClose dismisses ConfirmLobby")
     eq(node("ModalScrim").visible, true, "R8: Stage/ModalScrim cleanly restored after ConfirmLobby closes")
 
-    -- Advance to Round 2 -> verify TeamNamePicker -> Settings full geometry restoration + ScrimHit dismisses Settings!
+    -- Advance to Round 2 -> verify TeamNamePicker -> 2-layer Settings geometry restoration + ScrimHit dismisses Settings!
     click(stage, "SettlementFront/BtnNextRoundHit")
     eq(app.raw.screen, "shop", "advanced to Round 2 shop")
     click(stage, "TopHud/BtnSettingsHit")
     eq(node("Overlays").visible, true, "Settings opened")
     eq(node("Overlays/Scrim").visible, true, "R8: Settings shows Overlays/Scrim")
     eq(node("Overlays/ScrimHit").active, true, "R8: Settings activates ScrimHit")
-    eq(node("Overlays/ModalPaper").w, 760, "ModalPaper width restored")
-    eq(node("Overlays/ModalPaper").h, 444, "ModalPaper height restored")
+    eq(node("Overlays/ModalPaper").w, 440, "Primary Settings ModalPaper width = 440")
+    eq(node("Overlays/ModalPaper").h, 270, "Primary Settings ModalPaper height = 270")
     eq(node("Overlays/BtnCloseLabel").x, 0, "BtnClose x restored after TeamNamePicker")
-    eq(node("Overlays/BtnCloseLabel").y, -167, "BtnClose y restored after TeamNamePicker")
-    eq(node("Overlays/SettingsBody/ToggleFlashLabel").visible, true, "ToggleFlash visible after TeamNamePicker")
-    for _, key in ipairs({"ToggleSound", "ToggleShake", "ToggleFlash", "ToggleSpeed", "ToggleTips"}) do
+    eq(node("Overlays/BtnCloseLabel").y, -95, "Primary Settings BtnClose y = -95")
+    eq(node("Overlays/SettingsBody/ToggleSoundHit").w, 92, "Primary 1x width = 92")
+    click(stage, "Overlays/SettingsBody/ToggleShakeHit")
+    eq(app.raw.settings.default_speed, 2, "Primary 2x button updates default_speed = 2")
+    -- Toggle into secondary "更多设置" layer
+    click(stage, "Overlays/SettingsBody/ToggleExtraHit")
+    eq(app.raw.settings_more, true, "ToggleExtra opens More Settings layer")
+    eq(node("Overlays/ModalPaper").w, 500, "More Settings ModalPaper width = 500")
+    eq(node("Overlays/ModalPaper").h, 444, "More Settings ModalPaper height = 444")
+    eq(node("Overlays/SettingsBody/ToggleFlashLabel").visible, true, "ToggleFlash visible in More Settings")
+    for _, key in ipairs({"ToggleSound", "ToggleShake", "ToggleFlash", "ToggleTips"}) do
         eq(node("Overlays/SettingsBody/" .. key .. "Hit").w, 430, key .. " width restored to 430")
         eq(node("Overlays/SettingsBody/" .. key .. "Hit").x, 0, key .. " x restored to 0")
     end

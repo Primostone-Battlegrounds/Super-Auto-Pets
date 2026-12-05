@@ -148,17 +148,21 @@ local function build_mock_root()
         add_all(lobby_ch, make_btn(b))
     end
 
-    local codex_base = {}
+    local codex_base = { make_node("DetailStage"), make_node("DetailCircle"), make_node("RowDieBg1"), make_node("RowDieBg2") }
     local codex_front = {
         make_node("Counts"), make_node("PageInfo"), make_node("DetailHeader"),
         make_node("DetailStats"), make_node("DetailSkills"),
+        make_node("RowHead1"), make_node("RowHead2"),
     }
-    for _, b in ipairs({"BtnClose", "TabPets", "TabRare", "TabTokens", "TabFoods", "TabPerks",
+    for _, b in ipairs({"BtnClose", "TabAll", "TabPets", "TabRare", "TabTokens", "TabFoods", "TabPerks",
         "BtnTierFilter", "BtnPrevPage", "BtnNextPage"}) do
         add_all(codex_front, make_btn(b))
     end
-    for i = 1, 6 do
-        codex_base[i] = make_node("Card" .. i)
+    for i = 0, 6 do
+        add_all(codex_front, make_btn("TierDie" .. i))
+    end
+    for i = 1, 10 do
+        codex_base[#codex_base + 1] = make_node("Card" .. i)
         codex_front[#codex_front + 1] = make_node("CardHit" .. i)
         codex_front[#codex_front + 1] = make_node("CardLabel" .. i)
     end
@@ -187,18 +191,21 @@ local function build_mock_root()
     for _, b in ipairs({"BtnReroll", "BtnCtxPrimary", "BtnCtxAction", "BtnBattle"}) do add_all(sf_ch, make_btn(b)) end
 
     local ov_ch = {
-        make_node("Scrim"), make_node("ScrimHit"), make_node("ModalPaper"), make_node("ModalTitle"),
+        make_node("Scrim"), make_node("ScrimHit"), make_node("ModalPaper"), make_node("ModalHeaderBg"), make_node("ModalTitle"),
+        make_node("NamePreviewBg"), make_node("NamePreviewText"),
         make_node("SettingsBody", 0, 0, 0, 0, {
             make_node("ToggleSoundLabel"), make_node("ToggleSoundHit"),
             make_node("ToggleShakeLabel"), make_node("ToggleShakeHit"),
             make_node("ToggleFlashLabel"), make_node("ToggleFlashHit"),
             make_node("ToggleSpeedLabel"), make_node("ToggleSpeedHit"),
             make_node("ToggleTipsLabel"), make_node("ToggleTipsHit"),
+            make_node("ToggleExtraLabel"), make_node("ToggleExtraHit"),
         }),
         make_node("GuideBody"),
     }
     add_all(ov_ch, make_btn("BtnClose"))
     add_all(ov_ch, make_btn("BtnConfirm"))
+    add_all(ov_ch, make_btn("BtnCycleCombo"))
 
     local bf_ch = {
         make_node("PlayerTag"), make_node("EnemyTag"), make_node("EventText"),
@@ -1508,20 +1515,22 @@ click("TopHud/BtnLobbyHit")
 click("Overlays/BtnConfirmHit")
 assert(path("LobbyFront").visible)
 click("LobbyFront/BtnCodexHit")
-assert(path("PetpediaFront/TabPetsLabel").text == "宠物 (60)")
-assert(path("PetpediaFront/PageInfo").text == "第 1 / 10 页")
+assert(path("PetpediaFront/TabAllLabel").text == "全部 106")
+assert(path("PetpediaFront/TabPetsLabel").text == "宠物 60")
+assert(path("PetpediaFront/PageInfo").text == "第 1 / 11 页")
 click("PetpediaFront/BtnNextPageHit")
-assert(path("PetpediaFront/PageInfo").text == "第 2 / 10 页")
+assert(path("PetpediaFront/PageInfo").text == "第 2 / 11 页")
 click("PetpediaFront/CardHit2")
 click("PetpediaFront/TabFoodsHit")
-assert(path("PetpediaFront/TabFoodsLabel").text == "食物 (27)")
-assert(path("PetpediaFront/PageInfo").text == "第 1 / 5 页")
+assert(path("PetpediaFront/TabFoodsLabel").text == "食物 27")
+assert(path("PetpediaFront/PageInfo").text == "第 1 / 3 页")
 local first_food = test_client:view_model().petpedia.items[1]
 assert(first_food and require("autopets.turtle.catalog").food_by_id[first_food.id])
 assert(path("PetpediaFront/DetailHeader").text == first_food.name)
-assert(not path("PetpediaFront/BtnTierFilterHit").active)
-for _, tab in ipairs({"Rare", "Tokens", "Perks"}) do
-    assert(path("PetpediaFront/Tab" .. tab .. "Hit").listeners.CursorClick ~= nil, "all 5 Petpedia tabs must stay active")
+click("PetpediaFront/TierDie0Hit")
+assert(test_client:view_model().petpedia.total == 11, "TierDie0 must filter all 11 non-tier equipment perks")
+for _, tab in ipairs({"All", "Pets", "Rare", "Tokens", "Foods", "Perks"}) do
+    assert(path("PetpediaFront/Tab" .. tab .. "Hit").listeners.CursorClick ~= nil, "all 6 Petpedia tabs must stay active")
 end
 click("PetpediaFront/BtnCloseHit")
 assert(path("LobbyFront").visible)
