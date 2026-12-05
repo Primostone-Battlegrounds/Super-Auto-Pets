@@ -849,7 +849,8 @@ function M.new_audio()
         local preemptable = entry == nil or entry.preemptable ~= false
         local dur_s = entry and (entry.durationMs / 1000) or 1.2
         local occ_s = entry and (entry.occupancyMs / 1000) or 0.12
-        return sid, key_tag, prio, min_gap, preemptable, dur_s, occ_s
+        local cat = entry and entry.category or nil
+        return sid, key_tag, prio, min_gap, preemptable, dur_s, occ_s, cat
     end
 
     function audio.play(key_or_id, enabled, prio_override)
@@ -909,16 +910,17 @@ function M.new_audio()
         end
         local by_key, ordered = {}, {}
         for i = 1, #cues do
-            local sid, key_tag, prio = resolve_cue(cues[i])
+            local sid, key_tag, prio, _, _, _, _, cat = resolve_cue(cues[i])
             if sid then
                 local existing = by_key[key_tag]
                 if not existing then
-                    local item = { cue = cues[i], key = key_tag, prio = prio, order = #ordered + 1 }
+                    local item = { cue = cues[i], key = key_tag, prio = prio, cat = cat, order = #ordered + 1 }
                     by_key[key_tag] = item
                     ordered[#ordered + 1] = item
                 elseif prio > existing.prio then
                     existing.cue = cues[i]
                     existing.prio = prio
+                    existing.cat = cat
                 end
             end
         end
@@ -926,11 +928,15 @@ function M.new_audio()
             if a.prio ~= b.prio then return a.prio > b.prio end
             return a.order < b.order
         end)
-        local played = 0
+        local played, played_combat = 0, false
         for i = 1, #ordered do
             if played >= MAX_VOICES then break end
-            if audio.play(ordered[i].cue, enabled) then
-                played = played + 1
+            local is_combat = ordered[i].cat == "combat"
+            if not (is_combat and played_combat) then
+                if audio.play(ordered[i].cue, enabled) then
+                    played = played + 1
+                    if is_combat then played_combat = true end
+                end
             end
         end
         return played

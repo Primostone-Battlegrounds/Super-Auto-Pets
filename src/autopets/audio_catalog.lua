@@ -52,19 +52,19 @@ local RAW_CUES = {
     gold_refill  = { 50222,  5, 180, 140,   0, "shop",   1768, true  },
     unlock_tier  = { 50923,  7, 240, 180,   0, "shop",   1167, true  },
 
-    -- Combat & Abilities (warm physical thumps, woody shields, soft leaf faint)
+    -- Combat & Abilities (crisp short impact 40113, woody shields, soft short non-melee faint)
     start_clash  = { 30001,  5, 220, 140,   0, "combat",  709, true  },
     impact       = { 40113,  6, 120,  96, 180, "combat",  501, true  },
     melee_hit    = { 40113,  6, 120,  96, 180, "combat",  501, true  },
-    heavy_impact = { 40114,  7, 140, 110, 180, "combat",  765, true  },
+    heavy_impact = { 40113,  6, 140, 110, 180, "combat",  501, true  },
     hurt         = { 30004,  5, 120,  90,   0, "combat",  500, true  },
     snipe_launch = { 40034,  4, 120,  90,   0, "combat",  536, true  },
     snipe        = { 40118,  5, 130,  96,   0, "combat",  829, true  },
-    splash       = { 40117,  5, 140, 100,   0, "combat", 1400, true  },
+    splash       = { 30004,  5, 140, 100,   0, "combat",  500, true  },
     guard        = { 40322,  7, 130,  96,   0, "combat",  612, true  },
     shield_block = { 40322,  7, 130,  96,   0, "combat",  612, true  },
     shield_gain  = { 50516,  5, 140, 100,   0, "combat", 2013, true  },
-    shield_break = { 50467,  7, 140, 120,   0, "combat", 1065, true  },
+    shield_break = { 50467,  8, 140, 120,   0, "combat", 1065, true  },
     skill        = { 50932,  3, 120,  90,   0, "combat", 1223, true  },
     buff         = { 50935,  4, 130,  96,   0, "combat",  785, true  },
     boost        = { 50884,  4, 110,  80,   0, "combat",  152, true  },
@@ -72,7 +72,7 @@ local RAW_CUES = {
     summon       = { 50900,  5, 130, 100,   0, "combat",  775, true  },
     swallow      = { 10034,  5, 140, 110,   0, "combat",  760, true  },
     transform    = { 50515,  5, 150, 120,   0, "combat", 2403, true  },
-    faint        = { 50510,  6, 140, 100,   0, "combat", 1333, true  },
+    faint        = { 50945,  6, 140, 100,   0, "combat",  314, true  },
 
     -- Outcomes & Meta Progression (velvety resolutions, protected stingers)
     victory      = { 50926,  9, 450, 320,   0, "outcome", 1977, false },

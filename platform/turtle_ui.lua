@@ -1072,13 +1072,17 @@ local function wire_all()
 
     -- Battle Playback
     on_click("BattleFront/BtnPrevHit", function() app.step_battle_prev() end)
-    on_click("BattleFront/BtnPauseHit", function() app.toggle_battle_pause() end)
+    on_click("BattleFront/BtnPauseHit", function()
+        app.toggle_battle_pause()
+        if raw_client and raw_client.battle_ctrl and raw_client.battle_ctrl.paused and audio then audio.stop() end
+    end)
     on_click("BattleFront/BtnNextHit", function() app.step_battle_next() end)
     on_click("BattleFront/BtnSpeedHit", function()
         local cur = raw_client.battle_ctrl and raw_client.battle_ctrl.speed or 1
         app.set_battle_speed(cur == 1 and 2 or cur == 2 and 3 or 1)
     end)
     on_click("BattleFront/BtnSkipHit", function()
+        if audio then audio.stop() end
         app.skip_battle()
         local bc = raw_client and raw_client.battle_ctrl
         local cues = bc and ((bc.pending_sounds and #bc.pending_sounds > 0 and bc.pending_sounds) or bc.pending_sound or bc.last_sound)

@@ -91,7 +91,7 @@
   - 对照 Steam/WebGL 原版 1x 节拍校准 `PACES.comfortable`：
     - 核心事件时长：`start = 520ms`、`attack = 780ms`（`windup 175 / lungeEnd 335 / hitstopEnd 445 / recoilEnd 565 / settleEnd 680`，`normalHitstopEnd = 405ms`）、`damage = 260ms`、`buff = 400ms`、`perk/shield = 340ms`、`summon = 480ms`、`faint = 440ms`、`skill/knock_out = 360ms`、`snipe = 460ms`、`swallow/transform = 340ms`、`result = 440ms`。
     - 移位与飘字：`shiftDur = 300ms`、`popupDur = 620ms`、`kbAtkDur / kbSlotDur = 520ms`；收尾等待压缩冗余留白至 `tailMs = 420ms`，空板终局保持 `emptyTailMs = 180ms`。
-  - **时间推进与音频纪律**：战斗回放严格执行单次 `dt * speed` 乘法推进（1x / 2x / 3x 等比线性缩放）；`turtle_ui_common.lua` 2 声道自然尾音仲裁器按真实挂钟时间节流冷却，高倍速不产生破音或堆叠爆音；确定性战斗结算与 64 种子跨 Lua 5.3/5.4 回放结果完全不变。
+  - **时间推进与音频纪律（长期产品规范）**：战斗回放严格执行单次 `dt * speed` 乘法推进（1x / 2x / 3x 等比线性缩放）；**战斗打击感来自清晰瞬间反馈而非音效叠加堆砌**：保留既有清脆短促的碰撞主音 `impact` / `heavy_impact`（`40113`，总长 501ms / 有效发声 210ms），近战致死交锋不再于 70–110ms 后叠加冗长阵亡/受击叠音；`faint` 仅服务独立非近战阵亡与商店药丸并采用短促轻折音（`50945`，314ms），`splash` 改用柔和短闷击（`30004`，有效 300ms）取代 1400ms 长尾；`turtle_ui_common.lua` 2 声道自然尾音仲裁器在同一帧战斗批次内仅派发单条最高优语义打击音（`shield_break` > `shield_block` > `impact`），完整保留独立技能伤害、护盾、召唤等有效反馈，并在暂停、跳过、静音与切后台时立即停止活跃尾音；确定性战斗结算与 64 种子跨 Lua 5.3/5.4 回放结果完全不变。
 
 ---
 

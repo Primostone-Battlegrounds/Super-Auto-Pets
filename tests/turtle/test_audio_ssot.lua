@@ -282,5 +282,95 @@ with_mock_game(function(played, stopped, alive_map)
     eq(aud.active_count(), 0)
 end)
 
+-- 6. TASK-69: Battle Audio Clarity (preserve crisp 40113 impact, eliminate melee faint/hurt stacking & long tails,
+--    cap simultaneous combat cues to 1 per batch, and verify 1x/2x/3x, pause, skip, and mute lifecycles)
+do
+    local engine = require("autopets.turtle.engine")
+    local bctrl_mod = require("turtle_battle_controller")
+
+    -- 6a. Crisp impact preserved; long-tail noisy combat assets replaced
+    eq(audio_catalog.SOUND_IDS.impact, 40113, "impact must preserve crisp 40113")
+    eq(audio_catalog.SOUND_IDS.heavy_impact, 40113, "heavy_impact must preserve crisp 40113 instead of 765ms 40114")
+    eq(audio_catalog.SOUND_IDS.faint, 50945, "faint must use short 314ms 50945 instead of 1333ms 50510")
+    eq(audio_catalog.SOUND_IDS.splash, 30004, "splash must use soft 500ms 30004 instead of 1400ms 40117")
+    assert(audio_catalog.get("faint").durationMs <= 350, "faint durationMs must stay short (<= 350ms)")
+
+    -- 6b. play_batch dispatches at most 1 combat cue per simultaneous tick (shield_break > shield_block > impact),
+    --     while still allowing combat + outcome coexistence
+    with_mock_game(function(played, stopped)
+        local aud = common.new_audio()
+        local n1 = aud.play_batch({ "impact", "shield_block", "shield_break" }, true)
+        eq(n1, 1, "same-tick combat batch must dispatch exactly 1 top-priority combat cue")
+        eq(played[1].id, audio_catalog.SOUND_IDS.shield_break, "shield_break wins over shield_block & impact")
+        eq(#stopped, 0)
+
+        aud.tick(0.20)
+        local n2 = aud.play_batch({ "impact", "shield_block" }, true)
+        eq(n2, 1, "Garlic same-tick combat batch dispatches single shield_block without stacking impact")
+        eq(played[2].id, audio_catalog.SOUND_IDS.shield_block, "shield_block wins over impact")
+
+        aud.stop()
+        local n3 = aud.play_batch({ "impact", "victory" }, true)
+        eq(n3, 2, "combat + outcome batch still uses both voices cleanly")
+    end)
+
+    -- 6c. Melee clashes (light, heavy, single kill, mutual kill) emit ZERO redundant melee faint or hurt
+    for _, sc in ipairs({
+        { name = "light", p = {{id="fish", attack=2, health=5}}, e = {{id="fish", attack=2, health=5}} },
+        { name = "heavy", p = {{id="fish", attack=12, health=20}}, e = {{id="fish", attack=12, health=20}} },
+        { name = "single_kill", p = {{id="fish", attack=3, health=5}}, e = {{id="ant", attack=2, health=2}} },
+        { name = "mutual_kill", p = {{id="fish", attack=3, health=2}}, e = {{id="fish", attack=3, health=2}} },
+    }) do
+        local res = engine.resolve(sc.p, sc.e, 42)
+        local plan = juice.compile(res.events, res.opening_board, { pace = "comfortable" })
+        local saw_impact = false
+        for _, s in ipairs(plan.sounds) do
+            if s.soundKey == "impact" or s.soundKey == "heavy_impact" then saw_impact = true end
+            assert(s.soundKey ~= "faint", sc.name .. " melee clash must not stack faint behind impact")
+            assert(s.soundKey ~= "hurt", sc.name .. " melee clash must not emit redundant hurt")
+        end
+        assert(saw_impact, sc.name .. " must retain crisp impact/heavy_impact")
+    end
+
+    -- 6d. Independent skill damage (mosquito snipe), shield, summon & non-melee faint remain intact across 1x/2x/3x
+    local catalog = require("autopets.turtle.catalog")
+    local chain_res = engine.resolve(
+        {{id="cricket", attack=3, health=2, level=1, perk="melon"}, {id="mosquito", attack=2, health=2, level=1}, {id="fish", attack=3, health=3, level=1}},
+        {{id="ant", attack=2, health=1, level=1, perk="honey"}, {id="crab", attack=3, health=4, level=1, perk="garlic"}, {id="horse", attack=2, health=2, level=1}},
+        42, catalog
+    )
+    for _, sp in ipairs({ 1, 2, 3 }) do
+        with_mock_game(function(played, _, alive_map)
+            local aud = common.new_audio()
+            local bc = bctrl_mod.new({ speed = sp })
+            assert(bc:load(chain_res.events))
+            local saw_snipe, saw_summon, saw_shield, saw_impact = false, false, false, false
+            for _ = 1, 1500 do
+                aud.tick(1 / 60)
+                bc:update(1 / 60)
+                if bc.pending_sounds and #bc.pending_sounds > 0 then
+                    for _, c in ipairs(bc.pending_sounds) do
+                        if c.soundKey == "snipe" or c.soundKey == "snipe_launch" then saw_snipe = true end
+                        if c.soundKey == "summon" then saw_summon = true end
+                        if c.soundKey == "shield_break" or c.soundKey == "shield_block" then saw_shield = true end
+                        if c.soundKey == "impact" or c.soundKey == "heavy_impact" then saw_impact = true end
+                    end
+                    aud.play_batch(bc.pending_sounds, true)
+                end
+                if bc.finished then break end
+            end
+            assert(saw_snipe and saw_summon and saw_shield and saw_impact,
+                "speed " .. sp .. "x must retain independent snipe, summon, shield, and impact feedback")
+            assert(#played > 0, "speed " .. sp .. "x played cues")
+            -- Pause & Skip stop active audio; Mute blocks all playback
+            aud.stop()
+            eq(aud.active_count(), 0, "pause/skip audio.stop clears active voices at " .. sp .. "x")
+            local before_mute = #played
+            eq(aud.play_batch({ "impact", "summon" }, false), 0, "mute blocks batch at " .. sp .. "x")
+            eq(#played, before_mute, "mute must emit zero PlayAudio2D calls")
+        end)
+    end
+end
+
 print(string.format("ALL AUDIO SSOT & 2-VOICE ARBITER TESTS PASSED (%s, keys=%d, live_sounds_json=%d)",
     _VERSION, #all_keys, live_count))
