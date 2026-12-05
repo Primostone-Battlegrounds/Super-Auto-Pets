@@ -448,10 +448,12 @@ test('Turtle Baton 2 preserves 13-slot PortraitPool, 44L Tooltip, Z-order bases,
       assert.ok(slot.children.length <= MAX_DIRECT_CHILDREN, `${label} ${slot.name} children <= 48`);
     });
 
-    // Fixed upper-right Tooltip (424, 58, 400x212) with 44L PreviewPortrait
+    // Layout starts with one hidden detail card and no cursor targets inside it.
     const tip = at(layout, 'Stage/ShopFront/Tooltip');
-    assert.deepEqual(tip.position, [LAYOUT_COORDS.shopTooltip.x, LAYOUT_COORDS.shopTooltip.y], `${label} fixed Tooltip pos`);
-    assert.deepEqual(tip.size, [LAYOUT_COORDS.shopTooltip.w, LAYOUT_COORDS.shopTooltip.h], `${label} fixed Tooltip size`);
+    assert.deepEqual(tip.position, [LAYOUT_COORDS.shopTooltip.x, LAYOUT_COORDS.shopTooltip.y], `${label} initial Tooltip pos`);
+    assert.deepEqual(tip.size, [LAYOUT_COORDS.shopTooltip.w, LAYOUT_COORDS.shopTooltip.h], `${label} initial Tooltip size`);
+    assert.equal(tip.visible, false);
+    assert.equal(tip.children.some(c => c.kind === 'cursorArea'), false);
     const previewPortrait = at(layout, 'Stage/ShopFront/Tooltip/PreviewPortrait');
     assert.equal(previewPortrait.children.filter(c => /^Layer\d+$/u.test(c.name)).length, 44, `${label} PreviewPortrait must have 44 layers`);
 
@@ -528,10 +530,10 @@ test('Unified Geometry SSOT: LAYOUT_COORDS in turtle_layout.mjs matches common.C
       return "[" .. table.concat(out, ",") .. "]"
     end
     print(string.format(
-      '{"shopTeamX":%s,"shopTeamY":%d,"shopOfferX":%s,"shopFoodX":%s,"shopRewardX":%d,"shopShelfY":%d,"battlePlayerX":%s,"battleEnemyX":%s,"battleY":%d,"battleKeysX":%s,"battleKeysY":%d,"shopTooltip":[%d,%d,%d,%d],"shopDropZone":[%d,%d,%d,%d],"codexGridX":%s,"codexGridY":%s,"codexPageSize":%d}',
+      '{"shopTeamX":%s,"shopTeamY":%d,"shopOfferX":%s,"shopFoodX":%s,"shopRewardX":%d,"shopShelfY":%d,"battlePlayerX":%s,"battleEnemyX":%s,"battleY":%d,"battleKeysX":%s,"battleKeysY":%d,"shopTooltip":[%d,%d,%d,%d,%d,%d],"shopDropZone":[%d,%d,%d,%d],"codexGridX":%s,"codexGridY":%s,"codexPageSize":%d}',
       arr(c.shop_team_x), c.shop_team_y, arr(c.shop_offer_x), arr(c.shop_food_x), c.shop_reward_x, c.shop_shelf_y,
       arr(c.battle_player_x), arr(c.battle_enemy_x), c.battle_y, arr(c.battle_keys_x), c.battle_keys_y,
-      c.shop_tooltip.x, c.shop_tooltip.y, c.shop_tooltip.w, c.shop_tooltip.h,
+      c.shop_tooltip.x, c.shop_tooltip.y, c.shop_tooltip.w, c.shop_tooltip.h, c.shop_tooltip.subject_x, c.shop_tooltip.subject_from_top,
       c.shop_drop_zone.x, c.shop_drop_zone.y, c.shop_drop_zone.half_w, c.shop_drop_zone.half_h,
       arr(c.codex_grid_x), arr(c.codex_grid_y), require("turtle_petpedia").PAGE_SIZE
     ))
@@ -549,7 +551,8 @@ test('Unified Geometry SSOT: LAYOUT_COORDS in turtle_layout.mjs matches common.C
     battleY: LAYOUT_COORDS.battleY,
     battleKeysX: LAYOUT_COORDS.battleKeysX,
     battleKeysY: LAYOUT_COORDS.battleKeysY,
-    shopTooltip: [LAYOUT_COORDS.shopTooltip.x, LAYOUT_COORDS.shopTooltip.y, LAYOUT_COORDS.shopTooltip.w, LAYOUT_COORDS.shopTooltip.h],
+    shopTooltip: [LAYOUT_COORDS.shopTooltip.x, LAYOUT_COORDS.shopTooltip.y, LAYOUT_COORDS.shopTooltip.w, LAYOUT_COORDS.shopTooltip.h,
+      LAYOUT_COORDS.shopTooltip.subjectX, LAYOUT_COORDS.shopTooltip.subjectFromTop],
     shopDropZone: [LAYOUT_COORDS.shopDropZone.x, LAYOUT_COORDS.shopDropZone.y, LAYOUT_COORDS.shopDropZone.halfW, LAYOUT_COORDS.shopDropZone.halfH],
     codexGridX: LAYOUT_COORDS.codexGridX,
     codexGridY: LAYOUT_COORDS.codexGridY,

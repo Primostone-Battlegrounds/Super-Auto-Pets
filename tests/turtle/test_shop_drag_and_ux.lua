@@ -1600,7 +1600,8 @@ do
     tap("OfferFront/Food1/Hit")
     assert(p("ShopFront/ToastBar").text:find("引导 2/3", 1, true),
         "Step 2 selected must keep coach 2/3 prompt")
-    assert(p("ShopFront/Tooltip").visible and (p("ShopFront/Tooltip").x - 188) > (common.COORDS.shop_team_x[1] + 66),
+    local food_tip = p("ShopFront/Tooltip")
+    assert(food_tip.visible and food_tip.x - food_tip.w / 2 > common.COORDS.shop_team_x[1] + common.COORDS.shop_team_hit_w / 2,
         "Food1 Tooltip must completely clear frontline Team1")
     assert(p("UnitBases/TeamPad1").imageColor == C_COACH, "Step 2 selected must highlight occupied ally TeamPad1")
 
@@ -1635,7 +1636,7 @@ print("solo Turtle lobby, Wave 1 3-step coach, and full 106-entry Petpedia bindi
 -- CP2-A O1 + O2 Regression Suite:
 --   1. Home vertical layout, Continue/Abandon/Return-Lobby/Exit strict separation & phase resume
 --   2. Hover vs Selection separation (CursorEnter/CursorExit previews without mutating buy/sell/freeze target)
---   3. Unique fixed Tooltip (424, 58, 400x212) across all 13 sources + Petpedia round-trip restoration
+--   3. Contextual Tooltip for all 13 sources + Petpedia round-trip restoration
 --   4. Bottom context bar: Buy+Freeze (pet), Freeze-ONLY (single-target food), Use+Freeze (auto food), Sell (team)
 do
     client_seed = 7
@@ -1689,7 +1690,7 @@ do
     while #shop.team < 5 do assert(shop:summon_shop("fish")) end
     OnEnable()
 
-    -- Verify all 13 sources share ONE fixed Tooltip at (424, 58) size 400x212 via CursorEnter hover (zero FrontSign hide)
+    -- Verify one input-transparent detail card follows all 13 sources.
     local all_13 = {
         "TeamFront/Team1/Hit", "TeamFront/Team2/Hit", "TeamFront/Team3/Hit", "TeamFront/Team4/Hit", "TeamFront/Team5/Hit",
         "OfferFront/Offer1/Hit", "OfferFront/Offer2/Hit", "OfferFront/Offer3/Hit", "OfferFront/Offer4/Hit", "OfferFront/Offer5/Hit",
@@ -1697,12 +1698,19 @@ do
     }
     local tip = p("ShopFront/Tooltip")
     local tip_paper = p("ShopFront/Tooltip/Paper")
-    for _, hpath in ipairs(all_13) do
+    for i, hpath in ipairs(all_13) do
+        local c = common.COORDS
+        local is_team = i <= 5
+        local x = c.shop_team_x[i] or c.shop_offer_x[i - 5] or c.shop_food_x[i - 10] or c.shop_reward_x
+        local row_y = is_team and c.shop_team_y or c.shop_shelf_y
+        local hit_h = is_team and c.shop_team_hit_h or c.shop_offer_hit_h
         p(hpath):fire("CursorEnter")
-        assert(tip.visible, "hover must show fixed Tooltip for " .. hpath)
-        assert(tip.x == 424 and tip.y == 58 and tip.w == 400 and tip.h == 212,
-            "fixed Tooltip must stay (424, 58, 400x212) for " .. hpath)
-        assert(tip_paper.w == 400 and tip_paper.h == 212, "Tooltip Paper must stay 400x212")
+        assert(tip.visible and x >= tip.x - tip.w / 2 and x <= tip.x + tip.w / 2,
+            "hover detail must span the source center for " .. hpath)
+        assert(tip.y - tip.h / 2 == row_y + hit_h / 2 + 10, "detail must stay above " .. hpath)
+        assert(math.abs(tip.x) + tip.w / 2 <= 616 and tip.y + tip.h / 2 <= 286,
+            "detail must leave space for the HUD and screen margin for " .. hpath)
+        assert(tip_paper.w == tip.w and tip_paper.h == tip.h, "Tooltip rim follows the card")
         assert(p("ShopFront/FrontSign").visible, "FrontSign must never be hidden by Tooltip")
         assert(not test_client.shop_ctrl.selection, "hover must NOT mutate selection")
         assert(not p("ShopFront/BtnCtxPrimaryHit").active and not p("ShopFront/BtnCtxActionHit").active,
@@ -1710,6 +1718,21 @@ do
         p(hpath):fire("CursorExit")
         assert(not tip.visible, "hover exit with no selection must hide Tooltip for " .. hpath)
     end
+
+    local ant, cricket = shop.pets[1], shop.pets[2]
+    shop.pets[1] = {id = "otter", cost = 3, base_cost = 3}
+    shop.pets[2] = {id = "duck", cost = 3, base_cost = 3}
+    OnEnable()
+    tap("OfferFront/Offer1/Hit")
+    assert(p("ShopFront/Tooltip/Header").text == "水獭" and tip.x == common.COORDS.shop_offer_x[1])
+    p("OfferFront/Offer2/Hit"):fire("CursorEnter")
+    assert(p("ShopFront/Tooltip/Header").text == "鸭子" and tip.x == common.COORDS.shop_offer_x[2])
+    assert(test_client.shop_ctrl.selection.index == 1, "hovering Duck must keep Otter selected")
+    p("OfferFront/Offer2/Hit"):fire("CursorExit")
+    assert(p("ShopFront/Tooltip/Header").text == "水獭" and tip.x == common.COORDS.shop_offer_x[1])
+    test_client:clear_selection()
+    shop.pets[1], shop.pets[2] = ant, cricket
+    OnEnable()
 
     -- Hover vs Selection separation: select Offer2 (Cricket), hover Team1 (Fish) -> Tooltip previews Fish,
     -- hover exit restores Cricket, and BtnCtxAction freezes Offer2 (NOT selling Team1)!
@@ -1760,21 +1783,22 @@ do
     tap("ShopFront/BtnCtxPrimaryHit")
     assert(shop.gold == gold_before_can - 3 and shop.foods[2] == false, "BtnCtxPrimary executes auto food cleanly")
 
-    -- Petpedia round-trip restoration of Tooltip (424, 58, 400x212)
+    -- Petpedia temporarily borrows the card. Returning resumes contextual shop geometry.
     tap("TopHud/BtnCodexHit")
     assert(test_client.screen == "petpedia")
     -- Select Cricket so Petpedia reuses Tooltip at its taller related-preview bounds.
     assert(test_client:select_petpedia_item("cricket", "pet"))
     OnEnable()
     assert(tip.x == 346 and tip.y == -204 and tip.w == 268 and tip.h == 130, "Petpedia borrows Tooltip geometry")
+    local fill = p("ShopFront/Tooltip/PreviewBg")
+    assert(fill.imageId == common.ICON_ID.parchment_soft and not tip_paper.visible, "Petpedia restores its preview inset")
     tap("PetpediaFront/BtnCloseHit")
     assert(test_client.screen == "shop")
-    assert(tip.x == 424 and tip.y == 58 and tip.w == 400 and tip.h == 212,
-        "returning from Petpedia must immediately restore Tooltip to (424, 58, 400x212)")
-    assert(tip_paper.w == 400 and tip_paper.h == 212, "Tooltip Paper restored to 400x212")
+    assert(not tip.visible, "shop return must keep the card hidden until a target is present")
     tap("OfferFront/Offer3/Hit")
-    assert(tip.visible and tip.x == 424 and tip.y == 58 and tip.w == 400 and tip.h == 212)
-    assert(p("ShopFront/Tooltip/PreviewBg").visible and p("ShopFront/Tooltip/PreviewName").text == "小鸡")
+    assert(tip.visible and tip.x == common.COORDS.shop_offer_x[3] and tip.y - tip.h / 2 == -46)
+    assert(tip_paper.visible and fill.visible and fill.imageId == common.ICON_ID.rounded_plate)
+    assert(p("ShopFront/Tooltip/PreviewName").text == "小鸡")
 
     -- O1: Return to Lobby preserves session & exact phase (shop -> battle -> settlement); Abandon clears only session; Exit fires AP_StageExit
     tap("TopHud/BtnLobbyHit")
@@ -1837,4 +1861,4 @@ do
     OnDestroy()
     _G.game.ServerSignal = orig_server_signal
 end
-print("CP2-A O1/O2 home, navigation, hover vs selection, fixed tooltip & context bar tests passed (" .. _VERSION .. ")")
+print("CP2-A O1/O2 home, navigation, hover vs selection, contextual tooltip & context bar tests passed (" .. _VERSION .. ")")

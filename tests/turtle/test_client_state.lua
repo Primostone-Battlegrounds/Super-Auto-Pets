@@ -1149,7 +1149,7 @@ function tests.cp2b_almanac_leaderboard_settings_settlement()
     end
     c:set_petpedia_filter({clear_tier = true})
     assert(c:view_model().petpedia.tier == nil and c:view_model().petpedia.total == 106)
-    -- Petpedia -> Shop round-trip restores Tooltip geometry (424, 58, 400x212) and panels
+    -- Petpedia -> Shop round-trip restores the contextual card and panels
     local function mk_node()
         local ch = {}
         local n = {visible = true, active = true, text = "", x = 0, y = 0, w = 0, h = 0}
@@ -1186,8 +1186,7 @@ function tests.cp2b_almanac_leaderboard_settings_settlement()
     ui_shop.render(st, pl, c:view_model())
     _G.Enum = prev_enum
     local tip = st:GetChild("ShopFront"):GetChild("Tooltip")
-    assert(tip.x == 424 and tip.y == 58 and tip.w == 400 and tip.h == 212,
-        "closing Almanac back to Shop must restore fixed Tooltip (424,58,400x212)")
+    assert(not tip.visible, "closing Almanac without a shop target must hide the shared detail card")
     -- Petpedia browsing never emits achievements or scores
     assert(c:view_model().completed_run == nil)
 

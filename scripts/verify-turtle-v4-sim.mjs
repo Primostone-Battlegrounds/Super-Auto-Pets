@@ -496,9 +496,25 @@ function makeHelpers(session) {
       'Shop FrontSign must paint the full label on one line');
   };
 
+  const assertShopAnchor = target => {
+    const tip = findControl('Stage/ShopFront/Tooltip');
+    const subject = findControl('Stage2/ShopDetail');
+    const card = screenRect(tip);
+    const slot = screenRect(findControl(target));
+    const hud = screenRect(findControl('Stage/TopHud/GoldBg'));
+    const art = screenRect(subject);
+    assert.equal(tip.visible, true);
+    assert.equal(subject.visible, true);
+    assert.ok(card.bottom > slot.top && card.top < hud.bottom && card.left <= slot.cx && card.right >= slot.cx,
+      `Detail must span ${target} from above without reaching the HUD`);
+    assert.ok(art.left >= card.left && art.right < card.cx && art.bottom > card.bottom && art.top <= card.top,
+      `Group 2 subject must move with ${target}'s Group 1 card`);
+    return card;
+  };
+
   return {
     findControlOptional, findControl, screenRect, click, readText,
-    startNamedBattle, auditAndCapture, assertLifeRibbon, assertFrontSignPaint,
+    startNamedBattle, auditAndCapture, assertLifeRibbon, assertFrontSignPaint, assertShopAnchor,
   };
 }
 
@@ -519,7 +535,7 @@ for (const cfg of [
   for (let i = 0; i < 6; i++) simSession.stepPlay(session, 1 / 60);
   const {
     findControlOptional, findControl, screenRect, click, readText, startNamedBattle,
-    auditAndCapture, assertLifeRibbon, assertFrontSignPaint,
+    auditAndCapture, assertLifeRibbon, assertFrontSignPaint, assertShopAnchor,
   } = makeHelpers(session);
 
   // Verify compile-time friendDuel UI stripping in Lobby
@@ -590,6 +606,7 @@ for (const cfg of [
     report.push(await auditAndCapture(`sim-shop-coach-${cfg.tag}.png`, `Shop Round-1 Coach Step 1 Idle (${cfg.tag})`));
   }
   click('Stage/OfferFront/Offer1/Hit');
+  assertShopAnchor('Stage/OfferFront/Offer1/Hit');
   assert.equal(findControl('Stage/ShopFront/BtnCtxActionBg').visible, true, 'Selecting Offer1 must reveal contextual BtnCtxAction');
   assert.equal(readText('Stage/ShopFront/BtnCtxActionLabel'), '冻结', 'Selecting unfrozen Offer1 must show 冻结');
   assert.match(readText('Stage/ShopFront/ToastBar'), /引导 1\/3.*石台/, 'Selecting Offer1 in Step 1 must guide placing onto highlighted stone pad');
@@ -606,10 +623,8 @@ for (const cfg of [
   click('Stage/OfferFront/Food1/Hit');
   assert.match(readText('Stage/ShopFront/ToastBar'), /引导 2\/3/, 'Selecting Food1 in Step 2 must keep Step 2 ally target prompt');
   {
-    const tipCtl = findControl('Stage/ShopFront/Tooltip');
     const team1Ctl = findControl('Stage/TeamFront/Team1');
-    assert.equal(tipCtl.visible, true, 'Selecting Food1 must show near-object Tooltip');
-    const tipR = screenRect(tipCtl);
+    const tipR = assertShopAnchor('Stage/OfferFront/Food1/Hit');
     const team1R = screenRect(team1Ctl);
     assert.ok(tipR.left > team1R.right,
       `Food1 Tooltip left (${tipR.left.toFixed(1)}) must clear Team1 right (${team1R.right.toFixed(1)})`);
@@ -817,6 +832,7 @@ for (const cfg of [
     }
     assert.ok(pigeonOfferIdx !== null, 'Frozen 鸽子 must carry over into Round 2 shop');
     click('Stage/TeamFront/Team3/Hit');
+    assertShopAnchor('Stage/TeamFront/Team3/Hit');
     for (let i = 0; i < 24; i++) simSession.stepPlay(session, 1 / 60);
     click('Stage/TeamFront/Team3/Hit');
     assert.equal(findControl('Stage/ShopFront/BtnCtxActionBg').visible, true, 'Selected team pet must reveal unified BtnCtxAction');
@@ -830,7 +846,7 @@ for (const cfg of [
     assert.equal(findControl('Stage2/ShopDetail/HpFace').imageId, 103102, 'Subject shows the standard health face');
     assert.equal(findControl('Stage/ShopFront/Tooltip/PreviewPortrait').visible, true, 'The related portrait holder renders alongside the subject');
     // R1 Graphical entity preview: Pigeon shows Bread Crumbs card instead of prose "注：面包屑"
-    assert.equal(findControl('Stage/ShopFront/Tooltip/PreviewBg').visible, true, 'R1: Pigeon tooltip must display graphical PreviewBg');
+    assert.equal(findControl('Stage/ShopFront/Tooltip/PreviewName').visible, true, 'R1: Pigeon tooltip must display the related heading');
     assert.match(readText('Stage/ShopFront/Tooltip/PreviewName'), /面包屑/, 'R1: Pigeon preview card must show 面包屑');
     assert.doesNotMatch(readText('Stage/ShopFront/Tooltip/Body'), /注：/, 'R1: Body must not duplicate 注： prose when graphical preview is shown');
     report.push(await auditAndCapture(`sim-shop-tooltip-${cfg.tag}.png`, `Shop Active Sell & Graphical Preview Tooltip (${cfg.tag})`));
@@ -1122,7 +1138,7 @@ for (const cfg of [
     assert.equal(findControl('Stage/OfferFront/Offer1/FreezeIcon').imageId, 105020, 'Frozen Offer1 uses 105020 ice cube');
     click('Stage/OfferFront/Offer2/Hit');
     assert.match(readText('Stage/ShopFront/Tooltip/Header'), /^蟋蟀/, 'solo_room Offer2 must be Cricket');
-    assert.equal(findControl('Stage/ShopFront/Tooltip/PreviewBg').visible, true, 'Cricket tooltip must display 44L preview card');
+    assert.equal(findControl('Stage/ShopFront/Tooltip/PreviewPortrait').visible, true, 'Cricket tooltip must display 44L preview');
     assert.equal(readText('Stage/ShopFront/Tooltip/PreviewName'), '僵尸蟋蟀', 'Cricket tooltip preview must show 僵尸蟋蟀');
     assert.equal(readText('Stage/ShopFront/Tooltip/PreviewAtkVal'), '1', 'Zombie Cricket preview Atk = 1');
     assert.equal(readText('Stage/ShopFront/Tooltip/PreviewHpVal'), '1', 'Zombie Cricket preview Hp = 1');

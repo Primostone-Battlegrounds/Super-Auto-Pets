@@ -40,8 +40,8 @@ export const LAYOUT_COORDS = {
   shopRewardX: 454,
   shopShelfY: -132,
   shopOfferHitSize: [100, 152],
-  // Fixed upper-right Tooltip: logical (864, 196, 400, 212) -> Stage (+424, +58, 400, 212)
-  shopTooltip: { x: 424, y: 58, w: 400, h: 212 },
+  // Hidden at startup; the shop renderer anchors it above the current source.
+  shopTooltip: { x: 0, y: 0, w: 360, h: 142, subjectX: -137, subjectFromTop: 36 },
   // Shop bottom bar & centered context action / drop zone
   shopReroll: { x: -479, y: -296, w: 275, h: 90 },
   shopBattle: { x: 456, y: -296, w: 322, h: 90 },
@@ -172,7 +172,7 @@ function buildSceneBg() {
     buildOrganicRoad('RoadUpper', 50, 108),
     buildOrganicRoad('RoadLower', -138, 108, { visible: false, active: false }),
 
-    // Decorative Shop battle wooden sign (covered intentionally by fixed Tooltip).
+    // Decorative Shop battle wooden sign.
     img('SignBattlePost', [282, 106], [14, 46], PALETTE.woodSignPost, IMG.rect, { visible: false }),
     img('SignBattleBoard', [282, 137], [94, 36], PALETTE.woodSignFill, IMG.rect, { rotation: -6, visible: false }),
   ]);
@@ -393,25 +393,25 @@ function buildShopFront() {
   const cS = LAYOUT_COORDS.shopCtxSingle;
 
   return container('ShopFront', [0, 0], [1280, 720], [
-    // Decorative wooden "战斗" sign label (covered intentionally by fixed Tooltip — R2.1)
+    // Decorative wooden "战斗" sign label.
     txt('FrontSign', [282, 137], [84, 34], '战斗', 16, PALETTE.woodSignInk),
     ...pillFlat('BtnFoodNext', [454, -44], [116, 34], '切换食物 ›', PALETTE.secondaryCream, PALETTE.orangeInk, 16, {
       txtOpts: { visible: false },
       hitOpts: { active: false },
     }),
 
-    // Fixed Upper-Right Skill Detail Card: logical (864, 196, 400, 212) -> Stage (+424, +58, 400, 212).
-    // Shared across all 13 shop slots + Almanac preview with independent 44-layer PreviewPortrait.
+    // Contextual detail card shared by all 13 shop sources and the Almanac preview.
     container('Tooltip', [tip.x, tip.y], [tip.w, tip.h], [
-      img('Paper', [0, 0], [tip.w, tip.h], PALETTE.parchment, IMG.parchment),
-      txt('Header', [-54, 82], [264, 38], '', 19, PALETTE.inkText, { align: 'left' }),
-      txt('TipTierVal', [104, 82], [54, 34], '★1', 16, PALETTE.creamText, {
+      img('Paper', [0, 0], [tip.w, tip.h], PALETTE.inkOutline, IMG.roundedPlate),
+      img('PreviewBg', [0, 0], [tip.w - 6, tip.h - 6], PALETTE.parchment, IMG.roundedPlate),
+      txt('Header', [-42, 42], [124, 34], '', 19, PALETTE.inkText, { align: 'left', minFontSize: 14 }),
+      txt('TipTierVal', [52, 42], [64, 28], '★1', 14, PALETTE.creamText, {
+        minFontSize: 13,
         background: '#4C8B48', backgroundOpacity: 0.94,
       }),
-      img('TipCoinIcon', [144, 82], [20, 20], '#FFFFFF', IMG.coin),
-      txt('TipCoinVal', [172, 82], [44, 34], '3', 17, PALETTE.inkText, { align: 'left' }),
-      txt('Body', [0, -14], [376, 146], '', 16, PALETTE.inkMuted, { align: 'left', valign: 'top', lines: 3, minFontSize: 14 }),
-      img('PreviewBg', [0, -56], [376, 84], PALETTE.parchmentInset, IMG.parchmentSoft, { visible: false }),
+      img('TipCoinIcon', [97, 42], [16, 16], '#FFFFFF', IMG.coin),
+      txt('TipCoinVal', [138, 42], [66, 34], '3', 14, PALETTE.inkText, { align: 'left', minFontSize: 13 }),
+      txt('Body', [31, 10], [270, 46], '', 16, PALETTE.inkMuted, { align: 'left', valign: 'top', lines: 3, minFontSize: 14 }),
       container('PreviewPortrait', [-140, -48], [68, 68], makePortraitLayers(44), { visible: false }),
       img('PreviewPerkIcon', [-110, -28], [24, 24], '#FFFFFF', IMG.perkChili, { visible: false }),
       img('PreviewAtkFace', [-160, -82], [24, 24], PALETTE.atkShield, IMG.atkFist, { visible: false }),
@@ -512,9 +512,9 @@ function buildBattleFront() {
 // =========================================================================
 
 function buildShopDetail() {
-  const { x, y } = LAYOUT_COORDS.shopTooltip;
+  const tip = LAYOUT_COORDS.shopTooltip;
   const valueStyle = { outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1 };
-  return container('ShopDetail', [x - 146, y + 54], [72, 72], [
+  return container('ShopDetail', [tip.x + tip.subjectX, tip.y + tip.h / 2 - tip.subjectFromTop], [72, 72], [
     ...makePortraitLayers(44),
     img('AtkFace', [-18, -30], [26, 26], PALETTE.atkShield, IMG.atkFist),
     txt('AtkVal', [-18, -29], [32, 34], '', 16, PALETTE.creamText, valueStyle),

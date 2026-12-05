@@ -427,7 +427,7 @@ do
 
     f1_hit:fire("CursorDown", ui_ev(f1_x, f1_y, 1))
     f1_hit:fire("CursorBeginDrag", ui_ev(f1_x, f1_y, 1))
-    eq(node("ShopFront/Tooltip").visible, false, "drag start immediately hides fixed Tooltip")
+    eq(node("ShopFront/Tooltip").visible, false, "drag start immediately hides Tooltip")
     f1_hit:fire("CursorDrag", ui_ev(160, -80, 1))
     eq(f1_slot_before.x, f1_x, "Food1 portrait stays anchored X on pad during drag")
     eq(f1_slot_before.y, f1_y, "Food1 portrait stays anchored Y on pad during drag")
