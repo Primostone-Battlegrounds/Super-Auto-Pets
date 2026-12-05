@@ -340,7 +340,10 @@ function makeHelpers(session) {
     simSession.stepPlay(session, 1 / 60);
   };
 
-  const readText = trail => findControl(trail).text;
+  function readText(trail) {
+    const text = findControl(trail).text;
+    return typeof text === 'string' ? text.replace(/^<b>([\s\S]*)<\/b>$/, '$1') : text;
+  }
 
   const startNamedBattle = (mode = 'arena') => {
     const isServerDuel = mode === 'duel' || mode === 'friend_duel';

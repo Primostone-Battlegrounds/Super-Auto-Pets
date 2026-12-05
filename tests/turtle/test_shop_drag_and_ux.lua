@@ -1,4 +1,5 @@
 package.path = "./src/?.lua;./platform/?.lua;" .. package.path
+local semantic_text = require("tests.support.semantic_ui_text")
 
 -- End-to-end Lua 5.3/5.4 test for native Miliastra shop drag-and-drop (CursorBeginDrag/Drag/EndDrag),
 -- click-to-select compatibility, and clean ToastBar (no beginner 1/3..3/3 clutter).
@@ -519,7 +520,7 @@ do
         local tooltip = stage:FindChild("ShopFront/Tooltip")
         assert(tooltip.visible and tooltip:GetChild("Header").text == "面包屑  食物")
         assert(shop().foods[2].frozen == frozen and stage:FindChild("OfferFront/Food2/FreezeIcon").visible == frozen)
-        assert(stage:FindChild("ShopFront/BtnCtxActionLabel").text == action)
+        assert(semantic_text(stage:FindChild("ShopFront/BtnCtxActionLabel")) == action)
         local body = tooltip:GetChild("Body").text
         assert(body:match("[^\n]+$") == note, "unexpected Bread Crumbs hint: " .. body)
     end

@@ -1,4 +1,5 @@
 package.path = "src/?.lua;platform/?.lua;" .. package.path
+local semantic_text = require("tests.support.semantic_ui_text")
 
 local client_mod = require("turtle_client_state")
 local catalog = require("autopets.turtle.catalog")
@@ -1303,7 +1304,7 @@ function tests.cp2b_almanac_leaderboard_settings_settlement()
         assert(fin.finale_state == fc.want, "expected finale_state=" .. fc.want .. ", got " .. tostring(fin.finale_state))
         ui_overlays.render_settlement(st, pl, {settlement = fin, hud = {mode = fc.mode}, team_name = "星光队"})
         local sf = st:GetChild("SettlementFront")
-        assert(sf:GetChild("BtnNextRoundLabel").text == "再来一局", "finale primary button must be 再来一局, never 下一轮")
+        assert(semantic_text(sf:GetChild("BtnNextRoundLabel")) == "再来一局", "finale primary button must be 再来一局, never 下一轮")
         if fc.want == "solo_eliminated" then
             assert(sf:GetChild("BtnFastForwardHit").active == true, "solo_eliminated before room end must expose BtnFastForward")
             assert(sf:GetChild("BtnFastForwardLabel").text == "快进查看房间最终排行")

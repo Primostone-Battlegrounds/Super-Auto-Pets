@@ -356,9 +356,7 @@ end
 
 local function reset_press_pops()
     for _, item in pairs(press_pops) do
-        if item.bg and item.bg.alive then pcall(item.bg.SetLocalScale, item.bg, 1, 1, 1) end
-        if item.ico and item.ico.alive then pcall(item.ico.SetLocalScale, item.ico, 1, 1, 1) end
-        if item.lbl and item.lbl.alive then pcall(item.lbl.SetLocalScale, item.lbl, 1, 1, 1) end
+        common.scale_button_parts(item.parts, 1, 1)
     end
     press_pops = {}
 end
@@ -370,14 +368,12 @@ local function trigger_press_pop(hit_path, is_group2)
     local find = is_group2
         and function(p) return common.find_overlay_child(stage, p) end
         or function(p) return stage:FindChild(p) end
-    local bg = find(base_path .. "Bg")
-    local ico = find(base_path .. "Icon")
-    local lbl = find(base_path .. "Label")
-    if not bg and not ico and not lbl then return end
-    press_pops[base_path] = {bg = bg, ico = ico, lbl = lbl, t = 0}
-    if bg then pcall(bg.SetLocalScale, bg, 0.96, 0.94, 1) end
-    if ico then pcall(ico.SetLocalScale, ico, 0.96, 0.94, 1) end
-    if lbl then pcall(lbl.SetLocalScale, lbl, 0.96, 0.94, 1) end
+    local parent_path, prefix = base_path:match("^(.*)/([^/]+)$")
+    if not parent_path then return end
+    local parts = common.get_button_parts(find(parent_path), prefix)
+    if #parts == 0 then return end
+    press_pops[base_path] = {parts = parts, t = 0}
+    common.scale_button_parts(parts, 0.96, 0.94)
 end
 
 local function tick_press_pops(dt)
@@ -386,18 +382,14 @@ local function tick_press_pops(dt)
     for k, item in pairs(press_pops) do
         item.t = item.t + dt
         if item.t >= PRESS_POP_DURATION then
-            if item.bg and item.bg.alive then pcall(item.bg.SetLocalScale, item.bg, 1, 1, 1) end
-            if item.ico and item.ico.alive then pcall(item.ico.SetLocalScale, item.ico, 1, 1, 1) end
-            if item.lbl and item.lbl.alive then pcall(item.lbl.SetLocalScale, item.lbl, 1, 1, 1) end
+            common.scale_button_parts(item.parts, 1, 1)
             done = done or {}
             done[#done + 1] = k
         else
             local u = item.t / PRESS_POP_DURATION
             local sx = 0.96 + 0.04 * (1 - (1 - u) * (1 - u))
             local sy = 0.94 + 0.06 * (1 - (1 - u) * (1 - u))
-            if item.bg and item.bg.alive then pcall(item.bg.SetLocalScale, item.bg, sx, sy, 1) end
-            if item.ico and item.ico.alive then pcall(item.ico.SetLocalScale, item.ico, sx, sy, 1) end
-            if item.lbl and item.lbl.alive then pcall(item.lbl.SetLocalScale, item.lbl, sx, sy, 1) end
+            common.scale_button_parts(item.parts, sx, sy)
         end
     end
     if done then
@@ -405,10 +397,15 @@ local function tick_press_pops(dt)
     end
 end
 
+local press_overlay, press_settings_more
 local function refresh_all()
     if not app or not stage then return end
     local vm = app.view_model()
     local scr = vm.screen
+    if scr ~= last_screen or vm.active_overlay ~= press_overlay or vm.settings_more ~= press_settings_more then
+        reset_press_pops()
+        press_overlay, press_settings_more = vm.active_overlay, vm.settings_more
+    end
     if last_screen == "battle" and scr ~= "battle" and scr ~= "settlement" and audio then audio.stop() end
     last_screen = scr
     common.set_meadow_mode(stage, scr)
@@ -442,7 +439,7 @@ local function refresh_all()
             common.set_btn_vis(front, "BtnArena", false)
             common.set_btn_vis(front, "BtnRoom", false)
             common.set_btn_vis(front, "BtnExit", solo_terminal_exit.retry)
-            front:GetChild("BtnExitLabel").text = "重试退出"
+            common.set_ui_text(front:GetChild("BtnExitLabel"), "重试退出", "button")
             front:GetChild("LobbyTip").text = solo_terminal_exit.retry
                 and "未能确认退出请求是否送达，可重试退出。"
                 or "正在结束关卡。"

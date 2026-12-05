@@ -1,4 +1,5 @@
 package.path = "./src/?.lua;./platform/?.lua;" .. package.path
+local semantic_text = require("tests.support.semantic_ui_text")
 
 -- Wave 1 visual & semantic fidelity test suite:
 --   R1: Structured tip.preview across all summoning pets, derived-food generators,
@@ -383,7 +384,7 @@ do
     -- Unified BtnCtxAction shows Freeze + snowflake icon on shop offer selection
     local sf = stage:GetChild("ShopFront")
     eq(sf:GetChild("BtnCtxActionBg").visible, true, "BtnCtxAction visible for offer")
-    eq(sf:GetChild("BtnCtxActionLabel").text, "冻结", "BtnCtxAction label for unfrozen offer")
+    eq(semantic_text(sf:GetChild("BtnCtxActionLabel")), "冻结", "BtnCtxAction label for unfrozen offer")
     eq(sf:GetChild("BtnSellCoin").visible, true, "BtnCtxAction icon visible for Freeze")
     eq(sf:GetChild("BtnSellCoin").imageId, common.ICON_ID.ice_flake, "Freeze uses snowflake icon")
 
@@ -405,7 +406,7 @@ do
     assert(not tip:GetChild("TipCoinIcon").visible and not tip:GetChild("TipCoinVal").visible,
         "R4: Squad pet tooltip MUST hide buy-price TipCoinIcon and TipCoinVal")
     assert(tip:GetChild("PreviewBg").visible, "Squad Cricket still displays Zombie Cricket preview")
-    eq(sf:GetChild("BtnCtxActionLabel").text, "出售 +1", "BtnCtxAction shows sell refund")
+    eq(semantic_text(sf:GetChild("BtnCtxActionLabel")), "出售 +1", "BtnCtxAction shows sell refund")
     eq(sf:GetChild("BtnSellCoin").visible, true, "Sell mode shows coin icon")
     eq(sf:GetChild("BtnSellCoin").imageId, common.ICON_ID.coin, "Sell mode uses 105077 coin icon")
 

@@ -23,6 +23,7 @@ local C = {
     hud_dark = common.hex(T.float_dark or "#22344A", 184),
     orange_btn = common.hex(T.orange_primary or "#FF7C18", 255),
     orange_ink = common.hex(T.orange_ink or "#632708", 255),
+    primary_ink = common.hex(T.primary_ink),
     action_green = common.hex(T.action_green or "#46A826", 255),
     action_blue = common.hex(T.action_blue or "#3DAEE8", 255),
     action_blue_deep = common.hex("#207CB0", 255),
@@ -384,10 +385,7 @@ end
 
 local function reset_battle_coach_scale(sf)
     if not battle_coach_scaled or not sf then return end
-    for _, nm in ipairs({"BtnBattleBg", "BtnBattleLabel"}) do
-        local n = opt(sf, nm)
-        if n then pcall(n.SetLocalScale, n, 1, 1, 1) end
-    end
+    common.scale_button_parts(common.get_button_parts(sf, "BtnBattle"), 1, 1)
     battle_coach_scaled = false
 end
 
@@ -406,10 +404,7 @@ function M.tick_coach(stage, vm, clock, battle_pop_active)
     local tk = coach.target_kind
     if tk == "battle" and sf and not battle_pop_active then
         local sc = 1.0 + 0.035 * p
-        for _, nm in ipairs({"BtnBattleBg", "BtnBattleLabel"}) do
-            local n = opt(sf, nm)
-            if n then pcall(n.SetLocalScale, n, sc, sc, 1) end
-        end
+        common.scale_button_parts(common.get_button_parts(sf, "BtnBattle"), sc, sc)
         battle_coach_scaled = true
         return
     end
@@ -641,7 +636,7 @@ local function style_ctx_primary(shop_front, spec)
     local cx, cy = spec.x, spec.y
     local cw, ch = spec.w or 216, spec.h or 60
     if bg then
-        common.set_plate_image(bg, common.ICON_ID.white_plate, spec.color or C.action_green)
+        bg.imageColor = spec.color or C.action_green
         bg:SetAnchoredPosition(cx, cy)
         if bg.SetSizeDelta then bg:SetSizeDelta(cw, ch) end
     end
@@ -652,7 +647,7 @@ local function style_ctx_primary(shop_front, spec)
     if lbl then
         lbl:SetAnchoredPosition(cx, cy + 1)
         if lbl.SetSizeDelta then lbl:SetSizeDelta(cw - 16, ch - 4) end
-        lbl.text = spec.text or ""
+        common.set_ui_text(lbl, spec.text or "", "button")
         pcall(function() lbl.fontColor = spec.text_color or C.cream end)
     end
 end
@@ -678,7 +673,7 @@ local function style_ctx_button(shop_front, mode, opts)
         if hit_n.SetSizeDelta then hit_n:SetSizeDelta(cw, ch) end
     end
     if not active then
-        if bg then common.set_plate_image(bg, common.ICON_ID.white_plate, C.action_blue) end
+        if bg then bg.imageColor = C.action_blue end
         if lbl then
             lbl:SetAnchoredPosition(cx, cy + 1)
             lbl.text = ""
@@ -689,11 +684,11 @@ local function style_ctx_button(shop_front, mode, opts)
     if mode == "freeze" then
         local is_frozen = opts.is_frozen == true
         local col = hovered and C.plate_hover or (is_frozen and C.action_blue_deep or C.action_blue)
-        if bg then common.set_plate_image(bg, common.ICON_ID.white_plate, col) end
+        if bg then bg.imageColor = col end
         if lbl then
             lbl:SetAnchoredPosition(cx + 14, cy + 1)
             if lbl.SetSizeDelta then lbl:SetSizeDelta(cw - 44, ch - 4) end
-            lbl.text = is_frozen and "解冻" or "冻结"
+            common.set_ui_text(lbl, is_frozen and "解冻" or "冻结", "button")
             pcall(function() lbl.fontColor = C.cream end)
         end
         if ctx_ico then
@@ -706,11 +701,11 @@ local function style_ctx_button(shop_front, mode, opts)
         end
     elseif mode == "sell" then
         local sell_val = opts.sell_val or 1
-        if bg then common.set_plate_image(bg, common.ICON_ID.white_plate, hovered and C.plate_hover or C.action_red) end
+        if bg then bg.imageColor = hovered and C.plate_hover or C.action_red end
         if lbl then
             lbl:SetAnchoredPosition(cx + 14, cy + 1)
             if lbl.SetSizeDelta then lbl:SetSizeDelta(cw - 44, ch - 4) end
-            lbl.text = string.format("出售 +%d", sell_val)
+            common.set_ui_text(lbl, string.format("出售 +%d", sell_val), "button")
             pcall(function() lbl.fontColor = C.cream end)
         end
         if ctx_ico then
@@ -729,11 +724,8 @@ local function render_dock(stage, shop_front, vm, shop_vm, show_fb, food_offset)
     local coach_battle = coach_active and coach.target_kind == "battle"
 
     local sel = shop_vm.selection
-    local reroll_bg = shop_front:GetChild("BtnRerollBg")
-    local reroll_lbl = shop_front:GetChild("BtnRerollLabel")
-    reroll_bg.imageColor = shop_vm.can_reroll and C.orange_btn or C.plate_dis
-    reroll_lbl.text = "刷新 1"
-    pcall(function() reroll_lbl.fontColor = shop_vm.can_reroll and C.orange_ink or C.btn_dis_ink end)
+    common.apply_btn_style(shop_front, "BtnReroll", shop_vm.can_reroll and C.orange_btn or C.plate_dis,
+        shop_vm.can_reroll and C.primary_ink or C.btn_dis_ink)
     local rr_coin = opt(shop_front, "BtnRerollCoin")
     if rr_coin then ivis(rr_coin, true); rr_coin.imageColor = shop_vm.can_reroll and C.coin_on or C.coin_off end
 
@@ -800,15 +792,14 @@ local function render_dock(stage, shop_front, vm, shop_vm, show_fb, food_offset)
     local starting = vm.battle_starting == true
     local syncing = room_syncing(vm)
     local battle_ready = shop_vm.can_battle and not waiting and not starting and not syncing
-    local b_bg = shop_front:GetChild("BtnBattleBg")
     local b_lbl = shop_front:GetChild("BtnBattleLabel")
-    b_lbl.text = syncing and "等待同步…"
-        or (starting and STARTING_TEXT or (waiting and "等待对手…" or "结束回合"))
-    b_bg.imageColor = battle_ready and (coach_battle and C.battle_coach or C.orange_btn) or C.plate_dis
+    common.set_ui_text(b_lbl, syncing and "等待同步…"
+        or (starting and STARTING_TEXT or (waiting and "等待对手…" or "结束回合")), "button")
+    common.apply_btn_style(shop_front, "BtnBattle", battle_ready and (coach_battle and C.battle_coach or C.orange_btn) or C.plate_dis,
+        battle_ready and C.primary_ink or C.btn_dis_ink)
     if not (battle_ready and coach_battle) then
         reset_battle_coach_scale(shop_front)
     end
-    pcall(function() b_lbl.fontColor = battle_ready and C.orange_ink or C.btn_dis_ink end)
     shop_front:GetChild("BtnBattleHit"):SetActive(not starting and not syncing)
 
     local show_skip = coach_active and coach.can_skip == true

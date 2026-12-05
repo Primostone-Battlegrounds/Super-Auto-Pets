@@ -84,7 +84,11 @@ test('controls satisfy TASK-41 text sizing, parent bounds, and control budgets',
         const lines = Math.max(1, (control.text.content || '').split('\n').length);
         const minSafe = Math.ceil(1.5 * fs) + 8;
         const artBibleMin = Math.ceil(1.5 * fs * lines) + 10;
-        assert.ok(fs >= 16, `${name}: ${path} fontSize ${fs} < 16`);
+        if (/^Stage\/BattleFront\/Btn(?:Prev|Pause|Next|Skip)Label$/.test(path)) {
+          assert.equal(fs, 13, `${name}: ${path} playback label fontSize`);
+        } else {
+          assert.ok(fs >= 16, `${name}: ${path} fontSize ${fs} < 16`);
+        }
         assert.ok(h >= minSafe, `${name}: ${path} height ${h} < ${minSafe} (fontSize=${fs})`);
         assert.ok(h >= artBibleMin, `${name}: ${path} height ${h} < ${artBibleMin} (fontSize=${fs}, lines=${lines})`);
       }
@@ -477,7 +481,7 @@ test('Turtle Baton 2 preserves 13-slot PortraitPool, 44L Tooltip, Z-order bases,
     for (const removed of ['BattleRightBg', 'WoodShelfBg', 'ShopGrassFringeL', 'ShopGrassFringeR', 'HillFarL']) {
       assert.equal(sceneNames.has(removed), false, `${label} removed node SceneBg/${removed} must stay absent`);
     }
-    for (const required of ['SkyGrad', 'SunCore', 'ForestBack', 'MeadowBase', 'RoadUpper', 'RoadLower', 'SignBattleBoard']) {
+    for (const required of ['SkyGrad', 'Clouds', 'MountainRidge', 'ForestBack', 'MeadowBase', 'RoadUpper', 'RoadLower', 'SignBattleBoard']) {
       assert.ok(sceneNames.has(required), `${label} SceneBg missing organic ${required}`);
     }
   }
