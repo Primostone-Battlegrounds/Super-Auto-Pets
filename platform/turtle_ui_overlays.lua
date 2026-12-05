@@ -88,11 +88,6 @@ function M.render_lobby(stage, pool, vm, clock, online_lb, unavailable_message)
 
     local title = opt(front, "TitleText")
     if title then title.text = "小动物自走棋" end
-    local sub = opt(front, "Subtitle")
-    if sub then
-        sub.text = (ol and (ol.synced or (ol.feedback_text and ol.feedback_text ~= "")))
-            and (ol.status_text or "正在连接千星关卡") or "龟龟包 · 经典模式"
-    end
 
     local codex_lbl = opt(front, "BtnCodexLabel")
     if codex_lbl then codex_lbl.text = "图鉴" end

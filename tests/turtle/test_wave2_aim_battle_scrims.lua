@@ -183,7 +183,7 @@ local function build_full_mock_root()
         add_all(hud_ch, make_btn(p))
     end
 
-    local lobby_ch = {make_node("TitleText"), make_node("Subtitle"), make_node("LobbyTip")}
+    local lobby_ch = {make_node("TitleText"), make_node("LobbyTip")}
     for _, p in ipairs({"BtnRoom", "BtnArena", "BtnDuel", "BtnContinue", "BtnAbandon", "BtnCodex", "BtnGuide", "BtnSettings", "BtnExit"}) do
         add_all(lobby_ch, make_btn(p))
     end

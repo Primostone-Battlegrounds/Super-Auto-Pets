@@ -266,11 +266,9 @@ function buildTopHud() {
 
 function buildLobbyFront(friendDuel) {
   return container('LobbyFront', [0, 0], [1280, 720], [
-    txt('TitleText', [0, 239], [640, 116], '小动物自走棋', 64, PALETTE.titleGold, {
+    txt('TitleText', [0, 224], [640, 116], '小动物自走棋', 64, PALETTE.titleGold, {
       outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1,
     }),
-    img('TitleRibbonBg', [0, 156], [384, 38], PALETTE.titleRibbonBg, IMG.whitePlate),
-    txt('Subtitle', [0, 156], [384, 36], '龟龟包 · 经典模式', 18, PALETTE.creamText, { outline: false }),
 
     // Vertical primary mode stack (bright orange #FF7C18, deep brown #632708 bold, ZERO outline)
     ...btnOrange('BtnArena', [0, -39], [340, 60], '单人竞技场 · 10胜', 22),

@@ -893,7 +893,7 @@ function tests.friend_1v1_button_isolation_does_not_overwrite_room_button()
             SetVisible = function(self, v) self.visible = v end}
     end
     local nodes = {
-        BtnCodexLabel = node(), Subtitle = node(),
+        BtnCodexLabel = node(),
         BtnRoomLabel = node("开始对局 · 八人吃鸡"), BtnRoomBg = node(),
         BtnDuelLabel = node("好友 1v1"), BtnDuelBg = node(),
         BtnArenaBg = node(), BtnArenaLabel = node(), BtnArenaHit = node(),

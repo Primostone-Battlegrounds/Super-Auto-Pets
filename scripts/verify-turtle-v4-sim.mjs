@@ -1266,7 +1266,7 @@ print(string.format(
   assert.deepEqual(relay(p1Poll).map(reply => reply.target), ['Player1']);
   assert.deepEqual(relay(p2Poll).map(reply => reply.target), ['Player2']);
   simSession.stepPlay(session, 1 / 60);
-  assert.match(readText('Stage/LobbyFront/Subtitle'), /已进入 2 人/);
+  assert.match(readText('Stage/LobbyFront/LobbyTip'), /在线 2 人/);
 
   // (c) Multiplayer-safe Lobby Exit modal verification (present > 1 hides BtnConfirm and shows ESC guidance)
   const mpExitBefore = countExitRequests(session);
