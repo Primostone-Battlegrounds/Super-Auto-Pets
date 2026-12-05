@@ -1386,10 +1386,6 @@ function M.render_battle_menu(stage, vm)
     vis(menu, show)
 end
 
-function M.find_overlay_hit(stage, path)
-    return common.find_overlay_child(stage, path)
-end
-
 local function find_ped_hit(s2, group, name)
     local pf = s2 and opt(s2, "PetpediaFront")
     if not pf then return nil end
@@ -1433,7 +1429,6 @@ function M.wire_overlay_hits(stage, hooks)
             hooks.on_codex_tier(tier)
         end)
     end
-    on_node_click(find_ped_hit(s2, "CodexTabs", "BtnTierFilterHit"), "PetpediaFront/BtnTierFilterHit", hooks.on_codex_tier_cycle)
     on_node_click(find_ped_hit(s2, "CodexGrid", "BtnPrevPageHit"), "PetpediaFront/BtnPrevPageHit", hooks.on_codex_prev_page)
     on_node_click(find_ped_hit(s2, "CodexGrid", "BtnNextPageHit"), "PetpediaFront/BtnNextPageHit", hooks.on_codex_next_page)
     for i = 1, petpedia.PAGE_SIZE do

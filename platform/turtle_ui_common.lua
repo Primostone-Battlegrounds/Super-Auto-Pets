@@ -178,22 +178,23 @@ M.STRETCH_PLATES_OVERLAY = {
     "Overlays/OverlayPlate4", "Overlays/OverlayPlate5", "Overlays/OverlayPlate6", "Overlays/OverlayPlate7",
 }
 
--- Resolve Group 2 Stage2 via game.GetClientUIRoots(); fall back to Group 1 stage in single-root unit tests.
-function M.get_overlay_stage(stage)
-    local g = _G and rawget(_G, "game")
-    if type(g) == "table" and type(g.GetClientUIRoots) == "function" then
-        local ok, roots = pcall(g.GetClientUIRoots)
-        if ok and type(roots) == "table" then
-            for i = 1, #roots do
-                local r = roots[i]
-                if r then
-                    local ok_c, s2 = pcall(r.GetChild, r, "Stage2")
-                    if ok_c and s2 then return s2 end
-                end
-            end
+local overlay_stage
+
+function M.refresh_overlay_stage(stage)
+    if not stage then overlay_stage = nil; return end
+    local ok, roots = pcall(function() return game.GetClientUIRoots() end)
+    if ok and type(roots) == "table" then
+        for _, root in ipairs(roots) do
+            local s2 = M.opt_child(root, "Stage2")
+            if s2 and s2.alive ~= false then overlay_stage = s2; return s2 end
         end
     end
-    return stage
+    if overlay_stage and overlay_stage.alive == false then overlay_stage = nil end
+    return overlay_stage or (M.opt_child(stage, "Overlays") and stage)
+end
+
+function M.get_overlay_stage(stage)
+    return overlay_stage or stage
 end
 
 function M.find_overlay_child(stage_or_s2, path)
