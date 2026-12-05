@@ -964,7 +964,7 @@ end
 local function place_overlay_plate(ov, idx, x, y, w, h, label_node, fill, ink)
     local plate = render_overlay_plate(ov, idx, x, y, w, h, fill)
     if label_node then
-        common.overlay_button_plates[label_node] = plate and {plate}
+        common.set_overlay_button_plates(label_node, plate and {plate})
         pcall(function()
             label_node.bgColor = plate and C_CLEAR or fill
             label_node.fontColor = fill == C_ORANGE_BTN and C_PRIMARY_INK or ink
@@ -986,7 +986,7 @@ local function place_overlay_primary(ov, idx, x, y, w, h, label, disabled)
     if not disabled then
         layer(3, y + math.floor(h / 2) - 9, w - 34, 3, common.hex(T.orange_highlight), common.ICON_ID.rect)
     end
-    common.overlay_button_plates[label] = layers
+    common.set_overlay_button_plates(label, layers)
     label.bgColor = #layers > 0 and C_CLEAR or face
     label.fontColor = disabled and C_BTN_DISABLED_INK or C_PRIMARY_INK
 end
@@ -1051,7 +1051,7 @@ end
 
 local function style_overlay_close(ov, x, y, label)
     common.set_btn_rect(ov, "BtnClose", x, y, 48, 48)
-    common.overlay_button_plates[label] = nil
+    common.set_overlay_button_plates(label)
     label.bgColor, label.fontColor = C_METRIC, C_TEXT_INK
     common.set_ui_text(label, "×", "button")
 end
@@ -1170,7 +1170,7 @@ local function render_team_name(ov, picker, busy)
     common.set_btn_vis(ov, "BtnClose", true)
     common.set_btn_rect(ov, "BtnClose", -155, -160, 124, 52)
     local close_lbl = ov:GetChild("BtnCloseLabel")
-    common.overlay_button_plates[close_lbl] = nil
+    common.set_overlay_button_plates(close_lbl)
     common.set_ui_text(close_lbl, "再想想", "button")
     pcall(function()
         close_lbl.bgColor = can_edit and C_SEC_CREAM or C_BTN_DISABLED

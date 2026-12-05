@@ -473,7 +473,12 @@ function M.apply_btn_style(parent, prefix, fill, ink)
     if lbl and ink then pcall(function() lbl.fontColor = ink end) end
 end
 
-M.overlay_button_plates = setmetatable({}, {__mode = "k"})
+local overlay_button_plates = setmetatable({}, {__mode = "k"})
+
+function M.set_overlay_button_plates(label, plates)
+    -- GetChild can return a fresh Lua wrapper for the same native control.
+    if label then overlay_button_plates[label.id or label] = plates end
+end
 
 function M.get_button_parts(parent, prefix)
     local parts = button_parts(parent, prefix)
@@ -482,7 +487,7 @@ function M.get_button_parts(parent, prefix)
         if icon then parts[#parts + 1] = icon end
     end
     local label = M.opt_child(parent, prefix .. "Label")
-    local overlay_plates = label and M.overlay_button_plates[label]
+    local overlay_plates = label and overlay_button_plates[label.id or label]
     if overlay_plates then
         for _, plate in ipairs(overlay_plates) do parts[#parts + 1] = plate end
     end
