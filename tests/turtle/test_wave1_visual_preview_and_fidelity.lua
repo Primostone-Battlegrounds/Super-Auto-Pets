@@ -568,7 +568,7 @@ do
 end
 
 -- =========================================================================
--- 5. TASK-67: Petpedia Graphical Stat Badges (+0 Net Widgets, 5 Categories & Lifecycle)
+-- 5. TASK-68: Petpedia Graphical Stat Badges (+0 Net Widgets, 5 Categories & Lifecycle)
 -- =========================================================================
 do
     local app = client_mod.new({ seed = 7 })
