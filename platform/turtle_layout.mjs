@@ -546,7 +546,7 @@ function buildSettlementFront() {
       hitOpts: { visible: false, active: false },
     }),
     ...btnSecondary('BtnToLobby', [244, -220], [166, 56], '返回大厅', 18),
-    img('BtnToLobbyIcon', [191, -220], [20, 20], PALETTE.orangeInk, IMG.lobbyIcon),
+    img('BtnToLobbyIcon', [191, -220], [20, 20], PALETTE.inkText, IMG.shopStall),
   ], { visible: false, active: false });
 }
 
