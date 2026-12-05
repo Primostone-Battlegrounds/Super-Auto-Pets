@@ -528,7 +528,7 @@ local function on_node_click(node, path, fn, name_action, can_click, is_group2)
     bind_ev(node, DOWN, function()
         if solo_terminal_exit and not (solo_terminal_exit.retry and path == "LobbyFront/BtnExitHit") then return end
         if not is_overlay and overlay_open() and not app.team_name_picker() then return end
-        trigger_press_pop(path, is_group2)
+        safe_call("button:press", function() trigger_press_pop(path, is_group2) end)
     end)
     bind_ev(node, CLICK, function()
         if solo_terminal_exit and not (solo_terminal_exit.retry and path == "LobbyFront/BtnExitHit") then return end
@@ -540,7 +540,7 @@ local function on_node_click(node, path, fn, name_action, can_click, is_group2)
         if is_settings and not (raw_client and raw_client.settings_open == true) then return end
         if can_click and not can_click() then return end
         if not is_overlay and raw_client and raw_client.mode_intro_open then app.close_mode_intro() end
-        trigger_press_pop(path, is_group2)
+        safe_call("button:press", function() trigger_press_pop(path, is_group2) end)
         cancel_shop_input(feedback_ttl > 0)
         fn(); refresh_all()
     end)

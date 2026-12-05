@@ -273,16 +273,16 @@ function buildLobbyFront(friendDuel) {
     }),
 
     // Vertical primary mode stack.
-    ...btnOrange('BtnArena', [0, -39], [340, 60], '单人竞技场', 22, { labelX: -81, labelW: 144 }),
+    ...btnOrange('BtnArena', [0, -39], [340, 60], '单人竞技场', 22, { textColour: PALETTE.lobbyButtonInk, labelX: -81, labelW: 144 }),
     img('BtnArenaIcon', [128, -39], [27, 27], PALETTE.primaryInk, IMG.crossedSwords),
     txt('BtnArenaBadge', [24, -39], [54, 24], '10胜', 14, PALETTE.primaryInk, {
       background: PALETTE.modeBadge, minFontSize: 14, bold: true,
     }),
-    ...btnOrange('BtnRoom', [0, -114], [340, 56], '本地八席吃鸡', 21, { labelX: -74, labelW: 156, highlight: true }),
+    ...btnOrange('BtnRoom', [0, -114], [340, 56], '本地八席吃鸡', 21, { textColour: PALETTE.lobbyButtonInk, labelX: -74, labelW: 156, highlight: true }),
     txt('BtnRoomBadge', [43, -114], [66, 24], '1+7 AI', 14, PALETTE.primaryInk, {
       background: PALETTE.modeBadge, minFontSize: 14, bold: true,
     }),
-    ...btnOrange('BtnContinue', [-74, -34], [340, 62], '继续对局', 22, {
+    ...btnOrange('BtnContinue', [-74, -34], [340, 62], '继续对局', 22, { textColour: PALETTE.lobbyButtonInk,
       bgOpts: { visible: false, active: false },
       txtOpts: { visible: false, active: false },
       hitOpts: { visible: false, active: false },
@@ -297,8 +297,8 @@ function buildLobbyFront(friendDuel) {
     ] : []),
 
     // Secondary row: Almanac / Settings / Guide + bottom Exit
-    ...btnOrange('BtnCodex', [-89, -186], [162, 54], '图鉴', 20, { labelX: -75, highlight: true }),
-    ...btnOrange('BtnSettings', [90, -186], [162, 54], '设置', 20, { labelX: 104, highlight: true }),
+    ...btnOrange('BtnCodex', [-89, -186], [162, 54], '图鉴', 20, { textColour: PALETTE.lobbyButtonInk, labelX: -75, highlight: true }),
+    ...btnOrange('BtnSettings', [90, -186], [162, 54], '设置', 20, { textColour: PALETTE.lobbyButtonInk, labelX: 104, highlight: true }),
     img('BtnSettingsIcon', [58, -186], [22, 22], PALETTE.primaryInk, IMG.gearIcon),
     ...btnSecondary('BtnGuide', [186, -255], [128, 50], '玩法指引', 18),
     ...btnSecondary('BtnExit', [0, -255], [230, 50], '退出游戏', 18, {
