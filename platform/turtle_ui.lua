@@ -1346,6 +1346,7 @@ local function wire_all()
 end
 
 function OnStart()
+    if stage then OnDestroy() end
     root = script.object
     stage = root:GetChild("Stage")
     script:EnableUpdate(true)
