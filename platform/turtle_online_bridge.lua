@@ -25,6 +25,7 @@ local REFUSAL = {
 }
 local OUTCOME_TO_CODE = {win = 1, loss = 2, draw = 3}
 local LOBBY_TIMEOUT = 6
+local LOBBY_RETRY_FEEDBACK = "正在连接千星关卡，已重试同步，请稍候…"
 local ROUND_RADIX, REROLL_ACTION = 65536, 10
 local CANCEL_START, LEAVE_MATCH = 3, 4
 local IDLE, STARTING, RUNNING, ENDING = 0, 1, 2, 3
@@ -466,6 +467,8 @@ function M.new(opts)
         local prev_phase, prev_participant = lb.phase, lb.participant
         local changed_generation = life and generation ~= lb.match_id
         local failed_start = reason == 8 and (progressed or not lb.synced)
+        local recovered_retry = life and not lb.synced and requested == 0 and reason == 0
+            and lb.feedback_text == LOBBY_RETRY_FEEDBACK
         local changed = not lb.synced or progressed or lb.mode_id ~= sel or lb.present ~= present
             or lb.waiting ~= waiting or lb.entry ~= entry or lb.duel_reason ~= d_reason or matched
         local legacy_entering = not life and lb.mode_id == 0 and MODE_NAMES[sel] ~= nil
@@ -524,7 +527,7 @@ function M.new(opts)
             lb.feedback_text, lb.last_reason = REFUSAL[reason] or REFUSAL[7], reason
         elseif left and pending.from_cancel then
             lb.feedback_text, lb.last_reason = "已取消开局。", 0
-        elseif matched or progressed or (not life and MODE_NAMES[sel]) then
+        elseif matched or progressed or recovered_retry or (not life and MODE_NAMES[sel]) then
             lb.feedback_text, lb.last_reason = "", 0
         end
         trace_lobby_filter(trace, token, "accepted", lb.synced)
@@ -802,7 +805,7 @@ function M.new(opts)
         if lb.pending or lb.phase == ENDING then return nil, "action_in_progress", "正在处理对局请求，请稍候。" end
         if not lb.synced then
             lb.poll_elapsed = 0
-            api.set_feedback("正在连接千星关卡，已重试同步，请稍候…")
+            api.set_feedback(LOBBY_RETRY_FEEDBACK)
             query_lobby()
             return nil, "lobby_unsynced", lb.feedback_text
         end

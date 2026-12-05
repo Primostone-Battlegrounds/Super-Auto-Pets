@@ -583,12 +583,29 @@ function tests.heartbeat_cadence_and_unsynced_click_retry()
     local sent_after_6s = #bus.sent
     assert(sent_after_6s >= 9)
 
-    bus.deliver("p1", "AP_GameLobby", {0, 2, 0, 0, 0, bus.sent[#bus.sent].values[3], 2, 0, 4, 0})
-    assert(b.lobby_state().synced == true)
+    local poll_token = bus.sent[#bus.sent].values[3]
+    bus.deliver("p1", "AP_GameLobby", {0, 0, 0, 0, 0, poll_token, 2, 0, 4, 0, 0, 0, 0})
+    bus.deliver("p1", "AP_GameLobby", {0, 2, 0, 0, 0, poll_token + 1, 2, 0, 4, 0, 0, 0, 0})
+    assert(not b.lobby_state().synced and b.lobby_state().feedback_text == msg,
+        "invalid or unmatched status must preserve the retry message")
+    bus.deliver("p1", "AP_GameLobby", {0, 2, 0, 0, 0, poll_token, 2, 0, 4, 0, 0, 0, 0})
+    local synced = b.lobby_state()
+    assert(synced.synced and synced.present == 2)
+    assert(synced.feedback_text == "", "accepted initial status must clear the manual retry message")
     b.update(1.5)
     assert(#bus.sent == sent_after_6s, "synced lobby must NOT poll before 2.0s")
     b.update(0.6)
     assert(#bus.sent == sent_after_6s + 1 and bus.sent[#bus.sent].values[1] == 0, "synced lobby must poll at 2.0s")
+
+    assert(b.request_mode("friend_duel"))
+    local rejected_token = bus.sent[#bus.sent].values[3]
+    bus.deliver("p1", "AP_GameLobby", {0, 1, 0, 2, 1, rejected_token, 2, 1, 4, rejected_token, 0, 0, 0})
+    local refusal = b.lobby_state().feedback_text
+    assert(refusal == "等待好友进入关卡，两人到齐后再开局。")
+    b.update(2.1)
+    local next_poll = bus.sent[#bus.sent].values[3]
+    bus.deliver("p1", "AP_GameLobby", {0, 1, 0, 0, 0, next_poll, 2, 1, 4, rejected_token, 0, 0, 0})
+    assert(b.lobby_state().feedback_text == refusal, "ordinary status must preserve a real rejection")
     b.destroy()
 end
 
