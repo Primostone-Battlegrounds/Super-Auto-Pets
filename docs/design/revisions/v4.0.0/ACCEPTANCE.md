@@ -2,7 +2,7 @@
 
 > 绑定规范：[`SPECIFICATION.md`](SPECIFICATION.md) · [`INTERACTIONS.md`](INTERACTIONS.md)
 > 冻结原型：`FurinyaWorks/SAP-prototype @ 53bdf106a471e174cbdb09182d6d2f2c651b9d41`
-> 生产对照基线：`83402347b55d51ebaca644f782b6801e1ad3fd07`
+> 生产对照基线：Baton 2 `83402347b55d51ebaca644f782b6801e1ad3fd07`，本轮视觉返工 `147f8f0e69e90409df4ab234891757d231f59243`。
 
 ## 1. 全产品关键验收路径（O8）
 
@@ -36,9 +36,11 @@
    - `node scripts/verify-turtle-v4-sim.mjs --gil <候选GIL> --out <证据目录>`
    - `node scripts/capture-sim-shop-juice.mjs --gil <同一候选GIL> --out <商店动态证据目录>`
 4. **双画幅与交互底线**：覆盖桌面 `16:9`（`1280×720`）与手机横屏 `19.5:9` 安全区确定性缩放，主要操作热区不小于原型 `48` 逻辑像素且互不抢输入。
+5. **本轮公共样板闸门**：扩大施工范围前，以同一样板 GIL 回读与运行画面验证四类按钮、背景、静态及动态粗体中文、13px 五键标签、54px 伤害与 32px 增益语义切换（四槽并发）、富文本无标记外露、小屏 `#FFC29A` 在 `#FF7C18` 上可读，以及双配置预算。当前环境可验证的失败在该阶段修复并复验，确需官方客户端的能力单列 `UNVERIFIED`。
 
 ## 3. 隔离复审与官方真机边界（S Safeguards）
 
 - 本版本处于 `Proposed` 状态，允许显式 `SAP_DESIGN_VERSION=v4.0.0` 进行隔离构建与评审；不得伪造 `Active` 或评审记录，激活须按既有独立设计评审流程完成。
 - 千星 MCP 全程保持 `MILIASTRA_ALLOW_LIVE_WRITE=0`、`allowLive:false`、`saveRoots:[]`，严禁写入正式存档。
 - 模拟器与原型证据**不得冒充官方 PC/手机客户端真机验收**；真实设备渲染、真机音频听感、官方关卡实际退出协议与真机触控手感单独列出待验步骤，正式发布由 Owner 人工确认执行。
+- 本轮匹配 [Owner 文字参照](../../references/v4.0.0/owner-home-target-text.md) 与冻结原型。独立复审读取最终 diff 及同一 GIL 的画面、输入与动态证据，分别判定功能和视觉，具体状态见 [TASK-71](<../../../../backlog/tasks/task-71 - 全产品视觉保真返工.md>)。原目标 PNG 缺失造成的直接图像对照缺口单列记录。
