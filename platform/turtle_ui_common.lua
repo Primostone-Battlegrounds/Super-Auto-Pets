@@ -1002,14 +1002,14 @@ function M.render_tooltip_preview(tip_box, pool, preview, opts)
         if preview.count and preview.count > 1 then
             title = title .. " ×" .. tostring(preview.count)
         end
-        nm:SetAnchoredPosition(text_x, cy + (compact and 15 or 24))
+        nm:SetAnchoredPosition(text_x, cy + (compact and 21 or 24))
         if nm.SetSizeDelta then nm:SetSizeDelta(text_w, 30) end
         nm.text = title
         M.set_img_vis(nm, true)
     end
     if ds then
-        ds:SetAnchoredPosition(text_x, cy - (compact and 11 or 14))
-        if ds.SetSizeDelta then ds:SetSizeDelta(text_w, compact and 40 or 56) end
+        ds:SetAnchoredPosition(text_x, cy - (compact and 6 or 14))
+        if ds.SetSizeDelta then ds:SetSizeDelta(text_w, compact and 54 or 56) end
         ds.text = M.normalize_stat_text(preview.desc or "")
         M.set_img_vis(ds, true)
     end

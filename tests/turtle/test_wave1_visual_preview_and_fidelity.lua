@@ -543,8 +543,8 @@ do
     local shop_preview = sf:GetChild("Tooltip"):GetChild("PreviewDesc")
     assert(shop_preview.visible, "Shop's related preview remains visible after returning from catalog")
     eq(shop_preview.w, 264, "Shop related preview restores its width")
-    eq(shop_preview.h, 40, "Shop related preview restores its compact height")
-    eq(shop_preview.y, -49, "Shop related preview restores its local anchor")
+    eq(shop_preview.h, 54, "Shop related preview allows two lines of detail")
+    eq(shop_preview.y, -44, "Shop related preview restores its local anchor")
     for _, name in ipairs(shop_visual_controls) do
         eq(sf:GetChild(name).active, true, "P0-1: ShopFront/" .. name .. " must remain active=true after Petpedia -> Shop")
     end

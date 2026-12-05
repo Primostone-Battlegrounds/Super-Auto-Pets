@@ -411,7 +411,7 @@ function buildShopFront() {
       }),
       img('TipCoinIcon', [97, 42], [16, 16], '#FFFFFF', IMG.coin),
       txt('TipCoinVal', [138, 42], [66, 34], '3', 14, PALETTE.inkText, { align: 'left', minFontSize: 13 }),
-      txt('Body', [31, 10], [270, 46], '', 16, PALETTE.inkMuted, { align: 'left', valign: 'top', lines: 3, minFontSize: 14 }),
+      txt('Body', [28, 10], [278, 46], '', 16, PALETTE.inkMuted, { align: 'left', valign: 'top', lines: 3, minFontSize: 14 }),
       container('PreviewPortrait', [-140, -48], [68, 68], makePortraitLayers(44), { visible: false }),
       img('PreviewPerkIcon', [-110, -28], [24, 24], '#FFFFFF', IMG.perkChili, { visible: false }),
       img('PreviewAtkFace', [-160, -82], [24, 24], PALETTE.atkShield, IMG.atkFist, { visible: false }),
@@ -447,9 +447,9 @@ function buildShopFront() {
     }),
     img('BtnSellCoin', [cS.x - 62, cS.y], [24, 24], '#FFFFFF', IMG.coin, { visible: false }),
 
-    // Lightweight transient error / coach toast (top center, never blocks bottom context zone)
-    img('ToastBg', [0, 202], [560, 48], PALETTE.parchmentGold, IMG.parchmentSoft, { opacity: 0.94, visible: false }),
-    txt('ToastBar', [0, 202], [536, 48], '', 17, PALETTE.inkText, { lines: 1, visible: false }),
+    // Feedback strip between the shelf and the bottom action row.
+    img('ToastBg', [0, -229], [560, 48], PALETTE.parchmentGold, IMG.parchmentSoft, { opacity: 0.94, visible: false }),
+    txt('ToastBar', [0, -229], [536, 48], '', 17, PALETTE.inkText, { lines: 1, visible: false }),
     ...pillFlat('BtnCoachSkip', [322, 254], [104, 48], '跳过引导', PALETTE.secondaryCream, PALETTE.orangeInk, 16, {
       txtOpts: { visible: false, active: false },
       hitOpts: { visible: false, active: false },

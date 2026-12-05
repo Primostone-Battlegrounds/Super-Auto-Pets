@@ -258,7 +258,7 @@ local function set_toast_visual(sf, msg, is_coach, dx, lift, pop_color)
     local bg = opt(sf, "ToastBg")
     local show = msg ~= nil and msg ~= ""
     local tx = toast_base_x + (dx or 0)
-    local ty = (is_coach and 254 or 202) + (lift or 0)
+    local ty = -229 + (lift or 0)
     toast:SetAnchoredPosition(tx, ty)
     if toast.SetSizeDelta then toast:SetSizeDelta(math.max(120, toast_width - 24), 48) end
     if bg then
@@ -280,7 +280,6 @@ local function set_toast_visual(sf, msg, is_coach, dx, lift, pop_color)
     end
     toast.text = show and msg or ""
     ivis(toast, show)
-    common.set_btn_pos(sf, "BtnCoachSkip", 322, ty)
 end
 
 local function apply_toast_fx(stage, use_vm, dx, popup_text, popup_color, popup_alpha, popup_y)
@@ -522,7 +521,7 @@ local function render_subject(stage, pool, tip, x, top)
     pool.render_subject(holder, tip and tip.art_id, tip and tip.art_kind,
         tip and {x = x + tc.subject_x, y = top - tc.subject_from_top})
     if not holder or not tip then return end
-    local has_stats = tip.attack ~= nil and tip.health ~= nil
+    local has_stats = tip.kind ~= "food" and tip.attack ~= nil and tip.health ~= nil
     ivis(holder:GetChild("AtkFace"), has_stats)
     ivis(holder:GetChild("HpFace"), has_stats)
     local atk, hp = holder:GetChild("AtkVal"), holder:GetChild("HpVal")
@@ -588,7 +587,7 @@ local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset)
     local tval = opt(tip_box, "TipTierVal")
     local cico, cval = opt(tip_box, "TipCoinIcon"), opt(tip_box, "TipCoinVal")
     if tval then
-        common.set_ui_text(tval, t_txt .. (tip.attack and tip.level and ("  Lv" .. tip.level) or ""), "value")
+        common.set_ui_text(tval, t_txt .. (not is_food and tip.level and ("  Lv" .. tip.level) or ""), "value")
         tval.bgColor = t_col
         ivis(tval, true)
     end
@@ -618,8 +617,8 @@ local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset)
 
     local body = tip_box:GetChild("Body")
     local body_h = has_preview and 48 or 78
-    body:SetAnchoredPosition(31, top - 42 - body_h / 2)
-    body:SetSizeDelta(270, body_h)
+    body:SetAnchoredPosition(28, top - 39 - body_h / 2)
+    body:SetSizeDelta(278, body_h)
     body.text = table.concat(lines, "\n")
     ivis(body, true)
 
