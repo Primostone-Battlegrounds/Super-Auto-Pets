@@ -713,7 +713,8 @@ for (const cfg of [
   assert.equal(readText('Stage/BattleFront/BtnNextLabel'), '自动开');
   click('Stage/BattleFront/BtnNextHit');
   assert.equal(readText('Stage/BattleFront/BtnNextLabel'), '手动步');
-  assert.equal(findControl('Stage/BattleFront/BtnNextIcon').imageId, 101045, 'Manual playback must show the single-step symbol');
+  assert.equal(findControl('Stage/BattleFront/BtnNextIcon').imageId, 100181, 'Manual playback must show a plain triangle');
+  assert.equal(findControl('Stage/BattleFront/BtnSkipIcon').imageId, 101045, 'Skip must keep its terminal-bar symbol');
 
   const battleMenu = 'Stage/BattleMenu';
   click('Stage/TopHud/BtnLobbyHit');
@@ -723,7 +724,7 @@ for (const cfg of [
   assert.ok(menuPaint.some(item => item.id === panel.Id), 'Battle menu panel must paint');
   for (const [key, imageId, caption] of [
     ['BtnBattleReplay', 100127, '重播战斗'],
-    ['BtnBattleLobby', 100166, '返回大厅'],
+    ['BtnBattleLobby', 102025, '返回大厅'],
   ]) {
     const icon = findControl(`${battleMenu}/${key}Icon`);
     assert.equal(icon.imageId, imageId);

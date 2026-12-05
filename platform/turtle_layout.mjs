@@ -623,7 +623,7 @@ function buildBattleMenu() {
     ...btnFlat('BtnBattleReplay', [0, 28], [224, 48], '重播战斗', IMG.roundedPlate, PALETTE.actionGreen, PALETTE.creamText, 19, { labelX: 13 }),
     img('BtnBattleReplayIcon', [-55, 28], [20, 20], PALETTE.creamText, IMG.replayIcon),
     ...btnSecondary('BtnBattleLobby', [0, -28], [224, 48], '返回大厅', 19, { labelX: 13, plateTint: PALETTE.hudBadgeBg, textColour: PALETTE.inkText }),
-    img('BtnBattleLobbyIcon', [-55, -28], [20, 20], PALETTE.inkText, IMG.exitArrow),
+    img('BtnBattleLobbyIcon', [-55, -28], [20, 20], PALETTE.inkText, IMG.shopStall),
   ], { visible: false, active: false });
 }
 
