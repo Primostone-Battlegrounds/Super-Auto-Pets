@@ -832,9 +832,9 @@ for (const cfg of [
     }
     assert.ok(pigeonOfferIdx !== null, 'Frozen 鸽子 must carry over into Round 2 shop');
     click('Stage/TeamFront/Team3/Hit');
-    assertShopAnchor('Stage/TeamFront/Team3/Hit');
     for (let i = 0; i < 24; i++) simSession.stepPlay(session, 1 / 60);
     click('Stage/TeamFront/Team3/Hit');
+    assertShopAnchor('Stage/TeamFront/Team3/Hit');
     assert.equal(findControl('Stage/ShopFront/BtnCtxActionBg').visible, true, 'Selected team pet must reveal unified BtnCtxAction');
     assert.match(readText('Stage/ShopFront/BtnCtxActionLabel'), /出售 \+1/, 'Selected team pet must activate red 出售 +1');
     assert.equal(findControl('Stage/ShopFront/BtnSellCoin').visible, true, 'BtnSellCoin must be visible when team pet selected');
