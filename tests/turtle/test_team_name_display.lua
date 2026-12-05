@@ -37,8 +37,8 @@ battle_ui.render(stage, pool, unnamed:battle_frame_view_model(), unnamed.pet_ind
 assert(tag.text == "我方阵容" and opponent.text == "镜像战队")
 assert(stage:GetChild("TopHud"):GetChild("WinsVal").text == "0/10")
 assert(not front:GetChild("EnemyHeartIcon").visible and not front:GetChild("EnemyWinIcon").visible)
-assert(front:GetChild("EnemyRoundIcon").visible and front:GetChild("EnemyHeartVal").visible
-    and front:GetChild("EnemyHeartVal").text:match("%S+") == "1")
+assert(front:GetChild("EnemyRoundIcon").visible and front:GetChild("EnemyRoundVal").visible
+    and front:GetChild("EnemyRoundVal").text == "1")
 assert(unnamed:skip_battle())
 overlays.render_settlement(stage, pool, unnamed:view_model())
 assert(summary.text == "第 1 轮 本轮阵容" and summary.w == 182)
@@ -81,7 +81,7 @@ for round = 1, 2 do
     assert(heart1.imageColor == red and heart5.imageColor == gray and wins.visible)
     local st = stage:GetChild("StandingsTable")
     assert(st.visible and st:GetChild("Row1Text").text:find("★", 1, true))
-    assert(st:GetChild("Row1Heart").visible and st:GetChild("Row1Life").text:match("^4%s+0$"))
+    assert(st:GetChild("Row1Heart").visible and st:GetChild("Row1Life").text == "4" and st:GetChild("Row1Wins").text == "0")
     assert(not st:GetChild("Row1Text").text:find("命", 1, true))
     if round == 1 then assert(c:next_round() and c:request_battle() and not c:team_name_picker()) end
 end

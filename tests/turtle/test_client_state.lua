@@ -1031,10 +1031,10 @@ tests.ws1_coach_and_tooltip_polish = function()
     assert(msg_feed and msg_feed:find("未消耗金币", 1, true))
     assert(c2:view_model().shop.gold == g_before, "failed food drop must never spend gold")
 
-    -- P1 #1 regression: meadow/mesa shadow tokens present in THEME and applied in battle_ui.render (never #FFFFFF)
+    -- Baton 2 regression: warm ochre shadow token present in THEME and applied in battle_ui.render (never #FFFFFF)
     local common = require("turtle_ui_common")
     local battle_ui = require("turtle_ui_battle")
-    assert(common.THEME.pad_shadow == "#548441" and common.THEME.pad_mesa_shadow == "#7A4A33")
+    assert(common.THEME.pad_shadow == "#8C6B1A")
     local function mock_node()
         local children = {}
         return {
@@ -1056,8 +1056,8 @@ tests.ws1_coach_and_tooltip_polish = function()
     assert(c_sh:start_mode("arena") and c_sh:buy_pet(1) and c_sh:submit_turn())
     battle_ui.render(st_sh, pl_sh, c_sh:battle_frame_view_model(), c_sh.pet_index)
     local bases_sh = st_sh:GetChild("UnitBases")
-    assert(bases_sh:GetChild("TeamPad1").imageColor == common.hex("#548441", 110), "player battle pad must use meadow shadow")
-    assert(bases_sh:GetChild("OfferFrame1").imageColor == common.hex("#7A4A33", 125), "enemy battle pad must use mesa shadow")
+    assert(bases_sh:GetChild("TeamPad1").imageColor == common.hex("#8C6B1A", 110), "player battle pad must use ochre shadow")
+    assert(bases_sh:GetChild("OfferFrame1").imageColor == common.hex("#8C6B1A", 110), "enemy battle pad must use ochre shadow")
     _G.Enum = prev_enum
 
     -- P1 #2a regression: buying all 3 R1 pets then selling all 3 leaves team_size=0, gold=4, all pets empty -> Step 3!

@@ -1,8 +1,9 @@
-// Candidate A (Soft Storybook Pasture 60-30-10) unified Miliastra 2D design tokens.
+// Baton 2 unified Miliastra 2D design tokens (Frozen Prototype Native-Constraint Visual System).
 // Single runtime token SSOT shared by layout generation and Lua UI modules:
-//   - 60% dominant: airy sunlit sky (#90D8F4) & pastel pasture meadow (#95D270)
-//   - 30% secondary: warm oatmeal-sand tabletop (#F1E4C6) & biscuit-linen dock (#E4D4B0)
-//   - 10% accent: tactile 3D beveled CTAs (>= 6:1 WCAG contrast) & crisp stat badges
+//   - Bright sunlit sky (#4CAEF8 -> #78C7FF) & lush green meadow (#449621 / #52A828)
+//   - Warm ochre organic dirt roads (#DCAE2E / #C2901E / #E6BD42)
+//   - Bright orange CTAs (#FF7C18) with deep brown (#632708) bold unstroked labels
+//   - Crisp cream panels (#FFF8E8 / #F5ECD7), light HUD pills (#F4F4F1), and clear graphic indicators
 
 export const IMG = {
   // Basic 6 primitives (NOTE: NEVER write .imageType on 100002..100006!)
@@ -39,7 +40,7 @@ export const IMG = {
   btnCrimson: 107341,
   btnRedRect: 107181,
 
-  // Verified global graphic semantic icons (Wave 1 R1/R4)
+  // Verified global graphic semantic icons
   atkFist: 110018,
   heart: 103102,
   heartMono: 100186,
@@ -58,7 +59,7 @@ export const IMG = {
   gearIcon: 100161,
   closeIcon: 100101,
 
-  // Verified playback & top-bar circular icons (v3.0.0)
+  // Verified playback & top-bar icons
   prevIcon: 100104,
   pauseIcon: 101019,
   playIcon: 101018,
@@ -69,7 +70,7 @@ export const IMG = {
   lobbyIcon: 101061,
   aliveIcon: 100146,
 
-  // Verified 11 Turtle Pack single-widget food perk icons (v3.0.0)
+  // Verified 11 Turtle Pack single-widget food perk icons
   perkHoney: 111047,
   perkGarlic: 111019,
   perkMeatBone: 111015,
@@ -82,7 +83,7 @@ export const IMG = {
   perkCake: 105070,
   perkBread: 111023,
 
-  // Verified storybook scene props (Wave 1 R3)
+  // Verified meadow & storybook scene props
   cloudA: 105102,
   cloudB: 105103,
   cloudTall: 105101,
@@ -100,119 +101,137 @@ export const IMG = {
 };
 
 export const PALETTE = {
-  // Sky & atmosphere (Wave 1 luminous storybook pasture)
-  skyTop: '#63BBE8',
-  skyHorizon: '#D8F5FF',
+  // Sky & clouds (frozen prototype Native-constraint MeadowBackdrop)
+  skyTop: '#4CAEF8',
+  skyHorizon: '#78C7FF',
+  skyBright: '#8DD0F8',
+  skyMist: '#B9E6FF',
   sunCore: '#FFF5C4',
   sunGlow: '#FFEFA8',
-  cloud: '#FFFDF7',
+  cloud: '#C0EAFF',
+  cloudHighlight: '#DCF5FF',
 
-  // Meadow & rolling storybook hills
-  mtnFarL: '#6FB88D',
-  hillFar: '#86CC74',
-  hillNear: '#74BD68',
-  bushDark: '#48884D',
-  bushMid: '#5FA65A',
-  fenceWood: '#D8BE94',
-  flowerCream: '#FFF6D6',
-  meadowBase: '#78C257',
-  meadowLight: '#BCE88E',
-  grassFringe: '#8FD668',
+  // Faceted mountains, forest canopy & vibrant meadow
+  mtnLight: '#5DB0D6',
+  mtnMid: '#4899C1',
+  mtnShadow: '#357EA6',
+  forestBack: '#1B6F38',
+  forestMid: '#238641',
+  forestShadow: '#12532A',
+  meadowBase: '#449621',
+  meadowLight: '#52A828',
+  meadowDeep: '#3A821B',
+  bushDark: '#1B6F38',
+  bushMid: '#238641',
 
-  // Battle right-half biome 1 default: dusk terracotta canyon (rotates with Twilight Pine & Amethyst Cavern at runtime)
-  mesaSkyTop: '#C4806B',
-  mesaSkyHorizon: '#FFE2C2',
-  mesaSunCore: '#FFE8B8',
-  mesaPeakL: '#A6624D',
-  mesaPeakR: '#965440',
-  mesaHillNear: '#B67D66',
-  mesaGround: '#D09976',
-  mesaProp: '#8E5A44',
-  mesaLane: '#E0B28C',
+  // Organic ochre dirt roads (Shop dual roads + Battle single continuous road)
+  dirtRoadMain: '#DCAE2E',
+  dirtRoadHighlight: '#E6BD42',
+  dirtRoadEdge: '#C2901E',
+  dirtRoadPebble: '#B58118',
 
-  // Warm sunlit pasture sand lane & grounded wood timber action dock
-  woodWalnut: '#7A5B3E',
-  woodDock: '#F2DFC4',
-  woodDockLip: '#F7EBD0',
-  woodOak: '#E2CFA8',
-  woodOakDark: '#D4BE92',
-  shopSignBg: '#EFE0BE',
-  slotFrame: '#CBB68C',
-  slotSelected: '#FFE28A',
-  slotFrozen: '#BCEBFF',
-  slotReward: '#FFF3CC',
+  // Stone pads, ground highlights & wooden sign
+  padStone: '#BEB59C',
+  padShadow: '#8C6B1A',
+  slotSelected: '#FFE234',
+  slotFrozen: '#9BE3FF',
+  slotReward: '#FBE39A',
+  woodSignFill: '#E08C38',
+  woodSignPost: '#7B431E',
+  woodSignInk: '#261206',
+  titleRibbonBg: '#DE8937',
 
-  // Storybook ivory cards, warm parchment & grounded earth/stone pads
-  parchment: '#FFFDF6',
-  parchmentWarm: '#F5E9CE',
-  parchmentCard: '#FFFDF4',
-  parchmentInset: '#EFE0BF',
-  parchmentFrozen: '#BCEBFF',
-  parchmentGreen: '#EBF6DC',
+  // Primary orange buttons, secondary cream buttons & top-right icon buttons
+  orangePrimary: '#FF7C18',
+  orangeBevel: '#D45806',
+  orangeHighlight: '#FFAA4C',
+  orangeIcon: '#F67C18',
+  orangeInk: '#632708',
+  secondaryCream: '#FFF4DA',
+  secondaryBevel: '#D9C296',
+
+  // Light HUD badges, cream panels & modal headers
+  hudBadgeBg: '#F4F4F1',
+  hudBadgeBevel: '#D4D4D0',
+  modalHeader: '#FF9E2C',
+  parchment: '#FFF8E8',
+  parchmentWarm: '#F5ECD7',
+  parchmentCard: '#FFFCF3',
+  parchmentInset: '#F3E7CB',
+  parchmentFrozen: '#9BE3FF',
+  parchmentGreen: '#EAF6E0',
   parchmentTeal: '#E1F2F8',
-  parchmentGold: '#FFF3D1',
-  parchmentRose: '#FBE2DC',
-  padStone: '#C2AE87',
-  padShadow: '#548441',
-  padMesaShadow: '#7A4A33',
+  parchmentGold: '#FFE8A3',
+  parchmentRose: '#FFF5F3',
 
-  // Translucent dark floating controls & HUD (v3.0.0 dual-material layer)
-  floatDark: '#1A1410',
+  // Semantic action buttons (Shop context bar & dialogs)
+  actionGreen: '#46A826',
+  actionBlue: '#3DAEE8',
+  actionRed: '#E53935',
+  actionGold: '#FFB81C',
+
+  // Battle chrome & nameplates
+  floatDark: '#22344A',
+  battleChromeActive: '#DA5C10',
+  battleChromeManual: '#375680',
+  battleNameplate: '#142C12',
   lvDarkBg: '#1A1410',
-  lvGold: '#FFD966',
+  lvGold: '#FFD34E',
 
-  // Novice coach high-contrast highlights (v3.0.0)
+  // Novice coach highlights
   padCoach: '#FFB830',
   padCoachHi: '#FFE27A',
   priceCoach: '#FFD45C',
-  ctaBattleCoach: '#D98814',
-  ctaBattleCoachLip: '#945806',
+  ctaBattleCoach: '#FF9E2C',
+  ctaBattleCoachLip: '#D45806',
 
   // Typography & stat badges
-  inkOutline: '#382012',
-  inkText: '#3B281A',
-  inkMuted: '#634A38',
+  inkOutline: '#111111',
+  inkText: '#26170B',
+  inkMuted: '#5C452D',
   creamText: '#FFFDF7',
-  woodText: '#3B281A',
-  hpCrimson: '#E03A4A',
+  titleGold: '#FFBF24',
+  hpCrimson: '#E53535',
   heartLost: '#9E9386',
-  perkGreen: '#448B44',
+  atkShield: '#7F8894',
+  perkGreen: '#46A826',
   perkBg: '#FFFDF4',
-  priceGold: '#F7E8BE',
-  priceInk: '#3B281A',
-  freezeTint: '#CBEFFF',
+  priceGold: '#FFE7AE',
+  priceInk: '#6E3400',
+  freezeTint: '#9BE3FF',
   lvBg: '#2E5230',
 
-  // Tactile 3D beveled button roles & pill tints (>= 6:1 WCAG contrast)
+  // Compatibility CTA aliases (mapped to Baton 2 palette)
   plateNative: '#FFFFFF',
-  ctaPrimary: '#28783C',
-  ctaPrimaryLip: '#174B24',
-  ctaTeal: '#1F6A84',
-  ctaTealLip: '#134156',
-  ctaHoney: '#C27A14',
-  ctaHoneyLip: '#5C3304',
-  ctaWalnut: '#F5E9CE',
-  ctaWalnutLight: '#FAF1DC',
-  ctaParchment: '#F5E9CE',
-  ctaParchmentLip: '#CBB68C',
-  ctaDanger: '#A6382E',
-  ctaDangerLip: '#6D221B',
-  ctaExitSoft: '#A6382E',
+  ctaPrimary: '#46A826',
+  ctaPrimaryLip: '#2C7514',
+  ctaTeal: '#3DAEE8',
+  ctaTealLip: '#207CB0',
+  ctaHoney: '#FFB81C',
+  ctaHoneyLip: '#C98408',
+  ctaWalnut: '#F5ECD7',
+  ctaWalnutLight: '#FFF4DA',
+  ctaParchment: '#FFF4DA',
+  ctaParchmentLip: '#D9C296',
+  ctaDanger: '#E53935',
+  ctaDangerLip: '#A61F1C',
+  ctaExitSoft: '#E53935',
   ctaExitInk: '#FFFDF7',
   ctaDisabled: '#A09A92',
   ctaDisabledLip: '#8A847C',
   ctaDisabledInk: '#DCD6CC',
 
-  // VFX & borderless floating popups
-  vfxGold: '#FFD65E',
+  // VFX & floating popups
+  vfxGold: '#FFE234',
+  vfxGlow: '#FFE85C',
   vfxWhite: '#FFFDF5',
-  vfxOrange: '#FF7D2E',
+  vfxOrange: '#FF9F1C',
   vfxDust: '#F7E3BA',
-  popDamage: '#FF4D5E',
-  popBuff: '#5CE676',
+  popDamage: '#FF2424',
+  popBuff: '#4ADE80',
   popShield: '#5AC8FF',
   popNeutral: '#FFE084',
-  scrim: '#1E140E',
+  scrim: '#122A14',
 };
 
 export const textHeight = (fontSize, lines = 1) => Math.ceil(1.5 * fontSize * lines) + 10;
@@ -233,7 +252,7 @@ export function txt(name, position, size, content = '', fontSize = 18, colour = 
     valign = 'middle',
     outline = false,
     outlineColour = PALETTE.inkOutline,
-    outlineOpacity = 0.85,
+    outlineOpacity = 0.90,
     background,
     backgroundOpacity = 1,
     autoSize = true,
@@ -267,6 +286,64 @@ export function hit(name, position, size, opts = {}) {
   return { name, kind: 'cursorArea', position, size, ...opts };
 }
 
+// Primary bright orange button: #FF7C18 plate + deep brown #632708 bold label with ZERO stroke/outline.
+export function btnOrange(name, position, size, label, fontSize = 22, opts = {}) {
+  const safeFont = Math.max(16, fontSize);
+  const lines = opts.lines ?? 1;
+  const labelH = Math.min(size[1] - 4, textHeight(safeFont, lines));
+  const lx = opts.labelX ?? position[0];
+  const lw = opts.labelW ?? (size[0] - 16);
+  return [
+    img(`${name}Bg`, position, size, opts.plateTint ?? PALETTE.orangePrimary, opts.plateId ?? IMG.whitePlate, opts.bgOpts),
+    txt(`${name}Label`, [lx, position[1] + 1], [lw, labelH], label, safeFont, opts.textColour ?? PALETTE.orangeInk, {
+      lines,
+      outline: false,
+      ...(opts.txtOpts || {}),
+    }),
+    hit(`${name}Hit`, position, size, opts.hitOpts),
+  ];
+}
+
+// Secondary warm cream button: #FFF4DA plate + deep brown #632708 bold label with ZERO stroke/outline.
+export function btnSecondary(name, position, size, label, fontSize = 18, opts = {}) {
+  return btnOrange(name, position, size, label, fontSize, {
+    plateTint: PALETTE.secondaryCream,
+    textColour: PALETTE.orangeInk,
+    ...opts,
+  });
+}
+
+// Top-right 48x48 orange icon button (.sap-icon-btn): #F67C18 plate + #632708 icon + Hit.
+export function btnIconOrange(name, position, size, iconId, opts = {}) {
+  const iconSize = opts.iconSize ?? [24, 24];
+  const plateTint = opts.plateTint ?? PALETTE.orangeIcon;
+  const iconTint = opts.iconTint ?? PALETTE.orangeInk;
+  return [
+    img(`${name}Bg`, position, size, plateTint, IMG.whitePlate, opts.bgOpts),
+    img(`${name}Icon`, position, iconSize, iconTint, iconId, opts.iconOpts),
+    hit(`${name}Hit`, position, size, opts.hitOpts),
+  ];
+}
+
+// Battle 5-key playback button (80x78): translucent dark blue-slate Bg + top Icon + bottom Label + Hit (4 controls).
+export function btnBattleKey(name, position, size, iconId, label, opts = {}) {
+  const [x, y] = position;
+  const iconSize = opts.iconSize ?? [26, 26];
+  const plateTint = opts.plateTint ?? PALETTE.floatDark;
+  const plateOpacity = opts.plateOpacity ?? 0.72;
+  const iconTint = opts.iconTint ?? PALETTE.creamText;
+  return [
+    img(`${name}Bg`, position, size, plateTint, IMG.whitePlate, { opacity: plateOpacity, ...(opts.bgOpts || {}) }),
+    img(`${name}Icon`, [x, y + 12], iconSize, iconTint, iconId, opts.iconOpts),
+    txt(`${name}Label`, [x, y - 21], [Math.max(64, size[0] - 4), 34], label, 16, PALETTE.creamText, {
+      outline: false,
+      minFontSize: 16,
+      ...(opts.txtOpts || {}),
+    }),
+    hit(`${name}Hit`, position, size, opts.hitOpts),
+  ];
+}
+
 // Flat rounded button (3 controls, unified IMG.whitePlate 107370 family)
 export function btnFlat(name, position, size, label, plateId, plateTint, textColour = PALETTE.creamText, fontSize = 20, opts = {}) {
   const safeFont = Math.max(16, fontSize);
@@ -280,7 +357,7 @@ export function btnFlat(name, position, size, label, plateId, plateTint, textCol
       lines,
       outline: opts.outline === true,
       outlineColour: PALETTE.inkOutline,
-      outlineOpacity: 0.65,
+      outlineOpacity: 0.85,
       ...(opts.txtOpts || {}),
     }),
     hit(`${name}Hit`, position, size, opts.hitOpts),
@@ -300,7 +377,7 @@ export function btnIconFloat(name, position, size, iconId, opts = {}) {
   ];
 }
 
-// Native single-sprite 3D beveled button (3 controls: Bg + Label + Hit; zero fake stacked Lip!)
+// Native single-sprite 3D beveled button (3 controls: Bg + Label + Hit)
 export function btn3D(name, position, size, label, plateId, plateTint = PALETTE.plateNative, textColour = PALETTE.creamText, fontSize = 20, opts = {}) {
   const safeFont = Math.max(16, fontSize);
   const lines = opts.lines ?? 1;
@@ -321,8 +398,8 @@ export function btn3D(name, position, size, label, plateId, plateTint = PALETTE.
   ];
 }
 
-// Flat compact pill button (2 controls: Label + Hit) for tabs/playback/toggles
-export function pillFlat(name, position, size, label, bg, textColour = PALETTE.inkText, fontSize = 16, opts = {}) {
+// Flat compact pill button (2 controls: Label + Hit) for tabs/toggles/secondary actions
+export function pillFlat(name, position, size, label, bg, textColour = PALETTE.orangeInk, fontSize = 16, opts = {}) {
   return [
     txt(`${name}Label`, position, [size[0], Math.max(size[1], textHeight(fontSize, 1))], label, fontSize, textColour, {
       background: bg,

@@ -10,14 +10,13 @@ local CLICK, DOWN = EV.CursorClick, EV.CursorDown
 local BEGIN_DRAG, DRAG, END_DRAG = EV.CursorBeginDrag, EV.CursorDrag, EV.CursorEndDrag
 local HIDE_GROUPS = {
     "LobbyFront", "UnitBases", "ModalScrim", "TeamFront", "OfferFront", "ShopFront",
-    "BattleFront", "SettlementBase", "SettlementFront", "PetpediaBase", "PetpediaFront",
-    "StandingsTable",
+    "BattleFront", "SettlementBase", "PetpediaBase",
 }
 local CANCELLED_CLICK_TTL, CANCELLED_CONTACTS_PER_HIT = 2, 16
 local AUDIO_CYCLE = {all = "sfx", sfx = "mute", mute = "all"}
-local CODEX_TABS = {{"Pets", "pets"}, {"Rare", "rare"}, {"Tokens", "tokens"}, {"Foods", "foods"}, {"Perks", "perks"}}
 
 local root, stage, app, raw_client, pool, audio, online_ctl, achievements_tracker
+local overlay_wired_stage = nil
 local lobby_unavailable, confirm_binding, update_confirm_hit
 local solo_terminal_exit, solo_exit_failed_session
 local confirm_generation, confirm_down = 0, {}
@@ -357,13 +356,16 @@ local function reset_press_pops()
     press_pops = {}
 end
 
-local function trigger_press_pop(hit_path)
+local function trigger_press_pop(hit_path, is_group2)
     if not stage or type(hit_path) ~= "string" then return end
     local base_path = hit_path:gsub("Hit$", "")
     if base_path == hit_path then return end
-    local bg = stage:FindChild(base_path .. "Bg")
-    local ico = stage:FindChild(base_path .. "Icon")
-    local lbl = stage:FindChild(base_path .. "Label")
+    local find = is_group2
+        and function(p) return common.find_overlay_child(stage, p) end
+        or function(p) return stage:FindChild(p) end
+    local bg = find(base_path .. "Bg")
+    local ico = find(base_path .. "Icon")
+    local lbl = find(base_path .. "Label")
     if not bg and not ico and not lbl then return end
     press_pops[base_path] = {bg = bg, ico = ico, lbl = lbl, t = 0}
     if bg then pcall(bg.SetLocalScale, bg, 0.96, 0.94, 1) end
@@ -399,30 +401,11 @@ end
 local function refresh_all()
     if not app or not stage then return end
     local vm = app.view_model()
-    local scr, bg = vm.screen, stage:GetChild("SceneBg")
-    local show_shelf = scr == "shop" or scr == "lobby"
-    common.set_vis(bg:GetChild("BattleRightBg"), scr == "battle")
-    common.set_vis(bg:GetChild("WoodShelfBg"), show_shelf)
-    common.set_img_vis(common.opt_child(bg, "ShopGrassFringeL"), show_shelf)
-    common.set_img_vis(common.opt_child(bg, "ShopGrassFringeR"), show_shelf)
-    common.set_img_vis(common.opt_child(bg, "FenceProp"), scr ~= "battle")
-    local show_flower = scr == "lobby" or scr == "battle"
-    local fg_flower = common.opt_child(bg, "FgFlower")
-    if fg_flower then
-        common.set_img_vis(fg_flower, show_flower)
-        if show_flower then
-            if scr == "lobby" then fg_flower:SetAnchoredPosition(-566, 14) else fg_flower:SetAnchoredPosition(-580, -238) end
-        end
-    end
-    local fg_flower_r = common.opt_child(bg, "FgFlowerR")
-    if fg_flower_r then
-        common.set_img_vis(fg_flower_r, show_flower)
-        if show_flower then
-            if scr == "lobby" then fg_flower_r:SetAnchoredPosition(566, 14) else fg_flower_r:SetAnchoredPosition(580, -238) end
-        end
-    end
+    local scr = vm.screen
+    common.set_meadow_mode(stage, scr)
     if scr ~= "battle" then
         stage:SetAnchoredPosition(0, 0)
+        if ui_battle.reset_world_shake then ui_battle.reset_world_shake(stage) end
         common.set_battle_front_mode(stage, "off")
     end
 
@@ -430,6 +413,7 @@ local function refresh_all()
         local g = common.opt_child(stage, HIDE_GROUPS[i])
         if g then common.set_vis(g, false) end
     end
+    common.hide_overlay_groups(stage)
     common.hide_life_stats(stage)
     if scr ~= "shop" and scr ~= "petpedia" and pool and type(pool.clear_preview) == "function" then
         pool.clear_preview()
@@ -530,14 +514,14 @@ local function bind_ev(node, ev_type, fn)
     bindings[#bindings + 1] = {node, ev_type, fn}
 end
 
-local function on_click(path, fn, name_action, can_click)
+local function on_node_click(node, path, fn, name_action, can_click, is_group2)
+    if not node then return end
     local is_overlay = string.sub(path, 1, 9) == "Overlays/"
     local is_settings = path:find("Overlays/SettingsBody/", 1, true) == 1
-    local node = stage:FindChild(path)
     bind_ev(node, DOWN, function()
         if solo_terminal_exit and not (solo_terminal_exit.retry and path == "LobbyFront/BtnExitHit") then return end
         if not is_overlay and overlay_open() and not app.team_name_picker() then return end
-        trigger_press_pop(path)
+        trigger_press_pop(path, is_group2)
     end)
     bind_ev(node, CLICK, function()
         if solo_terminal_exit and not (solo_terminal_exit.retry and path == "LobbyFront/BtnExitHit") then return end
@@ -549,10 +533,14 @@ local function on_click(path, fn, name_action, can_click)
         if is_settings and not (raw_client and raw_client.settings_open == true) then return end
         if can_click and not can_click() then return end
         if not is_overlay and raw_client and raw_client.mode_intro_open then app.close_mode_intro() end
-        trigger_press_pop(path)
+        trigger_press_pop(path, is_group2)
         cancel_shop_input(feedback_ttl > 0)
         fn(); refresh_all()
     end)
+end
+
+local function on_click(path, fn, name_action, can_click)
+    on_node_click(stage:FindChild(path), path, fn, name_action, can_click, false)
 end
 
 local function name_word(kind, index)
@@ -623,18 +611,19 @@ end
 local function hit_test_drop(lx, ly, src_kind, src_item, is_server)
     if type(lx) ~= "number" or type(ly) ~= "number" then return nil, nil end
     local ty = common.COORDS.shop_team_y
-    if math.abs(ly - ty) <= 104 then
-        local best_i, best_d = nil, 72
+    if math.abs(ly - ty) <= 84 then
+        local best_i, best_d = nil, 64
         for i = 1, 5 do
             local d = math.abs(lx - common.COORDS.shop_team_x[i])
             if d <= best_d then best_i, best_d = i, d end
         end
         if best_i then return "team", best_i end
-        if src_kind == "food" and src_item and src_item.auto_target and lx >= -600 and lx <= 440 then
+        if src_kind == "food" and src_item and src_item.auto_target and lx >= -420 and lx <= 440 then
             return "board", nil
         end
     end
-    if math.abs(lx - (-332)) <= 92 and math.abs(ly - (-314)) <= 44 then
+    local dz = common.COORDS.shop_drop_zone
+    if dz and math.abs(lx - dz.x) <= dz.half_w and math.abs(ly - dz.y) <= dz.half_h then
         if src_kind == "team" then return "sell", nil end
         if src_kind == "pet" or src_kind == "food" or (src_kind == "reward" and not is_server) then
             return "freeze", nil
@@ -880,7 +869,7 @@ update_close_hit = function()
     local picker = app.team_name_picker()
     if close_binding and close_binding.picker == picker then return end
     clear_close_hit()
-    local hit = stage:FindChild("Overlays/BtnCloseHit")
+    local hit = ui_overlays.find_overlay_hit(stage, "Overlays/BtnCloseHit")
     if not hit then return end
 
     local binding = {hit = hit, picker = picker, generation = {}}
@@ -924,7 +913,7 @@ update_confirm_hit = function(kind, owner)
     if confirm_binding and confirm_binding.kind == kind and confirm_binding.owner == owner then return end
     clear_confirm_hit()
     if not kind then return end
-    local hit = stage:FindChild("Overlays/BtnConfirmHit")
+    local hit = ui_overlays.find_overlay_hit(stage, "Overlays/BtnConfirmHit")
     if not hit then return end
 
     -- Keep the rendered owner in this listener even if delivery is queued past removal.
@@ -995,6 +984,116 @@ local function request_friend_duel()
     end
 end
 
+local function wire_overlay_stage()
+    if not (stage and ui_overlays and ui_overlays.wire_overlay_hits) then return end
+    overlay_wired_stage = ui_overlays.wire_overlay_hits(stage, {
+        CLICK = CLICK,
+        DOWN = DOWN,
+        bind_ev = bind_ev,
+        on_node_click = function(node, path, fn, name_action, can_click)
+            on_node_click(node, path, fn, name_action, can_click, true)
+        end,
+        on_settlement_replay = function()
+            if raw_client.last_settlement and raw_client.last_settlement.can_replay_battle then app.replay_battle() end
+        end,
+        on_settlement_next = function()
+            food_offset, last_shop_round, feedback_ttl = 0, nil, 0
+            local st = raw_client.last_settlement
+            if st and st.authority == "server" then
+                if st.ended then request_return_to_lobby()
+                elseif st.can_next_round then app.next_round()
+                else
+                    app.ack_settlement()
+                    if online_ctl then online_ctl.sync() end
+                end
+            elseif st and st.can_next_round then app.next_round()
+            elseif st and st.can_fast_forward then app.fast_forward_room()
+            else app.restart() end
+        end,
+        on_settlement_fast_forward = function()
+            local st = raw_client.last_settlement
+            if st and st.can_fast_forward then app.fast_forward_room() end
+        end,
+        can_settlement_next = function() return raw_client.screen == "settlement" end,
+        on_battle_replay = function()
+            if app.replay_battle then app.replay_battle() end
+        end,
+        on_return_lobby = request_return_to_lobby,
+        on_codex_close = function() app.close_petpedia() end,
+        on_codex_tab = function(category)
+            app.set_petpedia_filter({category = category, tier = 0, page_size = 6, page = 1})
+        end,
+        on_codex_tier = function(tier)
+            app.set_petpedia_filter({category = "pets", tier = tier, page_size = 6, page = 1})
+        end,
+        on_codex_tier_cycle = function()
+            local cur = raw_client.petpedia_state.tier or 0
+            app.set_petpedia_filter({category = "pets", tier = cur >= 6 and 0 or (cur + 1), page_size = 6, page = 1})
+        end,
+        on_codex_prev_page = function()
+            local p = raw_client.petpedia_state.page or 1
+            if p > 1 then app.set_petpedia_filter({page = p - 1}) end
+        end,
+        on_codex_next_page = function()
+            local vm, p = app.view_model(), raw_client.petpedia_state.page or 1
+            if vm.petpedia and p < vm.petpedia.total_pages then app.set_petpedia_filter({page = p + 1}) end
+        end,
+        on_codex_card = function(i)
+            local vm = app.view_model()
+            local it = vm.petpedia and vm.petpedia.items and vm.petpedia.items[i]
+            if it then app.select_petpedia_item(it.id, it.art_kind) end
+        end,
+        on_scrim_click = function(event)
+            if not overlay_open() then return end
+            if app.team_name_picker() or (raw_client and (raw_client.confirm_abandon or raw_client.confirm_lobby_open or raw_client.exit_open)) then
+                return
+            end
+            local lx, ly = event_to_stage_pos(event)
+            if lx and ly and math.abs(lx) <= 380 and math.abs(ly) <= 222 then return end
+            if standings_open or (raw_client and (raw_client.settings_open or raw_client.guide_open)) then
+                cancel_shop_input(feedback_ttl > 0)
+                close_all_overlays()
+                refresh_all()
+            end
+        end,
+        on_confirm_down = function(event)
+            local touch = event and event.touchId
+            if confirm_binding and touch ~= nil then confirm_down[touch] = confirm_binding.generation end
+        end,
+        on_close_down = function(event)
+            local touch = event and event.touchId
+            if close_binding and touch ~= nil then close_down[touch] = close_binding.generation end
+        end,
+        on_name_commit = function() app.confirm_team_name() end,
+        on_name_cycle = function()
+            if app.cycle_team_name_combo then app.cycle_team_name_combo() end
+        end,
+        on_name_word = name_word,
+        on_toggle_sound = function()
+            local nxt = AUDIO_CYCLE[raw_client.settings.audio_mode or "all"] or "all"
+            app.update_settings({audio_mode = nxt})
+            if not raw_client.settings.sound_enabled and audio then audio.stop() end
+            sync_bgm(true)
+        end,
+        on_toggle_shake = function()
+            app.update_settings({screen_shake = not raw_client.settings.screen_shake})
+        end,
+        on_toggle_flash = function()
+            app.update_settings({reduce_flash = not raw_client.settings.reduce_flash})
+        end,
+        on_toggle_speed = function()
+            local sp = raw_client.settings.default_speed or 1
+            app.update_settings({default_speed = sp == 1 and 2 or sp == 2 and 3 or 1})
+        end,
+        on_toggle_tips = function()
+            app.update_settings({beginner_tips = not raw_client.settings.beginner_tips})
+        end,
+        on_toggle_extra = function()
+            -- Reserved for CP2 2-layer Settings disclosure.
+        end,
+    })
+end
+
 local function wire_all()
     -- Lobby: solo_room and arena ALWAYS start locally; friend_duel only wired when compile-time switch is ON.
     on_click("LobbyFront/BtnRoomHit", function() select_solo_mode("solo_room") end)
@@ -1051,6 +1150,9 @@ local function wire_all()
         refresh_all()
     end)
     on_click("ShopFront/BtnRerollHit", function() food_offset = 0; app.reroll() end)
+    on_click("ShopFront/BtnCtxPrimaryHit", function()
+        -- Reserved for CP2 centered primary context action (Buy/Use).
+    end)
     on_click("ShopFront/BtnCtxActionHit", function()
         local sel = raw_client.shop_ctrl and raw_client.shop_ctrl.selection
         if not sel then return end
@@ -1091,95 +1193,8 @@ local function wire_all()
         play_battle_cues(cues, is_champ)
     end)
 
-    -- Settlement
-    on_click("SettlementFront/BtnReplayHit", function()
-        if raw_client.last_settlement and raw_client.last_settlement.can_replay_battle then app.replay_battle() end
-    end)
-    on_click("SettlementFront/BtnNextRoundHit", function()
-        food_offset, last_shop_round, feedback_ttl = 0, nil, 0
-        local st = raw_client.last_settlement
-        if st and st.authority == "server" then
-            if st.ended then request_return_to_lobby()
-            elseif st.can_next_round then app.next_round()
-            else
-                app.ack_settlement()
-                if online_ctl then online_ctl.sync() end
-            end
-        elseif st and st.can_next_round then app.next_round()
-        elseif st and st.can_fast_forward then app.fast_forward_room()
-        else app.restart() end
-    end, nil, function() return raw_client.screen == "settlement" end)
-    on_click("SettlementFront/BtnToLobbyHit", request_return_to_lobby)
-
-    -- Petpedia Codex
-    on_click("PetpediaFront/BtnCloseHit", function() app.close_petpedia() end)
-    for _, t in ipairs(CODEX_TABS) do
-        on_click("PetpediaFront/Tab" .. t[1] .. "Hit", function()
-            app.set_petpedia_filter({category = t[2], tier = 0, page_size = 6, page = 1})
-        end)
-    end
-    on_click("PetpediaFront/BtnTierFilterHit", function()
-        local cur = raw_client.petpedia_state.tier or 0
-        app.set_petpedia_filter({category = "pets", tier = cur >= 6 and 0 or (cur + 1), page_size = 6, page = 1})
-    end)
-    on_click("PetpediaFront/BtnPrevPageHit", function()
-        local p = raw_client.petpedia_state.page or 1
-        if p > 1 then app.set_petpedia_filter({page = p - 1}) end
-    end)
-    on_click("PetpediaFront/BtnNextPageHit", function()
-        local vm, p = app.view_model(), raw_client.petpedia_state.page or 1
-        if vm.petpedia and p < vm.petpedia.total_pages then app.set_petpedia_filter({page = p + 1}) end
-    end)
-    for i = 1, 6 do
-        on_click("PetpediaFront/CardHit" .. i, function()
-            local vm = app.view_model()
-            local it = vm.petpedia and vm.petpedia.items and vm.petpedia.items[i]
-            if it then app.select_petpedia_item(it.id, it.art_kind) end
-        end)
-    end
-
-    -- Overlays (Settings 3-state audio / Shake / Reduce Flash / Speed / Guide / Exit / Confirm Lobby)
-    bind_ev(stage:FindChild("Overlays/ScrimHit"), CLICK, function(event)
-        if not overlay_open() then return end
-        if app.team_name_picker() or (raw_client and (raw_client.confirm_abandon or raw_client.confirm_lobby_open or raw_client.exit_open)) then
-            return
-        end
-        local lx, ly = event_to_stage_pos(event)
-        if lx and ly and math.abs(lx) <= 380 and math.abs(ly) <= 222 then return end
-        if standings_open or (raw_client and (raw_client.settings_open or raw_client.guide_open)) then
-            cancel_shop_input(feedback_ttl > 0)
-            close_all_overlays()
-            refresh_all()
-        end
-    end)
-    bind_ev(stage:FindChild("Overlays/BtnConfirmHit"), DOWN, function(event)
-        local touch = event and event.touchId
-        if confirm_binding and touch ~= nil then confirm_down[touch] = confirm_binding.generation end
-    end)
-    bind_ev(stage:FindChild("Overlays/BtnCloseHit"), DOWN, function(event)
-        local touch = event and event.touchId
-        if close_binding and touch ~= nil then close_down[touch] = close_binding.generation end
-    end)
-    on_click("Overlays/NameCommitHit", nil, function() app.confirm_team_name() end)
-    on_click("Overlays/SettingsBody/ToggleSoundHit", function()
-        local nxt = AUDIO_CYCLE[raw_client.settings.audio_mode or "all"] or "all"
-        app.update_settings({audio_mode = nxt})
-        if not raw_client.settings.sound_enabled and audio then audio.stop() end
-        sync_bgm(true)
-    end, name_word("prefix", 1))
-    on_click("Overlays/SettingsBody/ToggleShakeHit", function()
-        app.update_settings({screen_shake = not raw_client.settings.screen_shake})
-    end, name_word("suffix", 1))
-    on_click("Overlays/SettingsBody/ToggleFlashHit", function()
-        app.update_settings({reduce_flash = not raw_client.settings.reduce_flash})
-    end)
-    on_click("Overlays/SettingsBody/ToggleSpeedHit", function()
-        local sp = raw_client.settings.default_speed or 1
-        app.update_settings({default_speed = sp == 1 and 2 or sp == 2 and 3 or 1})
-    end, name_word("prefix", 2))
-    on_click("Overlays/SettingsBody/ToggleTipsHit", function()
-        app.update_settings({beginner_tips = not raw_client.settings.beginner_tips})
-    end, name_word("suffix", 2))
+    -- Group 2 Overlay Stage (Settlement, BattleMenu, Petpedia, Overlays)
+    wire_overlay_stage()
 end
 
 function OnStart()
@@ -1187,7 +1202,7 @@ function OnStart()
     stage = root:GetChild("Stage")
     script:EnableUpdate(true)
     print("AUTO_PETS_LOBBY client_start")
-    safe_call("OnStart:9slice", function() common.apply_9slice_plates(stage) end)
+    safe_call("OnStart:9slice", function() common.apply_9slice_plates(stage, common.get_overlay_stage(stage)) end)
     local seed = math.tointeger(script:GetParam("seed")) or 7
     app = client_pkg.create_client({seed = seed, auto_enter_settlement = true, friend_duel = friend_duel})
     raw_client = app.raw
@@ -1244,6 +1259,14 @@ function OnUpdate(dt)
     if audio then safe_call("OnUpdate:audio", function() audio.tick(delta) end) end
     if online_ctl then safe_call("OnUpdate:online", function() online_ctl.update(delta) end) end
     if not (app and stage) then return end
+    local s2 = common.get_overlay_stage(stage)
+    if s2 and s2 ~= overlay_wired_stage then
+        safe_call("OnUpdate:wire_overlay", function()
+            wire_overlay_stage()
+            common.apply_9slice_plates(stage, s2)
+            refresh_all()
+        end)
+    end
     if achievements_tracker then achievements_tracker.retry_pending(idle_clock) end
     if app.record_play_time and raw_client and raw_client.screen ~= "petpedia" then
         app.record_play_time(delta)
@@ -1300,7 +1323,7 @@ function OnDestroy()
     end
     bindings, confirm_down, close_down, cancelled_shop_presses = {}, {}, {}, {}
     next_close_expiry, last_bgm_enabled, last_bgm_track = nil, nil, nil
-    solo_terminal_exit, solo_exit_failed_session = nil, nil
+    solo_terminal_exit, solo_exit_failed_session, overlay_wired_stage = nil, nil, nil
     if pool then pool.clear_all() end
     app, raw_client, pool, audio, online_ctl, achievements_tracker, stage, root = nil, nil, nil, nil, nil, nil, nil, nil
 end

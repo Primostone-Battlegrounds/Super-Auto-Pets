@@ -442,8 +442,9 @@ do
     f1_hit:fire("CursorBeginDrag", ui_ev(f1_x, f1_y, 2))
     f1_hit:fire("CursorDrag", ui_ev(common.COORDS.shop_team_x[1], common.COORDS.shop_team_y, 2))
     eq(bf.visible, false, "unaffordable food drag must not show aim arc")
-    f1_hit:fire("CursorEndDrag", ui_ev(-332, -314, 2)) -- drag to freeze still works!
-    f1_hit:fire("CursorClick", ui_ev(-332, -314, 2))
+    local dz = common.COORDS.shop_drop_zone
+    f1_hit:fire("CursorEndDrag", ui_ev(dz.x, dz.y, 2)) -- drag to freeze still works!
+    f1_hit:fire("CursorClick", ui_ev(dz.x, dz.y, 2))
     eq(shop.foods[1].frozen, true, "unaffordable food can still be frozen by drag")
     eq(bf.visible, false, "freeze teardown keeps BattleFront off")
 
@@ -460,12 +461,12 @@ do
         local tid = 10 + idx_a
         f2_hit:fire("CursorDown", ui_ev(f2_x, f2_y, tid))
         f2_hit:fire("CursorBeginDrag", ui_ev(f2_x, f2_y, tid))
-        -- Drag straight upward at x=354 (old dead zone was lx > 260!)
-        f2_hit:fire("CursorDrag", ui_ev(354, common.COORDS.shop_team_y, tid))
+        -- Drag straight upward at Food2 x (old dead zone was lx > 260!)
+        f2_hit:fire("CursorDrag", ui_ev(f2_x, common.COORDS.shop_team_y, tid))
         eq(bf.visible, false, auto_id .. " drag must NEVER show single-pet aim arc")
         eq(node("ShopFront/ToastBar").text, "松手使用", auto_id .. " Food2 straight-up drag must resolve board drop")
-        f2_hit:fire("CursorEndDrag", ui_ev(354, common.COORDS.shop_team_y, tid))
-        f2_hit:fire("CursorClick", ui_ev(354, common.COORDS.shop_team_y, tid))
+        f2_hit:fire("CursorEndDrag", ui_ev(f2_x, common.COORDS.shop_team_y, tid))
+        f2_hit:fire("CursorClick", ui_ev(f2_x, common.COORDS.shop_team_y, tid))
         eq(shop.gold, gold_before - 3, auto_id .. " Food2 straight-up drop must buy/apply cleanly")
     end
 
@@ -491,7 +492,7 @@ do
     click(stage, "Overlays/SettingsBody/ToggleShakeHit")
     click(stage, "Overlays/NameCommitHit")
 
-    -- Now in Battle! Verify lazy restore restored ALL 15 BattleFront nodes + playback controls + HillFarL overscan!
+    -- Now in Battle! Verify lazy restore restored ALL 15 BattleFront nodes + playback controls + MeadowBase overscan!
     eq(app.raw.screen, "battle", "entered battle after team naming")
     eq(common.is_battle_front_aim_dirty(stage), false, "Battle render clears battle_front_aim_dirty")
     eq(bf.visible, true, "BattleFront visible in battle")
@@ -510,7 +511,9 @@ do
         eq(bf:GetChild(name).active, true, "Battle chrome active: " .. name)
         eq(bf:GetChild(name).visible, true, "Battle chrome visible: " .. name)
     end
-    assert(node("SceneBg/HillFarL").w >= 1316, "R6: SceneBg/HillFarL must have shake overscan width >= 1316")
+    assert(node("SceneBg/MeadowBase").w >= 1316, "R6: SceneBg/MeadowBase must have shake overscan width >= 1316")
+    eq(stage.x, 0, "Baton 2 zero-HUD-shake: Stage.x stays 0 during battle")
+    eq(stage.y, 0, "Baton 2 zero-HUD-shake: Stage.y stays 0 during battle")
 
     -- R6: Battle EventText stays hidden for routine combat when coach is off, shown when coach step 3 is active
     app.raw.settings.beginner_tips = false

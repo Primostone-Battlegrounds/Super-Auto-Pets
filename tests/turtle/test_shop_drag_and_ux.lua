@@ -344,12 +344,15 @@ else
 end
 
 -- 4. Drag Offer3 -> Freeze button (freezes offer)
+local dz = common.COORDS.shop_drop_zone
+local dz_x, dz_y = dz.x, dz.y
+local dz_edge_y = dz.y - dz.half_h
 local offer3_hit = stage:FindChild("OfferFront/Offer3/Hit")
-drag_between(offer3_hit, common.COORDS.shop_offer_x[3], common.COORDS.shop_shelf_y, -332, -314, 13)
+drag_between(offer3_hit, common.COORDS.shop_offer_x[3], common.COORDS.shop_shelf_y, dz_x, dz_y, 13)
 assert(stage:FindChild("OfferFront/Offer3/FreezeIcon").visible == true, "dragging Offer3 onto Freeze button must freeze it")
 
 -- 5. Drag Offer3 -> Freeze button again (unfreezes offer)
-drag_between(offer3_hit, common.COORDS.shop_offer_x[3], common.COORDS.shop_shelf_y, -332, -314, 14)
+drag_between(offer3_hit, common.COORDS.shop_offer_x[3], common.COORDS.shop_shelf_y, dz_x, dz_y, 14)
 assert(stage:FindChild("OfferFront/Offer3/FreezeIcon").visible == false, "dragging frozen Offer3 onto Freeze button must unfreeze it")
 
 -- 6. Drag Food1 -> Team1 (Mobile 1280x720 @ 1.0x scale)
@@ -361,7 +364,7 @@ drag_between(food1_hit, common.COORDS.shop_food_x[1], common.COORDS.shop_shelf_y
 assert(stage:FindChild("TopHud/GoldVal").text == "1", "dragging Food1 onto Team1 must feed pet (4 -> 1 gold)")
 
 -- 7. Drag Team1 -> Sell button (sells pet & earns +1 gold)
-drag_between(team1_hit, common.COORDS.shop_team_x[1], common.COORDS.shop_team_y, -332, -314, 16)
+drag_between(team1_hit, common.COORDS.shop_team_x[1], common.COORDS.shop_team_y, dz_x, dz_y, 16)
 assert(stage:FindChild("TopHud/GoldVal").text == "2", "dragging Team1 onto Sell button must sell pet (1 -> 2 gold)")
 
 -- 8. Drag & release on empty area cancels cleanly without leaving selection
@@ -418,11 +421,11 @@ local cases = {
     {name = "merge", team_size = 2, source = team1_path, x = team_x[1], y = team_y,
         target_x = team_x[2], target_y = team_y, hint = "松手合体升星"},
     {name = "sell", team_size = 1, source = team1_path, x = team_x[1], y = team_y,
-        target_x = -332, target_y = -314, hint = "松手出售 +1 金币"},
+        target_x = dz_x, target_y = dz_y, hint = "松手出售 +1 金币"},
     {name = "freeze", team_size = 0, source = offer1_path, x = offer_x[1], y = shelf_y,
-        target_x = -332, target_y = -314, hint = "松手冻结"},
+        target_x = dz_x, target_y = dz_y, hint = "松手冻结"},
     {name = "freeze without CursorDown", team_size = 0, source = offer1_path, x = offer_x[1], y = shelf_y,
-        target_x = -332, target_y = -314, hint = "松手冻结", skip_down = true},
+        target_x = dz_x, target_y = dz_y, hint = "松手冻结", skip_down = true},
 }
 
 local failures = {}
@@ -568,12 +571,12 @@ end
 
 local duel_cases = {
     {name = "replaced source cannot merge", uid = 3, x = team_x[2], y = team_y},
-    {name = "replaced source cannot sell", uid = 3, x = -332, y = -358},
+    {name = "replaced source cannot sell", uid = 3, x = dz_x, y = dz_edge_y},
     {name = "new round cannot use old drag", round = 2, x = team_x[2], y = team_y},
-    {name = "same source merges at pocket edge", x = team_x[2] + 72, y = team_y, action = 15},
-    {name = "same source sells at boundary", x = -332, y = -358, action = 13},
-    {name = "release outside sell boundary cancels", x = -332, y = -359},
-    {name = "release offscreen cancels", x = -332, y = -361},
+    {name = "same source merges at pocket edge", x = team_x[2] + 60, y = team_y, action = 15},
+    {name = "same source sells at boundary", x = dz_x, y = dz_edge_y, action = 13},
+    {name = "release outside sell boundary cancels", x = dz_x, y = dz_edge_y - 1},
+    {name = "release offscreen cancels", x = dz_x, y = -361},
     {name = "release without coordinates cancels"},
 }
 for _, case in ipairs(duel_cases) do
@@ -650,7 +653,7 @@ local market_cases = {
     {name = "replacement food cannot be fed", kind = "food", replacement = seed, target = 2},
     {name = "unchanged pet can be bought at Team3", kind = "pet", target = 3, action = 11},
     {name = "unchanged food can be fed at Team2", kind = "food", target = 2, action = 16},
-    {name = "unchanged food freezes at the boundary", kind = "food", x = -340, y = -358, action = 17},
+    {name = "unchanged food freezes at the boundary", kind = "food", x = dz_x, y = dz_edge_y, action = 17},
 }
 for _, case in ipairs(market_cases) do
     start_duel_market_drag()
@@ -759,7 +762,7 @@ local duel_same_id = {
     {name = "reward", shelf = "rewards", path = "OfferFront/Reward1", x = common.COORDS.shop_reward_x,
         to_x = team_x[1], to_y = team_y, action = 11, reward = true},
     {name = "rejected reroll", shelf = "foods", path = "OfferFront/Food1", x = common.COORDS.shop_food_x[1],
-        to_x = -340, to_y = -314, action = 17, rejected = true},
+        to_x = dz_x, to_y = dz_y, action = 17, rejected = true},
     {name = "ACK without stock", shelf = "pets", path = offer1_path, x = offer_x[1],
         to_x = team_x[1], to_y = team_y, action = 11, stale = true, missing_stock = true},
     {name = "countdown", shelf = "pets", path = offer1_path, x = offer_x[1],
@@ -1177,7 +1180,7 @@ client_seed = arena_seed
 arena_case("in-place discount", function(shop)
     local food = assert(shop.foods[1])
     local hit = stage:FindChild("OfferFront/Food1/Hit")
-    local release = drag_to(hit, common.COORDS.shop_food_x[1], shelf_y, -340, -314, 63)
+    local release = drag_to(hit, common.COORDS.shop_food_x[1], shelf_y, dz_x, dz_y, 63)
     shop:discount_foods(1)
     assert(shop.foods[1] == food and food.cost < food.base_cost)
     hit:fire("CursorEndDrag", release)
@@ -1189,7 +1192,7 @@ arena_case("same-price generated food", function(shop)
     local id = shop.foods[1].id
     local cost = shop.foods[1].cost
     local hit = stage:FindChild("OfferFront/Food1/Hit")
-    local release = drag_to(hit, common.COORDS.shop_food_x[1], shelf_y, -340, -314, 65)
+    local release = drag_to(hit, common.COORDS.shop_food_x[1], shelf_y, dz_x, dz_y, 65)
     assert(test_client:feed_food(1, team.slot))
     local replacement = assert(shop:add_food_offer(id, {cost = cost}))
     assert(shop.foods[1] == replacement)
@@ -1206,12 +1209,12 @@ arena_case("same-price reward advances into slot", function(shop)
     assert(before and after and before.id == after.id and before.cost == after.cost and before ~= after)
     local hit = stage:FindChild("OfferFront/Reward1/Hit")
     local x = common.COORDS.shop_reward_x
-    local release = drag_to(hit, x, shelf_y, -340, -314, 67)
+    local release = drag_to(hit, x, shelf_y, dz_x, dz_y, 67)
     assert(test_client:buy_pet(1, 2, true))
     assert(shop.rewards[1] == after)
     hit:fire("CursorEndDrag", release)
     assert(not after.frozen, "stale drag froze the same-price replacement reward")
-    drag_between(hit, x, shelf_y, -340, -314, 68)
+    drag_between(hit, x, shelf_y, dz_x, dz_y, 68)
     assert(after.frozen)
 end)
 
@@ -1251,14 +1254,14 @@ local function check_interleaved_touch(mode, seed_value, fresh_first, unnumbered
     local index = mode == "friend_duel" and 1 or 2
     local hit = stage:FindChild("OfferFront/Offer" .. index .. "/Hit")
     local before = #shop_packets()
-    local old = ui_ev(-340, -314, 73)
+    local old = ui_ev(dz_x, dz_y, 73)
     if unnumbered then
         local start = anonymous_event(offer_x[index], shelf_y)
         hit:fire("CursorDown", start)
         hit:fire("CursorBeginDrag", start)
-        hit:fire("CursorDrag", anonymous_event(-340, -314))
+        hit:fire("CursorDrag", anonymous_event(dz_x, dz_y))
     else
-        drag_to(hit, offer_x[index], shelf_y, -340, -314, 73)
+        drag_to(hit, offer_x[index], shelf_y, dz_x, dz_y, 73)
     end
     if mode == "friend_duel" then
         OnDisable()
@@ -1273,7 +1276,7 @@ local function check_interleaved_touch(mode, seed_value, fresh_first, unnumbered
 
     local fresh = ui_ev(offer_x[index], shelf_y, 74)
     hit:fire("CursorDown", fresh)
-    hit:fire("CursorEndDrag", anonymous_event(-340, -314))
+    hit:fire("CursorEndDrag", anonymous_event(dz_x, dz_y))
     if fresh_first then hit:fire("CursorClick", fresh) end
     local selection = test_client.shop_ctrl.selection
     assert((selection and selection.index or false) == (fresh_first and index or false))
@@ -1297,7 +1300,7 @@ local function check_interleaved_touch(mode, seed_value, fresh_first, unnumbered
 end
 
 local function cancel_offer_drag(mode, hit, index, touch)
-    local release = drag_to(hit, offer_x[index], shelf_y, -340, -314, touch)
+    local release = drag_to(hit, offer_x[index], shelf_y, dz_x, dz_y, touch)
     if mode == "friend_duel" then
         OnDisable()
         OnEnable()
@@ -1343,7 +1346,7 @@ local function check_same_hit_cancelled_drags(mode, seed_value, swap_ids, end_or
     local older, latest = first, second
     if end_order == "first-last" then older, latest = second, first end
     if end_order == "ambiguous" then
-        hit:fire("CursorEndDrag", anonymous_event(-340, -314))
+        hit:fire("CursorEndDrag", anonymous_event(dz_x, dz_y))
     else
         if end_order ~= "second-only" then hit:fire("CursorEndDrag", older) end
         hit:fire("CursorEndDrag", latest)
@@ -1395,7 +1398,7 @@ local function check_anonymous_cancelled_click(same_hit, fresh_first)
     start_interrupted_drag_case("arena", 23)
     local old = stage:FindChild("OfferFront/Offer2/Hit")
     local start = anonymous_event(offer_x[2], shelf_y)
-    local finish = anonymous_event(-340, -314)
+    local finish = anonymous_event(dz_x, dz_y)
     old:fire("CursorDown", start)
     old:fire("CursorBeginDrag", start)
     old:fire("CursorDrag", finish)
@@ -1421,9 +1424,9 @@ local function check_two_cancelled_drags(reverse)
     start_interrupted_drag_case("arena", 29)
     local team = stage:FindChild("TeamFront/Team1/Hit")
     local offer = stage:FindChild("OfferFront/Offer2/Hit")
-    local first = drag_to(team, team_x[1], team_y, -332, -314, 75)
+    local first = drag_to(team, team_x[1], team_y, dz_x, dz_y, 75)
     interrupt_for_lobby()
-    local second = drag_to(offer, offer_x[2], shelf_y, -332, -314, 76)
+    local second = drag_to(offer, offer_x[2], shelf_y, dz_x, dz_y, 76)
     interrupt_for_lobby()
     local releases = {{team, first}, {offer, second}}
     if reverse then releases[1], releases[2] = releases[2], releases[1] end
@@ -1571,9 +1574,8 @@ do
     tap("TeamFront/Team1/Hit")
     assert(p("ShopFront/ToastBar").visible and p("ShopFront/ToastBar").text:find("引导 3/3", 1, true),
         "feeding pet must IMMEDIATELY show coach 3/3, got " .. tostring(p("ShopFront/ToastBar").text))
-    assert(p("ShopFront/BtnBattleBg").imageId == common.ICON_ID.btn_gold
-        and p("ShopFront/BtnBattleBg").imageColor == common.hex("#FFFFFF"),
-        "Step 3 must highlight BtnBattle with native 3D gold plate")
+    assert(p("ShopFront/BtnBattleBg").imageColor == common.hex(common.THEME.cta_battle_coach),
+        "Step 3 must highlight BtnBattle with warm golden-orange coach tint")
 
     -- BtnCoachSkip cleanly hides ToastBar & never leaks stale hidden '购入'/'喂食' text!
     tap("ShopFront/BtnCoachSkipHit")

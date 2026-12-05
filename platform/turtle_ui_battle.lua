@@ -5,21 +5,20 @@ local common = require("turtle_ui_common")
 local M = {}
 
 local T = common.THEME
-local C_SHADOW_MEADOW = common.hex(T.pad_shadow, 110)
-local C_SHADOW_MESA = common.hex(T.pad_mesa_shadow or "#7A4A33", 125)
+local C_SHADOW_MEADOW = common.hex(T.pad_shadow or "#8C6B1A", 110)
 local C_LV_BG = common.hex(T.lv_dark_bg or "#1A1410", 200)
-local C_LV_GOLD = common.hex(T.lv_gold or "#FFD966")
-local C_HUD_DARK = common.hex(T.float_dark or "#1A1410", 190)
-local C_EVENT_DARK = common.hex(T.float_dark or "#1A1410", 192)
-local C_COACH_BG = common.hex("#FFF3CC", 244)
+local C_LV_GOLD = common.hex(T.lv_gold or "#FFD34E")
+local C_HUD_DARK = common.hex(T.float_dark or "#22344A", 190)
+local C_EVENT_DARK = common.hex(T.float_dark or "#22344A", 192)
+local C_COACH_BG = common.hex("#FFE8A3", 244)
 local C_CREAM = common.hex(T.cream)
 local C_CREAM_MUTED = common.hex("#CFC3B2")
 local C_INK = common.hex(T.ink)
 local C_WHITE = common.hex("#FFFFFF")
 
 local POP_HEX = {
-    loss = "#FF4D5E",
-    gain = "#5CE676",
+    loss = "#FF2424",
+    gain = "#4ADE80",
     shield = "#5AC8FF",
     debuff = "#D98CFF",
     state = "#FFE084",
@@ -29,8 +28,8 @@ local function map_x(jx)
     if not jx then return 0 end
     local ax = math.abs(jx)
     local sgn = jx >= 0 and 1 or -1
-    if ax < 50 then return jx * 1.6 end
-    return sgn * (80 + (ax - 50) * 1.18)
+    if ax <= 50 then return jx * 2.176 end
+    return sgn * (108.8 + (ax - 50) * 1.024)
 end
 
 local function show_stats(slot, on)
@@ -95,19 +94,20 @@ local function set_rot_z(node, deg)
     end
 end
 
-local function render_vfx(battle_front, frame, reduce_flash)
+local function render_vfx(battle_front, frame, reduce_flash, sx, sy)
+    sx, sy = sx or 0, sy or 0
     -- 1. Semantic radial glows (buff/debuff/shield/summon/transform/live causal skill — never empty-stage ghost gold)
     local glows = frame and frame.glows or {}
     for i = 1, 2 do
         local node, g = battle_front:GetChild("SkillGlow" .. i), glows[i]
         if g and (g.alpha or 0) > 0.02 then
             common.set_img_vis(node, true)
-            node:SetAnchoredPosition(map_x(g.x), common.COORDS.battle_y + 12)
+            node:SetAnchoredPosition(map_x(g.x) + sx, common.COORDS.battle_y + 8 + sy)
             local sc = g.scale or 1
-            node:SetSizeDelta(110 * sc, 110 * sc)
+            node:SetSizeDelta(169 * sc, 135 * sc)
             local ga = math.max(0, math.min(1, g.alpha or 0.55))
             if reduce_flash then ga = math.min(ga, 0.42) end
-            node.imageColor = common.hex(g.color or "#5CE676", math.floor(ga * 255))
+            node.imageColor = common.hex(g.color or "#FFE85C", math.floor(ga * 255))
         else
             common.set_img_vis(node, false)
         end
@@ -128,7 +128,7 @@ local function render_vfx(battle_front, frame, reduce_flash)
     end
     local imp_out, imp_in = battle_front:GetChild("ImpactOuter"), battle_front:GetChild("ImpactInner")
     if imp then
-        local ix, iy = map_x(imp.x), common.COORDS.battle_y + 18
+        local ix, iy = map_x(imp.x) + sx, common.COORDS.battle_y + 12 + sy
         local l1 = imp.layers and imp.layers[1]
         local heavy = imp.heavy == true or (imp.weight or 1) >= 3
         local med = (not heavy) and ((imp.weight or 1) == 2 or imp.lethal == true)
@@ -136,7 +136,7 @@ local function render_vfx(battle_front, frame, reduce_flash)
         local raw_a = math.max(0.20, math.min(1, l1 and l1.alpha or 0.85))
         if reduce_flash and not imp.reducedFlash then raw_a = math.min(raw_a * 0.42, 0.38) end
         local a1 = math.floor(raw_a * 255)
-        local out_hex = (l1 and l1.color) or (heavy and "#FF4530" or (med and "#FF9A36" or "#FFD76B"))
+        local out_hex = (l1 and l1.color) or (heavy and "#FF4530" or (med and "#FF9F1C" or "#FFE234"))
         local in_hex = (reduce_flash or imp.reducedFlash) and "#FFE7B3" or "#FFFDF5"
         local prog = imp.progress or (imp.hitstop and 0.25 or 0.75)
         local spin = heavy and (28 - prog * 54) or (med and (18 - prog * 36) or (12 - prog * 24))
@@ -157,15 +157,15 @@ local function render_vfx(battle_front, frame, reduce_flash)
     local p_core, p_trail = battle_front:GetChild("ProjCore"), battle_front:GetChild("ProjTrail")
     if proj then
         common.set_img_vis(p_core, true)
-        p_core:SetAnchoredPosition(map_x(proj.x), common.COORDS.battle_y + (proj.y or 44) - 24)
+        p_core:SetAnchoredPosition(map_x(proj.x) + sx, common.COORDS.battle_y + (proj.y or 44) - 24 + sy)
         p_core:SetSizeDelta(20, 20)
-        p_core.imageColor = common.hex(proj.color or "#FF8C3B", 255)
+        p_core.imageColor = common.hex(proj.color or "#FF9F1C", 255)
         set_rot_z(p_core, proj.rotZ or 0)
         if proj.trail then
             common.set_img_vis(p_trail, true)
-            p_trail:SetAnchoredPosition(map_x(proj.trail.x), common.COORDS.battle_y + (proj.trail.y or 44) - 24)
+            p_trail:SetAnchoredPosition(map_x(proj.trail.x) + sx, common.COORDS.battle_y + (proj.trail.y or 44) - 24 + sy)
             p_trail:SetSizeDelta(36, 11)
-            p_trail.imageColor = common.hex("#FFD65E", 215)
+            p_trail.imageColor = common.hex("#FFE234", 215)
             set_rot_z(p_trail, proj.trail.rotZ or proj.rotZ or 0)
         else
             common.set_img_vis(p_trail, false)
@@ -181,21 +181,21 @@ local function render_vfx(battle_front, frame, reduce_flash)
         local arc_rot = math.atan(peak * (1 - 2 * u), (tx - fx)) * RAD2DEG
         local a = math.floor(math.max(0, math.min(1, arc.alpha or 1)) * 255)
         common.set_img_vis(p_core, true); common.set_img_vis(p_trail, true)
-        p_core:SetAnchoredPosition(map_x(ax), common.COORDS.battle_y + ay - 24)
+        p_core:SetAnchoredPosition(map_x(ax) + sx, common.COORDS.battle_y + ay - 24 + sy)
         p_core:SetSizeDelta(arc.kind == "splash" and 22 or 18, arc.kind == "splash" and 22 or 18)
-        p_core.imageColor = common.hex(arc.core or "#FFD166", a)
+        p_core.imageColor = common.hex(arc.core or "#FFE234", a)
         set_rot_z(p_core, arc_rot)
-        p_trail:SetAnchoredPosition(map_x(bx), common.COORDS.battle_y + by - 24)
+        p_trail:SetAnchoredPosition(map_x(bx) + sx, common.COORDS.battle_y + by - 24 + sy)
         p_trail:SetSizeDelta(38, 12); p_trail.imageColor = common.hex(arc.color or "#FF5A36", math.floor(a * 0.85))
         set_rot_z(p_trail, arc_rot)
     elseif lunge_t and (lunge_t.alpha or 0) > 0.05 then
         common.set_img_vis(p_core, false)
         common.set_img_vis(p_trail, true)
-        p_trail:SetAnchoredPosition(map_x(lunge_t.x), common.COORDS.battle_y + (lunge_t.y or 44) - 34)
+        p_trail:SetAnchoredPosition(map_x(lunge_t.x) + sx, common.COORDS.battle_y + (lunge_t.y or 44) - 34 + sy)
         p_trail:SetSizeDelta((lunge_t.w or 48) * 1.18, (lunge_t.h or 8) * 1.15)
         local ta = math.max(0, math.min(1, lunge_t.alpha or 0.48))
         if reduce_flash then ta = ta * 0.60 end
-        p_trail.imageColor = common.hex(lunge_t.color or "#FFE07D", math.floor(ta * 255))
+        p_trail.imageColor = common.hex(lunge_t.color or "#FFE234", math.floor(ta * 255))
         set_rot_z(p_trail, 0)
     else
         common.set_img_vis(p_core, false); common.set_img_vis(p_trail, false)
@@ -208,21 +208,21 @@ local function render_vfx(battle_front, frame, reduce_flash)
         local node, d = battle_front:GetChild("Dust" .. i), dusts[i]
         if d then
             common.set_img_vis(node, true)
-            node:SetAnchoredPosition(map_x(d.x), common.COORDS.battle_y - 26 + ((d.y or 40) - 40))
+            node:SetAnchoredPosition(map_x(d.x) + sx, common.COORDS.battle_y - 38 + ((d.y or 40) - 40) + sy)
             node:SetSizeDelta((d.w or 14) * 1.7, (d.h or 10) * 1.7)
-            node.imageColor = common.hex(d.color or "#F5D8A3", math.floor(math.max(0, math.min(1, d.alpha or 0.8)) * 255))
+            node.imageColor = common.hex(d.color or "#F7E3BA", math.floor(math.max(0, math.min(1, d.alpha or 0.8)) * 255))
         else
             common.set_img_vis(node, false)
         end
     end
 
-    -- 5. Borderless bold-outline floating popups with floatY / scale / alpha (P1-2)
+    -- 5. Borderless bold-outline floating popups with floatY / scale / alpha
     local pops = frame and frame.popups or {}
     for i = 1, 4 do
         local node, p = battle_front:GetChild("Pop" .. i), pops[i]
         if p and p.text and p.text ~= "" and (p.alpha or 1) > 0.04 then
             common.set_img_vis(node, true)
-            node:SetAnchoredPosition(map_x(p.x), common.COORDS.battle_y + (p.y or 96) + (p.floatY or 0) + 22)
+            node:SetAnchoredPosition(map_x(p.x) + sx, common.COORDS.battle_y + (p.y or 96) + (p.floatY or 0) + 22 + sy)
             local sc = p.scale or 1
             pcall(node.SetLocalScale, node, sc, sc, 1)
             node.text = common.normalize_stat_text(p.text)
@@ -319,67 +319,73 @@ local function render_battle_huds(stage, battle_front, vm, bvm)
     pcall(function() p_tag.fontColor = C_CREAM end)
     p_tag.text = p_name
 
-    -- Bottom-right Enemy Battle HUD: strictly real fields per mode (zero fabricated stats in arena / friend_duel).
+    -- Bottom-right Enemy Battle HUD: FIXED outer frame (+124..+620) & independent aligned columns (zero space-padding).
     local show_e_lives = e ~= nil and not e.lives_unknown and e.lives ~= nil
     local show_e_wins = e ~= nil and not e.wins_unknown and e.wins ~= nil
     local e_round = (e and e.round) or (hsnap and hsnap.round) or bvm.round or 1
     local e_name = (e and e.name) or bvm.opponent_label or "镜像战队"
-    local e_bg_w = show_e_wins and 496 or (show_e_lives and 420 or 336)
-    local e_bg_x = 620 - e_bg_w / 2
+    local hud_r = common.COORDS.battle_hud_right
     if top_hud then
         local e_bg = common.opt_child(top_hud, "LivesBg")
         if e_bg then
-            e_bg:SetAnchoredPosition(e_bg_x, -644); e_bg:SetSizeDelta(e_bg_w, 46)
+            e_bg:SetAnchoredPosition(hud_r.x, -644); e_bg:SetSizeDelta(hud_r.w, common.COORDS.battle_hud_h)
             e_bg.imageColor = C_HUD_DARK; common.set_img_vis(e_bg, true)
         end
     end
 
     local e_tag = battle_front:GetChild("EnemyTag")
-    local e_tag_w = 188
-    e_tag:SetAnchoredPosition(e_bg_x - e_bg_w / 2 + 12 + e_tag_w / 2, -322)
-    e_tag:SetSizeDelta(e_tag_w, 36)
+    e_tag:SetAnchoredPosition(232, -322)
+    e_tag:SetSizeDelta(196, 36)
     pcall(function() e_tag.fontColor = C_CREAM end)
     e_tag.text = e_name
 
-    local eh_ico, eh_val = common.opt_child(battle_front, "EnemyHeartIcon"), common.opt_child(battle_front, "EnemyHeartVal")
+    local eh_ico = common.opt_child(battle_front, "EnemyHeartIcon")
+    local eh_val = common.opt_child(battle_front, "EnemyHeartVal")
     local ew_ico = common.opt_child(battle_front, "EnemyWinIcon")
+    local ew_val = common.opt_child(battle_front, "EnemyWinVal")
     local er_ico = common.opt_child(battle_front, "EnemyRoundIcon")
+    local er_val = common.opt_child(battle_front, "EnemyRoundVal")
 
     if eh_ico then
         common.set_img_vis(eh_ico, show_e_lives)
         if show_e_lives then
-            eh_ico:SetAnchoredPosition(show_e_wins and 362 or 434, -322)
+            eh_ico:SetAnchoredPosition(358, -322)
             common.apply_heart_sprite(eh_ico, true)
         end
     end
     if ew_ico then
         common.set_img_vis(ew_ico, show_e_wins)
-        if show_e_wins then ew_ico:SetAnchoredPosition(432, -322) end
+        if show_e_wins then ew_ico:SetAnchoredPosition(444, -322) end
     end
     if er_ico then
         common.set_img_vis(er_ico, true)
-        er_ico:SetAnchoredPosition((show_e_lives and show_e_wins) and 500 or (show_e_lives and 510 or 538), -322)
+        er_ico:SetAnchoredPosition(538, -322)
     end
-    if eh_val then
-        common.set_img_vis(eh_val, true)
-        if show_e_lives and show_e_wins then
-            eh_val:SetAnchoredPosition(496, -322)
-            if eh_val.SetSizeDelta then eh_val:SetSizeDelta(236, 34) end
-            local lv_s, wn_s = tostring(e.lives), tostring(e.wins)
-            local gap1 = #lv_s >= 2 and "             " or "               "
-            local gap2 = #wn_s >= 2 and "              " or "                "
-            eh_val.text = lv_s .. gap1 .. wn_s .. gap2 .. tostring(e_round)
-        elseif show_e_lives then
-            eh_val:SetAnchoredPosition(532, -322)
-            if eh_val.SetSizeDelta then eh_val:SetSizeDelta(164, 34) end
-            local lv_s = tostring(e.lives)
-            local gap = #lv_s >= 2 and "                " or "                  "
-            eh_val.text = lv_s .. gap .. tostring(e_round)
-        else
-            eh_val:SetAnchoredPosition(584, -322)
-            if eh_val.SetSizeDelta then eh_val:SetSizeDelta(60, 34) end
-            eh_val.text = tostring(e_round)
+    if ew_val and er_val then
+        if eh_val then
+            common.set_img_vis(eh_val, show_e_lives)
+            if show_e_lives then
+                eh_val:SetAnchoredPosition(394, -322)
+                if eh_val.SetSizeDelta then eh_val:SetSizeDelta(44, 34) end
+                eh_val.text = tostring(e.lives)
+            end
         end
+        common.set_img_vis(ew_val, show_e_wins)
+        if show_e_wins then
+            ew_val:SetAnchoredPosition(482, -322)
+            if ew_val.SetSizeDelta then ew_val:SetSizeDelta(50, 34) end
+            ew_val.text = tostring(e.wins)
+        end
+        common.set_img_vis(er_val, true)
+        er_val:SetAnchoredPosition(578, -322)
+        if er_val.SetSizeDelta then er_val:SetSizeDelta(54, 34) end
+        er_val.text = tostring(e_round)
+    elseif eh_val then
+        -- Fallback for single-label legacy mock stages
+        common.set_img_vis(eh_val, true)
+        eh_val:SetAnchoredPosition(578, -322)
+        if eh_val.SetSizeDelta then eh_val:SetSizeDelta(54, 34) end
+        eh_val.text = tostring(e_round)
     end
 end
 
@@ -400,98 +406,52 @@ local function apply_perk_icon(node, perk_id, x, y, shield_scale)
     end
 end
 
--- Wave 2 + Wave 1 R3: 3 rotating battle right-half biomes (0 per-frame writes; cached by stage + biome_idx).
-local BATTLE_BIOMES = {
-    { -- Round 1, 4, 7...: Dusk Terracotta Canyon
-        sky = common.hex("#C4806B"),
-        sky_grad = common.hex("#FFE2C2", 115),
-        peak_l = common.hex("#A6624D", 214),
-        peak_r = common.hex("#965440", 204),
-        hill = common.hex("#B67D66"),
-        ground = common.hex("#D09976"),
-        prop_id = common.ICON_ID.boulder,
-        prop_col = common.hex("#8E5A44", 240),
-        shadow = C_SHADOW_MESA,
-    },
-    { -- Round 2, 5, 8...: Twilight Pine Valley
-        sky = common.hex("#6D93B0"),
-        sky_grad = common.hex("#C8E4F8", 115),
-        peak_l = common.hex("#53768C", 214),
-        peak_r = common.hex("#47687D", 204),
-        hill = common.hex("#5B8770"),
-        ground = common.hex("#7AA384"),
-        prop_id = common.ICON_ID.pine_tree,
-        prop_col = common.hex("#3B6B54", 240),
-        shadow = common.hex("#3D5E4A", 125),
-    },
-    { -- Round 3, 6, 9...: Amethyst Storybook Cavern
-        sky = common.hex("#7A6B99"),
-        sky_grad = common.hex("#CFC2EB", 115),
-        peak_l = common.hex("#635482", 214),
-        peak_r = common.hex("#574875", 204),
-        hill = common.hex("#86759E"),
-        ground = common.hex("#9B8CB3"),
-        prop_id = common.ICON_ID.boulder,
-        prop_col = common.hex("#655682", 240),
-        shadow = common.hex("#4E3E68", 125),
-    },
-}
+-- World-space containers shaken during combat while keeping Stage, TopHud, 5-key playback, BattleMenu,
+-- bottom HUD, and Group 2 Overlays 100% stationary!
+local WORLD_SHAKE_LAYERS = {"SceneBg", "UnitBases", "PortraitPool", "TeamFront", "OfferFront"}
+
+local function apply_world_shake(stage, sx, sy)
+    if not stage then return end
+    stage:SetAnchoredPosition(0, 0)
+    for i = 1, #WORLD_SHAKE_LAYERS do
+        local layer = common.opt_child(stage, WORLD_SHAKE_LAYERS[i])
+        if layer then layer:SetAnchoredPosition(sx, sy) end
+    end
+end
+
+function M.reset_world_shake(stage)
+    apply_world_shake(stage, 0, 0)
+end
 
 local overscan_stages = setmetatable({}, {__mode = "k"})
-local last_biome_by_stage = setmetatable({}, {__mode = "k"})
 
 local function ensure_shake_overscan(stage)
     if overscan_stages[stage] then return end
     overscan_stages[stage] = true
     local bg = common.opt_child(stage, "SceneBg")
     if not bg then return end
-    -- Extend outer viewport edges by +36px so screen shake up to ±16px never exposes sky/border gaps,
-    -- while preserving the exact x=0 center seam and y=144 horizon line (+0 extra controls).
-    local hill = common.opt_child(bg, "HillFarL")
-    if hill then hill:SetAnchoredPosition(0, 118); hill:SetSizeDelta(1352, 184) end
+    -- Extend outer viewport edges by +36px so world-layer shake up to ±16px never exposes sky/border gaps.
+    local sky = common.opt_child(bg, "SkyGrad")
+    if sky and sky.SetSizeDelta then sky:SetSizeDelta(1352, 420) end
+    local fb = common.opt_child(bg, "ForestBack")
+    if fb and fb.SetSizeDelta then fb:SetSizeDelta(1352, 96) end
+    local fm = common.opt_child(bg, "ForestMid")
+    if fm and fm.SetSizeDelta then fm:SetSizeDelta(1352, 84) end
     local mb = common.opt_child(bg, "MeadowBase")
-    if mb then mb:SetAnchoredPosition(0, -126); mb:SetSizeDelta(1352, 540) end
-    local rbg = common.opt_child(bg, "BattleRightBg")
-    if rbg then
-        local msky = common.opt_child(rbg, "MesaSkyTop")
-        if msky then msky:SetAnchoredPosition(18, 228); msky:SetSizeDelta(676, 336) end
-        local bgrad = common.opt_child(rbg, "BiomeSkyGrad")
-        if bgrad then bgrad:SetAnchoredPosition(18, 228); bgrad:SetSizeDelta(676, 336) end
-        local mgnd = common.opt_child(rbg, "MesaGround")
-        if mgnd then mgnd:SetAnchoredPosition(18, -126); mgnd:SetSizeDelta(676, 540) end
-        local seam = common.opt_child(rbg, "BiomeSeam")
-        if seam then seam:SetAnchoredPosition(-318, 0); seam:SetSizeDelta(18, 792) end
+    if mb then
+        mb:SetAnchoredPosition(0, -207)
+        if mb.SetSizeDelta then mb:SetSizeDelta(1352, 378) end
     end
-end
-
-local function apply_battle_biome(stage, round)
-    local idx = ((math.max(1, math.floor(tonumber(round) or 1)) - 1) % #BATTLE_BIOMES) + 1
-    local biome = BATTLE_BIOMES[idx]
-    if last_biome_by_stage[stage] == idx then return biome.shadow end
-    last_biome_by_stage[stage] = idx
-    local bg = common.opt_child(stage, "SceneBg")
-    local rbg = bg and common.opt_child(bg, "BattleRightBg")
-    if not rbg then return biome.shadow end
-    local sky = common.opt_child(rbg, "MesaSkyTop")
-    if sky then sky.imageColor = biome.sky end
-    local bgrad = common.opt_child(rbg, "BiomeSkyGrad")
-    if bgrad then bgrad.imageColor = biome.sky_grad end
-    local pl = common.opt_child(rbg, "BiomePeakL")
-    if pl then pl.imageColor = biome.peak_l end
-    local pr = common.opt_child(rbg, "BiomePeakR")
-    if pr then pr.imageColor = biome.peak_r end
-    local hill = common.opt_child(rbg, "MesaHillNear")
-    if hill then hill.imageColor = biome.hill end
-    local gnd = common.opt_child(rbg, "MesaGround")
-    if gnd then gnd.imageColor = biome.ground end
-    local prop = common.opt_child(rbg, "BiomePropA")
-    if prop then
-        if prop.SetImage and Enum and Enum.ImageSource then
-            prop:SetImage(Enum.ImageSource.StaticReference, biome.prop_id)
-        end
-        prop.imageColor = biome.prop_col
+    for i = 1, 3 do
+        local st = common.opt_child(bg, "GrassStripe" .. i)
+        if st and st.SetSizeDelta then st:SetSizeDelta(1352, 22) end
     end
-    return biome.shadow
+    local ru = common.opt_child(bg, "RoadUpper")
+    if ru then
+        local rim, fill = common.opt_child(ru, "Rim"), common.opt_child(ru, "Fill")
+        if rim and rim.SetSizeDelta then rim:SetSizeDelta(1352, 128) end
+        if fill and fill.SetSizeDelta then fill:SetSizeDelta(1352, 116) end
+    end
 end
 
 function M.render(stage, pool, vm, pet_index, idle_clock)
@@ -499,7 +459,7 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
     if not bvm or not bvm.active then return end
     ensure_shake_overscan(stage)
     common.set_battle_front_mode(stage, "battle")
-    local enemy_shadow_col = apply_battle_biome(stage, (vm.hud and vm.hud.round) or bvm.round or 1)
+    local enemy_shadow_col = C_SHADOW_MEADOW
 
     local bases, team_front = stage:GetChild("UnitBases"), stage:GetChild("TeamFront")
     local offer_front, battle_front = stage:GetChild("OfferFront"), stage:GetChild("BattleFront")
@@ -522,11 +482,11 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
     local reduce_flash = settings ~= nil and (settings.reduce_flash == true or (settings.reduce_flash == nil and settings.screen_shake == false))
 
     local shake = frame and frame.shake
+    local shake_x, shake_y = 0, 0
     if shake and settings and settings.screen_shake ~= false then
-        stage:SetAnchoredPosition(shake.x or 0, shake.y or 0)
-    else
-        stage:SetAnchoredPosition(0, 0)
+        shake_x, shake_y = shake.x or 0, shake.y or 0
     end
+    apply_world_shake(stage, shake_x, shake_y)
 
     local function pose_flash(pose)
         local fa = pose.flashAlpha or 0
@@ -713,10 +673,9 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
     local pause_ico = common.opt_child(battle_front, "BtnPauseIcon")
     if pause_ico then
         pause_ico:SetImage(Enum.ImageSource.StaticReference, bvm.paused and common.ICON_ID.play or common.ICON_ID.pause)
-    else
-        local pause_lbl = common.opt_child(battle_front, "BtnPauseLabel")
-        if pause_lbl then pause_lbl.text = bvm.paused and "继续" or "暂停" end
     end
+    local pause_lbl = common.opt_child(battle_front, "BtnPauseLabel")
+    if pause_lbl then pause_lbl.text = bvm.paused and "继续" or "暂停" end
     battle_front:GetChild("BtnSpeedLabel").text = tostring(bvm.speed or 1) .. "x"
 
     local ev_node = battle_front:GetChild("EventText")
@@ -737,7 +696,7 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
     end
 
     render_battle_huds(stage, battle_front, vm, bvm)
-    render_vfx(battle_front, frame, reduce_flash)
+    render_vfx(battle_front, frame, reduce_flash, shake_x, shake_y)
 end
 
 return M

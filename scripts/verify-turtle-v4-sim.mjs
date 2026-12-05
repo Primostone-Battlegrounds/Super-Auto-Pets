@@ -33,9 +33,11 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   nativeTurtle, turtleFriendGraphNames, turtleInterface, turtleOnlineGraphs,
-  turtleScript, turtleSeed, turtleSignals, turtleSoloSignals,
+  turtleOverlayInterface, turtleScript, turtleSeed, turtleSignals, turtleSoloSignals,
 } from '../platform/turtle-native.mjs';
-import { WIDGET_BUDGET_CAP } from '../platform/turtle_layout.mjs';
+import {
+  OVERLAY_WIDGET_BUDGET_CAP, TOTAL_WIDGET_BUDGET_CAP, WIDGET_BUDGET_CAP,
+} from '../platform/turtle_layout.mjs';
 import { createLobbyGraph, GameplayMode } from '../tests/native/lobby-graph.mjs';
 import { readProductRelease, turtleBuildStartupLog } from './product-release.mjs';
 
@@ -67,6 +69,7 @@ fs.mkdirSync(outDir, { recursive: true });
 
 const sceneSave = await import(pathToFileURL(path.join(mcpRoot, 'src/scene-save.mjs')));
 const simSession = await import(pathToFileURL(path.join(simRoot, 'studio/play/session.js')));
+const { compileProject } = await import(pathToFileURL(path.join(simRoot, 'studio/play/compile.js')));
 const { renderPaintPng } = await import(pathToFileURL(path.join(simRoot, 'studio/host-png.js')));
 const { ImageAssetStore } = await import(pathToFileURL(path.join(simRoot, 'studio/host/image-assets.js')));
 const { LuaRuntime } = await import(pathToFileURL(path.join(simRoot, 'client/lua-runtime/src/index.js')));
@@ -102,10 +105,16 @@ if (!mapPath) {
     mapPath: cur,
     ...bundle.layout,
     script: { name: turtleScript, values: { seed: turtleSeed } },
+    outputName: 'v4-sim-ui-primary',
+  }, workDir);
+  assert.equal(uiRes.offPhoneCanvas, undefined, `Primary offPhoneCanvas: ${JSON.stringify(uiRes.offPhoneCanvas)}`);
+  const ovRes = sceneSave.addClientUi({
+    mapPath: uiRes.mapPath,
+    ...bundle.overlayLayout,
     outputName: 'v4-sim-ui',
   }, workDir);
-  assert.equal(uiRes.offPhoneCanvas, undefined, `offPhoneCanvas: ${JSON.stringify(uiRes.offPhoneCanvas)}`);
-  mapPath = uiRes.mapPath;
+  assert.equal(ovRes.offPhoneCanvas, undefined, `Overlay offPhoneCanvas: ${JSON.stringify(ovRes.offPhoneCanvas)}`);
+  mapPath = ovRes.mapPath;
   const check = sceneSave.checkClientScripts({ mapPath });
   assert.equal(check.errors, 0, `scene_check_client errors: ${JSON.stringify(check.problems)}`);
 }
@@ -210,6 +219,14 @@ function loadNativeProject(gilPath, uiName) {
 }
 
 const { project, scripts, controlCount, scriptParameters, hasDuelControl } = loadNativeProject(mapPath, turtleInterface);
+let overlayLoaded = null;
+try {
+  overlayLoaded = loadNativeProject(mapPath, turtleOverlayInterface);
+} catch {
+  overlayLoaded = null;
+}
+const overlayControlCount = overlayLoaded?.controlCount ?? 0;
+const totalControlCount = controlCount + overlayControlCount;
 const mapSha256 = createHash('sha256').update(fs.readFileSync(mapPath)).digest('hex');
 const manifestPath = path.join(path.dirname(mapPath), 'BUILD.json');
 const build = fs.existsSync(manifestPath) ? JSON.parse(fs.readFileSync(manifestPath, 'utf8')) : null;
@@ -226,14 +243,33 @@ if (buildStartupLog) {
   assert.equal(git(['rev-parse', 'HEAD']), build.sourceRevision, 'Simulate from the delivered GIL source revision');
   assert.equal(git(['status', '--porcelain', '--untracked-files=all']), '', 'Simulate delivery from a clean checkout');
 }
-// v3.0.0 Wave 1 Widget budget ledger: single UIControlGroup <= 996 (official Miliastra limit 1,000)
-assert.ok(controlCount <= WIDGET_BUDGET_CAP, `Control count ${controlCount} exceeds ${WIDGET_BUDGET_CAP} v3 budget!`);
+// Dual-group widget budget ledger: G1 <= 996, G2 <= 204, combined <= 1200
+assert.ok(controlCount <= WIDGET_BUDGET_CAP, `Primary control count ${controlCount} exceeds ${WIDGET_BUDGET_CAP} budget!`);
+if (overlayLoaded) {
+  assert.ok(overlayControlCount <= OVERLAY_WIDGET_BUDGET_CAP, `Overlay control count ${overlayControlCount} exceeds ${OVERLAY_WIDGET_BUDGET_CAP} budget!`);
+  assert.ok(totalControlCount <= TOTAL_WIDGET_BUDGET_CAP, `Combined control count ${totalControlCount} exceeds ${TOTAL_WIDGET_BUDGET_CAP} budget!`);
+}
 
 const origMount = LuaRuntime.prototype.mountScript;
 LuaRuntime.prototype.mountScript = function mountWithParams(options) {
   const name = path.basename(options.path, '.lua');
   return origMount.call(this, { ...options, params: scriptParameters[name] ?? {} });
 };
+
+if (overlayLoaded) {
+  const origAddRoot = LuaRuntime.prototype.addRoot;
+  LuaRuntime.prototype.addRoot = function addRootWithOverlay(spec) {
+    if (spec?.name === turtleInterface && this.roots.length === 0) {
+      const cid = this.platform === 'TOUCHSCREEN' ? 'mobile-16-9' : 'pc-16-9';
+      const overlaySpec = compileProject(overlayLoaded.project, [], cid).root;
+      const primaryRoot = origAddRoot.call(this, { ...spec, scripts: [] });
+      origAddRoot.call(this, overlaySpec);
+      this.mountSpecScripts(spec, primaryRoot);
+      return primaryRoot;
+    }
+    return origAddRoot.call(this, spec);
+  };
+}
 
 const imageAssets = new ImageAssetStore({
   cacheDir: process.env.QXQY_IMAGE_CACHE_DIR || path.join(scratchRoot, 'image-cache'),
@@ -246,11 +282,29 @@ function countExitRequests(session) {
 
 function makeHelpers(session) {
   const findControlOptional = trail => {
-    let node = session.runtime.roots[0];
-    for (const part of trail.split('/')) {
-      node = node?.children.find(c => c.name === part);
+    const parts = trail.split('/');
+    for (const root of session.runtime.roots) {
+      let node = root;
+      for (const part of parts) {
+        node = node?.children.find(c => c.name === part);
+      }
+      if (node) return node;
     }
-    return node ?? null;
+    if (parts[0] === 'Stage' && session.runtime.roots.length > 1) {
+      const candidates = [['Stage2', ...parts.slice(1)]];
+      if (parts[1] === 'PetpediaFront' && parts.length === 3) {
+        candidates.push(['Stage2', 'PetpediaFront', 'CodexTabs', parts[2]]);
+        candidates.push(['Stage2', 'PetpediaFront', 'CodexGrid', parts[2]]);
+      }
+      for (const alt of candidates) {
+        let node = session.runtime.roots[1];
+        for (const part of alt) {
+          node = node?.children.find(c => c.name === part);
+        }
+        if (node) return node;
+      }
+    }
+    return null;
   };
 
   const findControl = trail => {
@@ -341,7 +395,7 @@ function makeHelpers(session) {
       }
       for (const ch of node.children || []) visit(ch, trail ? `${trail}/${ch.name}` : ch.name);
     };
-    visit(session.runtime.roots[0], '');
+    for (const root of session.runtime.roots) visit(root, '');
 
     const snap = simSession.playSnapshot(session, { inspect: true, paint: true });
     assert.equal(snap.mountError, null, `${label}: mountError=${snap.mountError}`);
@@ -1412,6 +1466,8 @@ const receiptPayload = {
   buildId: build?.buildId ?? null,
   mapSha256,
   controlCount,
+  overlayControlCount,
+  totalControlCount,
   gilPath: mapPath,
   gilSha256: mapSha256,
   serverWireProfile: friendDuel ? 'release_exact_parity' : 'solo_full_turtle_local',

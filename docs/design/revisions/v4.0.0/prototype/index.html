@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>小动物自走棋 v4.0.0 Baton 2 全产品迁移参考原型摘要</title>
+<style>
+  :root {
+    --sky-top: #4caef8; --sky-bot: #78c7ff; --grass: #449621; --grass-hi: #52a828;
+    --road: #dcae2e; --road-edge: #c2901e; --orange: #ff7c18; --orange-b: #d45806;
+    --btn-ink: #632708; --cream: #fff8e8; --hud: #f4f4f1; --ink: #111111;
+    --bar-bg: rgba(34, 52, 74, 0.72);
+  }
+  * { box-sizing: border-box; font-family: "Noto Sans SC", "PingFang SC", system-ui, sans-serif; }
+  body { margin: 0; background: #10151c; color: #f5f2eb; display: flex; flex-direction: column; align-items: center; padding: 16px; gap: 12px; }
+  header { max-width: 960px; width: 100%; font-size: 13px; line-height: 1.5; background: #19212c; border: 1px solid #2c3847; border-radius: 10px; padding: 10px 14px; }
+  nav { display: flex; flex-wrap: wrap; gap: 8px; }
+  nav button { border: 2px solid var(--ink); border-radius: 10px; padding: 7px 14px; cursor: pointer; background: var(--cream); color: var(--btn-ink); font-weight: 800; }
+  nav button.active { background: var(--orange); box-shadow: inset 0 -3px 0 var(--orange-b); }
+  .stage { width: 960px; height: 540px; border-radius: 12px; overflow: hidden; position: relative; border: 3px solid #263140; }
+  .screen { display: none; width: 100%; height: 100%; position: relative; background: linear-gradient(var(--sky-top) 0 32%, var(--sky-bot) 32% 45%, var(--grass) 45% 100%); }
+  .screen.active { display: block; }
+  .road { position: absolute; left: 0; right: 0; background: var(--road); border-top: 4px solid var(--road-edge); border-bottom: 4px solid var(--road-edge); }
+  .hud { background: var(--hud); color: var(--ink); border: 2.5px solid var(--ink); border-radius: 10px; padding: 4px 10px; font-weight: 800; font-size: 13px; }
+  .cta { background: var(--orange); color: var(--btn-ink); border: 3px solid var(--ink); border-radius: 12px; padding: 8px 18px; font-weight: 800; box-shadow: inset 0 -4px 0 var(--orange-b); }
+  .panel { background: var(--cream); color: #26170b; border: 3px solid var(--ink); border-radius: 16px; padding: 12px; }
+  .key { width: 60px; height: 58px; border-radius: 9px; background: var(--bar-bg); color: #fff; font-weight: 800; font-size: 11px; display: grid; place-items: center; text-align: center; }
+</style>
+</head>
+<body>
+  <header>
+    <strong>v4.0.0 (Proposed) · SAP Baton 2 全产品迁移契约预览</strong><br />
+    权威冻结原型：<code>FurinyaWorks/SAP-prototype @ 53bdf106a471e174cbdb09182d6d2f2c651b9d41</code>（Native 约束预览 · Group B · 1x · 1280×720） ·
+    生产基线：<code>83402347b55d51ebaca644f782b6801e1ad3fd07</code> ·
+    关键边界：详情卡固定右上可遮挡路牌 · 战斗双侧 HUD 固定底部左右 · 总控件预算 ≤1200（单组 ≤1000）。
+  </header>
+  <nav>
+    <button class="active" data-view="shop">商店双土路 + 固定右上详情卡</button>
+    <button data-view="battle">单土路战场 + 顶五键 + 底部双 HUD</button>
+    <button data-view="home">明亮牧场首页</button>
+    <button data-view="modals">图鉴 / 八席 / 命名 / 结算</button>
+  </nav>
+  <div class="stage">
+    <section id="shop" class="screen active">
+      <div class="road" style="top:192px;height:81px"></div>
+      <div class="road" style="top:333px;height:81px"></div>
+      <div style="position:absolute;top:12px;left:14px;display:flex;gap:8px">
+        <span class="hud">金币 10</span><span class="hud">生命 5</span><span class="hud">胜场 0/10</span><span class="hud">回合 1</span>
+      </div>
+      <div style="position:absolute;top:12px;right:14px;display:flex;gap:6px">
+        <span class="cta" style="padding:5px 9px">鉴</span><span class="cta" style="padding:5px 9px">榜</span><span class="cta" style="padding:5px 9px">设</span><span class="cta" style="padding:5px 9px">厅</span>
+      </div>
+      <div class="panel" style="position:absolute;left:648px;top:147px;width:300px;height:159px;font-size:12px">
+        <strong>固定详情卡 (864, 196, 400×212)</strong><br />
+        Stage (424, 58) · 13 来源共享固定外框<br />
+        允许遮挡“战斗”路牌 · Hover 不改交易选中 · 拖拽即隐
+      </div>
+      <div style="position:absolute;bottom:14px;left:16px;right:16px;display:flex;justify-content:space-between;align-items:center">
+        <span class="cta">刷新</span>
+        <span style="color:#fff;font-weight:700;font-size:12px;text-shadow:0 1px 2px #111">底中上下文操作区（无选中时纯草地）</span>
+        <span class="cta">结束回合</span>
+      </div>
+    </section>
+    <section id="battle" class="screen">
+      <div class="road" style="top:316px;height:96px"></div>
+      <div style="position:absolute;top:14px;left:50%;transform:translateX(-50%);display:flex;gap:24px">
+        <div class="key">REWIND<br />后退</div>
+        <div class="key">PAUSE<br />暂停</div>
+        <div class="key">AUTOPLAY<br />自动/手动</div>
+        <div class="key">SPEED<br />1x/2x/3x</div>
+        <div class="key">SKIP<br />跳过</div>
+      </div>
+      <div style="position:absolute;top:14px;right:14px"><span class="cta" style="padding:6px 10px">菜单</span></div>
+      <div class="panel" style="position:absolute;left:50%;top:210px;transform:translateX(-50%);font-size:12px;text-align:center">
+        <strong>单一连续草原土路 5v5 · Group B 曲线 (740/810ms)</strong><br />
+        unified_back 290ms · 连续 420ms 击飞 · 空场 220ms 尾停 · SkillGlow1/2 ≤2
+      </div>
+      <div style="position:absolute;bottom:12px;left:16px;right:16px;display:flex;justify-content:space-between">
+        <span class="hud">底部左侧我方 HUD（真实快照 · 固定对齐）</span>
+        <span class="hud">底部右侧敌方 HUD（真实可得字段 · 不虚构）</span>
+      </div>
+    </section>
+    <section id="home" class="screen">
+      <div class="road" style="top:411px;height:72px"></div>
+      <div style="position:absolute;top:52px;left:50%;transform:translateX(-50%);text-align:center">
+        <div style="font-size:46px;font-weight:900;color:#ffbf24;-webkit-text-stroke:2.5px #111">小动物自走棋</div>
+        <div style="display:inline-block;background:#de8937;color:#fff;border:2.5px solid #111;border-radius:8px;padding:3px 22px;font-weight:900;font-size:14px">SUPER AUTO PETS</div>
+      </div>
+      <div style="position:absolute;top:220px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;gap:10px;width:240px;text-align:center">
+        <span class="cta">单人竞技场 · 10 胜</span>
+        <span class="cta">本地八席吃鸡 · 1+7 AI</span>
+        <div style="display:flex;gap:10px"><span class="cta" style="flex:1">图鉴</span><span class="cta" style="flex:1">设置</span></div>
+        <span class="cta" style="background:#fff4da">退出游戏（真实协议）</span>
+      </div>
+    </section>
+    <section id="modals" class="screen">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:24px;height:100%">
+        <div class="panel"><strong>图鉴（106 项 · 1–6 阶骰子行标）</strong><br />5 类真实目录 + tier=0 独立分组 + 44L 独立预览池 + 返回商店完整复位。</div>
+        <div class="panel"><strong>八席实时排行（8 行结构化）</strong><br />1 真人 + 7 AI 真实存活/生命/胜场/淘汰；竞技场不展示假榜单。</div>
+        <div class="panel"><strong>首战 3×3 命名 &amp; 极简设置</strong><br />6 词 9 组合循环 + 再想想不消耗命名；主层倍速 + 更多设置次层。</div>
+        <div class="panel"><strong>回合结算 &amp; 四态终局</strong><br />胜/负/平/轮空真实指标；终局五槽取经营阵容稳定快照，防重复结算。</div>
+      </div>
+    </section>
+  </div>
+<script>
+  const buttons = document.querySelectorAll('nav button');
+  const screens = document.querySelectorAll('.screen');
+  buttons.forEach(btn => btn.addEventListener('click', () => {
+    buttons.forEach(b => b.classList.toggle('active', b === btn));
+    screens.forEach(s => s.classList.toggle('active', s.id === btn.dataset.view));
+  }));
+</script>
+</body>
+</html>

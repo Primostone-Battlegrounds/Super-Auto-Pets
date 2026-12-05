@@ -391,12 +391,12 @@ do
     local offer2_frz = stage:GetChild("OfferFront"):GetChild("Offer2"):GetChild("FreezeIcon")
     local food1_frz = stage:GetChild("OfferFront"):GetChild("Food1"):GetChild("FreezeIcon")
     assert(offer2_frz.visible and offer2_frz.imageId == common.ICON_ID.ice_cube, "frozen pet uses 105020 ice cube")
-    eq(offer2_frz.w, 106, "frozen pet ice cube width 106")
-    eq(offer2_frz.h, 106, "frozen pet ice cube height 106")
-    eq(offer2_frz.imageColor, common.hex("#CBEFFF", 185), "frozen pet ice cube tint & alpha")
+    eq(offer2_frz.w, 96, "frozen pet ice cube width 96")
+    eq(offer2_frz.h, 96, "frozen pet ice cube height 96")
+    eq(offer2_frz.imageColor, common.hex(common.THEME.parchment_frozen, 185), "frozen pet ice cube tint & alpha")
     assert(food1_frz.visible and food1_frz.imageId == common.ICON_ID.ice_cube, "frozen food uses 105020 ice cube")
-    eq(food1_frz.w, 92, "frozen food ice cube width 92")
-    eq(food1_frz.h, 92, "frozen food ice cube height 92")
+    eq(food1_frz.w, 88, "frozen food ice cube width 88")
+    eq(food1_frz.h, 88, "frozen food ice cube height 88")
 
     -- R4 Sell fidelity: select squad pet (Team1 = Cricket) -> buy-price coin HIDDEN, BtnCtxAction shows Sell + coin!
     assert(app:select_shop_slot("team", 1))
@@ -424,10 +424,10 @@ do
     ui_battle.render(stage, pool, app:battle_frame_view_model(), app.pet_index)
     assert(app:skip_battle() and app:next_round())
     ui_shop.render(stage, pool, app:view_model())
-    assert(offer2_frz.visible and offer2_frz.imageId == common.ICON_ID.ice_cube and offer2_frz.w == 106,
-        "R4: frozen Offer2 cleanly restores 105020 106x106 ice cube after battle enemy-perk reuse")
-    assert(food1_frz.visible and food1_frz.imageId == common.ICON_ID.ice_cube and food1_frz.w == 92,
-        "R4: frozen Food1 cleanly restores 105020 92x92 ice cube after battle")
+    assert(offer2_frz.visible and offer2_frz.imageId == common.ICON_ID.ice_cube and offer2_frz.w == 96,
+        "R4: frozen Offer2 cleanly restores 105020 96x96 ice cube after battle enemy-perk reuse")
+    assert(food1_frz.visible and food1_frz.imageId == common.ICON_ID.ice_cube and food1_frz.w == 88,
+        "R4: frozen Food1 cleanly restores 105020 88x88 ice cube after battle")
 
     -- Unfreezing hides the ice cube immediately
     assert(app:toggle_freeze("pet", 2))
@@ -700,19 +700,19 @@ do
     eq(rw.y, common.COORDS.shop_shelf_y, "Shop Reward1 y restored to shop_shelf_y")
     eq(rw:GetChild("Hit").active, true, "Shop Reward1/Hit restored active")
     eq(rw:GetChild("TopTag").visible, true, "Shop Reward1/TopTag restored visible")
-    eq(rw:GetChild("AtkFace").x, -36, "Shop Reward1 AtkFace x restored to -36")
-    eq(rw:GetChild("HpFace").x, 36, "Shop Reward1 HpFace x restored to 36")
+    eq(rw:GetChild("AtkFace").x, -30, "Shop Reward1 AtkFace x restored to -30")
+    eq(rw:GetChild("HpFace").x, 30, "Shop Reward1 HpFace x restored to 30")
     local t1 = team_front:GetChild("Team1")
     eq(t1.x, common.COORDS.shop_team_x[1], "Shop Team1 x restored")
     eq(t1.y, common.COORDS.shop_team_y, "Shop Team1 y restored")
     eq(t1:GetChild("Hit").active, true, "Shop Team1/Hit restored active")
-    eq(t1:GetChild("AtkFace").x, -36, "Shop Team1 AtkFace x restored to -36")
+    eq(t1:GetChild("AtkFace").x, -30, "Shop Team1 AtkFace x restored to -30")
     for i = 1, 5 do
         local of = offer_front:GetChild("Offer" .. i)
         if of.visible then
             eq(of.x, common.COORDS.shop_offer_x[i], "Shop Offer" .. i .. " x restored")
             eq(of:GetChild("Hit").active, true, "Shop Offer" .. i .. "/Hit restored active")
-            eq(of:GetChild("AtkFace").x, -36, "Shop Offer" .. i .. " AtkFace x restored")
+            eq(of:GetChild("AtkFace").x, -30, "Shop Offer" .. i .. " AtkFace x restored")
         end
     end
 

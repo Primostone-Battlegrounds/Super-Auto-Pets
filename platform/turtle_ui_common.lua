@@ -7,14 +7,28 @@ local audio_catalog = require("autopets.audio_catalog")
 local M = {}
 
 M.COORDS = {
-    shop_team_x = {48, -96, -240, -384, -528}, shop_team_y = 58,
-    shop_offer_x = {-536, -390, -244, -98, 48}, shop_food_x = {208, 354},
-    shop_reward_x = 512, shop_shelf_y = -146,
-    battle_player_x = {-80, -198, -316, -434, -552}, battle_enemy_x = {80, 198, 316, 434, 552}, battle_y = -18,
-    lobby_mascot_x = {-210, 0, 210}, lobby_mascot_y = 58,
-    settlement_x = {-240, -120, 0, 120, 240}, settlement_y = 26,
-    codex_grid_x = {-376, -184, 8, -376, -184, 8}, codex_grid_y = {88, 88, 88, -88, -88, -88},
-    codex_preview_x = 336, codex_preview_y = 92,
+    shop_team_x = {160, 38, -83, -205, -326}, shop_team_y = 56,
+    shop_team_hit_w = 104, shop_team_hit_h = 152,
+    shop_offer_x = {-365, -256, -147, -38, 70}, shop_food_x = {224, 333},
+    shop_reward_x = 454, shop_shelf_y = -132,
+    shop_offer_hit_w = 100, shop_offer_hit_h = 152,
+    shop_tooltip = {x = 424, y = 58, w = 400, h = 212},
+    shop_reroll = {x = -479, y = -296, w = 275, h = 90},
+    shop_battle = {x = 456, y = -296, w = 322, h = 90},
+    shop_ctx_single = {x = 0, y = -296, w = 220, h = 60},
+    shop_ctx_left = {x = -116, y = -296, w = 216, h = 60},
+    shop_ctx_right = {x = 116, y = -296, w = 216, h = 60},
+    shop_drop_zone = {x = 0, y = -296, half_w = 180, half_h = 48},
+    battle_player_x = {-109, -211, -314, -416, -518}, battle_enemy_x = {109, 211, 314, 416, 518}, battle_y = -120,
+    battle_keys_x = {-232, -116, 0, 116, 232}, battle_keys_y = 303,
+    battle_hud_y = -322, battle_hud_h = 46,
+    battle_hud_left = {x = -372, w = 496}, battle_hud_right = {x = 372, w = 496},
+    lobby_mascot_x = {-460, -340, 460}, lobby_mascot_y = -220,
+    settlement_x = {-280, -140, 0, 140, 280}, settlement_y = 16,
+    codex_grid_x = {-356, -242, -128, -14, 100, -356, -242, -128, -14, 100},
+    codex_grid_y = {84, 84, 84, 84, 84, -68, -68, -68, -68, -68},
+    codex_preview_x = 346, codex_preview_y = 124,
+    standings_row_y = {186, 134, 82, 30, -22, -74, -126, -178},
 }
 
 M.SLOT_CAPS = {44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 20, 20}
@@ -24,66 +38,84 @@ M.AUDIO_CATALOG = audio_catalog
 M.SOUND_IDS = audio_catalog.SOUND_IDS
 M.MAX_VOICES = audio_catalog.MAX_VOICES
 
--- Runtime mirror of platform/turtle_theme.mjs Wave 1 tokens
+-- Runtime mirror of platform/turtle_theme.mjs Baton 2 tokens
 M.THEME = {
-    parchment = "#FFFDF6",
-    parchment_warm = "#F5E9CE",
-    parchment_card = "#FFFDF4",
-    parchment_inset = "#EFE0BF",
-    parchment_frozen = "#BCEBFF",
-    parchment_green = "#EBF6DC",
+    sky_top = "#4CAEF8",
+    sky_horizon = "#78C7FF",
+    meadow_base = "#449621",
+    meadow_light = "#52A828",
+    dirt_road_main = "#DCAE2E",
+    dirt_road_edge = "#C2901E",
+    orange_primary = "#FF7C18",
+    orange_icon = "#F67C18",
+    orange_ink = "#632708",
+    secondary_cream = "#FFF4DA",
+    hud_badge_bg = "#F4F4F1",
+    modal_header = "#FF9E2C",
+    action_green = "#46A826",
+    action_blue = "#3DAEE8",
+    action_red = "#E53935",
+    action_gold = "#FFB81C",
+    parchment = "#FFF8E8",
+    parchment_warm = "#F5ECD7",
+    parchment_card = "#FFFCF3",
+    parchment_inset = "#F3E7CB",
+    parchment_frozen = "#9BE3FF",
+    parchment_green = "#EAF6E0",
     parchment_teal = "#E1F2F8",
-    parchment_gold = "#FFF3D1",
-    parchment_rose = "#FBE2DC",
-    slot_selected = "#FFE28A",
-    slot_reward = "#FFF3CC",
-    pad_stone = "#C2AE87",
+    parchment_gold = "#FFE8A3",
+    parchment_rose = "#FFF5F3",
+    slot_selected = "#FFE234",
+    slot_reward = "#FBE39A",
+    pad_stone = "#BEB59C",
     pad_legal = "#CBE89E",
-    pad_selected = "#FFE28A",
-    pad_shadow = "#548441",
-    pad_mesa_shadow = "#7A4A33",
-    ink = "#3B281A",
-    ink_muted = "#634A38",
+    pad_selected = "#FFE234",
+    pad_shadow = "#8C6B1A",
+    ink = "#26170B",
+    ink_muted = "#5C452D",
     ink_out = "#8A7F70",
     cream = "#FFFDF7",
-    row_self = "#FFE192",
-    row_alive = "#F5E9CE",
-    row_out = "#E7DEC9",
+    row_self = "#FFE7A8",
+    row_alive = "#F5ECD7",
+    row_out = "#E8E2D4",
     plate_native = "#FFFFFF",
-    cta_primary = "#28783C",
-    cta_primary_lip = "#174B24",
-    cta_champion = "#C27A14",
-    cta_champion_lip = "#7A4C05",
-    cta_teal = "#1F6A84",
-    cta_teal_lip = "#134156",
-    cta_honey = "#C27A14",
-    cta_honey_lip = "#5C3304",
-    cta_walnut = "#F5E9CE",
-    cta_walnut_light = "#FAF1DC",
-    cta_parchment = "#F5E9CE",
-    cta_parchment_lip = "#CBB68C",
-    cta_danger = "#A6382E",
-    cta_danger_lip = "#6D221B",
-    cta_exit_soft = "#A6382E",
+    cta_primary = "#46A826",
+    cta_primary_lip = "#2C7514",
+    cta_champion = "#FFB81C",
+    cta_champion_lip = "#C98408",
+    cta_teal = "#3DAEE8",
+    cta_teal_lip = "#207CB0",
+    cta_honey = "#FFB81C",
+    cta_honey_lip = "#C98408",
+    cta_walnut = "#F5ECD7",
+    cta_walnut_light = "#FFF4DA",
+    cta_parchment = "#FFF4DA",
+    cta_parchment_lip = "#D9C296",
+    cta_danger = "#E53935",
+    cta_danger_lip = "#A61F1C",
+    cta_exit_soft = "#E53935",
     cta_exit_ink = "#FFFDF7",
     cta_disabled = "#A09A92",
     cta_disabled_lip = "#8A847C",
     cta_disabled_ink = "#DCD6CC",
     lv_bg = "#2E5230",
     lv_dark_bg = "#1A1410",
-    lv_gold = "#FFD966",
-    float_dark = "#1A1410",
+    lv_gold = "#FFD34E",
+    float_dark = "#22344A",
+    battle_chrome_active = "#DA5C10",
+    battle_chrome_manual = "#375680",
+    battle_nameplate = "#142C12",
     pad_coach = "#FFB830",
     pad_coach_hi = "#FFE27A",
     price_coach = "#FFD45C",
-    cta_battle_coach = "#D98814",
-    cta_battle_coach_lip = "#945806",
-    perk_green = "#448B44",
-    perk_blue = "#2F7B9E",
-    perk_gold = "#B57816",
-    heart_on = "#E03A4A",
+    cta_battle_coach = "#FF9E2C",
+    cta_battle_coach_lip = "#D45806",
+    perk_green = "#46A826",
+    perk_blue = "#3DAEE8",
+    perk_gold = "#FFB81C",
+    heart_on = "#E53535",
     heart_off = "#9E9386",
-    scrim = "#161412",
+    scrim = "#122A14",
 }
 
 M.PERK_SHORT = {
@@ -153,28 +185,168 @@ M.normalize_stat_text = petpedia.normalize_stat_text
 M.strip_leading_trigger = petpedia.strip_leading_trigger
 
 M.STRETCH_PLATES = {
-    "SceneBg/WoodShelfBg/DockSurface",
-    "SettlementBase/CardPaper", "SettlementBase/Showcase",
-    "SettlementFront/BtnNextRoundBg",
+    "SettlementBase/CardPaper", "SettlementBase/HeaderRibbon", "SettlementBase/Showcase",
     "PetpediaBase/BookPaper", "PetpediaBase/DetailStage",
-    "PetpediaBase/Card1", "PetpediaBase/Card2", "PetpediaBase/Card3",
-    "PetpediaBase/Card4", "PetpediaBase/Card5", "PetpediaBase/Card6",
+    "PetpediaBase/RowDieBg1", "PetpediaBase/RowDieBg2",
+    "PetpediaBase/Card1", "PetpediaBase/Card2", "PetpediaBase/Card3", "PetpediaBase/Card4", "PetpediaBase/Card5",
+    "PetpediaBase/Card6", "PetpediaBase/Card7", "PetpediaBase/Card8", "PetpediaBase/Card9", "PetpediaBase/Card10",
     "TopHud/GoldBg", "TopHud/LivesBg", "TopHud/WinsBg", "TopHud/RoundBg",
     "TopHud/BtnStandingsBg", "TopHud/BtnCodexBg", "TopHud/BtnSettingsBg", "TopHud/BtnLobbyBg",
-    "LobbyFront/BtnRoomBg", "LobbyFront/BtnArenaBg", "LobbyFront/BtnContinueBg",
+    "LobbyFront/TitleRibbonBg", "LobbyFront/BtnRoomBg", "LobbyFront/BtnArenaBg", "LobbyFront/BtnContinueBg",
+    "LobbyFront/BtnCodexBg", "LobbyFront/BtnSettingsBg", "LobbyFront/BtnExitBg",
     "ShopFront/Tooltip/Paper", "ShopFront/Tooltip/PreviewBg",
-    "ShopFront/BtnRerollBg", "ShopFront/BtnCtxActionBg", "ShopFront/ToastBg", "ShopFront/BtnBattleBg",
+    "ShopFront/BtnRerollBg", "ShopFront/BtnCtxPrimaryBg", "ShopFront/BtnCtxActionBg",
+    "ShopFront/ToastBg", "ShopFront/BtnBattleBg",
     "BattleFront/BtnPrevBg", "BattleFront/BtnPauseBg", "BattleFront/BtnNextBg",
     "BattleFront/BtnSpeedBg", "BattleFront/BtnSkipBg",
-    "Overlays/ModalPaper",
 }
 
-function M.apply_9slice_plates(stage)
-    local stretch = stage and Enum and Enum.ImageType and Enum.ImageType.Stretch
+M.STRETCH_PLATES_OVERLAY = {
+    "SettlementFront/BtnNextRoundBg",
+    "BattleMenu/MenuBg", "BattleMenu/BtnBattleReplayBg", "BattleMenu/BtnBattleLobbyBg",
+    "Overlays/ModalPaper", "Overlays/NamePreviewBg",
+    "Overlays/OverlayPlate1", "Overlays/OverlayPlate2", "Overlays/OverlayPlate3",
+    "Overlays/OverlayPlate4", "Overlays/OverlayPlate5", "Overlays/OverlayPlate6", "Overlays/OverlayPlate7",
+}
+
+-- Resolve Group 2 Stage2 via game.GetClientUIRoots(); fall back to Group 1 stage in single-root unit tests.
+function M.get_overlay_stage(stage)
+    local g = _G and rawget(_G, "game")
+    if type(g) == "table" and type(g.GetClientUIRoots) == "function" then
+        local ok, roots = pcall(g.GetClientUIRoots)
+        if ok and type(roots) == "table" then
+            for i = 1, #roots do
+                local r = roots[i]
+                if r then
+                    local ok_c, s2 = pcall(r.GetChild, r, "Stage2")
+                    if ok_c and s2 then return s2 end
+                end
+            end
+        end
+    end
+    return stage
+end
+
+function M.find_overlay_child(stage_or_s2, path)
+    local s2 = M.get_overlay_stage(stage_or_s2)
+    if not s2 or type(path) ~= "string" then return nil end
+    if type(s2.FindChild) == "function" then
+        local ok, node = pcall(s2.FindChild, s2, path)
+        if ok and node then return node end
+    end
+    local cur = s2
+    for part in string.gmatch(path, "[^/]+") do
+        cur = M.opt_child(cur, part)
+        if not cur then return nil end
+    end
+    return cur
+end
+
+local OVERLAY_HIDE_GROUPS = {"SettlementFront", "PetpediaFront", "BattleMenu", "StandingsTable"}
+function M.hide_overlay_groups(stage_or_s2)
+    local s2 = M.get_overlay_stage(stage_or_s2)
+    if not s2 then return end
+    for i = 1, #OVERLAY_HIDE_GROUPS do
+        local g = M.opt_child(s2, OVERLAY_HIDE_GROUPS[i])
+        if g then M.set_vis(g, false) end
+    end
+end
+
+function M.apply_9slice_plates(stage, stage2)
+    local stretch = Enum and Enum.ImageType and Enum.ImageType.Stretch
     if not stretch then return end
-    for i = 1, #M.STRETCH_PLATES do
-        local node = stage:FindChild(M.STRETCH_PLATES[i])
-        if node then pcall(function() node.imageType = stretch end) end
+    if stage and type(stage.FindChild) == "function" then
+        for i = 1, #M.STRETCH_PLATES do
+            local ok, node = pcall(stage.FindChild, stage, M.STRETCH_PLATES[i])
+            if ok and node then pcall(function() node.imageType = stretch end) end
+        end
+    end
+    local s2 = stage2 or M.get_overlay_stage(stage)
+    if s2 and type(s2.FindChild) == "function" then
+        for i = 1, #M.STRETCH_PLATES_OVERLAY do
+            local ok, node = pcall(s2.FindChild, s2, M.STRETCH_PLATES_OVERLAY[i])
+            if ok and node then pcall(function() node.imageType = stretch end) end
+        end
+    end
+end
+
+-- Unified MeadowBackdrop mode switcher (replaces legacy BattleRightBg, WoodShelfBg, ShopGrassFringeL/R).
+-- Modes: "lobby" (home parade road), "shop" (dual upper+lower roads + wood battle sign), "battle" (single continuous road).
+local MEADOW_SHIFT = {
+    lobby  = {cloud_dy = -20, mtn_dy = -32, forest_dy = -64, meadow_y = -178, meadow_h = 364, road_y = -236, road_h = 96,  stripes = {-60, -136, -310}},
+    shop   = {cloud_dy =  24, mtn_dy =  34, forest_dy =   0, meadow_y = -105, meadow_h = 510, road_y =   50, road_h = 108, stripes = {-40, -116, -268}},
+    battle = {cloud_dy = -48, mtn_dy = -68, forest_dy = -96, meadow_y = -189, meadow_h = 342, road_y = -126, road_h = 128, stripes = {-64, -224, -304}},
+}
+
+function M.set_meadow_mode(stage, scr)
+    local bg = stage and M.opt_child(stage, "SceneBg")
+    if not bg then return end
+    local mode = (scr == "shop") and "shop" or ((scr == "lobby") and "lobby" or "battle")
+    local cfg = MEADOW_SHIFT[mode]
+
+    local c1, c2, c3 = M.opt_child(bg, "CloudL1"), M.opt_child(bg, "CloudL2"), M.opt_child(bg, "CloudR1")
+    if c1 then c1:SetAnchoredPosition(-340, 250 + cfg.cloud_dy) end
+    if c2 then c2:SetAnchoredPosition(-120, 268 + cfg.cloud_dy) end
+    if c3 then c3:SetAnchoredPosition(330, 254 + cfg.cloud_dy) end
+
+    local ml, mm, mr = M.opt_child(bg, "MtnL"), M.opt_child(bg, "MtnMid"), M.opt_child(bg, "MtnR")
+    if ml then ml:SetAnchoredPosition(-420, 150 + cfg.mtn_dy) end
+    if mm then mm:SetAnchoredPosition(20, 160 + cfg.mtn_dy) end
+    if mr then mr:SetAnchoredPosition(430, 148 + cfg.mtn_dy) end
+
+    local fb, fm = M.opt_child(bg, "ForestBack"), M.opt_child(bg, "ForestMid")
+    if fb then fb:SetAnchoredPosition(0, 118 + cfg.forest_dy) end
+    if fm then fm:SetAnchoredPosition(0, 96 + cfg.forest_dy) end
+
+    local mb = M.opt_child(bg, "MeadowBase")
+    if mb then
+        local w = mode == "battle" and 1352 or 1280
+        local h = mode == "battle" and (cfg.meadow_h + 36) or cfg.meadow_h
+        local my = mode == "battle" and (cfg.meadow_y - 18) or cfg.meadow_y
+        mb:SetAnchoredPosition(0, my)
+        if mb.SetSizeDelta then mb:SetSizeDelta(w, h) end
+    end
+
+    for i = 1, 3 do
+        local st = M.opt_child(bg, "GrassStripe" .. i)
+        if st then
+            st:SetAnchoredPosition(0, cfg.stripes[i])
+            if st.SetSizeDelta then st:SetSizeDelta(mode == "battle" and 1352 or 1280, 22) end
+        end
+    end
+
+    local ru = M.opt_child(bg, "RoadUpper")
+    if ru then
+        M.set_vis(ru, true)
+        ru:SetAnchoredPosition(0, cfg.road_y)
+        local rw = mode == "battle" and 1352 or 1280
+        if ru.SetSizeDelta then ru:SetSizeDelta(rw, cfg.road_h) end
+        local rim = M.opt_child(ru, "Rim")
+        local fill = M.opt_child(ru, "Fill")
+        if rim and rim.SetSizeDelta then rim:SetSizeDelta(rw, cfg.road_h) end
+        if fill and fill.SetSizeDelta then fill:SetSizeDelta(rw, math.max(60, cfg.road_h - 12)) end
+    end
+    local rl = M.opt_child(bg, "RoadLower")
+    if rl then M.set_vis(rl, mode == "shop") end
+
+    local show_sign = mode == "shop"
+    M.set_img_vis(M.opt_child(bg, "SignBattlePost"), show_sign)
+    M.set_img_vis(M.opt_child(bg, "SignBattleBoard"), show_sign)
+
+    local show_flower = scr == "lobby" or scr == "battle"
+    local fl = M.opt_child(bg, "FgFlower")
+    if fl then
+        M.set_img_vis(fl, show_flower)
+        if show_flower then
+            if scr == "lobby" then fl:SetAnchoredPosition(-566, -156) else fl:SetAnchoredPosition(-580, -238) end
+        end
+    end
+    local fr = M.opt_child(bg, "FgFlowerR")
+    if fr then
+        M.set_img_vis(fr, show_flower)
+        if show_flower then
+            if scr == "lobby" then fr:SetAnchoredPosition(566, -156) else fr:SetAnchoredPosition(580, -238) end
+        end
     end
 end
 
@@ -952,26 +1124,33 @@ M.AIM_DOT_NAMES = {
 }
 
 local BF_CHROME_ON = {
-    "BtnPrevBg", "BtnPrevHit", "BtnPauseBg", "BtnPauseHit", "BtnNextBg", "BtnNextHit",
-    "BtnSpeedBg", "BtnSpeedLabel", "BtnSpeedHit", "BtnSkipBg", "BtnSkipHit", "PlayerTag", "EnemyTag",
+    "BtnPrevBg", "BtnPrevLabel", "BtnPrevHit",
+    "BtnPauseBg", "BtnPauseLabel", "BtnPauseHit",
+    "BtnNextBg", "BtnNextLabel", "BtnNextHit",
+    "BtnSpeedBg", "BtnSpeedLabel", "BtnSpeedHit",
+    "BtnSkipBg", "BtnSkipLabel", "BtnSkipHit",
+    "PlayerTag", "EnemyTag",
 }
-local BF_CHROME_DYN = {"EventText", "EnemyHeartVal", "Pop1", "Pop2", "Pop3", "Pop4"}
+local BF_CHROME_DYN = {
+    "EventText", "EnemyHeartVal", "EnemyWinVal", "EnemyRoundVal",
+    "Pop1", "Pop2", "Pop3", "Pop4",
+}
 local BF_AIM_DEFAULTS = {
-    {"SkillGlow1", 106056, -80, 0, 128, 128, "#FFD65E", 184, false},
-    {"SkillGlow2", 106056, 80, 0, 128, 128, "#FFD65E", 184, false},
-    {"ImpactOuter", 100005, 0, 8, 108, 108, "#FF7D2E", 255, false},
-    {"ImpactInner", 100004, 0, 8, 68, 68, "#FFFDF5", 255, false},
-    {"ProjTrail", 106091, 0, 64, 34, 10, "#FFD65E", 191, false},
-    {"ProjCore", 100002, 0, 64, 20, 20, "#FF7D2E", 255, false},
-    {"Dust1", 100002, -80, -36, 30, 22, "#F7E3BA", 191, false},
-    {"Dust2", 100002, -62, -30, 24, 18, "#FFFDF5", 191, false},
-    {"EnemyHeartIcon", 103102, 362, -322, 22, 22, "#FFFFFF", 255, false},
-    {"EnemyWinIcon", 105115, 450, -322, 22, 22, "#FFFFFF", 255, false},
+    {"SkillGlow1", 106056, -109, -112, 169, 135, "#FFE85C", 217, false},
+    {"SkillGlow2", 106056, 109, -112, 169, 135, "#FFE85C", 217, false},
+    {"ImpactOuter", 100005, 0, -108, 108, 108, "#FF9F1C", 255, false},
+    {"ImpactInner", 100004, 0, -108, 68, 68, "#FFE234", 255, false},
+    {"ProjTrail", 106091, 0, -64, 36, 11, "#FFE234", 191, false},
+    {"ProjCore", 100002, 0, -64, 20, 20, "#FF9F1C", 255, false},
+    {"Dust1", 100002, -109, -158, 30, 22, "#F7E3BA", 191, false},
+    {"Dust2", 100002, -91, -152, 24, 18, "#FFFDF5", 191, false},
+    {"EnemyHeartIcon", 103102, 358, -322, 22, 22, "#FFFFFF", 255, false},
+    {"EnemyWinIcon", 105115, 444, -322, 22, 22, "#FFFFFF", 255, false},
     {"EnemyRoundIcon", 103139, 538, -322, 22, 22, "#FFFFFF", 255, false},
-    {"BtnPrevIcon", 100104, -128, 322, 24, 24, "#FFFDF7", 255, true},
-    {"BtnPauseIcon", 101019, -64, 322, 24, 24, "#FFFDF7", 255, true},
-    {"BtnNextIcon", 100103, 0, 322, 24, 24, "#FFFDF7", 255, true},
-    {"BtnSkipIcon", 101045, 128, 322, 24, 24, "#FFFDF7", 255, true},
+    {"BtnPrevIcon", 100104, -232, 315, 26, 26, "#FFFDF7", 255, true},
+    {"BtnPauseIcon", 101019, -116, 315, 26, 26, "#FFFDF7", 255, true},
+    {"BtnNextIcon", 100103, 0, 315, 26, 26, "#FFFDF7", 255, true},
+    {"BtnSkipIcon", 101045, 232, 315, 26, 26, "#FFFDF7", 255, true},
 }
 
 local bf_aim_dirty = setmetatable({}, {__mode = "k"})
