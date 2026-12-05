@@ -240,9 +240,9 @@ end
 -- Unified MeadowBackdrop mode switcher (replaces legacy BattleRightBg, WoodShelfBg, ShopGrassFringeL/R).
 -- Modes: "lobby" (home parade road), "shop" (dual upper+lower roads + wood battle sign), "battle" (single continuous road).
 local MEADOW_SHIFT = {
-    lobby  = {cloud_dy = -20, mtn_dy = -32, forest_dy = -92, meadow_y = -178, meadow_h = 364, road_y = -236, road_h = 96,  stripes = {-7, -83, -311}},
-    shop   = {cloud_dy =  24, mtn_dy =  34, forest_dy =   0, meadow_y = -105, meadow_h = 510, road_y =   50, road_h = 108, stripes = {-40, -116, -268}},
-    battle = {cloud_dy = -48, mtn_dy = -68, forest_dy = -132, meadow_y = -189, meadow_h = 342, road_y = -126, road_h = 128, stripes = {-29, -257, -333}},
+    lobby  = {cloud_dy = -20, mtn_dy = -32, forest_dy = -92, meadow_y = -178, meadow_h = 364, road_y = -236, road_h = 96,  stripes = {-7, -83}},
+    shop   = {cloud_dy =  24, mtn_dy =  34, forest_dy =   0, meadow_y = -105, meadow_h = 510, road_y =   50, road_h = 108, stripes = {-40, -116}},
+    battle = {cloud_dy = -48, mtn_dy = -68, forest_dy = -132, meadow_y = -189, meadow_h = 342, road_y = -126, road_h = 128, stripes = {-29, -257}},
 }
 
 local function place_scene_band(bg, name, y, sy)
@@ -277,7 +277,7 @@ function M.set_meadow_mode(stage, scr)
         if mb.SetSizeDelta then mb:SetSizeDelta(bw, h) end
     end
 
-    for i = 1, 3 do
+    for i = 1, #cfg.stripes do
         local st = M.opt_child(bg, "GrassStripe" .. i)
         if st then
             st:SetAnchoredPosition(0, cfg.stripes[i])
@@ -390,16 +390,19 @@ function M.hide_life_stats(stage)
     M.set_img_vis(stage:GetChild("Summary"), false)
 end
 
+local BUTTON_PARTS = {"Rim", "Lip", "Bg", "Shine", "Icon", "IconBack", "IconFoot", "Coin", "AliveIcon", "RankIcon", "Label", "Badge"}
+local function button_parts(parent, prefix)
+    local parts, lobby_icons = {}, M.opt_child(parent, "LobbyIcons")
+    for _, suffix in ipairs(BUTTON_PARTS) do
+        local name = prefix .. suffix
+        local node = M.opt_child(parent, name) or M.opt_child(lobby_icons, name)
+        if node then parts[#parts + 1] = node end
+    end
+    return parts
+end
+
 function M.set_btn_vis(parent, prefix, on)
-    M.set_vis(M.opt_child(parent, prefix .. "Rim"), on)
-    M.set_vis(M.opt_child(parent, prefix .. "Shine"), on)
-    M.set_vis(M.opt_child(parent, prefix .. "Lip"), on)
-    M.set_vis(M.opt_child(parent, prefix .. "Bg"), on)
-    M.set_vis(M.opt_child(parent, prefix .. "Icon"), on)
-    M.set_vis(M.opt_child(parent, prefix .. "AliveIcon"), on)
-    M.set_vis(M.opt_child(parent, prefix .. "RankIcon"), on)
-    M.set_vis(M.opt_child(parent, prefix .. "Label"), on)
-    M.set_vis(M.opt_child(parent, prefix .. "Badge"), on)
+    for _, node in ipairs(button_parts(parent, prefix)) do M.set_vis(node, on) end
     M.set_vis(M.opt_child(parent, prefix .. "Hit"), on)
 end
 function M.set_btn_pos(parent, prefix, x, y, h)
@@ -458,13 +461,8 @@ end
 
 M.overlay_button_plates = setmetatable({}, {__mode = "kv"})
 
-local BUTTON_PARTS = {"Rim", "Lip", "Bg", "Shine", "Icon", "Coin", "AliveIcon", "RankIcon", "Label", "Badge"}
 function M.get_button_parts(parent, prefix)
-    local parts = {}
-    for _, suffix in ipairs(BUTTON_PARTS) do
-        local node = M.opt_child(parent, prefix .. suffix)
-        if node then parts[#parts + 1] = node end
-    end
+    local parts = button_parts(parent, prefix)
     if prefix == "BtnCtxAction" then
         local icon = M.opt_child(parent, "BtnSellCoin")
         if icon then parts[#parts + 1] = icon end

@@ -16,6 +16,7 @@ export const IMG = {
 
   // Soft disc & radial glows
   disc: 106025,
+  smallRoundedSquare: 106003,
   glowSm: 106055,
   glowMd: 106056,
   glowLg: 106057,
@@ -49,7 +50,6 @@ export const IMG = {
   coin: 105077,
   hourglass: 103139,
   trophyIcon: 105115,
-  cupIcon: 103120,
   crossedSwords: 102035,
   exitArrow: 100166,
   diePips: 100193,

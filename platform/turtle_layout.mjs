@@ -167,7 +167,6 @@ function buildSceneBg() {
     img('MeadowBase', [0, -105], [1280, 510], PALETTE.meadowBase, IMG.rect),
     img('GrassStripe1', [0, -40], [1280, 22], PALETTE.meadowLight, IMG.rect, { opacity: 0.65 }),
     img('GrassStripe2', [0, -116], [1280, 22], PALETTE.meadowLight, IMG.rect, { opacity: 0.65 }),
-    img('GrassStripe3', [0, -268], [1280, 22], PALETTE.meadowLight, IMG.rect, { opacity: 0.65 }),
 
     // Organic ochre dirt roads: RoadUpper (Home parade / Shop team / Battle track) + RoadLower (Shop shelf ONLY)
     buildOrganicRoad('RoadUpper', 50, 108),
@@ -280,7 +279,6 @@ function buildLobbyFront(friendDuel) {
       background: PALETTE.modeBadge, minFontSize: 14, bold: true,
     }),
     ...btnOrange('BtnRoom', [0, -114], [340, 56], '本地八席吃鸡', 21, { labelX: -74, labelW: 156, highlight: true }),
-    img('BtnRoomIcon', [128, -114], [27, 27], PALETTE.primaryInk, IMG.cupIcon),
     txt('BtnRoomBadge', [43, -114], [66, 24], '1+7 AI', 14, PALETTE.primaryInk, {
       background: PALETTE.modeBadge, minFontSize: 14, bold: true,
     }),
@@ -311,6 +309,11 @@ function buildLobbyFront(friendDuel) {
     txt('LobbyTip', [0, -323], [760, 34], '选择模式即可开玩，对局进度自动保存', 16, PALETTE.creamText, {
       outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 0.85,
     }),
+    container('LobbyIcons', [0, 0], [1280, 720], [
+      img('BtnRoomIconBack', [128, -110], [25, 10], PALETTE.primaryInk, IMG.ring),
+      img('BtnRoomIconFoot', [128, -119.5], [13, 11], PALETTE.primaryInk, IMG.triangle),
+      img('BtnRoomIcon', [128, -110], [17, 11], PALETTE.primaryInk, IMG.smallRoundedSquare),
+    ]),
   ]);
 }
 
@@ -422,7 +425,7 @@ function buildShopFront() {
 
     // Bottom-left Reroll.
     ...btnOrange('BtnReroll', [rr.x, rr.y], [rr.w, rr.h], '刷新 1 金', 28, { labelX: rr.x - 19, labelW: 202, highlight: true }),
-    img('BtnRerollIcon', [rr.x + 90, rr.y], [32, 32], PALETTE.primaryInk, IMG.roundedPlate),
+    img('BtnRerollIcon', [rr.x + 90, rr.y], [32, 32], PALETTE.primaryInk, IMG.smallRoundedSquare),
     img('BtnRerollCoin', [rr.x + 90, rr.y], [20, 20], PALETTE.modeBadge, IMG.diePips),
 
     // Bottom-center dual Context Action Zone (100% empty grass when unselected):

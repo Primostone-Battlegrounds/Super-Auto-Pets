@@ -61,6 +61,8 @@ local function hide_all_unit_bases(bases)
     end
 end
 
+local ROOM_CUP_PARTS = {{"BtnRoomIconBack", 4}, {"BtnRoomIconFoot", -5.5}, {"BtnRoomIcon", 4}}
+
 local function render_lobby_mode(front, key, label, badge_x, x, y, w, h, has_run)
     local fill, ink = C_ORANGE_BTN, C_PRIMARY_INK
     if has_run then label, fill, ink = "新开：" .. label, C_SEC_CREAM, C_ORANGE_INK end
@@ -71,8 +73,18 @@ local function render_lobby_mode(front, key, label, badge_x, x, y, w, h, has_run
     if not has_run and text.SetSizeDelta then text:SetSizeDelta(156, 40) end
     common.set_ui_text(text, label, "button")
     local icon, badge = opt(front, key .. "Icon"), opt(front, key .. "Badge")
-    if icon then
-        icon:SetAnchoredPosition(x + w / 2 - 42, y)
+    local icon_x = x + w / 2 - 42
+    if key == "BtnRoom" then
+        local icons = opt(front, "LobbyIcons")
+        if icons then
+            for _, part in ipairs(ROOM_CUP_PARTS) do
+                local node = icons:GetChild(part[1])
+                node:SetAnchoredPosition(icon_x, y + part[2])
+                node.imageColor = ink
+            end
+        end
+    elseif icon then
+        icon:SetAnchoredPosition(icon_x, y)
         icon.imageColor = ink
     end
     if badge then
