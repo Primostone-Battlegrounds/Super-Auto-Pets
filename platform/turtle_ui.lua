@@ -17,7 +17,9 @@ local CANCELLED_CLICK_TTL, CANCELLED_CONTACTS_PER_HIT = 2, 16
 local AUDIO_CYCLE = {all = "sfx", sfx = "mute", mute = "all"}
 
 local root, stage, app, raw_client, pool, audio, online_ctl, achievements_tracker
-local overlay_wired_stage = nil
+local overlay_key, overlay_ready, overlay_probe_at = nil, false, 0
+local overlay_first_binding
+local render_retries = 0
 local lobby_unavailable, confirm_binding, update_confirm_hit
 local solo_terminal_exit, solo_exit_failed_session
 local confirm_generation, confirm_down = 0, {}
@@ -398,10 +400,12 @@ local function tick_press_pops(dt)
 end
 
 local press_overlay, press_settings_more, press_battle_menu
-local function refresh_all()
+local function refresh_all(retry)
     if not app or not stage then return end
+    if not retry then render_retries = 3 end
     local vm = app.view_model()
     local scr = vm.screen
+    if not overlay_ready and (scr == "petpedia" or scr == "settlement" or vm.battle_menu_open or overlay_open()) then return end
     if scr ~= last_screen or vm.active_overlay ~= press_overlay or vm.settings_more ~= press_settings_more
         or vm.battle_menu_open ~= press_battle_menu then
         reset_press_pops()
@@ -513,6 +517,7 @@ local function refresh_all()
     if achievements_tracker then achievements_tracker.evaluate_vm(vm, nil, idle_clock) end
     sync_bgm(false, desired_bgm_track(vm))
     play_feedback_sounds(scr, coach_active)
+    render_retries = 0
 end
 
 local function bind_ev(node, ev_type, fn)
@@ -521,16 +526,25 @@ local function bind_ev(node, ev_type, fn)
     bindings[#bindings + 1] = {node, ev_type, fn}
 end
 
+local function unbind_events(first)
+    for i = #bindings, first, -1 do
+        local b = table.remove(bindings)
+        if b[1].alive then pcall(b[1].RemoveCursorEventListener, b[1], b[2], b[3]) end
+    end
+end
+
 local function on_node_click(node, path, fn, name_action, can_click, is_group2)
     if not node then return end
     local is_overlay = string.sub(path, 1, 9) == "Overlays/"
     local is_settings = path:find("Overlays/SettingsBody/", 1, true) == 1
+    local trace = path:match("^LobbyFront/") or path == "TopHud/BtnCodexHit" or path == "ShopFront/BtnBattleHit"
     bind_ev(node, DOWN, function()
         if solo_terminal_exit and not (solo_terminal_exit.retry and path == "LobbyFront/BtnExitHit") then return end
         if not is_overlay and overlay_open() and not app.team_name_picker() then return end
-        trigger_press_pop(path, is_group2)
+        safe_call("button:press", function() trigger_press_pop(path, is_group2) end)
     end)
     bind_ev(node, CLICK, function()
+        if trace then print("AUTO_PETS_UI click=" .. path .. " screen=" .. raw_client.screen) end
         if solo_terminal_exit and not (solo_terminal_exit.retry and path == "LobbyFront/BtnExitHit") then return end
         if app.team_name_picker() then
             if name_action then name_action(); refresh_all() end
@@ -540,9 +554,16 @@ local function on_node_click(node, path, fn, name_action, can_click, is_group2)
         if is_settings and not (raw_client and raw_client.settings_open == true) then return end
         if can_click and not can_click() then return end
         if not is_overlay and raw_client and raw_client.mode_intro_open then app.close_mode_intro() end
-        trigger_press_pop(path, is_group2)
-        cancel_shop_input(feedback_ttl > 0)
-        fn(); refresh_all()
+        safe_call("button:press", function() trigger_press_pop(path, is_group2) end)
+        if not safe_call("click:" .. path, function()
+            cancel_shop_input(feedback_ttl > 0)
+            fn()
+        end) then return end
+        local drawn = safe_call("render:" .. path, refresh_all) and render_retries == 0
+        if trace then
+            print("AUTO_PETS_UI result=" .. path .. " screen=" .. raw_client.screen
+                .. " picker=" .. tostring(app.team_name_picker() ~= nil) .. " drawn=" .. tostring(drawn))
+        end
     end)
 end
 
@@ -895,7 +916,7 @@ update_close_hit = function()
     local picker = app.team_name_picker()
     if close_binding and close_binding.picker == picker then return end
     clear_close_hit()
-    local hit = ui_overlays.find_overlay_hit(stage, "Overlays/BtnCloseHit")
+    local hit = common.find_overlay_child(stage, "Overlays/BtnCloseHit")
     if not hit then return end
 
     local binding = {hit = hit, picker = picker, generation = {}}
@@ -939,7 +960,7 @@ update_confirm_hit = function(kind, owner)
     if confirm_binding and confirm_binding.kind == kind and confirm_binding.owner == owner then return end
     clear_confirm_hit()
     if not kind then return end
-    local hit = ui_overlays.find_overlay_hit(stage, "Overlays/BtnConfirmHit")
+    local hit = common.find_overlay_child(stage, "Overlays/BtnConfirmHit")
     if not hit then return end
 
     -- Keep the rendered owner in this listener even if delivery is queued past removal.
@@ -1008,12 +1029,16 @@ local function request_friend_duel()
 end
 
 local function wire_overlay_stage()
-    if not (stage and ui_overlays and ui_overlays.wire_overlay_hits) then return end
-    overlay_wired_stage = ui_overlays.wire_overlay_hits(stage, {
+    local missing
+    ui_overlays.wire_overlay_hits(stage, {
         CLICK = CLICK,
         DOWN = DOWN,
-        bind_ev = bind_ev,
+        bind_ev = function(node, event, fn)
+            if not node then missing = true; return end
+            bind_ev(node, event, fn)
+        end,
         on_node_click = function(node, path, fn, name_action, can_click)
+            if not node then missing = true; return end
             on_node_click(node, path, fn, name_action, can_click, true)
         end,
         on_settlement_replay = function()
@@ -1064,11 +1089,6 @@ local function wire_overlay_stage()
                 elseif tier >= 1 and cat == "perks" then cat = "all" end
                 app.set_petpedia_filter({category = cat, tier = tier, page = 1})
             end
-        end,
-        on_codex_tier_cycle = function()
-            local cur = raw_client.petpedia_state.tier
-            local nxt = cur == nil and 1 or (cur >= 6 and 0 or (cur == 0 and "all" or cur + 1))
-            app.set_petpedia_filter({category = "all", tier = nxt, page = 1})
         end,
         on_codex_prev_page = function()
             local p = raw_client.petpedia_state.page or 1
@@ -1155,6 +1175,25 @@ local function wire_overlay_stage()
             if app.toggle_settings_more then app.toggle_settings_more() end
         end,
     })
+    return not missing
+end
+
+local function poll_overlay_stage()
+    overlay_probe_at = idle_clock + 0.25
+    local s2 = common.refresh_overlay_stage(stage)
+    local key = s2 and (s2.id or s2)
+    overlay_first_binding = overlay_first_binding or #bindings + 1
+    if key ~= overlay_key then
+        clear_confirm_hit()
+        clear_close_hit()
+        overlay_key, overlay_ready = key, false
+    end
+    if overlay_ready then return false end
+    unbind_events(overlay_first_binding)
+    if not s2 then return false end
+    overlay_ready = wire_overlay_stage() or s2 == stage
+    if overlay_ready then common.apply_9slice_plates(stage, s2) end
+    return overlay_ready
 end
 
 local function wire_all()
@@ -1303,10 +1342,11 @@ local function wire_all()
     end)
 
     -- Group 2 Overlay Stage (Settlement, BattleMenu, Petpedia, Overlays)
-    wire_overlay_stage()
+    poll_overlay_stage()
 end
 
 function OnStart()
+    if stage then OnDestroy() end
     root = script.object
     stage = root:GetChild("Stage")
     script:EnableUpdate(true)
@@ -1367,12 +1407,13 @@ function OnUpdate(dt)
     if audio then safe_call("OnUpdate:audio", function() audio.tick(delta) end) end
     if online_ctl then safe_call("OnUpdate:online", function() online_ctl.update(delta) end) end
     if not (app and stage) then return end
-    local s2 = common.get_overlay_stage(stage)
-    if s2 and s2 ~= overlay_wired_stage then
+    if idle_clock >= overlay_probe_at then
         safe_call("OnUpdate:wire_overlay", function()
-            wire_overlay_stage()
-            common.apply_9slice_plates(stage, s2)
-            refresh_all()
+            if poll_overlay_stage() then refresh_all()
+            elseif render_retries > 0 then
+                render_retries = render_retries - 1
+                refresh_all(true)
+            end
         end)
     end
     if achievements_tracker then achievements_tracker.retry_pending(idle_clock) end
@@ -1426,12 +1467,12 @@ end
 function OnDestroy()
     OnDisable()
     if online_ctl then online_ctl.destroy() end
-    for _, b in ipairs(bindings) do
-        if b[1] and b[1].alive then pcall(function() b[1]:RemoveCursorEventListener(b[2], b[3]) end) end
-    end
+    unbind_events(1)
     bindings, confirm_down, close_down, cancelled_shop_presses = {}, {}, {}, {}
     next_close_expiry, last_bgm_enabled, last_bgm_track, last_screen = nil, nil, nil, nil
-    solo_terminal_exit, solo_exit_failed_session, overlay_wired_stage = nil, nil, nil
+    solo_terminal_exit, solo_exit_failed_session = nil, nil
+    overlay_first_binding, overlay_key, overlay_ready, overlay_probe_at, render_retries = nil, nil, false, 0, 0
+    common.refresh_overlay_stage()
     if pool then pool.clear_all() end
     app, raw_client, pool, audio, online_ctl, achievements_tracker, stage, root = nil, nil, nil, nil, nil, nil, nil, nil
 end

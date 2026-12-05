@@ -156,6 +156,7 @@ export const PALETTE = {
   orangeIcon: '#FF7C18',
   orangeInk: '#632708',
   primaryInk: '#FFC29A',
+  lobbyButtonInk: '#622A08',
   homeExit: '#28220E',
   secondaryCream: '#EFE0BC',
   secondaryBevel: '#D4BC8B',
@@ -330,7 +331,7 @@ function labelButton(name, position, size, label, fontSize, textColour, plates, 
 }
 
 export function btnOrange(name, position, size, label, fontSize = 22, opts = {}) {
-  return labelButton(name, position, size, label, fontSize, PALETTE.primaryInk, primaryPlate(name, position, size, opts), opts);
+  return labelButton(name, position, size, label, fontSize, opts.textColour ?? PALETTE.primaryInk, primaryPlate(name, position, size, opts), opts);
 }
 
 export function btnSecondary(name, position, size, label, fontSize = 18, opts = {}) {

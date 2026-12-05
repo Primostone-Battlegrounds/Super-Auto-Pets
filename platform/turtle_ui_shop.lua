@@ -12,31 +12,26 @@ local C = {
     pad_legal = common.hex(T.pad_legal),
     pad_s = common.hex(T.pad_selected),
     pad_m = common.hex("#6FD65C"),
-    pad_coach = common.hex(T.pad_coach or "#FFB830"),
-    pad_coach_hi = common.hex(T.pad_coach_hi or "#FFE27A"),
+    pad_coach = common.hex(T.pad_coach),
+    pad_coach_hi = common.hex(T.pad_coach_hi),
     pad_coach_static = common.hex("#FFC43D"),
-    frm_g = common.hex(T.slot_selected),
-    pap_w = common.hex(T.pad_stone),
     pap_f = common.hex(T.parchment_frozen),
     pap_r = common.hex(T.slot_reward),
-    hud_light = common.hex(T.hud_badge_bg or "#F4F4F1", 255),
-    hud_dark = common.hex(T.float_dark or "#22344A", 184),
-    orange_btn = common.hex(T.orange_primary or "#FF7C18", 255),
-    orange_ink = common.hex(T.orange_ink or "#632708", 255),
+    hud_light = common.hex(T.hud_badge_bg, 255),
+    orange_btn = common.hex(T.orange_primary, 255),
+    orange_ink = common.hex(T.orange_ink, 255),
     primary_ink = common.hex(T.primary_ink),
-    action_green = common.hex(T.action_green or "#46A826", 255),
-    action_blue = common.hex(T.action_blue or "#3DAEE8", 255),
+    action_green = common.hex(T.action_green, 255),
+    action_blue = common.hex(T.action_blue, 255),
     action_blue_deep = common.hex("#207CB0", 255),
-    battle_coach = common.hex(T.cta_battle_coach or "#FF9E2C"),
-    action_red = common.hex(T.action_red or "#E53935", 255),
-    action_gold = common.hex(T.action_gold or "#FFB81C", 255),
-    lv_dark_bg = common.hex(T.lv_dark_bg or "#1A1410", 210),
-    lv_gold = common.hex(T.lv_gold or "#FFD34E"),
-    plate_native = common.hex("#FFFFFF"),
+    battle_coach = common.hex(T.cta_battle_coach),
+    action_red = common.hex(T.action_red, 255),
+    action_gold = common.hex(T.action_gold, 255),
+    lv_dark_bg = common.hex(T.lv_dark_bg, 210),
+    lv_gold = common.hex(T.lv_gold),
     plate_hover = common.hex("#FFF2C8"),
-    plate_dis = common.hex(T.cta_disabled or "#A09A92", 215),
-    btn_parch = common.hex(T.secondary_cream or "#FFF4DA"),
-    btn_dis = common.hex(T.cta_disabled),
+    plate_dis = common.hex(T.cta_disabled, 215),
+    btn_parch = common.hex(T.secondary_cream),
     btn_dis_ink = common.hex(T.cta_disabled_ink),
     ink = common.hex(T.ink),
     cream = common.hex(T.cream),
@@ -44,13 +39,11 @@ local C = {
     ice_cube_tint = common.hex("#9BE3FF", 185),
     ice_flake_tint = common.hex("#E5F8FF"),
     parch = common.hex(T.parchment),
-    toast_bg = common.hex(T.parchment_gold or "#FFE8A3", 240),
+    toast_bg = common.hex(T.parchment_gold, 240),
     toast_coach = common.hex("#FFE8A3", 246),
     clear_bg = common.rgba(0, 0, 0, 0),
     price_bg = common.hex("#FFE7AE", 245),
-    price_coach = common.hex(T.price_coach or "#FFD45C", 252),
-    coin_on = common.hex("#FFFFFF"),
-    coin_off = common.hex("#B8ADA0"),
+    price_coach = common.hex(T.price_coach, 252),
     aim_white_ret = common.hex("#FFFFFF", 215),
     aim_white_ret_sub = common.hex("#FFFFFF", 170),
     aim_white_dot = common.hex("#FFFFFF", 235),
@@ -265,7 +258,7 @@ local function set_toast_visual(sf, msg, is_coach, dx, lift, pop_color)
     local bg = opt(sf, "ToastBg")
     local show = msg ~= nil and msg ~= ""
     local tx = toast_base_x + (dx or 0)
-    local ty = (is_coach and 254 or 202) + (lift or 0)
+    local ty = -229 + (lift or 0)
     toast:SetAnchoredPosition(tx, ty)
     if toast.SetSizeDelta then toast:SetSizeDelta(math.max(120, toast_width - 24), 48) end
     if bg then
@@ -287,7 +280,6 @@ local function set_toast_visual(sf, msg, is_coach, dx, lift, pop_color)
     end
     toast.text = show and msg or ""
     ivis(toast, show)
-    common.set_btn_pos(sf, "BtnCoachSkip", 322, ty)
 end
 
 local function apply_toast_fx(stage, use_vm, dx, popup_text, popup_color, popup_alpha, popup_y)
@@ -520,14 +512,16 @@ function M.render_hud(stage, vm)
     common.set_btn_vis(hud, "BtnSettings", in_shop)
 end
 
-local function render_subject(stage, pool, tip)
+local function render_subject(stage, pool, tip, x, top)
     if not pool or not pool.render_subject then return end
     local overlay = common.get_overlay_stage(stage)
     local holder = opt(overlay, "ShopDetail")
     if overlay ~= stage then assert(holder, "Stage2 ShopDetail missing") end
-    pool.render_subject(holder, tip and tip.art_id, tip and tip.art_kind)
+    local tc = common.COORDS.shop_tooltip
+    pool.render_subject(holder, tip and tip.art_id, tip and tip.art_kind,
+        tip and {x = x + tc.subject_x, y = top - tc.subject_from_top})
     if not holder or not tip then return end
-    local has_stats = tip.attack ~= nil and tip.health ~= nil
+    local has_stats = tip.kind ~= "food" and tip.attack ~= nil and tip.health ~= nil
     ivis(holder:GetChild("AtkFace"), has_stats)
     ivis(holder:GetChild("HpFace"), has_stats)
     local atk, hp = holder:GetChild("AtkVal"), holder:GetChild("HpVal")
@@ -536,30 +530,53 @@ local function render_subject(stage, pool, tip)
     if has_stats then common.set_stat_val(atk, tip.attack); common.set_stat_val(hp, tip.health) end
 end
 
-local function render_tooltip(stage, shop_front, pool, shop_vm)
+local function tooltip_anchor(shop_vm, food_offset, height)
+    local target = shop_vm.hovered or shop_vm.selection
+    if not target then return end
+    local c = common.COORDS
+    local kind, i = target.kind, target.index
+    local team, food = kind == "team", kind == "food"
+    local xs = team and c.shop_team_x or food and c.shop_food_x or c.shop_offer_x
+    local x = kind == "reward" and c.shop_reward_x or xs[food and i - food_offset or i]
+    if not x then return end
+    if food and shop_vm.team_size > 0 and not shop_vm.foods[i].auto_target then
+        -- Keep the frontline target visible during food selection.
+        x = math.max(x, c.shop_team_x[1] + c.shop_team_hit_w / 2 + c.shop_tooltip.w / 2 + 5)
+    end
+    local max_x = 616 - c.shop_tooltip.w / 2
+    local row_top = team and c.shop_team_y + c.shop_team_hit_h / 2 or c.shop_shelf_y + c.shop_offer_hit_h / 2
+    return clamp(x, -max_x, max_x), row_top + 10 + height / 2
+end
+
+local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset)
     local tip_box, tip = shop_front:GetChild("Tooltip"), shop_vm and shop_vm.tooltip
     local tc = common.COORDS.shop_tooltip
-    tip_box:SetAnchoredPosition(tc.x, tc.y)
-    if tip_box.SetSizeDelta then tip_box:SetSizeDelta(tc.w, tc.h) end
-    local paper = opt(tip_box, "Paper")
-    if paper then
-        paper:SetAnchoredPosition(0, 0)
-        if paper.SetSizeDelta then paper:SetSizeDelta(tc.w, tc.h) end
-    end
-    render_subject(stage, pool, tip)
-    vis(tip_box, tip ~= nil)
-    if not tip then
+    local has_preview = tip and tip.preview ~= nil
+    local height = has_preview and tc.h or 122
+    local x, y
+    if tip then x, y = tooltip_anchor(shop_vm, food_offset, height) end
+    vis(tip_box, x ~= nil)
+    if not x then
         common.render_tooltip_preview(tip_box, pool, nil)
+        render_subject(stage, pool, nil)
         return
     end
-    ivis(paper, true)
 
-    local has_preview = tip.preview ~= nil
+    local top = height / 2
+    tip_box:SetAnchoredPosition(x, y)
+    tip_box:SetSizeDelta(tc.w, height)
+    local paper, fill = tip_box:GetChild("Paper"), tip_box:GetChild("PreviewBg")
+    paper:SetSizeDelta(tc.w, height)
+    fill:SetAnchoredPosition(0, 0)
+    fill:SetSizeDelta(tc.w - 6, height - 6)
+    common.set_plate_image(fill, common.ICON_ID.rounded_plate, C.parch)
+    ivis(paper, true); ivis(fill, true)
+    render_subject(stage, pool, tip, x, y + top)
+
     local hdr = tip_box:GetChild("Header")
-    local sub = tip.kind == "food" and "食物" or (tip.trigger_label or "")
-    hdr:SetAnchoredPosition(0, 80)
-    if hdr.SetSizeDelta then hdr:SetSizeDelta(180, 36) end
-    common.set_ui_text(hdr, (tip.name or "") .. (sub ~= "" and ("  " .. sub) or ""))
+    local is_food = tip.kind == "food"
+    local trigger = tip.trigger_label or ""
+    common.set_ui_text(hdr, (tip.name or "") .. (is_food and "  食物" or ""))
     ivis(hdr, true)
 
     local t_txt, t_col = common.tier_badge_info(tip.tier, tip.entry_kind, tip.generated, tip.rare)
@@ -570,32 +587,22 @@ local function render_tooltip(stage, shop_front, pool, shop_vm)
     local tval = opt(tip_box, "TipTierVal")
     local cico, cval = opt(tip_box, "TipCoinIcon"), opt(tip_box, "TipCoinVal")
     if tval then
-        tval:SetAnchoredPosition(139, 80)
-        if tval.SetSizeDelta then tval:SetSizeDelta(98, 30) end
-        common.set_ui_text(tval, t_txt .. (tip.attack and tip.level and ("  Lv" .. tip.level) or ""), "value")
-        pcall(function() tval.bgColor = t_col; tval.fontColor = C.cream end)
+        common.set_ui_text(tval, t_txt .. (not is_food and tip.level and ("  Lv" .. tip.level) or ""), "value")
+        tval.bgColor = t_col
         ivis(tval, true)
     end
     local has_price = price ~= nil
-    if cico then
-        cico:SetAnchoredPosition(-79, 51)
-        if cico.SetSizeDelta then cico:SetSizeDelta(20, 20) end
-        ivis(cico, has_price and not is_free)
-    end
-    if cval then
-        ivis(cval, has_price)
-        if has_price then
-            cval:SetAnchoredPosition(is_free and 38 or 58, 51)
-            if cval.SetSizeDelta then cval:SetSizeDelta(248, 32) end
-            local label = is_team and ("售价 +" .. price .. " 金") or (is_free and "免费" or ("购买 " .. price .. " 金"))
-            common.set_ui_text(cval, label, "value")
-        end
+    ivis(cico, has_price and not is_free)
+    ivis(cval, has_price)
+    if has_price then
+        local label = is_team and ("售价 +" .. price .. " 金") or (is_free and "免费" or ("购买 " .. price .. " 金"))
+        common.set_ui_text(cval, label, "value")
     end
 
     local lines = {}
     local raw_desc = tip.active_desc or tip.desc_lv1 or ""
-    if tip.kind ~= "food" and sub ~= "" then
-        raw_desc = common.strip_leading_trigger(raw_desc, sub)
+    if not is_food and trigger ~= "" then
+        raw_desc = trigger .. " · " .. common.strip_leading_trigger(raw_desc, trigger)
     end
     if raw_desc ~= "" then lines[#lines + 1] = common.normalize_stat_text(raw_desc) end
     if not has_preview then
@@ -609,16 +616,13 @@ local function render_tooltip(stage, shop_front, pool, shop_vm)
     end
 
     local body = tip_box:GetChild("Body")
-    body:SetAnchoredPosition(has_preview and 47 or 0, has_preview and 8 or -39)
-    if body.SetSizeDelta then body:SetSizeDelta(has_preview and 282 or 376, has_preview and 72 or 102) end
+    local body_h = has_preview and 48 or 78
+    body:SetAnchoredPosition(28, top - 39 - body_h / 2)
+    body:SetSizeDelta(278, body_h)
     body.text = table.concat(lines, "\n")
     ivis(body, true)
 
-    if has_preview then
-        common.render_tooltip_preview(tip_box, pool, tip.preview, {y = -63, width = 376, height = 76})
-    else
-        common.render_tooltip_preview(tip_box, pool, nil)
-    end
+    common.render_tooltip_preview(tip_box, pool, tip.preview, {compact = true, y = -38, width = 342})
 end
 
 local function style_ctx_primary(shop_front, spec)
@@ -1076,7 +1080,7 @@ function M.clear_drag_preview(stage, pool, vm, opts)
             end
         end
         local sf = st:GetChild("ShopFront")
-        render_tooltip(st, sf, pool, use_vm.shop)
+        render_tooltip(st, sf, pool, use_vm.shop, last_food_offset)
         render_dock(st, sf, use_vm, use_vm.shop, opts and opts.show_fb ~= false, last_food_offset)
     end
 end
@@ -1300,7 +1304,7 @@ function M.render(stage, pool, vm, opts)
     end
 
     if pool.end_frame then pool.end_frame() end
-    render_tooltip(stage, shop_front, pool, shop_vm)
+    render_tooltip(stage, shop_front, pool, shop_vm, food_offset)
     render_dock(stage, shop_front, vm, shop_vm, show_fb, food_offset)
     local sel = shop_vm.selection
     local sel_food = (not opts.overlay_open) and (not vm.waiting_opponent) and (not vm.battle_starting)
@@ -1321,7 +1325,7 @@ function M.refresh_tooltip(stage, pool, vm, opts)
     local shop_vm = use_vm and use_vm.shop
     if not st or not shop_vm then return end
     local sf = opt(st, "ShopFront")
-    if sf then render_tooltip(st, sf, pool, shop_vm) end
+    if sf then render_tooltip(st, sf, pool, shop_vm, last_food_offset) end
     local sel = shop_vm.selection
     local sel_food = (not opts.overlay_open) and (not use_vm.waiting_opponent) and (not use_vm.battle_starting)
         and sel and sel.kind == "food" and shop_vm.foods and shop_vm.foods[sel.index] or nil

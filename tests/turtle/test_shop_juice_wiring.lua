@@ -346,7 +346,7 @@ local ok_sub = app:submit_turn()
 eq(ok_sub, nil, "empty team submit fails")
 local vm_err, _, snd_err = render_and_ingest()
 local err_base_x = 0
-local err_base_y = (vm_err.coach and vm_err.coach.active and not (vm_err.last_feedback and vm_err.last_feedback.text)) and 254 or 202
+local err_base_y = -229
 eq(snd_err and snd_err.staticId, audio_catalog.SOUND_IDS.error, "error sound")
 ui_shop.tick_juice(stage, pool, vm_err, 0.04)
 assert(math.abs(stage:GetChild("ShopFront"):GetChild("ToastBar").x - err_base_x) > 1, "global error shakes ToastBar")
@@ -382,8 +382,7 @@ eq(ui_shop.has_active_juice(), false, "reset_juice clears active flag")
 eq(ui_shop.pop_sound(), nil, "reset_juice clears pending sound")
 assert_all_slots_at_rest(pool, "after reset_juice")
 near(stage:GetChild("ShopFront"):GetChild("ToastBar").x, 0, 0.01, "ToastBar x zeroed on reset_juice")
-assert(stage:GetChild("ShopFront"):GetChild("ToastBar").y == 202 or stage:GetChild("ShopFront"):GetChild("ToastBar").y == 254,
-    "ToastBar y zeroed on reset_juice")
+near(stage:GetChild("ShopFront"):GetChild("ToastBar").y, -229, 0.01, "ToastBar y restored after reset_juice")
 
 -- 10. Non-shop screen feedback uses pick_sound (never pushes stale tracks into shop_juice across screen switch)
 assert(app:return_to_lobby())

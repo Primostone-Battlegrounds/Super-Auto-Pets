@@ -12,7 +12,7 @@ M.COORDS = {
     shop_offer_x = {-365, -256, -147, -38, 70}, shop_food_x = {224, 333},
     shop_reward_x = 454, shop_shelf_y = -132,
     shop_offer_hit_w = 100, shop_offer_hit_h = 152,
-    shop_tooltip = {x = 424, y = 58, w = 400, h = 212},
+    shop_tooltip = {x = 0, y = 0, w = 360, h = 142, subject_x = -137, subject_from_top = 36},
     shop_reroll = {x = -479, y = -296, w = 275, h = 90},
     shop_battle = {x = 456, y = -296, w = 322, h = 90},
     shop_ctx_single = {x = 0, y = -296, w = 220, h = 60},
@@ -43,6 +43,7 @@ M.THEME = {
     orange_primary = "#FF7C18",
     orange_ink = "#632708",
     primary_ink = "#FFC29A",
+    lobby_button_ink = "#622A08",
     orange_bevel = "#D45806",
     orange_highlight = "#FFAA4C",
     secondary_cream = "#EFE0BC",
@@ -117,6 +118,7 @@ M.ICON_ID = {
     battle_repeat = 100174,
     battle_step = 100181,
     rounded_plate = 106007,
+    parchment_soft = 107103,
     skull = 102034,
     crown = 102024,
     win_mark = 105114,
@@ -177,22 +179,23 @@ M.STRETCH_PLATES_OVERLAY = {
     "Overlays/OverlayPlate4", "Overlays/OverlayPlate5", "Overlays/OverlayPlate6", "Overlays/OverlayPlate7",
 }
 
--- Resolve Group 2 Stage2 via game.GetClientUIRoots(); fall back to Group 1 stage in single-root unit tests.
-function M.get_overlay_stage(stage)
-    local g = _G and rawget(_G, "game")
-    if type(g) == "table" and type(g.GetClientUIRoots) == "function" then
-        local ok, roots = pcall(g.GetClientUIRoots)
-        if ok and type(roots) == "table" then
-            for i = 1, #roots do
-                local r = roots[i]
-                if r then
-                    local ok_c, s2 = pcall(r.GetChild, r, "Stage2")
-                    if ok_c and s2 then return s2 end
-                end
-            end
+local overlay_stage
+
+function M.refresh_overlay_stage(stage)
+    if not stage then overlay_stage = nil; return end
+    local ok, roots = pcall(function() return game.GetClientUIRoots() end)
+    if ok and type(roots) == "table" then
+        for _, root in ipairs(roots) do
+            local s2 = M.opt_child(root, "Stage2")
+            if s2 and s2.alive ~= false then overlay_stage = s2; return s2 end
         end
     end
-    return stage
+    if overlay_stage and overlay_stage.alive == false then overlay_stage = nil end
+    return overlay_stage or (M.opt_child(stage, "Overlays") and stage)
+end
+
+function M.get_overlay_stage(stage)
+    return overlay_stage or stage
 end
 
 function M.find_overlay_child(stage_or_s2, path)
@@ -395,21 +398,16 @@ function M.hide_life_stats(stage)
     M.set_img_vis(stage:GetChild("Summary"), false)
 end
 
-local overlay_button_plates = setmetatable({}, {__mode = "k"})
+local overlay_button_plates = {}
 
-function M.set_overlay_button_plates(label, plates)
-    -- GetChild can return a fresh Lua wrapper for the same native control.
-    if label then overlay_button_plates[label.id or label] = plates end
-end
-
-local function get_overlay_button_plates(label)
-    return label and overlay_button_plates[label.id or label]
+function M.set_overlay_button_plates(prefix, plates)
+    overlay_button_plates[prefix] = plates
 end
 
 local BUTTON_PARTS = {"Rim", "Lip", "Bg", "Shine", "Icon", "IconBack", "IconFoot", "IconMirror", "Coin", "AliveIcon", "RankIcon", "Label", "Badge"}
 local function button_parts(parent, prefix)
     local parts, lobby_icons = {}, M.opt_child(parent, "LobbyIcons")
-    local shine_is_borrowed = prefix == "BtnArena" and get_overlay_button_plates(M.opt_child(parent, "BtnContinueLabel"))
+    local shine_is_borrowed = prefix == "BtnArena" and overlay_button_plates.BtnContinue
     for _, suffix in ipairs(BUTTON_PARTS) do
         local name = prefix .. suffix
         local node = M.opt_child(parent, name) or M.opt_child(lobby_icons, name)
@@ -424,7 +422,7 @@ end
 function M.set_btn_vis(parent, prefix, on)
     for _, node in ipairs(button_parts(parent, prefix)) do M.set_vis(node, on) end
     if prefix == "BtnContinue" then
-        local borrowed = get_overlay_button_plates(M.opt_child(parent, "BtnContinueLabel"))
+        local borrowed = overlay_button_plates.BtnContinue
         if borrowed then M.set_vis(borrowed[1], on) end
     end
     M.set_vis(M.opt_child(parent, prefix .. "Hit"), on)
@@ -489,8 +487,7 @@ function M.get_button_parts(parent, prefix)
         local icon = M.opt_child(parent, "BtnSellCoin")
         if icon then parts[#parts + 1] = icon end
     end
-    local label = M.opt_child(parent, prefix .. "Label")
-    local overlay_plates = get_overlay_button_plates(label)
+    local overlay_plates = overlay_button_plates[prefix]
     if overlay_plates then
         for _, plate in ipairs(overlay_plates) do parts[#parts + 1] = plate end
     end
@@ -865,19 +862,20 @@ function M.new_portrait_pool(stage, art)
         return false
     end
 
-    function pool.render_subject(holder, art_id, art_kind)
+    function pool.render_subject(holder, art_id, art_kind, opts)
         if not holder or not art_id then
             if subject_holder then renderer.clear_slot("ShopSubject") end
             return
         end
-        if subject_holder ~= holder then
+        local id = holder.id or holder
+        if subject_holder ~= id then
             if subject_holder then renderer.clear_slot("ShopSubject") end
             local bound = renderer.bind_slot("ShopSubject", holder, {max_layers = 44, flash_overlay = false, veil_overlay = false})
             assert(bound.capacity == 44, "ShopDetail needs 44 portrait layers")
             renderer.clear_slot("ShopSubject")
-            subject_holder = holder
+            subject_holder = id
         end
-        render_detail_portrait("ShopSubject", art_id, art_kind)
+        render_detail_portrait("ShopSubject", art_id, art_kind, opts)
     end
 
     function pool.clear_preview()
@@ -905,10 +903,11 @@ local C_STAR_GOLD = M.hex("#E8B230", 255)
 local C_PREVIEW_BG = M.hex(M.THEME.parchment_inset, 255)
 local C_PREVIEW_PERK_BG = M.hex(M.THEME.parchment_green, 255)
 
--- Renders the fixed-slot 44-layer preview card inside ShopFront/Tooltip (reused by Petpedia at +0 controls).
+-- The shop uses PreviewBg for its entire cream face. Petpedia uses it for its related-art inset.
 function M.render_tooltip_preview(tip_box, pool, preview, opts)
     if not tip_box then return false end
     opts = opts or {}
+    local compact = opts.compact == true
     local bg = M.opt_child(tip_box, "PreviewBg")
     local port = M.opt_child(tip_box, "PreviewPortrait")
     local pico = M.opt_child(tip_box, "PreviewPerkIcon")
@@ -920,7 +919,7 @@ function M.render_tooltip_preview(tip_box, pool, preview, opts)
     local ds = M.opt_child(tip_box, "PreviewDesc")
 
     if not preview then
-        M.set_img_vis(bg, false)
+        if not compact then M.set_img_vis(bg, false) end
         M.set_img_vis(port, false)
         M.set_img_vis(pico, false)
         M.set_img_vis(af, false); M.set_img_vis(av, false)
@@ -935,13 +934,13 @@ function M.render_tooltip_preview(tip_box, pool, preview, opts)
     local cy = opts.y or -56
     local left_x = -card_w * 0.5
     local portrait_x = left_x + 48
-    local text_x = left_x + 98 + (card_w - 108) * 0.5
-    local text_w = math.max(120, card_w - 108)
+    local text_w = math.max(120, card_w - (compact and 78 or 108))
+    local text_x = left_x + (compact and 68 or 98) + text_w * 0.5
 
-    if bg then
+    if bg and not compact then
         bg:SetAnchoredPosition(0, cy)
         if bg.SetSizeDelta then bg:SetSizeDelta(card_w, card_h) end
-        bg.imageColor = preview.kind == "perk" and C_PREVIEW_PERK_BG or C_PREVIEW_BG
+        M.set_plate_image(bg, M.ICON_ID.parchment_soft, preview.kind == "perk" and C_PREVIEW_PERK_BG or C_PREVIEW_BG)
         M.set_img_vis(bg, true)
     end
 
@@ -949,7 +948,7 @@ function M.render_tooltip_preview(tip_box, pool, preview, opts)
     if preview.art_id and pool and type(pool.render_preview) == "function" then
         local sc = preview.art_kind == "food" and 1.32 or (preview.art_kind == "perk" and 1.22 or 1.34)
         rendered_art = pool.render_preview(preview.art_id, preview.art_kind, {
-            x = portrait_x, y = cy + 8, scale = sc,
+            x = portrait_x, y = cy + (compact and 4 or 8), scale = compact and sc * 0.76 or sc,
         })
     elseif pool and type(pool.clear_preview) == "function" then
         pool.clear_preview()
@@ -960,7 +959,7 @@ function M.render_tooltip_preview(tip_box, pool, preview, opts)
             if pico.SetImage and Enum and Enum.ImageSource then
                 pico:SetImage(Enum.ImageSource.StaticReference, preview.emblem_id)
             end
-            pico:SetAnchoredPosition(portrait_x, cy + 8)
+            pico:SetAnchoredPosition(portrait_x, cy + (compact and 4 or 8))
             if pico.SetSizeDelta then pico:SetSizeDelta(40, 40) end
             pico.imageColor = C_STAR_GOLD
             M.set_img_vis(pico, true)
@@ -968,7 +967,7 @@ function M.render_tooltip_preview(tip_box, pool, preview, opts)
             if pico.SetImage and Enum and Enum.ImageSource then
                 pico:SetImage(Enum.ImageSource.StaticReference, M.PERK_ICON_ID[preview.perk_id])
             end
-            pico:SetAnchoredPosition(portrait_x + 26, cy + 22)
+            pico:SetAnchoredPosition(portrait_x + 26, cy + (compact and 12 or 22))
             if pico.SetSizeDelta then pico:SetSizeDelta(24, 24) end
             pico.imageColor = C_WHITE
             M.set_img_vis(pico, true)
@@ -988,7 +987,7 @@ function M.render_tooltip_preview(tip_box, pool, preview, opts)
             if hf.SetImage and Enum and Enum.ImageSource then
                 hf:SetImage(Enum.ImageSource.StaticReference, M.ICON_ID.heart)
             end
-            local stat_y = cy - 26
+            local stat_y = cy - (compact and 18 or 26)
             af:SetAnchoredPosition(portrait_x - 22, stat_y)
             av:SetAnchoredPosition(portrait_x - 22, stat_y + 1)
             av.text = tostring(preview.attack)
@@ -1003,14 +1002,14 @@ function M.render_tooltip_preview(tip_box, pool, preview, opts)
         if preview.count and preview.count > 1 then
             title = title .. " ×" .. tostring(preview.count)
         end
-        nm:SetAnchoredPosition(text_x, cy + 24)
+        nm:SetAnchoredPosition(text_x, cy + (compact and 21 or 24))
         if nm.SetSizeDelta then nm:SetSizeDelta(text_w, 30) end
         nm.text = title
         M.set_img_vis(nm, true)
     end
     if ds then
-        ds:SetAnchoredPosition(text_x, cy - 14)
-        if ds.SetSizeDelta then ds:SetSizeDelta(text_w, 56) end
+        ds:SetAnchoredPosition(text_x, cy - (compact and 6 or 14))
+        if ds.SetSizeDelta then ds:SetSizeDelta(text_w, compact and 54 or 56) end
         ds.text = M.normalize_stat_text(preview.desc or "")
         M.set_img_vis(ds, true)
     end

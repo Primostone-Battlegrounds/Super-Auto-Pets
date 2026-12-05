@@ -297,7 +297,7 @@ local function ui_ev(sx, sy, tid)
     }
 end
 
-local function mount_turtle_ui()
+local function mount_turtle_ui(prepare_roots)
     local root, stage = build_full_mock_root()
     local client_state = require("turtle_client_state")
     local wrapped_client
@@ -336,6 +336,7 @@ local function mount_turtle_ui()
         end,
         IsAudioAlive = function(h) return audio_log.alive[h] == true end,
     }
+    if prepare_roots then game.GetClientUIRoots = prepare_roots(stage) end
     _G.script = {
         object = root,
         EnableUpdate = function() end,
@@ -426,7 +427,7 @@ do
 
     f1_hit:fire("CursorDown", ui_ev(f1_x, f1_y, 1))
     f1_hit:fire("CursorBeginDrag", ui_ev(f1_x, f1_y, 1))
-    eq(node("ShopFront/Tooltip").visible, false, "drag start immediately hides fixed Tooltip")
+    eq(node("ShopFront/Tooltip").visible, false, "drag start immediately hides Tooltip")
     f1_hit:fire("CursorDrag", ui_ev(160, -80, 1))
     eq(f1_slot_before.x, f1_x, "Food1 portrait stays anchored X on pad during drag")
     eq(f1_slot_before.y, f1_y, "Food1 portrait stays anchored Y on pad during drag")
@@ -1018,6 +1019,102 @@ do
     frame.popups = {}
     ui_battle.render(stage, pool, vm)
     for i = 1, 4 do eq(battle:GetChild("Pop" .. i).visible, false, "expired popup slot hidden") end
+end
+
+local function split_overlay_stage(stage, id)
+    local groups = {}
+    for _, name in ipairs({"SettlementFront", "BattleMenu", "PetpediaFront", "Overlays", "StandingsTable"}) do
+        groups[#groups + 1], stage.children[name] = stage:GetChild(name), nil
+    end
+    local second = make_node("Stage2", 0, 0, 1280, 720, groups)
+    second.id = id
+    local codex = second:GetChild("PetpediaFront")
+    for _, name in ipairs({"TabAllHit", "CardHit7", "CardHit8", "Lv1Hit", "Lv2Hit", "Lv3Hit"}) do
+        codex.children[name] = make_node(name)
+    end
+    for tier = 0, 6 do
+        local name = "TierDie" .. tier .. "Hit"
+        codex.children[name] = make_node(name)
+    end
+    second:GetChild("SettlementFront").children.BtnFastForwardHit = make_node("BtnFastForwardHit")
+    return second
+end
+
+do
+    local second, root_visible, reads, active_root
+    local stage, app = mount_turtle_ui(function(primary)
+        second = split_overlay_stage(primary, 7001)
+        active_root = second
+        reads = 0
+        return function()
+            reads = reads + 1
+            if not root_visible then return {} end
+            local wrapper = setmetatable({}, {__index = active_root})
+            return {{GetChild = function() return wrapper end}}
+        end
+    end)
+    local codex = second:GetChild("PetpediaFront")
+    local late_close = codex:GetChild("BtnCloseHit")
+    codex.children.BtnCloseHit = nil
+    click(stage, "LobbyFront/BtnCodexHit")
+    eq(app.raw.screen, "petpedia", "Codex state may change before Group 2 exists")
+    eq(stage:GetChild("LobbyFront").visible, true, "no partial Codex paint with the root unavailable")
+    root_visible = true
+    OnUpdate(0.25)
+    eq(stage:GetChild("LobbyFront").visible, true, "no partial Codex paint with a required hit unavailable")
+    local card = codex:GetChild("CardHit1")
+    eq(#card.listeners.CursorClick, 1, "partial wiring does not duplicate handlers")
+    local old_add = card.AddCursorEventListener
+    local fail_registration = true
+    card.AddCursorEventListener = function(control, event, callback)
+        if event == "CursorClick" and fail_registration then
+            fail_registration = false
+            error("once-only native listener registration failure")
+        end
+        return old_add(control, event, callback)
+    end
+    codex.children.BtnCloseHit = late_close
+    OnUpdate(0.25)
+    eq(#card.listeners.CursorClick, 0, "failed registration does not leave a stale click")
+    eq(#card.listeners.CursorDown, 1, "partial attempt can leave one cancellable listener")
+    OnUpdate(0.25)
+    eq(#late_close.listeners.CursorClick, 1, "same Stage2 should retry the late hit")
+    eq(#card.listeners.CursorDown, 1, "retry rolls back earlier partial listeners")
+    eq(#card.listeners.CursorClick, 1, "retry installs the failed listener once")
+    eq(stage:GetChild("LobbyFront").visible, false, "late root resolution redraws the requested screen")
+    click(second, "PetpediaFront/BtnCloseHit")
+    eq(app.raw.screen, "lobby", "Codex close works after late binding")
+    local old_reads = reads
+    for _ = 1, 300 do OnUpdate(1 / 60) end
+    assert(reads - old_reads <= 20, "native root lookup runs at bounded cadence")
+    eq(#late_close.listeners.CursorClick, 1, "fresh wrappers with stable native ID do not rebind")
+    root_visible = false
+    OnUpdate(0.25)
+    eq(#late_close.listeners.CursorClick, 1, "transient empty root list keeps the still-live Stage2")
+    root_visible = true
+
+    local _, replacement_stage = build_full_mock_root()
+    active_root = split_overlay_stage(replacement_stage, 7002)
+    OnUpdate(0.25)
+    eq(#late_close.listeners.CursorClick, 0, "old static listener removed on root replacement")
+    eq(#second:FindChild("Overlays/BtnCloseHit").listeners.CursorClick, 0, "old dynamic listener removed on root replacement")
+    local close = active_root:FindChild("PetpediaFront/BtnCloseHit")
+    eq(#close.listeners.CursorClick, 1, "replacement root binds its own hit once")
+    local title = active_root:FindChild("Overlays/ModalTitle")
+    local old_write = title.SetAnchoredPosition
+    local attempts = 0
+    title.SetAnchoredPosition = function(...)
+        attempts = attempts + 1
+        if attempts == 1 then error("once-only native render failure") end
+        return old_write(...)
+    end
+    pcall(click, stage, "LobbyFront/BtnSettingsHit")
+    eq(attempts, 1, "injected renderer fault reproduces a partial modal")
+    eq(app.raw.settings_open, true, "settings state committed before render fault")
+    OnUpdate(0.25)
+    click(active_root, "Overlays/BtnCloseHit")
+    eq(app.raw.settings_open, false, "bounded render retry restores modal navigation")
+    OnDestroy()
 end
 
 -- Verify ZERO illegal .imageType writes on 100002..100006 across the entire suite

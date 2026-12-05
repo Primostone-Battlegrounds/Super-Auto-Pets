@@ -408,7 +408,8 @@ do
             eq(vm.shop.selection.index, 1, "hover keeps trading selection index")
             local hovered = vm.shop.tooltip
             eq(subject_slot.active_count, #pool.lookup(hovered.art_id, hovered.art_kind), "complete hovered subject layers")
-            eq(subject:GetChild("AtkFace").visible, hovered.attack ~= nil, "subject lacks fictional stats")
+            eq(subject:GetChild("AtkFace").visible, hovered.kind ~= "food" and hovered.attack ~= nil and hovered.health ~= nil,
+                "subject shows real animal stats only")
         end
     end
     app:clear_shop_hover("food", 2)
@@ -542,9 +543,9 @@ do
     ui_shop.render(stage, pool, app:view_model())
     local shop_preview = sf:GetChild("Tooltip"):GetChild("PreviewDesc")
     assert(shop_preview.visible, "Shop's related preview remains visible after returning from catalog")
-    eq(shop_preview.w, 268, "Shop related preview restores its full-width geometry")
-    eq(shop_preview.h, 56, "Shop related preview restores its detail-card height")
-    eq(shop_preview.y, -77, "Shop related preview restores its local anchor")
+    eq(shop_preview.w, 264, "Shop related preview restores its width")
+    eq(shop_preview.h, 54, "Shop related preview allows two lines of detail")
+    eq(shop_preview.y, -44, "Shop related preview restores its local anchor")
     for _, name in ipairs(shop_visual_controls) do
         eq(sf:GetChild(name).active, true, "P0-1: ShopFront/" .. name .. " must remain active=true after Petpedia -> Shop")
     end
