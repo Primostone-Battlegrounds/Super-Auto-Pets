@@ -356,10 +356,14 @@ test('Turtle Baton 2 two-group layout enforces compile-time friendDuel switch, s
     .filter(n => /^TierDie\dHit$/u.test(n));
   assert.deepEqual(tierDice, ['TierDie1Hit', 'TierDie2Hit', 'TierDie3Hit', 'TierDie4Hit', 'TierDie5Hit', 'TierDie6Hit', 'TierDie0Hit']);
 
-  const codexCards = at(overlay, 'Stage2/PetpediaFront/CodexGrid').children
-    .map(c => c.name)
-    .filter(n => /^CardHit\d+$/u.test(n));
-  assert.equal(codexCards.length, 10, 'Petpedia CodexGrid must expose 10 compact icon hit targets');
+  const codexGrid = at(overlay, 'Stage2/PetpediaFront/CodexGrid').children;
+  const codexCards = codexGrid.filter(c => /^CardHit\d+$/u.test(c.name));
+  const codexLevels = codexGrid.filter(c => /^Lv\dHit$/u.test(c.name));
+  assert.equal(codexCards.length, 8, 'Petpedia must use eight paginated compact icon hit targets');
+  assert.deepEqual(codexLevels.map(c => c.name), ['Lv1Hit', 'Lv2Hit', 'Lv3Hit']);
+  for (const control of [...codexCards, ...codexLevels]) {
+    assert.ok(control.size[0] >= 48 && control.size[1] >= 48, control.name);
+  }
 
   const modes = /^Btn(?:Room|Arena|Duel)Hit$/u;
   for (const [label, friendDuel, expectedModes] of [
@@ -511,11 +515,12 @@ test('Unified Geometry SSOT: LAYOUT_COORDS in turtle_layout.mjs matches common.C
       return "[" .. table.concat(out, ",") .. "]"
     end
     print(string.format(
-      '{"shopTeamX":%s,"shopTeamY":%d,"shopOfferX":%s,"shopFoodX":%s,"shopRewardX":%d,"shopShelfY":%d,"battlePlayerX":%s,"battleEnemyX":%s,"battleY":%d,"battleKeysX":%s,"battleKeysY":%d,"shopTooltip":[%d,%d,%d,%d],"shopDropZone":[%d,%d,%d,%d]}',
+      '{"shopTeamX":%s,"shopTeamY":%d,"shopOfferX":%s,"shopFoodX":%s,"shopRewardX":%d,"shopShelfY":%d,"battlePlayerX":%s,"battleEnemyX":%s,"battleY":%d,"battleKeysX":%s,"battleKeysY":%d,"shopTooltip":[%d,%d,%d,%d],"shopDropZone":[%d,%d,%d,%d],"codexGridX":%s,"codexGridY":%s,"codexPageSize":%d}',
       arr(c.shop_team_x), c.shop_team_y, arr(c.shop_offer_x), arr(c.shop_food_x), c.shop_reward_x, c.shop_shelf_y,
       arr(c.battle_player_x), arr(c.battle_enemy_x), c.battle_y, arr(c.battle_keys_x), c.battle_keys_y,
       c.shop_tooltip.x, c.shop_tooltip.y, c.shop_tooltip.w, c.shop_tooltip.h,
-      c.shop_drop_zone.x, c.shop_drop_zone.y, c.shop_drop_zone.half_w, c.shop_drop_zone.half_h
+      c.shop_drop_zone.x, c.shop_drop_zone.y, c.shop_drop_zone.half_w, c.shop_drop_zone.half_h,
+      arr(c.codex_grid_x), arr(c.codex_grid_y), require("turtle_petpedia").PAGE_SIZE
     ))
   `;
   const luaCoords = JSON.parse(execFileSync(luaBin, ['-E', '-e', script], { cwd: repoRoot, encoding: 'utf8' }).trim());
@@ -533,5 +538,8 @@ test('Unified Geometry SSOT: LAYOUT_COORDS in turtle_layout.mjs matches common.C
     battleKeysY: LAYOUT_COORDS.battleKeysY,
     shopTooltip: [LAYOUT_COORDS.shopTooltip.x, LAYOUT_COORDS.shopTooltip.y, LAYOUT_COORDS.shopTooltip.w, LAYOUT_COORDS.shopTooltip.h],
     shopDropZone: [LAYOUT_COORDS.shopDropZone.x, LAYOUT_COORDS.shopDropZone.y, LAYOUT_COORDS.shopDropZone.halfW, LAYOUT_COORDS.shopDropZone.halfH],
+    codexGridX: LAYOUT_COORDS.codexGridX,
+    codexGridY: LAYOUT_COORDS.codexGridY,
+    codexPageSize: LAYOUT_COORDS.codexPageSize,
   });
 });

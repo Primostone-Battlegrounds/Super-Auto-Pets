@@ -149,21 +149,23 @@ local function build_mock_root()
         add_all(lobby_ch, make_btn(b))
     end
 
-    local codex_base = { make_node("DetailStage"), make_node("DetailCircle"), make_node("RowDieBg1"), make_node("RowDieBg2") }
+    local codex_base = { make_node("DetailStage") }
     local codex_front = {
-        make_node("Counts"), make_node("PageInfo"), make_node("DetailHeader"),
+        make_node("CountBadge"), make_node("PageInfo"), make_node("DetailHeader"),
         make_node("DetailStats"), make_node("DetailSkills"),
-        make_node("RowHead1"), make_node("RowHead2"),
     }
     for _, b in ipairs({"BtnClose", "TabAll", "TabPets", "TabRare", "TabTokens", "TabFoods", "TabPerks",
-        "BtnTierFilter", "BtnPrevPage", "BtnNextPage"}) do
+        "BtnTierFilter", "BtnPrevPage", "BtnNextPage", "Lv1", "Lv2", "Lv3"}) do
         add_all(codex_front, make_btn(b))
     end
     for i = 0, 6 do
         add_all(codex_front, make_btn("TierDie" .. i))
     end
-    for i = 1, 10 do
-        codex_base[#codex_base + 1] = make_node("Card" .. i)
+    for i = 1, 4 do
+        codex_base[#codex_base + 1] = make_node("RowDieBg" .. i)
+        codex_front[#codex_front + 1] = make_node("RowHead" .. i)
+    end
+    for i = 1, 8 do
         codex_front[#codex_front + 1] = make_node("CardHit" .. i)
         codex_front[#codex_front + 1] = make_node("CardLabel" .. i)
     end
@@ -1523,18 +1525,31 @@ assert(path("LobbyFront").visible)
 click("LobbyFront/BtnCodexHit")
 assert(path("PetpediaFront/TabAllLabel").text == "全部 106")
 assert(path("PetpediaFront/TabPetsLabel").text == "宠物 60")
-assert(path("PetpediaFront/PageInfo").text == "第 1 / 11 页")
+assert(path("PetpediaFront/PageInfo").text == "第 1 / 14 页")
+assert(not path("PetpediaFront/BtnPrevPageHit").active, "First catalog page disables previous input")
+assert(path("PetpediaFront/RowHead1").text == "⚀ 1")
+assert(path("PetpediaFront/RowHead2").text == "⚀ 1")
+assert(not path("PetpediaFront/RowHead3").visible)
+click("PetpediaFront/CardHit3")
+assert(path("PetpediaFront/DetailHeader").text == "蟋蟀")
+local lv1_desc = path("PetpediaFront/DetailSkills").text
+click("PetpediaFront/Lv3Hit")
+assert(path("PetpediaFront/DetailSkills").text ~= lv1_desc)
+assert(path("ShopFront/Tooltip/PreviewAtkVal").text == "3")
 click("PetpediaFront/BtnNextPageHit")
-assert(path("PetpediaFront/PageInfo").text == "第 2 / 11 页")
+assert(path("PetpediaFront/PageInfo").text == "第 2 / 14 页")
+assert(test_client:view_model().petpedia.level == 1)
 click("PetpediaFront/CardHit2")
 click("PetpediaFront/TabFoodsHit")
 assert(path("PetpediaFront/TabFoodsLabel").text == "食物 27")
-assert(path("PetpediaFront/PageInfo").text == "第 1 / 3 页")
+assert(path("PetpediaFront/PageInfo").text == "第 1 / 4 页")
 local first_food = test_client:view_model().petpedia.items[1]
 assert(first_food and require("autopets.turtle.catalog").food_by_id[first_food.id])
 assert(path("PetpediaFront/DetailHeader").text == first_food.name)
 click("PetpediaFront/TierDie0Hit")
 assert(test_client:view_model().petpedia.total == 11, "TierDie0 must filter all 11 non-tier equipment perks")
+assert(path("PetpediaFront/RowHead1").text == "非阶位")
+assert(not path("PetpediaFront/Lv3Hit").active, "Equipment cannot claim an ability level")
 for _, tab in ipairs({"All", "Pets", "Rare", "Tokens", "Foods", "Perks"}) do
     assert(path("PetpediaFront/Tab" .. tab .. "Hit").listeners.CursorClick ~= nil, "all 6 Petpedia tabs must stay active")
 end

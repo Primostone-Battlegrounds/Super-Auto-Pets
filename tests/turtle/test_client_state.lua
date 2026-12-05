@@ -43,7 +43,7 @@ end
 function tests.petpedia_106_complete()
     local c = client_mod.new({seed = 11})
     assert(c:view_model().screen == "lobby")
-    assert(c:open_petpedia({page_size = 10}))
+    assert(c:open_petpedia())
     local vm = c:view_model()
     assert(vm.screen == "petpedia")
     local counts = vm.petpedia.counts
@@ -61,12 +61,17 @@ function tests.petpedia_106_complete()
     -- Paginate across all 106 items and validate every single entry
     local seen, visited = {}, 0
     local total_pages = vm.petpedia.total_pages
-    assert(total_pages == 11, "expected 11 pages at page_size=10, got " .. tostring(total_pages))
+    assert(total_pages == 14, "expected 14 pages at page_size=8, got " .. tostring(total_pages))
+    local group = 1
     for page = 1, total_pages do
         c:set_petpedia_filter({page = page})
         local p = c:view_model().petpedia
-        assert(p.page == page)
+        assert(p.page == page and p.has_prev == (page > 1) and p.has_next == (page < total_pages))
+        assert(#p.items > 0 and #p.items <= 8)
         for _, item in ipairs(p.items) do
+            local tier = item.tier == 0 and 7 or item.tier
+            assert(tier >= group, "Catalog rows must keep tier groups contiguous with non-tier equipment last")
+            group = tier
             local key = item.art_kind .. ":" .. item.id
             assert(not seen[key], "duplicate petpedia entry: " .. key)
             seen[key] = true
@@ -1123,7 +1128,7 @@ function tests.cp2b_almanac_leaderboard_settings_settlement()
     assert(pv.counts.all == 106 and pv.counts.pets == 60 and pv.counts.rare == 1
         and pv.counts.tokens == 7 and pv.counts.foods == 27 and pv.counts.perks == 11 and pv.counts.t0 == 11,
         "Almanac must expose exact 106-item category counts and t0=11")
-    assert(pv.total == 106 and pv.page_size == 10 and pv.total_pages == 11)
+    assert(pv.total == 106 and pv.page_size == 8 and pv.total_pages == 14)
     local seen_ids = {}
     for p = 1, pv.total_pages do
         c:set_petpedia_filter({page = p})
@@ -1133,7 +1138,7 @@ function tests.cp2b_almanac_leaderboard_settings_settlement()
     end
     local count_seen = 0
     for _ in pairs(seen_ids) do count_seen = count_seen + 1 end
-    assert(count_seen == 106, "paging 10/page must reach all 106 entries, reached " .. count_seen)
+    assert(count_seen == 106, "paging eight items per page must reach all 106 entries, reached " .. count_seen)
     assert(seen_ids["rare:sloth"] == true, "Sloth must exist as rare:sloth")
     -- Non-tier filter (tier=0) holds all 11 equipment perks, none with fake tier 1..6
     c:set_petpedia_filter({category = "all", tier = 0})
@@ -1175,8 +1180,8 @@ function tests.cp2b_almanac_leaderboard_settings_settlement()
     local prev_enum = _G.Enum
     _G.Enum = {ImageSource = {StaticReference = 0}}
     ui_overlays.render_petpedia(st, pl, c:view_model())
-    assert(placed.codex_preview ~= nil and placed.codex_1 ~= nil and placed.codex_10 ~= nil,
-        "10-tile Almanac must place detail preview + 10 portrait tiles")
+    assert(placed.codex_preview ~= nil and placed.codex_1 ~= nil and placed.codex_8 ~= nil,
+        "Almanac must place the independent detail portrait and all eight portrait tiles")
     assert(c:close_petpedia() and c:view_model().screen == "shop")
     ui_shop.render(st, pl, c:view_model())
     _G.Enum = prev_enum

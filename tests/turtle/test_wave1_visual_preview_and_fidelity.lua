@@ -281,8 +281,15 @@ local function make_full_stage()
         codex_front[#codex_front + 1] = make_node("Tab" .. tab .. "Label")
         codex_front[#codex_front + 1] = make_node("Tab" .. tab .. "Hit")
     end
-    for i = 1, 6 do
-        codex_base[#codex_base + 1] = make_node("Card" .. i)
+    for i = 1, 4 do
+        codex_base[#codex_base + 1] = make_node("RowDieBg" .. i)
+        codex_front[#codex_front + 1] = make_node("RowHead" .. i)
+    end
+    for i = 1, 3 do
+        codex_front[#codex_front + 1] = make_node("Lv" .. i .. "Hit")
+        codex_front[#codex_front + 1] = make_node("Lv" .. i .. "Label")
+    end
+    for i = 1, 8 do
         codex_front[#codex_front + 1] = make_node("CardHit" .. i)
         codex_front[#codex_front + 1] = make_node("CardLabel" .. i)
     end
@@ -607,47 +614,27 @@ do
     local team_front = stage:GetChild("TeamFront")
     local ped_front = stage:GetChild("PetpediaFront")
 
-    local function card_slot(i)
-        return offer_front:GetChild(i <= 5 and ("Offer" .. i) or "Reward1")
-    end
-
-    -- 5A. Lobby -> Petpedia (Pets, 6 cards + Cricket selected with Zombie Cricket preview) -> Lobby
+    -- 5A. Lobby -> Petpedia: compact real-tier rows keep all shop badge nodes out of input.
     assert(app:open_petpedia({ category = "pets", page = 1, page_size = 6 }))
     assert(app:select_petpedia_item("cricket", "pet"))
     ui_overlays.render_petpedia(stage, pool, app:view_model(), app.pet_index)
 
-    assert(offer_front.visible, "Pets page must enable OfferFront for 6 card badges")
+    assert(not offer_front.visible and not offer_front.active, "Petpedia hides all OfferFront badges and hits")
     assert(team_front.visible, "Selected pet must enable TeamFront/Team1 for detail badges")
     for i = 2, 5 do
         assert(not team_front:GetChild("Team" .. i).visible, "Team" .. i .. " must stay hidden in Petpedia")
     end
-    assert(not offer_front:GetChild("Food1").visible and not offer_front:GetChild("Food2").visible,
-        "OfferFront/Food1..2 must stay hidden in Petpedia")
-
-    local items = app:view_model().petpedia.items
-    eq(#items, 6, "Pets page 1 must have 6 items")
-    for i = 1, 6 do
-        local it = items[i]
-        local lbl = ped_front:GetChild("CardLabel" .. i)
-        eq(lbl.text, it.name, "CardLabel" .. i .. " must show pure name without 攻/命 text")
-        assert(not lbl.text:find("攻", 1, true) and not lbl.text:find("命", 1, true),
-            "CardLabel" .. i .. " must NOT contain 攻 or 命 prose")
-        local slot = card_slot(i)
-        assert(slot.visible, "Card badge slot " .. i .. " must be visible for pet")
-        eq(slot:GetChild("Hit").active, false, "Reused card slot " .. i .. " Hit must be inactive so CardHit receives clicks")
-        eq(slot:GetChild("AtkFace").imageId, common.ICON_ID.atk_fist, "Card " .. i .. " AtkFace uses 110018 fist")
-        eq(slot:GetChild("HpFace").imageId, common.ICON_ID.heart, "Card " .. i .. " HpFace uses 103102 heart")
-        eq(slot:GetChild("AtkVal").text, tostring(it.attack), "Card " .. i .. " AtkVal matches attack")
-        eq(slot:GetChild("HpVal").text, tostring(it.health), "Card " .. i .. " HpVal matches health")
-        assert(slot:GetChild("AtkFace").x < slot:GetChild("HpFace").x, "Attack fist must precede Health heart")
-        if i <= 5 then
-            assert(not slot:GetChild("TopLeft").visible and slot:GetChild("TopLeft").active, "Offer TopLeft hidden but active")
-            assert(not slot:GetChild("TopRight").visible and slot:GetChild("TopRight").active, "Offer TopRight hidden but active")
-            assert(not slot:GetChild("FreezeIcon").visible and slot:GetChild("FreezeIcon").active, "Offer FreezeIcon hidden but active")
-        else
-            assert(not slot:GetChild("TopTag").visible and slot:GetChild("TopTag").active, "Reward1 TopTag hidden but active")
-        end
+    for i, it in ipairs(app:view_model().petpedia.items) do
+        local lbl, hit = ped_front:GetChild("CardLabel" .. i), ped_front:GetChild("CardHit" .. i)
+        eq(lbl.text, it.name, "CardLabel" .. i .. " must show the real name")
+        assert(not lbl.text:find("攻", 1, true) and not lbl.text:find("命", 1, true), "Card name excludes prose stats")
+        assert(hit.active, "Visible cards must be selectable")
+        local expected_row = math.floor((i - 1) / 4) + 1
+        eq(hit.y, common.COORDS.codex_grid_y[expected_row], "Horizontal row hit tracks the displayed card")
+        eq(it.tier, 1, "First pet rows contain only tier 1")
     end
+    eq(ped_front:GetChild("RowHead1").text, "⚀ 1", "First row is marked with a tier 1 die")
+    eq(ped_front:GetChild("RowHead2").text, "⚀ 1", "Second row continues tier 1")
 
     -- Right detail panel (Cricket 1/3) coexists cleanly with ShopFront/Tooltip/Preview* (Zombie Cricket 1/1)
     local d_slot = team_front:GetChild("Team1")
@@ -664,49 +651,46 @@ do
     eq(tip:GetChild("PreviewAtkVal").text, "1", "Preview Zombie Cricket AtkVal untouched")
     eq(tip:GetChild("PreviewHpVal").text, "1", "Preview Zombie Cricket HpVal untouched")
 
-    -- 5B. Rare category (1 item: sloth 1/1) -> only slot 1 visible, slots 2..6 hidden
+    -- 5B. Rare category has one visible tile and truthful Sloth stats.
     assert(app:set_petpedia_filter({ category = "rare", page = 1, page_size = 6 }))
     ui_overlays.render_petpedia(stage, pool, app:view_model(), app.pet_index)
-    assert(offer_front.visible and card_slot(1).visible, "Rare sloth card 1 badge visible")
-    eq(card_slot(1):GetChild("AtkVal").text, "1", "Sloth atk = 1")
-    eq(card_slot(1):GetChild("HpVal").text, "1", "Sloth hp = 1")
-    for i = 2, 6 do assert(not card_slot(i).visible, "Empty rare slot " .. i .. " badge hidden") end
+    assert(not offer_front.visible and ped_front:GetChild("CardHit1").active)
+    for i = 2, 8 do assert(not ped_front:GetChild("CardHit" .. i).active, "Unused rare tile " .. i .. " hides input") end
     assert(team_front.visible and d_slot:GetChild("AtkVal").text == "1" and d_slot:GetChild("HpVal").text == "1")
 
-    -- 5C. Tokens category (7 items -> page 1 has 6, page 2 has 1)
+    -- 5C. The six-items-per-page filter keeps all seven tokens reachable.
     assert(app:set_petpedia_filter({ category = "tokens", page = 1, page_size = 6 }))
     ui_overlays.render_petpedia(stage, pool, app:view_model(), app.pet_index)
-    for i = 1, 6 do assert(card_slot(i).visible, "Tokens page 1 slot " .. i .. " visible") end
+    for i = 1, 6 do assert(ped_front:GetChild("CardHit" .. i).active) end
     assert(app:set_petpedia_filter({ category = "tokens", page = 2, page_size = 6 }))
     ui_overlays.render_petpedia(stage, pool, app:view_model(), app.pet_index)
-    assert(card_slot(1).visible, "Tokens page 2 slot 1 visible")
-    for i = 2, 6 do assert(not card_slot(i).visible, "Tokens page 2 empty slot " .. i .. " hidden") end
+    assert(ped_front:GetChild("CardHit1").active, "Tokens page 2 exposes the remaining token")
+    for i = 2, 8 do assert(not ped_front:GetChild("CardHit" .. i).active) end
+    for i = 1, 3 do assert(not ped_front:GetChild("Lv" .. i .. "Hit").active, "Tokens have no level selector") end
 
-    -- 5D. Foods category (27 items, both 0/0 perk foods and +A/+H buff foods) -> ZERO stat badges!
+    -- 5D. Foods display taxonomy, plain names and their actual effect without fake stats.
     assert(app:set_petpedia_filter({ category = "foods", page = 1, page_size = 6 }))
     ui_overlays.render_petpedia(stage, pool, app:view_model(), app.pet_index)
-    assert(not offer_front.visible, "Foods must NOT show card attack/health badges")
-    assert(not team_front.visible, "Foods must NOT show detail attack/health badges")
+    assert(not offer_front.visible and not team_front.visible, "Food shows neither offer nor detail attack/health badges")
     for i = 1, 6 do
         local lbl = ped_front:GetChild("CardLabel" .. i).text
-        assert(not lbl:find("攻", 1, true) and not lbl:find("命", 1, true), "Food CardLabel must not fabricate 攻/命")
-        assert(not card_slot(i).visible, "Food slot " .. i .. " must stay hidden")
+        assert(not lbl:find("攻", 1, true) and not lbl:find("命", 1, true), "Food name excludes prose stats")
     end
-    eq(ped_front:GetChild("DetailStats").w, 264, "Food DetailStats fits strictly inside DetailStage (264)")
-    assert(not ped_front:GetChild("DetailStats").text:find("攻", 1, true), "Food DetailStats must not show fake attack")
+    eq(ped_front:GetChild("DetailStats").w, 264, "Food trigger fits inside DetailStage")
+    assert(not ped_front:GetChild("DetailStats").text:find("攻", 1, true), "Food trigger has no attack prose")
 
-    -- 5E. Perks category (11 items) -> ZERO stat badges!
+    -- 5E. Perks use true non-tier rows with no fabricated attack and health.
     assert(app:set_petpedia_filter({ category = "perks", page = 1, page_size = 6 }))
     ui_overlays.render_petpedia(stage, pool, app:view_model(), app.pet_index)
-    assert(not offer_front.visible, "Perks must NOT show card attack/health badges")
-    assert(not team_front.visible, "Perks must NOT show detail attack/health badges")
-    eq(ped_front:GetChild("DetailStats").w, 264, "Perk DetailStats fits strictly inside DetailStage (264)")
+    assert(not offer_front.visible and not team_front.visible)
+    eq(ped_front:GetChild("RowHead1").text, "非阶位", "Equipment row makes no numbered tier claim")
+    eq(ped_front:GetChild("DetailStats").w, 264, "Equipment trigger fits inside DetailStage")
 
     -- Close Petpedia back to Lobby
     assert(app:close_petpedia())
     eq(app:view_model().screen, "lobby", "Closing Petpedia from Lobby returns to Lobby")
 
-    -- 5F. Shop (with Reward1!) -> Petpedia (Pets page 1 using Offer1..5 + Reward1 + Team1) -> Shop -> Battle
+    -- 5F. Shop with Reward1 -> Petpedia with detail badges -> Shop -> Battle
     assert(app:start_mode("arena"))
     local shop_ref = app.session.run.shop
     shop_ref.team = {}
@@ -716,8 +700,8 @@ do
 
     assert(app:open_petpedia({ category = "pets", page = 1, page_size = 6 }))
     ui_overlays.render_petpedia(stage, pool, app:view_model(), app.pet_index)
-    eq(offer_front:GetChild("Reward1").x, common.COORDS.codex_grid_x[6], "Petpedia moves Reward1 to Card 6")
-    eq(offer_front:GetChild("Reward1"):GetChild("Hit").active, false, "Petpedia deactivates Reward1/Hit")
+    eq(offer_front:GetChild("Reward1").x, common.COORDS.shop_reward_x, "Petpedia leaves reward geometry intact")
+    assert(not offer_front.active and ped_front:GetChild("CardHit6").active, "Codex card receives input while reward parent is inactive")
 
     -- Close back to Shop: Reward1, Offer1..5, Team1..5 must restore position, Hit, TopTag, and badge geometry!
     assert(app:close_petpedia())

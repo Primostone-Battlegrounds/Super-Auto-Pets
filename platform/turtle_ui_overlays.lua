@@ -678,8 +678,8 @@ local function render_petpedia_preview(stage, pool, preview)
     return common.render_tooltip_preview(tip_box, pool, preview, {y = 0, width = 268, height = 86})
 end
 
-local CODEX_CARD_HIDE = {"TopLeft", "TopRight", "TopTag", "CoinIcon", "FreezeIcon", "HpRim"}
 local CODEX_DETAIL_HIDE = {"LvPill", "PerkIcon", "HpRim"}
+local TIER_DICE = {[0] = "非阶位", "⚀ 1", "⚁ 2", "⚂ 3", "⚃ 4", "⚄ 5", "⚅ 6"}
 
 local function has_base_unit_stats(it)
     local k = it and (it.kind or it.entry_kind)
@@ -706,37 +706,16 @@ local function place_codex_badges(slot, x, y, hide, ax, ay, asz, hx, hy, hw, hh,
     set_codex_stat(slot, "HpFace", "HpVal", common.ICON_ID.heart, hx, hy, hw, hh, hp)
 end
 
-local function row_tier_label(items, s_idx, e_idx)
-    local lo, hi, has_zero = nil, nil, false
-    for i = s_idx, e_idx do
-        local it = items[i]
-        if it then
-            local tv = tonumber(it.tier) or 0
-            if tv == 0 then
-                has_zero = true
-            else
-                if not lo or tv < lo then lo = tv end
-                if not hi or tv > hi then hi = tv end
-            end
-        end
-    end
-    if not lo and not has_zero then return nil end
-    if not lo then return "非阶位" end
-    if has_zero then return string.format("★%d / 非阶", lo) end
-    return lo == hi and string.format("★%d 阶", lo) or string.format("★%d ~ ★%d", lo, hi)
-end
-
 function M.render_petpedia(stage, pool, vm)
     local s2 = common.get_overlay_stage(stage)
     local base, front = stage:GetChild("PetpediaBase"), s2:GetChild("PetpediaFront")
     vis(base, true); vis(front, true)
 
     local team_front = opt(stage, "TeamFront")
-    local offer_front = opt(stage, "OfferFront")
+    vis(opt(stage, "OfferFront"), false)
     local ped = vm.petpedia
     if not ped then
         if team_front then vis(team_front, false) end
-        if offer_front then vis(offer_front, false) end
         render_petpedia_preview(stage, pool, nil)
         return
     end
@@ -759,7 +738,7 @@ function M.render_petpedia(stage, pool, vm)
             lbl.text = string.format("%s %d", t.label, c[t.cat] or 0)
             pcall(function()
                 lbl.bgColor = active and C_ORANGE_BTN or C_SEC_CREAM
-                lbl.fontColor = active and C_ORANGE_INK or C_TEXT_INK
+                lbl.fontColor = active and C_PRIMARY_INK or C_TEXT_INK
             end)
         end
     end
@@ -772,84 +751,82 @@ function M.render_petpedia(stage, pool, vm)
             lbl.text = t == 0 and "非阶" or ("★" .. tostring(t))
             pcall(function()
                 lbl.bgColor = active and C_ORANGE_BTN or C_SEC_CREAM
-                lbl.fontColor = active and C_ORANGE_INK or C_TEXT_INK
+                lbl.fontColor = active and C_PRIMARY_INK or C_TEXT_INK
             end)
         end
     end
 
-    local prev_lbl = ped_child(front, "CodexGrid", "BtnPrevPageLabel")
-    local next_lbl = ped_child(front, "CodexGrid", "BtnNextPageLabel")
-    if prev_lbl then
-        pcall(function()
-            prev_lbl.bgColor = ped.has_prev and C_SEC_CREAM or C_BTN_DISABLED
-            prev_lbl.fontColor = ped.has_prev and C_ORANGE_INK or C_BTN_DISABLED_INK
-        end)
-    end
-    if next_lbl then
-        pcall(function()
-            next_lbl.bgColor = ped.has_next and C_SEC_CREAM or C_BTN_DISABLED
-            next_lbl.fontColor = ped.has_next and C_ORANGE_INK or C_BTN_DISABLED_INK
-        end)
+    for name, enabled in pairs({BtnPrevPage = ped.has_prev == true, BtnNextPage = ped.has_next == true}) do
+        local label = ped_child(front, "CodexGrid", name .. "Label")
+        local hit_area = ped_child(front, "CodexGrid", name .. "Hit")
+        if label then
+            label.bgColor = enabled and C_SEC_CREAM or C_BTN_DISABLED
+            label.fontColor = enabled and C_ORANGE_INK or C_BTN_DISABLED_INK
+        end
+        if hit_area then hit_area:SetActive(enabled) end
     end
 
     if pool.begin_frame then pool.begin_frame("petpedia") else pool.clear_all() end
     local items = ped.items or {}
     local sel = ped.selected or items[1]
 
-    -- Place right detail portrait first so it always holds a 44L slot alongside up to 10 compact grid tiles (1 + 10 = 11 <= 11x44L).
     if sel then
         pool.place("codex_preview", sel.art_id or sel.id, sel.art_kind,
             common.COORDS.codex_preview_x, common.COORDS.codex_preview_y, {scale = 2.35, mirrored = false})
     end
 
-    local compact_10 = opt(base, "Card10") ~= nil
-    local max_cards = compact_10 and 10 or 6
-    for r = 1, 2 do
-        local rtxt = row_tier_label(items, (r - 1) * 5 + 1, r * 5)
-        local rbg = opt(base, "RowDieBg" .. r)
-        local rh = ped_child(front, "CodexGrid", "RowHead" .. r)
-        ivis(rbg, compact_10 and rtxt ~= nil)
-        ivis(rh, compact_10 and rtxt ~= nil)
-        if rh and rtxt then rh.text = rtxt end
-    end
-
-    local any_card_stats = false
-    if offer_front then
-        vis(opt(offer_front, "Food1"), false)
-        vis(opt(offer_front, "Food2"), false)
-    end
-    for i = 1, max_cards do
+    local row, col, tier = 0, 0, nil
+    for i = 1, petpedia.PAGE_SIZE do
         local it = items[i]
-        local card = opt(base, "Card" .. i)
         local lbl = ped_child(front, "CodexGrid", "CardLabel" .. i)
         local hit_area = ped_child(front, "CodexGrid", "CardHit" .. i)
         local on = it ~= nil
-        ivis(card, on); ivis(lbl, on)
+        ivis(lbl, on)
         if hit_area then hit_area:SetActive(on) end
-        local stat_slot = (not compact_10 and i <= 6 and offer_front)
-            and opt(offer_front, i <= 5 and ("Offer" .. i) or "Reward1") or nil
         if on then
-            local is_sel = sel and sel.id == it.id and (sel.art_kind == nil or sel.art_kind == it.art_kind)
-            if card then card.imageColor = is_sel and C_CARD_SEL or C_CARD_IDLE end
-            if lbl then lbl.text = it.name or it.id end
-            local cx, cy = common.COORDS.codex_grid_x[i], common.COORDS.codex_grid_y[i]
-            if stat_slot and has_base_unit_stats(it) then
-                any_card_stats = true
-                place_codex_badges(stat_slot, cx, cy, CODEX_CARD_HIDE, -34, -44, 28, 34, -44, 26, 24, it.attack, it.health)
-            elseif stat_slot then
-                vis(stat_slot, false)
+            local item_tier = it.tier or 0
+            if tier ~= item_tier or col == petpedia.ROW_WIDTH then
+                row, col, tier = row + 1, 0, item_tier
+                local rh = ped_child(front, "CodexGrid", "RowHead" .. row)
+                ivis(opt(base, "RowDieBg" .. row), true)
+                ivis(rh, true)
+                if rh then rh.text = TIER_DICE[tier] end
             end
+            col = col + 1
+            local cx, cy = common.COORDS.codex_grid_x[col], common.COORDS.codex_grid_y[row]
+            if lbl then
+                lbl:SetAnchoredPosition(cx, cy - 27)
+                lbl.text = it.name or it.id
+                lbl.bgColor = sel.id == it.id and sel.art_kind == it.art_kind and C_CARD_SEL or C_CLEAR
+            end
+            if hit_area then hit_area:SetAnchoredPosition(cx, cy) end
             pool.place("codex_" .. i, it.art_id or it.id, it.art_kind,
-                cx, cy + 12, {scale = compact_10 and 1.48 or 1.65, mirrored = false})
-        elseif stat_slot then
-            vis(stat_slot, false)
+                cx, cy + 11, {scale = 1.24, mirrored = false})
         end
     end
-    if offer_front then vis(offer_front, any_card_stats) end
+    for r = row + 1, petpedia.ROW_COUNT do
+        ivis(opt(base, "RowDieBg" .. r), false)
+        ivis(ped_child(front, "CodexGrid", "RowHead" .. r), false)
+    end
     local page_info = ped_child(front, "CodexGrid", "PageInfo")
     if page_info then page_info.text = string.format("第 %d / %d 页", ped.page or 1, ped.total_pages or 1) end
 
     local detail_stats = ped_child(front, "CodexGrid", "DetailStats")
+    local show_levels = sel ~= nil and sel.art_kind == "pet"
+    local level = show_levels and (ped.level or 1) or 1
+    for lv = 1, 3 do
+        local label = ped_child(front, "CodexGrid", "Lv" .. lv .. "Label")
+        local hit_area = ped_child(front, "CodexGrid", "Lv" .. lv .. "Hit")
+        if hit_area then hit_area:SetActive(show_levels) end
+        ivis(label, show_levels)
+        if label and show_levels then
+            label.bgColor = lv == level and C_ORANGE_BTN or C_SEC_CREAM
+            label.fontColor = lv == level and C_PRIMARY_INK or C_ORANGE_INK
+        end
+    end
+    ivis(detail_stats, sel ~= nil)
+    ivis(ped_child(front, "CodexGrid", "DetailHeader"), sel ~= nil)
+    ivis(ped_child(front, "CodexGrid", "DetailSkills"), sel ~= nil)
     if team_front then
         for i = 2, 5 do vis(opt(team_front, "Team" .. i), false) end
     end
@@ -902,21 +879,15 @@ function M.render_petpedia(stage, pool, vm)
             end
         end
         if detail_stats then detail_stats.text = sel.trigger_label or "" end
-        local preview = petpedia.build_preview(sel, 1, sel.attack, nil, nil)
+        local preview = petpedia.build_preview(sel, level, sel.attack)
         local showed_preview = render_petpedia_preview(stage, pool, preview)
         local skills_n = ped_child(front, "CodexGrid", "DetailSkills")
         if skills_n then
-            if showed_preview then
-                skills_n:SetAnchoredPosition(346, -97)
-                if skills_n.SetSizeDelta then skills_n:SetSizeDelta(264, 160) end
-            else
-                skills_n:SetAnchoredPosition(346, -142)
-                if skills_n.SetSizeDelta then skills_n:SetSizeDelta(264, 248) end
-            end
-            local d1 = petpedia.strip_leading_trigger(sel.desc_lv1 or "", sel.trigger_label)
-            local d2 = petpedia.strip_leading_trigger(sel.desc_lv2 or d1, sel.trigger_label)
-            local d3 = petpedia.strip_leading_trigger(sel.desc_lv3 or d2, sel.trigger_label)
-            local body = (d1 == d2 and d2 == d3) and ("效果：" .. d1) or string.format("Lv1：%s\nLv2：%s\nLv3：%s", d1, d2, d3)
+            local top, bottom = show_levels and -71 or -17, showed_preview and -180 or -269
+            skills_n:SetAnchoredPosition(346, (top + bottom) / 2)
+            if skills_n.SetSizeDelta then skills_n:SetSizeDelta(250, top - bottom) end
+            local desc = sel.desc and (sel.desc[level] or sel.desc[1]) or sel.desc_lv1
+            local body = petpedia.strip_leading_trigger(desc or "", sel.trigger_label)
             if not showed_preview then
                 local kw = sel.keyword_hint or petpedia.keyword_hint_for(sel)
                 if kw and kw ~= "" then body = body .. "\n" .. kw end
@@ -925,10 +896,8 @@ function M.render_petpedia(stage, pool, vm)
         end
     else
         if team_front then vis(team_front, false) end
-        if detail_stats then
-            detail_stats:SetAnchoredPosition(346, 6)
-            if detail_stats.SetSizeDelta then detail_stats:SetSizeDelta(264, 36) end
-            detail_stats.text = ""
+        for _, name in ipairs({"DetailTierVal", "DetailCoinIcon", "DetailCoinVal"}) do
+            ivis(ped_child(front, "CodexGrid", name), false)
         end
         render_petpedia_preview(stage, pool, nil)
     end
@@ -1364,9 +1333,14 @@ function M.wire_overlay_hits(stage, hooks)
     on_node_click(find_ped_hit(s2, "CodexTabs", "BtnTierFilterHit"), "PetpediaFront/BtnTierFilterHit", hooks.on_codex_tier_cycle)
     on_node_click(find_ped_hit(s2, "CodexGrid", "BtnPrevPageHit"), "PetpediaFront/BtnPrevPageHit", hooks.on_codex_prev_page)
     on_node_click(find_ped_hit(s2, "CodexGrid", "BtnNextPageHit"), "PetpediaFront/BtnNextPageHit", hooks.on_codex_next_page)
-    for i = 1, 10 do
+    for i = 1, petpedia.PAGE_SIZE do
         on_node_click(find_ped_hit(s2, "CodexGrid", "CardHit" .. i), "PetpediaFront/CardHit" .. i, function()
             hooks.on_codex_card(i)
+        end)
+    end
+    for i = 1, 3 do
+        on_node_click(find_ped_hit(s2, "CodexGrid", "Lv" .. i .. "Hit"), "PetpediaFront/Lv" .. i .. "Hit", function()
+            hooks.on_codex_level(i)
         end)
     end
 

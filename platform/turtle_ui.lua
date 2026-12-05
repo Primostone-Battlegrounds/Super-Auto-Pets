@@ -1048,23 +1048,23 @@ local function wire_overlay_stage()
         on_return_lobby = request_return_to_lobby,
         on_codex_close = function() app.close_petpedia() end,
         on_codex_tab = function(category)
-            app.set_petpedia_filter({category = category, clear_tier = true, page_size = 10, page = 1})
+            app.set_petpedia_filter({category = category, clear_tier = true, page = 1})
         end,
         on_codex_tier = function(tier)
             local st = raw_client.petpedia_state
             if st.tier == tier then
-                app.set_petpedia_filter({clear_tier = true, page_size = 10, page = 1})
+                app.set_petpedia_filter({clear_tier = true, page = 1})
             else
                 local cat = st.category
                 if tier == 0 and cat ~= "all" and cat ~= "perks" then cat = "all"
                 elseif tier >= 1 and cat == "perks" then cat = "all" end
-                app.set_petpedia_filter({category = cat, tier = tier, page_size = 10, page = 1})
+                app.set_petpedia_filter({category = cat, tier = tier, page = 1})
             end
         end,
         on_codex_tier_cycle = function()
             local cur = raw_client.petpedia_state.tier
             local nxt = cur == nil and 1 or (cur >= 6 and 0 or (cur == 0 and "all" or cur + 1))
-            app.set_petpedia_filter({category = "all", tier = nxt, page_size = 10, page = 1})
+            app.set_petpedia_filter({category = "all", tier = nxt, page = 1})
         end,
         on_codex_prev_page = function()
             local p = raw_client.petpedia_state.page or 1
@@ -1079,6 +1079,7 @@ local function wire_overlay_stage()
             local it = vm.petpedia and vm.petpedia.items and vm.petpedia.items[i]
             if it then app.select_petpedia_item(it.id, it.art_kind) end
         end,
+        on_codex_level = function(level) app.set_petpedia_filter({level = level}) end,
         on_scrim_click = function(event)
             if not overlay_open() then return end
             if app.team_name_picker() or (raw_client and (raw_client.confirm_abandon or raw_client.confirm_lobby_open or raw_client.exit_open)) then
@@ -1308,7 +1309,6 @@ function OnStart()
     local seed = math.tointeger(script:GetParam("seed")) or 7
     app = client_pkg.create_client({seed = seed, auto_enter_settlement = true, friend_duel = friend_duel})
     raw_client = app.raw
-    app.set_petpedia_filter({category = "all", clear_tier = true, page_size = 10, page = 1})
     pool, audio = common.new_portrait_pool(stage, raw_client.art), common.new_audio()
     last_bgm_enabled, last_bgm_track = nil, nil
     if client_pkg.achievements and client_pkg.achievements.new then

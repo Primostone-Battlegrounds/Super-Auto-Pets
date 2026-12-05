@@ -68,9 +68,10 @@ export const LAYOUT_COORDS = {
   // Settlement 5-slot business lineup strip
   settlementX: [-280, -140, 0, 140, 280],
   settlementY: 16,
-  // Almanac 2x5 compact tile grid + right fixed detail pane
-  codexGridX: [-356, -242, -128, -14, 100, -356, -242, -128, -14, 100],
-  codexGridY: [88, 88, 88, 88, 88, -74, -74, -74, -74, -74],
+  // Almanac compact tier strips + fixed detail pane
+  codexGridX: [-270, -149, -28, 93],
+  codexGridY: [136, 38, -60, -158],
+  codexPageSize: 8,
   codexPreview: [346, 136],
   // Leaderboard 8 single-column rows
   standingsRowY: [186, 134, 82, 30, -22, -74, -126, -178],
@@ -213,20 +214,14 @@ function buildBases() {
     img('Showcase', [0, 16], [756, 152], PALETTE.parchmentWarm, IMG.roundedPlate),
   ], { visible: false, active: false });
 
-  // PetpediaBase sits in Group 1 BELOW PortraitPool so 10 compact icon tiles + detail portrait render cleanly ON TOP!
+  // Paint tier strips below the shared catalog portraits.
   const codexBaseChildren = [
     img('BookPaper', [0, 0], [1000, 624], PALETTE.parchment, IMG.parchment),
     img('HeaderBg', [0, 276], [1000, 68], PALETTE.modalHeader, IMG.rect),
     img('DetailStage', [346, -24], [278, 520], PALETTE.parchmentWarm, IMG.roundedPlate),
-    img('DetailCircle', [LAYOUT_COORDS.codexPreview[0], LAYOUT_COORDS.codexPreview[1]], [126, 126], PALETTE.parchment, IMG.circle),
-    img('RowDieBg1', [-356, 166], [110, 30], PALETTE.parchmentGold, IMG.roundedPlate, { visible: false }),
-    img('RowDieBg2', [-356, 4], [110, 30], PALETTE.parchmentGold, IMG.roundedPlate, { visible: false }),
+    ...LAYOUT_COORDS.codexGridY.map((y, i) =>
+      img(`RowDieBg${i + 1}`, [-106, y], [620, 86], PALETTE.parchmentWarm, IMG.roundedPlate, { visible: false })),
   ];
-  for (let i = 1; i <= 10; i++) {
-    codexBaseChildren.push(
-      img(`Card${i}`, [LAYOUT_COORDS.codexGridX[i - 1], LAYOUT_COORDS.codexGridY[i - 1]], [96, 112], PALETTE.parchmentWarm, IMG.roundedPlate, { visible: false }),
-    );
-  }
   const petpediaBase = container('PetpediaBase', [0, 0], [1280, 720], codexBaseChildren, { visible: false, active: false });
 
   return [
@@ -552,7 +547,7 @@ function buildSettlementFront() {
 }
 
 function buildPetpediaFront() {
-  // Split into CodexTabs (30 direct children) + CodexGrid (33 direct children) to stay well under <= 48 cap.
+  // Split the category rail and catalog contents to stay under the 48-child cap.
   const tabChildren = [
     txt('Heading', [-348, 276], [260, 44], '乌龟包图鉴', 24, PALETTE.creamText, {
       align: 'left', outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 0.95,
@@ -583,8 +578,8 @@ function buildPetpediaFront() {
   );
 
   const gridChildren = [
-    txt('RowHead1', [-356, 166], [104, 34], '★1', 16, PALETTE.orangeInk),
-    txt('RowHead2', [-356, 4], [104, 34], '★2', 16, PALETTE.orangeInk),
+    ...LAYOUT_COORDS.codexGridY.map((y, i) =>
+      txt(`RowHead${i + 1}`, [-367, y], [78, 40], '', 22, PALETTE.inkText, { visible: false, autoSize: false })),
     txt('DetailHeader', [280, 46], [132, 38], '', 19, PALETTE.inkText, { align: 'left' }),
     txt('DetailTierVal', [376, 46], [52, 34], '★1', 16, PALETTE.creamText, {
       background: '#4C8B48', backgroundOpacity: 0.94,
@@ -592,20 +587,21 @@ function buildPetpediaFront() {
     img('DetailCoinIcon', [418, 46], [20, 20], '#FFFFFF', IMG.coin),
     txt('DetailCoinVal', [454, 46], [48, 34], '3', 17, PALETTE.inkText, { align: 'left' }),
     txt('DetailStats', [346, 6], [264, 36], '', 16, PALETTE.priceInk, { background: PALETTE.priceGold }),
-    txt('DetailSkills', [346, -97], [264, 160], '', 16, PALETTE.inkText, {
-      align: 'left', valign: 'top', lines: 5, autoSize: true, minFontSize: 13,
+    txt('DetailSkills', [346, -127], [250, 112], '', 16, PALETTE.inkText, {
+      align: 'left', valign: 'top', lines: 5, autoSize: false,
       background: PALETTE.parchment, backgroundOpacity: 0.96,
     }),
+    ...[1, 2, 3].flatMap(lv => pillFlat(`Lv${lv}`, [346 + (lv - 2) * 87, -43], [78, 48], `Lv${lv}`, PALETTE.secondaryCream, PALETTE.orangeInk)),
     ...pillFlat('BtnPrevPage', [-266, -256], [116, 48], '‹ 上一页', PALETTE.secondaryCream, PALETTE.orangeInk, 16),
-    txt('PageInfo', [-128, -256], [140, 38], '第 1 / 11 页', 16, PALETTE.inkText),
+    txt('PageInfo', [-128, -256], [140, 38], '', 16, PALETTE.inkText),
     ...pillFlat('BtnNextPage', [10, -256], [116, 48], '下一页 ›', PALETTE.secondaryCream, PALETTE.orangeInk, 16),
   ];
-  for (let i = 1; i <= 10; i++) {
-    const cx = LAYOUT_COORDS.codexGridX[i - 1];
-    const cy = LAYOUT_COORDS.codexGridY[i - 1];
+  for (let i = 1; i <= LAYOUT_COORDS.codexPageSize; i++) {
+    const cx = LAYOUT_COORDS.codexGridX[(i - 1) % LAYOUT_COORDS.codexGridX.length];
+    const cy = LAYOUT_COORDS.codexGridY[Math.floor((i - 1) / LAYOUT_COORDS.codexGridX.length)];
     gridChildren.push(
-      txt(`CardLabel${i}`, [cx, cy - 42], [92, 34], '', 16, PALETTE.inkText),
-      hit(`CardHit${i}`, [cx, cy], [96, 112]),
+      txt(`CardLabel${i}`, [cx, cy - 27], [110, 25], '', 16, PALETTE.inkText),
+      hit(`CardHit${i}`, [cx, cy], [110, 84]),
     );
   }
 

@@ -25,8 +25,8 @@ M.COORDS = {
     battle_hud_left = {x = -372, w = 496}, battle_hud_right = {x = 372, w = 496},
     lobby_mascot_x = {-516, -400, -285, 285, 400, 516}, lobby_mascot_y = -237,
     settlement_x = {-280, -140, 0, 140, 280}, settlement_y = 16,
-    codex_grid_x = {-356, -242, -128, -14, 100, -356, -242, -128, -14, 100},
-    codex_grid_y = {88, 88, 88, 88, 88, -74, -74, -74, -74, -74},
+    codex_grid_x = {-270, -149, -28, 93},
+    codex_grid_y = {136, 38, -60, -158},
     codex_preview_x = 346, codex_preview_y = 136,
     standings_row_y = {186, 134, 82, 30, -22, -74, -126, -178},
 }
@@ -148,9 +148,7 @@ M.strip_leading_trigger = petpedia.strip_leading_trigger
 M.STRETCH_PLATES = {
     "SettlementBase/CardPaper", "SettlementBase/HeaderRibbon", "SettlementBase/Showcase",
     "PetpediaBase/BookPaper", "PetpediaBase/DetailStage",
-    "PetpediaBase/RowDieBg1", "PetpediaBase/RowDieBg2",
-    "PetpediaBase/Card1", "PetpediaBase/Card2", "PetpediaBase/Card3", "PetpediaBase/Card4", "PetpediaBase/Card5",
-    "PetpediaBase/Card6", "PetpediaBase/Card7", "PetpediaBase/Card8", "PetpediaBase/Card9", "PetpediaBase/Card10",
+    "PetpediaBase/RowDieBg1", "PetpediaBase/RowDieBg2", "PetpediaBase/RowDieBg3", "PetpediaBase/RowDieBg4",
     "TopHud/GoldBg", "TopHud/LivesBg", "TopHud/WinsBg", "TopHud/RoundBg",
     "TopHud/BtnStandingsBg", "TopHud/BtnCodexBg", "TopHud/BtnSettingsBg", "TopHud/BtnLobbyBg",
     "LobbyFront/BtnRoomBg", "LobbyFront/BtnArenaBg", "LobbyFront/BtnContinueBg",
