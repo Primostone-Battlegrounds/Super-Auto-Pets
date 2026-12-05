@@ -397,14 +397,15 @@ local function tick_press_pops(dt)
     end
 end
 
-local press_overlay, press_settings_more
+local press_overlay, press_settings_more, press_battle_menu
 local function refresh_all()
     if not app or not stage then return end
     local vm = app.view_model()
     local scr = vm.screen
-    if scr ~= last_screen or vm.active_overlay ~= press_overlay or vm.settings_more ~= press_settings_more then
+    if scr ~= last_screen or vm.active_overlay ~= press_overlay or vm.settings_more ~= press_settings_more
+        or vm.battle_menu_open ~= press_battle_menu then
         reset_press_pops()
-        press_overlay, press_settings_more = vm.active_overlay, vm.settings_more
+        press_overlay, press_settings_more, press_battle_menu = vm.active_overlay, vm.settings_more, vm.battle_menu_open
     end
     if last_screen == "battle" and scr ~= "battle" and scr ~= "settlement" and audio then audio.stop() end
     last_screen = scr

@@ -470,10 +470,8 @@ function buildBattleFront() {
     // Top-center 5-key playback bar (80x78, gap 36, Y = +303; BtnNext repurposed as AUTOPLAY)
     ...btnBattleKey('BtnPrev', [kx[0], ky], ksz, IMG.prevIcon, '后退'),
     ...btnBattleKey('BtnPause', [kx[1], ky], ksz, IMG.pauseIcon, '暂停'),
-    ...btnBattleKey('BtnNext', [kx[2], ky], ksz, IMG.nextIcon, '自动开'),
-    ...btnFlat('BtnSpeed', [kx[3], ky], ksz, '1x', IMG.roundedPlate, PALETTE.floatDark, PALETTE.creamText, 22, {
-      bgOpts: { opacity: 0.72 },
-    }),
+    ...btnBattleKey('BtnNext', [kx[2], ky], ksz, IMG.repeatIcon, '自动开'),
+    ...btnBattleKey('BtnSpeed', [kx[3], ky], ksz, IMG.fastForwardIcon, '1x 速'),
     ...btnBattleKey('BtnSkip', [kx[4], ky], ksz, IMG.skipIcon, '跳过'),
 
     // Compact narrative / coach banner (hidden on routine combat)
@@ -619,9 +617,11 @@ function buildPetpediaFront() {
 
 function buildBattleMenu() {
   return container('BattleMenu', [489, 202], [256, 136], [
-    img('MenuBg', [0, 0], [256, 136], PALETTE.parchment, IMG.parchment),
-    ...btnFlat('BtnBattleReplay', [0, 28], [224, 48], '重播战斗', IMG.roundedPlate, PALETTE.actionGreen, PALETTE.creamText, 19, { outline: true }),
-    ...btnSecondary('BtnBattleLobby', [0, -28], [224, 48], '返回大厅', 19),
+    img('MenuBg', [0, 0], [256, 136], PALETTE.parchment, IMG.roundedPlate),
+    ...btnFlat('BtnBattleReplay', [0, 28], [224, 48], '重播战斗', IMG.roundedPlate, PALETTE.actionGreen, PALETTE.creamText, 19, { labelX: 13 }),
+    img('BtnBattleReplayIcon', [-55, 28], [20, 20], PALETTE.creamText, IMG.replayIcon),
+    ...btnSecondary('BtnBattleLobby', [0, -28], [224, 48], '返回大厅', 19, { labelX: 13, plateTint: PALETTE.hudBadgeBg, textColour: PALETTE.inkText }),
+    img('BtnBattleLobbyIcon', [-55, -28], [20, 20], PALETTE.inkText, IMG.exitArrow),
   ], { visible: false, active: false });
 }
 

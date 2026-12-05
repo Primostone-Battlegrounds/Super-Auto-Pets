@@ -467,12 +467,20 @@ test('Turtle Baton 2 preserves 13-slot PortraitPool, 44L Tooltip, Z-order bases,
 
     // 5 Battle keys (80x78 at X=-232,-116,0,+116,+232, Y=+303) & bottom Battle HUD with independent enemy columns
     const bf = at(layout, 'Stage/BattleFront');
-    const keyHits = ['BtnPrevHit', 'BtnPauseHit', 'BtnNextHit', 'BtnSpeedHit', 'BtnSkipHit'];
-    keyHits.forEach((name, idx) => {
-      const node = bf.children.find(c => c.name === name);
-      assert.ok(node, `${label} BattleFront missing ${name}`);
-      assert.deepEqual(node.position, [LAYOUT_COORDS.battleKeysX[idx], LAYOUT_COORDS.battleKeysY], `${label} ${name} pos`);
-      assert.deepEqual(node.size, [80, 78], `${label} ${name} size`);
+    const keys = [['Prev', 100104], ['Pause', 101019], ['Next', 100174], ['Speed', 101017], ['Skip', 101045]];
+    keys.forEach(([key, image], idx) => {
+      const prefix = `Stage/BattleFront/Btn${key}`;
+      const hit = at(layout, `${prefix}Hit`);
+      const caption = at(layout, `${prefix}Label`);
+      const icon = at(layout, `${prefix}Icon`);
+      const [x, y] = [LAYOUT_COORDS.battleKeysX[idx], LAYOUT_COORDS.battleKeysY];
+      assert.deepEqual(hit.position, [x, y], `${label} Btn${key}Hit pos`);
+      assert.deepEqual(hit.size, [80, 78], `${label} Btn${key}Hit size`);
+      assert.deepEqual(caption.position, [x, y + 18]);
+      assert.equal(caption.text.fontSize, 13);
+      assert.deepEqual(icon.position, [x, y - 12]);
+      assert.deepEqual(icon.size, [24, 24]);
+      assert.equal(icon.image, image);
     });
     for (const hudName of ['PlayerTag', 'EnemyTag', 'EnemyHeartVal', 'EnemyWinVal', 'EnemyRoundVal']) {
       const node = bf.children.find(c => c.name === hudName);

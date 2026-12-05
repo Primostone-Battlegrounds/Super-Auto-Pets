@@ -113,6 +113,8 @@ M.ICON_ID = {
     reticle = 100203,
     pause = 101019,
     play = 101018,
+    battle_repeat = 100174,
+    battle_step = 101045,
     rounded_plate = 106007,
     skull = 102034,
     crown = 102024,
@@ -1175,7 +1177,7 @@ local BF_CHROME_ON = {
     "BtnPrevBg", "BtnPrevLabel", "BtnPrevHit",
     "BtnPauseBg", "BtnPauseLabel", "BtnPauseHit",
     "BtnNextBg", "BtnNextLabel", "BtnNextHit",
-    "BtnSpeedBg", "BtnSpeedLabel", "BtnSpeedHit",
+    "BtnSpeedBg", "BtnSpeedLabel", "BtnSpeedIcon", "BtnSpeedHit",
     "BtnSkipBg", "BtnSkipLabel", "BtnSkipHit",
     "PlayerTag", "EnemyTag",
 }
@@ -1183,6 +1185,7 @@ local BF_CHROME_DYN = {
     "EventText", "EnemyHeartVal", "EnemyWinVal", "EnemyRoundVal",
     "Pop1", "Pop2", "Pop3", "Pop4",
 }
+local battle_icon_x, battle_icon_y = M.COORDS.battle_keys_x, M.COORDS.battle_keys_y - 12
 local BF_AIM_DEFAULTS = {
     {"SkillGlow1", 106056, -109, -112, 169, 135, "#FFE85C", 217, false},
     {"SkillGlow2", 106056, 109, -112, 169, 135, "#FFE85C", 217, false},
@@ -1195,10 +1198,10 @@ local BF_AIM_DEFAULTS = {
     {"EnemyHeartIcon", 103102, 358, -322, 22, 22, "#FFFFFF", 255, false},
     {"EnemyWinIcon", 105115, 444, -322, 22, 22, "#FFFFFF", 255, false},
     {"EnemyRoundIcon", 103139, 538, -322, 22, 22, "#FFFFFF", 255, false},
-    {"BtnPrevIcon", 100104, -232, 315, 26, 26, "#FFFDF7", 255, true},
-    {"BtnPauseIcon", 101019, -116, 315, 26, 26, "#FFFDF7", 255, true},
-    {"BtnNextIcon", 100103, 0, 315, 26, 26, "#FFFDF7", 255, true},
-    {"BtnSkipIcon", 101045, 232, 315, 26, 26, "#FFFDF7", 255, true},
+    {"BtnPrevIcon", 100104, battle_icon_x[1], battle_icon_y, 24, 24, "#FFFDF7", 255, true},
+    {"BtnPauseIcon", M.ICON_ID.pause, battle_icon_x[2], battle_icon_y, 24, 24, "#FFFDF7", 255, true},
+    {"BtnNextIcon", M.ICON_ID.battle_repeat, battle_icon_x[3], battle_icon_y, 24, 24, "#FFFDF7", 255, true},
+    {"BtnSkipIcon", 101045, battle_icon_x[5], battle_icon_y, 24, 24, "#FFFDF7", 255, true},
 }
 
 local bf_aim_dirty = setmetatable({}, {__mode = "k"})

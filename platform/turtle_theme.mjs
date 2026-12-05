@@ -67,7 +67,8 @@ export const IMG = {
   prevIcon: 100104,
   pauseIcon: 101019,
   playIcon: 101018,
-  nextIcon: 100103,
+  repeatIcon: 100174,
+  fastForwardIcon: 101017,
   skipIcon: 101045,
   codexIcon: 100201,
   settingsIcon: 100161,
@@ -348,17 +349,17 @@ export function btnIconOrange(name, position, size, iconId, opts = {}) {
   ];
 }
 
-// Battle 5-key playback button (80x78): translucent dark blue-slate Bg + top Icon + bottom Label + Hit (4 controls).
+// Battle playback key (80x78) with its caption above the playback symbol.
 export function btnBattleKey(name, position, size, iconId, label, opts = {}) {
   const [x, y] = position;
-  const iconSize = opts.iconSize ?? [26, 26];
+  const iconSize = opts.iconSize ?? [24, 24];
   const plateTint = opts.plateTint ?? PALETTE.floatDark;
   const plateOpacity = opts.plateOpacity ?? 0.72;
   const iconTint = opts.iconTint ?? PALETTE.creamText;
   return [
     img(`${name}Bg`, position, size, plateTint, IMG.roundedPlate, { opacity: plateOpacity, ...opts.bgOpts }),
-    img(`${name}Icon`, [x, y + 12], iconSize, iconTint, iconId, opts.iconOpts),
-    txt(`${name}Label`, [x, y - 21], [Math.max(64, size[0] - 4), 34], label, 13, PALETTE.creamText, {
+    img(`${name}Icon`, [x, y - 12], iconSize, iconTint, iconId, opts.iconOpts),
+    txt(`${name}Label`, [x, y + 18], [size[0] - 4, 34], label, 13, PALETTE.creamText, {
       minFontSize: 13,
       bold: true,
       ...opts.txtOpts,
