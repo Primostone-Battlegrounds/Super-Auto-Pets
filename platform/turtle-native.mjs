@@ -197,6 +197,11 @@ function rewriteRequires(source, relativePath, parse, validModules, loaderName) 
   return source;
 }
 
+const tightLuaOperators = new Set(['+', '-', '*', '/', '%', '^', '#', '&', '|', '~', '<', '>']);
+const joinedLuaTokens = new Set(['--', '//', '<<', '>>', '<=', '>=', '~=', '==']);
+// An opening bracket is excluded because joining '[' can start a long string.
+const luaDelimiters = `,;{}()]'"`;
+
 function compactLuaLine(line) {
   let out = '';
   let i = 0;
@@ -225,13 +230,16 @@ function compactLuaLine(line) {
       const prev = out[out.length - 1] || '';
       const next = line[i] || '';
       if (!prev || !next) continue;
-      if (',;{('.includes(prev) || ',;})'.includes(next)) continue;
+      if (luaDelimiters.includes(prev) || luaDelimiters.includes(next)) continue;
       if (
         (prev === '=' && next !== '=' && next !== '[')
         || (next === '=' && prev !== '=' && prev !== '~' && prev !== '<' && prev !== '>' && prev !== '[')
       ) {
         continue;
       }
+      // Keep boundaries that could form a compound operator, comment or number exponent.
+      const joinsTokens = joinedLuaTokens.has(prev + next) || (/[eEpP]/.test(prev) && '+-'.includes(next));
+      if (!joinsTokens && (tightLuaOperators.has(prev) || tightLuaOperators.has(next))) continue;
       out += ' ';
       continue;
     }
@@ -242,15 +250,24 @@ function compactLuaLine(line) {
 }
 
 function stripLuaCommentsAndIndent(source, parse) {
-  const ast = parse(source, { luaVersion: '5.3', comments: true, ranges: true });
+  let hasVerbatimString = false;
+  const ast = parse(source, {
+    luaVersion: '5.3', comments: true, ranges: true,
+    onCreateNode(node) {
+      if (node.type === 'StringLiteral' && (node.raw.startsWith('[') || node.raw.includes('\n'))) {
+        hasVerbatimString = true;
+      }
+    },
+  });
+  // Per-line compaction would change whitespace inside these string tokens.
+  if (hasVerbatimString) return source;
   let out = source;
   for (const comment of (ast.comments ?? []).slice().sort((a, b) => b.range[0] - a.range[0])) {
-    out = out.slice(0, comment.range[0]) + out.slice(comment.range[1]);
+    const [start, end] = comment.range;
+    const separator = out.slice(start, end).replace(/[^\n]+/g, ' ');
+    out = out.slice(0, start) + separator + out.slice(end);
   }
-  const hasLongString = /\[=*\[/.test(out);
-  const lines = out.split('\n').map(line => (
-    hasLongString ? line.replace(/[ \t]+$/, '') : compactLuaLine(line.trim())
-  ));
+  const lines = out.split('\n').map(line => compactLuaLine(line.trim()));
   const compact = lines.filter(line => line.length > 0).join('\n');
   parse(compact, { luaVersion: '5.3' });
   return compact;

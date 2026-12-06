@@ -48,20 +48,31 @@ local function test_native_first_battle_button()
         new_portrait_pool = function() return {clear_all = noop} end,
         new_audio = noop,
     }, {__index = require("turtle_ui_common")})
-    local overlays = setmetatable({render_lobby = noop, render_settlement = noop},
+    local function show_panel(panel)
+        return function(mounted_stage)
+            common.set_vis(mounted_stage:GetChild(panel), true)
+        end
+    end
+    local overlays = setmetatable({
+        render_lobby = show_panel("LobbyFront"), render_settlement = show_panel("SettlementFront"),
+    },
         {__index = require("turtle_ui_overlays")})
+    local show_battle = show_panel("BattleFront")
     local client
     local package_mock = {
         ui_common = common,
         ui_shop = {
             render_hud = noop,
-            render = noop,
+            render = show_panel("ShopFront"),
             reset_juice = noop,
             has_active_juice = function() return false end,
             food_slot_count = require("turtle_ui_shop").food_slot_count,
         },
         ui_overlays = overlays,
-        ui_battle = {render = function() rendered_battles = rendered_battles + 1 end},
+        ui_battle = {render = function(mounted_stage)
+            rendered_battles = rendered_battles + 1
+            show_battle(mounted_stage)
+        end},
         create_client = function(opts)
             client = client_mod.new(opts)
             local wrapped = {raw = client}

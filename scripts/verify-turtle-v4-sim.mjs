@@ -219,13 +219,8 @@ function loadNativeProject(gilPath, uiName) {
 }
 
 const { project, scripts, controlCount, scriptParameters, hasDuelControl } = loadNativeProject(mapPath, turtleInterface);
-let overlayLoaded = null;
-try {
-  overlayLoaded = loadNativeProject(mapPath, turtleOverlayInterface);
-} catch {
-  overlayLoaded = null;
-}
-const overlayControlCount = overlayLoaded?.controlCount ?? 0;
+const overlayLoaded = loadNativeProject(mapPath, turtleOverlayInterface);
+const overlayControlCount = overlayLoaded.controlCount;
 const totalControlCount = controlCount + overlayControlCount;
 const mapSha256 = createHash('sha256').update(fs.readFileSync(mapPath)).digest('hex');
 const manifestPath = path.join(path.dirname(mapPath), 'BUILD.json');
@@ -245,10 +240,8 @@ if (buildStartupLog) {
 }
 // Physical controls count toward the group allocations and combined budget.
 assert.ok(controlCount <= WIDGET_BUDGET_CAP, `Primary control count ${controlCount} exceeds ${WIDGET_BUDGET_CAP} budget!`);
-if (overlayLoaded) {
-  assert.ok(overlayControlCount <= OVERLAY_WIDGET_BUDGET_CAP, `Overlay control count ${overlayControlCount} exceeds ${OVERLAY_WIDGET_BUDGET_CAP} budget!`);
-  assert.ok(totalControlCount <= TOTAL_WIDGET_BUDGET_CAP, `Combined control count ${totalControlCount} exceeds ${TOTAL_WIDGET_BUDGET_CAP} budget!`);
-}
+assert.ok(overlayControlCount <= OVERLAY_WIDGET_BUDGET_CAP, `Overlay control count ${overlayControlCount} exceeds ${OVERLAY_WIDGET_BUDGET_CAP} budget!`);
+assert.ok(totalControlCount <= TOTAL_WIDGET_BUDGET_CAP, `Combined control count ${totalControlCount} exceeds ${TOTAL_WIDGET_BUDGET_CAP} budget!`);
 
 const origMount = LuaRuntime.prototype.mountScript;
 LuaRuntime.prototype.mountScript = function mountWithParams(options) {
@@ -256,23 +249,19 @@ LuaRuntime.prototype.mountScript = function mountWithParams(options) {
   return origMount.call(this, { ...options, params: scriptParameters[name] ?? {} });
 };
 
-let activeCanvasId = 'pc-16-9';
-if (overlayLoaded) {
-  const origAddRoot = LuaRuntime.prototype.addRoot;
-  LuaRuntime.prototype.addRoot = function addRootWithOverlay(spec) {
-    if (spec?.name === turtleInterface && this.roots.length === 0) {
-      const overlaySpec = compileProject(overlayLoaded.project, [], activeCanvasId).root;
-      const primaryRoot = origAddRoot.call(this, { ...spec, scripts: [] });
-      origAddRoot.call(this, overlaySpec);
-      this.mountSpecScripts(spec, primaryRoot);
-      return primaryRoot;
-    }
-    return origAddRoot.call(this, spec);
-  };
-}
+const overlayMount = {
+  source: 'gil_readback', timing: 'late_after_entry_start', simulatedPlatformMount: true,
+  provesOfficialPlatformMount: false, pathFallback: false,
+};
 function startPlaySession(proj, opts) {
-  activeCanvasId = opts?.canvasId || 'pc-16-9';
-  return simSession.startPlay(proj, opts);
+  const session = simSession.startPlay(proj, opts);
+  assert.ok(session.runtimes.every(runtime => runtime.roots.length === 1
+    && runtime.logs.some(log => log.text === 'AUTO_PETS_LOBBY client_start')), 'entry must start with only Group 1');
+  for (let i = 0; i < 6; i++) simSession.stepPlay(session, 1 / 60);
+  const overlaySpec = compileProject(overlayLoaded.project, [], opts.canvasId || 'pc-16-9').root;
+  for (const runtime of session.runtimes) runtime.addRoot(overlaySpec);
+  for (let i = 0; i < 18; i++) simSession.stepPlay(session, 1 / 60);
+  return session;
 }
 
 const imageAssets = new ImageAssetStore({
@@ -285,6 +274,9 @@ function countExitRequests(session) {
 }
 
 function makeHelpers(session) {
+  const hits = new Map();
+  const paints = new Map();
+  const checkpoints = new Set();
   const findControlOptional = trail => {
     const parts = trail.split('/');
     for (const root of session.runtime.roots) {
@@ -293,20 +285,6 @@ function makeHelpers(session) {
         node = node?.children.find(c => c.name === part);
       }
       if (node) return node;
-    }
-    if (parts[0] === 'Stage' && session.runtime.roots.length > 1) {
-      const candidates = [['Stage2', ...parts.slice(1)]];
-      if (parts[1] === 'PetpediaFront' && parts.length === 3) {
-        candidates.push(['Stage2', 'PetpediaFront', 'CodexTabs', parts[2]]);
-        candidates.push(['Stage2', 'PetpediaFront', 'CodexGrid', parts[2]]);
-      }
-      for (const alt of candidates) {
-        let node = session.runtime.roots[1];
-        for (const part of alt) {
-          node = node?.children.find(c => c.name === part);
-        }
-        if (node) return node;
-      }
     }
     return null;
   };
@@ -338,7 +316,30 @@ function makeHelpers(session) {
     simSession.injectPlayPointer(session, 'down', r.cx, r.cy);
     simSession.injectPlayPointer(session, 'up', r.cx, r.cy);
     simSession.stepPlay(session, 1 / 60);
+    hits.set(trail, { path: trail, controlId: c.Id, hitId: hit.Id });
   };
+
+  const readPaint = () => {
+    const boxes = simSession.runtimeLayout(session);
+    const painted = new Map(simSession.paintList(session, boxes).map(item => [item.id, item]));
+    return trail => painted.get(findControl(trail).Id) ?? null;
+  };
+  const checkPaint = trail => {
+    const painted = readPaint()(trail);
+    assert.ok(painted, `Expected active painted control at ${trail}`);
+    const witness = { path: trail, controlId: findControl(trail).Id, paintedId: painted.id, activeInHierarchy: true };
+    if (painted.kind === 'textbox') {
+      assert.ok(painted.text.trim() && painted.textLayout?.fits && painted.textLayout.visibleLineCount > 0,
+        `Expected readable painted text at ${trail}: ${painted.text}`);
+      witness.visibleLines = painted.textLayout.visibleLineCount;
+    }
+    paints.set(trail, witness);
+  };
+  const checked = (id, ...paths) => {
+    for (const trail of paths) checkPaint(trail);
+    checkpoints.add(id);
+  };
+  const semanticEvidence = () => ({ hits: [...hits.values()], paints: [...paints.values()], checkpoints: [...checkpoints] });
 
   function readText(trail) {
     const text = findControl(trail).text;
@@ -353,11 +354,22 @@ function makeHelpers(session) {
       if (name === 'AP_AuthAction' && values[3] === 2 && values[4] === 1) return 'duel';
     };
     const readyRequests = () => session.server.inbound().slice(inboundStart).filter(readyMode);
-    const overlay = 'Stage/Overlays/';
+    const overlay = 'Stage2/Overlays/';
     click('Stage/ShopFront/BtnBattleHit');
-    assert.equal(findControl('Stage/Overlays').visible, true, 'First battle must open the team name picker');
-    assert.equal(findControl('Stage/Overlays/Scrim').visible, true, 'Baton 2: TeamNamePicker shows modal Scrim');
-    assert.equal(findControl('Stage/Overlays/ScrimHit').active, true, 'Baton 2: TeamNamePicker activates Overlays/ScrimHit to block underlying clicks');
+    if (!isServerDuel) {
+      assert.equal(readText(overlay + 'ModalTitle'), '为你的战队命名');
+      checkPaint(overlay + 'ModalTitle');
+      const battleRect = screenRect(findControl('Stage/ShopFront/BtnBattleHit'));
+      assert.notEqual(simSession.hitPlayControl(session, battleRect.cx, battleRect.cy)?.Id,
+        findControl('Stage/ShopFront/BtnBattleHit').Id, 'naming masks the old battle button');
+      click(overlay + 'BtnCloseHit');
+      assert.equal(readPaint()(overlay + 'ModalTitle'), null, 'cancelled naming title must stop painting');
+      checked('name_cancel', 'Stage/TopHud/RoundVal');
+      click('Stage/ShopFront/BtnBattleHit');
+    }
+    assert.equal(findControl('Stage2/Overlays').visible, true, 'First battle must open the team name picker');
+    assert.equal(findControl('Stage2/Overlays/Scrim').visible, true, 'Baton 2: TeamNamePicker shows modal Scrim');
+    assert.equal(findControl('Stage2/Overlays/ScrimHit').active, true, 'Baton 2: TeamNamePicker activates Overlays/ScrimHit to block underlying clicks');
     assert.equal(readText(overlay + 'ModalTitle'), '为你的战队命名');
     assert.equal(readText(overlay + 'BtnCloseLabel'), '再想想');
     assert.equal(readText(overlay + 'BtnCycleComboLabel'), '换个组合');
@@ -380,13 +392,20 @@ function makeHelpers(session) {
     click(overlay + 'SettingsBody/ToggleShakeHit');
     const selected = prefixes[0] + suffixes[0];
     assert.equal(readText(overlay + 'NamePreviewText'), selected);
+    if (!isServerDuel) checkPaint(overlay + 'NamePreviewText');
     assert.equal(readyRequests().length, 0, 'Naming must not send READY before confirmation');
+    const commitRect = screenRect(commit);
     click(overlay + 'NameCommitHit');
     const ready = readyRequests();
     assert.equal(ready.length, isServerDuel ? 1 : 0, `Unexpected READY count after ${mode} name confirmation`);
     if (isServerDuel) {
       assert.equal(readyMode(ready[0]), 'duel', 'READY must target Friend Duel');
       assert.equal(ready[0].playerIndex, 1, 'READY must come from Player 1');
+    } else {
+      assert.notEqual(simSession.hitPlayControl(session, commitRect.cx, commitRect.cy)?.Id, commit.Id,
+        'submitted naming confirmation must no longer be hit-testable');
+      assert.equal(readText('Stage/BattleFront/PlayerTag').trim(), selected);
+      checked('name_commit_once', 'Stage/BattleFront/PlayerTag');
     }
     return selected;
   };
@@ -435,9 +454,9 @@ function makeHelpers(session) {
       }
     }
 
-    const overlaysVisible = findControl('Stage/Overlays')?.visible === true;
+    const overlaysVisible = findControl('Stage2/Overlays')?.visible === true;
     const hitLayer = overlaysVisible
-      ? activeHits.filter(h => (h.trail.startsWith('Stage/Overlays/') || h.trail.startsWith('Stage2/Overlays/')) && !h.trail.endsWith('/ScrimHit'))
+      ? activeHits.filter(h => h.trail.startsWith('Stage2/Overlays/') && !h.trail.endsWith('/ScrimHit'))
       : activeHits;
     const overlaps = [];
     for (let i = 0; i < hitLayer.length; i++) {
@@ -513,13 +532,58 @@ function makeHelpers(session) {
   };
 
   return {
-    findControlOptional, findControl, screenRect, click, readText,
+    findControlOptional, findControl, screenRect, click, readText, checked, semanticEvidence, readPaint,
     startNamedBattle, auditAndCapture, assertLifeRibbon, assertFrontSignPaint, assertShopAnchor,
   };
 }
 
 const report = [];
 const modeReceipts = {};
+const arenaByCanvas = {};
+const roomByCanvas = {};
+
+function playMatchToTerminal(helpers, mode, needsName) {
+  const { readPaint, click, readText, startNamedBattle, checked } = helpers;
+  const settlement = 'Stage2/SettlementFront/';
+  const shopBattle = 'Stage/ShopFront/BtnBattleHit';
+  for (let attempt = 0; attempt < 50; attempt++) {
+    let projected = readPaint();
+    if (!projected(settlement + 'ModeBadge') && !projected('Stage/BattleFront/PlayerTag')) {
+      const vacancy = [1, 2, 3, 4, 5].find(i => !projected(`Stage/TeamFront/Team${i}/AtkVal`));
+      if (vacancy && Number(readText('Stage/TopHud/GoldVal')) >= 3) {
+        click('Stage/OfferFront/Offer1/Hit');
+        click(`Stage/TeamFront/Team${vacancy}/Hit`);
+      }
+      if (needsName) {
+        startNamedBattle(mode);
+        needsName = false;
+      } else {
+        click(shopBattle);
+      }
+      projected = readPaint();
+    }
+    if (projected('Stage/BattleFront/PlayerTag')) {
+      click('Stage/BattleFront/BtnSkipHit');
+      projected = readPaint();
+    }
+    assert.ok(projected(settlement + 'ModeBadge'), 'battle must progress to painted settlement');
+    if (readText(settlement + 'BtnNextRoundLabel') === '再来一局') {
+      checked('terminal', settlement + 'ResultTitle');
+      if (mode === 'solo_room') {
+        click(settlement + 'BtnFastForwardHit');
+        checked('room_final_standings', 'Stage2/StandingsTable/Row1Rank');
+        click('Stage2/Overlays/BtnCloseHit');
+      }
+      click(settlement + 'BtnNextRoundHit');
+      assert.match(readText('Stage/TopHud/RoundVal'), /第1轮/);
+      assert.equal(readText('Stage/TopHud/GoldVal'), '10');
+      checked('terminal_restart', 'Stage/TopHud/RoundVal');
+      return;
+    }
+    click(settlement + 'BtnNextRoundHit');
+  }
+  assert.fail(`${mode} failed to complete a match within 50 more rounds`);
+}
 
 // === 1. Single-Player Arena on BOTH pc-16-9 (1600x900) and mobile-16-9 (1280x720) ===
 for (const cfg of [
@@ -533,10 +597,11 @@ for (const cfg of [
   }
   assert.equal(session.mountError, null, `Arena mountError (${cfg.tag}): ${session.mountError}`);
   for (let i = 0; i < 6; i++) simSession.stepPlay(session, 1 / 60);
+  const helpers = makeHelpers(session);
   const {
     findControlOptional, findControl, screenRect, click, readText, startNamedBattle,
-    auditAndCapture, assertLifeRibbon, assertFrontSignPaint, assertShopAnchor,
-  } = makeHelpers(session);
+    auditAndCapture, assertLifeRibbon, assertFrontSignPaint, assertShopAnchor, checked, semanticEvidence,
+  } = helpers;
 
   // Verify compile-time friendDuel UI stripping in Lobby
   assert.equal(Boolean(findControlOptional('Stage/LobbyFront/BtnDuelHit')), friendDuel,
@@ -548,10 +613,10 @@ for (const cfg of [
   // TASK-68 + Baton 2: Verify Lobby -> Petpedia -> Lobby entry & clean return
   if (cfg.canvasId === 'pc-16-9') {
     click('Stage/LobbyFront/BtnCodexHit');
-    assert.equal(findControl('Stage/PetpediaFront').visible, true, 'TASK-68: Lobby BtnCodexHit must open Petpedia');
+    assert.equal(findControl('Stage2/PetpediaFront').visible, true, 'TASK-68: Lobby BtnCodexHit must open Petpedia');
     assert.equal(findControl('Stage/OfferFront').visible, false, 'Petpedia hides OfferFront');
     assert.equal(findControl('Stage/TeamFront').visible, true, 'TASK-68: Petpedia from Lobby shows graphical detail badges');
-    click('Stage/PetpediaFront/BtnCloseHit');
+    click('Stage2/PetpediaFront/CodexTabs/BtnCloseHit');
     assert.equal(findControl('Stage/LobbyFront').visible, true, 'TASK-68: Closing Petpedia from Lobby returns to Lobby');
     assert.equal(findControl('Stage/OfferFront').visible, false, 'TASK-68: Returning to Lobby hides OfferFront');
     assert.equal(findControl('Stage/TeamFront').visible, false, 'TASK-68: Returning to Lobby hides TeamFront');
@@ -560,32 +625,32 @@ for (const cfg of [
   // Verify Lobby Guide Quick-Ref Card (clean concise copy, zero 10 金币 / 1~5 号位)
   if (cfg.canvasId === 'pc-16-9') {
     click('Stage/LobbyFront/BtnGuideHit');
-    assert.equal(findControl('Stage/Overlays').visible, true, 'BtnGuideHit must open Visual Quick-Ref Card');
-    assert.equal(readText('Stage/Overlays/ModalTitle'), '玩法指引');
-    const guideText = readText('Stage/Overlays/GuideBody');
+    assert.equal(findControl('Stage2/Overlays').visible, true, 'BtnGuideHit must open Visual Quick-Ref Card');
+    assert.equal(readText('Stage2/Overlays/ModalTitle'), '玩法指引');
+    const guideText = readText('Stage2/Overlays/GuideBody');
     assert.ok(!guideText.includes('10 金币'), 'Guide Quick-Ref must not hardcode 10 金币');
     assert.ok(!guideText.includes('1~5 号位'), 'Guide Quick-Ref must not use 1~5 号位 jargon');
     report.push(await auditAndCapture(`sim-guide-${cfg.tag}.png`, `Guide Quick-Ref (${cfg.tag})`));
-    click('Stage/Overlays/BtnCloseHit');
-    assert.equal(findControl('Stage/Overlays').visible, false);
+    click('Stage2/Overlays/BtnCloseHit');
+    assert.equal(findControl('Stage2/Overlays').visible, false);
   }
 
   // Lobby Solo Exit modal verification (WS4 tiered early-exit warning + Confirm sends one stage exit request)
   const exitBefore = countExitRequests(session);
   click('Stage/LobbyFront/BtnExitHit');
-  assert.equal(findControl('Stage/Overlays').visible, true, 'BtnExitHit must open Exit modal');
-  assert.match(readText('Stage/Overlays/ModalTitle'), /退出游戏|提前退出提示/);
-  assert.match(readText('Stage/Overlays/GuideBody'), /提前离场|千星官方退出结算/);
-  assert.equal(readText('Stage/Overlays/BtnCloseLabel'), '留在这里');
-  assert.equal(findControl('Stage/Overlays/BtnConfirmLabel').visible, true, 'Solo exit modal must show BtnConfirm');
-  assert.equal(readText('Stage/Overlays/BtnConfirmLabel'), '确认退出');
-  click('Stage/Overlays/BtnCloseHit');
-  assert.equal(findControl('Stage/Overlays').visible, false, 'BtnCloseHit must close Solo Exit modal');
+  assert.equal(findControl('Stage2/Overlays').visible, true, 'BtnExitHit must open Exit modal');
+  assert.match(readText('Stage2/Overlays/ModalTitle'), /退出游戏|提前退出提示/);
+  assert.match(readText('Stage2/Overlays/GuideBody'), /提前离场|千星官方退出结算/);
+  assert.equal(readText('Stage2/Overlays/BtnCloseLabel'), '留在这里');
+  assert.equal(findControl('Stage2/Overlays/BtnConfirmLabel').visible, true, 'Solo exit modal must show BtnConfirm');
+  assert.equal(readText('Stage2/Overlays/BtnConfirmLabel'), '确认退出');
+  click('Stage2/Overlays/BtnCloseHit');
+  assert.equal(findControl('Stage2/Overlays').visible, false, 'BtnCloseHit must close Solo Exit modal');
   assert.equal(findControl('Stage/LobbyFront').visible, true, 'BtnCloseHit must keep player in Lobby');
   assert.equal(countExitRequests(session), exitBefore, 'Cancel must not send an exit request');
   click('Stage/LobbyFront/BtnExitHit');
-  click('Stage/Overlays/BtnConfirmHit');
-  assert.equal(findControl('Stage/Overlays').visible, false, 'BtnConfirmHit must close Solo Exit modal');
+  click('Stage2/Overlays/BtnConfirmHit');
+  assert.equal(findControl('Stage2/Overlays').visible, false, 'BtnConfirmHit must close Solo Exit modal');
   assert.equal(countExitRequests(session), exitBefore + 1, 'Solo Confirm Exit must send one exit request');
 
   // Arena Shop: non-blocking 3-step Round-1 coach (ZERO blocking modal wall!), strictly contextual Freeze & Sell
@@ -596,9 +661,10 @@ for (const cfg of [
     [],
     'Arena must start locally without transmitting AP_GameChooseMode',
   );
-  assert.equal(findControl('Stage/Overlays').visible, false, 'First Arena entry must NOT open a blocking modal wall');
+  assert.equal(findControl('Stage2/Overlays').visible, false, 'First Arena entry must NOT open a blocking modal wall');
   assert.equal(findControl('Stage/TopHud/RoundIcon').visible, true, 'TopHud RoundIcon (hourglass) must be visible');
   assert.match(readText('Stage/TopHud/RoundVal'), /第1轮/, 'Arena must start at Round 1');
+  checked('lobby_shop', 'Stage/TopHud/RoundVal');
   assert.match(readText('Stage/ShopFront/ToastBar'), /引导 1\/3/, 'Round-1 non-blocking coach Step 1 must appear in ToastBar');
   assert.equal(findControl('Stage/ShopFront/BtnCoachSkipLabel').visible, true, 'BtnCoachSkip must be visible during coach');
   assert.equal(findControl('Stage/ShopFront/BtnCtxActionBg').visible, false, 'BtnCtxAction must be hidden when nothing is selected');
@@ -730,8 +796,9 @@ for (const cfg of [
   assert.equal(readText('Stage/BattleFront/BtnNextLabel'), '手动步');
   assert.equal(findControl('Stage/BattleFront/BtnNextIcon').imageId, 100181, 'Manual playback must show a plain triangle');
   assert.equal(findControl('Stage/BattleFront/BtnSkipIcon').imageId, 101045, 'Skip must keep its terminal-bar symbol');
+  checked('battle_playback', 'Stage/BattleFront/BtnNextLabel');
 
-  const battleMenu = 'Stage/BattleMenu';
+  const battleMenu = 'Stage2/BattleMenu';
   click('Stage/TopHud/BtnLobbyHit');
   const { paint: menuPaint } = simSession.playSnapshot(session, { paint: true });
   const panel = findControl(battleMenu + '/MenuBg');
@@ -750,10 +817,10 @@ for (const cfg of [
     report.push(await auditAndCapture(`sim-battle-menu-${cfg.tag}.png`, `Battle Menu (${cfg.tag})`));
   }
   click(battleMenu + '/BtnBattleLobbyHit');
-  assert.equal(readText('Stage/Overlays/ModalTitle'), '返回大厅');
+  assert.equal(readText('Stage2/Overlays/ModalTitle'), '返回大厅');
   assert.equal(findControl(battleMenu).visible, false, 'The confirmation must replace the battle menu');
-  click('Stage/Overlays/BtnCloseHit');
-  assert.equal(findControl('Stage/Overlays').visible, false);
+  click('Stage2/Overlays/BtnCloseHit');
+  assert.equal(findControl('Stage2/Overlays').visible, false);
   assert.equal(readText('Stage/BattleFront/BtnNextLabel'), '手动步', 'Cancel must restore manual playback');
   assert.equal(findControl('Stage/BattleFront/BtnPauseIcon').imageId, 101018, 'Cancel must preserve a paused fight');
   click('Stage/BattleFront/BtnNextHit');
@@ -765,20 +832,21 @@ for (const cfg of [
   assert.equal(findControl('Stage/BattleFront').visible, true, 'Replay must keep the real battle open');
   assert.equal(findControl('Stage/BattleFront/BtnPauseIcon').imageId, 101019, 'Replay must restart playback');
   click('Stage/BattleFront/BtnSkipHit');
-  assert.match(readText('Stage/SettlementFront/ModeBadge'), /单人竞技场/);
+  assert.match(readText('Stage2/SettlementFront/ModeBadge'), /单人竞技场/);
   assert.equal(readText('Stage/Summary'), '第 1 轮');
+  checked('settle', 'Stage2/SettlementFront/ModeBadge');
   assertFrontSignPaint();
 
   // Mid-settlement SettlementFront/BtnToLobbyHit -> unified 返回大厅 confirm modal -> Continue resumes Settlement
-  click('Stage/SettlementFront/BtnToLobbyHit');
-  assert.equal(findControl('Stage/Overlays').visible, true, 'Settlement BtnToLobbyHit must open unified 返回大厅 confirm modal');
-  assert.equal(readText('Stage/Overlays/ModalTitle'), '返回大厅');
-  assert.equal(readText('Stage/Overlays/BtnCloseLabel'), '继续游玩');
-  click('Stage/Overlays/BtnCloseHit');
-  assert.equal(findControl('Stage/Overlays').visible, false, 'BtnCloseHit must dismiss Settlement confirm modal');
-  assert.equal(findControl('Stage/SettlementFront').visible, true, 'Dismissing Settlement confirm must stay on Settlement');
-  click('Stage/SettlementFront/BtnToLobbyHit');
-  click('Stage/Overlays/BtnConfirmHit');
+  click('Stage2/SettlementFront/BtnToLobbyHit');
+  assert.equal(findControl('Stage2/Overlays').visible, true, 'Settlement BtnToLobbyHit must open unified 返回大厅 confirm modal');
+  assert.equal(readText('Stage2/Overlays/ModalTitle'), '返回大厅');
+  assert.equal(readText('Stage2/Overlays/BtnCloseLabel'), '继续游玩');
+  click('Stage2/Overlays/BtnCloseHit');
+  assert.equal(findControl('Stage2/Overlays').visible, false, 'BtnCloseHit must dismiss Settlement confirm modal');
+  assert.equal(findControl('Stage2/SettlementFront').visible, true, 'Dismissing Settlement confirm must stay on Settlement');
+  click('Stage2/SettlementFront/BtnToLobbyHit');
+  click('Stage2/Overlays/BtnConfirmHit');
   assert.equal(findControl('Stage/LobbyFront').visible, true, 'Settlement BtnConfirmHit must return to Lobby');
   const continueRim = findControl('Stage/LobbyFront/BtnContinueRim');
   assert.equal(continueRim.active, true, 'Resumable lobby must reactivate the Continue rim');
@@ -792,23 +860,24 @@ for (const cfg of [
   assertLifeRibbon();
   assertFrontSignPaint();
   click('Stage/LobbyFront/BtnContinueHit');
-  assert.equal(findControl('Stage/SettlementFront').visible, true, 'Continue must resume Settlement');
+  assert.equal(findControl('Stage2/SettlementFront').visible, true, 'Continue must resume Settlement');
 
-  click('Stage/SettlementFront/BtnNextRoundHit');
+  click('Stage2/SettlementFront/BtnNextRoundHit');
   assert.match(readText('Stage/TopHud/RoundVal'), /第2轮/, 'Arena must advance to Round 2');
+  checked('next_round', 'Stage/TopHud/RoundVal');
   assertLifeRibbon(true);
   assertFrontSignPaint('战斗');
 
   // In-match TopHud/BtnLobbyHit -> Pause Confirmation modal -> Active-Run Lobby Hierarchy -> Continue resumes Round 2
   click('Stage/TopHud/BtnLobbyHit');
-  assert.equal(findControl('Stage/Overlays').visible, true, 'BtnLobbyHit must open Pause Confirmation modal');
-  assert.equal(readText('Stage/Overlays/ModalTitle'), '返回大厅');
+  assert.equal(findControl('Stage2/Overlays').visible, true, 'BtnLobbyHit must open Pause Confirmation modal');
+  assert.equal(readText('Stage2/Overlays/ModalTitle'), '返回大厅');
   assert.equal(findControl('Stage/ShopFront').visible, true, 'ShopFront must stay visible while Pause Confirmation is open');
-  click('Stage/Overlays/BtnCloseHit');
-  assert.equal(findControl('Stage/Overlays').visible, false, 'BtnCloseHit must dismiss Pause Confirmation');
+  click('Stage2/Overlays/BtnCloseHit');
+  assert.equal(findControl('Stage2/Overlays').visible, false, 'BtnCloseHit must dismiss Pause Confirmation');
   assert.equal(findControl('Stage/ShopFront').visible, true, 'Dismissing Pause Confirmation must keep player in shop');
   click('Stage/TopHud/BtnLobbyHit');
-  click('Stage/Overlays/BtnConfirmHit');
+  click('Stage2/Overlays/BtnConfirmHit');
   assert.equal(findControl('Stage/LobbyFront').visible, true, 'BtnConfirmHit must return to Lobby');
   assert.equal(findControl('Stage/LobbyFront/BtnContinueBg').visible, true, 'BtnContinue must be visible in Lobby');
   assert.match(readText('Stage/LobbyFront/BtnContinueLabel'), /继续对局（单人竞技场 第 2 轮）/);
@@ -860,73 +929,75 @@ for (const cfg of [
 
   // Settings 2-layer overlay: Primary (1x/2x/3x + 更多设置) -> More (3-state Audio + reduce_flash + AP_AudioBgm)
   click('Stage/TopHud/BtnSettingsHit');
-  assert.equal(readText('Stage/Overlays/ModalTitle'), '设置');
-  assert.equal(readText('Stage/Overlays/SettingsBody/ToggleSoundLabel'), '1x');
-  assert.equal(readText('Stage/Overlays/SettingsBody/ToggleShakeLabel'), '2x');
-  assert.equal(readText('Stage/Overlays/SettingsBody/ToggleSpeedLabel'), '3x');
-  assert.match(readText('Stage/Overlays/SettingsBody/ToggleExtraLabel'), /更多设置/);
-  click('Stage/Overlays/SettingsBody/ToggleExtraHit');
-  assert.equal(readText('Stage/Overlays/ModalTitle'), '更多设置');
-  assert.match(readText('Stage/Overlays/SettingsBody/ToggleSoundLabel'), /全开（音乐\+音效）/);
-  assert.equal(readText('Stage/Overlays/SettingsBody/ToggleFlashLabel'), '护眼弱闪：关闭');
-  click('Stage/Overlays/SettingsBody/ToggleFlashHit');
-  assert.equal(readText('Stage/Overlays/SettingsBody/ToggleFlashLabel'), '护眼弱闪：开启');
-  click('Stage/Overlays/SettingsBody/ToggleFlashHit');
-  assert.equal(readText('Stage/Overlays/SettingsBody/ToggleFlashLabel'), '护眼弱闪：关闭');
+  assert.equal(readText('Stage2/Overlays/ModalTitle'), '设置');
+  assert.equal(readText('Stage2/Overlays/SettingsBody/ToggleSoundLabel'), '1x');
+  assert.equal(readText('Stage2/Overlays/SettingsBody/ToggleShakeLabel'), '2x');
+  assert.equal(readText('Stage2/Overlays/SettingsBody/ToggleSpeedLabel'), '3x');
+  assert.match(readText('Stage2/Overlays/SettingsBody/ToggleExtraLabel'), /更多设置/);
+  click('Stage2/Overlays/SettingsBody/ToggleExtraHit');
+  assert.equal(readText('Stage2/Overlays/ModalTitle'), '更多设置');
+  checked('settings', 'Stage2/Overlays/ModalTitle', 'Stage2/Overlays/SettingsBody/ToggleFlashLabel');
+  assert.match(readText('Stage2/Overlays/SettingsBody/ToggleSoundLabel'), /全开（音乐\+音效）/);
+  assert.equal(readText('Stage2/Overlays/SettingsBody/ToggleFlashLabel'), '护眼弱闪：关闭');
+  click('Stage2/Overlays/SettingsBody/ToggleFlashHit');
+  assert.equal(readText('Stage2/Overlays/SettingsBody/ToggleFlashLabel'), '护眼弱闪：开启');
+  click('Stage2/Overlays/SettingsBody/ToggleFlashHit');
+  assert.equal(readText('Stage2/Overlays/SettingsBody/ToggleFlashLabel'), '护眼弱闪：关闭');
   const bgmBefore = session.server.inbound().filter(e => e.name === 'AP_AudioBgm').length;
-  click('Stage/Overlays/SettingsBody/ToggleSoundHit');
-  assert.match(readText('Stage/Overlays/SettingsBody/ToggleSoundLabel'), /仅音效（关音乐）/);
-  click('Stage/Overlays/SettingsBody/ToggleSoundHit');
-  assert.match(readText('Stage/Overlays/SettingsBody/ToggleSoundLabel'), /静音/);
-  click('Stage/Overlays/SettingsBody/ToggleSoundHit');
-  assert.match(readText('Stage/Overlays/SettingsBody/ToggleSoundLabel'), /全开（音乐\+音效）/);
+  click('Stage2/Overlays/SettingsBody/ToggleSoundHit');
+  assert.match(readText('Stage2/Overlays/SettingsBody/ToggleSoundLabel'), /仅音效（关音乐）/);
+  click('Stage2/Overlays/SettingsBody/ToggleSoundHit');
+  assert.match(readText('Stage2/Overlays/SettingsBody/ToggleSoundLabel'), /静音/);
+  click('Stage2/Overlays/SettingsBody/ToggleSoundHit');
+  assert.match(readText('Stage2/Overlays/SettingsBody/ToggleSoundLabel'), /全开（音乐\+音效）/);
   const bgmSignals = session.server.inbound().filter(e => e.name === 'AP_AudioBgm').slice(bgmBefore);
   assert.deepEqual(bgmSignals.map(e => e.values[0]), [false, false, true], '3-state audio cycle must emit AP_AudioBgm(false, false, true)');
   if (cfg.canvasId === 'pc-16-9') {
-    assert.equal(readText('Stage/Overlays/BtnCloseLabel'), '×', 'Settings modal must show the close symbol');
-    assert.equal(findControl('Stage/Overlays/Scrim').visible, true, 'R8: Settings must show dark Overlays/Scrim');
-    assert.equal(findControl('Stage/Overlays/ScrimHit').active, true, 'R8: Settings must activate Overlays/ScrimHit');
+    assert.equal(readText('Stage2/Overlays/BtnCloseLabel'), '×', 'Settings modal must show the close symbol');
+    assert.equal(findControl('Stage2/Overlays/Scrim').visible, true, 'R8: Settings must show dark Overlays/Scrim');
+    assert.equal(findControl('Stage2/Overlays/ScrimHit').active, true, 'R8: Settings must activate Overlays/ScrimHit');
     report.push(await auditAndCapture(`sim-overlays-${cfg.tag}.png`, `Settings Overlay (${cfg.tag})`));
   }
   // Wave 2 R8: clicking Overlays/ScrimHit outside ModalPaper dismisses Settings cleanly and restores Shop interactivity!
   {
-    const scrimR = screenRect(findControl('Stage/Overlays/ScrimHit'));
+    const scrimR = screenRect(findControl('Stage2/Overlays/ScrimHit'));
     const outX = scrimR.left + 40;
     const outY = scrimR.cy;
     const hitScrim = simSession.hitPlayControl(session, outX, outY);
-    assert.equal(hitScrim?.Id, findControl('Stage/Overlays/ScrimHit').Id, 'Outer scrim click must hit Overlays/ScrimHit');
+    assert.equal(hitScrim?.Id, findControl('Stage2/Overlays/ScrimHit').Id, 'Outer scrim click must hit Overlays/ScrimHit');
     simSession.injectPlayPointer(session, 'down', outX, outY);
     simSession.injectPlayPointer(session, 'up', outX, outY);
     simSession.stepPlay(session, 1 / 60);
-    assert.equal(findControl('Stage/Overlays').visible, false, 'R8: Clicking Overlays/ScrimHit outside ModalPaper must dismiss Settings');
+    assert.equal(findControl('Stage2/Overlays').visible, false, 'R8: Clicking Overlays/ScrimHit outside ModalPaper must dismiss Settings');
     assert.equal(findControl('Stage/ShopFront').visible, true, 'R8: Dismissing Settings via ScrimHit must restore Shop');
   }
 
   // 106-entry Petpedia on both resolutions, including Cricket's separate Zombie Cricket preview.
   click('Stage/TopHud/BtnCodexHit');
   assert.equal(findControl('Stage2/ShopDetail').visible, false, 'Petpedia must release the shop subject');
-  assert.equal(readText('Stage/PetpediaFront/Heading'), '乌龟包图鉴', 'Petpedia heading must be 乌龟包图鉴');
-  assert.equal(readText('Stage/PetpediaFront/BtnCloseLabel'), '返回', 'Petpedia close CTA must be 返回');
-  click('Stage/PetpediaFront/CardHit3');
-  assert.match(readText('Stage/PetpediaFront/DetailTierVal'), /^★\d$/, 'Petpedia DetailTierVal must show ★N');
-  assert.equal(findControl('Stage/PetpediaFront/DetailCoinIcon').visible, true, 'Petpedia DetailCoinIcon must be visible');
-  assert.match(readText('Stage/PetpediaFront/DetailCoinVal'), /^\d+$/, 'Petpedia DetailCoinVal must show cost');
+  assert.equal(readText('Stage2/PetpediaFront/CodexTabs/Heading'), '乌龟包图鉴', 'Petpedia heading must be 乌龟包图鉴');
+  assert.equal(readText('Stage2/PetpediaFront/CodexTabs/BtnCloseLabel'), '返回', 'Petpedia close CTA must be 返回');
+  click('Stage2/PetpediaFront/CodexGrid/CardHit3');
+  assert.match(readText('Stage2/PetpediaFront/CodexGrid/DetailTierVal'), /^★\d$/, 'Petpedia DetailTierVal must show ★N');
+  assert.equal(findControl('Stage2/PetpediaFront/CodexGrid/DetailCoinIcon').visible, true, 'Petpedia DetailCoinIcon must be visible');
+  assert.match(readText('Stage2/PetpediaFront/CodexGrid/DetailCoinVal'), /^\d+$/, 'Petpedia DetailCoinVal must show cost');
   assert.equal(findControl('Stage/OfferFront').visible, false, 'Petpedia hides OfferFront');
   assert.equal(findControl('Stage/TeamFront').visible, true, 'TASK-68: Petpedia selected Pet must show TeamFront/Team1 detail badges');
   for (let i = 1; i <= 8; i++) {
-    const lbl = readText(`Stage/PetpediaFront/CardLabel${i}`);
+    const lbl = readText(`Stage2/PetpediaFront/CodexGrid/CardLabel${i}`);
     assert.ok(lbl && !lbl.includes('攻') && !lbl.includes('命'), `TASK-68: CardLabel${i} must not contain 攻/命 text (got ${lbl})`);
   }
-  const rowPips = row => (readText(`Stage/PetpediaFront/RowHead${row}`).match(/●/gu) || []).length;
+  const rowPips = row => (readText(`Stage2/PetpediaFront/CodexGrid/RowHead${row}`).match(/●/gu) || []).length;
   assert.equal(rowPips(1), 1);
   assert.equal(rowPips(2), 1);
-  assert.equal(findControl('Stage/PetpediaFront/RowHead3').visible, false);
+  assert.equal(findControl('Stage2/PetpediaFront/CodexGrid/RowHead3').visible, false);
   assert.equal(findControl('Stage/TeamFront/Team1/AtkFace').imageId, 110018, 'TASK-68: Detail AtkFace must use 110018 fist');
   assert.equal(findControl('Stage/TeamFront/Team1/HpFace').imageId, 103102, 'TASK-68: Detail HpFace must use 103102 heart');
   assert.equal(findControl('Stage/TeamFront/Team1/Hit').active, false, 'TASK-68: Detail Team1/Hit must be inactive in Petpedia');
-  assert.ok(!readText('Stage/PetpediaFront/DetailStats').includes('攻') && !readText('Stage/PetpediaFront/DetailStats').includes('命'),
+  assert.ok(!readText('Stage2/PetpediaFront/CodexGrid/DetailStats').includes('攻') && !readText('Stage2/PetpediaFront/CodexGrid/DetailStats').includes('命'),
     'TASK-68: Petpedia DetailStats must not show 攻/命 prose');
-  assert.equal(readText('Stage/PetpediaFront/DetailHeader'), '蟋蟀', 'Third catalog tile keeps its click identity');
+  assert.equal(readText('Stage2/PetpediaFront/CodexGrid/DetailHeader'), '蟋蟀', 'Third catalog tile keeps its click identity');
+  checked('petpedia', 'Stage2/PetpediaFront/CodexTabs/Heading', 'Stage2/PetpediaFront/CodexGrid/DetailHeader');
   {
     assert.equal(readText('Stage/TeamFront/Team1/AtkVal'), '1', 'TASK-68: Cricket detail AtkVal = 1');
     assert.equal(readText('Stage/TeamFront/Team1/HpVal'), '3', 'TASK-68: Cricket detail HpVal = 3');
@@ -934,50 +1005,50 @@ for (const cfg of [
     assert.equal(readText('Stage/ShopFront/Tooltip/PreviewName'), '僵尸蟋蟀', 'R1: Petpedia Cricket preview must show 僵尸蟋蟀');
     assert.equal(readText('Stage/ShopFront/Tooltip/PreviewAtkVal'), '1', 'TASK-68: Preview Zombie Cricket AtkVal stays isolated');
     assert.equal(readText('Stage/ShopFront/Tooltip/PreviewHpVal'), '1', 'TASK-68: Preview Zombie Cricket HpVal stays isolated');
-    const level1 = readText('Stage/PetpediaFront/DetailSkills');
-    click('Stage/PetpediaFront/Lv2Hit');
-    assert.notEqual(readText('Stage/PetpediaFront/DetailSkills'), level1);
+    const level1 = readText('Stage2/PetpediaFront/CodexGrid/DetailSkills');
+    click('Stage2/PetpediaFront/CodexGrid/Lv2Hit');
+    assert.notEqual(readText('Stage2/PetpediaFront/CodexGrid/DetailSkills'), level1);
     assert.equal(readText('Stage/ShopFront/Tooltip/PreviewAtkVal'), '2');
-    click('Stage/PetpediaFront/Lv3Hit');
+    click('Stage2/PetpediaFront/CodexGrid/Lv3Hit');
     assert.equal(readText('Stage/ShopFront/Tooltip/PreviewAtkVal'), '3');
     assert.equal(readText('Stage/ShopFront/Tooltip/PreviewHpVal'), '3');
     assert.equal(readText('Stage/TeamFront/Team1/AtkVal'), '1', 'Level preview preserves the subject stats');
     report.push(await auditAndCapture(`sim-petpedia-level3-${cfg.tag}.png`, `Petpedia Cricket Level 3 (${cfg.tag})`));
-    click('Stage/PetpediaFront/Lv1Hit');
-    assert.equal(readText('Stage/PetpediaFront/DetailSkills'), level1);
+    click('Stage2/PetpediaFront/CodexGrid/Lv1Hit');
+    assert.equal(readText('Stage2/PetpediaFront/CodexGrid/DetailSkills'), level1);
   }
   report.push(await auditAndCapture(`sim-petpedia-${cfg.tag}.png`, `Petpedia (${cfg.tag})`));
   if (cfg.canvasId === 'pc-16-9') {
-    click('Stage/PetpediaFront/TierDie1Hit');
-    assert.match(readText('Stage/PetpediaFront/CountBadge'), /★1/);
-    click('Stage/PetpediaFront/TierDie1Hit'); // toggle off back to all tiers
+    click('Stage2/PetpediaFront/CodexTabs/TierDie1Hit');
+    assert.match(readText('Stage2/PetpediaFront/CodexTabs/CountBadge'), /★1/);
+    click('Stage2/PetpediaFront/CodexTabs/TierDie1Hit'); // toggle off back to all tiers
     // Verify 5 categories + pagination + tier=0 non-tier perks + zero fake stats on Foods & Perks
-    click('Stage/PetpediaFront/TabRareHit');
-    assert.equal(findControl('Stage/PetpediaFront/CardLabel1').visible, true, 'Rare sloth card 1 visible');
-    assert.equal(findControl('Stage/PetpediaFront/CardLabel2').visible, false, 'Rare empty slot 2 hidden');
-    click('Stage/PetpediaFront/TabTokensHit');
-    assert.equal(findControl('Stage/PetpediaFront/CardLabel7').visible, true, 'Tokens 7th card visible on page 1');
-    assert.equal(findControl('Stage/PetpediaFront/CardLabel8').visible, false, 'Tokens empty slot 8 hidden');
-    click('Stage/PetpediaFront/TabFoodsHit');
+    click('Stage2/PetpediaFront/CodexTabs/TabRareHit');
+    assert.equal(findControl('Stage2/PetpediaFront/CodexGrid/CardLabel1').visible, true, 'Rare sloth card 1 visible');
+    assert.equal(findControl('Stage2/PetpediaFront/CodexGrid/CardLabel2').visible, false, 'Rare empty slot 2 hidden');
+    click('Stage2/PetpediaFront/CodexTabs/TabTokensHit');
+    assert.equal(findControl('Stage2/PetpediaFront/CodexGrid/CardLabel7').visible, true, 'Tokens 7th card visible on page 1');
+    assert.equal(findControl('Stage2/PetpediaFront/CodexGrid/CardLabel8').visible, false, 'Tokens empty slot 8 hidden');
+    click('Stage2/PetpediaFront/CodexTabs/TabFoodsHit');
     assert.equal(findControl('Stage/OfferFront').visible, false, 'TASK-68: Foods must hide OfferFront stat badges');
     assert.equal(findControl('Stage/TeamFront').visible, false, 'TASK-68: Foods must hide TeamFront detail badges');
     report.push(await auditAndCapture(`sim-petpedia-foods-page1-${cfg.tag}.png`, `Petpedia Foods Long Names (${cfg.tag})`));
-    click('Stage/PetpediaFront/BtnNextPageHit');
-    assert.match(readText('Stage/PetpediaFront/PageInfo'), /第 2 \/ 4 页/);
+    click('Stage2/PetpediaFront/CodexGrid/BtnNextPageHit');
+    assert.match(readText('Stage2/PetpediaFront/CodexGrid/PageInfo'), /第 2 \/ 4 页/);
     assert.deepEqual([1, 2, 3].map(rowPips), [1, 2, 3]);
     report.push(await auditAndCapture(`sim-petpedia-foods-${cfg.tag}.png`, `Petpedia Foods (${cfg.tag})`));
-    click('Stage/PetpediaFront/BtnNextPageHit');
+    click('Stage2/PetpediaFront/CodexGrid/BtnNextPageHit');
     assert.deepEqual([1, 2, 3, 4].map(rowPips), [3, 4, 5, 6]);
     report.push(await auditAndCapture(`sim-petpedia-foods-page3-${cfg.tag}.png`, `Petpedia Foods Tier Rows (${cfg.tag})`));
-    click('Stage/PetpediaFront/TabPerksHit');
+    click('Stage2/PetpediaFront/CodexTabs/TabPerksHit');
     assert.equal(findControl('Stage/OfferFront').visible, false, 'TASK-68: Perks must hide OfferFront stat badges');
     assert.equal(findControl('Stage/TeamFront').visible, false, 'TASK-68: Perks must hide TeamFront detail badges');
-    click('Stage/PetpediaFront/TierDie0Hit');
-    assert.match(readText('Stage/PetpediaFront/CountBadge'), /非阶位/);
-    assert.equal(readText('Stage/PetpediaFront/RowHead1'), '非阶位');
-    assert.equal(findControl('Stage/PetpediaFront/Lv3Hit').active, false);
+    click('Stage2/PetpediaFront/CodexTabs/TierDie0Hit');
+    assert.match(readText('Stage2/PetpediaFront/CodexTabs/CountBadge'), /非阶位/);
+    assert.equal(readText('Stage2/PetpediaFront/CodexGrid/RowHead1'), '非阶位');
+    assert.equal(findControl('Stage2/PetpediaFront/CodexGrid/Lv3Hit').active, false);
   }
-  click('Stage/PetpediaFront/BtnCloseHit');
+  click('Stage2/PetpediaFront/CodexTabs/BtnCloseHit');
   // P0-1, P0-2 & TASK-68 regression: Shop -> Petpedia -> Shop restores ShopFront, TeamPad1..5, Team1..5 & Offer1..5!
   assert.equal(findControl('Stage/ShopFront').visible, true, 'Closing Petpedia must return to ShopFront');
   assert.equal(findControl('Stage/TeamFront').visible, true, 'TASK-68: Closing Petpedia restores TeamFront in Shop');
@@ -993,12 +1064,12 @@ for (const cfg of [
 
   // Verify subsequent Arena entry stays clean (no blocking modal, completed coach stays off)
   click('Stage/TopHud/BtnLobbyHit');
-  click('Stage/Overlays/BtnConfirmHit');
+  click('Stage2/Overlays/BtnConfirmHit');
   assert.equal(findControl('Stage/LobbyFront').visible, true);
   click('Stage/LobbyFront/BtnArenaHit');
-  assert.equal(readText('Stage/Overlays/ModalTitle'), '放弃本局');
-  click('Stage/Overlays/BtnConfirmHit');
-  assert.equal(findControl('Stage/Overlays').visible, false, 'Subsequent Arena entry must NOT open any modal');
+  assert.equal(readText('Stage2/Overlays/ModalTitle'), '放弃本局');
+  click('Stage2/Overlays/BtnConfirmHit');
+  assert.equal(findControl('Stage2/Overlays').visible, false, 'Subsequent Arena entry must NOT open any modal');
   assert.match(readText('Stage/TopHud/RoundVal'), /第1轮/, 'Abandon must start a fresh Arena run');
   assertLifeRibbon(true);
   click('Stage/OfferFront/Offer1/Hit');
@@ -1033,6 +1104,8 @@ for (const cfg of [
     report.push(await auditAndCapture(`sim-battle-nolog-${cfg.tag}.png`, `Battle Non-Coach De-Logged (${cfg.tag})`));
   }
 
+  playMatchToTerminal(helpers, 'arena', false);
+  arenaByCanvas[cfg.tag] = semanticEvidence();
   const finalSnap = simSession.playSnapshot(session, { inspect: true, paint: false });
   assert.deepEqual(finalSnap.logs.filter(l => /error/i.test(l.level)), [], `Arena errors (${cfg.tag})`);
   simSession.stopPlay(session);
@@ -1042,6 +1115,7 @@ modeReceipts.arena = {
   ok: true,
   authority: 'local_arena',
   canvases: ['1600x900', '1280x720'],
+  byCanvas: arenaByCanvas,
   nonBlockingCoachVerified: true,
   contextualSellFreezeVerified: true,
   activeRunLobbyHierarchyVerified: true,
@@ -1069,10 +1143,11 @@ for (const cfg of [
   const session = startPlaySession(project, { scripts, canvasId: cfg.canvasId, language: 'zh-CN' });
   assert.equal(session.mountError, null, `solo_room mountError (${cfg.tag}): ${session.mountError}`);
   for (let i = 0; i < 6; i++) simSession.stepPlay(session, 1 / 60);
+  const helpers = makeHelpers(session);
   const {
     findControl, screenRect, click, readText, startNamedBattle,
-    auditAndCapture, assertLifeRibbon,
-  } = makeHelpers(session);
+    auditAndCapture, assertLifeRibbon, checked, semanticEvidence,
+  } = helpers;
 
   // Clicking BtnRoomHit starts local 1+7 AI solo_room IMMEDIATELY without ANY multiplayer signals!
   const beforeRoomClick = session.server.inbound().length;
@@ -1085,10 +1160,11 @@ for (const cfg of [
   );
 
   // First-entry solo_room opens straight into Shop with non-blocking Round-1 coach (ZERO blocking modal wall!)
-  assert.equal(findControl('Stage/Overlays').visible, false, 'First solo_room entry must NOT open a blocking modal wall');
+  assert.equal(findControl('Stage2/Overlays').visible, false, 'First solo_room entry must NOT open a blocking modal wall');
 
   // Verify 5-life ribbon, Round 1, and 8-seat graphical live Standings icon button
   assert.match(readText('Stage/TopHud/RoundVal'), /第1轮/, 'solo_room must start at Round 1');
+  checked('lobby_shop', 'Stage/TopHud/RoundVal');
   assert.match(readText('Stage/TopHud/BtnStandingsLabel'), /^1\s*·\s*8$/, 'solo_room must show the #1 starting rank and 8 living seats');
   assert.equal(findControl('Stage/TopHud/BtnStandingsBg').visible, true, 'BtnStandingsBg must be visible');
   assert.equal(findControl('Stage/TopHud/BtnStandingsRankIcon').visible, true, 'BtnStandingsRankIcon must be visible');
@@ -1096,15 +1172,15 @@ for (const cfg of [
   assertLifeRibbon(true);
 
   // Verify 8-seat graphical Standings drawer opens cleanly with all 8 structured rows (#1..#8) and ZERO X命X胜 log text
-  if (cfg.fullVerify) {
+  {
     click('Stage/TopHud/BtnStandingsHit');
-    assert.match(readText('Stage/Overlays/ModalTitle'), /八席房实时排行|实时榜单/);
-    assert.equal(readText('Stage/Overlays/NamePreviewText'), '存活 8/8');
-    const selfName = findControl('Stage/StandingsTable/Row1Text');
-    const selfBadge = findControl('Stage/Overlays/GuideBody');
-    const selfPlate = findControl('Stage/Overlays/OverlayPlate1');
-    assert.equal(readText('Stage/StandingsTable/Row1Text'), '我');
-    assert.equal(readText('Stage/Overlays/GuideBody').trim(), '我方');
+    assert.match(readText('Stage2/Overlays/ModalTitle'), /八席房实时排行|实时榜单/);
+    assert.equal(readText('Stage2/Overlays/NamePreviewText'), '存活 8/8');
+    const selfName = findControl('Stage2/StandingsTable/Row1Text');
+    const selfBadge = findControl('Stage2/Overlays/GuideBody');
+    const selfPlate = findControl('Stage2/Overlays/OverlayPlate1');
+    assert.equal(readText('Stage2/StandingsTable/Row1Text'), '我');
+    assert.equal(readText('Stage2/Overlays/GuideBody').trim(), '我方');
     assert.equal(selfPlate.imageColor >>> 0, 0xFFFFE7A8, 'The self row must use the highlighted plate');
     const row = screenRect(selfPlate);
     const name = screenRect(selfName);
@@ -1113,27 +1189,28 @@ for (const cfg of [
     assert.ok(badge.left >= name.right && badge.top <= row.top && badge.bottom >= row.bottom,
       'The self badge must sit beside the name within the highlighted row');
     const { paint: standingsPaint } = simSession.playSnapshot(session, { paint: true });
-    for (const control of [findControl('Stage/Overlays/NamePreviewText'), selfBadge, selfPlate, selfName]) {
+    for (const control of [findControl('Stage2/Overlays/NamePreviewText'), selfBadge, selfPlate, selfName]) {
       assert.ok(standingsPaint.some(item => item.id === control.Id), `${control.name} must paint in Standings`);
     }
-    assert.equal(findControl('Stage/StandingsCrown').imageId, 102024);
-    assert.equal(findControl('Stage/StandingsCrown').visible, true);
-    assert.equal(findControl('Stage/StandingsTable').visible, true, 'Shared StandingsTable must be visible in Live Standings drawer');
+    assert.equal(findControl('Stage2/StandingsCrown').imageId, 102024);
+    assert.equal(findControl('Stage2/StandingsCrown').visible, true);
+    assert.equal(findControl('Stage2/StandingsTable').visible, true, 'Shared StandingsTable must be visible in Live Standings drawer');
     for (let r = 1; r <= 8; r++) {
-      const rowTxt = readText(`Stage/StandingsTable/Row${r}Text`);
-      assert.equal(readText(`Stage/StandingsTable/Row${r}Rank`), `#${r}`);
+      const rowTxt = readText(`Stage2/StandingsTable/Row${r}Text`);
+      assert.equal(readText(`Stage2/StandingsTable/Row${r}Rank`), `#${r}`);
       assert.doesNotMatch(rowTxt, /[命胜]/, `Live standings row ${r} must not use log-style X命X胜: ${rowTxt}`);
-      assert.equal(findControl(`Stage/StandingsTable/Row${r}Heart`).visible, true, `Row${r}Heart must be visible`);
-      const winMark = findControl(`Stage/StandingsTable/Row${r}Trophy`);
+      assert.equal(findControl(`Stage2/StandingsTable/Row${r}Heart`).visible, true, `Row${r}Heart must be visible`);
+      const winMark = findControl(`Stage2/StandingsTable/Row${r}Trophy`);
       assert.equal(winMark.visible, true, `Row ${r} win marker must be visible`);
       assert.equal(winMark.imageId, 105114, `Row ${r} wins must use the laurel`);
       assert.ok(standingsPaint.some(item => item.id === winMark.Id), `Row ${r} win marker must paint`);
     }
-    report.push(await auditAndCapture(`sim-standings-${cfg.tag}.png`, `Live Standings Drawer (${cfg.tag})`));
-    click('Stage/Overlays/BtnCloseHit');
-    assert.equal(findControl('Stage/Overlays').visible, false);
-    assert.equal(findControl('Stage/StandingsTable').visible, false);
-    assert.equal(findControl('Stage/StandingsCrown').visible, false);
+    checked('standings', 'Stage2/StandingsTable/Row1Text', 'Stage2/Overlays/NamePreviewText');
+    if (cfg.fullVerify) report.push(await auditAndCapture(`sim-standings-${cfg.tag}.png`, `Live Standings Drawer (${cfg.tag})`));
+    click('Stage2/Overlays/BtnCloseHit');
+    assert.equal(findControl('Stage2/Overlays').visible, false);
+    assert.equal(findControl('Stage2/StandingsTable').visible, false);
+    assert.equal(findControl('Stage2/StandingsCrown').visible, false);
   }
 
   // Wave 1 R1+R4 showcase: freeze Offer1 in 105020 3D ice cube and select Cricket (Offer2) for 44-layer Zombie Cricket Tooltip preview
@@ -1160,6 +1237,31 @@ for (const cfg of [
   click('Stage/TeamFront/Team2/Hit');
   for (let i = 0; i < 12; i++) simSession.stepPlay(session, 1 / 60);
   report.push(await auditAndCapture(`sim-solo-room-shop-${cfg.tag}.png`, `Solo Room Shop (${cfg.tag})`));
+
+  click('Stage/TopHud/BtnSettingsHit');
+  assert.equal(readText('Stage2/Overlays/ModalTitle'), '设置');
+  click('Stage2/Overlays/SettingsBody/ToggleExtraHit');
+  assert.equal(readText('Stage2/Overlays/ModalTitle'), '更多设置');
+  click('Stage2/Overlays/SettingsBody/ToggleFlashHit');
+  assert.equal(readText('Stage2/Overlays/SettingsBody/ToggleFlashLabel'), '护眼弱闪：开启');
+  checked('settings', 'Stage2/Overlays/ModalTitle', 'Stage2/Overlays/SettingsBody/ToggleFlashLabel');
+  click('Stage2/Overlays/BtnCloseHit');
+
+  const tabs = 'Stage2/PetpediaFront/CodexTabs/';
+  const grid = 'Stage2/PetpediaFront/CodexGrid/';
+  click('Stage/TopHud/BtnCodexHit');
+  assert.equal(readText(tabs + 'Heading'), '乌龟包图鉴');
+  click(tabs + 'TabFoodsHit');
+  click(tabs + 'TierDie1Hit');
+  assert.match(readText(tabs + 'CountBadge'), /★1/);
+  click(tabs + 'TierDie1Hit');
+  click(grid + 'BtnNextPageHit');
+  assert.match(readText(grid + 'PageInfo'), /第 2 \/ 4 页/);
+  click(grid + 'CardHit1');
+  assert.ok(readText(grid + 'DetailHeader').trim());
+  checked('petpedia', tabs + 'Heading', grid + 'DetailHeader');
+  click(tabs + 'BtnCloseHit');
+  assert.equal(findControl('Stage/ShopFront').visible, true, 'closing Petpedia must restore Solo Room shop');
 
   // Clicking Battle -> Name Picker -> IMMEDIATELY enters Battle with ZERO ready countdown & ZERO network signals!
   const roomName = startNamedBattle('solo_room');
@@ -1202,65 +1304,85 @@ for (const cfg of [
   if (cfg.fullVerify) soloRoomClashFrames = frames;
   report.push(await auditAndCapture(`sim-battle-${cfg.tag}.png`, `Battle Solo Room (${cfg.tag})`));
 
+  click('Stage/BattleFront/BtnPauseHit');
+  assert.equal(findControl('Stage/BattleFront/BtnPauseIcon').imageId, 101018);
+  click('Stage/BattleFront/BtnSpeedHit');
+  assert.equal(readText('Stage/BattleFront/BtnSpeedLabel'), '2x 速');
+  click('Stage/BattleFront/BtnNextHit');
+  assert.equal(readText('Stage/BattleFront/BtnNextLabel'), '手动步');
+  checked('battle_playback', 'Stage/BattleFront/BtnNextLabel');
+
   // Skip to Settlement -> verify compact round settlement card, populated 8-row StandingsTable, ribbon alignment, and capture
   click('Stage/BattleFront/BtnSkipHit');
-  assert.match(readText('Stage/SettlementFront/ModeBadge'), /本地八席吃鸡/);
+  assert.match(readText('Stage2/SettlementFront/ModeBadge'), /本地八席吃鸡/);
   assert.equal(readText('Stage/Summary'), '第 1 轮');
+  checked('settle', 'Stage2/SettlementFront/ModeBadge');
   // The compact settlement carries local seat data, while Battle shows the chosen team name.
-  assert.equal(findControl('Stage/StandingsTable').visible, false);
+  assert.equal(findControl('Stage2/StandingsTable').visible, false);
   let selfRowCount = 0;
   for (let r = 1; r <= 8; r++) {
-    const rowTxt = readText(`Stage/StandingsTable/Row${r}Text`);
-    assert.equal(readText(`Stage/StandingsTable/Row${r}Rank`), `#${r}`);
+    const rowTxt = readText(`Stage2/StandingsTable/Row${r}Text`);
+    assert.equal(readText(`Stage2/StandingsTable/Row${r}Rank`), `#${r}`);
     assert.doesNotMatch(rowTxt, /[命胜]/, `Settlement row ${r} must not use log-style X命X胜: ${rowTxt}`);
     if (rowTxt === '我') selfRowCount++;
   }
   assert.equal(selfRowCount, 1, '8-seat settlement data must keep exactly one local seat row');
-  assert.equal(readText('Stage/SettlementFront/BtnNextRoundLabel'), '下一轮');
+  assert.equal(readText('Stage2/SettlementFront/BtnNextRoundLabel'), '下一轮');
   const { paint: settlementPaint } = simSession.playSnapshot(session, { paint: true });
-  assert.equal(findControl('Stage/SettlementFront/WinIcon').imageId, 105114, 'Settlement wins must use the laurel');
+  assert.equal(findControl('Stage2/SettlementFront/WinIcon').imageId, 105114, 'Settlement wins must use the laurel');
   const settlementPaper = findControl('Stage/SettlementBase/CardPaper');
   const paperIndex = settlementPaint.findIndex(item => item.id === settlementPaper.Id);
   assert.ok(paperIndex >= 0, `Settlement paper must paint (${cfg.tag})`);
-  const ribbonY = screenRect(findControl('Stage/SettlementFront/WinIcon')).cy;
-  const lossLives = readText('Stage/SettlementFront/SubtitleText').match(/^生命.*→\s*(\d+)/u);
-  assert.equal(readText('Stage/SettlementFront/LifeCount'), `生命 ${lossLives?.[1] ?? 5}`);
-  for (const name of ['WinVal', 'Heart1', 'Summary', 'SettlementFront/LifeCount']) {
-    const control = findControl('Stage/' + name);
+  const ribbonY = screenRect(findControl('Stage2/SettlementFront/WinIcon')).cy;
+  const lossLives = readText('Stage2/SettlementFront/SubtitleText').match(/^生命.*→\s*(\d+)/u);
+  assert.equal(readText('Stage2/SettlementFront/LifeCount'), `生命 ${lossLives?.[1] ?? 5}`);
+  for (const path of ['Stage/WinVal', 'Stage/Heart1', 'Stage/Summary', 'Stage2/SettlementFront/LifeCount']) {
+    const control = findControl(path);
     assert.ok(settlementPaint.findIndex(item => item.id === control.Id) > paperIndex,
-      `${name} must paint above settlement paper (${cfg.tag})`);
-    assert.ok(Math.abs(screenRect(control).cy - ribbonY) < 0.01, `${name} must align with settlement ribbon (${cfg.tag})`);
+      `${path} must paint above settlement paper (${cfg.tag})`);
+    assert.ok(Math.abs(screenRect(control).cy - ribbonY) < 0.01, `${path} must align with settlement ribbon (${cfg.tag})`);
   }
   for (const name of ['Heart2', 'Heart3', 'Heart4', 'Heart5']) {
     assert.equal(findControl('Stage/' + name).visible, false, `${name} should be replaced by the numeric life capsule`);
   }
   report.push(await auditAndCapture(`sim-settlement-${cfg.tag}.png`, `Settlement Solo Room (${cfg.tag})`));
 
+  click('Stage2/SettlementFront/BtnReplayHit');
+  assert.equal(readText('Stage/BattleFront/PlayerTag').trim(), roomName);
+  click('Stage/BattleFront/BtnSkipHit');
+  assert.equal(readText('Stage/Summary'), '第 1 轮', 'replay must return to the same Solo Room settlement');
+  checked('replay', 'Stage2/SettlementFront/ModeBadge');
+
   // Advance to Round 2 (all 7 AI teams run real Turtle Pack turns locally)
-  click('Stage/SettlementFront/BtnNextRoundHit');
+  click('Stage2/SettlementFront/BtnNextRoundHit');
   assert.match(readText('Stage/TopHud/RoundVal'), /第2轮/, 'solo_room must advance cleanly to Round 2');
+  checked('next_round', 'Stage/TopHud/RoundVal');
   assertLifeRibbon(true);
 
   if (cfg.fullVerify) {
     // Return to Lobby -> Continue resumes Round 2 -> Abandon starts fresh Round 1 without blocking modal
     click('Stage/TopHud/BtnLobbyHit');
-    click('Stage/Overlays/BtnConfirmHit');
+    click('Stage2/Overlays/BtnConfirmHit');
     assert.equal(findControl('Stage/LobbyFront').visible, true);
     click('Stage/LobbyFront/BtnContinueHit');
     assert.match(readText('Stage/TopHud/RoundVal'), /第2轮/);
     click('Stage/TopHud/BtnLobbyHit');
-    click('Stage/Overlays/BtnConfirmHit');
+    click('Stage2/Overlays/BtnConfirmHit');
     click('Stage/LobbyFront/BtnRoomHit');
-    assert.equal(readText('Stage/Overlays/ModalTitle'), '放弃本局');
-    click('Stage/Overlays/BtnConfirmHit');
-    assert.equal(findControl('Stage/Overlays').visible, false, 'Subsequent solo_room entry must NOT open any modal');
+    assert.equal(readText('Stage2/Overlays/ModalTitle'), '放弃本局');
+    click('Stage2/Overlays/BtnConfirmHit');
+    assert.equal(findControl('Stage2/Overlays').visible, false, 'Subsequent solo_room entry must NOT open any modal');
     assert.match(readText('Stage/TopHud/RoundVal'), /第1轮/, 'Abandon must start a fresh solo_room run');
   }
+
+  playMatchToTerminal(helpers, 'solo_room', cfg.fullVerify);
 
   // Verify ZERO AP_Room* or mode=8 signals were ever emitted
   const forbidden = session.server.inbound().filter(e =>
     /^AP_Room/.test(e.name) || (e.name === 'AP_GameChooseMode' && e.values[0] === 8));
   assert.deepEqual(forbidden, [], `solo_room must never send public-room signals (${cfg.tag})`);
+
+  roomByCanvas[cfg.tag] = semanticEvidence();
 
   const finalSnap = simSession.playSnapshot(session, { inspect: true, paint: false });
   assert.deepEqual(finalSnap.logs.filter(l => /error/i.test(l.level)), [], `solo_room errors (${cfg.tag})`);
@@ -1271,6 +1393,7 @@ modeReceipts.solo_room = {
   ok: true,
   authority: 'local_solo_room',
   canvases: ['1600x900', '1280x720'],
+  byCanvas: roomByCanvas,
   seats: 8,
   aiSeats: 7,
   zeroMultiplayerSignalsVerified: true,
@@ -1435,26 +1558,26 @@ print(string.format(
   // (c) Multiplayer-safe Lobby Exit modal verification (present > 1 hides BtnConfirm and shows ESC guidance)
   const mpExitBefore = countExitRequests(session);
   click('Stage/LobbyFront/BtnExitHit');
-  assert.equal(findControl('Stage/Overlays').visible, true, 'BtnExitHit must open Multiplayer Exit modal');
-  assert.equal(readText('Stage/Overlays/ModalTitle'), '退出游戏');
-  assert.match(readText('Stage/Overlays/GuideBody'), /多人房间/);
-  assert.match(readText('Stage/Overlays/GuideBody'), /退出奇域/);
-  assert.equal(readText('Stage/Overlays/BtnCloseLabel'), '知道了');
-  assert.equal(findControl('Stage/Overlays/BtnConfirmLabel').visible, false, 'Multiplayer exit modal must hide BtnConfirm');
-  assert.equal(findControl('Stage/Overlays/BtnConfirmHit').visible, false, 'Multiplayer exit modal must hide the confirm hit area');
-  assert.equal(findControl('Stage/Overlays/NameCommitLabel').visible, false, 'Multiplayer exit modal must hide NameCommit');
-  const { cx, cy } = screenRect(findControl('Stage/Overlays/BtnCloseHit'));
-  const confirmX = cx + 118 * screenRect(findControl('Stage/Overlays/ModalPaper')).w / 720;
+  assert.equal(findControl('Stage2/Overlays').visible, true, 'BtnExitHit must open Multiplayer Exit modal');
+  assert.equal(readText('Stage2/Overlays/ModalTitle'), '退出游戏');
+  assert.match(readText('Stage2/Overlays/GuideBody'), /多人房间/);
+  assert.match(readText('Stage2/Overlays/GuideBody'), /退出奇域/);
+  assert.equal(readText('Stage2/Overlays/BtnCloseLabel'), '知道了');
+  assert.equal(findControl('Stage2/Overlays/BtnConfirmLabel').visible, false, 'Multiplayer exit modal must hide BtnConfirm');
+  assert.equal(findControl('Stage2/Overlays/BtnConfirmHit').visible, false, 'Multiplayer exit modal must hide the confirm hit area');
+  assert.equal(findControl('Stage2/Overlays/NameCommitLabel').visible, false, 'Multiplayer exit modal must hide NameCommit');
+  const { cx, cy } = screenRect(findControl('Stage2/Overlays/BtnCloseHit'));
+  const confirmX = cx + 118 * screenRect(findControl('Stage2/Overlays/ModalPaper')).w / 720;
   const hit = simSession.hitPlayControl(session, confirmX, cy);
-  assert.notEqual(hit?.Id, findControl('Stage/Overlays/BtnConfirmHit').Id);
-  assert.notEqual(hit?.Id, findControl('Stage/Overlays/NameCommitHit').Id);
+  assert.notEqual(hit?.Id, findControl('Stage2/Overlays/BtnConfirmHit').Id);
+  assert.notEqual(hit?.Id, findControl('Stage2/Overlays/NameCommitHit').Id);
   simSession.injectPlayPointer(session, 'down', confirmX, cy);
   simSession.injectPlayPointer(session, 'up', confirmX, cy);
   simSession.stepPlay(session, 1 / 60);
-  assert.equal(findControl('Stage/Overlays').visible, true);
+  assert.equal(findControl('Stage2/Overlays').visible, true);
   assert.equal(countExitRequests(session), mpExitBefore);
-  click('Stage/Overlays/BtnCloseHit');
-  assert.equal(findControl('Stage/Overlays').visible, false);
+  click('Stage2/Overlays/BtnCloseHit');
+  assert.equal(findControl('Stage2/Overlays').visible, false);
   assert.equal(countExitRequests(session), mpExitBefore);
 
   // (d) Symmetric both-ready handshake: P1 clicks BtnDuelHit -> reason=10 (waiting) -> cancel -> P1+P2 both ready -> STARTING!
@@ -1516,7 +1639,7 @@ print(string.format(
   session.server.sendToClient('AP_DuelMarket', [duelGeneration + 1, duelVer, p2Shop0], { target: 'Player2' });
   simSession.stepPlay(session, 1 / 60);
 
-  assert.equal(findControl('Stage/Overlays').visible, false, 'First Duel entry must NOT open a blocking modal wall for P1');
+  assert.equal(findControl('Stage2/Overlays').visible, false, 'First Duel entry must NOT open a blocking modal wall for P1');
   assert.equal(readText('Stage/TopHud/GoldVal'), '10');
 
   click('Stage/OfferFront/Offer1/Hit');
@@ -1539,7 +1662,7 @@ print(string.format(
   // Switch to Player 2 -> verify strict private shop isolation
   simSession.setPlayView(session, 2);
   simSession.stepPlay(session, 1 / 60);
-  assert.equal(findControl('Stage/Overlays').visible, false, 'First Duel entry must NOT open a blocking modal wall for P2');
+  assert.equal(findControl('Stage2/Overlays').visible, false, 'First Duel entry must NOT open a blocking modal wall for P2');
   assert.equal(readText('Stage/TopHud/GoldVal'), '10', 'P2 gold must remain strictly isolated at 10');
 
   click('Stage/OfferFront/Offer1/Hit');
@@ -1589,10 +1712,10 @@ print(string.format(
   for (let f = 0; f < 30; f++) simSession.stepPlay(session, 1 / 60);
   assert.equal(readText('Stage/BattleFront/PlayerTag').trim(), duelName);
   click('Stage/BattleFront/BtnSkipHit');
-  assert.match(readText('Stage/SettlementFront/ModeBadge'), /好友 1v1/);
+  assert.match(readText('Stage2/SettlementFront/ModeBadge'), /好友 1v1/);
   assert.equal(readText('Stage/Summary'), '第 1 轮');
-  assert.equal(readText('Stage/SettlementFront/BtnNextRoundLabel'), '确认下一轮');
-  click('Stage/SettlementFront/BtnNextRoundHit');
+  assert.equal(readText('Stage2/SettlementFront/BtnNextRoundLabel'), '确认下一轮');
+  click('Stage2/SettlementFront/BtnNextRoundHit');
   const p1Cont = session.server.inbound().filter(e => e.playerIndex === 1 && e.name === 'AP_DuelRequest' && e.values[0] === 2).at(-1);
   assert.ok(p1Cont, 'Clicking 确认下一轮 in Duel must transmit AP_DuelRequest(action=2)');
 
@@ -1600,19 +1723,19 @@ print(string.format(
   duelVer++;
   session.server.sendToClient('AP_DuelSnapshot', [2, 1, duelGeneration + 1, 2, true, false, 1, duelVer, 1, 1, 0, 0, 0, 4, 0, dOut], { target: 'Player1' });
   simSession.stepPlay(session, 1 / 60);
-  assert.equal(readText('Stage/SettlementFront/BtnNextRoundLabel'), '返回大厅');
+  assert.equal(readText('Stage2/SettlementFront/BtnNextRoundLabel'), '返回大厅');
   relay.lifecycleFixture(0n);
-  click('Stage/SettlementFront/BtnNextRoundHit');
-  assert.equal(findControl('Stage/Overlays').visible, true);
-  assert.equal(readText('Stage/Overlays/BtnCloseLabel'), '留在结算');
-  click('Stage/Overlays/BtnConfirmHit');
+  click('Stage2/SettlementFront/BtnNextRoundHit');
+  assert.equal(findControl('Stage2/Overlays').visible, true);
+  assert.equal(readText('Stage2/Overlays/BtnCloseLabel'), '留在结算');
+  click('Stage2/Overlays/BtnConfirmHit');
   const released = session.server.inbound().findLast(e => e.playerIndex === 1 && e.name === 'AP_GameChooseMode' && e.values[0] === 0);
   assert.equal(relay(released)[0].values[11], 0n);
   simSession.stepPlay(session, 1 / 60);
   assert.equal(findControl('Stage/LobbyFront').visible, true);
   click('Stage/LobbyFront/BtnDuelHit');
   assert.equal(session.server.inbound().findLast(e => e.name === 'AP_GameChooseMode').values[3], 1);
-  assert.equal(findControl('Stage/Overlays').visible, false, 'Subsequent Duel entry must NOT reopen mode_intro');
+  assert.equal(findControl('Stage2/Overlays').visible, false, 'Subsequent Duel entry must NOT reopen mode_intro');
 
   const finalSnap = simSession.playSnapshot(session, { inspect: true, paint: false });
   assert.deepEqual(finalSnap.logs.filter(l => /error/i.test(l.level)), [], 'Zero runtime errors in 1v1 Friend Duel signal loop');
@@ -1652,6 +1775,7 @@ const receiptPayload = {
   controlCount,
   overlayControlCount,
   totalControlCount,
+  overlayMount,
   gilPath: mapPath,
   gilSha256: mapSha256,
   serverWireProfile: friendDuel ? 'release_exact_parity' : 'solo_full_turtle_local',

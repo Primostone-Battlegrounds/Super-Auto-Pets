@@ -16,7 +16,7 @@ local native_color = setmetatable({
     __call = function(_, r, g, b, a) return ((a or 255) << 24) | (r << 16) | (g << 8) | b end,
 })
 
-local function host(file, prefix, source, withTurtleOnline, seed)
+local function host(file, prefix, source, withTurtleOnline, seed, strict)
     local is_turtle = file == "platform/turtle_ui.lua"
     local ui, handlers, audio, requests = {}, {}, {}, {}
     local active, active_set, register_counts, ticking = nil, {}, {}, false
@@ -27,6 +27,7 @@ local function host(file, prefix, source, withTurtleOnline, seed)
         return n
     end
     local function node(path)
+        if strict then return strict:find(path) end
         if not ui[path] then
             ui[path] = {
                 alive = true, x = 0, y = 27, w = 100, h = 100, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0, active = true, children = {},
@@ -68,7 +69,9 @@ local function host(file, prefix, source, withTurtleOnline, seed)
         pets = data.pets, foods = data.foods,
         bind_online_badges = function() end,
         script = {
-            object = {FindChild = function(_, path) return node(path) end, GetChild = function(_, path) return node(path) end},
+            object = strict and strict.roots[1] or {
+                FindChild = function(_, path) return node(path) end, GetChild = function(_, path) return node(path) end,
+            },
             EnableUpdate = function(_, value) ticking = value end, GetParam = function() return seed or 7 end,
             RegisterServerSignalHandler = function(_, key, callback)
                 assert(not handlers[key], "duplicate signal handler registration: " .. key)
@@ -116,6 +119,12 @@ local function host(file, prefix, source, withTurtleOnline, seed)
         },
         print = function() end,
     }, {__index = _G})
+    if strict then
+        env.game.GetClientUIRoots = function() return strict:reportedRoots() end
+        env.game.GetUICanvasSize = function() return strict:canvasSize() end
+        env.print = function(message) strict.logs[#strict.logs + 1] = message end
+        env.printerr = env.print
+    end
     env.require = function(name)
         if name == "autopets.native_portrait" then return assert(loadfile("platform/native_portrait.lua", "t", env))() end
         if name == "autopets.shop_input" then return assert(loadfile("platform/shop-input.lua", "t", env))() end
@@ -170,6 +179,90 @@ local function host(file, prefix, source, withTurtleOnline, seed)
         function(name, values) assert(handlers[name], "missing handler: " .. name)(name, values) end,
         audio, function() return is_turtle and next(active_set) or active end, requests, handlers, register_counts, function() return ticking end,
         function() return turtleApp end
+end
+
+if arg and arg[1] == "--strict-host" then
+    local NativeHost = require("tests.support.turtle_native_host")
+    local layouts = assert(load(io.read("*a"), "@platform/turtle_layout.mjs", "t", {}))()
+    local function new_context(seed)
+        local context = NativeHost.new(layouts)
+        local env, _, _, _, _, _, requests, _, _, is_ticking, app_ref =
+            host("platform/turtle_ui.lua", "", nil, false, seed, context)
+        _G.Color, _G.Enum, _G.game = env.Color, env.Enum, env.game
+        context.env, context.requests, context.isTicking = env, requests, is_ticking
+        context.client = function() return assert(app_ref(), "client not started").raw end
+        return context
+    end
+
+    local function json(value)
+        local kind = type(value)
+        if kind == "string" then
+            return '"' .. value:gsub('[%z\1-\31\\"]', function(character)
+                return ("\\u%04x"):format(character:byte())
+            end) .. '"'
+        elseif kind == "table" then
+            local items = {}
+            if #value > 0 then
+                for index, item in ipairs(value) do items[index] = json(item) end
+                return "[" .. table.concat(items, ",") .. "]"
+            end
+            for key, item in pairs(value) do items[#items + 1] = json(key) .. ":" .. json(item) end
+            table.sort(items)
+            return "{" .. table.concat(items, ",") .. "}"
+        end
+        assert(kind == "boolean" or kind == "number", "invalid runtime evidence type " .. kind)
+        return tostring(value)
+    end
+
+    local faults = require("tests.native.turtle-native-faults")
+    local scenario = arg[2]
+    if scenario == "--metrics" then
+        print(_VERSION .. " strict Turtle metrics " .. json(faults.measure(new_context)))
+        return
+    end
+    if scenario == "--first-battle-recovery" or scenario == "--fault" then
+        local id = scenario == "--first-battle-recovery" and "FI-01" or assert(arg[3], "need FI id")
+        local case = assert(faults[id:gsub("-", "")], "unknown fault scenario " .. id)
+        print(_VERSION .. " " .. id .. " " .. json(case(new_context)))
+        return
+    end
+    assert(scenario == nil or scenario == "--flows", "unknown strict host scenario")
+    local flows = require("tests.native.turtle-native-flow")(new_context)
+    if scenario == "--flows" then
+        print(_VERSION .. " strict Turtle flows " .. json(flows))
+        return
+    end
+    local observed = {}
+    for index = 1, 12 do
+        local id = ("FI-%02d"):format(index)
+        observed[id] = faults[id:gsub("-", "")](new_context)
+        print(_VERSION .. " " .. id .. " " .. json(observed[id]))
+    end
+
+    local context = new_context(7)
+    context.env.OnStart()
+    local stage2_at_startup = context:find("Stage2") ~= nil
+    local stage = assert(context:find("Stage"))
+    local missing = stage:GetChild("Overlays")
+    assert(not stage2_at_startup and missing == nil and stage:FindChild("Overlays/BtnCloseHit") == nil
+        and stage:FindChild("LobbyFront/BtnDuelHit") == nil, "strict solo layout contract")
+    context:mountOverlay()
+    local function count(node)
+        local result = 1
+        for _, child in ipairs(node:GetChildren()) do result = result + count(child) end
+        return result
+    end
+    local layout = {
+        source = "platform/turtle_layout.mjs", profile = "solo",
+        stage2AtStartup = stage2_at_startup, missingChild = type(missing),
+        group1Nodes = count(context.roots[1]), group2Nodes = count(context.roots[2]),
+    }
+    context.env.OnDestroy()
+    print("SAP_RUNTIME_EVIDENCE=" .. json({
+        schema = 1, runtime = _VERSION, layout = layout, flows = flows, faults = observed,
+        metrics = faults.measure(new_context),
+    }))
+    return
 end
 
 -- Opt-in regression: lua5.4 -E tests/native/juice-runtime.lua --solo-mode-switch
@@ -1029,23 +1122,26 @@ test("standalone Turtle updates its sample battle and stops audio on disable and
             end
         end
         check_closed_settings("after naming")
-        press("Stage/TopHud/BtnSettingsHit")
-        assert(client.settings_open and not client.settings_more)
-        queued_suffix_click({touchId = 1})
-        assert(client.settings_open and client.settings_more, "ToggleExtra opens secondary settings layer")
-        local tips = client.settings.beginner_tips
-        press("Stage/Overlays/SettingsBody/ToggleTipsHit")
-        assert(client.settings.beginner_tips ~= tips)
-        assert(client.settings_open and client.screen == "battle", "settings layer toggle leaves settings open")
-        press("Stage/Overlays/BtnCloseHit")
-        assert(not client.settings_open)
         press("Stage/TopHud/BtnLobbyHit")
         assert(client.battle_menu_open and not client.confirm_lobby_open, "BtnLobbyHit in battle toggles BattleMenu")
         press("Stage/BattleMenu/BtnBattleLobbyHit")
         assert(client.confirm_lobby_open and not client.battle_menu_open)
         check_closed_settings("during lobby confirmation")
         assert(#settings_regressions == 0, "queued settings clicks changed " .. table.concat(settings_regressions, ", "))
+        press("Stage/Overlays/BtnConfirmHit")
+        assert(client.screen == "lobby")
+        press("Stage/LobbyFront/BtnSettingsHit")
+        assert(client.settings_open and not client.settings_more)
+        press("Stage/Overlays/SettingsBody/ToggleExtraHit")
+        assert(client.settings_open and client.settings_more, "ToggleExtra opens secondary settings layer")
+        local tips = client.settings.beginner_tips
+        press("Stage/Overlays/SettingsBody/ToggleTipsHit")
+        assert(client.settings.beginner_tips ~= tips)
+        assert(client.settings_open and client.screen == "lobby", "settings layer toggle leaves settings open")
         press("Stage/Overlays/BtnCloseHit")
+        assert(not client.settings_open)
+        press("Stage/LobbyFront/BtnContinueHit")
+        assert(client.screen == "battle", "resume returns to the same battle")
 
         local base_x, base_y = {}, {}
         for i = 1, 13 do base_x[i], base_y[i] = slots[i].x, slots[i].y end
@@ -2241,7 +2337,8 @@ test("WS2+WS3+WS4 turtle_ui wiring: final-frame battle cues, 2-voice shop batch,
         local before_shop = #audio + 1
         client.shop_ctrl:emit_feedback({kind = "merge", soundKey = "merge", target_slot = 1})
         client.shop_ctrl:emit_feedback({kind = "level_up", soundKey = "level_up", target_slot = 1})
-        press("Stage/ShopFront/BtnFoodNextHit") -- triggers refresh_all() -> play_feedback_sounds("shop")
+        env.OnDisable()
+        env.OnEnable() -- A shop lifecycle resume drains the two queued feedback cues in one projection.
         assert(has_audio_id(before_shop, audio_catalog.SOUND_IDS.level_up), "shop batch must play level_up")
         assert(has_audio_id(before_shop, audio_catalog.SOUND_IDS.merge), "shop batch must coexist merge on voice 2")
 
@@ -2251,8 +2348,8 @@ test("WS2+WS3+WS4 turtle_ui wiring: final-frame battle cues, 2-voice shop batch,
         press("Stage/TeamFront/Team1/Hit")
         press("Stage/ShopFront/BtnBattleHit")
         if app_ref().team_name_picker() then
-            app_ref().select_team_name_word("prefix", 1)
-            app_ref().select_team_name_word("suffix", 1)
+            press("Stage/Overlays/SettingsBody/ToggleSoundHit")
+            press("Stage/Overlays/SettingsBody/ToggleShakeHit")
             press("Stage/Overlays/NameCommitHit")
         end
         assert(client.screen == "battle" and client.battle_ctrl.speed == 3, "must enter battle at 3x speed")

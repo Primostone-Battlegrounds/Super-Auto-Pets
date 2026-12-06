@@ -1,0 +1,323 @@
+local semantic_text = require("tests.support.semantic_ui_text")
+
+local SHOP = "Stage/ShopFront/"
+local HUD = "Stage/TopHud/"
+local LOBBY = "Stage/LobbyFront/"
+local BATTLE = "Stage/BattleFront/"
+local OVERLAY = "Stage2/Overlays/"
+local SETTLEMENT = "Stage2/SettlementFront/"
+local CODEX_TABS = "Stage2/PetpediaFront/CodexTabs/"
+local CODEX_GRID = "Stage2/PetpediaFront/CodexGrid/"
+
+local function play_mode(new_context, mode, lobby_hit)
+    local context = new_context(7)
+    local checkpoints = {}
+    local function checked(id) checkpoints[#checkpoints + 1] = id end
+    local function tap(path) context:tap(path) end
+    local function visible(path) return context:assertVisible(path) end
+    local function text(path)
+        visible(path)
+        local value = semantic_text(assert(context:find(path)))
+        assert(type(value) == "string" and value ~= "", "empty projected text: " .. path)
+        return value
+    end
+    local function hidden(path) assert(not context:isVisible(path), "still visible: " .. path) end
+    local function offer(index) return "Stage/OfferFront/Offer" .. index .. "/Hit" end
+    local function slot(index) return "Stage/TeamFront/Team" .. index .. "/Hit" end
+    local function exits()
+        local sent = {}
+        for _, signal in ipairs(context.requests) do
+            if signal.signal == "AP_StageExit" then sent[#sent + 1] = signal end
+            assert(not signal.signal:match("^AP_Room") and signal.signal ~= "AP_GameChooseMode")
+        end
+        return sent
+    end
+
+    context.env.OnStart()
+    visible(LOBBY .. "BtnExitLabel")
+    assert(not context:find("Stage2"), "layout host must start with Group 2 detached")
+    context:mountOverlay()
+    context:frame(0.3)
+    local client = context.client()
+    local function view() return client:view_model() end
+    local function gold(amount)
+        assert(tonumber(text(HUD .. "GoldVal")) == amount and view().shop.gold == amount,
+            "shop currency must project the exact business balance")
+    end
+    local function round(number)
+        assert(text(HUD .. "RoundVal"):find("第" .. number .. "轮", 1, true) and view().shop.round == number,
+            "shop must project round " .. number)
+    end
+
+    tap(LOBBY .. lobby_hit)
+    visible(SHOP .. "BtnRerollLabel")
+    hidden(OVERLAY .. "ModalTitle")
+    assert(view().screen == "shop" and view().mode == mode)
+    round(1)
+    gold(10)
+    checked("lobby_shop")
+    assert(text(SHOP .. "ToastBar"):find("引导 1/3", 1, true))
+
+    if mode == "solo_room" then
+        tap(HUD .. "BtnStandingsHit")
+        assert(text(OVERLAY .. "NamePreviewText") == "存活 8/8")
+        assert(text("Stage2/StandingsTable/Row1Text") == "我")
+        tap(OVERLAY .. "BtnCloseHit")
+        hidden("Stage2/StandingsTable/Row1Text")
+        checked("standings")
+    end
+
+    local pet = view().shop.pets[1]
+    tap(offer(1))
+    assert(text(SHOP .. "Tooltip/Header"):find(pet.name, 1, true))
+    visible("Stage2/ShopDetail/AtkFace")
+    tap(slot(1))
+    gold(10 - pet.cost)
+    local ally = view().shop.team_slots[1]
+    assert(ally.id == pet.id and view().shop.team_size == 1)
+    visible("Stage/TeamFront/Team1/AtkVal")
+    checked("buy")
+    assert(text(SHOP .. "ToastBar"):find("引导 2/3", 1, true))
+
+    local food = view().shop.foods[1]
+    local before_feed = view().shop.gold
+    tap("Stage/OfferFront/Food1/Hit")
+    tap(slot(1))
+    gold(before_feed - food.cost)
+    local fed = view().shop.team_slots[1]
+    assert(fed.uid == ally.uid and (fed.attack > ally.attack or fed.health > ally.health))
+    assert(text(SHOP .. "ToastBar"):find("引导 3/3", 1, true))
+    checked("feed")
+    checked("coach")
+
+    local before_drag = view().shop.gold
+    local second_pet = view().shop.pets[2]
+    context:drag(offer(2), slot(2))
+    gold(before_drag - second_pet.cost)
+    assert(view().shop.team_slots[2].id == second_pet.id and view().shop.team_size == 2)
+    visible("Stage/TeamFront/Team2/AtkVal")
+    checked("drag")
+
+    local sale = view().shop.team_slots[2]
+    local before_sell = view().shop.gold
+    tap(slot(2))
+    assert(text(SHOP .. "BtnCtxActionLabel"):find("出售", 1, true))
+    tap(SHOP .. "BtnCtxActionHit")
+    assert(view().shop.team_slots[2].empty and view().shop.team_size == 1)
+    hidden("Stage/TeamFront/Team2/AtkVal")
+    gold(before_sell + sale.sell_value)
+    checked("sell")
+
+    tap(offer(3))
+    tap(SHOP .. "BtnCtxActionHit")
+    assert(view().shop.pets[3].frozen)
+    visible("Stage/OfferFront/Offer3/FreezeIcon")
+    gold(before_sell + sale.sell_value)
+    checked("freeze")
+    local frozen_id = view().shop.pets[3].id
+    tap(SHOP .. "BtnRerollHit")
+    gold(before_sell + sale.sell_value - 1)
+    assert(view().shop.pets[3].id == frozen_id and view().shop.pets[3].frozen)
+    visible("Stage/OfferFront/Offer3/FreezeIcon")
+    checked("reroll")
+
+    tap(HUD .. "BtnCodexHit")
+    assert(text(CODEX_TABS .. "Heading") == "乌龟包图鉴" and view().petpedia.counts.all == 106)
+    tap(CODEX_TABS .. "TabFoodsHit")
+    assert(view().petpedia.category == "foods")
+    tap(CODEX_TABS .. "TierDie1Hit")
+    assert(view().petpedia.tier == 1)
+    tap(CODEX_GRID .. "CardHit1")
+    assert(text(CODEX_GRID .. "DetailHeader") == view().petpedia.selected.name)
+    tap(CODEX_TABS .. "TierDie1Hit")
+    tap(CODEX_GRID .. "BtnNextPageHit")
+    assert(view().petpedia.page == 2 and text(CODEX_GRID .. "PageInfo"):find("第 2", 1, true))
+    tap(CODEX_TABS .. "BtnCloseHit")
+    hidden(CODEX_TABS .. "Heading")
+    visible(SHOP .. "BtnBattleLabel")
+    checked("petpedia")
+
+    tap(HUD .. "BtnSettingsHit")
+    assert(text(OVERLAY .. "ModalTitle") == "设置")
+    tap(OVERLAY .. "SettingsBody/ToggleExtraHit")
+    assert(text(OVERLAY .. "ModalTitle") == "更多设置" and view().settings_more)
+    local was_reduced = view().settings.reduce_flash
+    tap(OVERLAY .. "SettingsBody/ToggleFlashHit")
+    assert(view().settings.reduce_flash ~= was_reduced)
+    text(OVERLAY .. "SettingsBody/ToggleFlashLabel")
+    tap(OVERLAY .. "BtnCloseHit")
+    hidden(OVERLAY .. "ModalTitle")
+    checked("settings")
+
+    tap(SHOP .. "BtnBattleHit")
+    assert(text(OVERLAY .. "ModalTitle") == "为你的战队命名")
+    local can_click_behind = pcall(context.target, context, SHOP .. "BtnBattleHit")
+    assert(not can_click_behind, "the naming overlay must intercept the shop battle hit")
+    tap(OVERLAY .. "BtnCloseHit")
+    hidden(OVERLAY .. "ModalTitle")
+    assert(view().screen == "shop" and not view().team_name_picker and view().completed_battles == 0)
+    checked("name_cancel")
+
+    tap(SHOP .. "BtnBattleHit")
+    assert(text(OVERLAY .. "ModalTitle") == "为你的战队命名")
+    tap(OVERLAY .. "SettingsBody/ToggleSoundHit")
+    tap(OVERLAY .. "SettingsBody/ToggleShakeHit")
+    local name = text(OVERLAY .. "NamePreviewText")
+    local commit_path = OVERLAY .. "NameCommitHit"
+    local pressed, event = context:press(commit_path)
+    context.env.OnDisable()
+    assert(context:listenerCount(commit_path, "click") == 0, "suspending the client must revoke the old confirmation")
+    context:emit(pressed, "up", event)
+    context:emit(pressed, "click", event)
+    assert(view().screen == "shop" and view().completed_battles == 0, "a touch delivered during suspension must not start battle")
+    context.env.OnEnable()
+    assert(text(OVERLAY .. "NamePreviewText") == name, "resuming must project the pending name")
+    assert(context:listenerCount(commit_path, "click") == 1, "resuming must restore one confirmation listener")
+    tap(commit_path)
+    hidden(commit_path)
+    assert(not pcall(context.target, context, commit_path), "a repeated confirmation must not hit after battle starts")
+    assert(text(BATTLE .. "PlayerTag"):match("^%s*(.-)%s*$") == name and view().team_name == name)
+    assert(view().screen == "battle" and view().battle.active and view().battle.round == 1)
+    checked("name_commit_once")
+
+    local initial_elapsed = view().battle.elapsed_ms
+    context:frame(0.15)
+    assert(view().battle.elapsed_ms > initial_elapsed, "automatic playback must advance")
+    tap(BATTLE .. "BtnPauseHit")
+    local paused_elapsed = view().battle.elapsed_ms
+    context:frame(0.2)
+    assert(view().battle.paused and view().battle.elapsed_ms == paused_elapsed)
+    tap(BATTLE .. "BtnSpeedHit")
+    assert(view().battle.speed == 2 and text(BATTLE .. "BtnSpeedLabel"):find("2x", 1, true))
+    tap(BATTLE .. "BtnNextHit")
+    assert(not view().battle.auto_play and text(BATTLE .. "BtnNextLabel") == "手动步")
+    local player = client.battle_ctrl.player
+    local start_time = player.clock_ms()
+    local next_event_end
+    for _, event in ipairs(player.event_boundaries()) do
+        if event.endMs > start_time + 1e-6 then
+            next_event_end = event.endMs
+            break
+        end
+    end
+    assert(next_event_end, "manual playback needs a future event boundary")
+    tap(BATTLE .. "BtnPauseHit")
+    assert(view().battle.stop_at_ms == next_event_end and text(BATTLE .. "BtnPauseLabel") == "暂停",
+        "manual playback must target the first future event and show the running control")
+    for _ = 1, 120 do
+        if player.is_paused() then break end
+        context:frame(0.05)
+    end
+    assert(view().screen == "battle" and view().battle.paused and math.abs(player.clock_ms() - next_event_end) < 1e-6,
+        "manual playback must stop exactly at the first future event boundary")
+    assert(text(BATTLE .. "BtnPauseLabel") == "继续")
+    context:target(BATTLE .. "BtnPauseHit")
+    context:frame(0.2)
+    assert(player.is_paused() and math.abs(player.clock_ms() - next_event_end) < 1e-6,
+        "manual playback must stay paused until the player resumes")
+    checked("battle_playback")
+
+    tap(HUD .. "BtnLobbyHit")
+    text("Stage2/BattleMenu/BtnBattleReplayLabel")
+    tap("Stage2/BattleMenu/BtnBattleLobbyHit")
+    assert(text(OVERLAY .. "ModalTitle") == "返回大厅")
+    tap(OVERLAY .. "BtnCloseHit")
+    hidden(OVERLAY .. "ModalTitle")
+    assert(view().screen == "battle" and not view().battle.auto_play)
+    checked("battle_menu")
+
+    tap(BATTLE .. "BtnSkipHit")
+    assert(text(SETTLEMENT .. "ModeBadge"):find(mode == "arena" and "单人竞技场" or "本地八席吃鸡", 1, true))
+    assert(text("Stage/Summary") == "第 1 轮" and view().completed_battles == 1 and view().settlement.round == 1)
+    checked("settle")
+    tap(SETTLEMENT .. "BtnReplayHit")
+    assert(text(BATTLE .. "PlayerTag"):match("^%s*(.-)%s*$") == name and view().is_replaying_battle)
+    tap(BATTLE .. "BtnSkipHit")
+    assert(text("Stage/Summary") == "第 1 轮" and view().completed_battles == 1,
+        "round replay must not settle a second battle")
+    checked("replay")
+    tap(SETTLEMENT .. "BtnNextRoundHit")
+    round(2)
+    checked("next_round")
+
+    local session = client.session
+    tap(HUD .. "BtnLobbyHit")
+    assert(text(OVERLAY .. "ModalTitle") == "返回大厅")
+    tap(OVERLAY .. "BtnCloseHit")
+    round(2)
+    tap(HUD .. "BtnLobbyHit")
+    tap(OVERLAY .. "BtnConfirmHit")
+    text(LOBBY .. "BtnContinueLabel")
+    tap(LOBBY .. lobby_hit)
+    assert(text(OVERLAY .. "ModalTitle") == "放弃本局")
+    tap(OVERLAY .. "BtnCloseHit")
+    tap(LOBBY .. "BtnContinueHit")
+    round(2)
+    assert(client.session == session, "cancel and continue must preserve the current match")
+
+    -- Advance through actual shop and settlement controls until the match resolves.
+    for expected = 2, 50 do
+        round(expected)
+        local shop = view().shop
+        if shop.team_size < 5 and shop.pets[1].affordable and not shop.pets[1].empty then
+            tap(offer(1))
+            tap(slot(shop.team_size + 1))
+        end
+        tap(SHOP .. "BtnBattleHit")
+        if view().screen == "battle" then tap(BATTLE .. "BtnSkipHit") end
+        assert(view().settlement.round == expected and text("Stage/Summary") == "第 " .. expected .. " 轮")
+        if view().settlement.ended then break end
+        tap(SETTLEMENT .. "BtnNextRoundHit")
+    end
+    assert(view().settlement.ended and client.last_completed_run and client.last_completed_run.mode == mode,
+        "player inputs must reach a terminal match")
+    text(SETTLEMENT .. "ResultTitle")
+    assert(text(SETTLEMENT .. "BtnNextRoundLabel") == "再来一局")
+    if mode == "solo_room" then
+        tap(SETTLEMENT .. "BtnFastForwardHit")
+        assert(view().settlement.room_ended, "eliminated Solo Room player must reach the final standings")
+        assert(text("Stage2/StandingsTable/Row1Rank") == "#1")
+        tap(OVERLAY .. "BtnCloseHit")
+    end
+    tap(SETTLEMENT .. "BtnNextRoundHit")
+    round(1)
+    gold(10)
+    assert(client.session ~= session and view().mode == mode)
+    checked("terminal_restart")
+
+    tap(HUD .. "BtnLobbyHit")
+    tap(OVERLAY .. "BtnConfirmHit")
+    text(LOBBY .. "BtnContinueLabel")
+    tap(LOBBY .. lobby_hit)
+    assert(text(OVERLAY .. "ModalTitle") == "放弃本局")
+    local restarted = client.session
+    tap(OVERLAY .. "BtnConfirmHit")
+    round(1)
+    gold(10)
+    assert(client.session ~= restarted and view().mode == mode)
+    checked("lobby_continue_abandon")
+
+    tap(HUD .. "BtnLobbyHit")
+    tap(OVERLAY .. "BtnConfirmHit")
+    local exit_count = #exits()
+    tap(LOBBY .. "BtnExitHit")
+    assert(text(OVERLAY .. "BtnConfirmLabel") == "确认退出")
+    tap(OVERLAY .. "BtnCloseHit")
+    assert(#exits() == exit_count)
+    tap(LOBBY .. "BtnExitHit")
+    tap(OVERLAY .. "BtnConfirmHit")
+    local signals = exits()
+    assert(#signals == exit_count + 1 and #signals[#signals] == 5,
+        "only confirming exit must emit one native AP_StageExit with five fields")
+    checked("exit_signal")
+
+    context.env.OnDestroy()
+    return checkpoints
+end
+
+return function(new_context)
+    return {
+        arena = play_mode(new_context, "arena", "BtnArenaHit"),
+        solo_room = play_mode(new_context, "solo_room", "BtnRoomHit"),
+    }
+end

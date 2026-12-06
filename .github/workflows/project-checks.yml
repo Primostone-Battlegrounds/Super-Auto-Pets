@@ -274,6 +274,7 @@ jobs:
         if: steps.route.outputs.tier == 'full'
         run: sh scripts/simulator-setup.sh "$RUNNER_TEMP/beyond-simulator" "$RUNNER_TEMP/simulator-setup"
       - name: Run actual Turtle client Lua and render active mode flows
+        id: simulator
         if: steps.route.outputs.tier == 'full'
         env:
           MILIASTRA_MCP_ROOT: ${{ runner.temp }}/miliastra-mcp
@@ -283,10 +284,11 @@ jobs:
           node scripts/verify-turtle-v4-sim.mjs --gil "$RUNNER_TEMP/verified-game/super-auto-pets.gil" \
             --out "$RUNNER_TEMP/simulator-evidence"
       - name: Bind layer evidence to the candidate
-        if: ${{ !cancelled() && steps.unified.outcome == 'success' }}
+        if: ${{ success() && steps.unified.outcome == 'success' && steps.simulator.outcome == 'success' }}
         id: evidence
         run: |
           node scripts/record-acceptance.mjs "$RUNNER_TEMP/verified-game" "$RUNNER_TEMP/sap-rules.log" "$RUNNER_TEMP/simulator-evidence"
+          node scripts/acceptance-gate.mjs "$RUNNER_TEMP/verified-game" --delivery
           (cd "$RUNNER_TEMP/verified-game" && sha256sum --strict -c SHA256SUMS)
       - name: Upload unified candidate
         if: ${{ !cancelled() && steps.evidence.outcome == 'success' }}
