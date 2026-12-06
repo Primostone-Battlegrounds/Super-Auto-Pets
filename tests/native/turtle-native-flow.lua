@@ -229,6 +229,14 @@ local function play_mode(new_context, mode, lobby_hit)
     assert(not pcall(context.target, context, commit_authored), "a repeated confirmation must not hit after battle starts")
     assert(text(BATTLE .. "PlayerTag"):match("^%s*(.-)%s*$") == name and view().team_name == name)
     assert(view().screen == "battle" and view().battle.active and view().battle.round == 1)
+    assert(text(BATTLE .. "Pop4") == "VS", "the real opening beat must project the versus marker")
+    assert(visible(BATTLE .. "PlayerTag").y == 74 and visible(BATTLE .. "EnemyTag").y == 74,
+        "both teams must have an opening name anchor over the battle line")
+    local road_path = "Stage/SceneBg/RoadLower"
+    local enemy_seat = view().battle.opponent_seat
+    local split_scene = mode == "solo_room" and enemy_seat and enemy_seat % 3 ~= 1 or false
+    assert(context:isVisible(road_path) == split_scene, "opponent scenery must follow the matching seat")
+    if split_scene then assert(context:find(road_path .. "/Rim").x == 450) end
     checked("name_commit_once")
 
     local initial_elapsed = view().battle.elapsed_ms
@@ -289,6 +297,9 @@ local function play_mode(new_context, mode, lobby_hit)
     checked("replay")
     tap(SETTLEMENT .. "BtnNextRoundHit")
     round(2)
+    local shelf_rim = context:assertVisible(road_path .. "/Rim")
+    assert(shelf_rim.x == 0 and shelf_rim.w == 1280 and shelf_rim.imageId == 100001,
+        "the shop shelf must recover its authored road after the battle scene")
     checked("next_round")
 
     local session = client.session

@@ -261,6 +261,27 @@ local function render_life_count(stage, name, index, count, filled, x, width)
     ivis(node, count > 0)
 end
 
+-- BEGIN SOLO SINGLE ROOT
+local function arrange_battle_tag(tag, alpha, enemy)
+    local x = enemy and 232 or -218
+    local width = enemy and 196 or 176
+    local align = Enum and Enum.TextHorizontalAlignment
+    if alpha then
+        tag:SetAnchoredPosition(enemy and 222 or -222, 74)
+        tag:SetSizeDelta(254, 52)
+        tag.fontSize = 22
+        tag.bgColor = common.hex(T.float_dark, math.floor(205 * alpha + 0.5))
+        tag.fontColor = common.hex(T.cream, common.quantize_alpha(alpha))
+        if align then tag.horizontalAlignment = align.Middle end
+    else
+        tag:SetAnchoredPosition(x, -322)
+        tag:SetSizeDelta(width, 36)
+        tag.fontSize, tag.bgColor, tag.fontColor = 16, common.rgba(0, 0, 0, 0), C_CREAM
+        if align then tag.horizontalAlignment = enemy and align.Left or align.Right end
+    end
+end
+-- END SOLO SINGLE ROOT
+
 local function render_battle_huds(stage, battle_front, vm, bvm)
     local hsnap = bvm.hud_snapshot
     local phase_data = hsnap and (hsnap[bvm.hud_phase or "pre"] or hsnap.pre or hsnap.post) or nil
@@ -327,8 +348,13 @@ local function render_battle_huds(stage, battle_front, vm, bvm)
     end
 
     local p_tag = battle_front:GetChild("PlayerTag")
+    -- BEGIN LEGACY OVERLAY
     p_tag:SetAnchoredPosition(-218, -322); p_tag:SetSizeDelta(176, 36)
     pcall(function() p_tag.fontColor = C_CREAM end)
+    -- END LEGACY OVERLAY
+    -- BEGIN SOLO SINGLE ROOT
+    arrange_battle_tag(p_tag, bvm.intro_alpha, false)
+    -- END SOLO SINGLE ROOT
     p_tag.text = p_name
 
     -- Fixed bottom-right Enemy Battle HUD (+124..+620, Y=-322, H=46; independent aligned columns)
@@ -345,8 +371,13 @@ local function render_battle_huds(stage, battle_front, vm, bvm)
     end
 
     local e_tag = battle_front:GetChild("EnemyTag")
+    -- BEGIN LEGACY OVERLAY
     e_tag:SetAnchoredPosition(232, -322); e_tag:SetSizeDelta(196, 36)
     pcall(function() e_tag.fontColor = C_CREAM end)
+    -- END LEGACY OVERLAY
+    -- BEGIN SOLO SINGLE ROOT
+    arrange_battle_tag(e_tag, bvm.intro_alpha, true)
+    -- END SOLO SINGLE ROOT
     e_tag.text = e_name
 
     local eh_ico, eh_val = opt(battle_front, "EnemyHeartIcon"), opt(battle_front, "EnemyHeartVal")
@@ -659,6 +690,18 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
 
     render_battle_huds(stage, battle_front, vm, bvm)
     render_vfx(battle_front, frame, reduce_flash, shake_x, shake_y)
+    -- BEGIN SOLO SINGLE ROOT
+    if bvm.intro_alpha then
+        local versus = opt(battle_front, "Pop4")
+        if versus then
+            versus:SetAnchoredPosition(0, 74)
+            pcall(versus.SetLocalScale, versus, 1, 1, 1)
+            common.set_ui_text(versus, "VS", "damage")
+            versus.fontColor = common.hex(T.cream, common.quantize_alpha(bvm.intro_alpha))
+            ivis(versus, true)
+        end
+    end
+    -- END SOLO SINGLE ROOT
 end
 
 return M

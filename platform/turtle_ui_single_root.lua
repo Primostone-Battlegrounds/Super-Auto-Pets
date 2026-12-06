@@ -438,7 +438,8 @@ function M.new(root, projection)
         for path, spec in pairs(projection.nodes) do
             local show_modal = spec.owner == "modal" and mode ~= "battle_menu"
             local show_aim = spec.owner == "shop_aim" and screen == "shop" and mode ~= "standings"
-            if spec.owner == mode or show_modal or show_aim then
+            local show_inline_rank = spec.owner == "standings" and screen == "settlement"
+            if spec.owner == mode or show_modal or show_aim or show_inline_rank then
                 next_paths[path] = assert(fixed_path(path), "missing physical mapping for " .. path)
             end
         end
@@ -460,7 +461,7 @@ function M.new(root, projection)
         for _, path in pairs(selected) do hide(assert(native(path), "lost physical UI slot " .. path)); slots[path] = nil end
         scope = input
         local rank_and_aim = assert(native("OverlayChrome/RankAndAimIcons"), "missing rank and aim holder")
-        local use_rank_and_aim = mode == "standings" or vm.screen == "shop"
+        local use_rank_and_aim = mode == "standings" or vm.screen == "shop" or vm.screen == "settlement"
         call(rank_and_aim, "SetVisible", use_rank_and_aim)
         call(rank_and_aim, "SetActive", use_rank_and_aim)
         if view ~= vm.screen or owner ~= mode or suspended then

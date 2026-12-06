@@ -296,7 +296,54 @@ local function place_scene_band(bg, name, y, sy)
     return band
 end
 
-function M.set_meadow_mode(stage, scr, naming)
+-- BEGIN SOLO SINGLE ROOT
+-- The second shop road is unused in battle. Reuse its eight sprites for a
+-- second landscape, and restore their authored appearance when returning to shop.
+local RIGHT_SCENES = {
+    [0] = {"#F0BC8E", "#AA7653", "#AF694D", "#8E5849", "#D78E6D", "#F6DAA2", "#E7B78C", "#CF9B6B"},
+    [2] = {"#91B9DD", "#5C8279", "#5C7B93", "#47667D", "#6F919D", "#CCDDEC", "#C1D8E5", "#8AA896"},
+}
+local RIGHT_SCENE_SPRITES = {
+    {"Rim", 450, 0, 900, 760, 100001}, {"Fill", 450, -185, 900, 370, 100001},
+    {"Lobe1", 234, 83, 392, 178, 100003}, {"Lobe2", 451, 71, 450, 154, 100003},
+    {"Lobe3", 690, 91, 420, 192, 100003}, {"Lobe4", 253, 245, 398, 123, 105102},
+    {"Lobe5", 662, 212, 414, 139, 105101}, {"Lobe6", 450, -126, 900, 128, 100001},
+}
+local road_states = setmetatable({}, {__mode = "k"})
+
+local function paint_right_scene(road, colours)
+    local state = road_states[road]
+    if not state and not colours then return end
+    if not state then
+        local original = {}
+        for i, spec in ipairs(RIGHT_SCENE_SPRITES) do
+            local node = M.opt_child(road, spec[1])
+            if not node or not node.GetAnchoredPosition or not node.GetSizeDelta or not node.SetImage then return end
+            local x, y = node:GetAnchoredPosition()
+            local w, h = node:GetSizeDelta()
+            original[i] = {x, y, w, h, node.imageId, node.imageColor}
+        end
+        state = {original = original}
+        road_states[road] = state
+    end
+    if state.colours == colours then return end
+    for i, spec in ipairs(RIGHT_SCENE_SPRITES) do
+        local node = M.opt_child(road, spec[1])
+        local x, y, w, h, image, colour = table.unpack(state.original[i])
+        if colours then
+            x, y, w, h, image = table.unpack(spec, 2)
+            colour = M.hex(colours[i])
+        end
+        node:SetAnchoredPosition(x, y)
+        node:SetSizeDelta(w, h)
+        node:SetImage(Enum.ImageSource.StaticReference, image)
+        node.imageColor = colour
+    end
+    state.colours = colours
+end
+-- END SOLO SINGLE ROOT
+
+function M.set_meadow_mode(stage, scr, naming, battle)
     local bg = stage and M.opt_child(stage, "SceneBg")
     if not bg then return end
     local mode = (scr == "shop") and "shop" or ((scr == "lobby") and "lobby" or "battle")
@@ -306,7 +353,22 @@ function M.set_meadow_mode(stage, scr, naming)
     place_scene_band(bg, "MountainRidge", cfg.mtn_dy)
     place_scene_band(bg, "ForestBack", cfg.forest_dy)
     place_scene_band(bg, "RoadUpper", cfg.road_y, cfg.road_h / 108)
-    M.set_vis(place_scene_band(bg, "RoadLower", -138), mode == "shop")
+    local lower = place_scene_band(bg, "RoadLower", -138)
+    local show_lower = mode == "shop"
+    -- BEGIN SOLO SINGLE ROOT
+    if lower then
+        local hud = battle and battle.hud_snapshot
+        local seat = battle and battle.opponent_seat
+        local colours = scr == "battle" and hud and hud.mode == "solo_room" and seat and RIGHT_SCENES[seat % 3]
+        paint_right_scene(lower, colours or nil)
+        if colours then
+            lower:SetAnchoredPosition(0, 0)
+            if lower.SetLocalScale then lower:SetLocalScale(1, 1, 1) end
+            show_lower = true
+        end
+    end
+    -- END SOLO SINGLE ROOT
+    M.set_vis(lower, show_lower)
 
     local bw = 1760
     local sky = M.opt_child(bg, "SkyGrad")

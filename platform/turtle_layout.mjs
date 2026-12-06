@@ -540,7 +540,7 @@ function buildShopDetail() {
   ], { visible: false });
 }
 
-function buildSettlementFront() {
+function buildSettlementFront(inlineResults) {
   return container('SettlementFront', [0, 0], [1280, 720], [
     txt('ModeBadge', [0, 214], [360, 38], '单人竞技场 第 1 轮', 18, PALETTE.inkMuted, {
       outline: false,
@@ -550,6 +550,8 @@ function buildSettlementFront() {
     }),
     txt('SubtitleText', [0, 148], [560, 34], '', 16, PALETTE.inkMuted),
     txt('LifeCount', [0, 102], [94, 34], '', 17, PALETTE.inkText, { visible: false }),
+    ...(inlineResults ? [txt('StandingsHeading', [-385, 244], [390, 48], '', 22, PALETTE.inkText,
+      { visible: false, bold: true })] : []),
 
     img('WinIcon', [-212, 136], [28, 28], PALETTE.orangeInk, IMG.winMark),
     img('RoundIcon', [104, 136], [24, 24], '#FFFFFF', IMG.hourglass),
@@ -782,11 +784,11 @@ export function buildTurtleLayout(interfaceName, scriptName, { friendDuel, forma
   };
 }
 
-export function buildTurtleOverlayLayout(interfaceName = 'AutoPetsTurtleV3Overlay') {
+export function buildTurtleOverlayLayout(interfaceName = 'AutoPetsTurtleV3Overlay', { inlineResults = false } = {}) {
   const stage2Children = [
     buildShopDetail(),
     buildPetpediaFront(),
-    buildSettlementFront(),
+    buildSettlementFront(inlineResults),
     buildBattleMenu(),
     buildOverlays(),
     buildStandingsTable(),
@@ -815,5 +817,5 @@ export function buildTurtleOverlayLayout(interfaceName = 'AutoPetsTurtleV3Overla
 
 export function buildTurtleSoloLayout(interfaceName, scriptName) {
   const primary = buildTurtleLayout(interfaceName, scriptName, { friendDuel: false, projectShopTier: true });
-  return composeTurtleSoloLayout(primary, buildTurtleOverlayLayout());
+  return composeTurtleSoloLayout(primary, buildTurtleOverlayLayout(undefined, { inlineResults: true }));
 }
