@@ -5,10 +5,9 @@
 | 验收层 | 证据 |
 | --- | --- |
 | 规则与源码 | 精确分支 SHA、两版 Lua 运行日志和确定性回放。 |
-| 原版设计及交互 | 固定原版、轨迹、项目取舍和独立对照评审。 |
-| Simulator | 固定 Beyond Simulator 实际执行回读 Lua、命中、绘制、关键文本、回放与独立画面评审。 |
+| Simulator | 固定 Beyond Simulator 实际执行回读 Lua、命中、绘制、关键文本与回放，保留双画幅回执和抓图。 |
 | 原生 GIL | 工具版本、隔离样本、构建结果和读回的 Lua/布局绑定。 |
-| 官方客户端 | PC、手机、多人分别记录设备、客户端版本、输入、画面、日志和结果。 |
+| 官方客户端 | PC、手机按同包记录设备、客户端版本、输入、画面、日志和结果。仅在正式配置启用好友 1v1 时记录对应多人对局。 |
 
 旧离线绘图用于调试 GIL 控件树。每个候选包的 `ACCEPTANCE.json` 标注各层证据和待验项。成品验收使用 `node scripts/acceptance-gate.mjs <package> --require-go`。
 
@@ -40,9 +39,9 @@ REASONS Canvas 的七维及分级以 Owner 原始模板为唯一权威，按以�
 
 ## 持续交付验收
 
-> **范围说明**：原公共 8 人在线匹配（`AP_EightRoom` / `AP_EightBot` / `AP_EightFight`）已停用并在所有构建中裁剪。`Game delivery` 现与 [`platform/product-release.json`](../platform/product-release.json) 的单一编译期开关 `friendDuel` 保持完全一致（默认 `friendDuel: false` -> `--solo` 1–1 人候选，仅 `arena` + `solo_room`；需验证可选好友 1v1 时切换 `friendDuel: true` 或通过 `workflow_dispatch` 传入 `friend_duel=true` 构建 `--with-friend` 1–2 人候选），避免默认交付与正式候选分叉。
+> **范围说明**：原公共 8 人在线匹配（`AP_EightRoom` / `AP_EightBot` / `AP_EightFight`）已停用并在所有构建中裁剪。`Game delivery` 现与 [`platform/product-release.json`](../platform/product-release.json) 的单一编译期开关 `friendDuel` 保持完全一致（默认 `friendDuel: false` -> `--solo` 1–1 人候选，仅 `arena` + `solo_room`；需验证可选好友 1v1 时切换 `friendDuel: true` 或通过 `workflow_dispatch` 传入 `friend_duel=true` 构建 `--with-friend` 1–2 人候选），手动覆盖与正式配置不一致时，Summary 标记诊断包，正式门禁拒绝封板。
 
-`Game delivery` 在推送到 `develop` 且涉及 [工作流 `paths-ignore`](../.github/workflows/game-delivery.yml) 之外的路径时，按 `platform/product-release.json` 自动构建一次隔离 GIL，使用同一份文件做原生回读与下载校验。根 `CHANGELOG.md` 和 Backlog 路径当前在忽略列表之外。工作流以 `super-auto-pets-v<版本>-<buildId>.gil` 上传原始 GIL，并用同次工件 ID 回下载。Summary 提供下载链接、Git SHA、GIL SHA-256、`buildId` 和登录要求。同次运行的 `game-evidence-<buildId>` 工件保留 `BUILD.json`、`ACCEPTANCE.json`、`SHA256SUMS`、下载回执 `DOWNLOAD.json`、各层验证记录和夹具许可。工程全量校验时，将同次下载的 GIL 复制为工程证据目录根部的 `super-auto-pets.gil`，再运行 `sha256sum --strict -c SHA256SUMS`。[固定下载入口](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/actions/workflows/game-delivery.yml?query=branch%3Adevelop)
+`Game delivery` 在推送到 `develop` 且涉及 [工作流 `paths-ignore`](../.github/workflows/game-delivery.yml) 之外的路径时，按 `platform/product-release.json` 自动构建一次隔离 GIL，使用同一份文件做原生回读与下载校验。`CHANGELOG.md`、Backlog 与交付说明的纯文档变更跳过自动出包。有效的 Proposed 或 Active 实建设计均可出包，清单绑定和设计指纹随包记录。工作流以 `super-auto-pets-v<版本>-<buildId>.gil` 上传原始 GIL，并用同次工件 ID 回下载。Summary 提供下载链接、Git SHA、GIL SHA-256、`buildId` 和登录要求。同次运行的 `game-evidence-<buildId>` 工件保留 `BUILD.json`、`ACCEPTANCE.json`、`SHA256SUMS`、下载回执 `DOWNLOAD.json`、各层验证记录和夹具许可。工程全量校验时，将同次下载的 GIL 复制为工程证据目录根部的 `super-auto-pets.gil`，再运行 `sha256sum --strict -c SHA256SUMS`。[固定下载入口](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/actions/workflows/game-delivery.yml?query=branch%3Adevelop)
 
 在隔离环境可分别构建并回读校验两档配置（共享同一关卡 GUID）：
 - 单人正式候选（`friendDuel: false`，`1..1` 人，`arena` + `solo_room`）：`MILIASTRA_ALLOW_LIVE_WRITE=0 node tests/native/verify-turtle-native.mjs <MCP> <隔离工作目录> lua5.3 <新候选目录> --solo`（兼容别名 `--formal`）。
@@ -68,12 +67,10 @@ REASONS Canvas 的七维及分级以 Owner 原始模板为唯一权威，按以�
 
 ### 准备封版
 
-1. 从目标作品最近一次有凭证的实际公开发布反查源码，与本次 `main` / `release/*` 发布路径上的实际冻结候选对比。确认配置、分支和 Feature Flags，尤其是 `friendDuel: false` 的单人包排除好友 1v1。独立修复只纳入该候选实际交付的内容。首次公开可按候选中已核实的可用内容写日志；缺前版源码时列明覆盖边界。
-2. 范围确认后提出工程 SemVer、千星产品号，查已有 Tag 和草稿。若工程版本已被其他正式候选占用，选新的合法编号。正式冻结前按既有分支流程更新产品清单和 [CHANGELOG](../CHANGELOG.md)。同一候选重跑时校验并复用已有提案和文案。
-3. 完成 [持续交付验收](#持续交付验收)、`acceptance-gate.mjs --require-go` 和适用的 [官方客户端验收](../platform/GAME.md#官方客户端验收)，核对 `BUILD.json`、`ACCEPTANCE.json`、构建 SHA、buildId、GIL SHA-256、工件及回下载记录。身份缺失或必要验收缺失时，正式冻结仍阻塞。
-4. 按既有发布分支规则绑定工程 Tag 到实际构建提交，准备或复用对应 GitHub Release 草稿。保存候选身份和证据入口，平台字段待正式公开凭证再填写。封版回执列出候选、门禁状态及可直接粘贴的纯文本更新日志，等待 Owner 人工确认并操作平台发布。
-
-单人正式候选按实际启用模式执行同包 PC 与手机验收。现行 `--require-go` 仍要求 `officialMultiplayer` 通过，[设备指南](../platform/GAME.md#官方客户端验收) 仍列有已停用的多人场次。对 `friendDuel: false` 的 1–1 人候选，这项门禁与交付范围冲突，正式发布记为 BLOCKED，待按既有审批流程明确适用门禁及证据要求。现行 GO 仍需 Active 设计及独立验证的原版操作证据。保留原门禁和真实证据。
+1. 选定成功的 `Game delivery` 运行，下载同次 GIL 和工程证据。按[持续交付验收](#持续交付验收)校验并保留原始 `BUILD.json`、`DOWNLOAD.json` 和校验和。以该包的工程版本、源码 SHA、`buildId` 和 GIL SHA-256 为发布身份。
+2. Owner 用同一包完成[官方客户端验收](../platform/GAME.md#官方客户端验收)，在包外侧记录中确认形如 `{"owner":"姓名","approved":true,"candidate":{"sourceRevision":"完整源码 SHA","buildId":"实际 buildId","sha256":"GIL SHA-256"}}` 的 `OWNER.json`，并补齐 `ACCEPTANCE.json` 的设备记录及其证据。单人包的多人项为 `N/A`，正式配置开启好友 1v1 时须通过对应多人项。设计状态和历史原版对照留作追溯。
+3. 因设备记录会补写 `ACCEPTANCE.json`，将原始工程证据另存，并只在包副本更新其对应校验行（例如 `sed -i '/  ACCEPTANCE.json$/d' SHA256SUMS && sha256sum ACCEPTANCE.json >> SHA256SUMS`）。保留原始 `BUILD.json`、GIL 和下载回执字节，SHA-256 与 Actions 记录一致。发布文案和平台版本字段按实际公开证据填写，公开发布由 Owner 授权。
+4. 在精确构建提交的干净 worktree 执行 `bash scripts/freeze-game.sh <包的绝对路径>`，由获 Owner 授权的 GitHub 身份创建或复用草稿。脚本校验正式范围、各必验层和 Owner 指纹，把原始 GIL 与 `BUILD.json` 上传到针对该提交的工程版本草稿，并回下载逐字节比较。若已有标签或附件与候选不一致，停止并报告。补审批、打标签或写发布文案时复用原包；改动游戏代码、资产或配置后，新内容须使用自己的构建与验收。
 
 ### 正式上线后归档
 
