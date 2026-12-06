@@ -338,6 +338,9 @@ local function render_standings_table(stage, rows, opts)
                 rank.text = rank_text
                 rank.bgColor = first and C_BTN_CHAMPION or (r.is_self and C_ORANGE_BTN or C_METRIC)
                 rank.fontColor = first and rank.bgColor or (r.is_self and C_PRIMARY_INK or row_ink)
+                -- BEGIN SOLO SINGLE ROOT
+                if opts.inline and r.is_self and not first then rank.fontColor = C_TEXT_INK end
+                -- END SOLO SINGLE ROOT
             end
             if heart then
                 if eliminated and heart.SetImage and Enum and Enum.ImageSource then
@@ -654,8 +657,12 @@ function M.render_settlement(stage, pool, vm)
         next_lbl = show_ended and "再来一局" or "下一轮"
     end
     common.set_ui_text(front:GetChild("BtnNextRoundLabel"), next_lbl, "button")
+    local next_ink = C_PRIMARY_INK
+    -- BEGIN SOLO SINGLE ROOT
+    next_ink = common.hex(T.shop_action_ink)
+    -- END SOLO SINGLE ROOT
     common.apply_btn_style(front, "BtnNextRound", next_waiting and C_BTN_DISABLED or C_ORANGE_BTN,
-        next_waiting and C_BTN_DISABLED_INK or C_PRIMARY_INK)
+        next_waiting and C_BTN_DISABLED_INK or next_ink)
 
     local can_replay = s.can_replay_battle == true and not is_bye
     common.set_btn_vis(front, "BtnReplay", can_replay)

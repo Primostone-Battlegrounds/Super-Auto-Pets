@@ -601,3 +601,12 @@ test('Shop context labels use readable ink without a heavy outline', () => {
     }
   }
 });
+
+test('The solo result action uses the same dark ink on orange as the shop', () => {
+  const { projection } = buildTurtleSoloLayout(turtleInterface, turtleScript);
+  const result = projection.nodes['Stage2/SettlementFront/BtnNextRoundLabel'].text;
+  const shop = projection.nodes['Stage/ShopFront/BtnBattleLabel'].text;
+  const background = projection.nodes['Stage2/SettlementFront/BtnNextRoundBg'].colour;
+  assert.equal(result.colour, shop.colour);
+  assert.ok((luminance(background) + 0.05) / (luminance(result.colour) + 0.05) >= 4.5);
+});

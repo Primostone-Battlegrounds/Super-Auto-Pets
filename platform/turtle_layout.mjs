@@ -558,7 +558,9 @@ function buildSettlementFront(inlineResults) {
 
     ...btnSecondary('BtnReplay', [-244, -220], [166, 56], '回看战斗', 18),
     img('BtnReplayIcon', [-297, -220], [20, 20], PALETTE.orangeInk, IMG.replayIcon),
-    ...btnOrange('BtnNextRound', [0, -220], [282, 58], '下一轮', 22, { highlight: true }),
+    ...btnOrange('BtnNextRound', [0, -220], [282, 58], '下一轮', 22, {
+      highlight: true, textColour: inlineResults ? PALETTE.shopActionInk : undefined,
+    }),
     ...btnSecondary('BtnFastForward', [0, -144], [268, 48], '快进查看房间最终排行', 16, {
       bgOpts: { visible: false, active: false },
       txtOpts: { visible: false, active: false },
