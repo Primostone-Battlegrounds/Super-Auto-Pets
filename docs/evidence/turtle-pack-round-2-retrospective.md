@@ -38,6 +38,8 @@
 
 当轮任务编号、迭代上限、数值预算和 Canvas 写法见原文。后续任务使用 [Owner 原始 REASONS 七维与分级](../QA.md#reasons-canvas)。项目长期事实以产品文档、设计、源码和验收证据为准。
 
+该轮治理背景见[历史 SPDD 治理规约](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/blob/6c6c953f879892ed952ba2812934354eb2dbbe2e/docs/specs/workflow/spdd-governance.md)。具体产品契约以适用的已批准设计为准。
+
 ## v3 研发底座与工具依赖
 
 `c7931ee` 的交付记录显示，纯 Lua 目录与模块注册、商店和战斗事件、权威多人状态以及固定种子回放能分别验证，再通过 GIL 回读和 Beyond Simulator 核对原生装配。该基线已有 106 项矩阵、500 场组合回归、双 Lua 64 种子逐字节比对和原生 Juice 验证。后续共用了这套底座，先做原生样板和容量测量，再扩大视觉与交互覆盖。具体轮数、角色编排及 Skill 品牌只记录为当轮做法。 [v3 交付索引](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/blob/c7931ee/docs/evidence/v3-delivery-summary.md)
