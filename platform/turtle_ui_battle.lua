@@ -236,7 +236,12 @@ local function render_vfx(battle_front, frame, reduce_flash, sx, sy)
         local node, p = battle_front:GetChild("Pop" .. i), pops[i]
         if p and p.text and p.text ~= "" and (p.alpha or 1) > 0.04 then
             ivis(node, true)
-            node:SetAnchoredPosition(map_x(p.x) + sx, common.COORDS.battle_y + (p.y or 96) + (p.floatY or 0) + 22 + sy)
+            local y = (p.y or 96) + (p.floatY or 0)
+            -- BEGIN SOLO SINGLE ROOT
+            -- Native damage glyphs can grow to 73px; colliding labels need fixed, wider baselines.
+            if p.lane then y = p.lane == 98 and 92 or 176 end
+            -- END SOLO SINGLE ROOT
+            node:SetAnchoredPosition(map_x(p.x) + sx, common.COORDS.battle_y + y + 22 + sy)
             local sc = p.scale or 1
             pcall(node.SetLocalScale, node, sc, sc, 1)
             common.set_ui_text(node, common.normalize_stat_text(p.text), p.label == "loss" and "damage" or "gain")

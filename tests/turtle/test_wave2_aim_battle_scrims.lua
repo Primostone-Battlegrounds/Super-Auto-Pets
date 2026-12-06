@@ -1024,6 +1024,20 @@ do
             eq(pop.sy, scales[i], "semantic size preserves Y pulse scale")
         end
     end
+    frame.popups = {
+        {label = "shield", text = "盾 2", x = 150, y = 98, lane = 98, floatY = 0, scale = 1.24},
+        {label = "state", text = "西瓜甲", x = 150, y = 137, lane = 137, floatY = 18, scale = 1.04},
+        {label = "loss", text = "−3", x = -150, y = 105, floatY = 12, scale = 1.07},
+    }
+    ui_battle.render(stage, pool, vm)
+    local lower, upper, single = battle:GetChild("Pop1"), battle:GetChild("Pop2"), battle:GetChild("Pop3")
+    assert(upper.y - lower.y >= 74, "concurrent native popup lanes leave room for the largest glyph pulse")
+    local original_lower, original_upper = lower.y, upper.y
+    frame.popups[1].floatY, frame.popups[2].floatY, frame.popups[3].floatY = 18, 0, 16
+    ui_battle.render(stage, pool, vm)
+    eq(lower.y, original_lower, "younger colliding popup cannot float into the upper lane")
+    eq(upper.y, original_upper, "older colliding popup remains at its assigned baseline")
+    eq(single.y, common.COORDS.battle_y + 105 + 16 + 22, "lone popup retains its ordinary floating offset")
     frame.popups = {}
     ui_battle.render(stage, pool, vm)
     for i = 1, 4 do eq(battle:GetChild("Pop" .. i).visible, false, "expired popup slot hidden") end
