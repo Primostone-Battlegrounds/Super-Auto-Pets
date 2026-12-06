@@ -20,7 +20,6 @@ jobs:
     runs-on: ubuntu-latest
     env:
       MILIASTRA_ALLOW_LIVE_WRITE: '0'
-      MILIASTRA_LEGACY_MCP_CHECKOUT: ${{ runner.temp }}/miliastra-mcp-legacy
       SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       SAP_BASE_REVISION: ${{ github.event.pull_request.base.sha }}
     steps:
@@ -83,7 +82,7 @@ jobs:
         if: steps.route.outputs.legacy == 'true'
         shell: bash
         run: |
-          checkout="$MILIASTRA_LEGACY_MCP_CHECKOUT"
+          checkout="$RUNNER_TEMP/miliastra-mcp-legacy"
           revision=59c576e41632a6bf6781bbca83a676d0da0374ec
           test ! -e "$checkout"
           git init -q "$checkout"
@@ -95,6 +94,7 @@ jobs:
           cp "$checkout/npm-shrinkwrap.json" "$checkout/package-lock.json"
           npm --prefix "$checkout" ci --no-audit --no-fund
           npm --prefix "$checkout" run build:core
+          printf 'MILIASTRA_LEGACY_MCP_CHECKOUT=%s\n' "$checkout" >> "$GITHUB_ENV"
       - name: Verify G0 native GIL roundtrip
         if: steps.route.outputs.legacy == 'true' && hashFiles('tests/native/verify-g0.mjs') != ''
         run: node tests/native/verify-g0.mjs "$MILIASTRA_LEGACY_MCP_CHECKOUT" "$RUNNER_TEMP/native-validation" lua5.3
