@@ -279,23 +279,29 @@ function buildTopHud(projectShopTier) {
   ], { visible: false, active: false });
 }
 
-function buildLobbyFront(friendDuel) {
+function buildLobbyFront(friendDuel, formalPresentation) {
+  const orangeLabel = {
+    textColour: formalPresentation ? PALETTE.primaryInk : PALETTE.lobbyButtonInk,
+    outline: formalPresentation,
+  };
   return container('LobbyFront', [0, 0], [1280, 720], [
     txt('TitleText', [0, 224], [640, 116], '小动物自走棋', 64, PALETTE.titleGold, {
       bold: true, outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1,
     }),
 
     // Vertical primary mode stack.
-    ...btnOrange('BtnArena', [0, -39], [340, 60], '单人竞技场', 22, { textColour: PALETTE.lobbyButtonInk, labelX: -81, labelW: 144 }),
+    ...btnOrange('BtnArena', [0, -39], [340, 60], '单人竞技场', 22, { ...orangeLabel,
+      labelX: formalPresentation ? -76 : -81, labelW: formalPresentation ? 156 : 144 }),
     img('BtnArenaIcon', [128, -39], [27, 27], PALETTE.primaryInk, IMG.crossedSwords),
     txt('BtnArenaBadge', [24, -39], [54, 24], '10胜', 14, PALETTE.primaryInk, {
       background: PALETTE.modeBadge, minFontSize: 14, bold: true,
     }),
-    ...btnOrange('BtnRoom', [0, -114], [340, 56], '本地八席吃鸡', 21, { textColour: PALETTE.lobbyButtonInk, labelX: -74, labelW: 156, highlight: true }),
+    ...btnOrange('BtnRoom', [0, -114], [340, formalPresentation ? 60 : 56], '本地八席吃鸡', 21, { ...orangeLabel,
+      labelX: formalPresentation ? -76 : -74, labelW: 156, highlight: true }),
     txt('BtnRoomBadge', [43, -114], [66, 24], '1+7 AI', 14, PALETTE.primaryInk, {
       background: PALETTE.modeBadge, minFontSize: 14, bold: true,
     }),
-    ...btnOrange('BtnContinue', [-74, -34], [340, 62], '继续对局', 22, { textColour: PALETTE.lobbyButtonInk,
+    ...btnOrange('BtnContinue', [-74, -34], [340, 62], '继续对局', 22, { ...orangeLabel,
       bgOpts: { visible: false, active: false },
       txtOpts: { visible: false, active: false },
       hitOpts: { visible: false, active: false },
@@ -310,8 +316,8 @@ function buildLobbyFront(friendDuel) {
     ] : []),
 
     // Secondary row: Almanac / Settings / Guide + bottom Exit
-    ...btnOrange('BtnCodex', [-89, -186], [162, 54], '图鉴', 20, { textColour: PALETTE.lobbyButtonInk, labelX: -75, highlight: true }),
-    ...btnOrange('BtnSettings', [90, -186], [162, 54], '设置', 20, { textColour: PALETTE.lobbyButtonInk, labelX: 104, highlight: true }),
+    ...btnOrange('BtnCodex', [-89, -186], [162, 54], '图鉴', 20, { ...orangeLabel, labelX: -75, highlight: true }),
+    ...btnOrange('BtnSettings', [90, -186], [162, 54], '设置', 20, { ...orangeLabel, labelX: 104, highlight: true }),
     img('BtnSettingsIcon', [58, -186], [22, 22], PALETTE.primaryInk, IMG.gearIcon),
     ...btnSecondary('BtnGuide', [186, -255], [128, 50], '玩法指引', 18),
     ...btnSecondary('BtnExit', [0, -255], [230, 50], '退出游戏', 18, {
@@ -739,14 +745,14 @@ export function countLayoutMetrics(layout) {
   return { total, maxChildren };
 }
 
-export function buildTurtleLayout(interfaceName, scriptName, { friendDuel, formal, projectShopTier = false } = {}) {
+export function buildTurtleLayout(interfaceName, scriptName, { friendDuel, formal, soloPresentation = false } = {}) {
   const enableFriendDuel = typeof friendDuel === 'boolean' ? friendDuel : (formal === undefined ? false : !formal);
   const stageChildren = [
     buildSceneBg(),
     ...buildBases(),
     buildPortraitPool(),
-    buildTopHud(projectShopTier),
-    buildLobbyFront(enableFriendDuel),
+    buildTopHud(soloPresentation),
+    buildLobbyFront(enableFriendDuel, soloPresentation),
     container('TeamFront', [0, 0], [1280, 720], [1, 2, 3, 4, 5].map(makeTeamSlot), { visible: false, active: false }),
     container('OfferFront', [0, 0], [1280, 720], [
       ...[1, 2, 3, 4, 5].map(makeOfferSlot),
@@ -818,6 +824,6 @@ export function buildTurtleOverlayLayout(interfaceName = 'AutoPetsTurtleV3Overla
 }
 
 export function buildTurtleSoloLayout(interfaceName, scriptName) {
-  const primary = buildTurtleLayout(interfaceName, scriptName, { friendDuel: false, projectShopTier: true });
+  const primary = buildTurtleLayout(interfaceName, scriptName, { friendDuel: false, soloPresentation: true });
   return composeTurtleSoloLayout(primary, buildTurtleOverlayLayout(undefined, { inlineResults: true }));
 }

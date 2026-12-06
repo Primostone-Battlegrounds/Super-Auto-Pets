@@ -470,7 +470,7 @@ local function set_key_bg(bf, name, col)
     if n then n.imageColor = col end
 end
 
-function M.render(stage, pool, vm, pet_index, idle_clock)
+function M.render(stage, pool, vm, pet_index, idle_clock, allow_inspect)
     local bvm = vm.battle
     if not bvm or not bvm.active then return end
     common.set_battle_front_mode(stage, "battle")
@@ -603,7 +603,14 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
                     pad.imageColor = C_SHADOW_MEADOW; ivis(pad, true)
 
                     card:SetAnchoredPosition(bx + dx, by + dy); vis(card, true)
-                    card:GetChild("Hit"):SetActive(false)
+                    local hit = card:GetChild("Hit")
+                    -- BEGIN SOLO SINGLE ROOT
+                    if allow_inspect then
+                        hit:SetAnchoredPosition(-dx, -dy)
+                        hit:SetSizeDelta(96, 124)
+                    end
+                    -- END SOLO SINGLE ROOT
+                    hit:SetActive(allow_inspect == true and (u.health or 0) > 0)
                     local lv = is_enemy and card:GetChild("TopLeft") or card:GetChild("LvPill")
                     lv:SetAnchoredPosition(0, 64); lv:SetSizeDelta(94, 34)
                     pcall(function() lv.bgColor = C_LV_BG; lv.fontColor = C_LV_GOLD end)

@@ -656,6 +656,21 @@ async function verifySingleRootModes() {
         const { cx, cy } = screenRect(control);
         assert.notEqual(simSession.hitPlayControl(session, cx, cy)?.Id, control.Id, `${role} must be blocked by the current modal`);
       };
+      const nextRound = expected => {
+        click(settle + 'BtnNextRoundHit');
+        assert.equal(readText('Stage/Summary'), `第 ${expected - 1} 轮`);
+        assert.equal(findControl(overlay + 'ScrimHit').active, true);
+        assertBlocked(settle + 'BtnNextRoundHit');
+        frame(24);
+        useView('shop');
+        if (expected >= 3 && expected <= 11 && expected % 2 === 1) {
+          assert.match(readText(overlay + 'ModalTitle'), /解锁/u);
+          assertBlocked(shop + 'BtnRerollHit');
+          click(overlay + 'BtnCloseHit');
+        }
+        assert.equal(findControl(overlay + 'ScrimHit').active, false);
+        round(expected);
+      };
       const clickTeam = i => click(team(i) + 'Hit');
       const buy = (offerIndex, teamIndex) => {
         const balance = gold();
@@ -835,9 +850,7 @@ async function verifySingleRootModes() {
       useView('settlement');
       assert.equal(readText('Stage/Summary'), '第 1 轮');
       checked('replay', settle + 'ModeBadge');
-      click(settle + 'BtnNextRoundHit');
-      useView('shop');
-      round(2);
+      nextRound(2);
       checked('next_round', hud + 'RoundVal');
 
       const goToLobby = () => {
@@ -870,8 +883,7 @@ async function verifySingleRootModes() {
         assert.equal(readText('Stage/Summary'), `第 ${expected} 轮`);
         terminal = readText(settle + 'BtnNextRoundLabel') === '再来一局';
         if (terminal) break;
-        click(settle + 'BtnNextRoundHit');
-        useView('shop');
+        nextRound(expected + 1);
       }
       assert.ok(terminal, `${mode} did not reach a terminal match through player controls`);
       checked('terminal', settle + 'ResultTitle');

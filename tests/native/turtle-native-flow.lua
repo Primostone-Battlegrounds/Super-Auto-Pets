@@ -70,6 +70,28 @@ local function play_mode(new_context, mode, lobby_hit)
         assert(text(HUD .. "RoundVal"):find("第" .. number .. "轮", 1, true) and view().shop.round == number,
             "shop must project round " .. number)
     end
+    local function advance_round(expected)
+        local next_hit = physical(SETTLEMENT .. "BtnNextRoundHit")
+        tap(SETTLEMENT .. "BtnNextRoundHit")
+        assert(view().screen == "settlement" and view().settlement.round == expected - 1)
+        visible(OVERLAY .. "ScrimHit")
+        assert(not pcall(context.target, context, next_hit), "curtain must revoke the old round action immediately")
+        context:frame(0.15)
+        assert(view().screen == "settlement", "the old scene remains until the curtain is fully closed")
+        context:frame(0.02)
+        assert(view().screen == "shop" and view().shop.round == expected)
+        assert(not pcall(context.target, context, physical(SHOP .. "BtnRerollHit")), "the new shop stays blocked during reveal")
+        context:frame(0.18)
+        local unlocked = expected >= 3 and expected <= 11 and expected % 2 == 1
+        if unlocked then
+            assert(text(OVERLAY .. "ModalTitle"):find("解锁", 1, true))
+            assert(not pcall(context.target, context, physical(SHOP .. "BtnRerollHit")), "the tier notice owns input")
+            tap(OVERLAY .. "BtnCloseHit")
+            checked("tier_unlock")
+        end
+        hidden(OVERLAY .. "ScrimHit")
+        round(expected)
+    end
 
     tap(LOBBY .. lobby_hit)
     visible(SHOP .. "BtnRerollLabel")
@@ -285,8 +307,21 @@ local function play_mode(new_context, mode, lobby_hit)
         "manual playback must stay paused until the player resumes")
     checked("battle_playback")
 
+    local current_ally = view().battle.board.player[1]
+    assert(not view().battle.intro_alpha and current_ally, "inspect must target a real unit after the opening")
+    tap(slot(1))
+    assert(text(SHOP .. "Tooltip/Header"):find(current_ally.name, 1, true))
+    hidden(SHOP .. "Tooltip/TipCoinVal")
+    tap(slot(1))
+    hidden(SHOP .. "Tooltip/Header")
+    local current_enemy = view().battle.board.enemy[1]
+    tap(offer(1))
+    assert(text(SHOP .. "Tooltip/Header"):find(current_enemy.name, 1, true))
+    checked("battle_inspect")
+
     tap(HUD .. "BtnLobbyHit")
     text("Stage2/BattleMenu/BtnBattleReplayLabel")
+    hidden(SHOP .. "Tooltip/Header")
     tap("Stage2/BattleMenu/BtnBattleLobbyHit")
     assert(text(OVERLAY .. "ModalTitle") == "返回大厅")
     tap(OVERLAY .. "BtnCloseHit")
@@ -305,8 +340,7 @@ local function play_mode(new_context, mode, lobby_hit)
     assert(text("Stage/Summary") == "第 1 轮" and view().completed_battles == 1,
         "round replay must not settle a second battle")
     checked("replay")
-    tap(SETTLEMENT .. "BtnNextRoundHit")
-    round(2)
+    advance_round(2)
     local shelf_rim = context:assertVisible(road_path .. "/Rim")
     assert(shelf_rim.x == 0 and shelf_rim.w == 1280 and shelf_rim.imageId == 100001,
         "the shop shelf must recover its authored road after the battle scene")
@@ -339,7 +373,7 @@ local function play_mode(new_context, mode, lobby_hit)
         if view().screen == "battle" then tap(BATTLE .. "BtnSkipHit") end
         assert(view().settlement.round == expected and text("Stage/Summary") == "第 " .. expected .. " 轮")
         if view().settlement.ended then break end
-        tap(SETTLEMENT .. "BtnNextRoundHit")
+        advance_round(expected + 1)
     end
     assert(view().settlement.ended and client.last_completed_run and client.last_completed_run.mode == mode,
         "player inputs must reach a terminal match")

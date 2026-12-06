@@ -96,11 +96,18 @@ function pageProjection(nodes) {
   const worldStart = before(battleBanks, battleWorldStart);
   const worldEnd = before(battleBanks, battleFixedStart);
   const worldBanks = battleBanks.slice(worldStart, worldEnd).map((_, i) => worldStart + i + 1);
+  const battleHits = shop.filter(path => /^Stage\/(?:TeamFront\/Team|OfferFront\/Offer)[1-5]\/Hit$/u.test(path));
+  for (const index of worldBanks) {
+    const bank = battleBanks[index - 1];
+    const available = BANK_CAPACITIES[index - 1][2] - bank.filter(path => nodes[path].kind === 'cursorArea').length;
+    bank.push(...battleHits.splice(0, available));
+  }
+  assert.equal(battleHits.length, 0, 'Battle actors exceed the world hit slots');
 
   return {
     lobby: { banks: assignBanks(byRoot(['Stage/LobbyFront']), [], nodes), underlays: [] },
     shop: { banks: shopBanks, underlays: shopUnderlays, tooltipAfter: before(shopBanks, shopTooltipCut) },
-    battle: { banks: battleBanks, underlays: battleUnderlays, worldBanks },
+    battle: { banks: battleBanks, underlays: battleUnderlays, worldBanks, tooltipAfter: worldEnd },
     settlement: { banks: assignBanks(settlement, [], nodes), underlays: settlementUnderlays },
     petpedia: { banks: petpediaBanks, underlays: petpediaUnderlays, tooltipAfter: before(petpediaBanks, petpediaTooltipCut) },
   };

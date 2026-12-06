@@ -278,6 +278,11 @@ function M.new(root, projection)
         local keep_modal_parent = owner == "battle_menu" and node.path == "Stage2/Overlays"
         local visible = keep_modal_parent or shown(node, "visible")
         local active = keep_modal_parent or shown(node, "active")
+        local phase = scope and scope[7]
+        if phase and next(node.events) then
+            active = active and (node.path == "Stage2/Overlays/ScrimHit"
+                or phase.tier ~= nil and node.path == "Stage2/Overlays/BtnCloseHit")
+        end
         if visible and active and next(node.events) then
             sync_events(node, control)
         elseif active_listeners[node] then
@@ -450,11 +455,11 @@ function M.new(root, projection)
         return next_paths
     end
 
-    function ui.begin(vm, standings, session)
+    function ui.begin(vm, standings, session, phase)
         local mode = standings and "standings" or vm.battle_menu_open and "battle_menu" or "modal"
-        local input = {vm.screen, mode, session, vm.active_overlay, vm.settings_more, vm.team_name_picker ~= nil}
+        local input = {vm.screen, mode, session, vm.active_overlay, vm.settings_more, vm.team_name_picker ~= nil, phase}
         local transition = suspended or not scope
-        if scope then for i = 1, 6 do if scope[i] ~= input[i] then transition = true end end end
+        if scope then for i = 1, 7 do if scope[i] ~= input[i] then transition = true end end end
         painting = true
         if not transition then return end
         invalidate_listeners(true)
