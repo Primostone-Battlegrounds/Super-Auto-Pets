@@ -661,7 +661,7 @@ function buildBattleMenu() {
   ], { visible: false, active: false });
 }
 
-function buildOverlays() {
+function buildOverlays(soloPresentation) {
   const { preview, cycle, commit } = LAYOUT_COORDS.namePicker;
   const plates = [];
   for (let i = 1; i <= 7; i++) {
@@ -714,6 +714,8 @@ function buildOverlays() {
       align: 'left', valign: 'top', lines: 6, background: PALETTE.parchmentWarm, backgroundOpacity: 0.92,
       visible: false, active: false,
     }),
+    ...(soloPresentation ? ['CurtainTop', 'CurtainBottom'].map(name =>
+      img(name, [0, 0], [1, 1], PALETTE.inkText, IMG.rect, { visible: false, active: false })) : []),
   ], { visible: false, active: false });
 }
 
@@ -805,7 +807,7 @@ export function buildTurtleOverlayLayout(interfaceName = 'AutoPetsTurtleV3Overla
     buildPetpediaFront(soloPresentation),
     buildSettlementFront(inlineResults),
     buildBattleMenu(),
-    buildOverlays(),
+    buildOverlays(soloPresentation),
     buildStandingsTable(),
     img('StandingsCrown', [-247, LAYOUT_COORDS.standingsRowY[0]], [24, 24], PALETTE.inkText, IMG.crown, {
       visible: false, active: false,

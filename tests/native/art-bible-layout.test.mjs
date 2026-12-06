@@ -590,7 +590,7 @@ test('The shop tier uses an existing single-root text slot and stays off other p
 
 test('The formal catalogue shares the budget across six tiers and twelve independent cards', () => {
   const { layout, projection } = buildTurtleSoloLayout(turtleInterface, turtleScript);
-  assert.deepEqual(countLayoutMetrics(layout), { total: 994, maxChildren: 48 });
+  assert.deepEqual(countLayoutMetrics(layout), { total: 996, maxChildren: 48 });
   const grid = 'Stage2/PetpediaFront/CodexGrid/';
   const hits = new Set();
   for (let i = 1; i <= 12; i++) {
@@ -603,6 +603,14 @@ test('The formal catalogue shares the budget across six tiers and twelve indepen
     assert.ok(role.size[1] >= role.text.fontSize * 2 + 12);
     assert.ok(turtleSoloControlPath(projection, 'petpedia', `Stage/PetpediaBase/RowDieBg${tier}`));
   }
+});
+
+test('The formal curtain covers outgoing modal art and reuses its input shield', () => {
+  const { layout } = buildTurtleSoloLayout(turtleInterface, turtleScript);
+  const modal = at(layout, 'OverlayChrome/Overlays');
+  assert.deepEqual(modal.children.slice(-2).map(({ name }) => name), ['CurtainTop', 'CurtainBottom']);
+  assert.ok(modal.children.slice(-2).every(node => node.kind === 'image' && node.visible === false));
+  assert.equal(at(layout, 'OverlayChrome/Overlays/ScrimHit').kind, 'cursorArea');
 });
 
 test('Shop context labels use readable ink without a heavy outline', () => {

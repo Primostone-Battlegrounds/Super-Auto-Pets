@@ -1480,6 +1480,10 @@ function M.render_overlays(stage, vm, standings_open, online_lb)
     local s2 = common.get_overlay_stage(stage)
     local ov = s2 and opt(s2, "Overlays")
     if not ov then return end
+    -- BEGIN SOLO SINGLE ROOT
+    ivis(opt(ov, "CurtainTop"), false)
+    ivis(opt(ov, "CurtainBottom"), false)
+    -- END SOLO SINGLE ROOT
     local picker = vm.team_name_picker
     common.set_btn_vis(ov, "NameCommit", picker ~= nil)
     if picker then
@@ -1698,8 +1702,14 @@ function M.render_overlays(stage, vm, standings_open, online_lb)
 end
 
 -- BEGIN SOLO SINGLE ROOT
-local function open_phase_overlay(ov)
+local function show_phase_blocker(ov)
     vis(ov, true)
+    local shield = opt(ov, "ScrimHit")
+    set_rect(shield, 0, 0, 1760, 760)
+    vis(shield, true)
+end
+
+local function open_phase_overlay(ov)
     hide_overlay_plates(ov)
     for _, name in ipairs({"Scrim", "ModalPaper", "ModalHeaderBg", "ModalTitle", "GuideBody",
         "SettingsBody", "NamePreviewBg", "NamePreviewText"}) do
@@ -1708,22 +1718,21 @@ local function open_phase_overlay(ov)
     for _, button in ipairs({"BtnCycleCombo", "NameCommit", "BtnClose", "BtnConfirm"}) do
         common.set_btn_vis(ov, button, false)
     end
-    local shield = opt(ov, "ScrimHit")
-    set_rect(shield, 0, 0, 1760, 760)
-    vis(shield, true)
+    show_phase_blocker(ov)
 end
 
-function M.render_curtain(overlay, coverage, first_paint)
+function M.render_curtain(overlay, coverage, first_paint, keep_page)
     local ov = opt(overlay, "Overlays")
     if not ov then return end
-    if first_paint then open_phase_overlay(ov) end
+    if first_paint then
+        if keep_page then show_phase_blocker(ov) else open_phase_overlay(ov) end
+    end
     local h = 380 * math.max(0, math.min(1, coverage))
-    for i = 1, 2 do
-        local plate = opt(ov, "OverlayPlate" .. i)
-        if first_paint then common.set_plate_image(plate, common.ICON_ID.rect, C_TEXT_INK) end
+    for i, name in ipairs({"CurtainTop", "CurtainBottom"}) do
+        local plate = opt(ov, name)
         local y = (380 - h / 2) * (i == 1 and 1 or -1)
         set_rect(plate, 0, y, 1760, math.max(1, h))
-        ivis(plate, h > 0)
+        vis(plate, h > 0)
     end
 end
 
