@@ -82,6 +82,7 @@ local function render_lobby_mode(front, key, label, badge_x, x, y, w, h, has_run
     text:SetAnchoredPosition(x - (has_run and 18 or 76), y + 1)
     if not has_run and text.SetSizeDelta then text:SetSizeDelta(156, 40) end
     -- BEGIN SOLO SINGLE ROOT
+    text.enableOutline = not has_run
     if has_run then
         text:SetAnchoredPosition(x - 70, y + 1)
         if text.SetSizeDelta then text:SetSizeDelta(165, 40) end
