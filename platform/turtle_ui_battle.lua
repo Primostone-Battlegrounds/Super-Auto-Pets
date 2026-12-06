@@ -691,13 +691,15 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
     render_battle_huds(stage, battle_front, vm, bvm)
     render_vfx(battle_front, frame, reduce_flash, shake_x, shake_y)
     -- BEGIN SOLO SINGLE ROOT
-    if bvm.intro_alpha then
-        local versus = opt(battle_front, "Pop4")
-        if versus then
+    local versus = opt(battle_front, "Pop4")
+    if versus then
+        local alpha = bvm.intro_alpha
+        versus.outlineColor = common.hex("#111111", alpha and common.quantize_alpha(alpha) or 255)
+        if alpha then
             versus:SetAnchoredPosition(0, 74)
             pcall(versus.SetLocalScale, versus, 1, 1, 1)
             common.set_ui_text(versus, "VS", "damage")
-            versus.fontColor = common.hex(T.cream, common.quantize_alpha(bvm.intro_alpha))
+            versus.fontColor = common.hex(T.cream, common.quantize_alpha(alpha))
             ivis(versus, true)
         end
     end

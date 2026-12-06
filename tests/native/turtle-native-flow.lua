@@ -35,6 +35,13 @@ local function play_mode(new_context, mode, lobby_hit)
         local authored_path = context:rolePath(view().screen, path)
         assert(not authored_path or not context:isVisible(authored_path), "still visible: " .. path)
     end
+    local function initial_entry_pose()
+        local battle = view().battle
+        local left, right = battle.board.player[1], battle.board.enemy[1]
+        assert(battle.elapsed_ms == 0 and battle.cursor_seq == 0)
+        assert(battle.frame.poses[left.uid].dx < 0 and battle.frame.poses[right.uid].dx > 0,
+            "the first paint must place both sides at their entry positions before the timeline advances")
+    end
     local function standings_panel()
         visible(OVERLAY .. "ModalPaper")
         visible(OVERLAY .. "ModalHeaderBg")
@@ -229,6 +236,7 @@ local function play_mode(new_context, mode, lobby_hit)
     assert(not pcall(context.target, context, commit_authored), "a repeated confirmation must not hit after battle starts")
     assert(text(BATTLE .. "PlayerTag"):match("^%s*(.-)%s*$") == name and view().team_name == name)
     assert(view().screen == "battle" and view().battle.active and view().battle.round == 1)
+    initial_entry_pose()
     assert(text(BATTLE .. "Pop4") == "VS", "the real opening beat must project the versus marker")
     assert(visible(BATTLE .. "PlayerTag").y == 74 and visible(BATTLE .. "EnemyTag").y == 74,
         "both teams must have an opening name anchor over the battle line")
@@ -291,6 +299,7 @@ local function play_mode(new_context, mode, lobby_hit)
     checked("settle")
     tap(SETTLEMENT .. "BtnReplayHit")
     assert(text(BATTLE .. "PlayerTag"):match("^%s*(.-)%s*$") == name and view().is_replaying_battle)
+    initial_entry_pose()
     tap(BATTLE .. "BtnSkipHit")
     assert(text("Stage/Summary") == "第 1 轮" and view().completed_battles == 1,
         "round replay must not settle a second battle")

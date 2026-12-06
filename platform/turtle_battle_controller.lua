@@ -88,6 +88,15 @@ local function sync_commit(self)
         return
     end
     local seq = self.frame.cursorSeq or 0
+    -- BEGIN SOLO SINGLE ROOT
+    local opening = self.plan.beats[1]
+    if seq == 0 and self.clock_ms == 0 and opening and opening.primaryKind == "start" then
+        -- The commit-limited opening frame has the board but omits its pose.
+        -- Sample the same beat at time zero while preserving the cursor and cues.
+        local initial = juice.sample(self.plan, 0, self.juice_opts)
+        self.frame.poses, self.frame.frontAlpha = initial.poses, initial.frontAlpha
+    end
+    -- END SOLO SINGLE ROOT
     local idx = 0
     for i, c in ipairs(self.plan.commits) do
         if c.seq <= seq then idx = i else break end
