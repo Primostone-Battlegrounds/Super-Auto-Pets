@@ -108,7 +108,7 @@ local function play_mode(new_context, mode, lobby_hit)
             assert(text(OVERLAY .. "ModalTitle"):find("解锁", 1, true))
             assert(not pcall(context.target, context, physical(SHOP .. "BtnRerollHit")), "the tier notice owns input")
             tap(OVERLAY .. "BtnCloseHit")
-            checked("tier_unlock")
+            checked("tier_unlock_r" .. expected)
         end
         hidden(OVERLAY .. "ScrimHit")
         round(expected)
