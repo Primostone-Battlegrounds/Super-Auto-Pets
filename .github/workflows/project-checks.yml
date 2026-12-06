@@ -20,6 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       MILIASTRA_ALLOW_LIVE_WRITE: '0'
+      MILIASTRA_LEGACY_MCP_CHECKOUT: ${{ runner.temp }}/miliastra-mcp-legacy
       SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       SAP_BASE_REVISION: ${{ github.event.pull_request.base.sha }}
     steps:
@@ -78,13 +79,29 @@ jobs:
         env:
           MILIASTRA_MCP_CHECKOUT: ${{ runner.temp }}/miliastra-mcp
         run: sh scripts/check-rules.sh | tee "$RUNNER_TEMP/sap-rules.log"
+      - name: Prepare pinned Miliastra MCP for legacy probes
+        if: steps.route.outputs.legacy == 'true'
+        shell: bash
+        run: |
+          checkout="$MILIASTRA_LEGACY_MCP_CHECKOUT"
+          revision=59c576e41632a6bf6781bbca83a676d0da0374ec
+          test ! -e "$checkout"
+          git init -q "$checkout"
+          git -C "$checkout" remote add origin https://github.com/FurinyaWorks/genshin-miliastra-mcp.git
+          git -C "$checkout" fetch --depth=1 origin "$revision"
+          git -C "$checkout" checkout -q --detach FETCH_HEAD
+          test "$(git -C "$checkout" rev-parse HEAD)" = "$revision"
+          sed -i 's|https://registry.npmmirror.com/|https://registry.npmjs.org/|g' "$checkout/npm-shrinkwrap.json"
+          cp "$checkout/npm-shrinkwrap.json" "$checkout/package-lock.json"
+          npm --prefix "$checkout" ci --no-audit --no-fund
+          npm --prefix "$checkout" run build:core
       - name: Verify G0 native GIL roundtrip
         if: steps.route.outputs.legacy == 'true' && hashFiles('tests/native/verify-g0.mjs') != ''
-        run: node tests/native/verify-g0.mjs "$RUNNER_TEMP/miliastra-mcp" "$RUNNER_TEMP/native-validation" lua5.3
+        run: node tests/native/verify-g0.mjs "$MILIASTRA_LEGACY_MCP_CHECKOUT" "$RUNNER_TEMP/native-validation" lua5.3
       - name: Verify M1 native GIL and simulated run
         if: steps.route.outputs.legacy == 'true' && hashFiles('tests/native/verify-m1.mjs') != ''
         run: |
-          node tests/native/verify-m1.mjs "$RUNNER_TEMP/miliastra-mcp" \
+          node tests/native/verify-m1.mjs "$MILIASTRA_LEGACY_MCP_CHECKOUT" \
             "$RUNNER_TEMP/native-validation" lua5.3 "$RUNNER_TEMP/m1-device-candidate"
           cd "$RUNNER_TEMP/m1-device-candidate"
           sha256sum -c SHA256SUMS
@@ -99,7 +116,7 @@ jobs:
       - name: Verify six-tier native practice
         if: steps.route.outputs.legacy == 'true' && hashFiles('platform/M4.md') != ''
         run: |
-          node tests/native/verify-m1.mjs "$RUNNER_TEMP/miliastra-mcp" \
+          node tests/native/verify-m1.mjs "$MILIASTRA_LEGACY_MCP_CHECKOUT" \
             "$RUNNER_TEMP/native-validation" lua5.3 "$RUNNER_TEMP/m4-single-practice" --release
           cd "$RUNNER_TEMP/m4-single-practice"
           sha256sum -c SHA256SUMS
@@ -114,7 +131,7 @@ jobs:
       - name: Verify the isolated two-player sync probe
         if: steps.route.outputs.legacy == 'true' && hashFiles('tests/native/verify-m2-probe.mjs') != ''
         run: |
-          node tests/native/verify-m2-probe.mjs "$RUNNER_TEMP/miliastra-mcp" \
+          node tests/native/verify-m2-probe.mjs "$MILIASTRA_LEGACY_MCP_CHECKOUT" \
             "$RUNNER_TEMP/native-validation" lua5.3 "$RUNNER_TEMP/m2-duel-probe"
           cd "$RUNNER_TEMP/m2-duel-probe"
           sha256sum -c SHA256SUMS
@@ -129,7 +146,7 @@ jobs:
       - name: Verify the isolated six-tier two-player candidate
         if: steps.route.outputs.legacy == 'true' && hashFiles('tests/native/verify-m2-probe.mjs') != ''
         run: |
-          node tests/native/verify-m2-probe.mjs "$RUNNER_TEMP/miliastra-mcp" \
+          node tests/native/verify-m2-probe.mjs "$MILIASTRA_LEGACY_MCP_CHECKOUT" \
             "$RUNNER_TEMP/native-validation" lua5.3 "$RUNNER_TEMP/m2-duel-release" release
           cd "$RUNNER_TEMP/m2-duel-release"
           sha256sum -c SHA256SUMS
@@ -144,7 +161,7 @@ jobs:
       - name: Verify the isolated eight-seat platform probe
         if: steps.route.outputs.legacy == 'true' && hashFiles('tests/native/verify-m3-probe.mjs') != ''
         run: |
-          node tests/native/verify-m3-probe.mjs "$RUNNER_TEMP/miliastra-mcp" \
+          node tests/native/verify-m3-probe.mjs "$MILIASTRA_LEGACY_MCP_CHECKOUT" \
             "$RUNNER_TEMP/native-validation" lua5.3 "$RUNNER_TEMP/m3-eight-seat-probe"
           cd "$RUNNER_TEMP/m3-eight-seat-probe"
           sha256sum -c SHA256SUMS
@@ -159,7 +176,7 @@ jobs:
       - name: Verify the isolated native collision sample
         if: steps.route.outputs.legacy == 'true' && hashFiles('tests/native/verify-m3-collision.mjs') != ''
         run: |
-          node tests/native/verify-m3-collision.mjs "$RUNNER_TEMP/miliastra-mcp" \
+          node tests/native/verify-m3-collision.mjs "$MILIASTRA_LEGACY_MCP_CHECKOUT" \
             "$RUNNER_TEMP/native-validation" lua5.3 "$RUNNER_TEMP/m3-collision-probe"
           cd "$RUNNER_TEMP/m3-collision-probe"
           sha256sum -c SHA256SUMS
@@ -174,7 +191,7 @@ jobs:
       - name: Verify the native versus shop against the Lua shop
         if: steps.route.outputs.legacy == 'true' && hashFiles('tests/native/verify-versus-shop.mjs') != ''
         run: |
-          node tests/native/verify-versus-shop.mjs "$RUNNER_TEMP/miliastra-mcp" \
+          node tests/native/verify-versus-shop.mjs "$MILIASTRA_LEGACY_MCP_CHECKOUT" \
             "$RUNNER_TEMP/native-validation" lua5.3 "$RUNNER_TEMP/versus-shop-proof"
           cd "$RUNNER_TEMP/versus-shop-proof"
           sha256sum -c SHA256SUMS
@@ -189,7 +206,7 @@ jobs:
       - name: Verify the isolated six-tier native versus shop
         if: steps.route.outputs.legacy == 'true' && hashFiles('tests/native/verify-versus-shop.mjs') != ''
         run: |
-          node tests/native/verify-versus-shop.mjs "$RUNNER_TEMP/miliastra-mcp" \
+          node tests/native/verify-versus-shop.mjs "$MILIASTRA_LEGACY_MCP_CHECKOUT" \
             "$RUNNER_TEMP/native-validation" lua5.3 "$RUNNER_TEMP/versus-shop-release-proof" release
           cd "$RUNNER_TEMP/versus-shop-release-proof"
           sha256sum -c SHA256SUMS
@@ -207,7 +224,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/m3-opening-probes"
           for profile in compatibility release; do
             candidate="$RUNNER_TEMP/m3-opening-probes/$profile"
-            node tests/native/verify-m3-opening.mjs "$RUNNER_TEMP/miliastra-mcp" \
+            node tests/native/verify-m3-opening.mjs "$MILIASTRA_LEGACY_MCP_CHECKOUT" \
               "$RUNNER_TEMP/native-validation" lua5.3 lua5.4 "$candidate" "$profile"
             (cd "$candidate" && sha256sum -c SHA256SUMS)
           done
@@ -222,7 +239,7 @@ jobs:
       - name: Verify the complete eight-seat native room
         if: steps.route.outputs.legacy == 'true' && hashFiles('tests/native/verify-m3-room.mjs') != ''
         run: |
-          node tests/native/verify-m3-room.mjs "$RUNNER_TEMP/miliastra-mcp" \
+          node tests/native/verify-m3-room.mjs "$MILIASTRA_LEGACY_MCP_CHECKOUT" \
             "$RUNNER_TEMP/native-validation" lua5.3 "$RUNNER_TEMP/m3-compatibility-room" 1 1 5
           cd "$RUNNER_TEMP/m3-compatibility-room"
           sha256sum -c SHA256SUMS
@@ -237,10 +254,10 @@ jobs:
       - name: Verify the complete six-tier eight-seat native room
         if: steps.route.outputs.legacy == 'true' && hashFiles('tests/native/verify-m3-room.mjs') != ''
         run: |
-          node tests/native/verify-m3-room.mjs "$RUNNER_TEMP/miliastra-mcp" \
+          node tests/native/verify-m3-room.mjs "$MILIASTRA_LEGACY_MCP_CHECKOUT" \
             "$RUNNER_TEMP/native-validation" lua5.3 "$RUNNER_TEMP/m3-release-room" 1 1 5 --release
           (cd "$RUNNER_TEMP/m3-release-room" && sha256sum -c SHA256SUMS)
-          node tests/native/verify-m3-room.mjs "$RUNNER_TEMP/miliastra-mcp" \
+          node tests/native/verify-m3-room.mjs "$MILIASTRA_LEGACY_MCP_CHECKOUT" \
             "$RUNNER_TEMP/native-validation" lua5.3 "$RUNNER_TEMP/m3-release-alt" -17 3 0 --release --headless
           (cd "$RUNNER_TEMP/m3-release-alt" && sha256sum -c SHA256SUMS)
       - name: Upload verified six-tier eight-seat native room
