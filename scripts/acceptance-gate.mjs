@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { buildTurtleSoloLayout, SOLO_WIDGET_BUDGET_CAP, turtleSoloControlPath } from '../platform/turtle_layout.mjs';
 import { checkBuild } from './design-contract.mjs';
 import { readProductRelease, turtleBuildStartupLog } from './product-release.mjs';
+import { checkTaskReference, readReferenceInput, referenceWorkItem } from './task-reference.mjs';
 
 const canvases = ['1600x900', '1280x720'];
 const modes = ['arena', 'solo_room'];
@@ -330,12 +331,23 @@ export function initialAcceptance(build, manifestBytes, scope) {
   return { schema: 1, candidate, layers };
 }
 
-export function checkAcceptance(packageDir, build, report, { requireDelivery = false, requireGo = false, scope } = {}) {
+export function checkAcceptance(packageDir, build, report, {
+  requireDelivery = false, requireGo = false, requireReference = false, scope,
+} = {}) {
   const candidate = identity(build);
   assert.equal(report.schema, 1);
   assert.deepEqual(report.candidate, candidate, 'Acceptance describes a different build');
   assert.deepEqual(Object.keys(report.layers).sort(), Object.keys(requiredEvidence).sort(), 'Acceptance layers are incomplete');
   if (requireDelivery) checkNativeRuntimeEvidence(build);
+
+  const referenceLayer = report.layers.reference;
+  const taskReference = requireReference || referenceLayer.workItem === referenceWorkItem;
+  if (taskReference) {
+    assert.equal(referenceLayer.workItem, referenceWorkItem, 'TASK-76 reference receipts are required');
+    assert.equal(build.friendDuel, false, 'TASK-76 reference receipts must describe the formal solo package');
+  }
+  const artifactIndex = new Map();
+  const referenceFiles = new Map();
 
   const seen = new Set();
   const directory = fs.realpathSync(packageDir);
@@ -371,6 +383,21 @@ export function checkAcceptance(packageDir, build, report, { requireDelivery = f
       seen.add(file);
       const bytes = fs.readFileSync(file);
       assert.equal(artifact.sha256, sha256(bytes), `Evidence checksum mismatch: ${artifact.path}`);
+      if (taskReference) {
+        artifactIndex.set(artifact.path, artifact.kind === 'reference-input'
+          ? readReferenceInput(artifact, bytes, candidate) : artifact);
+        if (layer === 'reference' && requiredEvidence.reference.includes(artifact.kind)) {
+          assert.ok(!referenceFiles.has(artifact.kind), `Duplicate reference receipt: ${artifact.kind}`);
+          referenceFiles.set(artifact.kind, JSON.parse(bytes));
+        }
+        if (artifact.kind === 'reference-capture') {
+          assert.ok(bytes.subarray(0, pngSignature.length).equals(pngSignature), `Reference capture is not PNG: ${artifact.path}`);
+        }
+        if (artifact.kind === 'reference-clip') {
+          assert.ok(bytes.toString('ascii', 4, 8) === 'ftyp' || bytes.subarray(0, 4).toString('hex') === '1a45dfa3',
+            `Reference clip is not MP4 or WebM: ${artifact.path}`);
+        }
+      }
       if (official) {
         if (!officialEvidence.has(artifact.kind)) officialEvidence.set(artifact.kind, []);
         officialEvidence.get(artifact.kind).push({ path: artifact.path, bytes });
@@ -398,6 +425,15 @@ export function checkAcceptance(packageDir, build, report, { requireDelivery = f
       checkSimulatorEvidence(runtime, build);
       checkSimulatorCaptures(runtime, captures);
     }
+  }
+
+  let referenceStatus;
+  if (taskReference) {
+    assert.equal(referenceFiles.size, requiredEvidence.reference.length, 'TASK-76 reference receipts are incomplete');
+    referenceStatus = checkTaskReference(referenceFiles.get('source-trajectory'), referenceFiles.get('design-review'),
+      candidate, artifactIndex);
+    assert.equal(referenceLayer.status, referenceStatus, 'Reference layer status contradicts the independent review');
+    if (requireReference) assert.equal(referenceStatus, 'passed', 'TASK-76 reference review still has unresolved items');
   }
 
   const releaseProfile = Boolean(scope && candidate.buildId && build.friendDuel === scope.friendDuel);
@@ -433,24 +469,28 @@ export function checkAcceptance(packageDir, build, report, { requireDelivery = f
         'GitHub download contains different native Lua sources');
     }
   }
-  return { verdict: requireGo ? 'GO' : 'NO-GO', unsatisfied, releaseProfile };
+  return { verdict: requireGo ? 'GO' : 'NO-GO', unsatisfied, releaseProfile, ...(taskReference && { referenceStatus }) };
 }
 
 const script = fileURLToPath(import.meta.url);
 if (process.argv[1] && path.resolve(process.argv[1]) === script) {
-  const [directory, policy] = process.argv.slice(2);
-  assert.ok(directory && [undefined, '--delivery', '--require-go'].includes(policy),
-    'Usage: node scripts/acceptance-gate.mjs <package> [--delivery|--require-go]');
+  const [directory, ...policies] = process.argv.slice(2);
+  const requireDelivery = policies.includes('--delivery');
+  const requireGo = policies.includes('--require-go');
+  const requireReference = policies.includes('--require-reference');
+  assert.ok(directory && !(requireGo && requireDelivery)
+    && new Set(policies).size === policies.length
+    && policies.every(policy => ['--delivery', '--require-go', '--require-reference'].includes(policy)),
+    'Usage: node scripts/acceptance-gate.mjs <package> [--delivery|--require-go] [--require-reference]');
   const build = JSON.parse(fs.readFileSync(path.join(directory, 'BUILD.json')));
   const report = JSON.parse(fs.readFileSync(path.join(directory, 'ACCEPTANCE.json')));
   const root = fileURLToPath(new URL('../', import.meta.url));
   const scope = readProductRelease(root).scope;
-  const delivery = policy === '--delivery' || policy === '--require-go';
   checkBuild(root, build, fs.readFileSync(path.join(directory, 'super-auto-pets.gil')), {
-    selected: build.designVersion, delivery,
+    selected: build.designVersion, delivery: requireDelivery || requireGo,
   });
   const result = checkAcceptance(directory, build, report, {
-    scope, requireDelivery: policy === '--delivery', requireGo: policy === '--require-go',
+    scope, requireDelivery, requireGo, requireReference,
   });
   console.log(JSON.stringify(result));
 }

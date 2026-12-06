@@ -130,9 +130,24 @@ R05/R14 发现阶段遗留：`wave1-contrast/context/sim-solo_room-shop-context-
 
 在 `/workspace/work/sap-native/wave3-budget/` 两个配置均完成真实构建和双 Lua 回读。正式实际 GIL 在严格 Host 执行两种本地模式，单根 992/48，零辅助挂载和跨根调用。真实好友 GIL 的 18 项大厅和好友握手回归通过，配置与原有 1200 控件／48 直属节点标准一致。此处记录 Wave 3 预算施工入口，最终包另取完整证据。
 
+`f3d4c8a7ccd3f4c5ea530f2d35046d8ed6cee323` 从正式分包裁剪仅好友使用的旧图鉴后台索引，释放 `8,576 B`。原生回读保留全部 106 个本地条目、等级说明、召唤及装备。正式 GIL `3607a499ca57d13b0c2ac8c81395e9ca6564e4e48f91b7fca150b221fe234611`，总 Lua `791,201 B`。好友引擎脚本与上一核验点逐字节相同，`--with-friend` 的 `799,937 B` GIL 完成独立双 Lua 回读及 18 项大厅/握手测试。证据在 `/workspace/work/sap-native/wave3-codex-slice/`。
+
+### Wave 3 功能关与终验入口
+
+第 5 步候选 `78345d35f2a1af1d98d43c9cef6ef2f5d6e14c36`，构建 `78345d35f2a1-4b93ad7b308ff1b615cfae89d9541c59`，原始 GIL `2751b26833f6a4dd42bcb8f0b2288310d2d74a0bd5d22f17a55ab5266da8f7fc`。正式单根 996/996，直属最大 48/48，总 Lua `797,213 B`，最大单 Lua `256,866 B`，GIL `1,620,388 B`。下列是已验阶段证据。
+
+| 项 | 阶段回执 |
+| --- | --- |
+| R01/R04/R05/R16 | Owner 文字首页、真实续玩、买卖和换位提示、满槽与 0 金失败、非法投喂、商店和战斗详情在 Wave 3 实拍专项通过。商店详情与跳过引导已避让。战斗详情跟随当前 UID，旧触摸不会迁到新召唤。详细前后候选身份见 `/workspace/work/sap-reference/wave3-independent-visual-review.md`。 |
+| R12 | `783-codex-{pc,wide}/receipt.json` 在 `/workspace/work/sap-reference/` 各记录 14 页、106 个实际命中、22 张检查点。第一页、补充页及长文本均复拍。补充页不再把旧骰面绘到固定解锁标签上。 |
+| R13/R14/R15 | 专项实跑确认真实解锁及输入封锁，旧命名浮层不会在普通商店闭幕时复活，切回牧场还原实际原生节点。最新版两个模式的 `wave3-fallback/fast-closure/{arena,solo_room}/sequence.json` 证明通过第 3、5 轮阶级提示，第 6 轮终局，返回续玩、重开与八席最终榜复原。该轨迹使用实际输入和连续模拟，但未编码录像。 |
+| 独立工程复核 | `/workspace/work/sap-native/review-wave3/78345d35f2a1af1d98d43c9cef6ef2f5d6e14c36/negative-summary.log` 在双 Lua 的 7 种隔离破坏下实际复红，分别覆盖命名输入拦截、切场监听、空槽串侧、唯一结算、原生背景恢复、旧浮层和图鉴补充行。正式源码与 GIL 正常路径另有日志。 |
+
+最终候选固定后，从同一 SHA 取全量 64 种子、原生回读、两个 16:9 与实际手机宽屏、两模式连续录屏及独立逐项评审。终验参考回执必须与候选同一身份和原始 GIL 哈希。`record-acceptance.mjs` 的可选 `--reference-dir` 收录 `source-trajectory.json`、`design-review.json` 和其引用证据。`acceptance-gate.mjs <package> --delivery --require-reference` 同时执行既有工程交付门禁及任务逐项参考检查。官方设备仍按既有各自入口收录。
+
 | 证据层 | 历史 before | 本轮 |
 | --- | --- | --- |
-| 规则、真实 GIL 与模拟器 | 历史同包收录 PASS；与当前源码分列 | Wave 1、2 阶段 PASS；最终候选 64 种子及同包完整流程 BLOCKED |
+| 规则、真实 GIL 与模拟器 | 历史同包收录 PASS；与当前源码分列 | 三波阶段回执已记录。最终候选 64 种子及同包完整流程待收录 |
 | 静态与动态参考 | 历史 reference 为 N/A | BLOCKED，公开副本身份与全段索引已登记，候选对照及逐项独立评审待收录 |
 | 官方 PC / 手机 | 两端待测 | BLOCKED，同包原始日志和实际命中待测 |
 | 独立视觉、交互状态、工程资源 | 此次尚无 | BLOCKED，三路独立证据复审待执行 |
