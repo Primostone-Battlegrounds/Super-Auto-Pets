@@ -408,6 +408,13 @@ function makeHelpers(session, resolveRole, useView, currentView) {
     return typeof text === 'string' ? text.replace(/^<b>([\s\S]*)<\/b>$/, '$1') : text;
   }
 
+  const finishBattleCurtain = () => {
+    const cover = findControl('Stage2/Overlays/ScrimHit');
+    assert.equal(cover.active, true, 'the admitted match should start closing the old page immediately');
+    for (let i = 0; i < 30 && cover.active; i++) simSession.stepPlay(session, 1 / 60);
+    assert.equal(cover.active, false, 'battle input resumes after the scene opens');
+  };
+
   const startNamedBattle = (mode = 'arena') => {
     const isServerDuel = mode === 'duel' || mode === 'friend_duel';
     const inboundStart = session.server.inbound().length;
@@ -430,8 +437,13 @@ function makeHelpers(session, resolveRole, useView, currentView) {
       click('Stage/ShopFront/BtnBattleHit');
     }
     assert.equal(findControl('Stage2/Overlays').visible, true, 'First battle must open the team name picker');
-    assert.equal(findControl('Stage2/Overlays/Scrim').visible, true, 'Baton 2: TeamNamePicker shows modal Scrim');
-    assert.equal(findControl('Stage2/Overlays/ScrimHit').active, true, 'Baton 2: TeamNamePicker activates Overlays/ScrimHit to block underlying clicks');
+    assert.equal(findControl('Stage2/Overlays/Scrim').visible, false, 'Team naming keeps the scene undimmed');
+    assert.equal(findControl('Stage2/Overlays/ModalPaper').visible, false, 'Word choices appear directly on the meadow scene');
+    const blocker = findControl('Stage2/Overlays/ScrimHit');
+    assert.equal(blocker.active, true, 'Team naming keeps the input blocker active');
+    const battleRect = screenRect(findControl('Stage/ShopFront/BtnBattleHit'));
+    assert.equal(simSession.hitPlayControl(session, battleRect.cx, battleRect.cy)?.Id, blocker.Id,
+      'The original battle button location must hit the invisible blocker');
     assert.equal(readText(overlay + 'ModalTitle'), '为你的战队命名');
     assert.equal(readText(overlay + 'BtnCloseLabel'), '再想想');
     assert.equal(readText(overlay + 'BtnCycleComboLabel'), '换个组合');
@@ -442,9 +454,9 @@ function makeHelpers(session, resolveRole, useView, currentView) {
     const readWords = controls => controls.map(control => readText(overlay + control + 'Label'));
     const prefixes = readWords(['SettingsBody/ToggleSound', 'SettingsBody/ToggleSpeed', 'SettingsBody/ToggleFlash']);
     const suffixes = readWords(['SettingsBody/ToggleShake', 'SettingsBody/ToggleTips', 'SettingsBody/ToggleExtra']);
-    for (const column of [prefixes, suffixes]) {
-      assert.equal(new Set(column).size, 3);
-      assert.ok(column.every(word => /^\p{Script=Han}{2,3}$/u.test(word)));
+    for (const row of [prefixes, suffixes]) {
+      assert.equal(new Set(row).size, 3);
+      assert.ok(row.every(word => /^\p{Script=Han}{2,3}$/u.test(word)));
     }
     const commit = findControl(overlay + 'NameCommitHit');
     const active = () => simSession.runtimeLayout(session).get(commit.Id)?.activeInHierarchy === true;
@@ -466,7 +478,7 @@ function makeHelpers(session, resolveRole, useView, currentView) {
     } else {
       assert.notEqual(simSession.hitPlayControl(session, commitRect.cx, commitRect.cy)?.Id, commit.Id,
         'submitted naming confirmation must no longer be hit-testable');
-      if (useView) useView('battle');
+      if (useView) { useView('battle'); finishBattleCurtain(); }
       assert.equal(readText('Stage/BattleFront/PlayerTag').trim(), selected);
       checked('name_commit_once', 'Stage/BattleFront/PlayerTag');
     }
@@ -599,7 +611,7 @@ function makeHelpers(session, resolveRole, useView, currentView) {
 
   return {
     findControlOptional, findControl, screenRect, click, readText, checked, checkPaint, semanticEvidence, readPaint,
-    startNamedBattle, auditAndCapture, assertLifeRibbon, assertFrontSignPaint, assertShopAnchor,
+    startNamedBattle, finishBattleCurtain, auditAndCapture, assertLifeRibbon, assertFrontSignPaint, assertShopAnchor,
   };
 }
 
@@ -633,7 +645,7 @@ async function verifySingleRootModes() {
       let view = 'lobby';
       const useView = next => { view = next; };
       const { click, findControl, readText, readPaint, screenRect, checkPaint, checked,
-        auditAndCapture, startNamedBattle, semanticEvidence } = makeHelpers(
+        auditAndCapture, startNamedBattle, finishBattleCurtain, semanticEvidence } = makeHelpers(
         session, role => turtleSoloControlPath(projection, view, role), useView, () => view,
       );
       const painted = role => readPaint()(role);
@@ -650,6 +662,21 @@ async function verifySingleRootModes() {
         const control = findControl(role);
         const { cx, cy } = screenRect(control);
         assert.notEqual(simSession.hitPlayControl(session, cx, cy)?.Id, control.Id, `${role} must be blocked by the current modal`);
+      };
+      const nextRound = expected => {
+        click(settle + 'BtnNextRoundHit');
+        assert.equal(readText('Stage/Summary'), `第 ${expected - 1} 轮`);
+        assert.equal(findControl(overlay + 'ScrimHit').active, true);
+        assertBlocked(settle + 'BtnNextRoundHit');
+        frame(24);
+        useView('shop');
+        if (expected >= 3 && expected <= 11 && expected % 2 === 1) {
+          assert.match(readText(overlay + 'ModalTitle'), /解锁/u);
+          assertBlocked(shop + 'BtnRerollHit');
+          click(overlay + 'BtnCloseHit');
+        }
+        assert.equal(findControl(overlay + 'ScrimHit').active, false);
+        round(expected);
       };
       const clickTeam = i => click(team(i) + 'Hit');
       const buy = (offerIndex, teamIndex) => {
@@ -747,6 +774,14 @@ async function verifySingleRootModes() {
       useView('petpedia');
       assert.equal(readText(tabs + 'Heading'), '乌龟包图鉴');
       assert.match(readText(tabs + 'CountBadge'), /106/);
+      for (let tier = 1; tier <= 6; tier++) {
+        assert.equal(checkPaint(`Stage/PetpediaBase/RowDieBg${tier}`).imageType, 'Stretch');
+        checkPaint(tabs + `TierDie${tier}Label`);
+        checkPaint(grid + `CardLabel${2 * tier - 1}`);
+        checkPaint(grid + `CardLabel${2 * tier}`);
+      }
+      await capture('petpedia-overview', 'Six-tier Petpedia overview');
+      click(tabs + 'TierDie1Hit');
       click(grid + 'CardHit3');
       assert.equal(readText(grid + 'DetailHeader'), '蟋蟀');
       assert.equal(readText(shop + 'Tooltip/PreviewName'), '僵尸蟋蟀');
@@ -759,7 +794,7 @@ async function verifySingleRootModes() {
       assert.match(readText(tabs + 'CountBadge'), /★1/);
       click(tabs + 'TierDie1Hit');
       click(grid + 'BtnNextPageHit');
-      assert.match(readText(grid + 'PageInfo'), /第 2 \/ 4 页/);
+      assert.match(readText(grid + 'PageInfo'), /第 2 \/ \d+ 页/);
       click(tabs + 'BtnCloseHit');
       useView('shop');
       assert.equal(gold(), shopBalance);
@@ -797,7 +832,9 @@ async function verifySingleRootModes() {
       click(battle + 'BtnSpeedHit');
       assert.equal(readText(battle + 'BtnSpeedLabel'), '2x 速');
       click(battle + 'BtnNextHit');
-      assert.equal(readText(battle + 'BtnNextLabel'), '手动步');
+      assert.equal(readText(battle + 'BtnNextLabel'), '自动关');
+      assert.equal(readText(battle + 'BtnPauseLabel'), '步进');
+      assert.equal(findControl(battle + 'BtnPauseIcon').imageId, 100181);
       checked('battle_playback', battle + 'BtnNextLabel', battle + 'BtnPauseLabel');
       click(hud + 'BtnLobbyHit');
       assert.equal(readText(battleMenu + 'BtnBattleReplayLabel'), '重播战斗');
@@ -809,12 +846,16 @@ async function verifySingleRootModes() {
       click(battleMenu + 'BtnBattleLobbyHit');
       assert.equal(readText(overlay + 'ModalTitle'), '返回大厅');
       click(overlay + 'BtnCloseHit');
-      assert.equal(readText(battle + 'BtnPauseLabel'), '继续');
+      assert.equal(readText(battle + 'BtnPauseLabel'), '步进');
       checked('battle_menu', battle + 'BtnPauseLabel');
       click(battle + 'BtnSkipHit');
       useView('settlement');
       assertMode();
       assert.equal(readText('Stage/Summary'), '第 1 轮');
+      if (mode === 'solo_room') {
+        assert.equal(readText(settle + 'StandingsHeading'), '八席战况');
+        for (let i = 1; i <= 8; i++) checkPaint(ranks + `Row${i}Text`);
+      }
       checked('settle', settle + 'ModeBadge', 'Stage/Summary');
       await capture('settlement', 'Round settlement');
       click(settle + 'BtnReplayHit');
@@ -824,9 +865,7 @@ async function verifySingleRootModes() {
       useView('settlement');
       assert.equal(readText('Stage/Summary'), '第 1 轮');
       checked('replay', settle + 'ModeBadge');
-      click(settle + 'BtnNextRoundHit');
-      useView('shop');
-      round(2);
+      nextRound(2);
       checked('next_round', hud + 'RoundVal');
 
       const goToLobby = () => {
@@ -851,6 +890,7 @@ async function verifySingleRootModes() {
         const instantResult = painted(settle + 'ModeBadge')?.text.includes(modeTitle);
         if (!instantResult) {
           useView('battle');
+          finishBattleCurtain();
           assert.equal(readText(battle + 'PlayerTag').trim(), name);
           click(battle + 'BtnSkipHit');
           useView('settlement');
@@ -859,19 +899,29 @@ async function verifySingleRootModes() {
         assert.equal(readText('Stage/Summary'), `第 ${expected} 轮`);
         terminal = readText(settle + 'BtnNextRoundLabel') === '再来一局';
         if (terminal) break;
-        click(settle + 'BtnNextRoundHit');
-        useView('shop');
+        nextRound(expected + 1);
       }
       assert.ok(terminal, `${mode} did not reach a terminal match through player controls`);
       checked('terminal', settle + 'ResultTitle');
       await capture('finale', 'Terminal settlement');
       if (mode === 'solo_room') {
+        const resultRound = readText('Stage/Summary');
+        const compactRow = screenRect(findControl(ranks + 'Row1Text'));
         click(settle + 'BtnFastForwardHit');
         checkStandings();
+        const finalRanks = Array.from({ length: 8 }, (_, index) => readText(ranks + `Row${index + 1}Rank`));
         checked('room_final_standings', ranks + 'Row1Rank', ranks + 'Row8Text');
         await capture('final-standings', 'Eight final standings rows');
         click(overlay + 'BtnCloseHit');
-        assert.equal(painted(ranks + 'Row1Text'), null);
+        assert.equal(painted(overlay + 'ModalPaper'), null);
+        assert.equal(readText(settle + 'StandingsHeading'), '八席最终排行');
+        assert.equal(readText('Stage/Summary'), resultRound);
+        assert.deepEqual(screenRect(findControl(ranks + 'Row1Text')), compactRow);
+        for (const [index, rank] of finalRanks.entries()) {
+          const row = ranks + `Row${index + 1}`;
+          checkPaint(row + 'Text');
+          assert.equal(readText(row + 'Rank'), rank);
+        }
       }
       click(settle + 'BtnNextRoundHit');
       useView('shop');

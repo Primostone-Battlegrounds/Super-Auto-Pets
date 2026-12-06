@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "scope": "miliastra-game",
-  "implementation": "v4.0.0",
+  "implementation": "v4.1.0",
   "revisions": {
     "v1.0.0": {
       "status": "Superseded",
@@ -100,6 +100,18 @@
         "v2.0.0/steam-trailer/frame-27-0s.jpg",
         "v2.0.0/steam-trailer/frame-28-0s.jpg",
         "v2.0.0/steam-trailer/frame-29-0s.jpg"
+      ]
+    },
+    "v4.1.0": {
+      "status": "Proposed",
+      "gameVersion": "0.6.0",
+      "original": {
+        "version": "BV1aN4y1A7GN-public-480p",
+        "verification": "partial"
+      },
+      "references": [
+        "v4.0.0/owner-home-target-text.md",
+        "v4.1.0/video-source.md"
       ]
     }
   }

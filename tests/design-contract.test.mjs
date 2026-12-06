@@ -117,6 +117,92 @@ test('an exact GIL receipt leaves remaining layers pending and disallows stale e
   assert.throws(() => checkAcceptance(root, build, report), /reused across layers/);
 });
 
+test('the optional TASK-76 reference gate requires complete, exact-candidate evidence', t => {
+  const { root, base, write } = fixture(t);
+  const digest = bytes => createHash('sha256').update(bytes).digest('hex');
+  const build = { ...readDesign(root, { forBuild: true }), sourceRevision: base, sha256: digest('GIL'),
+    buildId: `${base.slice(0, 12)}-${'a'.repeat(32)}`, friendDuel: false, originalVersion: 'public-source' };
+  const manifest = JSON.stringify(build);
+  write('BUILD.json', manifest);
+  const scope = { friendDuel: false };
+  const report = initialAcceptance(build, manifest, scope);
+  const verify = (requireReference = true) => checkAcceptance(root, build, report, { requireReference, scope });
+  assert.equal(verify(false).referenceStatus, undefined);
+  assert.throws(() => verify(), /TASK-76 reference receipts are required/);
+
+  const artifact = (file, kind, bytes) => {
+    write(file, bytes);
+    return { path: file, kind, sha256: digest(bytes) };
+  };
+  const shot = artifact('reference.png', 'reference-capture', Buffer.from('89504e470d0a1a0a', 'hex'));
+  const clips = ['arena', 'solo_room'].map(mode => artifact(`${mode}.mp4`, 'reference-clip', `0000ftyp${mode}`));
+  const ids = Array.from({ length: 16 }, (_, index) => `R${String(index + 1).padStart(2, '0')}`);
+  const trajectory = { schema: 1, workItem: 'TASK-76', source: {
+    version: build.originalVersion, sha256: digest('source'), url: 'https://example.invalid/video',
+    durationMs: 1000, viewport: '852x480', precision: 'Observed time ranges from the public version',
+  }, intervals: [{ startMs: 0, endMs: 1000, items: ids, observation: 'Indexed source' }] };
+  const evidence = (asset, viewport, mode = 'arena') => ({
+    path: asset.path, sha256: asset.sha256, mode, viewport, playback: '1x', reproduce: 'Actual input path',
+  });
+  const canvases = ['1600x900', '1280x720', '1560x720'];
+  const fullRuns = ['arena', 'solo_room'].map((mode, index) => ({ mode, scope: 'full', ok: true,
+    sourceRevision: build.sourceRevision, buildId: build.buildId, gilSha256: build.sha256,
+    clipFilename: clips[index].path, sha256: clips[index].sha256,
+    runtimeViewport: canvases[index].split('x').map(Number), fps: 30, frameNumber: 300,
+    actionTrace: [{ frame: 10, role: mode }],
+    timeline: ['lobby', 'shop', 'battle', 'battle', 'terminal', 'restart', 'return_lobby', 'reopen']
+      .map((event, step) => ({ event, frame: step * 30 })),
+  }));
+  const review = { schema: 1, workItem: 'TASK-76', candidate: report.candidate, sourceSha256: trajectory.source.sha256,
+    author: 'implementation', reviewers: { visual: 'review1', interaction: 'review2', engineering: 'review3' },
+    items: ids.map((id, index) => ({ id, status: 'PASS', source: 'Source', target: 'Target', observation: 'Observed',
+      evidence: [evidence(['R07', 'R08', 'R09', 'R13', 'R15'].includes(id) ? clips[0] : shot, canvases[index % 3])] })),
+    flows: ['arena', 'solo_room'].map((mode, index) => ({ mode, runtimeReceipt: `${mode}-receipt.json`,
+      capture: evidence(clips[index], canvases[index], mode),
+    })),
+  };
+  const record = (status = 'passed') => {
+    report.layers.reference = { status, workItem: 'TASK-76', candidate: report.candidate, reason: 'Reviewer outcome', artifacts: [
+      shot, ...clips,
+      ...fullRuns.map(run => artifact(`${run.mode}-receipt.json`, 'reference-input', JSON.stringify(run))),
+      artifact('trajectory.json', 'source-trajectory', JSON.stringify(trajectory)),
+      artifact('review.json', 'design-review', JSON.stringify(review)),
+    ] };
+  };
+  record();
+  assert.equal(verify().referenceStatus, 'passed');
+  assert.equal(report.layers.officialMobile.status, 'pending');
+
+  review.items[0].status = 'BLOCKED';
+  record('pending');
+  assert.equal(verify(false).referenceStatus, 'pending');
+  assert.throws(() => verify(), /unresolved items/);
+  record();
+  assert.throws(() => verify(), /contradicts/);
+  review.items[0].status = 'PASS';
+
+  const last = review.items.pop();
+  record();
+  assert.throws(() => verify(), /R01–R16/);
+  review.items.push(last);
+  trajectory.intervals[0].startMs = 1;
+  record();
+  assert.throws(() => verify(), /continuous at 0 ms/);
+  trajectory.intervals[0].startMs = 0;
+
+  fullRuns[0].sha256 = digest('other clip');
+  record();
+  assert.throws(() => verify(), /clip hash differs/);
+  fullRuns[0].sha256 = clips[0].sha256;
+  review.candidate = { ...report.candidate, buildId: 'other' };
+  record();
+  assert.throws(() => verify(), /another candidate/);
+  review.candidate = report.candidate;
+  review.items[8].evidence = [evidence(shot, canvases[0])];
+  record();
+  assert.throws(() => verify(), /R09 requires continuous/);
+});
+
 test('only the configured profile can freeze exact Owner-approved bytes', t => {
   const { root, base, write } = fixture(t);
   const digest = bytes => createHash('sha256').update(bytes).digest('hex');

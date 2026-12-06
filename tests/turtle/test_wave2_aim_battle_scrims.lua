@@ -519,13 +519,13 @@ do
     click(stage, "Overlays/BtnCloseHit")
     eq(bf.visible, true, "closing Settings restores reticles while Food1 remains selected")
 
-    -- Submit battle -> TeamNamePicker (scrimmed per teamname.png) -> confirm -> Battle restores ALL 15 BattleFront sprites & hits!
+    -- Submit battle -> undimmed TeamNamePicker -> confirm -> Battle restores all 15 BattleFront sprites and hits.
     click(stage, "ShopFront/BtnBattleHit")
     eq(node("Overlays").visible, true, "TeamNamePicker opens on first battle")
     eq(bf.visible, false, "TeamNamePicker tears down food aim reticles")
-    eq(node("Overlays/Scrim").visible, true, "Baton 2 TeamNamePicker shows Overlays/Scrim per teamname.png")
+    eq(node("Overlays/Scrim").visible, false, "TeamNamePicker keeps the background at normal brightness")
     eq(node("Overlays/ScrimHit").active, true, "R8: TeamNamePicker keeps ScrimHit active to block underlying shop clicks")
-    -- Clicking ScrimHit outside ModalPaper does NOT dismiss TeamNamePicker
+    -- The invisible input barrier consumes outside clicks and leaves the picker open.
     click(stage, "Overlays/ScrimHit", ui_ev(-540, 0))
     eq(node("Overlays").visible, true, "R8: ScrimHit must NOT dismiss mandatory TeamNamePicker")
 
@@ -602,6 +602,12 @@ do
         eq(node("Overlays/SettingsBody/" .. key .. "Hit").w, 430, key .. " width restored to 430")
         eq(node("Overlays/SettingsBody/" .. key .. "Hit").x, 0, key .. " x restored to 0")
     end
+    app.raw.settings.reduce_flash = nil
+    click(stage, "Overlays/SettingsBody/ToggleShakeHit")
+    eq(semantic_text(node("Overlays/SettingsBody/ToggleFlashLabel")), "护眼弱闪：开启", "weak-flash label follows the default when shake is off")
+    click(stage, "Overlays/SettingsBody/ToggleFlashHit")
+    eq(app.raw.settings.reduce_flash, false, "weak-flash toggle changes the effective current setting")
+    click(stage, "Overlays/SettingsBody/ToggleShakeHit")
     -- Clicking INSIDE ModalPaper does NOT dismiss Settings
     click(stage, "Overlays/ScrimHit", ui_ev(100, 40))
     eq(node("Overlays").visible, true, "R8: clicking inside ModalPaper must NOT dismiss Settings")
@@ -648,12 +654,19 @@ do
     -- Solo Room Standings dismissed by ScrimHit
     click(stage, "LobbyFront/BtnRoomHit")
     click(stage, "Overlays/BtnConfirmHit")
+    click(stage, "OfferFront/Offer1/Hit")
+    local room_before = app.raw:view_model().shop
     click(stage, "TopHud/BtnStandingsHit")
     eq(node("Overlays").visible, true, "Standings opened")
     eq(node("StandingsTable").visible, true, "StandingsTable visible")
+    click(stage, "TeamFront/Team1/Hit")
     click(stage, "Overlays/ScrimHit", ui_ev(-540, 0))
     eq(node("Overlays").visible, false, "R8: ScrimHit dismisses Standings")
     eq(node("StandingsTable").visible, false, "R8: StandingsTable hidden when dismissed by ScrimHit")
+    local room_after = app.raw:view_model().shop
+    eq(room_after.gold, room_before.gold, "standings must block transactions behind the modal")
+    eq(room_after.selection.index, room_before.selection.index, "closing standings restores existing shop selection")
+    click(stage, "OfferFront/Offer1/Hit")
 
     -- Entering Battle directly without prior shop_aim keeps all five playback icons visible.
     click(stage, "OfferFront/Offer1/Hit")
@@ -780,8 +793,10 @@ do
     click(stage, "BattleFront/BtnNextHit")
     eq(bc.auto_play, false, "CP3: AUTOPLAY toggled OFF")
     eq(bc.paused, true, "CP3: turning AUTOPLAY OFF while paused stays paused")
-    eq(semantic_text(node("BattleFront/BtnNextLabel")), "手动步", "CP3: Manual mode shows 手动步")
-    eq(node("BattleFront/BtnNextIcon").imageId, 100181, "CP3: manual shows the plain single-step triangle")
+    eq(semantic_text(node("BattleFront/BtnNextLabel")), "自动关", "CP3: the mode toggle shows its current state")
+    eq(node("BattleFront/BtnNextIcon").imageId, 100174, "CP3: the mode toggle retains its own repeat symbol")
+    eq(semantic_text(node("BattleFront/BtnPauseLabel")), "步进", "CP3: the paused manual action identifies single-step playback")
+    eq(node("BattleFront/BtnPauseIcon").imageId, 100181, "CP3: the step symbol is on the control that advances one event")
     eq(node("BattleFront/BtnSkipIcon").imageId, 101045, "CP3: skip retains its terminal-bar symbol")
     eq(node("BattleFront/BtnNextIcon").imageColor, common.hex("#FFE234", 255), "CP3: Manual mode icon turns yellow")
     OnUpdate(0.50)
@@ -923,7 +938,12 @@ do
     click(stage, "SettlementFront/BtnReplayHit")
     eq(app.raw.screen, "battle", "CP3: Settlement Replay re-enters battle")
     eq(app.raw.is_replaying_battle, true, "CP3: Settlement Replay sets is_replaying_battle")
+    local last_cue = assert(bc.plan.sounds[#bc.plan.sounds])
+    bc:update((last_cue.atMs + 1) / 1000)
+    assert(bc.last_sound, "replay fixture must already have consumed its last sound")
+    local plays_before_skip = #alog.plays
     click(stage, "BattleFront/BtnSkipHit")
+    eq(#alog.plays, plays_before_skip, "skipping after the final cue must not replay a stale sound")
     eq(app.raw.screen, "settlement", "CP3: Replay Skip returns to settlement")
     eq(app.raw.session.run.wins, wins_after_settle, "CP3: Replay never double-adds wins")
     eq(app.raw.session.run.lives, lives_after_settle, "CP3: Replay never double-deducts hearts")
@@ -1017,9 +1037,108 @@ do
             eq(pop.sy, scales[i], "semantic size preserves Y pulse scale")
         end
     end
+    frame.popups = {
+        {label = "shield", text = "盾 2", x = 150, y = 98, lane = 98, floatY = 0, scale = 1.24},
+        {label = "state", text = "西瓜甲", x = 150, y = 137, lane = 137, floatY = 18, scale = 1.04},
+        {label = "loss", text = "−3", x = -150, y = 105, floatY = 12, scale = 1.07},
+    }
+    ui_battle.render(stage, pool, vm)
+    local lower, upper, single = battle:GetChild("Pop1"), battle:GetChild("Pop2"), battle:GetChild("Pop3")
+    assert(upper.y - lower.y >= 74, "concurrent native popup lanes leave room for the largest glyph pulse")
+    local original_lower, original_upper = lower.y, upper.y
+    frame.popups[1].floatY, frame.popups[2].floatY, frame.popups[3].floatY = 18, 0, 16
+    ui_battle.render(stage, pool, vm)
+    eq(lower.y, original_lower, "younger colliding popup cannot float into the upper lane")
+    eq(upper.y, original_upper, "older colliding popup remains at its assigned baseline")
+    eq(single.y, common.COORDS.battle_y + 105 + 16 + 22, "lone popup retains its ordinary floating offset")
     frame.popups = {}
     ui_battle.render(stage, pool, vm)
     for i = 1, 4 do eq(battle:GetChild("Pop" .. i).visible, false, "expired popup slot hidden") end
+end
+
+do
+    local _, stage = build_full_mock_root()
+    local team = stage:GetChild("TeamFront")
+    local enemy = stage:GetChild("OfferFront")
+    local board = {
+        player = {{uid = 1, art_id = "cricket", attack = 5, health = 2, level = 1},
+            {uid = 2, art_id = "ant", attack = 3, health = 3, level = 1}},
+        enemy = {{uid = 3, art_id = "pig", attack = 3, health = 1, level = 1}},
+    }
+    local drawn
+    local pool = {
+        begin_frame = function() drawn = {} end,
+        place = function(tag, art_id) drawn[tag] = art_id end,
+    }
+    local vm = {battle = {active = true, board = board}}
+    ui_battle.render(stage, pool, vm)
+    eq(drawn.bu_enemy_3, "pig", "opposing occupied slot draws its own pet")
+    eq(drawn.bu_enemy_2, nil, "missing opposing slot never draws the allied pet")
+    eq(enemy:GetChild("Offer2").visible, false, "missing opposing slot hides its stat badges")
+
+    board.player = {{uid = 4, art_id = "zombie_cricket", attack = 1, health = 1, level = 1}}
+    board.enemy = {}
+    ui_battle.render(stage, pool, vm)
+    eq(drawn.bu_player_4, "zombie_cricket", "surviving summon renders for its owner")
+    eq(drawn.bu_enemy_4, nil, "surviving summon is not duplicated onto the emptied board")
+    eq(team:GetChild("Team1").visible, true, "surviving summon keeps its own badges")
+    eq(enemy:GetChild("Offer1").visible, false, "last opposing slot no longer shows badges after KO")
+end
+
+do
+    local sprites = {}
+    for i, name in ipairs({"Rim", "Fill", "Lobe1", "Lobe2", "Lobe3", "Lobe4", "Lobe5", "Lobe6"}) do
+        local sprite = make_node(name, i, -i, 90 + i, 50 - i)
+        function sprite:GetAnchoredPosition() return self.x, self.y end
+        function sprite:GetSizeDelta() return self.w, self.h end
+        sprite:SetImage(Enum.ImageSource.StaticReference, i <= 2 and 100001 or 100002)
+        sprite.imageColor = common.hex("#99734D")
+        sprites[i] = sprite
+    end
+    local road = make_node("RoadLower", 0, -138, 1280, 108, sprites)
+    local scene = make_node("SceneBg", 0, 0, 1280, 720, {road})
+    local get_child = scene.GetChild
+    scene.GetChild = function(self, name)
+        local child = get_child(self, name)
+        return setmetatable({}, {__index = child})
+    end
+    local stage = make_node("Stage", 0, 0, 1280, 720, {scene})
+    local matchup = {opponent_seat = 8, hud_snapshot = {mode = "solo_room"}}
+    local function is_original(sprite, i)
+        return sprite.x == i and sprite.y == -i and sprite.w == 90 + i and sprite.h == 50 - i
+            and sprite.imageId == (i <= 2 and 100001 or 100002) and sprite.imageColor == common.hex("#99734D")
+    end
+    common.set_meadow_mode(stage, "battle", false, matchup)
+    eq(sprites[1].x, 450, "an opponent seat applies a real second battle environment")
+    common.set_meadow_mode(stage, "shop", false, matchup)
+    assert(road.visible, "returning to the shop needs the original shelf road")
+    for i, sprite in ipairs(sprites) do
+        assert(is_original(sprite, i), "the shop must restore every road sprite despite a different handle wrapper")
+    end
+    common.set_meadow_mode(stage, "battle", false, matchup)
+    eq(sprites[1].x, 450, "the opposing environment still applies on later admissions")
+    common.set_meadow_mode(stage, "lobby", false, matchup)
+    assert(not road.visible and is_original(sprites[1], 1), "the next lobby or resume loses the past opponent environment")
+end
+
+do
+    local title, scrim = make_node("ModalTitle"), make_node("Scrim")
+    local blocker = make_node("ScrimHit")
+    local curtain = make_node("CurtainTop")
+    local ov = make_node("Overlays", 0, 0, 1280, 720, {title, scrim, blocker, curtain, make_node("CurtainBottom")})
+    local second = make_node("Stage2", 0, 0, 1280, 720, {ov})
+    scrim:SetVisible(false)
+    ui_overlays.render_curtain(second, 0.5, true, true)
+    eq(title.visible, true, "closing genuine naming retains the words that were just submitted")
+    eq(scrim.visible, false, "naming meadow stays undimmed as the cloth closes")
+    eq(curtain.visible, true, "the closing cloth paints above the retained page")
+    eq(blocker.active, true, "the cloth consumes underlying input immediately")
+
+    scrim:SetVisible(true)
+    ui_overlays.render_curtain(second, 0.5, true, false)
+    eq(title.visible, false, "direct shop admission cannot revive a parked naming title")
+    eq(scrim.visible, false, "direct shop admission cannot revive a parked modal scrim")
+    eq(blocker.active, true, "direct shop admission still blocks the outgoing shop")
 end
 
 local function split_overlay_stage(stage, id)

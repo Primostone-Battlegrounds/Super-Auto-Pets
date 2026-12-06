@@ -1,0 +1,48 @@
+---
+id: TASK-76
+title: 原生界面与演出三波精修
+status: In Progress
+assignee: []
+created_date: '2026-12-06'
+labels:
+  - visual-fidelity
+  - native
+  - spdd
+dependencies:
+  - TASK-70
+ordinal: 59000
+---
+
+## 任务说明
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+Design-Version: v4.1.0
+
+REASONS Canvas · Standard。范围为 v0.6.0 正式单人 `arena`、`solo_room` 的经营、对阵、战斗、结算及附属页表现精修。基线 `eca79a4d7e07c174e747002d9674586f3110bae2`，before 是 [Game delivery 47623731272](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/actions/runs/47623731272)。源码、旧包与每轮新候选的身份分别登记。
+
+- **R · Requirements**　R01–R16 覆盖项目原生画面、控件、事件和全部经营闭环。两个模式从大厅经多轮到真实终局，再返回及重开。每项按同状态的截图、真实输入、连续片段或权威文本验收。正式范围与 [发布配置](../../platform/product-release.json) 一致，保持玩法、规则数值和现有成就/进度语义。
+- **E · Entities**　Session、run、room 持有唯一事实；真实快照与 BattleResult 事件驱动 VM、控制器与原生单根投影。命名和就绪使用既有提交点。最近战果与当前存活分离，回看只读战果。
+- **A · Approach**　核实原片及旧包，先定静态可读性、结构和测法，再调演出并实跑。参考片只用于研究和验收，项目资产和授权原生资源用于运行时。实测缺失的目标记录阻塞，独立工程继续推进。
+- **S · Structure**　沿用 theme/layout/solo projection、现有 Lua UI、现有 juice/controller 和验收脚本。规格与 R01–R16 证据索引单独维护，媒体进入忽略的 `build/evidence/`。冻结版本和历史资产保留。
+- **O · Operations**　Wave 1 依次完成基线覆盖、组件布局、经营与前导；Wave 2 完成对阵、战斗及结果；Wave 3 完成附属页和闭环、同包终验。每波做构建、目视、交互和干净提交，最后独立复核视觉覆盖、交互规则、工程证据。
+- **N · Norms**　所有证据绑定源码 SHA、buildId、原始 GIL SHA-256、模式、画幅、倍速、输入和复现入口。记录确证、源码推断及待测；实测 PASS/FAIL/BLOCKED/N/A，不做整体相似度替代。PR 附实际提交、BASE、合并树、命令和未验状态。
+- **S · Safeguards**　正式单根 `≤996`，单容器直属 `≤48`，总 Lua `≤800,000 B`，单 Lua `≤320,000 B`，GIL `≤5 MiB`。沿能力与资源原生回读门禁，保持 `MILIASTRA_ALLOW_LIVE_WRITE=0`。同包官方 PC、手机证据分别收录，Owner 决定正式发布。
+
+[设计规格](../../docs/design/revisions/v4.1.0/SPECIFICATION.md) · [Living Spec](../../docs/specs/visual-fidelity-and-ux.md) · [覆盖账本](../../docs/evidence/video-presentation-audit.md)
+<!-- SECTION:DESCRIPTION:END -->
+
+## 验收条件
+
+<!-- AC:BEGIN -->
+- [ ] #1 固定源码、before 及原片身份，登记 R01–R16、完整时间轴、实测项和逐控件状态。
+- [x] #2 Wave 1 实跑商店、共享控件、命名与实际就绪，验证布局、单次提交和遮罩拦截。
+- [x] #3 Wave 2 两模式实跑对阵、战斗、回看、跳过、回合及终局；适用的八席在结果同屏。
+- [x] #4 Wave 3 完成附属页、交互反馈、切场、恢复、图鉴与双模式连续闭环。
+- [ ] #5 同候选回验原生 GIL 和工程日志，独立复审三路；双 16:9 与真实手机宽屏有证据，官方端如实记录。
+<!-- AC:END -->
+
+Wave 1 阶段验证已在 `13e067a85f288c9df7a76d501b9eea972ea2ab2a` 的 GIL 完成。适用的 480p 连续参考、三画幅原生模拟器和逐控件结果已入覆盖账本。Owner 指定 1080p 文件、终候选及官方双端仍留对应证据项。
+
+Wave 2 最新阶段候选为 `88df8bccf1c8c721d358541a3751992cb5d287a5`，已确认入场和同屏结算、复核单边空位及密集浮字修正。生产可听录音和原片倍率/独立游戏音轨的限制分别记录。Wave 3 继续走正式工程和同包终验。
+
+Wave 3 附属页及两模式连续实跑阶段候选为 `78345d35f2a1af1d98d43c9cef6ef2f5d6e14c36`。图鉴 106 项、切场和两模式第 6 轮终局后返回重开均有原生回执。阶段实跑的动态轨迹与最终同包录屏分别记账。

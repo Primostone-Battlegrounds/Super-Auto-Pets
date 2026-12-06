@@ -88,6 +88,15 @@ local function sync_commit(self)
         return
     end
     local seq = self.frame.cursorSeq or 0
+    -- BEGIN SOLO SINGLE ROOT
+    local opening = self.plan.beats[1]
+    if seq == 0 and self.clock_ms == 0 and opening and opening.primaryKind == "start" then
+        -- The commit-limited opening frame has the board but omits its pose.
+        -- Sample the same beat at time zero while preserving the cursor and cues.
+        local initial = juice.sample(self.plan, 0, self.juice_opts)
+        self.frame.poses, self.frame.frontAlpha = initial.poses, initial.frontAlpha
+    end
+    -- END SOLO SINGLE ROOT
     local idx = 0
     for i, c in ipairs(self.plan.commits) do
         if c.seq <= seq then idx = i else break end
@@ -105,33 +114,18 @@ local function sync_clock(self)
     end
 end
 
+local function clear_pending_sound(self)
+    self.pending_sound, self.pending_sounds = nil, {}
+end
+
 local function capture_sound(self)
-    if not self.player then return nil end
-    self.pending_sounds = {}
-    self.pending_sound = nil
-    if self.player.due_sounds then
-        local cues = self.player.due_sounds()
-        if cues and #cues > 0 then
-            if self.sound_enabled then
-                for i = 1, #cues do self.pending_sounds[i] = cues[i] end
-                self.pending_sound = self.pending_sounds[1]
-                self.last_sound = self.pending_sound
-                return self.pending_sound
-            end
-            self.last_sound = cues[1]
-        end
-        return nil
+    local cues = self.player.due_sounds()
+    if cues[1] then self.last_sound = cues[1] end
+    if self.sound_enabled then
+        self.pending_sound, self.pending_sounds = cues[1], cues
+    else
+        clear_pending_sound(self)
     end
-    local cue = self.player.active_sound()
-    if cue and cue ~= self.last_sound then
-        self.last_sound = cue
-        if self.sound_enabled then
-            self.pending_sound = cue
-            self.pending_sounds = {cue}
-            return cue
-        end
-    end
-    return nil
 end
 
 local function sync_juice_opts(self)
@@ -172,7 +166,10 @@ end
 
 function controller:set_options(opts)
     if not opts then return end
-    if opts.sound_enabled ~= nil then self.sound_enabled = opts.sound_enabled == true end
+    if opts.sound_enabled ~= nil then
+        self.sound_enabled = opts.sound_enabled == true
+        if not self.sound_enabled then clear_pending_sound(self) end
+    end
     if opts.screen_shake ~= nil then self.screen_shake = opts.screen_shake == true end
     if opts.reduce_flash ~= nil then self.reduce_flash = opts.reduce_flash == true end
     sync_juice_opts(self)
@@ -200,8 +197,7 @@ function controller:load(raw_events, meta)
     self.saved_playback = nil
     self.finished = #events == 0
     self.last_sound = nil
-    self.pending_sound = nil
-    self.pending_sounds = {}
+    clear_pending_sound(self)
     sync_clock(self)
     sync_commit(self)
     return true
@@ -242,6 +238,7 @@ end
 
 function controller:toggle_pause()
     if not self.player then return nil, "no_battle" end
+    clear_pending_sound(self)
     if self.auto_play then
         self.paused = self.player.toggle_pause()
     elseif self.paused then
@@ -259,6 +256,7 @@ end
 
 function controller:set_paused(paused)
     if not self.player then return nil, "no_battle" end
+    clear_pending_sound(self)
     self.paused = self.player.set_paused(paused == true)
     sync_clock(self)
     return self.paused
@@ -299,8 +297,7 @@ end
 function controller:rewind_event()
     if not self.player then return nil, "no_battle" end
     self.finished = false
-    self.pending_sound = nil
-    self.pending_sounds = {}
+    clear_pending_sound(self)
     self.frame = self.player.rewind_event and self.player.rewind_event() or self.player.step_prev()
     sync_clock(self)
     sync_commit(self)
@@ -310,8 +307,7 @@ end
 function controller:step_next()
     if not self.player then return nil, "no_battle" end
     self.finished = false
-    self.pending_sound = nil
-    self.pending_sounds = {}
+    clear_pending_sound(self)
     self.frame = self.player.step_next()
     sync_clock(self)
     sync_commit(self)
@@ -321,8 +317,7 @@ end
 function controller:step_prev()
     if not self.player then return nil, "no_battle" end
     self.finished = false
-    self.pending_sound = nil
-    self.pending_sounds = {}
+    clear_pending_sound(self)
     self.frame = self.player.step_prev()
     sync_clock(self)
     sync_commit(self)
@@ -332,8 +327,6 @@ end
 function controller:skip_to_end()
     if not self.player then return nil, "no_battle" end
     self.saved_playback = nil
-    self.pending_sound = nil
-    self.pending_sounds = {}
     self.frame = self.player.skip_to_end()
     sync_clock(self)
     self.paused = true
@@ -352,8 +345,7 @@ function controller:restart(speed)
     end
     self.auto_play = true
     self.saved_playback = nil
-    self.pending_sound = nil
-    self.pending_sounds = {}
+    clear_pending_sound(self)
     self.last_sound = nil
     self.frame = self.player.restart()
     self.player.set_speed(self.speed)
@@ -366,9 +358,7 @@ end
 function controller:update(dt)
     if not self.player then return nil end
     local delta = math.max(0, tonumber(dt) or 0)
-    self.pending_sound = nil
-    self.pending_sounds = {}
-    if self.finished then return self.frame end
+    if self.finished then clear_pending_sound(self); return self.frame end
     self.frame = self.player:update(delta)
     sync_clock(self)
     sync_commit(self)
@@ -432,8 +422,19 @@ function controller:view_model()
     for i = 1, #(self.pending_sounds or {}) do cues[i] = self.pending_sounds[i] end
     local ev_type = self.frame and self.frame.event and self.frame.event.type or nil
     local hud_phase = (self.finished or ev_type == "result") and "post" or "pre"
+    -- BEGIN SOLO SINGLE ROOT
+    local intro_alpha
+    local start = self.plan.beats[1]
+    if start and start.primaryKind == "start" and self.clock_ms < start.endMs then
+        local cfg = self.plan.cfg
+        intro_alpha = math.min(1, (start.endMs - self.clock_ms) / (cfg.entryMs - cfg.startFadeAt))
+    end
+    -- END SOLO SINGLE ROOT
     return {
         active = true,
+        -- BEGIN SOLO SINGLE ROOT
+        intro_alpha = intro_alpha,
+        -- END SOLO SINGLE ROOT
         finished = self.finished,
         paused = self.paused,
         auto_play = self.auto_play == true,

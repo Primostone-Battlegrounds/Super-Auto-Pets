@@ -438,7 +438,7 @@ local cases = {
     {name = "buy", team_size = 0, source = offer1_path, x = offer_x[1], y = shelf_y,
         target_x = team_x[1], target_y = team_y, hint = "松手购买上阵"},
     {name = "merge", team_size = 2, source = team1_path, x = team_x[1], y = team_y,
-        target_x = team_x[2], target_y = team_y, hint = "松手合体升星"},
+        target_x = team_x[2], target_y = team_y, hint = "松手合并"},
     {name = "sell", team_size = 1, source = team1_path, x = team_x[1], y = team_y,
         target_x = dz_x, target_y = dz_y, hint = "松手出售 +1 金币"},
     {name = "freeze", team_size = 0, source = offer1_path, x = offer_x[1], y = shelf_y,
@@ -1595,6 +1595,14 @@ do
         "buying pet must IMMEDIATELY show coach 2/3, got " .. tostring(p("ShopFront/ToastBar").text))
     assert(p("UnitBases/FoodFrame1").imageColor == C_COACH, "Step 2 idle must highlight legal affordable FoodFrame1")
 
+    tap("TeamFront/Team1/Hit")
+    local selected_tip, skip = p("ShopFront/Tooltip"), p("ShopFront/BtnCoachSkipHit")
+    assert(selected_tip.visible and skip.active)
+    assert(selected_tip.x + selected_tip.w / 2 <= 262 or selected_tip.x - selected_tip.w / 2 >= 382
+        or selected_tip.y + selected_tip.h / 2 <= 222,
+        "selected team details must leave the tutorial skip button unobstructed")
+    tap("TeamFront/Team1/Hit")
+
     -- Let buy-glow micro-animation settle, then select Food1 -> occupied ally TeamPad1 highlights!
     OnUpdate(0.5)
     tap("OfferFront/Food1/Hit")
@@ -1796,7 +1804,11 @@ do
     assert(test_client.screen == "shop")
     assert(not tip.visible, "shop return must keep the card hidden until a target is present")
     tap("OfferFront/Offer3/Hit")
-    assert(tip.visible and tip.x == common.COORDS.shop_offer_x[3] and tip.y - tip.h / 2 == -46)
+    local above_team = tip.x == common.COORDS.shop_offer_x[3]
+        and tip.y - tip.h / 2 >= common.COORDS.shop_team_y + common.COORDS.shop_team_hit_h / 2 + 10
+    local in_gutter = tip.x - tip.w / 2 > common.COORDS.shop_team_x[1] + common.COORDS.shop_team_hit_w / 2
+    assert(tip.visible and tip.y + tip.h / 2 <= 286 and (above_team or in_gutter),
+        "selected offer detail must restore shop geometry clear of available team drop targets")
     assert(tip_paper.visible and fill.visible and fill.imageId == common.ICON_ID.rounded_plate)
     assert(p("ShopFront/Tooltip/PreviewName").text == "小鸡")
 
@@ -1860,5 +1872,67 @@ do
 
     OnDestroy()
     _G.game.ServerSignal = orig_server_signal
+end
+
+-- Board preview and commit agree on insertion, tail normalization, and a full-team Lv3 combine.
+do
+    root, stage = build_mock_root()
+    script.object = root
+    client_seed = 7
+    OnStart()
+    local p = function(path) return stage:FindChild(path) end
+    p("LobbyFront/BtnArenaHit"):fire("CursorClick")
+    local shop = test_client.session.run.shop
+    local fish = assert(shop:summon_shop("fish"))
+    local duck = assert(shop:summon_shop("duck"))
+    shop.pets[1] = {id = "ant", cost = 3, base_cost = 3}
+    OnEnable()
+    local offer_hit = p("OfferFront/Offer1/Hit")
+    local over_first = drag_to(offer_hit, offer_x[1], shelf_y, team_x[1], team_y, 101)
+    assert(p("UnitBases/TeamPad1").w == 130 and p("ShopFront/ToastBar").text == "松手购买上阵")
+    offer_hit:fire("CursorEndDrag", over_first)
+    offer_hit:fire("CursorClick", over_first)
+    assert(shop.gold == 7 and #shop.team == 3 and shop.team[1].id == "ant"
+        and shop.team[2].uid == fish.uid and shop.team[3].uid == duck.uid)
+
+    local team_hit = p("TeamFront/Team1/Hit")
+    local at_tail = drag_to(team_hit, team_x[1], team_y, team_x[5], team_y, 102)
+    assert(p("UnitBases/TeamPad3").w == 130 and p("UnitBases/TeamPad5").w == 116)
+    team_hit:fire("CursorEndDrag", at_tail)
+    assert(shop.team[3].id == "ant" and shop.team[1].uid == duck.uid)
+    local feedback = test_client.shop_ctrl.last_feedback
+    assert(test_client:drop_shop_item("team", 3, "team", 5, {prefer_merge = true}))
+    assert(test_client.shop_ctrl.last_feedback == feedback and shop.gold == 7)
+
+    assert(shop:summon_shop("beaver"))
+    assert(shop:summon_shop("beaver"))
+    shop:add_xp(fish, 5)
+    shop.pets[1] = {id = "fish", cost = 3, base_cost = 3}
+    shop.pets[2] = {id = "fish", cost = 3, base_cost = 3}
+    OnEnable()
+    local onto_lv3 = drag_to(offer_hit, offer_x[1], shelf_y, team_x[2], team_y, 103)
+    assert(p("ShopFront/ToastBar").text == "松手合并（满级）")
+    offer_hit:fire("CursorEndDrag", onto_lv3)
+    assert(shop.gold == 4 and #shop.team == 5 and shop.team[2].uid == fish.uid and fish.level == 3)
+    p("OfferFront/Offer2/Hit"):fire("CursorClick")
+    assert(test_client:view_model().shop.pets[2].quick_target == 2)
+    p("ShopFront/BtnCtxPrimaryHit"):fire("CursorClick")
+    assert(shop.gold == 1 and #shop.team == 5 and shop.team[2].uid == fish.uid)
+    OnDestroy()
+end
+
+-- A battle roster detail keeps both its summon preview and equipped perk without shop controls.
+do
+    local _, detail_stage = build_mock_root()
+    local ui_shop = require("turtle_ui_shop")
+    local tip = detail_stage:FindChild("ShopFront/Tooltip")
+    local rooster = {uid = 17, id = "rooster", level = 3, xp = 5, attack = 50, health = 50, perk = "melon"}
+    ui_shop.render_battle_tooltip(detail_stage, nil, rooster, 518, nil, {rooster})
+    assert(tip.visible and tip.x + tip.w / 2 <= 616 and tip.y + tip.h / 2 <= 252)
+    assert(tip.h > common.COORDS.shop_tooltip.h and tip:GetChild("Body").text:find("装备：", 1, true))
+    assert(tip:GetChild("TipTierVal").text:find("Lv3", 1, true) and tip:GetChild("PreviewName").text:find("小鸡", 1, true))
+    assert(not tip:GetChild("TipCoinVal").visible and not tip:GetChild("TipCoinIcon").visible)
+    ui_shop.render_battle_tooltip(detail_stage, nil)
+    assert(not tip.visible and not tip:GetChild("PreviewName").visible)
 end
 print("CP2-A O1/O2 home, navigation, hover vs selection, contextual tooltip & context bar tests passed (" .. _VERSION .. ")")

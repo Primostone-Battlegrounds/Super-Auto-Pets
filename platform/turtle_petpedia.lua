@@ -1,12 +1,43 @@
 -- Petpedia index, keyword glossary, pagination, and unified Tooltip ViewModel.
 local catalog_mod = require("autopets.turtle.catalog")
 local art_mod = require("autopets.art_turtle")
+-- BEGIN FRIEND DUEL
 local release_data = require("autopets.release_data")
 local animal_ability = require("autopets.animal_ability")
+-- END FRIEND DUEL
 
 local petpedia = {}
 petpedia.PAGE_SIZE, petpedia.ROW_WIDTH, petpedia.ROW_COUNT = 8, 4, 4
 
+-- BEGIN SOLO SINGLE ROOT
+petpedia.TIER_PAGE_SIZE = 12
+
+local TIER_OPEN_ROUNDS = {}
+local round = 0
+while not TIER_OPEN_ROUNDS[6] do
+    round = round + 1
+    local tier = catalog_mod.tier_for_round(round)
+    if not TIER_OPEN_ROUNDS[tier] then TIER_OPEN_ROUNDS[tier] = round end
+end
+
+local function split_gallery(entries)
+    local columns, supplements, pages = {}, {}, 0
+    for _, entry in ipairs(entries) do
+        local column = entry.kind == "pet" and 1 or (entry.kind == "food" and not entry.generated and 2)
+        if column and entry.tier >= 1 and entry.tier <= 6 then
+            local slot = (entry.tier - 1) * 2 + column
+            local list = columns[slot] or {}
+            list[#list + 1], columns[slot] = entry, list
+            pages = math.max(pages, #list)
+        else
+            supplements[#supplements + 1] = entry
+        end
+    end
+    return columns, supplements, pages
+end
+-- END SOLO SINGLE ROOT
+
+-- BEGIN FRIEND DUEL
 petpedia.RELEASE_ART_MAP = {
     -- 18 release server pets -> v4 art_turtle sticker portraits
     reed_turtle = {"turtle", "pet"}, ember_swift = {"pigeon", "pet"}, cottontail_rabbit = {"rabbit", "pet"},
@@ -24,6 +55,7 @@ petpedia.RELEASE_ART_MAP = {
     clear_plum = {"better_apple", "food"}, fennel_twist = {"bread", "food"}, honeyed_taro = {"cake", "food"},
     pearl_broth = {"milk", "food"}, winter_roselle = {"melon", "food"}, night_orchard = {"pizza", "food"},
 }
+-- END FRIEND DUEL
 
 local TRIGGER_LABELS = {
     start_of_battle = "战斗开始", start_of_turn = "回合开始", end_of_turn = "回合结束",
@@ -227,7 +259,8 @@ function petpedia.build_index(catalog, art, formal)
         for _, def in ipairs(catalog.generated_foods) do push(make_entry("food", "food", def, art), {"foods", "foods_generated"}) end
         for _, def in ipairs(catalog.perks) do push(make_entry("perk", "perk", def, art), {"perks", "t0"}) end
     end
-    -- Both profiles need the online catalog for tooltips and art. Formal listings include its pets and foods.
+    -- BEGIN FRIEND DUEL
+    -- Friend clients also accept the legacy server IDs for tooltips and art.
     local rel_triggers = {start = "start_of_battle", faint = "faint", hurt = "hurt", attack = "attacks", summon = "friend_summoned"}
     local function reg_release(id, kind, name, tier, atk, hp, cost, trig, d1, d2, d3)
         local map = petpedia.RELEASE_ART_MAP[id] or {"turtle", kind == "food" and "food" or "pet"}
@@ -271,6 +304,7 @@ function petpedia.build_index(catalog, art, formal)
         local entry = reg_release(f.id, "food", f.name, f.tier, nil, nil, 3, nil, fd)
         if formal then list_entry(entry, {"foods", "foods_regular"}) end
     end
+    -- END FRIEND DUEL
     local function tier_order(a, b)
         local at, bt = a.tier, b.tier
         if at == bt then return ordinal[a] < ordinal[b] end
@@ -328,6 +362,13 @@ function petpedia.list(opts, index)
     end
     local page_size = math.max(1, math.min(petpedia.PAGE_SIZE, math.tointeger(opts.page_size) or petpedia.PAGE_SIZE))
     local total = #filtered
+    -- BEGIN SOLO SINGLE ROOT
+    local browsable = opts.tier_rows == true and not idx.formal
+    local columns, gallery_pages
+    if browsable and tier_filter == nil and (category == "all" or category == "pets" or category == "foods") then
+        columns, filtered, gallery_pages = split_gallery(filtered)
+    end
+    -- END SOLO SINGLE ROOT
     local starts, row, col, tier = {1}, 0, 0, nil
     for i, entry in ipairs(filtered) do
         local next_row = tier ~= entry.tier or col == petpedia.ROW_WIDTH
@@ -338,8 +379,30 @@ function petpedia.list(opts, index)
         tier, col = entry.tier, col + 1
     end
     local total_pages = #starts
+    -- BEGIN SOLO SINGLE ROOT
+    if gallery_pages and gallery_pages > 0 then
+        total_pages = gallery_pages + (#filtered > 0 and total_pages or 0)
+    end
+    -- END SOLO SINGLE ROOT
     local page = math.max(1, math.min(total_pages, math.tointeger(opts.page) or 1))
     local first, last, items = starts[page], (starts[page + 1] or total + 1) - 1, {}
+    -- BEGIN SOLO SINGLE ROOT
+    local cells
+    if gallery_pages and page <= gallery_pages then
+        cells, first, last = {}, 1, 0
+        page_size = petpedia.TIER_PAGE_SIZE
+        for slot = 1, page_size do
+            local entry = columns[slot] and columns[slot][page]
+            if entry then
+                items[#items + 1] = entry
+                cells[#cells + 1] = {row = (slot + 1) // 2, col = (slot - 1) % 2 + 1}
+            end
+        end
+    elseif gallery_pages then
+        local extras_page = page - gallery_pages
+        first, last = starts[extras_page], (starts[extras_page + 1] or #filtered + 1) - 1
+    end
+    -- END SOLO SINGLE ROOT
     for i = first, last do items[#items + 1] = filtered[i] end
     local tabs = {}
     for _, tab in ipairs(idx.formal and FORMAL_CATEGORIES or petpedia.CATEGORIES) do
@@ -350,6 +413,9 @@ function petpedia.list(opts, index)
         page = page, page_size = page_size, total = total, total_pages = total_pages,
         has_prev = page > 1, has_next = page < total_pages,
         items = items, counts = idx.counts, category_tabs = tabs, formal = idx.formal,
+        -- BEGIN SOLO SINGLE ROOT
+        tier_rows = cells ~= nil, item_cells = cells, unlock_rounds = browsable and TIER_OPEN_ROUNDS or nil,
+        -- END SOLO SINGLE ROOT
     }
 end
 

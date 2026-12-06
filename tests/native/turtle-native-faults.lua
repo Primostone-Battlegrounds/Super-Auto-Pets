@@ -212,6 +212,8 @@ function cases.FI07(new_context)
         end
     end
     context:tap(role(context, "shop", COMMIT))
+    context:frame(0.15)
+    context:frame(0.02)
     local retained = client.session == session and client.screen == "battle"
     assert(throws == 1 and retained, "FI-07: successful battle submission must survive the projection fault")
     context:frame(0.3)

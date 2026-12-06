@@ -12,6 +12,7 @@ M.COORDS = {
     shop_offer_x = {-365, -256, -147, -38, 70}, shop_food_x = {224, 333},
     shop_reward_x = 454, shop_shelf_y = -132,
     shop_offer_hit_w = 100, shop_offer_hit_h = 152,
+    shop_stats = {x = 27, y = -44, face_size = {40, 38}, value_size = {48, 44}},
     shop_tooltip = {x = 0, y = 0, w = 360, h = 144, subject_x = -137, subject_from_top = 36},
     shop_reroll = {x = -479, y = -296, w = 275, h = 90},
     shop_battle = {x = 456, y = -296, w = 322, h = 90},
@@ -19,6 +20,11 @@ M.COORDS = {
     shop_ctx_left = {x = -116, y = -296, w = 216, h = 60},
     shop_ctx_right = {x = 116, y = -296, w = 216, h = 60},
     shop_drop_zone = {x = 0, y = -296, half_w = 180, half_h = 48},
+    name_picker = {
+        words_x = {-300, 0, 300}, words_y = {72, -112}, word_size = {240, 64},
+        title = {0, 234, 440, 52}, cycle = {362, 234, 156, 48},
+        preview = {-432, -280, 252, 52}, cancel = {0, -280, 148, 52}, commit = {432, -280, 236, 56},
+    },
     battle_player_x = {-109, -211, -314, -416, -518}, battle_enemy_x = {109, 211, 314, 416, 518}, battle_y = -120,
     battle_keys_x = {-232, -116, 0, 116, 232}, battle_keys_y = 303,
     battle_hud_y = -322, battle_hud_h = 46,
@@ -27,6 +33,9 @@ M.COORDS = {
     settlement_x = {-280, -140, 0, 140, 280}, settlement_y = 16,
     codex_grid_x = {-270, -149, -28, 93},
     codex_grid_y = {136, 38, -60, -158},
+    -- BEGIN SOLO SINGLE ROOT
+    codex_tier_rows_y = {154, 88, 22, -44, -110, -176},
+    -- END SOLO SINGLE ROOT
     codex_preview_x = 346, codex_preview_y = 136,
     standings_row_y = {207, 146, 85, 24, -37, -98, -159, -220},
 }
@@ -43,6 +52,9 @@ M.THEME = {
     orange_primary = "#FF7C18",
     orange_ink = "#632708",
     primary_ink = "#FFC29A",
+    shop_action_ink = "#381E0A",
+    shop_disabled_face = "#E7E3DB",
+    shop_disabled_ink = "#575047",
     lobby_button_ink = "#622A08",
     orange_bevel = "#D45806",
     orange_highlight = "#FFAA4C",
@@ -82,6 +94,10 @@ M.THEME = {
     cta_disabled = "#A09A92",
     cta_disabled_lip = "#8A847C",
     cta_disabled_ink = "#DCD6CC",
+    name_prefix = "#B8DDF4",
+    name_prefix_selected = "#286F96",
+    name_suffix = "#D9EAB7",
+    name_suffix_selected = "#477727",
     lv_dark_bg = "#1A1410",
     lv_gold = "#FFD34E",
     float_dark = "#22344A",
@@ -159,6 +175,9 @@ M.STRETCH_PLATES = {
     "SettlementBase/CardPaper", "SettlementBase/HeaderRibbon",
     "PetpediaBase/BookPaper", "PetpediaBase/DetailStage",
     "PetpediaBase/RowDieBg1", "PetpediaBase/RowDieBg2", "PetpediaBase/RowDieBg3", "PetpediaBase/RowDieBg4",
+    -- BEGIN SOLO SINGLE ROOT
+    "PetpediaBase/RowDieBg5", "PetpediaBase/RowDieBg6",
+    -- END SOLO SINGLE ROOT
     "TopHud/GoldBg", "TopHud/LivesBg", "TopHud/WinsBg", "TopHud/RoundBg",
     "TopHud/BtnStandingsBg", "TopHud/BtnCodexBg", "TopHud/BtnSettingsBg", "TopHud/BtnLobbyBg",
     "LobbyFront/BtnRoomBg", "LobbyFront/BtnArenaBg", "LobbyFront/BtnContinueBg",
@@ -283,7 +302,56 @@ local function place_scene_band(bg, name, y, sy)
     return band
 end
 
-function M.set_meadow_mode(stage, scr)
+-- BEGIN SOLO SINGLE ROOT
+-- The second shop road is unused in battle. Reuse its eight sprites for a
+-- second landscape, and restore their authored appearance when returning to shop.
+local RIGHT_SCENES = {
+    [0] = {"#F0BC8E", "#AA7653", "#AF694D", "#8E5849", "#D78E6D", "#F6DAA2", "#E7B78C", "#CF9B6B"},
+    [2] = {"#91B9DD", "#5C8279", "#5C7B93", "#47667D", "#6F919D", "#CCDDEC", "#C1D8E5", "#8AA896"},
+}
+local RIGHT_SCENE_SPRITES = {
+    {"Rim", 450, 0, 900, 760, 100001}, {"Fill", 450, -185, 900, 370, 100001},
+    {"Lobe1", 234, 83, 392, 178, 100003}, {"Lobe2", 451, 71, 450, 154, 100003},
+    {"Lobe3", 690, 91, 420, 192, 100003}, {"Lobe4", 253, 245, 398, 123, 105102},
+    {"Lobe5", 662, 212, 414, 139, 105101}, {"Lobe6", 450, -126, 900, 128, 100001},
+}
+local road_states = setmetatable({}, {__mode = "k"})
+
+local function paint_right_scene(stage, road, colours)
+    -- The projected stage survives native wrappers being recreated across frames.
+    local state = road_states[stage]
+    if not state and not colours then return end
+    if not state then
+        local original = {}
+        for i, spec in ipairs(RIGHT_SCENE_SPRITES) do
+            local node = M.opt_child(road, spec[1])
+            if not node or not node.GetAnchoredPosition or not node.GetSizeDelta or not node.SetImage then return end
+            local x, y = node:GetAnchoredPosition()
+            local w, h = node:GetSizeDelta()
+            original[i] = {x, y, w, h, node.imageId, node.imageColor}
+        end
+        state = {original = original}
+        road_states[stage] = state
+    end
+    if state.colours == colours then return end
+    for i, spec in ipairs(RIGHT_SCENE_SPRITES) do
+        local node = M.opt_child(road, spec[1])
+        local x, y, w, h, image, colour = table.unpack(state.original[i])
+        if colours then
+            x, y, w, h, image = table.unpack(spec, 2)
+            colour = M.hex(colours[i])
+        end
+        node:SetAnchoredPosition(x, y)
+        node:SetSizeDelta(w, h)
+        node:SetImage(Enum.ImageSource.StaticReference, image)
+        node.imageColor = colour
+    end
+    state.colours = colours
+    if not colours then road_states[stage] = nil end
+end
+-- END SOLO SINGLE ROOT
+
+function M.set_meadow_mode(stage, scr, naming, battle)
     local bg = stage and M.opt_child(stage, "SceneBg")
     if not bg then return end
     local mode = (scr == "shop") and "shop" or ((scr == "lobby") and "lobby" or "battle")
@@ -293,7 +361,22 @@ function M.set_meadow_mode(stage, scr)
     place_scene_band(bg, "MountainRidge", cfg.mtn_dy)
     place_scene_band(bg, "ForestBack", cfg.forest_dy)
     place_scene_band(bg, "RoadUpper", cfg.road_y, cfg.road_h / 108)
-    M.set_vis(place_scene_band(bg, "RoadLower", -138), mode == "shop")
+    local lower = place_scene_band(bg, "RoadLower", -138)
+    local show_lower = mode == "shop"
+    -- BEGIN SOLO SINGLE ROOT
+    if lower then
+        local hud = battle and battle.hud_snapshot
+        local seat = battle and battle.opponent_seat
+        local colours = scr == "battle" and hud and hud.mode == "solo_room" and seat and RIGHT_SCENES[seat % 3]
+        paint_right_scene(stage, lower, colours or nil)
+        if colours then
+            lower:SetAnchoredPosition(0, 0)
+            if lower.SetLocalScale then lower:SetLocalScale(1, 1, 1) end
+            show_lower = true
+        end
+    end
+    -- END SOLO SINGLE ROOT
+    M.set_vis(lower, show_lower)
 
     local bw = 1760
     local sky = M.opt_child(bg, "SkyGrad")
@@ -315,7 +398,7 @@ function M.set_meadow_mode(stage, scr)
         end
     end
 
-    local show_sign = mode == "shop"
+    local show_sign = mode == "shop" and not naming
     M.set_img_vis(M.opt_child(bg, "SignBattlePost"), show_sign)
     M.set_img_vis(M.opt_child(bg, "SignBattleBoard"), show_sign)
 

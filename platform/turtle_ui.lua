@@ -32,7 +32,14 @@ local shop_presses, cancelled_shop_presses, cancelled_shop_order = {}, {}, 0
 local food_offset, last_shop_round, last_fb_seq, feedback_ttl = 0, nil, 0, 0
 local last_bgm_enabled, last_bgm_track, last_screen = nil, nil, nil
 local press_pops = {}
+local hovered_button
 local PRESS_POP_DURATION = 0.12
+local BUTTON_HOVER_SCALE = 1.025
+-- BEGIN SOLO SINGLE ROOT
+local battle_inspect = {}
+local page_phase = {}
+local CURTAIN_CLOSE, CURTAIN_OPEN = 0.15, 0.17
+-- END SOLO SINGLE ROOT
 
 local function diagnostic(phase, path, binding, reason, target)
     -- BEGIN SOLO SINGLE ROOT
@@ -197,15 +204,80 @@ end
 -- END FRIEND DUEL
 
 local function overlay_open()
+    -- BEGIN SOLO SINGLE ROOT
+    if page_phase.unlock and not page_phase.shift then return true end
+    -- END SOLO SINGLE ROOT
     return standings_open or (app and app.team_name_picker()) or (raw_client ~= nil and (raw_client.settings_open or raw_client.guide_open
         or raw_client.exit_open or raw_client.confirm_lobby_open or raw_client.confirm_abandon))
 end
 local function close_all_overlays()
     standings_open = false
+    -- BEGIN SOLO SINGLE ROOT
+    page_phase.unlock = nil
+    -- END SOLO SINGLE ROOT
     if not app then return end
     app.close_settings(); app.toggle_guide(false); app.toggle_exit(false); app.toggle_confirm_lobby(false)
     app.close_abandon(); app.close_mode_intro()
 end
+
+-- BEGIN SOLO SINGLE ROOT
+local function inspectable_board(vm, side)
+    local b = vm and vm.battle
+    if raw_client.screen ~= "battle" or raw_client.battle_menu_open or overlay_open()
+        or not b or not b.board or b.intro_alpha then return end
+    return b.board[side], b.frame
+end
+
+local function inspectable_unit(unit, frame)
+    if not unit or not unit.uid or (unit.health or 0) <= 0 then return end
+    local pose = frame and frame.poses and frame.poses[unit.uid]
+    if not pose or (not pose.offscreen and not pose.knockback) then return unit end
+end
+
+local function render_battle_inspect(vm, repaint)
+    local state = battle_inspect
+    local target = state.pinned or state.hover
+    local board, frame
+    if target then board, frame = inspectable_board(vm, target.side) end
+    if board then
+        local seq = frame and frame.cursorSeq
+        for i, u in ipairs(board) do
+            if u.uid == target.uid and inspectable_unit(u, frame) then
+                if repaint or target ~= state.painted or seq ~= state.seq then
+                    local x = target.side == "player" and common.COORDS.battle_player_x[i]
+                        or common.COORDS.battle_enemy_x[i]
+                    common.set_vis(common.opt_child(stage, "ShopFront"), true)
+                    ui_shop.render_battle_tooltip(stage, pool, u, x, raw_client.pet_index, board)
+                    state.painted, state.seq = target, seq
+                end
+                return
+            end
+        end
+    end
+    state.hover, state.pinned = nil, nil
+    if state.painted then
+        ui_shop.render_battle_tooltip(stage, pool)
+        common.set_vis(common.opt_child(stage, "ShopFront"), false)
+        state.painted, state.seq = nil, nil
+    end
+end
+
+local function restore_shop_hits()
+    local g = common.COORDS
+    for i = 1, 5 do
+        local team_hit = common.opt_path(stage, "TeamFront/Team" .. i .. "/Hit")
+        local offer_hit = common.opt_path(stage, "OfferFront/Offer" .. i .. "/Hit")
+        team_hit:SetAnchoredPosition(0, 0); team_hit:SetSizeDelta(g.shop_team_hit_w, g.shop_team_hit_h)
+        offer_hit:SetAnchoredPosition(0, 0); offer_hit:SetSizeDelta(g.shop_offer_hit_w, g.shop_offer_hit_h)
+    end
+end
+
+local function curtain_coverage(shift)
+    local progress = shift.committed and 1 - shift.elapsed / CURTAIN_OPEN or shift.elapsed / CURTAIN_CLOSE
+    return progress * progress * (3 - 2 * progress)
+end
+-- END SOLO SINGLE ROOT
+
 local function return_to_lobby()
     if audio then audio.stop() end
     app.return_to_lobby()
@@ -377,15 +449,22 @@ local function can_preview_shop_drag(vm, d)
     return not is_room_stock_drag(vm, d) or same_drag_source(vm, d)
 end
 
+local function clear_button_hover(path)
+    local item = hovered_button
+    if not item or (path and item.path ~= path) then return end
+    if not press_pops[item.path] then common.scale_button_parts(item.parts, 1, 1) end
+    hovered_button = nil
+end
+
 local function reset_press_pops()
     for _, item in pairs(press_pops) do
         common.scale_button_parts(item.parts, 1, 1)
     end
     press_pops = {}
+    clear_button_hover()
 end
 
-local function trigger_press_pop(hit_path, is_group2)
-    if not stage or type(hit_path) ~= "string" then return end
+local function get_button_parts(hit_path, is_group2)
     local base_path = hit_path:gsub("Hit$", "")
     if base_path == hit_path then return end
     local find = is_group2
@@ -395,7 +474,14 @@ local function trigger_press_pop(hit_path, is_group2)
     if not parent_path then return end
     local parts = common.get_button_parts(find(parent_path), prefix)
     if #parts == 0 then return end
-    press_pops[base_path] = {parts = parts, t = 0}
+    return parts
+end
+
+local function trigger_press_pop(hit_path, is_group2)
+    if not stage then return end
+    local parts = get_button_parts(hit_path, is_group2)
+    if not parts then return end
+    press_pops[hit_path] = {parts = parts, t = 0}
     common.scale_button_parts(parts, 0.96, 0.94)
 end
 
@@ -405,7 +491,8 @@ local function tick_press_pops(dt)
     for k, item in pairs(press_pops) do
         item.t = item.t + dt
         if item.t >= PRESS_POP_DURATION then
-            common.scale_button_parts(item.parts, 1, 1)
+            local scale = hovered_button and hovered_button.path == k and BUTTON_HOVER_SCALE or 1
+            common.scale_button_parts(item.parts, scale, scale)
             done = done or {}
             done[#done + 1] = k
         else
@@ -422,21 +509,50 @@ end
 
 local press_overlay, press_settings_more, press_battle_menu
 local PRIMARY_PANEL = {lobby = "LobbyFront", shop = "ShopFront", battle = "BattleFront"}
+
+local function draw_battle(vm, repaint)
+    ui_battle.render(stage, pool, vm, raw_client.pet_index, idle_clock
+        -- BEGIN SOLO SINGLE ROOT
+        , single_root ~= nil and not overlay_open() and not raw_client.battle_menu_open and vm.battle and not vm.battle.intro_alpha
+        -- END SOLO SINGLE ROOT
+    )
+    -- BEGIN SOLO SINGLE ROOT
+    if single_root then render_battle_inspect(vm, repaint) end
+    -- END SOLO SINGLE ROOT
+end
+
 local function project(vm)
     local scr = vm.screen
+    local naming = vm.team_name_picker ~= nil
     local capability = scr == "petpedia" and "petpedia" or scr == "settlement" and "settlement"
         or vm.battle_menu_open and "battle_menu"
     capability = vm.team_name_picker and "name" or vm.settings_open and "settings"
         or (vm.confirm_abandon or vm.confirm_lobby_open or vm.exit_open) and "confirm"
         or (standings_open or vm.guide_open) and "close" or capability
+    -- BEGIN SOLO SINGLE ROOT
+    local shift = page_phase.shift
+    local unlock = not shift and page_phase.unlock or nil
+    if shift or unlock then capability = "curtain" end
+    -- END SOLO SINGLE ROOT
     if capability and not require_overlay(capability, false) then return false end
-    if scr ~= last_screen or vm.active_overlay ~= press_overlay or vm.settings_more ~= press_settings_more
+    -- BEGIN SOLO SINGLE ROOT
+    if single_root and scr ~= "battle" then
+        if battle_inspect.painted then ui_shop.render_battle_tooltip(stage, pool) end
+        battle_inspect = {}
+        if scr == "shop" and last_screen ~= "shop" then restore_shop_hits() end
+    end
+    -- END SOLO SINGLE ROOT
+    local active_overlay = naming and "name" or (standings_open and "standings" or vm.active_overlay)
+    -- BEGIN SOLO SINGLE ROOT
+    active_overlay = shift or unlock or active_overlay
+    -- END SOLO SINGLE ROOT
+    if scr ~= last_screen or active_overlay ~= press_overlay or vm.settings_more ~= press_settings_more
         or vm.battle_menu_open ~= press_battle_menu then
         reset_press_pops()
-        press_overlay, press_settings_more, press_battle_menu = vm.active_overlay, vm.settings_more, vm.battle_menu_open
+        press_overlay, press_settings_more, press_battle_menu = active_overlay, vm.settings_more, vm.battle_menu_open
     end
     if last_screen == "battle" and scr ~= "battle" and scr ~= "settlement" and audio then audio.stop() end
-    common.set_meadow_mode(stage, scr)
+    common.set_meadow_mode(stage, scr, naming, vm.battle)
     if scr ~= "battle" then
         stage:SetAnchoredPosition(0, 0)
         if ui_battle.reset_world_shake then ui_battle.reset_world_shake(stage) end
@@ -449,14 +565,24 @@ local function project(vm)
     end
     common.hide_overlay_groups(stage)
     common.hide_life_stats(stage)
-    if scr ~= "shop" and scr ~= "petpedia" and pool and type(pool.clear_preview) == "function" then
+    if (naming or (scr ~= "shop" and scr ~= "petpedia")) and pool and type(pool.clear_preview) == "function" then
         pool.clear_preview()
     end
+    common.set_img_vis(common.opt_child(stage, "PortraitPool"), not naming)
     if scr ~= "shop" then
         cancel_shop_input(false, vm)
         ui_shop.reset_juice(pool, stage)
     end
-    ui_shop.render_hud(stage, vm)
+    if naming
+        -- BEGIN SOLO SINGLE ROOT
+        or unlock
+        -- END SOLO SINGLE ROOT
+    then
+        common.set_vis(common.opt_child(stage, "TopHud"), false)
+        if pool and pool.render_subject then pool.render_subject() end
+    else
+        ui_shop.render_hud(stage, vm)
+    end
 
     local coach_active = vm.coach ~= nil and vm.coach.active == true
     local ov_open = overlay_open()
@@ -475,7 +601,11 @@ local function project(vm)
             common.set_btn_vis(front, "BtnExit", true)
             common.opt_child(front, "LobbyTip").text = "退出请求未发送，请重试退出。"
         end
-    elseif scr == "shop" then
+    elseif scr == "shop" and not naming
+        -- BEGIN SOLO SINGLE ROOT
+        and not unlock
+        -- END SOLO SINGLE ROOT
+    then
         -- P1-7: normalize food_offset on round change or empty food page
         local cur_round = vm.hud and vm.hud.round or nil
         local next_offset = cur_round == last_shop_round and food_offset or 0
@@ -515,7 +645,7 @@ local function project(vm)
             ui_shop.render_drag_preview(stage, pool, vm, drag, feedback_ttl > 0)
         end
     elseif scr == "battle" then
-        ui_battle.render(stage, pool, vm, raw_client.pet_index, idle_clock)
+        draw_battle(vm, true)
         if ui_overlays.render_battle_menu then ui_overlays.render_battle_menu(stage, vm) end
     elseif scr == "settlement" then
         local scrim = common.opt_child(stage, "ModalScrim")
@@ -536,9 +666,23 @@ local function project(vm)
     end
 
     update_confirm_hit(ui_overlays.render_overlays(stage, vm, standings_open, online_ctl and online_ctl.lobby_view() or nil))
+    -- BEGIN SOLO SINGLE ROOT
+    if shift then
+        ui_overlays.render_curtain(overlay_root, curtain_coverage(shift), true)
+    elseif unlock then
+        ui_overlays.render_tier_unlock(stage, pool, unlock, raw_client.pet_index, vm.settings, idle_clock - unlock.shown_at, true)
+    end
+    -- END SOLO SINGLE ROOT
     update_close_hit()
-    local panel = PRIMARY_PANEL[scr] and common.opt_child(stage, PRIMARY_PANEL[scr])
+    local panel = naming and common.opt_child(overlay_root, "Overlays")
+        or (PRIMARY_PANEL[scr] and common.opt_child(stage, PRIMARY_PANEL[scr]))
         or common.opt_child(overlay_root, scr == "petpedia" and "PetpediaFront" or "SettlementFront")
+    -- BEGIN SOLO SINGLE ROOT
+    if shift or unlock then
+        if not common.is_displayed(common.find_overlay_child(stage, "Overlays/ScrimHit")) then return false end
+        if unlock then panel = common.opt_child(overlay_root, "Overlays") end
+    end
+    -- END SOLO SINGLE ROOT
     if not common.is_displayed(panel) then return false end
     if ov_open then
         local path = vm.team_name_picker and (vm.team_name_busy or vm.team_name_picker.submission) and "Overlays/ModalTitle"
@@ -559,7 +703,7 @@ end
 
 local function paint(vm)
     -- BEGIN SOLO SINGLE ROOT
-    if single_root then single_root.begin(vm, standings_open, raw_client.session) end
+    if single_root then single_root.begin(vm, standings_open, raw_client.session, page_phase.shift or page_phase.unlock) end
     -- END SOLO SINGLE ROOT
     local drawn, coach = project(vm)
     -- BEGIN SOLO SINGLE ROOT
@@ -569,6 +713,9 @@ local function paint(vm)
 end
 
 local function cancel_unpainted_view()
+    -- BEGIN SOLO SINGLE ROOT
+    if page_phase.shift or page_phase.unlock then return false end
+    -- END SOLO SINGLE ROOT
     local changed = overlay_open() or raw_client.battle_menu_open or raw_client.screen == "petpedia"
     if not changed then return false end
     if app.team_name_picker() then app.cancel_team_name() end
@@ -592,7 +739,7 @@ local function refresh_all(retry)
     local vm
     local ok, drawn, coach = pcall(function()
         remember(stage, HIDE_GROUPS)
-        remember(stage, {"TopHud"})
+        remember(stage, {"TopHud", "PortraitPool"})
         remember(overlay_root, {"Overlays", "PetpediaFront", "SettlementFront", "BattleMenu", "StandingsTable", "StandingsCrown"})
         vm = app.view_model()
         return paint(vm)
@@ -640,6 +787,9 @@ end
 
 local function dispatch(path, fn)
     if not enabled or rendering or dispatching then return false end
+    -- BEGIN SOLO SINGLE ROOT
+    if page_phase.shift then return false end
+    -- END SOLO SINGLE ROOT
     dispatching = true
     operation, first_failure = operation + 1, nil
     if redraw_pending then
@@ -652,8 +802,27 @@ local function dispatch(path, fn)
         dispatching = false
         return false
     end
+    -- BEGIN SOLO SINGLE ROOT
+    local entering_battle = single_root and raw_client.screen == "shop"
+        and (path == "ShopFront/BtnBattleHit" or path == "Overlays/NameCommitHit")
+    -- END SOLO SINGLE ROOT
     local ok, accepted = pcall(fn)
     if not ok then diagnostic("dispatch", path, nil, accepted) end
+    -- BEGIN SOLO SINGLE ROOT
+    if entering_battle and ok and accepted ~= false and raw_client.screen == "battle" and require_overlay("curtain", false) then
+        local shift = {elapsed = 0, owner = raw_client.session, battle = true}
+        page_phase.shift = shift
+        local covered = safe_call("battle:curtain", function()
+            single_root.hold_inputs(shift)
+            ui_overlays.render_curtain(overlay_root, 0, true, path == "Overlays/NameCommitHit")
+        end)
+        if covered then
+            dispatching = false
+            return true
+        end
+        page_phase.shift = nil
+    end
+    -- END SOLO SINGLE ROOT
     local drawn = refresh_all()
     dispatching = false
     return ok and accepted ~= false and drawn
@@ -666,6 +835,9 @@ end
 local function bind_ev(node, ev_type, fn, listeners)
     local binding = {node = node, event = ev_type}
     binding.callback = function(...)
+        -- BEGIN SOLO SINGLE ROOT
+        if page_phase.shift then return end
+        -- END SOLO SINGLE ROOT
         if enabled and binding.active and node.alive ~= false and not rendering and not dispatching then fn(...) end
     end
     -- Registration can throw after the native listener has been installed.
@@ -746,6 +918,7 @@ local function on_node_click(node, path, fn, name_action, can_click, is_group2)
                 or previous[4] ~= app.team_name_picker() then return end
         end
         if not available() then return end
+        clear_button_hover()
         local drawn = dispatch(path, function()
             if app.team_name_picker() then return name_action() end
             if not is_overlay and raw_client.mode_intro_open then app.close_mode_intro() end
@@ -760,6 +933,17 @@ local function on_node_click(node, path, fn, name_action, can_click, is_group2)
     return wire_control(is_group2 and overlay_bindings or bindings, path, node, function(listeners)
         bind_ev(node, DOWN, down, listeners)
         bind_ev(node, CLICK, click, listeners)
+        if ENTER and EXIT then
+            bind_ev(node, ENTER, function()
+                if redraw_pending or drag or not available() then return end
+                clear_button_hover()
+                local parts = get_button_parts(path, is_group2)
+                if not parts then return end
+                hovered_button = {path = path, parts = parts}
+                if not press_pops[path] then common.scale_button_parts(parts, BUTTON_HOVER_SCALE, BUTTON_HOVER_SCALE) end
+            end, listeners)
+            bind_ev(node, EXIT, function() clear_button_hover(path) end, listeners)
+        end
     end)
 end
 
@@ -919,6 +1103,36 @@ local function wire_shop_slot(path, kind, idx)
         if owner ~= nil then return touch == owner end
         return not cancelled_press(touch)
     end
+    -- BEGIN SOLO SINGLE ROOT
+    local side = kind == "team" and "player" or kind == "pet" and "enemy"
+    local battle_press
+    local function inspect(action, touch)
+        if not (single_root and side and raw_client and raw_client.screen == "battle") then return false end
+        local vm = app.battle_frame_view_model()
+        local board, frame = inspectable_board(vm, side)
+        local unit = board and inspectable_unit(board[idx], frame)
+        local target = unit and {side = side, uid = unit.uid, path = path}
+        if action == DOWN then
+            battle_press = target and {uid = target.uid, touch = touch}
+            return true
+        elseif action == CLICK then
+            local pressed = battle_press
+            if pressed and pressed.touch ~= touch then return true end
+            battle_press = nil
+            if not target or (pressed and pressed.uid ~= target.uid) then return true end
+            local pinned = battle_inspect.pinned
+            local close = pinned and pinned.side == side and pinned.uid == target.uid
+            battle_inspect.pinned = not close and target or nil
+            battle_inspect.hover = nil
+        elseif action == ENTER then
+            battle_inspect.hover = target
+        elseif battle_inspect.hover and battle_inspect.hover.path == path then
+            battle_inspect.hover = nil
+        end
+        render_battle_inspect(vm)
+        return true
+    end
+    -- END SOLO SINGLE ROOT
 
     return wire_control(bindings, path, hit, function(listeners)
         local function listen(event, callback)
@@ -932,6 +1146,9 @@ local function wire_shop_slot(path, kind, idx)
         end
         if ENTER then
             listen(ENTER, function()
+                -- BEGIN SOLO SINGLE ROOT
+                if inspect(ENTER) then return end
+                -- END SOLO SINGLE ROOT
                 if overlay_open() or drag or not raw_client or raw_client.screen ~= "shop" then return end
                 if app and app.set_shop_hover and app.set_shop_hover(kind, real_idx()) then
                     ui_shop.refresh_tooltip(stage, pool, app.view_model())
@@ -940,6 +1157,9 @@ local function wire_shop_slot(path, kind, idx)
         end
         if EXIT then
             listen(EXIT, function()
+                -- BEGIN SOLO SINGLE ROOT
+                if inspect(EXIT) then return end
+                -- END SOLO SINGLE ROOT
                 if not raw_client or raw_client.screen ~= "shop" then return end
                 if app and app.clear_shop_hover and app.clear_shop_hover(kind, real_idx()) then
                     if not drag and not overlay_open() then
@@ -949,6 +1169,9 @@ local function wire_shop_slot(path, kind, idx)
             end)
         end
         listen(DOWN, function(event)
+            -- BEGIN SOLO SINGLE ROOT
+            if inspect(DOWN, event and event.touchId) then return end
+            -- END SOLO SINGLE ROOT
             if overlay_open() or not raw_client or raw_client.screen ~= "shop" then
                 shop_presses = {}
                 return
@@ -1050,6 +1273,9 @@ local function wire_shop_slot(path, kind, idx)
         end
         listen(CLICK, function(event)
             local touch = event and event.touchId
+            -- BEGIN SOLO SINGLE ROOT
+            if inspect(CLICK, touch) then return end
+            -- END SOLO SINGLE ROOT
             local press = find_shop_press(shop_presses, hit, touch)
             if press then
                 if not drag or drag.press ~= press then shop_presses[press.key] = nil end
@@ -1129,15 +1355,19 @@ end
 
 update_close_hit = function()
     local picker = app.team_name_picker()
+    local owner = picker
+        -- BEGIN SOLO SINGLE ROOT
+        or page_phase.unlock
+        -- END SOLO SINGLE ROOT
     local hit = overlay_root and common.find_overlay_child(stage, "Overlays/BtnCloseHit")
-    if close_binding and close_binding.picker == picker and same_control(close_binding.hit, hit) then return end
+    if close_binding and close_binding.owner == owner and same_control(close_binding.hit, hit) then return end
     clear_close_hit()
     if not hit then
         if overlay_open() then error("Stage2/Overlays/BtnCloseHit missing") end
         return
     end
 
-    local binding = {hit = hit, picker = picker, generation = {}}
+    local binding = {hit = hit, owner = owner, generation = {}}
     function binding.click(event)
         local touch = event and event.touchId
         local pressed = touch ~= nil and close_down[touch] or nil
@@ -1152,6 +1382,9 @@ update_close_hit = function()
         end
         if touch ~= nil then close_down[touch] = nil end
         if app.team_name_picker() ~= picker then return end
+        -- BEGIN SOLO SINGLE ROOT
+        if not picker and page_phase.unlock ~= owner then return end
+        -- END SOLO SINGLE ROOT
 
         dispatch("Overlays/BtnCloseHit", function()
             if picker then app.cancel_team_name()
@@ -1280,7 +1513,16 @@ local function wire_overlay_stage()
                     app.ack_settlement()
                     if online_ctl then online_ctl.sync() end
                 end
-            elseif st and st.can_next_round then app.next_round()
+            elseif st and st.can_next_round then
+                -- BEGIN SOLO SINGLE ROOT
+                if single_root then
+                    if require_overlay("curtain", true) then
+                        page_phase.shift = {elapsed = 0, owner = raw_client.session}
+                    end
+                    return
+                end
+                -- END SOLO SINGLE ROOT
+                app.next_round()
             else app.restart() end
         end,
         on_settlement_fast_forward = function()
@@ -1380,7 +1622,12 @@ local function wire_overlay_stage()
         end,
         on_toggle_flash = function()
             if not raw_client.settings_more then return end
-            app.update_settings({reduce_flash = not raw_client.settings.reduce_flash})
+            local settings = raw_client.settings
+            local reduced = settings.reduce_flash
+            -- BEGIN SOLO SINGLE ROOT
+            if reduced == nil then reduced = settings.screen_shake == false end
+            -- END SOLO SINGLE ROOT
+            app.update_settings({reduce_flash = not reduced})
         end,
         on_toggle_speed = function()
             if not raw_client.settings_more then
@@ -1426,12 +1673,15 @@ local OVERLAY_REQUIRED = {
     close = {"Overlays/BtnCloseHit"},
     confirm = {"Overlays/BtnCloseHit", "Overlays/BtnConfirmHit"},
     settings = {"Overlays/BtnCloseHit", "Overlays/BtnConfirmHit", "Overlays/SettingsBody/ToggleExtraHit"},
-    name = {"Overlays/BtnCloseHit", "Overlays/NameCommitHit", "Overlays/BtnCycleComboHit",
+    name = {"Overlays/ScrimHit", "Overlays/BtnCloseHit", "Overlays/NameCommitHit", "Overlays/BtnCycleComboHit",
         "Overlays/SettingsBody/ToggleSoundHit", "Overlays/SettingsBody/ToggleShakeHit", "Overlays/SettingsBody/ToggleFlashHit",
         "Overlays/SettingsBody/ToggleSpeedHit", "Overlays/SettingsBody/ToggleTipsHit", "Overlays/SettingsBody/ToggleExtraHit"},
     petpedia = {"PetpediaFront/CodexTabs/BtnCloseHit"},
     settlement = {"SettlementFront/BtnNextRoundHit", "SettlementFront/BtnToLobbyHit"},
     battle_menu = {"BattleMenu/BtnBattleReplayHit", "BattleMenu/BtnBattleLobbyHit"},
+    -- BEGIN SOLO SINGLE ROOT
+    curtain = {"Overlays/ScrimHit", "Overlays/BtnCloseHit"},
+    -- END SOLO SINGLE ROOT
 }
 
 require_overlay = function(capability, recheck)
@@ -1468,7 +1718,11 @@ local function wire_all()
     local function open_codex()
         if require_overlay("petpedia", true) then
             standings_open = false
-            app.open_petpedia({category = "all", clear_tier = true, page_size = 10, page = 1})
+            app.open_petpedia({category = "all", clear_tier = true, page_size = 10, page = 1,
+                -- BEGIN SOLO SINGLE ROOT
+                tier_rows = single_root ~= nil,
+                -- END SOLO SINGLE ROOT
+            })
         end
     end
     on_click("LobbyFront/BtnCodexHit", open_codex)
@@ -1541,6 +1795,11 @@ local function wire_all()
         elseif sel.kind == "pet" or sel.kind == "reward" then
             local offer = (sel.kind == "reward" and shop_vm.rewards or shop_vm.pets)[sel.index]
             if not offer or offer.empty then return end
+            -- BEGIN SOLO SINGLE ROOT
+            if single_root or offer.quick_target then
+                return app.drop_shop_item(sel.kind, sel.index, "team", offer.quick_target or 1, {prefer_merge = true})
+            end
+            -- END SOLO SINGLE ROOT
             local target = nil
             if (shop_vm.team_size or 0) < 5 then
                 target = (shop_vm.team_size or 0) + 1
@@ -1600,7 +1859,7 @@ local function wire_all()
         if audio then audio.stop() end
         app.skip_battle()
         local bc = raw_client and raw_client.battle_ctrl
-        local cues = bc and ((bc.pending_sounds and #bc.pending_sounds > 0 and bc.pending_sounds) or bc.pending_sound or bc.last_sound)
+        local cues = bc and ((bc.pending_sounds and #bc.pending_sounds > 0 and bc.pending_sounds) or bc.pending_sound)
         local is_champ = raw_client and raw_client.screen == "settlement"
             and raw_client.last_settlement and raw_client.last_settlement.victory == true
         play_battle_cues(cues, is_champ)
@@ -1666,6 +1925,8 @@ function OnDisable()
     enabled = false
     -- BEGIN SOLO SINGLE ROOT
     abort_single_root()
+    battle_inspect = {}
+    page_phase = {}
     -- END SOLO SINGLE ROOT
     clear_confirm_hit()
     clear_close_hit()
@@ -1679,6 +1940,46 @@ function OnDisable()
     ui_shop.reset_juice(pool, stage)
     script:EnableUpdate(false)
 end
+
+-- BEGIN SOLO SINGLE ROOT
+local function tick_page_phase(delta)
+    local shift = page_phase.shift
+    if shift then
+        if raw_client.session ~= shift.owner then
+            page_phase.shift, page_phase.unlock = nil, nil
+            refresh_all()
+        elseif not shift.committed and shift.elapsed >= CURTAIN_CLOSE then
+            shift.committed, shift.elapsed = true, 0
+            if not shift.battle and raw_client.screen == "settlement" then
+                local ok, _, notice = app.next_round()
+                if ok and notice and raw_client.screen == "shop" then
+                    notice.owner = shift.owner
+                    page_phase.unlock = notice
+                end
+            end
+            refresh_all()
+        elseif shift.committed and shift.elapsed + delta >= CURTAIN_OPEN then
+            page_phase.shift = nil
+            if page_phase.unlock then page_phase.unlock.shown_at = idle_clock end
+            refresh_all()
+        else
+            shift.elapsed = math.min(shift.elapsed + delta, shift.committed and CURTAIN_OPEN or CURTAIN_CLOSE)
+            ui_overlays.render_curtain(overlay_root, curtain_coverage(shift), false)
+        end
+    elseif page_phase.unlock then
+        local notice = page_phase.unlock
+        if raw_client.screen ~= "shop" or raw_client.session ~= notice.owner then
+            page_phase.unlock = nil
+            refresh_all()
+        else
+            ui_overlays.render_tier_unlock(stage, pool, notice, raw_client.pet_index, raw_client.settings, idle_clock - notice.shown_at)
+        end
+    else
+        return false
+    end
+    return true
+end
+-- END SOLO SINGLE ROOT
 
 function OnUpdate(dt)
     if not enabled or dispatching or rendering then return end
@@ -1703,13 +2004,24 @@ function OnUpdate(dt)
             end
         end)
     end
-    if redraw_pending then return end
+    if redraw_pending then
+        -- BEGIN SOLO SINGLE ROOT
+        if render_retries == 0 and (page_phase.shift or page_phase.unlock) then
+            page_phase = {}
+            refresh_all()
+        end
+        -- END SOLO SINGLE ROOT
+        return
+    end
     if achievements_tracker then achievements_tracker.retry_pending(idle_clock) end
     if app.record_play_time and raw_client and raw_client.screen ~= "petpedia" then
         app.record_play_time(delta)
     end
     dispatching = true
     local ok, err = pcall(function()
+        -- BEGIN SOLO SINGLE ROOT
+        if tick_page_phase(delta) then return end
+        -- END SOLO SINGLE ROOT
         if raw_client.screen == "battle" then
             local bframe = app.battle_frame_view_model()
             if bframe and bframe.paused then return end
@@ -1728,12 +2040,13 @@ function OnUpdate(dt)
             if raw_client.screen ~= prev_scr then
                 refresh_all()
             else
-                ui_battle.render(stage, pool, vm, raw_client.pet_index, idle_clock)
+                draw_battle(vm)
             end
-        elseif raw_client.screen == "shop" then
+        elseif raw_client.screen == "shop" and not app.team_name_picker() then
             if not drag and ui_shop.has_active_juice() then ui_shop.tick_juice(stage, pool, nil, delta) end
             if not drag and not overlay_open() and ui_shop.tick_coach then
-                ui_shop.tick_coach(stage, nil, idle_clock, press_pops["ShopFront/BtnBattle"] ~= nil)
+                ui_shop.tick_coach(stage, nil, idle_clock, press_pops["ShopFront/BtnBattleHit"] ~= nil
+                    or (hovered_button and hovered_button.path == "ShopFront/BtnBattleHit"))
             end
             if feedback_ttl > 0 then
                 feedback_ttl = feedback_ttl - delta

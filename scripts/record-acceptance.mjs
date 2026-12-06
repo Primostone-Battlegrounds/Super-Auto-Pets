@@ -8,9 +8,14 @@ import {
 } from './acceptance-gate.mjs';
 import { checkBuild } from './design-contract.mjs';
 import { readProductRelease } from './product-release.mjs';
+import { checkTaskReference, readReferenceInput, referenceAssetKinds, referenceWorkItem } from './task-reference.mjs';
 
-const [directory, ruleLog, simulatorDirectory] = process.argv.slice(2);
-assert.ok(directory && ruleLog, 'Usage: node scripts/record-acceptance.mjs <package> <rule-log> [simulator-directory]');
+const [directory, ruleLog, ...options] = process.argv.slice(2);
+const simulatorDirectory = options[0] === '--reference-dir' ? undefined : options.shift();
+const [referenceOption, referenceDirectory, ...extra] = options;
+assert.ok(directory && ruleLog && (referenceOption === undefined || (referenceOption === '--reference-dir' && referenceDirectory))
+  && extra.length === 0,
+'Usage: node scripts/record-acceptance.mjs <package> <rule-log> [simulator-directory] [--reference-dir <directory>]');
 const build = JSON.parse(fs.readFileSync(path.join(directory, 'BUILD.json')));
 const reportPath = path.join(directory, 'ACCEPTANCE.json');
 const report = JSON.parse(fs.readFileSync(reportPath));
@@ -57,6 +62,43 @@ if (simulatorReceipt) {
     artifacts.push(copyEvidence(bytes, 'evidence/simulator/' + filename, 'runtime-capture'));
   }
   report.layers.simulator = { status: 'passed', candidate: report.candidate, artifacts };
+}
+
+if (referenceDirectory) {
+  assert.equal(build.friendDuel, false, 'TASK-76 reference receipts must describe the formal solo package');
+  const referenceRoot = fs.realpathSync(referenceDirectory);
+  const readAsset = (filename, kind) => {
+    assert.match(filename, /^[-\w][-.\w]*$/u, 'Reference inputs must have single-component filenames');
+    const source = fs.realpathSync(path.join(referenceRoot, filename));
+    assert.equal(path.dirname(source), referenceRoot, 'Reference input must be directly in the evidence directory');
+    const bytes = fs.readFileSync(source);
+    return { path: `evidence/reference/${filename}`, bytes, kind, sha256: sha256(bytes) };
+  };
+  const trajectoryFile = readAsset('source-trajectory.json', 'source-trajectory');
+  const reviewFile = readAsset('design-review.json', 'design-review');
+  const trajectory = JSON.parse(trajectoryFile.bytes);
+  const review = JSON.parse(reviewFile.bytes);
+  assert.ok(review.assets === undefined || Array.isArray(review.assets), 'Invalid reference asset list');
+  const supplementary = (review.assets ?? []).map(({ filename, kind }) => {
+    assert.ok(referenceAssetKinds.has(kind), `Unknown reference asset kind: ${kind}`);
+    assert.ok(!['source-trajectory.json', 'design-review.json'].includes(filename), 'Reserved reference receipt filename');
+    return readAsset(filename, kind);
+  });
+  const files = [trajectoryFile, reviewFile, ...supplementary];
+  assert.equal(new Set(files.map(file => file.path)).size, files.length, 'Duplicate reference asset filenames');
+  const tagged = Object.entries(report.layers)
+    .filter(([layer]) => layer !== 'reference')
+    .flatMap(([, layer]) => layer.artifacts);
+  const assets = files.map(file => file.kind === 'reference-input' ? readReferenceInput(file, file.bytes, report.candidate) : file);
+  const artifactIndex = new Map([...tagged, ...assets].map(artifact => [artifact.path, artifact]));
+  const status = checkTaskReference(trajectory, review, report.candidate, artifactIndex);
+  report.layers.reference = {
+    workItem: referenceWorkItem,
+    status,
+    candidate: report.candidate,
+    artifacts: files.map(file => copyEvidence(file.bytes, file.path, file.kind)),
+    ...(status !== 'passed' && { reason: 'TASK-76 review records unresolved reference items.' }),
+  };
 }
 
 console.log(JSON.stringify(checkAcceptance(directory, build, report, { scope, requireDelivery: Boolean(simulatorReceipt) })));

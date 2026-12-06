@@ -990,6 +990,16 @@ local function knockback_pose(p, kb, age, width, cfg)
     end
     p.alpha, p.knockback, p.launchMs, p.offscreen = 1, true, kb.launchMs, false
 end
+-- BEGIN SOLO SINGLE ROOT
+local function knockback_wake(frame, kb, pose_now, age)
+    local u = age / kb.flyDur
+    if pose_now.koStyle ~= "flyout" or u <= 0.08 or #frame.dusts >= 2 then return end
+    local direction = kb.side == "player" and -1 or 1
+    append(frame.dusts, {uid = kb.uid, x = kb.x + pose_now.dx - direction * (18 + 68 * u),
+        y = 84 + pose_now.dy * 0.60, w = 14 + 35 * u, h = 10 + 7 * u,
+        alpha = math.min(1, (u - 0.08) * 8) * 0.62 * (1 - u), color = "#E8DFCE"})
+end
+-- END SOLO SINGLE ROOT
 local waves = {{{0, 0}, {2, -1}, {-2, 1}, {1, -1}, {-1, 0}, {1, 0}, {0, 0}, {0, 0}},
     {{0, 0}, {4, -2}, {-3, 2}, {2, -1}, {-2, 1}, {1, 0}, {-1, 0}, {0, 0}},
     {{0, 0}, {6, -3}, {-5, 3}, {4, -2}, {-3, 1}, {2, -1}, {-1, 0}, {0, 0}}}
@@ -1325,6 +1335,9 @@ local function sample(plan, t, opts, limit, previous, anchors, splash_overflow)
                 f.poses[kb.uid], f.ghosts[kb.uid] = p, kb.old
             end
             knockback_pose(p, kb, age, width, cfg)
+            -- BEGIN SOLO SINGLE ROOT
+            knockback_wake(f, kb, p, age)
+            -- END SOLO SINGLE ROOT
             if present[kb.uid] and present[kb.uid].x ~= kb.x then p.dx = p.dx + kb.x - present[kb.uid].x end
         elseif age >= kb.flyDur and present[kb.uid] then
             active_kb[kb.uid] = true
@@ -1345,7 +1358,7 @@ local function sample(plan, t, opts, limit, previous, anchors, splash_overflow)
                 local flash = c.kind == "damage" and cfg.flashDur or c.kind == "impact" and bd or c.kind == "summon" and cfg.sum1
                 local carry = flash and previous and previous < c.atMs and age >= flash
                 if c.kind == "popup" and c.x and not f.result and age >= 0 and age < c.durMs then
-                    local key = c.x .. c.label .. (c.text and c.value == nil and c.text or "")
+                    local key = c.x .. ":" .. (c.uid or "") .. ":" .. c.label .. (c.text and c.value == nil and c.text or "")
                     local last = merged[key]
                     if type(c.value) == "number" and last and c.atMs - last.atMs <= 100 then
                         last.value, last.age, last.atMs = last.value + c.value, age, c.atMs

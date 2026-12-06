@@ -285,13 +285,24 @@ local function make_full_stage()
         codex_base[#codex_base + 1] = make_node("RowDieBg" .. i)
         codex_front[#codex_front + 1] = make_node("RowHead" .. i)
     end
+    for tier = 0, 6 do
+        if tier > 4 then
+            local band = make_node("RowDieBg" .. tier)
+            band:SetVisible(false)
+            codex_base[#codex_base + 1] = band
+        end
+        codex_front[#codex_front + 1] = make_node("TierDie" .. tier .. "Label")
+        codex_front[#codex_front + 1] = make_node("TierDie" .. tier .. "Hit")
+    end
     for i = 1, 3 do
         codex_front[#codex_front + 1] = make_node("Lv" .. i .. "Hit")
         codex_front[#codex_front + 1] = make_node("Lv" .. i .. "Label")
     end
-    for i = 1, 8 do
-        codex_front[#codex_front + 1] = make_node("CardHit" .. i)
-        codex_front[#codex_front + 1] = make_node("CardLabel" .. i)
+    for i = 1, 12 do
+        local hit, label = make_node("CardHit" .. i), make_node("CardLabel" .. i)
+        if i > 8 then hit:SetActive(false); label:SetVisible(false) end
+        codex_front[#codex_front + 1] = hit
+        codex_front[#codex_front + 1] = label
     end
 
     local hud_ch = {
@@ -324,6 +335,56 @@ local function make_full_stage()
         stage.children["Heart" .. i] = make_node("Heart" .. i)
     end
     return stage
+end
+
+do
+    local app = client_mod.new({seed = 7, friend_duel = false})
+    local stage = make_full_stage()
+    local pool = common.new_portrait_pool(stage, app.art)
+    local front, base = stage:GetChild("PetpediaFront"), stage:GetChild("PetpediaBase")
+    local first = petpedia.list({tier_rows = true}, app.pet_index)
+    assert(first.tier_rows and #first.items == 12 and first.total == 106)
+    ui_overlays.render_petpedia(stage, pool, {petpedia = first})
+    for i, entry in ipairs(first.items) do
+        local cell = first.item_cells[i]
+        eq(cell.row, entry.tier, "gallery cell stays in its real tier row")
+        eq(cell.col, entry.kind == "pet" and 1 or 2, "pets and foods share a tier row in separate columns")
+        local hit = front:GetChild("CardHit" .. i)
+        eq(hit.y, common.COORDS.codex_tier_rows_y[entry.tier])
+        assert(hit.active and pool.get_key("codex:" .. entry.art_kind .. ":" .. entry.id),
+            "all twelve gallery items render and can be inspected")
+    end
+    local hero = first.items[1]
+    assert(pool.get_key("codex_preview:" .. hero.art_kind .. ":" .. hero.id), "the selected portrait coexists with twelve cards")
+    for tier = 1, 6 do
+        assert(base:GetChild("RowDieBg" .. tier).visible)
+        eq(front:GetChild("TierDie" .. tier .. "Label").text,
+            string.rep("●", tier) .. "\n第 " .. first.unlock_rounds[tier] .. " 轮")
+    end
+
+    local seen, count = {}, 0
+    for page = 1, first.total_pages do
+        local listing = petpedia.list({tier_rows = true, page = page}, app.pet_index)
+        for _, entry in ipairs(listing.items) do
+            local key = entry.art_kind .. ":" .. entry.id
+            assert(not seen[key], "duplicate catalog entry: " .. key)
+            seen[key], count = true, count + 1
+        end
+    end
+    eq(count, 106, "the All pager reaches every real entry, including supplements")
+    local supplements = petpedia.list({tier_rows = true, page = first.total_pages}, app.pet_index)
+    assert(not supplements.tier_rows and #supplements.items > 0)
+    ui_overlays.render_petpedia(stage, pool, {petpedia = supplements})
+    for row = 1, petpedia.ROW_COUNT do
+        assert(not front:GetChild("RowHead" .. row).visible,
+            "supplement pages keep the tier rail clear of legacy row labels")
+    end
+    for _, entry in ipairs(first.items) do
+        assert(not pool.get_key("codex:" .. entry.art_kind .. ":" .. entry.id), "previous gallery portraits release before paging")
+    end
+    for i = #supplements.items + 1, 12 do
+        assert(not front:GetChild("CardHit" .. i).active, "unused gallery inputs must clear")
+    end
 end
 
 -- =========================================================================
@@ -685,6 +746,7 @@ do
 
     -- 5D. Foods display taxonomy, plain names and their actual effect without fake stats.
     assert(app:set_petpedia_filter({ category = "foods", page = 1, page_size = 6 }))
+    assert(app:select_petpedia_item("apple", "food"))
     ui_overlays.render_petpedia(stage, pool, app:view_model(), app.pet_index)
     assert(not offer_front.visible and not team_front.visible, "Food shows neither offer nor detail attack/health badges")
     for i = 1, 6 do
@@ -728,19 +790,20 @@ do
     eq(rw.y, common.COORDS.shop_shelf_y, "Shop Reward1 y restored to shop_shelf_y")
     eq(rw:GetChild("Hit").active, true, "Shop Reward1/Hit restored active")
     eq(rw:GetChild("TopTag").visible, true, "Shop Reward1/TopTag restored visible")
-    eq(rw:GetChild("AtkFace").x, -30, "Shop Reward1 AtkFace x restored to -30")
-    eq(rw:GetChild("HpFace").x, 30, "Shop Reward1 HpFace x restored to 30")
+    local stat_x = common.COORDS.shop_stats.x
+    eq(rw:GetChild("AtkFace").x, -stat_x, "Shop Reward1 attack badge restored")
+    eq(rw:GetChild("HpFace").x, stat_x, "Shop Reward1 health badge restored")
     local t1 = team_front:GetChild("Team1")
     eq(t1.x, common.COORDS.shop_team_x[1], "Shop Team1 x restored")
     eq(t1.y, common.COORDS.shop_team_y, "Shop Team1 y restored")
     eq(t1:GetChild("Hit").active, true, "Shop Team1/Hit restored active")
-    eq(t1:GetChild("AtkFace").x, -30, "Shop Team1 AtkFace x restored to -30")
+    eq(t1:GetChild("AtkFace").x, -stat_x, "Shop Team1 attack badge restored")
     for i = 1, 5 do
         local of = offer_front:GetChild("Offer" .. i)
         if of.visible then
             eq(of.x, common.COORDS.shop_offer_x[i], "Shop Offer" .. i .. " x restored")
             eq(of:GetChild("Hit").active, true, "Shop Offer" .. i .. "/Hit restored active")
-            eq(of:GetChild("AtkFace").x, -30, "Shop Offer" .. i .. " AtkFace x restored")
+            eq(of:GetChild("AtkFace").x, -stat_x, "Shop Offer" .. i .. " attack badge restored")
         end
     end
 

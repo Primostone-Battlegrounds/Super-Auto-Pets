@@ -5,13 +5,14 @@ export const SOLO_WIDGET_BUDGET_CAP = 996;
 
 // Each mixed bank is one continuous slice of the page's authored draw order.
 // The cuts leave room for the tooltip and isolate the combat cards from the fixed HUD.
-const BANK_CAPACITIES = [[3, 2, 0], [23, 5, 4], [18, 20, 8], [12, 11, 3], [7, 5, 3], [4, 6, 5], [15, 6, 6]];
+const BANK_CAPACITIES = [[3, 2, 0], [23, 5, 4], [18, 20, 8], [12, 11, 3], [7, 5, 3], [4, 6, 5], [15, 6, 8]];
 const SLOT_KINDS = ['image', 'text', 'cursorArea'];
 const SLOT_NAMES = { image: 'Image', text: 'Text', cursorArea: 'Hit' };
 const STAGE_CHROME = ['TopHud', 'LobbyFront', 'TeamFront', 'OfferFront', 'ShopFront', 'BattleFront'];
 const STAGE_UNDERLAYS = ['UnitBases', 'SettlementBase', 'PetpediaBase'];
 const STAGE2_CHROME = ['PetpediaFront', 'SettlementFront'];
 const OVERLAY_CONTROLS = ['ShopDetail', 'BattleMenu', 'Overlays', 'StandingsTable', 'StandingsCrown'];
+const CURTAIN_LEAVES = ['CurtainTop', 'CurtainBottom'];
 const AIM_IMAGES = [
   'SkillGlow1', 'SkillGlow2', 'ImpactOuter', 'ImpactInner', 'ProjTrail',
   'ProjCore', 'Dust1', 'Dust2', 'EnemyHeartIcon', 'EnemyWinIcon',
@@ -60,12 +61,30 @@ function assignBanks(roles, cuts, nodes) {
   return banks;
 }
 
+function assignCatalogBanks(roles, title, nodes) {
+  const titleIndex = roles.indexOf(title);
+  assert.ok(titleIndex > 0, 'Missing catalog preview boundary');
+  const banks = BANK_CAPACITIES.map(() => []);
+  banks[0] = roles.slice(0, titleIndex);
+  const foreground = roles.slice(titleIndex);
+  // Independent cards share the foreground, so each kind can use the spare slots in every bank.
+  for (const [type, kind] of SLOT_KINDS.entries()) {
+    assert.ok(banks[0].filter(path => nodes[path].kind === kind).length <= BANK_CAPACITIES[0][type]);
+    const pending = foreground.filter(path => nodes[path].kind === kind);
+    for (let i = 1; i < banks.length; i++) banks[i].push(...pending.splice(0, BANK_CAPACITIES[i][type]));
+    assert.equal(pending.length, 0, 'Catalog controls exceed the static allocation for ' + kind);
+  }
+  const order = new Map(roles.map((role, i) => [role, i]));
+  return banks.map(bank => bank.sort((a, b) => order.get(a) - order.get(b)));
+}
+
 function pageProjection(nodes) {
   const byRoot = roots => Object.keys(nodes).filter(path =>
     nodes[path].kind !== 'container' && startsIn(path, roots));
   const shop = byRoot(['TopHud', 'TeamFront', 'OfferFront', 'ShopFront'].map(name => 'Stage/' + name));
   const battle = byRoot(['TopHud', 'TeamFront', 'OfferFront', 'BattleFront'].map(name => 'Stage/' + name))
-    .filter(path => !/^Stage\/TeamFront\/Team[1-5]\/Hit$/u.test(path)
+    .filter(path => path !== 'Stage/TopHud/TierVal'
+      && !/^Stage\/TeamFront\/Team[1-5]\/Hit$/u.test(path)
       && !/^Stage\/OfferFront\/(?:Food|Reward)/u.test(path)
       && !/^Stage\/OfferFront\/Offer[1-5]\/(?:CoinIcon|TopRight|Hit)$/u.test(path));
   const settlement = byRoot(['Stage/TeamFront', 'Stage2/SettlementFront'])
@@ -86,7 +105,7 @@ function pageProjection(nodes) {
   const battleFixedStart = 'Stage/BattleFront/BtnPrevBg';
   const shopBanks = assignBanks(shop, [shopTooltipCut], nodes);
   const battleBanks = assignBanks(battle, [battleWorldStart, battleFixedStart], nodes);
-  const petpediaBanks = assignBanks(petpedia, [petpediaTooltipCut], nodes);
+  const petpediaBanks = assignCatalogBanks(petpedia, petpediaTooltipCut, nodes);
   const before = (banks, first) => {
     const index = banks.findIndex(slice => slice[0] === first);
     assert.ok(index > 0, 'Missing page layer boundary before ' + first);
@@ -95,11 +114,18 @@ function pageProjection(nodes) {
   const worldStart = before(battleBanks, battleWorldStart);
   const worldEnd = before(battleBanks, battleFixedStart);
   const worldBanks = battleBanks.slice(worldStart, worldEnd).map((_, i) => worldStart + i + 1);
+  const battleHits = shop.filter(path => /^Stage\/(?:TeamFront\/Team|OfferFront\/Offer)[1-5]\/Hit$/u.test(path));
+  for (const index of worldBanks) {
+    const bank = battleBanks[index - 1];
+    const available = BANK_CAPACITIES[index - 1][2] - bank.filter(path => nodes[path].kind === 'cursorArea').length;
+    bank.push(...battleHits.splice(0, available));
+  }
+  assert.equal(battleHits.length, 0, 'Battle actors exceed the world hit slots');
 
   return {
     lobby: { banks: assignBanks(byRoot(['Stage/LobbyFront']), [], nodes), underlays: [] },
     shop: { banks: shopBanks, underlays: shopUnderlays, tooltipAfter: before(shopBanks, shopTooltipCut) },
-    battle: { banks: battleBanks, underlays: battleUnderlays, worldBanks },
+    battle: { banks: battleBanks, underlays: battleUnderlays, worldBanks, tooltipAfter: worldEnd },
     settlement: { banks: assignBanks(settlement, [], nodes), underlays: settlementUnderlays },
     petpedia: { banks: petpediaBanks, underlays: petpediaUnderlays, tooltipAfter: before(petpediaBanks, petpediaTooltipCut) },
   };
@@ -132,6 +158,7 @@ export function composeTurtleSoloLayout(main, secondary) {
     Stage2: 'OverlayChrome',
     [tooltipPath]: 'Stage/PageChrome/Tooltip',
   };
+  for (const name of CURTAIN_LEAVES) staticPaths[`Stage2/Overlays/${name}`] = `OverlayChrome/${name}`;
   const rank = logical.get('Stage2/StandingsTable');
   const rankIcons = rank.children.filter(node => node.kind === 'image');
   assert.equal(rankIcons.length, 16, 'Expected two image slots for each of eight standings rows');
@@ -172,17 +199,20 @@ export function composeTurtleSoloLayout(main, secondary) {
   const upperChildren = OVERLAY_CONTROLS.flatMap(name => {
     const node = logical.get('Stage2/' + name);
     if (name === 'BattleMenu') return [{ ...menu, children: menu.children.filter(item => item.kind === 'cursorArea') }];
+    if (name === 'Overlays') return [{ ...node, children: node.children.filter(item => !CURTAIN_LEAVES.includes(item.name)) }];
     if (name !== 'StandingsTable') return [node];
     return [
       container('RankAndAimIcons', rank.position, rank.size, rankIcons, hidden),
       { ...rank, children: rank.children.filter(item => item.kind !== 'image') },
     ];
   });
+  // Curtains cover the whole outgoing page, including the ranking layers above normal modal backing plates.
+  const curtains = CURTAIN_LEAVES.map(name => logical.get(`Stage2/Overlays/${name}`));
   const layout = {
     ...main,
     controls: [
       ...main.controls.map(node => node === stage ? { ...stage, children: stageChildren } : node),
-      { ...overlay, name: 'OverlayChrome', children: upperChildren },
+      { ...overlay, name: 'OverlayChrome', children: [...upperChildren, ...curtains] },
     ],
   };
   return { layout, projection };

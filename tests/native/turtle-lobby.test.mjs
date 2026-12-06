@@ -468,6 +468,13 @@ test('Compile-time friendDuel switch strips Friend 1v1 Lua/signals in solo build
   assert.match(clientPackage(soloScripts), /friend_duel = false/u);
   assert.match(clientPackage(friendScripts), /friend_duel = true/u);
 
+  const enginePackage = rows => rows.find(script => script.name === 'turtle_engine_pkg').source;
+  for (const name of ['autopets.animal_ability', 'autopets.release_data', 'autopets.battle', 'autopets.battle_receipt']) {
+    const factory = `factories[${JSON.stringify(name)}] = function()`;
+    assert.ok(!enginePackage(soloScripts).includes(factory), `solo build must omit ${name}`);
+    assert.ok(enginePackage(friendScripts).includes(factory), `friend build must retain ${name}`);
+  }
+
   for (const { name, source } of soloScripts) {
     assert.doesNotMatch(source, /\bAP_Duel\w*/u, `solo build must strip AP_Duel* from ${name}`);
     assert.doesNotMatch(source, /\bAP_Room\w*/u, `solo build must strip AP_Room* from ${name}`);

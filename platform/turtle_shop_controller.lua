@@ -246,6 +246,11 @@ function ctrl:click_slot(backend, kind, index, opts)
         return self:drop(backend, sel.kind, sel.index, "team", index, opts)
     end
     if kind == "team" and sel.kind == "food" then
+        -- BEGIN SOLO SINGLE ROOT
+        if not backend.is_server_authoritative or not backend.is_server_authoritative() then
+            return self:drop(backend, "food", sel.index, "team", index)
+        end
+        -- END SOLO SINGLE ROOT
         return self:execute(backend, "feed", {offer = sel.index, target = index})
     end
     local ok, reason = self:select(snap, kind, index)
@@ -261,6 +266,31 @@ function ctrl:drop(backend, src_kind, src_idx, dst_kind, dst_idx, opts)
         return nil, "wrong_phase", msg
     end
     local team = snap.team or {}
+    -- BEGIN SOLO SINGLE ROOT
+    if not backend.is_server_authoritative or not backend.is_server_authoritative() then
+        if (src_kind == "pet" or src_kind == "reward") and dst_kind == "team" then
+            local is_reward = src_kind == "reward"
+            local offer = (is_reward and snap.rewards or snap.pets or {})[src_idx]
+            local action, target = shop_vm.team_drop(src_kind, src_idx, offer, dst_idx, team[dst_idx], #team, opts)
+            return self:execute(backend, action, {offer = src_idx, target = target, reward = is_reward})
+        elseif src_kind == "team" and dst_kind == "team" then
+            local action, target = shop_vm.team_drop(src_kind, src_idx, team[src_idx], dst_idx, team[dst_idx], #team, opts)
+            if not action then self:reset(); return true, "deselected" end
+            return self:execute(backend, action, {from = src_idx, to = target})
+        elseif src_kind == "food" and (dst_kind == "team" or dst_kind == "board") then
+            local offer = (snap.foods or {})[src_idx]
+            local slot = dst_kind == "team" and dst_idx or nil
+            local target, context = shop_vm.food_drop(offer, slot, team[slot] ~= nil, #team)
+            if context then
+                local msg = shop_vm.error_message("invalid_position", context)
+                self:emit_feedback({kind = "error", reason = "invalid_position", text = msg, offer_index = src_idx})
+                return nil, "invalid_position", msg
+            end
+            return self:execute(backend, "feed", {offer = src_idx, target = target})
+        end
+    end
+    -- END SOLO SINGLE ROOT
+    -- BEGIN LEGACY OVERLAY
     if (src_kind == "pet" or src_kind == "reward") and dst_kind == "team" then
         local is_reward = src_kind == "reward"
         local offer = (is_reward and snap.rewards or snap.pets or {})[src_idx]
@@ -297,6 +327,7 @@ function ctrl:drop(backend, src_kind, src_idx, dst_kind, dst_idx, opts)
         end
         return self:execute(backend, "move", {from = src_idx, to = dst_idx and math.min(dst_idx, #team) or dst_idx})
     end
+    -- END LEGACY OVERLAY
     if src_kind == "team" and dst_kind == "sell" then
         return self:execute(backend, "sell", {target = src_idx})
     end

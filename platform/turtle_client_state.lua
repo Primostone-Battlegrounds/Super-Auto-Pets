@@ -378,6 +378,9 @@ function client:set_petpedia_filter(opts)
     opts = opts or {}
     local st, reset = self.petpedia_state, false
     local previous_page, previous_size = st.page, st.page_size
+    -- BEGIN SOLO SINGLE ROOT
+    if opts.tier_rows ~= nil then st.tier_rows = opts.tier_rows end
+    -- END SOLO SINGLE ROOT
     if opts.category ~= nil and opts.category ~= st.category then st.category, reset = opts.category, true end
     if opts.clear_tier == true or opts.tier == "all" or opts.tier == -1 then
         if st.tier ~= nil then st.tier, reset = nil, true end
@@ -952,6 +955,9 @@ function client:next_round()
     local ses = self.session
     if not ses then return fail(self, "wrong_phase") end
     if session_mod.is_ended(ses) then return fail(self, "match_ended") end
+    -- BEGIN SOLO SINGLE ROOT
+    local previous_shop = not self.friend_duel and self:is_solo_session() and session_mod.shop_snapshot(ses)
+    -- END SOLO SINGLE ROOT
     local ok, reason
     if ses.mode == "arena" then
         if ses.run.phase == "battle" then assert(ses.run:settle()) end
@@ -985,7 +991,16 @@ function client:next_round()
         self.coach.completed = true; self.coach.active = false; self.coach.pending_feed = nil
     end
     self.is_replaying_battle = false
-    self.shop_ctrl:reset_round(); self.last_settlement = nil; self.screen = "shop"; return true
+    self.shop_ctrl:reset_round(); self.last_settlement = nil; self.screen = "shop"
+    -- BEGIN SOLO SINGLE ROOT
+    if previous_shop then
+        local current_shop = session_mod.shop_snapshot(ses)
+        if current_shop and current_shop.round > previous_shop.round and current_shop.tier > previous_shop.tier then
+            return true, nil, {tier = current_shop.tier, round = current_shop.round}
+        end
+    end
+    -- END SOLO SINGLE ROOT
+    return true
 end
 function client:fast_forward_room()
     local ses = self.session

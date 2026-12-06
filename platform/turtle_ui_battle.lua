@@ -236,12 +236,21 @@ local function render_vfx(battle_front, frame, reduce_flash, sx, sy)
         local node, p = battle_front:GetChild("Pop" .. i), pops[i]
         if p and p.text and p.text ~= "" and (p.alpha or 1) > 0.04 then
             ivis(node, true)
-            node:SetAnchoredPosition(map_x(p.x) + sx, common.COORDS.battle_y + (p.y or 96) + (p.floatY or 0) + 22 + sy)
+            local y = (p.y or 96) + (p.floatY or 0)
+            -- BEGIN SOLO SINGLE ROOT
+            -- Native damage glyphs can grow to 73px; colliding labels need fixed, wider baselines.
+            if p.lane then y = p.lane == 98 and 92 or 176 end
+            -- END SOLO SINGLE ROOT
+            node:SetAnchoredPosition(map_x(p.x) + sx, common.COORDS.battle_y + y + 22 + sy)
             local sc = p.scale or 1
             pcall(node.SetLocalScale, node, sc, sc, 1)
             common.set_ui_text(node, common.normalize_stat_text(p.text), p.label == "loss" and "damage" or "gain")
-            local col = common.hex(POP_HEX[p.label] or POP_HEX.state, q_alpha(p.alpha or 1))
+            local alpha = q_alpha(p.alpha or 1)
+            local col = common.hex(POP_HEX[p.label] or POP_HEX.state, alpha)
             pcall(function() node.fontColor = col end)
+            -- BEGIN SOLO SINGLE ROOT
+            node.outlineColor = common.hex("#111111", alpha)
+            -- END SOLO SINGLE ROOT
         else
             ivis(node, false)
         end
@@ -260,6 +269,27 @@ local function render_life_count(stage, name, index, count, filled, x, width)
     end
     ivis(node, count > 0)
 end
+
+-- BEGIN SOLO SINGLE ROOT
+local function arrange_battle_tag(tag, alpha, enemy)
+    local x = enemy and 232 or -218
+    local width = enemy and 196 or 176
+    local align = Enum and Enum.TextHorizontalAlignment
+    if alpha then
+        tag:SetAnchoredPosition(enemy and 222 or -222, 74)
+        tag:SetSizeDelta(254, 52)
+        tag.fontSize = 22
+        tag.bgColor = common.hex(T.float_dark, math.floor(205 * alpha + 0.5))
+        tag.fontColor = common.hex(T.cream, common.quantize_alpha(alpha))
+        if align then tag.horizontalAlignment = align.Middle end
+    else
+        tag:SetAnchoredPosition(x, -322)
+        tag:SetSizeDelta(width, 36)
+        tag.fontSize, tag.bgColor, tag.fontColor = 16, common.rgba(0, 0, 0, 0), C_CREAM
+        if align then tag.horizontalAlignment = enemy and align.Left or align.Right end
+    end
+end
+-- END SOLO SINGLE ROOT
 
 local function render_battle_huds(stage, battle_front, vm, bvm)
     local hsnap = bvm.hud_snapshot
@@ -327,8 +357,13 @@ local function render_battle_huds(stage, battle_front, vm, bvm)
     end
 
     local p_tag = battle_front:GetChild("PlayerTag")
+    -- BEGIN LEGACY OVERLAY
     p_tag:SetAnchoredPosition(-218, -322); p_tag:SetSizeDelta(176, 36)
     pcall(function() p_tag.fontColor = C_CREAM end)
+    -- END LEGACY OVERLAY
+    -- BEGIN SOLO SINGLE ROOT
+    arrange_battle_tag(p_tag, bvm.intro_alpha, false)
+    -- END SOLO SINGLE ROOT
     p_tag.text = p_name
 
     -- Fixed bottom-right Enemy Battle HUD (+124..+620, Y=-322, H=46; independent aligned columns)
@@ -345,8 +380,13 @@ local function render_battle_huds(stage, battle_front, vm, bvm)
     end
 
     local e_tag = battle_front:GetChild("EnemyTag")
+    -- BEGIN LEGACY OVERLAY
     e_tag:SetAnchoredPosition(232, -322); e_tag:SetSizeDelta(196, 36)
     pcall(function() e_tag.fontColor = C_CREAM end)
+    -- END LEGACY OVERLAY
+    -- BEGIN SOLO SINGLE ROOT
+    arrange_battle_tag(e_tag, bvm.intro_alpha, true)
+    -- END SOLO SINGLE ROOT
     e_tag.text = e_name
 
     local eh_ico, eh_val = opt(battle_front, "EnemyHeartIcon"), opt(battle_front, "EnemyHeartVal")
@@ -430,7 +470,7 @@ local function set_key_bg(bf, name, col)
     if n then n.imageColor = col end
 end
 
-function M.render(stage, pool, vm, pet_index, idle_clock)
+function M.render(stage, pool, vm, pet_index, idle_clock, allow_inspect)
     local bvm = vm.battle
     if not bvm or not bvm.active then return end
     common.set_battle_front_mode(stage, "battle")
@@ -535,7 +575,7 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
         for s_idx = 1, 2 do
             local is_enemy = s_idx == 2
             local side = is_enemy and "enemy" or "player"
-            local u = is_enemy and e_units[i] or p_units[i]
+            local u = (is_enemy and e_units or p_units)[i]
             local bx = is_enemy and common.COORDS.battle_enemy_x[i] or common.COORDS.battle_player_x[i]
             local pad = bases:GetChild((is_enemy and "OfferFrame" or "TeamPad") .. i)
             local card = is_enemy and offer_front:GetChild("Offer" .. i) or team_front:GetChild("Team" .. i)
@@ -563,7 +603,14 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
                     pad.imageColor = C_SHADOW_MEADOW; ivis(pad, true)
 
                     card:SetAnchoredPosition(bx + dx, by + dy); vis(card, true)
-                    card:GetChild("Hit"):SetActive(false)
+                    local hit = card:GetChild("Hit")
+                    -- BEGIN SOLO SINGLE ROOT
+                    if allow_inspect then
+                        hit:SetAnchoredPosition(-dx, -dy)
+                        hit:SetSizeDelta(96, 124)
+                    end
+                    -- END SOLO SINGLE ROOT
+                    hit:SetActive(allow_inspect == true and (u.health or 0) > 0)
                     local lv = is_enemy and card:GetChild("TopLeft") or card:GetChild("LvPill")
                     lv:SetAnchoredPosition(0, 64); lv:SetSizeDelta(94, 34)
                     pcall(function() lv.bgColor = C_LV_BG; lv.fontColor = C_LV_GOLD end)
@@ -621,24 +668,36 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
     set_key_bg(battle_front, "BtnSpeedBg", sp > 1 and C_KEY_ACTIVE or C_KEY_IDLE)
     set_key_bg(battle_front, "BtnSkipBg", C_KEY_IDLE)
 
+    local play_icon, manual_icon = common.ICON_ID.play, common.ICON_ID.battle_step
+    local play_text, manual_text = "继续", "手动步"
+    -- BEGIN SOLO SINGLE ROOT
+    manual_icon, manual_text = common.ICON_ID.battle_repeat, "自动关"
+    if not auto_on then play_icon, play_text = common.ICON_ID.battle_step, "步进" end
+    -- END SOLO SINGLE ROOT
     local pause_ico = opt(battle_front, "BtnPauseIcon")
     if pause_ico then
-        pause_ico:SetImage(Enum.ImageSource.StaticReference, is_paused and common.ICON_ID.play or common.ICON_ID.pause)
+        local icon = is_paused and play_icon or common.ICON_ID.pause
+        if pause_ico.imageId ~= icon then pause_ico:SetImage(Enum.ImageSource.StaticReference, icon) end
     end
     local pause_lbl = opt(battle_front, "BtnPauseLabel")
-    common.set_ui_text(pause_lbl, is_paused and "继续" or "暂停", "button")
+    common.set_ui_text(pause_lbl, is_paused and play_text or "暂停", "button")
     local next_ico = opt(battle_front, "BtnNextIcon")
     if next_ico then
-        local icon = auto_on and common.ICON_ID.battle_repeat or common.ICON_ID.battle_step
+        local icon = auto_on and common.ICON_ID.battle_repeat or manual_icon
         if next_ico.imageId ~= icon then next_ico:SetImage(Enum.ImageSource.StaticReference, icon) end
         next_ico.imageColor = auto_on and C_CREAM or C_KEY_YELLOW
     end
     local next_lbl = opt(battle_front, "BtnNextLabel")
     if next_lbl then
-        common.set_ui_text(next_lbl, auto_on and "自动开" or "手动步", "button")
+        common.set_ui_text(next_lbl, auto_on and "自动开" or manual_text, "button")
         pcall(function() next_lbl.fontColor = auto_on and C_CREAM or C_KEY_YELLOW end)
     end
-    common.set_ui_text(battle_front:GetChild("BtnSpeedLabel"), tostring(sp) .. "x 速", "button")
+    local speed_lbl = battle_front:GetChild("BtnSpeedLabel")
+    common.set_ui_text(speed_lbl, tostring(sp) .. "x 速", "button")
+    -- BEGIN SOLO SINGLE ROOT
+    if pause_lbl then pause_lbl.fontColor = is_paused and C_INK or C_CREAM end
+    speed_lbl.fontColor = sp > 1 and C_INK or C_CREAM
+    -- END SOLO SINGLE ROOT
 
     local ev_node = battle_front:GetChild("EventText")
     local banner = format_event_banner(bvm)
@@ -659,6 +718,18 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
 
     render_battle_huds(stage, battle_front, vm, bvm)
     render_vfx(battle_front, frame, reduce_flash, shake_x, shake_y)
+    -- BEGIN SOLO SINGLE ROOT
+    local versus = opt(battle_front, "Pop4")
+    if versus and bvm.intro_alpha then
+        local alpha = common.quantize_alpha(bvm.intro_alpha)
+        versus:SetAnchoredPosition(0, 74)
+        pcall(versus.SetLocalScale, versus, 1, 1, 1)
+        common.set_ui_text(versus, "VS", "damage")
+        versus.outlineColor = common.hex("#111111", alpha)
+        versus.fontColor = common.hex(T.cream, alpha)
+        ivis(versus, true)
+    end
+    -- END SOLO SINGLE ROOT
 end
 
 return M

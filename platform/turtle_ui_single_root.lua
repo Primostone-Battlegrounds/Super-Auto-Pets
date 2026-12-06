@@ -278,6 +278,11 @@ function M.new(root, projection)
         local keep_modal_parent = owner == "battle_menu" and node.path == "Stage2/Overlays"
         local visible = keep_modal_parent or shown(node, "visible")
         local active = keep_modal_parent or shown(node, "active")
+        local phase = scope and scope[7]
+        if phase and next(node.events) then
+            active = active and (node.path == "Stage2/Overlays/ScrimHit"
+                or phase.tier ~= nil and node.path == "Stage2/Overlays/BtnCloseHit")
+        end
         if visible and active and next(node.events) then
             sync_events(node, control)
         elseif active_listeners[node] then
@@ -438,7 +443,8 @@ function M.new(root, projection)
         for path, spec in pairs(projection.nodes) do
             local show_modal = spec.owner == "modal" and mode ~= "battle_menu"
             local show_aim = spec.owner == "shop_aim" and screen == "shop" and mode ~= "standings"
-            if spec.owner == mode or show_modal or show_aim then
+            local show_inline_rank = spec.owner == "standings" and screen == "settlement"
+            if spec.owner == mode or show_modal or show_aim or show_inline_rank then
                 next_paths[path] = assert(fixed_path(path), "missing physical mapping for " .. path)
             end
         end
@@ -449,18 +455,18 @@ function M.new(root, projection)
         return next_paths
     end
 
-    function ui.begin(vm, standings, session)
+    function ui.begin(vm, standings, session, phase)
         local mode = standings and "standings" or vm.battle_menu_open and "battle_menu" or "modal"
-        local input = {vm.screen, mode, session, vm.active_overlay, vm.settings_more, vm.team_name_picker ~= nil}
+        local input = {vm.screen, mode, session, vm.active_overlay, vm.settings_more, vm.team_name_picker ~= nil, phase}
         local transition = suspended or not scope
-        if scope then for i = 1, 6 do if scope[i] ~= input[i] then transition = true end end end
+        if scope then for i = 1, 7 do if scope[i] ~= input[i] then transition = true end end end
         painting = true
         if not transition then return end
         invalidate_listeners(true)
         for _, path in pairs(selected) do hide(assert(native(path), "lost physical UI slot " .. path)); slots[path] = nil end
         scope = input
         local rank_and_aim = assert(native("OverlayChrome/RankAndAimIcons"), "missing rank and aim holder")
-        local use_rank_and_aim = mode == "standings" or vm.screen == "shop"
+        local use_rank_and_aim = mode == "standings" or vm.screen == "shop" or vm.screen == "settlement"
         call(rank_and_aim, "SetVisible", use_rank_and_aim)
         call(rank_and_aim, "SetActive", use_rank_and_aim)
         if view ~= vm.screen or owner ~= mode or suspended then
@@ -480,6 +486,12 @@ function M.new(root, projection)
         painting, suspended = false, false
     end
 
+    function ui.hold_inputs(phase)
+        if not scope then return end
+        scope[7] = phase
+        for node in pairs(active_listeners) do sync(node) end
+    end
+
     function ui.abort()
         painting, suspended = false, true
         invalidate_listeners()
@@ -487,7 +499,7 @@ function M.new(root, projection)
             if selected[slot.node.path] then pcall(hide, slot.control) end
         end
         for _, path in ipairs({"Stage/PageChrome/Tooltip", "OverlayChrome/Overlays", "OverlayChrome/BattleMenu",
-            "OverlayChrome/RankAndAimIcons", "OverlayChrome/ShopDetail"}) do
+            "OverlayChrome/RankAndAimIcons", "OverlayChrome/ShopDetail", "OverlayChrome/CurtainTop", "OverlayChrome/CurtainBottom"}) do
             local control = native(path)
             if control then pcall(hide, control) end
         end

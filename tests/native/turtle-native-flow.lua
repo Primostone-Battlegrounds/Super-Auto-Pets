@@ -6,6 +6,7 @@ local LOBBY = "Stage/LobbyFront/"
 local BATTLE = "Stage/BattleFront/"
 local OVERLAY = "Stage2/Overlays/"
 local SETTLEMENT = "Stage2/SettlementFront/"
+local STANDINGS = "Stage2/StandingsTable/"
 local CODEX_TABS = "Stage2/PetpediaFront/CodexTabs/"
 local CODEX_GRID = "Stage2/PetpediaFront/CodexGrid/"
 
@@ -35,6 +36,34 @@ local function play_mode(new_context, mode, lobby_hit)
         local authored_path = context:rolePath(view().screen, path)
         assert(not authored_path or not context:isVisible(authored_path), "still visible: " .. path)
     end
+    local function initial_entry_pose()
+        local battle = view().battle
+        local left, right = battle.board.player[1], battle.board.enemy[1]
+        assert(battle.elapsed_ms == 0 and battle.cursor_seq == 0)
+        assert(battle.frame.poses[left.uid].dx < 0 and battle.frame.poses[right.uid].dx > 0,
+            "the first paint must place both sides at their entry positions before the timeline advances")
+    end
+    local function reveal_battle(outgoing)
+        assert(view().screen == "battle" and view().battle.elapsed_ms == 0,
+            "matching commits immediately at the existing opening pose")
+        visible(OVERLAY .. "ScrimHit")
+        local pause_hit = physical(BATTLE .. "BtnPauseHit")
+        assert(not pcall(context.target, context, pause_hit), "the previous page's hits cannot enter the opening")
+        context:frame(0.05)
+        local old_paint = context:rolePath("shop", outgoing)
+        assert(context:isVisible(old_paint), "the previously painted page remains visible under the closing cloth")
+        if outgoing ~= OVERLAY .. "ModalTitle" then
+            hidden(OVERLAY .. "ModalTitle")
+            hidden(OVERLAY .. "Scrim")
+        end
+        context:frame(0.10)
+        context:frame(0.02)
+        visible(OVERLAY .. "CurtainTop")
+        assert(not pcall(context.target, context, pause_hit), "playback stays blocked while the curtain opens")
+        context:frame(0.18)
+        hidden(OVERLAY .. "ScrimHit")
+        assert(view().battle.elapsed_ms == 0, "the curtain must not hide the real opening beat")
+    end
     local function standings_panel()
         visible(OVERLAY .. "ModalPaper")
         visible(OVERLAY .. "ModalHeaderBg")
@@ -62,6 +91,51 @@ local function play_mode(new_context, mode, lobby_hit)
     local function round(number)
         assert(text(HUD .. "RoundVal"):find("第" .. number .. "轮", 1, true) and view().shop.round == number,
             "shop must project round " .. number)
+    end
+    local function advance_round(expected)
+        local next_hit = physical(SETTLEMENT .. "BtnNextRoundHit")
+        tap(SETTLEMENT .. "BtnNextRoundHit")
+        assert(view().screen == "settlement" and view().settlement.round == expected - 1)
+        visible(OVERLAY .. "ScrimHit")
+        assert(not pcall(context.target, context, next_hit), "curtain must revoke the old round action immediately")
+        local covering_rank = mode == "solo_room" and expected == 3
+        local rows = {"Row1Rank", "Row1Text", "Row1Heart", "Row1Trophy", "Row8Rank", "Row8Heart"}
+        if covering_rank then
+            context:frame(0.12)
+            for _, leaf in ipairs({"CurtainTop", "CurtainBottom"}) do
+                local curtain = visible(OVERLAY .. leaf)
+                assert(curtain.h > 320 and curtain.h < 380, "the closing curtain should retain an opening over the old rows")
+                for _, role in ipairs(rows) do
+                    local rank = visible(STANDINGS .. role)
+                    while rank and rank.parent ~= curtain.parent do rank = rank.parent end
+                    assert(rank and rank:GetSiblingIndex() < curtain:GetSiblingIndex(),
+                        "the outgoing ranking must remain painted below both curtain leaves")
+                end
+            end
+            context:frame(0.03)
+            assert(visible(OVERLAY .. "CurtainTop").h == 380 and visible(OVERLAY .. "CurtainBottom").h == 380,
+                "the old result must be completely covered before the new round")
+        else
+            context:frame(0.15)
+        end
+        assert(view().screen == "settlement", "the old scene remains until the curtain is fully closed")
+        context:frame(0.02)
+        assert(view().screen == "shop" and view().shop.round == expected)
+        if covering_rank then
+            for _, role in ipairs(rows) do hidden(STANDINGS .. role) end
+            checked("room_curtain_layer")
+        end
+        assert(not pcall(context.target, context, physical(SHOP .. "BtnRerollHit")), "the new shop stays blocked during reveal")
+        context:frame(0.18)
+        local unlocked = expected >= 3 and expected <= 11 and expected % 2 == 1
+        if unlocked then
+            assert(text(OVERLAY .. "ModalTitle"):find("解锁", 1, true))
+            assert(not pcall(context.target, context, physical(SHOP .. "BtnRerollHit")), "the tier notice owns input")
+            tap(OVERLAY .. "BtnCloseHit")
+            checked("tier_unlock_r" .. expected)
+        end
+        hidden(OVERLAY .. "ScrimHit")
+        round(expected)
     end
 
     tap(LOBBY .. lobby_hit)
@@ -168,6 +242,27 @@ local function play_mode(new_context, mode, lobby_hit)
     local codex_ally = view().shop.team_slots[1].uid
     tap(HUD .. "BtnCodexHit")
     assert(text(CODEX_TABS .. "Heading") == "乌龟包图鉴" and view().petpedia.counts.all == 106)
+    local seen, count = {}, 0
+    assert(view().petpedia.tier_rows and #view().petpedia.items == 12,
+        "the first catalogue page must put a real pet and food on every tier row")
+    for tier = 1, 6 do
+        assert(text(CODEX_TABS .. "TierDie" .. tier .. "Label"):find(tostring(tier * 2 - 1), 1, true))
+    end
+    for _ = 1, 20 do
+        local ped = view().petpedia
+        for i, item in ipairs(ped.items) do
+            local key = item.art_kind .. ":" .. item.id
+            assert(not seen[key], "duplicate entry on catalogue page: " .. key)
+            seen[key], count = true, count + 1
+            tap(CODEX_GRID .. "CardHit" .. i)
+            assert(view().petpedia.selected.id == item.id,
+                "catalogue hit must select the mapped entry: " .. key)
+        end
+        if not ped.has_next then break end
+        tap(CODEX_GRID .. "BtnNextPageHit")
+    end
+    assert(count == 106, "all 106 catalogue entries must be reachable through the All tab")
+    checked("codex_106")
     tap(CODEX_TABS .. "TabFoodsHit")
     assert(view().petpedia.category == "foods")
     tap(CODEX_TABS .. "TierDie1Hit")
@@ -227,8 +322,18 @@ local function play_mode(new_context, mode, lobby_hit)
     tap(commit_path)
     hidden(commit_path)
     assert(not pcall(context.target, context, commit_authored), "a repeated confirmation must not hit after battle starts")
+    reveal_battle(OVERLAY .. "ModalTitle")
     assert(text(BATTLE .. "PlayerTag"):match("^%s*(.-)%s*$") == name and view().team_name == name)
     assert(view().screen == "battle" and view().battle.active and view().battle.round == 1)
+    initial_entry_pose()
+    assert(text(BATTLE .. "Pop4") == "VS", "the real opening beat must project the versus marker")
+    assert(visible(BATTLE .. "PlayerTag").y == 74 and visible(BATTLE .. "EnemyTag").y == 74,
+        "both teams must have an opening name anchor over the battle line")
+    local road_path = "Stage/SceneBg/RoadLower"
+    local enemy_seat = view().battle.opponent_seat
+    local split_scene = mode == "solo_room" and enemy_seat and enemy_seat % 3 ~= 1 or false
+    assert(context:isVisible(road_path) == split_scene, "opponent scenery must follow the matching seat")
+    if split_scene then assert(context:find(road_path .. "/Rim").x == 450) end
     checked("name_commit_once")
 
     local initial_elapsed = view().battle.elapsed_ms
@@ -241,7 +346,8 @@ local function play_mode(new_context, mode, lobby_hit)
     tap(BATTLE .. "BtnSpeedHit")
     assert(view().battle.speed == 2 and text(BATTLE .. "BtnSpeedLabel"):find("2x", 1, true))
     tap(BATTLE .. "BtnNextHit")
-    assert(not view().battle.auto_play and text(BATTLE .. "BtnNextLabel") == "手动步")
+    assert(not view().battle.auto_play and text(BATTLE .. "BtnNextLabel") == "自动关")
+    assert(text(BATTLE .. "BtnPauseLabel") == "步进")
     local player = client.battle_ctrl.player
     local start_time = player.clock_ms()
     local next_event_end
@@ -261,15 +367,28 @@ local function play_mode(new_context, mode, lobby_hit)
     end
     assert(view().screen == "battle" and view().battle.paused and math.abs(player.clock_ms() - next_event_end) < 1e-6,
         "manual playback must stop exactly at the first future event boundary")
-    assert(text(BATTLE .. "BtnPauseLabel") == "继续")
+    assert(text(BATTLE .. "BtnPauseLabel") == "步进")
     context:target(physical(BATTLE .. "BtnPauseHit"))
     context:frame(0.2)
     assert(player.is_paused() and math.abs(player.clock_ms() - next_event_end) < 1e-6,
         "manual playback must stay paused until the player resumes")
     checked("battle_playback")
 
+    local current_ally = view().battle.board.player[1]
+    assert(not view().battle.intro_alpha and current_ally, "inspect must target a real unit after the opening")
+    tap(slot(1))
+    assert(text(SHOP .. "Tooltip/Header"):find(current_ally.name, 1, true))
+    hidden(SHOP .. "Tooltip/TipCoinVal")
+    tap(slot(1))
+    hidden(SHOP .. "Tooltip/Header")
+    local current_enemy = view().battle.board.enemy[1]
+    tap(offer(1))
+    assert(text(SHOP .. "Tooltip/Header"):find(current_enemy.name, 1, true))
+    checked("battle_inspect")
+
     tap(HUD .. "BtnLobbyHit")
     text("Stage2/BattleMenu/BtnBattleReplayLabel")
+    hidden(SHOP .. "Tooltip/Header")
     tap("Stage2/BattleMenu/BtnBattleLobbyHit")
     assert(text(OVERLAY .. "ModalTitle") == "返回大厅")
     tap(OVERLAY .. "BtnCloseHit")
@@ -283,12 +402,15 @@ local function play_mode(new_context, mode, lobby_hit)
     checked("settle")
     tap(SETTLEMENT .. "BtnReplayHit")
     assert(text(BATTLE .. "PlayerTag"):match("^%s*(.-)%s*$") == name and view().is_replaying_battle)
+    initial_entry_pose()
     tap(BATTLE .. "BtnSkipHit")
     assert(text("Stage/Summary") == "第 1 轮" and view().completed_battles == 1,
         "round replay must not settle a second battle")
     checked("replay")
-    tap(SETTLEMENT .. "BtnNextRoundHit")
-    round(2)
+    advance_round(2)
+    local shelf_rim = context:assertVisible(road_path .. "/Rim")
+    assert(shelf_rim.x == 0 and shelf_rim.w == 1280 and shelf_rim.imageId == 100001,
+        "the shop shelf must recover its authored road after the battle scene")
     checked("next_round")
 
     local session = client.session
@@ -315,10 +437,15 @@ local function play_mode(new_context, mode, lobby_hit)
             tap(slot(shop.team_size + 1))
         end
         tap(SHOP .. "BtnBattleHit")
-        if view().screen == "battle" then tap(BATTLE .. "BtnSkipHit") end
+        if view().screen == "battle" then
+            reveal_battle(SHOP .. "BtnBattleLabel")
+            tap(BATTLE .. "BtnSkipHit")
+        else
+            hidden(OVERLAY .. "ScrimHit")
+        end
         assert(view().settlement.round == expected and text("Stage/Summary") == "第 " .. expected .. " 轮")
         if view().settlement.ended then break end
-        tap(SETTLEMENT .. "BtnNextRoundHit")
+        advance_round(expected + 1)
     end
     assert(view().settlement.ended and client.last_completed_run and client.last_completed_run.mode == mode,
         "player inputs must reach a terminal match")

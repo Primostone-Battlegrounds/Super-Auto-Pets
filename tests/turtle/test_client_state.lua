@@ -1381,6 +1381,50 @@ function tests.cp2b_almanac_leaderboard_settings_settlement()
     assert(r_fin:view_model().hud.round == 1 and r_fin:view_model().hud.wins == 0)
 end
 
+function tests.next_round_reports_local_tier_edges_once()
+    local unlocks = {[3] = 2, [5] = 3}
+    for _, mode in ipairs({"arena", "solo_room"}) do
+        local c = client_mod.new({friend_duel = false, seed = 7})
+        assert(c:start_mode(mode) and c:buy_pet(1))
+        for round = 1, 5 do
+            assert(c:submit_turn())
+            if c.screen == "battle" then assert(c:skip_battle()) end
+            assert(c.screen == "settlement" and c.last_settlement.round == round)
+            if round == 2 then
+                local replayed, _, replay_unlock = c:replay_battle()
+                assert(replayed and replay_unlock == nil and c:skip_battle())
+                assert(c.last_settlement.round == round)
+            end
+            if round == 5 then
+                assert(c.last_settlement.ended)
+                assert_chinese_error("match_ended", c:next_round())
+                if mode == "solo_room" then
+                    local finished, _, fast_forward_unlock = c:fast_forward_room()
+                    assert(finished and fast_forward_unlock == nil and c.last_settlement.room_ended)
+                end
+            else
+                local advanced, reason, unlock = c:next_round()
+                local next_round = round + 1
+                local hud = c:view_model().hud
+                assert(advanced and reason == nil and hud.round == next_round)
+                if unlocks[next_round] then
+                    assert(unlock and unlock.round == hud.round and unlock.tier == hud.tier)
+                    assert(unlock.tier == unlocks[next_round])
+                else
+                    assert(unlock == nil, "a same-tier advance must not emit an unlock")
+                end
+                assert(c:return_to_lobby())
+                local resumed, _, resume_unlock = c:continue_match()
+                assert(resumed and resume_unlock == nil and c:view_model().hud.round == next_round)
+                assert_chinese_error("wrong_phase", c:next_round())
+            end
+        end
+        local restarted, _, restart_unlock = c:restart({seed = 7})
+        local hud = c:view_model().hud
+        assert(restarted and restart_unlock == nil and hud.round == 1 and hud.tier == 1)
+    end
+end
+
 local names = {}
 for name in pairs(tests) do names[#names + 1] = name end
 table.sort(names)

@@ -15,7 +15,7 @@ local function node()
             return children[name]
         end,
         SetActive = noop,
-        SetImage = noop,
+        SetImage = function(self, _, id) self.imageId = id end,
         SetVisible = function(self, value) self.visible = value end,
         SetAnchoredPosition = function(self, x) self.x = x end,
         SetSizeDelta = function(self, width) self.w = width end,
@@ -55,6 +55,7 @@ local name = "圆滚滚纸飞机"
 assert(c:view_model().team_name == name)
 
 for round = 1, 2 do
+    c.battle_ctrl:update(c.battle_ctrl.plan.beats[1].endMs / 1000)
     c.battle_ctrl.meta.hud_snapshot.pre.player.lives = 4
     c.battle_ctrl.meta.hud_snapshot.pre.player.wins = 10
     c.battle_ctrl.meta.hud_snapshot.pre.enemy.name = "好友 2 号"
@@ -125,7 +126,8 @@ local solo_vm = solo:view_model()
 assert(#solo_vm.standings == 8)
 overlays.render_settlement(stage, pool, solo_vm)
 local st = stage:GetChild("StandingsTable")
-assert(not st.visible, "settlement card keeps StandingsTable hidden until Leaderboard modal opens")
+assert(st.visible and st.x < 0, "Room result and eight-seat standings must be visible together")
+assert(right(st) < left(stage:GetChild("SettlementBase"):GetChild("CardPaper")), "room cards must not overlap")
 local found_self_settle = false
 for i = 1, 8 do
     local row_txt = semantic_text(st:GetChild("Row" .. i .. "Text"))
@@ -135,8 +137,17 @@ for i = 1, 8 do
 end
 assert(found_self_settle, "self row missing in settlement StandingsTable")
 
+local recent = solo_vm.settlement.standings
+recent[1].active, recent[1].lives, recent[1].outcome = true, 4, "loss"
+recent[8].active, recent[8].lives, recent[8].outcome = false, 0, "loss"
+recent[8].name = "均衡流机器人 #8"
+overlays.render_settlement(stage, pool, solo_vm)
+assert(semantic_text(st:GetChild("Row1Life")) == "4 · 负", "a recent loss does not eliminate a living seat")
+assert(semantic_text(st:GetChild("Row8Life")) == "已淘汰 · 负", "actual elimination is shown separately from the outcome")
+assert(semantic_text(st:GetChild("Row8Text")) == "均衡流 #8", "compact labels must retain the unique seat number")
+
 overlays.render_overlays(stage, solo_vm, true)
-assert(st.visible, "Leaderboard modal must show 8-row StandingsTable")
+assert(st.visible and st.x == 0, "Leaderboard modal must restore centered eight-row StandingsTable geometry")
 local found_self_live = false
 for i = 1, 8 do
     local row_txt = semantic_text(st:GetChild("Row" .. i .. "Text"))
@@ -144,6 +155,21 @@ for i = 1, 8 do
     if row_txt == "本席" then found_self_live = true end
 end
 assert(found_self_live and semantic_text(stage:GetChild("Overlays"):GetChild("GuideBody")) == " 我方", "self row missing in live StandingsTable")
+
+solo_vm.settlement.room_ended, solo_vm.settlement.ended, solo_vm.settlement.victory = true, true, true
+solo_vm.settlement.outcome = "loss"
+recent[1].active, recent[1].place = false, 1
+overlays.render_settlement(stage, pool, solo_vm)
+assert(semantic_text(st:GetChild("Row1Life")) == "4 · 负", "a terminal champion remains distinct from a recently lost round")
+local emblem = stage:GetChild("SettlementBase"):GetChild("EmblemIcon")
+assert(emblem.imageId == common.ICON_ID.crown and emblem.imageColor == common.hex(common.THEME.cta_champion))
+solo_vm.settlement.victory, solo_vm.settlement.reason, solo_vm.settlement.lives = false, "round_limit", 4
+overlays.render_settlement(stage, pool, solo_vm)
+assert(emblem.imageId == 103139 and emblem.imageColor == common.hex(common.THEME.ink),
+    "a ranked survivor of the round limit must show the closing emblem rather than a skull")
+solo_vm.settlement.lives = 0
+overlays.render_settlement(stage, pool, solo_vm)
+assert(emblem.imageId == common.ICON_ID.skull, "actual elimination must still show the skull")
 
 -- Verify server friend_duel hides unknown wins cleanly instead of fabricating 0 wins
 overlays.render_overlays(stage, {
