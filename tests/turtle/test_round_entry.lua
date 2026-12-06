@@ -932,7 +932,8 @@ local function cp2b_solo_eliminated_and_arena_standings_guard()
     assert(node("StandingsTable").visible == true, "BtnFastForward must open final 8-row Leaderboard")
     assert(app.raw.session.lineup_snapshot == snap_before, "BtnFastForward must preserve business lineup_snapshot")
     click("Overlays/BtnCloseHit")
-    assert(not node("StandingsTable").visible)
+    assert(node("StandingsTable").visible and not node("Overlays").visible,
+        "Closing the final standings modal must restore the inline eight-seat result")
     click("SettlementFront/BtnNextRoundHit")
     check_errors()
     assert(app.raw.screen == "shop" and app.raw:view_model().hud.round == 1,

@@ -257,6 +257,21 @@ local function set_rect(node, x, y, w, h)
     if node.SetSizeDelta then node:SetSizeDelta(w, h) end
 end
 
+-- BEGIN SOLO SINGLE ROOT
+local STANDINGS_X = -385
+local RESULT_X = 232
+local INLINE_COLUMNS = {{-168, 39, 36}, {-79, 126, 38}, {65, 20, 20}, {135, 110, 36}, {5, 20, 20}, {32, 32, 36}}
+local MODAL_COLUMNS = {{-247, 39, 38}, {-122, 190, 44}, {198, 22, 22}, {250, 74, 34}, {111, 22, 22}, {143, 40, 34}}
+local RECENT_OUTCOME = {win = "胜", loss = "负", draw = "平", bye = "轮空"}
+
+local function standings_row_layout(y, columns, ...)
+    for i = 1, #columns do
+        local xw = columns[i]
+        set_rect(select(i, ...), xw[1], y, xw[2], xw[3])
+    end
+end
+-- END SOLO SINGLE ROOT
+
 local function render_standings_table(stage, rows, opts)
     local s2 = common.get_overlay_stage(stage)
     local tbl = opt(s2, "StandingsTable")
@@ -268,6 +283,10 @@ local function render_standings_table(stage, rows, opts)
     if not show and not opts.populate_only then return end
 
     local panel = show and opt(s2, "Overlays")
+    -- BEGIN SOLO SINGLE ROOT
+    if opts.inline then panel = nil end
+    set_rect(tbl, opts.inline and STANDINGS_X or 0, 0, opts.inline and 424 or 620, 580)
+    -- END SOLO SINGLE ROOT
     local self_badge = opt(panel, "GuideBody")
     vis(self_badge, false)
     local crown_y
@@ -278,11 +297,21 @@ local function render_standings_table(stage, rows, opts)
         local heart, life = opt(tbl, prefix .. "Heart"), opt(tbl, prefix .. "Life")
         local win_mark, wins = opt(tbl, prefix .. "Trophy"), opt(tbl, prefix .. "Wins")
         local y = common.COORDS.standings_row_y[i]
+        -- BEGIN SOLO SINGLE ROOT
+        if opts.inline then y = 193 - (i - 1) * 55 end
+        -- END SOLO SINGLE ROOT
         if r then
             local alive = r.active == true or (r.lives or 0) > 0
             local eliminated = r.lives ~= nil and not alive
-            local row_ink = eliminated and C_TEXT_OUT or C_TEXT_INK
             local first = r.rank == 1 and not r.rank_unknown
+            -- BEGIN SOLO SINGLE ROOT
+            if opts.local_room then
+                local champion = opts.room_ended and r.place == 1
+                eliminated = not r.active and not champion and r.elimination_reason ~= "round_limit"
+                if opts.inline then first = champion end
+            end
+            -- END SOLO SINGLE ROOT
+            local row_ink = eliminated and C_TEXT_OUT or C_TEXT_INK
             if first then crown_y = y end
             local plate = opt(panel, i == 8 and "NamePreviewBg" or "OverlayPlate" .. i)
             if plate then
@@ -294,6 +323,13 @@ local function render_standings_table(stage, rows, opts)
             if name then
                 set_rect(name, -122, y, 190, 44)
                 common.set_ui_text(name, utf8_clip(r.name or "", 10), "title")
+                -- BEGIN SOLO SINGLE ROOT
+                if opts.inline then
+                    local text = (r.name or ""):gsub("机器人 (#%d+)$", " %1")
+                    common.set_ui_text(name, utf8_clip(text, 7), "title")
+                end
+                name.bgColor = opts.inline and (r.is_self and C_ORANGE_BTN or (eliminated and C_ROW_OUT or C_ROW_ALIVE)) or C_CLEAR
+                -- END SOLO SINGLE ROOT
                 pcall(function() name.fontColor = row_ink end)
             end
             local rank_text = not r.rank_unknown and r.rank and ("#" .. r.rank) or "—"
@@ -312,7 +348,13 @@ local function render_standings_table(stage, rows, opts)
                 end
             end
             if life then
-                common.set_ui_text(life, eliminated and "已淘汰" or tostring(r.lives or "—"), "number")
+                local label = eliminated and "已淘汰" or tostring(r.lives or "—")
+                -- BEGIN SOLO SINGLE ROOT
+                local recent = opts.inline and RECENT_OUTCOME[r.outcome]
+                if recent then label = label .. " · " .. recent end
+                life.bgColor = opts.inline and r.is_self and C_ROW_SELF or C_CLEAR
+                -- END SOLO SINGLE ROOT
+                common.set_ui_text(life, label, "number")
                 life.fontColor = row_ink
             end
             if win_mark then win_mark.imageColor = eliminated and C_WIN_MARK_OUT or C_ORANGE_INK end
@@ -327,6 +369,9 @@ local function render_standings_table(stage, rows, opts)
                 vis(self_badge, true)
             end
         end
+        -- BEGIN SOLO SINGLE ROOT
+        standings_row_layout(y, opts.inline and INLINE_COLUMNS or MODAL_COLUMNS, rank, name, heart, life, win_mark, wins)
+        -- END SOLO SINGLE ROOT
         local empty = i == 1 and not r and opts.empty_text
         if empty and name then
             set_rect(name, 0, 0, 460, 44)
@@ -341,6 +386,9 @@ local function render_standings_table(stage, rows, opts)
     end
     if show and crown and crown_y then
         crown:SetAnchoredPosition(-247, crown_y)
+        -- BEGIN SOLO SINGLE ROOT
+        if opts.inline then crown:SetAnchoredPosition(STANDINGS_X + INLINE_COLUMNS[1][1], crown_y) end
+        -- END SOLO SINGLE ROOT
         vis(crown, true)
     end
 end
@@ -370,6 +418,35 @@ local function format_finale_subtitle(s)
     if fs == "duel_eliminated" then return "1v1 好友决斗结束" end
     return ""
 end
+
+-- BEGIN SOLO SINGLE ROOT
+local function place_inline_result(base, front, s, title_y)
+    set_rect(opt(base, "CardPaper"), RESULT_X, 0, 736, 580)
+    local ribbon = opt(base, "HeaderRibbon")
+    if ribbon then ribbon:SetAnchoredPosition(RESULT_X, title_y) end
+    front:GetChild("ResultTitle"):SetAnchoredPosition(RESULT_X, title_y)
+    front:GetChild("ModeBadge"):SetAnchoredPosition(RESULT_X, 169)
+    local subtitle = opt(front, "SubtitleText")
+    if subtitle then
+        subtitle:SetAnchoredPosition(RESULT_X, 120)
+        if s.ended then
+            local phase = s.room_ended and "房间已结束" or "房间仍在进行"
+            common.set_ui_text(subtitle, phase .. " · " .. format_round_delta(s), "title")
+        end
+    end
+
+    local actions_y = -225
+    common.set_btn_rect(front, "BtnNextRound", RESULT_X, actions_y, 282, 58)
+    common.set_btn_rect(front, "BtnFastForward", RESULT_X, -144, 268, 48)
+    for _, key in ipairs({"BtnReplay", "BtnToLobby"}) do
+        local x = RESULT_X + (key == "BtnReplay" and -232 or 232)
+        common.set_btn_rect(front, key, x, actions_y, 166, 56)
+        local icon, label = opt(front, key .. "Icon"), opt(front, key .. "Label")
+        if icon then icon:SetAnchoredPosition(x - 53, actions_y) end
+        if label then label:SetAnchoredPosition(x + 11, actions_y + 1) end
+    end
+end
+-- END SOLO SINGLE ROOT
 
 local function render_finale_slot(team_front, slot_idx, sx, y, u)
     local card = team_front and opt(team_front, "Team" .. slot_idx)
@@ -427,12 +504,21 @@ function M.render_settlement(stage, pool, vm)
 
     local s = vm.settlement
     if not s then return end
+    -- BEGIN SOLO SINGLE ROOT
+    local inline = s.mode == "solo_room" and s.standings ~= nil and #s.standings > 0
+    local heading = opt(front, "StandingsHeading")
+    common.set_ui_text(heading, s.room_ended and "八席最终排行" or "八席战况", "title")
+    ivis(heading, inline)
+    -- END SOLO SINGLE ROOT
     local mode_lbl = active_mode_title(s.mode)
     local show_victory = not s.historical_duel and s.victory == true
     local show_ended = not s.historical_duel and s.ended == true
     local arena_finale = show_ended and s.mode == "arena"
     local is_loss = (show_ended and not show_victory) or s.outcome == "loss"
     local is_win = (not show_victory) and (s.outcome == "win")
+    -- BEGIN SOLO SINGLE ROOT
+    if inline and show_ended then is_loss, is_win = not show_victory, false end
+    -- END SOLO SINGLE ROOT
     local is_bye = s.bye == true
 
     local favored = show_victory or is_win
@@ -443,6 +529,9 @@ function M.render_settlement(stage, pool, vm)
     hide_all_unit_bases(bases)
     local title_y = show_ended and 251 or 206
     local emblem_x, emblem_y = show_ended and -235 or 0, show_ended and 166 or 105
+    -- BEGIN SOLO SINGLE ROOT
+    if inline then title_y, emblem_x, emblem_y = 225, RESULT_X - 265, 159 end
+    -- END SOLO SINGLE ROOT
     set_rect(opt(base, "CardPaper"), 0, arena_finale and 23 or 0, show_ended and 820 or 548,
         arena_finale and 466 or (show_ended and 512 or 407))
     if ribbon then
@@ -474,6 +563,14 @@ function M.render_settlement(stage, pool, vm)
         set_rect(crack, emblem_x, emblem_y + 1, 31, 42)
         ivis(crack, true)
     end
+    -- BEGIN SOLO SINGLE ROOT
+    if inline then
+        local left_paper = opt(bases, "OfferFrame5")
+        common.set_plate_image(left_paper, common.ICON_ID.rounded_plate, C_PARCHMENT)
+        set_rect(left_paper, STANDINGS_X, 0, 424, 580)
+        ivis(left_paper, true)
+    end
+    -- END SOLO SINGLE ROOT
 
     local place_lbl = not s.historical_duel and s.place and string.format(" 第 %d 名", s.place)
         or string.format(" 第 %d 轮", s.round or 1)
@@ -496,6 +593,9 @@ function M.render_settlement(stage, pool, vm)
 
     -- Reuse three unoccupied shelf pads beneath the settlement values and icons.
     local met_x, met_y = show_ended and -38 or -155, show_ended and 119 or 0
+    -- BEGIN SOLO SINGLE ROOT
+    if inline then met_x, met_y = RESULT_X - 155, 65 end
+    -- END SOLO SINGLE ROOT
     for i = 1, 3 do
         local plate = opt(bases, "OfferFrame" .. i)
         common.set_plate_image(plate, common.ICON_ID.rounded_plate, C_METRIC)
@@ -515,6 +615,9 @@ function M.render_settlement(stage, pool, vm)
         win_val.text = s.max_wins and string.format("%d/%d", s.wins or 0, s.max_wins)
             or string.format("%d 胜", s.wins or 0)
     end
+    -- BEGIN SOLO SINGLE ROOT
+    if inline and not s.wins_unknown then win_val.text = string.format("%d 胜", s.wins or 0) end
+    -- END SOLO SINGLE ROOT
     ivis(win_val, true)
 
     common.set_life_heart(stage, 1, s.lives and s.lives > 0, met_x + 267, met_y, 23)
@@ -529,12 +632,17 @@ function M.render_settlement(stage, pool, vm)
     summary.text = string.format("第 %d 轮", s.round or 1)
     ivis(summary, true)
 
-    -- Populate StandingsTable data for room modes while keeping it hidden on Settlement card (open via leaderboard button)
-    render_standings_table(stage, s.standings, {
+    -- The same table serves the inline room result and the expanded leaderboard.
+    local standings_opts = {
         visible = false,
         populate_only = s.standings ~= nil and #s.standings > 0,
         wins_unknown = s.wins_unknown == true or (s.authority == "server" and s.mode == "friend_duel"),
-    })
+    }
+    -- BEGIN SOLO SINGLE ROOT
+    standings_opts.visible, standings_opts.inline = inline, inline
+    standings_opts.local_room, standings_opts.room_ended = inline, s.room_ended
+    -- END SOLO SINGLE ROOT
+    render_standings_table(stage, s.standings, standings_opts)
 
     -- Buttons: Round Settlement vs 4-State Finale (Eliminated players NEVER see "下一轮"!)
     local next_lbl
@@ -593,6 +701,9 @@ function M.render_settlement(stage, pool, vm)
         if icon then icon:SetAnchoredPosition(x - (show_ended and 53 or 40), btn_y) end
         if lbl then lbl:SetAnchoredPosition(x + 11, btn_y + 1) end
     end
+    -- BEGIN SOLO SINGLE ROOT
+    if inline then place_inline_result(base, front, s, title_y) end
+    -- END SOLO SINGLE ROOT
 
     if pool.begin_frame then pool.begin_frame("settlement") else pool.clear_all() end
     local lineup = s.lineup_snapshot
@@ -601,15 +712,19 @@ function M.render_settlement(stage, pool, vm)
         for slot = 1, 5 do
             local u = lineup and lineup[slot]
             local sx = common.COORDS.settlement_x[6 - slot]
+            local y, pad_w, scale = 16, 132, 1.85
+            -- BEGIN SOLO SINGLE ROOT
+            if inline then sx, y, pad_w, scale = RESULT_X + sx * 0.94, -43, 124, 1.65 end
+            -- END SOLO SINGLE ROOT
             local pad = bases and opt(bases, "TeamPad" .. slot)
             if pad then
                 common.set_plate_image(pad, common.ICON_ID.rounded_plate, u and not u.empty and C_CARD_IDLE or C_ROW_OUT)
-                set_rect(pad, sx, 16, 132, 147)
+                set_rect(pad, sx, y, pad_w, 147)
                 ivis(pad, true)
             end
-            render_finale_slot(team_front, slot, sx, 16, u)
+            render_finale_slot(team_front, slot, sx, y, u)
             if u and not u.empty then
-                pool.place("win_" .. slot, u.art_id or u.id, u.art_kind or "pet", sx, 18, {scale = 1.85, mirrored = false})
+                pool.place("win_" .. slot, u.art_id or u.id, u.art_kind or "pet", sx, y + 2, {scale = scale, mirrored = false})
             end
         end
     else
@@ -622,6 +737,9 @@ function M.render_settlement(stage, pool, vm)
                 local u = team[i]
                 if u and not u.empty then
                     local slot_x = ((n + 1) / 2 - i) * 86
+                    -- BEGIN SOLO SINGLE ROOT
+                    if inline then slot_x = RESULT_X + slot_x end
+                    -- END SOLO SINGLE ROOT
                     pool.place("win_" .. i, u.art_id or u.id, u.art_kind or "pet", slot_x, -69, {scale = 1.20, mirrored = false})
                 end
             end
@@ -1342,17 +1460,29 @@ function M.render_overlays(stage, vm, standings_open, online_lb)
             local title = ov:GetChild("ModalTitle")
             set_rect(title, -137, 268, 272, 44)
             common.set_ui_text(title, #rows > 2 and "八席房实时排行" or "本局实时榜单", "title")
+            -- BEGIN SOLO SINGLE ROOT
+            local result = vm.screen == "settlement" and vm.settlement
+            local room_ended = result and result.room_ended == true
+            if room_ended then common.set_ui_text(title, "八席房最终排行", "title") end
+            -- END SOLO SINGLE ROOT
             local living = opt(ov, "NamePreviewText")
             if living and #rows > 0 then
                 set_rect(living, 60, 268, 146, 36)
                 living.bgColor, living.fontColor = C_METRIC, C_TEXT_INK
                 common.set_ui_text(living, string.format("存活 %d/%d", alive, #rows), "number")
+                -- BEGIN SOLO SINGLE ROOT
+                if room_ended then common.set_ui_text(living, "房间已结束", "number") end
+                -- END SOLO SINGLE ROOT
                 vis(living, true)
             end
             style_overlay_close(ov, 273, 268, close_lbl)
             local hud = vm.hud or {}
             render_standings_table(stage, rows, {
                 visible = true,
+                -- BEGIN SOLO SINGLE ROOT
+                local_room = vm.mode == "solo_room" or hud.mode == "solo_room",
+                room_ended = room_ended,
+                -- END SOLO SINGLE ROOT
                 wins_unknown = hud.wins_unknown == true or (hud.authority == "server" and hud.mode == "friend_duel"),
                 empty_text = "当前为单人竞技场模式",
             })
