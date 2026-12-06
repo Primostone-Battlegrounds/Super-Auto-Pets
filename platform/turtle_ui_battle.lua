@@ -5,17 +5,25 @@ local common = require("turtle_ui_common")
 local M = {}
 
 local T = common.THEME
+local opt, vis, ivis = common.opt_child, common.set_vis, common.set_img_vis
 local C_SHADOW_MEADOW = common.hex(T.pad_shadow, 110)
-local C_SHADOW_MESA = common.hex(T.pad_mesa_shadow or "#7A4A33", 125)
-local C_LV_BG = common.hex(T.lv_bg, 200)
-local C_LV_GOLD = common.hex(T.cream)
-local C_PERK_BG = common.hex(T.perk_green, 240)
-local C_PERK_TXT = common.hex(T.cream)
-local C_LIFE_COUNT = common.hex(T.ink)
+local C_LV_BG = common.hex(T.lv_dark_bg, 200)
+local C_LV_GOLD = common.hex(T.lv_gold)
+local C_HUD_DARK = common.hex(T.float_dark, 190)
+local C_KEY_IDLE = common.hex(T.float_dark, 184)
+local C_KEY_ACTIVE = common.hex(T.battle_chrome_active, 230)
+local C_KEY_MANUAL = common.hex(T.battle_chrome_manual, 235)
+local C_KEY_YELLOW = common.hex("#FFE234", 255)
+local C_EVENT_DARK = common.hex(T.float_dark, 192)
+local C_COACH_BG = common.hex("#FFE8A3", 244)
+local C_CREAM = common.hex(T.cream)
+local C_CREAM_MUTED = common.hex("#CFC3B2")
+local C_INK = common.hex(T.ink)
+local C_WHITE = common.hex("#FFFFFF")
 
 local POP_HEX = {
-    loss = "#FF4D5E",
-    gain = "#5CE676",
+    loss = "#FF2424",
+    gain = "#4ADE80",
     shield = "#5AC8FF",
     debuff = "#D98CFF",
     state = "#FFE084",
@@ -25,23 +33,31 @@ local function map_x(jx)
     if not jx then return 0 end
     local ax = math.abs(jx)
     local sgn = jx >= 0 and 1 or -1
-    if ax < 50 then return jx * 1.6 end
-    return sgn * (80 + (ax - 50) * 1.18)
+    if ax <= 50 then return jx * 2.176 end
+    return sgn * (108.8 + (ax - 50) * 1.024)
 end
 
+local function actor_dx(side, slot_i, pdx)
+    if not pdx or pdx == 0 then return 0 end
+    local jx = (side == "enemy" and 1 or -1) * (50 + 100 * (slot_i - 1))
+    return map_x(jx + pdx) - map_x(jx)
+end
+
+local clip_name = common.clip_text
+
 local function show_stats(slot, on)
-    common.set_img_vis(common.opt_child(slot, "AtkFace"), on)
-    common.set_img_vis(common.opt_child(slot, "AtkVal"), on)
-    common.set_img_vis(common.opt_child(slot, "HpRim"), on)
-    common.set_img_vis(common.opt_child(slot, "HpFace"), on)
-    common.set_img_vis(common.opt_child(slot, "HpVal"), on)
+    ivis(opt(slot, "AtkFace"), on)
+    ivis(opt(slot, "AtkVal"), on)
+    ivis(opt(slot, "HpRim"), on)
+    ivis(opt(slot, "HpFace"), on)
+    ivis(opt(slot, "HpVal"), on)
 end
 
 local function sync_battle_badges(card)
     card:GetChild("AtkFace"):SetAnchoredPosition(-32, -48)
     card:GetChild("AtkFace"):SetSizeDelta(36, 36)
     card:GetChild("AtkVal"):SetAnchoredPosition(-32, -47)
-    local hp_rim = common.opt_child(card, "HpRim")
+    local hp_rim = opt(card, "HpRim")
     if hp_rim then
         hp_rim:SetAnchoredPosition(32, -48)
         hp_rim:SetSizeDelta(38, 36)
@@ -53,76 +69,32 @@ end
 
 local RAD2DEG = 180 / math.pi
 
-local function format_event_banner(bvm, pet_index)
+-- Wave 2 R6: pure graphical combat presentation — suppress mechanical combat log prose completely.
+-- EventText is reserved strictly for novice coach tips or genuine system prompts.
+local function format_event_banner(bvm)
+    if not bvm then return nil end
+    if type(bvm.system_prompt) == "string" and bvm.system_prompt ~= "" then
+        return bvm.system_prompt
+    end
     local f = bvm.frame
     local ev = (f and f.displayEvent) or (f and f.event)
-    local meta = (f and f.displayMeta) or (f and f.eventMeta)
-    if not ev then return string.format("第 %d 轮 战斗开始", bvm.round or 1) end
-    local function uname(id)
-        if not id then return "小动物" end
-        local entry = pet_index and pet_index.by_id and pet_index.by_id[id]
-        return entry and entry.name or tostring(id)
+    if ev and type(ev.system_prompt) == "string" and ev.system_prompt ~= "" then
+        return ev.system_prompt
     end
-    local t = ev.type
-    if t == "start" then
-        return string.format("第 %d 轮 战斗开始", bvm.round or 1)
-    elseif t == "attack" then
-        return string.format("%s 发起冲锋", uname(ev.id or ev.source_id))
-    elseif t == "damage" then
-        local blk, dmg = ev.blocked or ev.absorbed or 0, ev.amount or ev.health_loss or 0
-        if blk > 0 and dmg <= 0 then return string.format("护盾完全抵挡 %d 点伤害", blk) end
-        if blk > 0 then return string.format("护盾抵挡 %d，受到 %d 点伤害", blk, dmg) end
-        if ev.kind == "splash" then return string.format("%s 辣椒溅射 %d 点伤害", uname(ev.source_id), dmg) end
-        return string.format("造成 %d 点伤害", dmg)
-    elseif t == "buff" then
-        local da = ev.delta_attack or ev.attack_amount or ev.attack_delta or 0
-        local dh = ev.delta_health or ev.health_amount or ev.health_delta or 0
-        if da < 0 or (dh < 0 and da == 0) then
-            return string.format("%s 受到削弱", uname(ev.id))
-        end
-        return string.format("%s 获得属性强化", uname(ev.id))
-    elseif t == "summon" then
-        return string.format("召唤 %s 入场", uname(ev.id))
-    elseif t == "faint" then
-        if meta and meta.hasEffect then
-            return string.format("%s 退场并触发亡语", uname(ev.id))
-        end
-        return string.format("%s 阵亡退场", uname(ev.id))
-    elseif t == "snipe" then
-        return string.format("%s 发动远程狙击", uname(ev.source_id or ev.id))
-    elseif t == "skill" then
-        if ev.copied then return string.format("老虎复制 %s 技能", uname(ev.id)) end
-        return string.format("%s 发动技能", uname(ev.source_id or ev.id))
-    elseif t == "shield" then
-        return string.format("%s 护盾抵挡 %d 点伤害", uname(ev.id), ev.amount or 0)
-    elseif t == "perk" then
-        if ev.perk == nil and (ev.previous_perk == "melon" or ev.previous_perk == "coconut") then
-            return string.format("%s 护盾破碎", uname(ev.id))
-        end
-        return string.format("%s 装备效果触发", uname(ev.id))
-    elseif t == "knock_out" then
-        if meta and meta.hasEffect then
-            return string.format("%s 击倒触发效果", uname(ev.source_id or ev.id))
-        end
-        return string.format("%s 击倒对手", uname(ev.source_id or ev.id))
-    elseif t == "swallow" then
-        return string.format("%s 吞噬友军", uname(ev.source_id or ev.id))
-    elseif t == "transform" then
-        return string.format("%s 形态变化", uname(ev.id))
-    elseif t == "result" then
-        return "战斗结束 " .. (bvm.outcome_label or "")
-    end
-    return string.format("战斗进行中（第 %d / %d 步）", bvm.commit_index or 0, bvm.total_commits or 0)
+    return nil
 end
+M.format_event_banner = format_event_banner
 
-local function find_active_lunge_trail(frame)
+local function find_primary_lunge_trail(frame)
     local poses = frame and frame.poses
     if not poses then return nil end
-    local best_uid, best_trail = nil, nil
+    local best_prio, best_uid, best_trail = -1, nil, nil
     for uid, pose in pairs(poses) do
         if pose and pose.trail then
-            if best_uid == nil or tostring(uid) < tostring(best_uid) then
-                best_uid, best_trail = uid, pose.trail
+            local pr = pose.trail.priority or 0
+            local suid = tostring(uid)
+            if pr > best_prio or (pr == best_prio and (best_uid == nil or suid < best_uid)) then
+                best_prio, best_uid, best_trail = pr, suid, pose.trail
             end
         end
     end
@@ -135,66 +107,82 @@ local function set_rot_z(node, deg)
     end
 end
 
-local function render_vfx(battle_front, frame, reduce_flash)
-    -- 1. Semantic radial glows (buff/debuff/shield/summon/transform/live causal skill — never empty-stage ghost gold)
+local function render_vfx(battle_front, frame, reduce_flash, sx, sy)
+    sx, sy = sx or 0, sy or 0
+    local q_alpha = common.quantize_alpha
+    -- 1. Soft radial skill/intent glows (SkillGlow1/2, strictly <= 2 concurrent, quantized alpha)
     local glows = frame and frame.glows or {}
     for i = 1, 2 do
         local node, g = battle_front:GetChild("SkillGlow" .. i), glows[i]
         if g and (g.alpha or 0) > 0.02 then
-            common.set_img_vis(node, true)
-            node:SetAnchoredPosition(map_x(g.x), common.COORDS.battle_y + 12)
+            ivis(node, true)
+            node:SetAnchoredPosition(map_x(g.x) + sx, common.COORDS.battle_y + 8 + sy)
             local sc = g.scale or 1
-            node:SetSizeDelta(110 * sc, 110 * sc)
-            local ga = math.max(0, math.min(1, g.alpha or 0.55))
+            node:SetSizeDelta(169 * sc, 135 * sc)
+            local ga = math.max(0, math.min(0.85, g.alpha or 0.55))
             if reduce_flash then ga = math.min(ga, 0.42) end
-            node.imageColor = common.hex(g.color or "#5CE676", math.floor(ga * 255))
+            node.imageColor = common.hex(g.color or "#FFE85C", q_alpha(ga))
         else
-            common.set_img_vis(node, false)
+            ivis(node, false)
         end
     end
 
-    -- 2. Differentiated comic clash starburst (normal warm gold vs heavy/lethal crimson-amber + reduceFlash attenuation)
-    local imp = frame and frame.impacts and frame.impacts[1]
+    -- 2. Differentiated comic clash starburst
+    local imp = nil
+    local impacts = frame and frame.impacts
+    if impacts and #impacts > 0 then
+        local best_score = -1
+        for i = 1, #impacts do
+            local cand = impacts[i]
+            local l1c = cand.layers and cand.layers[1]
+            local sc = (cand.heavy and 400 or 0) + (cand.lethal and 120 or 0) + ((cand.weight or 1) * 50)
+                + (cand.hitstop and 30 or 0) + math.floor((l1c and l1c.alpha or 0) * 20)
+            if sc > best_score then best_score, imp = sc, cand end
+        end
+    end
     local imp_out, imp_in = battle_front:GetChild("ImpactOuter"), battle_front:GetChild("ImpactInner")
     if imp then
-        local ix, iy = map_x(imp.x), common.COORDS.battle_y + 18
+        local ix, iy = map_x(imp.x) + sx, common.COORDS.battle_y + 12 + sy
         local l1 = imp.layers and imp.layers[1]
-        local heavy = imp.heavy == true or (imp.weight or 1) >= 3 or imp.lethal == true
-        local w1 = (l1 and (l1.w * 2.1) or 96) * (heavy and 1.12 or 1.0)
-        local raw_a = math.max(0.20, math.min(1, (l1 and l1.alpha or 0.85) * 1.2))
-        if reduce_flash and not imp.reducedFlash then raw_a = raw_a * 0.45 end
-        local a1 = math.floor(raw_a * 255)
-        local out_hex = heavy and "#FF4D36" or "#FF8C36"
+        local heavy = imp.heavy == true or (imp.weight or 1) >= 3
+        local med = (not heavy) and ((imp.weight or 1) == 2 or imp.lethal == true)
+        local w1 = (l1 and (l1.w * 2.12) or 96) * (heavy and 1.12 or (med and 1.05 or 1.0))
+        local raw_a = math.max(0.20, math.min(1, l1 and l1.alpha or 0.85))
+        if reduce_flash and not imp.reducedFlash then raw_a = math.min(raw_a * 0.42, 0.38) end
+        local a1 = q_alpha(raw_a)
+        local out_hex = (l1 and l1.color) or (heavy and "#FF4530" or (med and "#FF9F1C" or "#FFE234"))
         local in_hex = (reduce_flash or imp.reducedFlash) and "#FFE7B3" or "#FFFDF5"
-        common.set_img_vis(imp_out, true); common.set_img_vis(imp_in, true)
+        local prog = imp.progress or (imp.hitstop and 0.25 or 0.75)
+        local spin = heavy and (28 - prog * 54) or (med and (18 - prog * 36) or (12 - prog * 24))
+        ivis(imp_out, true); ivis(imp_in, true)
         imp_out:SetAnchoredPosition(ix, iy); imp_out:SetSizeDelta(w1, w1); imp_out.imageColor = common.hex(out_hex, a1)
         imp_in:SetAnchoredPosition(ix, iy); imp_in:SetSizeDelta(w1 * 0.62, w1 * 0.62); imp_in.imageColor = common.hex(in_hex, a1)
-        set_rot_z(imp_out, heavy and (imp.hitstop and 18 or -10) or (imp.hitstop and 8 or 0))
-        set_rot_z(imp_in, heavy and (imp.hitstop and -15 or 12) or 0)
+        set_rot_z(imp_out, spin)
+        set_rot_z(imp_in, -spin * 1.15)
     else
-        common.set_img_vis(imp_out, false); common.set_img_vis(imp_in, false)
+        ivis(imp_out, false); ivis(imp_in, false)
         set_rot_z(imp_out, 0); set_rot_z(imp_in, 0)
     end
 
-    -- 3. Ranged projectile (with directional rotZ) OR splash/buff/debuff directional arc OR lunge motion trail
+    -- 3. Ranged projectile / splash or buff arc / lunge streak
     local proj = frame and frame.projectiles and frame.projectiles[1]
     local arc = (not proj) and frame and frame.arcs and frame.arcs[1] or nil
-    local lunge_trail = (not proj) and (not arc) and find_active_lunge_trail(frame) or nil
+    local lunge_t = (not proj) and (not arc) and find_primary_lunge_trail(frame) or nil
     local p_core, p_trail = battle_front:GetChild("ProjCore"), battle_front:GetChild("ProjTrail")
     if proj then
-        common.set_img_vis(p_core, true)
-        p_core:SetAnchoredPosition(map_x(proj.x), common.COORDS.battle_y + (proj.y or 44) - 24)
+        ivis(p_core, true)
+        p_core:SetAnchoredPosition(map_x(proj.x) + sx, common.COORDS.battle_y + (proj.y or 44) - 24 + sy)
         p_core:SetSizeDelta(20, 20)
-        p_core.imageColor = common.hex(proj.color or "#FF8C3B", 255)
+        p_core.imageColor = common.hex(proj.color or "#FF9F1C", 255)
         set_rot_z(p_core, proj.rotZ or 0)
         if proj.trail then
-            common.set_img_vis(p_trail, true)
-            p_trail:SetAnchoredPosition(map_x(proj.trail.x), common.COORDS.battle_y + (proj.trail.y or 44) - 24)
+            ivis(p_trail, true)
+            p_trail:SetAnchoredPosition(map_x(proj.trail.x) + sx, common.COORDS.battle_y + (proj.trail.y or 44) - 24 + sy)
             p_trail:SetSizeDelta(36, 11)
-            p_trail.imageColor = common.hex("#FFD65E", 215)
+            p_trail.imageColor = common.hex("#FFE234", 224)
             set_rot_z(p_trail, proj.trail.rotZ or proj.rotZ or 0)
         else
-            common.set_img_vis(p_trail, false)
+            ivis(p_trail, false)
             set_rot_z(p_trail, 0)
         end
     elseif arc and (arc.alpha or 1) > 0.05 then
@@ -205,58 +193,57 @@ local function render_vfx(battle_front, frame, reduce_flash)
         local ax, ay = fx + (tx - fx) * u, ay0 + peak * u * (1 - u)
         local bx, by = fx + (tx - fx) * u2, ay0 + peak * u2 * (1 - u2)
         local arc_rot = math.atan(peak * (1 - 2 * u), (tx - fx)) * RAD2DEG
-        local a = math.floor(math.max(0, math.min(1, arc.alpha or 1)) * 255)
-        common.set_img_vis(p_core, true); common.set_img_vis(p_trail, true)
-        p_core:SetAnchoredPosition(map_x(ax), common.COORDS.battle_y + ay - 24)
+        local a = q_alpha(arc.alpha or 1)
+        ivis(p_core, true); ivis(p_trail, true)
+        p_core:SetAnchoredPosition(map_x(ax) + sx, common.COORDS.battle_y + ay - 24 + sy)
         p_core:SetSizeDelta(arc.kind == "splash" and 22 or 18, arc.kind == "splash" and 22 or 18)
-        p_core.imageColor = common.hex(arc.core or "#FFD166", a)
+        p_core.imageColor = common.hex(arc.core or "#FFE234", a)
         set_rot_z(p_core, arc_rot)
-        p_trail:SetAnchoredPosition(map_x(bx), common.COORDS.battle_y + by - 24)
-        p_trail:SetSizeDelta(38, 12); p_trail.imageColor = common.hex(arc.color or "#FF5A36", math.floor(a * 0.85))
+        p_trail:SetAnchoredPosition(map_x(bx) + sx, common.COORDS.battle_y + by - 24 + sy)
+        p_trail:SetSizeDelta(38, 12); p_trail.imageColor = common.hex(arc.color or "#FF5A36", q_alpha((arc.alpha or 1) * 0.85))
         set_rot_z(p_trail, arc_rot)
-    elseif lunge_trail and (lunge_trail.alpha or 0) > 0.05 then
-        common.set_img_vis(p_core, false)
-        common.set_img_vis(p_trail, true)
-        p_trail:SetAnchoredPosition(map_x(lunge_trail.x), common.COORDS.battle_y + (lunge_trail.y or 44) - 34)
-        p_trail:SetSizeDelta((lunge_trail.w or 52) * 1.35, (lunge_trail.h or 9) * 1.5)
-        local ta = math.max(0, math.min(1, lunge_trail.alpha or 0.68))
-        if reduce_flash then ta = ta * 0.65 end
-        p_trail.imageColor = common.hex(lunge_trail.color or "#FFD76B", math.floor(ta * 255))
+    elseif lunge_t and (lunge_t.alpha or 0) > 0.05 then
+        ivis(p_core, false)
+        ivis(p_trail, true)
+        p_trail:SetAnchoredPosition(map_x(lunge_t.x) + sx, common.COORDS.battle_y + (lunge_t.y or 44) - 34 + sy)
+        p_trail:SetSizeDelta((lunge_t.w or 48) * 1.18, (lunge_t.h or 8) * 1.15)
+        local ta = math.max(0, math.min(1, lunge_t.alpha or 0.48))
+        if reduce_flash then ta = ta * 0.60 end
+        p_trail.imageColor = common.hex(lunge_t.color or "#FFE234", q_alpha(ta))
         set_rot_z(p_trail, 0)
     else
-        common.set_img_vis(p_core, false); common.set_img_vis(p_trail, false)
+        ivis(p_core, false); ivis(p_trail, false)
         set_rot_z(p_core, 0); set_rot_z(p_trail, 0)
     end
 
-    -- 4. Summon dust puffs & shield-shatter shards (2 puffs)
+    -- 4. Symmetric 2-puff summon dust & shield-shatter shards
     local dusts = frame and frame.dusts or {}
     for i = 1, 2 do
         local node, d = battle_front:GetChild("Dust" .. i), dusts[i]
         if d then
-            common.set_img_vis(node, true)
-            node:SetAnchoredPosition(map_x(d.x), common.COORDS.battle_y - 26 + ((d.y or 40) - 40))
+            ivis(node, true)
+            node:SetAnchoredPosition(map_x(d.x) + sx, common.COORDS.battle_y - 38 + ((d.y or 40) - 40) + sy)
             node:SetSizeDelta((d.w or 14) * 1.7, (d.h or 10) * 1.7)
-            node.imageColor = common.hex(d.color or "#F5D8A3", math.floor(math.max(0, math.min(1, d.alpha or 0.8)) * 255))
+            node.imageColor = common.hex(d.color or "#F7E3BA", q_alpha(d.alpha or 0.8))
         else
-            common.set_img_vis(node, false)
+            ivis(node, false)
         end
     end
 
-    -- 5. Borderless bold-outline floating popups with floatY / scale / alpha (P1-2)
+    -- 5. Borderless bold-outline floating popups (720ms Group B lifetime)
     local pops = frame and frame.popups or {}
     for i = 1, 4 do
         local node, p = battle_front:GetChild("Pop" .. i), pops[i]
         if p and p.text and p.text ~= "" and (p.alpha or 1) > 0.04 then
-            common.set_img_vis(node, true)
-            node:SetAnchoredPosition(map_x(p.x), common.COORDS.battle_y + (p.y or 96) + (p.floatY or 0) + 22)
+            ivis(node, true)
+            node:SetAnchoredPosition(map_x(p.x) + sx, common.COORDS.battle_y + (p.y or 96) + (p.floatY or 0) + 22 + sy)
             local sc = p.scale or 1
             pcall(node.SetLocalScale, node, sc, sc, 1)
-            node.text = common.normalize_stat_text(p.text)
-            local a = math.floor(math.max(0, math.min(1, p.alpha or 1)) * 255)
-            local col = common.hex(POP_HEX[p.label] or POP_HEX.state, a)
+            common.set_ui_text(node, common.normalize_stat_text(p.text), p.label == "loss" and "damage" or "gain")
+            local col = common.hex(POP_HEX[p.label] or POP_HEX.state, q_alpha(p.alpha or 1))
             pcall(function() node.fontColor = col end)
         else
-            common.set_img_vis(node, false)
+            ivis(node, false)
         end
     end
 end
@@ -264,61 +251,203 @@ end
 local function render_life_count(stage, name, index, count, filled, x, width)
     local node = stage:GetChild(name)
     if count > 0 then
-        node:SetAnchoredPosition(x + 15 + width / 2, -322); node:SetSizeDelta(width, 39)
-        node.fontColor = C_LIFE_COUNT
+        node:SetAnchoredPosition(x + 12 + width / 2, -322); node:SetSizeDelta(width, 36)
+        pcall(function() node.fontColor = filled and C_CREAM or C_CREAM_MUTED end)
         node.text = "x" .. tostring(count)
-        common.set_life_heart(stage, index, filled, x, -322, 22)
+        common.set_life_heart(stage, index, filled, x, -322, 20)
     else
         common.set_life_heart(stage, index, nil)
     end
-    common.set_img_vis(node, count > 0)
+    ivis(node, count > 0)
 end
 
-local function render_player_tag(stage, tag, hud, team_name)
-    local lives = hud.lives or 0
-    local capacity = math.max(hud.max_lives or 0, lives)
-    local grouped = capacity > common.LIFE_HEART_SLOTS
-    -- Reserve room for the six-character name and the win count before the first heart.
-    local extra_width = team_name and 88 or 0
-    local width = (grouped and 656 or 284) + extra_width
-    local heart_x = -446 + extra_width
-    tag:SetAnchoredPosition(-602 + width / 2, -322); tag:SetSizeDelta(width, 38)
-    local wins_text = hud.wins_unknown and "—" or (tostring(hud.wins or 0) .. " 胜")
-    tag.text = string.format(" %s  %s", team_name or "我方阵容", wins_text)
+local function render_battle_huds(stage, battle_front, vm, bvm)
+    local hsnap = bvm.hud_snapshot
+    local phase_data = hsnap and (hsnap[bvm.hud_phase or "pre"] or hsnap.pre or hsnap.post) or nil
+    local p = phase_data and phase_data.player or nil
+    local e = phase_data and phase_data.enemy or nil
+    local fallback_hud = vm.hud or {}
 
+    local mode = (hsnap and hsnap.mode) or fallback_hud.mode or "arena"
+    local p_round = (p and p.round) or (hsnap and hsnap.round) or bvm.round or 1
+    local p_lives = p and p.lives
+    if not p then p_lives = fallback_hud.lives or 0 end
+    local p_max_lives = (p and p.max_lives) or fallback_hud.max_lives or 5
+    local p_wins_unk = (p and p.wins_unknown == true) or (p == nil and fallback_hud.wins_unknown == true)
+    local p_wins = (p and p.wins) or fallback_hud.wins or 0
+    local p_max_wins = (p and p.max_wins) or fallback_hud.max_wins or 10
+    local p_name = clip_name(vm.team_name or (p and p.name) or "我方阵容", 10)
+
+    -- Fixed bottom-left Player Battle HUD (-620..-124, Y=-322, H=46)
+    local top_hud = opt(stage, "TopHud")
+    local hud_l, hud_r = common.COORDS.battle_hud_left, common.COORDS.battle_hud_right
+    if top_hud then
+        local p_bg = opt(top_hud, "GoldBg")
+        if p_bg then
+            p_bg:SetAnchoredPosition(hud_l.x, -644); p_bg:SetSizeDelta(hud_l.w, common.COORDS.battle_hud_h)
+            p_bg.imageColor = C_HUD_DARK; ivis(p_bg, true)
+        end
+        local r_ico, r_val = opt(top_hud, "RoundIcon"), opt(top_hud, "RoundVal")
+        if r_ico then r_ico:SetAnchoredPosition(-596, -644); ivis(r_ico, true) end
+        if r_val then
+            r_val:SetAnchoredPosition(-558, -644); r_val:SetSizeDelta(42, 34)
+            r_val.text = tostring(p_round)
+            pcall(function() r_val.fontColor = C_CREAM end)
+            ivis(r_val, true)
+        end
+        local w_ico, w_val = opt(top_hud, "WinsIcon"), opt(top_hud, "WinsVal")
+        if not p_wins_unk then
+            if w_ico then w_ico:SetAnchoredPosition(-524, -644); ivis(w_ico, true) end
+            if w_val then
+                w_val:SetAnchoredPosition(-482, -644); w_val:SetSizeDelta(64, 34)
+                w_val.text = mode == "arena" and string.format("%d/%d", p_wins, p_max_wins) or tostring(p_wins)
+                pcall(function() w_val.fontColor = C_CREAM end)
+                ivis(w_val, true)
+            end
+        else
+            ivis(w_ico, false); ivis(w_val, false)
+        end
+    end
+
+    local capacity = math.max(p_max_lives, p_lives or 0)
+    local grouped = p_lives ~= nil and capacity > common.LIFE_HEART_SLOTS
+    local heart_x = p_wins_unk and -512 or -434
     if grouped then
-        render_life_count(stage, "WinVal", 1, lives, true, heart_x, 230)
-        render_life_count(stage, "Summary", 2, capacity - lives, false, -183 + extra_width, 220)
+        render_life_count(stage, "WinVal", 1, p_lives, true, heart_x, 42)
+        render_life_count(stage, "Summary", 2, capacity - p_lives, false, heart_x + 66, 42)
         for i = 3, common.LIFE_HEART_SLOTS do common.set_life_heart(stage, i, nil) end
-        return
+    else
+        ivis(stage:GetChild("WinVal"), false)
+        ivis(stage:GetChild("Summary"), false)
+        for i = 1, common.LIFE_HEART_SLOTS do
+            local filled
+            if p_lives ~= nil and i <= capacity then filled = i <= p_lives end
+            common.set_life_heart(stage, i, filled, heart_x + (i - 1) * 23, -322, 20)
+        end
     end
 
-    common.set_img_vis(stage:GetChild("WinVal"), false)
-    common.set_img_vis(stage:GetChild("Summary"), false)
-    for i = 1, common.LIFE_HEART_SLOTS do
-        local filled
-        if i <= capacity then filled = i <= lives end
-        common.set_life_heart(stage, i, filled, heart_x + (i - 1) * 27, -322, 22)
+    local p_tag = battle_front:GetChild("PlayerTag")
+    p_tag:SetAnchoredPosition(-218, -322); p_tag:SetSizeDelta(176, 36)
+    pcall(function() p_tag.fontColor = C_CREAM end)
+    p_tag.text = p_name
+
+    -- Fixed bottom-right Enemy Battle HUD (+124..+620, Y=-322, H=46; independent aligned columns)
+    local show_e_lives = e ~= nil and not e.lives_unknown and e.lives ~= nil
+    local show_e_wins = e ~= nil and not e.wins_unknown and e.wins ~= nil
+    local e_round = (e and e.round) or (hsnap and hsnap.round) or bvm.round or 1
+    local e_name = clip_name((e and e.name) or bvm.opponent_label or "镜像战队", 10)
+    if top_hud then
+        local e_bg = opt(top_hud, "LivesBg")
+        if e_bg then
+            e_bg:SetAnchoredPosition(hud_r.x, -644); e_bg:SetSizeDelta(hud_r.w, common.COORDS.battle_hud_h)
+            e_bg.imageColor = C_HUD_DARK; ivis(e_bg, true)
+        end
     end
+
+    local e_tag = battle_front:GetChild("EnemyTag")
+    e_tag:SetAnchoredPosition(232, -322); e_tag:SetSizeDelta(196, 36)
+    pcall(function() e_tag.fontColor = C_CREAM end)
+    e_tag.text = e_name
+
+    local eh_ico, eh_val = opt(battle_front, "EnemyHeartIcon"), opt(battle_front, "EnemyHeartVal")
+    local ew_ico, ew_val = opt(battle_front, "EnemyWinIcon"), opt(battle_front, "EnemyWinVal")
+    local er_ico, er_val = opt(battle_front, "EnemyRoundIcon"), opt(battle_front, "EnemyRoundVal")
+
+    if eh_ico then
+        ivis(eh_ico, show_e_lives)
+        if show_e_lives then eh_ico:SetAnchoredPosition(358, -322); common.apply_heart_sprite(eh_ico, true) end
+    end
+    if ew_ico then
+        ivis(ew_ico, show_e_wins)
+        if show_e_wins then ew_ico:SetAnchoredPosition(444, -322) end
+    end
+    if er_ico then
+        ivis(er_ico, true); er_ico:SetAnchoredPosition(538, -322)
+    end
+    if ew_val and er_val then
+        if eh_val then
+            ivis(eh_val, show_e_lives)
+            if show_e_lives then
+                eh_val:SetAnchoredPosition(394, -322)
+                if eh_val.SetSizeDelta then eh_val:SetSizeDelta(44, 34) end
+                eh_val.text = tostring(e.lives)
+            end
+        end
+        ivis(ew_val, show_e_wins)
+        if show_e_wins then
+            ew_val:SetAnchoredPosition(482, -322)
+            if ew_val.SetSizeDelta then ew_val:SetSizeDelta(50, 34) end
+            ew_val.text = tostring(e.wins)
+        end
+        ivis(er_val, true)
+        er_val:SetAnchoredPosition(578, -322)
+        if er_val.SetSizeDelta then er_val:SetSizeDelta(54, 34) end
+        er_val.text = tostring(e_round)
+    elseif eh_val then
+        ivis(eh_val, true)
+        eh_val:SetAnchoredPosition(578, -322)
+        if eh_val.SetSizeDelta then eh_val:SetSizeDelta(54, 34) end
+        eh_val.text = tostring(e_round)
+    end
+end
+
+local function apply_perk_icon(node, perk_id, x, y, shield_scale)
+    if not node then return end
+    local icon_id = perk_id and common.PERK_ICON_ID and common.PERK_ICON_ID[perk_id] or nil
+    if icon_id then
+        node:SetImage(Enum.ImageSource.StaticReference, icon_id)
+        node:SetAnchoredPosition(x, y)
+        node:SetSizeDelta(28, 28)
+        node.imageColor = C_WHITE
+        ivis(node, true)
+        local ps = shield_scale or 1
+        pcall(node.SetLocalScale, node, ps, ps, 1)
+    else
+        ivis(node, false)
+        pcall(node.SetLocalScale, node, 1, 1, 1)
+    end
+end
+
+-- World-space containers shaken during combat while keeping Stage, TopHud, 5-key playback,
+-- BattleMenu, bottom HUD, and Group 2 Overlays 100% stationary!
+local WORLD_SHAKE_LAYERS = {"SceneBg", "UnitBases", "PortraitPool", "TeamFront", "OfferFront"}
+
+local function apply_world_shake(stage, sx, sy)
+    if not stage then return end
+    stage:SetAnchoredPosition(0, 0)
+    for i = 1, #WORLD_SHAKE_LAYERS do
+        local layer = opt(stage, WORLD_SHAKE_LAYERS[i])
+        if layer then layer:SetAnchoredPosition(sx, sy) end
+    end
+end
+
+function M.reset_world_shake(stage)
+    apply_world_shake(stage, 0, 0)
+end
+
+local function set_key_bg(bf, name, col)
+    local n = opt(bf, name)
+    if n then n.imageColor = col end
 end
 
 function M.render(stage, pool, vm, pet_index, idle_clock)
     local bvm = vm.battle
     if not bvm or not bvm.active then return end
+    common.set_battle_front_mode(stage, "battle")
 
     local bases, team_front = stage:GetChild("UnitBases"), stage:GetChild("TeamFront")
     local offer_front, battle_front = stage:GetChild("OfferFront"), stage:GetChild("BattleFront")
-    common.set_vis(bases, true); common.set_vis(team_front, true)
-    common.set_vis(offer_front, true); common.set_vis(battle_front, true)
+    vis(bases, true); vis(team_front, true)
+    vis(offer_front, true); vis(battle_front, true)
 
     for i = 1, 2 do
-        common.set_img_vis(bases:GetChild("FoodFrame" .. i), false)
-        common.set_img_vis(common.opt_child(bases, "FoodPaper" .. i), false)
-        common.set_vis(offer_front:GetChild("Food" .. i), false)
+        ivis(bases:GetChild("FoodFrame" .. i), false)
+        ivis(opt(bases, "FoodPaper" .. i), false)
+        vis(offer_front:GetChild("Food" .. i), false)
     end
-    common.set_img_vis(bases:GetChild("RewardFrame"), false)
-    common.set_img_vis(common.opt_child(bases, "RewardPaper"), false)
-    common.set_vis(offer_front:GetChild("Reward1"), false)
+    ivis(bases:GetChild("RewardFrame"), false)
+    ivis(opt(bases, "RewardPaper"), false)
+    vis(offer_front:GetChild("Reward1"), false)
 
     local frame = bvm.frame
     local poses = frame and frame.poses or {}
@@ -327,11 +456,11 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
     local reduce_flash = settings ~= nil and (settings.reduce_flash == true or (settings.reduce_flash == nil and settings.screen_shake == false))
 
     local shake = frame and frame.shake
+    local shake_x, shake_y = 0, 0
     if shake and settings and settings.screen_shake ~= false then
-        stage:SetAnchoredPosition(shake.x or 0, shake.y or 0)
-    else
-        stage:SetAnchoredPosition(0, 0)
+        shake_x, shake_y = shake.x or 0, shake.y or 0
     end
+    apply_world_shake(stage, shake_x, shake_y)
 
     local function pose_flash(pose)
         local fa = pose.flashAlpha or 0
@@ -353,8 +482,7 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
         return (side == "enemy" and "be_slot_" or "bp_slot_") .. tostring(slot_index)
     end
 
-    local live_uids, live_count = {}, 0
-    local keep = {}
+    local live_uids, live_count, keep = {}, 0, {}
     for i = 1, 5 do
         local pu = p_units[i]
         if pu then
@@ -400,136 +528,137 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
         keep[unit_tag(g.old.side or "player", g.old.unit, g.old.slot or 1)] = "exit"
     end
 
-    if pool.begin_frame then
-        pool.begin_frame("battle", keep)
-    else
-        pool.clear_all()
-    end
+    if pool.begin_frame then pool.begin_frame("battle", keep) else pool.clear_all() end
 
-    -- 1. Render Player 5 battle units (left half, facing right)
+    -- 1 & 2. Render Player & Enemy actors frontline-first (P1, E1, P2, E2 -> Slot1..4 FlashOverlay fast path)
     for i = 1, 5 do
-        local u, bx = p_units[i], common.COORDS.battle_player_x[i]
-        local pad, card = bases:GetChild("TeamPad" .. i), team_front:GetChild("Team" .. i)
-        local pose = u and (u.uid ~= nil and poses[u.uid] or {}) or nil
-        if u and not pose.offscreen then
-            local dx, dy = (pose.dx or 0) * 1.25, pose.dy or 0
-            local airborne = pose.knockback == true
-            local breath = (not airborne and dx == 0 and dy == 0) and (0.02 * math.sin(t_idle * 5 + i)) or 0
-            if airborne then
-                common.set_img_vis(pad, false)
-                common.set_vis(card, false)
-            else
-                pad:SetAnchoredPosition(bx + dx, by - 36); pad:SetSizeDelta(100, 22)
-                pad.imageColor = C_SHADOW_MEADOW; common.set_img_vis(pad, true)
-
-                card:SetAnchoredPosition(bx + dx, by + dy); common.set_vis(card, true)
-                card:GetChild("Hit"):SetActive(false)
-                local lv = card:GetChild("LvPill")
-                lv:SetAnchoredPosition(0, 74); lv:SetSizeDelta(86, 34)
-                common.set_img_vis(lv, true)
-                lv.text = common.level_text(u.level, u.xp)
-                show_stats(card, true); sync_battle_badges(card)
-                card:GetChild("AtkVal").text, card:GetChild("HpVal").text = tostring(u.attack or 0), tostring(u.health or 0)
-                common.set_img_vis(card:GetChild("Name"), false)
-                local perk_node = card:GetChild("PerkTag")
-                perk_node:SetAnchoredPosition(-42, 38)
-                common.set_img_vis(perk_node, u.perk ~= nil)
-                if u.perk then
-                    perk_node.text = common.PERK_SHORT[u.perk] or u.perk_name or "装"
-                    local ps = pose.shieldScale or 1
-                    pcall(perk_node.SetLocalScale, perk_node, ps, ps, 1)
-                end
+        for s_idx = 1, 2 do
+            local is_enemy = s_idx == 2
+            local side = is_enemy and "enemy" or "player"
+            local u = is_enemy and e_units[i] or p_units[i]
+            local bx = is_enemy and common.COORDS.battle_enemy_x[i] or common.COORDS.battle_player_x[i]
+            local pad = bases:GetChild((is_enemy and "OfferFrame" or "TeamPad") .. i)
+            local card = is_enemy and offer_front:GetChild("Offer" .. i) or team_front:GetChild("Team" .. i)
+            if is_enemy then
+                local paper = opt(bases, "OfferPaper" .. i)
+                if paper then ivis(paper, false) end
+            elseif pad and pad.SetImage and Enum and Enum.ImageSource then
+                pad:SetImage(Enum.ImageSource.StaticReference, common.ICON_ID.circle)
             end
-            local shield_pulse = pose.shieldScale and (1 + (pose.shieldScale - 1) * 0.25) or 1
-            pool.place(unit_tag("player", u, i), u.art_id, u.art_kind, bx, by + 10, {
-                scale = 2.15, mirrored = false, allow_exit_fallback = airborne, dx = dx, dy = dy,
-                scaleX = ((pose.scaleX or 1) - breath * 0.6) * shield_pulse,
-                scaleY = ((pose.scaleY or 1) + breath) * shield_pulse,
-                rotZ = pose.rotZ or 0, flash = pose_flash(pose), opacity = pose.alpha or 1,
-            })
-        else
-            common.set_img_vis(pad, false); common.set_vis(card, false)
-        end
-    end
-
-    -- 2. Render Enemy 5 battle units (right half, mirrored facing left)
-    for i = 1, 5 do
-        local u, bx = e_units[i], common.COORDS.battle_enemy_x[i]
-        local pad, paper, card = bases:GetChild("OfferFrame" .. i), common.opt_child(bases, "OfferPaper" .. i), offer_front:GetChild("Offer" .. i)
-        if paper then common.set_img_vis(paper, false) end
-        local pose = u and (u.uid ~= nil and poses[u.uid] or {}) or nil
-        if u and not pose.offscreen then
-            local dx, dy = (pose.dx or 0) * 1.25, pose.dy or 0
-            local airborne = pose.knockback == true
-            local breath = (not airborne and dx == 0 and dy == 0) and (0.02 * math.sin(t_idle * 5 + i + 3)) or 0
-            if airborne then
-                common.set_img_vis(pad, false)
-                common.set_vis(card, false)
-            else
-                pad:SetImage(Enum.ImageSource.StaticReference, 100002)
-                pad:SetAnchoredPosition(bx + dx, by - 36); pad:SetSizeDelta(100, 22)
-                pad.imageColor = C_SHADOW_MESA; common.set_img_vis(pad, true)
-
-                card:SetAnchoredPosition(bx + dx, by + dy); common.set_vis(card, true)
-                card:GetChild("Hit"):SetActive(false)
-                common.set_img_vis(card:GetChild("FreezeIcon"), false)
-                common.set_img_vis(common.opt_child(card, "CoinIcon"), false)
-                common.set_img_vis(card:GetChild("Name"), false)
-                local tl, tr = card:GetChild("TopLeft"), card:GetChild("TopRight")
-                tl:SetAnchoredPosition(0, 74); tl:SetSizeDelta(86, 34)
-                pcall(function() tl.bgColor = C_LV_BG; tl.fontColor = C_LV_GOLD end)
-                common.set_img_vis(tl, true); tl.text = common.level_text(u.level, u.xp)
-                if u.perk then
-                    tr:SetAnchoredPosition(42, 38); tr:SetSizeDelta(46, 34)
-                    pcall(function() tr.bgColor = C_PERK_BG; tr.fontColor = C_PERK_TXT end)
-                    common.set_img_vis(tr, true); tr.text = common.PERK_SHORT[u.perk] or u.perk_name or "装"
-                    local ps = pose.shieldScale or 1
-                    pcall(tr.SetLocalScale, tr, ps, ps, 1)
+            local pose = u and (u.uid ~= nil and poses[u.uid] or {}) or nil
+            if u and not pose.offscreen then
+                local airborne = pose.knockback == true
+                local hl = (not airborne) and pose.highlighted == true
+                local dx = actor_dx(side, i, pose.dx)
+                local dy = (pose.dy or 0) + (hl and 7 or 0)
+                local breath = (not airborne and dx == 0 and dy == 0) and (0.02 * math.sin(t_idle * 5 + i + (is_enemy and 3 or 0))) or 0
+                if airborne then
+                    ivis(pad, false)
+                    vis(card, false)
                 else
-                    common.set_img_vis(tr, false)
+                    if is_enemy and pad.SetImage and Enum and Enum.ImageSource then
+                        pad:SetImage(Enum.ImageSource.StaticReference, common.ICON_ID.circle)
+                    end
+                    pad:SetAnchoredPosition(bx + dx, by - 48); pad:SetSizeDelta(94, 24)
+                    pad.imageColor = C_SHADOW_MEADOW; ivis(pad, true)
+
+                    card:SetAnchoredPosition(bx + dx, by + dy); vis(card, true)
+                    card:GetChild("Hit"):SetActive(false)
+                    local lv = is_enemy and card:GetChild("TopLeft") or card:GetChild("LvPill")
+                    lv:SetAnchoredPosition(0, 64); lv:SetSizeDelta(94, 34)
+                    pcall(function() lv.bgColor = C_LV_BG; lv.fontColor = C_LV_GOLD end)
+                    ivis(lv, true); lv.text = common.level_text(u.level, u.xp)
+                    if is_enemy then
+                        ivis(opt(card, "CoinIcon"), false)
+                        ivis(card:GetChild("TopRight"), false)
+                        apply_perk_icon(opt(card, "FreezeIcon"), u.perk, 40, 34, pose.shieldScale)
+                    else
+                        apply_perk_icon(opt(card, "PerkIcon"), u.perk, -40, 34, pose.shieldScale)
+                    end
+                    show_stats(card, true); sync_battle_badges(card)
+                    common.set_stat_val(card:GetChild("AtkVal"), u.attack or 0)
+                    common.set_stat_val(card:GetChild("HpVal"), u.health or 0)
                 end
-                show_stats(card, true); sync_battle_badges(card)
-                card:GetChild("AtkVal").text, card:GetChild("HpVal").text = tostring(u.attack or 0), tostring(u.health or 0)
+                local shield_pulse = pose.shieldScale and (1 + (pose.shieldScale - 1) * 0.58) or 1
+                local hl_sc = hl and 1.07 or 1
+                pool.place(unit_tag(side, u, i), u.art_id, u.art_kind, bx, by + 8, {
+                    scale = 2.15, mirrored = is_enemy, allow_exit_fallback = airborne, dx = dx, dy = dy,
+                    scaleX = ((pose.scaleX or 1) - breath * 0.6) * shield_pulse * hl_sc,
+                    scaleY = ((pose.scaleY or 1) + breath) * shield_pulse * hl_sc,
+                    rotZ = pose.rotZ or 0, flash = pose_flash(pose), flashColor = pose.flashColor, opacity = pose.alpha or 1,
+                })
+            else
+                ivis(pad, false); vis(card, false)
             end
-            local shield_pulse = pose.shieldScale and (1 + (pose.shieldScale - 1) * 0.25) or 1
-            pool.place(unit_tag("enemy", u, i), u.art_id, u.art_kind, bx, by + 10, {
-                scale = 2.15, mirrored = true, allow_exit_fallback = airborne, dx = dx, dy = dy,
-                scaleX = ((pose.scaleX or 1) - breath * 0.6) * shield_pulse,
-                scaleY = ((pose.scaleY or 1) + breath) * shield_pulse,
-                rotZ = pose.rotZ or 0, flash = pose_flash(pose), opacity = pose.alpha or 1,
-            })
-        else
-            common.set_img_vis(pad, false); common.set_vis(card, false)
         end
     end
 
-    -- 3. Render faint / knockback / swallow departing ghosts in deterministic order using all spare PortraitPool slots
+    -- 3. Continuous KO flyout / faint departing ghosts (exact actor_dx -> ZERO snap-back from impact pose!)
     for i = 1, ghost_limit do
         local g = ghost_list[i]
         local old, pose = g.old, g.pose
-        local u = old.unit
-        local side, slot_i = old.side or "player", old.slot or 1
+        local u, side, slot_i = old.unit, old.side or "player", old.slot or 1
         local bx = side == "enemy" and common.COORDS.battle_enemy_x[slot_i] or common.COORDS.battle_player_x[slot_i]
         if bx then
             local entry = pet_index and pet_index.by_id and pet_index.by_id[u.id]
-            pool.place(unit_tag(side, u, slot_i), entry and entry.art_id or u.id, entry and entry.art_kind or nil, bx, by + 10, {
+            pool.place(unit_tag(side, u, slot_i), entry and entry.art_id or u.id, entry and entry.art_kind or nil, bx, by + 8, {
                 scale = 2.15, mirrored = side == "enemy", allow_exit_fallback = true,
-                dx = (pose.dx or 0) * 1.25, dy = pose.dy or 0,
+                dx = actor_dx(side, slot_i, pose.dx), dy = pose.dy or 0,
                 scaleX = pose.scaleX or 1, scaleY = pose.scaleY or 1,
-                rotZ = pose.rotZ or 0, flash = pose_flash(pose), opacity = pose.alpha or 1,
+                rotZ = pose.rotZ or 0, flash = pose_flash(pose), flashColor = pose.flashColor, opacity = pose.alpha or 1,
             })
         end
     end
     if pool.end_frame then pool.end_frame() end
 
-    -- 4. Playback bar, narrative banner, bottom team pills, and VFX
-    battle_front:GetChild("BtnPauseLabel").text = bvm.paused and "继续" or "暂停"
-    battle_front:GetChild("BtnSpeedLabel").text = tostring(bvm.speed or 1) .. "x"
-    battle_front:GetChild("EventText").text = format_event_banner(bvm, pet_index)
-    render_player_tag(stage, battle_front:GetChild("PlayerTag"), vm.hud or {}, vm.team_name)
-    battle_front:GetChild("EnemyTag").text = "对手 " .. tostring(bvm.opponent_label or "镜像战队")
+    -- 4. 5-Key Playback Bar (REWIND / PAUSE-PLAY / AUTOPLAY / SPEED / SKIP)
+    local is_paused = bvm.paused == true
+    local auto_on = bvm.auto_play ~= false
+    local sp = bvm.speed or 1
+    set_key_bg(battle_front, "BtnPrevBg", C_KEY_IDLE)
+    set_key_bg(battle_front, "BtnPauseBg", is_paused and C_KEY_ACTIVE or C_KEY_IDLE)
+    set_key_bg(battle_front, "BtnNextBg", auto_on and C_KEY_IDLE or C_KEY_MANUAL)
+    set_key_bg(battle_front, "BtnSpeedBg", sp > 1 and C_KEY_ACTIVE or C_KEY_IDLE)
+    set_key_bg(battle_front, "BtnSkipBg", C_KEY_IDLE)
 
-    render_vfx(battle_front, frame, reduce_flash)
+    local pause_ico = opt(battle_front, "BtnPauseIcon")
+    if pause_ico then
+        pause_ico:SetImage(Enum.ImageSource.StaticReference, is_paused and common.ICON_ID.play or common.ICON_ID.pause)
+    end
+    local pause_lbl = opt(battle_front, "BtnPauseLabel")
+    common.set_ui_text(pause_lbl, is_paused and "继续" or "暂停", "button")
+    local next_ico = opt(battle_front, "BtnNextIcon")
+    if next_ico then
+        local icon = auto_on and common.ICON_ID.battle_repeat or common.ICON_ID.battle_step
+        if next_ico.imageId ~= icon then next_ico:SetImage(Enum.ImageSource.StaticReference, icon) end
+        next_ico.imageColor = auto_on and C_CREAM or C_KEY_YELLOW
+    end
+    local next_lbl = opt(battle_front, "BtnNextLabel")
+    if next_lbl then
+        common.set_ui_text(next_lbl, auto_on and "自动开" or "手动步", "button")
+        pcall(function() next_lbl.fontColor = auto_on and C_CREAM or C_KEY_YELLOW end)
+    end
+    common.set_ui_text(battle_front:GetChild("BtnSpeedLabel"), tostring(sp) .. "x 速", "button")
+
+    local ev_node = battle_front:GetChild("EventText")
+    local banner = format_event_banner(bvm)
+    local coach = vm.coach
+    local coach_on = coach ~= nil and coach.active == true and coach.text and coach.text ~= ""
+    if coach_on then
+        ev_node.text = banner and (banner .. "\n" .. coach.text) or coach.text
+        pcall(function() ev_node.bgColor = C_COACH_BG; ev_node.fontColor = C_INK end)
+        ivis(ev_node, true)
+    elseif banner then
+        ev_node.text = banner
+        pcall(function() ev_node.bgColor = C_EVENT_DARK; ev_node.fontColor = C_CREAM end)
+        ivis(ev_node, true)
+    else
+        ev_node.text = ""
+        ivis(ev_node, false)
+    end
+
+    render_battle_huds(stage, battle_front, vm, bvm)
+    render_vfx(battle_front, frame, reduce_flash, shake_x, shake_y)
 end
 
 return M

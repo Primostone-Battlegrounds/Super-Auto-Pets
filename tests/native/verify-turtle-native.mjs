@@ -12,11 +12,19 @@ import {
   turtleInterface,
   turtleModules,
   turtleOnlineGraphs,
+  turtleOverlayInterface,
   turtleScript,
   turtleSeed,
   turtleSoloGraphNames,
 } from '../../platform/turtle-native.mjs';
-import { GIL_BUDGET_BYTES, MAX_DIRECT_CHILDREN, WIDGET_BUDGET_CAP } from '../../platform/turtle_layout.mjs';
+import {
+  GIL_BUDGET_BYTES,
+  MAX_DIRECT_CHILDREN,
+  OVERLAY_WIDGET_BUDGET_CAP,
+  TOTAL_WIDGET_BUDGET_CAP,
+  WIDGET_BUDGET_CAP,
+} from '../../platform/turtle_layout.mjs';
+import { achievementNodeIds, verifyAchievementReadback } from './achievement-readback.mjs';
 import { assertAssemblySourceLimits, gilListAudit } from './gil-list-limits.mjs';
 import { initialAcceptance } from '../../scripts/acceptance-gate.mjs';
 import { readDesign } from '../../scripts/design-contract.mjs';
@@ -54,6 +62,16 @@ for (let i = 0; i < flagArgs.length; i += 1) {
 assert.ok(checkoutArg && scratch && lua53 && output,
   'Usage: node tests/native/verify-turtle-native.mjs <MCP checkout> <scratch> <Lua 5.3> <new Turtle package dir> [--solo|--formal|--with-friend|--delivery] [--base-gil <path>] [--apply-achievements]');
 
+const approvedBaseGil = achievementConfig.approvedBaseGil;
+const configuredSerials = achievementConfig.achievements.map(({ key, serial }) => ({ key, serial }));
+if (applyAchievementsFlag) {
+  assert.ok(baseGilArg, '--apply-achievements requires --base-gil');
+  // The checked-in configuration must attest to a reviewed base and its five slot assignments.
+  assert.ok(approvedBaseGil, '--apply-achievements requires an approvedBaseGil mapping in platform/achievement-config.json');
+  assert.deepEqual(approvedBaseGil.serials, configuredSerials, 'Approved achievement mapping does not match the configured slots');
+}
+const enableAchievements = !baseGilArg || applyAchievementsFlag;
+
 const identified = profileFlag !== undefined;
 const friendDuel = profileFlag === '--with-friend' || profileFlag === '--delivery';
 const buildConfig = resolveTurtleBuildConfig({ friendDuel });
@@ -80,6 +98,9 @@ const defaultFixtureHash = 'b8aa63c8e6c5c24964784842329a37adeb60d50c2f56272f6cc5
 const fixture = baseGilArg ? fs.realpathSync(baseGilArg) : path.join(checkout, 'tests/fixtures/editor-2026-10-26-shapes.gil');
 const fixtureHash = sha256(fs.readFileSync(fixture));
 if (!baseGilArg) assert.equal(fixtureHash, defaultFixtureHash);
+if (applyAchievementsFlag) {
+  assert.equal(fixtureHash, approvedBaseGil.sourceSha256, '--base-gil SHA-256 does not match the approved achievement mapping');
+}
 
 const lua54 = process.env.LUA54 || 'lua5.4';
 const versions = [lua53, lua54].map(lua => execFileSync(lua, ['-E', '-v'], { encoding: 'utf8' }).trim());
@@ -118,8 +139,10 @@ for (const s of allScriptSpecs) {
   totalLuaBytes += bytes;
 }
 assert.ok(totalLuaBytes <= 800_000, `Total multi-script Lua exceeds 800KB budget (${totalLuaBytes})`);
-assert.ok(bundle.layoutMetrics.total <= WIDGET_BUDGET_CAP, `Control count exceeds ${WIDGET_BUDGET_CAP} v3 budget (${bundle.layoutMetrics.total})`);
-assert.ok(bundle.layoutMetrics.maxChildren <= MAX_DIRECT_CHILDREN, `Max children exceeds ${MAX_DIRECT_CHILDREN} budget (${bundle.layoutMetrics.maxChildren})`);
+assert.ok(bundle.layoutMetrics.total <= WIDGET_BUDGET_CAP, `Primary control count exceeds ${WIDGET_BUDGET_CAP} budget (${bundle.layoutMetrics.total})`);
+assert.ok(bundle.overlayLayoutMetrics.total <= OVERLAY_WIDGET_BUDGET_CAP, `Overlay control count exceeds ${OVERLAY_WIDGET_BUDGET_CAP} budget (${bundle.overlayLayoutMetrics.total})`);
+assert.ok(bundle.totalControlCount <= TOTAL_WIDGET_BUDGET_CAP, `Combined dual-group control count exceeds ${TOTAL_WIDGET_BUDGET_CAP} budget (${bundle.totalControlCount})`);
+assert.ok(bundle.maxChildren <= MAX_DIRECT_CHILDREN, `Max children exceeds ${MAX_DIRECT_CHILDREN} budget (${bundle.maxChildren})`);
 
 fs.mkdirSync(scratch, { recursive: true });
 const workspace = fs.mkdtempSync(path.join(fs.realpathSync(scratch), 'auto-pets-turtle-v4-'));
@@ -145,6 +168,24 @@ async function stage(name, args) {
   return result;
 }
 
+const baseAchievementInspect = baseGilArg ? await call('scene_inspect_achievements') : undefined;
+if (baseAchievementInspect) assert.equal(baseAchievementInspect.sourceSha256, fixtureHash);
+if (applyAchievementsFlag) {
+  assert.equal(baseAchievementInspect.editorVersion, 'CNRELWin7.2.0', 'Achievement binding requires CNRELWin7.2.0');
+  assert.equal(baseAchievementInspect.levelIdentity, approvedBaseGil.levelIdentity, '--base-gil level identity does not match the approved achievement mapping');
+}
+
+function compareAchievementDomains(before, after) {
+  const pinned = ({ mapPath, sourceSha256, levelIdentity }) => ({ mapPath, sourceSha256, levelIdentity });
+  return service.compareAchievementRoundtrip({ candidate: pinned(before), readback: pinned(after) });
+}
+
+async function assertAchievementDomainUnchanged(before, after) {
+  const { candidate, readback, levelIdentityChanged } = await compareAchievementDomains(before, after);
+  assert.equal(levelIdentityChanged, false, 'Base GIL level identity changed during staging');
+  assert.equal(readback.domainSha256, candidate.domainSha256, 'Base GIL achievement domain changed during staging');
+}
+
 const integers = names => names.map(name => ({ name, type: 'integer', value: 0 }));
 
 if (!baseGilArg) {
@@ -158,21 +199,12 @@ for (const [key, name] of Object.entries(graphNameMap)) {
   ids[key] = (await stage('scene_add_graph', { name, attachTo: 'stage' })).graphId;
 }
 
-const baseAchInspect = await call('scene_inspect_achievements');
-const registeredOrdinary = baseAchInspect.configuration?.ordinary ?? [];
-const canBindNativeAchievements = Boolean(baseGilArg)
-  && baseAchInspect.editorVersion === 'CNRELWin7.2.0'
-  && registeredOrdinary.length >= achievementConfig.achievements.length;
-if (applyAchievementsFlag) {
-  assert.ok(canBindNativeAchievements,
-    `--apply-achievements requires a CNRELWin7.2.0 --base-gil with >= ${achievementConfig.achievements.length} registered ordinary achievement slots (found editorVersion=${baseAchInspect.editorVersion}, ordinary=${registeredOrdinary.length})`);
-}
-
 const online = turtleOnlineGraphs(lua53, lua54, parse, ids, {
   friendDuel,
   catalogProfile: 'release',
   buildStartupLog,
-  useAchievementBindings: canBindNativeAchievements,
+  enableAchievements,
+  useAchievementBindings: applyAchievementsFlag,
 });
 assert.deepEqual(online.players, buildConfig.players);
 if (catalog && friendDuel) {
@@ -192,17 +224,15 @@ for (const [name, parameters] of Object.entries(online.signals)) {
   await stage('scene_add_signal', { name, parameters });
 }
 
-let achievementRegistration = 'graph_wired_pending_official_5slot_base_gil';
-let boundSerials = achievementConfig.achievements.map(({ key, serial }) => ({ key, serial }));
+let achievementRegistration = baseGilArg
+  ? 'disabled_for_base_gil'
+  : 'graph_wired_pending_official_5slot_base_gil';
+const boundSerials = enableAchievements ? configuredSerials : [];
+let appliedAchievementInspect;
 for (const { graphId, code } of online.graphs) assertAssemblySourceLimits(graphId, code, ts);
-if (canBindNativeAchievements) {
+if (applyAchievementsFlag) {
   const preApplyInspect = await call('scene_inspect_achievements');
-  const availableSerials = preApplyInspect.configuration.ordinary.map(row => row.serial).sort((a, b) => a - b);
-  const preferredExact = achievementConfig.achievements.every(entry => availableSerials.includes(entry.serial));
-  boundSerials = achievementConfig.achievements.map((entry, idx) => ({
-    key: entry.key,
-    serial: preferredExact ? entry.serial : availableSerials[idx],
-  }));
+  await assertAchievementDomainUnchanged(baseAchievementInspect, preApplyInspect);
   const mapping = {
     sourceSha256: preApplyInspect.sourceSha256,
     levelIdentity: preApplyInspect.levelIdentity,
@@ -217,6 +247,7 @@ if (canBindNativeAchievements) {
     mapping,
     definitions,
   });
+  appliedAchievementInspect = await call('scene_inspect_achievements');
   await stage('write_graphs', {
     graphs: online.graphs.map(({ graphId, code }) => ({ graphId, code })),
     achievementBindings: appliedAch.mapping,
@@ -229,14 +260,48 @@ if (canBindNativeAchievements) {
 for (const s of allScriptSpecs) {
   await stage('scene_set_client_script', s);
 }
-const built = await stage('scene_add_client_ui', {
+const builtPrimary = await stage('scene_add_client_ui', {
   ...bundle.layout,
   script: { name: turtleScript, values: { seed: turtleSeed } },
+  outputName: 'super-auto-pets-turtle-v3-primary',
+});
+assert.equal(builtPrimary.offPhoneCanvas, undefined, `Primary offPhoneCanvas detected: ${JSON.stringify(builtPrimary.offPhoneCanvas)}`);
+const builtPrimaryCount = (builtPrimary.controls?.length ?? 0) + 1;
+assert.ok(builtPrimaryCount <= WIDGET_BUDGET_CAP, `Primary built control count exceeds ${WIDGET_BUDGET_CAP} budget: ${builtPrimaryCount}`);
+
+const builtOverlay = await stage('scene_add_client_ui', {
+  ...bundle.overlayLayout,
   outputName: 'super-auto-pets-turtle-v3',
 });
-assert.equal(built.offPhoneCanvas, undefined, `offPhoneCanvas detected: ${JSON.stringify(built.offPhoneCanvas)}`);
-const builtControlCount = (built.controls?.length ?? 0) + 1;
-assert.ok(builtControlCount <= WIDGET_BUDGET_CAP, `Built control count exceeds ${WIDGET_BUDGET_CAP} v3 budget: ${builtControlCount}`);
+assert.equal(builtOverlay.offPhoneCanvas, undefined, `Overlay offPhoneCanvas detected: ${JSON.stringify(builtOverlay.offPhoneCanvas)}`);
+const builtOverlayCount = (builtOverlay.controls?.length ?? 0) + 1;
+assert.ok(builtOverlayCount <= OVERLAY_WIDGET_BUDGET_CAP, `Overlay built control count exceeds ${OVERLAY_WIDGET_BUDGET_CAP} budget: ${builtOverlayCount}`);
+const builtTotalCount = builtPrimaryCount + builtOverlayCount;
+assert.ok(builtTotalCount <= TOTAL_WIDGET_BUDGET_CAP, `Combined built control count exceeds ${TOTAL_WIDGET_BUDGET_CAP} budget: ${builtTotalCount}`);
+const builtControlCount = builtPrimaryCount;
+
+let achievementDefinitionReadback;
+if (baseAchievementInspect) {
+  const finalInspect = await call('scene_inspect_achievements');
+  await assertAchievementDomainUnchanged(appliedAchievementInspect ?? baseAchievementInspect, finalInspect);
+  if (applyAchievementsFlag) {
+    const { ordinary } = await compareAchievementDomains(baseAchievementInspect, finalInspect);
+    assert.deepEqual(ordinary.added, [], 'Unexpected ordinary achievement additions');
+    assert.deepEqual(ordinary.removed, [], 'Unexpected ordinary achievement removals');
+    assert.ok(ordinary.changed.every(serial => boundSerials.some(bound => bound.serial === serial)),
+      'Unmapped ordinary achievement changed');
+    const originalConfiguration = baseAchievementInspect.configuration;
+    const expectedDefinitions = originalConfiguration.ordinary.map(row => {
+      const definition = achievementConfig.achievements.find(entry => entry.serial === row.serial);
+      if (!definition) return row;
+      const { name, description, threshold } = definition;
+      return { ...row, name, description, threshold };
+    });
+    assert.deepEqual(finalInspect.configuration, { ...originalConfiguration, ordinary: expectedDefinitions },
+      'Final achievement configuration differs from the approved definition updates');
+    achievementDefinitionReadback = ordinary;
+  }
+}
 
 // Verify exact player count (1..1 vs 1..2) and same level/save GUID!
 const { players } = scene.listRespawnPoints({ mapPath });
@@ -355,7 +420,15 @@ for (const [name, key] of Object.entries(uplinkTargets)) {
   uplink[name] = { listener: listener.nodeIndex, signalSourcePin: 2, sendPins, monitorPins };
 }
 
-// Binary-readback verify all 5 native achievement nodes: queryIfAchievementIsCompleted (644) & setAchievementProgressTally (645)
+// Only the lobby may carry achievement nodes when explicitly bound.
+if (baseGilArg) {
+  for (const [key, nodes] of decodedGraphs) {
+    if (applyAchievementsFlag && key === 'lobby') continue;
+    assert.ok(nodes.every(node => !achievementNodeIds.includes(node.genericId?.nodeId)),
+      `Unexpected native achievement node in ${key}`);
+  }
+}
+// Validate queryIfAchievementIsCompleted (644) and setAchievementProgressTally (645) counts and serials.
 const expectedAchPerSerial = friendDuel ? 2 : 1;
 const queryAchNodes = lobbyNodes.filter(node => node.genericId?.nodeId === 644);
 const setAchNodes = lobbyNodes.filter(node => node.genericId?.nodeId === 645);
@@ -368,6 +441,24 @@ const expectedAchSerialList = boundSerials.flatMap(({ serial }) =>
   Array.from({ length: expectedAchPerSerial }, () => serial)).sort((a, b) => a - b);
 assert.deepEqual(readAchSerials(queryAchNodes), expectedAchSerialList, 'queryIfAchievementIsCompleted serial mismatch');
 assert.deepEqual(readAchSerials(setAchNodes), expectedAchSerialList, 'setAchievementProgressTally serial mismatch');
+let achievementRouteReadback;
+if (applyAchievementsFlag) {
+  const routes = (friendDuel ? ['AP_AchievementUnlock', 'AP_AuthAction'] : ['AP_AchievementUnlock']).map(name => {
+    const monitorId = getSignal(name).nodeIds.monitor.nodeId;
+    const pins = readDefinitionPins(monitorId, 103, 3);
+    const slotPin = pins.find(pin => pin.name === (name === 'AP_AuthAction' ? 'p1' : 'slotIndex')).index;
+    const kindPin = name === 'AP_AuthAction' ? pins.find(pin => pin.name === 'kind').index : undefined;
+    return { name, monitorId, slotPin, kindPin };
+  });
+  const [{ field }] = graphIndex.get(ids.lobby);
+  const concreteIds = new Map();
+  for (const { id, data } of fields(payload.subarray(field.dataStart, field.dataEnd))) {
+    if (id !== 3) continue;
+    const concrete = one(data, 3);
+    if (concrete) concreteIds.set(Number(one(data, 1, 0)), Number(one(concrete, 5, 0)));
+  }
+  achievementRouteReadback = verifyAchievementReadback(lobbyNodes, achievementConfig.achievements, routes, concreteIds);
+}
 const achievementNodeSummary = {
   registration: achievementRegistration,
   queryNodeId: 644,
@@ -375,6 +466,7 @@ const achievementNodeSummary = {
   queryNodeCount: queryAchNodes.length,
   setNodeCount: setAchNodes.length,
   boundSerials,
+  ...(applyAchievementsFlag && { routes: achievementRouteReadback, definitions: achievementDefinitionReadback }),
 };
 
 let lobbyPins = { uplink };
@@ -460,19 +552,27 @@ if (identified) {
 }
 
 const { interface: ui, ids: controlIds } = await call('scene_get_client_ui', { ui: turtleInterface });
+const { interface: overlayUi, ids: overlayIds } = await call('scene_get_client_ui', { ui: turtleOverlayInterface });
+assert.equal(Object.keys(controlIds).length - 1, builtPrimaryCount, 'Primary GIL readback control count mismatch');
+assert.equal(Object.keys(overlayIds).length - 1, builtOverlayCount, 'Overlay GIL readback control count mismatch');
 const modeHits = Object.keys(controlIds).filter(name => /^Stage\/LobbyFront\/Btn(?:Arena|Duel|Room)Hit$/u.test(name)).sort();
 assert.deepEqual(modeHits, buildConfig.lobbyModeHits, 'Lobby mode hit controls must match compile-time friendDuel switch');
-// Both Friend OFF and Friend ON MUST preserve all 5 full Turtle Pack Petpedia tabs!
-const tabs = Object.keys(controlIds).filter(name => /^Stage\/PetpediaFront\/Tab\w+Hit$/u.test(name)).sort();
+// Both Friend OFF and Friend ON MUST preserve all 6 Baton 2 Turtle Pack Petpedia tabs under Stage2!
+const tabs = Object.keys(overlayIds).filter(name => /^Stage2\/PetpediaFront\/CodexTabs\/Tab\w+Hit$/u.test(name)).sort();
 assert.deepEqual(tabs, [
-  'Stage/PetpediaFront/TabFoodsHit',
-  'Stage/PetpediaFront/TabPerksHit',
-  'Stage/PetpediaFront/TabPetsHit',
-  'Stage/PetpediaFront/TabRareHit',
-  'Stage/PetpediaFront/TabTokensHit',
+  'Stage2/PetpediaFront/CodexTabs/TabAllHit',
+  'Stage2/PetpediaFront/CodexTabs/TabFoodsHit',
+  'Stage2/PetpediaFront/CodexTabs/TabPerksHit',
+  'Stage2/PetpediaFront/CodexTabs/TabPetsHit',
+  'Stage2/PetpediaFront/CodexTabs/TabRareHit',
+  'Stage2/PetpediaFront/CodexTabs/TabTokensHit',
 ]);
 assert.deepEqual(ui.scripts, [{ name: turtleScript, values: { seed: turtleSeed } }]);
-for (const f of ['showCursor', 'blockCursor', 'blockKeys']) assert.equal(ui[f], bundle.layout[f], f);
+assert.deepEqual(overlayUi.scripts ?? [], [], 'AutoPetsTurtleV3Overlay must be scriptless (0 scripts)');
+for (const f of ['showCursor', 'blockCursor', 'blockKeys']) {
+  assert.equal(Boolean(ui[f]), Boolean(bundle.layout[f]), `primary.${f}`);
+  assert.equal(Boolean(overlayUi[f]), Boolean(bundle.overlayLayout[f]), `overlay.${f}`);
+}
 
 const diagnosticsScoped = await call('scene_check_client', { scripts: expectedScriptNames });
 assert.equal(diagnosticsScoped.errors, 0, `Client check errors: ${JSON.stringify(diagnosticsScoped.problems)}`);
@@ -657,7 +757,7 @@ const build = {
     deliveryFilename: installFilename,
     sourceTree,
     modeHits,
-    officialAcceptance: 'pending',
+    source_sha: sourceRevision,
   }),
   achievementRegistration,
   achievementNodes: achievementNodeSummary,
@@ -669,7 +769,11 @@ const build = {
   sha256: hash,
   bytes: inspected.bytes,
   controlCount: builtControlCount,
-  maxChildren: bundle.layoutMetrics.maxChildren,
+  overlayControlCount: builtOverlayCount,
+  totalControlCount: builtTotalCount,
+  maxChildren: bundle.maxChildren,
+  primaryMaxChildren: bundle.layoutMetrics.maxChildren,
+  overlayMaxChildren: bundle.overlayLayoutMetrics.maxChildren,
   totalLuaBytes,
   scriptSizes,
   players,
@@ -692,7 +796,7 @@ fs.writeFileSync(path.join(output, 'BUILD.json'), buildJson);
 const files = [gil, 'BUILD.json', 'MCP-FIXTURE-LICENSE.txt'];
 if (identified) {
   fs.copyFileSync(new URL('../../platform/GAME.md', import.meta.url), path.join(output, 'README.md'));
-  fs.writeFileSync(path.join(output, 'ACCEPTANCE.json'), JSON.stringify(initialAcceptance(build, buildJson), null, 2) + '\n');
+  fs.writeFileSync(path.join(output, 'ACCEPTANCE.json'), JSON.stringify(initialAcceptance(build, buildJson, release.scope), null, 2) + '\n');
   files.push('README.md', 'ACCEPTANCE.json');
   console.log(buildStartupLog);
 }
@@ -702,7 +806,7 @@ fs.writeFileSync(path.join(output, 'SHA256SUMS'),
 console.log(`Turtle v4 GIL: ${path.join(output, gil)} (${hash})`);
 console.log(`Config: friendDuel=${friendDuel}, players=${players.min}..${players.max}, stageGuid=${attached.guid}, modes=${buildConfig.modes.join(',')}`);
 console.log(`Achievements: ${achievementRegistration} (query644=${queryAchNodes.length}, set645=${setAchNodes.length}, serials=${boundSerials.map(s => s.serial).join(',')})`);
-console.log(`Controls: ${builtControlCount}/${WIDGET_BUDGET_CAP} (maxChildren=${bundle.layoutMetrics.maxChildren}/${MAX_DIRECT_CHILDREN}), GIL=${(inspected.bytes / 1024).toFixed(1)}KB`);
+console.log(`Controls: G1=${builtPrimaryCount}/${WIDGET_BUDGET_CAP} (maxCh=${bundle.layoutMetrics.maxChildren}), G2=${builtOverlayCount}/${OVERLAY_WIDGET_BUDGET_CAP} (maxCh=${bundle.overlayLayoutMetrics.maxChildren}), Total=${builtTotalCount}/${TOTAL_WIDGET_BUDGET_CAP}, GIL=${(inspected.bytes / 1024).toFixed(1)}KB`);
 console.log(`Graphs (${graphs.length}):`, graphs.map(g => `${g.name}=${g.nodeCount}n/${g.editorCount}w`).join(', '));
 console.log(`Signals (${Object.keys(online.signals).length}): ${Object.keys(online.signals).sort().join(', ')}`);
 console.log(`Scripts (${totalLuaBytes} B):`, scriptSizes);

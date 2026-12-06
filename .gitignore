@@ -1,5 +1,6 @@
 __pycache__/
 *.pyc
+build/*.gil
 art_work/fit_ready/
 art_work/drafts/
 art_work/scratch/
@@ -7,5 +8,15 @@ art_work/cache/
 art_work/rollout/_fit_ready/
 art_work/rollout/batch_*_qa.png
 art_work/rollout/batch_*_metrics.json
+/build/evidence/
+/build/marketing/
+/docs/evidence/golden-art/*.png
+/docs/evidence/golden-juice/*.gif
+/docs/evidence/golden-juice/*.mp4
+/docs/evidence/golden-juice/*.png
+/docs/evidence/golden-ui/*.png
+/docs/evidence/sim-shop-juice/*.gif
+/docs/evidence/sim-shop-juice/*.png
+/docs/media/turtle-*-atlas.png
+/docs/media/v3-battle-storyboard.png
 /scripts/quality/node_modules/
-/build/

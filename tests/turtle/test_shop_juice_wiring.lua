@@ -103,6 +103,8 @@ local function make_mock_stage()
         make_node("HpFace"), make_node("HpVal"), make_node("Name"), make_node("Hit"),
     })
 
+    local preview_layers = {}
+    for l = 1, 44 do preview_layers[l] = make_node("Layer" .. l) end
     local shop_front = make_node("ShopFront", 0, 0, 1280, 720, {
         make_node("FrontSign"), make_node("ShelfSign"),
         make_node("BtnFoodNextLabel"), make_node("BtnFoodNextHit"),
@@ -111,11 +113,17 @@ local function make_mock_stage()
             make_node("TipTierBg"), make_node("TipTierVal"),
             make_node("TipCoinIcon"), make_node("TipCoinVal"),
             make_node("Body"),
+            make_node("PreviewBg"), make_node("PreviewPortrait", 0, 0, 76, 76, preview_layers),
+            make_node("PreviewName"), make_node("PreviewDesc"),
+            make_node("PreviewAtkFace"), make_node("PreviewAtkVal"),
+            make_node("PreviewHpFace"), make_node("PreviewHpVal"),
+            make_node("PreviewPerkIcon"),
         }),
         make_node("BtnRerollBg"), make_node("BtnRerollLabel"), make_node("BtnRerollHit"),
-        make_node("BtnFreezeBg"), make_node("BtnFreezeLabel"), make_node("BtnFreezeHit"),
-        make_node("BtnSellBg"), make_node("BtnSellLabel"), make_node("BtnSellHit"),
-        make_node("ToastBar", 132, -314, 412, 48),
+        make_node("BtnCtxActionBg"), make_node("BtnCtxActionLabel"), make_node("BtnCtxActionHit"),
+        make_node("BtnSellCoin"),
+        make_node("ToastBg", 70, -314, 590, 58),
+        make_node("ToastBar", 70, -314, 590, 58),
         make_node("BtnBattleBg"), make_node("BtnBattleLabel"), make_node("BtnBattleHit"),
     })
 
@@ -143,7 +151,9 @@ local function assert_all_slots_at_rest(pool, label)
         near(math.abs(h.sx), 1.0, 0.002, label .. " sx " .. sl.key)
         near(h.sy, 1.0, 0.002, label .. " sy " .. sl.key)
         near(h.rz, 0.0, 0.05, label .. " rz " .. sl.key)
-        assert(not sl.flash_overlay.visible, label .. " flash should be hidden on " .. sl.key)
+        if sl.flash_overlay then
+            assert(not sl.flash_overlay.visible, label .. " flash should be hidden on " .. sl.key)
+        end
     end
 end
 
@@ -192,8 +202,7 @@ ui_shop.tick_juice(stage, pool, vm_buy, 0.25) -- finish > 320ms
 eq(ui_shop.has_active_juice(), false, "buy settled")
 assert_all_slots_at_rest(pool, "after buy")
 near(stage:GetChild("UnitBases"):GetChild("TeamPad1").w, 116, 0.01, "TeamPad1 size restored")
-local expected_tx = (vm_buy.coach and vm_buy.coach.active) and 96 or 132
-near(stage:GetChild("ShopFront"):GetChild("ToastBar").x, expected_tx, 0.01, "ToastBar x restored")
+near(stage:GetChild("ShopFront"):GetChild("ToastBar").x, 0, 0.01, "ToastBar x restored")
 pool.renderer.reset_stats()
 ui_shop.tick_juice(stage, pool, vm_buy, 0.016)
 eq(pool.renderer.stats().total_writes, 0, "zero redundant writes when idle")
@@ -336,13 +345,14 @@ assert_all_slots_at_rest(pool, "after last-slot sell")
 local ok_sub = app:submit_turn()
 eq(ok_sub, nil, "empty team submit fails")
 local vm_err, _, snd_err = render_and_ingest()
-local err_base_x = (vm_err.coach and vm_err.coach.active) and 96 or 132
+local err_base_x = 0
+local err_base_y = -229
 eq(snd_err and snd_err.staticId, audio_catalog.SOUND_IDS.error, "error sound")
 ui_shop.tick_juice(stage, pool, vm_err, 0.04)
 assert(math.abs(stage:GetChild("ShopFront"):GetChild("ToastBar").x - err_base_x) > 1, "global error shakes ToastBar")
 ui_shop.tick_juice(stage, pool, vm_err, 0.35)
 near(stage:GetChild("ShopFront"):GetChild("ToastBar").x, err_base_x, 0.01, "ToastBar x restored after error")
-near(stage:GetChild("ShopFront"):GetChild("ToastBar").y, -314, 0.01, "ToastBar y restored after error")
+near(stage:GetChild("ShopFront"):GetChild("ToastBar").y, err_base_y, 0.01, "ToastBar y restored after error")
 
 -- 9. SLEEPING PILL FAINT + RAPID CLICKS + PAGE-SWITCH reset_juice ZERO RESIDUE
 shop_ref.gold = 20
@@ -371,9 +381,8 @@ ui_shop.reset_juice(pool, stage)
 eq(ui_shop.has_active_juice(), false, "reset_juice clears active flag")
 eq(ui_shop.pop_sound(), nil, "reset_juice clears pending sound")
 assert_all_slots_at_rest(pool, "after reset_juice")
-local pill_base_x = (vm_pill.coach and vm_pill.coach.active) and 96 or 132
-near(stage:GetChild("ShopFront"):GetChild("ToastBar").x, pill_base_x, 0.01, "ToastBar x zeroed on reset_juice")
-near(stage:GetChild("ShopFront"):GetChild("ToastBar").y, -314, 0.01, "ToastBar y zeroed on reset_juice")
+near(stage:GetChild("ShopFront"):GetChild("ToastBar").x, 0, 0.01, "ToastBar x zeroed on reset_juice")
+near(stage:GetChild("ShopFront"):GetChild("ToastBar").y, -229, 0.01, "ToastBar y restored after reset_juice")
 
 -- 10. Non-shop screen feedback uses pick_sound (never pushes stale tracks into shop_juice across screen switch)
 assert(app:return_to_lobby())
@@ -386,8 +395,7 @@ assert(app:continue_match())
 local vm_back = app:view_model()
 ui_shop.render(stage, pool, vm_back)
 eq(ui_shop.has_active_juice(), false, "returning to shop has zero stale ToastBar shake")
-local back_base_x = (vm_back.coach and vm_back.coach.active) and 96 or 132
-near(stage:GetChild("ShopFront"):GetChild("ToastBar").x, back_base_x, 0.01, "ToastBar x clean on return to shop")
+near(stage:GetChild("ShopFront"):GetChild("ToastBar").x, 0, 0.01, "ToastBar x clean on return to shop")
 
 -- 11. Release-profile online sell ghost (e.g. reed_turtle) maps cleanly via RELEASE_ART_MAP in PortraitPool
 local vm_rel = app:view_model()

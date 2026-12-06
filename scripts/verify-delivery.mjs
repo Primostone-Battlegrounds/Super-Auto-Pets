@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { turtleInterface, turtleScript, turtleSeed } from '../platform/turtle-native.mjs';
+import { turtleInterface, turtleOverlayInterface, turtleScript, turtleSeed } from '../platform/turtle-native.mjs';
 import { checkBuild } from './design-contract.mjs';
 import { nativeSimulatorSave } from './simulator-native.mjs';
 import { formalDeliveryFilename, turtleBuildStartupLog } from './product-release.mjs';
@@ -15,7 +16,8 @@ assert.match(artifactId, /^\d+$/);
 assert.ok(fs.lstatSync(downloadedGil).isFile(), 'GIL must be a regular file');
 
 const project = fileURLToPath(new URL('../', import.meta.url));
-const build = JSON.parse(fs.readFileSync(buildManifest));
+const manifestBytes = fs.readFileSync(buildManifest);
+const build = JSON.parse(manifestBytes);
 assert.equal(build.deliveryFilename, formalDeliveryFilename(build));
 assert.equal(path.basename(downloadedGil), build.deliveryFilename, 'Delivered filename must identify the exact GIL');
 const mapPath = fs.realpathSync(downloadedGil);
@@ -43,6 +45,13 @@ assert.deepEqual(inspected.signals.map(({ name }) => name).filter(name => name.s
 assert.deepEqual(listRespawnPoints({ mapPath }).players, build.players);
 const { readback, receipt, save } = await nativeSimulatorSave(checkout, mapPath, turtleInterface);
 assert.equal(receipt.controls, build.controlCount);
+let overlayControls;
+if (typeof build.overlayControlCount === 'number') {
+  const overlay = await nativeSimulatorSave(checkout, mapPath, turtleOverlayInterface);
+  assert.equal(overlay.receipt.controls, build.overlayControlCount);
+  assert.deepEqual(overlay.readback.interface.scripts ?? [], [], 'Overlay group must be scriptless');
+  overlayControls = overlay.receipt.controls;
+}
 assert.deepEqual(receipt.scripts.map(({ name }) => name).sort(), Object.keys(build.scriptSizes).sort());
 assert.deepEqual(readback.interface.scripts, [{ name: turtleScript, values: { seed: turtleSeed } }]);
 const entryScript = save.assets.scripts.find(script => script.path === `${turtleScript}.lua`);
@@ -59,11 +68,18 @@ if (!build.friendDuel) {
 console.log(JSON.stringify({
   sourceRevision: build.sourceRevision,
   buildId: build.buildId,
+  buildManifestSha256: createHash('sha256').update(manifestBytes).digest('hex'),
   artifactId,
   filename: path.basename(mapPath),
   sha256: build.sha256,
   bytes: gil.length,
   gameVersion: build.gameVersion,
   modes: build.modes,
-  nativeReadback: { graphs: inspected.graphs.length, controls: receipt.controls, scripts: receipt.scripts, lobbyChoices },
+  nativeReadback: {
+    graphs: inspected.graphs.length,
+    controls: receipt.controls,
+    ...(overlayControls !== undefined ? { overlayControls, totalControls: receipt.controls + overlayControls } : {}),
+    scripts: receipt.scripts,
+    lobbyChoices,
+  },
 }, null, 2));

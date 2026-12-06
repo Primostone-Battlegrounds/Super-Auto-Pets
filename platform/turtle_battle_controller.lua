@@ -160,6 +160,8 @@ function controller.new(opts)
         clock_ms = 0,
         total_ms = 0,
         paused = false,
+        auto_play = true,
+        saved_playback = nil,
         finished = false,
         commit_index = 0,
         last_sound = nil,
@@ -194,6 +196,8 @@ function controller:load(raw_events, meta)
         if kb.finishMs and kb.finishMs > total_ms then total_ms = kb.finishMs end
     end
     self.total_ms = total_ms
+    self.auto_play = true
+    self.saved_playback = nil
     self.finished = #events == 0
     self.last_sound = nil
     self.pending_sound = nil
@@ -216,19 +220,91 @@ function controller:set_speed(speed)
     return true
 end
 
+function controller:set_auto_play(enabled, opts)
+    if not self.player then return nil, "no_battle" end
+    local want = enabled == true
+    self.auto_play = want
+    if want then
+        if not (opts and opts.blocked) then
+            if self.player.clear_event_stop then self.player.clear_event_stop() end
+            if self.player.set_paused then self.player.set_paused(false) end
+        end
+    elseif not self.paused and self.player.set_stop_at_current_event_end then
+        self.player.set_stop_at_current_event_end()
+    end
+    sync_clock(self)
+    return self.auto_play
+end
+
+function controller:toggle_auto_play(opts)
+    return self:set_auto_play(not self.auto_play, opts)
+end
+
 function controller:toggle_pause()
     if not self.player then return nil, "no_battle" end
-    self.paused = self.player.toggle_pause()
+    if self.auto_play then
+        self.paused = self.player.toggle_pause()
+    elseif self.paused then
+        self.finished = false
+        local _, target = self.player.step_event_play()
+        if not target and self.clock_ms >= self.total_ms then
+            self.finished = true
+        end
+    else
+        self.paused = self.player.set_paused(true)
+    end
     sync_clock(self)
     return self.paused
 end
 
 function controller:set_paused(paused)
     if not self.player then return nil, "no_battle" end
-    local want = paused == true
-    if self.paused ~= want then self.paused = self.player.toggle_pause() end
+    self.paused = self.player.set_paused(paused == true)
     sync_clock(self)
     return self.paused
+end
+
+function controller:save_playback_state()
+    if not self.player then return false end
+    if not self.saved_playback then
+        local stop_ms, pend_ms = nil, nil
+        if self.player.get_event_stop then stop_ms, pend_ms = self.player.get_event_stop() end
+        self.saved_playback = {
+            paused = self.paused == true,
+            auto_play = self.auto_play == true,
+            stop_at_ms = stop_ms,
+            pending_stop_at_ms = pend_ms,
+        }
+    end
+    self:set_paused(true)
+    return true
+end
+
+function controller:restore_playback_state()
+    local saved = self.saved_playback
+    self.saved_playback = nil
+    if not saved or not self.player then return false end
+    self.auto_play = saved.auto_play == true
+    if self.player.set_event_stop then
+        self.player.set_event_stop(saved.stop_at_ms, saved.pending_stop_at_ms)
+    end
+    self:set_paused(saved.paused)
+    return true
+end
+
+function controller:clear_saved_playback()
+    self.saved_playback = nil
+end
+
+function controller:rewind_event()
+    if not self.player then return nil, "no_battle" end
+    self.finished = false
+    self.pending_sound = nil
+    self.pending_sounds = {}
+    self.frame = self.player.rewind_event and self.player.rewind_event() or self.player.step_prev()
+    sync_clock(self)
+    sync_commit(self)
+    return self.frame
 end
 
 function controller:step_next()
@@ -255,6 +331,7 @@ end
 
 function controller:skip_to_end()
     if not self.player then return nil, "no_battle" end
+    self.saved_playback = nil
     self.pending_sound = nil
     self.pending_sounds = {}
     self.frame = self.player.skip_to_end()
@@ -273,6 +350,8 @@ function controller:restart(speed)
         local ok, reason = self:set_speed(speed)
         if not ok then return nil, reason end
     end
+    self.auto_play = true
+    self.saved_playback = nil
     self.pending_sound = nil
     self.pending_sounds = {}
     self.last_sound = nil
@@ -317,6 +396,7 @@ function controller:view_model()
             active = false,
             finished = false,
             paused = false,
+            auto_play = self.auto_play ~= false,
             speed = self.speed,
             elapsed_ms = 0,
             duration_ms = 0,
@@ -324,6 +404,8 @@ function controller:view_model()
             cursor_seq = 0,
             commit_index = 0,
             total_commits = 0,
+            event_index = 0,
+            total_events = 0,
             board = {player = {}, enemy = {}},
             frame = nil,
             sound_cue = nil,
@@ -331,6 +413,7 @@ function controller:view_model()
             outcome = nil,
             outcome_label = "",
             can_skip = false,
+            can_rewind = false,
             can_step_prev = false,
             can_step_next = false,
             can_replay = false,
@@ -347,10 +430,14 @@ function controller:view_model()
     local total_commits = #self.plan.commits
     local cues = {}
     for i = 1, #(self.pending_sounds or {}) do cues[i] = self.pending_sounds[i] end
+    local ev_type = self.frame and self.frame.event and self.frame.event.type or nil
+    local hud_phase = (self.finished or ev_type == "result") and "post" or "pre"
     return {
         active = true,
         finished = self.finished,
         paused = self.paused,
+        auto_play = self.auto_play == true,
+        stop_at_ms = self.player.stop_at_ms and self.player.stop_at_ms() or nil,
         speed = self.speed,
         elapsed_ms = math.floor(self.clock_ms + 0.5),
         duration_ms = math.floor(self.total_ms + 0.5),
@@ -359,10 +446,14 @@ function controller:view_model()
         cursor_seq = self.frame and self.frame.cursorSeq or 0,
         commit_index = self.commit_index,
         total_commits = total_commits,
+        event_index = self.player.current_event_index and self.player.current_event_index() or 0,
+        total_events = self.plan.event_boundaries and #self.plan.event_boundaries or 0,
         events_count = meta.events_count or total_commits,
         round = meta.round or 1,
         opponent_label = meta.opponent_label or "对手",
         opponent_seat = meta.opponent_seat,
+        hud_snapshot = meta.hud_snapshot,
+        hud_phase = hud_phase,
         board = {
             player = enrich_side(board.player, self.pet_index),
             enemy = enrich_side(board.enemy, self.pet_index),
@@ -373,6 +464,7 @@ function controller:view_model()
         outcome = outcome,
         outcome_label = OUTCOME_LABELS[outcome] or tostring(outcome),
         can_skip = not self.finished,
+        can_rewind = self.clock_ms > 1e-6,
         can_step_prev = self.commit_index > 0,
         can_step_next = self.commit_index < total_commits,
         can_replay = true,

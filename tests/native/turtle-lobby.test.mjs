@@ -13,6 +13,7 @@ import {
   nativeTurtle, turtleFriendGraphNames, turtleOnlineGraphs, turtleSoloGraphNames,
 } from '../../platform/turtle-native.mjs';
 import { createLobbyGraph, GameplayMode } from './lobby-graph.mjs';
+import { turtleBuildStartupLog } from '../../scripts/product-release.mjs';
 
 assert.equal(process.env.MILIASTRA_ALLOW_LIVE_WRITE, '0', 'Set MILIASTRA_ALLOW_LIVE_WRITE=0');
 const checkout = fs.realpathSync(process.env.MILIASTRA_MCP_CHECKOUT);
@@ -441,6 +442,18 @@ for (const lua of luaBins) {
     assert.deepEqual(await receive(client, directB), []);
     await expectLobby(client, 'A', { synced: true, mode: 'friend_duel' });
     await expectLobby(client, 'B', { synced: true, mode: 'friend_duel' });
+  });
+}
+
+for (const friendDuel of [false, true]) {
+  const profile = friendDuel ? 'friend' : 'solo';
+  test(`Compacted ${profile} Turtle client preserves the delivery startup identity`, () => {
+    const sourceRevision = 'fedcba9876543210fedcba9876543210fedcba98';
+    const buildId = `fedcba987654-${'b'.repeat(32)}`;
+    const buildStartupLog = turtleBuildStartupLog({ sourceRevision, buildId });
+    const { source } = nativeTurtle(parse, { friendDuel, buildStartupLog });
+    const expected = `function OnStart()\n    print(${JSON.stringify(buildStartupLog)})\n`;
+    assert.ok(source.includes(expected), `missing exact startup identity in ${profile} client`);
   });
 }
 

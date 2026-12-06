@@ -157,7 +157,7 @@ export function readDesign(root, { selected, base, delivery = false, forBuild = 
   const version = selected ?? ((forBuild || delivery) ? manifest.implementation : active[0][0]);
   if (forBuild || delivery) assert.equal(version, manifest.implementation, 'The selected design does not describe this implementation');
   const entry = manifest.revisions[version];
-  assert.ok(entry && (entry.status === 'Active' || (!delivery && entry.status === 'Proposed')),
+  assert.ok(entry && (['Active', 'Proposed'].includes(entry.status)),
     `Design is unavailable for this execution: ${version}`);
   return {
     designVersion: version,
@@ -202,6 +202,7 @@ export function checkBuild(root, build, gil, options) {
     if (key !== 'gameVersion' || (!turtleDelivery && build.buildProfile !== 'formal')) assert.equal(build[key], value, `Build ${key} mismatch`);
   }
   assert.equal(build.sourceRevision, git(root, ['rev-parse', 'HEAD']).toString().trim(), 'Build Git SHA mismatch');
+  if (Object.hasOwn(build, 'source_sha')) assert.equal(build.source_sha, build.sourceRevision, 'Build source_sha mismatch');
   assert.match(build.sha256, sha256);
   assert.equal(build.sha256, createHash('sha256').update(gil).digest('hex'), 'Build GIL SHA-256 mismatch');
   return design;

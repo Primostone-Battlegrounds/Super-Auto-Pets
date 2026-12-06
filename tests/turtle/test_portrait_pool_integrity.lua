@@ -120,6 +120,8 @@ local function make_stage()
         make_node("Name"), make_node("Hit"),
     })
 
+    local preview_layers = {}
+    for l = 1, 44 do preview_layers[l] = make_node("Layer" .. l) end
     local shop_front = make_node("ShopFront", {
         make_node("FrontSign"), make_node("ShelfSign"),
         make_node("BtnFoodNextLabel"), make_node("BtnFoodNextHit"),
@@ -128,11 +130,15 @@ local function make_stage()
             make_node("TipTierBg"), make_node("TipTierVal"),
             make_node("TipCoinIcon"), make_node("TipCoinVal"),
             make_node("Body"),
+            make_node("PreviewBg"), make_node("PreviewPortrait", preview_layers),
+            make_node("PreviewName"), make_node("PreviewDesc"),
+            make_node("PreviewAtkFace"), make_node("PreviewAtkVal"),
+            make_node("PreviewHpFace"), make_node("PreviewHpVal"),
+            make_node("PreviewPerkIcon"),
         }),
         make_node("BtnRerollBg"), make_node("BtnRerollLabel"), make_node("BtnRerollHit"), make_node("BtnRerollCoin"),
-        make_node("BtnFreezeBg"), make_node("BtnFreezeLabel"), make_node("BtnFreezeHit"),
-        make_node("BtnSellBg"), make_node("BtnSellLabel"), make_node("BtnSellHit"), make_node("BtnSellCoin"),
-        make_node("ToastBar"),
+        make_node("BtnCtxActionBg"), make_node("BtnCtxActionLabel"), make_node("BtnCtxActionHit"), make_node("BtnSellCoin"),
+        make_node("ToastBg"), make_node("ToastBar"),
         make_node("BtnBattleBg"), make_node("BtnBattleLabel"), make_node("BtnBattleHit"),
     })
 
@@ -180,11 +186,12 @@ local function make_stage()
 
     local standings_ch = {}
     for i = 1, 8 do
+        standings_ch[#standings_ch + 1] = make_node("Row" .. i .. "Rank")
         standings_ch[#standings_ch + 1] = make_node("Row" .. i .. "Text")
         standings_ch[#standings_ch + 1] = make_node("Row" .. i .. "Heart")
         standings_ch[#standings_ch + 1] = make_node("Row" .. i .. "Life")
         standings_ch[#standings_ch + 1] = make_node("Row" .. i .. "Trophy")
-        standings_ch[#standings_ch + 1] = make_node("Row" .. i .. "Win")
+        standings_ch[#standings_ch + 1] = make_node("Row" .. i .. "Wins")
     end
 
     local stage = make_node("Stage", {
@@ -596,8 +603,10 @@ local ok_all, err_all = pcall(function()
         }
         ui_overlays.render_settlement(stage, pool, vm)
         for i = 1, 5 do assert_full_44l(pool, "win_" .. i) end
-        assert(stage:FindChild("StandingsTable/Row1Text").text:find("#1", 1, true))
-        assert(stage:FindChild("StandingsTable/Row8Text").text:find("#8", 1, true))
+        for i = 1, 8 do
+            local rank = stage:FindChild("StandingsTable/Row" .. i .. "Rank")
+            assert(rank.text == "#" .. i, "settlement must populate the independent rank for seat " .. i)
+        end
         assert(pool.renderer.stats().capacity_errors == 0)
         pool.renderer.reset_stats()
         pool.reset_stats()

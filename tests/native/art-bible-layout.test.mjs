@@ -1,9 +1,18 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { gameLayout } from '../../platform/game-native.mjs';
-import { turtleLayout } from '../../platform/turtle-native.mjs';
-import { PORTRAIT_CAPACITIES, WIDGET_BUDGET_CAP, countLayoutMetrics } from '../../platform/turtle_layout.mjs';
+import { turtleLayout, turtleOverlayLayout } from '../../platform/turtle-native.mjs';
+import {
+  LAYOUT_COORDS,
+  MAX_DIRECT_CHILDREN,
+  OVERLAY_WIDGET_BUDGET_CAP,
+  PORTRAIT_CAPACITIES,
+  TOTAL_WIDGET_BUDGET_CAP,
+  WIDGET_BUDGET_CAP,
+  countLayoutMetrics,
+} from '../../platform/turtle_layout.mjs';
 import { formalBuildLabel, readProductRelease } from '../../scripts/product-release.mjs';
 
 const duelRules = { PET_SLOTS: 3, FOOD_SLOTS: 2, TEAM_SIZE: 5 };
@@ -75,7 +84,11 @@ test('controls satisfy TASK-41 text sizing, parent bounds, and control budgets',
         const lines = Math.max(1, (control.text.content || '').split('\n').length);
         const minSafe = Math.ceil(1.5 * fs) + 8;
         const artBibleMin = Math.ceil(1.5 * fs * lines) + 10;
-        assert.ok(fs >= 16, `${name}: ${path} fontSize ${fs} < 16`);
+        if (/^Stage\/BattleFront\/Btn(?:Prev|Pause|Next|Skip)Label$/.test(path)) {
+          assert.equal(fs, 13, `${name}: ${path} playback label fontSize`);
+        } else {
+          assert.ok(fs >= 16, `${name}: ${path} fontSize ${fs} < 16`);
+        }
         assert.ok(h >= minSafe, `${name}: ${path} height ${h} < ${minSafe} (fontSize=${fs})`);
         assert.ok(h >= artBibleMin, `${name}: ${path} height ${h} < ${artBibleMin} (fontSize=${fs}, lines=${lines})`);
       }
@@ -322,58 +335,227 @@ test('each eight-seat layout has a comfortable replay speed hit area', () => {
   }
 });
 
-test('Turtle compile-time friendDuel switch controls BtnDuel while preserving solo modes and full 5-tab Petpedia', () => {
-  const solo = turtleLayout({ friendDuel: false });
-  const withFriend = turtleLayout({ friendDuel: true });
-  function names(layout, screen, match) {
-    return at(layout, `Stage/${screen}`).children.map(control => control.name).filter(name => match.test(name));
+test('Turtle Baton 2 two-group layout enforces compile-time friendDuel switch, scriptless overlay, and combined <= 1200 budget', () => {
+  const overlay = turtleOverlayLayout();
+  const overlayMetrics = countLayoutMetrics(overlay);
+  assert.equal(overlay.name, 'AutoPetsTurtleV3Overlay');
+  assert.equal(overlay.showCursor, true, 'Group 2 must set showCursor=true so Miliastra dispatches cursorArea clicks');
+  assert.equal(overlay.blockCursor, false, 'Group 2 must set blockCursor=false for click-through when hidden');
+  assert.equal(overlay.blockKeys, false, 'Group 2 must set blockKeys=false');
+  assert.equal(overlay.script, undefined, 'Group 2 must be scriptless');
+  assert.ok(overlayMetrics.total <= OVERLAY_WIDGET_BUDGET_CAP, `Overlay exceeds ${OVERLAY_WIDGET_BUDGET_CAP}: ${overlayMetrics.total}`);
+  assert.ok(overlayMetrics.maxChildren <= MAX_DIRECT_CHILDREN, `Overlay maxChildren exceeds ${MAX_DIRECT_CHILDREN}: ${overlayMetrics.maxChildren}`);
+
+  const codexTabs = at(overlay, 'Stage2/PetpediaFront/CodexTabs').children
+    .map(c => c.name)
+    .filter(n => /^Tab\w+Hit$/u.test(n));
+  assert.deepEqual(codexTabs, ['TabAllHit', 'TabPetsHit', 'TabRareHit', 'TabTokensHit', 'TabFoodsHit', 'TabPerksHit']);
+
+  const tierDice = at(overlay, 'Stage2/PetpediaFront/CodexTabs').children
+    .map(c => c.name)
+    .filter(n => /^TierDie\dHit$/u.test(n));
+  assert.deepEqual(tierDice, ['TierDie1Hit', 'TierDie2Hit', 'TierDie3Hit', 'TierDie4Hit', 'TierDie5Hit', 'TierDie6Hit', 'TierDie0Hit']);
+
+  const codexGrid = at(overlay, 'Stage2/PetpediaFront/CodexGrid').children;
+  const codexCards = codexGrid.filter(c => /^CardHit\d+$/u.test(c.name));
+  const codexLevels = codexGrid.filter(c => /^Lv\dHit$/u.test(c.name));
+  assert.equal(codexCards.length, 8, 'Petpedia must use eight paginated compact icon hit targets');
+  assert.deepEqual(codexLevels.map(c => c.name), ['Lv1Hit', 'Lv2Hit', 'Lv3Hit']);
+  for (const control of [...codexCards, ...codexLevels]) {
+    assert.ok(control.size[0] >= 48 && control.size[1] >= 48, control.name);
   }
+
   const modes = /^Btn(?:Room|Arena|Duel)Hit$/u;
-  const tabs = /^Tab\w+Hit$/u;
-  const allTabs = ['TabPetsHit', 'TabRareHit', 'TabTokensHit', 'TabFoodsHit', 'TabPerksHit'];
-  assert.deepEqual(names(solo, 'LobbyFront', modes), ['BtnRoomHit', 'BtnArenaHit']);
-  assert.deepEqual(names(solo, 'PetpediaFront', tabs), allTabs);
-  const soloMetrics = countLayoutMetrics(solo);
-  assert.ok(soloMetrics.total <= WIDGET_BUDGET_CAP);
-  assert.ok(soloMetrics.maxChildren <= 48);
-  assert.deepEqual(names(withFriend, 'LobbyFront', modes), ['BtnRoomHit', 'BtnArenaHit', 'BtnDuelHit']);
-  assert.deepEqual(names(withFriend, 'PetpediaFront', tabs), allTabs);
-  const friendMetrics = countLayoutMetrics(withFriend);
-  assert.ok(friendMetrics.total <= WIDGET_BUDGET_CAP);
-  assert.ok(friendMetrics.maxChildren <= 48);
+  for (const [label, friendDuel, expectedModes] of [
+    ['solo', false, ['BtnArenaHit', 'BtnRoomHit']],
+    ['with-friend', true, ['BtnArenaHit', 'BtnRoomHit', 'BtnDuelHit']],
+  ]) {
+    const primary = turtleLayout({ friendDuel });
+    const primaryMetrics = countLayoutMetrics(primary);
+    const total = primaryMetrics.total + overlayMetrics.total;
+    assert.ok(primaryMetrics.total <= WIDGET_BUDGET_CAP, `${label} G1 exceeds ${WIDGET_BUDGET_CAP}: ${primaryMetrics.total}`);
+    assert.ok(primaryMetrics.maxChildren <= MAX_DIRECT_CHILDREN, `${label} G1 maxChildren exceeds ${MAX_DIRECT_CHILDREN}: ${primaryMetrics.maxChildren}`);
+    assert.ok(total <= TOTAL_WIDGET_BUDGET_CAP, `${label} G1+G2 exceeds ${TOTAL_WIDGET_BUDGET_CAP}: ${total}`);
+    const foundModes = at(primary, 'Stage/LobbyFront').children.map(c => c.name).filter(n => modes.test(n));
+    assert.deepEqual(foundModes, expectedModes, `${label} lobby mode hits`);
+  }
 });
 
-test('Turtle v3.0.0 PortraitPool (11x44L+2x20L) and shared StandingsTable stay within 960-widget and 48-children budgets', () => {
+test('Turtle Baton 2 preserves 13-slot PortraitPool, 44L Tooltip, Z-order bases, 15 shared nodes, 5 battle keys, bottom HUD, and primitive guard', () => {
   assert.deepEqual(PORTRAIT_CAPACITIES, [44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 20, 20]);
+  const overlay = turtleOverlayLayout();
+  const stage2Children = at(overlay, 'Stage2').children.map(c => c.name);
+  assert.equal(stage2Children[0], 'ShopDetail', 'Shop subject must paint below modal and catalog overlays');
+  const shopDetail = at(overlay, 'Stage2/ShopDetail');
+  assert.equal(shopDetail.children.filter(c => /^Layer\d+$/u.test(c.name)).length, 44);
+  assert.equal(shopDetail.children.some(c => c.kind === 'cursorArea'), false, 'Shop subject must never intercept input');
+  for (const req of ['SettlementFront', 'PetpediaFront', 'BattleMenu', 'Overlays', 'StandingsTable']) {
+    assert.ok(stage2Children.includes(req), `Stage2 missing ${req}`);
+  }
+  const standingsColumns = ['Rank', 'Text', 'Heart', 'Life', 'Trophy', 'Wins'];
+  assert.deepEqual(
+    at(overlay, 'Stage2/StandingsTable').children.map(control => control.name),
+    Array.from({ length: 8 }, (_, index) => standingsColumns.map(column => `Row${index + 1}${column}`)).flat(),
+    'StandingsTable must hold eight rows with independent rank, seat, life and win indicators',
+  );
+  for (const reqOverlay of [
+    'Stage2/SettlementFront/BtnFastForwardHit',
+    'Stage2/BattleMenu/BtnBattleReplayHit',
+    'Stage2/BattleMenu/BtnBattleLobbyHit',
+    'Stage2/Overlays/ScrimHit',
+    'Stage2/Overlays/ModalHeaderBg',
+    'Stage2/Overlays/NamePreviewBg',
+    'Stage2/Overlays/NamePreviewText',
+    'Stage2/Overlays/BtnCycleComboHit',
+    'Stage2/Overlays/SettingsBody/ToggleExtraHit',
+  ]) {
+    assert.ok(at(overlay, reqOverlay), `Stage2 missing ${reqOverlay}`);
+  }
+
   for (const [label, layout] of [
-    ['diagnostic', turtleLayout()],
-    ['formal', turtleLayout({ formal: true })],
+    ['solo', turtleLayout({ friendDuel: false })],
+    ['with-friend', turtleLayout({ friendDuel: true })],
   ]) {
     const metrics = countLayoutMetrics(layout);
     assert.ok(metrics.total <= WIDGET_BUDGET_CAP, `${label} exceeds ${WIDGET_BUDGET_CAP} widgets: ${metrics.total}`);
-    assert.ok(metrics.maxChildren <= 48, `${label} exceeds 48 direct children: ${metrics.maxChildren}`);
+    assert.ok(metrics.maxChildren <= MAX_DIRECT_CHILDREN, `${label} exceeds 48 direct children: ${metrics.maxChildren}`);
 
+    // Primitive guard: NEVER set .imageType on basic primitives 100002..100006 in either group
+    for (const [gName, gLayout] of [['G1', layout], ['G2', overlay]]) {
+      walkControls(gLayout.controls, ({ control, path }) => {
+        if (control.kind === 'image' && control.image >= 100002 && control.image <= 100006) {
+          assert.equal(control.imageType, undefined, `${label} ${gName} ${path} illegally sets imageType on primitive ${control.image}`);
+        }
+      });
+    }
+
+    // Z-order: PetpediaBase & SettlementBase stay BELOW PortraitPool so 44L/20L portraits render above base cards
+    const stageChildren = at(layout, 'Stage').children.map(c => c.name);
+    const poolIdx = stageChildren.indexOf('PortraitPool');
+    assert.ok(stageChildren.indexOf('SettlementBase') >= 0 && stageChildren.indexOf('SettlementBase') < poolIdx, `${label} SettlementBase must be below PortraitPool`);
+    assert.ok(stageChildren.indexOf('PetpediaBase') >= 0 && stageChildren.indexOf('PetpediaBase') < poolIdx, `${label} PetpediaBase must be below PortraitPool`);
+    for (const moved of ['SettlementFront', 'PetpediaFront', 'Overlays', 'StandingsTable']) {
+      assert.equal(stageChildren.includes(moved), false, `${label} ${moved} must live in Group 2 Stage2`);
+    }
+
+    // PortraitPool 11x44L + 2x20L
     const pool = at(layout, 'Stage/PortraitPool');
     assert.equal(pool.children.length, PORTRAIT_CAPACITIES.length, `${label} slot count`);
     PORTRAIT_CAPACITIES.forEach((cap, idx) => {
       const slot = pool.children[idx];
       assert.equal(slot.name, `Slot${idx + 1}`);
-      const layerCount = slot.children.filter(c => /^Layer\d+$/u.test(c.name)).length;
-      assert.equal(layerCount, cap, `${label} ${slot.name} layer capacity`);
-      assert.ok(slot.children.length <= 48, `${label} ${slot.name} direct children <= 48`);
+      assert.equal(slot.children.filter(c => /^Layer\d+$/u.test(c.name)).length, cap, `${label} ${slot.name} layers`);
+      assert.ok(slot.children.length <= MAX_DIRECT_CHILDREN, `${label} ${slot.name} children <= 48`);
     });
 
-    // Shared structured 8-row StandingsTable exists with 40 flat controls (8 x 5)
-    const standings = at(layout, 'Stage/StandingsTable');
-    assert.equal(standings.children.length, 40, `${label} StandingsTable flat 8x5 child count`);
-    assert.equal(at(layout, 'Stage/Overlays').children.some(c => c.name === 'StandingsBody'), false, `${label} legacy StandingsBody removed`);
-    assert.equal(at(layout, 'Stage/SettlementFront').children.some(c => c.name === 'RanksLeft' || c.name === 'SelfRowBg'), false, `${label} legacy settlement ranks removed`);
+    // Layout starts with one hidden detail card and no cursor targets inside it.
+    const tip = at(layout, 'Stage/ShopFront/Tooltip');
+    assert.deepEqual(tip.position, [LAYOUT_COORDS.shopTooltip.x, LAYOUT_COORDS.shopTooltip.y], `${label} initial Tooltip pos`);
+    assert.deepEqual(tip.size, [LAYOUT_COORDS.shopTooltip.w, LAYOUT_COORDS.shopTooltip.h], `${label} initial Tooltip size`);
+    assert.equal(tip.visible, false);
+    assert.equal(tip.children.some(c => c.kind === 'cursorArea'), false);
+    const previewPortrait = at(layout, 'Stage/ShopFront/Tooltip/PreviewPortrait');
+    assert.equal(previewPortrait.children.filter(c => /^Layer\d+$/u.test(c.name)).length, 44, `${label} PreviewPortrait must have 44 layers`);
 
-    // Reclaimed obsolete/redundant controls must stay absent
-    assert.equal(at(layout, 'Stage/TopHud').children.some(c => c.name === 'LivesIcon'), false, `${label} LivesIcon reclaimed`);
-    const unitBaseNames = new Set(at(layout, 'Stage/UnitBases').children.map(c => c.name));
-    for (const removed of ['OfferPaper1', 'OfferPaper5', 'FoodPaper1', 'FoodPaper2', 'RewardPaper']) {
-      assert.equal(unitBaseNames.has(removed), false, `${label} ${removed} reclaimed`);
+    // Non-overlapping Shop Team (5) & Offer/Food/Reward (8) hitboxes
+    const shopHits = [];
+    walkControls(layout.controls, entry => {
+      if (entry.control.kind === 'cursorArea' && /^Stage\/(TeamFront|OfferFront)\//.test(entry.path)) {
+        shopHits.push(entry);
+      }
+    });
+    assert.equal(shopHits.length, 13, `${label} expected 13 shop slot hitboxes (5 team + 5 pet + 2 food + 1 reward)`);
+    assertNonOverlapping(`${label} Shop slot hitboxes`, shopHits);
+
+    // 5 Battle keys (80x78 at X=-232,-116,0,+116,+232, Y=+303) & bottom Battle HUD with independent enemy columns
+    const bf = at(layout, 'Stage/BattleFront');
+    const keys = [['Prev', 100104], ['Pause', 101019], ['Next', 100174], ['Speed', 101017], ['Skip', 101045]];
+    keys.forEach(([key, image], idx) => {
+      const prefix = `Stage/BattleFront/Btn${key}`;
+      const hit = at(layout, `${prefix}Hit`);
+      const caption = at(layout, `${prefix}Label`);
+      const icon = at(layout, `${prefix}Icon`);
+      const [x, y] = [LAYOUT_COORDS.battleKeysX[idx], LAYOUT_COORDS.battleKeysY];
+      assert.deepEqual(hit.position, [x, y], `${label} Btn${key}Hit pos`);
+      assert.deepEqual(hit.size, [80, 78], `${label} Btn${key}Hit size`);
+      assert.deepEqual(caption.position, [x, y + 18]);
+      assert.equal(caption.text.fontSize, 13);
+      assert.deepEqual(icon.position, [x, y - 12]);
+      assert.deepEqual(icon.size, [24, 24]);
+      assert.equal(icon.image, image);
+    });
+    for (const hudName of ['PlayerTag', 'EnemyTag', 'EnemyHeartVal', 'EnemyWinVal', 'EnemyRoundVal']) {
+      const node = bf.children.find(c => c.name === hudName);
+      assert.ok(node, `${label} BattleFront missing ${hudName}`);
+      assert.equal(node.position[1], LAYOUT_COORDS.battleHudY, `${label} BattleFront/${hudName} y must equal battleHudY`);
+    }
+
+    // All 15 cross-page shared nodes preserved in BattleFront
+    for (const shared of [
+      'SkillGlow1', 'SkillGlow2', 'ImpactOuter', 'ImpactInner', 'ProjTrail',
+      'ProjCore', 'Dust1', 'Dust2', 'EnemyHeartIcon', 'EnemyWinIcon',
+      'EnemyRoundIcon', 'BtnPrevIcon', 'BtnPauseIcon', 'BtnNextIcon', 'BtnSkipIcon',
+    ]) {
+      assert.ok(bf.children.some(c => c.name === shared), `${label} BattleFront missing shared node ${shared}`);
+    }
+
+    // Removed legacy SceneBg nodes must stay absent; organic MeadowBackdrop roads present
+    const sceneNames = new Set(at(layout, 'Stage/SceneBg').children.map(c => c.name));
+    for (const removed of ['BattleRightBg', 'WoodShelfBg', 'ShopGrassFringeL', 'ShopGrassFringeR', 'HillFarL']) {
+      assert.equal(sceneNames.has(removed), false, `${label} removed node SceneBg/${removed} must stay absent`);
+    }
+    for (const required of ['SkyGrad', 'Clouds', 'MountainRidge', 'ForestBack', 'MeadowBase', 'RoadUpper', 'RoadLower', 'SignBattleBoard']) {
+      assert.ok(sceneNames.has(required), `${label} SceneBg missing organic ${required}`);
+    }
+
+    for (const prefix of ['Stage/LobbyFront/BtnArena', 'Stage/TopHud/BtnCodex', 'Stage/ShopFront/BtnReroll']) {
+      for (const [suffix, colour] of [['Rim', '#FFFFFF'], ['Lip', '#D45806'], ['Bg', '#FF7C18'], ['Shine', '#FFAA4C']]) {
+        const plate = at(layout, `${prefix}${suffix}`);
+        assert.equal(plate.colour, colour, `${label} ${prefix}${suffix} color`);
+        assert.equal(plate.image, suffix === 'Shine' ? 100001 : 106007, `${label} ${prefix}${suffix} material`);
+      }
     }
   }
+});
+
+test('Unified Geometry SSOT: LAYOUT_COORDS in turtle_layout.mjs matches common.COORDS in turtle_ui_common.lua', () => {
+  const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
+  const luaBin = process.env.LUA54 || 'lua5.4';
+  const script = `
+    package.path = "./src/?.lua;./platform/?.lua;" .. package.path
+    local c = require("turtle_ui_common").COORDS
+    local function arr(t)
+      local out = {}
+      for i = 1, #t do out[i] = tostring(t[i]) end
+      return "[" .. table.concat(out, ",") .. "]"
+    end
+    print(string.format(
+      '{"shopTeamX":%s,"shopTeamY":%d,"shopOfferX":%s,"shopFoodX":%s,"shopRewardX":%d,"shopShelfY":%d,"battlePlayerX":%s,"battleEnemyX":%s,"battleY":%d,"battleKeysX":%s,"battleKeysY":%d,"shopTooltip":[%d,%d,%d,%d,%d,%d],"shopDropZone":[%d,%d,%d,%d],"codexGridX":%s,"codexGridY":%s,"codexPageSize":%d}',
+      arr(c.shop_team_x), c.shop_team_y, arr(c.shop_offer_x), arr(c.shop_food_x), c.shop_reward_x, c.shop_shelf_y,
+      arr(c.battle_player_x), arr(c.battle_enemy_x), c.battle_y, arr(c.battle_keys_x), c.battle_keys_y,
+      c.shop_tooltip.x, c.shop_tooltip.y, c.shop_tooltip.w, c.shop_tooltip.h, c.shop_tooltip.subject_x, c.shop_tooltip.subject_from_top,
+      c.shop_drop_zone.x, c.shop_drop_zone.y, c.shop_drop_zone.half_w, c.shop_drop_zone.half_h,
+      arr(c.codex_grid_x), arr(c.codex_grid_y), require("turtle_petpedia").PAGE_SIZE
+    ))
+  `;
+  const luaCoords = JSON.parse(execFileSync(luaBin, ['-E', '-e', script], { cwd: repoRoot, encoding: 'utf8' }).trim());
+  assert.deepEqual(luaCoords, {
+    shopTeamX: LAYOUT_COORDS.shopTeamX,
+    shopTeamY: LAYOUT_COORDS.shopTeamY,
+    shopOfferX: LAYOUT_COORDS.shopOfferX,
+    shopFoodX: LAYOUT_COORDS.shopFoodX,
+    shopRewardX: LAYOUT_COORDS.shopRewardX,
+    shopShelfY: LAYOUT_COORDS.shopShelfY,
+    battlePlayerX: LAYOUT_COORDS.battlePlayerX,
+    battleEnemyX: LAYOUT_COORDS.battleEnemyX,
+    battleY: LAYOUT_COORDS.battleY,
+    battleKeysX: LAYOUT_COORDS.battleKeysX,
+    battleKeysY: LAYOUT_COORDS.battleKeysY,
+    shopTooltip: [LAYOUT_COORDS.shopTooltip.x, LAYOUT_COORDS.shopTooltip.y, LAYOUT_COORDS.shopTooltip.w, LAYOUT_COORDS.shopTooltip.h,
+      LAYOUT_COORDS.shopTooltip.subjectX, LAYOUT_COORDS.shopTooltip.subjectFromTop],
+    shopDropZone: [LAYOUT_COORDS.shopDropZone.x, LAYOUT_COORDS.shopDropZone.y, LAYOUT_COORDS.shopDropZone.halfW, LAYOUT_COORDS.shopDropZone.halfH],
+    codexGridX: LAYOUT_COORDS.codexGridX,
+    codexGridY: LAYOUT_COORDS.codexGridY,
+    codexPageSize: LAYOUT_COORDS.codexPageSize,
+  });
 });

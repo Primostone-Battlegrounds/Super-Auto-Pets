@@ -5,12 +5,30 @@
 | 验收层 | 证据 |
 | --- | --- |
 | 规则与源码 | 精确分支 SHA、两版 Lua 运行日志和确定性回放。 |
-| 原版设计及交互 | 固定原版、轨迹、项目取舍和独立对照评审。 |
-| Simulator | 固定 Beyond Simulator 实际执行回读 Lua、命中、绘制、关键文本、回放与独立画面评审。 |
+| 严格 Host | 同源布局树、Lua 5.3/5.4 各自的 `arena`、`solo_room` 玩家流程、FI-01 至 FI-12 恢复或降级观察，以及空闲投影和监听生命周期。 |
+| Simulator | 固定 Beyond Simulator 实际执行同包回读 Lua，保留两种模式各画幅的命中 ID、有效父链绘制 ID、流程检查点和对应抓图。真实 GIL 的第二组由模拟平台在入口启动后挂载。 |
 | 原生 GIL | 工具版本、隔离样本、构建结果和读回的 Lua/布局绑定。 |
-| 官方客户端 | PC、手机、多人分别记录设备、客户端版本、输入、画面、日志和结果。 |
+| 官方客户端 | PC、手机按同包记录设备、客户端版本、输入、画面、日志和结果。仅在正式配置启用好友 1v1 时记录对应多人对局。 |
 
 旧离线绘图用于调试 GIL 控件树。每个候选包的 `ACCEPTANCE.json` 标注各层证据和待验项。成品验收使用 `node scripts/acceptance-gate.mjs <package> --require-go`。
+
+## REASONS Canvas
+
+REASONS Canvas 的七维及分级以 Owner 原始模板为唯一权威，按以下顺序使用。
+
+- R — Requirements：需求边界与验收标准。
+- E — Entities：核心领域实体与状态归属。
+- A — Approach：技术选型与设计策略。
+- S — Structure：目录结构与依赖方向。
+- O — Operations：可执行的实现步骤。
+- N — Norms：跨模块通用规范。
+- S — Safeguards：不可逾越的架构红线。
+
+- **Lite**：七维各一句话。
+- **Standard**：使用完整七维。
+- **Full**：使用完整规约及详细评审。
+
+任务 Canvas 记录本次实施与验收。Lite 默认不另建仓库规约。Living Spec 维护长期有效的已批准设计意图、契约和验收条件，普通 Living Spec 按内容组织即可。历史原始提示词保留当轮授权及原有写法。知识沉淀、独立评审及主控调度沿用 SPDD 工作流。
 
 ## PR 集成
 
@@ -20,11 +38,20 @@
 2. PR 正文附 `Work-Item: TASK-…` 与 `Design-Version: v…`，记录精确 `HEAD`、`BASE`、候选树、执行命令、结果与未验项，并由独立只读会话审查实际组合及证据。
 3. **日常 `develop` PR 无需等待 GitHub Actions 状态或 Full CI**（`PR metadata` 与 `Project checks` 仅对 `main` / `release/*` 的 PR 自动触发，`Project checks` 保留手动 `workflow_dispatch` 诊断入口）。核对身份与独立评审后使用 `gh pr merge <PR> --squash --match-head-commit <HEAD> --delete-branch` 正常合并，合后核对实际源码树并清理干净短分支。缺必要验证记 BLOCKED，不适用记 N/A。
 
+高风险原生交互变更遵守以下验证规则。
+
+- 测试 Host 按 GIL 或同源布局创建控件。缺失查询返回空值，第二组按场景挂载，旧容器失效和 ID 复用保留真实生命周期约束。
+- 核心 UI 变更须证明目标页面及父链有效、关键控件可命中、每次有效点击产生唯一预期结果，玩家随即可以继续操作。
+- 严重逃逸缺陷保留永久预防回归。记录旧代码首个失败的功能断言、修复代码正常流程与注入故障的恢复结果。
+- 高风险运行时变更合入前，独立审查者在临时 worktree 故意破坏关键保护并看到对应断言复红。交付门禁也用候选指纹正确、语义失败或漏项的证据单独验证拒绝。
+
 ## 持续交付验收
 
-> **范围说明**：原公共 8 人在线匹配（`AP_EightRoom` / `AP_EightBot` / `AP_EightFight`）已停用并在所有构建中裁剪。`Game delivery` 现与 [`platform/product-release.json`](../platform/product-release.json) 的单一编译期开关 `friendDuel` 保持完全一致（默认 `friendDuel: false` -> `--solo` 1–1 人候选，仅 `arena` + `solo_room`；需验证可选好友 1v1 时切换 `friendDuel: true` 或通过 `workflow_dispatch` 传入 `friend_duel=true` 构建 `--with-friend` 1–2 人候选），避免默认交付与正式候选分叉。
+> **范围说明**：原公共 8 人在线匹配（`AP_EightRoom` / `AP_EightBot` / `AP_EightFight`）已停用并在所有构建中裁剪。`Game delivery` 现与 [`platform/product-release.json`](../platform/product-release.json) 的单一编译期开关 `friendDuel` 保持完全一致（默认 `friendDuel: false` -> `--solo` 1–1 人候选，仅 `arena` + `solo_room`；需验证可选好友 1v1 时切换 `friendDuel: true` 或通过 `workflow_dispatch` 传入 `friend_duel=true` 构建 `--with-friend` 1–2 人候选），手动覆盖与正式配置不一致时，Summary 标记诊断包，正式门禁拒绝封板。
 
-`Game delivery` 在 `develop` 合入实际代码或资产变更后按 `platform/product-release.json` 自动构建一次隔离 GIL（纯文档与治理配置变更通过 `paths-ignore` 跳过冗余构建），使用同一份文件做原生回读与下载校验。工作流以 `super-auto-pets-v<版本>-<buildId>.gil` 上传原始 GIL，并用同次工件 ID 回下载。Summary 提供下载链接、Git SHA、GIL SHA-256、`buildId` 和登录要求。同次运行的 `game-evidence-<buildId>` 工件保留 `BUILD.json`、`ACCEPTANCE.json`、`SHA256SUMS`、下载回执 `DOWNLOAD.json`、各层验证记录和夹具许可。工程全量校验时，将同次下载的 GIL 复制为工程证据目录根部的 `super-auto-pets.gil`，再运行 `sha256sum --strict -c SHA256SUMS`。[固定下载入口](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/actions/workflows/game-delivery.yml?query=branch%3Adevelop)
+`Game delivery` 在推送到 `develop` 且涉及 [工作流 `paths-ignore`](../.github/workflows/game-delivery.yml) 之外的路径时，按 `platform/product-release.json` 自动构建一次隔离 GIL，使用同一份文件做原生回读与下载校验。`CHANGELOG.md`、Backlog 与交付说明的纯文档变更跳过自动出包。有效的 Proposed 或 Active 实建设计均可出包，清单绑定和设计指纹随包记录。工作流以 `super-auto-pets-v<版本>-<buildId>.gil` 上传原始 GIL，并用同次工件 ID 回下载。Summary 提供下载链接、Git SHA、GIL SHA-256、`buildId` 和登录要求。同次运行的 `game-evidence-<buildId>` 工件保留 `BUILD.json`、`ACCEPTANCE.json`、`SHA256SUMS`、下载回执 `DOWNLOAD.json`、各层验证记录和夹具许可。工程全量校验时，将同次下载的 GIL 复制为工程证据目录根部的 `super-auto-pets.gil`，再运行 `sha256sum --strict -c SHA256SUMS`。[固定下载入口](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/actions/workflows/game-delivery.yml?query=branch%3Adevelop)
+
+交付回执需包含该源码完整 64 种子双 Lua 对拍、两版严格 Host 的两模式流程与全部 FI 观察、同包原生回读和 Beyond 双画幅命中与投影。`record-acceptance.mjs` 核验原始结果后收录，`acceptance-gate.mjs --delivery` 在传输前重新校验包内同一证据。候选在工程验证后可用于同包官方试玩，封版继续由 `--require-go` 核对官方设备与 Owner 裁决。
 
 在隔离环境可分别构建并回读校验两档配置（共享同一关卡 GUID）：
 - 单人正式候选（`friendDuel: false`，`1..1` 人，`arena` + `solo_room`）：`MILIASTRA_ALLOW_LIVE_WRITE=0 node tests/native/verify-turtle-native.mjs <MCP> <隔离工作目录> lua5.3 <新候选目录> --solo`（兼容别名 `--formal`）。
@@ -35,6 +62,64 @@
 项目最早采用 ZIP 托管交付。合入提交 `a23f1bef22a5595528ce7333c852892e77547cc9` 的工件回下载后校验了 GitHub 归档散列、五项根目录文件、包内四项校验和与 `BUILD.json` 的 Git SHA。[首次成功运行](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/actions/runs/45324002378)
 
 有 Actions 写权限的维护者可从已有运行手动重跑，按原始提交构建并以新工件替换同名旧工件。当前默认分支为 `main`，网页新建 `workflow_dispatch` 运行需要在默认分支注册工作流。[历史 ZIP 重跑记录](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/actions/runs/45324002378/attempts/2) · [GitHub 触发说明](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch)
+
+## 双轨版本与玩家更新日志
+
+### 版本与发布记录
+
+[`platform/product-release.json`](../platform/product-release.json) 的 `gameVersion` 是当前工程三位 SemVer，并与正式产品配置绑定。兼容修复升 PATCH，兼容功能升 MINOR，不兼容变更升 MAJOR，同一批次取最高级别。MAJOR 递增时后两位归零，MINOR 递增时 PATCH 归零；0.x 保留项目测试期约定。技术版本、设计 revision 和候选交付各保留原身份。
+
+千星产品两位号独立提案。0.x 可用于测试或抢先体验，首次正式发布优先提案 1.0，新章节、新职业、新核心玩法可提案大版本，内容、体验、平衡及热修可提案常规更新。以目标作品当次可选操作和成功公开后实际显示编号为准，原样保留零和平台标点。
+
+[GitHub Releases](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/releases) 是正式映射的唯一事实源，每个工程版本一条主 Release。记录工程版本、实际 Git Tag、完整构建 SHA、GIL SHA-256、buildId、已有工件 ID、目标作品 ID、实际平台版本、上线日期、成功凭证和同包 GIL 附件。按目标作品最近一次有凭证的公开事件判断线上版本。配置版本、最新 Tag、构建或 Release 时间只提供各自的工程身份。
+
+同一工程版本的已核实上传、审核和公开事件按状态追加到原 Release，记录目标作品与候选身份，已确认的发布事件保留原值。Alpha 凭证仅用于对应作品。历史快筛只核对现有 Tag、Release、版本文档、PR 与验收回执，明确区分测试候选、废弃候选、重试和公开，缺证项留在治理 PR 待确认。正式新发布须完整取证。
+
+### 准备封版
+
+1. 选定成功的 `Game delivery` 运行，下载同次 GIL 和工程证据。按[持续交付验收](#持续交付验收)校验并保留原始 `BUILD.json`、`DOWNLOAD.json` 和校验和。以该包的工程版本、源码 SHA、`buildId` 和 GIL SHA-256 为发布身份。
+2. Owner 用同一包完成[官方客户端验收](../platform/GAME.md#官方客户端验收)，在包外侧记录中确认形如 `{"owner":"姓名","approved":true,"candidate":{"sourceRevision":"完整源码 SHA","buildId":"实际 buildId","sha256":"GIL SHA-256"}}` 的 `OWNER.json`，并补齐 `ACCEPTANCE.json` 的设备记录及其证据。单人包的多人项为 `N/A`，正式配置开启好友 1v1 时须通过对应多人项。设计状态和历史原版对照留作追溯。
+3. 因设备记录会补写 `ACCEPTANCE.json`，将原始工程证据另存，并只在包副本更新其对应校验行（例如 `sed -i '/  ACCEPTANCE.json$/d' SHA256SUMS && sha256sum ACCEPTANCE.json >> SHA256SUMS`）。保留原始 `BUILD.json`、GIL 和下载回执字节，SHA-256 与 Actions 记录一致。发布文案和平台版本字段按实际公开证据填写，公开发布由 Owner 授权。
+4. 在精确构建提交的干净 worktree 执行 `bash scripts/freeze-game.sh <包的绝对路径>`，由获 Owner 授权的 GitHub 身份创建或复用草稿。脚本校验正式范围、各必验层和 Owner 指纹，把原始 GIL 与 `BUILD.json` 上传到针对该提交的工程版本草稿，并回下载逐字节比较。若已有标签或附件与候选不一致，停止并报告。补审批、打标签或写发布文案时复用原包；改动游戏代码、资产或配置后，新内容须使用自己的构建与验收。
+
+### 正式上线后归档
+
+1. 校验成功凭证中的目标作品、公开状态、实际显示版本号和上线日期，回对正式候选。仅上传成功、送审或审核通过时维持平台映射待确认。公开事件只追加一次，重复执行复用已核实记录；发生身份冲突时停止覆盖。
+2. 回填对应 Release，下载已验收且实际交付的同一份 GIL，按 `BUILD.json` 和 `SHA256SUMS` 核验字节后添加为 Release 附件。附件已在时先读回比较 SHA-256，相同则复用，不同则停止并报告。上传后回下载核对附件 SHA-256、Tag 和构建身份。工件 ID 和 Actions 证据保留为来源，正式包以 Release 附件长期留存。产物缺失时保持工程归档待完成，禁止重建替代包。
+3. 按 Owner 授权发布 GitHub Release 或交付最终确认入口，沿用现有生产分支和必要的 `develop` 回流。回执记录 Release、目标作品、实际版本、上线日期、源码 SHA、附件摘要及剩余门禁。工程归档阻塞时仍保留已证明的公开状态。元数据回填写原 Release，CHANGELOG 随封版一次落盘，正常发布回流 PR 继续执行。
+
+正式 Tag 创建前可用 buildId 和 SHA 区分迭代。正式 Tag 建立绑定后保留 Tag、正式产物和验收证据。重送审和重复上传原包先核对 SHA-256，可复用原工程版本。修改正式候选源码、换包或上线后热修必须分配合法新工程版本，重新冻结并补齐受影响验收。测试候选沿用现有工件留存策略。
+
+### 玩家日志格式
+
+仓库新条目标题采用 `## vX.Y.Z`，正文按以下模板维护。封版时一次落盘，保留历史标题、日期和原文。事后有证据补录时注明补录，平台映射和上线日期见 Release。开发期可选在顶部 `## Unreleased` 记录待发布内容，各 PR 无需填写日志。
+
+按【新增】、【调整与优化】、【问题修复】排序，略去空组，通常控制在 8～12 条以内。只写玩家可感知且已核实的结果，跳过工程重构、文档、测试、CI 和未启用内容。性能表述以实测为准。封版回执直接给出以下纯文本正文，顶部省略平台自己的版本标题。临时致谢或活动寄语由 Owner 填写平台时按需手添。
+
+```text
+【新增】
+- 新增……
+
+【调整与优化】
+- 优化……
+
+【问题修复】
+- 修复……
+
+（内部版本：vX.Y.Z）
+```
+
+### Owner 口令
+
+**准备封版**
+
+> 准备封版。本次为千星常规更新，按现有双轨版本规范和发布 SOP 执行，自动整理本次实际交付内容、提出版本号、更新 CHANGELOG、完成必要候选验证，并给我可直接复制到千星后台的玩家更新日志。沿用已有发布门禁，准备对应 GitHub Release 草稿，等待我的正式发布确认。
+
+常规更新可替换为正式首发、大版本更新或独立热修。
+
+**上线归档**
+
+> 已正式上线：工程版本 vX.Y.Z，千星实际版本 M.N，上线日期 YYYY-MM-DD。发布凭证见附件。请核对对应作品及正式候选身份，按现有 SOP 完成 GitHub Release 映射回填、同包 GIL 归档、SHA-256 校验及发布结项。不重复修改 CHANGELOG。
 
 ## 单人八席性能与好友 1v1 复验
 
@@ -60,7 +145,7 @@
 
 ## 原生画面复验
 
-[目录图鉴](media/m1-animal-art.webp) 从同一份 Lua 图元数据绘制。动物、召唤物与食物图标均由项目原创几何构成。千星使用原生实色色块和圆点，图鉴分别以 66 和 44 像素检查造型。
+[目录图鉴](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/blob/dae147f2008ddc78652aec5ea51193f8be994725/docs/media/m1-animal-art.webp) 从同一份 Lua 图元数据绘制。动物、召唤物与食物图标均由项目原创几何构成。千星使用原生实色色块和圆点，图鉴分别以 66 和 44 像素检查造型。
 
 运行 [M1 验证](../platform/M1.md) 生成 `frames.json`。可用 Python 3、Pillow 和已安装的中文字体将游戏从 GIL 读回后的模拟帧输出为 PNG。
 
@@ -86,4 +171,4 @@ python3 scripts/render-native-previews.py /path/to/frames.json /tmp/auto-pets-pc
 
 独立评审者用同一候选的图鉴、商店、有效伤害、胜利和落败画面逐项给出结论，并附对应帧、提交 SHA 与完整单局日志。官方设备的输入和实际渲染另行验收。
 
-以下样例图为历史 PR #7 的 `4149416`。当前提交用候选中的 `frames.json` 及对应生成画面验收。[移动画布商店、召唤、战斗和结算](media/m1-visual-proof.webp) · [PC 画布五对五](media/m1-desktop-battle.webp)
+以下样例图为历史 PR #7 的 `4149416`。当前提交用候选中的 `frames.json` 及对应生成画面验收。[移动画布商店、召唤、战斗和结算](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/blob/dae147f2008ddc78652aec5ea51193f8be994725/docs/media/m1-visual-proof.webp) · [PC 画布五对五](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/blob/dae147f2008ddc78652aec5ea51193f8be994725/docs/media/m1-desktop-battle.webp)

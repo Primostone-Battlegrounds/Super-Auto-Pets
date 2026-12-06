@@ -5,6 +5,7 @@ local release_data = require("autopets.release_data")
 local animal_ability = require("autopets.animal_ability")
 
 local petpedia = {}
+petpedia.PAGE_SIZE, petpedia.ROW_WIDTH, petpedia.ROW_COUNT = 8, 4, 4
 
 petpedia.RELEASE_ART_MAP = {
     -- 18 release server pets -> v4 art_turtle sticker portraits
@@ -41,9 +42,10 @@ local AUTO_TARGET_FOODS = {
 
 local PHASE_LABELS = {battle = "战斗生效", shop = "商店生效", both = "商店与战斗生效"}
 
-local function normalize_stat_text(text)
+function petpedia.normalize_stat_text(text)
     if type(text) ~= "string" or text == "" then return "" end
     local s = text
+    s = s:gsub("[Tt]ier%s*(%d+)", "★%1")
     s = s:gsub("%+(%d+)/%+(%d+)", function(a, h)
         local an, hn = tonumber(a) or 0, tonumber(h) or 0
         if an > 0 and hn > 0 then return string.format("攻+%d 命+%d", an, hn) end
@@ -51,9 +53,25 @@ local function normalize_stat_text(text)
         if hn > 0 then return string.format("命+%d", hn) end
         return "攻+0 命+0"
     end)
-    s = s:gsub("0%s*金币", "免费")
-    s = s:gsub("(%d+)金币", "%1 金币")
+    s = s:gsub("(%d+)%s*金币", function(n)
+        return (tonumber(n) == 0) and "免费" or (n .. " 金币")
+    end)
+    s = s:gsub("0金币", "免费")
+    s = s:gsub("%s+免费", "免费")
     return s
+end
+
+local normalize_stat_text = petpedia.normalize_stat_text
+
+function petpedia.strip_leading_trigger(text, trigger_label)
+    if type(text) ~= "string" or text == "" then return "" end
+    if type(trigger_label) == "string" and trigger_label ~= "" then
+        local prefix = trigger_label .. "："
+        if text:sub(1, #prefix) == prefix then
+            return text:sub(#prefix + 1)
+        end
+    end
+    return text
 end
 
 -- Spawned food / summon token / combat perk onboarding glossary (G1 unified stat & gold copy)
@@ -177,10 +195,10 @@ end
 
 function petpedia.build_index(catalog, art, formal)
     catalog, art = catalog or catalog_mod, art or art_mod
-    local all, by_key, by_id = {}, {}, {}
+    local all, by_key, by_id, ordinal = {}, {}, {}, {}
     local buckets = {
         pets = {}, rare = {}, tokens = {}, foods = {}, foods_regular = {}, foods_generated = {}, perks = {},
-        t1 = {}, t2 = {}, t3 = {}, t4 = {}, t5 = {}, t6 = {},
+        t0 = {}, t1 = {}, t2 = {}, t3 = {}, t4 = {}, t5 = {}, t6 = {},
     }
     local function register(entry, kind)
         by_key[kind .. ":" .. entry.id] = entry
@@ -188,6 +206,7 @@ function petpedia.build_index(catalog, art, formal)
     end
     local function list_entry(entry, bucket_list)
         all[#all + 1] = entry
+        ordinal[entry] = #all
         for _, name in ipairs(bucket_list) do buckets[name][#buckets[name] + 1] = entry end
     end
     local function push(entry, bucket_list)
@@ -206,7 +225,7 @@ function petpedia.build_index(catalog, art, formal)
         for _, def in ipairs(catalog.tokens) do push(make_entry("token", "token", def, art), {"tokens"}) end
         for _, def in ipairs(catalog.regular_foods) do push(make_entry("food", "food", def, art), {"foods", "foods_regular"}) end
         for _, def in ipairs(catalog.generated_foods) do push(make_entry("food", "food", def, art), {"foods", "foods_generated"}) end
-        for _, def in ipairs(catalog.perks) do push(make_entry("perk", "perk", def, art), {"perks"}) end
+        for _, def in ipairs(catalog.perks) do push(make_entry("perk", "perk", def, art), {"perks", "t0"}) end
     end
     -- Both profiles need the online catalog for tooltips and art. Formal listings include its pets and foods.
     local rel_triggers = {start = "start_of_battle", faint = "faint", hurt = "hurt", attack = "attacks", summon = "friend_summoned"}
@@ -252,8 +271,17 @@ function petpedia.build_index(catalog, art, formal)
         local entry = reg_release(f.id, "food", f.name, f.tier, nil, nil, 3, nil, fd)
         if formal then list_entry(entry, {"foods", "foods_regular"}) end
     end
+    local function tier_order(a, b)
+        local at, bt = a.tier, b.tier
+        if at == bt then return ordinal[a] < ordinal[b] end
+        return at ~= 0 and (bt == 0 or at < bt)
+    end
+    table.sort(all, tier_order)
     local counts = {all = #all}
-    for k, list in pairs(buckets) do counts[k] = #list end
+    for k, list in pairs(buckets) do
+        table.sort(list, tier_order)
+        counts[k] = #list
+    end
     return {all = all, buckets = buckets, by_key = by_key, by_id = by_id, counts = counts, formal = formal == true}
 end
 
@@ -287,26 +315,38 @@ function petpedia.list(opts, index)
     local idx = get_index(index)
     local category = opts.category or "all"
     local source = category == "all" and idx.all or idx.buckets[category] or idx.all
+    local tier_filter = opts.tier
+    if tier_filter == "all" or tier_filter == -1 then tier_filter = nil
+    elseif tier_filter == "none" then tier_filter = 0 end
     local filtered = {}
     for _, entry in ipairs(source) do
-        local ok_tier = not opts.tier or opts.tier == 0 or entry.tier == opts.tier
+        local ok_tier = tier_filter == nil or entry.tier == tier_filter
         local ok_gen = opts.generated == nil or entry.generated == opts.generated
         if ok_tier and ok_gen and matches_search(entry, opts.search) then
             filtered[#filtered + 1] = entry
         end
     end
-    local page_size = math.max(1, math.tointeger(opts.page_size) or 12)
+    local page_size = math.max(1, math.min(petpedia.PAGE_SIZE, math.tointeger(opts.page_size) or petpedia.PAGE_SIZE))
     local total = #filtered
-    local total_pages = math.max(1, math.ceil(total / page_size))
+    local starts, row, col, tier = {1}, 0, 0, nil
+    for i, entry in ipairs(filtered) do
+        local next_row = tier ~= entry.tier or col == petpedia.ROW_WIDTH
+        if i - starts[#starts] == page_size or (next_row and row == petpedia.ROW_COUNT) then
+            starts[#starts + 1], row, next_row = i, 0, true
+        end
+        if next_row then row, col = row + 1, 0 end
+        tier, col = entry.tier, col + 1
+    end
+    local total_pages = #starts
     local page = math.max(1, math.min(total_pages, math.tointeger(opts.page) or 1))
-    local first, last, items = (page - 1) * page_size + 1, math.min(total, page * page_size), {}
+    local first, last, items = starts[page], (starts[page + 1] or total + 1) - 1, {}
     for i = first, last do items[#items + 1] = filtered[i] end
     local tabs = {}
     for _, tab in ipairs(idx.formal and FORMAL_CATEGORIES or petpedia.CATEGORIES) do
         tabs[#tabs + 1] = {id = tab.id, label = tab.label, count = idx.counts[tab.id] or 0, active = tab.id == category}
     end
     return {
-        category = category, tier = opts.tier or 0, search = opts.search or "",
+        category = category, tier = tier_filter, search = opts.search or "",
         page = page, page_size = page_size, total = total, total_pages = total_pages,
         has_prev = page > 1, has_next = page < total_pages,
         items = items, counts = idx.counts, category_tabs = tabs, formal = idx.formal,
@@ -397,6 +437,173 @@ local function build_hints(kind, entry, ctx, offer, unit)
     return hints
 end
 
+function petpedia.sell_value(unit, catalog)
+    local pet_by_id = (catalog or catalog_mod).pet_by_id
+    local def = pet_by_id and pet_by_id[unit.id]
+    local level = unit.level or 1
+    local bonus_per_level = def and def.sell_gold_per_level or 0
+    return level + (unit.cake_bonus or 0) + level * bonus_per_level
+end
+
+local PERK_PET_MAP = {ox = "melon", turtle = "melon", scorpion = "peanut", gorilla = "coconut"}
+local PERK_FOOD_MAP = {
+    meat_bone = true, cake = true, garlic = true, bread = true,
+    chili = true, melon = true, mushroom = true, steak = true,
+}
+local WORM_FOODS = {"apple", "better_apple", "best_apple"}
+local COW_FOODS = {"milk", "better_milk", "best_milk"}
+
+local function make_perk_preview(perk_id, idx, name_prefix)
+    local pe = petpedia.get(perk_id, "perk", idx)
+    if not pe then return nil end
+    return {
+        kind = "perk",
+        id = pe.id,
+        art_id = pe.art_id or pe.id,
+        art_kind = "perk",
+        name = (name_prefix or "") .. (pe.name or pe.id),
+        desc = normalize_stat_text(pe.summary or pe.desc_lv1 or ""),
+        perk_id = pe.id,
+    }
+end
+
+local function make_food_preview(food_id, count, idx)
+    local fe = petpedia.get(food_id, "food", idx)
+    if not fe then return nil end
+    local cost_tag = (fe.cost ~= nil and tonumber(fe.cost) <= 0) and "（免费）" or ""
+    return {
+        kind = "food",
+        id = fe.id,
+        art_id = fe.art_id or fe.id,
+        art_kind = "food",
+        name = (fe.name or fe.id) .. cost_tag,
+        desc = normalize_stat_text(fe.summary or fe.desc_lv1 or ""),
+        count = count or 1,
+    }
+end
+
+local function make_bee_preview()
+    return {
+        kind = "token",
+        id = "bee",
+        art_id = "bee",
+        art_kind = "token",
+        name = "蜜蜂",
+        desc = "阵亡时召唤的 1/1 衍生物",
+        attack = 1,
+        health = 1,
+        count = 1,
+    }
+end
+
+-- Systematic structured preview builder for all 106 Turtle Pack entries (zero Chinese regex guessing).
+function petpedia.build_preview(entry, level, live_atk, unit, index)
+    if not entry then return nil end
+    local idx = get_index(index)
+    local lv = math.max(1, math.min(3, tonumber(level) or 1))
+    local id = entry.id
+    local ekind = entry.entry_kind or entry.kind
+
+    -- Dynamic parrot copy takes priority when actively copying a squadmate
+    if id == "parrot" and unit and unit.copied_id then
+        local copied = petpedia.get(unit.copied_id, nil, idx)
+        if copied then
+            local cdesc = copied.desc and (copied.desc[lv] or copied.desc[1]) or copied.summary or ""
+            return {
+                kind = "pet",
+                id = copied.id,
+                art_id = copied.art_id or copied.id,
+                art_kind = copied.art_kind or "pet",
+                name = "已复制：" .. (copied.name or copied.id),
+                desc = normalize_stat_text(petpedia.strip_leading_trigger(cdesc, copied.trigger_label)),
+                attack = copied.attack,
+                health = copied.health,
+            }
+        end
+    end
+
+    -- 1. All 7 summoning pets with exact level / live-stat formulas
+    if id == "cricket" then
+        return {
+            kind = "token", id = "zombie_cricket", art_id = "zombie_cricket", art_kind = "token",
+            name = "僵尸蟋蟀", desc = "阵亡原位召唤的衍生物",
+            attack = lv, health = lv, count = 1,
+        }
+    elseif id == "rat" then
+        return {
+            kind = "token", id = "dirty_rat", art_id = "dirty_rat", art_kind = "token",
+            name = "脏老鼠", desc = "在敌方最前方召唤的单位",
+            attack = 1, health = 1, count = lv,
+        }
+    elseif id == "spider" then
+        return {
+            kind = "emblem", id = "random_t3_pet", art_id = nil, art_kind = nil,
+            emblem_id = 100188,
+            name = string.format("随机 ★3 宠物 (Lv%d)", lv),
+            desc = "阵亡原位等权随机召唤",
+            attack = 2 * lv, health = 2 * lv, count = 1,
+        }
+    elseif id == "sheep" then
+        return {
+            kind = "token", id = "ram", art_id = "ram", art_kind = "token",
+            name = "公羊", desc = "阵亡原位召唤 2 只公羊",
+            attack = 2 * lv, health = 2 * lv, count = 2,
+        }
+    elseif id == "deer" then
+        return {
+            kind = "token", id = "bus", art_id = "bus", art_kind = "token",
+            name = "巴士", desc = "自带辣椒：后排溅射 5 伤",
+            attack = 5 * lv, health = 3 * lv, perk_id = "chili", count = 1,
+        }
+    elseif id == "rooster" then
+        local base_a = tonumber(live_atk) or tonumber(entry.attack) or 1
+        return {
+            kind = "token", id = "chick", art_id = "chick", art_kind = "token",
+            name = "小鸡", desc = "继承公鸡一半攻击力的衍生物",
+            attack = math.max(1, math.floor(base_a / 2)), health = 1, count = lv,
+        }
+    elseif id == "fly" then
+        return {
+            kind = "token", id = "zombie_fly", art_id = "zombie_fly", art_kind = "token",
+            name = "僵尸苍蝇", desc = "友军阵亡原位召唤（限 3 次）",
+            attack = 4 * lv, health = 4 * lv, count = 1,
+        }
+    end
+
+    -- 2. All 3 derived-food generators
+    if id == "pigeon" then
+        return make_food_preview("bread_crumbs", lv, idx)
+    elseif id == "worm" then
+        return make_food_preview(WORM_FOODS[lv] or "apple", 1, idx)
+    elseif id == "cow" then
+        return make_food_preview(COW_FOODS[lv] or "milk", 2, idx)
+    end
+
+    -- 3. All 4 perk-granting pets
+    if PERK_PET_MAP[id] then
+        return make_perk_preview(PERK_PET_MAP[id], idx)
+    end
+
+    -- 4. All 9 perk-granting regular foods + Petpedia cross-links (honey perk -> bee, bus token -> chili)
+    if id == "honey" and (ekind == "food" or ekind == "perk") then
+        return make_bee_preview()
+    elseif ekind == "food" and PERK_FOOD_MAP[id] then
+        return make_perk_preview(id, idx)
+    elseif id == "bus" and ekind == "token" then
+        return make_perk_preview("chili", idx)
+    end
+
+    -- 5. Dynamic squad pet holding a perk (when pet has no own static preview)
+    if unit and unit.perk then
+        if unit.perk == "honey" then
+            return make_bee_preview()
+        end
+        return make_perk_preview(unit.perk, idx, "装备：")
+    end
+
+    return nil
+end
+
 function petpedia.build_tooltip(ctx, catalog, art, index)
     if not ctx then return nil end
     local idx = get_index(index)
@@ -439,6 +646,8 @@ function petpedia.build_tooltip(ctx, catalog, art, index)
         active_desc = active_desc .. string.format("（本回合剩余 %d/%d 次）", trig_rem, trig_lim)
     end
 
+    local preview = petpedia.build_preview(entry, level, atk, unit, idx)
+
     return {
         id = entry.id, kind = kind, entry_kind = entry.kind,
         art_id = entry.art_id, art_kind = entry.art_kind, art_layer_count = entry.art_layer_count,
@@ -449,11 +658,12 @@ function petpedia.build_tooltip(ctx, catalog, art, index)
         temp_atk = unit and unit.temp_atk or 0, temp_hp = unit and unit.temp_hp or 0,
         level = level, xp = xp, xp_next = xp_next, xp_progress_text = xp_text,
         cost = offer and offer.cost or entry.cost,
-        sell_value = unit and ((unit.level or 1) + (unit.cake_bonus or 0)) or nil,
+        sell_value = unit and petpedia.sell_value(unit, catalog) or nil,
         frozen = offer and offer.frozen == true or false, trigger_label = entry.trigger_label,
         desc = entry.desc, desc_lv1 = entry.desc_lv1, desc_lv2 = entry.desc_lv2, desc_lv3 = entry.desc_lv3,
         active_desc = active_desc,
         live_preview = live_preview,
+        preview = preview,
         triggers_used = trig_used, trigger_limit = trig_lim, triggers_remaining = trig_rem,
         trigger_exhausted = trig_exhausted,
         keyword_hint = entry.keyword_hint or petpedia.keyword_hint_for(entry),

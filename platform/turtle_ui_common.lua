@@ -7,14 +7,28 @@ local audio_catalog = require("autopets.audio_catalog")
 local M = {}
 
 M.COORDS = {
-    shop_team_x = {48, -96, -240, -384, -528}, shop_team_y = 58,
-    shop_offer_x = {-536, -390, -244, -98, 48}, shop_food_x = {208, 354},
-    shop_reward_x = 512, shop_shelf_y = -146,
-    battle_player_x = {-80, -198, -316, -434, -552}, battle_enemy_x = {80, 198, 316, 434, 552}, battle_y = -18,
-    lobby_mascot_x = {-210, 0, 210}, lobby_mascot_y = 58,
-    settlement_x = {-240, -120, 0, 120, 240}, settlement_y = 26,
-    codex_grid_x = {-376, -184, 8, -376, -184, 8}, codex_grid_y = {88, 88, 88, -88, -88, -88},
-    codex_preview_x = 336, codex_preview_y = 92,
+    shop_team_x = {160, 38, -83, -205, -326}, shop_team_y = 56,
+    shop_team_hit_w = 104, shop_team_hit_h = 152,
+    shop_offer_x = {-365, -256, -147, -38, 70}, shop_food_x = {224, 333},
+    shop_reward_x = 454, shop_shelf_y = -132,
+    shop_offer_hit_w = 100, shop_offer_hit_h = 152,
+    shop_tooltip = {x = 0, y = 0, w = 360, h = 144, subject_x = -137, subject_from_top = 36},
+    shop_reroll = {x = -479, y = -296, w = 275, h = 90},
+    shop_battle = {x = 456, y = -296, w = 322, h = 90},
+    shop_ctx_single = {x = 0, y = -296, w = 220, h = 60},
+    shop_ctx_left = {x = -116, y = -296, w = 216, h = 60},
+    shop_ctx_right = {x = 116, y = -296, w = 216, h = 60},
+    shop_drop_zone = {x = 0, y = -296, half_w = 180, half_h = 48},
+    battle_player_x = {-109, -211, -314, -416, -518}, battle_enemy_x = {109, 211, 314, 416, 518}, battle_y = -120,
+    battle_keys_x = {-232, -116, 0, 116, 232}, battle_keys_y = 303,
+    battle_hud_y = -322, battle_hud_h = 46,
+    battle_hud_left = {x = -372, w = 496}, battle_hud_right = {x = 372, w = 496},
+    lobby_mascot_x = {-516, -400, -285, 285, 400, 516}, lobby_mascot_y = -237,
+    settlement_x = {-280, -140, 0, 140, 280}, settlement_y = 16,
+    codex_grid_x = {-270, -149, -28, 93},
+    codex_grid_y = {136, 38, -60, -158},
+    codex_preview_x = 346, codex_preview_y = 136,
+    standings_row_y = {207, 146, 85, 24, -37, -98, -159, -220},
 }
 
 M.SLOT_CAPS = {44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 20, 20}
@@ -24,57 +38,103 @@ M.AUDIO_CATALOG = audio_catalog
 M.SOUND_IDS = audio_catalog.SOUND_IDS
 M.MAX_VOICES = audio_catalog.MAX_VOICES
 
--- Runtime mirror of platform/turtle_theme.mjs Candidate A tokens
+-- Runtime mirror of platform/turtle_theme.mjs Baton 2 tokens
 M.THEME = {
-    parchment = "#FFFDF6",
-    parchment_warm = "#F8EED6",
-    parchment_card = "#FFFDF4",
-    parchment_frozen = "#D8F3FF",
-    parchment_green = "#EBF6DC",
-    parchment_teal = "#E1F2F8",
-    slot_selected = "#FFE28A",
-    slot_reward = "#FFF3CC",
-    pad_stone = "#EDE2C6",
+    orange_primary = "#FF7C18",
+    orange_ink = "#632708",
+    primary_ink = "#FFC29A",
+    lobby_button_ink = "#622A08",
+    orange_bevel = "#D45806",
+    orange_highlight = "#FFAA4C",
+    secondary_cream = "#EFE0BC",
+    secondary_bevel = "#D4BC8B",
+    hud_badge_bg = "#F4F4F1",
+    action_green = "#46A826",
+    action_blue = "#3DAEE8",
+    action_red = "#E53935",
+    action_gold = "#FFB81C",
+    parchment = "#FFF8E8",
+    parchment_warm = "#F5ECD7",
+    parchment_inset = "#F3E7CB",
+    parchment_frozen = "#9BE3FF",
+    parchment_green = "#EAF6E0",
+    parchment_gold = "#FFE8A3",
+    parchment_rose = "#FFF5F3",
+    slot_selected = "#FFE234",
+    slot_reward = "#FBE39A",
+    pad_stone = "#BEB59C",
     pad_legal = "#CBE89E",
-    pad_selected = "#FFE28A",
-    pad_shadow = "#5C8A47",
-    pad_mesa_shadow = "#7A4A33",
-    ink = "#3B2618",
-    ink_muted = "#664D3B",
+    pad_selected = "#FFE234",
+    pad_shadow = "#8C6B1A",
+    ink = "#26170B",
+    ink_muted = "#5C452D",
     ink_out = "#8A7F70",
     cream = "#FFFDF7",
-    row_self = "#FFE192",
-    row_alive = "#F8EED6",
-    row_out = "#E7DEC9",
-    cta_primary = "#236D35",
-    cta_primary_lip = "#174B24",
-    cta_teal = "#1F627E",
-    cta_teal_lip = "#134156",
-    cta_honey = "#884E06",
-    cta_honey_lip = "#5C3304",
-    cta_walnut = "#F7EBD0",
-    cta_walnut_light = "#FFF9EB",
-    cta_parchment = "#FFF8E6",
-    cta_parchment_lip = "#CBB68C",
-    cta_danger = "#9E372D",
-    cta_danger_lip = "#6D221B",
-    cta_exit_soft = "#F6DDD8",
-    cta_exit_ink = "#8A2B22",
-    cta_disabled = "#C9BEA9",
-    cta_disabled_lip = "#A69B87",
-    cta_disabled_ink = "#665A4C",
-    lv_bg = "#2E5230",
-    perk_green = "#448B44",
-    perk_blue = "#2F7B9E",
-    perk_gold = "#B57816",
-    heart_on = "#E03A4A",
-    heart_off = "#C5B6A2",
+    row_self = "#FFE7A8",
+    row_alive = "#F5ECD7",
+    row_out = "#E8E2D4",
+    cta_primary = "#46A826",
+    cta_champion = "#FFB81C",
+    cta_teal = "#3DAEE8",
+    cta_honey = "#FFB81C",
+    cta_danger = "#E53935",
+    cta_danger_lip = "#A61F1C",
+    cta_disabled = "#A09A92",
+    cta_disabled_lip = "#8A847C",
+    cta_disabled_ink = "#DCD6CC",
+    lv_dark_bg = "#1A1410",
+    lv_gold = "#FFD34E",
+    float_dark = "#22344A",
+    battle_chrome_active = "#DA5C10",
+    battle_chrome_manual = "#375680",
+    pad_coach = "#FFB830",
+    pad_coach_hi = "#FFE27A",
+    price_coach = "#FFD45C",
+    cta_battle_coach = "#FF9E2C",
+    heart_on = "#E53535",
+    heart_off = "#9E9386",
+    scrim = "#122A14",
 }
 
-M.PERK_SHORT = {
-    honey = "蜜蜂", meat_bone = "攻+3", cake = "蛋糕", garlic = "蒜甲", bread = "面包",
-    chili = "辣椒", melon = "瓜甲", mushroom = "蘑菇", steak = "牛排", peanut = "花生", coconut = "椰盾",
+M.PERK_ICON_ID = {
+    honey = 111047, garlic = 111019, meat_bone = 111015, melon = 103069, chili = 103068,
+    steak = 105205, mushroom = 111003, peanut = 111029, coconut = 103070, cake = 105070, bread = 111023,
 }
+
+M.ICON_ID = {
+    rect = 100001,
+    circle = 100002,
+    atk_fist = 110018,
+    heart = 103102,
+    heart_mono = 100186,
+    coin = 105077,
+    star = 100188,
+    ice_cube = 105020,
+    snowflake = 102004,
+    ice_flake = 105274,
+    reticle = 100203,
+    pause = 101019,
+    play = 101018,
+    battle_repeat = 100174,
+    battle_step = 100181,
+    rounded_plate = 106007,
+    parchment_soft = 107103,
+    skull = 102034,
+    crown = 102024,
+    win_mark = 105114,
+    bolt = 100139,
+}
+
+function M.clip_text(s, max_chars)
+    s = tostring(s or "")
+    if not utf8 or not utf8.len or not utf8.offset then
+        return #s > max_chars * 3 and (string.sub(s, 1, max_chars * 3) .. "…") or s
+    end
+    local len = utf8.len(s)
+    if not len or len <= max_chars then return s end
+    local cut = utf8.offset(s, max_chars)
+    return cut and (string.sub(s, 1, cut - 1) .. "…") or s
+end
 
 -- G1 unified resource/stat tags (Attack first, HP second, zero +X/+Y or +X攻 drift)
 M.FOOD_TAG = {
@@ -91,57 +151,183 @@ M.FOOD_TAG = {
     honeyed_taro = "攻+3 命+3", pearl_broth = "邻 攻+1 命+3", winter_roselle = "攻+4 命+3", night_orchard = "邻 攻+2 命+3",
 }
 
-function M.format_gold(amount)
-    local n = math.floor(tonumber(amount) or 0)
-    if n <= 0 then return "免费" end
-    return tostring(n) .. " 金币"
-end
-
-function M.normalize_stat_text(text)
-    if type(text) ~= "string" or text == "" then return "" end
-    local s = text
-    -- Normalize +A/+H, +A/+0, +0/+H into Attack-first, HP-second Chinese notation
-    s = s:gsub("%+(%d+)/%+(%d+)", function(a, h)
-        local an, hn = tonumber(a) or 0, tonumber(h) or 0
-        if an > 0 and hn > 0 then return string.format("攻+%d 命+%d", an, hn) end
-        if an > 0 then return string.format("攻+%d", an) end
-        if hn > 0 then return string.format("命+%d", hn) end
-        return "攻+0 命+0"
-    end)
-    s = s:gsub("(%d+)%s*金币", function(n)
-        return (tonumber(n) == 0) and "免费" or (n .. " 金币")
-    end)
-    s = s:gsub("0金币", "免费")
-    s = s:gsub("%s+免费", "免费")
-    return s
-end
+-- Single Source of Truth delegation to turtle_petpedia.lua (zero duplicate regex logic)
+M.normalize_stat_text = petpedia.normalize_stat_text
+M.strip_leading_trigger = petpedia.strip_leading_trigger
 
 M.STRETCH_PLATES = {
-    "SettlementBase/CardPaper", "SettlementBase/Showcase",
+    "SettlementBase/CardPaper", "SettlementBase/HeaderRibbon",
     "PetpediaBase/BookPaper", "PetpediaBase/DetailStage",
-    "PetpediaBase/Card1", "PetpediaBase/Card2", "PetpediaBase/Card3",
-    "PetpediaBase/Card4", "PetpediaBase/Card5", "PetpediaBase/Card6",
+    "PetpediaBase/RowDieBg1", "PetpediaBase/RowDieBg2", "PetpediaBase/RowDieBg3", "PetpediaBase/RowDieBg4",
     "TopHud/GoldBg", "TopHud/LivesBg", "TopHud/WinsBg", "TopHud/RoundBg",
-    "LobbyFront/BtnRoomLip", "LobbyFront/BtnRoomBg",
-    "LobbyFront/BtnArenaLip", "LobbyFront/BtnArenaBg",
-    "LobbyFront/BtnContinueBg",
-    "ShopFront/Tooltip/Paper", "ShopFront/Tooltip/TipTierBg",
-    "ShopFront/BtnRerollLip", "ShopFront/BtnRerollBg",
-    "ShopFront/CtxActionLip", "ShopFront/BtnFreezeBg", "ShopFront/BtnSellBg",
-    "ShopFront/BtnBattleLip", "ShopFront/BtnBattleBg",
-    "PetpediaFront/DetailTierBg", "Overlays/ModalPaper",
-    "UnitBases/FoodFrame1", "UnitBases/FoodFrame2",
-    "UnitBases/OfferFrame1", "UnitBases/OfferFrame2", "UnitBases/OfferFrame3", "UnitBases/OfferFrame4", "UnitBases/OfferFrame5",
-    "UnitBases/RewardFrame",
+    "TopHud/BtnStandingsBg", "TopHud/BtnCodexBg", "TopHud/BtnSettingsBg", "TopHud/BtnLobbyBg",
+    "LobbyFront/BtnRoomBg", "LobbyFront/BtnArenaBg", "LobbyFront/BtnContinueBg",
+    "LobbyFront/BtnCodexBg", "LobbyFront/BtnSettingsBg", "LobbyFront/BtnGuideBg", "LobbyFront/BtnExitBg",
+    "ShopFront/Tooltip/Paper", "ShopFront/Tooltip/PreviewBg",
+    "ShopFront/BtnRerollBg", "ShopFront/BtnCtxPrimaryBg", "ShopFront/BtnCtxActionBg",
+    "ShopFront/ToastBg", "ShopFront/BtnBattleBg",
+    "BattleFront/BtnPrevBg", "BattleFront/BtnPauseBg", "BattleFront/BtnNextBg",
+    "BattleFront/BtnSpeedBg", "BattleFront/BtnSkipBg",
 }
 
-function M.apply_9slice_plates(stage)
-    local stretch = stage and Enum and Enum.ImageType and Enum.ImageType.Stretch
-    if not stretch then return end
-    for i = 1, #M.STRETCH_PLATES do
-        local node = stage:FindChild(M.STRETCH_PLATES[i])
-        if node then pcall(function() node.imageType = stretch end) end
+M.STRETCH_PLATES_OVERLAY = {
+    "SettlementFront/BtnReplayBg", "SettlementFront/BtnNextRoundBg",
+    "SettlementFront/BtnFastForwardBg", "SettlementFront/BtnToLobbyBg",
+    "BattleMenu/MenuBg", "BattleMenu/BtnBattleReplayBg", "BattleMenu/BtnBattleLobbyBg",
+    "Overlays/ModalPaper", "Overlays/ModalHeaderBg", "Overlays/NamePreviewBg",
+    "Overlays/OverlayPlate1", "Overlays/OverlayPlate2", "Overlays/OverlayPlate3",
+    "Overlays/OverlayPlate4", "Overlays/OverlayPlate5", "Overlays/OverlayPlate6", "Overlays/OverlayPlate7",
+}
+
+local overlay_stage
+
+function M.is_displayed(node)
+    if not node then return false end
+    while node do
+        if node.alive == false or node.activeInHierarchy == false or node.active == false or node.visible == false then return false end
+        node = node.parent
     end
+    return true
+end
+
+function M.opt_path(parent, path)
+    if not parent then return nil end
+    local ok, node = pcall(parent.FindChild, parent, path)
+    return ok and node or nil
+end
+
+function M.refresh_overlay_stage(stage)
+    if not stage then overlay_stage = nil; return end
+    if not game or type(game.GetClientUIRoots) ~= "function" then
+        -- Lua renderer unit hosts can still mount the pre-split layout under Stage.
+        overlay_stage = M.opt_child(stage, "Overlays") and stage or nil
+        return overlay_stage
+    end
+    local ok, roots = pcall(game.GetClientUIRoots)
+    if ok and type(roots) == "table" then
+        for _, root in ipairs(roots) do
+            local s2 = M.opt_child(root, "Stage2")
+            if s2 and M.is_displayed(root) and M.is_displayed(s2) then overlay_stage = s2; return s2 end
+        end
+    end
+    overlay_stage = nil
+end
+
+function M.get_overlay_stage(stage)
+    return overlay_stage or stage
+end
+
+function M.find_overlay_child(stage_or_s2, path)
+    local s2 = M.get_overlay_stage(stage_or_s2)
+    if not s2 or type(path) ~= "string" then return nil end
+    if type(s2.FindChild) == "function" then
+        local ok, node = pcall(s2.FindChild, s2, path)
+        if ok and node then return node end
+    end
+    local cur = s2
+    for part in string.gmatch(path, "[^/]+") do
+        cur = M.opt_child(cur, part)
+        if not cur then return nil end
+    end
+    return cur
+end
+
+local OVERLAY_HIDE_GROUPS = {"SettlementFront", "PetpediaFront", "BattleMenu", "StandingsTable", "StandingsCrown"}
+function M.hide_overlay_groups(stage_or_s2)
+    local s2 = M.get_overlay_stage(stage_or_s2)
+    if not s2 then return end
+    for i = 1, #OVERLAY_HIDE_GROUPS do
+        local g = M.opt_child(s2, OVERLAY_HIDE_GROUPS[i])
+        if g then M.set_vis(g, false) end
+    end
+end
+
+function M.apply_9slice_plates(stage, stage2)
+    local stretch = Enum and Enum.ImageType and Enum.ImageType.Stretch
+    if not stretch then return end
+    local function set_stretch(root, path)
+        local ok, node = pcall(root.FindChild, root, path)
+        if ok and node then pcall(function() node.imageType = stretch end) end
+    end
+    local function apply(root, paths)
+        if not root or type(root.FindChild) ~= "function" then return end
+        for _, path in ipairs(paths) do
+            set_stretch(root, path)
+            local prefix = path:match("^(.-/Btn.+)Bg$")
+            if prefix then
+                set_stretch(root, prefix .. "Rim")
+                set_stretch(root, prefix .. "Lip")
+            end
+        end
+    end
+    apply(stage, M.STRETCH_PLATES)
+    apply(stage2 or M.get_overlay_stage(stage), M.STRETCH_PLATES_OVERLAY)
+end
+
+-- Unified MeadowBackdrop mode switcher (replaces legacy BattleRightBg, WoodShelfBg, ShopGrassFringeL/R).
+-- Modes: "lobby" (home parade road), "shop" (dual upper+lower roads + wood battle sign), "battle" (single continuous road).
+local MEADOW_SHIFT = {
+    lobby  = {cloud_dy = -20, mtn_dy = -32, forest_dy = -92, meadow_y = -178, meadow_h = 364, road_y = -236, road_h = 96,  stripes = {-7, -83}},
+    shop   = {cloud_dy =  24, mtn_dy =  34, forest_dy =   0, meadow_y = -105, meadow_h = 510, road_y =   50, road_h = 108, stripes = {-40, -116}},
+    battle = {cloud_dy = -48, mtn_dy = -68, forest_dy = -132, meadow_y = -189, meadow_h = 342, road_y = -126, road_h = 128, stripes = {-29, -257}},
+}
+
+local function place_scene_band(bg, name, y, sy)
+    local band = M.opt_child(bg, name)
+    if not band then return end
+    band:SetAnchoredPosition(0, y)
+    if band.SetLocalScale then band:SetLocalScale(1.4, sy or 1, 1) end
+    return band
+end
+
+function M.set_meadow_mode(stage, scr)
+    local bg = stage and M.opt_child(stage, "SceneBg")
+    if not bg then return end
+    local mode = (scr == "shop") and "shop" or ((scr == "lobby") and "lobby" or "battle")
+    local cfg = MEADOW_SHIFT[mode]
+
+    place_scene_band(bg, "Clouds", cfg.cloud_dy)
+    place_scene_band(bg, "MountainRidge", cfg.mtn_dy)
+    place_scene_band(bg, "ForestBack", cfg.forest_dy)
+    place_scene_band(bg, "RoadUpper", cfg.road_y, cfg.road_h / 108)
+    M.set_vis(place_scene_band(bg, "RoadLower", -138), mode == "shop")
+
+    local bw = 1760
+    local sky = M.opt_child(bg, "SkyGrad")
+    if sky and sky.SetSizeDelta then sky:SetSizeDelta(bw, 420) end
+
+    local mb = M.opt_child(bg, "MeadowBase")
+    if mb then
+        local h = mode == "battle" and (cfg.meadow_h + 36) or cfg.meadow_h
+        local my = mode == "battle" and (cfg.meadow_y - 18) or cfg.meadow_y
+        mb:SetAnchoredPosition(0, my)
+        if mb.SetSizeDelta then mb:SetSizeDelta(bw, h) end
+    end
+
+    for i = 1, #cfg.stripes do
+        local st = M.opt_child(bg, "GrassStripe" .. i)
+        if st then
+            st:SetAnchoredPosition(0, cfg.stripes[i])
+            if st.SetSizeDelta then st:SetSizeDelta(bw, 22) end
+        end
+    end
+
+    local show_sign = mode == "shop"
+    M.set_img_vis(M.opt_child(bg, "SignBattlePost"), show_sign)
+    M.set_img_vis(M.opt_child(bg, "SignBattleBoard"), show_sign)
+
+end
+
+function M.set_plate_image(node, image_id, color)
+    if not node then return end
+    if image_id and node.SetImage and Enum and Enum.ImageSource then
+        node:SetImage(Enum.ImageSource.StaticReference, image_id)
+        local stretch = Enum.ImageType and Enum.ImageType.Stretch
+        if stretch and (image_id == 100001 or image_id > 100006) then
+            pcall(function() node.imageType = stretch end)
+        end
+    end
+    if color ~= nil then node.imageColor = color end
 end
 
 local color_cache = {}
@@ -158,6 +344,30 @@ end
 function M.hex(s, a)
     local n = tonumber(string.gsub(s or "#FFFFFF", "#", ""), 16) or 0xFFFFFF
     return M.rgba((n >> 16) & 0xFF, (n >> 8) & 0xFF, n & 0xFF, a or 255)
+end
+
+function M.set_ui_text(node, text, role)
+    if not node then return end
+    if role == "damage" or role == "gain" then
+        local size = role == "damage" and 54 or 32
+        pcall(function() node.fontSize = size end)
+    end
+    node.text = (role and text ~= "") and ("<b>" .. text .. "</b>") or text
+end
+
+function M.quantize_alpha(v)
+    local c = math.max(0, math.min(1, tonumber(v) or 0))
+    if c <= 0 then return 0 end
+    if c >= 1 then return 255 end
+    return math.min(255, math.floor((c * 255) / 32 + 0.5) * 32)
+end
+
+function M.set_stat_val(node, val)
+    if not node then return end
+    local n = tonumber(val) or 0
+    node.text = tostring(n)
+    local sc = n >= 100 and 0.74 or (n >= 10 and 0.94 or 1)
+    if node.SetLocalScale then pcall(node.SetLocalScale, node, sc, sc, 1) end
 end
 
 M.TIER_HEX = {"#4C8B48", "#357B9E", "#8354A8", "#C26D1F", "#B83D32", "#B27E16"}
@@ -180,8 +390,16 @@ function M.set_vis(node, on)
 end
 function M.set_img_vis(node, on) if node then node:SetVisible(on == true) end end
 M.LIFE_HEART_SLOTS = 5
-local C_HEART_ON = M.hex(M.THEME.heart_on, 255)
+local C_WHITE = M.hex("#FFFFFF", 255)
 local C_HEART_OFF = M.hex(M.THEME.heart_off, 255)
+
+function M.apply_heart_sprite(node, filled)
+    if not node then return end
+    if node.SetImage and Enum and Enum.ImageSource then
+        node:SetImage(Enum.ImageSource.StaticReference, filled and M.ICON_ID.heart or M.ICON_ID.heart_mono)
+    end
+    node.imageColor = filled and C_WHITE or C_HEART_OFF
+end
 
 function M.set_life_heart(stage, index, filled, x, y, size)
     local heart = stage:GetChild("Heart" .. index)
@@ -189,7 +407,7 @@ function M.set_life_heart(stage, index, filled, x, y, size)
     if filled ~= nil then
         heart:SetAnchoredPosition(x, y)
         heart:SetSizeDelta(size, size)
-        heart.imageColor = filled and C_HEART_ON or C_HEART_OFF
+        M.apply_heart_sprite(heart, filled == true)
     end
 end
 
@@ -199,31 +417,108 @@ function M.hide_life_stats(stage)
     M.set_img_vis(stage:GetChild("Summary"), false)
 end
 
+local overlay_button_plates = {}
+
+function M.set_overlay_button_plates(prefix, plates)
+    overlay_button_plates[prefix] = plates
+end
+
+local BUTTON_PARTS = {"Rim", "Lip", "Bg", "Shine", "Icon", "IconBack", "IconFoot", "IconMirror", "Coin", "AliveIcon", "RankIcon", "Label", "Badge"}
+local function button_parts(parent, prefix)
+    local parts, lobby_icons = {}, M.opt_child(parent, "LobbyIcons")
+    local shine_is_borrowed = prefix == "BtnArena" and overlay_button_plates.BtnContinue
+    for _, suffix in ipairs(BUTTON_PARTS) do
+        local name = prefix .. suffix
+        local node = M.opt_child(parent, name) or M.opt_child(lobby_icons, name)
+        if node and not (shine_is_borrowed and suffix == "Shine") then
+            parts[#parts + 1] = node
+            if suffix == "IconMirror" then parts.mirrored_icon = node end
+        end
+    end
+    return parts
+end
+
 function M.set_btn_vis(parent, prefix, on)
-    M.set_vis(M.opt_child(parent, prefix .. "Lip"), on)
-    M.set_vis(M.opt_child(parent, prefix .. "Bg"), on)
-    M.set_vis(M.opt_child(parent, prefix .. "Label"), on)
+    for _, node in ipairs(button_parts(parent, prefix)) do M.set_vis(node, on) end
+    if prefix == "BtnContinue" then
+        local borrowed = overlay_button_plates.BtnContinue
+        if borrowed then M.set_vis(borrowed[1], on) end
+    end
     M.set_vis(M.opt_child(parent, prefix .. "Hit"), on)
 end
-function M.set_btn_pos(parent, prefix, x, y, lip_dy)
+function M.set_btn_pos(parent, prefix, x, y, h)
+    local rim = M.opt_child(parent, prefix .. "Rim")
     local lip = M.opt_child(parent, prefix .. "Lip")
     local bg = M.opt_child(parent, prefix .. "Bg")
+    local shine = M.opt_child(parent, prefix .. "Shine")
+    local ico = M.opt_child(parent, prefix .. "Icon")
     local lbl = M.opt_child(parent, prefix .. "Label")
     local hit_n = M.opt_child(parent, prefix .. "Hit")
-    if lip then lip:SetAnchoredPosition(x, y + (lip_dy or -6)) end
-    if bg then bg:SetAnchoredPosition(x, y) end
+    if rim then rim:SetAnchoredPosition(x, y) end
+    if lip then lip:SetAnchoredPosition(x, y) end
+    if bg then bg:SetAnchoredPosition(x, y + (rim and 2 or 0)) end
+    if shine then shine:SetAnchoredPosition(x, y + math.floor((h or 48) / 2) - 9) end
+    if ico then ico:SetAnchoredPosition(x, y) end
     if lbl then lbl:SetAnchoredPosition(x, y + 1) end
     if hit_n then hit_n:SetAnchoredPosition(x, y) end
 end
 function M.set_btn_size(parent, prefix, w, h)
+    local rim = M.opt_child(parent, prefix .. "Rim")
     local lip = M.opt_child(parent, prefix .. "Lip")
     local bg = M.opt_child(parent, prefix .. "Bg")
+    local shine = M.opt_child(parent, prefix .. "Shine")
     local lbl = M.opt_child(parent, prefix .. "Label")
     local hit_n = M.opt_child(parent, prefix .. "Hit")
-    if lip and lip.SetSizeDelta then lip:SetSizeDelta(w, h) end
-    if bg and bg.SetSizeDelta then bg:SetSizeDelta(w, h) end
-    if lbl and lbl.SetSizeDelta then lbl:SetSizeDelta(math.max(40, w - 12), math.max(34, h - 4)) end
+    if rim and rim.SetSizeDelta then rim:SetSizeDelta(w, h) end
+    if lip and lip.SetSizeDelta then lip:SetSizeDelta(w - 6, h - 6) end
+    if bg and bg.SetSizeDelta then bg:SetSizeDelta(rim and w - 8 or w, rim and h - 13 or h) end
+    if shine and shine.SetSizeDelta then shine:SetSizeDelta(math.max(14, w - 34), 3) end
+    if lbl and lbl.SetSizeDelta then lbl:SetSizeDelta(math.max(40, w - 16), math.max(34, h - 4)) end
     if hit_n and hit_n.SetSizeDelta then hit_n:SetSizeDelta(w, h) end
+end
+
+function M.set_btn_rect(parent, prefix, x, y, w, h)
+    M.set_btn_pos(parent, prefix, x, y, h)
+    M.set_btn_size(parent, prefix, w, h)
+end
+
+function M.apply_btn_style(parent, prefix, fill, ink)
+    local bg = M.opt_child(parent, prefix .. "Bg")
+    local lbl = M.opt_child(parent, prefix .. "Label")
+    local lip = M.opt_child(parent, prefix .. "Lip")
+    local t = M.THEME
+    local is_primary = fill == M.hex(t.orange_primary) or fill == M.hex(t.cta_battle_coach)
+    if bg then bg.imageColor = fill
+    elseif lbl then pcall(function() lbl.bgColor = fill end) end
+    if lip then
+        lip.imageColor = is_primary and M.hex(t.orange_bevel)
+            or (fill == M.hex(t.secondary_cream) and M.hex(t.secondary_bevel))
+            or (fill == M.hex(t.cta_danger) and M.hex(t.cta_danger_lip))
+            or M.hex(t.cta_disabled_lip)
+    end
+    M.set_img_vis(M.opt_child(parent, prefix .. "Shine"), is_primary)
+    if lbl and ink then pcall(function() lbl.fontColor = ink end) end
+end
+
+function M.get_button_parts(parent, prefix)
+    local parts = button_parts(parent, prefix)
+    if prefix == "BtnCtxAction" then
+        local icon = M.opt_child(parent, "BtnSellCoin")
+        if icon then parts[#parts + 1] = icon end
+    end
+    local overlay_plates = overlay_button_plates[prefix]
+    if overlay_plates then
+        for _, plate in ipairs(overlay_plates) do parts[#parts + 1] = plate end
+    end
+    return parts
+end
+
+function M.scale_button_parts(parts, sx, sy)
+    for _, node in ipairs(parts) do
+        if node.alive ~= false then
+            pcall(node.SetLocalScale, node, node == parts.mirrored_icon and -sx or sx, sy, 1)
+        end
+    end
 end
 
 function M.level_text(level, xp)
@@ -363,6 +658,25 @@ function M.new_portrait_pool(stage, art)
         slot_caps[i] = bound and bound.capacity or M.SLOT_CAPS[i]
     end
 
+    local preview_holder = nil
+    if stage and type(stage.FindChild) == "function" then
+        local ok_p, found = pcall(stage.FindChild, stage, "ShopFront/Tooltip/PreviewPortrait")
+        if ok_p and found then preview_holder = found end
+    elseif stage then
+        local sf = M.opt_child(stage, "ShopFront")
+        local tb = M.opt_child(sf, "Tooltip")
+        preview_holder = M.opt_child(tb, "PreviewPortrait")
+    end
+    local preview_bound = false
+    if preview_holder then
+        renderer.bind_slot("TooltipPreview", preview_holder, {
+            max_layers = 44, scale = 1.48, flash_overlay = false, veil_overlay = false,
+        })
+        renderer.clear_slot("TooltipPreview")
+        preview_bound = true
+    end
+    local subject_holder
+
     local used, tag_to_slot, tag_to_idx, idx_to_tag = {}, {}, {}, {}
     local tag_is_exit, tag_fallback = {}, {}
     local frame_touched, pool_scope = nil, nil
@@ -393,6 +707,7 @@ function M.new_portrait_pool(stage, art)
         for i = 1, slot_count do
             unbind_slot(i)
         end
+        if subject_holder then renderer.clear_slot("ShopSubject") end
         tag_to_slot, tag_to_idx, idx_to_tag = {}, {}, {}
         tag_is_exit, tag_fallback = {}, {}
         frame_touched, pool_scope = nil, nil
@@ -532,6 +847,7 @@ function M.new_portrait_pool(stage, art)
             dx = opts.dx or 0, dy = opts.dy or 0,
             scaleX = opts.scaleX or 1, scaleY = opts.scaleY or 1,
             rotZ = opts.rotZ or 0, mirrored = opts.mirrored == true,
+            flashColor = opts.flashColor,
             flash = opts.flash or 0, opacity = opts.opacity or 1, visible = true,
         })
         return key
@@ -541,6 +857,51 @@ function M.new_portrait_pool(stage, art)
         local key = tag_to_slot[tag]
         if key then renderer.set_pose(key, pose) end
     end
+
+    local function render_detail_portrait(key, art_id, art_kind, opts)
+        opts = opts or {}
+        if opts.x ~= nil and opts.y ~= nil then
+            renderer.set_base_position(key, opts.x, opts.y)
+        end
+        renderer.set_portrait(key, art_id, {
+            kind = art_kind,
+            mirrored = opts.mirrored == true,
+            scale = opts.scale or 1.48,
+        })
+        renderer.set_pose(key, {
+            dx = 0, dy = 0, scaleX = 1, scaleY = 1, rotZ = 0,
+            mirrored = opts.mirrored == true, flash = 0, opacity = 1, visible = true,
+        })
+        return true
+    end
+
+    function pool.render_preview(art_id, art_kind, opts)
+        if preview_bound and art_id then return render_detail_portrait("TooltipPreview", art_id, art_kind, opts) end
+        if preview_bound then renderer.clear_slot("TooltipPreview") end
+        return false
+    end
+
+    function pool.render_subject(holder, art_id, art_kind, opts)
+        if not holder or not art_id then
+            if subject_holder then renderer.clear_slot("ShopSubject") end
+            return
+        end
+        local id = holder.id or holder
+        if subject_holder ~= id then
+            if subject_holder then renderer.clear_slot("ShopSubject") end
+            local bound = renderer.bind_slot("ShopSubject", holder, {max_layers = 44, flash_overlay = false, veil_overlay = false})
+            assert(bound.capacity == 44, "ShopDetail needs 44 portrait layers")
+            renderer.clear_slot("ShopSubject")
+            subject_holder = id
+        end
+        render_detail_portrait("ShopSubject", art_id, art_kind, opts)
+    end
+
+    function pool.clear_preview()
+        if preview_bound then renderer.clear_slot("TooltipPreview") end
+    end
+
+    function pool.has_preview_slot() return preview_bound end
 
     function pool.get_key(tag) return tag_to_slot[tag] end
     function pool.slot_capacity(tag)
@@ -555,6 +916,123 @@ function M.new_portrait_pool(stage, art)
     end
     function pool.reset_stats() stats_data = new_pool_stats() end
     return pool
+end
+
+local C_STAR_GOLD = M.hex("#E8B230", 255)
+local C_PREVIEW_BG = M.hex(M.THEME.parchment_inset, 255)
+local C_PREVIEW_PERK_BG = M.hex(M.THEME.parchment_green, 255)
+
+-- The shop uses PreviewBg for its entire cream face. Petpedia uses it for its related-art inset.
+function M.render_tooltip_preview(tip_box, pool, preview, opts)
+    if not tip_box then return false end
+    opts = opts or {}
+    local compact = opts.compact == true
+    local bg = M.opt_child(tip_box, "PreviewBg")
+    local port = M.opt_child(tip_box, "PreviewPortrait")
+    local pico = M.opt_child(tip_box, "PreviewPerkIcon")
+    local af = M.opt_child(tip_box, "PreviewAtkFace")
+    local av = M.opt_child(tip_box, "PreviewAtkVal")
+    local hf = M.opt_child(tip_box, "PreviewHpFace")
+    local hv = M.opt_child(tip_box, "PreviewHpVal")
+    local nm = M.opt_child(tip_box, "PreviewName")
+    local ds = M.opt_child(tip_box, "PreviewDesc")
+
+    if not preview then
+        if not compact then M.set_img_vis(bg, false) end
+        M.set_img_vis(port, false)
+        M.set_img_vis(pico, false)
+        M.set_img_vis(af, false); M.set_img_vis(av, false)
+        M.set_img_vis(hf, false); M.set_img_vis(hv, false)
+        M.set_img_vis(nm, false); M.set_img_vis(ds, false)
+        if pool and type(pool.clear_preview) == "function" then pool.clear_preview() end
+        return false
+    end
+
+    local card_w = opts.width or 376
+    local card_h = opts.height or 84
+    local cy = opts.y or -56
+    local left_x = -card_w * 0.5
+    local portrait_x = left_x + 48
+    local text_w = math.max(120, card_w - (compact and 78 or 108))
+    local text_x = left_x + (compact and 68 or 98) + text_w * 0.5
+
+    if bg and not compact then
+        bg:SetAnchoredPosition(0, cy)
+        if bg.SetSizeDelta then bg:SetSizeDelta(card_w, card_h) end
+        M.set_plate_image(bg, M.ICON_ID.parchment_soft, preview.kind == "perk" and C_PREVIEW_PERK_BG or C_PREVIEW_BG)
+        M.set_img_vis(bg, true)
+    end
+
+    local rendered_art = false
+    if preview.art_id and pool and type(pool.render_preview) == "function" then
+        local sc = preview.art_kind == "food" and 1.32 or (preview.art_kind == "perk" and 1.22 or 1.34)
+        rendered_art = pool.render_preview(preview.art_id, preview.art_kind, {
+            x = portrait_x, y = cy + (compact and 4 or 8), scale = compact and sc * 0.76 or sc,
+        })
+    elseif pool and type(pool.clear_preview) == "function" then
+        pool.clear_preview()
+    end
+
+    if pico then
+        if preview.emblem_id and not rendered_art then
+            if pico.SetImage and Enum and Enum.ImageSource then
+                pico:SetImage(Enum.ImageSource.StaticReference, preview.emblem_id)
+            end
+            pico:SetAnchoredPosition(portrait_x, cy + (compact and 4 or 8))
+            if pico.SetSizeDelta then pico:SetSizeDelta(40, 40) end
+            pico.imageColor = C_STAR_GOLD
+            M.set_img_vis(pico, true)
+        elseif preview.perk_id and preview.kind == "token" and M.PERK_ICON_ID[preview.perk_id] then
+            if pico.SetImage and Enum and Enum.ImageSource then
+                pico:SetImage(Enum.ImageSource.StaticReference, M.PERK_ICON_ID[preview.perk_id])
+            end
+            pico:SetAnchoredPosition(portrait_x + 26, cy + (compact and 12 or 22))
+            if pico.SetSizeDelta then pico:SetSizeDelta(24, 24) end
+            pico.imageColor = C_WHITE
+            M.set_img_vis(pico, true)
+        else
+            M.set_img_vis(pico, false)
+        end
+    end
+
+    local has_stats = preview.attack ~= nil and preview.health ~= nil
+    if af and av and hf and hv then
+        M.set_img_vis(af, has_stats); M.set_img_vis(av, has_stats)
+        M.set_img_vis(hf, has_stats); M.set_img_vis(hv, has_stats)
+        if has_stats then
+            if af.SetImage and Enum and Enum.ImageSource then
+                af:SetImage(Enum.ImageSource.StaticReference, M.ICON_ID.atk_fist)
+            end
+            if hf.SetImage and Enum and Enum.ImageSource then
+                hf:SetImage(Enum.ImageSource.StaticReference, M.ICON_ID.heart)
+            end
+            local stat_y = cy - (compact and 18 or 26)
+            af:SetAnchoredPosition(portrait_x - 22, stat_y)
+            av:SetAnchoredPosition(portrait_x - 22, stat_y + 1)
+            av.text = tostring(preview.attack)
+            hf:SetAnchoredPosition(portrait_x + 22, stat_y)
+            hv:SetAnchoredPosition(portrait_x + 22, stat_y + 1)
+            hv.text = tostring(preview.health)
+        end
+    end
+
+    if nm then
+        local title = preview.name or ""
+        if preview.count and preview.count > 1 then
+            title = title .. " ×" .. tostring(preview.count)
+        end
+        nm:SetAnchoredPosition(text_x, cy + (compact and 20 or 24))
+        if nm.SetSizeDelta then nm:SetSizeDelta(text_w, compact and 24 or 30) end
+        nm.text = title
+        M.set_img_vis(nm, true)
+    end
+    if ds then
+        ds:SetAnchoredPosition(text_x, cy - 14)
+        if ds.SetSizeDelta then ds:SetSizeDelta(text_w, compact and 42 or 56) end
+        ds.text = M.normalize_stat_text(preview.desc or "")
+        M.set_img_vis(ds, true)
+    end
+    return true
 end
 
 -- Unified 2-voice natural-tail audio arbiter backed by autopets.audio_catalog SSOT.
@@ -629,12 +1107,14 @@ function M.new_audio()
         local min_gap = entry and (entry.minGapMs / 1000) or 0.08
         local preemptable = entry == nil or entry.preemptable ~= false
         local dur_s = entry and (entry.durationMs / 1000) or 1.2
-        return sid, key_tag, prio, min_gap, preemptable, dur_s
+        local occ_s = entry and (entry.occupancyMs / 1000) or 0.12
+        local cat = entry and entry.category or nil
+        return sid, key_tag, prio, min_gap, preemptable, dur_s, occ_s, cat
     end
 
     function audio.play(key_or_id, enabled, prio_override)
         if enabled == false then return false end
-        local sid, key_tag, prio, min_gap, preemptable, dur_s = resolve_cue(key_or_id, prio_override)
+        local sid, key_tag, prio, min_gap, preemptable, dur_s, occ_s = resolve_cue(key_or_id, prio_override)
         if not sid then return false end
 
         local prev_k = key_last_t[key_tag]
@@ -650,10 +1130,18 @@ function M.new_audio()
             for i = 1, #voices do
                 local v = voices[i]
                 local protected = (not v.preemptable) and (clock - v.started_at) < PROTECT_WINDOW_S and prio <= v.prio
-                if not protected and prio >= v.prio then
-                    if not victim or v.prio < voices[victim].prio
-                        or (v.prio == voices[victim].prio and v.started_at < voices[victim].started_at) then
+                local tail_reclaimable = v.preemptable and (clock - v.started_at) >= (v.occ_s or 0.12)
+                if not protected and (prio >= v.prio or tail_reclaimable) then
+                    if not victim then
                         victim = i
+                    else
+                        local cur = voices[victim]
+                        local v_tail = tail_reclaimable and prio < v.prio
+                        local cur_tail = cur.preemptable and (clock - cur.started_at) >= (cur.occ_s or 0.12) and prio < cur.prio
+                        if (not v_tail and cur_tail)
+                            or (v_tail == cur_tail and (v.prio < cur.prio or (v.prio == cur.prio and v.started_at < cur.started_at))) then
+                            victim = i
+                        end
                     end
                 end
             end
@@ -666,7 +1154,7 @@ function M.new_audio()
         if ok then
             voices[#voices + 1] = {
                 inst = handle, stop_fn = stop, key = key_tag, sid = sid,
-                prio = prio, preemptable = preemptable, dur_s = dur_s, started_at = clock,
+                prio = prio, preemptable = preemptable, dur_s = dur_s, occ_s = occ_s, started_at = clock,
             }
             key_last_t[key_tag] = clock
             return true
@@ -681,16 +1169,17 @@ function M.new_audio()
         end
         local by_key, ordered = {}, {}
         for i = 1, #cues do
-            local sid, key_tag, prio = resolve_cue(cues[i])
+            local sid, key_tag, prio, _, _, _, _, cat = resolve_cue(cues[i])
             if sid then
                 local existing = by_key[key_tag]
                 if not existing then
-                    local item = { cue = cues[i], key = key_tag, prio = prio, order = #ordered + 1 }
+                    local item = { cue = cues[i], key = key_tag, prio = prio, cat = cat, order = #ordered + 1 }
                     by_key[key_tag] = item
                     ordered[#ordered + 1] = item
                 elseif prio > existing.prio then
                     existing.cue = cues[i]
                     existing.prio = prio
+                    existing.cat = cat
                 end
             end
         end
@@ -698,11 +1187,15 @@ function M.new_audio()
             if a.prio ~= b.prio then return a.prio > b.prio end
             return a.order < b.order
         end)
-        local played = 0
+        local played, played_combat = 0, false
         for i = 1, #ordered do
             if played >= MAX_VOICES then break end
-            if audio.play(ordered[i].cue, enabled) then
-                played = played + 1
+            local is_combat = ordered[i].cat == "combat"
+            if not (is_combat and played_combat) then
+                if audio.play(ordered[i].cue, enabled) then
+                    played = played + 1
+                    if is_combat then played_combat = true end
+                end
             end
         end
         return played
@@ -710,5 +1203,98 @@ function M.new_audio()
 
     return audio
 end
+
+M.AIM_RETICLE_NAMES = {"SkillGlow1", "SkillGlow2", "ImpactOuter", "ImpactInner", "ProjTrail"}
+M.AIM_DOT_NAMES = {
+    "ProjCore", "Dust1", "Dust2", "EnemyHeartIcon", "EnemyWinIcon",
+    "EnemyRoundIcon", "BtnPrevIcon", "BtnPauseIcon", "BtnNextIcon", "BtnSkipIcon",
+}
+
+local BF_CHROME_ON = {
+    "BtnPrevBg", "BtnPrevLabel", "BtnPrevHit",
+    "BtnPauseBg", "BtnPauseLabel", "BtnPauseHit",
+    "BtnNextBg", "BtnNextLabel", "BtnNextHit",
+    "BtnSpeedBg", "BtnSpeedLabel", "BtnSpeedIcon", "BtnSpeedHit",
+    "BtnSkipBg", "BtnSkipLabel", "BtnSkipHit",
+    "PlayerTag", "EnemyTag",
+}
+local BF_CHROME_DYN = {
+    "EventText", "EnemyHeartVal", "EnemyWinVal", "EnemyRoundVal",
+    "Pop1", "Pop2", "Pop3", "Pop4",
+}
+local battle_icon_x, battle_icon_y = M.COORDS.battle_keys_x, M.COORDS.battle_keys_y - 12
+local BF_AIM_DEFAULTS = {
+    {"SkillGlow1", 106056, -109, -112, 169, 135, "#FFE85C", 217, false},
+    {"SkillGlow2", 106056, 109, -112, 169, 135, "#FFE85C", 217, false},
+    {"ImpactOuter", 100005, 0, -108, 108, 108, "#FF9F1C", 255, false},
+    {"ImpactInner", 100004, 0, -108, 68, 68, "#FFE234", 255, false},
+    {"ProjTrail", 106091, 0, -64, 36, 11, "#FFE234", 191, false},
+    {"ProjCore", 100002, 0, -64, 20, 20, "#FF9F1C", 255, false},
+    {"Dust1", 100002, -109, -158, 30, 22, "#F7E3BA", 191, false},
+    {"Dust2", 100002, -91, -152, 24, 18, "#FFFDF5", 191, false},
+    {"EnemyHeartIcon", 103102, 358, -322, 22, 22, "#FFFFFF", 255, false},
+    {"EnemyWinIcon", M.ICON_ID.win_mark, 444, -322, 22, 22, "#FFFFFF", 255, false},
+    {"EnemyRoundIcon", 103139, 538, -322, 22, 22, "#FFFFFF", 255, false},
+    {"BtnPrevIcon", 100104, battle_icon_x[1], battle_icon_y, 24, 24, "#FFFDF7", 255, true},
+    {"BtnPauseIcon", M.ICON_ID.pause, battle_icon_x[2], battle_icon_y, 24, 24, "#FFFDF7", 255, true},
+    {"BtnNextIcon", M.ICON_ID.battle_repeat, battle_icon_x[3], battle_icon_y, 24, 24, "#FFFDF7", 255, true},
+    {"BtnSkipIcon", 101045, battle_icon_x[5], battle_icon_y, 24, 24, "#FFFDF7", 255, true},
+}
+
+local bf_aim_dirty = setmetatable({}, {__mode = "k"})
+local bf_mode = setmetatable({}, {__mode = "k"})
+
+function M.set_battle_front_mode(stage, mode)
+    if not stage then return end
+    local bf = M.opt_child(stage, "BattleFront")
+    if not bf then return end
+    if mode == "shop_aim" then
+        M.set_vis(bf, true)
+        if bf_mode[stage] ~= "shop_aim" then
+            for i = 1, #BF_CHROME_ON do M.set_vis(M.opt_child(bf, BF_CHROME_ON[i]), false) end
+            for i = 1, #BF_CHROME_DYN do M.set_vis(M.opt_child(bf, BF_CHROME_DYN[i]), false) end
+            for i = 1, #BF_AIM_DEFAULTS do
+                local n = M.opt_child(bf, BF_AIM_DEFAULTS[i][1])
+                if n then n:SetActive(true); n:SetVisible(false) end
+            end
+        end
+        bf_aim_dirty[stage] = true
+        bf_mode[stage] = "shop_aim"
+    elseif mode == "off" then
+        if bf_aim_dirty[stage] or bf_mode[stage] == "shop_aim" then
+            for i = 1, #BF_AIM_DEFAULTS do M.set_img_vis(M.opt_child(bf, BF_AIM_DEFAULTS[i][1]), false) end
+            bf_aim_dirty[stage] = true
+        end
+        M.set_vis(bf, false)
+        bf_mode[stage] = "off"
+    elseif mode == "battle" then
+        if bf_aim_dirty[stage] then
+            local src = Enum and Enum.ImageSource and Enum.ImageSource.StaticReference
+            for i = 1, #BF_CHROME_ON do M.set_vis(M.opt_child(bf, BF_CHROME_ON[i]), true) end
+            for i = 1, #BF_CHROME_DYN do
+                local n = M.opt_child(bf, BF_CHROME_DYN[i])
+                if n then n:SetActive(true); n:SetVisible(false) end
+            end
+            for i = 1, #BF_AIM_DEFAULTS do
+                local d = BF_AIM_DEFAULTS[i]
+                local n = M.opt_child(bf, d[1])
+                if n then
+                    if src and n.SetImage then n:SetImage(src, d[2]) end
+                    n:SetAnchoredPosition(d[3], d[4])
+                    if n.SetSizeDelta then n:SetSizeDelta(d[5], d[6]) end
+                    n.imageColor = M.hex(d[7], d[8])
+                    if n.SetLocalScale then pcall(n.SetLocalScale, n, 1, 1, 1) end
+                    if n.SetLocalRotation then pcall(n.SetLocalRotation, n, 0, 0, 0) end
+                    n:SetActive(true)
+                    n:SetVisible(d[9])
+                end
+            end
+            bf_aim_dirty[stage] = false
+        end
+        bf_mode[stage] = "battle"
+    end
+end
+
+function M.is_battle_front_aim_dirty(stage) return bf_aim_dirty[stage] == true end
 
 return M

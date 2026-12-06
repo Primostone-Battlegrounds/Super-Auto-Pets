@@ -1,11 +1,18 @@
 ---
 id: TASK-56
 title: Turtle Pack · 原版视觉语言突破 Wave 2（双生态战斗场景、主菜单品牌与牧场商店）
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-03'
-labels: [ui-ux, art, polish, wave2, scenes]
-dependencies: [TASK-55]
+updated_date: '2026-12-04 05:07'
+labels:
+  - ui-ux
+  - art
+  - polish
+  - wave2
+  - scenes
+dependencies:
+  - TASK-55
 ordinal: 47000
 ---
 

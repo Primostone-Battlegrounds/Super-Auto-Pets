@@ -25,6 +25,7 @@ local REFUSAL = {
 }
 local OUTCOME_TO_CODE = {win = 1, loss = 2, draw = 3}
 local LOBBY_TIMEOUT = 6
+local LOBBY_RETRY_FEEDBACK = "正在连接千星关卡，已重试同步，请稍候…"
 local ROUND_RADIX, REROLL_ACTION = 65536, 10
 local CANCEL_START, LEAVE_MATCH = 3, 4
 local IDLE, STARTING, RUNNING, ENDING = 0, 1, 2, 3
@@ -213,6 +214,7 @@ function M.new(opts)
     }
     local match, shop_snap, last_replay, last_mismatch, pending_act, last_rej, handlers
     local mismatch_count, act_token, last_ver, replays_by_round, snapshots_by_round = 0, 0, 0, {}, {}
+    local stock_recovery
     local session_tok, pending_bgm, announced, terminal_mode, retired_match_id, ci, is_starter
     local ready_receipts = {}
     local maybe_enter
@@ -242,6 +244,22 @@ function M.new(opts)
         if session_tok then return send_auth(2, act, rnd, seq, tok, from, to, flag) end
         return transmit("AP_DuelRequest", {{"int", act}, {"int", rnd}, {"int", seq}, {"int", tok}, {"int", from}, {"int", to}, {"int", flag}})
     end
+    local function next_action_token()
+        act_token = act_token % 2147483646 + 1
+        return act_token
+    end
+    local function begin_stock_recovery()
+        if match and match.mode == "friend_duel" and match.active then
+            stock_recovery = {token = next_action_token(), seat = match.seat, retry_at = lobby_time}
+        end
+    end
+    local function confirm_stock_recovery()
+        local version = stock_recovery and stock_recovery.version
+        if not version or not match or match.seat ~= stock_recovery.seat or not match.shop
+            or match.shop.version < math.max(version, match.stock_required_version or 0) then return false end
+        stock_recovery = nil
+        return true
+    end
     local function sync_now(retransmit)
         local m = MODE_NAMES[lb.mode_id] or (match and match.mode)
         if m ~= "friend_duel" then return nil, "not_in_room" end
@@ -252,7 +270,9 @@ function M.new(opts)
             if receipt then receipt.retransmitted = true end
             return send_req(m, p.action, p.round, p.sequence, p.token, p.from, p.to, p.flag)
         end
-        return send_req(m, 0, match and match.round or 0, 0, 0, 0, 0, 0)
+        local token = stock_recovery and stock_recovery.token or 0
+        if stock_recovery then stock_recovery.retry_at = lobby_time + 2.5 end
+        return send_req(m, 0, match and match.round or 0, 0, token, 0, 0, 0)
     end
     local function send_lobby(requested, fill, on_leave_ack, from_cancel)
         local generation = requested ~= 0 and lb.match_id or 0
@@ -333,7 +353,7 @@ function M.new(opts)
     end
     local function reset_match()
         match, shop_snap, last_replay, last_mismatch, pending_act, last_rej = nil, nil, nil, nil, nil, nil
-        last_ver, replays_by_round, snapshots_by_round = 0, {}, {}
+        last_ver, replays_by_round, snapshots_by_round, stock_recovery = 0, {}, {}, nil
         announced, terminal_mode = nil, nil
         ready_receipts = {}
     end
@@ -447,6 +467,8 @@ function M.new(opts)
         local prev_phase, prev_participant = lb.phase, lb.participant
         local changed_generation = life and generation ~= lb.match_id
         local failed_start = reason == 8 and (progressed or not lb.synced)
+        local recovered_retry = life and not lb.synced and requested == 0 and reason == 0
+            and lb.feedback_text == LOBBY_RETRY_FEEDBACK
         local changed = not lb.synced or progressed or lb.mode_id ~= sel or lb.present ~= present
             or lb.waiting ~= waiting or lb.entry ~= entry or lb.duel_reason ~= d_reason or matched
         local legacy_entering = not life and lb.mode_id == 0 and MODE_NAMES[sel] ~= nil
@@ -505,7 +527,7 @@ function M.new(opts)
             lb.feedback_text, lb.last_reason = REFUSAL[reason] or REFUSAL[7], reason
         elseif left and pending.from_cancel then
             lb.feedback_text, lb.last_reason = "已取消开局。", 0
-        elseif matched or progressed or (not life and MODE_NAMES[sel]) then
+        elseif matched or progressed or recovered_retry or (not life and MODE_NAMES[sel]) then
             lb.feedback_text, lb.last_reason = "", 0
         end
         trace_lobby_filter(trace, token, "accepted", lb.synced)
@@ -588,10 +610,19 @@ function M.new(opts)
         local rerolled = pending_act and pending_act.action == REROLL_ACTION
             and match and seat == match.seat and round == pending_act.round and next_seq > pending_act.sequence
         local rejected = acked and round == pending_act.round and next_seq == pending_act.sequence
+        -- The native action-0 reply echoes its request token and publishes private stock at the same version.
+        if stock_recovery and ack == stock_recovery.token and seat == stock_recovery.seat and next_seq > 0 then
+            stock_recovery.version = math.min(stock_recovery.version or version, version)
+        end
         if acked then pending_act = nil end
         if match and (round < match.round or version <= last_ver) then
+            -- A delayed action snapshot can identify inventory for the already accepted sequence.
+            local confirmed_earlier = round == match.round and seat == match.seat and next_seq == match.next_sequence
+                and match.stock_required_version and version < match.stock_required_version
+            if confirmed_earlier then match.stock_required_version = version end
+            local recovered = confirm_stock_recovery()
             if rejected then last_rej = {round = round, reason = "action_rejected"}; notify("rejected", last_rej)
-            elseif ready_accepted then notify("match", match) end
+            elseif ready_accepted or confirmed_earlier or recovered then notify("match", match) end
             return
         end
         if pending_act and (round > pending_act.round or next_seq > pending_act.sequence or phase_id == 2) then pending_act = nil end
@@ -611,14 +642,25 @@ function M.new(opts)
             seats[seat] = {seat = seat, kind = "human", lives = lives, wins = 0, active = lives > 0 and phase ~= "ended", ready = is_ready, opponent = opp, outcome = my_out, place = phase == "ended" and (winner == seat and 1 or 2) or nil}
             seats[opp] = {seat = opp, kind = "human", lives = opp_lives, wins = 0, active = opp_lives > 0 and phase ~= "ended", ready = false, opponent = seat, outcome = opp_out, place = phase == "ended" and (winner == opp and 1 or 2) or nil}
         end
+        local stock_required_version
+        if match and seat == match.seat and round == match.round then
+            -- Same-sequence snapshots can arrive while this private inventory is still in flight.
+            stock_required_version = next_seq > match.next_sequence and version or match.stock_required_version
+        end
+        local prev_round_snap = snapshots_by_round[round]
+        local pre_lives = (phase == "preparation") and lives or (prev_round_snap and prev_round_snap.pre_lives) or nil
+        local pre_opp_lives = (phase == "preparation") and opp_lives or (prev_round_snap and prev_round_snap.pre_opponent_lives) or nil
         match = {
             authority = "server", mode = "friend_duel", match_id = lb.match_id, capacity = 2, players = players, seat = seat, round = round, phase = phase,
-            phase_id = phase_id, version = version, next_sequence = next_seq, ready = is_ready, continued = continued,
-            settlements = settlements, lives = lives, opponent_lives = opp_lives, active = seat > 0 and lives > 0 and phase ~= "ended",
+            phase_id = phase_id, version = version, next_sequence = next_seq, stock_required_version = stock_required_version,
+            ready = is_ready, continued = continued,
+            settlements = settlements, lives = lives, opponent_lives = opp_lives, pre_lives = pre_lives, pre_opponent_lives = pre_opp_lives,
+            active = seat > 0 and lives > 0 and phase ~= "ended",
             winner = winner > 0 and winner or nil, place = phase == "ended" and (winner == seat and 1 or 2) or nil, reason = reason,
             remaining = remaining, seats = seats, shop = shop_snap and shop_snap.round == round and shop_snap or nil, battle = replays_by_round[round],
         }
         snapshots_by_round[round] = match
+        confirm_stock_recovery()
         maybe_enter()
         notify("match", match)
     end
@@ -633,6 +675,7 @@ function M.new(opts)
         assign_duel_offer_identity(decoded, previous, version, previous and previous.reroll_pending)
         decoded.round, decoded.version, shop_snap = m_round, version, decoded
         if match and match.round == m_round then match.shop = decoded end
+        confirm_stock_recovery()
         maybe_enter()
         notify("shop", decoded)
     end
@@ -667,9 +710,8 @@ function M.new(opts)
     local function send_mutating(action, from, to, flag, ready_request)
         if not match or match.seat <= 0 then return nil, "not_in_room" end
         if disconnected then return nil, "disconnected" elseif pending_act then return nil, "action_in_progress" elseif match.next_sequence == 0 then return nil, "wrong_phase" end
-        act_token = act_token % 2147483646 + 1
-        pending_act = {action = action, round = match.round, sequence = match.next_sequence, token = act_token, from = from or 0, to = to or 0, flag = flag or 0, age = 0, retried = false}
-        local token = act_token
+        local token = next_action_token()
+        pending_act = {action = action, round = match.round, sequence = match.next_sequence, token = token, from = from or 0, to = to or 0, flag = flag or 0, age = 0, retried = false}
         if ready_request then
             local scope, sequence = ready_request.scope, pending_act.sequence
             local ambiguous = false
@@ -705,7 +747,10 @@ function M.new(opts)
         unreg_all()
         connected, lb.pending, pending_act, ci, is_starter = false, nil, nil, nil, nil
         -- An active Friend Duel waits for a fresh snapshot after the handlers are rebound.
-        if match and match.mode == "friend_duel" and match.active then disconnected = true end
+        if match and match.mode == "friend_duel" and match.active then
+            disconnected = true
+            begin_stock_recovery()
+        end
         -- Reattaching to the same generation must still reject older or duplicate views.
         if not lb.lifecycle then last_ver = 0 end
         lobby_requests = {}
@@ -760,7 +805,7 @@ function M.new(opts)
         if lb.pending or lb.phase == ENDING then return nil, "action_in_progress", "正在处理对局请求，请稍候。" end
         if not lb.synced then
             lb.poll_elapsed = 0
-            api.set_feedback("正在连接千星关卡，已重试同步，请稍候…")
+            api.set_feedback(LOBBY_RETRY_FEEDBACK)
             query_lobby()
             return nil, "lobby_unsynced", lb.feedback_text
         end
@@ -790,6 +835,7 @@ function M.new(opts)
         return send_lobby(LEAVE_TO_MODE[target] or LEAVE_MATCH, false, on_ack)
     end
     function api.send_shop_action(action, cmd)
+        if stock_recovery then return nil, "disconnected" end
         if not match or match.phase ~= "preparation" or match.ready or not match.active then return nil, "wrong_phase" end
         local code, from, to, flag = M.encode_shop_action(action, cmd); if not code then return nil, from, to end
         return send_mutating(code, from, to, flag)
@@ -833,6 +879,7 @@ function M.new(opts)
             if lb.lifecycle and session_tok and lb.present > 1 then interval = interval + (session_tok.a % 7) * 0.29 end
             if lb.poll_elapsed >= interval then lb.poll_elapsed = 0; query_lobby() end
         end
+        if stock_recovery and connected and lobby_time >= stock_recovery.retry_at then sync_now(false) end
         if pending_act and connected then
             pending_act.age = pending_act.age + delta
             if pending_act.age >= 5.5 then pending_act = nil; print("AUTO_PETS_LOBBY action_timeout"); sync_now(false); notify("action_timeout", "操作超时，已恢复输入，请重试")
@@ -887,8 +934,21 @@ function M.new(opts)
         api.set_feedback("正在确认开局状态，请稍候。"); return query_lobby()
     end
     api.sync = function(r) return sync_now(r == true) end
-    api.mark_disconnected, api.reconnect = function() disconnected, pending_act = true, nil; notify("disconnected", true); return true end,
-        function() if lb.lifecycle then query_lobby() end; return sync_now(false) end
+    function api.mark_disconnected()
+        disconnected, pending_act = true, nil
+        begin_stock_recovery()
+        notify("disconnected", true)
+        return true
+    end
+    function api.reconnect()
+        if lb.lifecycle then query_lobby() end
+        return sync_now(false)
+    end
+    function api.is_shop_stock_current()
+        if disconnected or stock_recovery then return false end
+        if not match or not match.stock_required_version then return true end
+        return match.shop ~= nil and match.shop.version >= match.stock_required_version
+    end
     api.match_state, api.room_snapshot, api.shop_snapshot = function() return match end, function() return match end, function() return match and match.shop or shop_snap end
     api.round_snapshot = function(r) return (r and snapshots_by_round[r]) or match end
     api.replay_for_round = function(r) return r and replays_by_round[r] or nil end

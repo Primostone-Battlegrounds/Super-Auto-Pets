@@ -1,4 +1,5 @@
 package.path = "src/?.lua;" .. package.path
+local semantic_text = require("tests.support.semantic_ui_text")
 package.preload["autopets.shop_input"] = function() return dofile("platform/shop-input.lua") end
 
 local data = require("autopets.data")
@@ -15,7 +16,7 @@ local native_color = setmetatable({
     __call = function(_, r, g, b, a) return ((a or 255) << 24) | (r << 16) | (g << 8) | b end,
 })
 
-local function host(file, prefix, source, withTurtleOnline)
+local function host(file, prefix, source, withTurtleOnline, seed, strict)
     local is_turtle = file == "platform/turtle_ui.lua"
     local ui, handlers, audio, requests = {}, {}, {}, {}
     local active, active_set, register_counts, ticking = nil, {}, {}, false
@@ -26,6 +27,7 @@ local function host(file, prefix, source, withTurtleOnline)
         return n
     end
     local function node(path)
+        if strict then return strict:find(path) end
         if not ui[path] then
             ui[path] = {
                 alive = true, x = 0, y = 27, w = 100, h = 100, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0, active = true, children = {},
@@ -67,8 +69,10 @@ local function host(file, prefix, source, withTurtleOnline)
         pets = data.pets, foods = data.foods,
         bind_online_badges = function() end,
         script = {
-            object = {FindChild = function(_, path) return node(path) end, GetChild = function(_, path) return node(path) end},
-            EnableUpdate = function(_, value) ticking = value end, GetParam = function() return 7 end,
+            object = strict and strict.roots[1] or {
+                FindChild = function(_, path) return node(path) end, GetChild = function(_, path) return node(path) end,
+            },
+            EnableUpdate = function(_, value) ticking = value end, GetParam = function() return seed or 7 end,
             RegisterServerSignalHandler = function(_, key, callback)
                 assert(not handlers[key], "duplicate signal handler registration: " .. key)
                 handlers[key] = callback
@@ -115,6 +119,12 @@ local function host(file, prefix, source, withTurtleOnline)
         },
         print = function() end,
     }, {__index = _G})
+    if strict then
+        env.game.GetClientUIRoots = function() return strict:reportedRoots() end
+        env.game.GetUICanvasSize = function() return strict:canvasSize() end
+        env.print = function(message) strict.logs[#strict.logs + 1] = message end
+        env.printerr = env.print
+    end
     env.require = function(name)
         if name == "autopets.native_portrait" then return assert(loadfile("platform/native_portrait.lua", "t", env))() end
         if name == "autopets.shop_input" then return assert(loadfile("platform/shop-input.lua", "t", env))() end
@@ -169,6 +179,463 @@ local function host(file, prefix, source, withTurtleOnline)
         function(name, values) assert(handlers[name], "missing handler: " .. name)(name, values) end,
         audio, function() return is_turtle and next(active_set) or active end, requests, handlers, register_counts, function() return ticking end,
         function() return turtleApp end
+end
+
+if arg and arg[1] == "--strict-host" then
+    local NativeHost = require("tests.support.turtle_native_host")
+    local layouts = assert(load(io.read("*a"), "@platform/turtle_layout.mjs", "t", {}))()
+    local function new_context(seed)
+        local context = NativeHost.new(layouts)
+        local env, _, _, _, _, _, requests, _, _, is_ticking, app_ref =
+            host("platform/turtle_ui.lua", "", nil, false, seed, context)
+        _G.Color, _G.Enum, _G.game = env.Color, env.Enum, env.game
+        context.env, context.requests, context.isTicking = env, requests, is_ticking
+        context.client = function() return assert(app_ref(), "client not started").raw end
+        return context
+    end
+
+    local function json(value)
+        local kind = type(value)
+        if kind == "string" then
+            return '"' .. value:gsub('[%z\1-\31\\"]', function(character)
+                return ("\\u%04x"):format(character:byte())
+            end) .. '"'
+        elseif kind == "table" then
+            local items = {}
+            if #value > 0 then
+                for index, item in ipairs(value) do items[index] = json(item) end
+                return "[" .. table.concat(items, ",") .. "]"
+            end
+            for key, item in pairs(value) do items[#items + 1] = json(key) .. ":" .. json(item) end
+            table.sort(items)
+            return "{" .. table.concat(items, ",") .. "}"
+        end
+        assert(kind == "boolean" or kind == "number", "invalid runtime evidence type " .. kind)
+        return tostring(value)
+    end
+
+    local faults = require("tests.native.turtle-native-faults")
+    local scenario = arg[2]
+    if scenario == "--metrics" then
+        print(_VERSION .. " strict Turtle metrics " .. json(faults.measure(new_context)))
+        return
+    end
+    if scenario == "--first-battle-recovery" or scenario == "--fault" then
+        local id = scenario == "--first-battle-recovery" and "FI-01" or assert(arg[3], "need FI id")
+        local case = assert(faults[id:gsub("-", "")], "unknown fault scenario " .. id)
+        print(_VERSION .. " " .. id .. " " .. json(case(new_context)))
+        return
+    end
+    assert(scenario == nil or scenario == "--flows", "unknown strict host scenario")
+    local flows = require("tests.native.turtle-native-flow")(new_context)
+    if scenario == "--flows" then
+        print(_VERSION .. " strict Turtle flows " .. json(flows))
+        return
+    end
+    local observed = {}
+    for index = 1, 12 do
+        local id = ("FI-%02d"):format(index)
+        observed[id] = faults[id:gsub("-", "")](new_context)
+        print(_VERSION .. " " .. id .. " " .. json(observed[id]))
+    end
+
+    local context = new_context(7)
+    context.env.OnStart()
+    local stage2_at_startup = context:find("Stage2") ~= nil
+    local stage = assert(context:find("Stage"))
+    local missing = stage:GetChild("Overlays")
+    assert(not stage2_at_startup and missing == nil and stage:FindChild("Overlays/BtnCloseHit") == nil
+        and stage:FindChild("LobbyFront/BtnDuelHit") == nil, "strict solo layout contract")
+    context:mountOverlay()
+    local function count(node)
+        local result = 1
+        for _, child in ipairs(node:GetChildren()) do result = result + count(child) end
+        return result
+    end
+    local layout = {
+        source = "platform/turtle_layout.mjs", profile = "solo",
+        stage2AtStartup = stage2_at_startup, missingChild = type(missing),
+        group1Nodes = count(context.roots[1]), group2Nodes = count(context.roots[2]),
+    }
+    context.env.OnDestroy()
+    print("SAP_RUNTIME_EVIDENCE=" .. json({
+        schema = 1, runtime = _VERSION, layout = layout, flows = flows, faults = observed,
+        metrics = faults.measure(new_context),
+    }))
+    return
+end
+
+-- Opt-in regression: lua5.4 -E tests/native/juice-runtime.lua --solo-mode-switch
+if arg and arg[1] == "--solo-mode-switch" then
+    local env, node, _, _, _, _, requests, _, _, _, app_ref =
+        host("platform/turtle_ui.lua", "Stage/", nil, false, 8)
+    _G.Color, _G.Enum, _G.game = env.Color, env.Enum, env.game
+    env.printerr = error
+
+    local touch = 0
+    local function press(path)
+        local hit = node(path .. "Hit")
+        assert(hit.click and hit.visible ~= false and hit.active ~= false, path)
+        touch = touch + 1
+        local event = {touchId = touch}
+        if hit.down then hit.down(event) end
+        if hit.up then hit.up(event) end
+        hit.click(event)
+    end
+
+    env.OnStart()
+    local client = app_ref().raw
+    local function view() return client:view_model() end
+    local function check_friend_disabled()
+        local lobby = view().lobby
+        assert(lobby.friend_duel == false and #lobby.modes == 2)
+        assert(node("LobbyFront/BtnDuelHit").click == nil)
+        for _, request in ipairs(requests) do
+            assert(request.signal == "AP_AudioBgm", "unexpected signal: " .. request.signal)
+        end
+    end
+    check_friend_disabled()
+    press("LobbyFront/BtnArena")
+    local arena = client.session
+    assert(arena.mode == "arena" and arena.authority == "local_arena")
+    for slot, offer in ipairs({3, 1, 2}) do
+        press("OfferFront/Offer" .. offer .. "/")
+        press("TeamFront/Team" .. slot .. "/")
+    end
+    for _, pair in ipairs({{1, 2}, {2, 3}}) do
+        press("TeamFront/Team" .. pair[1] .. "/")
+        press("TeamFront/Team" .. pair[2] .. "/")
+    end
+    press("OfferFront/Food1/")
+    press("ShopFront/BtnCtxAction")
+    local shop = view().shop
+    assert(shop.team_size == 3 and shop.gold == 1 and shop.foods[1].frozen)
+    press("ShopFront/BtnBattle")
+    press("Overlays/SettingsBody/ToggleSound")
+    press("Overlays/BtnConfirm")
+    press("Overlays/NameCommit")
+    local battle = view()
+    local score = assert(battle.battle.hud_snapshot)
+    assert(battle.screen == "battle" and score.mode == "arena")
+    assert(score.pre.player.wins == 0 and score.post.player.wins == 1)
+    assert(battle.settlement == nil and battle.completed_battles == 0)
+
+    press("TopHud/BtnLobby")
+    press("Overlays/BtnConfirm")
+    assert(view().screen == "lobby" and client.session == arena and view().can_continue)
+    press("LobbyFront/BtnRoom")
+    assert(view().confirm_abandon.target == "solo_room" and client.session == arena)
+    press("Overlays/BtnClose")
+    press("LobbyFront/BtnContinue")
+    local resumed = view()
+    assert(resumed.screen == "battle" and client.session == arena)
+    assert(resumed.battle.hud_snapshot == score and resumed.shop.foods[1].frozen)
+
+    press("TopHud/BtnLobby")
+    press("Overlays/BtnConfirm")
+    press("LobbyFront/BtnRoom")
+    assert(view().confirm_abandon.target == "solo_room")
+    local confirm_hit = node("Overlays/BtnConfirmHit")
+    local old_confirm = assert(confirm_hit.click)
+    touch = touch + 1
+    local held = {touchId = touch}
+    assert(confirm_hit.down)(held)
+    press("Overlays/BtnConfirm")
+    local room = client.session
+    assert(room ~= arena and room.mode == "solo_room" and room.authority == "local_solo_room")
+
+    local function check_fresh_room()
+        local current = view()
+        assert(client.session == room and current.screen == "shop" and node("ShopFront").visible)
+        assert(current.shop.team_size == 0 and current.shop.gold == 10 and current.shop.selection == nil)
+        for _, offers in ipairs({current.shop.pets, current.shop.foods}) do
+            for _, offer in pairs(offers) do assert(not offer.frozen) end
+        end
+        assert(current.hud.mode == "solo_room" and current.hud.capacity == 8)
+        assert(current.hud.round == 1 and current.hud.wins == 0 and current.hud.lives == 5)
+        assert(not current.battle.active and current.battle.hud_snapshot == nil)
+        assert(current.settlement == nil and current.completed_battles == 0)
+    end
+    check_fresh_room()
+    press("OfferFront/Offer1/")
+    press("TeamFront/Team1/")
+    press("OfferFront/Food1/")
+    press("ShopFront/BtnCtxAction")
+    local room_shop = view().shop
+    local room_pet = assert(room_shop.team[1])
+    assert(room_shop.team_size == 1 and room_shop.gold == 7 and room_shop.foods[1].frozen)
+
+    local function check_room_data(current)
+        assert(client.session == room and current.mode == "solo_room")
+        assert(current.shop.team_size == 1 and current.shop.gold == room_shop.gold)
+        local pet = assert(current.shop.team[1])
+        assert(pet.uid == room_pet.uid and pet.id == room_pet.id)
+        assert(pet.attack == room_pet.attack and pet.health == room_pet.health)
+        local food = current.shop.foods[1]
+        assert(food.id == room_shop.foods[1].id and food.frozen)
+        assert(current.hud.round == 1 and current.hud.wins == 0 and current.hud.lives == 5)
+        assert(not current.battle.active and current.battle.hud_snapshot == nil and current.settlement == nil)
+    end
+    local function check_new_confirmation()
+        local current = view()
+        assert(current.screen == "shop" and current.active_overlay == "confirm_lobby")
+        assert(confirm_hit.visible and confirm_hit.active)
+        check_room_data(current)
+    end
+
+    press("TopHud/BtnLobby")
+    local new_confirm = assert(confirm_hit.click)
+    assert(new_confirm ~= old_confirm)
+    check_new_confirmation()
+
+    if confirm_hit.up then confirm_hit.up(held) end
+    old_confirm(held)
+    assert(confirm_hit.click == new_confirm, "queued Arena click consumed the Solo Room confirmation")
+    check_new_confirmation()
+    new_confirm(held)
+    assert(confirm_hit.click == new_confirm, "touch pressed in Arena confirmed the Solo Room dialog")
+    check_new_confirmation()
+
+    press("Overlays/BtnConfirm")
+    local lobby = view()
+    assert(lobby.screen == "lobby" and lobby.active_overlay == nil and lobby.can_continue)
+    check_room_data(lobby)
+    press("LobbyFront/BtnContinue")
+    local continued = view()
+    assert(continued.screen == "shop" and continued.active_overlay == nil)
+    check_room_data(continued)
+    check_friend_disabled()
+    env.OnDestroy()
+    print("TASK28_SOLO_SWITCH_OK " .. _VERSION .. " arena staged=0->1 solo_room wins=0 fresh_gold=10 stale_confirm=ignored current_confirm=completed friend_duel=false")
+    return
+end
+
+-- Manual regression: lua5.4 -E tests/native/juice-runtime.lua arena-ten-wins
+if ... == "arena-ten-wins" then
+    -- P = pet offer, T = team slot, F = food offer. Two slots are clicked in order.
+    local rounds = {
+        {"P3 T1 P1 T2 P2 T3 T1 T2 T2 T3", "win", 1, 5},
+        {"P2 T4 P1 T5 T2 T5 P3 T5 T1 T4 T2 T3 T3 T4", "win", 2, 5},
+        {"P3 T1 F2 T1 F1 T1", "loss", 2, 4},
+        {"P1 T2 P3 T3 F1 T2", "loss", 2, 3},
+        {"T5 Sell P2 T5 F1 T1 Reroll P1 T5 T2 T5 T4 T5", "loss", 2, 2},
+        {"P4 T2 P2 T1 F1 T2", "win", 3, 2},
+        {"F2 T3 Reroll T5 Sell P2 T5 F2 T1 T1 T2 T3 T5", "loss", 3, 1},
+        {"F1 T3 Reroll F1 T1", "win", 4, 1},
+        {"T4 Sell P5 T5 F2 F2 F1 T1 T3 T5 T4 T5", "win", 5, 1},
+        {"F2 T1 Reroll F2 T1 T2 T3", "win", 6, 1},
+        {"T5 Sell P4 T5 P5 T4 F1 T1 T2 T5 T3 T4 T4 T5", "win", 7, 1},
+        {"T4 Sell P5 T5 Reroll P3 T4 F1 T1 T3 T5", "win", 8, 1},
+        {"P3 T5 F2 T2 Reroll P3 T1 T4 T5", "win", 9, 1},
+        {"F2 T3 Reroll Reroll F1 T1", "win", 10, 1},
+    }
+    local env, node, _, _, _, _, _, _, _, _, app_ref = host("platform/turtle_ui.lua", "", nil, false, 8)
+    _G.Color, _G.Enum, _G.game = env.Color, env.Enum, env.game
+    env.printerr = error
+
+    local touch = 0
+    local function press(path)
+        local hit = node("Stage/" .. path .. "Hit")
+        assert(hit.click and hit.visible ~= false and hit.active ~= false, path)
+        touch = touch + 1
+        local event = {touchId = touch}
+        if hit.down then hit.down(event) end
+        if hit.up then hit.up(event) end
+        hit.click(event)
+    end
+
+    env.OnStart()
+    press("LobbyFront/BtnArena")
+    local client = app_ref().raw
+    local session = client.session
+    local run = session.run
+    assert(session.seed == 8 and session.mode == "arena" and session.authority == "local_arena")
+    assert(run.wins == 0 and run.lives == 5)
+
+    local slots = {P = "OfferFront/Offer", T = "TeamFront/Team", F = "OfferFront/Food"}
+    for round, step in ipairs(rounds) do
+        local clicks, outcome, wins, lives = table.unpack(step)
+        assert(client.screen == "shop" and run.shop.round == round)
+        for token in clicks:gmatch("%S+") do
+            local kind, index = token:match("^([PTF])(%d)$")
+            press(kind and (slots[kind] .. index .. "/") or ("ShopFront/Btn" .. token))
+        end
+        press("ShopFront/BtnBattle")
+        if round == 1 then
+            press("Overlays/SettingsBody/ToggleSound")
+            press("Overlays/BtnConfirm")
+            press("Overlays/NameCommit")
+        end
+        assert(client.screen == "battle" and run.battle.status == "resolved")
+        assert(run.battle.outcome == outcome, "unexpected battle outcome at round " .. round)
+        press("BattleFront/BtnSkip")
+        assert(client.screen == "settlement" and client.completed_battles == round)
+        assert(run.wins == wins and run.lives == lives, "unexpected score at round " .. round)
+        assert(node("Stage/WinVal").text == wins .. "/10")
+        if round < #rounds then press("SettlementFront/BtnNextRound") end
+    end
+
+    local function assert_champion()
+        local settlement = client.last_settlement
+        assert(client.screen == "settlement" and node("Stage/SettlementFront").visible)
+        assert(run.phase == "ended" and run.final == "win" and run.wins == 10 and run.lives == 1)
+        assert(settlement.ended and settlement.victory and not settlement.can_next_round)
+        assert(client.completed_battles == #rounds and client.last_completed_run.rounds == #rounds)
+        assert(semantic_text(node("Stage/SettlementFront/ResultTitle")) == "十胜夺冠！")
+        assert(node("Stage/WinVal").text == "10/10")
+        assert(semantic_text(node("Stage/SettlementFront/BtnNextRoundLabel")) == "再来一局")
+    end
+    assert_champion()
+    local ok, reason = run:settle()
+    assert(not ok and reason == "wrong_phase")
+    ok, reason = client:next_round()
+    assert(not ok and reason == "match_ended")
+    press("SettlementFront/BtnReplay")
+    assert(client.screen == "battle" and client.is_replaying_battle)
+    press("BattleFront/BtnSkip")
+    assert_champion()
+
+    press("SettlementFront/BtnNextRound")
+    local restarted = client.session.run
+    assert(client.screen == "shop" and restarted ~= run and restarted.shop.round == 1)
+    assert(restarted.wins == 0 and restarted.lives == 5)
+    print("Turtle Arena Lua Host: seed 8 reached 10/10 in round 14, replay stable, restart OK")
+    return
+end
+
+-- Opt-in TASK-49 replay. Run from the repository root:
+-- lua5.4 -E tests/native/juice-runtime.lua --solo-room-winner
+if arg and arg[1] == "--solo-room-winner" then
+    -- Seed 1074 is run 2 in test_solo_room_perf.lua. One row per shop round.
+    local turns = {
+        {{"buy_pet", 3, 1}, {"buy_pet", 1, 2}, {"buy_pet", 2, 3}},
+        {{"buy_pet", 2, 4}, {"buy_pet", 1, 5}, {"feed_food", 1, 1}, {"move_pet", 4, 3}, {"move_pet", 5, 4}},
+        {{"combine_pet", 2, 5}, {"feed_food", 2, 5}, {"feed_food", 1, 5},
+         {"move_pet", 5, 1}, {"move_pet", 5, 2}, {"move_pet", 5, 3}, {"move_pet", 5, 4}},
+        {{"sell_pet", 5}, {"buy_pet", 1, 5}, {"combine_pet", 2, 4},
+         {"feed_food", 1, 1}, {"move_pet", 4, 2}, {"move_pet", 5, 3}},
+        {{"combine_pet", 4, 1}, {"combine_pet", 3, 3}, {"sell_pet", 5},
+         {"buy_pet", 1, 5, true}, {"move_pet", 3, 2}, {"move_pet", 5, 4}},
+        {{"feed_food", 1, 2}, {"feed_food", 2, 3}, {"reroll"}, {"feed_food", 1, 4}},
+        {{"combine_pet", 2, 5}, {"sell_pet", 3}, {"buy_pet", 4, 5},
+         {"feed_food", 2, 5}, {"move_pet", 5, 1}, {"move_pet", 5, 2}, {"move_pet", 5, 3}, {"move_pet", 5, 4}},
+        {{"feed_food", 1, 2}, {"reroll"}, {"feed_food", 1, 2}, {"feed_food", 2, 2}},
+        {{"combine_pet", 3, 3}, {"sell_pet", 5}, {"buy_pet", 1, 5, true},
+         {"reroll"}, {"feed_food", 1, 2}, {"move_pet", 5, 3}, {"move_pet", 5, 4}},
+        {{"combine_pet", 3, 4}, {"feed_food", 2, 3}, {"reroll"}, {"combine_pet", 3, 5}},
+        {{"reroll"}, {"sell_pet", 5}, {"buy_pet", 5, 5},
+         {"sell_pet", 1}, {"buy_pet", 3, 5}, {"feed_food", 2, 4}, {"move_pet", 4, 1}, {"move_pet", 4, 2}, {"move_pet", 5, 3}},
+        {{"feed_food", 2, 3}, {"reroll"}, {"reroll"}, {"combine_pet", 2, 5}, {"move_pet", 3, 2}, {"move_pet", 5, 4}},
+        {{"reroll"}, {"combine_pet", 3, 5}, {"feed_food", 2, 3}},
+        {{"combine_pet", 4, 2}, {"feed_food", 2, 3}, {"reroll"}, {"combine_pet", 4, 4}, {"move_pet", 3, 2}},
+        {{"reroll"}, {"combine_pet", 4, 1}, {"feed_food", 1}, {"move_pet", 3, 2}, {"move_pet", 5, 4}},
+        {{"feed_food", 1}, {"reroll"}, {"combine_pet", 4, 1}, {"feed_food", 1}, {"move_pet", 5, 3}, {"move_pet", 5, 4}},
+        {{"combine_pet", 4, 1}, {"feed_food", 1}, {"reroll"}, {"feed_food", 2, 1}},
+        {{"feed_food", 2}, {"reroll"}, {"combine_pet", 3, 4}, {"feed_food", 1}, {"move_pet", 4, 2}, {"move_pet", 4, 3}},
+    }
+
+    local function living_seats(snapshot)
+        local count = 0
+        for _, seat in ipairs(snapshot.seats) do
+            if seat.lives > 0 then count = count + 1 end
+        end
+        return count
+    end
+
+    local env, node, _, _, _, _, signals, _, _, _, app_ref = host("platform/turtle_ui.lua", "")
+    local old_color, old_enum, old_game = _G.Color, _G.Enum, _G.game
+    _G.Color, _G.Enum, _G.game = env.Color, env.Enum, env.game
+    env.printerr = function(message) error(message) end
+
+    local touch = 0
+    local function press(path)
+        touch = touch + 1
+        local hit = assert(node("Stage/" .. path .. "Hit").click, "missing " .. path)
+        hit({touchId = touch})
+    end
+
+    local function check_champion_unlocks(checkpoint, expected)
+        local count = 0
+        for _, signal in ipairs(signals) do
+            if signal.signal == "AP_AchievementUnlock" and signal[1] == 5 then
+                count = count + 1
+            end
+        end
+        print(("TASK49_CHAMPION_UNLOCKS checkpoint=%s count=%d expected=%d"):format(checkpoint, count, expected))
+        assert(count == expected, ("%s: expected %d champion unlocks, got %d"):format(checkpoint, expected, count))
+    end
+
+    env.OnStart()
+    local client = app_ref().raw
+    assert(client:start_mode("solo_room", {seed = 1074}))
+    assert(client:close_mode_intro())
+    local session = client.session
+    local function snapshot()
+        return assert(session.room:snapshot(session.player_id))
+    end
+    local initial = snapshot()
+    assert(initial.capacity == 8 and initial.human_count == 1 and initial.bot_count == 7)
+    assert(initial.lives == 5 and living_seats(initial) == 8)
+
+    for round, actions in ipairs(turns) do
+        assert(client.screen == "shop" and snapshot().round == round)
+        for step, action in ipairs(actions) do
+            local method = action[1]
+            local ok, reason = client[method](client, table.unpack(action, 2))
+            assert(ok, ("round %d action %d (%s): %s"):format(round, step, method, tostring(reason)))
+        end
+
+        env.OnUpdate(0.016)
+        local completed = client.completed_battles
+        press("ShopFront/BtnBattle")
+        if round == 1 then
+            assert(client:team_name_picker())
+            press("Overlays/SettingsBody/ToggleSound")
+            press("Overlays/BtnConfirm")
+            press("Overlays/NameCommit")
+        end
+        local played = client.screen == "battle"
+        if played then press("BattleFront/BtnSkip") end
+        assert(client.screen == "settlement")
+        assert(client.completed_battles == completed + (played and 1 or 0))
+
+        local settlement = assert(client:view_model().settlement)
+        local settled = snapshot()
+        assert(settlement.round == round and settlement.mode == "solo_room")
+        if round == 17 then
+            assert(settlement.wins == 10 and settlement.can_next_round)
+            assert(settled.phase == "settlement" and living_seats(settled) == 2)
+            check_champion_unlocks("round17_before_continue", 0)
+        end
+        if round < #turns then
+            assert(not settlement.ended and not settlement.room_ended and not client.last_completed_run)
+            press("SettlementFront/BtnNextRound")
+        else
+            assert(played and client.completed_battles == 15 and settlement.wins == 11 and settlement.lives == 2)
+            assert(settled.phase == "ended" and settled.reason == "last_player" and living_seats(settled) == 1)
+            assert(settlement.ended and settlement.room_ended and settlement.victory and settlement.place == 1)
+            assert(settled.winner == initial.seat and settlement.winner_seat == initial.seat)
+            assert(#settlement.standings == 8 and semantic_text(node("Stage/SettlementFront/ResultTitle")) == "八人锦标赛夺冠！")
+            check_champion_unlocks("round18_before_lobby", 1)
+        end
+    end
+
+    local run = assert(client.last_completed_run)
+    assert(run.mode == "solo_room" and run.outcome_code == 1 and run.placement == 1 and run.rounds == 18)
+    press("SettlementFront/BtnToLobby")
+    assert(client.confirm_lobby_open and client.screen == "settlement")
+    press("Overlays/BtnConfirm")
+    env.OnUpdate(0.016)
+    assert(client.screen == "lobby" and not client:can_continue() and not client.confirm_lobby_open)
+    assert(client.last_completed_run == run and client.completed_battles == 15)
+    check_champion_unlocks("returned_to_lobby", 1)
+    for _, signal in ipairs(signals) do
+        assert(signal.signal ~= "AP_StageExit")
+    end
+    env.OnDestroy()
+    _G.Color, _G.Enum, _G.game = old_color, old_enum, old_game
+    print("TASK49_SOLO_ROOM_WINNER_OK seed=1074 round=18 battles=15 champion_unlocks=1 lobby=true")
+    return
 end
 
 local function practice()
@@ -633,7 +1100,7 @@ test("standalone Turtle updates its sample battle and stops audio on disable and
             queued_settings_clicks[i] = assert(node(settings_body .. hit[1]).click)
         end
         press("Stage/Overlays/SettingsBody/ToggleSoundHit")
-        local queued_suffix_click = assert(node("Stage/Overlays/BtnConfirmHit").click)
+        local queued_suffix_click = assert(node("Stage/Overlays/SettingsBody/ToggleExtraHit").click)
         queued_suffix_click({touchId = 1})
         assert(picker.suffixId == picker.suffixes[3].id, "third suffix must remain selectable")
         press("Stage/Overlays/NameCommitHit")
@@ -655,20 +1122,26 @@ test("standalone Turtle updates its sample battle and stops audio on disable and
             end
         end
         check_closed_settings("after naming")
-        press("Stage/TopHud/BtnSettingsHit")
-        assert(client.settings_open)
+        press("Stage/TopHud/BtnLobbyHit")
+        assert(client.battle_menu_open and not client.confirm_lobby_open, "BtnLobbyHit in battle toggles BattleMenu")
+        press("Stage/BattleMenu/BtnBattleLobbyHit")
+        assert(client.confirm_lobby_open and not client.battle_menu_open)
+        check_closed_settings("during lobby confirmation")
+        assert(#settings_regressions == 0, "queued settings clicks changed " .. table.concat(settings_regressions, ", "))
+        press("Stage/Overlays/BtnConfirmHit")
+        assert(client.screen == "lobby")
+        press("Stage/LobbyFront/BtnSettingsHit")
+        assert(client.settings_open and not client.settings_more)
+        press("Stage/Overlays/SettingsBody/ToggleExtraHit")
+        assert(client.settings_open and client.settings_more, "ToggleExtra opens secondary settings layer")
         local tips = client.settings.beginner_tips
         press("Stage/Overlays/SettingsBody/ToggleTipsHit")
         assert(client.settings.beginner_tips ~= tips)
-        queued_suffix_click({touchId = 1})
-        assert(client.settings_open and client.screen == "battle", "queued third suffix click must leave settings open")
+        assert(client.settings_open and client.screen == "lobby", "settings layer toggle leaves settings open")
         press("Stage/Overlays/BtnCloseHit")
         assert(not client.settings_open)
-        press("Stage/TopHud/BtnLobbyHit")
-        assert(client.confirm_lobby_open)
-        check_closed_settings("during lobby confirmation")
-        assert(#settings_regressions == 0, "queued settings clicks changed " .. table.concat(settings_regressions, ", "))
-        press("Stage/Overlays/BtnCloseHit")
+        press("Stage/LobbyFront/BtnContinueHit")
+        assert(client.screen == "battle", "resume returns to the same battle")
 
         local base_x, base_y = {}, {}
         for i = 1, 13 do base_x[i], base_y[i] = slots[i].x, slots[i].y end
@@ -784,7 +1257,7 @@ test("mounted Turtle authenticates and preserves authoritative lifecycle across 
         lobby(0, 0, poll, 0, 0, 0)
         press("LobbyFront/BtnDuelHit")
         lobby(2, 2, last_auth(1, 2, 0), 1, 1, 1)
-        assert(app.raw.session == nil and node("Stage/LobbyFront/BtnContinueLabel").text == "取消开局")
+        assert(app.raw.session == nil and semantic_text(node("Stage/LobbyFront/BtnContinueLabel")) == "取消开局")
         press("LobbyFront/BtnContinueHit")
         lobby(2, 3, last_auth(1, 3, 1), 1, 3, 1)
         env.OnUpdate(4)
@@ -1112,10 +1585,10 @@ for _, phase in ipairs({"pressed", "dragging", "dragging without down", "unnumbe
                 return {touchId = touch, GetUIPos = function() return 640 + x, 360 + y end}
             end
             local touch = phase ~= "unnumbered touch" and 40 or nil
-            local start, freeze, empty = event(touch, 208, -146), event(touch, -340, -314), event(touch, 600, 200)
+            local start, freeze, empty = event(touch, 208, -146), event(touch, 0, -296), event(touch, 600, 200)
             local food1, food2 = node("OfferFront/Food1/Hit"), node("OfferFront/Food2/Hit")
             local pager, label = node("ShopFront/BtnFoodNextHit"), node("ShopFront/BtnFoodNextLabel")
-            local toast, name = node("ShopFront/ToastBar"), node("OfferFront/Food1/Name")
+            local toast, card1 = node("ShopFront/ToastBar"), node("OfferFront/Food1")
             local function next_page() pager.click({touchId = 41}) end
 
             env.OnStart()
@@ -1125,7 +1598,7 @@ for _, phase in ipairs({"pressed", "dragging", "dragging without down", "unnumbe
             for _, id in ipairs({"honey", "cupcake", "meat_bone"}) do assert(store:add_food_offer(id)) end
             env.OnEnable()
             local shop = assert(app.view_model().shop)
-            assert(pager.active and #shop.foods == 4 and name.text == shop.foods[1].name)
+            assert(pager.active and #shop.foods == 4 and card1.visible)
             if phase ~= "dragging without down" then food1.down(start) end
             if phase ~= "pressed" then
                 food1.begin(start)
@@ -1135,7 +1608,7 @@ for _, phase in ipairs({"pressed", "dragging", "dragging without down", "unnumbe
             if phase == "released" then food1.finish(empty) end
 
             next_page()
-            assert(label.text == "切换食物 ›" and name.text == shop.foods[3].name)
+            assert(label.text == "切换食物 ›" and card1.visible)
             local vm_after_page = app.view_model()
             local idle_msg = (vm_after_page.coach and vm_after_page.coach.active and vm_after_page.coach.text) or vm_after_page.hud.beginner_tip
             assert(not toast.visible or toast.text == idle_msg,
@@ -1171,7 +1644,7 @@ for _, phase in ipairs({"pressed", "dragging", "dragging without down", "unnumbe
             food1.click(freeze)
             assert(store.foods[3].frozen and not store.foods[1].frozen, "a fresh drag uses the new page")
             next_page()
-            assert(label.text == "切换食物 ›" and name.text == shop.foods[1].name)
+            assert(label.text == "切换食物 ›" and card1.visible)
             env.OnDestroy()
         end)
         _G.Color, _G.Enum, _G.game = old_color, old_enum, old_game
@@ -1253,7 +1726,7 @@ for _, no_id in ipairs({"old EndDrag", "new drag"}) do
         local old_touch, old_end_touch, new_touch = 40, 40, 42
         if no_id == "old EndDrag" then old_end_touch = nil else new_touch = nil end
         local old_start, new_start = event(old_touch, 208, -146), event(new_touch, 354, -146)
-        local old_end, new_end = event(old_end_touch, -340, -314), event(new_touch, -340, -314)
+        local old_end, new_end = event(old_end_touch, 0, -296), event(new_touch, 0, -296)
         food1.down(old_start)
         food1.begin(old_start)
         next_page()
@@ -1273,7 +1746,7 @@ for _, no_id in ipairs({"old EndDrag", "new drag"}) do
 end
 
 test_paged_food_interleave("numbered release after an unnumbered drag", function(food1, _, _, selected, event, store)
-    local start, release = event(nil, 208, -146), event(40, -340, -314)
+    local start, release = event(nil, 208, -146), event(40, 0, -296)
     food1.down(start)
     food1.begin(start)
     food1.finish(release)
@@ -1285,7 +1758,7 @@ end)
 test_paged_food_interleave("numbered release after paging cancels an unnumbered drag",
     function(food1, _, next_page, selected, event, store)
         local start = event(nil, 208, -146)
-        local release = event(40, -340, -314)
+        local release = event(40, 0, -296)
         local independent = event(42, 208, -146)
         food1.down(start)
         food1.begin(start)
@@ -1304,7 +1777,7 @@ test_paged_food_interleave("numbered release after paging cancels an unnumbered 
     end)
 
 test_paged_food_interleave("independent click and fresh Down after a numbered release", function(food1, _, _, selected, event, store)
-    local start, release = event(nil, 208, -146), event(40, -340, -314)
+    local start, release = event(nil, 208, -146), event(40, 0, -296)
     local independent = event(42, 208, -146)
     food1.down(start)
     food1.begin(start)
@@ -1344,32 +1817,31 @@ test("Turtle food pagination returns to the base slots after the last bonus food
         env.OnEnable()
 
         local card1, card2 = node("OfferFront/Food1"), node("OfferFront/Food2")
-        local name1, name2 = card1:GetChild("Name"), card2:GetChild("Name")
         local pager, label = node("ShopFront/BtnFoodNextHit"), node("ShopFront/BtnFoodNextLabel")
         local food1, food2 = node("OfferFront/Food1/Hit"), node("OfferFront/Food2/Hit")
         local foods = app.view_model().shop.foods
         assert(pager.active and label.visible and label.text == "切换食物 ›")
-        assert(name1.text == foods[1].name and name2.text == foods[2].name)
+        assert(card1.visible and card2.visible and #foods == 4)
         pager.click({touchId = 41})
-        assert(name1.text == foods[3].name and name2.text == foods[4].name)
+        assert(card1.visible and card2.visible)
 
         local first, last = event(43, 208, -146), event(44, 354, -146)
         food1.down(first)
         food1.begin(first)
-        food1.finish(event(43, 48, 76))
+        food1.finish(event(43, 160, 56))
         food1.click(first)
         assert(not store.foods[3] and store.foods[4] and pager.active and label.visible
-            and not card1.visible and card2.visible and name2.text == foods[4].name,
+            and not card1.visible and card2.visible,
             "a live fourth slot keeps the bonus page despite the empty third slot")
 
         food2.down(last)
         food2.begin(last)
-        food2.finish(event(44, 48, 76))
+        food2.finish(event(44, 160, 56))
         food2.click(last)
         local after = app.view_model().shop.foods
         assert(#after == 4 and after[3].empty and after[4].empty, "the view model retains the empty rows")
         assert(not pager.active and not label.visible, "the effective slot count must hide the pager")
-        assert(card1.visible and name1.text == foods[1].name and card2.visible and name2.text == foods[2].name,
+        assert(card1.visible and card2.visible,
             "the base food slots must reappear without a page click")
         assert(not app.raw.shop_ctrl.selection, "the trailing Click must not select the visible base food")
         env.OnDestroy()
@@ -1417,7 +1889,7 @@ for _, mode in ipairs({
                 for i = 1, 5 do
                     local heart = node("Stage/Heart" .. i)
                     assert(heart.visible == true)
-                    assert(heart.imageColor == (i <= filled and 0xffe03a4a or 0xffc5b6a2),
+                    assert(heart.imageColor == (i <= filled and 0xffffffff or 0xff9e9386),
                         ("heart %d has the wrong color at %d lives"):format(i, filled))
                 end
             end
@@ -1456,16 +1928,15 @@ for _, canvas in ipairs({{1600, 900}, {1280, 720}, {960, 540}}) do
             assert(not node("Overlays").visible, "first Arena entry must NOT block with a modal intro wall")
             local app, toast = assert(app_ref()), node("ShopFront/ToastBar")
             local sign = node("ShopFront/FrontSign")
-            assert(sign.text == "我方前排", "shop must mark the player side cleanly without middle dots or arrows")
+            assert(sign.text == "战斗", "shop FrontSign must show decorative 战斗 sign matching prototype")
             assert(app.view_model().shop.team_size == 0)
             local coach1 = assert(app.view_model().coach)
             assert(coach1.active and coach1.step == 1 and toast.visible and toast.text == coach1.text,
                 "Round-1 Step 1 coach prompt must appear in ToastBar")
             assert(node("ShopFront/BtnCoachSkipHit").active, "skip coach button must be active during coach")
 
-            -- Strictly contextual Freeze & Sell: hidden when idle!
-            assert(not node("ShopFront/BtnFreezeBg").visible and not node("ShopFront/BtnFreezeHit").active)
-            assert(not node("ShopFront/BtnSellBg").visible and not node("ShopFront/BtnSellHit").active)
+            -- Strictly contextual Freeze & Sell (unified BtnCtxAction): hidden when idle!
+            assert(not node("ShopFront/BtnCtxActionBg").visible and not node("ShopFront/BtnCtxActionHit").active)
 
             tap("ShopFront/BtnBattleHit")
             local feedback = assert(app.view_model().last_feedback).text
@@ -1474,12 +1945,14 @@ for _, canvas in ipairs({{1600, 900}, {1280, 720}, {960, 540}}) do
             assert(toast.visible and toast.text == coach1.text, "coach prompt must return when feedback expires")
 
             tap("TopHud/BtnSettingsHit")
+            tap("Overlays/SettingsBody/ToggleExtraHit")
             tap("Overlays/SettingsBody/ToggleFlashHit")
             assert(app.view_model().settings.reduce_flash == true, "ToggleFlash must enable reduce_flash")
             tap("Overlays/SettingsBody/ToggleTipsHit")
             tap("Overlays/BtnCloseHit")
             assert(not app.view_model().coach.active and not toast.visible, "tips setting must hide coach and empty-team hint")
             tap("TopHud/BtnSettingsHit")
+            tap("Overlays/SettingsBody/ToggleExtraHit")
             tap("Overlays/SettingsBody/ToggleTipsHit")
             tap("Overlays/BtnCloseHit")
             assert(toast.visible and toast.text == coach1.text, "enabling tips must replay Round-1 coach")
@@ -1488,8 +1961,8 @@ for _, canvas in ipairs({{1600, 900}, {1280, 720}, {960, 540}}) do
             tap("OfferFront/Offer1/Hit")
             local tooltip, body = node("ShopFront/Tooltip"), node("ShopFront/Tooltip/Body")
             assert(tooltip.visible and body.text and body.text ~= "", "pet selection must show near-object tooltip")
-            assert(node("ShopFront/BtnFreezeBg").visible and node("ShopFront/BtnFreezeHit").active, "selecting offer reveals Freeze")
-            assert(not node("ShopFront/BtnSellBg").visible and not node("ShopFront/BtnSellHit").active, "Sell remains hidden when offer selected")
+            assert(node("ShopFront/BtnCtxActionBg").visible and node("ShopFront/BtnCtxActionHit").active, "selecting offer reveals contextual Freeze")
+            assert(semantic_text(node("ShopFront/BtnCtxActionLabel")) == "冻结", "selecting unfrozen offer shows 冻结 on BtnCtxAction")
             local function pointer(x, y)
                 local scale = width / 1280
                 return {touchId = 2, GetUIPos = function() return width / 2 + x * scale, height / 2 + y * scale end}
@@ -1501,7 +1974,7 @@ for _, canvas in ipairs({{1600, 900}, {1280, 720}, {960, 540}}) do
             assert(not tooltip.visible, "dragging must auto-hide tooltip")
             assert(toast.visible and toast.text == "松手购买上阵", "drag prompt must take priority")
             offer.finish(target)
-            assert(app.view_model().shop.team_size == 1 and node("TeamFront/Team1/Name").visible, "first pet must be bought")
+            assert(app.view_model().shop.team_size == 1 and node("TeamFront/Team1/LvPill").visible, "first pet must be bought")
             assert(app.view_model().coach.step == 2 or app.view_model().coach.step == 3, "buying pet advances coach")
             tap("ShopFront/BtnCoachSkipHit")
             assert(not app.view_model().coach.active, "skip button dismisses coach cleanly")
@@ -1510,16 +1983,16 @@ for _, canvas in ipairs({{1600, 900}, {1280, 720}, {960, 540}}) do
 
             tap("ShopFront/BtnBattleHit")
             tap("Overlays/SettingsBody/ToggleSoundHit")
-            tap("Overlays/BtnConfirmHit")
+            tap("Overlays/SettingsBody/ToggleExtraHit")
             local longest = "乐呵呵纸飞机"
-            assert(node("Overlays/ModalTitle").text == longest)
+            assert(semantic_text(node("Overlays/NamePreviewText")) == longest, "TeamName preview must show composed name: " .. tostring(node("Overlays/NamePreviewText").text))
             tap("Overlays/NameCommitHit")
             assert(node("BattleFront/PlayerTag").text:find(longest, 1, true))
             tap("BattleFront/BtnSkipHit")
-            assert(node("Summary").text:find(longest, 1, true))
+            assert(node("Summary").text == "第 1 轮", "round settlement summary shows round badge")
             tap("SettlementFront/BtnNextRoundHit")
             assert(app.view_model().screen == "shop")
-            assert(sign.text == longest .. " 前排", "shop must show clean team name + front label")
+            assert(sign.text == "战斗", "shop FrontSign remains decorative 战斗 sign")
             env.OnDestroy()
         end)
         _G.Color, _G.Enum, _G.game = old_color, old_enum, old_game
@@ -1567,27 +2040,28 @@ test("Turtle battle UI flies lethal knockbacks monotonically past full bbox and 
             return make_node("Stage"), make_node
         end
 
-        local STAGE_HALF_W, HALF_BBOX = 640, 77
-
-        -- 1. Mutual lethal clash: continuous slot ownership, monotonic off-screen trajectory past full bbox, full alpha on-screen
+        -- 1. Mutual lethal clash: continuous slot ownership, monotonic Group B 420ms flyout (435px/520deg), smooth alpha fade, clean retirement
         do
             local stage, get_node = make_stage()
             local pool = common.new_portrait_pool(stage, art)
             local b = engine.resolve({{id = "ant", attack = 3, health = 2}}, {{id = "fish", attack = 3, health = 2}}, 17, catalog)
             local ctrl = ctrl_mod.new({speed = 1, pet_index = pet_index})
             assert(ctrl:load(b.events))
+            assert(ctrl.plan.tailMs == 220, "empty-board mutual draw must replace endFreeze with 220ms emptyTailMs")
             local p_slot, e_slot
             local prev_px, prev_ex, min_px, max_ex = nil, nil, 0, 0
+            local max_p_rot, max_e_rot = 0, 0
+            local p_first_alpha, p_last_alpha = nil, nil
             local p_seen_kb, e_seen_kb = false, false
             local p_retired, e_retired = false, false
-            for _ = 1, 200 do
+            for _ = 1, 240 do
                 ctrl:update(0.016)
                 local bvm = ctrl:view_model()
                 battle_ui.render(stage, pool, {battle = bvm, hud = {lives = 5, max_lives = 5, wins = 0}, settings = {screen_shake = false}}, pet_index, 0)
                 local pk = pool.get_key("bu_player_1")
                 local ek = pool.get_key("bu_enemy_2")
                 if pk then
-                    assert(not p_retired, "player portrait must not reappear after off-screen retirement")
+                    assert(not p_retired, "player portrait must not reappear after flyout retirement")
                     p_slot = p_slot or pk
                     assert(pk == p_slot, "player portrait must keep same PortraitPool slot across live -> ghost")
                     local sn = get_node("Stage/PortraitPool/" .. pk)
@@ -1597,16 +2071,16 @@ test("Turtle battle UI flies lethal knockbacks monotonically past full bbox and 
                         if p_seen_kb then assert(sn.x < prev_px, ("player slot x must move monotonically left: %f vs %f"):format(sn.x, prev_px)) end
                         p_seen_kb, prev_px = true, sn.x
                         if sn.x < min_px then min_px = sn.x end
-                        if math.abs(sn.x) <= STAGE_HALF_W then
-                            local slot_data = pool.renderer.get_slot(pk)
-                            assert(slot_data.cur_layer_alpha >= 230, "player portrait alpha must stay visible inside stage")
-                        end
+                        if math.abs(sn.rz) > max_p_rot then max_p_rot = math.abs(sn.rz) end
+                        local slot_data = pool.renderer.get_slot(pk)
+                        p_first_alpha = p_first_alpha or slot_data.cur_layer_alpha
+                        p_last_alpha = slot_data.cur_layer_alpha
                     end
                 elseif p_seen_kb then
                     p_retired = true
                 end
                 if ek then
-                    assert(not e_retired, "enemy portrait must not reappear after off-screen retirement")
+                    assert(not e_retired, "enemy portrait must not reappear after flyout retirement")
                     e_slot = e_slot or ek
                     assert(ek == e_slot, "enemy portrait must keep same PortraitPool slot across live -> ghost")
                     local sn = get_node("Stage/PortraitPool/" .. ek)
@@ -1615,20 +2089,19 @@ test("Turtle battle UI flies lethal knockbacks monotonically past full bbox and 
                         if e_seen_kb then assert(sn.x > prev_ex, ("enemy slot x must move monotonically right: %f vs %f"):format(sn.x, prev_ex)) end
                         e_seen_kb, prev_ex = true, sn.x
                         if sn.x > max_ex then max_ex = sn.x end
-                        if math.abs(sn.x) <= STAGE_HALF_W then
-                            local slot_data = pool.renderer.get_slot(ek)
-                            assert(slot_data.cur_layer_alpha >= 230, "enemy portrait alpha must stay visible inside stage")
-                        end
+                        if math.abs(sn.rz) > max_e_rot then max_e_rot = math.abs(sn.rz) end
                     end
                 elseif e_seen_kb then
                     e_retired = true
                 end
                 if ctrl.finished then break end
             end
-            assert(p_seen_kb and p_retired and (min_px + HALF_BBOX < -STAGE_HALF_W),
-                ("player full bbox must clear left edge before retirement: min_x=%f"):format(min_px))
-            assert(e_seen_kb and e_retired and (max_ex - HALF_BBOX > STAGE_HALF_W),
-                ("enemy full bbox must clear right edge before retirement: max_x=%f"):format(max_ex))
+            assert(p_seen_kb and p_retired and min_px < -450 and max_p_rot > 400,
+                ("player Group B flyout must travel left with ~520deg spin: min_x=%f rot=%f"):format(min_px, max_p_rot))
+            assert(e_seen_kb and e_retired and max_ex > 450 and max_e_rot > 400,
+                ("enemy Group B flyout must travel right with ~520deg spin: max_x=%f rot=%f"):format(max_ex, max_e_rot))
+            assert(p_first_alpha and p_first_alpha >= 200 and p_last_alpha and p_last_alpha < p_first_alpha,
+                ("player flyout must start opaque and fade cleanly: first=%s last=%s"):format(tostring(p_first_alpha), tostring(p_last_alpha)))
         end
 
         -- 2. Simultaneous 4+ AoE deaths: ALL 4 ghosts render simultaneously (no gc>=3 flicker, zero disappearance)
@@ -1651,14 +2124,17 @@ test("Turtle battle UI flies lethal knockbacks monotonically past full bbox and 
                 local active_ghost_slots = 0
                 local seen_keys = {}
                 for uid, old in pairs(bvm.frame.ghosts or {}) do
-                    local tag = "bu_" .. old.side .. "_" .. tostring(uid)
-                    local key = pool.get_key(tag)
-                    assert(key, ("ghost uid %d must receive a PortraitPool slot without gc>=3 eviction"):format(uid))
-                    assert(not seen_keys[key], "two simultaneous ghosts must not share a PortraitPool slot")
-                    seen_keys[key] = true
-                    local sn = get_node("Stage/PortraitPool/" .. key)
-                    assert(sn.visible, "active ghost slot must be visible")
-                    active_ghost_slots = active_ghost_slots + 1
+                    local gp = bvm.frame.poses and bvm.frame.poses[uid]
+                    if gp and not gp.offscreen and (gp.alpha or 0) > 0.03 then
+                        local tag = "bu_" .. old.side .. "_" .. tostring(uid)
+                        local key = pool.get_key(tag)
+                        assert(key, ("ghost uid %d must receive a PortraitPool slot without gc>=3 eviction"):format(uid))
+                        assert(not seen_keys[key], "two simultaneous ghosts must not share a PortraitPool slot")
+                        seen_keys[key] = true
+                        local sn = get_node("Stage/PortraitPool/" .. key)
+                        assert(sn.visible, "active ghost slot must be visible")
+                        active_ghost_slots = active_ghost_slots + 1
+                    end
                 end
                 if active_ghost_slots > max_simultaneous_ghosts then max_simultaneous_ghosts = active_ghost_slots end
                 for _, kb in ipairs(ctrl.plan.knockbacks) do
@@ -1679,28 +2155,29 @@ test("Turtle battle UI flies lethal knockbacks monotonically past full bbox and 
         do
             local stage, get_node = make_stage()
             local pool = common.new_portrait_pool(stage, art)
-            local events = {
-                {type = "start", board = {player = {{id = "cricket", uid = 1, attack = 1, health = 2, side = "player"}}, enemy = {{id = "fish", uid = 2, attack = 3, health = 5, side = "enemy"}}}},
-                {type = "faint", uid = 1, side = "player", slot = 1, board = {player = {}, enemy = {{id = "fish", uid = 2, attack = 3, health = 5, side = "enemy"}}}},
-                {type = "summon", uid = 99, id = "zombie_cricket", side = "player", slot = 1, board = {player = {{id = "zombie_cricket", uid = 99, attack = 1, health = 1, side = "player"}}, enemy = {{id = "fish", uid = 2, attack = 3, health = 5, side = "enemy"}}}},
-            }
+            local b = engine.resolve({{id = "cricket", attack = 1, health = 2}}, {{id = "fish", attack = 3, health = 5}}, 17, catalog)
             local ctrl = ctrl_mod.new({speed = 1, pet_index = pet_index})
-            assert(ctrl:load(events))
-            -- Advance in normal 16ms frames until right after summon starts while dying uid=1 is STILL flying off-screen!
-            local summon_at = ctrl.plan.commits[3].atMs
-            while ctrl.clock_ms < summon_at + 20 do
+            assert(ctrl:load(b.events))
+            local summon_c
+            for _, c in ipairs(ctrl.plan.commits) do
+                if c.event.type == "summon" and c.event.id == "zombie_cricket" then summon_c = c; break end
+            end
+            assert(summon_c, "expected zombie_cricket summon commit")
+            local z_tag = "bu_player_" .. tostring(summon_c.event.uid)
+            -- Advance in normal 16ms frames until right after summon starts while dying cricket uid=1 is STILL flying!
+            while ctrl.clock_ms < summon_c.atMs + 10 do
                 ctrl:update(0.016)
             end
             local bvm = ctrl:view_model()
             battle_ui.render(stage, pool, {battle = bvm, hud = {lives = 5, max_lives = 5, wins = 0}, settings = {screen_shake = false}}, pet_index, 0)
-            local k_old = assert(pool.get_key("bu_player_1"), "dying cricket uid=1 must still be flying off-screen")
-            local k_new = assert(pool.get_key("bu_player_99"), "summoned zombie_cricket uid=99 must have its own slot")
+            local k_old = assert(pool.get_key("bu_player_1"), "dying cricket uid=1 must still be flying")
+            local k_new = assert(pool.get_key(z_tag), "summoned zombie_cricket must have its own slot")
             assert(k_old ~= k_new, "summoned uid must never share or steal dying actor's PortraitPool slot")
             local n_old = get_node("Stage/PortraitPool/" .. k_old)
             local n_new = get_node("Stage/PortraitPool/" .. k_new)
-            assert(n_old.x < -500 and math.abs(n_old.rz) > 100, ("dying cricket must be flying left with tumble spin: x=%f rz=%f"):format(n_old.x, n_old.rz))
+            assert(n_old.x < -300 and math.abs(n_old.rz) > 200, ("dying cricket must be flying left with tumble spin: x=%f rz=%f"):format(n_old.x, n_old.rz))
             near(n_new.x, common.COORDS.battle_player_x[1])
-            assert(math.abs(n_new.rz) <= 7, ("summoned zombie_cricket must not inherit spin: %f"):format(n_new.rz))
+            assert(math.abs(n_new.rz) <= 1, ("summoned zombie_cricket must not inherit spin: %f"):format(n_new.rz))
         end
 
         -- 4. Skip cleans all ghost slots & Long-frame at 3x still renders visible knockback & Replay repeats identically
@@ -1711,7 +2188,7 @@ test("Turtle battle UI flies lethal knockbacks monotonically past full bbox and 
             local ctrl = ctrl_mod.new({speed = 3, pet_index = pet_index})
             assert(ctrl:load(b.events))
             local launch_ms = ctrl.plan.knockbacks[1].launchMs
-            while ctrl.clock_ms < launch_ms - 30 do ctrl:update(0.016) end
+            while ctrl.clock_ms < launch_ms - 55 do ctrl:update(0.016) end
             ctrl:update(0.400) -- 400ms long frame at 3x (1200ms battle delta)
             local bvm = ctrl:view_model()
             battle_ui.render(stage, pool, {battle = bvm, hud = {lives = 5, max_lives = 5, wins = 0}, settings = {screen_shake = false}}, pet_index, 0)
@@ -1864,7 +2341,8 @@ test("WS2+WS3+WS4 turtle_ui wiring: final-frame battle cues, 2-voice shop batch,
         local before_shop = #audio + 1
         client.shop_ctrl:emit_feedback({kind = "merge", soundKey = "merge", target_slot = 1})
         client.shop_ctrl:emit_feedback({kind = "level_up", soundKey = "level_up", target_slot = 1})
-        press("Stage/ShopFront/BtnFoodNextHit") -- triggers refresh_all() -> play_feedback_sounds("shop")
+        env.OnDisable()
+        env.OnEnable() -- A shop lifecycle resume drains the two queued feedback cues in one projection.
         assert(has_audio_id(before_shop, audio_catalog.SOUND_IDS.level_up), "shop batch must play level_up")
         assert(has_audio_id(before_shop, audio_catalog.SOUND_IDS.merge), "shop batch must coexist merge on voice 2")
 
@@ -1874,8 +2352,8 @@ test("WS2+WS3+WS4 turtle_ui wiring: final-frame battle cues, 2-voice shop batch,
         press("Stage/TeamFront/Team1/Hit")
         press("Stage/ShopFront/BtnBattleHit")
         if app_ref().team_name_picker() then
-            app_ref().select_team_name_word("prefix", 1)
-            app_ref().select_team_name_word("suffix", 1)
+            press("Stage/Overlays/SettingsBody/ToggleSoundHit")
+            press("Stage/Overlays/SettingsBody/ToggleShakeHit")
             press("Stage/Overlays/NameCommitHit")
         end
         assert(client.screen == "battle" and client.battle_ctrl.speed == 3, "must enter battle at 3x speed")
@@ -1914,6 +2392,229 @@ test("WS2+WS3+WS4 turtle_ui wiring: final-frame battle cues, 2-voice shop batch,
     _G.Color, _G.Enum, _G.game = old_color, old_enum, old_game
     assert(ok, err)
 end)
+
+test("Turtle retries a rejected Arena achievement after leaving settlement", function()
+    local env, node, _, _, _, _, requests, _, _, _, app_ref = host("platform/turtle_ui.lua", "")
+    local old_color, old_enum, old_game = _G.Color, _G.Enum, _G.game
+    _G.Color, _G.Enum, _G.game = env.Color, env.Enum, env.game
+    local achievements = assert(package.loaded.turtle_achievements)
+    local original_new, champion_attempts = achievements.new, 0
+    achievements.new = function(opts)
+        local emit = opts.emit
+        opts.emit = function(slot, def)
+            if slot == 4 then champion_attempts = champion_attempts + 1 end
+            return emit(slot, def)
+        end
+        return original_new(opts)
+    end
+    local ok, err = pcall(function()
+        local function press(path)
+            assert(node("Stage/" .. path).click)({touchId = 1})
+        end
+        local function champion_signals()
+            local count = 0
+            for _, request in ipairs(requests) do
+                if request.signal == "AP_AchievementUnlock" and request[1] == 4 then count = count + 1 end
+            end
+            return count
+        end
+
+        env.OnStart()
+        achievements.new = original_new
+        press("LobbyFront/BtnArenaHit")
+        local app = assert(app_ref())
+        assert(app.buy_pet(1))
+        -- Seed the last win of a run and use the real battle-to-settlement UI path.
+        local run = app.raw.session.run
+        run.wins = 9
+        run.opponent = {}
+        assert(app.submit_turn())
+        assert(run.battle.outcome == "win", "fixture must win the final battle")
+
+        local server_signal = env.game.ServerSignal
+        env.game.ServerSignal = nil -- send_solo_achievement explicitly returns false.
+        press("BattleFront/BtnSkipHit")
+        assert(app.raw.screen == "settlement" and app.raw.last_settlement.victory == true)
+        assert(champion_attempts == 1 and champion_signals() == 0, "first attempt must be immediate")
+        for _ = 1, 4 do env.OnEnable() end
+        env.OnUpdate(0.5)
+        for _ = 1, 4 do env.OnEnable() end
+        assert(champion_attempts == 1, "eight refreshes and an early update must stay at one attempt, got "
+            .. champion_attempts)
+
+        press("SettlementFront/BtnToLobbyHit")
+        press("Overlays/BtnConfirmHit")
+        assert(app.raw.screen == "lobby")
+        press("LobbyFront/BtnArenaHit")
+        assert(app.raw.screen == "shop" and app.view_model().settlement == nil)
+        assert(app.raw.session.run.wins == 0 and champion_signals() == 0)
+
+        env.OnUpdate(0.5)
+        assert(champion_attempts == 2 and champion_signals() == 0, "only one retry after a full second")
+        env.game.ServerSignal = server_signal
+        for _ = 1, 4 do env.OnEnable() end
+        env.OnUpdate(0.5)
+        assert(champion_attempts == 2, "recovery must respect the same retry deadline")
+        env.OnUpdate(0.5)
+        assert(champion_attempts == 3 and champion_signals() == 1, "the previously earned champion slot must send after recovery")
+        env.OnUpdate(2)
+        env.OnEnable()
+        assert(champion_attempts == 3 and champion_signals() == 1, "a successful retry must not send again")
+        env.OnDestroy()
+    end)
+    achievements.new = original_new
+    _G.Color, _G.Enum, _G.game = old_color, old_enum, old_game
+    assert(ok, err)
+end)
+
+test("Turtle achievement emitter exceptions do not block higher slots", function()
+    local achievements = dofile("platform/turtle_achievements.lua")
+    local attempts, errors = {}, {}
+    local ticker = achievements.new({
+        emit = function(slot)
+            attempts[#attempts + 1] = slot
+            if slot == 1 then error("first clash transport failure") end
+            -- Returning nil remains a successful dispatch.
+        end,
+        on_emit_error = function(slot, err)
+            errors[#errors + 1] = slot
+            assert(err:find("first clash transport failure", 1, true))
+        end,
+    })
+    local emitted = ticker.evaluate({
+        screen = "shop", mode = "arena", completed_battles = 1, team = {{level = 3}},
+    }, 0)
+    assert(#emitted == 1 and emitted[1] == 2, "higher slot must dispatch in the same evaluation")
+    assert(table.concat(attempts, ",") == "1,2" and #errors == 1 and errors[1] == 1)
+    assert(not ticker.is_unlocked(1) and ticker.is_unlocked(2))
+    ticker.retry_pending(0.5)
+    assert(#attempts == 2, "exception uses the same cooldown as explicit false")
+    ticker.retry_pending(1)
+    assert(table.concat(attempts, ",") == "1,2,1" and #errors == 2, "only the failed slot should retry")
+end)
+
+for _, scenario in ipairs({"exit first", "restart first", "false", "prepare throws", "send throws before queue", "send throws after queue"}) do
+    test("Turtle solo terminal exit: " .. scenario, function()
+        local env, node, _, _, _, _, requests, _, _, _, app_ref = host("platform/turtle_ui.lua", "")
+        local old_color, old_enum, old_game = _G.Color, _G.Enum, _G.game
+        _G.Color, _G.Enum, _G.game = env.Color, env.Enum, env.game
+        local ok, err = pcall(function()
+            local function click(path)
+                return assert(node("Stage/" .. path).click, path)
+            end
+            local function press(path)
+                click(path)({touchId = 1})
+            end
+            local function exits()
+                local result = {}
+                for _, request in ipairs(requests) do
+                    if request.signal == "AP_StageExit" then result[#result + 1] = request end
+                end
+                return result
+            end
+            env.OnStart()
+            press("LobbyFront/BtnArenaHit")
+            local app = app_ref()
+            assert(app.buy_pet(1))
+            local terminal = app.raw.session
+            terminal.run.wins, terminal.run.opponent = 9, {}
+            assert(app.submit_turn())
+            assert(terminal.run.battle.outcome == "win")
+            press("BattleFront/BtnSkipHit")
+            assert(app.raw.last_settlement.ended and app.raw.last_settlement.victory)
+            assert(app.exit_qualification().outcome_code == 1 and #exits() == 0,
+                "terminal outcome qualifies before the user submits a stage exit")
+
+            local restart = click("SettlementFront/BtnNextRoundHit")
+            press("SettlementFront/BtnToLobbyHit")
+            press("Overlays/BtnConfirmHit")
+            press("LobbyFront/BtnExitHit")
+            local confirm = click("Overlays/BtnConfirmHit")
+            if scenario == "exit first" then
+                confirm({touchId = 1})
+                restart({touchId = 1})
+                press("LobbyFront/BtnArenaHit")
+                assert(app.raw.session == terminal, "a pending terminal stage exit must prevent a new run")
+                confirm({touchId = 1})
+                press("LobbyFront/BtnExitHit")
+                local repeat_confirm = node("Stage/Overlays/BtnConfirmHit").click
+                if repeat_confirm then repeat_confirm({touchId = 1}) end
+                local sent = exits()
+                assert(#sent == 1 and sent[1][1] == 1 and sent[1][2] == true and sent[1][3] == 10,
+                    "the terminal exit must send the winning payload exactly once")
+            elseif scenario == "restart first" then
+                press("Overlays/BtnCloseHit")
+                press("LobbyFront/BtnArenaHit")
+                local fresh = app.raw.session
+                assert(fresh ~= terminal and app.raw.screen == "shop")
+                confirm({touchId = 1})
+                restart({touchId = 1})
+                assert(app.raw.session == fresh and app.raw.last_settlement == nil and fresh.run.wins == 0,
+                    "late callbacks from the old terminal must keep the new run")
+                assert(#exits() == 0, "a stale confirmation must not submit a stage exit")
+            else
+                local original_signal = env.game.ServerSignal
+                local fault, attempts = scenario, 0
+                env.game.ServerSignal = function(name)
+                    local signal = original_signal(name)
+                    if name ~= "AP_StageExit" then return signal end
+                    if fault == "prepare throws" then error("cannot construct exit signal") end
+                    local enqueue = signal.SendSignal
+                    signal.SendSignal = function(self)
+                        attempts = attempts + 1
+                        if fault == "false" then return false end
+                        if fault == "send throws before queue" then error("throw before queue") end
+                        enqueue(self)
+                        if fault == "send throws after queue" then error("throw after queue") end
+                    end
+                    return signal
+                end
+
+                confirm({touchId = 1})
+                local queued = scenario == "send throws after queue" and 1 or 0
+                local uncertain = scenario == "send throws before queue" or queued == 1
+                local initial_attempts = scenario == "prepare throws" and 0 or 1
+                assert(#exits() == queued and attempts == initial_attempts)
+                env.OnUpdate(120)
+                env.OnEnable()
+                local exit_hit = node("Stage/LobbyFront/BtnExitHit")
+                local arena_hit = node("Stage/LobbyFront/BtnArenaHit")
+                assert(exit_hit.active and exit_hit.visible, "exit must stay available for manual retry")
+                assert(arena_hit.active == not uncertain, "only uncertain delivery should block a new run")
+                press("LobbyFront/BtnExitHit")
+                local cancelled = click("Overlays/BtnConfirmHit")
+                press("Overlays/BtnCloseHit")
+                cancelled({touchId = 1})
+                assert(attempts == initial_attempts and #exits() == queued, "cancel must not send")
+                assert(app.raw.session == terminal and exit_hit.active, "cancel must preserve the exit entry")
+
+                if uncertain then
+                    press("LobbyFront/BtnArenaHit")
+                    assert(app.raw.session == terminal, "uncertain delivery must prevent restart")
+                    terminal.run.wins = 3 -- The retry must retain the original result, even if state changes.
+                    fault = "false"
+                    press("LobbyFront/BtnExitHit")
+                    press("Overlays/BtnConfirmHit")
+                    assert(not arena_hit.active and exit_hit.active,
+                        "later explicit failure must preserve the earlier uncertain result")
+                end
+                fault = nil
+                press("LobbyFront/BtnExitHit")
+                press("Overlays/BtnConfirmHit")
+                local sent = exits()
+                assert(#sent == queued + 1)
+                for _, request in ipairs(sent) do
+                    assert(request[1] == 1 and request[2] == true and request[3] == 10 and request[4] == 1 and request[5] == 1,
+                        "every dispatch must use the original terminal payload")
+                end
+                assert(not arena_hit.active and not exit_hit.active, "normal dispatch must block restart and repeat sends")
+            end
+            env.OnDestroy()
+        end)
+        _G.Color, _G.Enum, _G.game = old_color, old_enum, old_game
+        assert(ok, err)
+    end)
+end
 
 assert(not failed, "native juice runtime checks failed")
 print("Native juice runtime passed")

@@ -14,15 +14,16 @@ function ctrl.new(opts)
         art = opts.art,
         pet_index = opts.pet_index,
         selection = nil,
+        hovered = nil,
         feedback_seq = 0,
         feedback_queue = {},
         last_feedback = nil,
     }, ctrl)
 end
 
-function ctrl:reset() self.selection = nil end
+function ctrl:reset() self.selection = nil; self.hovered = nil end
 function ctrl:clear_last_feedback() self.last_feedback = nil end
-function ctrl:reset_round() self.selection = nil; self.last_feedback = nil end
+function ctrl:reset_round() self.selection = nil; self.hovered = nil; self.last_feedback = nil end
 
 function ctrl:emit_feedback(event)
     self.feedback_seq = self.feedback_seq + 1
@@ -185,6 +186,7 @@ function ctrl:execute(backend, action, cmd)
     local gold_delta = (after_snap and after_snap.gold or 0) - (before_snap.gold or 0)
     local is_server = type(backend.is_server_authoritative) == "function" and backend.is_server_authoritative() == true
     self.selection = nil
+    self.hovered = nil
     emit_action_feedback(self, action, cmd, before_snap, after_snap, gold_delta, is_server)
     emit_side_effects(self, before_snap, after_snap)
     return true
@@ -198,6 +200,30 @@ function ctrl:select(snap, kind, index)
         return nil, kind == "team" and "empty_slot" or "missing_offer"
     end
     self.selection = {kind = kind, index = index}
+    return true
+end
+
+function ctrl:set_hover(snap, kind, index)
+    local prev = self.hovered
+    if not snap or not kind then
+        self.hovered = nil
+        return prev ~= nil
+    end
+    local bucket = ({team = snap.team, pet = snap.pets, food = snap.foods, reward = snap.rewards})[kind]
+    if not bucket or not bucket[index] then
+        self.hovered = nil
+        return prev ~= nil
+    end
+    if prev and prev.kind == kind and prev.index == index then return false end
+    self.hovered = {kind = kind, index = index}
+    return true
+end
+
+function ctrl:clear_hover(kind, index)
+    local prev = self.hovered
+    if not prev then return false end
+    if kind ~= nil and (prev.kind ~= kind or (index ~= nil and prev.index ~= index)) then return false end
+    self.hovered = nil
     return true
 end
 
@@ -283,8 +309,8 @@ function ctrl:drop(backend, src_kind, src_idx, dst_kind, dst_idx, opts)
 end
 
 function ctrl:build_view_model(snap)
-    local result, next_sel = shop_vm.build(snap, self.selection, self.catalog, self.art, self.pet_index)
-    self.selection = next_sel
+    local result, next_sel, next_hov = shop_vm.build(snap, self.selection, self.catalog, self.art, self.pet_index, self.hovered)
+    self.selection, self.hovered = next_sel, next_hov
     return result
 end
 

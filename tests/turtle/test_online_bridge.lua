@@ -1,4 +1,5 @@
 package.path = "src/?.lua;platform/?.lua;" .. package.path
+local semantic_text = require("tests.support.semantic_ui_text")
 
 local catalog = require("autopets.turtle.catalog")
 local engine = require("autopets.turtle.engine")
@@ -582,12 +583,29 @@ function tests.heartbeat_cadence_and_unsynced_click_retry()
     local sent_after_6s = #bus.sent
     assert(sent_after_6s >= 9)
 
-    bus.deliver("p1", "AP_GameLobby", {0, 2, 0, 0, 0, bus.sent[#bus.sent].values[3], 2, 0, 4, 0})
-    assert(b.lobby_state().synced == true)
+    local poll_token = bus.sent[#bus.sent].values[3]
+    bus.deliver("p1", "AP_GameLobby", {0, 0, 0, 0, 0, poll_token, 2, 0, 4, 0, 0, 0, 0})
+    bus.deliver("p1", "AP_GameLobby", {0, 2, 0, 0, 0, poll_token + 1, 2, 0, 4, 0, 0, 0, 0})
+    assert(not b.lobby_state().synced and b.lobby_state().feedback_text == msg,
+        "invalid or unmatched status must preserve the retry message")
+    bus.deliver("p1", "AP_GameLobby", {0, 2, 0, 0, 0, poll_token, 2, 0, 4, 0, 0, 0, 0})
+    local synced = b.lobby_state()
+    assert(synced.synced and synced.present == 2)
+    assert(synced.feedback_text == "", "accepted initial status must clear the manual retry message")
     b.update(1.5)
     assert(#bus.sent == sent_after_6s, "synced lobby must NOT poll before 2.0s")
     b.update(0.6)
     assert(#bus.sent == sent_after_6s + 1 and bus.sent[#bus.sent].values[1] == 0, "synced lobby must poll at 2.0s")
+
+    assert(b.request_mode("friend_duel"))
+    local rejected_token = bus.sent[#bus.sent].values[3]
+    bus.deliver("p1", "AP_GameLobby", {0, 1, 0, 2, 1, rejected_token, 2, 1, 4, rejected_token, 0, 0, 0})
+    local refusal = b.lobby_state().feedback_text
+    assert(refusal == "等待好友进入关卡，两人到齐后再开局。")
+    b.update(2.1)
+    local next_poll = bus.sent[#bus.sent].values[3]
+    bus.deliver("p1", "AP_GameLobby", {0, 1, 0, 0, 0, next_poll, 2, 1, 4, rejected_token, 0, 0, 0})
+    assert(b.lobby_state().feedback_text == refusal, "ordinary status must preserve a real rejection")
     b.destroy()
 end
 
@@ -887,16 +905,20 @@ end
 
 function tests.friend_1v1_button_isolation_does_not_overwrite_room_button()
     local overlays = require("turtle_ui_overlays")
+    local ui_common = require("turtle_ui_common")
     local function node(text)
         return {text = text or "", imageColor = nil, visible = true, active = true,
-            SetAnchoredPosition = function() end, SetActive = function(self, v) self.active = v end,
+            SetAnchoredPosition = function(self, x, y) self.x, self.y = x, y end,
+            SetSizeDelta = function(self, w, h) self.w, self.h = w, h end,
+            SetLocalScale = function(self, x, y) self.scale_x, self.scale_y = x, y end,
+            SetActive = function(self, v) self.active = v end,
             SetVisible = function(self, v) self.visible = v end}
     end
     local nodes = {
-        BtnCodexLabel = node(), Subtitle = node(),
+        BtnCodexLabel = node(),
         BtnRoomLabel = node("开始对局 · 八人吃鸡"), BtnRoomBg = node(),
         BtnDuelLabel = node("好友 1v1"), BtnDuelBg = node(),
-        BtnArenaBg = node(), BtnArenaLabel = node(), BtnArenaHit = node(),
+        BtnArenaBg = node(), BtnArenaLabel = node(), BtnArenaHit = node(), BtnArenaShine = node(),
         BtnDuelHit = node(), BtnContinueBg = node(), BtnContinueLabel = node(), BtnContinueHit = node(),
         BtnAbandonBg = node(), BtnAbandonLabel = node(), BtnAbandonHit = node(),
         LobbyTip = node(),
@@ -919,8 +941,9 @@ function tests.friend_1v1_button_isolation_does_not_overwrite_room_button()
         status_text = "已进入 2 人", feedback_text = "正在发起好友 1v1…",
     })
     assert(nodes.BtnDuelLabel.text == "正在进入 1v1…", "BtnDuel must show pending state")
-    assert(nodes.BtnRoomLabel.text:find("八人锦标赛", 1, true), "BtnRoom must NEVER be overwritten by Friend 1v1 pending")
-    assert(nodes.BtnContinueLabel.text == "取消开局", "Cancel CTA must appear during start_pending before ACK")
+    assert(semantic_text(nodes.BtnRoomLabel):find("本地八席吃鸡", 1, true), "BtnRoom must NEVER be overwritten by Friend 1v1 pending")
+    assert(semantic_text(nodes.BtnContinueLabel) == "取消开局", "Cancel CTA must appear during start_pending before ACK")
+    assert(not nodes.BtnArenaShine.visible, "Red cancel startup has no orange shine")
 
     -- Friend 1v1 ready (reason=10) updates BtnDuel to waiting and Continue to cancel ready
     overlays.render_lobby(stage, pool, vm, 0, {
@@ -930,8 +953,24 @@ function tests.friend_1v1_button_isolation_does_not_overwrite_room_button()
         status_text = "已准备，等待好友确认 1v1", feedback_text = "",
     })
     assert(nodes.BtnDuelLabel.text == "等待好友准备…", "BtnDuel must show friend_ready state")
-    assert(nodes.BtnRoomLabel.text:find("八人锦标赛", 1, true), "BtnRoom stays solo-local")
-    assert(nodes.BtnContinueLabel.text == "取消准备", "Cancel ready CTA must appear during friend_ready")
+    assert(semantic_text(nodes.BtnRoomLabel):find("本地八席吃鸡", 1, true), "BtnRoom stays solo-local")
+    assert(semantic_text(nodes.BtnContinueLabel) == "取消准备", "Cancel ready CTA must appear during friend_ready")
+    assert(not nodes.BtnArenaShine.visible, "Red cancel ready has no orange shine")
+
+    vm.lobby.can_continue = true
+    overlays.render_lobby(stage, pool, vm, 0)
+    local shine = nodes.BtnArenaShine
+    assert(shine.visible and shine.x == -74 and shine.y == -12 and shine.w == 306)
+    ui_common.scale_button_parts(ui_common.get_button_parts(front, "BtnArena"), 0.96, 0.94)
+    assert(shine.scale_x == nil, "Cream Arena cannot press the borrowed Continue shine")
+    local continue_parts = ui_common.get_button_parts(front, "BtnContinue")
+    ui_common.scale_button_parts(continue_parts, 0.96, 0.94)
+    assert(shine.scale_x == 0.96 and shine.scale_y == 0.94, "Continue presses the borrowed shine")
+    ui_common.scale_button_parts(continue_parts, 1, 1)
+    assert(shine.scale_x == 1 and shine.scale_y == 1, "Continue releases the borrowed shine")
+    vm.lobby.can_continue = false
+    overlays.render_lobby(stage, pool, vm, 0)
+    assert(shine.visible and shine.x == 0 and shine.y == -18 and shine.w == 306, "Arena regains its shine")
 end
 
 function tests.friend_1v1_cancel_before_ack_and_late_starting_to_running_race()
@@ -1086,8 +1125,13 @@ function tests.friend_1v1_reconnect_on_disable_enable_and_full_destroy_rebuild_a
     assert(ctl1.bridge.is_disconnected() == true)
     assert(not ctl1.bridge.send_shop_action("reroll", {}))
     assert(ctl1.attach())
-    bus.deliver("p2", "AP_DuelSnapshot", {2, 2, 65538, 0, false, false, 1, 4, 1, 0, 0, 52, 0, 4, 3, 0})
-    assert(ctl1.bridge.is_disconnected() == false and ctl1.bridge.send_shop_action("reroll", {}))
+    local recovery = bus.sent[#bus.sent]
+    assert(recovery.name == "AP_AuthAction" and recovery.values[4] == 2
+        and recovery.values[5] == 0 and recovery.values[8] > 0)
+    bus.deliver("p2", "AP_DuelSnapshot", {2, 2, 65538, 0, false, false, 1, 4, 1, 0, 0, 52, recovery.values[8], 4, 3, 0})
+    assert(not ctl1.bridge.is_disconnected() and not ctl1.bridge.send_shop_action("reroll", {}))
+    bus.deliver("p2", "AP_DuelMarket", {65538, 4, make_rel_shop(2, 10, 2)})
+    assert(ctl1.bridge.send_shop_action("reroll", {}))
 
     -- 3. Full OnDestroy -> OnStart rebuild recovery!
     ctl1.destroy()
@@ -1329,7 +1373,7 @@ function tests.duel_mid_battle_mid_settlement_rebuild_and_disconnect_shop_ux()
     local pool = {clear_all = function() end, place = function() end, begin_frame = function() end, end_frame = function() end}
     render_shop(stg, pool, c1:view_model())
     local sf = stg:GetChild("ShopFront")
-    assert(sf:GetChild("BtnBattleLabel").text == "正在开战…", "Duel phase=3 must show starting text, never active 出战!")
+    assert(semantic_text(sf:GetChild("BtnBattleLabel")) == "正在开战…", "Duel phase=3 must show starting text, never active 出战!")
     assert(sf:GetChild("BtnBattleHit").active == false, "Duel phase=3 must deactivate BtnBattleHit")
     assert(sf:GetChild("ToastBar").text == "正在开战…", "Duel phase=3 toast must show starting text")
 
@@ -1337,7 +1381,7 @@ function tests.duel_mid_battle_mid_settlement_rebuild_and_disconnect_shop_ux()
     ctl1.detach()
     assert(c1:room_battle_input_blocked() == true)
     render_shop(stg, pool, c1:view_model())
-    assert(sf:GetChild("BtnBattleLabel").text == "等待同步…")
+    assert(semantic_text(sf:GetChild("BtnBattleLabel")) == "等待同步…")
     assert(sf:GetChild("BtnBattleHit").active == false)
     assert(sf:GetChild("ToastBar").text == "连接已断开，等待重新同步…")
     ctl1.destroy()
