@@ -2,6 +2,10 @@
 -- near-object compact Tooltip, cardless stone stepping pads & native shop micro-animation driver.
 local common = require("turtle_ui_common")
 local shop_juice = require("turtle_shop_juice")
+-- BEGIN SOLO SINGLE ROOT
+local petpedia = require("turtle_petpedia")
+local shop_view = require("turtle_shop_viewmodel")
+-- END SOLO SINGLE ROOT
 
 local M = {}
 local T = common.THEME
@@ -544,7 +548,11 @@ local function render_subject(stage, pool, tip, x, top)
     if has_stats then common.set_stat_val(atk, tip.attack); common.set_stat_val(hp, tip.health) end
 end
 
-local function tooltip_anchor(shop_vm, food_offset, height)
+local function tooltip_anchor(shop_vm, food_offset, height
+    -- BEGIN SOLO SINGLE ROOT
+    , coach
+    -- END SOLO SINGLE ROOT
+)
     local target = shop_vm.hovered or shop_vm.selection
     if not target then return end
     local c = common.COORDS
@@ -559,16 +567,92 @@ local function tooltip_anchor(shop_vm, food_offset, height)
     end
     local max_x = 616 - c.shop_tooltip.w / 2
     local row_top = team and c.shop_team_y + c.shop_team_hit_h / 2 or c.shop_shelf_y + c.shop_offer_hit_h / 2
+    -- BEGIN SOLO SINGLE ROOT
+    x = clamp(x, -max_x, max_x)
+    local skip = coach and coach.active and coach.can_skip
+    local half = c.shop_tooltip.w / 2
+    local bottom = row_top + 10
+    local selected = not shop_vm.hovered and shop_vm.selection
+    if selected and (kind == "pet" or kind == "reward") and shop_vm.team_size > 0 then
+        bottom = c.shop_team_y + c.shop_team_hit_h / 2 + 10
+    end
+    if bottom + height > 286 then
+        -- Use the open right gutter when the card needs more rows above a team slot.
+        return max_x, (skip and 222 or 286) - height / 2
+    end
+    if skip and bottom + height > 222 and x + half > 262 and x - half < 382 then
+        x = 262 - half
+    end
+    do return x, bottom + height / 2 end
+    -- END SOLO SINGLE ROOT
+    -- BEGIN LEGACY OVERLAY
     return clamp(x, -max_x, max_x), row_top + 10 + height / 2
+    -- END LEGACY OVERLAY
 end
 
-local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset)
+-- BEGIN SOLO SINGLE ROOT
+local function tooltip_text(tip, has_preview)
+    local is_food = tip.kind == "food"
+    local trigger = tip.trigger_label or ""
+    local lines = {}
+    local raw_desc = tip.active_desc or tip.desc_lv1 or ""
+    if not is_food and trigger ~= "" then
+        raw_desc = trigger .. " · " .. common.strip_leading_trigger(raw_desc, trigger)
+    end
+    if raw_desc ~= "" then lines[#lines + 1] = common.normalize_stat_text(raw_desc) end
+    local perk = tip.perk
+    if has_preview and perk and perk.desc and (tip.preview.kind ~= "perk" or tip.preview.id ~= perk.id) then
+        lines[#lines + 1] = common.normalize_stat_text("装备：" .. perk.name .. " · " .. perk.desc)
+    end
+    if not has_preview then
+        if perk and perk.desc and perk.desc ~= "" then
+            lines[#lines + 1] = common.normalize_stat_text("装备：" .. perk.desc)
+        elseif tip.keyword_hint and tip.keyword_hint ~= "" then
+            lines[#lines + 1] = common.normalize_stat_text(tip.keyword_hint)
+        end
+        local hint = (tip.hints and tip.hints[1]) or ""
+        if hint ~= "" then lines[#lines + 1] = hint end
+    end
+    return lines
+end
+-- END SOLO SINGLE ROOT
+
+local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset
+    -- BEGIN SOLO SINGLE ROOT
+    , coach, battle_tip, battle_x
+    -- END SOLO SINGLE ROOT
+)
     local tip_box, tip = shop_front:GetChild("Tooltip"), shop_vm and shop_vm.tooltip
     local tc = common.COORDS.shop_tooltip
+    -- BEGIN SOLO SINGLE ROOT
+    if battle_tip then tip = battle_tip end
+    -- END SOLO SINGLE ROOT
     local has_preview = tip and tip.preview ~= nil
     local height = has_preview and tc.h or 134
-    local x, y
-    if tip then x, y = tooltip_anchor(shop_vm, food_offset, height) end
+    local body_h = has_preview and 42 or 78
+    local x, y, lines
+    -- BEGIN LEGACY OVERLAY
+    if shop_vm and tip then x, y = tooltip_anchor(shop_vm, food_offset, height) end
+    -- END LEGACY OVERLAY
+    -- BEGIN SOLO SINGLE ROOT
+    if tip then
+        lines = tooltip_text(tip, has_preview)
+        local rows = 0
+        for _, line in ipairs(lines) do
+            local width = 0
+            for _, cp in utf8.codes(line) do width = width + (cp < 128 and 0.6 or 1) end
+            rows = rows + math.ceil(width / 15.5)
+        end
+        local extra = math.max(0, rows * 20 + 2 - body_h)
+        body_h, height = body_h + extra, height + extra
+        if battle_tip then
+            local max_x = 616 - tc.w / 2
+            x = clamp(battle_x or 0, -max_x, max_x)
+            y = math.min(10 + height / 2, 252 - height / 2)
+        end
+        if shop_vm then x, y = tooltip_anchor(shop_vm, food_offset, height, coach) end
+    end
+    -- END SOLO SINGLE ROOT
     vis(tip_box, x ~= nil)
     if not x then
         common.render_tooltip_preview(tip_box, pool, nil)
@@ -589,7 +673,9 @@ local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset)
 
     local hdr = tip_box:GetChild("Header")
     local is_food = tip.kind == "food"
+    -- BEGIN LEGACY OVERLAY
     local trigger = tip.trigger_label or ""
+    -- END LEGACY OVERLAY
     common.set_ui_text(hdr, (tip.name or "") .. (is_food and "  食物" or ""))
     ivis(hdr, true)
 
@@ -600,6 +686,12 @@ local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset)
     local is_free = not is_team and price == 0
     local tval = opt(tip_box, "TipTierVal")
     local cico, cval = opt(tip_box, "TipCoinIcon"), opt(tip_box, "TipCoinVal")
+    -- BEGIN SOLO SINGLE ROOT
+    hdr:SetAnchoredPosition(-42, top - 21)
+    if tval then tval:SetAnchoredPosition(52, top - 21) end
+    if cico then cico:SetAnchoredPosition(97, top - 21) end
+    if cval then cval:SetAnchoredPosition(138, top - 21) end
+    -- END SOLO SINGLE ROOT
     if tval then
         common.set_ui_text(tval, t_txt .. (not is_food and tip.level and ("  Lv" .. tip.level) or ""), "value")
         tval.bgColor = t_col
@@ -613,31 +705,62 @@ local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset)
         common.set_ui_text(cval, label, "value")
     end
 
-    local lines = {}
-    local raw_desc = tip.active_desc or tip.desc_lv1 or ""
-    if not is_food and trigger ~= "" then
-        raw_desc = trigger .. " · " .. common.strip_leading_trigger(raw_desc, trigger)
-    end
-    if raw_desc ~= "" then lines[#lines + 1] = common.normalize_stat_text(raw_desc) end
-    if not has_preview then
-        if tip.perk and tip.perk.desc and tip.perk.desc ~= "" then
-            lines[#lines + 1] = common.normalize_stat_text("装备：" .. tip.perk.desc)
-        elseif tip.keyword_hint and tip.keyword_hint ~= "" then
-            lines[#lines + 1] = common.normalize_stat_text(tip.keyword_hint)
+    -- BEGIN LEGACY OVERLAY
+    if not lines then
+        lines = {}
+        local raw_desc = tip.active_desc or tip.desc_lv1 or ""
+        if not is_food and trigger ~= "" then
+            raw_desc = trigger .. " · " .. common.strip_leading_trigger(raw_desc, trigger)
         end
-        local hint = (tip.hints and tip.hints[1]) or ""
-        if hint ~= "" then lines[#lines + 1] = hint end
+        if raw_desc ~= "" then lines[#lines + 1] = common.normalize_stat_text(raw_desc) end
+        if not has_preview then
+            if tip.perk and tip.perk.desc and tip.perk.desc ~= "" then
+                lines[#lines + 1] = common.normalize_stat_text("装备：" .. tip.perk.desc)
+            elseif tip.keyword_hint and tip.keyword_hint ~= "" then
+                lines[#lines + 1] = common.normalize_stat_text(tip.keyword_hint)
+            end
+            local hint = (tip.hints and tip.hints[1]) or ""
+            if hint ~= "" then lines[#lines + 1] = hint end
+        end
     end
-
+    -- END LEGACY OVERLAY
     local body = tip_box:GetChild("Body")
-    local body_h = has_preview and 42 or 78
     body:SetAnchoredPosition(28, top - 35 - body_h / 2)
     body:SetSizeDelta(278, body_h)
     body.text = table.concat(lines, "\n")
     ivis(body, true)
 
-    common.render_tooltip_preview(tip_box, pool, tip.preview, {compact = true, y = -38, width = 342})
+    common.render_tooltip_preview(tip_box, pool, tip.preview, {
+        compact = true, width = 342,
+        -- BEGIN LEGACY OVERLAY
+        y = -38,
+        -- END LEGACY OVERLAY
+        -- BEGIN SOLO SINGLE ROOT
+        y = 34 - top,
+        -- END SOLO SINGLE ROOT
+    })
 end
+
+-- BEGIN SOLO SINGLE ROOT
+function M.render_battle_tooltip(stage, pool, unit, x, pet_index, allies)
+    local sf = opt(stage, "ShopFront")
+    if not sf then return end
+    local tip
+    if unit then
+        local has_same, max_other_hp = false, 0
+        for _, ally in ipairs(allies or {}) do
+            if ally.uid ~= unit.uid then
+                has_same = has_same or ally.id == unit.id
+                max_other_hp = math.max(max_other_hp, ally.health or 0)
+            end
+        end
+        tip = petpedia.build_tooltip({kind = "team", unit = unit, team_size = #(allies or {}),
+            has_same_ally = has_same, max_other_ally_hp = max_other_hp}, nil, nil, pet_index)
+        if tip then tip.cost, tip.sell_value, tip.hints = nil, nil, nil end
+    end
+    render_tooltip(stage, sf, pool, nil, 0, nil, tip, x)
+end
+-- END SOLO SINGLE ROOT
 
 local function style_ctx_primary(shop_front, spec)
     local active = spec ~= nil
@@ -848,6 +971,26 @@ local function drag_offer(shop_vm, kind, index)
     return nil
 end
 
+-- BEGIN SOLO SINGLE ROOT
+local PREFER_MERGE = {prefer_merge = true}
+local function preview_team_drop(shop_vm, kind, source_index, source, slot_idx)
+    if not source or source.empty then return end
+    local target = shop_vm.team_slots[slot_idx]
+    if target and target.empty then target = nil end
+    local size = shop_vm.team_size
+    if kind == "food" then
+        local slot, context = shop_view.food_drop(source, slot_idx, target ~= nil, size)
+        local problem = source.affordable == false and "insufficient_gold" or (context and "invalid_position" or nil)
+        if source.auto_target then slot = nil end
+        return "feed", slot, problem, context
+    end
+    local action, slot, problem = shop_view.team_drop(kind, source_index, source, slot_idx, target, size, PREFER_MERGE)
+    if source.affordable == false then return action, slot, "insufficient_gold" end
+    return action, slot, problem, problem and "buy_full" or nil
+end
+-- END SOLO SINGLE ROOT
+
+-- BEGIN LEGACY OVERLAY
 local function is_legal_drag_pad(drag, src_item, slot_idx, sv, team_size)
     if not src_item then return false end
     if drag.kind == "pet" or drag.kind == "reward" then
@@ -861,6 +1004,7 @@ local function is_legal_drag_pad(drag, src_item, slot_idx, sv, team_size)
     end
     return false
 end
+-- END LEGACY OVERLAY
 
 local function is_targeted_affordable_food(shop_vm, item)
     if not item or item.empty or item.auto_target then return false end
@@ -875,11 +1019,21 @@ local function render_food_aim(stage, shop_vm, food_item, drag_info)
         common.set_battle_front_mode(stage, "off")
         return false
     end
+    -- BEGIN LEGACY OVERLAY
     local probe = drag_info or {kind = "food"}
+    -- END LEGACY OVERLAY
     local valid_slots, valid_count = {}, 0
     for i = 1, 5 do
+        local legal
+        -- BEGIN SOLO SINGLE ROOT
+        local action, _, problem = preview_team_drop(shop_vm, "food", nil, food_item, i)
+        legal = action ~= nil and problem == nil
+        -- END SOLO SINGLE ROOT
+        -- BEGIN LEGACY OVERLAY
         local sv = shop_vm.team_slots and shop_vm.team_slots[i]
-        if is_legal_drag_pad(probe, food_item, i, sv, shop_vm.team_size) then
+        legal = is_legal_drag_pad(probe, food_item, i, sv, shop_vm.team_size)
+        -- END LEGACY OVERLAY
+        if legal then
             valid_slots[i] = true
             valid_count = valid_count + 1
         end
@@ -968,6 +1122,43 @@ local function render_food_aim(stage, shop_vm, food_item, drag_info)
     return true
 end
 
+-- BEGIN SOLO SINGLE ROOT
+local function render_drag_pads(bases, shop_vm, drag, src_item)
+    local hint_text = ""
+    local action, slot, problem, context
+    if drag.target_kind == "team" then
+        action, slot, problem, context = preview_team_drop(shop_vm, drag.kind, drag.index, src_item, drag.target_idx)
+    elseif drag.target_kind == "board" and drag.kind == "food" then
+        action, slot, problem, context = preview_team_drop(shop_vm, "food", drag.index, src_item, nil)
+    end
+    if problem then hint_text = shop_view.error_message(problem, context)
+    elseif action == "buy" then hint_text = "松手购买上阵"
+    elseif action == "combine" or action == "merge" then
+        local target = shop_vm.team_slots[slot]
+        hint_text = (target.level or 1) < 3 and "松手合并" or "松手合并（满级）"
+    elseif action == "feed" then hint_text = src_item.auto_target and "松手使用" or "松手喂食"
+    elseif action == "move" then hint_text = "松手交换站位" end
+    for i = 1, 5 do
+        local pad = bases and bases:GetChild("TeamPad" .. i)
+        if pad then
+            local candidate, mapped, rejected = preview_team_drop(shop_vm, drag.kind, drag.index, src_item, i)
+            if action and not problem and slot == i then
+                pad.imageColor = (action == "merge" or action == "combine") and C.pad_m or C.pad_s
+                pad:SetSizeDelta(130, 28)
+            elseif candidate and not rejected and mapped == i then
+                pad.imageColor = C.pad_legal
+                pad:SetSizeDelta(122, 24)
+            else
+                local item = shop_vm.team_slots[i]
+                pad.imageColor = (item and item.selected) and C.pad_s or C.pad_n
+                pad:SetSizeDelta(116, 22)
+            end
+        end
+    end
+    return hint_text
+end
+-- END SOLO SINGLE ROOT
+
 function M.render_drag_preview(stage, pool, vm, drag, show_fb)
     if not stage or not drag then return end
     local use_vm = vm or last_vm
@@ -1015,8 +1206,13 @@ function M.render_drag_preview(stage, pool, vm, drag, show_fb)
         end
     end
 
-    -- Highlight legal target pads gently and hovered target pad brightly (green for merge, gold for place/swap/feed)
     local hint_text = ""
+    -- BEGIN SOLO SINGLE ROOT
+    if not is_server then
+        hint_text = render_drag_pads(bases, shop_vm, drag, src_item)
+    else
+    -- END SOLO SINGLE ROOT
+    -- BEGIN LEGACY OVERLAY
     for i = 1, 5 do
         local pad = bases and bases:GetChild("TeamPad" .. i)
         if pad then
@@ -1049,6 +1245,10 @@ function M.render_drag_preview(stage, pool, vm, drag, show_fb)
     if drag.target_kind == "board" and drag.kind == "food" and src_item and src_item.auto_target then
         hint_text = "松手使用"
     end
+    -- END LEGACY OVERLAY
+    -- BEGIN SOLO SINGLE ROOT
+    end
+    -- END SOLO SINGLE ROOT
 
     -- Strictly contextual unified Freeze / Sell drop zone during drag
     if sf then
@@ -1098,7 +1298,11 @@ function M.clear_drag_preview(stage, pool, vm, opts)
             end
         end
         local sf = st:GetChild("ShopFront")
-        render_tooltip(st, sf, pool, use_vm.shop, last_food_offset)
+        render_tooltip(st, sf, pool, use_vm.shop, last_food_offset
+            -- BEGIN SOLO SINGLE ROOT
+            , use_vm.coach
+            -- END SOLO SINGLE ROOT
+        )
         render_dock(st, sf, use_vm, use_vm.shop, opts and opts.show_fb ~= false, last_food_offset)
     end
 end
@@ -1322,7 +1526,15 @@ function M.render(stage, pool, vm, opts)
     end
 
     if pool.end_frame then pool.end_frame() end
-    render_tooltip(stage, shop_front, pool, shop_vm, food_offset)
+    render_tooltip(stage, shop_front, pool,
+        -- BEGIN SOLO SINGLE ROOT
+        not opts.overlay_open and
+        -- END SOLO SINGLE ROOT
+        shop_vm, food_offset
+        -- BEGIN SOLO SINGLE ROOT
+        , vm.coach
+        -- END SOLO SINGLE ROOT
+    )
     render_dock(stage, shop_front, vm, shop_vm, show_fb, food_offset)
     local sel = shop_vm.selection
     local sel_food = (not opts.overlay_open) and (not vm.waiting_opponent) and (not vm.battle_starting)
@@ -1343,7 +1555,17 @@ function M.refresh_tooltip(stage, pool, vm, opts)
     local shop_vm = use_vm and use_vm.shop
     if not st or not shop_vm then return end
     local sf = opt(st, "ShopFront")
-    if sf then render_tooltip(st, sf, pool, shop_vm, last_food_offset) end
+    if sf then
+        render_tooltip(st, sf, pool,
+            -- BEGIN SOLO SINGLE ROOT
+            not opts.overlay_open and
+            -- END SOLO SINGLE ROOT
+            shop_vm, last_food_offset
+            -- BEGIN SOLO SINGLE ROOT
+            , use_vm.coach
+            -- END SOLO SINGLE ROOT
+        )
+    end
     local sel = shop_vm.selection
     local sel_food = (not opts.overlay_open) and (not use_vm.waiting_opponent) and (not use_vm.battle_starting)
         and sel and sel.kind == "food" and shop_vm.foods and shop_vm.foods[sel.index] or nil

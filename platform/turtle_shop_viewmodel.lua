@@ -65,6 +65,36 @@ function vm.error_message(reason, context)
     return ERROR_MESSAGES[reason] or "操作未能完成，请稍后重试。"
 end
 
+-- BEGIN SOLO SINGLE ROOT
+-- Resolve the same board address for the pointer preview and the domain command.
+-- The caller still submits failing commands so the backend can return its reason.
+function vm.team_drop(kind, from, source, to, target, team_size, opts)
+    if kind == "pet" or kind == "reward" then
+        if source and target and source.id == target.id and not opts.no_combine then
+            return "combine", to
+        end
+        local position = to and team_size < 5 and math.min(to, team_size + 1) or to
+        return "buy", position, team_size >= 5 and "invalid_position" or nil
+    elseif kind == "team" then
+        if opts.merge or (opts.prefer_merge and source and target and source.id == target.id
+            and from ~= to and (target.level or 1) < 3) then
+            return "merge", to
+        end
+        local position = to and math.min(to, team_size) or to
+        if source and position == from then return nil, position end
+        return "move", position
+    end
+end
+
+function vm.food_drop(source, target, occupied, team_size)
+    if not source then return target end
+    if source.id ~= "canned_food" and team_size == 0 then return nil, "feed_empty" end
+    if vm.AUTO_FOODS[source.id] then return occupied and target or nil end
+    if not occupied then return nil, "feed_target" end
+    return target
+end
+-- END SOLO SINGLE ROOT
+
 local function build_offer(snap, kind, index, offer, selection, pet_index)
     local selected = selection and selection.kind == kind and selection.index == index or false
     if not offer then
@@ -78,11 +108,27 @@ local function build_offer(snap, kind, index, offer, selection, pet_index)
         hp = math.min(50, ((entry and entry.health) or 1) + (snap.shop_buff_hp or 0) + (offer.health_bonus or 0))
     end
     local can_combine = false
+    -- BEGIN SOLO SINGLE ROOT
+    local quick_target
+    if kind ~= "food" then
+        local team = snap.team or {}
+        for slot, ally in ipairs(team) do
+            if ally.id == offer.id then
+                quick_target = quick_target or slot
+                if (ally.level or 1) < 3 then quick_target = slot; break end
+            end
+        end
+        can_combine = quick_target ~= nil
+        quick_target = #team < 5 and #team + 1 or quick_target
+    end
+    -- END SOLO SINGLE ROOT
+    -- BEGIN LEGACY OVERLAY
     if kind ~= "food" then
         for _, ally in ipairs(snap.team or {}) do
             if ally.id == offer.id then can_combine = true; break end
         end
     end
+    -- END LEGACY OVERLAY
     return {
         index = index, kind = kind, empty = false, id = offer.id,
         name = entry and entry.name or offer.id, en_name = entry and entry.en_name or offer.id,
@@ -94,6 +140,9 @@ local function build_offer(snap, kind, index, offer, selection, pet_index)
         discounted = offer.base_cost ~= nil and offer.cost < offer.base_cost,
         frozen = offer.frozen == true, affordable = (snap.gold or 0) >= offer.cost,
         can_combine = can_combine,
+        -- BEGIN SOLO SINGLE ROOT
+        quick_target = quick_target,
+        -- END SOLO SINGLE ROOT
         auto_target = kind == "food" and vm.AUTO_FOODS[offer.id] == true or false,
         generated = entry and entry.generated == true or false,
         selected = selected,
