@@ -378,6 +378,9 @@ function client:set_petpedia_filter(opts)
     opts = opts or {}
     local st, reset = self.petpedia_state, false
     local previous_page, previous_size = st.page, st.page_size
+    -- BEGIN SOLO SINGLE ROOT
+    if opts.tier_rows ~= nil then st.tier_rows = opts.tier_rows end
+    -- END SOLO SINGLE ROOT
     if opts.category ~= nil and opts.category ~= st.category then st.category, reset = opts.category, true end
     if opts.clear_tier == true or opts.tier == "all" or opts.tier == -1 then
         if st.tier ~= nil then st.tier, reset = nil, true end

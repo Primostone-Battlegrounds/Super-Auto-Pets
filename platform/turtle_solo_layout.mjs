@@ -5,7 +5,7 @@ export const SOLO_WIDGET_BUDGET_CAP = 996;
 
 // Each mixed bank is one continuous slice of the page's authored draw order.
 // The cuts leave room for the tooltip and isolate the combat cards from the fixed HUD.
-const BANK_CAPACITIES = [[3, 2, 0], [23, 5, 4], [18, 20, 8], [12, 11, 3], [7, 5, 3], [4, 6, 5], [15, 6, 6]];
+const BANK_CAPACITIES = [[3, 2, 0], [23, 5, 4], [18, 20, 8], [12, 11, 3], [7, 5, 3], [4, 6, 5], [15, 6, 8]];
 const SLOT_KINDS = ['image', 'text', 'cursorArea'];
 const SLOT_NAMES = { image: 'Image', text: 'Text', cursorArea: 'Hit' };
 const STAGE_CHROME = ['TopHud', 'LobbyFront', 'TeamFront', 'OfferFront', 'ShopFront', 'BattleFront'];
@@ -60,6 +60,23 @@ function assignBanks(roles, cuts, nodes) {
   return banks;
 }
 
+function assignCatalogBanks(roles, title, nodes) {
+  const titleIndex = roles.indexOf(title);
+  assert.ok(titleIndex > 0, 'Missing catalog preview boundary');
+  const banks = BANK_CAPACITIES.map(() => []);
+  banks[0] = roles.slice(0, titleIndex);
+  const foreground = roles.slice(titleIndex);
+  // Independent cards share the foreground, so each kind can use the spare slots in every bank.
+  for (const [type, kind] of SLOT_KINDS.entries()) {
+    assert.ok(banks[0].filter(path => nodes[path].kind === kind).length <= BANK_CAPACITIES[0][type]);
+    const pending = foreground.filter(path => nodes[path].kind === kind);
+    for (let i = 1; i < banks.length; i++) banks[i].push(...pending.splice(0, BANK_CAPACITIES[i][type]));
+    assert.equal(pending.length, 0, 'Catalog controls exceed the static allocation for ' + kind);
+  }
+  const order = new Map(roles.map((role, i) => [role, i]));
+  return banks.map(bank => bank.sort((a, b) => order.get(a) - order.get(b)));
+}
+
 function pageProjection(nodes) {
   const byRoot = roots => Object.keys(nodes).filter(path =>
     nodes[path].kind !== 'container' && startsIn(path, roots));
@@ -87,7 +104,7 @@ function pageProjection(nodes) {
   const battleFixedStart = 'Stage/BattleFront/BtnPrevBg';
   const shopBanks = assignBanks(shop, [shopTooltipCut], nodes);
   const battleBanks = assignBanks(battle, [battleWorldStart, battleFixedStart], nodes);
-  const petpediaBanks = assignBanks(petpedia, [petpediaTooltipCut], nodes);
+  const petpediaBanks = assignCatalogBanks(petpedia, petpediaTooltipCut, nodes);
   const before = (banks, first) => {
     const index = banks.findIndex(slice => slice[0] === first);
     assert.ok(index > 0, 'Missing page layer boundary before ' + first);

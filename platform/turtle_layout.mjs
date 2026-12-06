@@ -80,6 +80,7 @@ export const LAYOUT_COORDS = {
   // Almanac compact tier strips + fixed detail pane
   codexGridX: [-270, -149, -28, 93],
   codexGridY: [136, 38, -60, -158],
+  codexTierRowsY: [154, 88, 22, -44, -110, -176],
   codexPageSize: 8,
   codexPreview: [346, 136],
   // Leaderboard 8 single-column rows
@@ -187,7 +188,7 @@ function buildSceneBg() {
   ]);
 }
 
-function buildBases() {
+function buildBases(soloPresentation) {
   const unitBases = [];
   for (let i = 1; i <= 5; i++) {
     unitBases.push(
@@ -222,11 +223,13 @@ function buildBases() {
 
   // Paint tier strips below the shared catalog portraits.
   const codexBaseChildren = [
-    img('BookPaper', [0, 0], [1000, 624], PALETTE.parchment, IMG.parchment),
-    img('HeaderBg', [0, 276], [1000, 68], PALETTE.modalHeader, IMG.rect),
-    img('DetailStage', [346, -24], [278, 520], PALETTE.parchmentWarm, IMG.roundedPlate),
-    ...LAYOUT_COORDS.codexGridY.map((y, i) =>
-      img(`RowDieBg${i + 1}`, [-106, y], [620, 86], PALETTE.parchmentWarm, IMG.roundedPlate, { visible: false })),
+    img('BookPaper', [0, 0], [1000, 624], soloPresentation ? '#173150' : PALETTE.parchment,
+      soloPresentation ? IMG.roundedPlate : IMG.parchment),
+    img('HeaderBg', [0, 276], [1000, 68], soloPresentation ? '#264E74' : PALETTE.modalHeader, IMG.rect),
+    img('DetailStage', [346, -24], [278, 520], soloPresentation ? '#23466A' : PALETTE.parchmentWarm, IMG.roundedPlate),
+    ...(soloPresentation ? LAYOUT_COORDS.codexTierRowsY : LAYOUT_COORDS.codexGridY).map((y, i) =>
+      img(`RowDieBg${i + 1}`, [-106, y], [620, soloPresentation ? 58 : 86],
+        soloPresentation ? '#294E73' : PALETTE.parchmentWarm, IMG.roundedPlate, { visible: false })),
   ];
   const petpediaBase = container('PetpediaBase', [0, 0], [1280, 720], codexBaseChildren, { visible: false, active: false });
 
@@ -577,7 +580,7 @@ function buildSettlementFront(inlineResults) {
   ], { visible: false, active: false });
 }
 
-function buildPetpediaFront() {
+function buildPetpediaFront(soloPresentation) {
   // Split the category rail and catalog contents to stay under the 48-child cap.
   const tabChildren = [
     txt('Heading', [-348, 276], [260, 44], '乌龟包图鉴', 24, PALETTE.creamText, {
@@ -598,14 +601,17 @@ function buildPetpediaFront() {
   ];
 
   // 7 clickable Tier-Die rail buttons (1..6 + 0 = 非阶位 for tier=0 entries)
-  const dieY = [144, 92, 40, -12, -64, -116, -168];
+  const dieY = soloPresentation ? [...LAYOUT_COORDS.codexTierRowsY, -245] : [144, 92, 40, -12, -64, -116, -168];
+  const dieX = soloPresentation ? -419 : -446;
+  const dieSize = soloPresentation ? [112, 54] : [56, 48];
   for (let t = 1; t <= 6; t++) {
     tabChildren.push(
-      ...pillFlat(`TierDie${t}`, [-446, dieY[t - 1]], [56, 48], `★${t}`, PALETTE.secondaryCream, PALETTE.orangeInk, 16),
+      ...pillFlat(`TierDie${t}`, [dieX, dieY[t - 1]], dieSize, `★${t}`, PALETTE.secondaryCream, PALETTE.orangeInk, 16,
+        soloPresentation ? { txtOpts: { lines: 2, minFontSize: 16 } } : {}),
     );
   }
   tabChildren.push(
-    ...pillFlat('TierDie0', [-446, dieY[6]], [56, 48], '非阶', PALETTE.secondaryCream, PALETTE.orangeInk, 16),
+    ...pillFlat('TierDie0', [dieX, dieY[6]], dieSize, '非阶', PALETTE.secondaryCream, PALETTE.orangeInk, 16),
   );
 
   const gridChildren = [
@@ -629,7 +635,8 @@ function buildPetpediaFront() {
     txt('PageInfo', [-128, -256], [140, 38], '', 16, PALETTE.inkText),
     ...pillFlat('BtnNextPage', [10, -256], [116, 48], '下一页 ›', PALETTE.secondaryCream, PALETTE.orangeInk, 16),
   ];
-  for (let i = 1; i <= LAYOUT_COORDS.codexPageSize; i++) {
+  const catalogCards = soloPresentation ? 2 * LAYOUT_COORDS.codexTierRowsY.length : LAYOUT_COORDS.codexPageSize;
+  for (let i = 1; i <= catalogCards; i++) {
     const cx = LAYOUT_COORDS.codexGridX[(i - 1) % LAYOUT_COORDS.codexGridX.length];
     const cy = LAYOUT_COORDS.codexGridY[Math.floor((i - 1) / LAYOUT_COORDS.codexGridX.length)];
     gridChildren.push(
@@ -749,7 +756,7 @@ export function buildTurtleLayout(interfaceName, scriptName, { friendDuel, forma
   const enableFriendDuel = typeof friendDuel === 'boolean' ? friendDuel : (formal === undefined ? false : !formal);
   const stageChildren = [
     buildSceneBg(),
-    ...buildBases(),
+    ...buildBases(soloPresentation),
     buildPortraitPool(),
     buildTopHud(soloPresentation),
     buildLobbyFront(enableFriendDuel, soloPresentation),
@@ -792,10 +799,10 @@ export function buildTurtleLayout(interfaceName, scriptName, { friendDuel, forma
   };
 }
 
-export function buildTurtleOverlayLayout(interfaceName = 'AutoPetsTurtleV3Overlay', { inlineResults = false } = {}) {
+export function buildTurtleOverlayLayout(interfaceName = 'AutoPetsTurtleV3Overlay', { inlineResults = false, soloPresentation = false } = {}) {
   const stage2Children = [
     buildShopDetail(),
-    buildPetpediaFront(),
+    buildPetpediaFront(soloPresentation),
     buildSettlementFront(inlineResults),
     buildBattleMenu(),
     buildOverlays(),
@@ -825,5 +832,5 @@ export function buildTurtleOverlayLayout(interfaceName = 'AutoPetsTurtleV3Overla
 
 export function buildTurtleSoloLayout(interfaceName, scriptName) {
   const primary = buildTurtleLayout(interfaceName, scriptName, { friendDuel: false, soloPresentation: true });
-  return composeTurtleSoloLayout(primary, buildTurtleOverlayLayout(undefined, { inlineResults: true }));
+  return composeTurtleSoloLayout(primary, buildTurtleOverlayLayout(undefined, { inlineResults: true, soloPresentation: true }));
 }

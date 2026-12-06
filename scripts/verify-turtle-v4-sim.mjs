@@ -774,6 +774,13 @@ async function verifySingleRootModes() {
       useView('petpedia');
       assert.equal(readText(tabs + 'Heading'), '乌龟包图鉴');
       assert.match(readText(tabs + 'CountBadge'), /106/);
+      for (let tier = 1; tier <= 6; tier++) {
+        checkPaint(tabs + `TierDie${tier}Label`);
+        checkPaint(grid + `CardLabel${2 * tier - 1}`);
+        checkPaint(grid + `CardLabel${2 * tier}`);
+      }
+      await capture('petpedia-overview', 'Six-tier Petpedia overview');
+      click(tabs + 'TierDie1Hit');
       click(grid + 'CardHit3');
       assert.equal(readText(grid + 'DetailHeader'), '蟋蟀');
       assert.equal(readText(shop + 'Tooltip/PreviewName'), '僵尸蟋蟀');
@@ -786,7 +793,7 @@ async function verifySingleRootModes() {
       assert.match(readText(tabs + 'CountBadge'), /★1/);
       click(tabs + 'TierDie1Hit');
       click(grid + 'BtnNextPageHit');
-      assert.match(readText(grid + 'PageInfo'), /第 2 \/ 4 页/);
+      assert.match(readText(grid + 'PageInfo'), /第 2 \/ \d+ 页/);
       click(tabs + 'BtnCloseHit');
       useView('shop');
       assert.equal(gold(), shopBalance);

@@ -211,6 +211,27 @@ local function play_mode(new_context, mode, lobby_hit)
     local codex_ally = view().shop.team_slots[1].uid
     tap(HUD .. "BtnCodexHit")
     assert(text(CODEX_TABS .. "Heading") == "乌龟包图鉴" and view().petpedia.counts.all == 106)
+    local seen, count = {}, 0
+    assert(view().petpedia.tier_rows and #view().petpedia.items == 12,
+        "the first catalogue page must put a real pet and food on every tier row")
+    for tier = 1, 6 do
+        assert(text(CODEX_TABS .. "TierDie" .. tier .. "Label"):find(tostring(tier * 2 - 1), 1, true))
+    end
+    for _ = 1, 20 do
+        local ped = view().petpedia
+        for i, item in ipairs(ped.items) do
+            local key = item.art_kind .. ":" .. item.id
+            assert(not seen[key], "duplicate entry on catalogue page: " .. key)
+            seen[key], count = true, count + 1
+            tap(CODEX_GRID .. "CardHit" .. i)
+            assert(view().petpedia.selected.id == item.id,
+                "catalogue hit must select the mapped entry: " .. key)
+        end
+        if not ped.has_next then break end
+        tap(CODEX_GRID .. "BtnNextPageHit")
+    end
+    assert(count == 106, "all 106 catalogue entries must be reachable through the All tab")
+    checked("codex_106")
     tap(CODEX_TABS .. "TabFoodsHit")
     assert(view().petpedia.category == "foods")
     tap(CODEX_TABS .. "TierDie1Hit")

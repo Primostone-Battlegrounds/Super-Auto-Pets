@@ -33,6 +33,9 @@ M.COORDS = {
     settlement_x = {-280, -140, 0, 140, 280}, settlement_y = 16,
     codex_grid_x = {-270, -149, -28, 93},
     codex_grid_y = {136, 38, -60, -158},
+    -- BEGIN SOLO SINGLE ROOT
+    codex_tier_rows_y = {154, 88, 22, -44, -110, -176},
+    -- END SOLO SINGLE ROOT
     codex_preview_x = 346, codex_preview_y = 136,
     standings_row_y = {207, 146, 85, 24, -37, -98, -159, -220},
 }

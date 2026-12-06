@@ -1718,7 +1718,11 @@ local function wire_all()
     local function open_codex()
         if require_overlay("petpedia", true) then
             standings_open = false
-            app.open_petpedia({category = "all", clear_tier = true, page_size = 10, page = 1})
+            app.open_petpedia({category = "all", clear_tier = true, page_size = 10, page = 1,
+                -- BEGIN SOLO SINGLE ROOT
+                tier_rows = single_root ~= nil,
+                -- END SOLO SINGLE ROOT
+            })
         end
     end
     on_click("LobbyFront/BtnCodexHit", open_codex)
