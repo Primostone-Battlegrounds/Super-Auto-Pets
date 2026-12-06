@@ -51,6 +51,10 @@ local function play_mode(new_context, mode, lobby_hit)
         context:frame(0.05)
         local old_paint = context:rolePath("shop", outgoing)
         assert(context:isVisible(old_paint), "the previously painted page remains visible under the closing cloth")
+        if outgoing ~= OVERLAY .. "ModalTitle" then
+            hidden(OVERLAY .. "ModalTitle")
+            hidden(OVERLAY .. "Scrim")
+        end
         context:frame(0.10)
         context:frame(0.02)
         visible(OVERLAY .. "CurtainTop")

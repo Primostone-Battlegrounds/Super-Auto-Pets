@@ -814,7 +814,7 @@ local function dispatch(path, fn)
         page_phase.shift = shift
         local covered = safe_call("battle:curtain", function()
             single_root.hold_inputs(shift)
-            ui_overlays.render_curtain(overlay_root, 0, true, true)
+            ui_overlays.render_curtain(overlay_root, 0, true, path == "Overlays/NameCommitHit")
         end)
         if covered then
             dispatching = false

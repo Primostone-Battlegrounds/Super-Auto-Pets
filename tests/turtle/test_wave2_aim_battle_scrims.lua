@@ -1121,6 +1121,26 @@ do
     assert(not road.visible and is_original(sprites[1], 1), "the next lobby or resume loses the past opponent environment")
 end
 
+do
+    local title, scrim = make_node("ModalTitle"), make_node("Scrim")
+    local blocker = make_node("ScrimHit")
+    local curtain = make_node("CurtainTop")
+    local ov = make_node("Overlays", 0, 0, 1280, 720, {title, scrim, blocker, curtain, make_node("CurtainBottom")})
+    local second = make_node("Stage2", 0, 0, 1280, 720, {ov})
+    scrim:SetVisible(false)
+    ui_overlays.render_curtain(second, 0.5, true, true)
+    eq(title.visible, true, "closing genuine naming retains the words that were just submitted")
+    eq(scrim.visible, false, "naming meadow stays undimmed as the cloth closes")
+    eq(curtain.visible, true, "the closing cloth paints above the retained page")
+    eq(blocker.active, true, "the cloth consumes underlying input immediately")
+
+    scrim:SetVisible(true)
+    ui_overlays.render_curtain(second, 0.5, true, false)
+    eq(title.visible, false, "direct shop admission cannot revive a parked naming title")
+    eq(scrim.visible, false, "direct shop admission cannot revive a parked modal scrim")
+    eq(blocker.active, true, "direct shop admission still blocks the outgoing shop")
+end
+
 local function split_overlay_stage(stage, id)
     local groups = {}
     for _, name in ipairs({"SettlementFront", "BattleMenu", "PetpediaFront", "Overlays", "StandingsTable"}) do
