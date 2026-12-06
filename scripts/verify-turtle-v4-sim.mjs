@@ -820,6 +820,10 @@ async function verifySingleRootModes() {
       useView('settlement');
       assertMode();
       assert.equal(readText('Stage/Summary'), '第 1 轮');
+      if (mode === 'solo_room') {
+        assert.equal(readText(settle + 'StandingsHeading'), '八席战况');
+        for (let i = 1; i <= 8; i++) checkPaint(ranks + `Row${i}Text`);
+      }
       checked('settle', settle + 'ModeBadge', 'Stage/Summary');
       await capture('settlement', 'Round settlement');
       click(settle + 'BtnReplayHit');
@@ -871,12 +875,23 @@ async function verifySingleRootModes() {
       checked('terminal', settle + 'ResultTitle');
       await capture('finale', 'Terminal settlement');
       if (mode === 'solo_room') {
+        const resultRound = readText('Stage/Summary');
+        const compactRow = screenRect(findControl(ranks + 'Row1Text'));
         click(settle + 'BtnFastForwardHit');
         checkStandings();
+        const finalRanks = Array.from({ length: 8 }, (_, index) => readText(ranks + `Row${index + 1}Rank`));
         checked('room_final_standings', ranks + 'Row1Rank', ranks + 'Row8Text');
         await capture('final-standings', 'Eight final standings rows');
         click(overlay + 'BtnCloseHit');
-        assert.equal(painted(ranks + 'Row1Text'), null);
+        assert.equal(painted(overlay + 'ModalPaper'), null);
+        assert.equal(readText(settle + 'StandingsHeading'), '八席最终排行');
+        assert.equal(readText('Stage/Summary'), resultRound);
+        assert.deepEqual(screenRect(findControl(ranks + 'Row1Text')), compactRow);
+        for (const [index, rank] of finalRanks.entries()) {
+          const row = ranks + `Row${index + 1}`;
+          checkPaint(row + 'Text');
+          assert.equal(readText(row + 'Rank'), rank);
+        }
       }
       click(settle + 'BtnNextRoundHit');
       useView('shop');
