@@ -120,7 +120,9 @@ local function host(file, prefix, source, withTurtleOnline, seed, strict)
         print = function() end,
     }, {__index = _G})
     if strict then
-        env.game.GetClientUIRoots = function() return strict:reportedRoots() end
+        for _, api in ipairs({"GetClientUIRoots", "FindClientUIRoot", "GetClientUIControl", "PrintClientUITree"}) do
+            env.game[api] = function() strict:rejectCrossRoot(api) end
+        end
         env.game.GetUICanvasSize = function() return strict:canvasSize() end
         env.print = function(message) strict.logs[#strict.logs + 1] = message end
         env.printerr = env.print
@@ -157,6 +159,8 @@ local function host(file, prefix, source, withTurtleOnline, seed, strict)
                     ui_shop = require("turtle_ui_shop"),
                     ui_battle = require("turtle_ui_battle"),
                     ui_overlays = require("turtle_ui_overlays"),
+                    solo_projection = strict and strict.projection,
+                    ui_single_root = strict and assert(loadfile("platform/turtle_ui_single_root.lua", "t", env))(),
                     friend_duel = withTurtleOnline == true,
                     ui_online = withTurtleOnline and require("turtle_ui_online") or nil,
                     online_bridge = withTurtleOnline and require("turtle_online_bridge") or nil,
@@ -169,7 +173,30 @@ local function host(file, prefix, source, withTurtleOnline, seed, strict)
         end
         return require(name)
     end
-    local entry = source and assert(load(source, "@" .. file, "t", env)) or assert(loadfile(file, "t", env))
+    local entry_path = file
+    local get_app = function() return turtleApp end
+    if strict and strict.chunks then
+        local loaded = {}
+        env.require = function(name)
+            if loaded[name] ~= nil then return loaded[name] end
+            local chunk = assert(strict.chunks[name], "missing native package readback " .. name)
+            loaded[name] = assert(load(chunk, "@GIL/" .. name, "t", env))()
+            return loaded[name]
+        end
+        env.loadAutoPetsModule = function(name) error("packaged runtime requested an external module " .. name, 0) end
+        entry_path = "GIL/auto_pets_turtle_v3"
+        get_app = function()
+            -- Observe the controller created by the packaged entry without replacing any package functions.
+            local index = 1
+            while true do
+                local name, value = debug.getupvalue(env.OnStart, index)
+                if name == "app" then return value end
+                assert(name, "could not observe the client created by the packaged entry")
+                index = index + 1
+            end
+        end
+    end
+    local entry = source and assert(load(source, "@" .. entry_path, "t", env)) or assert(loadfile(file, "t", env))
     entry()
     return env, function(path) return node(prefix .. path) end, function(path)
         local hit, event = node(prefix .. path .. "/Hit"), {touchId = 1}
@@ -178,19 +205,29 @@ local function host(file, prefix, source, withTurtleOnline, seed, strict)
     end,
         function(name, values) assert(handlers[name], "missing handler: " .. name)(name, values) end,
         audio, function() return is_turtle and next(active_set) or active end, requests, handlers, register_counts, function() return ticking end,
-        function() return turtleApp end
+        get_app
 end
 
 if arg and arg[1] == "--strict-host" then
     local NativeHost = require("tests.support.turtle_native_host")
-    local layouts = assert(load(io.read("*a"), "@platform/turtle_layout.mjs", "t", {}))()
-    local function new_context(seed)
-        local context = NativeHost.new(layouts)
+    local authored = assert(load(io.read("*a"), "@platform/turtle_layout.mjs", "t", {ipairs = ipairs, pairs = pairs}))()
+    local contexts = {}
+    local function new_context(seed, omit_view, omit_role)
+        local omitted
+        if omit_role then
+            local path = assert(authored.role_paths[omit_view][omit_role], "unknown omitted role " .. omit_role)
+            omitted = {[path] = true}
+        end
+        local context = NativeHost.new(authored.layout, authored.role_paths, omitted)
+        context.projection = authored.solo_projection
+        context.chunks = authored.chunks
         local env, _, _, _, _, _, requests, _, _, is_ticking, app_ref =
-            host("platform/turtle_ui.lua", "", nil, false, seed, context)
+            host("platform/turtle_ui.lua", "", authored.chunks and authored.chunks.auto_pets_turtle_v3, false, seed, context)
         _G.Color, _G.Enum, _G.game = env.Color, env.Enum, env.game
         context.env, context.requests, context.isTicking = env, requests, is_ticking
         context.client = function() return assert(app_ref(), "client not started").raw end
+        context:assertSingleRoot()
+        contexts[#contexts + 1] = context
         return context
     end
 
@@ -230,6 +267,27 @@ if arg and arg[1] == "--strict-host" then
     local flows = require("tests.native.turtle-native-flow")(new_context)
     if scenario == "--flows" then
         print(_VERSION .. " strict Turtle flows " .. json(flows))
+        if authored.chunks then
+            assert(#contexts == 2, "expected independent native entry boots for both modes")
+            local startup
+            local function startup_evidence(line) return line:match("^AUTO_PETS_BUILD sha=%w+ build=[%w-]+$") end
+            for _, context in ipairs(contexts) do
+                context:assertSingleRoot()
+                local this_startup = 0
+                for _, line in ipairs(context.logs) do
+                    if startup_evidence(line) then
+                        assert(not startup or startup == line, "native entry build identity drift across flows")
+                        startup, this_startup = line, this_startup + 1
+                    end
+                end
+                assert(this_startup == 1, "expected one packaged native build identity per mode")
+            end
+            print("SAP_RUNTIME_READBACK=" .. json({
+                schema = 1, runtime = _VERSION, rootCount = 1, crossRootCalls = 0, auxiliaryMounts = 0,
+                entry = "auto_pets_turtle_v3", buildStartup = startup, sourceHashes = authored.sourceHashes,
+                flowModes = {"arena", "solo_room"}, flows = flows,
+            }))
+        end
         return
     end
     local observed = {}
@@ -241,25 +299,24 @@ if arg and arg[1] == "--strict-host" then
 
     local context = new_context(7)
     context.env.OnStart()
-    local stage2_at_startup = context:find("Stage2") ~= nil
+    local physical = context:assertSingleRoot()
     local stage = assert(context:find("Stage"))
-    local missing = stage:GetChild("Overlays")
-    assert(not stage2_at_startup and missing == nil and stage:FindChild("Overlays/BtnCloseHit") == nil
-        and stage:FindChild("LobbyFront/BtnDuelHit") == nil, "strict solo layout contract")
-    context:mountOverlay()
+    local missing = stage:GetChild("__SAP_Missing_Control__")
+    assert(missing == nil and stage:FindChild("LobbyFront/BtnDuelHit") == nil, "strict solo layout contract")
     local function count(node)
         local result = 1
         for _, child in ipairs(node:GetChildren()) do result = result + count(child) end
         return result
     end
     local layout = {
-        source = "platform/turtle_layout.mjs", profile = "solo",
-        stage2AtStartup = stage2_at_startup, missingChild = type(missing),
-        group1Nodes = count(context.roots[1]), group2Nodes = count(context.roots[2]),
+        source = "platform/turtle_layout.mjs", profile = "solo", mode = "single-authored-root",
+        rootCount = physical.rootCount, group1Nodes = count(context.roots[1]), group2Nodes = 0,
+        missingChild = type(missing), auxiliaryMounts = 0,
     }
     context.env.OnDestroy()
+    context:assertSingleRoot()
     print("SAP_RUNTIME_EVIDENCE=" .. json({
-        schema = 1, runtime = _VERSION, layout = layout, flows = flows, faults = observed,
+        schema = 2, runtime = _VERSION, layout = layout, flows = flows, faults = observed,
         metrics = faults.measure(new_context),
     }))
     return

@@ -11,17 +11,38 @@ local CODEX_GRID = "Stage2/PetpediaFront/CodexGrid/"
 
 local function play_mode(new_context, mode, lobby_hit)
     local context = new_context(7)
+    context.env.OnStart()
+    local root = context:assertSingleRoot()
+    assert(root.rootCount == 1 and root.stageId ~= root.overlayChromeId)
+    context:frame(0.3)
+
+    local client = context.client()
+    local function view() return client:view_model() end
     local checkpoints = {}
     local function checked(id) checkpoints[#checkpoints + 1] = id end
-    local function tap(path) context:tap(path) end
-    local function visible(path) return context:assertVisible(path) end
+    local function physical(path)
+        local _, authored_path = context:assertProjectedRole(view().screen, path)
+        return assert(authored_path, "missing physical path: " .. path)
+    end
+    local function tap(path) context:tap(physical(path)) end
+    local function visible(path) return context:assertVisible(physical(path)) end
     local function text(path)
-        visible(path)
-        local value = semantic_text(assert(context:find(path)))
+        local value = semantic_text(visible(path))
         assert(type(value) == "string" and value ~= "", "empty projected text: " .. path)
         return value
     end
-    local function hidden(path) assert(not context:isVisible(path), "still visible: " .. path) end
+    local function hidden(path)
+        local authored_path = context:rolePath(view().screen, path)
+        assert(not authored_path or not context:isVisible(authored_path), "still visible: " .. path)
+    end
+    local function standings_panel()
+        visible(OVERLAY .. "ModalPaper")
+        visible(OVERLAY .. "ModalHeaderBg")
+        assert(text(OVERLAY .. "BtnCloseLabel") == "×")
+        for i = 1, 8 do
+            visible(OVERLAY .. (i == 8 and "NamePreviewBg" or "OverlayPlate" .. i))
+        end
+    end
     local function offer(index) return "Stage/OfferFront/Offer" .. index .. "/Hit" end
     local function slot(index) return "Stage/TeamFront/Team" .. index .. "/Hit" end
     local function exits()
@@ -33,13 +54,7 @@ local function play_mode(new_context, mode, lobby_hit)
         return sent
     end
 
-    context.env.OnStart()
     visible(LOBBY .. "BtnExitLabel")
-    assert(not context:find("Stage2"), "layout host must start with Group 2 detached")
-    context:mountOverlay()
-    context:frame(0.3)
-    local client = context.client()
-    local function view() return client:view_model() end
     local function gold(amount)
         assert(tonumber(text(HUD .. "GoldVal")) == amount and view().shop.gold == amount,
             "shop currency must project the exact business balance")
@@ -62,6 +77,7 @@ local function play_mode(new_context, mode, lobby_hit)
         tap(HUD .. "BtnStandingsHit")
         assert(text(OVERLAY .. "NamePreviewText") == "存活 8/8")
         assert(text("Stage2/StandingsTable/Row1Text") == "我")
+        standings_panel()
         tap(OVERLAY .. "BtnCloseHit")
         hidden("Stage2/StandingsTable/Row1Text")
         checked("standings")
@@ -81,7 +97,34 @@ local function play_mode(new_context, mode, lobby_hit)
 
     local food = view().shop.foods[1]
     local before_feed = view().shop.gold
-    tap("Stage/OfferFront/Food1/Hit")
+    local food_hit = "Stage/OfferFront/Food1/Hit"
+    tap(food_hit)
+    if mode == "solo_room" then
+        local aim = BATTLE .. "SkillGlow1"
+        local reticle = visible(aim)
+        local aim_x, aim_y = reticle:GetAnchoredPosition()
+        assert(reticle.imageId == 100203)
+        local old_target, old_contact = context:press(physical(slot(1)))
+        tap(HUD .. "BtnStandingsHit")
+        assert(text("Stage2/StandingsTable/Row1Text") == "我")
+        assert(text(OVERLAY .. "NamePreviewText") == "存活 8/8")
+        local heart = visible("Stage2/StandingsTable/Row1Heart")
+        assert(heart.id == reticle.id and heart.imageId == 103102,
+            "opening standings must repurpose the exact reticle slot as its first heart")
+        assert(not pcall(context.target, context, physical(slot(1))), "standings must block aiming at the team")
+        gold(before_feed)
+        tap(OVERLAY .. "BtnCloseHit")
+        hidden("Stage2/StandingsTable/Row1Text")
+        local restored = visible(aim)
+        local restored_x, restored_y = restored:GetAnchoredPosition()
+        assert(restored.id == reticle.id and restored.imageId == 100203 and restored_x == aim_x and restored_y == aim_y,
+            "closing standings must restore the same physical slot and reticle geometry")
+        context:target(physical(slot(1)))
+        context:emit(old_target, "up", old_contact)
+        context:emit(old_target, "click", old_contact)
+        gold(before_feed)
+        checked("food_aim_standings_restore")
+    end
     tap(slot(1))
     gold(before_feed - food.cost)
     local fed = view().shop.team_slots[1]
@@ -92,7 +135,7 @@ local function play_mode(new_context, mode, lobby_hit)
 
     local before_drag = view().shop.gold
     local second_pet = view().shop.pets[2]
-    context:drag(offer(2), slot(2))
+    context:drag(physical(offer(2)), physical(slot(2)))
     gold(before_drag - second_pet.cost)
     assert(view().shop.team_slots[2].id == second_pet.id and view().shop.team_size == 2)
     visible("Stage/TeamFront/Team2/AtkVal")
@@ -121,6 +164,8 @@ local function play_mode(new_context, mode, lobby_hit)
     visible("Stage/OfferFront/Offer3/FreezeIcon")
     checked("reroll")
 
+    local codex_gold = view().shop.gold
+    local codex_ally = view().shop.team_slots[1].uid
     tap(HUD .. "BtnCodexHit")
     assert(text(CODEX_TABS .. "Heading") == "乌龟包图鉴" and view().petpedia.counts.all == 106)
     tap(CODEX_TABS .. "TabFoodsHit")
@@ -135,7 +180,12 @@ local function play_mode(new_context, mode, lobby_hit)
     tap(CODEX_TABS .. "BtnCloseHit")
     hidden(CODEX_TABS .. "Heading")
     visible(SHOP .. "BtnBattleLabel")
+    gold(codex_gold)
+    assert(view().shop.team_slots[1].uid == codex_ally and view().shop.pets[3].id == frozen_id
+        and view().shop.pets[3].frozen, "closing Petpedia must restore the same shop and team")
+    context:target(physical(slot(1)))
     checked("petpedia")
+    checked("shop_petpedia_return")
 
     tap(HUD .. "BtnSettingsHit")
     assert(text(OVERLAY .. "ModalTitle") == "设置")
@@ -151,7 +201,7 @@ local function play_mode(new_context, mode, lobby_hit)
 
     tap(SHOP .. "BtnBattleHit")
     assert(text(OVERLAY .. "ModalTitle") == "为你的战队命名")
-    local can_click_behind = pcall(context.target, context, SHOP .. "BtnBattleHit")
+    local can_click_behind = pcall(context.target, context, physical(SHOP .. "BtnBattleHit"))
     assert(not can_click_behind, "the naming overlay must intercept the shop battle hit")
     tap(OVERLAY .. "BtnCloseHit")
     hidden(OVERLAY .. "ModalTitle")
@@ -164,18 +214,19 @@ local function play_mode(new_context, mode, lobby_hit)
     tap(OVERLAY .. "SettingsBody/ToggleShakeHit")
     local name = text(OVERLAY .. "NamePreviewText")
     local commit_path = OVERLAY .. "NameCommitHit"
-    local pressed, event = context:press(commit_path)
+    local commit_authored = physical(commit_path)
+    local pressed, event = context:press(commit_authored)
     context.env.OnDisable()
-    assert(context:listenerCount(commit_path, "click") == 0, "suspending the client must revoke the old confirmation")
+    assert(context:listenerCount(commit_authored, "click") == 0, "suspending the client must revoke the old confirmation")
     context:emit(pressed, "up", event)
     context:emit(pressed, "click", event)
     assert(view().screen == "shop" and view().completed_battles == 0, "a touch delivered during suspension must not start battle")
     context.env.OnEnable()
     assert(text(OVERLAY .. "NamePreviewText") == name, "resuming must project the pending name")
-    assert(context:listenerCount(commit_path, "click") == 1, "resuming must restore one confirmation listener")
+    assert(context:listenerCount(commit_authored, "click") == 1, "resuming must restore one confirmation listener")
     tap(commit_path)
     hidden(commit_path)
-    assert(not pcall(context.target, context, commit_path), "a repeated confirmation must not hit after battle starts")
+    assert(not pcall(context.target, context, commit_authored), "a repeated confirmation must not hit after battle starts")
     assert(text(BATTLE .. "PlayerTag"):match("^%s*(.-)%s*$") == name and view().team_name == name)
     assert(view().screen == "battle" and view().battle.active and view().battle.round == 1)
     checked("name_commit_once")
@@ -211,7 +262,7 @@ local function play_mode(new_context, mode, lobby_hit)
     assert(view().screen == "battle" and view().battle.paused and math.abs(player.clock_ms() - next_event_end) < 1e-6,
         "manual playback must stop exactly at the first future event boundary")
     assert(text(BATTLE .. "BtnPauseLabel") == "继续")
-    context:target(BATTLE .. "BtnPauseHit")
+    context:target(physical(BATTLE .. "BtnPauseHit"))
     context:frame(0.2)
     assert(player.is_paused() and math.abs(player.clock_ms() - next_event_end) < 1e-6,
         "manual playback must stay paused until the player resumes")
@@ -276,7 +327,12 @@ local function play_mode(new_context, mode, lobby_hit)
     if mode == "solo_room" then
         tap(SETTLEMENT .. "BtnFastForwardHit")
         assert(view().settlement.room_ended, "eliminated Solo Room player must reach the final standings")
-        assert(text("Stage2/StandingsTable/Row1Rank") == "#1")
+        standings_panel()
+        for r = 1, 8 do
+            assert(text("Stage2/StandingsTable/Row" .. r .. "Rank") == "#" .. r)
+            text("Stage2/StandingsTable/Row" .. r .. "Text")
+        end
+        checked("room_final_standings")
         tap(OVERLAY .. "BtnCloseHit")
     end
     tap(SETTLEMENT .. "BtnNextRoundHit")
@@ -296,6 +352,7 @@ local function play_mode(new_context, mode, lobby_hit)
     gold(10)
     assert(client.session ~= restarted and view().mode == mode)
     checked("lobby_continue_abandon")
+    checked("lobby_reopen")
 
     tap(HUD .. "BtnLobbyHit")
     tap(OVERLAY .. "BtnConfirmHit")
@@ -312,6 +369,9 @@ local function play_mode(new_context, mode, lobby_hit)
     checked("exit_signal")
 
     context.env.OnDestroy()
+    local after_play = context:assertSingleRoot()
+    assert(after_play.stageId == root.stageId and after_play.overlayChromeId == root.overlayChromeId,
+        "the original in-group UI must survive every page switch and restart")
     return checkpoints
 end
 

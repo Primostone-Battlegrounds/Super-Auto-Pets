@@ -3,33 +3,37 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { OVERLAY_WIDGET_BUDGET_CAP, TOTAL_WIDGET_BUDGET_CAP, WIDGET_BUDGET_CAP } from '../platform/turtle_layout.mjs';
+import { buildTurtleSoloLayout, SOLO_WIDGET_BUDGET_CAP, turtleSoloControlPath } from '../platform/turtle_layout.mjs';
 import { checkBuild } from './design-contract.mjs';
-import { readProductRelease } from './product-release.mjs';
+import { readProductRelease, turtleBuildStartupLog } from './product-release.mjs';
 
 const canvases = ['1600x900', '1280x720'];
 const modes = ['arena', 'solo_room'];
 const luaVersions = ['Lua 5.3', 'Lua 5.4'];
 const ruleEvidencePrefix = 'SAP_RUNTIME_EVIDENCE=';
 const pngSignature = Buffer.from('89504e470d0a1a0a', 'hex');
+const singleRootMode = 'single-authored-root';
+const { projection } = buildTurtleSoloLayout('AutoPetsTurtleV3', 'auto_pets_turtle_v3');
 
 export const runtimeAcceptanceCases = {
   hostFlow: [
     'lobby_shop', 'coach', 'buy', 'sell', 'reroll', 'freeze', 'feed', 'drag', 'name_cancel',
     'name_commit_once', 'battle_playback', 'battle_menu', 'settle', 'replay', 'next_round',
     'terminal_restart', 'petpedia', 'settings', 'lobby_continue_abandon', 'exit_signal',
+    'shop_petpedia_return', 'lobby_reopen',
   ],
   faults: {
-    'FI-01': { stage2Absent: true, rerollCost: 1, cancelledPicker: true },
-    'FI-02': { delaySeconds: 2, rerollCost: 1, cancelledPicker: true },
-    'FI-03': { missingPath: 'Stage2/PetpediaFront/CodexTabs/BtnCloseHit', cancelledPicker: true, settingsClosed: true },
+    'FI-01': { confirmationAbsent: true, rerollCost: 1, cancelledPicker: true },
+    'FI-02': { closeAbsent: true, delaySeconds: 2, rerollCost: 1 },
+    'FI-03': { faultPath: turtleSoloControlPath(projection, 'petpedia', 'Stage2/PetpediaFront/CodexTabs/BtnCloseHit'),
+      throws: 1, returnedToShop: true, cancelledPicker: true, settingsClosed: true },
     'FI-04': { clickListeners: 1, rerollCost: 1 },
-    'FI-05': { reusedId: true, oldAlive: false, newClickListeners: 1, settingsClosed: true },
+    'FI-05': { distinctPhysicalHits: true, cancelKeptShop: true, confirmSubmittedBattle: true },
     'FI-06': { throws: 1, failedClickListeners: 0, recoveredClickListeners: 1, cancelledPicker: true },
     'FI-07': { throws: 1, retainedSession: true, playbackPaused: true },
     'FI-08': { throws: 1, returnedToLobby: true, codexCloseWorks: true },
     'FI-09': { rerollCost: 1, cancelledPicker: true },
-    'FI-10': { staleDelivered: 1, pickerRetained: true, cancelledPicker: true },
+    'FI-10': { staleDelivered: 1, pickerRetained: true, cancelledPicker: true, priorProjectionHidden: true },
     'FI-11': { reentrantAttempts: 1, rerollCost: 1 },
     'FI-12': { throws: 1, rerollCost: 1, cancelledPicker: true },
   },
@@ -37,6 +41,7 @@ export const runtimeAcceptanceCases = {
     'lobby_shop', 'name_cancel', 'name_commit_once', 'battle_playback', 'settle', 'next_round',
     'petpedia', 'settings', 'terminal', 'terminal_restart',
   ],
+  singleRootSimulatorFlow: ['buy', 'feed', 'battle_menu', 'replay', 'shop_petpedia_return', 'lobby_reopen'],
   simulatorHits: [
     'Stage/ShopFront/BtnBattleHit', 'Stage2/Overlays/BtnCloseHit', 'Stage2/Overlays/NameCommitHit',
     'Stage/BattleFront/BtnPauseHit', 'Stage2/SettlementFront/BtnNextRoundHit',
@@ -48,11 +53,21 @@ export const runtimeAcceptanceCases = {
     'Stage2/Overlays/SettingsBody/ToggleFlashLabel', 'Stage2/PetpediaFront/CodexTabs/Heading',
     'Stage2/PetpediaFront/CodexGrid/DetailHeader', 'Stage2/SettlementFront/ResultTitle',
   ],
+  officialFlow: [
+    'petpedia_open_close', 'settings_open_close', 'arena_name_cancel_confirm', 'arena_battle_settlement',
+    'solo_room_name_cancel_confirm', 'solo_room_final_standings', 'lobby_reopen',
+  ],
 };
 
 function requireItems(items, required, context) {
   assert.ok(Array.isArray(items) && new Set(items).size === items.length, `${context}: invalid or duplicate observations`);
   for (const item of required) assert.ok(items.includes(item), `${context}: missing ${item}`);
+}
+
+function checkModeFlows(flows, context) {
+  const { hostFlow } = runtimeAcceptanceCases;
+  requireItems(flows?.arena, hostFlow, `${context} arena`);
+  requireItems(flows?.solo_room, [...hostFlow, 'standings', 'room_final_standings', 'food_aim_standings_restore'], `${context} solo_room`);
 }
 
 export function checkRuntimeRuleLog(log, build) {
@@ -66,20 +81,20 @@ export function checkRuntimeRuleLog(log, build) {
     .map(line => JSON.parse(line.slice(ruleEvidencePrefix.length)));
   assert.deepEqual(runs.map(run => run.runtime).sort(), luaVersions, 'Strict runtime evidence requires Lua 5.3 and Lua 5.4');
   for (const { schema, runtime, layout, flows, faults, metrics } of runs) {
-    assert.equal(schema, 1, `${runtime}: unsupported strict runtime evidence`);
+    assert.equal(schema, 2, `${runtime}: unsupported strict runtime evidence`);
     assert.equal(layout?.source, 'platform/turtle_layout.mjs', `${runtime}: strict Host must use the native layout source`);
     assert.equal(layout.profile, 'solo', `${runtime}: strict Host must cover the official solo layout`);
-    assert.equal(layout.stage2AtStartup, false, `${runtime}: strict Host pre-mounted Stage2`);
+    assert.equal(layout.mode, singleRootMode, `${runtime}: strict Host must use the single authored root`);
+    assert.equal(layout.rootCount, 1, `${runtime}: strict Host must have one root`);
+    assert.equal(layout.auxiliaryMounts, 0, `${runtime}: strict Host used an auxiliary mount`);
     assert.equal(layout.missingChild, 'nil', `${runtime}: strict Host filled a missing child`);
     const { group1Nodes, group2Nodes } = layout;
-    assert.ok(Number.isInteger(group1Nodes) && group1Nodes > 0 && group1Nodes <= WIDGET_BUDGET_CAP &&
-      Number.isInteger(group2Nodes) && group2Nodes > 0 && group2Nodes <= OVERLAY_WIDGET_BUDGET_CAP &&
-      group1Nodes + group2Nodes <= TOTAL_WIDGET_BUDGET_CAP, `${runtime}: invalid strict Host layout counts`);
+    assert.ok(Number.isInteger(group1Nodes) && group1Nodes > 0 && group1Nodes <= SOLO_WIDGET_BUDGET_CAP,
+      `${runtime}: invalid strict Host layout count`);
+    assert.equal(group2Nodes, 0, `${runtime}: strict Host used Group 2`);
     if (!build.friendDuel) assert.equal(group1Nodes, build.controlCount, `${runtime}: primary layout differs from the GIL`);
-    assert.equal(group2Nodes, build.overlayControlCount, `${runtime}: overlay layout differs from the GIL`);
 
-    requireItems(flows?.arena, runtimeAcceptanceCases.hostFlow, `${runtime} arena`);
-    requireItems(flows?.solo_room, [...runtimeAcceptanceCases.hostFlow, 'standings'], `${runtime} solo_room`);
+    checkModeFlows(flows, runtime);
     for (const [id, fields] of Object.entries(runtimeAcceptanceCases.faults)) {
       const observed = faults?.[id];
       assert.ok(observed && typeof observed === 'object', `${runtime}: missing ${id}`);
@@ -89,13 +104,52 @@ export function checkRuntimeRuleLog(log, build) {
     }
     assert.ok(Number.isSafeInteger(faults['FI-09'].throws) && faults['FI-09'].throws > 0,
       `${runtime} FI-09: no recovery fault was exercised`);
-    assert.ok(metrics?.idleFrames > 0 && metrics.idleRootReads < metrics.idleFrames,
-      `${runtime}: idle frames must not discover roots every frame`);
+    assert.ok(metrics?.idleFrames > 0, `${runtime}: missing idle frame coverage`);
+    assert.equal(metrics.idleRootReads, 0, `${runtime}: idle frames searched for other roots`);
+    assert.equal(metrics.crossRootCalls, 0, `${runtime}: single-root flow called a cross-root API`);
     assert.equal(metrics.idleProjections, 0, `${runtime}: idle frames redrew the UI`);
     assert.equal(metrics.rerollProjections, 1, `${runtime}: one reroll must project once`);
     assert.equal(metrics.maxListenersPerEvent, 1, `${runtime}: duplicate click listeners`);
     assert.equal(metrics.cursorListenersAfterDestroy, 0, `${runtime}: cursor listeners leaked after destroy`);
   }
+}
+
+export function checkNativeRuntimeEvidence(build) {
+  if (build.friendDuel) return;
+  const topology = build.uiTopology;
+  assert.equal(topology?.mode, singleRootMode, 'Native readback must identify the single authored root');
+  assert.equal(topology.name, 'AutoPetsTurtleV3', 'Unexpected native UI container');
+  assert.equal(topology.rootCount, 1, 'Native GIL must have one authored SAP root');
+  assert.ok([topology.containerId, topology.rootId].every(id => Number.isSafeInteger(id) && id > 0) &&
+    topology.containerId !== topology.rootId, 'Missing native container or root identity');
+  assert.ok(Number.isInteger(build.controlCount) && build.controlCount > 0 && build.controlCount <= SOLO_WIDGET_BUDGET_CAP,
+    'Single-root GIL exceeds the 996-control limit');
+  assert.equal(build.overlayControlCount, 0, 'Single-root GIL contains an overlay group');
+  assert.equal(build.totalControlCount, build.controlCount, 'Single-root GIL control totals differ');
+  assert.ok(Array.isArray(build.signals) && build.signals.every(signal => !/^AP_Stage2/u.test(signal)),
+    'Stage2 probe signals must be absent from the formal candidate');
+  const readback = build.runtimeReadback;
+  assert.equal(readback?.source, 'gil_readback', 'Missing production Lua entry execution from the actual GIL');
+  assert.equal(readback.entry, 'auto_pets_turtle_v3', 'Unexpected production Lua entry');
+  assert.deepEqual(readback.uiTopology, topology, 'Production Lua entry used another native root');
+  for (const [key, runtime] of [['lua53', 'Lua 5.3'], ['lua54', 'Lua 5.4']]) {
+    const observer = readback[key];
+    assert.equal(observer?.schema, 1, `Native entry readback missing for ${runtime}`);
+    assert.equal(observer.runtime, runtime);
+    assert.equal(observer.entry, readback.entry);
+    assert.equal(observer.buildStartup, turtleBuildStartupLog(build), `${runtime}: native entry ran a different build`);
+    assert.equal(observer.rootCount, 1, `${runtime}: native entry must use one root`);
+    assert.equal(observer.crossRootCalls, 0, `${runtime}: native entry searched for another root`);
+    assert.equal(observer.auxiliaryMounts, 0, `${runtime}: native entry used an auxiliary mount`);
+    assert.deepEqual(observer.flowModes, modes, `${runtime}: native entry must execute both modes`);
+    assert.ok(observer.sourceHashes && Object.values(observer.sourceHashes).every(digest => /^[a-f0-9]{64}$/u.test(digest)),
+      `${runtime}: missing native Lua source checksums`);
+    assert.deepEqual(Object.keys(observer.sourceHashes).sort(), Object.keys(build.scriptSizes).sort(),
+      `${runtime}: native Lua source checksums are incomplete`);
+    assert.deepEqual(observer.sourceHashes, build.scriptHashes, `${runtime}: native Lua sources differ from GIL readback`);
+    checkModeFlows(observer.flows, `GIL ${runtime}`);
+  }
+  assert.deepEqual(readback.lua53.flows, readback.lua54.flows, 'Native entry flow evidence differs across Lua runtimes');
 }
 
 function checkSimulatorIdentity(runtime, build) {
@@ -114,10 +168,20 @@ export function checkSimulatorEvidence(runtime, build) {
   for (const key of ['controlCount', 'overlayControlCount', 'totalControlCount']) {
     assert.equal(runtime[key], build[key], `Simulator GIL ${key} differs from native readback`);
   }
-  assert.deepEqual(runtime.overlayMount, {
-    source: 'gil_readback', timing: 'late_after_entry_start', simulatedPlatformMount: true,
-    provesOfficialPlatformMount: false, pathFallback: false,
-  }, 'Simulator must mount the GIL overlay after entry starts and use native paths');
+  const singleRoot = !build.friendDuel;
+  if (singleRoot) {
+    const { name, containerId, rootId } = build.uiTopology;
+    assert.deepEqual(runtime.authoredRoot, {
+      mode: singleRootMode, name, containerId, authoredRootId: rootId,
+      rootCount: 1, auxiliaryMounts: 0, pathFallback: false,
+    }, 'Simulator must use the exact authored root without auxiliary mounts');
+    assert.equal(runtime.overlayMount, undefined, 'Simulator used an overlay mount for the single-root candidate');
+  } else {
+    assert.deepEqual(runtime.overlayMount, {
+      source: 'gil_readback', timing: 'late_after_entry_start', simulatedPlatformMount: true,
+      provesOfficialPlatformMount: false, pathFallback: false,
+    }, 'Friend diagnostic Simulator must mount the GIL overlay after entry starts and use native paths');
+  }
 
   for (const mode of modes) {
     const result = runtime.modes?.[mode];
@@ -127,8 +191,12 @@ export function checkSimulatorEvidence(runtime, build) {
     for (const canvas of canvases) {
       const context = `Simulator ${mode} ${canvas}`;
       const observation = result.byCanvas?.[canvas];
-      const { simulatorFlow, simulatorHits, simulatorPaints } = runtimeAcceptanceCases;
+      const { simulatorFlow, simulatorHits, simulatorPaints, singleRootSimulatorFlow } = runtimeAcceptanceCases;
       const extraFlow = room ? ['standings', 'room_final_standings'] : [];
+      if (singleRoot) {
+        extraFlow.push(...singleRootSimulatorFlow);
+        if (room) extraFlow.push('food_aim_standings_restore');
+      }
       requireItems(observation?.checkpoints, [...simulatorFlow, ...extraFlow], `${context} flow`);
       const hits = [
         ...simulatorHits, `Stage/LobbyFront/Btn${room ? 'Room' : 'Arena'}Hit`,
@@ -136,19 +204,34 @@ export function checkSimulatorEvidence(runtime, build) {
       ];
       const paints = [...simulatorPaints, ...(room ? ['Stage2/StandingsTable/Row1Text', 'Stage2/StandingsTable/Row1Rank'] : [])];
       assert.ok(Array.isArray(observation.hits) && Array.isArray(observation.paints), `${context}: missing hit or paint observations`);
-      requireItems(observation.hits.map(hit => hit.path), hits, `${context} hit`);
-      requireItems(observation.paints.map(paint => paint.path), paints, `${context} paint`);
+      const roleOf = witness => singleRoot ? witness.rolePath : witness.path;
+      requireItems([...new Set(observation.hits.map(roleOf))], hits, `${context} hit`);
+      requireItems([...new Set(observation.paints.map(roleOf))], paints, `${context} paint`);
+      if (singleRoot) {
+        assert.equal(observation.rootId, build.uiTopology.rootId, `${context}: runtime root differs from the authored GIL root`);
+        assert.ok(Number.isSafeInteger(observation.runtimeRootId) && observation.runtimeRootId > 0, `${context}: missing script.object ID`);
+        for (const witness of [...observation.hits, ...observation.paints]) {
+          assert.equal(witness.rootId, observation.rootId, `${context}: ${witness.rolePath} used another root`);
+          assert.equal(witness.runtimeRootId, observation.runtimeRootId, `${context}: ${witness.rolePath} used another script.object`);
+          assert.ok(Number.isSafeInteger(witness.authoredControlId) && witness.authoredControlId > 0 &&
+            witness.authoredControlId !== observation.rootId, `${context}: ${witness.rolePath} is missing its authored control ID`);
+          const { projectionView, rolePath, physicalPath } = witness;
+          assert.ok(typeof physicalPath === 'string' && Object.hasOwn(projection.views, projectionView) &&
+            turtleSoloControlPath(projection, projectionView, rolePath) === physicalPath,
+            `${context}: ${rolePath} used an unexpected physical path`);
+        }
+      }
       for (const hit of observation.hits) {
         assert.ok(Number.isSafeInteger(hit.controlId) && hit.controlId > 0 && hit.hitId === hit.controlId,
-          `${context}: missed or occluded input at ${hit.path}`);
+          `${context}: missed or occluded input at ${roleOf(hit)}`);
       }
       for (const paint of observation.paints) {
         assert.ok(Number.isSafeInteger(paint.controlId) && paint.controlId > 0 &&
           paint.paintedId === paint.controlId && paint.activeInHierarchy === true,
-        `${context}: ineffective projection at ${paint.path}`);
-        if (paints.includes(paint.path)) {
+          `${context}: ineffective projection at ${roleOf(paint)}`);
+        if (paints.includes(roleOf(paint))) {
           assert.ok(Number.isSafeInteger(paint.visibleLines) && paint.visibleLines > 0,
-            `${context}: no visible text at ${paint.path}`);
+            `${context}: no visible text at ${roleOf(paint)}`);
         }
       }
     }
@@ -206,6 +289,27 @@ function sha256(bytes) {
   return createHash('sha256').update(bytes).digest('hex');
 }
 
+function checkOfficialEvidence(layer, build, device, evidence) {
+  const logs = evidence.get('official-input-log') ?? [];
+  const runs = logs.flatMap(({ bytes }) => [...bytes.toString('utf8')
+    .matchAll(/\bAUTO_PETS_BUILD sha=([a-f0-9]{12}) build=([a-f0-9]{12}-[a-f0-9]{32})(?=\s|$)/gu)]);
+  assert.ok(runs.length > 0 && runs.every(([, revision, id]) =>
+    revision === build.sourceRevision.slice(0, 12) && id === build.buildId), `${layer}: raw startup log used another build or is missing`);
+  const reviews = evidence.get('device-review') ?? [];
+  assert.equal(reviews.length, 1, `${layer}: expected one device review`);
+  const review = JSON.parse(reviews[0].bytes);
+  const { sourceRevision, buildId, sha256: gilSha256 } = build;
+  assert.deepEqual(review.candidate, { sourceRevision, buildId, sha256: gilSha256 }, `${layer}: review names another GIL`);
+  assert.equal(review.runId, device.runId, `${layer}: review describes another device run`);
+  assert.ok(Array.isArray(review.observations), `${layer}: missing official observations`);
+  requireItems(review.observations.map(observation => observation.id), runtimeAcceptanceCases.officialFlow, layer);
+  const captures = new Set((evidence.get('official-capture') ?? []).map(({ path: file }) => file));
+  for (const { id, visible, hit, continued, capture } of review.observations) {
+    assert.ok(visible === true && hit === true && continued === true && captures.has(capture),
+      `${layer}: ${id} must be visible, hit, and playable with a linked capture`);
+  }
+}
+
 function nonApplicable(layer, scope) {
   if (layer === 'reference') return '历史原版参考留作设计追溯。';
   if (layer === 'officialMultiplayer' && scope?.friendDuel === false) return '正式配置未开放好友 1v1。';
@@ -231,6 +335,7 @@ export function checkAcceptance(packageDir, build, report, { requireDelivery = f
   assert.equal(report.schema, 1);
   assert.deepEqual(report.candidate, candidate, 'Acceptance describes a different build');
   assert.deepEqual(Object.keys(report.layers).sort(), Object.keys(requiredEvidence).sort(), 'Acceptance layers are incomplete');
+  if (requireDelivery) checkNativeRuntimeEvidence(build);
 
   const seen = new Set();
   const directory = fs.realpathSync(packageDir);
@@ -257,6 +362,8 @@ export function checkAcceptance(packageDir, build, report, { requireDelivery = f
 
     let runtime;
     const captures = new Map();
+    const official = status === 'passed' && ['officialPc', 'officialMobile'].includes(layer) && candidate.buildId;
+    const officialEvidence = new Map();
     for (const artifact of artifacts) {
       const file = fs.realpathSync(path.join(directory, artifact.path));
       assert.ok(file.startsWith(directory + path.sep), `Evidence must be inside the package: ${artifact.path}`);
@@ -264,6 +371,10 @@ export function checkAcceptance(packageDir, build, report, { requireDelivery = f
       seen.add(file);
       const bytes = fs.readFileSync(file);
       assert.equal(artifact.sha256, sha256(bytes), `Evidence checksum mismatch: ${artifact.path}`);
+      if (official) {
+        if (!officialEvidence.has(artifact.kind)) officialEvidence.set(artifact.kind, []);
+        officialEvidence.get(artifact.kind).push({ path: artifact.path, bytes });
+      }
       if (artifact.kind === 'gil-readback') {
         assert.equal(artifact.path, 'BUILD.json', 'Native evidence must bind the original BUILD.json');
         assert.deepEqual(JSON.parse(bytes), build, 'Native evidence describes another manifest');
@@ -282,6 +393,7 @@ export function checkAcceptance(packageDir, build, report, { requireDelivery = f
         captures.set(filename, bytes);
       }
     }
+    if (official) checkOfficialEvidence(layer, build, device, officialEvidence);
     if (layer === 'simulator' && status === 'passed') {
       checkSimulatorEvidence(runtime, build);
       checkSimulatorCaptures(runtime, captures);
@@ -297,6 +409,7 @@ export function checkAcceptance(packageDir, build, report, { requireDelivery = f
   }
   if (requireGo) {
     assert.deepEqual(unsatisfied, [], 'Candidate still has unsatisfied gate layers');
+    checkNativeRuntimeEvidence(build);
     const owner = JSON.parse(fs.readFileSync(path.join(directory, 'OWNER.json')));
     const { sourceRevision, buildId, sha256: gilSha256 } = candidate;
     assert.ok(typeof owner.owner === 'string' && owner.owner.trim() &&
@@ -311,6 +424,14 @@ export function checkAcceptance(packageDir, build, report, { requireDelivery = f
     assert.match(String(download.artifactId), /^\d+$/);
     assert.equal(download.buildManifestSha256, sha256(fs.readFileSync(path.join(directory, 'BUILD.json'))),
       'GitHub download receipt must bind the original BUILD.json bytes');
+    if (!build.friendDuel) {
+      const { uiTopology, scripts } = download.nativeReadback ?? {};
+      assert.deepEqual(uiTopology, build.uiTopology, 'GitHub download contains another native root');
+      assert.ok(Array.isArray(scripts) && scripts.length === Object.keys(build.scriptSizes).length,
+        'GitHub download does not attest the native Lua sources');
+      assert.deepEqual(Object.fromEntries(scripts.map(({ name, sha256 }) => [name, sha256])), build.scriptHashes,
+        'GitHub download contains different native Lua sources');
+    }
   }
   return { verdict: requireGo ? 'GO' : 'NO-GO', unsatisfied, releaseProfile };
 }

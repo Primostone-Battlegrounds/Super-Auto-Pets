@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { buildTurtleSoloLayout, turtleSoloControlPath } from '../platform/turtle_layout.mjs';
 import { checkAcceptance, initialAcceptance, runtimeAcceptanceCases } from '../scripts/acceptance-gate.mjs';
 import { checkBuild, checkPullRequest, readDesign } from '../scripts/design-contract.mjs';
 
@@ -123,7 +124,24 @@ test('only the configured profile can freeze exact Owner-approved bytes', t => {
   const makeCandidate = (friendDuel, scope) => {
     const build = { ...design, sourceRevision: base, sha256: digest('example'),
       buildId: `${base.slice(0, 12)}-${'b'.repeat(32)}`, friendDuel,
-      controlCount: friendDuel ? 956 : 954, overlayControlCount: 244, totalControlCount: friendDuel ? 1200 : 1198 };
+      controlCount: friendDuel ? 956 : 996, overlayControlCount: friendDuel ? 244 : 0,
+      totalControlCount: friendDuel ? 1200 : 996, signals: ['AP_StageExit'],
+      ...(!friendDuel && { uiTopology: { mode: 'single-authored-root', name: 'AutoPetsTurtleV3',
+        containerId: 1073741845, rootId: 1073741846, rootCount: 1 } }) };
+    const { hostFlow, faults, simulatorFlow, simulatorHits, simulatorPaints, singleRootSimulatorFlow, officialFlow } = runtimeAcceptanceCases;
+    const flows = { arena: [...hostFlow], solo_room: [...hostFlow, 'standings', 'room_final_standings', 'food_aim_standings_restore'] };
+    if (!friendDuel) {
+      const entry = 'auto_pets_turtle_v3';
+      const names = [entry, 'turtle_art_pkg', 'turtle_client_pkg', 'turtle_engine_pkg'];
+      const sourceHashes = Object.fromEntries(names.map(name => [name, digest(name)]));
+      build.scriptSizes = Object.fromEntries(names.map(name => [name, name.length]));
+      build.scriptHashes = sourceHashes;
+      const observer = { schema: 1, entry, rootCount: 1, crossRootCalls: 0, auxiliaryMounts: 0,
+        buildStartup: `AUTO_PETS_BUILD sha=${base.slice(0, 12)} build=${build.buildId}`, sourceHashes,
+        flowModes: ['arena', 'solo_room'], flows };
+      build.runtimeReadback = { source: 'gil_readback', entry, uiTopology: build.uiTopology,
+        lua53: { ...observer, runtime: 'Lua 5.3' }, lua54: { ...observer, runtime: 'Lua 5.4' } };
+    }
     const manifest = JSON.stringify(build, null, 2) + '\n';
     write('BUILD.json', manifest);
     const report = initialAcceptance(build, manifest, scope);
@@ -134,14 +152,13 @@ test('only the configured profile can freeze exact Owner-approved bytes', t => {
     const pass = (layer, artifacts, device) => {
       report.layers[layer] = { status: 'passed', candidate: report.candidate, artifacts, device };
     };
-    const { hostFlow, faults, simulatorFlow, simulatorHits, simulatorPaints } = runtimeAcceptanceCases;
     const runs = ['Lua 5.3', 'Lua 5.4'].map(runtime => ({
-      schema: 1, runtime,
-      layout: { source: 'platform/turtle_layout.mjs', profile: 'solo', stage2AtStartup: false,
-        missingChild: 'nil', group1Nodes: 954, group2Nodes: 244 },
-      flows: { arena: [...hostFlow], solo_room: [...hostFlow, 'standings'] },
+      schema: 2, runtime,
+      layout: { source: 'platform/turtle_layout.mjs', profile: 'solo', mode: 'single-authored-root', rootCount: 1,
+        auxiliaryMounts: 0, missingChild: 'nil', group1Nodes: 996, group2Nodes: 0 },
+      flows: structuredClone(flows),
       faults: { ...structuredClone(faults), 'FI-09': { ...faults['FI-09'], throws: 1 } },
-      metrics: { idleFrames: 120, idleRootReads: 7, idleProjections: 0,
+      metrics: { idleFrames: 120, idleRootReads: 0, crossRootCalls: 0, idleProjections: 0,
         rerollProjections: 1, maxListenersPerEvent: 1, cursorListenersAfterDestroy: 0 },
     }));
     const recordRules = () => pass('rules', [evidence('dual-lua-run', 'rules.log', [
@@ -151,6 +168,7 @@ test('only the configured profile can freeze exact Owner-approved bytes', t => {
       'SAP_TURTLE_RESULT=passed', 'SAP_RULES_RESULT=passed', '',
     ].join('\n'))]);
     const canvases = ['1600x900', '1280x720'];
+    const { projection } = buildTurtleSoloLayout('AutoPetsTurtleV3', 'auto_pets_turtle_v3');
     const pngs = canvases.map(canvas => {
       const png = Buffer.alloc(24);
       png.write('89504e470d0a1a0a0000000d49484452', 'hex');
@@ -164,35 +182,59 @@ test('only the configured profile can freeze exact Owner-approved bytes', t => {
       mapSha256: build.sha256, sourceRevision: base, designVersion: design.designVersion, buildId: build.buildId,
       controlCount: build.controlCount, overlayControlCount: build.overlayControlCount,
       totalControlCount: build.totalControlCount,
-      overlayMount: { source: 'gil_readback', timing: 'late_after_entry_start', simulatedPlatformMount: true,
-        provesOfficialPlatformMount: false, pathFallback: false },
+      ...(friendDuel
+        ? { overlayMount: { source: 'gil_readback', timing: 'late_after_entry_start', simulatedPlatformMount: true,
+          provesOfficialPlatformMount: false, pathFallback: false } }
+        : { authoredRoot: { mode: 'single-authored-root', name: build.uiTopology.name, containerId: build.uiTopology.containerId,
+          authoredRootId: build.uiTopology.rootId, rootCount: 1, auxiliaryMounts: 0, pathFallback: false } }),
       captures: pngs.map(({ canvas, filename, png }) => ({ canvas, filename, bytes: png.length, assetWarnings: 0 })),
       modes: Object.fromEntries(['arena', 'solo_room'].map(mode => {
         const room = mode === 'solo_room';
         const checkpoints = [...simulatorFlow, ...(room ? ['standings', 'room_final_standings'] : [])];
+        if (!friendDuel) {
+          checkpoints.push(...singleRootSimulatorFlow);
+          if (room) checkpoints.push('food_aim_standings_restore');
+        }
+        function witness(path) {
+          if (friendDuel) return { path };
+          const projectionView = Object.keys(projection.views).find(view => turtleSoloControlPath(projection, view, path));
+          return { rolePath: path, rootId: build.uiTopology.rootId, runtimeRootId: 1, projectionView,
+            physicalPath: turtleSoloControlPath(projection, projectionView, path) };
+        }
         const hits = [...simulatorHits, room ? 'Stage/LobbyFront/BtnRoomHit' : 'Stage/LobbyFront/BtnArenaHit',
           ...(room ? ['Stage/TopHud/BtnStandingsHit'] : [])]
-          .map((path, index) => ({ path, controlId: index + 1, hitId: index + 1 }));
+          .map((path, index) => ({ ...witness(path), authoredControlId: index + 100, controlId: index + 1, hitId: index + 1 }));
         const paints = [...simulatorPaints, ...(room ? ['Stage2/StandingsTable/Row1Text', 'Stage2/StandingsTable/Row1Rank'] : [])]
-          .map((path, index) => ({ path, controlId: index + 1, paintedId: index + 1, activeInHierarchy: true, visibleLines: 1 }));
+          .map((path, index) => ({ ...witness(path), authoredControlId: index + 100, controlId: index + 1, paintedId: index + 1,
+            activeInHierarchy: true, visibleLines: 1 }));
         return [mode, { ok: true, canvases, byCanvas: Object.fromEntries(canvases.map(canvas =>
-          [canvas, structuredClone({ checkpoints, hits, paints })])) }];
+          [canvas, structuredClone({ checkpoints, hits, paints, rootId: build.uiTopology?.rootId, runtimeRootId: 1 })])) }];
       })),
     };
     const recordSimulator = () => pass('simulator', [evidence('runtime-receipt', 'sim.json', JSON.stringify(simulator)),
       ...pngs.map(({ filename, png }) => evidence('runtime-capture', filename, png))]);
     recordRules();
     recordSimulator();
-    const device = { clientVersion: 'client', hardware: 'device', observedAt: 'date', runId: 'run', buildId: build.buildId };
-    for (const layer of ['officialPc', 'officialMobile']) {
-      pass(layer, ['official-input-log', 'official-capture', 'device-review'].map(kind =>
-        evidence(kind, `${layer}/${kind}`)), device);
-    }
     const candidate = { sourceRevision: base, buildId: build.buildId, sha256: build.sha256 };
-    write('DOWNLOAD.json', JSON.stringify({ ...candidate, artifactId: '42', buildManifestSha256: digest(manifest) }));
+    const officialLog = `AUTO_PETS_BUILD sha=${base.slice(0, 12)} build=${build.buildId}\n`;
+    function recordOfficial(layer, log = officialLog, observations = officialFlow) {
+      const device = { clientVersion: 'client', hardware: 'device', observedAt: 'date', runId: layer, buildId: build.buildId };
+      const capture = `${layer}/capture.webm`;
+      const review = { candidate, runId: device.runId, observations: observations.map(id =>
+        ({ id, visible: true, hit: true, continued: true, capture })) };
+      pass(layer, [evidence('official-input-log', `${layer}/run.log`, log),
+        evidence('official-capture', capture), evidence('device-review', `${layer}/review.json`, JSON.stringify(review))], device);
+    }
+    recordOfficial('officialPc');
+    recordOfficial('officialMobile');
+    const nativeReadback = friendDuel ? undefined : {
+      uiTopology: build.uiTopology,
+      scripts: Object.entries(build.runtimeReadback.lua53.sourceHashes).map(([name, sha256]) => ({ name, sha256 })),
+    };
+    write('DOWNLOAD.json', JSON.stringify({ ...candidate, artifactId: '42', buildManifestSha256: digest(manifest), nativeReadback }));
     const check = () => checkAcceptance(root, build, report, { requireGo: true, scope });
     const checkDelivery = () => checkAcceptance(root, build, report, { requireDelivery: true, scope });
-    return { report, candidate, check, checkDelivery, manifest, runs, recordRules, simulator, recordSimulator };
+    return { report, candidate, check, checkDelivery, manifest, runs, recordRules, simulator, recordSimulator, recordOfficial };
   };
 
   const solo = makeCandidate(false, { friendDuel: false });
@@ -205,7 +247,7 @@ test('only the configured profile can freeze exact Owner-approved bytes', t => {
   solo.runs[0].faults['FI-12'] = recovery;
   solo.recordRules();
   const arena = solo.simulator.modes.arena.byCanvas['1280x720'];
-  const namingTitle = arena.paints.find(paint => paint.path === 'Stage2/Overlays/ModalTitle');
+  const namingTitle = arena.paints.find(paint => paint.rolePath === 'Stage2/Overlays/ModalTitle');
   namingTitle.activeInHierarchy = false;
   solo.recordSimulator();
   assert.throws(solo.checkDelivery, /arena 1280x720: ineffective projection at Stage2\/Overlays\/ModalTitle/);
@@ -215,11 +257,26 @@ test('only the configured profile can freeze exact Owner-approved bytes', t => {
   assert.throws(solo.checkDelivery, /arena 1280x720: no visible text at Stage2\/Overlays\/ModalTitle/);
   namingTitle.visibleLines = 1;
   solo.recordSimulator();
+  solo.simulator.authoredRoot.auxiliaryMounts = 1;
+  solo.recordSimulator();
+  assert.throws(solo.checkDelivery, /without auxiliary mounts/);
+  solo.simulator.authoredRoot.auxiliaryMounts = 0;
+  solo.recordSimulator();
+  solo.runs[1].layout.auxiliaryMounts = 1;
+  solo.recordRules();
+  assert.throws(solo.checkDelivery, /strict Host used an auxiliary mount/);
+  solo.runs[1].layout.auxiliaryMounts = 0;
+  solo.recordRules();
   assert.equal(solo.checkDelivery().releaseProfile, true);
   assert.throws(solo.check, /OWNER.json/);
   write('OWNER.json', JSON.stringify({ owner: 'Owner', approved: true, candidate: { ...solo.candidate, sha256: 'wrong' } }));
   assert.throws(solo.check, /another package/);
   write('OWNER.json', JSON.stringify({ owner: 'Owner', approved: true, candidate: solo.candidate }));
+  solo.recordOfficial('officialPc', 'AUTO_PETS_BUILD sha=000000000000 build=000000000000-00000000000000000000000000000000\n');
+  assert.throws(solo.check, /officialPc: raw startup log used another build/);
+  solo.recordOfficial('officialPc', undefined, ['petpedia_open_close']);
+  assert.throws(solo.check, /officialPc: missing settings_open_close/);
+  solo.recordOfficial('officialPc');
   assert.equal(solo.check().verdict, 'GO');
   write('BUILD.json', solo.manifest.trim());
   assert.throws(solo.check, /Evidence checksum mismatch/);

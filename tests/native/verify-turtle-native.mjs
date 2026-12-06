@@ -15,12 +15,15 @@ import {
   turtleOverlayInterface,
   turtleScript,
   turtleSeed,
+  turtleSoloSignals,
   turtleSoloGraphNames,
 } from '../../platform/turtle-native.mjs';
+import { assertSoloNativeScripts, verifySoloUiControls, verifySoloUiTopology, verifySoloUiWire } from '../../platform/turtle-native-topology.mjs';
 import {
   GIL_BUDGET_BYTES,
   MAX_DIRECT_CHILDREN,
   OVERLAY_WIDGET_BUDGET_CAP,
+  SOLO_WIDGET_BUDGET_CAP,
   TOTAL_WIDGET_BUDGET_CAP,
   WIDGET_BUDGET_CAP,
 } from '../../platform/turtle_layout.mjs';
@@ -139,10 +142,7 @@ for (const s of allScriptSpecs) {
   totalLuaBytes += bytes;
 }
 assert.ok(totalLuaBytes <= 800_000, `Total multi-script Lua exceeds 800KB budget (${totalLuaBytes})`);
-assert.ok(bundle.layoutMetrics.total <= WIDGET_BUDGET_CAP, `Primary control count exceeds ${WIDGET_BUDGET_CAP} budget (${bundle.layoutMetrics.total})`);
-assert.ok(bundle.overlayLayoutMetrics.total <= OVERLAY_WIDGET_BUDGET_CAP, `Overlay control count exceeds ${OVERLAY_WIDGET_BUDGET_CAP} budget (${bundle.overlayLayoutMetrics.total})`);
-assert.ok(bundle.totalControlCount <= TOTAL_WIDGET_BUDGET_CAP, `Combined dual-group control count exceeds ${TOTAL_WIDGET_BUDGET_CAP} budget (${bundle.totalControlCount})`);
-assert.ok(bundle.maxChildren <= MAX_DIRECT_CHILDREN, `Max children exceeds ${MAX_DIRECT_CHILDREN} budget (${bundle.maxChildren})`);
+const primaryControlCap = friendDuel ? WIDGET_BUDGET_CAP : SOLO_WIDGET_BUDGET_CAP;
 
 fs.mkdirSync(scratch, { recursive: true });
 const workspace = fs.mkdtempSync(path.join(fs.realpathSync(scratch), 'auto-pets-turtle-v4-'));
@@ -263,19 +263,24 @@ for (const s of allScriptSpecs) {
 const builtPrimary = await stage('scene_add_client_ui', {
   ...bundle.layout,
   script: { name: turtleScript, values: { seed: turtleSeed } },
-  outputName: 'super-auto-pets-turtle-v3-primary',
+  outputName: bundle.overlayLayout ? 'super-auto-pets-turtle-v3-primary' : 'super-auto-pets-turtle-v3',
 });
 assert.equal(builtPrimary.offPhoneCanvas, undefined, `Primary offPhoneCanvas detected: ${JSON.stringify(builtPrimary.offPhoneCanvas)}`);
 const builtPrimaryCount = (builtPrimary.controls?.length ?? 0) + 1;
-assert.ok(builtPrimaryCount <= WIDGET_BUDGET_CAP, `Primary built control count exceeds ${WIDGET_BUDGET_CAP} budget: ${builtPrimaryCount}`);
+assert.equal(builtPrimaryCount, bundle.layoutMetrics.total, 'Primary build differs from the authored outline');
+assert.ok(builtPrimaryCount <= primaryControlCap, `Primary built control count exceeds ${primaryControlCap} budget: ${builtPrimaryCount}`);
 
-const builtOverlay = await stage('scene_add_client_ui', {
-  ...bundle.overlayLayout,
-  outputName: 'super-auto-pets-turtle-v3',
-});
-assert.equal(builtOverlay.offPhoneCanvas, undefined, `Overlay offPhoneCanvas detected: ${JSON.stringify(builtOverlay.offPhoneCanvas)}`);
-const builtOverlayCount = (builtOverlay.controls?.length ?? 0) + 1;
-assert.ok(builtOverlayCount <= OVERLAY_WIDGET_BUDGET_CAP, `Overlay built control count exceeds ${OVERLAY_WIDGET_BUDGET_CAP} budget: ${builtOverlayCount}`);
+let builtOverlayCount = 0;
+if (bundle.overlayLayout) {
+  const builtOverlay = await stage('scene_add_client_ui', {
+    ...bundle.overlayLayout,
+    outputName: 'super-auto-pets-turtle-v3',
+  });
+  assert.equal(builtOverlay.offPhoneCanvas, undefined, `Overlay offPhoneCanvas detected: ${JSON.stringify(builtOverlay.offPhoneCanvas)}`);
+  builtOverlayCount = (builtOverlay.controls?.length ?? 0) + 1;
+  assert.equal(builtOverlayCount, bundle.overlayLayoutMetrics.total, 'Overlay build differs from the authored outline');
+  assert.ok(builtOverlayCount <= OVERLAY_WIDGET_BUDGET_CAP, `Overlay built control count exceeds ${OVERLAY_WIDGET_BUDGET_CAP} budget: ${builtOverlayCount}`);
+}
 const builtTotalCount = builtPrimaryCount + builtOverlayCount;
 assert.ok(builtTotalCount <= TOTAL_WIDGET_BUDGET_CAP, `Combined built control count exceeds ${TOTAL_WIDGET_BUDGET_CAP} budget: ${builtTotalCount}`);
 const builtControlCount = builtPrimaryCount;
@@ -320,8 +325,9 @@ assert.deepEqual(
 // Public 8-player online signals must NEVER exist in any build.
 for (const signal of registered.signals) assert.doesNotMatch(signal, /^AP_(?:Room|Eight)/u);
 if (!friendDuel) {
+  assert.deepEqual(registered.signals.filter(name => name.startsWith('AP_')).sort(), Object.keys(turtleSoloSignals).sort());
   for (const signal of registered.signals) {
-    assert.doesNotMatch(signal, /^AP_(?:Duel|GameLobby|GameChooseMode|AuthAction|SessionToken|MatchUpdate)/u);
+    assert.doesNotMatch(signal, /^AP_(?:Duel|GameLobby|GameChooseMode|AuthAction|SessionToken|MatchUpdate|Stage2)/u);
   }
 }
 
@@ -372,6 +378,12 @@ const decodedGraphs = new Map(Object.entries(ids).map(([key, id]) => {
   const [{ field }] = graphIndex.get(id);
   return [key, nodeGraphMessage.decode(payload.subarray(field.dataStart, field.dataEnd)).nodes];
 }));
+if (!friendDuel) {
+  for (const nodes of decodedGraphs.values()) {
+    assert.ok(nodes.every(node => node.genericId?.nodeId !== 384 && node.concreteId?.nodeId !== 384),
+      'A native UI activation probe leaked into the formal solo graph');
+  }
+}
 const lobbyNodes = decodedGraphs.get('lobby');
 const lobbyNodesByIndex = new Map(lobbyNodes.map(node => [node.nodeIndex, node]));
 const inPin = (node, index) => node.pins.find(pin => pin.i1?.kind === 3 && pin.i1.index === index);
@@ -547,31 +559,41 @@ for (const { name, source } of scripts) {
       `Friend duel/bridge code leaked in solo build ${name}`);
   }
 }
+if (!friendDuel) assertSoloNativeScripts(scripts);
 if (identified) {
   assert.ok(scripts.find(s => s.name === turtleScript).source.includes(buildStartupLog), 'Client build identity missing');
 }
 
-const { interface: ui, ids: controlIds } = await call('scene_get_client_ui', { ui: turtleInterface });
-const { interface: overlayUi, ids: overlayIds } = await call('scene_get_client_ui', { ui: turtleOverlayInterface });
+const primaryReadback = await call('scene_get_client_ui', { ui: turtleInterface });
+const { interface: ui, ids: controlIds } = primaryReadback;
 assert.equal(Object.keys(controlIds).length - 1, builtPrimaryCount, 'Primary GIL readback control count mismatch');
-assert.equal(Object.keys(overlayIds).length - 1, builtOverlayCount, 'Overlay GIL readback control count mismatch');
-const modeHits = Object.keys(controlIds).filter(name => /^Stage\/LobbyFront\/Btn(?:Arena|Duel|Room)Hit$/u.test(name)).sort();
+const modeHits = friendDuel
+  ? Object.keys(controlIds).filter(name => /^Stage\/LobbyFront\/Btn(?:Arena|Duel|Room)Hit$/u.test(name)).sort()
+  : verifySoloUiControls(primaryReadback, bundle.projection);
 assert.deepEqual(modeHits, buildConfig.lobbyModeHits, 'Lobby mode hit controls must match compile-time friendDuel switch');
-// Both Friend OFF and Friend ON MUST preserve all 6 Baton 2 Turtle Pack Petpedia tabs under Stage2!
-const tabs = Object.keys(overlayIds).filter(name => /^Stage2\/PetpediaFront\/CodexTabs\/Tab\w+Hit$/u.test(name)).sort();
-assert.deepEqual(tabs, [
-  'Stage2/PetpediaFront/CodexTabs/TabAllHit',
-  'Stage2/PetpediaFront/CodexTabs/TabFoodsHit',
-  'Stage2/PetpediaFront/CodexTabs/TabPerksHit',
-  'Stage2/PetpediaFront/CodexTabs/TabPetsHit',
-  'Stage2/PetpediaFront/CodexTabs/TabRareHit',
-  'Stage2/PetpediaFront/CodexTabs/TabTokensHit',
-]);
 assert.deepEqual(ui.scripts, [{ name: turtleScript, values: { seed: turtleSeed } }]);
-assert.deepEqual(overlayUi.scripts ?? [], [], 'AutoPetsTurtleV3Overlay must be scriptless (0 scripts)');
 for (const f of ['showCursor', 'blockCursor', 'blockKeys']) {
   assert.equal(Boolean(ui[f]), Boolean(bundle.layout[f]), `primary.${f}`);
-  assert.equal(Boolean(overlayUi[f]), Boolean(bundle.overlayLayout[f]), `overlay.${f}`);
+}
+const interfaceInventory = await call('scene_list_interface');
+const petpediaTabs = ['All', 'Foods', 'Perks', 'Pets', 'Rare', 'Tokens'];
+let uiTopology;
+if (friendDuel) {
+  assert.deepEqual(interfaceInventory.clientInterfaces.map(({ name }) => name).sort(), [turtleInterface, turtleOverlayInterface].sort());
+  const { interface: overlayUi, ids: overlayIds } = await call('scene_get_client_ui', { ui: turtleOverlayInterface });
+  assert.equal(Object.keys(overlayIds).length - 1, builtOverlayCount, 'Overlay GIL readback control count mismatch');
+  const tabs = Object.keys(overlayIds).filter(name => /^Stage2\/PetpediaFront\/CodexTabs\/Tab\w+Hit$/u.test(name)).sort();
+  assert.deepEqual(tabs, petpediaTabs.map(tab => `Stage2/PetpediaFront/CodexTabs/Tab${tab}Hit`));
+  assert.deepEqual(overlayUi.scripts ?? [], [], 'AutoPetsTurtleV3Overlay must be scriptless (0 scripts)');
+  for (const f of ['showCursor', 'blockCursor', 'blockKeys']) {
+    assert.equal(Boolean(overlayUi[f]), Boolean(bundle.overlayLayout[f]), `overlay.${f}`);
+  }
+} else {
+  const verified = verifySoloUiTopology(interfaceInventory, primaryReadback);
+  assert.equal(verified.total, builtPrimaryCount, 'Single-root readback does not match the assembled control count');
+  assert.equal(verified.maxChildren, bundle.maxChildren, 'Single-root readback does not match the authored child count');
+  uiTopology = verified.topology;
+  verifySoloUiWire(gilBytes, { container, fields, one }, uiTopology);
 }
 
 const diagnosticsScoped = await call('scene_check_client', { scripts: expectedScriptNames });
@@ -731,6 +753,44 @@ const run54 = execFileSync(lua54, ['-E', readbackScript], { cwd: workspace, enco
 assert.equal(run53, run54, `Lua 5.3 and Lua 5.4 readback diverged:\n5.3: ${run53}\n5.4: ${run54}`);
 assert.match(run53, new RegExp(`^TURTLE_READBACK_OK friendDuel=${friendDuel} modules=${turtleModules.length} client=${bundle.clientModules.length} pets=60 rare=1 tokens=7 foods=27 perks=11 art=106 `));
 
+let runtimeReadback;
+const scriptHashes = uiTopology && Object.fromEntries(scripts.map(({ name, source }) => [name, sha256(source)]));
+if (uiTopology && identified) {
+  const payloadPath = path.join(workspace, 'ui-runtime-readback.json');
+  const runner = fileURLToPath(new URL('./run-turtle-runtime.mjs', import.meta.url));
+  const evidencePrefix = 'SAP_RUNTIME_READBACK=';
+  fs.writeFileSync(payloadPath, JSON.stringify({
+    ui,
+    scripts: scripts.map(({ name, source }) => ({ name, source })),
+    uiTopology,
+  }));
+  const [lua53Receipt, lua54Receipt] = [lua53, lua54].map((runtime, index) => {
+    const log = execFileSync(process.execPath, [runner, runtime, '--gil-readback', payloadPath, '--flows'], {
+      cwd: workspace, encoding: 'utf8', timeout: 90_000,
+    });
+    fs.writeFileSync(path.join(workspace, `ui-runtime-readback-${index ? '54' : '53'}.log`), log);
+    const markers = log.split('\n').filter(line => line.startsWith(evidencePrefix));
+    assert.equal(markers.length, 1, 'Actual GIL entry must emit one strict Host readback receipt');
+    const receipt = JSON.parse(markers[0].slice(evidencePrefix.length));
+    assert.equal(receipt.schema, 1);
+    assert.equal(receipt.runtime, index ? 'Lua 5.4' : 'Lua 5.3');
+    assert.equal(receipt.entry, turtleScript);
+    assert.equal(receipt.rootCount, 1);
+    assert.equal(receipt.crossRootCalls, 0);
+    assert.equal(receipt.auxiliaryMounts, 0);
+    assert.equal(receipt.buildStartup, buildStartupLog, 'Actual GIL entry did not execute this build identity');
+    assert.deepEqual(receipt.sourceHashes, scriptHashes, 'Actual GIL entry did not load the extracted script chunks');
+    assert.deepEqual([...receipt.flowModes].sort(), ['arena', 'solo_room']);
+    return receipt;
+  });
+  const { runtime: _lua53, ...observed53 } = lua53Receipt;
+  const { runtime: _lua54, ...observed54 } = lua54Receipt;
+  assert.deepEqual(observed53, observed54, 'Actual GIL entry flow diverged across Lua versions');
+  runtimeReadback = {
+    source: 'gil_readback', entry: turtleScript, uiTopology, lua53: lua53Receipt, lua54: lua54Receipt,
+  };
+}
+
 assert.equal(sha256(fs.readFileSync(fixture)), fixtureHash);
 assert.equal(sha256(fs.readFileSync(input)), fixtureHash);
 
@@ -774,6 +834,8 @@ const build = {
   maxChildren: bundle.maxChildren,
   primaryMaxChildren: bundle.layoutMetrics.maxChildren,
   overlayMaxChildren: bundle.overlayLayoutMetrics.maxChildren,
+  ...(uiTopology && { uiTopology, scriptHashes }),
+  ...(runtimeReadback && { runtimeReadback }),
   totalLuaBytes,
   scriptSizes,
   players,
@@ -806,7 +868,10 @@ fs.writeFileSync(path.join(output, 'SHA256SUMS'),
 console.log(`Turtle v4 GIL: ${path.join(output, gil)} (${hash})`);
 console.log(`Config: friendDuel=${friendDuel}, players=${players.min}..${players.max}, stageGuid=${attached.guid}, modes=${buildConfig.modes.join(',')}`);
 console.log(`Achievements: ${achievementRegistration} (query644=${queryAchNodes.length}, set645=${setAchNodes.length}, serials=${boundSerials.map(s => s.serial).join(',')})`);
-console.log(`Controls: G1=${builtPrimaryCount}/${WIDGET_BUDGET_CAP} (maxCh=${bundle.layoutMetrics.maxChildren}), G2=${builtOverlayCount}/${OVERLAY_WIDGET_BUDGET_CAP} (maxCh=${bundle.overlayLayoutMetrics.maxChildren}), Total=${builtTotalCount}/${TOTAL_WIDGET_BUDGET_CAP}, GIL=${(inspected.bytes / 1024).toFixed(1)}KB`);
+const controlSummary = friendDuel
+  ? `G1=${builtPrimaryCount}/${primaryControlCap}, G2=${builtOverlayCount}/${OVERLAY_WIDGET_BUDGET_CAP}, Total=${builtTotalCount}/${TOTAL_WIDGET_BUDGET_CAP}`
+  : `single root=${builtPrimaryCount}/${primaryControlCap}`;
+console.log(`Controls: ${controlSummary}, maxChildren=${bundle.maxChildren}/${MAX_DIRECT_CHILDREN}, GIL=${(inspected.bytes / 1024).toFixed(1)}KB`);
 console.log(`Graphs (${graphs.length}):`, graphs.map(g => `${g.name}=${g.nodeCount}n/${g.editorCount}w`).join(', '));
 console.log(`Signals (${Object.keys(online.signals).length}): ${Object.keys(online.signals).sort().join(', ')}`);
 console.log(`Scripts (${totalLuaBytes} B):`, scriptSizes);

@@ -3,9 +3,12 @@ import fs from 'node:fs';
 import {
   buildTurtleLayout,
   buildTurtleOverlayLayout,
+  buildTurtleSoloLayout,
   countLayoutMetrics,
   MAX_DIRECT_CHILDREN,
   OVERLAY_WIDGET_BUDGET_CAP,
+  serializeTurtleSoloProjection,
+  SOLO_WIDGET_BUDGET_CAP,
   TOTAL_WIDGET_BUDGET_CAP,
   WIDGET_BUDGET_CAP,
 } from './turtle_layout.mjs';
@@ -77,7 +80,7 @@ export const artModules = [
   'turtle_portrait_renderer',
 ];
 
-export const soloUiModules = [
+const sharedUiModules = [
   'turtle_achievements',
   'turtle_ui_common',
   'turtle_shop_juice',
@@ -86,9 +89,11 @@ export const soloUiModules = [
   'turtle_ui_overlays',
 ];
 
+export const soloUiModules = [...sharedUiModules, 'turtle_ui_single_root'];
+
 export const uiModules = [
   'turtle_online_bridge',
-  ...soloUiModules,
+  ...sharedUiModules,
   'turtle_ui_online',
 ];
 
@@ -165,7 +170,11 @@ function readLuaSource(relativePath, friendDuel) {
     .replace(/^[ \t]*-- BEGIN FRIEND DUEL\n([\s\S]*?)^[ \t]*-- END FRIEND DUEL\n/gmu,
       (_, friendCode) => friendDuel ? friendCode : '')
     .replace(/^[ \t]*-- BEGIN DIAGNOSTIC DUEL\n([\s\S]*?)^[ \t]*-- END DIAGNOSTIC DUEL\n/gmu,
-      (_, diagnosticCode) => friendDuel ? diagnosticCode : '');
+      (_, diagnosticCode) => friendDuel ? diagnosticCode : '')
+    .replace(/^[ \t]*-- BEGIN SOLO SINGLE ROOT\n([\s\S]*?)^[ \t]*-- END SOLO SINGLE ROOT\n/gmu,
+      (_, soloCode) => friendDuel ? '' : soloCode)
+    .replace(/^[ \t]*-- BEGIN LEGACY OVERLAY\n([\s\S]*?)^[ \t]*-- END LEGACY OVERLAY\n/gmu,
+      (_, overlayCode) => friendDuel ? overlayCode : '');
 }
 
 function rewriteRequires(source, relativePath, parse, validModules, loaderName) {
@@ -291,8 +300,7 @@ function buildPackageScript(moduleList, validSet, parse, preamble, epilogue, { f
 }
 
 export function turtleLayout(opts = {}) {
-  const friendDuel = resolveFriendDuel(opts);
-  return buildTurtleLayout(turtleInterface, turtleScript, { friendDuel });
+  return turtleLayouts(opts).primary;
 }
 
 export function turtleOverlayLayout() {
@@ -300,14 +308,19 @@ export function turtleOverlayLayout() {
 }
 
 export function turtleLayouts(opts = {}) {
-  return {
-    primary: turtleLayout(opts),
-    overlay: turtleOverlayLayout(),
-  };
+  if (resolveFriendDuel(opts)) {
+    return {
+      primary: buildTurtleLayout(turtleInterface, turtleScript, { friendDuel: true }),
+      overlay: turtleOverlayLayout(),
+    };
+  }
+  const { layout, projection } = buildTurtleSoloLayout(turtleInterface, turtleScript);
+  return { primary: layout, projection };
 }
 
 export function bundleTurtlePackages(parse, buildStartupLog, opts = {}) {
   const friendDuel = resolveFriendDuel(opts);
+  const projection = friendDuel ? undefined : opts.projection ?? turtleLayouts({ friendDuel }).projection;
   const activeEngineModules = friendDuel ? engineAndStateModules : soloEngineAndStateModules;
   const activeUiModules = friendDuel ? uiModules : soloUiModules;
   const artSet = new Set(artModules);
@@ -418,6 +431,10 @@ export function bundleTurtlePackages(parse, buildStartupLog, opts = {}) {
       '    ui_shop = loadPkgModule("turtle_ui_shop"),',
       '    ui_battle = loadPkgModule("turtle_ui_battle"),',
       '    ui_overlays = loadPkgModule("turtle_ui_overlays"),',
+      ...(!friendDuel ? [
+        '    ui_single_root = loadPkgModule("turtle_ui_single_root"),',
+        `    solo_projection = ${serializeTurtleSoloProjection(projection)},`,
+      ] : []),
       ...(friendDuel ? ['    ui_online = loadPkgModule("turtle_ui_online"),'] : []),
       '}',
     ].join('\n'),
@@ -448,31 +465,32 @@ export function bundleTurtlePackages(parse, buildStartupLog, opts = {}) {
 
 export function nativeTurtle(parse, { friendDuel, buildProfile, formal, buildStartupLog } = {}) {
   const enableFriendDuel = resolveFriendDuel({ friendDuel, buildProfile, formal });
-  const layout = turtleLayout({ friendDuel: enableFriendDuel });
-  const overlayLayout = turtleOverlayLayout();
+  const { primary: layout, overlay: overlayLayout, projection } = turtleLayouts({ friendDuel: enableFriendDuel });
   const layoutMetrics = countLayoutMetrics(layout);
-  const overlayLayoutMetrics = countLayoutMetrics(overlayLayout);
+  const overlayLayoutMetrics = overlayLayout ? countLayoutMetrics(overlayLayout) : { total: 0, maxChildren: 0 };
   const totalControlCount = layoutMetrics.total + overlayLayoutMetrics.total;
   const maxChildren = Math.max(layoutMetrics.maxChildren, overlayLayoutMetrics.maxChildren);
-  // Both groups share the 1,200 physical-control allocation and the 48-child parent limit.
-  assert.ok(layoutMetrics.total <= WIDGET_BUDGET_CAP, `Primary layout exceeds ${WIDGET_BUDGET_CAP} control budget (${layoutMetrics.total})`);
-  assert.ok(overlayLayoutMetrics.total <= OVERLAY_WIDGET_BUDGET_CAP, `Overlay layout exceeds ${OVERLAY_WIDGET_BUDGET_CAP} control budget (${overlayLayoutMetrics.total})`);
-  assert.ok(totalControlCount <= TOTAL_WIDGET_BUDGET_CAP, `Combined two-group layout exceeds ${TOTAL_WIDGET_BUDGET_CAP} control budget (${totalControlCount})`);
+  const controlCap = enableFriendDuel ? WIDGET_BUDGET_CAP : SOLO_WIDGET_BUDGET_CAP;
+  assert.ok(layoutMetrics.total <= controlCap, `Primary layout exceeds ${controlCap} control budget (${layoutMetrics.total})`);
+  if (overlayLayout) {
+    assert.ok(overlayLayoutMetrics.total <= OVERLAY_WIDGET_BUDGET_CAP, `Overlay layout exceeds ${OVERLAY_WIDGET_BUDGET_CAP} control budget (${overlayLayoutMetrics.total})`);
+    assert.ok(totalControlCount <= TOTAL_WIDGET_BUDGET_CAP, `Combined two-group layout exceeds ${TOTAL_WIDGET_BUDGET_CAP} control budget (${totalControlCount})`);
+  }
   assert.ok(maxChildren <= MAX_DIRECT_CHILDREN, `Container exceeds ${MAX_DIRECT_CHILDREN} child budget (${maxChildren})`);
-  const { libraryScripts, entrySource } = bundleTurtlePackages(parse, buildStartupLog, { friendDuel: enableFriendDuel });
+  const { libraryScripts, entrySource } = bundleTurtlePackages(parse, buildStartupLog, { friendDuel: enableFriendDuel, projection });
   const totalLuaBytes = [...libraryScripts, { source: entrySource }]
     .reduce((sum, item) => sum + Buffer.byteLength(item.source, 'utf8'), 0);
   assert.ok(totalLuaBytes <= 800_000, `Total multi-script Lua exceeds 800KB budget (${totalLuaBytes} B)`);
   return {
     interface: turtleInterface,
-    overlayInterface: turtleOverlayInterface,
+    ...(overlayLayout && { overlayInterface: turtleOverlayInterface, overlayLayout }),
     script: turtleScript,
     seed: turtleSeed,
     friendDuel: enableFriendDuel,
     modules: [...turtleModules],
     clientModules: [...(enableFriendDuel ? clientModules : soloClientModules)],
     layout,
-    overlayLayout,
+    projection,
     layoutMetrics,
     overlayLayoutMetrics,
     totalControlCount,

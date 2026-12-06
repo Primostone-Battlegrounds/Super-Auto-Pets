@@ -196,8 +196,10 @@ function M.opt_path(parent, path)
     return ok and node or nil
 end
 
-function M.refresh_overlay_stage(stage)
+function M.refresh_overlay_stage(stage, local_panels)
     if not stage then overlay_stage = nil; return end
+    if local_panels then overlay_stage = local_panels; return overlay_stage end
+    -- BEGIN LEGACY OVERLAY
     if not game or type(game.GetClientUIRoots) ~= "function" then
         -- Lua renderer unit hosts can still mount the pre-split layout under Stage.
         overlay_stage = M.opt_child(stage, "Overlays") and stage or nil
@@ -210,6 +212,7 @@ function M.refresh_overlay_stage(stage)
             if s2 and M.is_displayed(root) and M.is_displayed(s2) then overlay_stage = s2; return s2 end
         end
     end
+    -- END LEGACY OVERLAY
     overlay_stage = nil
 end
 
