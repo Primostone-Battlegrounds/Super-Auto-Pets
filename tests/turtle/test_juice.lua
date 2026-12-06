@@ -682,6 +682,28 @@ eq(bctrl.plan.pace, "comfortable")
 eq(bctrl.plan.tailMs, 780)
 eq(bctrl.total_ms, bctrl.plan.endMs + 780)
 
+do
+    local intro = battle_ctrl_mod.new()
+    assert(intro:load(battle.events))
+    eq(intro:view_model().intro_alpha, 1)
+    intro:update(0.520)
+    eq(intro:view_model().intro_alpha, 1)
+    intro:update(0.350)
+    near(intro:view_model().intro_alpha, 0.5)
+    assert(intro:set_paused(true))
+    intro:update(1)
+    near(intro:view_model().intro_alpha, 0.5)
+    intro:set_paused(false)
+    intro:update(0.070)
+    eq(intro:view_model().intro_alpha, nil)
+    intro:restart()
+    eq(intro:view_model().intro_alpha, 1)
+    intro:skip_to_end()
+    eq(intro:view_model().intro_alpha, nil)
+    assert(intro:load({}))
+    eq(intro:view_model().intro_alpha, nil)
+end
+
 -- 11. Group B KO Flyout, UID Lifecycle, Simultaneous Deaths, Summon Isolation & Playback Parity
 -- 11a. Mutual lethal clash: continuous launch from impact pose (zero snap), 425 logical (~435px) travel, 520 deg spin, 420ms arc, zero double-death
 do

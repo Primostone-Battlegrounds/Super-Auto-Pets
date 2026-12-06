@@ -432,8 +432,19 @@ function controller:view_model()
     for i = 1, #(self.pending_sounds or {}) do cues[i] = self.pending_sounds[i] end
     local ev_type = self.frame and self.frame.event and self.frame.event.type or nil
     local hud_phase = (self.finished or ev_type == "result") and "post" or "pre"
+    -- BEGIN SOLO SINGLE ROOT
+    local intro_alpha
+    local start = self.plan.beats[1]
+    if start and start.primaryKind == "start" and self.clock_ms < start.endMs then
+        local cfg = self.plan.cfg
+        intro_alpha = math.min(1, (start.endMs - self.clock_ms) / (cfg.entryMs - cfg.startFadeAt))
+    end
+    -- END SOLO SINGLE ROOT
     return {
         active = true,
+        -- BEGIN SOLO SINGLE ROOT
+        intro_alpha = intro_alpha,
+        -- END SOLO SINGLE ROOT
         finished = self.finished,
         paused = self.paused,
         auto_play = self.auto_play == true,
