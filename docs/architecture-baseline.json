@@ -1,0 +1,2797 @@
+{
+  "schema": 1,
+  "revision": "964686d1eabfd9d239ae192483879b2e30be08dc",
+  "node": "v24.19.0",
+  "parsers": {
+    "acorn": "8.15.0",
+    "luaparse": "0.3.1"
+  },
+  "tool": {
+    "check-quality.mjs": "1ce4b31ea9ae3075ec912f65c34f639896d17e1d55b300f8ccfefbac86b55d3a",
+    "quality/measure.mjs": "c3468bed37fe114ce6e784df8807a27ddc390f1c2fd3cfeea2fbd56e8ac97f3a",
+    "quality/rules.json": "7b74db0c2caa5b2812ceffa583c50dbc87a5d99f6dad456ba809618795df14d3",
+    "quality/package-lock.json": "39183114a80f11ec342c7bf3420e62ac62393f96c445be9f9fdb2de975fe2e33"
+  },
+  "files": {
+    "production": {
+      "files": 143,
+      "bytes": 2107719
+    },
+    "other": {
+      "files": 1,
+      "bytes": 201
+    },
+    "docs": {
+      "files": 151,
+      "bytes": 1191646
+    },
+    "asset": {
+      "files": 210,
+      "bytes": 29647568
+    },
+    "test": {
+      "files": 98,
+      "bytes": 1514104
+    }
+  },
+  "lfs": [],
+  "lua": {
+    "platform/turtle_achievements.lua": {
+      "lines": 151,
+      "bytes": 6064,
+      "layer": "adapter",
+      "warnings": [],
+      "functionCount": 10,
+      "maxSpan": 147,
+      "maxComplexity": 40,
+      "overComplexity": [
+        {
+          "name": "is_real_play_context",
+          "line": 35,
+          "span": 10,
+          "complexity": 17
+        },
+        {
+          "name": "M.new/api.evaluate",
+          "line": 79,
+          "span": 49,
+          "complexity": 40
+        }
+      ]
+    },
+    "platform/turtle_battle_controller.lua": {
+      "lines": 382,
+      "bytes": 12277,
+      "layer": "presentation",
+      "warnings": [],
+      "functionCount": 23,
+      "maxSpan": 381,
+      "maxComplexity": 21,
+      "overComplexity": [
+        {
+          "name": "enrich_side",
+          "line": 57,
+          "span": 27,
+          "complexity": 21
+        },
+        {
+          "name": "controller:view_model",
+          "line": 314,
+          "span": 67,
+          "complexity": 19
+        }
+      ]
+    },
+    "platform/turtle_client_state.lua": {
+      "lines": 861,
+      "bytes": 43771,
+      "layer": "session",
+      "warnings": [],
+      "functionCount": 93,
+      "maxSpan": 858,
+      "maxComplexity": 43,
+      "overComplexity": [
+        {
+          "name": "has_affordable_pet",
+          "line": 39,
+          "span": 10,
+          "complexity": 19
+        },
+        {
+          "name": "has_legal_affordable_food",
+          "line": 50,
+          "span": 17,
+          "complexity": 17
+        },
+        {
+          "name": "build_coach_vm",
+          "line": 68,
+          "span": 41,
+          "complexity": 23
+        },
+        {
+          "name": "client.new",
+          "line": 127,
+          "span": 50,
+          "complexity": 16
+        },
+        {
+          "name": "client:set_petpedia_filter",
+          "line": 275,
+          "span": 14,
+          "complexity": 16
+        },
+        {
+          "name": "client:update_settings",
+          "line": 315,
+          "span": 35,
+          "complexity": 28
+        },
+        {
+          "name": "load_room_round_result",
+          "line": 381,
+          "span": 27,
+          "complexity": 24
+        },
+        {
+          "name": "sync_team_name",
+          "line": 414,
+          "span": 16,
+          "complexity": 17
+        },
+        {
+          "name": "client:room_battle_starting",
+          "line": 442,
+          "span": 13,
+          "complexity": 18
+        },
+        {
+          "name": "client:request_battle",
+          "line": 464,
+          "span": 18,
+          "complexity": 20
+        },
+        {
+          "name": "client:confirm_team_name",
+          "line": 497,
+          "span": 42,
+          "complexity": 21
+        },
+        {
+          "name": "record_settlement_progress",
+          "line": 540,
+          "span": 24,
+          "complexity": 21
+        },
+        {
+          "name": "client:next_round",
+          "line": 641,
+          "span": 33,
+          "complexity": 20
+        },
+        {
+          "name": "client:sync_server_state",
+          "line": 712,
+          "span": 58,
+          "complexity": 43
+        },
+        {
+          "name": "client:view_model",
+          "line": 811,
+          "span": 49,
+          "complexity": 34
+        }
+      ]
+    },
+    "platform/turtle_online_bridge.lua": {
+      "lines": 899,
+      "bytes": 53649,
+      "layer": "adapter",
+      "warnings": [],
+      "functionCount": 81,
+      "maxSpan": 895,
+      "maxComplexity": 225,
+      "overComplexity": [
+        {
+          "name": "valid_lobby_reply",
+          "line": 41,
+          "span": 18,
+          "complexity": 35
+        },
+        {
+          "name": "valid_lifecycle",
+          "line": 60,
+          "span": 12,
+          "complexity": 35
+        },
+        {
+          "name": "M.build_wire_codec",
+          "line": 73,
+          "span": 19,
+          "complexity": 23
+        },
+        {
+          "name": "M.decode_formation",
+          "line": 107,
+          "span": 17,
+          "complexity": 21
+        },
+        {
+          "name": "M.decode_shop_wire",
+          "line": 125,
+          "span": 41,
+          "complexity": 34
+        },
+        {
+          "name": "M.encode_shop_action",
+          "line": 167,
+          "span": 15,
+          "complexity": 34
+        },
+        {
+          "name": "M.new/send_lobby",
+          "line": 257,
+          "span": 45,
+          "complexity": 25
+        },
+        {
+          "name": "M.new/on_lobby",
+          "line": 355,
+          "span": 170,
+          "complexity": 225
+        },
+        {
+          "name": "M.new/verify_replay",
+          "line": 531,
+          "span": 14,
+          "complexity": 16
+        },
+        {
+          "name": "M.new/on_duel_snapshot",
+          "line": 581,
+          "span": 44,
+          "complexity": 66
+        },
+        {
+          "name": "M.new/on_session_token",
+          "line": 639,
+          "span": 17,
+          "complexity": 21
+        },
+        {
+          "name": "M.new/send_mutating",
+          "line": 667,
+          "span": 24,
+          "complexity": 16
+        },
+        {
+          "name": "M.new/api.request_exit_stage",
+          "line": 725,
+          "span": 21,
+          "complexity": 17
+        },
+        {
+          "name": "M.new/api.update",
+          "line": 818,
+          "span": 25,
+          "complexity": 34
+        },
+        {
+          "name": "M.new/api.lobby_state",
+          "line": 843,
+          "span": 21,
+          "complexity": 21
+        },
+        {
+          "name": "M.new/api.cancel_pending",
+          "line": 871,
+          "span": 18,
+          "complexity": 20
+        }
+      ]
+    },
+    "platform/turtle_petpedia.lua": {
+      "lines": 466,
+      "bytes": 26684,
+      "layer": "presentation",
+      "warnings": [],
+      "functionCount": 22,
+      "maxSpan": 465,
+      "maxComplexity": 87,
+      "overComplexity": [
+        {
+          "name": "petpedia.keyword_hint_for",
+          "line": 87,
+          "span": 22,
+          "complexity": 19
+        },
+        {
+          "name": "make_entry",
+          "line": 146,
+          "span": 31,
+          "complexity": 29
+        },
+        {
+          "name": "petpedia.build_index",
+          "line": 178,
+          "span": 81,
+          "complexity": 35
+        },
+        {
+          "name": "petpedia.build_index/reg_release",
+          "line": 213,
+          "span": 19,
+          "complexity": 23
+        },
+        {
+          "name": "petpedia.list",
+          "line": 285,
+          "span": 30,
+          "complexity": 22
+        },
+        {
+          "name": "build_hints",
+          "line": 362,
+          "span": 37,
+          "complexity": 40
+        },
+        {
+          "name": "petpedia.build_tooltip",
+          "line": 400,
+          "span": 65,
+          "complexity": 87
+        }
+      ]
+    },
+    "platform/turtle_portrait_renderer.lua": {
+      "lines": 670,
+      "bytes": 25900,
+      "layer": "presentation",
+      "warnings": [],
+      "functionCount": 32,
+      "maxSpan": 657,
+      "maxComplexity": 49,
+      "overComplexity": [
+        {
+          "name": "M.new/apply_layer_tint_alpha",
+          "line": 239,
+          "span": 36,
+          "complexity": 27
+        },
+        {
+          "name": "M.new/bind_slot_impl",
+          "line": 287,
+          "span": 93,
+          "complexity": 23
+        },
+        {
+          "name": "M.new/set_pose_impl",
+          "line": 412,
+          "span": 76,
+          "complexity": 35
+        },
+        {
+          "name": "M.new/set_portrait_impl",
+          "line": 489,
+          "span": 146,
+          "complexity": 49
+        }
+      ]
+    },
+    "platform/turtle_session_adapter.lua": {
+      "lines": 601,
+      "bytes": 27228,
+      "layer": "session",
+      "warnings": [],
+      "functionCount": 35,
+      "maxSpan": 595,
+      "maxComplexity": 61,
+      "overComplexity": [
+        {
+          "name": "adapter.create",
+          "line": 125,
+          "span": 80,
+          "complexity": 30
+        },
+        {
+          "name": "adapter.shop_snapshot",
+          "line": 259,
+          "span": 18,
+          "complexity": 16
+        },
+        {
+          "name": "adapter.apply_shop",
+          "line": 309,
+          "span": 25,
+          "complexity": 18
+        },
+        {
+          "name": "adapter.build_settlement",
+          "line": 392,
+          "span": 57,
+          "complexity": 61
+        },
+        {
+          "name": "adapter.build_hud",
+          "line": 455,
+          "span": 32,
+          "complexity": 30
+        },
+        {
+          "name": "extract_session_exit_stats",
+          "line": 504,
+          "span": 33,
+          "complexity": 28
+        },
+        {
+          "name": "adapter.evaluate_exit_qualification",
+          "line": 538,
+          "span": 62,
+          "complexity": 25
+        }
+      ]
+    },
+    "platform/turtle_shop_controller.lua": {
+      "lines": 291,
+      "bytes": 13779,
+      "layer": "presentation",
+      "warnings": [],
+      "functionCount": 16,
+      "maxSpan": 290,
+      "maxComplexity": 62,
+      "overComplexity": [
+        {
+          "name": "emit_action_feedback",
+          "line": 87,
+          "span": 73,
+          "complexity": 62
+        },
+        {
+          "name": "ctrl:execute",
+          "line": 161,
+          "span": 31,
+          "complexity": 18
+        },
+        {
+          "name": "ctrl:click_slot",
+          "line": 204,
+          "span": 24,
+          "complexity": 18
+        },
+        {
+          "name": "ctrl:drop",
+          "line": 229,
+          "span": 55,
+          "complexity": 52
+        }
+      ]
+    },
+    "platform/turtle_shop_juice.lua": {
+      "lines": 421,
+      "bytes": 20023,
+      "layer": "presentation",
+      "warnings": [],
+      "functionCount": 32,
+      "maxSpan": 419,
+      "maxComplexity": 66,
+      "overComplexity": [
+        {
+          "name": "sample_track",
+          "line": 37,
+          "span": 92,
+          "complexity": 66
+        },
+        {
+          "name": "infer_shelf",
+          "line": 151,
+          "span": 15,
+          "complexity": 25
+        },
+        {
+          "name": "M.resolve_event",
+          "line": 167,
+          "span": 58,
+          "complexity": 54
+        },
+        {
+          "name": "M.new/push_one",
+          "line": 300,
+          "span": 44,
+          "complexity": 62
+        }
+      ]
+    },
+    "platform/turtle_shop_viewmodel.lua": {
+      "lines": 190,
+      "bytes": 9750,
+      "layer": "presentation",
+      "warnings": [],
+      "functionCount": 4,
+      "maxSpan": 189,
+      "maxComplexity": 76,
+      "overComplexity": [
+        {
+          "name": "build_offer",
+          "line": 68,
+          "span": 34,
+          "complexity": 36
+        },
+        {
+          "name": "vm.build",
+          "line": 103,
+          "span": 86,
+          "complexity": 76
+        }
+      ]
+    },
+    "platform/turtle_team_name.lua": {
+      "lines": 28,
+      "bytes": 952,
+      "layer": "presentation",
+      "warnings": [],
+      "functionCount": 4,
+      "maxSpan": 28,
+      "maxComplexity": 3,
+      "overComplexity": []
+    },
+    "platform/turtle_ui.lua": {
+      "lines": 1147,
+      "bytes": 52764,
+      "layer": "adapter",
+      "warnings": [
+        {
+          "message": "unapproved Lua global press",
+          "line": 817
+        }
+      ],
+      "functionCount": 123,
+      "maxSpan": 1145,
+      "maxComplexity": 48,
+      "overComplexity": [
+        {
+          "name": "make_entry_transport/send",
+          "line": 114,
+          "span": 27,
+          "complexity": 42
+        },
+        {
+          "name": "desired_bgm_track",
+          "line": 165,
+          "span": 18,
+          "complexity": 24
+        },
+        {
+          "name": "play_battle_cues",
+          "line": 198,
+          "span": 31,
+          "complexity": 21
+        },
+        {
+          "name": "play_feedback_sounds",
+          "line": 230,
+          "span": 18,
+          "complexity": 19
+        },
+        {
+          "name": "refresh_all",
+          "line": 346,
+          "span": 62,
+          "complexity": 48
+        },
+        {
+          "name": "event_to_stage_pos",
+          "line": 437,
+          "span": 23,
+          "complexity": 23
+        },
+        {
+          "name": "same_drag_source",
+          "line": 484,
+          "span": 11,
+          "complexity": 16
+        },
+        {
+          "name": "hit_test_drop",
+          "line": 496,
+          "span": 23,
+          "complexity": 21
+        },
+        {
+          "name": "wire_shop_slot/<bind_ev callback>",
+          "line": 595,
+          "span": 25,
+          "complexity": 18
+        },
+        {
+          "name": "wire_shop_slot/<bind_ev callback>",
+          "line": 636,
+          "span": 44,
+          "complexity": 35
+        },
+        {
+          "name": "wire_shop_slot/<bind_ev callback>",
+          "line": 681,
+          "span": 31,
+          "complexity": 31
+        },
+        {
+          "name": "update_confirm_hit/binding.click",
+          "line": 803,
+          "span": 36,
+          "complexity": 22
+        },
+        {
+          "name": "OnUpdate/<safe_call callback>",
+          "line": 1096,
+          "span": 39,
+          "complexity": 20
+        }
+      ]
+    },
+    "platform/turtle_ui_battle.lua": {
+      "lines": 535,
+      "bytes": 26077,
+      "layer": "presentation",
+      "warnings": [],
+      "functionCount": 18,
+      "maxSpan": 533,
+      "maxComplexity": 133,
+      "overComplexity": [
+        {
+          "name": "format_event_banner",
+          "line": 56,
+          "span": 61,
+          "complexity": 59
+        },
+        {
+          "name": "render_vfx",
+          "line": 138,
+          "span": 125,
+          "complexity": 107
+        },
+        {
+          "name": "M.render",
+          "line": 305,
+          "span": 229,
+          "complexity": 133
+        }
+      ]
+    },
+    "platform/turtle_ui_common.lua": {
+      "lines": 711,
+      "bytes": 28866,
+      "layer": "presentation",
+      "warnings": [],
+      "functionCount": 48,
+      "maxSpan": 709,
+      "maxComplexity": 50,
+      "overComplexity": [
+        {
+          "name": "M.make_sticker_lookup/<ReturnStatement>",
+          "line": 250,
+          "span": 60,
+          "complexity": 50
+        },
+        {
+          "name": "M.new_portrait_pool/pool.place",
+          "line": 458,
+          "span": 78,
+          "complexity": 34
+        },
+        {
+          "name": "M.new_audio/resolve_cue",
+          "line": 613,
+          "span": 18,
+          "complexity": 16
+        },
+        {
+          "name": "M.new_audio/audio.play",
+          "line": 632,
+          "span": 41,
+          "complexity": 21
+        }
+      ]
+    },
+    "platform/turtle_ui_online.lua": {
+      "lines": 470,
+      "bytes": 19879,
+      "layer": "adapter",
+      "warnings": [],
+      "functionCount": 38,
+      "maxSpan": 465,
+      "maxComplexity": 42,
+      "overComplexity": [
+        {
+          "name": "make_literal_transport/send",
+          "line": 50,
+          "span": 51,
+          "complexity": 42
+        },
+        {
+          "name": "M.create/apply_leave",
+          "line": 143,
+          "span": 31,
+          "complexity": 23
+        },
+        {
+          "name": "M.create/on_mode_started",
+          "line": 186,
+          "span": 20,
+          "complexity": 26
+        },
+        {
+          "name": "M.create/on_update",
+          "line": 206,
+          "span": 28,
+          "complexity": 20
+        },
+        {
+          "name": "M.create/ctl.request_mode",
+          "line": 253,
+          "span": 56,
+          "complexity": 34
+        },
+        {
+          "name": "M.create/ctl.confirm_abandon",
+          "line": 326,
+          "span": 42,
+          "complexity": 26
+        }
+      ]
+    },
+    "platform/turtle_ui_overlays.lua": {
+      "lines": 589,
+      "bytes": 30711,
+      "layer": "presentation",
+      "warnings": [],
+      "functionCount": 18,
+      "maxSpan": 587,
+      "maxComplexity": 92,
+      "overComplexity": [
+        {
+          "name": "M.render_lobby",
+          "line": 72,
+          "span": 160,
+          "complexity": 92
+        },
+        {
+          "name": "format_standings_pair",
+          "line": 244,
+          "span": 12,
+          "complexity": 17
+        },
+        {
+          "name": "M.render_settlement",
+          "line": 257,
+          "span": 104,
+          "complexity": 77
+        },
+        {
+          "name": "M.render_petpedia",
+          "line": 368,
+          "span": 74,
+          "complexity": 55
+        },
+        {
+          "name": "M.render_overlays",
+          "line": 495,
+          "span": 93,
+          "complexity": 70
+        }
+      ]
+    },
+    "platform/turtle_ui_shop.lua": {
+      "lines": 760,
+      "bytes": 38797,
+      "layer": "presentation",
+      "warnings": [],
+      "functionCount": 40,
+      "maxSpan": 757,
+      "maxComplexity": 87,
+      "overComplexity": [
+        {
+          "name": "reset_pool_tag",
+          "line": 87,
+          "span": 15,
+          "complexity": 16
+        },
+        {
+          "name": "apply_slot_glow",
+          "line": 103,
+          "span": 27,
+          "complexity": 30
+        },
+        {
+          "name": "apply_toast_fx",
+          "line": 146,
+          "span": 39,
+          "complexity": 26
+        },
+        {
+          "name": "M.tick_juice",
+          "line": 200,
+          "span": 51,
+          "complexity": 41
+        },
+        {
+          "name": "M.render_hud",
+          "line": 272,
+          "span": 37,
+          "complexity": 31
+        },
+        {
+          "name": "render_tooltip",
+          "line": 328,
+          "span": 25,
+          "complexity": 31
+        },
+        {
+          "name": "render_dock",
+          "line": 365,
+          "span": 98,
+          "complexity": 77
+        },
+        {
+          "name": "is_legal_drag_pad",
+          "line": 473,
+          "span": 13,
+          "complexity": 17
+        },
+        {
+          "name": "M.render_drag_preview",
+          "line": 487,
+          "span": 99,
+          "complexity": 87
+        },
+        {
+          "name": "M.clear_drag_preview",
+          "line": 587,
+          "span": 26,
+          "complexity": 17
+        },
+        {
+          "name": "M.render",
+          "line": 621,
+          "span": 138,
+          "complexity": 76
+        }
+      ]
+    },
+    "src/autopets/animal_ability.lua": {
+      "lines": 24,
+      "bytes": 1889,
+      "layer": "domain",
+      "warnings": [],
+      "functionCount": 2,
+      "maxSpan": 23,
+      "maxComplexity": 12,
+      "overComplexity": []
+    },
+    "src/autopets/art.lua": {
+      "lines": 340,
+      "bytes": 17950,
+      "layer": "assets",
+      "warnings": [],
+      "functionCount": 4,
+      "maxSpan": 338,
+      "maxComplexity": 1,
+      "overComplexity": []
+    },
+    "src/autopets/art_palette.lua": {
+      "lines": 426,
+      "bytes": 17021,
+      "layer": "assets",
+      "warnings": [],
+      "functionCount": 41,
+      "maxSpan": 416,
+      "maxComplexity": 49,
+      "overComplexity": [
+        {
+          "name": "layer",
+          "line": 91,
+          "span": 35,
+          "complexity": 24
+        },
+        {
+          "name": "layer_v5",
+          "line": 130,
+          "span": 54,
+          "complexity": 46
+        },
+        {
+          "name": "validate_v5_layers",
+          "line": 285,
+          "span": 58,
+          "complexity": 49
+        }
+      ]
+    },
+    "src/autopets/art_turtle.lua": {
+      "lines": 86,
+      "bytes": 2452,
+      "layer": "assets",
+      "warnings": [],
+      "functionCount": 3,
+      "maxSpan": 84,
+      "maxComplexity": 8,
+      "overComplexity": []
+    },
+    "src/autopets/art_turtle_items.lua": {
+      "lines": 469,
+      "bytes": 31613,
+      "layer": "assets",
+      "warnings": [],
+      "functionCount": 1,
+      "maxSpan": 467,
+      "maxComplexity": 1,
+      "overComplexity": []
+    },
+    "src/autopets/art_turtle_t1_t3.lua": {
+      "lines": 642,
+      "bytes": 65835,
+      "layer": "assets",
+      "warnings": [],
+      "functionCount": 1,
+      "maxSpan": 642,
+      "maxComplexity": 1,
+      "overComplexity": []
+    },
+    "src/autopets/art_turtle_t4_t6.lua": {
+      "lines": 541,
+      "bytes": 55197,
+      "layer": "assets",
+      "warnings": [],
+      "functionCount": 1,
+      "maxSpan": 540,
+      "maxComplexity": 1,
+      "overComplexity": []
+    },
+    "src/autopets/audio_catalog.lua": {
+      "lines": 157,
+      "bytes": 7061,
+      "layer": "assets",
+      "warnings": [],
+      "functionCount": 8,
+      "maxSpan": 152,
+      "maxComplexity": 5,
+      "overComplexity": []
+    },
+    "src/autopets/battle.lua": {
+      "lines": 372,
+      "bytes": 13014,
+      "layer": "domain",
+      "warnings": [],
+      "functionCount": 25,
+      "maxSpan": 372,
+      "maxComplexity": 12,
+      "overComplexity": []
+    },
+    "src/autopets/battle_receipt.lua": {
+      "lines": 49,
+      "bytes": 1491,
+      "layer": "domain",
+      "warnings": [],
+      "functionCount": 4,
+      "maxSpan": 49,
+      "maxComplexity": 11,
+      "overComplexity": []
+    },
+    "src/autopets/bot.lua": {
+      "lines": 586,
+      "bytes": 22162,
+      "layer": "domain",
+      "warnings": [],
+      "functionCount": 32,
+      "maxSpan": 586,
+      "maxComplexity": 63,
+      "overComplexity": [
+        {
+          "name": "choose_action",
+          "line": 251,
+          "span": 143,
+          "complexity": 63
+        },
+        {
+          "name": "choose_action/recruit",
+          "line": 268,
+          "span": 24,
+          "complexity": 17
+        }
+      ]
+    },
+    "src/autopets/catalog.lua": {
+      "lines": 9,
+      "bytes": 281,
+      "layer": "domain",
+      "warnings": [],
+      "functionCount": 2,
+      "maxSpan": 9,
+      "maxComplexity": 2,
+      "overComplexity": []
+    },
+    "src/autopets/connections.lua": {
+      "lines": 28,
+      "bytes": 681,
+      "layer": "session",
+      "warnings": [],
+      "functionCount": 4,
+      "maxSpan": 28,
+      "maxComplexity": 5,
+      "overComplexity": []
+    },
+    "src/autopets/data.lua": {
+      "lines": 119,
+      "bytes": 4306,
+      "layer": "domain",
+      "warnings": [],
+      "functionCount": 7,
+      "maxSpan": 119,
+      "maxComplexity": 4,
+      "overComplexity": []
+    },
+    "src/autopets/duel.lua": {
+      "lines": 203,
+      "bytes": 6960,
+      "layer": "session",
+      "warnings": [],
+      "functionCount": 10,
+      "maxSpan": 203,
+      "maxComplexity": 16,
+      "overComplexity": [
+        {
+          "name": "duel.new",
+          "line": 74,
+          "span": 41,
+          "complexity": 16
+        }
+      ]
+    },
+    "src/autopets/duel_host.lua": {
+      "lines": 130,
+      "bytes": 4417,
+      "layer": "session",
+      "warnings": [],
+      "functionCount": 9,
+      "maxSpan": 130,
+      "maxComplexity": 12,
+      "overComplexity": []
+    },
+    "src/autopets/expanded_data.lua": {
+      "lines": 154,
+      "bytes": 7792,
+      "layer": "domain",
+      "warnings": [],
+      "functionCount": 6,
+      "maxSpan": 154,
+      "maxComplexity": 8,
+      "overComplexity": []
+    },
+    "src/autopets/juice.lua": {
+      "lines": 1094,
+      "bytes": 65898,
+      "layer": "presentation",
+      "warnings": [],
+      "functionCount": 64,
+      "maxSpan": 1094,
+      "maxComplexity": 172,
+      "overComplexity": [
+        {
+          "name": "normalize",
+          "line": 61,
+          "span": 51,
+          "complexity": 67
+        },
+        {
+          "name": "is_perk_summon",
+          "line": 116,
+          "span": 12,
+          "complexity": 17
+        },
+        {
+          "name": "analyze_causality",
+          "line": 129,
+          "span": 138,
+          "complexity": 134
+        },
+        {
+          "name": "emit",
+          "line": 314,
+          "span": 60,
+          "complexity": 110
+        },
+        {
+          "name": "M.compile",
+          "line": 374,
+          "span": 217,
+          "complexity": 116
+        },
+        {
+          "name": "M.compile/note_removals",
+          "line": 384,
+          "span": 21,
+          "complexity": 17
+        },
+        {
+          "name": "M.compile/compute_max_kb_finish",
+          "line": 405,
+          "span": 22,
+          "complexity": 20
+        },
+        {
+          "name": "attack_pose",
+          "line": 596,
+          "span": 32,
+          "complexity": 38
+        },
+        {
+          "name": "effect",
+          "line": 667,
+          "span": 165,
+          "complexity": 172
+        },
+        {
+          "name": "popups",
+          "line": 832,
+          "span": 18,
+          "complexity": 19
+        },
+        {
+          "name": "sample",
+          "line": 850,
+          "span": 103,
+          "complexity": 103
+        },
+        {
+          "name": "M.player/play",
+          "line": 969,
+          "span": 71,
+          "complexity": 49
+        }
+      ]
+    },
+    "src/autopets/release_data.lua": {
+      "lines": 113,
+      "bytes": 4344,
+      "layer": "domain",
+      "warnings": [],
+      "functionCount": 7,
+      "maxSpan": 113,
+      "maxComplexity": 4,
+      "overComplexity": []
+    },
+    "src/autopets/replay_view.lua": {
+      "lines": 238,
+      "bytes": 11011,
+      "layer": "presentation",
+      "warnings": [],
+      "functionCount": 17,
+      "maxSpan": 237,
+      "maxComplexity": 34,
+      "overComplexity": [
+        {
+          "name": "cause",
+          "line": 36,
+          "span": 27,
+          "complexity": 21
+        },
+        {
+          "name": "M.describe",
+          "line": 146,
+          "span": 32,
+          "complexity": 34
+        },
+        {
+          "name": "M.cues",
+          "line": 187,
+          "span": 32,
+          "complexity": 22
+        },
+        {
+          "name": "M.mark",
+          "line": 220,
+          "span": 18,
+          "complexity": 18
+        }
+      ]
+    },
+    "src/autopets/rng.lua": {
+      "lines": 57,
+      "bytes": 1972,
+      "layer": "domain",
+      "warnings": [],
+      "functionCount": 6,
+      "maxSpan": 57,
+      "maxComplexity": 6,
+      "overComplexity": []
+    },
+    "src/autopets/room.lua": {
+      "lines": 499,
+      "bytes": 16264,
+      "layer": "session",
+      "warnings": [],
+      "functionCount": 27,
+      "maxSpan": 499,
+      "maxComplexity": 21,
+      "overComplexity": [
+        {
+          "name": "room.new",
+          "line": 228,
+          "span": 34,
+          "complexity": 19
+        },
+        {
+          "name": "leave_players",
+          "line": 337,
+          "span": 60,
+          "complexity": 21
+        }
+      ]
+    },
+    "src/autopets/room_host.lua": {
+      "lines": 165,
+      "bytes": 5189,
+      "layer": "session",
+      "warnings": [],
+      "functionCount": 12,
+      "maxSpan": 165,
+      "maxComplexity": 13,
+      "overComplexity": []
+    },
+    "src/autopets/run.lua": {
+      "lines": 146,
+      "bytes": 4141,
+      "layer": "session",
+      "warnings": [],
+      "functionCount": 12,
+      "maxSpan": 146,
+      "maxComplexity": 7,
+      "overComplexity": []
+    },
+    "src/autopets/shop.lua": {
+      "lines": 384,
+      "bytes": 11775,
+      "layer": "domain",
+      "warnings": [],
+      "functionCount": 30,
+      "maxSpan": 384,
+      "maxComplexity": 11,
+      "overComplexity": []
+    },
+    "src/autopets/shop_wire.lua": {
+      "lines": 25,
+      "bytes": 970,
+      "layer": "domain",
+      "warnings": [],
+      "functionCount": 2,
+      "maxSpan": 24,
+      "maxComplexity": 6,
+      "overComplexity": []
+    },
+    "src/autopets/turtle/bot.lua": {
+      "lines": 126,
+      "bytes": 5666,
+      "layer": "domain",
+      "warnings": [],
+      "functionCount": 11,
+      "maxSpan": 126,
+      "maxComplexity": 55,
+      "overComplexity": [
+        {
+          "name": "bot.play_turn",
+          "line": 44,
+          "span": 71,
+          "complexity": 55
+        }
+      ]
+    },
+    "src/autopets/turtle/catalog.lua": {
+      "lines": 303,
+      "bytes": 12551,
+      "layer": "domain",
+      "warnings": [],
+      "functionCount": 10,
+      "maxSpan": 303,
+      "maxComplexity": 7,
+      "overComplexity": []
+    },
+    "src/autopets/turtle/constants.lua": {
+      "lines": 5,
+      "bytes": 170,
+      "layer": "domain",
+      "warnings": [],
+      "functionCount": 1,
+      "maxSpan": 5,
+      "maxComplexity": 1,
+      "overComplexity": []
+    },
+    "src/autopets/turtle/engine.lua": {
+      "lines": 398,
+      "bytes": 17981,
+      "layer": "domain",
+      "warnings": [],
+      "functionCount": 36,
+      "maxSpan": 398,
+      "maxComplexity": 61,
+      "overComplexity": [
+        {
+          "name": "settle",
+          "line": 170,
+          "span": 102,
+          "complexity": 61
+        },
+        {
+          "name": "fire",
+          "line": 281,
+          "span": 23,
+          "complexity": 19
+        },
+        {
+          "name": "collide",
+          "line": 311,
+          "span": 59,
+          "complexity": 36
+        },
+        {
+          "name": "engine.resolve",
+          "line": 371,
+          "span": 27,
+          "complexity": 18
+        }
+      ]
+    },
+    "src/autopets/turtle/foods.lua": {
+      "lines": 39,
+      "bytes": 2309,
+      "layer": "assets",
+      "warnings": [],
+      "functionCount": 3,
+      "maxSpan": 39,
+      "maxComplexity": 3,
+      "overComplexity": []
+    },
+    "src/autopets/turtle/multiplayer.lua": {
+      "lines": 348,
+      "bytes": 15570,
+      "layer": "session",
+      "warnings": [],
+      "functionCount": 32,
+      "maxSpan": 348,
+      "maxComplexity": 27,
+      "overComplexity": [
+        {
+          "name": "pool:submit",
+          "line": 34,
+          "span": 20,
+          "complexity": 23
+        },
+        {
+          "name": "room:request",
+          "line": 208,
+          "span": 39,
+          "complexity": 27
+        }
+      ]
+    },
+    "src/autopets/turtle/perks.lua": {
+      "lines": 42,
+      "bytes": 1414,
+      "layer": "domain",
+      "warnings": [],
+      "functionCount": 6,
+      "maxSpan": 42,
+      "maxComplexity": 6,
+      "overComplexity": []
+    },
+    "src/autopets/turtle/queue.lua": {
+      "lines": 91,
+      "bytes": 3229,
+      "layer": "domain",
+      "warnings": [],
+      "functionCount": 5,
+      "maxSpan": 91,
+      "maxComplexity": 20,
+      "overComplexity": [
+        {
+          "name": "Q.add",
+          "line": 5,
+          "span": 25,
+          "complexity": 20
+        },
+        {
+          "name": "Q.run",
+          "line": 39,
+          "span": 26,
+          "complexity": 18
+        },
+        {
+          "name": "Q.run_summons",
+          "line": 66,
+          "span": 25,
+          "complexity": 16
+        }
+      ]
+    },
+    "src/autopets/turtle/run.lua": {
+      "lines": 64,
+      "bytes": 2936,
+      "layer": "session",
+      "warnings": [],
+      "functionCount": 8,
+      "maxSpan": 64,
+      "maxComplexity": 9,
+      "overComplexity": []
+    },
+    "src/autopets/turtle/shop.lua": {
+      "lines": 365,
+      "bytes": 16509,
+      "layer": "domain",
+      "warnings": [],
+      "functionCount": 51,
+      "maxSpan": 365,
+      "maxComplexity": 24,
+      "overComplexity": [
+        {
+          "name": "trigger",
+          "line": 84,
+          "span": 31,
+          "complexity": 22
+        },
+        {
+          "name": "purchase",
+          "line": 238,
+          "span": 28,
+          "complexity": 18
+        },
+        {
+          "name": "actions.feed",
+          "line": 330,
+          "span": 29,
+          "complexity": 24
+        }
+      ]
+    },
+    "src/autopets/turtle/state.lua": {
+      "lines": 138,
+      "bytes": 5915,
+      "layer": "domain",
+      "warnings": [],
+      "functionCount": 12,
+      "maxSpan": 138,
+      "maxComplexity": 25,
+      "overComplexity": [
+        {
+          "name": "S.pet",
+          "line": 20,
+          "span": 18,
+          "complexity": 25
+        },
+        {
+          "name": "copy_team",
+          "line": 87,
+          "span": 24,
+          "complexity": 16
+        },
+        {
+          "name": "S.emit",
+          "line": 112,
+          "span": 26,
+          "complexity": 17
+        }
+      ]
+    },
+    "src/autopets/turtle/tiers/t1.lua": {
+      "lines": 183,
+      "bytes": 7823,
+      "layer": "domain",
+      "warnings": [],
+      "functionCount": 17,
+      "maxSpan": 183,
+      "maxComplexity": 10,
+      "overComplexity": []
+    },
+    "src/autopets/turtle/tiers/t2.lua": {
+      "lines": 159,
+      "bytes": 7559,
+      "layer": "domain",
+      "warnings": [],
+      "functionCount": 13,
+      "maxSpan": 159,
+      "maxComplexity": 7,
+      "overComplexity": []
+    },
+    "src/autopets/turtle/tiers/t3.lua": {
+      "lines": 161,
+      "bytes": 6068,
+      "layer": "domain",
+      "warnings": [],
+      "functionCount": 19,
+      "maxSpan": 161,
+      "maxComplexity": 5,
+      "overComplexity": []
+    },
+    "src/autopets/turtle/tiers/t4.lua": {
+      "lines": 162,
+      "bytes": 6300,
+      "layer": "domain",
+      "warnings": [],
+      "functionCount": 15,
+      "maxSpan": 162,
+      "maxComplexity": 12,
+      "overComplexity": []
+    },
+    "src/autopets/turtle/tiers/t5.lua": {
+      "lines": 167,
+      "bytes": 6498,
+      "layer": "domain",
+      "warnings": [],
+      "functionCount": 16,
+      "maxSpan": 167,
+      "maxComplexity": 6,
+      "overComplexity": []
+    },
+    "src/autopets/turtle/tiers/t6.lua": {
+      "lines": 200,
+      "bytes": 8495,
+      "layer": "domain",
+      "warnings": [],
+      "functionCount": 19,
+      "maxSpan": 200,
+      "maxComplexity": 10,
+      "overComplexity": []
+    },
+    "src/autopets/turtle/tokens.lua": {
+      "lines": 14,
+      "bytes": 573,
+      "layer": "assets",
+      "warnings": [],
+      "functionCount": 2,
+      "maxSpan": 14,
+      "maxComplexity": 1,
+      "overComplexity": []
+    },
+    "src/autopets/versus.lua": {
+      "lines": 121,
+      "bytes": 3149,
+      "layer": "session",
+      "warnings": [],
+      "functionCount": 11,
+      "maxSpan": 121,
+      "maxComplexity": 14,
+      "overComplexity": []
+    }
+  },
+  "js": {
+    "platform/g0-five-slot.mjs": {
+      "lines": 30,
+      "bytes": 723,
+      "edges": [],
+      "warnings": []
+    },
+    "platform/game-native.mjs": {
+      "lines": 209,
+      "bytes": 12539,
+      "edges": [
+        "platform/m1-bundle.mjs",
+        "platform/m1-ui.mjs",
+        "platform/m2-duel-native.mjs",
+        "platform/m3-battle-opening.mjs",
+        "platform/m3-room-native.mjs",
+        "platform/m3-room-ui.mjs",
+        "platform/multiplayer-standings.mjs",
+        "platform/versus-shop.mjs",
+        "scripts/product-release.mjs"
+      ],
+      "warnings": []
+    },
+    "platform/m1-bundle.mjs": {
+      "lines": 92,
+      "bytes": 4464,
+      "edges": [
+        "platform/m1-ui.mjs"
+      ],
+      "warnings": []
+    },
+    "platform/m1-ui.mjs": {
+      "lines": 234,
+      "bytes": 12954,
+      "edges": [],
+      "warnings": []
+    },
+    "platform/m2-duel-native.mjs": {
+      "lines": 267,
+      "bytes": 16881,
+      "edges": [
+        "platform/m1-ui.mjs",
+        "platform/m3-battle-opening.mjs",
+        "platform/multiplayer-standings.mjs"
+      ],
+      "warnings": []
+    },
+    "platform/m3-battle-opening.mjs": {
+      "lines": 92,
+      "bytes": 4310,
+      "edges": [
+        "platform/m3_collision_lower.mjs"
+      ],
+      "warnings": []
+    },
+    "platform/m3-room-native.mjs": {
+      "lines": 169,
+      "bytes": 8906,
+      "edges": [
+        "platform/m3-battle-opening.mjs",
+        "platform/versus-shop.mjs"
+      ],
+      "warnings": []
+    },
+    "platform/m3-room-ui.mjs": {
+      "lines": 222,
+      "bytes": 12987,
+      "edges": [
+        "platform/m1-bundle.mjs",
+        "platform/m1-ui.mjs",
+        "platform/multiplayer-standings.mjs"
+      ],
+      "warnings": []
+    },
+    "platform/m3_collision_lower.mjs": {
+      "lines": 93,
+      "bytes": 5330,
+      "edges": [],
+      "warnings": []
+    },
+    "platform/multiplayer-standings.mjs": {
+      "lines": 213,
+      "bytes": 9147,
+      "edges": [
+        "platform/m1-ui.mjs"
+      ],
+      "warnings": []
+    },
+    "platform/text-diagnostic.mjs": {
+      "lines": 21,
+      "bytes": 1383,
+      "edges": [
+        "platform/m1-ui.mjs"
+      ],
+      "warnings": []
+    },
+    "platform/turtle-native.mjs": {
+      "lines": 386,
+      "bytes": 14171,
+      "edges": [
+        "platform/turtle_layout.mjs",
+        "platform/turtle_online_graphs.mjs"
+      ],
+      "warnings": []
+    },
+    "platform/turtle_layout.mjs": {
+      "lines": 508,
+      "bytes": 28126,
+      "edges": [
+        "platform/turtle_theme.mjs"
+      ],
+      "warnings": []
+    },
+    "platform/turtle_online_graphs.mjs": {
+      "lines": 966,
+      "bytes": 42321,
+      "edges": [
+        "platform/m2-duel-native.mjs",
+        "platform/m3-battle-opening.mjs",
+        "platform/versus-shop.mjs"
+      ],
+      "warnings": []
+    },
+    "platform/turtle_theme.mjs": {
+      "lines": 246,
+      "bytes": 8025,
+      "edges": [],
+      "warnings": []
+    },
+    "platform/versus-shop.mjs": {
+      "lines": 55,
+      "bytes": 2523,
+      "edges": [],
+      "warnings": []
+    },
+    "scripts/acceptance-gate.mjs": {
+      "lines": 113,
+      "bytes": 5775,
+      "edges": [
+        "scripts/design-contract.mjs"
+      ],
+      "warnings": []
+    },
+    "scripts/bench-turtle-budget.mjs": {
+      "lines": 943,
+      "bytes": 42640,
+      "edges": [],
+      "warnings": []
+    },
+    "scripts/capture-sim-shop-juice.mjs": {
+      "lines": 462,
+      "bytes": 20533,
+      "edges": [
+        "platform/turtle-native.mjs"
+      ],
+      "warnings": []
+    },
+    "scripts/check-design.mjs": {
+      "lines": 21,
+      "bytes": 932,
+      "edges": [
+        "scripts/design-contract.mjs"
+      ],
+      "warnings": []
+    },
+    "scripts/design-contract.mjs": {
+      "lines": 208,
+      "bytes": 10670,
+      "edges": [
+        "scripts/product-release.mjs"
+      ],
+      "warnings": []
+    },
+    "scripts/product-release.mjs": {
+      "lines": 145,
+      "bytes": 7587,
+      "edges": [],
+      "warnings": []
+    },
+    "scripts/record-acceptance.mjs": {
+      "lines": 61,
+      "bytes": 3541,
+      "edges": [
+        "scripts/acceptance-gate.mjs",
+        "scripts/design-contract.mjs"
+      ],
+      "warnings": []
+    },
+    "scripts/simulator-native.mjs": {
+      "lines": 38,
+      "bytes": 4779,
+      "edges": [],
+      "warnings": []
+    },
+    "scripts/simulator-verify.mjs": {
+      "lines": 772,
+      "bytes": 47903,
+      "edges": [
+        "scripts/product-release.mjs",
+        "scripts/simulator-native.mjs"
+      ],
+      "warnings": []
+    },
+    "scripts/verify-delivery.mjs": {
+      "lines": 69,
+      "bytes": 4356,
+      "edges": [
+        "platform/turtle-native.mjs",
+        "scripts/design-contract.mjs",
+        "scripts/product-release.mjs",
+        "scripts/simulator-native.mjs"
+      ],
+      "warnings": []
+    },
+    "scripts/verify-turtle-v4-sim.mjs": {
+      "lines": 1214,
+      "bytes": 66696,
+      "edges": [
+        "platform/turtle-native.mjs",
+        "scripts/product-release.mjs",
+        "tests/native/lobby-graph.mjs"
+      ],
+      "warnings": [
+        {
+          "message": "build tool depends on tests/native/lobby-graph.mjs",
+          "line": 38
+        }
+      ]
+    }
+  },
+  "graphs": {
+    "solo": {
+      "nodes": {
+        "platform/turtle_achievements.lua": {
+          "fanIn": 1,
+          "fanOut": 0,
+          "dependencies": []
+        },
+        "platform/turtle_battle_controller.lua": {
+          "fanIn": 1,
+          "fanOut": 2,
+          "dependencies": [
+            "platform/turtle_petpedia.lua",
+            "src/autopets/juice.lua"
+          ]
+        },
+        "platform/turtle_client_state.lua": {
+          "fanIn": 1,
+          "fanOut": 8,
+          "dependencies": [
+            "platform/turtle_battle_controller.lua",
+            "platform/turtle_petpedia.lua",
+            "platform/turtle_session_adapter.lua",
+            "platform/turtle_shop_controller.lua",
+            "platform/turtle_team_name.lua",
+            "src/autopets/art_turtle.lua",
+            "src/autopets/turtle/catalog.lua",
+            "src/autopets/turtle/engine.lua"
+          ]
+        },
+        "platform/turtle_petpedia.lua": {
+          "fanIn": 6,
+          "fanOut": 4,
+          "dependencies": [
+            "src/autopets/animal_ability.lua",
+            "src/autopets/art_turtle.lua",
+            "src/autopets/release_data.lua",
+            "src/autopets/turtle/catalog.lua"
+          ]
+        },
+        "platform/turtle_portrait_renderer.lua": {
+          "fanIn": 1,
+          "fanOut": 0,
+          "dependencies": []
+        },
+        "platform/turtle_session_adapter.lua": {
+          "fanIn": 1,
+          "fanOut": 3,
+          "dependencies": [
+            "src/autopets/data.lua",
+            "src/autopets/turtle/multiplayer.lua",
+            "src/autopets/turtle/run.lua"
+          ]
+        },
+        "platform/turtle_shop_controller.lua": {
+          "fanIn": 1,
+          "fanOut": 3,
+          "dependencies": [
+            "platform/turtle_petpedia.lua",
+            "platform/turtle_shop_viewmodel.lua",
+            "src/autopets/audio_catalog.lua"
+          ]
+        },
+        "platform/turtle_shop_juice.lua": {
+          "fanIn": 1,
+          "fanOut": 1,
+          "dependencies": [
+            "src/autopets/audio_catalog.lua"
+          ]
+        },
+        "platform/turtle_shop_viewmodel.lua": {
+          "fanIn": 1,
+          "fanOut": 1,
+          "dependencies": [
+            "platform/turtle_petpedia.lua"
+          ]
+        },
+        "platform/turtle_team_name.lua": {
+          "fanIn": 1,
+          "fanOut": 1,
+          "dependencies": [
+            "src/autopets/rng.lua"
+          ]
+        },
+        "platform/turtle_ui.lua": {
+          "fanIn": 0,
+          "fanOut": 6,
+          "dependencies": [
+            "platform/turtle_achievements.lua",
+            "platform/turtle_client_state.lua",
+            "platform/turtle_ui_battle.lua",
+            "platform/turtle_ui_common.lua",
+            "platform/turtle_ui_overlays.lua",
+            "platform/turtle_ui_shop.lua"
+          ]
+        },
+        "platform/turtle_ui_battle.lua": {
+          "fanIn": 1,
+          "fanOut": 1,
+          "dependencies": [
+            "platform/turtle_ui_common.lua"
+          ]
+        },
+        "platform/turtle_ui_common.lua": {
+          "fanIn": 4,
+          "fanOut": 3,
+          "dependencies": [
+            "platform/turtle_petpedia.lua",
+            "platform/turtle_portrait_renderer.lua",
+            "src/autopets/audio_catalog.lua"
+          ]
+        },
+        "platform/turtle_ui_overlays.lua": {
+          "fanIn": 1,
+          "fanOut": 2,
+          "dependencies": [
+            "platform/turtle_petpedia.lua",
+            "platform/turtle_ui_common.lua"
+          ]
+        },
+        "platform/turtle_ui_shop.lua": {
+          "fanIn": 1,
+          "fanOut": 2,
+          "dependencies": [
+            "platform/turtle_shop_juice.lua",
+            "platform/turtle_ui_common.lua"
+          ]
+        },
+        "src/autopets/animal_ability.lua": {
+          "fanIn": 1,
+          "fanOut": 0,
+          "dependencies": []
+        },
+        "src/autopets/art.lua": {
+          "fanIn": 0,
+          "fanOut": 0,
+          "dependencies": []
+        },
+        "src/autopets/art_palette.lua": {
+          "fanIn": 3,
+          "fanOut": 0,
+          "dependencies": []
+        },
+        "src/autopets/art_turtle.lua": {
+          "fanIn": 2,
+          "fanOut": 3,
+          "dependencies": [
+            "src/autopets/art_turtle_items.lua",
+            "src/autopets/art_turtle_t1_t3.lua",
+            "src/autopets/art_turtle_t4_t6.lua"
+          ]
+        },
+        "src/autopets/art_turtle_items.lua": {
+          "fanIn": 1,
+          "fanOut": 1,
+          "dependencies": [
+            "src/autopets/art_palette.lua"
+          ]
+        },
+        "src/autopets/art_turtle_t1_t3.lua": {
+          "fanIn": 1,
+          "fanOut": 1,
+          "dependencies": [
+            "src/autopets/art_palette.lua"
+          ]
+        },
+        "src/autopets/art_turtle_t4_t6.lua": {
+          "fanIn": 1,
+          "fanOut": 1,
+          "dependencies": [
+            "src/autopets/art_palette.lua"
+          ]
+        },
+        "src/autopets/audio_catalog.lua": {
+          "fanIn": 4,
+          "fanOut": 0,
+          "dependencies": []
+        },
+        "src/autopets/battle.lua": {
+          "fanIn": 4,
+          "fanOut": 3,
+          "dependencies": [
+            "src/autopets/battle_receipt.lua",
+            "src/autopets/data.lua",
+            "src/autopets/rng.lua"
+          ]
+        },
+        "src/autopets/battle_receipt.lua": {
+          "fanIn": 2,
+          "fanOut": 0,
+          "dependencies": []
+        },
+        "src/autopets/bot.lua": {
+          "fanIn": 2,
+          "fanOut": 4,
+          "dependencies": [
+            "src/autopets/battle.lua",
+            "src/autopets/data.lua",
+            "src/autopets/rng.lua",
+            "src/autopets/shop.lua"
+          ]
+        },
+        "src/autopets/catalog.lua": {
+          "fanIn": 0,
+          "fanOut": 3,
+          "dependencies": [
+            "src/autopets/data.lua",
+            "src/autopets/expanded_data.lua",
+            "src/autopets/release_data.lua"
+          ]
+        },
+        "src/autopets/connections.lua": {
+          "fanIn": 2,
+          "fanOut": 0,
+          "dependencies": []
+        },
+        "src/autopets/data.lua": {
+          "fanIn": 9,
+          "fanOut": 0,
+          "dependencies": []
+        },
+        "src/autopets/duel.lua": {
+          "fanIn": 1,
+          "fanOut": 5,
+          "dependencies": [
+            "src/autopets/battle.lua",
+            "src/autopets/data.lua",
+            "src/autopets/rng.lua",
+            "src/autopets/shop.lua",
+            "src/autopets/versus.lua"
+          ]
+        },
+        "src/autopets/duel_host.lua": {
+          "fanIn": 0,
+          "fanOut": 2,
+          "dependencies": [
+            "src/autopets/connections.lua",
+            "src/autopets/duel.lua"
+          ]
+        },
+        "src/autopets/expanded_data.lua": {
+          "fanIn": 1,
+          "fanOut": 1,
+          "dependencies": [
+            "src/autopets/release_data.lua"
+          ]
+        },
+        "src/autopets/juice.lua": {
+          "fanIn": 1,
+          "fanOut": 1,
+          "dependencies": [
+            "src/autopets/audio_catalog.lua"
+          ]
+        },
+        "src/autopets/release_data.lua": {
+          "fanIn": 3,
+          "fanOut": 1,
+          "dependencies": [
+            "src/autopets/data.lua"
+          ]
+        },
+        "src/autopets/replay_view.lua": {
+          "fanIn": 0,
+          "fanOut": 0,
+          "dependencies": []
+        },
+        "src/autopets/rng.lua": {
+          "fanIn": 11,
+          "fanOut": 0,
+          "dependencies": []
+        },
+        "src/autopets/room.lua": {
+          "fanIn": 1,
+          "fanOut": 6,
+          "dependencies": [
+            "src/autopets/battle.lua",
+            "src/autopets/bot.lua",
+            "src/autopets/data.lua",
+            "src/autopets/rng.lua",
+            "src/autopets/shop.lua",
+            "src/autopets/versus.lua"
+          ]
+        },
+        "src/autopets/room_host.lua": {
+          "fanIn": 0,
+          "fanOut": 2,
+          "dependencies": [
+            "src/autopets/connections.lua",
+            "src/autopets/room.lua"
+          ]
+        },
+        "src/autopets/run.lua": {
+          "fanIn": 0,
+          "fanOut": 5,
+          "dependencies": [
+            "src/autopets/battle.lua",
+            "src/autopets/bot.lua",
+            "src/autopets/data.lua",
+            "src/autopets/rng.lua",
+            "src/autopets/shop.lua"
+          ]
+        },
+        "src/autopets/shop.lua": {
+          "fanIn": 4,
+          "fanOut": 3,
+          "dependencies": [
+            "src/autopets/battle_receipt.lua",
+            "src/autopets/data.lua",
+            "src/autopets/rng.lua"
+          ]
+        },
+        "src/autopets/shop_wire.lua": {
+          "fanIn": 0,
+          "fanOut": 0,
+          "dependencies": []
+        },
+        "src/autopets/turtle/bot.lua": {
+          "fanIn": 1,
+          "fanOut": 10,
+          "dependencies": [
+            "src/autopets/turtle/catalog.lua",
+            "src/autopets/turtle/foods.lua",
+            "src/autopets/turtle/shop.lua",
+            "src/autopets/turtle/tiers/t1.lua",
+            "src/autopets/turtle/tiers/t2.lua",
+            "src/autopets/turtle/tiers/t3.lua",
+            "src/autopets/turtle/tiers/t4.lua",
+            "src/autopets/turtle/tiers/t5.lua",
+            "src/autopets/turtle/tiers/t6.lua",
+            "src/autopets/turtle/tokens.lua"
+          ]
+        },
+        "src/autopets/turtle/catalog.lua": {
+          "fanIn": 4,
+          "fanOut": 9,
+          "dependencies": [
+            "src/autopets/turtle/constants.lua",
+            "src/autopets/turtle/foods.lua",
+            "src/autopets/turtle/tiers/t1.lua",
+            "src/autopets/turtle/tiers/t2.lua",
+            "src/autopets/turtle/tiers/t3.lua",
+            "src/autopets/turtle/tiers/t4.lua",
+            "src/autopets/turtle/tiers/t5.lua",
+            "src/autopets/turtle/tiers/t6.lua",
+            "src/autopets/turtle/tokens.lua"
+          ]
+        },
+        "src/autopets/turtle/constants.lua": {
+          "fanIn": 6,
+          "fanOut": 0,
+          "dependencies": []
+        },
+        "src/autopets/turtle/engine.lua": {
+          "fanIn": 3,
+          "fanOut": 5,
+          "dependencies": [
+            "src/autopets/rng.lua",
+            "src/autopets/turtle/constants.lua",
+            "src/autopets/turtle/perks.lua",
+            "src/autopets/turtle/queue.lua",
+            "src/autopets/turtle/state.lua"
+          ]
+        },
+        "src/autopets/turtle/foods.lua": {
+          "fanIn": 2,
+          "fanOut": 0,
+          "dependencies": []
+        },
+        "src/autopets/turtle/multiplayer.lua": {
+          "fanIn": 1,
+          "fanOut": 4,
+          "dependencies": [
+            "src/autopets/rng.lua",
+            "src/autopets/turtle/bot.lua",
+            "src/autopets/turtle/engine.lua",
+            "src/autopets/turtle/shop.lua"
+          ]
+        },
+        "src/autopets/turtle/perks.lua": {
+          "fanIn": 1,
+          "fanOut": 0,
+          "dependencies": []
+        },
+        "src/autopets/turtle/queue.lua": {
+          "fanIn": 1,
+          "fanOut": 2,
+          "dependencies": [
+            "src/autopets/turtle/constants.lua",
+            "src/autopets/turtle/state.lua"
+          ]
+        },
+        "src/autopets/turtle/run.lua": {
+          "fanIn": 1,
+          "fanOut": 3,
+          "dependencies": [
+            "src/autopets/rng.lua",
+            "src/autopets/turtle/engine.lua",
+            "src/autopets/turtle/shop.lua"
+          ]
+        },
+        "src/autopets/turtle/shop.lua": {
+          "fanIn": 4,
+          "fanOut": 2,
+          "dependencies": [
+            "src/autopets/rng.lua",
+            "src/autopets/turtle/catalog.lua"
+          ]
+        },
+        "src/autopets/turtle/state.lua": {
+          "fanIn": 4,
+          "fanOut": 1,
+          "dependencies": [
+            "src/autopets/turtle/constants.lua"
+          ]
+        },
+        "src/autopets/turtle/tiers/t1.lua": {
+          "fanIn": 2,
+          "fanOut": 2,
+          "dependencies": [
+            "src/autopets/turtle/constants.lua",
+            "src/autopets/turtle/shop.lua"
+          ]
+        },
+        "src/autopets/turtle/tiers/t2.lua": {
+          "fanIn": 2,
+          "fanOut": 2,
+          "dependencies": [
+            "src/autopets/turtle/constants.lua",
+            "src/autopets/turtle/state.lua"
+          ]
+        },
+        "src/autopets/turtle/tiers/t3.lua": {
+          "fanIn": 2,
+          "fanOut": 0,
+          "dependencies": []
+        },
+        "src/autopets/turtle/tiers/t4.lua": {
+          "fanIn": 2,
+          "fanOut": 1,
+          "dependencies": [
+            "src/autopets/turtle/state.lua"
+          ]
+        },
+        "src/autopets/turtle/tiers/t5.lua": {
+          "fanIn": 2,
+          "fanOut": 0,
+          "dependencies": []
+        },
+        "src/autopets/turtle/tiers/t6.lua": {
+          "fanIn": 2,
+          "fanOut": 0,
+          "dependencies": []
+        },
+        "src/autopets/turtle/tokens.lua": {
+          "fanIn": 2,
+          "fanOut": 0,
+          "dependencies": []
+        },
+        "src/autopets/versus.lua": {
+          "fanIn": 2,
+          "fanOut": 0,
+          "dependencies": []
+        }
+      },
+      "deferredEdges": [
+        "src/autopets/catalog.lua -> src/autopets/data.lua",
+        "src/autopets/catalog.lua -> src/autopets/expanded_data.lua",
+        "src/autopets/catalog.lua -> src/autopets/release_data.lua",
+        "src/autopets/turtle/bot.lua -> src/autopets/turtle/catalog.lua",
+        "src/autopets/turtle/bot.lua -> src/autopets/turtle/foods.lua",
+        "src/autopets/turtle/bot.lua -> src/autopets/turtle/tiers/t1.lua",
+        "src/autopets/turtle/bot.lua -> src/autopets/turtle/tiers/t2.lua",
+        "src/autopets/turtle/bot.lua -> src/autopets/turtle/tiers/t3.lua",
+        "src/autopets/turtle/bot.lua -> src/autopets/turtle/tiers/t4.lua",
+        "src/autopets/turtle/bot.lua -> src/autopets/turtle/tiers/t5.lua",
+        "src/autopets/turtle/bot.lua -> src/autopets/turtle/tiers/t6.lua",
+        "src/autopets/turtle/bot.lua -> src/autopets/turtle/tokens.lua",
+        "src/autopets/turtle/run.lua -> src/autopets/turtle/engine.lua",
+        "src/autopets/turtle/shop.lua -> src/autopets/turtle/catalog.lua"
+      ],
+      "cycles": [
+        [
+          "src/autopets/turtle/catalog.lua",
+          "src/autopets/turtle/shop.lua",
+          "src/autopets/turtle/tiers/t1.lua"
+        ]
+      ],
+      "violations": []
+    },
+    "with-friend": {
+      "nodes": {
+        "platform/turtle_achievements.lua": {
+          "fanIn": 1,
+          "fanOut": 0,
+          "dependencies": []
+        },
+        "platform/turtle_battle_controller.lua": {
+          "fanIn": 1,
+          "fanOut": 2,
+          "dependencies": [
+            "platform/turtle_petpedia.lua",
+            "src/autopets/juice.lua"
+          ]
+        },
+        "platform/turtle_client_state.lua": {
+          "fanIn": 1,
+          "fanOut": 8,
+          "dependencies": [
+            "platform/turtle_battle_controller.lua",
+            "platform/turtle_petpedia.lua",
+            "platform/turtle_session_adapter.lua",
+            "platform/turtle_shop_controller.lua",
+            "platform/turtle_team_name.lua",
+            "src/autopets/art_turtle.lua",
+            "src/autopets/turtle/catalog.lua",
+            "src/autopets/turtle/engine.lua"
+          ]
+        },
+        "platform/turtle_online_bridge.lua": {
+          "fanIn": 2,
+          "fanOut": 4,
+          "dependencies": [
+            "src/autopets/battle.lua",
+            "src/autopets/release_data.lua",
+            "src/autopets/turtle/catalog.lua",
+            "src/autopets/turtle/engine.lua"
+          ]
+        },
+        "platform/turtle_petpedia.lua": {
+          "fanIn": 6,
+          "fanOut": 4,
+          "dependencies": [
+            "src/autopets/animal_ability.lua",
+            "src/autopets/art_turtle.lua",
+            "src/autopets/release_data.lua",
+            "src/autopets/turtle/catalog.lua"
+          ]
+        },
+        "platform/turtle_portrait_renderer.lua": {
+          "fanIn": 1,
+          "fanOut": 0,
+          "dependencies": []
+        },
+        "platform/turtle_session_adapter.lua": {
+          "fanIn": 1,
+          "fanOut": 4,
+          "dependencies": [
+            "platform/turtle_online_bridge.lua",
+            "src/autopets/data.lua",
+            "src/autopets/turtle/multiplayer.lua",
+            "src/autopets/turtle/run.lua"
+          ]
+        },
+        "platform/turtle_shop_controller.lua": {
+          "fanIn": 1,
+          "fanOut": 3,
+          "dependencies": [
+            "platform/turtle_petpedia.lua",
+            "platform/turtle_shop_viewmodel.lua",
+            "src/autopets/audio_catalog.lua"
+          ]
+        },
+        "platform/turtle_shop_juice.lua": {
+          "fanIn": 1,
+          "fanOut": 1,
+          "dependencies": [
+            "src/autopets/audio_catalog.lua"
+          ]
+        },
+        "platform/turtle_shop_viewmodel.lua": {
+          "fanIn": 1,
+          "fanOut": 1,
+          "dependencies": [
+            "platform/turtle_petpedia.lua"
+          ]
+        },
+        "platform/turtle_team_name.lua": {
+          "fanIn": 1,
+          "fanOut": 1,
+          "dependencies": [
+            "src/autopets/rng.lua"
+          ]
+        },
+        "platform/turtle_ui.lua": {
+          "fanIn": 0,
+          "fanOut": 8,
+          "dependencies": [
+            "platform/turtle_achievements.lua",
+            "platform/turtle_client_state.lua",
+            "platform/turtle_online_bridge.lua",
+            "platform/turtle_ui_battle.lua",
+            "platform/turtle_ui_common.lua",
+            "platform/turtle_ui_online.lua",
+            "platform/turtle_ui_overlays.lua",
+            "platform/turtle_ui_shop.lua"
+          ]
+        },
+        "platform/turtle_ui_battle.lua": {
+          "fanIn": 1,
+          "fanOut": 1,
+          "dependencies": [
+            "platform/turtle_ui_common.lua"
+          ]
+        },
+        "platform/turtle_ui_common.lua": {
+          "fanIn": 4,
+          "fanOut": 3,
+          "dependencies": [
+            "platform/turtle_petpedia.lua",
+            "platform/turtle_portrait_renderer.lua",
+            "src/autopets/audio_catalog.lua"
+          ]
+        },
+        "platform/turtle_ui_online.lua": {
+          "fanIn": 1,
+          "fanOut": 0,
+          "dependencies": []
+        },
+        "platform/turtle_ui_overlays.lua": {
+          "fanIn": 1,
+          "fanOut": 2,
+          "dependencies": [
+            "platform/turtle_petpedia.lua",
+            "platform/turtle_ui_common.lua"
+          ]
+        },
+        "platform/turtle_ui_shop.lua": {
+          "fanIn": 1,
+          "fanOut": 2,
+          "dependencies": [
+            "platform/turtle_shop_juice.lua",
+            "platform/turtle_ui_common.lua"
+          ]
+        },
+        "src/autopets/animal_ability.lua": {
+          "fanIn": 1,
+          "fanOut": 0,
+          "dependencies": []
+        },
+        "src/autopets/art.lua": {
+          "fanIn": 0,
+          "fanOut": 0,
+          "dependencies": []
+        },
+        "src/autopets/art_palette.lua": {
+          "fanIn": 3,
+          "fanOut": 0,
+          "dependencies": []
+        },
+        "src/autopets/art_turtle.lua": {
+          "fanIn": 2,
+          "fanOut": 3,
+          "dependencies": [
+            "src/autopets/art_turtle_items.lua",
+            "src/autopets/art_turtle_t1_t3.lua",
+            "src/autopets/art_turtle_t4_t6.lua"
+          ]
+        },
+        "src/autopets/art_turtle_items.lua": {
+          "fanIn": 1,
+          "fanOut": 1,
+          "dependencies": [
+            "src/autopets/art_palette.lua"
+          ]
+        },
+        "src/autopets/art_turtle_t1_t3.lua": {
+          "fanIn": 1,
+          "fanOut": 1,
+          "dependencies": [
+            "src/autopets/art_palette.lua"
+          ]
+        },
+        "src/autopets/art_turtle_t4_t6.lua": {
+          "fanIn": 1,
+          "fanOut": 1,
+          "dependencies": [
+            "src/autopets/art_palette.lua"
+          ]
+        },
+        "src/autopets/audio_catalog.lua": {
+          "fanIn": 4,
+          "fanOut": 0,
+          "dependencies": []
+        },
+        "src/autopets/battle.lua": {
+          "fanIn": 5,
+          "fanOut": 3,
+          "dependencies": [
+            "src/autopets/battle_receipt.lua",
+            "src/autopets/data.lua",
+            "src/autopets/rng.lua"
+          ]
+        },
+        "src/autopets/battle_receipt.lua": {
+          "fanIn": 2,
+          "fanOut": 0,
+          "dependencies": []
+        },
+        "src/autopets/bot.lua": {
+          "fanIn": 2,
+          "fanOut": 4,
+          "dependencies": [
+            "src/autopets/battle.lua",
+            "src/autopets/data.lua",
+            "src/autopets/rng.lua",
+            "src/autopets/shop.lua"
+          ]
+        },
+        "src/autopets/catalog.lua": {
+          "fanIn": 0,
+          "fanOut": 3,
+          "dependencies": [
+            "src/autopets/data.lua",
+            "src/autopets/expanded_data.lua",
+            "src/autopets/release_data.lua"
+          ]
+        },
+        "src/autopets/connections.lua": {
+          "fanIn": 2,
+          "fanOut": 0,
+          "dependencies": []
+        },
+        "src/autopets/data.lua": {
+          "fanIn": 9,
+          "fanOut": 0,
+          "dependencies": []
+        },
+        "src/autopets/duel.lua": {
+          "fanIn": 1,
+          "fanOut": 5,
+          "dependencies": [
+            "src/autopets/battle.lua",
+            "src/autopets/data.lua",
+            "src/autopets/rng.lua",
+            "src/autopets/shop.lua",
+            "src/autopets/versus.lua"
+          ]
+        },
+        "src/autopets/duel_host.lua": {
+          "fanIn": 0,
+          "fanOut": 2,
+          "dependencies": [
+            "src/autopets/connections.lua",
+            "src/autopets/duel.lua"
+          ]
+        },
+        "src/autopets/expanded_data.lua": {
+          "fanIn": 1,
+          "fanOut": 1,
+          "dependencies": [
+            "src/autopets/release_data.lua"
+          ]
+        },
+        "src/autopets/juice.lua": {
+          "fanIn": 1,
+          "fanOut": 1,
+          "dependencies": [
+            "src/autopets/audio_catalog.lua"
+          ]
+        },
+        "src/autopets/release_data.lua": {
+          "fanIn": 4,
+          "fanOut": 1,
+          "dependencies": [
+            "src/autopets/data.lua"
+          ]
+        },
+        "src/autopets/replay_view.lua": {
+          "fanIn": 0,
+          "fanOut": 0,
+          "dependencies": []
+        },
+        "src/autopets/rng.lua": {
+          "fanIn": 11,
+          "fanOut": 0,
+          "dependencies": []
+        },
+        "src/autopets/room.lua": {
+          "fanIn": 1,
+          "fanOut": 6,
+          "dependencies": [
+            "src/autopets/battle.lua",
+            "src/autopets/bot.lua",
+            "src/autopets/data.lua",
+            "src/autopets/rng.lua",
+            "src/autopets/shop.lua",
+            "src/autopets/versus.lua"
+          ]
+        },
+        "src/autopets/room_host.lua": {
+          "fanIn": 0,
+          "fanOut": 2,
+          "dependencies": [
+            "src/autopets/connections.lua",
+            "src/autopets/room.lua"
+          ]
+        },
+        "src/autopets/run.lua": {
+          "fanIn": 0,
+          "fanOut": 5,
+          "dependencies": [
+            "src/autopets/battle.lua",
+            "src/autopets/bot.lua",
+            "src/autopets/data.lua",
+            "src/autopets/rng.lua",
+            "src/autopets/shop.lua"
+          ]
+        },
+        "src/autopets/shop.lua": {
+          "fanIn": 4,
+          "fanOut": 3,
+          "dependencies": [
+            "src/autopets/battle_receipt.lua",
+            "src/autopets/data.lua",
+            "src/autopets/rng.lua"
+          ]
+        },
+        "src/autopets/shop_wire.lua": {
+          "fanIn": 0,
+          "fanOut": 0,
+          "dependencies": []
+        },
+        "src/autopets/turtle/bot.lua": {
+          "fanIn": 1,
+          "fanOut": 10,
+          "dependencies": [
+            "src/autopets/turtle/catalog.lua",
+            "src/autopets/turtle/foods.lua",
+            "src/autopets/turtle/shop.lua",
+            "src/autopets/turtle/tiers/t1.lua",
+            "src/autopets/turtle/tiers/t2.lua",
+            "src/autopets/turtle/tiers/t3.lua",
+            "src/autopets/turtle/tiers/t4.lua",
+            "src/autopets/turtle/tiers/t5.lua",
+            "src/autopets/turtle/tiers/t6.lua",
+            "src/autopets/turtle/tokens.lua"
+          ]
+        },
+        "src/autopets/turtle/catalog.lua": {
+          "fanIn": 5,
+          "fanOut": 9,
+          "dependencies": [
+            "src/autopets/turtle/constants.lua",
+            "src/autopets/turtle/foods.lua",
+            "src/autopets/turtle/tiers/t1.lua",
+            "src/autopets/turtle/tiers/t2.lua",
+            "src/autopets/turtle/tiers/t3.lua",
+            "src/autopets/turtle/tiers/t4.lua",
+            "src/autopets/turtle/tiers/t5.lua",
+            "src/autopets/turtle/tiers/t6.lua",
+            "src/autopets/turtle/tokens.lua"
+          ]
+        },
+        "src/autopets/turtle/constants.lua": {
+          "fanIn": 6,
+          "fanOut": 0,
+          "dependencies": []
+        },
+        "src/autopets/turtle/engine.lua": {
+          "fanIn": 4,
+          "fanOut": 5,
+          "dependencies": [
+            "src/autopets/rng.lua",
+            "src/autopets/turtle/constants.lua",
+            "src/autopets/turtle/perks.lua",
+            "src/autopets/turtle/queue.lua",
+            "src/autopets/turtle/state.lua"
+          ]
+        },
+        "src/autopets/turtle/foods.lua": {
+          "fanIn": 2,
+          "fanOut": 0,
+          "dependencies": []
+        },
+        "src/autopets/turtle/multiplayer.lua": {
+          "fanIn": 1,
+          "fanOut": 4,
+          "dependencies": [
+            "src/autopets/rng.lua",
+            "src/autopets/turtle/bot.lua",
+            "src/autopets/turtle/engine.lua",
+            "src/autopets/turtle/shop.lua"
+          ]
+        },
+        "src/autopets/turtle/perks.lua": {
+          "fanIn": 1,
+          "fanOut": 0,
+          "dependencies": []
+        },
+        "src/autopets/turtle/queue.lua": {
+          "fanIn": 1,
+          "fanOut": 2,
+          "dependencies": [
+            "src/autopets/turtle/constants.lua",
+            "src/autopets/turtle/state.lua"
+          ]
+        },
+        "src/autopets/turtle/run.lua": {
+          "fanIn": 1,
+          "fanOut": 3,
+          "dependencies": [
+            "src/autopets/rng.lua",
+            "src/autopets/turtle/engine.lua",
+            "src/autopets/turtle/shop.lua"
+          ]
+        },
+        "src/autopets/turtle/shop.lua": {
+          "fanIn": 4,
+          "fanOut": 2,
+          "dependencies": [
+            "src/autopets/rng.lua",
+            "src/autopets/turtle/catalog.lua"
+          ]
+        },
+        "src/autopets/turtle/state.lua": {
+          "fanIn": 4,
+          "fanOut": 1,
+          "dependencies": [
+            "src/autopets/turtle/constants.lua"
+          ]
+        },
+        "src/autopets/turtle/tiers/t1.lua": {
+          "fanIn": 2,
+          "fanOut": 2,
+          "dependencies": [
+            "src/autopets/turtle/constants.lua",
+            "src/autopets/turtle/shop.lua"
+          ]
+        },
+        "src/autopets/turtle/tiers/t2.lua": {
+          "fanIn": 2,
+          "fanOut": 2,
+          "dependencies": [
+            "src/autopets/turtle/constants.lua",
+            "src/autopets/turtle/state.lua"
+          ]
+        },
+        "src/autopets/turtle/tiers/t3.lua": {
+          "fanIn": 2,
+          "fanOut": 0,
+          "dependencies": []
+        },
+        "src/autopets/turtle/tiers/t4.lua": {
+          "fanIn": 2,
+          "fanOut": 1,
+          "dependencies": [
+            "src/autopets/turtle/state.lua"
+          ]
+        },
+        "src/autopets/turtle/tiers/t5.lua": {
+          "fanIn": 2,
+          "fanOut": 0,
+          "dependencies": []
+        },
+        "src/autopets/turtle/tiers/t6.lua": {
+          "fanIn": 2,
+          "fanOut": 0,
+          "dependencies": []
+        },
+        "src/autopets/turtle/tokens.lua": {
+          "fanIn": 2,
+          "fanOut": 0,
+          "dependencies": []
+        },
+        "src/autopets/versus.lua": {
+          "fanIn": 2,
+          "fanOut": 0,
+          "dependencies": []
+        }
+      },
+      "deferredEdges": [
+        "platform/turtle_session_adapter.lua -> platform/turtle_online_bridge.lua",
+        "src/autopets/catalog.lua -> src/autopets/data.lua",
+        "src/autopets/catalog.lua -> src/autopets/expanded_data.lua",
+        "src/autopets/catalog.lua -> src/autopets/release_data.lua",
+        "src/autopets/turtle/bot.lua -> src/autopets/turtle/catalog.lua",
+        "src/autopets/turtle/bot.lua -> src/autopets/turtle/foods.lua",
+        "src/autopets/turtle/bot.lua -> src/autopets/turtle/tiers/t1.lua",
+        "src/autopets/turtle/bot.lua -> src/autopets/turtle/tiers/t2.lua",
+        "src/autopets/turtle/bot.lua -> src/autopets/turtle/tiers/t3.lua",
+        "src/autopets/turtle/bot.lua -> src/autopets/turtle/tiers/t4.lua",
+        "src/autopets/turtle/bot.lua -> src/autopets/turtle/tiers/t5.lua",
+        "src/autopets/turtle/bot.lua -> src/autopets/turtle/tiers/t6.lua",
+        "src/autopets/turtle/bot.lua -> src/autopets/turtle/tokens.lua",
+        "src/autopets/turtle/run.lua -> src/autopets/turtle/engine.lua",
+        "src/autopets/turtle/shop.lua -> src/autopets/turtle/catalog.lua"
+      ],
+      "cycles": [
+        [
+          "src/autopets/turtle/catalog.lua",
+          "src/autopets/turtle/shop.lua",
+          "src/autopets/turtle/tiers/t1.lua"
+        ]
+      ],
+      "violations": [
+        {
+          "file": "platform/turtle_session_adapter.lua",
+          "line": 106,
+          "message": "illegal layer edge session -> adapter (platform/turtle_online_bridge.lua)"
+        }
+      ]
+    }
+  },
+  "parseFailures": []
+}

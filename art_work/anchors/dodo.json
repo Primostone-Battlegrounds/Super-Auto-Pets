@@ -1,0 +1,46 @@
+{
+  "animal_id": "dodo",
+  "version": 1,
+  "head_bbox": [
+    -8.0,
+    14.0,
+    24.0,
+    44.0
+  ],
+  "visible_eyes": 1,
+  "eye_style": "dark",
+  "eye_centers_hint": [
+    [
+      11.5,
+      29.0
+    ]
+  ],
+  "max_eye_dy": 4.0,
+  "snout_or_beak_bbox": [
+    17.0,
+    10.0,
+    42.0,
+    32.0
+  ],
+  "anatomy_hints": {
+    "no_stray_arcs": true,
+    "connect_limbs": true,
+    "key_parts": [
+      "hooked_beak",
+      "tail_tuft",
+      "wing",
+      "pale_belly",
+      "orange_feet"
+    ],
+    "occlusion_order": [
+      "tail_tuft",
+      "far_foot",
+      "body",
+      "pale_belly",
+      "near_foot",
+      "wing",
+      "head",
+      "hooked_beak"
+    ]
+  }
+}

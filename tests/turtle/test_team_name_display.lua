@@ -1,0 +1,157 @@
+package.path = "./src/?.lua;./platform/?.lua;" .. package.path
+
+local client_state = require("turtle_client_state")
+local battle_ui = require("turtle_ui_battle")
+local overlays = require("turtle_ui_overlays")
+local common = require("turtle_ui_common")
+local semantic_text = require("tests.support.semantic_ui_text")
+
+local function noop() end
+local function node()
+    local children = {}
+    return {
+        GetChild = function(_, name)
+            if not children[name] then children[name] = node() end
+            return children[name]
+        end,
+        SetActive = noop,
+        SetImage = noop,
+        SetVisible = function(self, value) self.visible = value end,
+        SetAnchoredPosition = function(self, x) self.x = x end,
+        SetSizeDelta = function(self, width) self.w = width end,
+    }
+end
+
+_G.Enum = {ImageSource = {StaticReference = 0}}
+local stage, pool = node(), {clear_all = noop, place = noop}
+local front = stage:GetChild("BattleFront")
+local tag, opponent = front:GetChild("PlayerTag"), front:GetChild("EnemyTag")
+local heart1, heart5 = stage:GetChild("Heart1"), stage:GetChild("Heart5")
+local wins, summary = stage:GetChild("WinVal"), stage:GetChild("Summary")
+local red, gray = common.hex("#FFFFFF"), common.hex(common.THEME.heart_off)
+local function left(control) return control.x - control.w / 2 end
+local function right(control) return control.x + control.w / 2 end
+
+local unnamed = client_state.new({seed = 10})
+assert(unnamed:start_mode("arena") and unnamed:buy_pet(1) and unnamed:submit_turn())
+battle_ui.render(stage, pool, unnamed:battle_frame_view_model(), unnamed.pet_index)
+assert(tag.text == "我方阵容" and opponent.text == "镜像战队")
+assert(stage:GetChild("TopHud"):GetChild("WinsVal").text == "0/10")
+assert(not front:GetChild("EnemyHeartIcon").visible and not front:GetChild("EnemyWinIcon").visible)
+assert(front:GetChild("EnemyRoundIcon").visible and front:GetChild("EnemyRoundVal").visible
+    and front:GetChild("EnemyRoundVal").text == "1")
+assert(unnamed:skip_battle())
+overlays.render_settlement(stage, pool, unnamed:view_model())
+assert(summary.text == "第 1 轮" and summary.w == 104)
+
+local shop_ui = require("turtle_ui_shop")
+local c = client_state.new({seed = 10})
+assert(c:start_mode("arena") and c:buy_pet(1))
+shop_ui.render(stage, pool, c:view_model())
+assert(stage:GetChild("ShopFront"):GetChild("FrontSign").text == "战斗")
+assert(c:request_battle())
+assert(c:select_team_name_word("prefix", 1) and c:select_team_name_word("suffix", 1) and c:confirm_team_name())
+local name = "圆滚滚纸飞机"
+assert(c:view_model().team_name == name)
+
+for round = 1, 2 do
+    c.battle_ctrl.meta.hud_snapshot.pre.player.lives = 4
+    c.battle_ctrl.meta.hud_snapshot.pre.player.wins = 10
+    c.battle_ctrl.meta.hud_snapshot.pre.enemy.name = "好友 2 号"
+    local frame = c:battle_frame_view_model()
+    assert(frame.team_name == name)
+    battle_ui.render(stage, pool, frame, c.pet_index)
+    assert(tag.text == name and opponent.text == "好友 2 号")
+    assert(stage:GetChild("TopHud"):GetChild("WinsVal").text == "10/10")
+    assert(right(heart5) < left(tag))
+    assert(heart1.imageColor == red and heart5.imageColor == gray and not wins.visible)
+
+    if round == 2 then
+        c.battle_ctrl.meta.hud_snapshot.pre.player.max_lives = 9
+        frame = c:battle_frame_view_model()
+        battle_ui.render(stage, pool, frame, c.pet_index)
+        local heart2 = stage:GetChild("Heart2")
+        assert(heart1.imageColor == red and heart2.imageColor == gray and not heart5.visible)
+        assert(wins.text == "x4" and summary.text == "x5")
+        assert(right(wins) < left(heart2))
+    end
+
+    assert(c:skip_battle())
+    local vm = c:view_model()
+    vm.settlement.lives = 4
+    vm.settlement.standings = {{name = "我", rank = 1, active = true, lives = 4, wins = 0, is_self = true}}
+    overlays.render_settlement(stage, pool, vm)
+    assert(summary.text == string.format("第 %d 轮", round))
+    assert(heart1.imageColor == red and not heart5.visible and wins.visible)
+    assert(semantic_text(stage:GetChild("SettlementFront"):GetChild("LifeCount")) == "生命 4")
+    local st = stage:GetChild("StandingsTable")
+    assert(not st.visible and st:GetChild("Row1Rank").text == "#1" and semantic_text(st:GetChild("Row1Text")) == "我")
+    assert(st:GetChild("Row1Heart").visible and semantic_text(st:GetChild("Row1Life")) == "4" and semantic_text(st:GetChild("Row1Wins")) == "0")
+    assert(not st:GetChild("Row1Text").text:find("命", 1, true))
+    -- Opening Leaderboard modal shows StandingsTable visible with aligned columns
+    vm.standings = vm.settlement.standings
+    overlays.render_overlays(stage, vm, true)
+    assert(st.visible and semantic_text(stage:GetChild("Overlays"):GetChild("GuideBody")) == " 我方")
+    assert(stage:GetChild("StandingsCrown").visible)
+    if round == 1 then assert(c:next_round() and c:request_battle() and not c:team_name_picker()) end
+end
+
+for _, snap in ipairs({c.battle_ctrl.meta.hud_snapshot.pre, c.battle_ctrl.meta.hud_snapshot.post}) do
+    snap.player.wins_unknown = true
+    snap.player.max_lives = 5
+end
+local frame = c:battle_frame_view_model()
+battle_ui.render(stage, pool, frame, c.pet_index)
+assert(tag.text == name)
+assert(not stage:GetChild("TopHud"):GetChild("WinsIcon").visible and not stage:GetChild("TopHud"):GetChild("WinsVal").visible)
+assert(heart1.imageColor == red and heart5.imageColor == gray)
+
+local vm = c:view_model()
+vm.settlement.mode, vm.settlement.max_wins = "solo_room", nil
+vm.settlement.wins, vm.settlement.wins_unknown = 3, true
+overlays.render_settlement(stage, pool, vm)
+assert(wins.text == "—" and summary.text == "第 2 轮")
+vm.settlement.wins_unknown = nil
+overlays.render_settlement(stage, pool, vm)
+assert(wins.text == "3 胜" and heart1.imageColor == red and not heart5.visible)
+
+-- Verify solo_room displays real graphical wins & lives across all 8 seats in settlement data and live standings overlay
+local solo = client_state.new({seed = 10, player_name = "本席"})
+assert(solo:start_mode("solo_room"))
+solo:close_mode_intro()
+assert(solo:buy_pet(1) and solo:submit_turn())
+if solo:view_model().screen == "battle" then assert(solo:skip_battle()) end
+local solo_vm = solo:view_model()
+assert(#solo_vm.standings == 8)
+overlays.render_settlement(stage, pool, solo_vm)
+local st = stage:GetChild("StandingsTable")
+assert(not st.visible, "settlement card keeps StandingsTable hidden until Leaderboard modal opens")
+local found_self_settle = false
+for i = 1, 8 do
+    local row_txt = semantic_text(st:GetChild("Row" .. i .. "Text"))
+    assert(not row_txt:find("命", 1, true) and not row_txt:find("胜", 1, true), "no log-style X命X胜 in standings: " .. row_txt)
+    assert(st:GetChild("Row" .. i .. "Heart").visible and st:GetChild("Row" .. i .. "Trophy").visible)
+    if row_txt == "本席" then found_self_settle = true end
+end
+assert(found_self_settle, "self row missing in settlement StandingsTable")
+
+overlays.render_overlays(stage, solo_vm, true)
+assert(st.visible, "Leaderboard modal must show 8-row StandingsTable")
+local found_self_live = false
+for i = 1, 8 do
+    local row_txt = semantic_text(st:GetChild("Row" .. i .. "Text"))
+    assert(not row_txt:find("命", 1, true) and not row_txt:find("胜", 1, true), "no log-style X命X胜 in live standings: " .. row_txt)
+    if row_txt == "本席" then found_self_live = true end
+end
+assert(found_self_live and semantic_text(stage:GetChild("Overlays"):GetChild("GuideBody")) == " 我方", "self row missing in live StandingsTable")
+
+-- Verify server friend_duel hides unknown wins cleanly instead of fabricating 0 wins
+overlays.render_overlays(stage, {
+    hud = {mode = "friend_duel", authority = "server", wins_unknown = true},
+    standings = {{rank = 1, name = "好友 1 号", lives = 5, wins = 0, active = true}},
+}, true)
+assert(st:GetChild("Row1Rank").text == "#1" and semantic_text(st:GetChild("Row1Text")) == "好友 1 号")
+assert(st:GetChild("Row1Heart").visible and semantic_text(st:GetChild("Row1Life")) == "5")
+assert(not st:GetChild("Row1Trophy").visible)
+
+print("team name display tests passed (" .. _VERSION .. ")")

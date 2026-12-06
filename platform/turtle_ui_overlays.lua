@@ -1,0 +1,1462 @@
+-- Lobby, Settlement, Petpedia Codex, and Settings/Standings/Guide/Exit/Confirm Overlay renderers.
+-- Harmonized to Candidate A (Soft Storybook Pasture 60-30-10) tokens from turtle_ui_common.THEME.
+local common = require("turtle_ui_common")
+local petpedia = require("turtle_petpedia")
+
+local M = {}
+local T = common.THEME
+local opt, vis, ivis = common.opt_child, common.set_vis, common.set_img_vis
+
+local LOBBY_MASCOTS = {"giraffe", "whale", "cricket", "parrot", "penguin", "hippo"}
+local LOBBY_PADS = {"TeamPad1", "TeamPad2", "TeamPad3", "TeamPad4", "TeamPad5", "RewardFrame"}
+local C_TEXT_CREAM = common.hex(T.cream)
+local C_TEXT_INK = common.hex(T.ink)
+local C_TEXT_MUTED = common.hex(T.ink_muted)
+local C_CARD_SEL = common.hex(T.slot_selected)
+local C_CARD_IDLE = common.hex(T.parchment_warm)
+local C_PLATE_NATIVE = common.hex("#FFFFFF")
+local C_CLEAR = common.rgba(0, 0, 0, 0)
+local C_BTN_PRIMARY = common.hex(T.cta_primary)
+local C_BTN_TEAL = common.hex(T.cta_teal)
+local C_BTN_HONEY = common.hex(T.cta_honey)
+local C_BTN_DANGER = common.hex(T.cta_danger)
+local C_BTN_DISABLED = common.hex(T.cta_disabled)
+local C_BTN_DISABLED_INK = common.hex(T.cta_disabled_ink)
+local C_BTN_CHAMPION = common.hex(T.cta_champion)
+local C_ORANGE_BTN = common.hex(T.orange_primary)
+local C_ORANGE_INK = common.hex(T.orange_ink)
+local C_PRIMARY_INK = common.hex(T.primary_ink)
+local C_LOBBY_BUTTON_INK = common.hex(T.lobby_button_ink)
+local C_SEC_CREAM = common.hex(T.secondary_cream)
+local C_PARCHMENT = common.hex(T.parchment)
+local C_MODAL_HEADER = common.hex("#FF9E2C")
+local C_SHADOW_MEADOW = common.hex(T.pad_shadow, 110)
+
+local EXIT_SOLO_TEXT = "确定要退出《小动物自走棋》并结束当前千星关卡吗？\n\n点击「确认退出」将直接触发千星官方退出结算流程；也可随时按 ESC 键退出。"
+local EXIT_MULTI_TEXT = "当前为多人房间，直接结束关卡会影响其他玩家。\n\n"
+    .. "• 电脑端：按左上角 ESC 键，选择「退出奇域」\n"
+    .. "• 手机或平板端：点击左上角菜单图标，选择「退出奇域」"
+local CONFIRM_LOBBY_TEXT = "当前对局进度已自动保留，随时可在大厅点击「继续对局」回到本轮。\n确定要返回大厅吗？"
+local CONFIRM_LOBBY_ENDED_TEXT = "本局已结束，返回大厅后可开启新一局（返回前仍可点击「回看最后一战」）。\n确定要返回大厅吗？"
+
+local AUDIO_MODE_LABELS = {
+    all = "音频：全开（音乐+音效）",
+    sfx = "音频：仅音效（关音乐）",
+    mute = "音频：静音",
+}
+
+local function active_mode_title(mode)
+    if mode == "solo_room" then return "本地八席吃鸡" end
+    if mode == "friend_duel" then return "好友 1v1" end
+    return "单人竞技场"
+end
+
+local ALL_UNIT_BASE_NAMES = {
+    "TeamPad1", "TeamPad2", "TeamPad3", "TeamPad4", "TeamPad5",
+    "OfferFrame1", "OfferFrame2", "OfferFrame3", "OfferFrame4", "OfferFrame5",
+    "FoodFrame1", "FoodFrame2", "RewardFrame",
+}
+
+local function hide_all_unit_bases(bases)
+    if not bases then return end
+    for i = 1, #ALL_UNIT_BASE_NAMES do
+        ivis(opt(bases, ALL_UNIT_BASE_NAMES[i]), false)
+    end
+end
+
+local ROOM_CUP_PARTS = {{"BtnRoomIconBack", 4}, {"BtnRoomIconFoot", -5.5}, {"BtnRoomIcon", 4}}
+
+local function render_lobby_mode(front, key, label, badge_x, x, y, w, h, has_run)
+    local fill, ink = C_ORANGE_BTN, C_PRIMARY_INK
+    if has_run then label, fill, ink = "新开：" .. label, C_SEC_CREAM, C_ORANGE_INK end
+    common.set_btn_rect(front, key, x, y, w, h)
+    common.apply_btn_style(front, key, fill, has_run and ink or C_LOBBY_BUTTON_INK)
+    local text = front:GetChild(key .. "Label")
+    text:SetAnchoredPosition(x - (has_run and 18 or 76), y + 1)
+    if not has_run and text.SetSizeDelta then text:SetSizeDelta(156, 40) end
+    common.set_ui_text(text, label, "button")
+    local icon, badge = opt(front, key .. "Icon"), opt(front, key .. "Badge")
+    local icon_x = x + w / 2 - 42
+    if key == "BtnRoom" then
+        local icons = opt(front, "LobbyIcons")
+        if icons then
+            for _, part in ipairs(ROOM_CUP_PARTS) do
+                local node = icons:GetChild(part[1])
+                node:SetAnchoredPosition(icon_x, y + part[2])
+                node.imageColor = ink
+            end
+        end
+    elseif icon then
+        icon:SetAnchoredPosition(icon_x, y)
+        icon.imageColor = ink
+    end
+    if badge then
+        badge:SetAnchoredPosition(x + badge_x, y)
+        ivis(badge, not has_run)
+    end
+end
+
+function M.render_lobby(stage, pool, vm, clock, online_lb, unavailable_message)
+    local base = opt(stage, "LobbyBase")
+    local front = stage:GetChild("LobbyFront")
+    if base then vis(base, true) end
+    vis(front, true)
+
+    local lb = vm.lobby or {}
+    local has_friend = lb.friend_duel == true
+    local ol = has_friend and online_lb and online_lb.connected and online_lb or nil
+
+    common.set_ui_text(opt(front, "TitleText"), "小动物自走棋", "title")
+    common.set_ui_text(opt(front, "BtnCodexLabel"), "图鉴", "button")
+    common.set_ui_text(opt(front, "BtnSettingsLabel"), "设置", "button")
+    common.set_ui_text(opt(front, "BtnGuideLabel"), "玩法指引", "button")
+    common.set_ui_text(opt(front, "BtnExitLabel"), "退出游戏", "button")
+
+    if has_friend then
+        local duel_lbl = opt(front, "BtnDuelLabel")
+        common.set_btn_rect(front, "BtnDuel", -248, -186, 128, 48)
+        if duel_lbl then
+            local duel_bg, duel_ink = C_SEC_CREAM, C_ORANGE_INK
+            local duel_busy = ol and ((ol.start_pending and ol.pending_mode == "friend_duel")
+                or ((ol.starting or ol.ending) and (ol.mode == "friend_duel" or ol.mode == nil)))
+            if ol and ol.friend_ready then
+                duel_lbl.text, duel_bg, duel_ink = "等待好友准备…", C_BTN_HONEY, C_ORANGE_INK
+            elseif duel_busy or (ol and (ol.start_pending or ol.starting or ol.ending)) then
+                duel_lbl.text = ol.ending and "正在清理对局…" or "正在进入 1v1…"
+            else
+                duel_lbl.text = "好友 1v1"
+            end
+            pcall(function() duel_lbl.bgColor = duel_bg; duel_lbl.fontColor = duel_ink end)
+        end
+    end
+
+    local cancel_start = ol and not ol.cancel_pending and (
+        (ol.friend_ready and not ol.pending)
+        or (not lb.can_continue and (ol.can_cancel_start == true
+            or (ol.can_cancel_start == nil and ((ol.starting and ol.participant == 1) or ol.start_pending))))
+    )
+    local show_cont = lb.can_continue == true or cancel_start or (ol and ol.can_resume == true)
+    local show_leave = lb.can_continue == true or (ol and ol.phase == 2 and ol.participant == 1)
+    local show_abandon = show_leave and not (ol and (ol.pending or ol.ending))
+    local cont_x = show_abandon and -74 or 0
+    local shared_shine = opt(front, "BtnArenaShine")
+    local borrow_shine = show_cont and not cancel_start
+    common.set_overlay_button_plates("BtnContinue", borrow_shine and shared_shine and {shared_shine} or nil)
+
+    common.set_btn_vis(front, "BtnContinue", show_cont)
+    common.set_btn_vis(front, "BtnAbandon", show_abandon)
+
+    if show_cont then
+        common.set_btn_rect(front, "BtnContinue", cont_x, -34, 340, 62)
+        if cancel_start then
+            common.apply_btn_style(front, "BtnContinue", C_BTN_DANGER, C_TEXT_CREAM)
+            common.set_ui_text(front:GetChild("BtnContinueLabel"), ol.friend_ready and "取消准备" or "取消开局", "button")
+        else
+            common.apply_btn_style(front, "BtnContinue", C_ORANGE_BTN, C_LOBBY_BUTTON_INK)
+            local r_num = lb.active_round
+            local m_lbl = lb.active_mode and active_mode_title(lb.active_mode) or nil
+            if m_lbl and r_num then
+                common.set_ui_text(front:GetChild("BtnContinueLabel"), string.format("继续对局（%s 第 %d 轮）", m_lbl, r_num), "button")
+            elseif m_lbl then
+                common.set_ui_text(front:GetChild("BtnContinueLabel"), string.format("继续对局（%s）", m_lbl), "button")
+            else
+                common.set_ui_text(front:GetChild("BtnContinueLabel"), "继续对局", "button")
+            end
+        end
+        if show_abandon then
+            common.set_btn_rect(front, "BtnAbandon", 182, -34, 144, 50)
+            common.apply_btn_style(front, "BtnAbandon", C_BTN_DANGER, C_TEXT_CREAM)
+        end
+
+        render_lobby_mode(front, "BtnArena", "单人竞技场", 24, -168, -114, 290, 50, true)
+        render_lobby_mode(front, "BtnRoom", "本地八席吃鸡", 43, 168, -114, 290, 50, true)
+    else
+        render_lobby_mode(front, "BtnArena", "单人竞技场", 24, 0, -39, 340, 60, false)
+        render_lobby_mode(front, "BtnRoom", "本地八席吃鸡", 43, 0, -114, 340, 56, false)
+    end
+    if borrow_shine and shared_shine then
+        shared_shine:SetAnchoredPosition(cont_x, -12)
+        shared_shine:SetSizeDelta(306, 3)
+        vis(shared_shine, true)
+    end
+
+    local tip_text = (has_friend and not ol and unavailable_message) or lb.tip
+        or "选择模式即可开玩，返回大厅可保留当前对局"
+    if ol then
+        if ol.ending then
+            tip_text = "正在清理对局，单人模式仍可随时畅玩。"
+        elseif ol.feedback_text and ol.feedback_text ~= "" then
+            tip_text = ol.feedback_text
+        elseif ol.friend_ready then
+            tip_text = "已准备 1v1，等待好友点击「好友 1v1」确认准备。"
+        elseif ol.starting then
+            tip_text = "正在准备 1v1 对局，完成后即可游玩。"
+        elseif ol.phase == 2 and ol.participant == 2 then
+            tip_text = "其他玩家仍在联机对局，暂时可以游玩单人模式。"
+        elseif ol.synced then
+            tip_text = string.format("千星房间在线 %d 人，单人模式随时畅玩", ol.present or 0)
+        end
+    end
+    front:GetChild("LobbyTip").text = tip_text
+
+    -- The lobby uses shop pads and portraits while neither shop shelf nor team is rendered.
+    local bases = opt(stage, "UnitBases")
+    if bases then
+        vis(bases, true)
+        hide_all_unit_bases(bases)
+        for i = 1, #LOBBY_MASCOTS do
+            local pad = opt(bases, LOBBY_PADS[i])
+            if pad then
+                if pad.SetImage and Enum and Enum.ImageSource then
+                    pad:SetImage(Enum.ImageSource.StaticReference, common.ICON_ID.circle)
+                end
+                pad:SetAnchoredPosition(common.COORDS.lobby_mascot_x[i], common.COORDS.lobby_mascot_y - 36)
+                pad:SetSizeDelta(94, 22)
+                pad.imageColor = C_SHADOW_MEADOW
+                ivis(pad, true)
+            end
+        end
+    end
+
+    if pool.begin_frame then pool.begin_frame("lobby") else pool.clear_all() end
+    local t = clock or 0
+    for i = 1, #LOBBY_MASCOTS do
+        local x, y = common.COORDS.lobby_mascot_x[i], common.COORDS.lobby_mascot_y
+        local phase = t * 3.2 + i * 1.4
+        pool.place("mascot_" .. i, LOBBY_MASCOTS[i], "pet", x, y, {
+            scale = 2.15, mirrored = i > 3, dy = 3.2 * math.sin(phase),
+            scaleX = 1 - 0.02 * math.sin(phase), scaleY = 1 + 0.025 * math.sin(phase),
+        })
+    end
+    if pool.end_frame then pool.end_frame() end
+end
+
+function M.animate_lobby(pool, clock)
+    local t = clock or 0
+    for i = 1, #LOBBY_MASCOTS do
+        local phase = t * 3.2 + i * 1.4
+        pool.pose("mascot_" .. i, {
+            dy = 3.5 * math.sin(phase), scaleX = 1 - 0.02 * math.sin(phase),
+            scaleY = 1 + 0.025 * math.sin(phase), mirrored = i > 3, visible = true,
+        })
+    end
+end
+
+local C_ROW_SELF = common.hex(T.row_self)
+local C_ROW_ALIVE = common.hex(T.row_alive)
+local C_ROW_OUT = common.hex(T.row_out)
+local C_TEXT_OUT = common.hex(T.ink_out)
+local C_METRIC = common.hex(T.hud_badge_bg)
+local C_WIN_MARK_OUT = common.hex(T.orange_ink, 150)
+
+local utf8_clip = common.clip_text
+
+local function set_rect(node, x, y, w, h)
+    if not node then return end
+    node:SetAnchoredPosition(x, y)
+    if node.SetSizeDelta then node:SetSizeDelta(w, h) end
+end
+
+local function render_standings_table(stage, rows, opts)
+    local s2 = common.get_overlay_stage(stage)
+    local tbl = opt(s2, "StandingsTable")
+    if not tbl then return end
+    local show = opts.visible == true
+    local crown = opt(s2, "StandingsCrown")
+    vis(crown, false)
+    vis(tbl, show)
+    if not show and not opts.populate_only then return end
+
+    local panel = show and opt(s2, "Overlays")
+    local self_badge = opt(panel, "GuideBody")
+    vis(self_badge, false)
+    local crown_y
+    for i = 1, 8 do
+        local prefix = "Row" .. i
+        local r = rows and rows[i]
+        local name, rank = opt(tbl, prefix .. "Text"), opt(tbl, prefix .. "Rank")
+        local heart, life = opt(tbl, prefix .. "Heart"), opt(tbl, prefix .. "Life")
+        local win_mark, wins = opt(tbl, prefix .. "Trophy"), opt(tbl, prefix .. "Wins")
+        local y = common.COORDS.standings_row_y[i]
+        if r then
+            local alive = r.active == true or (r.lives or 0) > 0
+            local eliminated = r.lives ~= nil and not alive
+            local row_ink = eliminated and C_TEXT_OUT or C_TEXT_INK
+            local first = r.rank == 1 and not r.rank_unknown
+            if first then crown_y = y end
+            local plate = opt(panel, i == 8 and "NamePreviewBg" or "OverlayPlate" .. i)
+            if plate then
+                set_rect(plate, 0, y, 574, 51)
+                common.set_plate_image(plate, common.ICON_ID.rounded_plate,
+                    r.is_self and C_ROW_SELF or (eliminated and C_ROW_OUT or C_ROW_ALIVE))
+                vis(plate, true)
+            end
+            if name then
+                set_rect(name, -122, y, 190, 44)
+                common.set_ui_text(name, utf8_clip(r.name or "", 10), "title")
+                pcall(function() name.fontColor = row_ink end)
+            end
+            local rank_text = not r.rank_unknown and r.rank and ("#" .. r.rank) or "—"
+            if rank then
+                -- Keep the real rank as text for inspection; the crown covers it in the view.
+                rank.text = rank_text
+                rank.bgColor = first and C_BTN_CHAMPION or (r.is_self and C_ORANGE_BTN or C_METRIC)
+                rank.fontColor = first and rank.bgColor or (r.is_self and C_PRIMARY_INK or row_ink)
+            end
+            if heart then
+                if eliminated and heart.SetImage and Enum and Enum.ImageSource then
+                    heart:SetImage(Enum.ImageSource.StaticReference, common.ICON_ID.skull)
+                    heart.imageColor = C_TEXT_OUT
+                else
+                    common.apply_heart_sprite(heart, true)
+                end
+            end
+            if life then
+                common.set_ui_text(life, eliminated and "已淘汰" or tostring(r.lives or "—"), "number")
+                life.fontColor = row_ink
+            end
+            if win_mark then win_mark.imageColor = eliminated and C_WIN_MARK_OUT or C_ORANGE_INK end
+            if wins then
+                common.set_ui_text(wins, tostring(r.wins or "—"), "number")
+                wins.fontColor = row_ink
+            end
+            if r.is_self and self_badge then
+                set_rect(self_badge, 42, y - 2, 53, 31)
+                self_badge.bgColor, self_badge.fontColor = C_ORANGE_BTN, C_PRIMARY_INK
+                common.set_ui_text(self_badge, " 我方", "button")
+                vis(self_badge, true)
+            end
+        end
+        local empty = i == 1 and not r and opts.empty_text
+        if empty and name then
+            set_rect(name, 0, 0, 460, 44)
+            name.text, name.fontColor = empty, C_TEXT_MUTED
+        end
+        ivis(name, r ~= nil or empty ~= nil and empty ~= false)
+        ivis(rank, r ~= nil)
+        ivis(heart, r ~= nil and r.lives ~= nil)
+        ivis(life, r ~= nil)
+        ivis(win_mark, r ~= nil and not opts.wins_unknown and r.wins ~= nil)
+        ivis(wins, r ~= nil and not opts.wins_unknown)
+    end
+    if show and crown and crown_y then
+        crown:SetAnchoredPosition(-247, crown_y)
+        vis(crown, true)
+    end
+end
+
+local function format_round_delta(s)
+    if s.bye then return "本轮轮空，未进行战斗 · 生命不变" end
+    if s.wins_delta and s.wins_delta > 0 and s.pre_wins ~= nil and s.post_wins ~= nil then
+        return string.format("奖杯 +%d（%d → %d）", s.wins_delta, s.pre_wins, s.post_wins)
+    end
+    if s.lives_delta and s.lives_delta < 0 and s.pre_lives ~= nil and s.post_lives ~= nil then
+        return string.format("生命 %d（%d → %d）", s.lives_delta, s.pre_lives, s.post_lives)
+    end
+    if s.outcome == "win" then return "本轮获胜 · 阵容更进一步" end
+    if s.outcome == "loss" then return "本轮惜败 · 调整阵容再战" end
+    return "本轮平局 · 生命与奖杯不变"
+end
+
+local function format_finale_subtitle(s)
+    local fs = s.finale_state
+    if fs == "arena_victory" then return "你已集齐 10 座奖杯，荣登草原殿堂" end
+    if fs == "arena_eliminated" then return "竞技场淘汰 · 调整阵容再战一场" end
+    if fs == "solo_champion" then return "八席混战力压群雄，夺得最终冠军" end
+    if fs == "solo_eliminated" then
+        return s.room_ended and "八席房已决出最终排行" or "已淘汰 · 可快进查看房间最终排行"
+    end
+    if fs == "duel_victory" then return "1v1 好友决斗获胜！" end
+    if fs == "duel_eliminated" then return "1v1 好友决斗结束" end
+    return ""
+end
+
+local function render_finale_slot(team_front, slot_idx, sx, y, u)
+    local card = team_front and opt(team_front, "Team" .. slot_idx)
+    if not card then return end
+    if not u or u.empty then
+        vis(card, false)
+        return
+    end
+    vis(card, true)
+    card:SetAnchoredPosition(sx, y)
+    local hit_n = opt(card, "Hit")
+    if hit_n then hit_n:SetActive(false) end
+    local lv = opt(card, "LvPill")
+    if lv then
+        lv:SetAnchoredPosition(0, 56)
+        if lv.SetSizeDelta then lv:SetSizeDelta(94, 34) end
+        lv.text = common.level_text(u.level, u.xp)
+        ivis(lv, true)
+    end
+    local perk = opt(card, "PerkIcon")
+    if perk then
+        local pid = u.perk and common.PERK_ICON_ID[u.perk]
+        ivis(perk, pid ~= nil)
+        if pid then
+            if perk.SetImage and Enum and Enum.ImageSource then
+                perk:SetImage(Enum.ImageSource.StaticReference, pid)
+            end
+            perk:SetAnchoredPosition(-36, 28)
+            if perk.SetSizeDelta then perk:SetSizeDelta(24, 24) end
+            perk.imageColor = C_PLATE_NATIVE
+            pcall(perk.SetLocalScale, perk, 1, 1, 1)
+        end
+    end
+    local src = Enum and Enum.ImageSource and Enum.ImageSource.StaticReference
+    local af, av = opt(card, "AtkFace"), opt(card, "AtkVal")
+    if af then
+        if src and af.SetImage then af:SetImage(src, common.ICON_ID.atk_fist) end
+        af:SetAnchoredPosition(-28, -44); if af.SetSizeDelta then af:SetSizeDelta(34, 34) end
+        ivis(af, true)
+    end
+    if av then av:SetAnchoredPosition(-28, -43); common.set_stat_val(av, u.attack or 1); ivis(av, true) end
+    local hf, hv = opt(card, "HpFace"), opt(card, "HpVal")
+    if hf then
+        if src and hf.SetImage then hf:SetImage(src, common.ICON_ID.heart) end
+        hf:SetAnchoredPosition(28, -44); if hf.SetSizeDelta then hf:SetSizeDelta(32, 30) end
+        ivis(hf, true)
+    end
+    if hv then hv:SetAnchoredPosition(28, -43); common.set_stat_val(hv, u.health or 1); ivis(hv, true) end
+end
+
+function M.render_settlement(stage, pool, vm)
+    local s2 = common.get_overlay_stage(stage)
+    local base, front = stage:GetChild("SettlementBase"), s2:GetChild("SettlementFront")
+    vis(base, true); vis(front, true)
+
+    local s = vm.settlement
+    if not s then return end
+    local mode_lbl = active_mode_title(s.mode)
+    local show_victory = not s.historical_duel and s.victory == true
+    local show_ended = not s.historical_duel and s.ended == true
+    local arena_finale = show_ended and s.mode == "arena"
+    local is_loss = (show_ended and not show_victory) or s.outcome == "loss"
+    local is_win = (not show_victory) and (s.outcome == "win")
+    local is_bye = s.bye == true
+
+    local favored = show_victory or is_win
+    local ribbon = opt(base, "HeaderRibbon")
+    local emblem = opt(base, "EmblemIcon")
+    local bases, team_front = opt(stage, "UnitBases"), opt(stage, "TeamFront")
+    vis(bases, true)
+    hide_all_unit_bases(bases)
+    local title_y = show_ended and 251 or 206
+    local emblem_x, emblem_y = show_ended and -235 or 0, show_ended and 166 or 105
+    set_rect(opt(base, "CardPaper"), 0, arena_finale and 23 or 0, show_ended and 820 or 548,
+        arena_finale and 466 or (show_ended and 512 or 407))
+    if ribbon then
+        set_rect(ribbon, 0, title_y, show_ended and 440 or 288, show_ended and 58 or 54)
+        ribbon.imageColor = favored and C_BTN_CHAMPION
+            or (is_loss and C_BTN_DANGER or (is_bye and C_BTN_HONEY or C_BTN_TEAL))
+        ivis(ribbon, true)
+    end
+    local halo = opt(bases, "OfferFrame4")
+    if halo and (favored or is_loss) then
+        common.set_plate_image(halo, 106056, favored and common.hex(T.cta_champion, 70) or common.hex(T.cta_danger, 65))
+        set_rect(halo, emblem_x, emblem_y, 96, 96)
+        ivis(halo, true)
+    end
+    if emblem then
+        set_rect(emblem, emblem_x, emblem_y, 60, 60)
+        if emblem.SetImage and Enum and Enum.ImageSource then
+            local icon_id = favored and (show_ended and s.mode == "solo_room" and common.ICON_ID.crown or common.ICON_ID.win_mark)
+                or (is_loss and (s.mode == "solo_room" and show_ended and common.ICON_ID.skull or common.ICON_ID.heart_mono))
+                or (is_bye and 103139 or common.ICON_ID.star)
+            emblem:SetImage(Enum.ImageSource.StaticReference, icon_id)
+        end
+        emblem.imageColor = is_loss and C_BTN_DANGER or (show_ended and s.mode == "solo_room" and C_BTN_CHAMPION or C_TEXT_INK)
+        ivis(emblem, true)
+    end
+    if is_loss and not (show_ended and s.mode == "solo_room") then
+        local crack = opt(bases, "OfferFrame5")
+        common.set_plate_image(crack, common.ICON_ID.bolt, C_TEXT_INK)
+        set_rect(crack, emblem_x, emblem_y + 1, 31, 42)
+        ivis(crack, true)
+    end
+
+    local place_lbl = not s.historical_duel and s.place and string.format(" 第 %d 名", s.place)
+        or string.format(" 第 %d 轮", s.round or 1)
+    local mode_badge = front:GetChild("ModeBadge")
+    local team_caption = show_ended and vm.team_name and (" · " .. utf8_clip(vm.team_name, 12)) or ""
+    common.set_ui_text(mode_badge, mode_lbl .. place_lbl .. team_caption, "title")
+    set_rect(mode_badge, show_ended and 101 or 0, show_ended and 204 or 155, 414, 38)
+
+    local title_node = front:GetChild("ResultTitle")
+    common.set_ui_text(title_node, s.final_title or s.outcome_label or "对局结算", "title")
+    title_node:SetAnchoredPosition(0, title_y)
+    pcall(function() title_node.fontColor = C_TEXT_CREAM end)
+
+    local sub_node = opt(front, "SubtitleText")
+    if sub_node then
+        sub_node:SetAnchoredPosition(show_ended and 101 or 0, show_ended and 168 or 53)
+        common.set_ui_text(sub_node, show_ended and format_finale_subtitle(s) or format_round_delta(s), "title")
+        ivis(sub_node, true)
+    end
+
+    -- Reuse three unoccupied shelf pads beneath the settlement values and icons.
+    local met_x, met_y = show_ended and -38 or -155, show_ended and 119 or 0
+    for i = 1, 3 do
+        local plate = opt(bases, "OfferFrame" .. i)
+        common.set_plate_image(plate, common.ICON_ID.rounded_plate, C_METRIC)
+        set_rect(plate, met_x + (i - 1) * 155, met_y, 143, 46)
+        ivis(plate, true)
+    end
+    set_rect(opt(front, "RoundIcon"), met_x - 46, met_y, 22, 22)
+    set_rect(opt(front, "WinIcon"), met_x + 111, met_y, 24, 24)
+    local win_val = stage:GetChild("WinVal")
+    set_rect(win_val, met_x + 171, met_y, 90, 39)
+    win_val.fontColor = C_TEXT_INK
+    if s.mode == "solo_room" and s.place and (s.ended or s.is_final or (not s.wins_unknown and (s.wins or 0) == 0)) then
+        win_val.text = string.format("第 %d 名", s.place)
+    elseif s.wins_unknown then
+        win_val.text = "—"
+    else
+        win_val.text = s.max_wins and string.format("%d/%d", s.wins or 0, s.max_wins)
+            or string.format("%d 胜", s.wins or 0)
+    end
+    ivis(win_val, true)
+
+    common.set_life_heart(stage, 1, s.lives and s.lives > 0, met_x + 267, met_y, 23)
+    for i = 2, common.LIFE_HEART_SLOTS do common.set_life_heart(stage, i, nil) end
+    local life_count = opt(front, "LifeCount")
+    set_rect(life_count, met_x + 322, met_y, 94, 38)
+    common.set_ui_text(life_count, s.lives ~= nil and ("生命 " .. s.lives) or "—", "number")
+    ivis(life_count, true)
+    local summary = stage:GetChild("Summary")
+    set_rect(summary, met_x + 12, met_y, 104, 36)
+    summary.fontColor = C_TEXT_MUTED
+    summary.text = string.format("第 %d 轮", s.round or 1)
+    ivis(summary, true)
+
+    -- Populate StandingsTable data for room modes while keeping it hidden on Settlement card (open via leaderboard button)
+    render_standings_table(stage, s.standings, {
+        visible = false,
+        populate_only = s.standings ~= nil and #s.standings > 0,
+        wins_unknown = s.wins_unknown == true or (s.authority == "server" and s.mode == "friend_duel"),
+    })
+
+    -- Buttons: Round Settlement vs 4-State Finale (Eliminated players NEVER see "下一轮"!)
+    local next_lbl
+    local next_waiting = false
+    if s.authority == "server" then
+        next_lbl = s.ended and "返回大厅" or (s.can_next_round and "确认下一轮" or "等待下一轮")
+        next_waiting = (not s.ended) and (not s.can_next_round)
+    else
+        next_lbl = show_ended and "再来一局" or "下一轮"
+    end
+    common.set_ui_text(front:GetChild("BtnNextRoundLabel"), next_lbl, "button")
+    common.apply_btn_style(front, "BtnNextRound", next_waiting and C_BTN_DISABLED or C_ORANGE_BTN,
+        next_waiting and C_BTN_DISABLED_INK or C_PRIMARY_INK)
+
+    local can_replay = s.can_replay_battle == true and not is_bye
+    common.set_btn_vis(front, "BtnReplay", can_replay)
+    local replay_lbl = opt(front, "BtnReplayLabel")
+    common.set_ui_text(replay_lbl, show_ended and "回看终局" or "回看战斗", "button")
+    common.apply_btn_style(front, "BtnReplay", C_SEC_CREAM, C_ORANGE_INK)
+
+    local hide_dup_lobby = (s.authority == "server" and s.ended == true)
+    common.set_btn_vis(front, "BtnToLobby", not hide_dup_lobby)
+    local lobby_lbl = opt(front, "BtnToLobbyLabel")
+    common.set_ui_text(lobby_lbl, show_ended and "返回大厅" or "大厅", "button")
+    common.apply_btn_style(front, "BtnToLobby", C_SEC_CREAM, C_ORANGE_INK)
+
+    local show_ff = show_ended and s.mode == "solo_room" and (s.can_fast_forward == true or s.room_ended == true)
+    common.set_btn_vis(front, "BtnFastForward", show_ff)
+    if show_ff then
+        local ff_lbl = opt(front, "BtnFastForwardLabel")
+        common.set_ui_text(ff_lbl, s.can_fast_forward and "快进查看房间最终排行" or "查看房间最终排行", "button")
+        common.set_btn_rect(front, "BtnFastForward", 0, -144, 268, 48)
+        common.apply_btn_style(front, "BtnFastForward", C_SEC_CREAM, C_ORANGE_INK)
+    end
+
+    local btn_y = arena_finale and -149 or (show_ended and -207 or -148)
+    local btn_h = show_ended and 58 or 54
+    if hide_dup_lobby then
+        common.set_btn_rect(front, "BtnReplay", -136, btn_y, 180, btn_h)
+        common.set_btn_rect(front, "BtnNextRound", can_replay and 136 or 0, btn_y, 220, btn_h)
+    elseif show_ended then
+        common.set_btn_rect(front, "BtnReplay", -244, btn_y, 166, 56)
+        common.set_btn_rect(front, "BtnNextRound", 0, btn_y, 282, 58)
+        common.set_btn_rect(front, "BtnToLobby", 244, btn_y, 166, 56)
+    else
+        common.set_btn_rect(front, "BtnReplay", -186, btn_y, 126, btn_h)
+        common.set_btn_rect(front, "BtnNextRound", can_replay and 6 or -66, btn_y, 218, btn_h)
+        common.set_btn_rect(front, "BtnToLobby", 189, btn_y, 116, btn_h)
+    end
+
+    for _, prefix in ipairs({"BtnReplay", "BtnToLobby"}) do
+        local lbl = opt(front, prefix .. "Label")
+        local x = prefix == "BtnReplay" and (hide_dup_lobby and -136 or show_ended and -244 or -186)
+            or (show_ended and 244 or 189)
+        local icon = opt(front, prefix .. "Icon")
+        if icon then icon:SetAnchoredPosition(x - (show_ended and 53 or 40), btn_y) end
+        if lbl then lbl:SetAnchoredPosition(x + 11, btn_y + 1) end
+    end
+
+    if pool.begin_frame then pool.begin_frame("settlement") else pool.clear_all() end
+    local lineup = s.lineup_snapshot
+    if show_ended then
+        if team_front then vis(team_front, true) end
+        for slot = 1, 5 do
+            local u = lineup and lineup[slot]
+            local sx = common.COORDS.settlement_x[6 - slot]
+            local pad = bases and opt(bases, "TeamPad" .. slot)
+            if pad then
+                common.set_plate_image(pad, common.ICON_ID.rounded_plate, u and not u.empty and C_CARD_IDLE or C_ROW_OUT)
+                set_rect(pad, sx, 16, 132, 147)
+                ivis(pad, true)
+            end
+            render_finale_slot(team_front, slot, sx, 16, u)
+            if u and not u.empty then
+                pool.place("win_" .. slot, u.art_id or u.id, u.art_kind or "pet", sx, 18, {scale = 1.85, mirrored = false})
+            end
+        end
+    else
+        if team_front then vis(team_front, false) end
+        if not is_bye then
+            local team = (s.surviving_team and #s.surviving_team > 0) and s.surviving_team
+                or (vm.shop and vm.shop.team) or {}
+            local n = math.min(5, #team)
+            for i = 1, n do
+                local u = team[i]
+                if u and not u.empty then
+                    local slot_x = ((n + 1) / 2 - i) * 86
+                    pool.place("win_" .. i, u.art_id or u.id, u.art_kind or "pet", slot_x, -69, {scale = 1.20, mirrored = false})
+                end
+            end
+        end
+    end
+    if pool.end_frame then pool.end_frame() end
+end
+
+local TAB_META = {
+    {name = "TabAll", cat = "all", label = "全部"},
+    {name = "TabPets", cat = "pets", label = "宠物"},
+    {name = "TabRare", cat = "rare", label = "树懒"},
+    {name = "TabTokens", cat = "tokens", label = "召唤"},
+    {name = "TabFoods", cat = "foods", label = "食物"},
+    {name = "TabPerks", cat = "perks", label = "装备"},
+}
+
+local SHOP_HIDE_FOR_PETPEDIA = {
+    "FrontSign", "BtnRerollIcon", "BtnRerollCoin", "BtnSellCoin", "ToastBg", "ToastBar",
+    "BtnFoodNextLabel",
+    "BtnRerollRim", "BtnRerollLip", "BtnRerollBg", "BtnRerollShine", "BtnRerollLabel",
+    "BtnCtxPrimaryBg", "BtnCtxPrimaryLabel",
+    "BtnCtxActionBg", "BtnCtxActionLabel",
+    "BtnCoachSkipLabel",
+    "BtnBattleRim", "BtnBattleLip", "BtnBattleBg", "BtnBattleShine", "BtnBattleIcon", "BtnBattleLabel",
+}
+local SHOP_HITS_FOR_PETPEDIA = {
+    "BtnFoodNextHit", "BtnRerollHit", "BtnCtxPrimaryHit", "BtnCtxActionHit", "BtnCoachSkipHit", "BtnBattleHit",
+}
+local TIP_HIDE_FOR_PETPEDIA = {
+    "Paper", "Header", "TipTierVal", "TipCoinIcon", "TipCoinVal", "Body",
+}
+
+local function render_petpedia_preview(stage, pool, preview)
+    local sf = opt(stage, "ShopFront")
+    local tip_box = sf and opt(sf, "Tooltip")
+    if not sf or not tip_box or not opt(tip_box, "PreviewBg") then
+        if pool and type(pool.clear_preview) == "function" then pool.clear_preview() end
+        return false
+    end
+    if not preview then
+        common.render_tooltip_preview(tip_box, pool, nil)
+        vis(tip_box, false)
+        vis(sf, false)
+        return false
+    end
+    vis(sf, true)
+    for i = 1, #SHOP_HIDE_FOR_PETPEDIA do
+        ivis(opt(sf, SHOP_HIDE_FOR_PETPEDIA[i]), false)
+    end
+    for i = 1, #SHOP_HITS_FOR_PETPEDIA do
+        vis(opt(sf, SHOP_HITS_FOR_PETPEDIA[i]), false)
+    end
+    vis(tip_box, true)
+    tip_box:SetAnchoredPosition(346, -204)
+    if tip_box.SetSizeDelta then tip_box:SetSizeDelta(268, 130) end
+    for i = 1, #TIP_HIDE_FOR_PETPEDIA do
+        ivis(opt(tip_box, TIP_HIDE_FOR_PETPEDIA[i]), false)
+    end
+    local shown = common.render_tooltip_preview(tip_box, pool, preview, {y = 0, width = 268, height = 130})
+    local name, desc = opt(tip_box, "PreviewName"), opt(tip_box, "PreviewDesc")
+    if name then
+        name:SetAnchoredPosition(41, 44)
+        if name.SetSizeDelta then name:SetSizeDelta(178, 30) end
+    end
+    if desc then
+        desc:SetAnchoredPosition(41, -17)
+        if desc.SetSizeDelta then desc:SetSizeDelta(178, 92) end
+    end
+    return shown
+end
+
+local CODEX_DETAIL_HIDE = {"LvPill", "PerkIcon", "HpRim"}
+-- The pinned renderer has solid dots and CJK spacing, but lacks Unicode die faces.
+local TIER_DICE = {
+    [0] = "非阶位",
+    "●",
+    "●　\n　●",
+    "●　　\n　●　\n　　●",
+    "●　●\n●　●",
+    "●　●\n●\n●　●",
+    "●　●\n●　●\n●　●",
+}
+
+local function has_base_unit_stats(it)
+    local k = it and (it.kind or it.entry_kind)
+    return it ~= nil and k ~= "food" and k ~= "perk" and it.attack ~= nil and it.health ~= nil
+end
+
+local function set_codex_stat(slot, f_nm, v_nm, icon_id, x, y, w, h, val)
+    local src = Enum and Enum.ImageSource and Enum.ImageSource.StaticReference
+    local f, v = opt(slot, f_nm), opt(slot, v_nm)
+    if f then
+        if src and f.SetImage then f:SetImage(src, icon_id) end
+        f:SetAnchoredPosition(x, y); if f.SetSizeDelta then f:SetSizeDelta(w, h) end
+        ivis(f, true)
+    end
+    if v then v:SetAnchoredPosition(x, y + 1); common.set_stat_val(v, val); ivis(v, true) end
+end
+
+local function place_codex_badges(slot, x, y, hide, ax, ay, asz, hx, hy, hw, hh, atk, hp)
+    if not slot then return end
+    vis(slot, true); slot:SetAnchoredPosition(x, y)
+    local hit_n = opt(slot, "Hit"); if hit_n then hit_n:SetActive(false) end
+    for j = 1, #hide do ivis(opt(slot, hide[j]), false) end
+    set_codex_stat(slot, "AtkFace", "AtkVal", common.ICON_ID.atk_fist, ax, ay, asz, asz, atk)
+    set_codex_stat(slot, "HpFace", "HpVal", common.ICON_ID.heart, hx, hy, hw, hh, hp)
+end
+
+function M.render_petpedia(stage, pool, vm)
+    local s2 = common.get_overlay_stage(stage)
+    local base, front = stage:GetChild("PetpediaBase"), s2:GetChild("PetpediaFront")
+    local function ped_child(group, name)
+        local subgroup = opt(front, group)
+        local child = opt(subgroup, name)
+        if child or s2 ~= stage then return child end
+        return opt(front, name)
+    end
+    vis(base, true); vis(front, true)
+
+    local team_front = opt(stage, "TeamFront")
+    vis(opt(stage, "OfferFront"), false)
+    local ped = vm.petpedia
+    if not ped then
+        if team_front then vis(team_front, false) end
+        render_petpedia_preview(stage, pool, nil)
+        return
+    end
+    local bases = opt(stage, "UnitBases")
+    if bases then
+        vis(bases, false)
+        hide_all_unit_bases(bases)
+    end
+
+    local c = ped.counts or {}
+    local badge = ped_child("CodexTabs", "CountBadge")
+    if badge then
+        local t_tag = ped.tier == nil and "" or (ped.tier == 0 and " · 非阶位" or string.format(" · ★%d", ped.tier))
+        badge.text = string.format("5 类 · %d 项（当前 %d 项%s）", c.all or 106, ped.total or 0, t_tag)
+    end
+    for _, t in ipairs(TAB_META) do
+        local lbl = ped_child("CodexTabs", t.name .. "Label")
+        if lbl then
+            local active = ped.category == t.cat
+            lbl.text = string.format("%s %d", t.label, c[t.cat] or 0)
+            pcall(function()
+                lbl.bgColor = active and C_ORANGE_BTN or C_SEC_CREAM
+                lbl.fontColor = active and C_PRIMARY_INK or C_TEXT_INK
+            end)
+        end
+    end
+
+    -- 7 Tier-Die rail buttons (★1..★6 + 非阶 for tier=0 equipment perks)
+    for t = 0, 6 do
+        local lbl = ped_child("CodexTabs", "TierDie" .. t .. "Label")
+        if lbl then
+            local active = ped.tier == t
+            lbl.text = t == 0 and "非阶" or ("★" .. tostring(t))
+            pcall(function()
+                lbl.bgColor = active and C_ORANGE_BTN or C_SEC_CREAM
+                lbl.fontColor = active and C_PRIMARY_INK or C_TEXT_INK
+            end)
+        end
+    end
+
+    for name, enabled in pairs({BtnPrevPage = ped.has_prev == true, BtnNextPage = ped.has_next == true}) do
+        local label = ped_child("CodexGrid", name .. "Label")
+        local hit_area = ped_child("CodexGrid", name .. "Hit")
+        if label then
+            label.bgColor = enabled and C_SEC_CREAM or C_BTN_DISABLED
+            label.fontColor = enabled and C_ORANGE_INK or C_BTN_DISABLED_INK
+        end
+        if hit_area then hit_area:SetActive(enabled) end
+    end
+
+    if pool.begin_frame then pool.begin_frame("petpedia") else pool.clear_all() end
+    local items = ped.items or {}
+    local sel = ped.selected or items[1]
+
+    if sel then
+        pool.place("codex_preview", sel.art_id or sel.id, sel.art_kind,
+            common.COORDS.codex_preview_x, common.COORDS.codex_preview_y, {scale = 2.35, mirrored = false})
+    end
+
+    local row, col, tier = 0, 0, nil
+    for i = 1, petpedia.PAGE_SIZE do
+        local it = items[i]
+        local lbl = ped_child("CodexGrid", "CardLabel" .. i)
+        local hit_area = ped_child("CodexGrid", "CardHit" .. i)
+        local on = it ~= nil
+        ivis(lbl, on)
+        if hit_area then hit_area:SetActive(on) end
+        if on then
+            local item_tier = it.tier or 0
+            if tier ~= item_tier or col == petpedia.ROW_WIDTH then
+                row, col, tier = row + 1, 0, item_tier
+                local rh = ped_child("CodexGrid", "RowHead" .. row)
+                ivis(opt(base, "RowDieBg" .. row), true)
+                ivis(rh, true)
+                if rh then rh.text = TIER_DICE[tier] end
+            end
+            col = col + 1
+            local cx, cy = common.COORDS.codex_grid_x[col], common.COORDS.codex_grid_y[row]
+            if lbl then
+                lbl:SetAnchoredPosition(cx, cy - 27)
+                lbl.text = it.name or it.id
+                lbl.bgColor = sel.id == it.id and sel.art_kind == it.art_kind and C_CARD_SEL or C_CLEAR
+            end
+            if hit_area then hit_area:SetAnchoredPosition(cx, cy) end
+            pool.place("codex_" .. i, it.art_id or it.id, it.art_kind,
+                cx, cy + 11, {scale = 1.24, mirrored = false})
+        end
+    end
+    for r = row + 1, petpedia.ROW_COUNT do
+        ivis(opt(base, "RowDieBg" .. r), false)
+        ivis(ped_child("CodexGrid", "RowHead" .. r), false)
+    end
+    local page_info = ped_child("CodexGrid", "PageInfo")
+    if page_info then page_info.text = string.format("第 %d / %d 页", ped.page or 1, ped.total_pages or 1) end
+
+    local detail_stats = ped_child("CodexGrid", "DetailStats")
+    local show_levels = sel ~= nil and sel.art_kind == "pet"
+    local level = show_levels and (ped.level or 1) or 1
+    for lv = 1, 3 do
+        local label = ped_child("CodexGrid", "Lv" .. lv .. "Label")
+        local hit_area = ped_child("CodexGrid", "Lv" .. lv .. "Hit")
+        if hit_area then hit_area:SetActive(show_levels) end
+        ivis(label, show_levels)
+        if label and show_levels then
+            label.bgColor = lv == level and C_ORANGE_BTN or C_SEC_CREAM
+            label.fontColor = lv == level and C_PRIMARY_INK or C_ORANGE_INK
+        end
+    end
+    ivis(detail_stats, sel ~= nil)
+    ivis(ped_child("CodexGrid", "DetailHeader"), sel ~= nil)
+    ivis(ped_child("CodexGrid", "DetailSkills"), sel ~= nil)
+    if team_front then
+        for i = 2, 5 do vis(opt(team_front, "Team" .. i), false) end
+    end
+    local detail_slot = team_front and opt(team_front, "Team1") or nil
+    if sel then
+        local dh = ped_child("CodexGrid", "DetailHeader")
+        local t_txt, t_col = common.tier_badge_info(sel.tier, sel.entry_kind or sel.kind, sel.generated, sel.rare)
+        local has_cost = sel.cost ~= nil
+        local is_free = has_cost and (tonumber(sel.cost) or 0) <= 0
+        local tval = ped_child("CodexGrid", "DetailTierVal")
+        local cico = ped_child("CodexGrid", "DetailCoinIcon")
+        local cval = ped_child("CodexGrid", "DetailCoinVal")
+        if dh then
+            dh:SetAnchoredPosition(has_cost and 280 or 310, 46)
+            if dh.SetSizeDelta then dh:SetSizeDelta(has_cost and 132 or 192, 38) end
+            dh.text = sel.name or ""
+        end
+        if tval then
+            tval:SetAnchoredPosition(has_cost and 376 or 448, 46)
+            if tval.SetSizeDelta then tval:SetSizeDelta(has_cost and 52 or 56, 34) end
+            tval.text = t_txt
+            pcall(function() tval.bgColor = t_col; tval.fontColor = C_TEXT_CREAM end)
+            ivis(tval, true)
+        end
+        if cico then
+            cico:SetAnchoredPosition(418, 46)
+            ivis(cico, has_cost and not is_free)
+        end
+        if cval then
+            ivis(cval, has_cost)
+            if has_cost then
+                cval:SetAnchoredPosition(is_free and 444 or 454, 46)
+                if cval.SetSizeDelta then cval:SetSizeDelta(48, 34) end
+                cval.text = is_free and "免费" or tostring(sel.cost)
+            end
+        end
+        local show_detail_stats = detail_slot ~= nil and has_base_unit_stats(sel)
+        if team_front then vis(team_front, show_detail_stats) end
+        if show_detail_stats then
+            place_codex_badges(detail_slot, 346, 6, CODEX_DETAIL_HIDE, -114, 0, 32, -66, 0, 30, 28, sel.attack, sel.health)
+            if detail_stats then
+                detail_stats:SetAnchoredPosition(390, 6)
+                if detail_stats.SetSizeDelta then detail_stats:SetSizeDelta(176, 36) end
+            end
+        else
+            if detail_slot then vis(detail_slot, false) end
+            if detail_stats then
+                detail_stats:SetAnchoredPosition(346, 6)
+                if detail_stats.SetSizeDelta then detail_stats:SetSizeDelta(264, 36) end
+            end
+        end
+        if detail_stats then detail_stats.text = sel.trigger_label or "" end
+        local preview = petpedia.build_preview(sel, level, sel.attack)
+        local showed_preview = render_petpedia_preview(stage, pool, preview)
+        local skills_n = ped_child("CodexGrid", "DetailSkills")
+        if skills_n then
+            local top, bottom = show_levels and -71 or -17, showed_preview and -138 or -269
+            skills_n:SetAnchoredPosition(346, (top + bottom) / 2)
+            if skills_n.SetSizeDelta then skills_n:SetSizeDelta(250, top - bottom) end
+            local desc = sel.desc and (sel.desc[level] or sel.desc[1]) or sel.desc_lv1
+            local body = petpedia.strip_leading_trigger(desc or "", sel.trigger_label)
+            if not showed_preview then
+                local kw = sel.keyword_hint or petpedia.keyword_hint_for(sel)
+                if kw and kw ~= "" then body = body .. "\n" .. kw end
+            end
+            skills_n.text = common.normalize_stat_text(body)
+        end
+    else
+        if team_front then vis(team_front, false) end
+        for _, name in ipairs({"DetailTierVal", "DetailCoinIcon", "DetailCoinVal"}) do
+            ivis(ped_child("CodexGrid", name), false)
+        end
+        render_petpedia_preview(stage, pool, nil)
+    end
+    if pool.end_frame then pool.end_frame() end
+end
+
+local NAME_WORDS = {
+    {"ToggleSound", "ToggleShake"},
+    {"ToggleSpeed", "ToggleTips"},
+    {"ToggleFlash", "ToggleExtra"},
+}
+local SETTINGS_MORE_KEYS = {"ToggleSound", "ToggleShake", "ToggleFlash", "ToggleTips"}
+local SETTINGS_SPEED_KEYS = {"ToggleSound", "ToggleShake", "ToggleSpeed"}
+
+local function hide_overlay_plates(ov)
+    for _, prefix in ipairs({"BtnClose", "BtnConfirm", "NameCommit", "ToggleExtra", "ToggleSound", "ToggleShake", "ToggleSpeed", "ToggleFlash", "ToggleTips"}) do
+        common.set_overlay_button_plates(prefix)
+    end
+    for i = 1, 7 do
+        ivis(opt(ov, "OverlayPlate" .. i), false)
+    end
+end
+
+local function render_overlay_plate(ov, idx, x, y, w, h, fill, image_id)
+    local plate = idx and opt(ov, "OverlayPlate" .. idx)
+    if plate then
+        common.set_plate_image(plate, image_id or common.ICON_ID.rounded_plate, fill)
+        set_rect(plate, x, y, w, h)
+        ivis(plate, true)
+    end
+    return plate
+end
+
+local function place_overlay_plate(ov, idx, x, y, w, h, label_node, fill, ink, prefix)
+    local plate = render_overlay_plate(ov, idx, x, y, w, h, fill)
+    if label_node then
+        if prefix then common.set_overlay_button_plates(prefix, plate and {plate}) end
+        pcall(function()
+            label_node.bgColor = plate and C_CLEAR or fill
+            label_node.fontColor = fill == C_ORANGE_BTN and C_PRIMARY_INK or ink
+        end)
+    end
+end
+
+local function place_overlay_primary(ov, idx, x, y, w, h, prefix, label, disabled)
+    local lip = common.hex(disabled and T.cta_disabled_lip or T.orange_bevel)
+    local face = disabled and C_BTN_DISABLED or C_ORANGE_BTN
+    local layers = {}
+    local function layer(i, cy, width, height, fill, image_id)
+        local plate = render_overlay_plate(ov, idx + i, x, cy, width, height, fill, image_id)
+        if plate then layers[#layers + 1] = plate end
+    end
+    layer(0, y, w, h, C_PLATE_NATIVE)
+    layer(1, y, w - 6, h - 6, lip)
+    layer(2, y + 2, w - 8, h - 13, face)
+    if not disabled then
+        layer(3, y + math.floor(h / 2) - 9, w - 34, 3, common.hex(T.orange_highlight), common.ICON_ID.rect)
+    end
+    common.set_overlay_button_plates(prefix, layers)
+    label.bgColor = #layers > 0 and C_CLEAR or face
+    label.fontColor = disabled and C_BTN_DISABLED_INK or C_PRIMARY_INK
+end
+
+local function style_modal_box(ov, w, h, header_h, bordered)
+    local paper = opt(ov, "ModalPaper")
+    if paper then
+        set_rect(paper, 0, 0, w, h)
+        paper.imageColor = bordered and C_TEXT_INK or C_PARCHMENT
+        ivis(paper, true)
+    end
+    local hh = header_h or 62
+    local hy = math.floor(h / 2 - hh / 2)
+    local hbg = opt(ov, "ModalHeaderBg")
+    if hbg then
+        if bordered then
+            set_rect(hbg, 0, 0, w - 10, h - 10)
+            hbg.imageColor = C_PARCHMENT
+            place_overlay_plate(ov, 1, 0, hy - 2, w - 10, hh - 4, nil, C_MODAL_HEADER)
+        else
+            set_rect(hbg, 0, hy, w, hh)
+            hbg.imageColor = C_MODAL_HEADER
+        end
+        ivis(hbg, true)
+    end
+    local title = opt(ov, "ModalTitle")
+    if title then
+        title:SetAnchoredPosition(0, hy)
+        if title.SetSizeDelta then title:SetSizeDelta(math.max(240, w - 60), 44) end
+    end
+end
+
+local function size_button(parent, key, w, h)
+    local lbl = opt(parent, key .. "Label")
+    local hit_n = opt(parent, key .. "Hit")
+    if lbl and lbl.SetSizeDelta then lbl:SetSizeDelta(w, h) end
+    if hit_n and hit_n.SetSizeDelta then hit_n:SetSizeDelta(w, h) end
+end
+
+local function reset_overlay_geometry(ov)
+    style_modal_box(ov, 640, 420, 62)
+    vis(opt(ov, "NamePreviewBg"), false)
+    vis(opt(ov, "NamePreviewText"), false)
+    local guide = opt(ov, "GuideBody")
+    if guide then
+        set_rect(guide, 0, 12, 560, 220)
+        guide.bgColor, guide.fontColor = C_CARD_IDLE, C_TEXT_INK
+    end
+    common.set_btn_vis(ov, "BtnCycleCombo", false)
+    size_button(ov, "BtnClose", 186, 48)
+    size_button(ov, "BtnConfirm", 186, 48)
+    common.set_btn_pos(ov, "BtnClose", 0, -164)
+    common.set_btn_pos(ov, "BtnConfirm", 118, -164)
+    local sb = opt(ov, "SettingsBody")
+    if sb then
+        sb:SetAnchoredPosition(0, 10)
+        for _, key in ipairs({"ToggleSound", "ToggleShake", "ToggleFlash", "ToggleSpeed", "ToggleTips", "ToggleExtra"}) do
+            common.set_btn_vis(sb, key, false)
+        end
+    end
+end
+
+local function style_overlay_close(ov, x, y, label)
+    common.set_btn_rect(ov, "BtnClose", x, y, 48, 48)
+    common.set_overlay_button_plates("BtnClose")
+    label.bgColor, label.fontColor = C_METRIC, C_TEXT_INK
+    common.set_ui_text(label, "×", "button")
+end
+
+local function sync_backdrop(stage, ov, vm, open, show_scrim)
+    local scrim = opt(ov, "Scrim")
+    if scrim then
+        if scrim.SetSizeDelta then scrim:SetSizeDelta(1760, 760) end
+        ivis(scrim, show_scrim == true)
+    end
+    local scrim_hit = opt(ov, "ScrimHit")
+    if scrim_hit then vis(scrim_hit, open == true) end
+    local mscrim = opt(stage, "ModalScrim")
+    if mscrim and vm and (vm.screen == "settlement" or vm.screen == "petpedia") then
+        if open then
+            vis(mscrim, false)
+        else
+            common.set_plate_image(mscrim, common.ICON_ID.rect, common.hex(common.THEME.scrim, 133))
+            mscrim:SetAnchoredPosition(0, 0)
+            if mscrim.SetSizeDelta then mscrim:SetSizeDelta(1760, 760) end
+            vis(mscrim, true)
+        end
+    end
+end
+
+local function style_word_slot(ov, x, y, sb, key, text, selected, is_suffix)
+    local lbl = opt(sb, key .. "Label")
+    if not lbl then return end
+    common.set_ui_text(lbl, text, "button")
+    local bg = selected and (is_suffix and C_BTN_PRIMARY or C_ORANGE_BTN) or C_CARD_IDLE
+    local ink = selected and (is_suffix and C_TEXT_CREAM or C_PRIMARY_INK) or C_TEXT_INK
+    -- Each option keeps its label background and hit area. Only the two selected
+    -- words need their rounded plates while the layered primary uses slots 4–7.
+    place_overlay_plate(ov, selected and (is_suffix and 3 or 2) or nil, x, y, 204, 48, lbl, bg, ink, key)
+end
+
+local function render_team_name(ov, picker, busy)
+    reset_overlay_geometry(ov)
+    hide_overlay_plates(ov)
+    style_modal_box(ov, 500, 430, 62, true)
+
+    local sb = ov:GetChild("SettingsBody")
+    vis(sb, true)
+    local prefix_header = ov:GetChild("GuideBody")
+    set_rect(prefix_header, -112, 79, 204, 33)
+    prefix_header.bgColor, prefix_header.fontColor = C_CLEAR, C_TEXT_MUTED
+    common.set_ui_text(prefix_header, "选择前缀（3 选 1）", "title")
+    vis(prefix_header, true)
+
+    -- Header title + "换个组合" combo cycler (cycles 9 current combos without redrawing words or mutating RNG)
+    local title = ov:GetChild("ModalTitle")
+    title:SetAnchoredPosition(-58, 182)
+    common.set_ui_text(title, "为你的战队命名", "title")
+
+    local can_edit = (not busy) and (picker.submission == nil)
+    common.set_btn_vis(ov, "BtnCycleCombo", true)
+    common.set_btn_pos(ov, "BtnCycleCombo", 176, 182)
+    size_button(ov, "BtnCycleCombo", 118, 48)
+    local cyc_lbl = opt(ov, "BtnCycleComboLabel")
+    local cyc_icon = opt(ov, "BtnCycleComboIcon")
+    if cyc_lbl then
+        cyc_lbl:SetAnchoredPosition(183, 183)
+        common.set_ui_text(cyc_lbl, "换个组合", "button")
+        pcall(function()
+            cyc_lbl.bgColor = can_edit and C_SEC_CREAM or C_BTN_DISABLED
+            cyc_lbl.fontColor = can_edit and C_ORANGE_INK or C_BTN_DISABLED_INK
+        end)
+    end
+    if cyc_icon then
+        cyc_icon:SetAnchoredPosition(132, 182)
+        cyc_icon.imageColor = can_edit and C_ORANGE_INK or C_BTN_DISABLED_INK
+    end
+    local cyc_hit = opt(ov, "BtnCycleComboHit")
+    if cyc_hit then cyc_hit:SetActive(can_edit) end
+
+    -- Live composed team name preview banner
+    local pbg = opt(ov, "NamePreviewBg")
+    local ptxt = opt(ov, "NamePreviewText")
+    if pbg then
+        pbg:SetAnchoredPosition(0, 116)
+        if pbg.SetSizeDelta then pbg:SetSizeDelta(444, 48) end
+        pbg.imageColor = C_ROW_SELF
+        vis(pbg, true)
+    end
+    if ptxt then
+        ptxt:SetAnchoredPosition(0, 116)
+        if ptxt.SetSizeDelta then ptxt:SetSizeDelta(432, 46) end
+        common.set_ui_text(ptxt, picker.preview or (picker.timed and "请选择前缀与后缀（超时沿用席位名）" or "请选择前缀与后缀"), "title")
+        ptxt.bgColor = C_CLEAR
+        pcall(function() ptxt.fontColor = picker.preview and C_ORANGE_INK or C_TEXT_MUTED end)
+        vis(ptxt, true)
+    end
+
+    -- Dedicated 2x3 word grid in SettingsBody (anchored at (0, 10) -> Stage2 Y = +46, -12, -70; ZERO BtnClose/BtnConfirm overload!)
+    for row = 1, 3 do
+        local buttons = NAME_WORDS[row]
+        local ly = 36 - (row - 1) * 58
+        local prefix, suffix = picker.prefixes[row], picker.suffixes[row]
+        common.set_btn_vis(sb, buttons[1], true)
+        common.set_btn_vis(sb, buttons[2], true)
+        size_button(sb, buttons[1], 204, 48)
+        size_button(sb, buttons[2], 204, 48)
+        common.set_btn_pos(sb, buttons[1], -112, ly)
+        common.set_btn_pos(sb, buttons[2], 112, ly)
+        style_word_slot(ov, -112, ly + 10, sb, buttons[1], prefix.text, picker.prefixId == prefix.id, false)
+        style_word_slot(ov, 112, ly + 10, sb, buttons[2], suffix.text, picker.suffixId == suffix.id, true)
+    end
+
+    -- The confirmation hit stays disabled; its label serves as the second column heading.
+    common.set_btn_vis(ov, "BtnConfirm", false)
+    local suffix_header = ov:GetChild("BtnConfirmLabel")
+    set_rect(suffix_header, 100, 86, 174, 34)
+    suffix_header.bgColor, suffix_header.fontColor = C_CLEAR, C_TEXT_MUTED
+    common.set_ui_text(suffix_header, "选择后缀（3 选 1）", "title")
+    vis(suffix_header, true)
+    common.set_btn_vis(ov, "BtnClose", true)
+    common.set_btn_rect(ov, "BtnClose", -155, -160, 124, 52)
+    local close_lbl = ov:GetChild("BtnCloseLabel")
+    common.set_overlay_button_plates("BtnClose")
+    common.set_ui_text(close_lbl, "再想想", "button")
+    pcall(function()
+        close_lbl.bgColor = can_edit and C_SEC_CREAM or C_BTN_DISABLED
+        close_lbl.fontColor = can_edit and C_ORANGE_INK or C_BTN_DISABLED_INK
+    end)
+    local close_hit = opt(ov, "BtnCloseHit")
+    if close_hit then close_hit:SetActive(can_edit) end
+
+    local commit = ov:GetChild("NameCommitLabel")
+    local available = picker.preview ~= nil and not busy
+    common.set_btn_rect(ov, "NameCommit", 72, -160, 290, 52)
+    commit:SetAnchoredPosition(61, -159)
+    local swords = opt(ov, "NameCommitIcon")
+    if swords then
+        swords:SetAnchoredPosition(148, -160)
+        swords.imageColor = available and C_PRIMARY_INK or C_BTN_DISABLED_INK
+    end
+    common.set_ui_text(commit, busy and "等待就绪确认…" or ((picker.retry or picker.submission) and "重试出战" or "确认出战"), "button")
+    place_overlay_primary(ov, 4, 72, -160, 290, 52, "NameCommit", commit, not available)
+    ov:GetChild("NameCommitHit"):SetActive(available)
+end
+
+function M.render_overlays(stage, vm, standings_open, online_lb)
+    local s2 = common.get_overlay_stage(stage)
+    local ov = s2 and opt(s2, "Overlays")
+    if not ov then return end
+    local picker = vm.team_name_picker
+    common.set_btn_vis(ov, "NameCommit", picker ~= nil)
+    if picker then
+        vis(ov, true)
+        sync_backdrop(stage, ov, vm, true, true)
+        if vm.screen ~= "battle" then common.set_battle_front_mode(stage, "off") end
+        render_standings_table(stage, nil, {visible = false})
+        render_team_name(ov, picker, vm.team_name_busy)
+        return nil, picker
+    end
+    local show_settings = vm.settings_open == true
+    local abandon = vm.confirm_abandon
+    local show_abandon = not show_settings and abandon ~= nil
+    local show_confirm = not show_settings and (vm.confirm_lobby_open == true or show_abandon)
+    local show_exit = (not show_settings) and (not show_confirm) and (vm.exit_open == true)
+    local show_guide = (not show_settings) and (not show_confirm) and (not show_exit) and (vm.guide_open == true)
+    local show_standings = (not show_settings) and (not show_confirm) and (not show_exit) and (not show_guide) and (standings_open == true)
+    local any = show_settings or show_confirm or show_exit or show_guide or show_standings
+    if not any then
+        reset_overlay_geometry(ov)
+        hide_overlay_plates(ov)
+        sync_backdrop(stage, ov, vm, false, true)
+        vis(ov, false)
+        return
+    end
+
+    vis(ov, true)
+    reset_overlay_geometry(ov)
+    hide_overlay_plates(ov)
+    sync_backdrop(stage, ov, vm, true, true)
+    if vm.screen ~= "battle" then common.set_battle_front_mode(stage, "off") end
+
+    if not show_standings then
+        render_standings_table(stage, nil, {visible = false})
+    end
+
+    local sb, gb = ov:GetChild("SettingsBody"), ov:GetChild("GuideBody")
+    vis(sb, show_settings)
+    vis(gb, show_guide or show_exit or show_confirm)
+
+    local close_lbl, confirm_lbl = ov:GetChild("BtnCloseLabel"), ov:GetChild("BtnConfirmLabel")
+    local is_multi = online_lb and online_lb.connected and (online_lb.present or 0) > 1
+    local show_solo_exit = show_exit and not is_multi
+    common.set_btn_vis(ov, "BtnClose", true)
+    common.set_btn_vis(ov, "BtnConfirm", show_confirm or show_solo_exit)
+    if show_confirm or show_solo_exit then
+        common.set_btn_rect(ov, "BtnClose", -118, -164, 186, 48)
+        common.set_btn_rect(ov, "BtnConfirm", 118, -164, 186, 48)
+        place_overlay_plate(ov, 1, -118, -164, 186, 48, close_lbl, C_SEC_CREAM, C_ORANGE_INK, "BtnClose")
+        place_overlay_plate(ov, 2, 118, -164, 186, 48, confirm_lbl, C_BTN_DANGER, C_TEXT_CREAM, "BtnConfirm")
+    end
+    if show_abandon then
+        ov:GetChild("ModalTitle").text = "放弃本局"
+        gb.text = abandon.target and "放弃当前进度并开始新的一局？" or "确认放弃后，就不能继续当前对局。"
+        close_lbl.text = "保留本局"
+        if confirm_lbl then confirm_lbl.text = "确认放弃" end
+        return "abandon", abandon
+    elseif show_confirm then
+        local ended_settle = vm.screen == "settlement" and vm.settlement and vm.settlement.ended == true
+        ov:GetChild("ModalTitle").text = "返回大厅"
+        gb.text = ended_settle and CONFIRM_LOBBY_ENDED_TEXT or CONFIRM_LOBBY_TEXT
+        close_lbl.text = ended_settle and "留在结算" or "继续游玩"
+        if confirm_lbl then confirm_lbl.text = "返回大厅" end
+        return "lobby"
+    elseif show_solo_exit then
+        local eq = vm.exit_qualification
+        ov:GetChild("ModalTitle").text = (eq and eq.early_exit) and "提前退出提示" or "退出游戏"
+        gb.text = (eq and eq.warning_text) or EXIT_SOLO_TEXT
+        close_lbl.text = "留在这里"
+        if confirm_lbl then confirm_lbl.text = "确认退出" end
+        return "exit"
+    else
+        if show_settings then
+            local cfg = vm.settings or {}
+            local sp = cfg.default_speed or 1
+            if vm.settings_more == true then
+                -- Secondary "更多设置" layer: Audio 3-state, Shake, Reduced Flash, Beginner Tips + Back
+                style_modal_box(ov, 500, 444, 62)
+                common.set_ui_text(ov:GetChild("ModalTitle"), "更多设置", "title")
+                style_overlay_close(ov, 213, 191, close_lbl)
+                local am = cfg.audio_mode or (cfg.sound_enabled == false and "mute" or (cfg.bgm_enabled == false and "sfx" or "all"))
+                local texts = {
+                    AUDIO_MODE_LABELS[am] or AUDIO_MODE_LABELS.all,
+                    "战斗震屏：" .. (cfg.screen_shake and "开启" or "关闭"),
+                    "护眼弱闪：" .. (cfg.reduce_flash and "开启" or "关闭"),
+                    "新手引导：" .. (cfg.beginner_tips and "开启" or "关闭"),
+                }
+                local selected = {am ~= "mute", cfg.screen_shake, cfg.reduce_flash, cfg.beginner_tips}
+                for i, key in ipairs(SETTINGS_MORE_KEYS) do
+                    local ly = 112 - (i - 1) * 53
+                    common.set_btn_vis(sb, key, true)
+                    size_button(sb, key, 430, 48)
+                    common.set_btn_pos(sb, key, 0, ly)
+                    local lbl = opt(sb, key .. "Label")
+                    common.set_ui_text(lbl, texts[i], "button")
+                    place_overlay_plate(ov, nil, 0, ly + 10, 430, 48, lbl,
+                        selected[i] and C_ROW_SELF or C_CARD_IDLE, C_TEXT_INK)
+                end
+                common.set_btn_vis(sb, "ToggleExtra", true)
+                size_button(sb, "ToggleExtra", 240, 48)
+                common.set_btn_pos(sb, "ToggleExtra", 0, -101)
+                local ex_lbl = opt(sb, "ToggleExtraLabel")
+                if ex_lbl then ex_lbl.text = "‹ 返回基础设置" end
+                place_overlay_plate(ov, 2, 0, -90, 240, 48, ex_lbl, C_SEC_CREAM, C_ORANGE_INK, "ToggleExtra")
+
+            else
+                -- Primary Settings layer (settings.png): Default Battle Speed (1x/2x/3x) + "更多设置" + Close
+                style_modal_box(ov, 440, 270, 58)
+                common.set_ui_text(ov:GetChild("ModalTitle"), "设置", "title")
+                style_overlay_close(ov, 183, 106, close_lbl)
+                place_overlay_plate(ov, 1, 0, 39, 396, 60, nil, C_CARD_IDLE)
+                local ptxt = opt(ov, "NamePreviewText")
+                if ptxt then
+                    set_rect(ptxt, -97, 38, 177, 37)
+                    common.set_ui_text(ptxt, "默认战斗倍速", "title")
+                    ptxt.bgColor, ptxt.fontColor = C_CLEAR, C_TEXT_MUTED
+                    vis(ptxt, true)
+                end
+                for i, key in ipairs(SETTINGS_SPEED_KEYS) do
+                    local x = -37 + 63 * i
+                    common.set_btn_vis(sb, key, true)
+                    common.set_btn_rect(sb, key, x, 29, 56, 48)
+                    local lbl = opt(sb, key .. "Label")
+                    common.set_ui_text(lbl, i .. "x", "button")
+                    local act = sp == i
+                    local bg = act and C_ORANGE_BTN or C_SEC_CREAM
+                    local ink = act and C_PRIMARY_INK or C_TEXT_INK
+                    place_overlay_plate(ov, nil, x, 39, 56, 48, lbl, bg, ink)
+                end
+                common.set_btn_vis(sb, "ToggleExtra", true)
+                size_button(sb, "ToggleExtra", 220, 48)
+                common.set_btn_pos(sb, "ToggleExtra", 0, -46)
+                local ex_lbl = opt(sb, "ToggleExtraLabel")
+                if ex_lbl then ex_lbl.text = "更多设置 ›" end
+                place_overlay_plate(ov, 2, 0, -36, 220, 48, ex_lbl, C_SEC_CREAM, C_ORANGE_INK, "ToggleExtra")
+            end
+            local close_y = vm.settings_more and -173 or -94
+            common.set_btn_vis(ov, "BtnConfirm", true)
+            common.set_btn_rect(ov, "BtnConfirm", 0, close_y, 220, 48)
+            common.set_ui_text(confirm_lbl, "返回", "button")
+            place_overlay_primary(ov, 4, 0, close_y, 220, 48, "BtnConfirm", confirm_lbl)
+            return "settings_close", vm.settings_more == true
+        elseif show_exit then
+            place_overlay_primary(ov, 4, 0, -164, 186, 48, "BtnClose", close_lbl)
+            ov:GetChild("ModalTitle").text, gb.text, close_lbl.text = "退出游戏", EXIT_MULTI_TEXT, "知道了"
+        elseif show_standings then
+            style_modal_box(ov, 620, 600, 64)
+            local rows = vm.standings or {}
+            local alive = 0
+            for i = 1, #rows do if rows[i].active or (rows[i].lives or 0) > 0 then alive = alive + 1 end end
+            local title = ov:GetChild("ModalTitle")
+            set_rect(title, -137, 268, 272, 44)
+            common.set_ui_text(title, #rows > 2 and "八席房实时排行" or "本局实时榜单", "title")
+            local living = opt(ov, "NamePreviewText")
+            if living and #rows > 0 then
+                set_rect(living, 60, 268, 146, 36)
+                living.bgColor, living.fontColor = C_METRIC, C_TEXT_INK
+                common.set_ui_text(living, string.format("存活 %d/%d", alive, #rows), "number")
+                vis(living, true)
+            end
+            style_overlay_close(ov, 273, 268, close_lbl)
+            local hud = vm.hud or {}
+            render_standings_table(stage, rows, {
+                visible = true,
+                wins_unknown = hud.wins_unknown == true or (hud.authority == "server" and hud.mode == "friend_duel"),
+                empty_text = "当前为单人竞技场模式",
+            })
+        elseif show_guide then
+            place_overlay_primary(ov, 4, 0, -164, 186, 48, "BtnClose", close_lbl)
+            common.set_ui_text(ov:GetChild("ModalTitle"), "玩法指引", "title")
+            common.set_ui_text(close_lbl, "返回", "button")
+            set_rect(gb, 0, 3, 540, 215)
+            gb.text = table.concat((vm.lobby and vm.lobby.guide_steps) or {}, "\n\n")
+        end
+    end
+end
+
+function M.render_battle_menu(stage, vm)
+    local s2 = common.get_overlay_stage(stage)
+    local menu = s2 and opt(s2, "BattleMenu")
+    if not menu then return end
+    local show = vm ~= nil and vm.screen == "battle" and vm.battle_menu_open == true and vm.active_overlay == nil
+    vis(menu, show)
+end
+
+function M.wire_overlay_hits(stage, hooks)
+    local s2 = common.get_overlay_stage(stage)
+    if not s2 or not hooks then return nil end
+    local on_node_click = hooks.on_node_click
+    local function click(path, ...)
+        on_node_click(common.find_overlay_child(stage, path), path, ...)
+    end
+    local bind_ev = hooks.bind_ev
+    local CLICK = hooks.CLICK
+    local DOWN = hooks.DOWN
+
+    -- Settlement
+    click("SettlementFront/BtnReplayHit", hooks.on_settlement_replay)
+    click("SettlementFront/BtnNextRoundHit", hooks.on_settlement_next, nil, hooks.can_settlement_next)
+    click("SettlementFront/BtnFastForwardHit", hooks.on_settlement_fast_forward, nil, hooks.can_settlement_next)
+    click("SettlementFront/BtnToLobbyHit", hooks.on_return_lobby)
+
+    -- Battle Menu (Group 2)
+    click("BattleMenu/BtnBattleReplayHit", hooks.on_battle_replay)
+    click("BattleMenu/BtnBattleLobbyHit", hooks.on_return_lobby)
+
+    -- Petpedia Codex
+    local function codex_hit(group, name, callback)
+        local path = "PetpediaFront/" .. group .. "/" .. name
+        local node = common.find_overlay_child(stage, path)
+        if not node and s2 == stage then node = common.find_overlay_child(stage, "PetpediaFront/" .. name) end
+        on_node_click(node, path, callback)
+    end
+    codex_hit("CodexTabs", "BtnCloseHit", hooks.on_codex_close)
+    local codex_tabs = {
+        {"All", "all"}, {"Pets", "pets"}, {"Rare", "rare"},
+        {"Tokens", "tokens"}, {"Foods", "foods"}, {"Perks", "perks"},
+    }
+    for _, t in ipairs(codex_tabs) do
+        codex_hit("CodexTabs", "Tab" .. t[1] .. "Hit", function()
+            hooks.on_codex_tab(t[2])
+        end)
+    end
+    for tier = 0, 6 do
+        codex_hit("CodexTabs", "TierDie" .. tier .. "Hit", function()
+            hooks.on_codex_tier(tier)
+        end)
+    end
+    codex_hit("CodexGrid", "BtnPrevPageHit", hooks.on_codex_prev_page)
+    codex_hit("CodexGrid", "BtnNextPageHit", hooks.on_codex_next_page)
+    for i = 1, petpedia.PAGE_SIZE do
+        codex_hit("CodexGrid", "CardHit" .. i, function()
+            hooks.on_codex_card(i)
+        end)
+    end
+    for i = 1, 3 do
+        codex_hit("CodexGrid", "Lv" .. i .. "Hit", function()
+            hooks.on_codex_level(i)
+        end)
+    end
+
+    -- Overlays (Scrim, Confirm/Close DOWN guards, NameCommit, CycleCombo, 6 Word/Settings slots)
+    for _, hit in ipairs({
+        {"Overlays/ScrimHit", CLICK, hooks.on_scrim_click},
+        {"Overlays/BtnConfirmHit", DOWN, hooks.on_confirm_down},
+        {"Overlays/BtnCloseHit", DOWN, hooks.on_close_down},
+    }) do
+        bind_ev(common.find_overlay_child(stage, hit[1]), hit[2], hit[3], hit[1])
+    end
+    click("Overlays/NameCommitHit", nil, hooks.on_name_commit)
+    click("Overlays/BtnCycleComboHit", nil, hooks.on_name_cycle)
+    click("Overlays/SettingsBody/ToggleSoundHit", hooks.on_toggle_sound, hooks.on_name_word("prefix", 1))
+    click("Overlays/SettingsBody/ToggleShakeHit", hooks.on_toggle_shake, hooks.on_name_word("suffix", 1))
+    click("Overlays/SettingsBody/ToggleFlashHit", hooks.on_toggle_flash, hooks.on_name_word("prefix", 3))
+    click("Overlays/SettingsBody/ToggleSpeedHit", hooks.on_toggle_speed, hooks.on_name_word("prefix", 2))
+    click("Overlays/SettingsBody/ToggleTipsHit", hooks.on_toggle_tips, hooks.on_name_word("suffix", 2))
+    click("Overlays/SettingsBody/ToggleExtraHit", hooks.on_toggle_extra, hooks.on_name_word("suffix", 3))
+
+    return s2
+end
+
+return M

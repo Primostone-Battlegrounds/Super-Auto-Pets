@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "dependencies": {
+    "acorn": "8.15.0",
+    "luaparse": "0.3.1"
+  }
+}

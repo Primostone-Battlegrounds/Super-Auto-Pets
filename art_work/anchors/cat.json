@@ -1,0 +1,43 @@
+{
+  "animal_id": "cat",
+  "version": 1,
+  "head_bbox": [
+    -10.0,
+    0.0,
+    40.0,
+    46.0
+  ],
+  "visible_eyes": 2,
+  "eye_style": "dark",
+  "eye_centers_hint": [
+    [
+      11.0,
+      21.0
+    ],
+    [
+      30.0,
+      21.5
+    ]
+  ],
+  "max_eye_dy": 3.5,
+  "anatomy_hints": {
+    "no_stray_arcs": false,
+    "connect_limbs": true,
+    "key_parts": [
+      "pointed_ears",
+      "tabby_stripes",
+      "cream_chest",
+      "muzzle",
+      "paws",
+      "curved_tail"
+    ],
+    "occlusion_order": [
+      "curved_tail",
+      "far_legs",
+      "body",
+      "cream_chest",
+      "near_legs",
+      "head"
+    ]
+  }
+}

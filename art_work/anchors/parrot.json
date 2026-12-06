@@ -1,0 +1,43 @@
+{
+  "animal_id": "parrot",
+  "version": 1,
+  "head_bbox": [
+    -14.0,
+    6.0,
+    38.0,
+    46.0
+  ],
+  "visible_eyes": 1,
+  "eye_style": "dark",
+  "eye_centers_hint": [
+    [
+      11.0,
+      25.5
+    ]
+  ],
+  "snout_or_beak_bbox": [
+    19.0,
+    8.0,
+    38.0,
+    32.0
+  ],
+  "anatomy_hints": {
+    "no_stray_arcs": true,
+    "connect_limbs": true,
+    "key_parts": [
+      "face_mask",
+      "beak",
+      "folded_wing",
+      "tail_feathers",
+      "feet"
+    ],
+    "occlusion_order": [
+      "tail_feathers",
+      "feet",
+      "body",
+      "folded_wing",
+      "head",
+      "beak"
+    ]
+  }
+}

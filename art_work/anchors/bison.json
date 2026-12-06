@@ -1,0 +1,51 @@
+{
+  "animal_id": "bison",
+  "version": 1,
+  "head_bbox": [
+    6.0,
+    -20.0,
+    39.0,
+    22.0
+  ],
+  "visible_eyes": 2,
+  "eye_style": "dark",
+  "eye_centers_hint": [
+    [
+      17.0,
+      4.0
+    ],
+    [
+      32.5,
+      5.0
+    ]
+  ],
+  "max_eye_dy": 3.5,
+  "snout_or_beak_bbox": [
+    21.0,
+    -14.0,
+    38.0,
+    -2.0
+  ],
+  "anatomy_hints": {
+    "no_stray_arcs": false,
+    "connect_limbs": true,
+    "key_parts": [
+      "face_mask",
+      "horns",
+      "mane",
+      "muzzle",
+      "legs"
+    ],
+    "occlusion_order": [
+      "tail",
+      "far_legs",
+      "body",
+      "mane",
+      "near_legs",
+      "head",
+      "horns",
+      "muzzle"
+    ],
+    "render_nostrils": true
+  }
+}

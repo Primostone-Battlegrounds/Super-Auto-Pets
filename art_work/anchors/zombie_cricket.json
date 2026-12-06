@@ -1,0 +1,37 @@
+{
+  "animal_id": "zombie_cricket",
+  "version": 1,
+  "head_bbox": [
+    2.0,
+    -22.0,
+    46.0,
+    26.0
+  ],
+  "visible_eyes": 1,
+  "eye_style": "colored",
+  "eye_color_hex": "#B4F030",
+  "eye_centers_hint": [
+    [
+      20.0,
+      2.0
+    ]
+  ],
+  "max_eye_dy": 4.0,
+  "anatomy_hints": {
+    "no_stray_arcs": true,
+    "connect_limbs": true,
+    "key_parts": [
+      "compound_eye",
+      "antennae",
+      "jumping_leg",
+      "stitches"
+    ],
+    "occlusion_order": [
+      "far_legs",
+      "body",
+      "near_legs",
+      "head",
+      "compound_eye"
+    ]
+  }
+}

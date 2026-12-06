@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "configVersion": "turtle-lv4-v1",
+  "achievements": [
+    {
+      "slotIndex": 1,
+      "serial": 2,
+      "key": "first_clash",
+      "name": "初次交锋",
+      "description": "完成首次有效战斗",
+      "threshold": 1
+    },
+    {
+      "slotIndex": 2,
+      "serial": 3,
+      "key": "growing_pal",
+      "name": "成长的伙伴",
+      "description": "首次将任意动物升至3级",
+      "threshold": 1
+    },
+    {
+      "slotIndex": 3,
+      "serial": 4,
+      "key": "unstoppable_5",
+      "name": "势不可挡",
+      "description": "单人竞技场单局取得5胜",
+      "threshold": 1
+    },
+    {
+      "slotIndex": 4,
+      "serial": 5,
+      "key": "arena_champion",
+      "name": "十战之巅",
+      "description": "单人竞技场10胜夺冠",
+      "threshold": 1
+    },
+    {
+      "slotIndex": 5,
+      "serial": 6,
+      "key": "last_standing",
+      "name": "最后的赢家",
+      "description": "八人锦标赛取得第1名",
+      "threshold": 1
+    }
+  ]
+}

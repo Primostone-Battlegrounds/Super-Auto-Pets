@@ -1,0 +1,49 @@
+{
+  "animal_id": "turkey",
+  "version": 1,
+  "head_bbox": [
+    5.0,
+    12.0,
+    42.0,
+    46.0
+  ],
+  "visible_eyes": 2,
+  "eye_style": "dark",
+  "eye_centers_hint": [
+    [
+      21.5,
+      29.0
+    ],
+    [
+      34.0,
+      30.0
+    ]
+  ],
+  "max_eye_dy": 3.5,
+  "snout_or_beak_bbox": [
+    23.0,
+    4.0,
+    42.0,
+    26.0
+  ],
+  "anatomy_hints": {
+    "no_stray_arcs": true,
+    "connect_limbs": true,
+    "key_parts": [
+      "fanned_tail",
+      "folded_wing",
+      "beak",
+      "wattle",
+      "feet"
+    ],
+    "occlusion_order": [
+      "fanned_tail",
+      "feet",
+      "body",
+      "folded_wing",
+      "head",
+      "beak",
+      "wattle"
+    ]
+  }
+}

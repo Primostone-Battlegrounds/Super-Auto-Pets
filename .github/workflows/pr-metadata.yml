@@ -1,0 +1,36 @@
+name: PR metadata
+
+on:
+  pull_request:
+    branches: [main, 'release/*']
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-metadata-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: true
+
+jobs:
+  metadata:
+    name: Design and Backlog bindings
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - name: Check PR fields and frozen design
+        env:
+          SAP_PR_BODY: ${{ github.event.pull_request.body }}
+          SAP_BASE_REVISION: ${{ github.event.pull_request.base.sha }}
+          SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          node scripts/check-design.mjs pr "$SAP_BASE_REVISION"
+          sh scripts/check-frozen-design.sh
