@@ -16,7 +16,6 @@ local C_CARD_SEL = common.hex(T.slot_selected)
 local C_CARD_IDLE = common.hex(T.parchment_warm)
 local C_PLATE_NATIVE = common.hex("#FFFFFF")
 local C_CLEAR = common.rgba(0, 0, 0, 0)
-local C_BTN_PRIMARY = common.hex(T.cta_primary)
 local C_BTN_TEAL = common.hex(T.cta_teal)
 local C_BTN_HONEY = common.hex(T.cta_honey)
 local C_BTN_DANGER = common.hex(T.cta_danger)
@@ -896,7 +895,7 @@ local TIER_DICE = {
 }
 
 local function has_base_unit_stats(it)
-    local k = it and (it.kind or it.entry_kind)
+    local k = it and (it.entry_kind or it.kind)
     return it ~= nil and k ~= "food" and k ~= "perk" and it.attack ~= nil and it.health ~= nil
 end
 
@@ -919,6 +918,27 @@ local function place_codex_badges(slot, x, y, hide, ax, ay, asz, hx, hy, hw, hh,
     set_codex_stat(slot, "AtkFace", "AtkVal", common.ICON_ID.atk_fist, ax, ay, asz, asz, atk)
     set_codex_stat(slot, "HpFace", "HpVal", common.ICON_ID.heart, hx, hy, hw, hh, hp)
 end
+
+-- BEGIN SOLO SINGLE ROOT
+local GALLERY_COLUMNS_X = {-225, 35}
+local function gallery_tag(prefix, entry)
+    return prefix .. entry.art_kind .. ":" .. entry.id
+end
+
+local function place_codex_rail(base, ped_child, ped, tier)
+    local y = tier == 0 and -245 or common.COORDS.codex_tier_rows_y[tier]
+    local label = ped_child("CodexTabs", "TierDie" .. tier .. "Label")
+    set_rect(label, -419, y, 112, 54)
+    set_rect(ped_child("CodexTabs", "TierDie" .. tier .. "Hit"), -419, y, 112, 54)
+    if tier > 0 then
+        if label then label.text = string.rep("●", tier) .. "\n第 " .. ped.unlock_rounds[tier] .. " 轮" end
+        local band = opt(base, "RowDieBg" .. tier)
+        if ped.tier_rows then set_rect(band, -143, y, 668, 58) end
+        ivis(band, ped.tier_rows)
+    end
+    if label and ped.tier == tier then label.fontColor = C_TEXT_INK end
+end
+-- END SOLO SINGLE ROOT
 
 function M.render_petpedia(stage, pool, vm)
     local s2 = common.get_overlay_stage(stage)
@@ -974,6 +994,9 @@ function M.render_petpedia(stage, pool, vm)
                 lbl.fontColor = active and C_PRIMARY_INK or C_TEXT_INK
             end)
         end
+        -- BEGIN SOLO SINGLE ROOT
+        if ped.unlock_rounds then place_codex_rail(base, ped_child, ped, t) end
+        -- END SOLO SINGLE ROOT
     end
 
     for name, enabled in pairs({BtnPrevPage = ped.has_prev == true, BtnNextPage = ped.has_next == true}) do
@@ -986,17 +1009,39 @@ function M.render_petpedia(stage, pool, vm)
         if hit_area then hit_area:SetActive(enabled) end
     end
 
-    if pool.begin_frame then pool.begin_frame("petpedia") else pool.clear_all() end
     local items = ped.items or {}
     local sel = ped.selected or items[1]
-
-    if sel then
-        pool.place("codex_preview", sel.art_id or sel.id, sel.art_kind,
-            common.COORDS.codex_preview_x, common.COORDS.codex_preview_y, {scale = 2.35, mirrored = false})
+    -- BEGIN SOLO SINGLE ROOT
+    local gallery_tags
+    if ped.unlock_rounds then
+        local keep, hero = {}, sel and gallery_tag("codex_preview:", sel)
+        gallery_tags = {}
+        for i, entry in ipairs(items) do
+            local tag = gallery_tag("codex:", entry)
+            gallery_tags[i], keep[tag] = tag, true
+        end
+        if hero then keep[hero] = true end
+        pool.begin_frame("petpedia", keep)
+        if sel then
+            pool.place(hero, sel.art_id, sel.art_kind, common.COORDS.codex_preview_x, common.COORDS.codex_preview_y, {scale = 2.35})
+        end
+    else
+    -- END SOLO SINGLE ROOT
+        if pool.begin_frame then pool.begin_frame("petpedia") else pool.clear_all() end
+        if sel then
+            pool.place("codex_preview", sel.art_id or sel.id, sel.art_kind,
+                common.COORDS.codex_preview_x, common.COORDS.codex_preview_y, {scale = 2.35, mirrored = false})
+        end
+    -- BEGIN SOLO SINGLE ROOT
     end
+    -- END SOLO SINGLE ROOT
 
     local row, col, tier = 0, 0, nil
-    for i = 1, petpedia.PAGE_SIZE do
+    local capacity = petpedia.PAGE_SIZE
+    -- BEGIN SOLO SINGLE ROOT
+    if ped.unlock_rounds then capacity = petpedia.TIER_PAGE_SIZE end
+    -- END SOLO SINGLE ROOT
+    for i = 1, capacity do
         local it = items[i]
         local lbl = ped_child("CodexGrid", "CardLabel" .. i)
         local hit_area = ped_child("CodexGrid", "CardHit" .. i)
@@ -1004,32 +1049,74 @@ function M.render_petpedia(stage, pool, vm)
         ivis(lbl, on)
         if hit_area then hit_area:SetActive(on) end
         if on then
-            local item_tier = it.tier or 0
-            if tier ~= item_tier or col == petpedia.ROW_WIDTH then
-                row, col, tier = row + 1, 0, item_tier
-                local rh = ped_child("CodexGrid", "RowHead" .. row)
-                ivis(opt(base, "RowDieBg" .. row), true)
-                ivis(rh, true)
-                if rh then rh.text = TIER_DICE[tier] end
+            -- BEGIN SOLO SINGLE ROOT
+            if ped.tier_rows then
+                local cell = ped.item_cells[i]
+                local x, y = GALLERY_COLUMNS_X[cell.col], common.COORDS.codex_tier_rows_y[cell.row]
+                set_rect(hit_area, x, y, 204, 54)
+                if lbl then
+                    local selected = sel.id == it.id and sel.art_kind == it.art_kind
+                    set_rect(lbl, x + 22, y, 146, 42)
+                    lbl.text, lbl.bgColor = it.name, selected and C_CARD_SEL or C_CLEAR
+                    lbl.fontColor = selected and C_TEXT_INK or C_TEXT_CREAM
+                end
+                pool.place(gallery_tags[i], it.art_id, it.art_kind, x - 63, y - 1, {scale = 1.08})
+            else
+            -- END SOLO SINGLE ROOT
+                local item_tier = it.tier or 0
+                if tier ~= item_tier or col == petpedia.ROW_WIDTH then
+                    row, col, tier = row + 1, 0, item_tier
+                    local rh = ped_child("CodexGrid", "RowHead" .. row)
+                    -- BEGIN SOLO SINGLE ROOT
+                    if ped.unlock_rounds then set_rect(opt(base, "RowDieBg" .. row), -106, common.COORDS.codex_grid_y[row], 620, 86) end
+                    -- END SOLO SINGLE ROOT
+                    ivis(opt(base, "RowDieBg" .. row), true)
+                    ivis(rh, true)
+                    if rh then rh.text = TIER_DICE[tier] end
+                end
+                col = col + 1
+                local cx, cy = common.COORDS.codex_grid_x[col], common.COORDS.codex_grid_y[row]
+                if lbl then
+                    lbl:SetAnchoredPosition(cx, cy - 27)
+                    lbl.text = it.name or it.id
+                    lbl.bgColor = sel.id == it.id and sel.art_kind == it.art_kind and C_CARD_SEL or C_CLEAR
+                    -- BEGIN SOLO SINGLE ROOT
+                    if ped.unlock_rounds then
+                        set_rect(lbl, cx, cy - 27, 120, 32)
+                        lbl.fontColor = lbl.bgColor == C_CARD_SEL and C_TEXT_INK or C_TEXT_CREAM
+                    end
+                    -- END SOLO SINGLE ROOT
+                end
+                if hit_area then hit_area:SetAnchoredPosition(cx, cy) end
+                -- BEGIN SOLO SINGLE ROOT
+                if ped.unlock_rounds then set_rect(hit_area, cx, cy, 110, 84) end
+                -- END SOLO SINGLE ROOT
+                local tag = "codex_" .. i
+                -- BEGIN SOLO SINGLE ROOT
+                if gallery_tags then tag = gallery_tags[i] end
+                -- END SOLO SINGLE ROOT
+                pool.place(tag, it.art_id or it.id, it.art_kind,
+                    cx, cy + 11, {scale = 1.24, mirrored = false})
+            -- BEGIN SOLO SINGLE ROOT
             end
-            col = col + 1
-            local cx, cy = common.COORDS.codex_grid_x[col], common.COORDS.codex_grid_y[row]
-            if lbl then
-                lbl:SetAnchoredPosition(cx, cy - 27)
-                lbl.text = it.name or it.id
-                lbl.bgColor = sel.id == it.id and sel.art_kind == it.art_kind and C_CARD_SEL or C_CLEAR
-            end
-            if hit_area then hit_area:SetAnchoredPosition(cx, cy) end
-            pool.place("codex_" .. i, it.art_id or it.id, it.art_kind,
-                cx, cy + 11, {scale = 1.24, mirrored = false})
+            -- END SOLO SINGLE ROOT
         end
     end
+    -- BEGIN SOLO SINGLE ROOT
+    if ped.tier_rows then
+        for r = 1, petpedia.ROW_COUNT do ivis(ped_child("CodexGrid", "RowHead" .. r), false) end
+        row = petpedia.ROW_COUNT
+    end
+    -- END SOLO SINGLE ROOT
     for r = row + 1, petpedia.ROW_COUNT do
         ivis(opt(base, "RowDieBg" .. r), false)
         ivis(ped_child("CodexGrid", "RowHead" .. r), false)
     end
     local page_info = ped_child("CodexGrid", "PageInfo")
     if page_info then page_info.text = string.format("第 %d / %d 页", ped.page or 1, ped.total_pages or 1) end
+    -- BEGIN SOLO SINGLE ROOT
+    if ped.unlock_rounds and page_info then page_info.fontColor = C_TEXT_CREAM end
+    -- END SOLO SINGLE ROOT
 
     local detail_stats = ped_child("CodexGrid", "DetailStats")
     local show_levels = sel ~= nil and sel.art_kind == "pet"
@@ -1042,6 +1129,9 @@ function M.render_petpedia(stage, pool, vm)
         if label and show_levels then
             label.bgColor = lv == level and C_ORANGE_BTN or C_SEC_CREAM
             label.fontColor = lv == level and C_PRIMARY_INK or C_ORANGE_INK
+            -- BEGIN SOLO SINGLE ROOT
+            if ped.unlock_rounds then label.fontColor = C_TEXT_INK end
+            -- END SOLO SINGLE ROOT
         end
     end
     ivis(detail_stats, sel ~= nil)
@@ -1063,6 +1153,9 @@ function M.render_petpedia(stage, pool, vm)
             dh:SetAnchoredPosition(has_cost and 280 or 310, 46)
             if dh.SetSizeDelta then dh:SetSizeDelta(has_cost and 132 or 192, 38) end
             dh.text = sel.name or ""
+            -- BEGIN SOLO SINGLE ROOT
+            if ped.unlock_rounds then dh.fontColor = C_TEXT_CREAM end
+            -- END SOLO SINGLE ROOT
         end
         if tval then
             tval:SetAnchoredPosition(has_cost and 376 or 448, 46)
@@ -1081,6 +1174,9 @@ function M.render_petpedia(stage, pool, vm)
                 cval:SetAnchoredPosition(is_free and 444 or 454, 46)
                 if cval.SetSizeDelta then cval:SetSizeDelta(48, 34) end
                 cval.text = is_free and "免费" or tostring(sel.cost)
+                -- BEGIN SOLO SINGLE ROOT
+                if ped.unlock_rounds then cval.fontColor = C_TEXT_CREAM end
+                -- END SOLO SINGLE ROOT
             end
         end
         local show_detail_stats = detail_slot ~= nil and has_base_unit_stats(sel)
@@ -1750,6 +1846,13 @@ function M.wire_overlay_hits(stage, hooks)
             hooks.on_codex_card(i)
         end)
     end
+    -- BEGIN SOLO SINGLE ROOT
+    for i = petpedia.PAGE_SIZE + 1, petpedia.TIER_PAGE_SIZE do
+        if common.find_overlay_child(stage, "PetpediaFront/CodexGrid/CardHit" .. i) then
+            codex_hit("CodexGrid", "CardHit" .. i, function() hooks.on_codex_card(i) end)
+        end
+    end
+    -- END SOLO SINGLE ROOT
     for i = 1, 3 do
         codex_hit("CodexGrid", "Lv" .. i .. "Hit", function()
             hooks.on_codex_level(i)
