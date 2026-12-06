@@ -1077,7 +1077,7 @@ function M.render_petpedia(stage, pool, vm)
                     ivis(rh, true)
                     if rh then rh.text = TIER_DICE[tier] end
                     -- BEGIN SOLO SINGLE ROOT
-                    if ped.unlock_rounds and ped.tier and ped.tier > 0 then ivis(rh, false) end
+                    if ped.unlock_rounds then ivis(rh, false) end
                     -- END SOLO SINGLE ROOT
                 end
                 col = col + 1

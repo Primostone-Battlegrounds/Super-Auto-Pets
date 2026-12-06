@@ -375,6 +375,10 @@ do
     local supplements = petpedia.list({tier_rows = true, page = first.total_pages}, app.pet_index)
     assert(not supplements.tier_rows and #supplements.items > 0)
     ui_overlays.render_petpedia(stage, pool, {petpedia = supplements})
+    for row = 1, petpedia.ROW_COUNT do
+        assert(not front:GetChild("RowHead" .. row).visible,
+            "supplement pages keep the tier rail clear of legacy row labels")
+    end
     for _, entry in ipairs(first.items) do
         assert(not pool.get_key("codex:" .. entry.art_kind .. ":" .. entry.id), "previous gallery portraits release before paging")
     end
