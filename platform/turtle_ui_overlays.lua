@@ -67,7 +67,11 @@ end
 
 local ROOM_CUP_PARTS = {{"BtnRoomIconBack", 4}, {"BtnRoomIconFoot", -5.5}, {"BtnRoomIcon", 4}}
 
-local function render_lobby_mode(front, key, label, badge_x, x, y, w, h, has_run)
+local function render_lobby_mode(front, key, label, badge_x, x, y, w, h, has_run
+    -- BEGIN SOLO SINGLE ROOT
+    , solo_presentation
+    -- END SOLO SINGLE ROOT
+)
     local fill, ink = C_ORANGE_BTN, C_PRIMARY_INK
     if has_run then label, fill, ink = "新开：" .. label, C_SEC_CREAM, C_ORANGE_INK end
     common.set_btn_rect(front, key, x, y, w, h)
@@ -75,16 +79,18 @@ local function render_lobby_mode(front, key, label, badge_x, x, y, w, h, has_run
     common.apply_btn_style(front, key, fill, has_run and ink or C_LOBBY_BUTTON_INK)
     -- END FRIEND DUEL
     -- BEGIN SOLO SINGLE ROOT
-    common.apply_btn_style(front, key, fill, ink)
+    if solo_presentation then common.apply_btn_style(front, key, fill, ink) end
     -- END SOLO SINGLE ROOT
     local text = front:GetChild(key .. "Label")
     text:SetAnchoredPosition(x - (has_run and 18 or 76), y + 1)
     if not has_run and text.SetSizeDelta then text:SetSizeDelta(156, 40) end
     -- BEGIN SOLO SINGLE ROOT
-    text.enableOutline = not has_run
-    if has_run then
-        text:SetAnchoredPosition(x - 70, y + 1)
-        if text.SetSizeDelta then text:SetSizeDelta(165, 40) end
+    if solo_presentation then
+        text.enableOutline = not has_run
+        if has_run then
+            text:SetAnchoredPosition(x - 70, y + 1)
+            if text.SetSizeDelta then text:SetSizeDelta(165, 40) end
+        end
     end
     -- END SOLO SINGLE ROOT
     common.set_ui_text(text, label, "button")
@@ -107,7 +113,7 @@ local function render_lobby_mode(front, key, label, badge_x, x, y, w, h, has_run
         badge:SetAnchoredPosition(x + badge_x, y)
         ivis(badge, not has_run)
         -- BEGIN SOLO SINGLE ROOT
-        ivis(badge, true)
+        if solo_presentation then ivis(badge, true) end
         -- END SOLO SINGLE ROOT
     end
 end
@@ -128,8 +134,10 @@ function M.render_lobby(stage, pool, vm, clock, online_lb, unavailable_message)
     common.set_ui_text(opt(front, "BtnGuideLabel"), "玩法指引", "button")
     common.set_ui_text(opt(front, "BtnExitLabel"), "退出游戏", "button")
     -- BEGIN SOLO SINGLE ROOT
-    for _, key in ipairs({"BtnCodex", "BtnSettings"}) do
-        common.apply_btn_style(front, key, C_ORANGE_BTN, C_PRIMARY_INK)
+    if not has_friend then
+        for _, key in ipairs({"BtnCodex", "BtnSettings"}) do
+            common.apply_btn_style(front, key, C_ORANGE_BTN, C_PRIMARY_INK)
+        end
     end
     -- END SOLO SINGLE ROOT
 
@@ -161,7 +169,7 @@ function M.render_lobby(stage, pool, vm, clock, online_lb, unavailable_message)
     local show_abandon = show_leave and not (ol and (ol.pending or ol.ending))
     local cont_x = show_abandon and -74 or 0
     -- BEGIN SOLO SINGLE ROOT
-    if show_abandon then cont_x = -90 end
+    if show_abandon and not has_friend then cont_x = -90 end
     -- END SOLO SINGLE ROOT
     local shared_shine = opt(front, "BtnArenaShine")
     local borrow_shine = show_cont and not cancel_start
@@ -173,7 +181,7 @@ function M.render_lobby(stage, pool, vm, clock, online_lb, unavailable_message)
     if show_cont then
         common.set_btn_rect(front, "BtnContinue", cont_x, -34, 340, 62)
         -- BEGIN SOLO SINGLE ROOT
-        if show_abandon then common.set_btn_rect(front, "BtnContinue", cont_x, -34, 396, 62) end
+        if show_abandon and not has_friend then common.set_btn_rect(front, "BtnContinue", cont_x, -34, 396, 62) end
         -- END SOLO SINGLE ROOT
         if cancel_start then
             common.apply_btn_style(front, "BtnContinue", C_BTN_DANGER, C_TEXT_CREAM)
@@ -183,7 +191,7 @@ function M.render_lobby(stage, pool, vm, clock, online_lb, unavailable_message)
             common.apply_btn_style(front, "BtnContinue", C_ORANGE_BTN, C_LOBBY_BUTTON_INK)
             -- END FRIEND DUEL
             -- BEGIN SOLO SINGLE ROOT
-            common.apply_btn_style(front, "BtnContinue", C_ORANGE_BTN, C_PRIMARY_INK)
+            if not has_friend then common.apply_btn_style(front, "BtnContinue", C_ORANGE_BTN, C_PRIMARY_INK) end
             -- END SOLO SINGLE ROOT
             local r_num = lb.active_round
             local m_lbl = lb.active_mode and active_mode_title(lb.active_mode) or nil
@@ -200,7 +208,7 @@ function M.render_lobby(stage, pool, vm, clock, online_lb, unavailable_message)
             common.set_btn_rect(front, "BtnAbandon", 182, -34, 144, 50)
             -- END FRIEND DUEL
             -- BEGIN SOLO SINGLE ROOT
-            common.set_btn_rect(front, "BtnAbandon", 222, -34, 144, 50)
+            if not has_friend then common.set_btn_rect(front, "BtnAbandon", 222, -34, 144, 50) end
             -- END SOLO SINGLE ROOT
             common.apply_btn_style(front, "BtnAbandon", C_BTN_DANGER, C_TEXT_CREAM)
         end
@@ -210,23 +218,29 @@ function M.render_lobby(stage, pool, vm, clock, online_lb, unavailable_message)
         render_lobby_mode(front, "BtnRoom", "本地八席吃鸡", 43, 168, -114, 290, 50, true)
         -- END FRIEND DUEL
         -- BEGIN SOLO SINGLE ROOT
-        render_lobby_mode(front, "BtnArena", "单人竞技场", 48, -178, -114, 332, 50, true)
-        render_lobby_mode(front, "BtnRoom", "本地八席吃鸡", 56, 178, -114, 332, 50, true)
+        if not has_friend then
+            render_lobby_mode(front, "BtnArena", "单人竞技场", 48, -178, -114, 332, 50, true, true)
+            render_lobby_mode(front, "BtnRoom", "本地八席吃鸡", 56, 178, -114, 332, 50, true, true)
+        end
         -- END SOLO SINGLE ROOT
     else
-        render_lobby_mode(front, "BtnArena", "单人竞技场", 24, 0, -39, 340, 60, false)
+        render_lobby_mode(front, "BtnArena", "单人竞技场", 24, 0, -39, 340, 60, false
+            -- BEGIN SOLO SINGLE ROOT
+            , not has_friend
+            -- END SOLO SINGLE ROOT
+        )
         -- BEGIN FRIEND DUEL
         render_lobby_mode(front, "BtnRoom", "本地八席吃鸡", 43, 0, -114, 340, 56, false)
         -- END FRIEND DUEL
         -- BEGIN SOLO SINGLE ROOT
-        render_lobby_mode(front, "BtnRoom", "本地八席吃鸡", 43, 0, -114, 340, 60, false)
+        if not has_friend then render_lobby_mode(front, "BtnRoom", "本地八席吃鸡", 43, 0, -114, 340, 60, false, true) end
         -- END SOLO SINGLE ROOT
     end
     if borrow_shine and shared_shine then
         shared_shine:SetAnchoredPosition(cont_x, -12)
         shared_shine:SetSizeDelta(306, 3)
         -- BEGIN SOLO SINGLE ROOT
-        if show_abandon then shared_shine:SetSizeDelta(362, 3) end
+        if show_abandon and not has_friend then shared_shine:SetSizeDelta(362, 3) end
         -- END SOLO SINGLE ROOT
         vis(shared_shine, true)
     end
