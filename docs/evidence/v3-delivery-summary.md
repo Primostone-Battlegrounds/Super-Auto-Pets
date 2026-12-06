@@ -8,8 +8,8 @@
 | --- | --- |
 | v3 设计 | 范围、模块契约、验证目标与里程碑见 [REASONS-v3](../design/REASONS-v3.md)。106 节点行为、Lv1–3 与经典 Combo 金样见 [Turtle Pack 规格](../design/TURTLE_PACK_SPEC.md)。原生控件、图元、构图、触控规范和演出预算见 [美术圣经](../design/ART_BIBLE.md)。 |
 | 纯 Lua 规则 | [战斗引擎](../../src/autopets/turtle/engine.lua)（398 行）、[状态快照](../../src/autopets/turtle/state.lua)、[触发队列](../../src/autopets/turtle/queue.lua)、[商店](../../src/autopets/turtle/shop.lua)和 [10 胜／5 命 Arena](../../src/autopets/turtle/run.lua)。[目录聚合](../../src/autopets/turtle/catalog.lua)包含 60 只常规宠物、1 只稀有树懒、7 种召唤物、18 种常规食物、9 种生成食物和 11 种装备／状态（合计 106 节点）。[106 节点矩阵](../../tests/turtle/test_matrix_106.lua) · [Lua 套件](../../tests/turtle/) |
-| 106 项千星原生图元 | 44px 和 66px 的逐层边界均为 106/106。两个尺寸在草地和木槽上的整圈轮廓对比度均为 106/106 达到 3:1。站场右向特征为 68/68。两个尺寸的站场、宠物内部、食物内部均有 0 对 Jaccard 距离低于 0.18。全库跨类筛查中，宠物与食物配对低于该阈值的分别有 6 对和 7 对，人工辨识仍待验收。[Lua 图元索引](../../src/autopets/art_turtle.lua) · [实绘图鉴](../media/turtle-v3-atlas.png) · [图元测试](../../tests/turtle/test_art_106.lua) · [剪影与对比度报告](v3-art-silhouette-audit.md) |
-| Juice 战斗演出 | [演出模块](../../src/autopets/juice.lua)（400 行）消费规则事件，编排冲撞回弹、闪白、透明度、受击震动、增益、召唤、退场和 16 个音效钩子。补齐了 Chili 溅射装备消耗配对与互撞双侧伤害真实数值弹窗，并生成 8 帧实绘分镜。[纯 Lua 测试](../../tests/turtle/test_juice.lua) · [原生回放与音效调用测试](../../tests/native/juice-runtime.lua) · [8 帧分镜实绘](../media/v3-battle-storyboard.png) · [分镜生成脚本](../../scripts/render-battle-storyboard.py) |
+| 106 项千星原生图元 | 44px 和 66px 的逐层边界均为 106/106。两个尺寸在草地和木槽上的整圈轮廓对比度均为 106/106 达到 3:1。站场右向特征为 68/68。两个尺寸的站场、宠物内部、食物内部均有 0 对 Jaccard 距离低于 0.18。全库跨类筛查中，宠物与食物配对低于该阈值的分别有 6 对和 7 对，人工辨识仍待验收。[Lua 图元索引](../../src/autopets/art_turtle.lua) · [实绘图鉴](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/blob/dae147f2008ddc78652aec5ea51193f8be994725/docs/media/turtle-v3-atlas.png) · [图元测试](../../tests/turtle/test_art_106.lua) · [剪影与对比度报告](v3-art-silhouette-audit.md) |
+| Juice 战斗演出 | [演出模块](../../src/autopets/juice.lua)（400 行）消费规则事件，编排冲撞回弹、闪白、透明度、受击震动、增益、召唤、退场和 16 个音效钩子。补齐了 Chili 溅射装备消耗配对与互撞双侧伤害真实数值弹窗，并生成 8 帧实绘分镜。[纯 Lua 测试](../../tests/turtle/test_juice.lua) · [原生回放与音效调用测试](../../tests/native/juice-runtime.lua) · [8 帧分镜实绘](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/blob/dae147f2008ddc78652aec5ea51193f8be994725/docs/media/v3-battle-storyboard.png) · [分镜生成脚本](../../scripts/render-battle-storyboard.py) |
 
 ## 千星原生 UI 与 Beyond Simulator
 
@@ -21,8 +21,8 @@ Turtle Pack v3 的构建入口独立生成隔离 `.gil`，在 `OnUpdate` 中接�
 
 | 画布 | 截图 |
 | --- | --- |
-| 1600×900 | [大厅](../media/v3-sim-lobby.png) · [商店](../media/v3-sim-shop.png) · [战斗](../media/v3-sim-battle.png) · [结算](../media/v3-sim-result.png) |
-| 1280×720 | [战斗](../media/v3-sim-battle-mobile.png) · [结算](../media/v3-sim-result-mobile.png) |
+| 1600×900 | [大厅](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/blob/dae147f2008ddc78652aec5ea51193f8be994725/docs/media/v3-sim-lobby.png) · [商店](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/blob/dae147f2008ddc78652aec5ea51193f8be994725/docs/media/v3-sim-shop.png) · [战斗](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/blob/dae147f2008ddc78652aec5ea51193f8be994725/docs/media/v3-sim-battle.png) · [结算](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/blob/dae147f2008ddc78652aec5ea51193f8be994725/docs/media/v3-sim-result.png) |
+| 1280×720 | [战斗](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/blob/dae147f2008ddc78652aec5ea51193f8be994725/docs/media/v3-sim-battle-mobile.png) · [结算](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/blob/dae147f2008ddc78652aec5ea51193f8be994725/docs/media/v3-sim-result-mobile.png) |
 
 ## 1v1、八席与双运行时复验
 
