@@ -31,7 +31,7 @@ export const turtleOverlayInterface = 'AutoPetsTurtleV3Overlay';
 export const turtleScript = 'auto_pets_turtle_v3';
 export const turtleSeed = 7;
 
-export const soloEngineAndStateModules = [
+export const engineAndStateModules = [
   'autopets.rng',
   'autopets.data',
   'autopets.animal_ability',
@@ -65,9 +65,9 @@ export const soloEngineAndStateModules = [
   'turtle_client_state',
 ];
 
-export const engineAndStateModules = [
-  ...soloEngineAndStateModules,
-];
+// The Friend 1v1 wire bridge needs the legacy battle resolver and receipt builder.
+export const soloEngineAndStateModules = engineAndStateModules.filter(name =>
+  name !== 'autopets.battle' && name !== 'autopets.battle_receipt');
 
 export const artModules = [
   'autopets.audio_catalog',
