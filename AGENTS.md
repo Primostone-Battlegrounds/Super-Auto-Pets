@@ -14,10 +14,10 @@
 | 工具与环境 | Node.js 22、Lua 5.3/5.4、Backlog.md 1.53.0；固定 MCP 与模拟器准备见[工具链](platform/TOOLCHAIN.md)。 |
 | 文档、配置、设计绑定 | `git diff --check <BASE> HEAD`、`SAP_PR_BODY="<PR正文>" node scripts/check-design.mjs pr <BASE>`（或 `node scripts/check-design.mjs implementation <BASE>`）、`sh scripts/check-frozen-design.sh`。 |
 | 规则与 Turtle 定向回归 | `sh scripts/check-turtle.sh --fast`（16 种子双版本 Lua + 原生布局）或 `sh scripts/check.sh`（全量 64 种子）。 |
-| 原生 GIL 构建与模拟器复验 | `MILIASTRA_ALLOW_LIVE_WRITE=0 node tests/native/verify-turtle-native.mjs <MCP> <隔离目录> lua5.3 <新候选目录> --delivery` 与 `node scripts/verify-turtle-v4-sim.mjs --gil <GIL> --out <输出目录>`。 |
+| 原生 GIL 构建与模拟器复验 | `MILIASTRA_ALLOW_LIVE_WRITE=0 node tests/native/verify-turtle-native.mjs <MCP> <隔离目录> lua5.3 <新候选目录> --solo` 与 `node scripts/verify-turtle-v4-sim.mjs --gil <GIL> --out <输出目录>`。 |
 
 ## 合入与发布
 
 - 在 Codex Cloud、Dot VM 等隔离环境按影响验证。在 PR 正文附 `Work-Item: TASK-…` 与 `Design-Version: v…`，记录 PR HEAD、实际 BASE、合并树、执行命令、结果与未验项。由独立只读会话审查实际候选。等价验证复用一次，身份或影响变化时补验受影响部分。
 - 按[PR 集成](docs/QA.md#pr-集成)核对身份和独立评审后正常 Squash Merge（如 `gh pr merge <PR> --squash --match-head-commit <HEAD> --delete-branch`）。**日常 `develop` PR 无需等待 GitHub Actions 状态或 Full CI**。合后核对实际提交与源码树，确认源分支无新增工作再清理短分支。缺必要验证记 BLOCKED，不适用记 N/A。
-- [Game delivery](.github/workflows/game-delivery.yml) 默认用 `--delivery` 构建三模式诊断 GIL，单模式正式候选另用 `--formal` 构建，见[持续交付验收](docs/QA.md#持续交付验收)。官方客户端验收见 [官方客户端验收](platform/GAME.md#官方客户端验收)。千星 MCP 保持 `MILIASTRA_ALLOW_LIVE_WRITE=0`，只写副本；不得以模拟器冒充官方真机验收，正式发布由 Owner 人工确认并操作。
+- [Game delivery](.github/workflows/game-delivery.yml) 默认从 `platform/product-release.json` 读取正式配置，当前以 `--solo` 构建单人双模式 GIL，见[持续交付验收](docs/QA.md#持续交付验收)。官方客户端验收见 [官方客户端验收](platform/GAME.md#官方客户端验收)。千星 MCP 保持 `MILIASTRA_ALLOW_LIVE_WRITE=0`，只写副本；不得以模拟器冒充官方真机验收，正式发布由 Owner 人工确认并操作。
