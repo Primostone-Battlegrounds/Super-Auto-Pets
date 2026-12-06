@@ -46,12 +46,13 @@ function fixture(t) {
   return { root, write, manifest, save, base: git('rev-parse', 'HEAD') };
 }
 
-test('only a matching PR and Backlog can select a proposed candidate', t => {
+test('delivery and a matching PR and Backlog can use the bound Proposed design', t => {
   const { root, write, base } = fixture(t);
   assert.equal(readDesign(root).designVersion, 'v1.0.0');
   assert.throws(() => readDesign(root, { selected: 'v1.0.0', forBuild: true }), /does not describe/);
   assert.equal(checkPullRequest(root, pr, base).designStatus, 'Proposed');
-  assert.throws(() => readDesign(root, { selected: 'v2.0.0', delivery: true }), /unavailable/);
+  assert.equal(readDesign(root, { delivery: true }).designStatus, 'Proposed');
+  assert.throws(() => readDesign(root, { selected: 'v1.0.0', delivery: true }), /does not describe/);
   assert.throws(() => checkPullRequest(root, 'Work-Item: TASK-1', base), /Design-Version/);
   write('backlog/tasks/task-1 - Feature.md', 'Design-Version: v1.0.0\n');
   assert.throws(() => checkPullRequest(root, pr, base), /different designs/);
@@ -110,6 +111,65 @@ test('an exact GIL receipt leaves remaining layers pending and disallows stale e
   report.layers.rules.candidate = report.candidate;
   report.layers.rules.status = 'passed';
   assert.throws(() => checkAcceptance(root, build, report), /dual-lua-run/);
+  report.layers.rules.status = 'pending';
   report.layers.rules.artifacts = [{ ...report.layers.gil.artifacts[0], kind: 'dual-lua-run' }];
   assert.throws(() => checkAcceptance(root, build, report), /reused across layers/);
+});
+
+test('only the configured profile can freeze exact Owner-approved bytes', t => {
+  const { root, base, write } = fixture(t);
+  const digest = bytes => createHash('sha256').update(bytes).digest('hex');
+  const design = readDesign(root, { forBuild: true });
+  const makeCandidate = (friendDuel, scope) => {
+    const build = { ...design, sourceRevision: base, sha256: digest('example'),
+      buildId: `${base.slice(0, 12)}-${'b'.repeat(32)}`, friendDuel };
+    const manifest = JSON.stringify(build, null, 2) + '\n';
+    write('BUILD.json', manifest);
+    const report = initialAcceptance(build, manifest, scope);
+    const evidence = (kind, file, contents = kind) => {
+      write(file, contents);
+      return { kind, path: file, sha256: digest(contents) };
+    };
+    const pass = (layer, artifacts, device) => {
+      report.layers[layer] = { status: 'passed', candidate: report.candidate, artifacts, device };
+    };
+    pass('rules', [evidence('dual-lua-run', 'rules.log', `SAP_RULES_REVISION=${base}\nSAP_RULES_RESULT=passed\n`)]);
+    const canvases = ['1600x900', '1280x720'];
+    pass('simulator', [evidence('runtime-receipt', 'sim.json', JSON.stringify({
+      ok: true, status: 'executed', textDefects: [], friendDuel,
+      mapSha256: build.sha256, sourceRevision: base, designVersion: design.designVersion, buildId: build.buildId,
+      modes: { arena: { canvases }, solo_room: { canvases } },
+    })), evidence('runtime-capture', 'capture.png')]);
+    const device = { clientVersion: 'client', hardware: 'device', observedAt: 'date', runId: 'run', buildId: build.buildId };
+    for (const layer of ['officialPc', 'officialMobile']) {
+      pass(layer, ['official-input-log', 'official-capture', 'device-review'].map(kind =>
+        evidence(kind, `${layer}/${kind}`)), device);
+    }
+    const candidate = { sourceRevision: base, buildId: build.buildId, sha256: build.sha256 };
+    write('DOWNLOAD.json', JSON.stringify({ ...candidate, artifactId: '42', buildManifestSha256: digest(manifest) }));
+    const check = () => checkAcceptance(root, build, report, { requireGo: true, scope });
+    return { report, candidate, check, manifest };
+  };
+
+  const solo = makeCandidate(false, { friendDuel: false });
+  assert.equal(solo.report.layers.officialMultiplayer.status, 'N/A');
+  assert.throws(solo.check, /OWNER.json/);
+  write('OWNER.json', JSON.stringify({ owner: 'Owner', approved: true, candidate: { ...solo.candidate, sha256: 'wrong' } }));
+  assert.throws(solo.check, /another package/);
+  write('OWNER.json', JSON.stringify({ owner: 'Owner', approved: true, candidate: solo.candidate }));
+  assert.equal(solo.check().verdict, 'GO');
+  write('BUILD.json', solo.manifest.trim());
+  assert.throws(solo.check, /Evidence checksum mismatch/);
+  write('BUILD.json', solo.manifest);
+  solo.report.layers.simulator.status = 'failed';
+  solo.report.layers.simulator.reason = 'Observed defect';
+  assert.throws(solo.check, /simulator/);
+
+  const diagnostic = makeCandidate(true, { friendDuel: false });
+  assert.throws(diagnostic.check, /releaseProfile/);
+  const future = makeCandidate(true, { friendDuel: true });
+  assert.equal(future.report.layers.officialMultiplayer.status, 'pending');
+  assert.throws(future.check, /officialMultiplayer/);
+  future.report.layers.officialMultiplayer.status = 'N/A';
+  assert.throws(future.check, /Required evidence cannot be N\/A/);
 });

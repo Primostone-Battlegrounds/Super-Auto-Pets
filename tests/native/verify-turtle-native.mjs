@@ -757,7 +757,7 @@ const build = {
     deliveryFilename: installFilename,
     sourceTree,
     modeHits,
-    officialAcceptance: 'pending',
+    source_sha: sourceRevision,
   }),
   achievementRegistration,
   achievementNodes: achievementNodeSummary,
@@ -796,7 +796,7 @@ fs.writeFileSync(path.join(output, 'BUILD.json'), buildJson);
 const files = [gil, 'BUILD.json', 'MCP-FIXTURE-LICENSE.txt'];
 if (identified) {
   fs.copyFileSync(new URL('../../platform/GAME.md', import.meta.url), path.join(output, 'README.md'));
-  fs.writeFileSync(path.join(output, 'ACCEPTANCE.json'), JSON.stringify(initialAcceptance(build, buildJson), null, 2) + '\n');
+  fs.writeFileSync(path.join(output, 'ACCEPTANCE.json'), JSON.stringify(initialAcceptance(build, buildJson, release.scope), null, 2) + '\n');
   files.push('README.md', 'ACCEPTANCE.json');
   console.log(buildStartupLog);
 }
