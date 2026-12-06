@@ -1,12 +1,15 @@
 -- Petpedia index, keyword glossary, pagination, and unified Tooltip ViewModel.
 local catalog_mod = require("autopets.turtle.catalog")
 local art_mod = require("autopets.art_turtle")
+-- BEGIN FRIEND DUEL
 local release_data = require("autopets.release_data")
 local animal_ability = require("autopets.animal_ability")
+-- END FRIEND DUEL
 
 local petpedia = {}
 petpedia.PAGE_SIZE, petpedia.ROW_WIDTH, petpedia.ROW_COUNT = 8, 4, 4
 
+-- BEGIN FRIEND DUEL
 petpedia.RELEASE_ART_MAP = {
     -- 18 release server pets -> v4 art_turtle sticker portraits
     reed_turtle = {"turtle", "pet"}, ember_swift = {"pigeon", "pet"}, cottontail_rabbit = {"rabbit", "pet"},
@@ -24,6 +27,7 @@ petpedia.RELEASE_ART_MAP = {
     clear_plum = {"better_apple", "food"}, fennel_twist = {"bread", "food"}, honeyed_taro = {"cake", "food"},
     pearl_broth = {"milk", "food"}, winter_roselle = {"melon", "food"}, night_orchard = {"pizza", "food"},
 }
+-- END FRIEND DUEL
 
 local TRIGGER_LABELS = {
     start_of_battle = "战斗开始", start_of_turn = "回合开始", end_of_turn = "回合结束",
@@ -227,7 +231,8 @@ function petpedia.build_index(catalog, art, formal)
         for _, def in ipairs(catalog.generated_foods) do push(make_entry("food", "food", def, art), {"foods", "foods_generated"}) end
         for _, def in ipairs(catalog.perks) do push(make_entry("perk", "perk", def, art), {"perks", "t0"}) end
     end
-    -- Both profiles need the online catalog for tooltips and art. Formal listings include its pets and foods.
+    -- BEGIN FRIEND DUEL
+    -- Friend clients also accept the legacy server IDs for tooltips and art.
     local rel_triggers = {start = "start_of_battle", faint = "faint", hurt = "hurt", attack = "attacks", summon = "friend_summoned"}
     local function reg_release(id, kind, name, tier, atk, hp, cost, trig, d1, d2, d3)
         local map = petpedia.RELEASE_ART_MAP[id] or {"turtle", kind == "food" and "food" or "pet"}
@@ -271,6 +276,7 @@ function petpedia.build_index(catalog, art, formal)
         local entry = reg_release(f.id, "food", f.name, f.tier, nil, nil, 3, nil, fd)
         if formal then list_entry(entry, {"foods", "foods_regular"}) end
     end
+    -- END FRIEND DUEL
     local function tier_order(a, b)
         local at, bt = a.tier, b.tier
         if at == bt then return ordinal[a] < ordinal[b] end

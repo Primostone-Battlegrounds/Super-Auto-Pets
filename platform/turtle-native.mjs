@@ -65,9 +65,11 @@ export const engineAndStateModules = [
   'turtle_client_state',
 ];
 
-// The Friend 1v1 wire bridge needs the legacy battle resolver and receipt builder.
-export const soloEngineAndStateModules = engineAndStateModules.filter(name =>
-  name !== 'autopets.battle' && name !== 'autopets.battle_receipt');
+// Friend 1v1 uses the legacy wire resolver and server catalog descriptions.
+const friendEngineModules = new Set([
+  'autopets.animal_ability', 'autopets.release_data', 'autopets.battle_receipt', 'autopets.battle',
+]);
+export const soloEngineAndStateModules = engineAndStateModules.filter(name => !friendEngineModules.has(name));
 
 export const artModules = [
   'autopets.audio_catalog',

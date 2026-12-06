@@ -694,6 +694,33 @@ assert(art_counts.pet == 60 and art_counts.rare == 1 and art_counts.token == 7)
 assert(art_counts.food == 18 and art_counts.generated_food == 9 and art_counts.perk == 11)
 assert(art_counts.total == 106, "expected 106 art_turtle portraits, got " .. tostring(art_counts.total))
 
+local petpedia = client_pkg.load("turtle_petpedia")
+local index = petpedia.build_index(catalog, art_turtle, false)
+local listed, count, page = {}, 0, 1
+repeat
+    local list = petpedia.list({page = page}, index)
+    for _, entry in ipairs(list.items) do
+        local key = entry.kind .. ":" .. entry.id
+        assert(not listed[key] and entry.art_layer_count > 0, "missing or duplicate Petpedia entry: " .. key)
+        local tip = petpedia.build_tooltip({kind = "petpedia", id = entry.id, entry_kind = entry.kind}, catalog, art_turtle, index)
+        assert(tip and tip.id == entry.id and tip.entry_kind == entry.kind and tip.active_desc == entry.desc[1], key)
+        listed[key], count = true, count + 1
+    end
+    page = list.has_next and page + 1 or nil
+until not page
+assert(count == 106 and index.counts.all == 106, "Petpedia must list all 106 local entries")
+local cricket = assert(petpedia.get("cricket", "pet", index))
+for level = 1, 3 do
+    local summon = assert(petpedia.build_preview(cricket, level, nil, nil, index))
+    assert(summon.id == "zombie_cricket" and summon.attack == level and summon.health == level)
+end
+local equipped = assert(petpedia.build_tooltip({kind = "team", unit = {id = "ant", level = 3, xp = 5,
+    attack = 8, health = 7, perk = "garlic"}}, catalog, art_turtle, index))
+assert(equipped.perk and equipped.perk.id == "garlic" and equipped.preview and equipped.preview.id == "garlic")
+assert(client_pkg.engine.has("autopets.release_data") == client_pkg.friend_duel)
+assert(client_pkg.engine.has("autopets.animal_ability") == client_pkg.friend_duel)
+assert((petpedia.get("reed_turtle", "pet", index) ~= nil) == client_pkg.friend_duel)
+
 -- Smoke test unified client_state across Arena + Solo 1+7 AI Room + full 106-entry Petpedia
 local c = client_pkg.create_client({seed = ${turtleSeed}, friend_duel = client_pkg.friend_duel})
 local lobby_modes = c.view_model().lobby.modes
