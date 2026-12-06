@@ -16,7 +16,7 @@ local native_color = setmetatable({
     __call = function(_, r, g, b, a) return ((a or 255) << 24) | (r << 16) | (g << 8) | b end,
 })
 
-local function host(file, prefix, source, withTurtleOnline, seed)
+local function host(file, prefix, source, withTurtleOnline, seed, strict)
     local is_turtle = file == "platform/turtle_ui.lua"
     local ui, handlers, audio, requests = {}, {}, {}, {}
     local active, active_set, register_counts, ticking = nil, {}, {}, false
@@ -27,6 +27,7 @@ local function host(file, prefix, source, withTurtleOnline, seed)
         return n
     end
     local function node(path)
+        if strict then return strict:find(path) end
         if not ui[path] then
             ui[path] = {
                 alive = true, x = 0, y = 27, w = 100, h = 100, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0, active = true, children = {},
@@ -68,7 +69,9 @@ local function host(file, prefix, source, withTurtleOnline, seed)
         pets = data.pets, foods = data.foods,
         bind_online_badges = function() end,
         script = {
-            object = {FindChild = function(_, path) return node(path) end, GetChild = function(_, path) return node(path) end},
+            object = strict and strict.roots[1] or {
+                FindChild = function(_, path) return node(path) end, GetChild = function(_, path) return node(path) end,
+            },
             EnableUpdate = function(_, value) ticking = value end, GetParam = function() return seed or 7 end,
             RegisterServerSignalHandler = function(_, key, callback)
                 assert(not handlers[key], "duplicate signal handler registration: " .. key)
@@ -116,6 +119,12 @@ local function host(file, prefix, source, withTurtleOnline, seed)
         },
         print = function() end,
     }, {__index = _G})
+    if strict then
+        env.game.GetClientUIRoots = function() return {table.unpack(strict.roots)} end
+        env.game.GetUICanvasSize = function() return strict:canvasSize() end
+        env.print = function(message) strict.logs[#strict.logs + 1] = message end
+        env.printerr = env.print
+    end
     env.require = function(name)
         if name == "autopets.native_portrait" then return assert(loadfile("platform/native_portrait.lua", "t", env))() end
         if name == "autopets.shop_input" then return assert(loadfile("platform/shop-input.lua", "t", env))() end
@@ -170,6 +179,52 @@ local function host(file, prefix, source, withTurtleOnline, seed)
         function(name, values) assert(handlers[name], "missing handler: " .. name)(name, values) end,
         audio, function() return is_turtle and next(active_set) or active end, requests, handlers, register_counts, function() return ticking end,
         function() return turtleApp end
+end
+
+if arg and arg[1] == "--strict-host" then
+    local NativeHost = require("tests.support.turtle_native_host")
+    local layouts = assert(load(io.read("*a"), "@platform/turtle_layout.mjs", "t", {}))()
+    local function new_context(seed)
+        local context = NativeHost.new(layouts)
+        local env, _, _, _, _, _, requests, _, _, is_ticking, app_ref =
+            host("platform/turtle_ui.lua", "", nil, false, seed, context)
+        _G.Color, _G.Enum, _G.game = env.Color, env.Enum, env.game
+        context.env, context.requests, context.isTicking = env, requests, is_ticking
+        context.client = function() return assert(app_ref(), "client not started").raw end
+        return context
+    end
+
+    local function first_battle_recovery()
+        local context = new_context(7)
+        context.env.OnStart()
+        assert(context:find("Stage2") == nil and context:find("Stage/Overlays") == nil,
+            "Stage2 must start detached and missing controls must stay missing")
+        context:tap("Stage/LobbyFront/BtnArenaHit")
+        context:assertVisible("Stage/ShopFront")
+        context:tap("Stage/OfferFront/Offer1/Hit")
+        context:tap("Stage/TeamFront/Team1/Hit")
+        local client = context.client()
+        assert(client:view_model().shop.team_size == 1, "actual clicks must purchase a pet")
+        context:tap("Stage/ShopFront/BtnBattleHit")
+        local paid = client:view_model().shop.gold
+        local tapped, error_text = pcall(context.tap, context, "Stage/ShopFront/BtnRerollHit")
+        local progressed = tapped and client:view_model().shop.gold == paid - 1
+        assert(progressed, "FI-01: first battle without Stage2 left shop visible but reroll unusable"
+            .. (tapped and "" or " (" .. tostring(error_text) .. ")")
+            .. "\n" .. table.concat(context.logs, "\n"))
+        context:mountOverlay()
+        context:frame(0.3)
+        context:tap("Stage/ShopFront/BtnBattleHit")
+        context:assertVisible("Stage2/Overlays/ModalTitle")
+        context:tap("Stage2/Overlays/BtnCloseHit")
+        context:target("Stage/ShopFront/BtnBattleHit")
+        context.env.OnDestroy()
+    end
+
+    assert(arg[2] == nil or arg[2] == "--first-battle-recovery", "unknown strict host scenario")
+    first_battle_recovery()
+    print(_VERSION .. " strict Turtle first-battle recovery passed")
+    return
 end
 
 -- Opt-in regression: lua5.4 -E tests/native/juice-runtime.lua --solo-mode-switch

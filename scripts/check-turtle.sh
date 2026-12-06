@@ -80,8 +80,9 @@ for runtime in "$lua54" "$lua53"; do
     for suite do
         run "$runtime" -E "$suite"
     done
+    run "$runtime" -E tests/native/juice-runtime.lua
+    run node tests/native/run-turtle-runtime.mjs "$runtime"
 done
-run "$lua54" -E tests/native/juice-runtime.lua
 run node --test tests/native/game-lobby.test.mjs tests/native/art-bible-layout.test.mjs
 
 audit_dir=$(mktemp -d)
