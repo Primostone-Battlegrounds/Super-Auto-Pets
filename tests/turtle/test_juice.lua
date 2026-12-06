@@ -233,6 +233,25 @@ local merged = juice.sample(stacked, 212).popups
 eq(#merged, 2)
 eq(merged[1].text, "−3")
 eq(merged[2].text, "盾 3")
+
+do
+    local next_board = board()
+    next_board.enemy[1] = pet("bee", 4)
+    local next_occupant = juice.compile({damage(2, 1, 1, 0),
+        {type = "summon", side = "enemy", slot = 1, board = next_board},
+        damage(4, 1, 2, 0)}, board(), {pace = "comfortable"})
+    local before, after = next_occupant.beats[1].cues[2], next_occupant.beats[3].cues[2]
+    eq(before.x, after.x)
+    -- Overlapping feedback from consecutive occupants must not aggregate at the shared slot.
+    before.atMs = after.atMs - 64
+    local feedback = juice.sample(next_occupant, after.atMs).popups
+    local losses = {}
+    for _, item in ipairs(feedback) do
+        if item.label == "loss" then losses[item.uid] = item.value end
+    end
+    same(losses, {[2] = 1, [4] = 2})
+end
+
 -- Localized Chinese perk popups (no English melon/garlic leaks)
 local perk_checks = {melon = "西瓜甲", garlic = "大蒜甲", coconut = "椰盾", chili = "辣椒",
     meat_bone = "肉骨", steak = "牛排", mushroom = "蘑菇", honey = "蜂蜜", cake = "蛋糕", peanut = "花生", bread = "面包"}
@@ -683,6 +702,31 @@ eq(bctrl.plan.tailMs, 780)
 eq(bctrl.total_ms, bctrl.plan.endMs + 780)
 
 do
+    local sound_ctrl = battle_ctrl_mod.new()
+    assert(sound_ctrl:load(battle.events))
+    sound_ctrl:update(0.010)
+    eq(sound_ctrl:view_model().sound_cue.soundKey, "start_clash")
+    assert(sound_ctrl:toggle_pause())
+    eq(#sound_ctrl:view_model().sound_cues, 0)
+    eq(sound_ctrl:view_model().elapsed_ms, 10)
+    sound_ctrl:update(1)
+    eq(sound_ctrl:view_model().elapsed_ms, 10)
+    assert(not sound_ctrl:toggle_pause())
+    sound_ctrl:update(0.020)
+    eq(#sound_ctrl:view_model().sound_cues, 0)
+
+    assert(sound_ctrl:load(battle.events))
+    sound_ctrl:update(0.010)
+    eq(#sound_ctrl:view_model().sound_cues, 1)
+    sound_ctrl:set_options({sound_enabled = false})
+    eq(#sound_ctrl:view_model().sound_cues, 0)
+    local final = sound_ctrl:skip_to_end()
+    eq(#sound_ctrl:view_model().sound_cues, 0)
+    eq(final.result.outcome, battle.outcome)
+    same(final.board, battle.remaining)
+end
+
+do
     local intro = battle_ctrl_mod.new()
     assert(intro:load(battle.events))
     eq(intro:view_model().intro_alpha, 1)
@@ -713,6 +757,16 @@ do
     local hitstop_end = atk_beat.startMs + (atk_beat.cues[1].hitstopEnd or mp.cfg.normalHitstopEnd)
     local fly_dur = mp.cfg.kbAtkDur
     eq(fly_dur, 420)
+    eq(#juice.sample(mp, hitstop_end).dusts, 0)
+    local wake_frame = juice.sample(mp, hitstop_end + 100)
+    eq(#wake_frame.dusts, 2)
+    for _, dust in ipairs(wake_frame.dusts) do
+        local direction = dust.uid == 1 and -1 or 1
+        assert(dust.alpha > 0.3 and dust.w > dust.h, "the pooled wake must be visible during real flyout")
+        assert(dust.x * direction > 0 and wake_frame.poses[dust.uid].koStyle == "flyout")
+    end
+    eq(#juice.sample(mp, hitstop_end + fly_dur).dusts, 0)
+    eq(#juice.player(mp).skip_to_end().dusts, 0)
     -- Verify continuous handoff from hitstop contact position, squash & rotation (ZERO snap back to slot!)
     local at_hs_end = juice.sample(mp, hitstop_end - 1)
     local at_launch = juice.sample(mp, hitstop_end)
