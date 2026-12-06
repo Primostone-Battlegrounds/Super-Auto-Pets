@@ -137,6 +137,7 @@ local function test_native_first_battle_button()
 
     assert(not overlay("NameCommitHit").active)
     assert(semantic_text(overlay("BtnConfirmLabel")) == "选择后缀（3 选 1）"
+        and overlay("BtnConfirmLabel").active and overlay("GuideBody").active
         and not overlay("BtnConfirmHit").active and not overlay("BtnConfirmHit").listeners.click,
         "The shared caption must stay non-interactive and NameCommit must remain the only submit button")
     click("Overlays/NameCommitHit")

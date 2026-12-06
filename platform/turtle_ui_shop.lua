@@ -51,7 +51,10 @@ local C = {
 }
 
 local STAT_NODES = {"AtkFace", "AtkVal", "HpRim", "HpFace", "HpVal"}
-local HUD_SHOP_ONLY = {"GoldIcon", "GoldVal", "WinsBg", "RoundBg", "TierVal"}
+local HUD_SHOP_ONLY = {"GoldIcon", "GoldVal", "WinsBg", "RoundBg"}
+local HUD_BADGES = {
+    {"GoldBg", -568, 104}, {"LivesBg", -449, 114}, {"WinsBg", -321, 122}, {"RoundBg", -196, 108},
+}
 local SHOP_STATS = common.COORDS.shop_stats
 local SLOT_BADGE_GEOM = {
     {"AtkFace", -SHOP_STATS.x, SHOP_STATS.y, table.unpack(SHOP_STATS.face_size)},
@@ -461,17 +464,25 @@ function M.render_hud(stage, vm)
         local n = opt(hud, HUD_SHOP_ONLY[i])
         if n then ivis(n, in_shop) end
     end
+    -- BEGIN SOLO SINGLE ROOT
+    local tier = opt(hud, "TierVal")
+    local show_tier = in_shop and h.tier ~= nil
+    if show_tier then common.set_ui_text(tier, string.format("商店 %d 阶", h.tier), "value") end
+    ivis(tier, show_tier)
+    -- END SOLO SINGLE ROOT
 
     if in_shop then
-        -- Restore TopHud light HUD badges (#F4F4F1) to Baton 2 top-bar coordinates (battle moves GoldBg/LivesBg to bottom)
-        local gbg = opt(hud, "GoldBg")
-        if gbg then gbg:SetAnchoredPosition(-568, -5); gbg:SetSizeDelta(104, 52); gbg.imageColor = C.hud_light; ivis(gbg, true) end
-        local lbg = opt(hud, "LivesBg")
-        if lbg then lbg:SetAnchoredPosition(-449, -5); lbg:SetSizeDelta(114, 52); lbg.imageColor = C.hud_light; ivis(lbg, true) end
-        local wbg = opt(hud, "WinsBg")
-        if wbg then wbg:SetAnchoredPosition(-321, -5); wbg:SetSizeDelta(122, 52); wbg.imageColor = C.hud_light; ivis(wbg, true) end
-        local rbg = opt(hud, "RoundBg")
-        if rbg then rbg:SetAnchoredPosition(-196, -5); rbg:SetSizeDelta(108, 52); rbg.imageColor = C.hud_light; ivis(rbg, true) end
+        -- Restore shop badge positions after the battle HUD borrows those controls.
+        for _, badge in ipairs(HUD_BADGES) do
+            local name, x, width = table.unpack(badge)
+            local bg = opt(hud, name)
+            if bg then
+                bg:SetAnchoredPosition(x, -5)
+                bg:SetSizeDelta(width, 52)
+                bg.imageColor = C.hud_light
+                ivis(bg, true)
+            end
+        end
 
         local gval = hud:GetChild("GoldVal")
         gval.text = tostring(h.gold or 0)
@@ -496,16 +507,6 @@ function M.render_hud(stage, vm)
         rval:SetAnchoredPosition(-180, -5); rval:SetSizeDelta(68, 36); ivis(rval, true)
         pcall(function() rval.fontColor = C.ink end)
         rval.text = string.format("第%d轮", h.round or 1)
-
-        local tier = opt(hud, "TierVal")
-        local t = common.COORDS.shop_tier
-        if tier and h.tier then
-            tier:SetAnchoredPosition(t.x, t.y)
-            tier:SetSizeDelta(t.w, t.h)
-            common.set_ui_text(tier, string.format("商店 %d 阶", h.tier), "value")
-        else
-            ivis(tier, false)
-        end
     else
         -- In battle, TopHud/GoldBg, LivesBg, RoundIcon/Val, WinsIcon/Val are driven by turtle_ui_battle.lua!
         ivis(opt(hud, "LivesVal"), false)

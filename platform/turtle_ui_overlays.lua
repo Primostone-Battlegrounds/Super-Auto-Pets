@@ -1142,7 +1142,7 @@ local function render_team_name(ov, picker, busy)
         set_rect(head, g.words_x[1], y + 56, width, 40)
         head.bgColor, head.fontColor = C_METRIC, C_TEXT_INK
         common.set_ui_text(head, tags[row], "title")
-        ivis(head, true)
+        vis(head, true)
         for column, key in ipairs(keys) do
             local x, word = g.words_x[column], choices[row][column]
             local selected = word.id == selection[row]

@@ -12,7 +12,6 @@ M.COORDS = {
     shop_offer_x = {-365, -256, -147, -38, 70}, shop_food_x = {224, 333},
     shop_reward_x = 454, shop_shelf_y = -132,
     shop_offer_hit_w = 100, shop_offer_hit_h = 152,
-    shop_tier = {x = -77, y = -5, w = 110, h = 50},
     shop_stats = {x = 27, y = -44, face_size = {40, 38}, value_size = {48, 44}},
     shop_tooltip = {x = 0, y = 0, w = 360, h = 144, subject_x = -137, subject_from_top = 36},
     shop_reroll = {x = -479, y = -296, w = 275, h = 90},
