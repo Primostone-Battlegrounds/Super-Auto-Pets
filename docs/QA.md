@@ -145,7 +145,7 @@ REASONS Canvas 的七维及分级以 Owner 原始模板为唯一权威，按以�
 
 ## 原生画面复验
 
-[目录图鉴](media/m1-animal-art.webp) 从同一份 Lua 图元数据绘制。动物、召唤物与食物图标均由项目原创几何构成。千星使用原生实色色块和圆点，图鉴分别以 66 和 44 像素检查造型。
+[目录图鉴](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/blob/dae147f2008ddc78652aec5ea51193f8be994725/docs/media/m1-animal-art.webp) 从同一份 Lua 图元数据绘制。动物、召唤物与食物图标均由项目原创几何构成。千星使用原生实色色块和圆点，图鉴分别以 66 和 44 像素检查造型。
 
 运行 [M1 验证](../platform/M1.md) 生成 `frames.json`。可用 Python 3、Pillow 和已安装的中文字体将游戏从 GIL 读回后的模拟帧输出为 PNG。
 
@@ -171,4 +171,4 @@ python3 scripts/render-native-previews.py /path/to/frames.json /tmp/auto-pets-pc
 
 独立评审者用同一候选的图鉴、商店、有效伤害、胜利和落败画面逐项给出结论，并附对应帧、提交 SHA 与完整单局日志。官方设备的输入和实际渲染另行验收。
 
-以下样例图为历史 PR #7 的 `4149416`。当前提交用候选中的 `frames.json` 及对应生成画面验收。[移动画布商店、召唤、战斗和结算](media/m1-visual-proof.webp) · [PC 画布五对五](media/m1-desktop-battle.webp)
+以下样例图为历史 PR #7 的 `4149416`。当前提交用候选中的 `frames.json` 及对应生成画面验收。[移动画布商店、召唤、战斗和结算](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/blob/dae147f2008ddc78652aec5ea51193f8be994725/docs/media/m1-visual-proof.webp) · [PC 画布五对五](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/blob/dae147f2008ddc78652aec5ea51193f8be994725/docs/media/m1-desktop-battle.webp)

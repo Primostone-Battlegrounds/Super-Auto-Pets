@@ -73,10 +73,10 @@ Design-Version: v3.0.0
 
 Gate 1 批准局部施工。以生产 Lua 复查全部 68 项，多背景重点复查海龟、大鼠、象、公鸡、河狸、鳄鱼、龙、鲸。小幅触角、后腿、尾穗贴合问题留作美术 Backlog，当前圈定的严重异常集中在反馈资产。确认共享问题位于离线镜像，非对称图元需在旋转后反射世界 X。未触及生产渲染器。Gate 2 独立复核了前景、Lua、溯源、准备和战斗时槽位容量，以及两档 GIL 与 Beyond 记录。工程通过的美术提交为 `a68b4e367f5b080b284c5508c799c95bb3f0e598`，树为 `9e4a6ad0dbd82b7c13a9bbb7f7eb0c1ed23ba754`。
 
-- [固定多背景与手机设计尺寸](../../docs/evidence/task-67-portraits-1280x720.webp)
-- [PC 设计尺寸与双朝向](../../docs/evidence/task-67-portraits-1600x900.webp)
-- [68 项影响面拼图](../../docs/evidence/task-67-roster-68.webp)
-- [基线与候选同位置 Beyond GIL 截帧](../../docs/evidence/task-67-gil-portraits.webp)
+- [固定多背景与手机设计尺寸](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/blob/dae147f2008ddc78652aec5ea51193f8be994725/docs/evidence/task-67-portraits-1280x720.webp)
+- [PC 设计尺寸与双朝向](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/blob/dae147f2008ddc78652aec5ea51193f8be994725/docs/evidence/task-67-portraits-1600x900.webp)
+- [68 项影响面拼图](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/blob/dae147f2008ddc78652aec5ea51193f8be994725/docs/evidence/task-67-roster-68.webp)
+- [基线与候选同位置 Beyond GIL 截帧](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/blob/dae147f2008ddc78652aec5ea51193f8be994725/docs/evidence/task-67-gil-portraits.webp)
 
 工程复验由 `python3 tests/art/test_art_pipeline_qa.py`、`sh scripts/check.sh`、`tests/native/verify-turtle-native.mjs` 的 `--solo` 与 `--with-friend` 两档及 `scripts/verify-turtle-v4-sim.mjs` 执行。两档 UI 994 / 996，直接子控件 45，肖像最多 44 层。总 Lua 分别为 721057 / 789843 B，均比同档基线增加 29 B。两档最大单脚本分别为 267980 / 270502 B。
 

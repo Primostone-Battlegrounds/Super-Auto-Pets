@@ -6,6 +6,8 @@
 
 **工程留档。** Agent 在隔离环境完成制作、验证和归档。源文件、脚本、日志、哈希及详细验收记录留在对应工程或资产归档入口，Owner 需要时提供链接。
 
+**资产归档。** 新截图和录屏在 `build/evidence/` 等忽略目录生成。核查内容与权利后，Agent 按[归档命令说明](https://drive.usercontent.google.com/download?id=1ODz6mKL_rYGSFgshpCpLrDhr9NU-0wSl&export=download&confirm=t)执行 `Drive 归档 <文件绝对路径> 到 https://drive.google.com/drive/folders/1cz4qr5cwqO43WlqjeldMwNqsvkeINCQE`。查阅型证据及宣传源稿归入 [Furinya Studio Public](https://drive.google.com/drive/folders/1ezZQ-7lUO2OQuU8PPqvXYrmAXFV0Mgcb)，生产和机器验收依赖留 Git。归档及恢复见[资产索引](ASSET_INDEX.md)。
+
 - [产品范围](docs/PRODUCT.md) · [Backlog.md 任务](backlog/tasks/)（CLI 1.53.0） · [架构](docs/ARCHITECTURE.md)
 - [规则与设计](docs/design/README.md) · [生效设计清单](docs/design/manifest.json) · [美术管线](docs/ART_PIPELINE.md)
 - **SPDD**：Backlog.md 任务 Canvas 遵循 [Owner 原始 REASONS 七维与分级](docs/QA.md#reasons-canvas)。Lite 可直接实现。Standard / Full 有长期设计知识时，沿用[现有设计](docs/design/README.md)或[规格](docs/specs/)维护 Living Spec。已冻结设计及证据按既有流程保留。

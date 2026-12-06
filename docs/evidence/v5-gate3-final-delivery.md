@@ -64,7 +64,7 @@
 
 ## 交付件 4：全库 68 项动物/召唤物与 38 项食物/装备统一验收结果
 
-- **统一图鉴**：[turtle-v5-atlas.png](../media/turtle-v5-atlas.png)（106 项全部统一至深棕描边绘本风格，`Sticker Rim (#FFFDF5): 0 / 106`）。
+- **统一图鉴**：[turtle-v5-atlas.png](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/blob/dae147f2008ddc78652aec5ea51193f8be994725/docs/media/turtle-v5-atlas.png)（106 项全部统一至深棕描边绘本风格，`Sticker Rim (#FFFDF5): 0 / 106`）。
 - **全库 68 项拟合指标总览**（`art_work/rollout/all_68_summary.json`）：
   - 动物数量：**68 / 68**（60 普通动物 + 1 稀有 `sloth` + 7 召唤物），全部 `44L`、`canvas = 100`、`no_auto_rim = true`。
   - 平均 Silhouette IoU：**95.11%** | 平均 Bleed：**1.46%** | 平均 Weighted PSNR：**20.17 dB** | 平均 Face ROI PSNR：**13.83 dB**。
@@ -81,11 +81,11 @@
 ## 交付件 5：真实游戏尺寸前后对比截图（商店 / 编队 / 战斗 / 移动端 / 图鉴）
 
 全部截图由 Beyond Simulator 在真实控件树与官方精灵缓存下实绘产出（位于 `docs/evidence/v5-gate3/`）：
-- **商店与 5 宠编队（1600×900 前后对比）**：[gate3_compare_shop_1600x900.png](v5-gate3/gate3_compare_shop_1600x900.png)（商店卡片动物包围盒占比 `21.9% -> 35.7%`，统一无白边食物，通透 `Lv` 标签与清晰攻血徽章）。
-- **5v5 黄金样板战斗（1600×900 前后对比）**：[gate3_compare_battle_1600x900.png](v5-gate3/gate3_compare_battle_1600x900.png)（战斗动物高度 `7.9% -> 11.5%` / 面积 **`2.16×`**，焦糖橘 `Atk` 徽章强化赤陶底色对比度，`PerkTag` 避让动物耳朵）。
-- **5v5 非黄金全图鉴远征队实战（1600×900）**：[gate3_diverse_5v5_battle.png](v5-gate3/gate3_diverse_5v5_battle.png)（`penguin, hedgehog, tiger, peacock, shark` vs 镜像敌方 `dragon, whale, sloth, zombie_cricket, bus`）。
-- **移动端 1280×720 商店与战斗前后对比**：[gate3_compare_mobile_1280x720.png](v5-gate3/gate3_compare_mobile_1280x720.png)（文字、经验圆点、攻血数字零裁切、零重叠）。
-- **图鉴第 1 页 & 第 2 页（1600×900 前后对比）**：[gate3_compare_petpedia_beaver_otter.png](v5-gate3/gate3_compare_petpedia_beaver_otter.png)（全页 12 项相邻动物 100% 统一新风格，零新旧混搭）。
+- **商店与 5 宠编队（1600×900 前后对比）**：[gate3_compare_shop_1600x900.png](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/blob/dae147f2008ddc78652aec5ea51193f8be994725/docs/evidence/v5-gate3/gate3_compare_shop_1600x900.png)（商店卡片动物包围盒占比 `21.9% -> 35.7%`，统一无白边食物，通透 `Lv` 标签与清晰攻血徽章）。
+- **5v5 黄金样板战斗（1600×900 前后对比）**：[gate3_compare_battle_1600x900.png](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/blob/dae147f2008ddc78652aec5ea51193f8be994725/docs/evidence/v5-gate3/gate3_compare_battle_1600x900.png)（战斗动物高度 `7.9% -> 11.5%` / 面积 **`2.16×`**，焦糖橘 `Atk` 徽章强化赤陶底色对比度，`PerkTag` 避让动物耳朵）。
+- **5v5 非黄金全图鉴远征队实战（1600×900）**：[gate3_diverse_5v5_battle.png](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/blob/dae147f2008ddc78652aec5ea51193f8be994725/docs/evidence/v5-gate3/gate3_diverse_5v5_battle.png)（`penguin, hedgehog, tiger, peacock, shark` vs 镜像敌方 `dragon, whale, sloth, zombie_cricket, bus`）。
+- **移动端 1280×720 商店与战斗前后对比**：[gate3_compare_mobile_1280x720.png](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/blob/dae147f2008ddc78652aec5ea51193f8be994725/docs/evidence/v5-gate3/gate3_compare_mobile_1280x720.png)（文字、经验圆点、攻血数字零裁切、零重叠）。
+- **图鉴第 1 页 & 第 2 页（1600×900 前后对比）**：[gate3_compare_petpedia_beaver_otter.png](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/blob/dae147f2008ddc78652aec5ea51193f8be994725/docs/evidence/v5-gate3/gate3_compare_petpedia_beaver_otter.png)（全页 12 项相邻动物 100% 统一新风格，零新旧混搭）。
 
 ---
 

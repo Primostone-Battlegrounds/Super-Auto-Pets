@@ -4,8 +4,8 @@
 - **评审依据（仅审阅以下 4 张实图）**：
   1. Steam 原版基线：[official-shop.jpg](file:///F:/super%20auto%20pets/Super-Auto-Pets/docs/design/references/v2.0.0/official-shop.jpg)
   2. Steam 原版基线：[official-battle.jpg](file:///F:/super%20auto%20pets/Super-Auto-Pets/docs/design/references/v2.0.0/official-battle.jpg)
-  3. 7 项改前 vs 改后多背景对比图：[golden-before-after.png](file:///F:/super%20auto%20pets/Super-Auto-Pets/docs/evidence/golden-art/golden-before-after.png)
-  4. Beyond Simulator 实机原生渲染图：[golden-sim-native.png](file:///F:/super%20auto%20pets/Super-Auto-Pets/docs/evidence/golden-art/golden-sim-native.png)
+  3. 7 项改前 vs 改后多背景对比图：[golden-before-after.png](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/blob/dae147f2008ddc78652aec5ea51193f8be994725/docs/evidence/golden-art/golden-before-after.png)
+  4. Beyond Simulator 实机原生渲染图：[golden-sim-native.png](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/blob/dae147f2008ddc78652aec5ea51193f8be994725/docs/evidence/golden-art/golden-sim-native.png)
 
 ---
 
