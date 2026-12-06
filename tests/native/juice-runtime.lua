@@ -1122,23 +1122,26 @@ test("standalone Turtle updates its sample battle and stops audio on disable and
             end
         end
         check_closed_settings("after naming")
-        press("Stage/TopHud/BtnSettingsHit")
-        assert(client.settings_open and not client.settings_more)
-        queued_suffix_click({touchId = 1})
-        assert(client.settings_open and client.settings_more, "ToggleExtra opens secondary settings layer")
-        local tips = client.settings.beginner_tips
-        press("Stage/Overlays/SettingsBody/ToggleTipsHit")
-        assert(client.settings.beginner_tips ~= tips)
-        assert(client.settings_open and client.screen == "battle", "settings layer toggle leaves settings open")
-        press("Stage/Overlays/BtnCloseHit")
-        assert(not client.settings_open)
         press("Stage/TopHud/BtnLobbyHit")
         assert(client.battle_menu_open and not client.confirm_lobby_open, "BtnLobbyHit in battle toggles BattleMenu")
         press("Stage/BattleMenu/BtnBattleLobbyHit")
         assert(client.confirm_lobby_open and not client.battle_menu_open)
         check_closed_settings("during lobby confirmation")
         assert(#settings_regressions == 0, "queued settings clicks changed " .. table.concat(settings_regressions, ", "))
+        press("Stage/Overlays/BtnConfirmHit")
+        assert(client.screen == "lobby")
+        press("Stage/LobbyFront/BtnSettingsHit")
+        assert(client.settings_open and not client.settings_more)
+        press("Stage/Overlays/SettingsBody/ToggleExtraHit")
+        assert(client.settings_open and client.settings_more, "ToggleExtra opens secondary settings layer")
+        local tips = client.settings.beginner_tips
+        press("Stage/Overlays/SettingsBody/ToggleTipsHit")
+        assert(client.settings.beginner_tips ~= tips)
+        assert(client.settings_open and client.screen == "lobby", "settings layer toggle leaves settings open")
         press("Stage/Overlays/BtnCloseHit")
+        assert(not client.settings_open)
+        press("Stage/LobbyFront/BtnContinueHit")
+        assert(client.screen == "battle", "resume returns to the same battle")
 
         local base_x, base_y = {}, {}
         for i = 1, 13 do base_x[i], base_y[i] = slots[i].x, slots[i].y end
@@ -2334,7 +2337,8 @@ test("WS2+WS3+WS4 turtle_ui wiring: final-frame battle cues, 2-voice shop batch,
         local before_shop = #audio + 1
         client.shop_ctrl:emit_feedback({kind = "merge", soundKey = "merge", target_slot = 1})
         client.shop_ctrl:emit_feedback({kind = "level_up", soundKey = "level_up", target_slot = 1})
-        press("Stage/ShopFront/BtnFoodNextHit") -- triggers refresh_all() -> play_feedback_sounds("shop")
+        env.OnDisable()
+        env.OnEnable() -- A shop lifecycle resume drains the two queued feedback cues in one projection.
         assert(has_audio_id(before_shop, audio_catalog.SOUND_IDS.level_up), "shop batch must play level_up")
         assert(has_audio_id(before_shop, audio_catalog.SOUND_IDS.merge), "shop batch must coexist merge on voice 2")
 
@@ -2344,8 +2348,8 @@ test("WS2+WS3+WS4 turtle_ui wiring: final-frame battle cues, 2-voice shop batch,
         press("Stage/TeamFront/Team1/Hit")
         press("Stage/ShopFront/BtnBattleHit")
         if app_ref().team_name_picker() then
-            app_ref().select_team_name_word("prefix", 1)
-            app_ref().select_team_name_word("suffix", 1)
+            press("Stage/Overlays/SettingsBody/ToggleSoundHit")
+            press("Stage/Overlays/SettingsBody/ToggleShakeHit")
             press("Stage/Overlays/NameCommitHit")
         end
         assert(client.screen == "battle" and client.battle_ctrl.speed == 3, "must enter battle at 3x speed")

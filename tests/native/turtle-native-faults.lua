@@ -275,10 +275,12 @@ function cases.FI11(new_context)
     local context = start_arena(new_context, true)
     local target, event = context:press(REROLL)
     local attempts = 0
-    context.faults["SetVisible Stage/ShopFront"] = function(visible)
+    context.faults["SetVisible " .. REROLL] = function(visible)
         if visible and attempts == 0 then
+            local current_hit = context:target(REROLL)
+            assert(current_hit == target, "FI-11: reentrant click must still reach the real shop control")
             attempts = attempts + 1
-            context:emit(target, "click", event)
+            context:emit(current_hit, "click", event)
         end
     end
     local before = gold(context)

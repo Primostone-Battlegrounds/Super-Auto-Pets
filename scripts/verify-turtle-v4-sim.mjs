@@ -319,14 +319,13 @@ function makeHelpers(session) {
     hits.set(trail, { path: trail, controlId: c.Id, hitId: hit.Id });
   };
 
-  const findPaint = trail => {
-    const control = findControl(trail);
+  const readPaint = () => {
     const boxes = simSession.runtimeLayout(session);
-    if (!boxes.get(control.Id)?.activeInHierarchy) return null;
-    return simSession.paintList(session, boxes).find(item => item.id === control.Id) ?? null;
+    const painted = new Map(simSession.paintList(session, boxes).map(item => [item.id, item]));
+    return trail => painted.get(findControl(trail).Id) ?? null;
   };
   const checkPaint = trail => {
-    const painted = findPaint(trail);
+    const painted = readPaint()(trail);
     assert.ok(painted, `Expected active painted control at ${trail}`);
     const witness = { path: trail, controlId: findControl(trail).Id, paintedId: painted.id, activeInHierarchy: true };
     if (painted.kind === 'textbox') {
@@ -364,7 +363,7 @@ function makeHelpers(session) {
       assert.notEqual(simSession.hitPlayControl(session, battleRect.cx, battleRect.cy)?.Id,
         findControl('Stage/ShopFront/BtnBattleHit').Id, 'naming masks the old battle button');
       click(overlay + 'BtnCloseHit');
-      assert.equal(findPaint(overlay + 'ModalTitle'), null, 'cancelled naming title must stop painting');
+      assert.equal(readPaint()(overlay + 'ModalTitle'), null, 'cancelled naming title must stop painting');
       checked('name_cancel', 'Stage/TopHud/RoundVal');
       click('Stage/ShopFront/BtnBattleHit');
     }
@@ -533,7 +532,7 @@ function makeHelpers(session) {
   };
 
   return {
-    findControlOptional, findControl, screenRect, click, readText, checked, semanticEvidence, findPaint,
+    findControlOptional, findControl, screenRect, click, readText, checked, semanticEvidence, readPaint,
     startNamedBattle, auditAndCapture, assertLifeRibbon, assertFrontSignPaint, assertShopAnchor,
   };
 }
@@ -544,12 +543,13 @@ const arenaByCanvas = {};
 const roomByCanvas = {};
 
 function playMatchToTerminal(helpers, mode, needsName) {
-  const { findPaint, click, readText, startNamedBattle, checked } = helpers;
+  const { readPaint, click, readText, startNamedBattle, checked } = helpers;
   const settlement = 'Stage2/SettlementFront/';
   const shopBattle = 'Stage/ShopFront/BtnBattleHit';
   for (let attempt = 0; attempt < 50; attempt++) {
-    if (!findPaint(settlement + 'ModeBadge') && !findPaint('Stage/BattleFront/PlayerTag')) {
-      const vacancy = [1, 2, 3, 4, 5].find(i => !findPaint(`Stage/TeamFront/Team${i}/AtkVal`));
+    let projected = readPaint();
+    if (!projected(settlement + 'ModeBadge') && !projected('Stage/BattleFront/PlayerTag')) {
+      const vacancy = [1, 2, 3, 4, 5].find(i => !projected(`Stage/TeamFront/Team${i}/AtkVal`));
       if (vacancy && Number(readText('Stage/TopHud/GoldVal')) >= 3) {
         click('Stage/OfferFront/Offer1/Hit');
         click(`Stage/TeamFront/Team${vacancy}/Hit`);
@@ -560,9 +560,13 @@ function playMatchToTerminal(helpers, mode, needsName) {
       } else {
         click(shopBattle);
       }
+      projected = readPaint();
     }
-    if (findPaint('Stage/BattleFront/PlayerTag')) click('Stage/BattleFront/BtnSkipHit');
-    assert.ok(findPaint(settlement + 'ModeBadge'), 'battle must progress to painted settlement');
+    if (projected('Stage/BattleFront/PlayerTag')) {
+      click('Stage/BattleFront/BtnSkipHit');
+      projected = readPaint();
+    }
+    assert.ok(projected(settlement + 'ModeBadge'), 'battle must progress to painted settlement');
     if (readText(settlement + 'BtnNextRoundLabel') === '再来一局') {
       checked('terminal', settlement + 'ResultTitle');
       if (mode === 'solo_room') {
