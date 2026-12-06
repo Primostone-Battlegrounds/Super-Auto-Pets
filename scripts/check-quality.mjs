@@ -222,8 +222,13 @@ function nativeBudget(directory, revision) {
       sizes.reduce((sum, size) => sum + size, 0) !== build.totalLuaBytes) {
     throw new Error('Incomplete native Lua size evidence');
   }
+  const controlCounts = [build.controlCount, build.overlayControlCount];
+  if (controlCounts.some(count => !Number.isSafeInteger(count) || count < 1) ||
+      controlCounts.reduce((sum, count) => sum + count, 0) !== build.totalControlCount) {
+    throw new Error('Incomplete native UI control count evidence');
+  }
   const metrics = {
-    controls: build.controlCount,
+    controls: Math.max(...controlCounts),
     children: build.maxChildren,
     scriptBytes: Math.max(...sizes),
     totalLuaBytes: build.totalLuaBytes,

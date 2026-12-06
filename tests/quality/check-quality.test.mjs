@@ -175,6 +175,8 @@ test('native budgets require a matching, read-back package and reject control gr
     sha256: createHash('sha256').update(gil).digest('hex'),
     readback: 'TURTLE_READBACK_OK friendDuel=false',
     controlCount: 960,
+    overlayControlCount: 960,
+    totalControlCount: 1920,
     maxChildren: 48,
     totalLuaBytes: 800000,
     scriptSizes: { art: 320000, engine: 320000, client: 160000 },
@@ -185,7 +187,10 @@ test('native budgets require a matching, read-back package and reject control gr
     return { status: run.status, output: run.stdout + run.stderr };
   }
   pass(check({}));
-  fail(check({ controlCount: 961 }), /controls 961/);
+  fail(check({ controlCount: 961, totalControlCount: 1921 }), /controls 961/);
+  fail(check({ overlayControlCount: 961, totalControlCount: 1921 }), /controls 961/);
+  fail(check({ overlayControlCount: undefined }), /Incomplete native UI control count evidence/);
+  fail(check({ totalControlCount: 1919 }), /Incomplete native UI control count evidence/);
   fail(check({ maxChildren: 49 }), /children 49/);
   fail(check({ scriptSizes: { art: 320001, engine: 320000, client: 159999 } }), /scriptBytes 320001/);
   fail(check({ totalLuaBytes: 800001, scriptSizes: { art: 320000, engine: 320000, client: 160001 } }), /totalLuaBytes 800001/);
