@@ -12,6 +12,8 @@ M.COORDS = {
     shop_offer_x = {-365, -256, -147, -38, 70}, shop_food_x = {224, 333},
     shop_reward_x = 454, shop_shelf_y = -132,
     shop_offer_hit_w = 100, shop_offer_hit_h = 152,
+    shop_tier = {x = -77, y = -5, w = 110, h = 50},
+    shop_stats = {x = 27, y = -44, face_size = {40, 38}, value_size = {48, 44}},
     shop_tooltip = {x = 0, y = 0, w = 360, h = 144, subject_x = -137, subject_from_top = 36},
     shop_reroll = {x = -479, y = -296, w = 275, h = 90},
     shop_battle = {x = 456, y = -296, w = 322, h = 90},
@@ -19,6 +21,11 @@ M.COORDS = {
     shop_ctx_left = {x = -116, y = -296, w = 216, h = 60},
     shop_ctx_right = {x = 116, y = -296, w = 216, h = 60},
     shop_drop_zone = {x = 0, y = -296, half_w = 180, half_h = 48},
+    name_picker = {
+        words_x = {-300, 0, 300}, words_y = {72, -112}, word_size = {240, 64},
+        title = {0, 234, 440, 52}, cycle = {362, 234, 156, 48},
+        preview = {-432, -280, 252, 52}, cancel = {0, -280, 148, 52}, commit = {432, -280, 236, 56},
+    },
     battle_player_x = {-109, -211, -314, -416, -518}, battle_enemy_x = {109, 211, 314, 416, 518}, battle_y = -120,
     battle_keys_x = {-232, -116, 0, 116, 232}, battle_keys_y = 303,
     battle_hud_y = -322, battle_hud_h = 46,
@@ -43,6 +50,9 @@ M.THEME = {
     orange_primary = "#FF7C18",
     orange_ink = "#632708",
     primary_ink = "#FFC29A",
+    shop_action_ink = "#381E0A",
+    shop_disabled_face = "#E7E3DB",
+    shop_disabled_ink = "#575047",
     lobby_button_ink = "#622A08",
     orange_bevel = "#D45806",
     orange_highlight = "#FFAA4C",
@@ -82,6 +92,10 @@ M.THEME = {
     cta_disabled = "#A09A92",
     cta_disabled_lip = "#8A847C",
     cta_disabled_ink = "#DCD6CC",
+    name_prefix = "#B8DDF4",
+    name_prefix_selected = "#286F96",
+    name_suffix = "#D9EAB7",
+    name_suffix_selected = "#477727",
     lv_dark_bg = "#1A1410",
     lv_gold = "#FFD34E",
     float_dark = "#22344A",
@@ -283,7 +297,7 @@ local function place_scene_band(bg, name, y, sy)
     return band
 end
 
-function M.set_meadow_mode(stage, scr)
+function M.set_meadow_mode(stage, scr, naming)
     local bg = stage and M.opt_child(stage, "SceneBg")
     if not bg then return end
     local mode = (scr == "shop") and "shop" or ((scr == "lobby") and "lobby" or "battle")
@@ -315,7 +329,7 @@ function M.set_meadow_mode(stage, scr)
         end
     end
 
-    local show_sign = mode == "shop"
+    local show_sign = mode == "shop" and not naming
     M.set_img_vis(M.opt_child(bg, "SignBattlePost"), show_sign)
     M.set_img_vis(M.opt_child(bg, "SignBattleBoard"), show_sign)
 

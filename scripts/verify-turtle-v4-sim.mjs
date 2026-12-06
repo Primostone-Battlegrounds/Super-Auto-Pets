@@ -430,8 +430,13 @@ function makeHelpers(session, resolveRole, useView, currentView) {
       click('Stage/ShopFront/BtnBattleHit');
     }
     assert.equal(findControl('Stage2/Overlays').visible, true, 'First battle must open the team name picker');
-    assert.equal(findControl('Stage2/Overlays/Scrim').visible, true, 'Baton 2: TeamNamePicker shows modal Scrim');
-    assert.equal(findControl('Stage2/Overlays/ScrimHit').active, true, 'Baton 2: TeamNamePicker activates Overlays/ScrimHit to block underlying clicks');
+    assert.equal(findControl('Stage2/Overlays/Scrim').visible, false, 'Team naming keeps the scene undimmed');
+    assert.equal(findControl('Stage2/Overlays/ModalPaper').visible, false, 'Word choices appear directly on the meadow scene');
+    const blocker = findControl('Stage2/Overlays/ScrimHit');
+    assert.equal(blocker.active, true, 'Team naming keeps the input blocker active');
+    const battleRect = screenRect(findControl('Stage/ShopFront/BtnBattleHit'));
+    assert.equal(simSession.hitPlayControl(session, battleRect.cx, battleRect.cy)?.Id, blocker.Id,
+      'The original battle button location must hit the invisible blocker');
     assert.equal(readText(overlay + 'ModalTitle'), '为你的战队命名');
     assert.equal(readText(overlay + 'BtnCloseLabel'), '再想想');
     assert.equal(readText(overlay + 'BtnCycleComboLabel'), '换个组合');
@@ -442,9 +447,9 @@ function makeHelpers(session, resolveRole, useView, currentView) {
     const readWords = controls => controls.map(control => readText(overlay + control + 'Label'));
     const prefixes = readWords(['SettingsBody/ToggleSound', 'SettingsBody/ToggleSpeed', 'SettingsBody/ToggleFlash']);
     const suffixes = readWords(['SettingsBody/ToggleShake', 'SettingsBody/ToggleTips', 'SettingsBody/ToggleExtra']);
-    for (const column of [prefixes, suffixes]) {
-      assert.equal(new Set(column).size, 3);
-      assert.ok(column.every(word => /^\p{Script=Han}{2,3}$/u.test(word)));
+    for (const row of [prefixes, suffixes]) {
+      assert.equal(new Set(row).size, 3);
+      assert.ok(row.every(word => /^\p{Script=Han}{2,3}$/u.test(word)));
     }
     const commit = findControl(overlay + 'NameCommitHit');
     const active = () => simSession.runtimeLayout(session).get(commit.Id)?.activeInHierarchy === true;

@@ -116,6 +116,24 @@ local function test_native_first_battle_button()
     for _, words in ipairs({picker.prefixes, picker.suffixes}) do
         assert(words[1].id ~= words[2].id and words[1].id ~= words[3].id and words[2].id ~= words[3].id)
     end
+    assert(not overlay("Scrim").visible and not overlay("ModalPaper").visible and overlay("ScrimHit").active)
+    assert(not stage:GetChild("ShopFront").visible and not stage:GetChild("PortraitPool").visible)
+    local rows = {{"ToggleSound", "ToggleSpeed", "ToggleFlash"}, {"ToggleShake", "ToggleTips", "ToggleExtra"}}
+    for _, row in ipairs(rows) do
+        local previous
+        for _, key in ipairs(row) do
+            local hit = overlay("SettingsBody/" .. key .. "Hit")
+            local word = overlay("SettingsBody/" .. key .. "Label")
+            assert(hit.active and hit.w >= 188 and hit.h >= 56 and word.fontSize >= 20)
+            assert(hit.x == word.x and hit.y == word.y and hit.w == word.w and hit.h == word.h)
+            if previous then assert(hit.x - previous.x >= 216 and hit.y == previous.y) end
+            previous = hit
+        end
+    end
+    local upper = overlay("SettingsBody/ToggleSoundHit")
+    local lower = overlay("SettingsBody/ToggleShakeHit")
+    assert(upper.y - lower.y - (upper.h + lower.h) / 2 >= 16)
+    assert(overlay("NamePreviewText").x < overlay("BtnCloseHit").x and overlay("NameCommitHit").x > 0)
 
     assert(not overlay("NameCommitHit").active)
     assert(semantic_text(overlay("BtnConfirmLabel")) == "选择后缀（3 选 1）"
@@ -195,6 +213,8 @@ local function test_native_first_battle_button()
         "cancelling via 再想想 must return to Shop without starting battle")
     assert(client.session.prefixId == nil and client.session.suffixId == nil,
         "cancelling must not lock team name")
+    assert(stage:GetChild("ShopFront").visible and stage:GetChild("PortraitPool").visible)
+    assert(not overlay("ScrimHit").active)
 
     -- Clicking End Turn again MUST re-open the exact same deterministic naming flow (never skip naming!)
     click("ShopFront/BtnBattleHit")
@@ -205,7 +225,7 @@ local function test_native_first_battle_button()
             "re-opened naming must draw the exact same deterministic word pool")
     end
 
-    -- Select row-3 prefix (ToggleFlash) + row-3 suffix (ToggleExtra) and commit once
+    -- Select the third option of each row and commit once.
     click("Overlays/SettingsBody/ToggleFlashHit")
     click("Overlays/SettingsBody/ToggleExtraHit")
     local chosen = picker2.prefixes[3].text .. picker2.suffixes[3].text
@@ -277,6 +297,22 @@ local function test_solo_room_naming()
     assert(client.screen == "battle" and client:battle_frame_view_model().team_name == chosen)
     assert(client:skip_battle() and client:next_round())
     assert(client:view_model().team_name == chosen)
+
+    -- An eight-seat fixture with a forfeited guest gives the player the real room bye.
+    client = client_mod.new({seed = 5})
+    assert(client:start_mode("solo_room"))
+    local session = client.session
+    local room = require("autopets.turtle.multiplayer").new_room(5, {seats = 8, catalog = client.catalog})
+    assert(room:join(session.player_id) == session.seat and room:join("fixture_guest"))
+    assert(room:start() and room:leave("fixture_guest"))
+    session.room = room
+    assert(client:buy_pet(1) and client:request_battle())
+    assert(client:select_team_name_word("prefix", 1) and client:select_team_name_word("suffix", 1))
+    local ok, reason = client:confirm_team_name()
+    assert(ok and reason == "bye" and client.screen == "settlement")
+    assert(not client.battle_ctrl:has_battle() and not client.last_settlement.can_replay_battle)
+    assert(client.last_settlement.lives_delta == 0 and client.last_settlement.wins_delta == 0)
+    assert(not client:confirm_team_name() and client:view_model().team_name)
 end
 
 local function test_authoritative_ready_receipts()

@@ -20,7 +20,7 @@ local C = {
     hud_light = common.hex(T.hud_badge_bg, 255),
     orange_btn = common.hex(T.orange_primary, 255),
     orange_ink = common.hex(T.orange_ink, 255),
-    primary_ink = common.hex(T.primary_ink),
+    action_ink = common.hex(T.shop_action_ink),
     action_green = common.hex(T.action_green, 255),
     action_blue = common.hex(T.action_blue, 255),
     action_blue_deep = common.hex("#207CB0", 255),
@@ -30,9 +30,9 @@ local C = {
     lv_dark_bg = common.hex(T.lv_dark_bg, 210),
     lv_gold = common.hex(T.lv_gold),
     plate_hover = common.hex("#FFF2C8"),
-    plate_dis = common.hex(T.cta_disabled, 215),
+    plate_dis = common.hex(T.shop_disabled_face),
     btn_parch = common.hex(T.secondary_cream),
-    btn_dis_ink = common.hex(T.cta_disabled_ink),
+    btn_dis_ink = common.hex(T.shop_disabled_ink),
     ink = common.hex(T.ink),
     cream = common.hex(T.cream),
     white = common.hex("#FFFFFF"),
@@ -51,10 +51,13 @@ local C = {
 }
 
 local STAT_NODES = {"AtkFace", "AtkVal", "HpRim", "HpFace", "HpVal"}
-local HUD_SHOP_ONLY = {"GoldIcon", "GoldVal", "WinsBg", "RoundBg"}
+local HUD_SHOP_ONLY = {"GoldIcon", "GoldVal", "WinsBg", "RoundBg", "TierVal"}
+local SHOP_STATS = common.COORDS.shop_stats
 local SLOT_BADGE_GEOM = {
-    {"AtkFace", -30, -44, 38, 38}, {"AtkVal", -30, -43},
-    {"HpFace", 30, -44, 36, 34}, {"HpVal", 30, -43},
+    {"AtkFace", -SHOP_STATS.x, SHOP_STATS.y, table.unpack(SHOP_STATS.face_size)},
+    {"AtkVal", -SHOP_STATS.x, SHOP_STATS.y + 1, table.unpack(SHOP_STATS.value_size)},
+    {"HpFace", SHOP_STATS.x, SHOP_STATS.y, table.unpack(SHOP_STATS.face_size)},
+    {"HpVal", SHOP_STATS.x, SHOP_STATS.y + 1, table.unpack(SHOP_STATS.value_size)},
 }
 
 local sj = shop_juice.new()
@@ -385,6 +388,7 @@ function M.tick_coach(stage, vm, clock, battle_pop_active)
     local st, use_vm = stage or last_stage, vm or last_vm
     if not st or not use_vm or use_vm.screen ~= "shop" then return end
     local sf = opt(st, "ShopFront")
+    if battle_pop_active then battle_coach_scaled = false end
     local coach = use_vm.coach
     if not coach or not coach.active or coach_reduce_flash(use_vm) then
         reset_battle_coach_scale(sf)
@@ -477,7 +481,7 @@ function M.render_hud(stage, vm)
         local lv_node = opt(hud, "LivesVal")
         if lv_node then lv_node.text = tostring(lives) end
         for i = 1, common.LIFE_HEART_SLOTS do
-            common.set_life_heart(stage, i, i <= lives, -485 + (i - 1) * 18, 317, 16)
+            common.set_life_heart(stage, i, i <= lives, -485 + (i - 1) * 18, 317, 19)
         end
 
         local wico, wval = opt(hud, "WinsIcon"), hud:GetChild("WinsVal")
@@ -492,6 +496,16 @@ function M.render_hud(stage, vm)
         rval:SetAnchoredPosition(-180, -5); rval:SetSizeDelta(68, 36); ivis(rval, true)
         pcall(function() rval.fontColor = C.ink end)
         rval.text = string.format("第%d轮", h.round or 1)
+
+        local tier = opt(hud, "TierVal")
+        local t = common.COORDS.shop_tier
+        if tier and h.tier then
+            tier:SetAnchoredPosition(t.x, t.y)
+            tier:SetSizeDelta(t.w, t.h)
+            common.set_ui_text(tier, string.format("商店 %d 阶", h.tier), "value")
+        else
+            ivis(tier, false)
+        end
     else
         -- In battle, TopHud/GoldBg, LivesBg, RoundIcon/Val, WinsIcon/Val are driven by turtle_ui_battle.lua!
         ivis(opt(hud, "LivesVal"), false)
@@ -690,7 +704,7 @@ local function style_ctx_button(shop_front, mode, opts)
             lbl:SetAnchoredPosition(cx + 14, cy + 1)
             if lbl.SetSizeDelta then lbl:SetSizeDelta(cw - 44, ch - 4) end
             common.set_ui_text(lbl, is_frozen and "解冻" or "冻结", "button")
-            pcall(function() lbl.fontColor = C.cream end)
+            pcall(function() lbl.fontColor = is_frozen and not hovered and C.cream or C.action_ink end)
         end
         if ctx_ico then
             if ctx_ico.SetImage and Enum and Enum.ImageSource then
@@ -698,7 +712,7 @@ local function style_ctx_button(shop_front, mode, opts)
                     is_frozen and common.ICON_ID.snowflake or common.ICON_ID.ice_flake)
             end
             ctx_ico:SetAnchoredPosition(cx - 56, cy)
-            ctx_ico.imageColor = is_frozen and C.ice_flake_tint or C.white
+            ctx_ico.imageColor = is_frozen and not hovered and C.ice_flake_tint or C.action_ink
         end
     elseif mode == "sell" then
         local sell_val = opts.sell_val or 1
@@ -707,7 +721,7 @@ local function style_ctx_button(shop_front, mode, opts)
             lbl:SetAnchoredPosition(cx + 14, cy + 1)
             if lbl.SetSizeDelta then lbl:SetSizeDelta(cw - 44, ch - 4) end
             common.set_ui_text(lbl, string.format("出售 +%d", sell_val), "button")
-            pcall(function() lbl.fontColor = C.cream end)
+            pcall(function() lbl.fontColor = hovered and C.action_ink or C.cream end)
         end
         if ctx_ico then
             if ctx_ico.SetImage and Enum and Enum.ImageSource then
@@ -726,9 +740,10 @@ local function render_dock(stage, shop_front, vm, shop_vm, show_fb, food_offset)
 
     local sel = shop_vm.selection
     common.apply_btn_style(shop_front, "BtnReroll", shop_vm.can_reroll and C.orange_btn or C.plate_dis,
-        shop_vm.can_reroll and C.primary_ink or C.btn_dis_ink)
+        shop_vm.can_reroll and C.action_ink or C.btn_dis_ink)
     local die, pips = opt(shop_front, "BtnRerollIcon"), opt(shop_front, "BtnRerollCoin")
-    if die then die.imageColor = shop_vm.can_reroll and C.primary_ink or C.btn_dis_ink end
+    if die then die.imageColor = shop_vm.can_reroll and C.action_ink or C.btn_dis_ink end
+    if pips then pips.imageColor = shop_vm.can_reroll and C.orange_btn or C.plate_dis end
     ivis(pips, true)
 
     -- Centered bottom Context Action Zone (100% empty grass when nothing selected; strictly driven by selection, never hover!)
@@ -749,6 +764,7 @@ local function render_dock(stage, shop_front, vm, shop_vm, show_fb, food_offset)
             primary_spec = {
                 x = cL.x, y = cL.y, w = cL.w, h = cL.h,
                 color = can_buy and C.action_green or C.plate_dis,
+                text_color = can_buy and C.action_ink or C.btn_dis_ink,
                 text = cost_n <= 0 and "购买 (免费)" or string.format("购买 (%d金)", cost_n),
             }
             ctx_mode, ctx_opts = "freeze", {is_frozen = offer.frozen == true, x = cR.x, y = cR.y, w = cR.w, h = cR.h}
@@ -763,6 +779,7 @@ local function render_dock(stage, shop_front, vm, shop_vm, show_fb, food_offset)
                 primary_spec = {
                     x = cL.x, y = cL.y, w = cL.w, h = cL.h,
                     color = can_use and C.action_green or C.plate_dis,
+                    text_color = can_use and C.action_ink or C.btn_dis_ink,
                     text = cost_n <= 0 and "使用 (免费)" or string.format("使用 (%d金)", cost_n),
                 }
                 ctx_mode, ctx_opts = "freeze", {is_frozen = offer.frozen == true, x = cR.x, y = cR.y, w = cR.w, h = cR.h}
@@ -780,6 +797,7 @@ local function render_dock(stage, shop_front, vm, shop_vm, show_fb, food_offset)
             primary_spec = {
                 x = pos.x, y = pos.y, w = pos.w, h = pos.h,
                 color = can_buy and C.action_gold or C.plate_dis,
+                text_color = can_buy and C.action_ink or C.btn_dis_ink,
                 text = cost_n <= 0 and "免费领取" or string.format("购买 (%d金)", cost_n),
             }
             if not is_server then
@@ -798,9 +816,9 @@ local function render_dock(stage, shop_front, vm, shop_vm, show_fb, food_offset)
     common.set_ui_text(b_lbl, syncing and "等待同步…"
         or (starting and STARTING_TEXT or (waiting and "等待对手…" or "结束回合")), "button")
     common.apply_btn_style(shop_front, "BtnBattle", battle_ready and (coach_battle and C.battle_coach or C.orange_btn) or C.plate_dis,
-        battle_ready and C.primary_ink or C.btn_dis_ink)
+        battle_ready and C.action_ink or C.btn_dis_ink)
     local battle_icon = opt(shop_front, "BtnBattleIcon")
-    if battle_icon then battle_icon.imageColor = battle_ready and C.primary_ink or C.btn_dis_ink end
+    if battle_icon then battle_icon.imageColor = battle_ready and C.action_ink or C.btn_dis_ink end
     if not (battle_ready and coach_battle) then
         reset_battle_coach_scale(shop_front)
     end
@@ -1178,7 +1196,7 @@ function M.render(stage, pool, vm, opts)
         card:SetAnchoredPosition(x, ty); vis(card, true); card:GetChild("Hit"):SetActive(true)
         if slot_vm and not slot_vm.empty then
             local lv = card:GetChild("LvPill")
-            lv:SetAnchoredPosition(0, 62); lv:SetSizeDelta(94, 34)
+            lv:SetAnchoredPosition(0, 62); lv:SetSizeDelta(104, 40)
             pcall(function() lv.bgColor = C.lv_dark_bg; lv.fontColor = C.lv_gold end)
             ivis(lv, true)
             lv.text = common.level_text(slot_vm.level, slot_vm.xp)

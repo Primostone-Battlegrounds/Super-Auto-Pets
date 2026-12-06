@@ -728,19 +728,20 @@ do
     eq(rw.y, common.COORDS.shop_shelf_y, "Shop Reward1 y restored to shop_shelf_y")
     eq(rw:GetChild("Hit").active, true, "Shop Reward1/Hit restored active")
     eq(rw:GetChild("TopTag").visible, true, "Shop Reward1/TopTag restored visible")
-    eq(rw:GetChild("AtkFace").x, -30, "Shop Reward1 AtkFace x restored to -30")
-    eq(rw:GetChild("HpFace").x, 30, "Shop Reward1 HpFace x restored to 30")
+    local stat_x = common.COORDS.shop_stats.x
+    eq(rw:GetChild("AtkFace").x, -stat_x, "Shop Reward1 attack badge restored")
+    eq(rw:GetChild("HpFace").x, stat_x, "Shop Reward1 health badge restored")
     local t1 = team_front:GetChild("Team1")
     eq(t1.x, common.COORDS.shop_team_x[1], "Shop Team1 x restored")
     eq(t1.y, common.COORDS.shop_team_y, "Shop Team1 y restored")
     eq(t1:GetChild("Hit").active, true, "Shop Team1/Hit restored active")
-    eq(t1:GetChild("AtkFace").x, -30, "Shop Team1 AtkFace x restored to -30")
+    eq(t1:GetChild("AtkFace").x, -stat_x, "Shop Team1 attack badge restored")
     for i = 1, 5 do
         local of = offer_front:GetChild("Offer" .. i)
         if of.visible then
             eq(of.x, common.COORDS.shop_offer_x[i], "Shop Offer" .. i .. " x restored")
             eq(of:GetChild("Hit").active, true, "Shop Offer" .. i .. "/Hit restored active")
-            eq(of:GetChild("AtkFace").x, -30, "Shop Offer" .. i .. " AtkFace x restored")
+            eq(of:GetChild("AtkFace").x, -stat_x, "Shop Offer" .. i .. " attack badge restored")
         end
     end
 

@@ -9,10 +9,13 @@ import {
   MAX_DIRECT_CHILDREN,
   OVERLAY_WIDGET_BUDGET_CAP,
   PORTRAIT_CAPACITIES,
+  SOLO_WIDGET_BUDGET_CAP,
   TOTAL_WIDGET_BUDGET_CAP,
   WIDGET_BUDGET_CAP,
   buildTurtleLayout,
+  buildTurtleSoloLayout,
   countLayoutMetrics,
+  turtleSoloControlPath,
 } from '../../platform/turtle_layout.mjs';
 import { formalBuildLabel, readProductRelease } from '../../scripts/product-release.mjs';
 
@@ -532,12 +535,21 @@ test('Unified Geometry SSOT: LAYOUT_COORDS in turtle_layout.mjs matches common.C
       return "[" .. table.concat(out, ",") .. "]"
     end
     print(string.format(
-      '{"shopTeamX":%s,"shopTeamY":%d,"shopOfferX":%s,"shopFoodX":%s,"shopRewardX":%d,"shopShelfY":%d,"battlePlayerX":%s,"battleEnemyX":%s,"battleY":%d,"battleKeysX":%s,"battleKeysY":%d,"shopTooltip":[%d,%d,%d,%d,%d,%d],"shopDropZone":[%d,%d,%d,%d],"codexGridX":%s,"codexGridY":%s,"codexPageSize":%d}',
+      '{"shopTeamX":%s,"shopTeamY":%d,"shopOfferX":%s,"shopFoodX":%s,"shopRewardX":%d,"shopShelfY":%d,' ..
+      '"battlePlayerX":%s,"battleEnemyX":%s,"battleY":%d,"battleKeysX":%s,"battleKeysY":%d,' ..
+      '"shopTooltip":[%d,%d,%d,%d,%d,%d],"shopDropZone":[%d,%d,%d,%d],"codexGridX":%s,"codexGridY":%s,"codexPageSize":%d,' ..
+      '"shopTier":{"x":%d,"y":%d,"w":%d,"h":%d},"shopStats":{"x":%d,"y":%d,"faceSize":%s,"valueSize":%s},' ..
+      '"namePicker":{"wordsX":%s,"wordsY":%s,"wordSize":%s,"title":%s,"cycle":%s,"preview":%s,"cancel":%s,"commit":%s}}',
       arr(c.shop_team_x), c.shop_team_y, arr(c.shop_offer_x), arr(c.shop_food_x), c.shop_reward_x, c.shop_shelf_y,
       arr(c.battle_player_x), arr(c.battle_enemy_x), c.battle_y, arr(c.battle_keys_x), c.battle_keys_y,
       c.shop_tooltip.x, c.shop_tooltip.y, c.shop_tooltip.w, c.shop_tooltip.h, c.shop_tooltip.subject_x, c.shop_tooltip.subject_from_top,
       c.shop_drop_zone.x, c.shop_drop_zone.y, c.shop_drop_zone.half_w, c.shop_drop_zone.half_h,
-      arr(c.codex_grid_x), arr(c.codex_grid_y), require("turtle_petpedia").PAGE_SIZE
+      arr(c.codex_grid_x), arr(c.codex_grid_y), require("turtle_petpedia").PAGE_SIZE,
+      c.shop_tier.x, c.shop_tier.y, c.shop_tier.w, c.shop_tier.h,
+      c.shop_stats.x, c.shop_stats.y, arr(c.shop_stats.face_size), arr(c.shop_stats.value_size),
+      arr(c.name_picker.words_x), arr(c.name_picker.words_y), arr(c.name_picker.word_size),
+      arr(c.name_picker.title), arr(c.name_picker.cycle), arr(c.name_picker.preview),
+      arr(c.name_picker.cancel), arr(c.name_picker.commit)
     ))
   `;
   const luaCoords = JSON.parse(execFileSync(luaBin, ['-E', '-e', script], { cwd: repoRoot, encoding: 'utf8' }).trim());
@@ -559,5 +571,20 @@ test('Unified Geometry SSOT: LAYOUT_COORDS in turtle_layout.mjs matches common.C
     codexGridX: LAYOUT_COORDS.codexGridX,
     codexGridY: LAYOUT_COORDS.codexGridY,
     codexPageSize: LAYOUT_COORDS.codexPageSize,
+    shopTier: LAYOUT_COORDS.shopTier,
+    shopStats: LAYOUT_COORDS.shopStats,
+    namePicker: LAYOUT_COORDS.namePicker,
   });
+});
+
+test('The shop tier uses an existing single-root text slot and stays off other pages', () => {
+  const { layout, projection } = buildTurtleSoloLayout(turtleInterface, turtleScript);
+  const { total, maxChildren } = countLayoutMetrics(layout);
+  assert.ok(total <= SOLO_WIDGET_BUDGET_CAP && maxChildren <= MAX_DIRECT_CHILDREN);
+  const path = 'Stage/TopHud/TierVal';
+  const target = turtleSoloControlPath(projection, 'shop', path);
+  assert.equal(at(layout, target).kind, 'text');
+  for (const view of ['lobby', 'battle', 'settlement', 'petpedia']) {
+    assert.equal(turtleSoloControlPath(projection, view, path), null, view);
+  }
 });

@@ -936,10 +936,16 @@ function M.render_petpedia(stage, pool, vm)
 end
 
 local NAME_WORDS = {
-    {"ToggleSound", "ToggleShake"},
-    {"ToggleSpeed", "ToggleTips"},
-    {"ToggleFlash", "ToggleExtra"},
+    {"ToggleSound", "ToggleSpeed", "ToggleFlash"},
+    {"ToggleShake", "ToggleTips", "ToggleExtra"},
 }
+local NAME_FILLS = {
+    {common.hex(T.name_prefix), common.hex(T.name_prefix_selected)},
+    {common.hex(T.name_suffix), common.hex(T.name_suffix_selected)},
+}
+local NAME_DISABLED = common.hex(T.shop_disabled_face)
+local NAME_DISABLED_INK = common.hex(T.shop_disabled_ink)
+local NAME_ACTION_INK = common.hex(T.shop_action_ink)
 local SETTINGS_MORE_KEYS = {"ToggleSound", "ToggleShake", "ToggleFlash", "ToggleTips"}
 local SETTINGS_SPEED_KEYS = {"ToggleSound", "ToggleShake", "ToggleSpeed"}
 
@@ -968,7 +974,7 @@ local function place_overlay_plate(ov, idx, x, y, w, h, label_node, fill, ink, p
         if prefix then common.set_overlay_button_plates(prefix, plate and {plate}) end
         pcall(function()
             label_node.bgColor = plate and C_CLEAR or fill
-            label_node.fontColor = fill == C_ORANGE_BTN and C_PRIMARY_INK or ink
+            label_node.fontColor = ink
         end)
     end
 end
@@ -1027,7 +1033,7 @@ local function size_button(parent, key, w, h)
     if hit_n and hit_n.SetSizeDelta then hit_n:SetSizeDelta(w, h) end
 end
 
-local function reset_overlay_geometry(ov)
+local function reset_overlay_geometry(ov, naming)
     style_modal_box(ov, 640, 420, 62)
     vis(opt(ov, "NamePreviewBg"), false)
     vis(opt(ov, "NamePreviewText"), false)
@@ -1035,6 +1041,10 @@ local function reset_overlay_geometry(ov)
     if guide then
         set_rect(guide, 0, 12, 560, 220)
         guide.bgColor, guide.fontColor = C_CARD_IDLE, C_TEXT_INK
+        local horizontal = Enum and Enum.TextHorizontalAlignment
+        local vertical = Enum and Enum.TextVerticalAlignment
+        if horizontal then guide.horizontalAlignment = naming and horizontal.Middle or horizontal.Left end
+        if vertical then guide.verticalAlignment = naming and vertical.Middle or vertical.Top end
     end
     common.set_btn_vis(ov, "BtnCycleCombo", false)
     size_button(ov, "BtnClose", 186, 48)
@@ -1043,11 +1053,17 @@ local function reset_overlay_geometry(ov)
     common.set_btn_pos(ov, "BtnConfirm", 118, -164)
     local sb = opt(ov, "SettingsBody")
     if sb then
-        sb:SetAnchoredPosition(0, 10)
-        for _, key in ipairs({"ToggleSound", "ToggleShake", "ToggleFlash", "ToggleSpeed", "ToggleTips", "ToggleExtra"}) do
-            common.set_btn_vis(sb, key, false)
+        set_rect(sb, 0, naming and 0 or 10, naming and 840 or 460, naming and 300 or 286)
+        for _, keys in ipairs(NAME_WORDS) do
+            for _, key in ipairs(keys) do
+                common.set_btn_vis(sb, key, false)
+                common.set_overlay_button_plates(key)
+                local lbl = opt(sb, key .. "Label")
+                if lbl then lbl.fontSize = naming and 22 or 17 end
+            end
         end
     end
+    common.set_overlay_button_plates("NameCommit")
 end
 
 local function style_overlay_close(ov, x, y, label)
@@ -1064,7 +1080,10 @@ local function sync_backdrop(stage, ov, vm, open, show_scrim)
         ivis(scrim, show_scrim == true)
     end
     local scrim_hit = opt(ov, "ScrimHit")
-    if scrim_hit then vis(scrim_hit, open == true) end
+    if scrim_hit then
+        if open and scrim_hit.SetSizeDelta then scrim_hit:SetSizeDelta(1760, 760) end
+        vis(scrim_hit, open == true)
+    end
     local mscrim = opt(stage, "ModalScrim")
     if mscrim and vm and (vm.screen == "settlement" or vm.screen == "petpedia") then
         if open then
@@ -1078,120 +1097,92 @@ local function sync_backdrop(stage, ov, vm, open, show_scrim)
     end
 end
 
-local function style_word_slot(ov, x, y, sb, key, text, selected, is_suffix)
-    local lbl = opt(sb, key .. "Label")
-    if not lbl then return end
+local function name_button(parent, key, rect, text, enabled)
+    common.set_btn_vis(parent, key, true)
+    common.set_btn_rect(parent, key, table.unpack(rect))
+    local lbl = opt(parent, key .. "Label")
+    set_rect(lbl, table.unpack(rect))
     common.set_ui_text(lbl, text, "button")
-    local bg = selected and (is_suffix and C_BTN_PRIMARY or C_ORANGE_BTN) or C_CARD_IDLE
-    local ink = selected and (is_suffix and C_TEXT_CREAM or C_PRIMARY_INK) or C_TEXT_INK
-    -- Each option keeps its label background and hit area. Only the two selected
-    -- words need their rounded plates while the layered primary uses slots 4–7.
-    place_overlay_plate(ov, selected and (is_suffix and 3 or 2) or nil, x, y, 204, 48, lbl, bg, ink, key)
+    local hit_n = opt(parent, key .. "Hit")
+    if hit_n then hit_n:SetActive(enabled) end
+    return lbl
 end
 
 local function render_team_name(ov, picker, busy)
-    reset_overlay_geometry(ov)
+    reset_overlay_geometry(ov, true)
     hide_overlay_plates(ov)
-    style_modal_box(ov, 500, 430, 62, true)
+    ivis(opt(ov, "ModalPaper"), false)
+    local g = common.COORDS.name_picker
+    local title = ov:GetChild("ModalTitle")
+    set_rect(title, table.unpack(g.title))
+    set_rect(opt(ov, "ModalHeaderBg"), table.unpack(g.title))
+    common.set_ui_text(title, "为你的战队命名", "title")
 
     local sb = ov:GetChild("SettingsBody")
     vis(sb, true)
-    local prefix_header = ov:GetChild("GuideBody")
-    set_rect(prefix_header, -112, 79, 204, 33)
-    prefix_header.bgColor, prefix_header.fontColor = C_CLEAR, C_TEXT_MUTED
-    common.set_ui_text(prefix_header, "选择前缀（3 选 1）", "title")
-    vis(prefix_header, true)
-
-    -- Header title + "换个组合" combo cycler (cycles 9 current combos without redrawing words or mutating RNG)
-    local title = ov:GetChild("ModalTitle")
-    title:SetAnchoredPosition(-58, 182)
-    common.set_ui_text(title, "为你的战队命名", "title")
-
     local can_edit = (not busy) and (picker.submission == nil)
-    common.set_btn_vis(ov, "BtnCycleCombo", true)
-    common.set_btn_pos(ov, "BtnCycleCombo", 176, 182)
-    size_button(ov, "BtnCycleCombo", 118, 48)
-    local cyc_lbl = opt(ov, "BtnCycleComboLabel")
+    local cyc_lbl = name_button(ov, "BtnCycleCombo", g.cycle, "换个组合", can_edit)
     local cyc_icon = opt(ov, "BtnCycleComboIcon")
-    if cyc_lbl then
-        cyc_lbl:SetAnchoredPosition(183, 183)
-        common.set_ui_text(cyc_lbl, "换个组合", "button")
-        pcall(function()
-            cyc_lbl.bgColor = can_edit and C_SEC_CREAM or C_BTN_DISABLED
-            cyc_lbl.fontColor = can_edit and C_ORANGE_INK or C_BTN_DISABLED_INK
-        end)
-    end
+    local cycle_ink = can_edit and NAME_ACTION_INK or NAME_DISABLED_INK
+    cyc_lbl.bgColor, cyc_lbl.fontColor = can_edit and C_SEC_CREAM or NAME_DISABLED, cycle_ink
     if cyc_icon then
-        cyc_icon:SetAnchoredPosition(132, 182)
-        cyc_icon.imageColor = can_edit and C_ORANGE_INK or C_BTN_DISABLED_INK
+        cyc_icon:SetAnchoredPosition(g.cycle[1] - 56, g.cycle[2])
+        cyc_icon.imageColor = cycle_ink
     end
-    local cyc_hit = opt(ov, "BtnCycleComboHit")
-    if cyc_hit then cyc_hit:SetActive(can_edit) end
 
-    -- Live composed team name preview banner
+    common.set_btn_vis(ov, "BtnConfirm", false)
+    local headers = {ov:GetChild("GuideBody"), ov:GetChild("BtnConfirmLabel")}
+    local choices = {picker.prefixes, picker.suffixes}
+    local selection = {picker.prefixId, picker.suffixId}
+    local tags = {"选择前缀（3 选 1）", "选择后缀（3 选 1）"}
+    local width, height = table.unpack(g.word_size)
+    for row, keys in ipairs(NAME_WORDS) do
+        local y = g.words_y[row]
+        local head = headers[row]
+        set_rect(head, g.words_x[1], y + 56, width, 40)
+        head.bgColor, head.fontColor = C_METRIC, C_TEXT_INK
+        common.set_ui_text(head, tags[row], "title")
+        ivis(head, true)
+        for column, key in ipairs(keys) do
+            local x, word = g.words_x[column], choices[row][column]
+            local selected = word.id == selection[row]
+            local fill = NAME_FILLS[row][selected and 2 or 1]
+            local lbl = name_button(sb, key, {x, y, width, height}, word.text, can_edit)
+            place_overlay_plate(ov, (row - 1) * 3 + column, x, y, width, height, lbl,
+                fill, selected and C_TEXT_CREAM or C_TEXT_INK, key)
+        end
+    end
+
     local pbg = opt(ov, "NamePreviewBg")
     local ptxt = opt(ov, "NamePreviewText")
+    local px, py, pw, ph = table.unpack(g.preview)
     if pbg then
-        pbg:SetAnchoredPosition(0, 116)
-        if pbg.SetSizeDelta then pbg:SetSizeDelta(444, 48) end
+        set_rect(pbg, px, py, pw, ph)
         pbg.imageColor = C_ROW_SELF
         vis(pbg, true)
     end
     if ptxt then
-        ptxt:SetAnchoredPosition(0, 116)
-        if ptxt.SetSizeDelta then ptxt:SetSizeDelta(432, 46) end
-        common.set_ui_text(ptxt, picker.preview or (picker.timed and "请选择前缀与后缀（超时沿用席位名）" or "请选择前缀与后缀"), "title")
-        ptxt.bgColor = C_CLEAR
-        pcall(function() ptxt.fontColor = picker.preview and C_ORANGE_INK or C_TEXT_MUTED end)
+        set_rect(ptxt, px, py, pw - 12, ph - 4)
+        common.set_ui_text(ptxt, picker.preview or (picker.timed and "超时沿用席位名" or "请选择前缀与后缀"), "title")
+        ptxt.bgColor, ptxt.fontColor = C_CLEAR, picker.preview and C_ORANGE_INK or C_TEXT_MUTED
         vis(ptxt, true)
     end
 
-    -- Dedicated 2x3 word grid in SettingsBody (anchored at (0, 10) -> Stage2 Y = +46, -12, -70; ZERO BtnClose/BtnConfirm overload!)
-    for row = 1, 3 do
-        local buttons = NAME_WORDS[row]
-        local ly = 36 - (row - 1) * 58
-        local prefix, suffix = picker.prefixes[row], picker.suffixes[row]
-        common.set_btn_vis(sb, buttons[1], true)
-        common.set_btn_vis(sb, buttons[2], true)
-        size_button(sb, buttons[1], 204, 48)
-        size_button(sb, buttons[2], 204, 48)
-        common.set_btn_pos(sb, buttons[1], -112, ly)
-        common.set_btn_pos(sb, buttons[2], 112, ly)
-        style_word_slot(ov, -112, ly + 10, sb, buttons[1], prefix.text, picker.prefixId == prefix.id, false)
-        style_word_slot(ov, 112, ly + 10, sb, buttons[2], suffix.text, picker.suffixId == suffix.id, true)
-    end
-
-    -- The confirmation hit stays disabled; its label serves as the second column heading.
-    common.set_btn_vis(ov, "BtnConfirm", false)
-    local suffix_header = ov:GetChild("BtnConfirmLabel")
-    set_rect(suffix_header, 100, 86, 174, 34)
-    suffix_header.bgColor, suffix_header.fontColor = C_CLEAR, C_TEXT_MUTED
-    common.set_ui_text(suffix_header, "选择后缀（3 选 1）", "title")
-    vis(suffix_header, true)
-    common.set_btn_vis(ov, "BtnClose", true)
-    common.set_btn_rect(ov, "BtnClose", -155, -160, 124, 52)
-    local close_lbl = ov:GetChild("BtnCloseLabel")
+    local close_lbl = name_button(ov, "BtnClose", g.cancel, "再想想", can_edit)
     common.set_overlay_button_plates("BtnClose")
-    common.set_ui_text(close_lbl, "再想想", "button")
-    pcall(function()
-        close_lbl.bgColor = can_edit and C_SEC_CREAM or C_BTN_DISABLED
-        close_lbl.fontColor = can_edit and C_ORANGE_INK or C_BTN_DISABLED_INK
-    end)
-    local close_hit = opt(ov, "BtnCloseHit")
-    if close_hit then close_hit:SetActive(can_edit) end
-
-    local commit = ov:GetChild("NameCommitLabel")
+    close_lbl.bgColor, close_lbl.fontColor = can_edit and C_SEC_CREAM or NAME_DISABLED, cycle_ink
     local available = picker.preview ~= nil and not busy
-    common.set_btn_rect(ov, "NameCommit", 72, -160, 290, 52)
-    commit:SetAnchoredPosition(61, -159)
+    local label = busy and "等待就绪确认…" or ((picker.retry or picker.submission) and "重试出战" or "确认出战")
+    local commit = name_button(ov, "NameCommit", g.commit, label, available)
+    local x, y, w, h = table.unpack(g.commit)
+    set_rect(commit, x - 15, y, w - 30, h - 4)
+    local commit_ink = available and NAME_ACTION_INK or NAME_DISABLED_INK
     local swords = opt(ov, "NameCommitIcon")
     if swords then
-        swords:SetAnchoredPosition(148, -160)
-        swords.imageColor = available and C_PRIMARY_INK or C_BTN_DISABLED_INK
+        swords:SetAnchoredPosition(x + 76, y)
+        swords.imageColor = commit_ink
     end
-    common.set_ui_text(commit, busy and "等待就绪确认…" or ((picker.retry or picker.submission) and "重试出战" or "确认出战"), "button")
-    place_overlay_primary(ov, 4, 72, -160, 290, 52, "NameCommit", commit, not available)
-    ov:GetChild("NameCommitHit"):SetActive(available)
+    place_overlay_plate(ov, 7, x, y, w, h, commit, available and C_ORANGE_BTN or NAME_DISABLED, commit_ink, "NameCommit")
 end
 
 function M.render_overlays(stage, vm, standings_open, online_lb)
@@ -1202,7 +1193,7 @@ function M.render_overlays(stage, vm, standings_open, online_lb)
     common.set_btn_vis(ov, "NameCommit", picker ~= nil)
     if picker then
         vis(ov, true)
-        sync_backdrop(stage, ov, vm, true, true)
+        sync_backdrop(stage, ov, vm, true, false)
         if vm.screen ~= "battle" then common.set_battle_front_mode(stage, "off") end
         render_standings_table(stage, nil, {visible = false})
         render_team_name(ov, picker, vm.team_name_busy)

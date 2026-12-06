@@ -156,6 +156,7 @@ export const PALETTE = {
   orangeIcon: '#FF7C18',
   orangeInk: '#632708',
   primaryInk: '#FFC29A',
+  shopActionInk: '#381E0A',
   lobbyButtonInk: '#622A08',
   homeExit: '#28220E',
   secondaryCream: '#EFE0BC',
@@ -231,6 +232,10 @@ export const PALETTE = {
   ctaDisabled: '#A09A92',
   ctaDisabledLip: '#8A847C',
   ctaDisabledInk: '#DCD6CC',
+  namePrefix: '#B8DDF4',
+  namePrefixSelected: '#286F96',
+  nameSuffix: '#D9EAB7',
+  nameSuffixSelected: '#477727',
 
   // VFX & floating popups
   vfxGold: '#FFE234',

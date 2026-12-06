@@ -65,7 +65,8 @@ function pageProjection(nodes) {
     nodes[path].kind !== 'container' && startsIn(path, roots));
   const shop = byRoot(['TopHud', 'TeamFront', 'OfferFront', 'ShopFront'].map(name => 'Stage/' + name));
   const battle = byRoot(['TopHud', 'TeamFront', 'OfferFront', 'BattleFront'].map(name => 'Stage/' + name))
-    .filter(path => !/^Stage\/TeamFront\/Team[1-5]\/Hit$/u.test(path)
+    .filter(path => path !== 'Stage/TopHud/TierVal'
+      && !/^Stage\/TeamFront\/Team[1-5]\/Hit$/u.test(path)
       && !/^Stage\/OfferFront\/(?:Food|Reward)/u.test(path)
       && !/^Stage\/OfferFront\/Offer[1-5]\/(?:CoinIcon|TopRight|Hit)$/u.test(path));
   const settlement = byRoot(['Stage/TeamFront', 'Stage2/SettlementFront'])

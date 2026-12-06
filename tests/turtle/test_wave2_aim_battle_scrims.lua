@@ -519,13 +519,13 @@ do
     click(stage, "Overlays/BtnCloseHit")
     eq(bf.visible, true, "closing Settings restores reticles while Food1 remains selected")
 
-    -- Submit battle -> TeamNamePicker (scrimmed per teamname.png) -> confirm -> Battle restores ALL 15 BattleFront sprites & hits!
+    -- Submit battle -> undimmed TeamNamePicker -> confirm -> Battle restores all 15 BattleFront sprites and hits.
     click(stage, "ShopFront/BtnBattleHit")
     eq(node("Overlays").visible, true, "TeamNamePicker opens on first battle")
     eq(bf.visible, false, "TeamNamePicker tears down food aim reticles")
-    eq(node("Overlays/Scrim").visible, true, "Baton 2 TeamNamePicker shows Overlays/Scrim per teamname.png")
+    eq(node("Overlays/Scrim").visible, false, "TeamNamePicker keeps the background at normal brightness")
     eq(node("Overlays/ScrimHit").active, true, "R8: TeamNamePicker keeps ScrimHit active to block underlying shop clicks")
-    -- Clicking ScrimHit outside ModalPaper does NOT dismiss TeamNamePicker
+    -- The invisible input barrier consumes outside clicks and leaves the picker open.
     click(stage, "Overlays/ScrimHit", ui_ev(-540, 0))
     eq(node("Overlays").visible, true, "R8: ScrimHit must NOT dismiss mandatory TeamNamePicker")
 
