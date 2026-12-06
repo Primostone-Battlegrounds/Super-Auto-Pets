@@ -1,6 +1,5 @@
 -- Solo UI paths describe roles. Only controls under script.object can own a role.
 local M = {}
-local Cursor = Enum.CursorEventType
 local unpack = table.unpack
 local VIRTUAL_ROOTS = {Stage = true, Stage2 = true}
 local BANK_KIND = {image = "Image", text = "Text", cursorArea = "Hit"}
@@ -49,6 +48,7 @@ local function call(control, method, ...)
 end
 
 function M.new(root, projection)
+    local Cursor = Enum.CursorEventType
     local nodes, native_paths, managed = {}, {}, {}
     local selected, slots, active_listeners, dirty = {}, {}, {}, {}
     local contacts, contact_order, stale, stale_order = {}, {}, {}, {}
