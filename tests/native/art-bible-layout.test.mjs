@@ -606,10 +606,13 @@ test('The formal catalogue shares the budget across six tiers and twelve indepen
 });
 
 test('The formal curtain covers outgoing modal art and reuses its input shield', () => {
-  const { layout } = buildTurtleSoloLayout(turtleInterface, turtleScript);
-  const modal = at(layout, 'OverlayChrome/Overlays');
-  assert.deepEqual(modal.children.slice(-2).map(({ name }) => name), ['CurtainTop', 'CurtainBottom']);
-  assert.ok(modal.children.slice(-2).every(node => node.kind === 'image' && node.visible === false));
+  const { layout, projection } = buildTurtleSoloLayout(turtleInterface, turtleScript);
+  const above = at(layout, 'OverlayChrome').children.slice(-2);
+  assert.deepEqual(above.map(({ name }) => name), ['CurtainTop', 'CurtainBottom']);
+  assert.ok(above.every(node => node.kind === 'image' && node.visible === false));
+  for (const { name } of above) {
+    assert.equal(turtleSoloControlPath(projection, 'settlement', `Stage2/Overlays/${name}`), `OverlayChrome/${name}`);
+  }
   assert.equal(at(layout, 'OverlayChrome/Overlays/ScrimHit').kind, 'cursorArea');
 });
 

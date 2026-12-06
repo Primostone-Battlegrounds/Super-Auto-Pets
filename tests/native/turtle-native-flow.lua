@@ -6,6 +6,7 @@ local LOBBY = "Stage/LobbyFront/"
 local BATTLE = "Stage/BattleFront/"
 local OVERLAY = "Stage2/Overlays/"
 local SETTLEMENT = "Stage2/SettlementFront/"
+local STANDINGS = "Stage2/StandingsTable/"
 local CODEX_TABS = "Stage2/PetpediaFront/CodexTabs/"
 local CODEX_GRID = "Stage2/PetpediaFront/CodexGrid/"
 
@@ -97,10 +98,33 @@ local function play_mode(new_context, mode, lobby_hit)
         assert(view().screen == "settlement" and view().settlement.round == expected - 1)
         visible(OVERLAY .. "ScrimHit")
         assert(not pcall(context.target, context, next_hit), "curtain must revoke the old round action immediately")
-        context:frame(0.15)
+        local covering_rank = mode == "solo_room" and expected == 3
+        local rows = {"Row1Rank", "Row1Text", "Row1Heart", "Row1Trophy", "Row8Rank", "Row8Heart"}
+        if covering_rank then
+            context:frame(0.12)
+            for _, leaf in ipairs({"CurtainTop", "CurtainBottom"}) do
+                local curtain = visible(OVERLAY .. leaf)
+                assert(curtain.h > 320 and curtain.h < 380, "the closing curtain should retain an opening over the old rows")
+                for _, role in ipairs(rows) do
+                    local rank = visible(STANDINGS .. role)
+                    while rank and rank.parent ~= curtain.parent do rank = rank.parent end
+                    assert(rank and rank:GetSiblingIndex() < curtain:GetSiblingIndex(),
+                        "the outgoing ranking must remain painted below both curtain leaves")
+                end
+            end
+            context:frame(0.03)
+            assert(visible(OVERLAY .. "CurtainTop").h == 380 and visible(OVERLAY .. "CurtainBottom").h == 380,
+                "the old result must be completely covered before the new round")
+        else
+            context:frame(0.15)
+        end
         assert(view().screen == "settlement", "the old scene remains until the curtain is fully closed")
         context:frame(0.02)
         assert(view().screen == "shop" and view().shop.round == expected)
+        if covering_rank then
+            for _, role in ipairs(rows) do hidden(STANDINGS .. role) end
+            checked("room_curtain_layer")
+        end
         assert(not pcall(context.target, context, physical(SHOP .. "BtnRerollHit")), "the new shop stays blocked during reveal")
         context:frame(0.18)
         local unlocked = expected >= 3 and expected <= 11 and expected % 2 == 1

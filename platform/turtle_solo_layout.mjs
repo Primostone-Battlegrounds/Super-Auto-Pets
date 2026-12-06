@@ -12,6 +12,7 @@ const STAGE_CHROME = ['TopHud', 'LobbyFront', 'TeamFront', 'OfferFront', 'ShopFr
 const STAGE_UNDERLAYS = ['UnitBases', 'SettlementBase', 'PetpediaBase'];
 const STAGE2_CHROME = ['PetpediaFront', 'SettlementFront'];
 const OVERLAY_CONTROLS = ['ShopDetail', 'BattleMenu', 'Overlays', 'StandingsTable', 'StandingsCrown'];
+const CURTAIN_LEAVES = ['CurtainTop', 'CurtainBottom'];
 const AIM_IMAGES = [
   'SkillGlow1', 'SkillGlow2', 'ImpactOuter', 'ImpactInner', 'ProjTrail',
   'ProjCore', 'Dust1', 'Dust2', 'EnemyHeartIcon', 'EnemyWinIcon',
@@ -157,6 +158,7 @@ export function composeTurtleSoloLayout(main, secondary) {
     Stage2: 'OverlayChrome',
     [tooltipPath]: 'Stage/PageChrome/Tooltip',
   };
+  for (const name of CURTAIN_LEAVES) staticPaths[`Stage2/Overlays/${name}`] = `OverlayChrome/${name}`;
   const rank = logical.get('Stage2/StandingsTable');
   const rankIcons = rank.children.filter(node => node.kind === 'image');
   assert.equal(rankIcons.length, 16, 'Expected two image slots for each of eight standings rows');
@@ -197,17 +199,20 @@ export function composeTurtleSoloLayout(main, secondary) {
   const upperChildren = OVERLAY_CONTROLS.flatMap(name => {
     const node = logical.get('Stage2/' + name);
     if (name === 'BattleMenu') return [{ ...menu, children: menu.children.filter(item => item.kind === 'cursorArea') }];
+    if (name === 'Overlays') return [{ ...node, children: node.children.filter(item => !CURTAIN_LEAVES.includes(item.name)) }];
     if (name !== 'StandingsTable') return [node];
     return [
       container('RankAndAimIcons', rank.position, rank.size, rankIcons, hidden),
       { ...rank, children: rank.children.filter(item => item.kind !== 'image') },
     ];
   });
+  // Curtains cover the whole outgoing page, including the ranking layers above normal modal backing plates.
+  const curtains = CURTAIN_LEAVES.map(name => logical.get(`Stage2/Overlays/${name}`));
   const layout = {
     ...main,
     controls: [
       ...main.controls.map(node => node === stage ? { ...stage, children: stageChildren } : node),
-      { ...overlay, name: 'OverlayChrome', children: upperChildren },
+      { ...overlay, name: 'OverlayChrome', children: [...upperChildren, ...curtains] },
     ],
   };
   return { layout, projection };

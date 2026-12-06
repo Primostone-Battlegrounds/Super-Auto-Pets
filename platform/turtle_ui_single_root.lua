@@ -499,7 +499,7 @@ function M.new(root, projection)
             if selected[slot.node.path] then pcall(hide, slot.control) end
         end
         for _, path in ipairs({"Stage/PageChrome/Tooltip", "OverlayChrome/Overlays", "OverlayChrome/BattleMenu",
-            "OverlayChrome/RankAndAimIcons", "OverlayChrome/ShopDetail"}) do
+            "OverlayChrome/RankAndAimIcons", "OverlayChrome/ShopDetail", "OverlayChrome/CurtainTop", "OverlayChrome/CurtainBottom"}) do
             local control = native(path)
             if control then pcall(hide, control) end
         end
