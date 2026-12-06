@@ -570,7 +570,7 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
         for s_idx = 1, 2 do
             local is_enemy = s_idx == 2
             local side = is_enemy and "enemy" or "player"
-            local u = is_enemy and e_units[i] or p_units[i]
+            local u = (is_enemy and e_units or p_units)[i]
             local bx = is_enemy and common.COORDS.battle_enemy_x[i] or common.COORDS.battle_player_x[i]
             local pad = bases:GetChild((is_enemy and "OfferFrame" or "TeamPad") .. i)
             local card = is_enemy and offer_front:GetChild("Offer" .. i) or team_front:GetChild("Team" .. i)

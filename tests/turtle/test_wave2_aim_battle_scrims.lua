@@ -1029,6 +1029,35 @@ do
     for i = 1, 4 do eq(battle:GetChild("Pop" .. i).visible, false, "expired popup slot hidden") end
 end
 
+do
+    local _, stage = build_full_mock_root()
+    local team = stage:GetChild("TeamFront")
+    local enemy = stage:GetChild("OfferFront")
+    local board = {
+        player = {{uid = 1, art_id = "cricket", attack = 5, health = 2, level = 1},
+            {uid = 2, art_id = "ant", attack = 3, health = 3, level = 1}},
+        enemy = {{uid = 3, art_id = "pig", attack = 3, health = 1, level = 1}},
+    }
+    local drawn
+    local pool = {
+        begin_frame = function() drawn = {} end,
+        place = function(tag, art_id) drawn[tag] = art_id end,
+    }
+    local vm = {battle = {active = true, board = board}}
+    ui_battle.render(stage, pool, vm)
+    eq(drawn.bu_enemy_3, "pig", "opposing occupied slot draws its own pet")
+    eq(drawn.bu_enemy_2, nil, "missing opposing slot never draws the allied pet")
+    eq(enemy:GetChild("Offer2").visible, false, "missing opposing slot hides its stat badges")
+
+    board.player = {{uid = 4, art_id = "zombie_cricket", attack = 1, health = 1, level = 1}}
+    board.enemy = {}
+    ui_battle.render(stage, pool, vm)
+    eq(drawn.bu_player_4, "zombie_cricket", "surviving summon renders for its owner")
+    eq(drawn.bu_enemy_4, nil, "surviving summon is not duplicated onto the emptied board")
+    eq(team:GetChild("Team1").visible, true, "surviving summon keeps its own badges")
+    eq(enemy:GetChild("Offer1").visible, false, "last opposing slot no longer shows badges after KO")
+end
+
 local function split_overlay_stage(stage, id)
     local groups = {}
     for _, name in ipairs({"SettlementFront", "BattleMenu", "PetpediaFront", "Overlays", "StandingsTable"}) do
