@@ -979,6 +979,9 @@ function M.render_petpedia(stage, pool, vm)
             pcall(function()
                 lbl.bgColor = active and C_ORANGE_BTN or C_SEC_CREAM
                 lbl.fontColor = active and C_PRIMARY_INK or C_TEXT_INK
+                -- BEGIN SOLO SINGLE ROOT
+                if ped.unlock_rounds then lbl.fontColor = C_TEXT_INK end
+                -- END SOLO SINGLE ROOT
             end)
         end
     end
@@ -1056,9 +1059,9 @@ function M.render_petpedia(stage, pool, vm)
                 set_rect(hit_area, x, y, 204, 54)
                 if lbl then
                     local selected = sel.id == it.id and sel.art_kind == it.art_kind
-                    set_rect(lbl, x + 22, y, 146, 42)
-                    lbl.text, lbl.bgColor = it.name, selected and C_CARD_SEL or C_CLEAR
-                    lbl.fontColor = selected and C_TEXT_INK or C_TEXT_CREAM
+                    set_rect(lbl, x + 44, y, 112, 42)
+                    lbl.text, lbl.bgColor = it.name, C_CLEAR
+                    lbl.fontColor = selected and C_CARD_SEL or C_TEXT_CREAM
                 end
                 pool.place(gallery_tags[i], it.art_id, it.art_kind, x - 63, y - 1, {scale = 1.08})
             else
@@ -1073,6 +1076,9 @@ function M.render_petpedia(stage, pool, vm)
                     ivis(opt(base, "RowDieBg" .. row), true)
                     ivis(rh, true)
                     if rh then rh.text = TIER_DICE[tier] end
+                    -- BEGIN SOLO SINGLE ROOT
+                    if ped.unlock_rounds and ped.tier and ped.tier > 0 then ivis(rh, false) end
+                    -- END SOLO SINGLE ROOT
                 end
                 col = col + 1
                 local cx, cy = common.COORDS.codex_grid_x[col], common.COORDS.codex_grid_y[row]
@@ -1083,7 +1089,8 @@ function M.render_petpedia(stage, pool, vm)
                     -- BEGIN SOLO SINGLE ROOT
                     if ped.unlock_rounds then
                         set_rect(lbl, cx, cy - 27, 120, 32)
-                        lbl.fontColor = lbl.bgColor == C_CARD_SEL and C_TEXT_INK or C_TEXT_CREAM
+                        lbl.fontColor = sel.id == it.id and sel.art_kind == it.art_kind and C_CARD_SEL or C_TEXT_CREAM
+                        lbl.bgColor = C_CLEAR
                     end
                     -- END SOLO SINGLE ROOT
                 end
