@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { checkAcceptance, initialAcceptance } from '../scripts/acceptance-gate.mjs';
+import { checkAcceptance, initialAcceptance, runtimeAcceptanceCases } from '../scripts/acceptance-gate.mjs';
 import { checkBuild, checkPullRequest, readDesign } from '../scripts/design-contract.mjs';
 
 const manifestFile = 'docs/design/manifest.json';
@@ -122,7 +122,8 @@ test('only the configured profile can freeze exact Owner-approved bytes', t => {
   const design = readDesign(root, { forBuild: true });
   const makeCandidate = (friendDuel, scope) => {
     const build = { ...design, sourceRevision: base, sha256: digest('example'),
-      buildId: `${base.slice(0, 12)}-${'b'.repeat(32)}`, friendDuel };
+      buildId: `${base.slice(0, 12)}-${'b'.repeat(32)}`, friendDuel,
+      controlCount: friendDuel ? 956 : 954, overlayControlCount: 244, totalControlCount: friendDuel ? 1200 : 1198 };
     const manifest = JSON.stringify(build, null, 2) + '\n';
     write('BUILD.json', manifest);
     const report = initialAcceptance(build, manifest, scope);
@@ -133,13 +134,55 @@ test('only the configured profile can freeze exact Owner-approved bytes', t => {
     const pass = (layer, artifacts, device) => {
       report.layers[layer] = { status: 'passed', candidate: report.candidate, artifacts, device };
     };
-    pass('rules', [evidence('dual-lua-run', 'rules.log', `SAP_RULES_REVISION=${base}\nSAP_RULES_RESULT=passed\n`)]);
+    const { hostFlow, faults, simulatorFlow, simulatorHits, simulatorPaints } = runtimeAcceptanceCases;
+    const runs = ['Lua 5.3', 'Lua 5.4'].map(runtime => ({
+      schema: 1, runtime,
+      layout: { source: 'platform/turtle_layout.mjs', profile: 'solo', stage2AtStartup: false,
+        missingChild: 'nil', group1Nodes: 954, group2Nodes: 244 },
+      flows: { arena: [...hostFlow], solo_room: [...hostFlow, 'standings'] },
+      faults: { ...structuredClone(faults), 'FI-09': { ...faults['FI-09'], throws: 1 } },
+      metrics: { idleFrames: 120, idleRootReads: 7, idleProjections: 0,
+        rerollProjections: 1, maxListenersPerEvent: 1, cursorListenersAfterDestroy: 0 },
+    }));
+    const recordRules = () => pass('rules', [evidence('dual-lua-run', 'rules.log', [
+      `SAP_RULES_REVISION=${base}`,
+      ...runs.map(run => `SAP_RUNTIME_EVIDENCE=${JSON.stringify(run)}`),
+      'Turtle audit: 64 seeds, canonical state byte-identical on Lua 5.4 and 5.3',
+      'SAP_TURTLE_RESULT=passed', 'SAP_RULES_RESULT=passed', '',
+    ].join('\n'))]);
     const canvases = ['1600x900', '1280x720'];
-    pass('simulator', [evidence('runtime-receipt', 'sim.json', JSON.stringify({
+    const pngs = canvases.map(canvas => {
+      const png = Buffer.alloc(24);
+      png.write('89504e470d0a1a0a0000000d49484452', 'hex');
+      const [width, height] = canvas.split('x').map(Number);
+      png.writeUInt32BE(width, 16);
+      png.writeUInt32BE(height, 20);
+      return { canvas, filename: `${canvas}.png`, png };
+    });
+    const simulator = {
       ok: true, status: 'executed', textDefects: [], friendDuel,
       mapSha256: build.sha256, sourceRevision: base, designVersion: design.designVersion, buildId: build.buildId,
-      modes: { arena: { canvases }, solo_room: { canvases } },
-    })), evidence('runtime-capture', 'capture.png')]);
+      controlCount: build.controlCount, overlayControlCount: build.overlayControlCount,
+      totalControlCount: build.totalControlCount,
+      overlayMount: { source: 'gil_readback', timing: 'late_after_entry_start', simulatedPlatformMount: true,
+        provesOfficialPlatformMount: false, pathFallback: false },
+      captures: pngs.map(({ canvas, filename, png }) => ({ canvas, filename, bytes: png.length, assetWarnings: 0 })),
+      modes: Object.fromEntries(['arena', 'solo_room'].map(mode => {
+        const room = mode === 'solo_room';
+        const checkpoints = [...simulatorFlow, ...(room ? ['standings', 'room_final_standings'] : [])];
+        const hits = [...simulatorHits, room ? 'Stage/LobbyFront/BtnRoomHit' : 'Stage/LobbyFront/BtnArenaHit',
+          ...(room ? ['Stage/TopHud/BtnStandingsHit'] : [])]
+          .map((path, index) => ({ path, controlId: index + 1, hitId: index + 1 }));
+        const paints = [...simulatorPaints, ...(room ? ['Stage2/StandingsTable/Row1Text', 'Stage2/StandingsTable/Row1Rank'] : [])]
+          .map((path, index) => ({ path, controlId: index + 1, paintedId: index + 1, activeInHierarchy: true, visibleLines: 1 }));
+        return [mode, { ok: true, canvases, byCanvas: Object.fromEntries(canvases.map(canvas =>
+          [canvas, structuredClone({ checkpoints, hits, paints })])) }];
+      })),
+    };
+    const recordSimulator = () => pass('simulator', [evidence('runtime-receipt', 'sim.json', JSON.stringify(simulator)),
+      ...pngs.map(({ filename, png }) => evidence('runtime-capture', filename, png))]);
+    recordRules();
+    recordSimulator();
     const device = { clientVersion: 'client', hardware: 'device', observedAt: 'date', runId: 'run', buildId: build.buildId };
     for (const layer of ['officialPc', 'officialMobile']) {
       pass(layer, ['official-input-log', 'official-capture', 'device-review'].map(kind =>
@@ -148,11 +191,31 @@ test('only the configured profile can freeze exact Owner-approved bytes', t => {
     const candidate = { sourceRevision: base, buildId: build.buildId, sha256: build.sha256 };
     write('DOWNLOAD.json', JSON.stringify({ ...candidate, artifactId: '42', buildManifestSha256: digest(manifest) }));
     const check = () => checkAcceptance(root, build, report, { requireGo: true, scope });
-    return { report, candidate, check, manifest };
+    const checkDelivery = () => checkAcceptance(root, build, report, { requireDelivery: true, scope });
+    return { report, candidate, check, checkDelivery, manifest, runs, recordRules, simulator, recordSimulator };
   };
 
   const solo = makeCandidate(false, { friendDuel: false });
   assert.equal(solo.report.layers.officialMultiplayer.status, 'N/A');
+  assert.equal(solo.checkDelivery().releaseProfile, true);
+  const recovery = solo.runs[0].faults['FI-12'];
+  delete solo.runs[0].faults['FI-12'];
+  solo.recordRules();
+  assert.throws(solo.checkDelivery, /Lua 5.3: missing FI-12/);
+  solo.runs[0].faults['FI-12'] = recovery;
+  solo.recordRules();
+  const arena = solo.simulator.modes.arena.byCanvas['1280x720'];
+  const namingTitle = arena.paints.find(paint => paint.path === 'Stage2/Overlays/ModalTitle');
+  namingTitle.activeInHierarchy = false;
+  solo.recordSimulator();
+  assert.throws(solo.checkDelivery, /arena 1280x720: ineffective projection at Stage2\/Overlays\/ModalTitle/);
+  namingTitle.activeInHierarchy = true;
+  namingTitle.visibleLines = 0;
+  solo.recordSimulator();
+  assert.throws(solo.checkDelivery, /arena 1280x720: no visible text at Stage2\/Overlays\/ModalTitle/);
+  namingTitle.visibleLines = 1;
+  solo.recordSimulator();
+  assert.equal(solo.checkDelivery().releaseProfile, true);
   assert.throws(solo.check, /OWNER.json/);
   write('OWNER.json', JSON.stringify({ owner: 'Owner', approved: true, candidate: { ...solo.candidate, sha256: 'wrong' } }));
   assert.throws(solo.check, /another package/);

@@ -191,9 +191,30 @@ local function play_mode(new_context, mode, lobby_hit)
     assert(view().battle.speed == 2 and text(BATTLE .. "BtnSpeedLabel"):find("2x", 1, true))
     tap(BATTLE .. "BtnNextHit")
     assert(not view().battle.auto_play and text(BATTLE .. "BtnNextLabel") == "手动步")
+    local player = client.battle_ctrl.player
+    local start_time = player.clock_ms()
+    local next_event_end
+    for _, event in ipairs(player.event_boundaries()) do
+        if event.endMs > start_time + 1e-6 then
+            next_event_end = event.endMs
+            break
+        end
+    end
+    assert(next_event_end, "manual playback needs a future event boundary")
     tap(BATTLE .. "BtnPauseHit")
-    context:frame(0.15)
-    assert(view().battle.elapsed_ms > paused_elapsed, "manual playback must advance")
+    assert(view().battle.stop_at_ms == next_event_end and text(BATTLE .. "BtnPauseLabel") == "暂停",
+        "manual playback must target the first future event and show the running control")
+    for _ = 1, 120 do
+        if player.is_paused() then break end
+        context:frame(0.05)
+    end
+    assert(view().screen == "battle" and view().battle.paused and math.abs(player.clock_ms() - next_event_end) < 1e-6,
+        "manual playback must stop exactly at the first future event boundary")
+    assert(text(BATTLE .. "BtnPauseLabel") == "继续")
+    context:target(BATTLE .. "BtnPauseHit")
+    context:frame(0.2)
+    assert(player.is_paused() and math.abs(player.clock_ms() - next_event_end) < 1e-6,
+        "manual playback must stay paused until the player resumes")
     checked("battle_playback")
 
     tap(HUD .. "BtnLobbyHit")

@@ -5,7 +5,8 @@
 | 验收层 | 证据 |
 | --- | --- |
 | 规则与源码 | 精确分支 SHA、两版 Lua 运行日志和确定性回放。 |
-| Simulator | 固定 Beyond Simulator 实际执行回读 Lua、命中、绘制、关键文本与回放，保留双画幅回执和抓图。 |
+| 严格 Host | 同源布局树、Lua 5.3/5.4 各自的 `arena`、`solo_room` 玩家流程、FI-01 至 FI-12 恢复或降级观察，以及空闲投影和监听生命周期。 |
+| Simulator | 固定 Beyond Simulator 实际执行同包回读 Lua，保留两种模式各画幅的命中 ID、有效父链绘制 ID、流程检查点和对应抓图。真实 GIL 的第二组由模拟平台在入口启动后挂载。 |
 | 原生 GIL | 工具版本、隔离样本、构建结果和读回的 Lua/布局绑定。 |
 | 官方客户端 | PC、手机按同包记录设备、客户端版本、输入、画面、日志和结果。仅在正式配置启用好友 1v1 时记录对应多人对局。 |
 
@@ -37,11 +38,20 @@ REASONS Canvas 的七维及分级以 Owner 原始模板为唯一权威，按以�
 2. PR 正文附 `Work-Item: TASK-…` 与 `Design-Version: v…`，记录精确 `HEAD`、`BASE`、候选树、执行命令、结果与未验项，并由独立只读会话审查实际组合及证据。
 3. **日常 `develop` PR 无需等待 GitHub Actions 状态或 Full CI**（`PR metadata` 与 `Project checks` 仅对 `main` / `release/*` 的 PR 自动触发，`Project checks` 保留手动 `workflow_dispatch` 诊断入口）。核对身份与独立评审后使用 `gh pr merge <PR> --squash --match-head-commit <HEAD> --delete-branch` 正常合并，合后核对实际源码树并清理干净短分支。缺必要验证记 BLOCKED，不适用记 N/A。
 
+高风险原生交互变更遵守以下验证规则。
+
+- 测试 Host 按 GIL 或同源布局创建控件。缺失查询返回空值，第二组按场景挂载，旧容器失效和 ID 复用保留真实生命周期约束。
+- 核心 UI 变更须证明目标页面及父链有效、关键控件可命中、每次有效点击产生唯一预期结果，玩家随即可以继续操作。
+- 严重逃逸缺陷保留永久预防回归。记录旧代码首个失败的功能断言、修复代码正常流程与注入故障的恢复结果。
+- 高风险运行时变更合入前，独立审查者在临时 worktree 故意破坏关键保护并看到对应断言复红。交付门禁也用候选指纹正确、语义失败或漏项的证据单独验证拒绝。
+
 ## 持续交付验收
 
 > **范围说明**：原公共 8 人在线匹配（`AP_EightRoom` / `AP_EightBot` / `AP_EightFight`）已停用并在所有构建中裁剪。`Game delivery` 现与 [`platform/product-release.json`](../platform/product-release.json) 的单一编译期开关 `friendDuel` 保持完全一致（默认 `friendDuel: false` -> `--solo` 1–1 人候选，仅 `arena` + `solo_room`；需验证可选好友 1v1 时切换 `friendDuel: true` 或通过 `workflow_dispatch` 传入 `friend_duel=true` 构建 `--with-friend` 1–2 人候选），手动覆盖与正式配置不一致时，Summary 标记诊断包，正式门禁拒绝封板。
 
 `Game delivery` 在推送到 `develop` 且涉及 [工作流 `paths-ignore`](../.github/workflows/game-delivery.yml) 之外的路径时，按 `platform/product-release.json` 自动构建一次隔离 GIL，使用同一份文件做原生回读与下载校验。`CHANGELOG.md`、Backlog 与交付说明的纯文档变更跳过自动出包。有效的 Proposed 或 Active 实建设计均可出包，清单绑定和设计指纹随包记录。工作流以 `super-auto-pets-v<版本>-<buildId>.gil` 上传原始 GIL，并用同次工件 ID 回下载。Summary 提供下载链接、Git SHA、GIL SHA-256、`buildId` 和登录要求。同次运行的 `game-evidence-<buildId>` 工件保留 `BUILD.json`、`ACCEPTANCE.json`、`SHA256SUMS`、下载回执 `DOWNLOAD.json`、各层验证记录和夹具许可。工程全量校验时，将同次下载的 GIL 复制为工程证据目录根部的 `super-auto-pets.gil`，再运行 `sha256sum --strict -c SHA256SUMS`。[固定下载入口](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/actions/workflows/game-delivery.yml?query=branch%3Adevelop)
+
+交付回执需包含该源码完整 64 种子双 Lua 对拍、两版严格 Host 的两模式流程与全部 FI 观察、同包原生回读和 Beyond 双画幅命中与投影。`record-acceptance.mjs` 核验原始结果后收录，`acceptance-gate.mjs --delivery` 在传输前重新校验包内同一证据。候选在工程验证后可用于同包官方试玩，封版继续由 `--require-go` 核对官方设备与 Owner 裁决。
 
 在隔离环境可分别构建并回读校验两档配置（共享同一关卡 GUID）：
 - 单人正式候选（`friendDuel: false`，`1..1` 人，`arena` + `solo_room`）：`MILIASTRA_ALLOW_LIVE_WRITE=0 node tests/native/verify-turtle-native.mjs <MCP> <隔离工作目录> lua5.3 <新候选目录> --solo`（兼容别名 `--formal`）。
