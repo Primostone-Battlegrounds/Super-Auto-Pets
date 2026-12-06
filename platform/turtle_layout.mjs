@@ -450,14 +450,12 @@ function buildShopFront() {
 
     // Bottom-center dual Context Action Zone (100% empty grass when unselected):
     //   - BtnCtxPrimary (Buy/Use green or Claim gold) + BtnCtxAction (Freeze blue or Sell red)
-    ...btnFlat('BtnCtxPrimary', [cL.x, cL.y], [cL.w, cL.h], '购买', IMG.roundedPlate, PALETTE.actionGreen, PALETTE.creamText, 22, {
-      outline: true,
+    ...btnFlat('BtnCtxPrimary', [cL.x, cL.y], [cL.w, cL.h], '购买', IMG.roundedPlate, PALETTE.parchmentGreen, PALETTE.shopActionInk, 22, {
       bgOpts: { visible: false, active: false },
       txtOpts: { visible: false, active: false },
       hitOpts: { visible: false, active: false },
     }),
-    ...btnFlat('BtnCtxAction', [cS.x, cS.y], [cS.w, cS.h], '冻结', IMG.roundedPlate, PALETTE.actionBlue, PALETTE.creamText, 22, {
-      outline: true,
+    ...btnFlat('BtnCtxAction', [cS.x, cS.y], [cS.w, cS.h], '冻结', IMG.roundedPlate, PALETTE.actionBlue, PALETTE.shopActionInk, 22, {
       bgOpts: { visible: false, active: false },
       txtOpts: { visible: false, active: false },
       hitOpts: { visible: false, active: false },

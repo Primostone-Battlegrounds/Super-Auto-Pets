@@ -586,3 +586,18 @@ test('The shop tier uses an existing single-root text slot and stays off other p
     assert.equal(turtleSoloControlPath(projection, view, path), null, view);
   }
 });
+
+test('Shop context labels use readable ink without a heavy outline', () => {
+  const source = baton2Primary(false);
+  const floor = at(source, 'Stage/SceneBg/MeadowBase');
+  for (const key of ['BtnCtxPrimary', 'BtnCtxAction']) {
+    const prefix = `Stage/ShopFront/${key}`;
+    const fill = at(source, `${prefix}Bg`).colour;
+    const label = at(source, `${prefix}Label`).text;
+    assert.equal(label.outline, false, key);
+    assert.ok((luminance(fill) + 0.05) / (luminance(label.colour) + 0.05) >= 6, key);
+    if (key === 'BtnCtxPrimary') {
+      assert.ok((luminance(fill) + 0.05) / (luminance(floor.colour) + 0.05) >= 3, key);
+    }
+  }
+});
