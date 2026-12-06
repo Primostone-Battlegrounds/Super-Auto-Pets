@@ -328,6 +328,7 @@ local function render_standings_table(stage, rows, opts)
                     local text = (r.name or ""):gsub("机器人 (#%d+)$", " %1")
                     common.set_ui_text(name, utf8_clip(text, 7), "title")
                 end
+                if opts.inline and r.is_self then row_ink = C_TEXT_INK end
                 name.bgColor = opts.inline and (r.is_self and C_ORANGE_BTN or (eliminated and C_ROW_OUT or C_ROW_ALIVE)) or C_CLEAR
                 -- END SOLO SINGLE ROOT
                 pcall(function() name.fontColor = row_ink end)

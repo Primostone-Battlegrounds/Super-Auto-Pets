@@ -802,7 +802,9 @@ async function verifySingleRootModes() {
       click(battle + 'BtnSpeedHit');
       assert.equal(readText(battle + 'BtnSpeedLabel'), '2x 速');
       click(battle + 'BtnNextHit');
-      assert.equal(readText(battle + 'BtnNextLabel'), '手动步');
+      assert.equal(readText(battle + 'BtnNextLabel'), '自动关');
+      assert.equal(readText(battle + 'BtnPauseLabel'), '步进');
+      assert.equal(findControl(battle + 'BtnPauseIcon').imageId, 100181);
       checked('battle_playback', battle + 'BtnNextLabel', battle + 'BtnPauseLabel');
       click(hud + 'BtnLobbyHit');
       assert.equal(readText(battleMenu + 'BtnBattleReplayLabel'), '重播战斗');
@@ -814,7 +816,7 @@ async function verifySingleRootModes() {
       click(battleMenu + 'BtnBattleLobbyHit');
       assert.equal(readText(overlay + 'ModalTitle'), '返回大厅');
       click(overlay + 'BtnCloseHit');
-      assert.equal(readText(battle + 'BtnPauseLabel'), '继续');
+      assert.equal(readText(battle + 'BtnPauseLabel'), '步进');
       checked('battle_menu', battle + 'BtnPauseLabel');
       click(battle + 'BtnSkipHit');
       useView('settlement');

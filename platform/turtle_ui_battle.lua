@@ -240,8 +240,12 @@ local function render_vfx(battle_front, frame, reduce_flash, sx, sy)
             local sc = p.scale or 1
             pcall(node.SetLocalScale, node, sc, sc, 1)
             common.set_ui_text(node, common.normalize_stat_text(p.text), p.label == "loss" and "damage" or "gain")
-            local col = common.hex(POP_HEX[p.label] or POP_HEX.state, q_alpha(p.alpha or 1))
+            local alpha = q_alpha(p.alpha or 1)
+            local col = common.hex(POP_HEX[p.label] or POP_HEX.state, alpha)
             pcall(function() node.fontColor = col end)
+            -- BEGIN SOLO SINGLE ROOT
+            node.outlineColor = common.hex("#111111", alpha)
+            -- END SOLO SINGLE ROOT
         else
             ivis(node, false)
         end
@@ -652,24 +656,36 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
     set_key_bg(battle_front, "BtnSpeedBg", sp > 1 and C_KEY_ACTIVE or C_KEY_IDLE)
     set_key_bg(battle_front, "BtnSkipBg", C_KEY_IDLE)
 
+    local play_icon, manual_icon = common.ICON_ID.play, common.ICON_ID.battle_step
+    local play_text, manual_text = "继续", "手动步"
+    -- BEGIN SOLO SINGLE ROOT
+    manual_icon, manual_text = common.ICON_ID.battle_repeat, "自动关"
+    if not auto_on then play_icon, play_text = common.ICON_ID.battle_step, "步进" end
+    -- END SOLO SINGLE ROOT
     local pause_ico = opt(battle_front, "BtnPauseIcon")
     if pause_ico then
-        pause_ico:SetImage(Enum.ImageSource.StaticReference, is_paused and common.ICON_ID.play or common.ICON_ID.pause)
+        local icon = is_paused and play_icon or common.ICON_ID.pause
+        if pause_ico.imageId ~= icon then pause_ico:SetImage(Enum.ImageSource.StaticReference, icon) end
     end
     local pause_lbl = opt(battle_front, "BtnPauseLabel")
-    common.set_ui_text(pause_lbl, is_paused and "继续" or "暂停", "button")
+    common.set_ui_text(pause_lbl, is_paused and play_text or "暂停", "button")
     local next_ico = opt(battle_front, "BtnNextIcon")
     if next_ico then
-        local icon = auto_on and common.ICON_ID.battle_repeat or common.ICON_ID.battle_step
+        local icon = auto_on and common.ICON_ID.battle_repeat or manual_icon
         if next_ico.imageId ~= icon then next_ico:SetImage(Enum.ImageSource.StaticReference, icon) end
         next_ico.imageColor = auto_on and C_CREAM or C_KEY_YELLOW
     end
     local next_lbl = opt(battle_front, "BtnNextLabel")
     if next_lbl then
-        common.set_ui_text(next_lbl, auto_on and "自动开" or "手动步", "button")
+        common.set_ui_text(next_lbl, auto_on and "自动开" or manual_text, "button")
         pcall(function() next_lbl.fontColor = auto_on and C_CREAM or C_KEY_YELLOW end)
     end
-    common.set_ui_text(battle_front:GetChild("BtnSpeedLabel"), tostring(sp) .. "x 速", "button")
+    local speed_lbl = battle_front:GetChild("BtnSpeedLabel")
+    common.set_ui_text(speed_lbl, tostring(sp) .. "x 速", "button")
+    -- BEGIN SOLO SINGLE ROOT
+    if pause_lbl then pause_lbl.fontColor = is_paused and C_INK or C_CREAM end
+    speed_lbl.fontColor = sp > 1 and C_INK or C_CREAM
+    -- END SOLO SINGLE ROOT
 
     local ev_node = battle_front:GetChild("EventText")
     local banner = format_event_banner(bvm)
@@ -692,16 +708,14 @@ function M.render(stage, pool, vm, pet_index, idle_clock)
     render_vfx(battle_front, frame, reduce_flash, shake_x, shake_y)
     -- BEGIN SOLO SINGLE ROOT
     local versus = opt(battle_front, "Pop4")
-    if versus then
-        local alpha = bvm.intro_alpha
-        versus.outlineColor = common.hex("#111111", alpha and common.quantize_alpha(alpha) or 255)
-        if alpha then
-            versus:SetAnchoredPosition(0, 74)
-            pcall(versus.SetLocalScale, versus, 1, 1, 1)
-            common.set_ui_text(versus, "VS", "damage")
-            versus.fontColor = common.hex(T.cream, common.quantize_alpha(alpha))
-            ivis(versus, true)
-        end
+    if versus and bvm.intro_alpha then
+        local alpha = common.quantize_alpha(bvm.intro_alpha)
+        versus:SetAnchoredPosition(0, 74)
+        pcall(versus.SetLocalScale, versus, 1, 1, 1)
+        common.set_ui_text(versus, "VS", "damage")
+        versus.outlineColor = common.hex("#111111", alpha)
+        versus.fontColor = common.hex(T.cream, alpha)
+        ivis(versus, true)
     end
     -- END SOLO SINGLE ROOT
 end

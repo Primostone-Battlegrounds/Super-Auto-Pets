@@ -1638,7 +1638,7 @@ local function wire_all()
         if audio then audio.stop() end
         app.skip_battle()
         local bc = raw_client and raw_client.battle_ctrl
-        local cues = bc and ((bc.pending_sounds and #bc.pending_sounds > 0 and bc.pending_sounds) or bc.pending_sound or bc.last_sound)
+        local cues = bc and ((bc.pending_sounds and #bc.pending_sounds > 0 and bc.pending_sounds) or bc.pending_sound)
         local is_champ = raw_client and raw_client.screen == "settlement"
             and raw_client.last_settlement and raw_client.last_settlement.victory == true
         play_battle_cues(cues, is_champ)

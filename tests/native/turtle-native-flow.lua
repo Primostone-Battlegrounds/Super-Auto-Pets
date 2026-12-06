@@ -257,7 +257,8 @@ local function play_mode(new_context, mode, lobby_hit)
     tap(BATTLE .. "BtnSpeedHit")
     assert(view().battle.speed == 2 and text(BATTLE .. "BtnSpeedLabel"):find("2x", 1, true))
     tap(BATTLE .. "BtnNextHit")
-    assert(not view().battle.auto_play and text(BATTLE .. "BtnNextLabel") == "手动步")
+    assert(not view().battle.auto_play and text(BATTLE .. "BtnNextLabel") == "自动关")
+    assert(text(BATTLE .. "BtnPauseLabel") == "步进")
     local player = client.battle_ctrl.player
     local start_time = player.clock_ms()
     local next_event_end
@@ -277,7 +278,7 @@ local function play_mode(new_context, mode, lobby_hit)
     end
     assert(view().screen == "battle" and view().battle.paused and math.abs(player.clock_ms() - next_event_end) < 1e-6,
         "manual playback must stop exactly at the first future event boundary")
-    assert(text(BATTLE .. "BtnPauseLabel") == "继续")
+    assert(text(BATTLE .. "BtnPauseLabel") == "步进")
     context:target(physical(BATTLE .. "BtnPauseHit"))
     context:frame(0.2)
     assert(player.is_paused() and math.abs(player.clock_ms() - next_event_end) < 1e-6,
