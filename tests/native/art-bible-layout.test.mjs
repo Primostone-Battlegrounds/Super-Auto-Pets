@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { gameLayout } from '../../platform/game-native.mjs';
-import { turtleLayout, turtleOverlayLayout } from '../../platform/turtle-native.mjs';
+import { turtleInterface, turtleOverlayLayout, turtleScript } from '../../platform/turtle-native.mjs';
 import {
   LAYOUT_COORDS,
   MAX_DIRECT_CHILDREN,
@@ -11,10 +11,12 @@ import {
   PORTRAIT_CAPACITIES,
   TOTAL_WIDGET_BUDGET_CAP,
   WIDGET_BUDGET_CAP,
+  buildTurtleLayout,
   countLayoutMetrics,
 } from '../../platform/turtle_layout.mjs';
 import { formalBuildLabel, readProductRelease } from '../../scripts/product-release.mjs';
 
+const baton2Primary = friendDuel => buildTurtleLayout(turtleInterface, turtleScript, { friendDuel });
 const duelRules = { PET_SLOTS: 3, FOOD_SLOTS: 2, TEAM_SIZE: 5 };
 const { scope } = readProductRelease(fileURLToPath(new URL('../../', import.meta.url)));
 const buildLabel = formalBuildLabel({ gameVersion: scope.gameVersion, sourceRevision: 'a'.repeat(40) });
@@ -335,7 +337,7 @@ test('each eight-seat layout has a comfortable replay speed hit area', () => {
   }
 });
 
-test('Turtle Baton 2 two-group layout enforces compile-time friendDuel switch, scriptless overlay, and combined <= 1200 budget', () => {
+test('Legacy Turtle Baton 2 authoring layouts preserve the friendDuel switch, scriptless overlay, and 1200 combined control budget', () => {
   const overlay = turtleOverlayLayout();
   const overlayMetrics = countLayoutMetrics(overlay);
   assert.equal(overlay.name, 'AutoPetsTurtleV3Overlay');
@@ -370,7 +372,7 @@ test('Turtle Baton 2 two-group layout enforces compile-time friendDuel switch, s
     ['solo', false, ['BtnArenaHit', 'BtnRoomHit']],
     ['with-friend', true, ['BtnArenaHit', 'BtnRoomHit', 'BtnDuelHit']],
   ]) {
-    const primary = turtleLayout({ friendDuel });
+    const primary = baton2Primary(friendDuel);
     const primaryMetrics = countLayoutMetrics(primary);
     const total = primaryMetrics.total + overlayMetrics.total;
     assert.ok(primaryMetrics.total <= WIDGET_BUDGET_CAP, `${label} G1 exceeds ${WIDGET_BUDGET_CAP}: ${primaryMetrics.total}`);
@@ -413,8 +415,8 @@ test('Turtle Baton 2 preserves 13-slot PortraitPool, 44L Tooltip, Z-order bases,
   }
 
   for (const [label, layout] of [
-    ['solo', turtleLayout({ friendDuel: false })],
-    ['with-friend', turtleLayout({ friendDuel: true })],
+    ['solo authoring source', baton2Primary(false)],
+    ['with-friend', baton2Primary(true)],
   ]) {
     const metrics = countLayoutMetrics(layout);
     assert.ok(metrics.total <= WIDGET_BUDGET_CAP, `${label} exceeds ${WIDGET_BUDGET_CAP} widgets: ${metrics.total}`);

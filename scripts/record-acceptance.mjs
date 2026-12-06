@@ -3,7 +3,9 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkAcceptance, checkRuntimeRuleLog, checkSimulatorCaptures, checkSimulatorEvidence } from './acceptance-gate.mjs';
+import {
+  checkAcceptance, checkNativeRuntimeEvidence, checkRuntimeRuleLog, checkSimulatorCaptures, checkSimulatorEvidence,
+} from './acceptance-gate.mjs';
 import { checkBuild } from './design-contract.mjs';
 import { readProductRelease } from './product-release.mjs';
 
@@ -32,6 +34,7 @@ checkRuntimeRuleLog(rules.toString('utf8'), build);
 let simulatorReceipt;
 const captures = new Map();
 if (simulatorDirectory) {
+  checkNativeRuntimeEvidence(build);
   simulatorReceipt = fs.readFileSync(path.join(simulatorDirectory, 'receipt.json'));
   const simulator = JSON.parse(simulatorReceipt);
   checkSimulatorEvidence(simulator, build);

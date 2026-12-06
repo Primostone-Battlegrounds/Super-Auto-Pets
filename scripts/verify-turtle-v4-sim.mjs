@@ -35,7 +35,8 @@ import {
   turtleOverlayInterface, turtleScript, turtleSeed, turtleSignals, turtleSoloSignals,
 } from '../platform/turtle-native.mjs';
 import {
-  OVERLAY_WIDGET_BUDGET_CAP, TOTAL_WIDGET_BUDGET_CAP, WIDGET_BUDGET_CAP,
+  buildTurtleSoloLayout, OVERLAY_WIDGET_BUDGET_CAP, SOLO_WIDGET_BUDGET_CAP, TOTAL_WIDGET_BUDGET_CAP,
+  turtleSoloControlPath, WIDGET_BUDGET_CAP,
 } from '../platform/turtle_layout.mjs';
 import { createLobbyGraph, GameplayMode } from '../tests/native/lobby-graph.mjs';
 import { readProductRelease, turtleBuildStartupLog } from './product-release.mjs';
@@ -106,13 +107,16 @@ if (!mapPath) {
     outputName: 'v4-sim-ui-primary',
   }, workDir);
   assert.equal(uiRes.offPhoneCanvas, undefined, `Primary offPhoneCanvas: ${JSON.stringify(uiRes.offPhoneCanvas)}`);
-  const ovRes = sceneSave.addClientUi({
-    mapPath: uiRes.mapPath,
-    ...bundle.overlayLayout,
-    outputName: 'v4-sim-ui',
-  }, workDir);
-  assert.equal(ovRes.offPhoneCanvas, undefined, `Overlay offPhoneCanvas: ${JSON.stringify(ovRes.offPhoneCanvas)}`);
-  mapPath = ovRes.mapPath;
+  mapPath = uiRes.mapPath;
+  if (targetFriendDuel) {
+    const ovRes = sceneSave.addClientUi({
+      mapPath,
+      ...bundle.overlayLayout,
+      outputName: 'v4-sim-ui',
+    }, workDir);
+    assert.equal(ovRes.offPhoneCanvas, undefined, `Overlay offPhoneCanvas: ${JSON.stringify(ovRes.offPhoneCanvas)}`);
+    mapPath = ovRes.mapPath;
+  }
   const check = sceneSave.checkClientScripts({ mapPath });
   assert.equal(check.errors, 0, `scene_check_client errors: ${JSON.stringify(check.problems)}`);
 }
@@ -149,10 +153,12 @@ function loadNativeProject(gilPath, uiName) {
   );
 
   let count = 0;
+  let maxChildren = 0;
   function convert(s, trail) {
     const guid = readback.ids[trail];
     assert.ok(Number.isSafeInteger(guid), `Missing native ID: ${trail}`);
     count++;
+    maxChildren = Math.max(maxChildren, (s.children ?? []).length);
     const n = {
       id: 'n' + guid, guid, name: s.name, kind: kinds[s.kind],
       active: s.active !== false, visible: s.visible !== false,
@@ -213,13 +219,11 @@ function loadNativeProject(gilPath, uiName) {
   };
   const hasDuelControl = Object.prototype.hasOwnProperty.call(readback.ids, 'Stage/LobbyFront/BtnDuelHit')
     || Object.prototype.hasOwnProperty.call(readback.ids, '/Stage/LobbyFront/BtnDuelHit');
-  return { project, scripts: scriptEntries, controlCount: count, scriptParameters, hasDuelControl };
+  return { project, scripts: scriptEntries, controlCount: count, maxChildren, scriptParameters, hasDuelControl, readback };
 }
 
-const { project, scripts, controlCount, scriptParameters, hasDuelControl } = loadNativeProject(mapPath, turtleInterface);
-const overlayLoaded = loadNativeProject(mapPath, turtleOverlayInterface);
-const overlayControlCount = overlayLoaded.controlCount;
-const totalControlCount = controlCount + overlayControlCount;
+const { project, scripts, controlCount, maxChildren, scriptParameters, hasDuelControl, readback } =
+  loadNativeProject(mapPath, turtleInterface);
 const mapSha256 = createHash('sha256').update(fs.readFileSync(mapPath)).digest('hex');
 const manifestPath = path.join(path.dirname(mapPath), 'BUILD.json');
 const build = fs.existsSync(manifestPath) ? JSON.parse(fs.readFileSync(manifestPath, 'utf8')) : null;
@@ -236,10 +240,27 @@ if (buildStartupLog) {
   assert.equal(git(['rev-parse', 'HEAD']), build.sourceRevision, 'Simulate from the delivered GIL source revision');
   assert.equal(git(['status', '--porcelain', '--untracked-files=all']), '', 'Simulate delivery from a clean checkout');
 }
-// Physical controls count toward the group allocations and combined budget.
-assert.ok(controlCount <= WIDGET_BUDGET_CAP, `Primary control count ${controlCount} exceeds ${WIDGET_BUDGET_CAP} budget!`);
-assert.ok(overlayControlCount <= OVERLAY_WIDGET_BUDGET_CAP, `Overlay control count ${overlayControlCount} exceeds ${OVERLAY_WIDGET_BUDGET_CAP} budget!`);
-assert.ok(totalControlCount <= TOTAL_WIDGET_BUDGET_CAP, `Combined control count ${totalControlCount} exceeds ${TOTAL_WIDGET_BUDGET_CAP} budget!`);
+const overlayLoaded = friendDuel ? loadNativeProject(mapPath, turtleOverlayInterface) : null;
+const overlayControlCount = overlayLoaded?.controlCount ?? 0;
+const totalControlCount = controlCount + overlayControlCount;
+assert.ok(maxChildren <= 48, `Primary container has ${maxChildren} direct children`);
+if (friendDuel) {
+  assert.ok(controlCount <= WIDGET_BUDGET_CAP, `Primary control count ${controlCount} exceeds ${WIDGET_BUDGET_CAP} budget!`);
+  assert.ok(overlayControlCount <= OVERLAY_WIDGET_BUDGET_CAP, `Overlay control count ${overlayControlCount} exceeds ${OVERLAY_WIDGET_BUDGET_CAP} budget!`);
+  assert.ok(totalControlCount <= TOTAL_WIDGET_BUDGET_CAP, `Combined control count ${totalControlCount} exceeds ${TOTAL_WIDGET_BUDGET_CAP} budget!`);
+} else {
+  assert.ok(controlCount <= SOLO_WIDGET_BUDGET_CAP,
+    `Single-root control count ${controlCount} exceeds the ${SOLO_WIDGET_BUDGET_CAP}-widget budget!`);
+  assert.throws(() => sceneSave.getClientUi({ mapPath, ui: turtleOverlayInterface }), { code: 'CLIENT_UI_NOT_FOUND' });
+  assert.ok(readback.ids.Stage && readback.ids.OverlayChrome, 'Stage and OverlayChrome must be authored under the same primary root');
+  assert.deepEqual((readback.interface.scripts ?? []).map(script => script.name ?? script), [turtleScript],
+    'Only the production entry script is attached to the authored root');
+}
+
+const authoredRoot = friendDuel ? null : {
+  mode: 'single-authored-root', name: turtleInterface, containerId: readback.containerId,
+  authoredRootId: readback.rootId, rootCount: 1, auxiliaryMounts: 0, pathFallback: false,
+};
 
 const origMount = LuaRuntime.prototype.mountScript;
 LuaRuntime.prototype.mountScript = function mountWithParams(options) {
@@ -247,18 +268,30 @@ LuaRuntime.prototype.mountScript = function mountWithParams(options) {
   return origMount.call(this, { ...options, params: scriptParameters[name] ?? {} });
 };
 
-const overlayMount = {
-  source: 'gil_readback', timing: 'late_after_entry_start', simulatedPlatformMount: true,
-  provesOfficialPlatformMount: false, pathFallback: false,
-};
+function assertScriptRoot(runtime) {
+  assert.equal(runtime.roots.length, 1, 'the runtime must have one authored root');
+  const [root] = runtime.roots;
+  assert.equal(root.prefabIndex, readback.rootId, 'Runtime root must carry the authored native GUID');
+  assert.equal(root.name, turtleInterface);
+  assert.equal(root.parent, null, 'the authored script root cannot be nested under another runtime control');
+  assert.equal(runtime.mountedScripts.length, 1);
+  assert.equal(runtime.mountedScripts[0].object, root, 'the real entry script.object must own the authored root');
+  return root;
+}
+
 function startPlaySession(proj, opts) {
   const session = simSession.startPlay(proj, opts);
-  assert.ok(session.runtimes.every(runtime => runtime.roots.length === 1
-    && runtime.logs.some(log => log.text === 'AUTO_PETS_LOBBY client_start')), 'entry must start with only Group 1');
+  for (const runtime of session.runtimes) {
+    assertScriptRoot(runtime);
+    assert.equal(runtime.logs.filter(log => log.text === 'AUTO_PETS_LOBBY client_start').length, 1);
+  }
   for (let i = 0; i < 6; i++) simSession.stepPlay(session, 1 / 60);
-  const overlaySpec = compileProject(overlayLoaded.project, [], opts.canvasId || 'pc-16-9').root;
-  for (const runtime of session.runtimes) runtime.addRoot(overlaySpec);
+  if (overlayLoaded) {
+    const overlaySpec = compileProject(overlayLoaded.project, [], opts.canvasId || 'pc-16-9').root;
+    for (const runtime of session.runtimes) runtime.addRoot(overlaySpec);
+  }
   for (let i = 0; i < 18; i++) simSession.stepPlay(session, 1 / 60);
+  if (!friendDuel) assertScriptRoot(session.runtime);
   return session;
 }
 
@@ -271,20 +304,38 @@ function countExitRequests(session) {
     name === 'AP_StageExit' || (name === 'AP_AuthAction' && Number(values[3]) === 5)).length;
 }
 
-function makeHelpers(session) {
+function makeHelpers(session, resolveRole, useView, currentView) {
   const hits = new Map();
   const paints = new Map();
   const checkpoints = new Set();
   const findControlOptional = trail => {
-    const parts = trail.split('/');
-    for (const root of session.runtime.roots) {
+    const physicalPath = resolveRole ? resolveRole(trail) : trail;
+    if (!physicalPath) return null;
+    const parts = physicalPath.split('/');
+    const roots = resolveRole ? [assertScriptRoot(session.runtime)] : session.runtime.roots;
+    for (const root of roots) {
       let node = root;
-      for (const part of parts) {
-        node = node?.children.find(c => c.name === part);
-      }
+      for (const part of parts) node = node?.children.find(c => c.name === part);
       if (node) return node;
     }
     return null;
+  };
+
+  const identify = (trail, node) => {
+    if (!resolveRole) return {};
+    const root = assertScriptRoot(session.runtime);
+    const ancestry = [];
+    let current = node;
+    while (current && current !== root) {
+      ancestry.unshift(current.name);
+      current = current.parent;
+    }
+    assert.equal(current, root, `${trail} must descend from script.object`);
+    const physicalPath = ancestry.join('/');
+    assert.equal(physicalPath, resolveRole(trail), `${trail} must use its authored parent chain`);
+    assert.equal(node.prefabIndex, readback.ids[physicalPath], `${trail} must use its exact authored GIL ID`);
+    return { rolePath: trail, physicalPath, rootId: root.prefabIndex, runtimeRootId: root.Id,
+      authoredControlId: node.prefabIndex, projectionView: currentView() };
   };
 
   const findControl = trail => {
@@ -311,33 +362,46 @@ function makeHelpers(session) {
     const r = screenRect(c);
     const hit = simSession.hitPlayControl(session, r.cx, r.cy);
     assert.equal(hit?.Id, c.Id, `Click occluded for ${trail} at (${r.cx.toFixed(1)},${r.cy.toFixed(1)}), hit=${hit?.name}`);
+    const identification = identify(trail, c);
     simSession.injectPlayPointer(session, 'down', r.cx, r.cy);
     simSession.injectPlayPointer(session, 'up', r.cx, r.cy);
     simSession.stepPlay(session, 1 / 60);
-    hits.set(trail, { path: trail, controlId: c.Id, hitId: hit.Id });
+    hits.set(`${trail}:${c.Id}`, { path: trail, controlId: c.Id, hitId: hit.Id, ...identification });
   };
 
   const readPaint = () => {
     const boxes = simSession.runtimeLayout(session);
     const painted = new Map(simSession.paintList(session, boxes).map(item => [item.id, item]));
-    return trail => painted.get(findControl(trail).Id) ?? null;
+    return trail => painted.get(findControlOptional(trail)?.Id) ?? null;
   };
   const checkPaint = trail => {
     const painted = readPaint()(trail);
     assert.ok(painted, `Expected active painted control at ${trail}`);
-    const witness = { path: trail, controlId: findControl(trail).Id, paintedId: painted.id, activeInHierarchy: true };
+    const control = findControl(trail);
+    const witness = { path: trail, controlId: control.Id, paintedId: painted.id,
+      activeInHierarchy: true, ...identify(trail, control) };
     if (painted.kind === 'textbox') {
       assert.ok(painted.text.trim() && painted.textLayout?.fits && painted.textLayout.visibleLineCount > 0,
         `Expected readable painted text at ${trail}: ${painted.text}`);
       witness.visibleLines = painted.textLayout.visibleLineCount;
+    } else if (resolveRole && painted.kind === 'image') {
+      witness.imageId = painted.imageId;
+      witness.imageType = painted.imageType;
     }
-    paints.set(trail, witness);
+    paints.set(`${trail}:${control.Id}`, witness);
+    return painted;
   };
   const checked = (id, ...paths) => {
     for (const trail of paths) checkPaint(trail);
     checkpoints.add(id);
   };
-  const semanticEvidence = () => ({ hits: [...hits.values()], paints: [...paints.values()], checkpoints: [...checkpoints] });
+  const semanticEvidence = () => {
+    const root = resolveRole && assertScriptRoot(session.runtime);
+    return {
+      ...(root ? { rootId: root.prefabIndex, runtimeRootId: root.Id } : {}),
+      hits: [...hits.values()], paints: [...paints.values()], checkpoints: [...checkpoints],
+    };
+  };
 
   function readText(trail) {
     const text = findControl(trail).text;
@@ -402,6 +466,7 @@ function makeHelpers(session) {
     } else {
       assert.notEqual(simSession.hitPlayControl(session, commitRect.cx, commitRect.cy)?.Id, commit.Id,
         'submitted naming confirmation must no longer be hit-testable');
+      if (useView) useView('battle');
       assert.equal(readText('Stage/BattleFront/PlayerTag').trim(), selected);
       checked('name_commit_once', 'Stage/BattleFront/PlayerTag');
     }
@@ -452,9 +517,12 @@ function makeHelpers(session) {
       }
     }
 
-    const overlaysVisible = findControl('Stage2/Overlays')?.visible === true;
+    const overlayPath = resolveRole ? resolveRole('Stage2/Overlays/ScrimHit')?.replace(/\/[^/]+$/, '') : 'Stage2/Overlays';
+    const overlaysVisible = resolveRole
+      ? findControlOptional('Stage2/Overlays/ScrimHit')?.active === true
+      : findControlOptional('Stage2/Overlays')?.visible === true;
     const hitLayer = overlaysVisible
-      ? activeHits.filter(h => h.trail.startsWith('Stage2/Overlays/') && !h.trail.endsWith('/ScrimHit'))
+      ? activeHits.filter(h => h.trail.startsWith(`${overlayPath}/`) && !h.trail.endsWith('/ScrimHit'))
       : activeHits;
     const overlaps = [];
     for (let i = 0; i < hitLayer.length; i++) {
@@ -530,7 +598,7 @@ function makeHelpers(session) {
   };
 
   return {
-    findControlOptional, findControl, screenRect, click, readText, checked, semanticEvidence, readPaint,
+    findControlOptional, findControl, screenRect, click, readText, checked, checkPaint, semanticEvidence, readPaint,
     startNamedBattle, auditAndCapture, assertLifeRibbon, assertFrontSignPaint, assertShopAnchor,
   };
 }
@@ -539,6 +607,307 @@ const report = [];
 const modeReceipts = {};
 const arenaByCanvas = {};
 const roomByCanvas = {};
+
+async function verifySingleRootModes() {
+  const { projection } = buildTurtleSoloLayout(turtleInterface, turtleScript);
+  const lobby = 'Stage/LobbyFront/';
+  const shop = 'Stage/ShopFront/';
+  const hud = 'Stage/TopHud/';
+  const battle = 'Stage/BattleFront/';
+  const battleMenu = 'Stage2/BattleMenu/';
+  const overlay = 'Stage2/Overlays/';
+  const tabs = 'Stage2/PetpediaFront/CodexTabs/';
+  const grid = 'Stage2/PetpediaFront/CodexGrid/';
+  const settle = 'Stage2/SettlementFront/';
+  const ranks = 'Stage2/StandingsTable/';
+  const offer = i => `Stage/OfferFront/Offer${i}/Hit`;
+  const team = i => `Stage/TeamFront/Team${i}/`;
+  const food = 'Stage/OfferFront/Food1/Hit';
+
+  for (const [mode, modeButton, modeTitle] of [
+    ['arena', 'BtnArenaHit', '单人竞技场'], ['solo_room', 'BtnRoomHit', '本地八席吃鸡'],
+  ]) {
+    const byCanvas = {};
+    for (const [canvasId, canvas] of [['pc-16-9', '1600x900'], ['mobile-16-9', '1280x720']]) {
+      const session = startPlaySession(project, { scripts, canvasId, language: 'zh-CN' });
+      let view = 'lobby';
+      const useView = next => { view = next; };
+      const { click, findControl, readText, readPaint, screenRect, checkPaint, checked,
+        auditAndCapture, startNamedBattle, semanticEvidence } = makeHelpers(
+        session, role => turtleSoloControlPath(projection, view, role), useView, () => view,
+      );
+      const painted = role => readPaint()(role);
+      const capture = async (page, title) => {
+        report.push(await auditAndCapture(`sim-${mode}-${page}-${canvas}.png`, `${mode} ${title} (${canvas})`));
+      };
+      const frame = count => {
+        for (let i = 0; i < count; i++) simSession.stepPlay(session, 1 / 60);
+      };
+      const gold = () => Number(readText(hud + 'GoldVal'));
+      const round = expected => assert.equal(readText(hud + 'RoundVal'), `第${expected}轮`);
+      const assertMode = () => assert.ok(readText(settle + 'ModeBadge').includes(modeTitle));
+      const assertBlocked = role => {
+        const control = findControl(role);
+        const { cx, cy } = screenRect(control);
+        assert.notEqual(simSession.hitPlayControl(session, cx, cy)?.Id, control.Id, `${role} must be blocked by the current modal`);
+      };
+      const clickTeam = i => click(team(i) + 'Hit');
+      const buy = (offerIndex, teamIndex) => {
+        const balance = gold();
+        click(offer(offerIndex));
+        checkPaint(shop + 'Tooltip/Header');
+        clickTeam(teamIndex);
+        assert.equal(gold(), balance - 3, 'one team placement must charge exactly one pet');
+        checkPaint(team(teamIndex) + 'AtkVal');
+      };
+      const checkModalHeader = () => assert.equal(checkPaint(overlay + 'ModalHeaderBg').imageType, 'Stretch',
+        'The retained modal header must use the original nine-slice image mode');
+      const checkStandings = () => {
+        checkModalHeader();
+        const snapshot = simSession.playSnapshot(session, { paint: true }).paint;
+        const paintIndex = role => {
+          checkPaint(role);
+          return snapshot.findIndex(item => item.id === findControl(role).Id);
+        };
+        const paper = paintIndex(overlay + 'ModalPaper');
+        assert.ok(paper < paintIndex(overlay + 'ModalHeaderBg'));
+        assert.equal(readText(overlay + 'BtnCloseLabel'), '×');
+        assert.ok(paper < paintIndex(overlay + 'BtnCloseLabel'));
+        for (let i = 1; i <= 8; i++) {
+          const rowPlate = overlay + (i === 8 ? 'NamePreviewBg' : `OverlayPlate${i}`);
+          const label = ranks + `Row${i}Text`;
+          assert.equal(readText(ranks + `Row${i}Rank`), `#${i}`);
+          const layer = paintIndex(rowPlate);
+          assert.ok(paper < layer && layer < paintIndex(label), `Standings row ${i} must paint its plate behind the text`);
+          assert.ok(Math.abs(screenRect(findControl(rowPlate)).cy - screenRect(findControl(label)).cy) < 0.01,
+            `Standings row ${i} must align with its own plate`);
+        }
+      };
+
+      const { logs } = simSession.playSnapshot(session);
+      if (buildStartupLog) assert.equal(logs.filter(log => log.text === buildStartupLog).length, 1);
+      assert.ok(painted(lobby + 'TitleText'),
+        `The shared lobby bank must paint after OnStart: ${JSON.stringify(logs.slice(-8))}`);
+      assert.equal(readText(lobby + 'TitleText'), '小动物自走棋');
+      await capture('lobby', 'Lobby');
+      click(lobby + 'BtnExitHit');
+      assert.equal(readText(overlay + 'BtnConfirmLabel'), '确认退出');
+      const exitBefore = countExitRequests(session);
+      click(overlay + 'BtnCloseHit');
+      assert.equal(countExitRequests(session), exitBefore);
+      click(lobby + modeButton);
+      useView('shop');
+      round(1);
+      assert.equal(gold(), 10);
+      assert.equal(painted(overlay + 'ModalTitle'), null);
+      checked('lobby_shop', hud + 'RoundVal');
+
+      buy(1, 1);
+      checked('buy', team(1) + 'AtkVal');
+      const foodBalance = gold();
+      const beforeStats = [readText(team(1) + 'AtkVal'), readText(team(1) + 'HpVal')];
+      click(food);
+      const aim = battle + 'SkillGlow1';
+      const reticle = findControl(aim);
+      const aimRect = screenRect(reticle);
+      assert.equal(reticle.imageId, 100203);
+      checkPaint(aim);
+      if (mode === 'solo_room') {
+        await capture('food-aim', 'Food selection reticle');
+        click(hud + 'BtnStandingsHit');
+        assert.equal(readText(overlay + 'NamePreviewText'), '存活 8/8');
+        assert.equal(readText(ranks + 'Row1Text'), '我');
+        checkStandings();
+        const heart = findControl(ranks + 'Row1Heart');
+        assert.equal(heart.Id, reticle.Id, 'standings and shop aim must use the same physical icon');
+        assert.equal(heart.imageId, 103102, 'the rank projection must replace the reticle asset');
+        checkPaint(ranks + 'Row1Heart');
+        assertBlocked(team(1) + 'Hit');
+        assert.equal(gold(), foodBalance, 'opening the drawer must not submit the selected food');
+        checked('standings', ranks + 'Row1Text', overlay + 'NamePreviewText');
+        await capture('standings', 'Eight live standings rows over Shop');
+        click(overlay + 'BtnCloseHit');
+        assert.equal(painted(ranks + 'Row1Text'), null, 'closing standings must hide every row');
+        const restored = findControl(aim);
+        assert.equal(restored.Id, reticle.Id);
+        assert.equal(restored.imageId, 100203);
+        assert.deepEqual(screenRect(restored), aimRect, 'closing standings must restore reticle geometry');
+        checked('food_aim_standings_restore', aim, hud + 'GoldVal');
+      }
+      clickTeam(1);
+      assert.equal(gold(), foodBalance - 3, 'feeding after the modal must charge the selected food exactly once');
+      const afterStats = [readText(team(1) + 'AtkVal'), readText(team(1) + 'HpVal')];
+      assert.ok(afterStats.some((value, index) => Number(value) > Number(beforeStats[index])), 'feeding must improve the actual team stats');
+      checked('feed', team(1) + 'AtkVal');
+      buy(2, 2);
+      await capture('shop', 'Restored Shop and team');
+
+      const shopBalance = gold();
+      click(hud + 'BtnCodexHit');
+      useView('petpedia');
+      assert.equal(readText(tabs + 'Heading'), '乌龟包图鉴');
+      assert.match(readText(tabs + 'CountBadge'), /106/);
+      click(grid + 'CardHit3');
+      assert.equal(readText(grid + 'DetailHeader'), '蟋蟀');
+      assert.equal(readText(shop + 'Tooltip/PreviewName'), '僵尸蟋蟀');
+      assert.equal(readText(team(1) + 'HpVal'), '3');
+      assert.equal(painted('Stage2/ShopDetail/AtkFace'), null);
+      checked('petpedia', tabs + 'Heading', grid + 'DetailHeader', shop + 'Tooltip/PreviewName');
+      await capture('petpedia', 'Petpedia with related portrait');
+      click(tabs + 'TabFoodsHit');
+      click(tabs + 'TierDie1Hit');
+      assert.match(readText(tabs + 'CountBadge'), /★1/);
+      click(tabs + 'TierDie1Hit');
+      click(grid + 'BtnNextPageHit');
+      assert.match(readText(grid + 'PageInfo'), /第 2 \/ 4 页/);
+      click(tabs + 'BtnCloseHit');
+      useView('shop');
+      assert.equal(gold(), shopBalance);
+      assert.deepEqual([readText(team(1) + 'AtkVal'), readText(team(1) + 'HpVal')], afterStats);
+      checked('shop_petpedia_return', hud + 'GoldVal', team(1) + 'AtkVal');
+      clickTeam(1);
+      checkPaint(shop + 'Tooltip/Header');
+      clickTeam(1);
+
+      click(hud + 'BtnSettingsHit');
+      assert.equal(readText(overlay + 'ModalTitle'), '设置');
+      click(overlay + 'SettingsBody/ToggleExtraHit');
+      assert.equal(readText(overlay + 'ModalTitle'), '更多设置');
+      click(overlay + 'SettingsBody/ToggleFlashHit');
+      assert.equal(readText(overlay + 'SettingsBody/ToggleFlashLabel'), '护眼弱闪：开启');
+      checked('settings', overlay + 'ModalTitle', overlay + 'SettingsBody/ToggleFlashLabel');
+      checkModalHeader();
+      await capture('settings', 'Settings and reduce flash');
+      click(overlay + 'BtnCloseHit');
+      assert.equal(painted(overlay + 'ModalTitle'), null);
+
+      click(shop + 'BtnBattleHit');
+      assert.equal(readText(overlay + 'ModalTitle'), '为你的战队命名');
+      await capture('name', 'Naming before the first battle');
+      click(overlay + 'BtnCloseHit');
+      const name = startNamedBattle(mode);
+      assert.equal(readText(battle + 'PlayerTag').trim(), name);
+      checkPaint(team(1) + 'AtkVal');
+      await capture('battle', 'Battle and its player controls');
+      frame(15);
+      click(battle + 'BtnPauseHit');
+      assert.equal(readText(battle + 'BtnPauseLabel'), '继续');
+      frame(15);
+      assert.equal(readText(battle + 'BtnPauseLabel'), '继续');
+      click(battle + 'BtnSpeedHit');
+      assert.equal(readText(battle + 'BtnSpeedLabel'), '2x 速');
+      click(battle + 'BtnNextHit');
+      assert.equal(readText(battle + 'BtnNextLabel'), '手动步');
+      checked('battle_playback', battle + 'BtnNextLabel', battle + 'BtnPauseLabel');
+      click(hud + 'BtnLobbyHit');
+      assert.equal(readText(battleMenu + 'BtnBattleReplayLabel'), '重播战斗');
+      assert.equal(readText(battleMenu + 'BtnBattleLobbyLabel'), '返回大厅');
+      assert.equal(checkPaint(battleMenu + 'MenuBg').imageType, 'Stretch');
+      checkPaint(battleMenu + 'BtnBattleReplayIcon');
+      checkPaint(battleMenu + 'BtnBattleLobbyIcon');
+      await capture('battle-menu', 'Battle menu using the shared modal controls');
+      click(battleMenu + 'BtnBattleLobbyHit');
+      assert.equal(readText(overlay + 'ModalTitle'), '返回大厅');
+      click(overlay + 'BtnCloseHit');
+      assert.equal(readText(battle + 'BtnPauseLabel'), '继续');
+      checked('battle_menu', battle + 'BtnPauseLabel');
+      click(battle + 'BtnSkipHit');
+      useView('settlement');
+      assertMode();
+      assert.equal(readText('Stage/Summary'), '第 1 轮');
+      checked('settle', settle + 'ModeBadge', 'Stage/Summary');
+      await capture('settlement', 'Round settlement');
+      click(settle + 'BtnReplayHit');
+      useView('battle');
+      assert.equal(readText(battle + 'PlayerTag').trim(), name);
+      click(battle + 'BtnSkipHit');
+      useView('settlement');
+      assert.equal(readText('Stage/Summary'), '第 1 轮');
+      checked('replay', settle + 'ModeBadge');
+      click(settle + 'BtnNextRoundHit');
+      useView('shop');
+      round(2);
+      checked('next_round', hud + 'RoundVal');
+
+      const goToLobby = () => {
+        click(hud + 'BtnLobbyHit');
+        assert.equal(readText(overlay + 'ModalTitle'), '返回大厅');
+        click(overlay + 'BtnConfirmHit');
+        useView('lobby');
+        checkPaint(lobby + 'BtnContinueLabel');
+      };
+      goToLobby();
+      click(lobby + 'BtnContinueHit');
+      useView('shop');
+      round(2);
+
+      let terminal = false;
+      for (let expected = 2; expected <= 50; expected++) {
+        round(expected);
+        const vacancy = [1, 2, 3, 4, 5].find(i => !painted(team(i) + 'AtkVal'));
+        if (vacancy && gold() >= 3) buy(1, vacancy);
+        click(shop + 'BtnBattleHit');
+        useView('settlement');
+        const instantResult = painted(settle + 'ModeBadge')?.text.includes(modeTitle);
+        if (!instantResult) {
+          useView('battle');
+          assert.equal(readText(battle + 'PlayerTag').trim(), name);
+          click(battle + 'BtnSkipHit');
+          useView('settlement');
+        }
+        assertMode();
+        assert.equal(readText('Stage/Summary'), `第 ${expected} 轮`);
+        terminal = readText(settle + 'BtnNextRoundLabel') === '再来一局';
+        if (terminal) break;
+        click(settle + 'BtnNextRoundHit');
+        useView('shop');
+      }
+      assert.ok(terminal, `${mode} did not reach a terminal match through player controls`);
+      checked('terminal', settle + 'ResultTitle');
+      await capture('finale', 'Terminal settlement');
+      if (mode === 'solo_room') {
+        click(settle + 'BtnFastForwardHit');
+        checkStandings();
+        checked('room_final_standings', ranks + 'Row1Rank', ranks + 'Row8Text');
+        await capture('final-standings', 'Eight final standings rows');
+        click(overlay + 'BtnCloseHit');
+        assert.equal(painted(ranks + 'Row1Text'), null);
+      }
+      click(settle + 'BtnNextRoundHit');
+      useView('shop');
+      round(1);
+      assert.equal(gold(), 10);
+      checked('terminal_restart', hud + 'RoundVal');
+      goToLobby();
+      click(lobby + modeButton);
+      assert.equal(readText(overlay + 'ModalTitle'), '放弃本局');
+      click(overlay + 'BtnConfirmHit');
+      useView('shop');
+      round(1);
+      assert.equal(gold(), 10);
+      assert.equal(painted(overlay + 'ModalTitle'), null);
+      checked('lobby_reopen', hud + 'RoundVal', hud + 'GoldVal');
+
+      goToLobby();
+      click(lobby + 'BtnExitHit');
+      assert.equal(readText(overlay + 'BtnConfirmLabel'), '确认退出');
+      click(overlay + 'BtnConfirmHit');
+      assert.equal(countExitRequests(session), exitBefore + 1);
+      checked('exit_signal');
+
+      const forbidden = session.server.inbound().filter(e => e.name === 'AP_GameChooseMode' || /^AP_(Room|Duel)/.test(e.name));
+      assert.deepEqual(forbidden, [], `${mode} must play without multiplayer transport`);
+      const finalSnap = simSession.playSnapshot(session, { inspect: true });
+      assert.deepEqual(finalSnap.logs.filter(l => /error/i.test(l.level)), []);
+      byCanvas[canvas] = semanticEvidence();
+      simSession.stopPlay(session);
+    }
+    modeReceipts[mode] = { ok: true, authority: mode === 'arena' ? 'local_arena' : 'local_solo_room',
+      canvases: Object.keys(byCanvas), byCanvas };
+  }
+}
+
+if (!friendDuel) await verifySingleRootModes();
 
 function playMatchToTerminal(helpers, mode, needsName) {
   const { readPaint, click, readText, startNamedBattle, checked } = helpers;
@@ -584,10 +953,10 @@ function playMatchToTerminal(helpers, mode, needsName) {
 }
 
 // === 1. Single-Player Arena on BOTH pc-16-9 (1600x900) and mobile-16-9 (1280x720) ===
-for (const cfg of [
+for (const cfg of friendDuel ? [
   { canvasId: 'pc-16-9', tag: '1600x900' },
   { canvasId: 'mobile-16-9', tag: '1280x720' },
-]) {
+] : []) {
   const session = startPlaySession(project, { scripts, canvasId: cfg.canvasId, language: 'zh-CN' });
   if (buildStartupLog) {
     const { logs } = simSession.playSnapshot(session);
@@ -1109,7 +1478,7 @@ for (const cfg of [
   simSession.stopPlay(session);
 }
 
-modeReceipts.arena = {
+if (friendDuel) modeReceipts.arena = {
   ok: true,
   authority: 'local_arena',
   canvases: ['1600x900', '1280x720'],
@@ -1134,10 +1503,10 @@ modeReceipts.arena = {
 
 // === 2. Local 1+7 AI 8-Seat Battle Royale (`solo_room`) on BOTH 1600x900 & 1280x720 (ALL builds) ===
 let soloRoomClashFrames = 0;
-for (const cfg of [
+for (const cfg of friendDuel ? [
   { canvasId: 'pc-16-9', tag: '1600x900', fullVerify: true },
   { canvasId: 'mobile-16-9', tag: '1280x720', fullVerify: false },
-]) {
+] : []) {
   const session = startPlaySession(project, { scripts, canvasId: cfg.canvasId, language: 'zh-CN' });
   assert.equal(session.mountError, null, `solo_room mountError (${cfg.tag}): ${session.mountError}`);
   for (let i = 0; i < 6; i++) simSession.stepPlay(session, 1 / 60);
@@ -1387,7 +1756,7 @@ for (const cfg of [
   simSession.stopPlay(session);
 }
 
-modeReceipts.solo_room = {
+if (friendDuel) modeReceipts.solo_room = {
   ok: true,
   authority: 'local_solo_room',
   canvases: ['1600x900', '1280x720'],
@@ -1773,7 +2142,10 @@ const receiptPayload = {
   controlCount,
   overlayControlCount,
   totalControlCount,
-  overlayMount,
+  ...(authoredRoot ? { authoredRoot } : {
+    overlayMount: { source: 'gil_readback', timing: 'late_after_entry_start', simulatedPlatformMount: true,
+      provesOfficialPlatformMount: false, pathFallback: false },
+  }),
   gilPath: mapPath,
   gilSha256: mapSha256,
   serverWireProfile: friendDuel ? 'release_exact_parity' : 'solo_full_turtle_local',

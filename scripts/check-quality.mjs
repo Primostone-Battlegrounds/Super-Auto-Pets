@@ -223,7 +223,9 @@ function nativeBudget(directory, revision) {
     throw new Error('Incomplete native Lua size evidence');
   }
   const controlCounts = [build.controlCount, build.overlayControlCount];
-  if (controlCounts.some(count => !Number.isSafeInteger(count) || count < 1) ||
+  const singleRoot = build.uiTopology?.mode === 'single-authored-root';
+  if (!Number.isSafeInteger(build.controlCount) || build.controlCount < 1 ||
+      !Number.isSafeInteger(build.overlayControlCount) || (singleRoot ? build.overlayControlCount !== 0 : build.overlayControlCount < 1) ||
       controlCounts.reduce((sum, count) => sum + count, 0) !== build.totalControlCount) {
     throw new Error('Incomplete native UI control count evidence');
   }

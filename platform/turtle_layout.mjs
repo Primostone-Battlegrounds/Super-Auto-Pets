@@ -19,6 +19,8 @@ import {
   primaryPlate,
   txt,
 } from './turtle_theme.mjs';
+import { composeTurtleSoloLayout } from './turtle_solo_layout.mjs';
+export { SOLO_WIDGET_BUDGET_CAP, serializeTurtleSoloProjection, turtleSoloControlPath } from './turtle_solo_layout.mjs';
 
 export const PORTRAIT_CAPACITIES = [44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 20, 20];
 export const WIDGET_BUDGET_CAP = 956;
@@ -793,4 +795,8 @@ export function buildTurtleOverlayLayout(interfaceName = 'AutoPetsTurtleV3Overla
       }),
     ],
   };
+}
+
+export function buildTurtleSoloLayout(interfaceName, scriptName) {
+  return composeTurtleSoloLayout(buildTurtleLayout(interfaceName, scriptName, { friendDuel: false }), buildTurtleOverlayLayout());
 }

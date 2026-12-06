@@ -9,44 +9,44 @@ local CODEX = "Stage/LobbyFront/BtnCodexHit"
 local CODEX_CLOSE = "Stage2/PetpediaFront/CodexTabs/BtnCloseHit"
 local SETTINGS = "Stage/TopHud/BtnSettingsHit"
 local PAUSE = "Stage/BattleFront/BtnPauseHit"
+local CODEX_HEADING = "Stage2/PetpediaFront/CodexTabs/Heading"
 
-local function mount_overlay(context, omitted)
-    local overlay = context:mountOverlay(omitted)
-    context:frame(0.3)
-    return overlay
+local function role(context, view, logical_path)
+    return assert(context:rolePath(view, logical_path), "unknown authored role " .. view .. ":" .. logical_path)
 end
 
-local function start_arena(new_context, overlay, omitted)
-    local context = new_context(7)
+local function tap(context, logical_path)
+    context:tap(role(context, context.client().screen, logical_path))
+end
+
+local function choose_name(context)
+    tap(context, OVERLAY .. "SettingsBody/ToggleSoundHit")
+    tap(context, OVERLAY .. "SettingsBody/ToggleShakeHit")
+end
+
+local function start_arena(new_context, omit_view, omit_role)
+    local context = new_context(7, omit_view, omit_role)
     context.env.OnStart()
-    if overlay then mount_overlay(context, omitted) end
-    context:tap(LOBBY_ARENA)
-    context:assertVisible("Stage/ShopFront")
-    context:tap("Stage/OfferFront/Offer1/Hit")
-    context:tap("Stage/TeamFront/Team1/Hit")
+    tap(context, LOBBY_ARENA)
+    context:assertVisible(role(context, "shop", REROLL))
+    tap(context, "Stage/OfferFront/Offer1/Hit")
+    tap(context, "Stage/TeamFront/Team1/Hit")
     assert(context.client():view_model().shop.team_size == 1, "buy a pet with actual clicks")
     return context
+end
+
+local function finish(context)
+    context.env.OnDestroy()
+    context:assertSingleRoot()
 end
 
 local function gold(context)
     return context.client():view_model().shop.gold
 end
 
-local function check_diagnostics(context, query)
-    local matches = 0
-    for _, line in ipairs(context.logs) do
-        if line:find(query, 1, true) then
-            assert(line:match("^AUTO_PETS_UI_DIAG op=%d+ target=%S+ phase=%S+ missing=%S+ stage2=%S+ retry=%d+ bind=%S+ reason=%S+$"),
-                "diagnostic must be one structured line")
-            matches = matches + 1
-        end
-    end
-    assert(matches == 1, "fault diagnostic must be emitted and rate-limited: " .. query)
-end
-
 local function reroll(context, error_message)
     local before = gold(context)
-    local hit, failure = pcall(context.tap, context, REROLL)
+    local hit, failure = pcall(tap, context, REROLL)
     local cost = before - gold(context)
     assert(hit and cost == 1, error_message
         .. (hit and "" or " (" .. tostring(failure) .. ")")
@@ -55,66 +55,83 @@ local function reroll(context, error_message)
 end
 
 local function cancel_picker(context)
-    context:assertVisible(OVERLAY .. "ModalTitle")
-    context:tap(CLOSE)
-    local cancelled = context.client():team_name_picker() == nil and not context:isVisible(OVERLAY .. "ModalTitle")
+    local title = role(context, "shop", OVERLAY .. "ModalTitle")
+    context:assertVisible(title)
+    context:tap(role(context, "shop", CLOSE))
+    local cancelled = context.client():team_name_picker() == nil and not context:isVisible(title)
     assert(cancelled, "cancelling naming must remove the modal and release the shop")
-    context:target(BATTLE)
+    context:target(role(context, "shop", BATTLE))
     return cancelled
 end
 
 local function close_settings(context)
-    context:assertVisible(OVERLAY .. "ModalTitle")
-    context:tap(CLOSE)
-    local closed = context.client().settings_open == false and not context:isVisible(OVERLAY .. "ModalTitle")
+    local title = role(context, "shop", OVERLAY .. "ModalTitle")
+    context:assertVisible(title)
+    context:tap(role(context, "shop", CLOSE))
+    local closed = context.client().settings_open == false and not context:isVisible(title)
     assert(closed, "visible settings close must release the shop")
-    context:target(REROLL)
+    context:target(role(context, "shop", REROLL))
     return closed
 end
 
 function cases.FI01(new_context)
-    local context = start_arena(new_context)
-    local absent = context:find("Stage2") == nil and context:find("Stage/Overlays") == nil
-    assert(absent, "Stage2 must start detached and missing controls must stay missing")
-    for _ = 1, 3 do context:tap(BATTLE) end
-    local cost = reroll(context, "FI-01: first battle without Stage2 left shop visible but reroll unusable")
-    check_diagnostics(context, "phase=mount missing=Stage2 stage2=unavailable")
-    mount_overlay(context)
-    context:tap(BATTLE)
-    local cancelled = cancel_picker(context)
-    context.env.OnDestroy()
-    return {stage2Absent = absent, rerollCost = cost, cancelledPicker = cancelled}
+    local context = start_arena(new_context, "shop", COMMIT)
+    local absent = context:find(role(context, "shop", COMMIT)) == nil
+    assert(absent, "fault must remove the authored naming confirmation")
+    local client, session = context.client(), context.client().session
+    for _ = 1, 3 do tap(context, BATTLE) end
+    assert(client:team_name_picker() == nil and client.screen == "shop" and client.session == session,
+        "FI-01: missing naming confirmation must leave the player in the usable shop without an uncommittable picker")
+    local cost = reroll(context, "FI-01: missing naming confirmation must leave one usable shop reroll")
+    finish(context)
+    local intact = start_arena(new_context)
+    tap(intact, BATTLE)
+    local cancelled = cancel_picker(intact)
+    finish(intact)
+    return {confirmationAbsent = absent, rerollCost = cost, cancelledPicker = cancelled}
 end
 
 function cases.FI02(new_context)
-    local context = start_arena(new_context)
-    context:tap(BATTLE)
-    local elapsed = 0
+    local context = start_arena(new_context, "shop", CLOSE)
+    assert(not context:find(role(context, "shop", CLOSE)), "fault must remove the authored close hit")
+    tap(context, BATTLE)
     for _ = 1, 8 do
         context:frame(0.25)
-        elapsed = elapsed + 0.25
     end
-    local cost = reroll(context, "FI-02: late Stage2 must leave a working shop during the delay")
-    mount_overlay(context)
-    context:tap(BATTLE)
-    local cancelled = cancel_picker(context)
-    context.env.OnDestroy()
-    return {delaySeconds = elapsed, rerollCost = cost, cancelledPicker = cancelled}
+    assert(context.client():team_name_picker() == nil, "FI-02: missing cancel route must not strand a naming picker")
+    local cost = reroll(context, "FI-02: missing naming close must leave a working shop after retry")
+    finish(context)
+    return {closeAbsent = true, delaySeconds = 2, rerollCost = cost}
 end
 
 function cases.FI03(new_context)
-    local context = start_arena(new_context, true, {[CODEX_CLOSE] = true})
-    assert(context:find(CODEX_CLOSE) == nil, "fault must remove the actual Codex close hit")
-    context:tap(BATTLE)
+    local context = start_arena(new_context)
+    local close_path = role(context, "petpedia", CODEX_CLOSE)
+    local operation = "AddCursorEventListener " .. close_path
+    local throws = 0
+    context.faults[operation] = function(event)
+        if event == "click" and context.client().screen == "petpedia" and throws == 0 then
+            throws = 1
+            error("injected failure registering the actual Codex close control", 0)
+        end
+    end
+    tap(context, "Stage/TopHud/BtnCodexHit")
+    assert(throws == 1, "FI-03: fault must reject the Codex close listener on its own page")
+    context.faults[operation] = nil
+    context:frame(0.3)
+    if context.client().screen == "petpedia" then context:tap(close_path) end
+    assert(context.client().screen == "shop", "FI-03: a failed Codex close must allow a return to the source shop")
+    tap(context, BATTLE)
     local cancelled = cancel_picker(context)
-    context:tap(SETTINGS)
+    tap(context, SETTINGS)
     local settings_closed = close_settings(context)
-    context.env.OnDestroy()
-    return {missingPath = CODEX_CLOSE, cancelledPicker = cancelled, settingsClosed = settings_closed}
+    finish(context)
+    return {faultPath = close_path, throws = throws, returnedToShop = true,
+        cancelledPicker = cancelled, settingsClosed = settings_closed}
 end
 
 function cases.FI04(new_context)
-    local context = start_arena(new_context, true)
+    local context = start_arena(new_context)
     for _ = 1, 3 do
         context.env.OnDisable()
         context.env.OnEnable()
@@ -122,66 +139,71 @@ function cases.FI04(new_context)
         context:frame(0.3)
     end
     context.env.OnStart()
-    context:tap(LOBBY_ARENA)
+    tap(context, LOBBY_ARENA)
     local _, max_per_event = context:listenerMetrics()
     assert(max_per_event == 1, "FI-04: repeated startup must not leave duplicate native listeners")
-    local count = context:listenerCount(REROLL, "click")
+    local count = context:listenerCount(role(context, "shop", REROLL), "click")
     assert(count == 1, "FI-04: repeated lifecycle registration duplicated the shop click")
     local cost = reroll(context, "FI-04: one real input must charge exactly one reroll")
-    context.env.OnDestroy()
+    finish(context)
     return {clickListeners = count, rerollCost = cost}
 end
 
 function cases.FI05(new_context)
-    local context = start_arena(new_context, true)
-    local old_root = assert(context:find("Stage2"))
-    context:tap(SETTINGS)
-    context:assertVisible(OVERLAY .. "ModalTitle")
-    context:unmountOverlay()
-    local replacement = mount_overlay(context)
-    local reused = old_root.id == replacement.id and old_root ~= replacement
-    assert(reused and not old_root.alive, "fault must replace a destroyed instance with the same native ID")
-    if not context.client().settings_open then context:tap(SETTINGS) end
-    local count = context:listenerCount(CLOSE, "click")
-    assert(count == 1, "FI-05: the reused native ID must have a fresh close listener")
-    local closed = close_settings(context)
-    context.env.OnDestroy()
-    return {reusedId = reused, oldAlive = old_root.alive, newClickListeners = count, settingsClosed = closed}
+    local context = start_arena(new_context)
+    local client, session = context.client(), context.client().session
+    local close, close_path = context:assertProjectedRole("shop", CLOSE)
+    local commit, commit_path = context:assertProjectedRole("shop", COMMIT)
+    assert(close ~= commit, "FI-05: authoring must expose distinct cancel and confirmation controls")
+    tap(context, BATTLE)
+    local tapped, reason = pcall(context.tap, context, close_path)
+    assert(tapped and client:team_name_picker() == nil and client.screen == "shop" and client.session == session,
+        "FI-05: the physical naming cancel must close naming without submitting the battle: " .. tostring(reason))
+    tap(context, BATTLE)
+    choose_name(context)
+    local submitted, failure = pcall(context.tap, context, commit_path)
+    assert(submitted and client.screen == "battle" and client.battle_ctrl and client.session == session,
+        "FI-05: the physical naming confirmation must submit the current team's battle exactly once: " .. tostring(failure))
+    finish(context)
+    return {distinctPhysicalHits = true, cancelKeptShop = true, confirmSubmittedBattle = true}
 end
 
 function cases.FI06(new_context)
     local context = start_arena(new_context)
-    local operation = "AfterAddCursorEventListener " .. COMMIT
+    local commit = role(context, "shop", COMMIT)
+    local operation = "AfterAddCursorEventListener " .. commit
     local throws = 0
+    tap(context, BATTLE)
+    tap(context, OVERLAY .. "SettingsBody/ToggleSoundHit")
+    assert(not context:isVisible(commit), "naming confirmation starts hidden until both words are chosen")
     context.faults[operation] = function(event)
-        if event == "click" then
+        if event == "click" and throws == 0 then
             throws = throws + 1
             error("injected failure after native registration", 0)
         end
     end
-    mount_overlay(context)
-    local failed = context:listenerCount(COMMIT, "click")
+    tap(context, OVERLAY .. "SettingsBody/ToggleShakeHit")
+    local failed = context:listenerCount(commit, "click")
     assert(throws == 1 and failed == 0, "FI-06: failed registration must remove the installed callback")
     reroll(context, "FI-06: partial overlay registration must leave the shop functional")
     context.faults[operation] = nil
-    context:frame(0.3)
-    local count = context:listenerCount(COMMIT, "click")
+    tap(context, BATTLE)
+    choose_name(context)
+    local count = context:listenerCount(commit, "click")
     assert(count == 1, "FI-06: recovered hit must have exactly one click callback")
-    context:tap(BATTLE)
     local cancelled = cancel_picker(context)
-    context.env.OnDestroy()
+    finish(context)
     return {throws = throws, failedClickListeners = failed, recoveredClickListeners = count, cancelledPicker = cancelled}
 end
 
 function cases.FI07(new_context)
-    local context = start_arena(new_context, true)
+    local context = start_arena(new_context)
     local client = context.client()
     local session = client.session
-    context:tap(BATTLE)
-    context:tap(OVERLAY .. "SettingsBody/ToggleSoundHit")
-    context:tap(OVERLAY .. "SettingsBody/ToggleShakeHit")
+    tap(context, BATTLE)
+    choose_name(context)
     local throws, submitted = 0, nil
-    context.faults["SetVisible Stage/BattleFront"] = function(visible)
+    context.faults["SetVisible " .. role(context, "battle", PAUSE)] = function(visible)
         if visible and throws == 0 then
             throws = throws + 1
             assert(client.screen == "battle", "fault must run after battle submission")
@@ -189,51 +211,52 @@ function cases.FI07(new_context)
             error("injected first battle projection failure", 0)
         end
     end
-    context:tap(COMMIT)
+    context:tap(role(context, "shop", COMMIT))
     local retained = client.session == session and client.screen == "battle"
     assert(throws == 1 and retained, "FI-07: successful battle submission must survive the projection fault")
     context:frame(0.3)
-    context:assertVisible("Stage/BattleFront")
-    context:tap(PAUSE)
+    tap(context, PAUSE)
     local paused = client:battle_frame_view_model().paused
     assert(paused == true and client.session == session and client.battle_ctrl == submitted,
         "FI-07: recovered battle pause must work on the originally submitted battle")
-    context.env.OnDestroy()
+    finish(context)
     return {throws = throws, retainedSession = retained, playbackPaused = paused}
 end
 
 function cases.FI08(new_context)
     local context = new_context(7)
     context.env.OnStart()
-    mount_overlay(context)
+    local page = role(context, "petpedia", CODEX_HEADING)
+    local close = role(context, "petpedia", CODEX_CLOSE)
+    local arena = role(context, "lobby", LOBBY_ARENA)
     local throws = 0
-    local operation = "SetVisible Stage2/PetpediaFront"
+    local operation = "SetVisible " .. page
     context.faults[operation] = function(visible)
-        if visible then
+        if visible and context.client().screen == "petpedia" then
             throws = throws + 1
             error("injected failure midway through Codex projection", 0)
         end
     end
-    context:tap(CODEX)
+    tap(context, CODEX)
     assert(throws == 1, "FI-08: the requested page must reach the failing platform write")
     for _ = 1, 8 do context:frame(0.25) end
-    if context.client().screen == "petpedia" then context:tap(CODEX_CLOSE) end
-    local returned = context.client().screen == "lobby" and context:isVisible("Stage/LobbyFront")
+    if context.client().screen == "petpedia" then context:tap(close) end
+    local returned = context.client().screen == "lobby" and context:isVisible(arena)
     assert(returned, "FI-08: the player must recover from the interrupted page")
     context.faults[operation] = nil
-    context:tap(CODEX)
-    context:assertVisible("Stage2/PetpediaFront")
-    context:tap(CODEX_CLOSE)
-    local close_works = context.client().screen == "lobby" and context:isVisible("Stage/LobbyFront")
+    tap(context, CODEX)
+    context:assertVisible(page)
+    context:tap(close)
+    local close_works = context.client().screen == "lobby" and context:isVisible(arena)
     assert(close_works, "FI-08: Codex close must work in a fresh interaction")
-    context:target(LOBBY_ARENA)
-    context.env.OnDestroy()
+    context:target(arena)
+    finish(context)
     return {throws = throws, returnedToLobby = returned, codexCloseWorks = close_works}
 end
 
 function cases.FI09(new_context)
-    local context = start_arena(new_context, true)
-    local operation = "SetAnchoredPosition " .. OVERLAY .. "ModalTitle"
+    local context = start_arena(new_context)
+    local operation = "SetAnchoredPosition " .. role(context, "shop", OVERLAY .. "ModalTitle")
     local throws = 0
     context.faults[operation] = function()
         if context.client():team_name_picker() then
@@ -241,43 +264,55 @@ function cases.FI09(new_context)
             error("injected persistent naming projection failure", 0)
         end
     end
-    context:tap(BATTLE)
+    tap(context, BATTLE)
     for _ = 1, 8 do context:frame(0.25) end
     assert(throws > 0, "FI-09: persistent projection fault must reach the active picker")
     local cost = reroll(context, "FI-09: persistent naming failure left no usable recovery route")
     context.faults[operation] = nil
-    context:tap(BATTLE)
+    tap(context, BATTLE)
     local cancelled = cancel_picker(context)
-    context.env.OnDestroy()
+    finish(context)
     return {throws = throws, rerollCost = cost, cancelledPicker = cancelled}
 end
 
 function cases.FI10(new_context)
-    local context = start_arena(new_context, true)
+    local context = new_context(7)
+    context.env.OnStart()
     local client = context.client()
-    context:tap(BATTLE)
-    local old, event = context:press(CLOSE)
-    local delayed = assert(old.listeners.click[1], "capture native click queued before the overlay was replaced")
-    context:unmountOverlay()
-    mount_overlay(context)
-    if client:team_name_picker() then cancel_picker(context) end
-    context:tap(BATTLE)
+    tap(context, CODEX)
+    local physical_close = role(context, "petpedia", CODEX_CLOSE)
+    local card_path = role(context, "petpedia", "Stage2/PetpediaFront/CodexGrid/CardLabel4")
+    local card = context:assertVisible(card_path)
+    assert(type(card.text) == "string" and card.text ~= "", "Codex must project live card text before leaving")
+    local old, event = context:press(physical_close)
+    local delayed = assert(old.listeners.click[1], "capture a queued click from the visible Codex control")
+    context:tap(physical_close)
+    assert(client.screen == "lobby", "Codex must return to its actual source before opening a new page")
+    tap(context, LOBBY_ARENA)
+    tap(context, "Stage/OfferFront/Offer1/Hit")
+    tap(context, "Stage/TeamFront/Team1/Hit")
+    tap(context, BATTLE)
     local picker, session = assert(client:team_name_picker()), client.session
+    local title = role(context, "shop", OVERLAY .. "ModalTitle")
+    context:assertVisible(title)
     delayed(event)
     local retained = client:team_name_picker() == picker and client.session == session
-    assert(retained, "FI-10: delayed native callback must not cancel the new picker or change the session")
+        and client.screen == "shop" and context:isVisible(title)
+    assert(retained, "FI-10: a Codex callback queued before the page changed must keep the new shop naming view and session")
+    assert(not context:isVisible(card_path), "FI-10: the old Codex card projection must be physically hidden in shop naming")
     local cancelled = cancel_picker(context)
-    context.env.OnDestroy()
-    return {staleDelivered = 1, pickerRetained = retained, cancelledPicker = cancelled}
+    finish(context)
+    return {staleDelivered = 1, pickerRetained = retained, cancelledPicker = cancelled, priorProjectionHidden = true}
 end
 
 function cases.FI11(new_context)
-    local context = start_arena(new_context, true)
-    local target, event = context:press(REROLL)
+    local context = start_arena(new_context)
+    local reroll_path = role(context, "shop", REROLL)
+    local target, event = context:press(reroll_path)
     local attempts = 0
-    context.faults["SetVisible " .. REROLL] = function(visible)
-        if visible and attempts == 0 then
-            local current_hit = context:target(REROLL)
+    context.faults["SetText " .. role(context, "shop", "Stage/TopHud/GoldVal")] = function()
+        if attempts == 0 then
+            local current_hit = context:target(reroll_path)
             assert(current_hit == target, "FI-11: reentrant click must still reach the real shop control")
             attempts = attempts + 1
             context:emit(current_hit, "click", event)
@@ -287,15 +322,15 @@ function cases.FI11(new_context)
     context:emit(target, "click", event)
     local cost = before - gold(context)
     assert(attempts == 1 and cost == 1, "FI-11: recursive click during projection must charge exactly one reroll")
-    context:assertVisible("Stage/ShopFront")
-    context:target(BATTLE)
-    context.env.OnDestroy()
+    context:assertVisible(reroll_path)
+    context:target(role(context, "shop", BATTLE))
+    finish(context)
     return {reentrantAttempts = attempts, rerollCost = cost}
 end
 
 function cases.FI12(new_context)
-    local context = start_arena(new_context, true)
-    local operation = "AddCursorEventListener " .. CLOSE
+    local context = start_arena(new_context)
+    local operation = "AddCursorEventListener " .. role(context, "shop", CLOSE)
     local throws = 0
     context.faults[operation] = function(event)
         if event == "click" and context.client():team_name_picker() then
@@ -303,41 +338,42 @@ function cases.FI12(new_context)
             error("injected failed dynamic naming close listener", 0)
         end
     end
-    context:tap(BATTLE)
+    tap(context, BATTLE)
     assert(throws == 1, "FI-12: the naming close callback registration must fail")
     for _ = 1, 8 do context:frame(0.25) end
     if context.client():team_name_picker() then cancel_picker(context) end
     local cost = reroll(context, "FI-12: player must retain a safe shop interaction after close registration fails")
     context.faults[operation] = nil
-    context:tap(BATTLE)
+    tap(context, BATTLE)
     local cancelled = cancel_picker(context)
-    context.env.OnDestroy()
+    finish(context)
     return {throws = throws, rerollCost = cost, cancelledPicker = cancelled}
 end
 
 function cases.measure(new_context)
-    local context = start_arena(new_context, true)
-    local shop = "Stage/ShopFront"
-    local before = context.projections[shop]
+    local context = start_arena(new_context)
+    local shop = role(context, "shop", "Stage/TopHud/GoldVal")
+    local before = assert(context.textWrites[shop], "shop balance must be physically projected")
     reroll(context, "metrics fixture requires one actual reroll")
-    local after_action = context.projections[shop]
+    local after_action = context.textWrites[shop]
     local registered, per_event = context:listenerMetrics()
     local root_reads = context.rootReads
     for _ = 1, 120 do context:frame(1 / 60) end
-    local idle_draws = context.projections[shop] - after_action
+    local idle_draws = context.textWrites[shop] - after_action
     local idle_reads = context.rootReads - root_reads
     local after_idle, after_max = context:listenerMetrics()
     assert(after_idle == registered and after_max == per_event and per_event == 1,
         "idle updates must preserve a single native listener per control and event")
     assert(after_action - before == 1 and idle_draws == 0,
         "one reroll must project once and an idle shop must not project")
-    assert(idle_reads <= 8, "idle root discovery must stay at its bounded cadence")
-    context.env.OnDestroy()
+    assert(idle_reads == 0, "idle single-root operation must not discover other roots")
+    finish(context)
     local after_destroy = context:listenerMetrics()
     assert(after_destroy == 0, "destroy must release all native cursor listeners")
     return {
         idleFrames = 120, rerollProjections = after_action - before, idleProjections = idle_draws,
-        idleRootReads = idle_reads, liveCursorListeners = registered, maxListenersPerEvent = per_event,
+        idleRootReads = idle_reads, crossRootCalls = context.crossRootCalls,
+        liveCursorListeners = registered, maxListenersPerEvent = per_event,
         cursorListenersAfterDestroy = after_destroy,
     }
 end

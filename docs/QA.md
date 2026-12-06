@@ -5,9 +5,9 @@
 | 验收层 | 证据 |
 | --- | --- |
 | 规则与源码 | 精确分支 SHA、两版 Lua 运行日志和确定性回放。 |
-| 严格 Host | 同源布局树、Lua 5.3/5.4 各自的 `arena`、`solo_room` 玩家流程、FI-01 至 FI-12 恢复或降级观察，以及空闲投影和监听生命周期。 |
-| Simulator | 固定 Beyond Simulator 实际执行同包回读 Lua，保留两种模式各画幅的命中 ID、有效父链绘制 ID、流程检查点和对应抓图。真实 GIL 的第二组由模拟平台在入口启动后挂载。 |
-| 原生 GIL | 工具版本、隔离样本、构建结果和读回的 Lua/布局绑定。 |
+| 严格 Host | 同源单根布局树、Lua 5.3/5.4 各自的 `arena`、`solo_room` 玩家流程、FI-01 至 FI-12 恢复或降级观察，以及空闲投影和监听生命周期。 |
+| Simulator | 固定 Beyond Simulator 实际执行同包回读 Lua。单人包从唯一原生根加载，在两模式各画幅记录实际控件路径、命中和绘制 ID、可见文本、流程检查点及抓图，辅助挂载次数为零。 |
+| 原生 GIL | 工具版本、隔离样本、真实容器与根 ID、控件上限、回读 Lua 的实际交互观察、布局与脚本绑定。 |
 | 官方客户端 | PC、手机按同包记录设备、客户端版本、输入、画面、日志和结果。仅在正式配置启用好友 1v1 时记录对应多人对局。 |
 
 旧离线绘图用于调试 GIL 控件树。每个候选包的 `ACCEPTANCE.json` 标注各层证据和待验项。成品验收使用 `node scripts/acceptance-gate.mjs <package> --require-go`。
@@ -40,7 +40,7 @@ REASONS Canvas 的七维及分级以 Owner 原始模板为唯一权威，按以�
 
 高风险原生交互变更遵守以下验证规则。
 
-- 测试 Host 按 GIL 或同源布局创建控件。缺失查询返回空值，第二组按场景挂载，旧容器失效和 ID 复用保留真实生命周期约束。
+- 测试 Host 按 GIL 或同源布局创建控件。缺失查询返回空值。单人正常流程使用唯一原生根，无法通过辅助挂载、跨根 API 或旧路径回退补齐功能。失效实例和 ID 复用继续按可重复实测的生命周期约束验证。
 - 核心 UI 变更须证明目标页面及父链有效、关键控件可命中、每次有效点击产生唯一预期结果，玩家随即可以继续操作。
 - 严重逃逸缺陷保留永久预防回归。记录旧代码首个失败的功能断言、修复代码正常流程与注入故障的恢复结果。
 - 高风险运行时变更合入前，独立审查者在临时 worktree 故意破坏关键保护并看到对应断言复红。交付门禁也用候选指纹正确、语义失败或漏项的证据单独验证拒绝。
@@ -51,7 +51,11 @@ REASONS Canvas 的七维及分级以 Owner 原始模板为唯一权威，按以�
 
 `Game delivery` 在推送到 `develop` 且涉及 [工作流 `paths-ignore`](../.github/workflows/game-delivery.yml) 之外的路径时，按 `platform/product-release.json` 自动构建一次隔离 GIL，使用同一份文件做原生回读与下载校验。`CHANGELOG.md`、Backlog 与交付说明的纯文档变更跳过自动出包。有效的 Proposed 或 Active 实建设计均可出包，清单绑定和设计指纹随包记录。工作流以 `super-auto-pets-v<版本>-<buildId>.gil` 上传原始 GIL，并用同次工件 ID 回下载。Summary 提供下载链接、Git SHA、GIL SHA-256、`buildId` 和登录要求。同次运行的 `game-evidence-<buildId>` 工件保留 `BUILD.json`、`ACCEPTANCE.json`、`SHA256SUMS`、下载回执 `DOWNLOAD.json`、各层验证记录和夹具许可。工程全量校验时，将同次下载的 GIL 复制为工程证据目录根部的 `super-auto-pets.gil`，再运行 `sha256sum --strict -c SHA256SUMS`。[固定下载入口](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/actions/workflows/game-delivery.yml?query=branch%3Adevelop)
 
-交付回执需包含该源码完整 64 种子双 Lua 对拍、两版严格 Host 的两模式流程与全部 FI 观察、同包原生回读和 Beyond 双画幅命中与投影。`record-acceptance.mjs` 核验原始结果后收录，`acceptance-gate.mjs --delivery` 在传输前重新校验包内同一证据。候选在工程验证后可用于同包官方试玩，封版继续由 `--require-go` 核对官方设备与 Owner 裁决。
+交付回执需包含该源码完整 64 种子双 Lua 对拍、两版严格 Host 的两模式流程与全部 FI 观察、同包原生回读和 Beyond 双画幅命中与投影。单人 GIL 的原生回读证明唯一控件组、最多 996 个控件，并且不含 Stage2 探针。图鉴从商店切回、食品瞄准与实时榜切换、从大厅重开的实跑记录随包核验。独立复核在临时 worktree 分别破坏必要控件、输入绑定和共享页面复位，失败必须能定位到实际功能断言。
+
+`record-acceptance.mjs` 核验原始结果后收录，`acceptance-gate.mjs --delivery` 在传输前重新校验包内同一证据。工程验证完成后，使用同包官方试玩。`--require-go` 读取 PC 和手机的原始 `AUTO_PETS_BUILD` 行以及 `device-review` 的逐项观察。Agent 记录 `candidate`（源码 SHA、buildId、GIL SHA-256）、`runId` 与 `observations`，各项记录可见、真实命中、后续可操作和对应包内 `official-capture`。覆盖图鉴、设置、两模式的命名取消与确认、竞技场战斗结算、1+7 最终榜及回大厅重开。Owner 收到最小操作清单并回传原始日志和短片即可。
+
+Stage2 历史故障在已交付双组 GIL 存在时仍于官方客户端出现，记录显示第二组不可用，官服底层原因仍未证实。单人正式路线撤销跨组依赖。隔离探针的身份与原始官服日志独立归档，正式候选使用自己的同包 PC、手机验收及 Owner 裁决。
 
 在隔离环境可分别构建并回读校验两档配置（共享同一关卡 GUID）：
 - 单人正式候选（`friendDuel: false`，`1..1` 人，`arena` + `solo_room`）：`MILIASTRA_ALLOW_LIVE_WRITE=0 node tests/native/verify-turtle-native.mjs <MCP> <隔离工作目录> lua5.3 <新候选目录> --solo`（兼容别名 `--formal`）。

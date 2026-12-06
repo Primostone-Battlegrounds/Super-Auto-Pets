@@ -19,6 +19,7 @@ local AUDIO_CYCLE = {all = "sfx", sfx = "mute", mute = "all"}
 local root, stage, app, raw_client, pool, audio, online_ctl, achievements_tracker
 local overlay_root, overlay_probe_at, overlay_probes = nil, 0, 0
 local poll_overlay_stage, require_overlay
+local single_root
 local render_retries, render_attempt = 0, 0
 local rendering, dispatching, redraw_pending, enabled = false, false, false, false
 local operation, first_failure, diagnostic_times = 0, nil, {}
@@ -34,6 +35,9 @@ local press_pops = {}
 local PRESS_POP_DURATION = 0.12
 
 local function diagnostic(phase, path, binding, reason, target)
+    -- BEGIN SOLO SINGLE ROOT
+    if single_root and path then path = path:gsub("^Stage2", "OverlayChrome") end
+    -- END SOLO SINGLE ROOT
     first_failure = first_failure or reason
     local key = phase .. ":" .. (binding or "-")
     if idle_clock < (diagnostic_times[key] or -1) then return end
@@ -458,18 +462,18 @@ local function project(vm)
     local ov_open = overlay_open()
     if scr == "lobby" then
         ui_overlays.render_lobby(stage, pool, vm, idle_clock, online_ctl and online_ctl.lobby_view() or nil, lobby_unavailable)
-        local front = stage:GetChild("LobbyFront")
+        local front = common.opt_child(stage, "LobbyFront")
         if solo_terminal_exit then
             common.set_btn_vis(front, "BtnArena", false)
             common.set_btn_vis(front, "BtnRoom", false)
             common.set_btn_vis(front, "BtnExit", solo_terminal_exit.retry)
-            common.set_ui_text(front:GetChild("BtnExitLabel"), "重试退出", "button")
-            front:GetChild("LobbyTip").text = solo_terminal_exit.retry
+            common.set_ui_text(common.opt_child(front, "BtnExitLabel"), "重试退出", "button")
+            common.opt_child(front, "LobbyTip").text = solo_terminal_exit.retry
                 and "未能确认退出请求是否送达，可重试退出。"
                 or "正在结束关卡。"
         elseif solo_exit_failed_session and solo_exit_failed_session == raw_client.session then
             common.set_btn_vis(front, "BtnExit", true)
-            front:GetChild("LobbyTip").text = "退出请求未发送，请重试退出。"
+            common.opt_child(front, "LobbyTip").text = "退出请求未发送，请重试退出。"
         end
     elseif scr == "shop" then
         -- P1-7: normalize food_offset on round change or empty food page
@@ -545,6 +549,25 @@ local function project(vm)
     return true, coach_active
 end
 
+-- BEGIN SOLO SINGLE ROOT
+local function abort_single_root()
+    if not single_root then return end
+    single_root.abort()
+    if pool then safe_call("portrait:discard_projection", pool.clear_all) end
+end
+-- END SOLO SINGLE ROOT
+
+local function paint(vm)
+    -- BEGIN SOLO SINGLE ROOT
+    if single_root then single_root.begin(vm, standings_open, raw_client.session) end
+    -- END SOLO SINGLE ROOT
+    local drawn, coach = project(vm)
+    -- BEGIN SOLO SINGLE ROOT
+    if single_root and drawn then single_root.finish() end
+    -- END SOLO SINGLE ROOT
+    return drawn, coach
+end
+
 local function cancel_unpainted_view()
     local changed = overlay_open() or raw_client.battle_menu_open or raw_client.screen == "petpedia"
     if not changed then return false end
@@ -572,9 +595,12 @@ local function refresh_all(retry)
         remember(stage, {"TopHud"})
         remember(overlay_root, {"Overlays", "PetpediaFront", "SettlementFront", "BattleMenu", "StandingsTable", "StandingsCrown"})
         vm = app.view_model()
-        return project(vm)
+        return paint(vm)
     end)
     if not ok or not drawn then
+        -- BEGIN SOLO SINGLE ROOT
+        abort_single_root()
+        -- END SOLO SINGLE ROOT
         diagnostic("render", nil, nil, ok and "projection prerequisites unavailable" or drawn)
         for _, prior in ipairs(saved) do
             local node = prior[1]
@@ -588,8 +614,13 @@ local function refresh_all(retry)
         end
         local recovered, recover = pcall(cancel_unpainted_view)
         if recovered and recover then
-            ok, drawn, coach = pcall(function() vm = app.view_model(); return project(vm) end)
-            if not ok or not drawn then diagnostic("recover", nil, nil, ok and "fallback projection unavailable" or drawn) end
+            ok, drawn, coach = pcall(function() vm = app.view_model(); return paint(vm) end)
+            if not ok or not drawn then
+                -- BEGIN SOLO SINGLE ROOT
+                abort_single_root()
+                -- END SOLO SINGLE ROOT
+                diagnostic("recover", nil, nil, ok and "fallback projection unavailable" or drawn)
+            end
         end
         -- The requested view still failed even if the safe fallback painted.
         redraw_pending = not (recovered and recover and ok and drawn)
@@ -1373,7 +1404,7 @@ end
 local overlay_bindings_incomplete
 poll_overlay_stage = function(recheck)
     overlay_probe_at = idle_clock + 0.25
-    local s2 = common.refresh_overlay_stage(stage)
+    local s2 = common.refresh_overlay_stage(stage, single_root and single_root.overlay)
     local changed = (s2 or overlay_root) and not same_control(overlay_root, s2)
     if changed then
         unbind_all(overlay_bindings)
@@ -1404,7 +1435,7 @@ local OVERLAY_REQUIRED = {
 }
 
 require_overlay = function(capability, recheck)
-    if recheck then poll_overlay_stage(true); overlay_probes = 16 end
+    if recheck then poll_overlay_stage(true); overlay_probes = single_root and 0 or 16 end
     if not overlay_root or not common.is_displayed(overlay_root) then
         diagnostic("mount", "Stage2", "discover", "overlay root unavailable", capability)
         return false
@@ -1575,8 +1606,7 @@ local function wire_all()
         play_battle_cues(cues, is_champ)
     end)
 
-    -- Group 2 Overlay Stage (Settlement, BattleMenu, Petpedia, Overlays)
-    overlay_probes = 16
+    overlay_probes = single_root and 0 or 16
     poll_overlay_stage(true)
 end
 
@@ -1584,6 +1614,13 @@ function OnStart()
     if stage then OnDestroy() end
     root = script.object
     stage = root:GetChild("Stage")
+    -- BEGIN SOLO SINGLE ROOT
+    if client_pkg.solo_projection then
+        single_root = client_pkg.ui_single_root.new(root, client_pkg.solo_projection)
+        stage = single_root.stage
+        common.refresh_overlay_stage(stage, single_root.overlay)
+    end
+    -- END SOLO SINGLE ROOT
     enabled = true
     script:EnableUpdate(true)
     print("AUTO_PETS_LOBBY client_start")
@@ -1627,6 +1664,9 @@ end
 
 function OnDisable()
     enabled = false
+    -- BEGIN SOLO SINGLE ROOT
+    abort_single_root()
+    -- END SOLO SINGLE ROOT
     clear_confirm_hit()
     clear_close_hit()
     unbind_all(bindings)
@@ -1728,6 +1768,7 @@ function OnDestroy()
     rendering, dispatching, redraw_pending = false, false, false
     operation, first_failure, diagnostic_times = 0, nil, {}
     common.refresh_overlay_stage()
+    single_root = nil
     if pool then pool.clear_all() end
     app, raw_client, pool, audio, online_ctl, achievements_tracker, stage, root = nil, nil, nil, nil, nil, nil, nil, nil
 end
