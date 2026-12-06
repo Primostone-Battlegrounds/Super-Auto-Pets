@@ -333,6 +333,9 @@ local function render_standings_table(stage, rows, opts)
                 pcall(function() name.fontColor = row_ink end)
             end
             local rank_text = not r.rank_unknown and r.rank and ("#" .. r.rank) or "—"
+            -- BEGIN SOLO SINGLE ROOT
+            if opts.hide_unplaced and not r.place then rank_text = "—" end
+            -- END SOLO SINGLE ROOT
             if rank then
                 -- Keep the real rank as text for inspection; the crown covers it in the view.
                 rank.text = rank_text
@@ -520,7 +523,8 @@ function M.render_settlement(stage, pool, vm)
     local is_loss = (show_ended and not show_victory) or s.outcome == "loss"
     local is_win = (not show_victory) and (s.outcome == "win")
     -- BEGIN SOLO SINGLE ROOT
-    if inline and show_ended then is_loss, is_win = not show_victory, false end
+    local survived_room_limit = inline and s.room_ended and s.reason == "round_limit" and (s.lives or 0) > 0 and not show_victory
+    if inline and show_ended then is_loss, is_win = not show_victory and not survived_room_limit, false end
     -- END SOLO SINGLE ROOT
     local is_bye = s.bye == true
 
@@ -555,9 +559,15 @@ function M.render_settlement(stage, pool, vm)
             local icon_id = favored and (show_ended and s.mode == "solo_room" and common.ICON_ID.crown or common.ICON_ID.win_mark)
                 or (is_loss and (s.mode == "solo_room" and show_ended and common.ICON_ID.skull or common.ICON_ID.heart_mono))
                 or (is_bye and 103139 or common.ICON_ID.star)
+            -- BEGIN SOLO SINGLE ROOT
+            if survived_room_limit then icon_id = 103139 end
+            -- END SOLO SINGLE ROOT
             emblem:SetImage(Enum.ImageSource.StaticReference, icon_id)
         end
         emblem.imageColor = is_loss and C_BTN_DANGER or (show_ended and s.mode == "solo_room" and C_BTN_CHAMPION or C_TEXT_INK)
+        -- BEGIN SOLO SINGLE ROOT
+        if survived_room_limit then emblem.imageColor = C_TEXT_INK end
+        -- END SOLO SINGLE ROOT
         ivis(emblem, true)
     end
     if is_loss and not (show_ended and s.mode == "solo_room") then
@@ -644,6 +654,7 @@ function M.render_settlement(stage, pool, vm)
     -- BEGIN SOLO SINGLE ROOT
     standings_opts.visible, standings_opts.inline = inline, inline
     standings_opts.local_room, standings_opts.room_ended = inline, s.room_ended
+    standings_opts.hide_unplaced = inline and show_ended and not s.room_ended
     -- END SOLO SINGLE ROOT
     render_standings_table(stage, s.standings, standings_opts)
 

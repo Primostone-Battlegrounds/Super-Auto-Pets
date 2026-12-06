@@ -15,7 +15,7 @@ local function node()
             return children[name]
         end,
         SetActive = noop,
-        SetImage = noop,
+        SetImage = function(self, _, id) self.imageId = id end,
         SetVisible = function(self, value) self.visible = value end,
         SetAnchoredPosition = function(self, x) self.x = x end,
         SetSizeDelta = function(self, width) self.w = width end,
@@ -161,7 +161,15 @@ solo_vm.settlement.outcome = "loss"
 recent[1].active, recent[1].place = false, 1
 overlays.render_settlement(stage, pool, solo_vm)
 assert(semantic_text(st:GetChild("Row1Life")) == "4 · 负", "a terminal champion remains distinct from a recently lost round")
-assert(stage:GetChild("SettlementBase"):GetChild("EmblemIcon").imageColor == common.hex(common.THEME.cta_champion))
+local emblem = stage:GetChild("SettlementBase"):GetChild("EmblemIcon")
+assert(emblem.imageId == common.ICON_ID.crown and emblem.imageColor == common.hex(common.THEME.cta_champion))
+solo_vm.settlement.victory, solo_vm.settlement.reason, solo_vm.settlement.lives = false, "round_limit", 4
+overlays.render_settlement(stage, pool, solo_vm)
+assert(emblem.imageId == 103139 and emblem.imageColor == common.hex(common.THEME.ink),
+    "a ranked survivor of the round limit must show the closing emblem rather than a skull")
+solo_vm.settlement.lives = 0
+overlays.render_settlement(stage, pool, solo_vm)
+assert(emblem.imageId == common.ICON_ID.skull, "actual elimination must still show the skull")
 
 -- Verify server friend_duel hides unknown wins cleanly instead of fabricating 0 wins
 overlays.render_overlays(stage, {

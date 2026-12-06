@@ -925,6 +925,10 @@ local function cp2b_solo_eliminated_and_arena_standings_guard()
         "eliminated player must see 再来一局, never 下一轮")
     assert(node("SettlementFront/BtnFastForwardHit").active == true)
     assert(semantic_text(node("SettlementFront/BtnFastForwardLabel")) == "快进查看房间最终排行")
+    for i, row in ipairs(set.standings) do
+        local expected = row.place and ("#" .. row.place) or "—"
+        assert(node("StandingsTable/Row" .. i .. "Rank").text == expected)
+    end
     local snap_before = app.raw.session.lineup_snapshot
     click("SettlementFront/BtnFastForwardHit")
     check_errors()
