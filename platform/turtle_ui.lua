@@ -802,8 +802,27 @@ local function dispatch(path, fn)
         dispatching = false
         return false
     end
+    -- BEGIN SOLO SINGLE ROOT
+    local entering_battle = single_root and raw_client.screen == "shop"
+        and (path == "ShopFront/BtnBattleHit" or path == "Overlays/NameCommitHit")
+    -- END SOLO SINGLE ROOT
     local ok, accepted = pcall(fn)
     if not ok then diagnostic("dispatch", path, nil, accepted) end
+    -- BEGIN SOLO SINGLE ROOT
+    if entering_battle and ok and accepted ~= false and raw_client.screen == "battle" and require_overlay("curtain", false) then
+        local shift = {elapsed = 0, owner = raw_client.session, battle = true}
+        page_phase.shift = shift
+        local covered = safe_call("battle:curtain", function()
+            single_root.hold_inputs(shift)
+            ui_overlays.render_curtain(overlay_root, 0, true)
+        end)
+        if covered then
+            dispatching = false
+            return true
+        end
+        page_phase.shift = nil
+    end
+    -- END SOLO SINGLE ROOT
     local drawn = refresh_all()
     dispatching = false
     return ok and accepted ~= false and drawn
@@ -1927,7 +1946,7 @@ local function tick_page_phase(delta)
             refresh_all()
         elseif not shift.committed and shift.elapsed >= CURTAIN_CLOSE then
             shift.committed, shift.elapsed = true, 0
-            if raw_client.screen == "settlement" then
+            if not shift.battle and raw_client.screen == "settlement" then
                 local ok, _, notice = app.next_round()
                 if ok and notice and raw_client.screen == "shop" then
                     notice.owner = shift.owner

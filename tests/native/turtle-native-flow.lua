@@ -42,6 +42,20 @@ local function play_mode(new_context, mode, lobby_hit)
         assert(battle.frame.poses[left.uid].dx < 0 and battle.frame.poses[right.uid].dx > 0,
             "the first paint must place both sides at their entry positions before the timeline advances")
     end
+    local function reveal_battle()
+        assert(view().screen == "battle" and view().battle.elapsed_ms == 0,
+            "matching commits immediately at the existing opening pose")
+        visible(OVERLAY .. "ScrimHit")
+        local pause_hit = physical(BATTLE .. "BtnPauseHit")
+        assert(not pcall(context.target, context, pause_hit), "the previous page's hits cannot enter the opening")
+        context:frame(0.15)
+        context:frame(0.02)
+        visible(OVERLAY .. "OverlayPlate1")
+        assert(not pcall(context.target, context, pause_hit), "playback stays blocked while the curtain opens")
+        context:frame(0.18)
+        hidden(OVERLAY .. "ScrimHit")
+        assert(view().battle.elapsed_ms == 0, "the curtain must not hide the real opening beat")
+    end
     local function standings_panel()
         visible(OVERLAY .. "ModalPaper")
         visible(OVERLAY .. "ModalHeaderBg")
@@ -256,6 +270,7 @@ local function play_mode(new_context, mode, lobby_hit)
     tap(commit_path)
     hidden(commit_path)
     assert(not pcall(context.target, context, commit_authored), "a repeated confirmation must not hit after battle starts")
+    reveal_battle()
     assert(text(BATTLE .. "PlayerTag"):match("^%s*(.-)%s*$") == name and view().team_name == name)
     assert(view().screen == "battle" and view().battle.active and view().battle.round == 1)
     initial_entry_pose()
@@ -370,7 +385,12 @@ local function play_mode(new_context, mode, lobby_hit)
             tap(slot(shop.team_size + 1))
         end
         tap(SHOP .. "BtnBattleHit")
-        if view().screen == "battle" then tap(BATTLE .. "BtnSkipHit") end
+        if view().screen == "battle" then
+            reveal_battle()
+            tap(BATTLE .. "BtnSkipHit")
+        else
+            hidden(OVERLAY .. "ScrimHit")
+        end
         assert(view().settlement.round == expected and text("Stage/Summary") == "第 " .. expected .. " 轮")
         if view().settlement.ended then break end
         advance_round(expected + 1)

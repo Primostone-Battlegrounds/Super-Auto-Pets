@@ -486,6 +486,12 @@ function M.new(root, projection)
         painting, suspended = false, false
     end
 
+    function ui.hold_inputs(phase)
+        if not scope then return end
+        scope[7] = phase
+        for node in pairs(active_listeners) do sync(node) end
+    end
+
     function ui.abort()
         painting, suspended = false, true
         invalidate_listeners()

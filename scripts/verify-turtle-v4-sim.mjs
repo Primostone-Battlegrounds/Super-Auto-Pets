@@ -408,6 +408,13 @@ function makeHelpers(session, resolveRole, useView, currentView) {
     return typeof text === 'string' ? text.replace(/^<b>([\s\S]*)<\/b>$/, '$1') : text;
   }
 
+  const finishBattleCurtain = () => {
+    const cover = findControl('Stage2/Overlays/ScrimHit');
+    assert.equal(cover.active, true, 'the admitted match should start closing the old page immediately');
+    for (let i = 0; i < 30 && cover.active; i++) simSession.stepPlay(session, 1 / 60);
+    assert.equal(cover.active, false, 'battle input resumes after the scene opens');
+  };
+
   const startNamedBattle = (mode = 'arena') => {
     const isServerDuel = mode === 'duel' || mode === 'friend_duel';
     const inboundStart = session.server.inbound().length;
@@ -471,7 +478,7 @@ function makeHelpers(session, resolveRole, useView, currentView) {
     } else {
       assert.notEqual(simSession.hitPlayControl(session, commitRect.cx, commitRect.cy)?.Id, commit.Id,
         'submitted naming confirmation must no longer be hit-testable');
-      if (useView) useView('battle');
+      if (useView) { useView('battle'); finishBattleCurtain(); }
       assert.equal(readText('Stage/BattleFront/PlayerTag').trim(), selected);
       checked('name_commit_once', 'Stage/BattleFront/PlayerTag');
     }
@@ -604,7 +611,7 @@ function makeHelpers(session, resolveRole, useView, currentView) {
 
   return {
     findControlOptional, findControl, screenRect, click, readText, checked, checkPaint, semanticEvidence, readPaint,
-    startNamedBattle, auditAndCapture, assertLifeRibbon, assertFrontSignPaint, assertShopAnchor,
+    startNamedBattle, finishBattleCurtain, auditAndCapture, assertLifeRibbon, assertFrontSignPaint, assertShopAnchor,
   };
 }
 
@@ -638,7 +645,7 @@ async function verifySingleRootModes() {
       let view = 'lobby';
       const useView = next => { view = next; };
       const { click, findControl, readText, readPaint, screenRect, checkPaint, checked,
-        auditAndCapture, startNamedBattle, semanticEvidence } = makeHelpers(
+        auditAndCapture, startNamedBattle, finishBattleCurtain, semanticEvidence } = makeHelpers(
         session, role => turtleSoloControlPath(projection, view, role), useView, () => view,
       );
       const painted = role => readPaint()(role);
@@ -875,6 +882,7 @@ async function verifySingleRootModes() {
         const instantResult = painted(settle + 'ModeBadge')?.text.includes(modeTitle);
         if (!instantResult) {
           useView('battle');
+          finishBattleCurtain();
           assert.equal(readText(battle + 'PlayerTag').trim(), name);
           click(battle + 'BtnSkipHit');
           useView('settlement');
