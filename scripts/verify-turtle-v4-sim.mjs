@@ -775,6 +775,7 @@ async function verifySingleRootModes() {
       assert.equal(readText(tabs + 'Heading'), '乌龟包图鉴');
       assert.match(readText(tabs + 'CountBadge'), /106/);
       for (let tier = 1; tier <= 6; tier++) {
+        assert.equal(checkPaint(`Stage/PetpediaBase/RowDieBg${tier}`).imageType, 'Stretch');
         checkPaint(tabs + `TierDie${tier}Label`);
         checkPaint(grid + `CardLabel${2 * tier - 1}`);
         checkPaint(grid + `CardLabel${2 * tier}`);

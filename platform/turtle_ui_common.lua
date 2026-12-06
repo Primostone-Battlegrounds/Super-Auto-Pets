@@ -175,6 +175,9 @@ M.STRETCH_PLATES = {
     "SettlementBase/CardPaper", "SettlementBase/HeaderRibbon",
     "PetpediaBase/BookPaper", "PetpediaBase/DetailStage",
     "PetpediaBase/RowDieBg1", "PetpediaBase/RowDieBg2", "PetpediaBase/RowDieBg3", "PetpediaBase/RowDieBg4",
+    -- BEGIN SOLO SINGLE ROOT
+    "PetpediaBase/RowDieBg5", "PetpediaBase/RowDieBg6",
+    -- END SOLO SINGLE ROOT
     "TopHud/GoldBg", "TopHud/LivesBg", "TopHud/WinsBg", "TopHud/RoundBg",
     "TopHud/BtnStandingsBg", "TopHud/BtnCodexBg", "TopHud/BtnSettingsBg", "TopHud/BtnLobbyBg",
     "LobbyFront/BtnRoomBg", "LobbyFront/BtnArenaBg", "LobbyFront/BtnContinueBg",
@@ -314,8 +317,9 @@ local RIGHT_SCENE_SPRITES = {
 }
 local road_states = setmetatable({}, {__mode = "k"})
 
-local function paint_right_scene(road, colours)
-    local state = road_states[road]
+local function paint_right_scene(stage, road, colours)
+    -- The projected stage survives native wrappers being recreated across frames.
+    local state = road_states[stage]
     if not state and not colours then return end
     if not state then
         local original = {}
@@ -327,7 +331,7 @@ local function paint_right_scene(road, colours)
             original[i] = {x, y, w, h, node.imageId, node.imageColor}
         end
         state = {original = original}
-        road_states[road] = state
+        road_states[stage] = state
     end
     if state.colours == colours then return end
     for i, spec in ipairs(RIGHT_SCENE_SPRITES) do
@@ -343,6 +347,7 @@ local function paint_right_scene(road, colours)
         node.imageColor = colour
     end
     state.colours = colours
+    if not colours then road_states[stage] = nil end
 end
 -- END SOLO SINGLE ROOT
 
@@ -363,7 +368,7 @@ function M.set_meadow_mode(stage, scr, naming, battle)
         local hud = battle and battle.hud_snapshot
         local seat = battle and battle.opponent_seat
         local colours = scr == "battle" and hud and hud.mode == "solo_room" and seat and RIGHT_SCENES[seat % 3]
-        paint_right_scene(lower, colours or nil)
+        paint_right_scene(stage, lower, colours or nil)
         if colours then
             lower:SetAnchoredPosition(0, 0)
             if lower.SetLocalScale then lower:SetLocalScale(1, 1, 1) end

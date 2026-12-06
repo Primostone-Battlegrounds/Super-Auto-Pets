@@ -1085,6 +1085,42 @@ do
     eq(enemy:GetChild("Offer1").visible, false, "last opposing slot no longer shows badges after KO")
 end
 
+do
+    local sprites = {}
+    for i, name in ipairs({"Rim", "Fill", "Lobe1", "Lobe2", "Lobe3", "Lobe4", "Lobe5", "Lobe6"}) do
+        local sprite = make_node(name, i, -i, 90 + i, 50 - i)
+        function sprite:GetAnchoredPosition() return self.x, self.y end
+        function sprite:GetSizeDelta() return self.w, self.h end
+        sprite:SetImage(Enum.ImageSource.StaticReference, i <= 2 and 100001 or 100002)
+        sprite.imageColor = common.hex("#99734D")
+        sprites[i] = sprite
+    end
+    local road = make_node("RoadLower", 0, -138, 1280, 108, sprites)
+    local scene = make_node("SceneBg", 0, 0, 1280, 720, {road})
+    local get_child = scene.GetChild
+    scene.GetChild = function(self, name)
+        local child = get_child(self, name)
+        return setmetatable({}, {__index = child})
+    end
+    local stage = make_node("Stage", 0, 0, 1280, 720, {scene})
+    local matchup = {opponent_seat = 8, hud_snapshot = {mode = "solo_room"}}
+    local function is_original(sprite, i)
+        return sprite.x == i and sprite.y == -i and sprite.w == 90 + i and sprite.h == 50 - i
+            and sprite.imageId == (i <= 2 and 100001 or 100002) and sprite.imageColor == common.hex("#99734D")
+    end
+    common.set_meadow_mode(stage, "battle", false, matchup)
+    eq(sprites[1].x, 450, "an opponent seat applies a real second battle environment")
+    common.set_meadow_mode(stage, "shop", false, matchup)
+    assert(road.visible, "returning to the shop needs the original shelf road")
+    for i, sprite in ipairs(sprites) do
+        assert(is_original(sprite, i), "the shop must restore every road sprite despite a different handle wrapper")
+    end
+    common.set_meadow_mode(stage, "battle", false, matchup)
+    eq(sprites[1].x, 450, "the opposing environment still applies on later admissions")
+    common.set_meadow_mode(stage, "lobby", false, matchup)
+    assert(not road.visible and is_original(sprites[1], 1), "the next lobby or resume loses the past opponent environment")
+end
+
 local function split_overlay_stage(stage, id)
     local groups = {}
     for _, name in ipairs({"SettlementFront", "BattleMenu", "PetpediaFront", "Overlays", "StandingsTable"}) do
