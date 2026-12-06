@@ -602,6 +602,12 @@ do
         eq(node("Overlays/SettingsBody/" .. key .. "Hit").w, 430, key .. " width restored to 430")
         eq(node("Overlays/SettingsBody/" .. key .. "Hit").x, 0, key .. " x restored to 0")
     end
+    app.raw.settings.reduce_flash = nil
+    click(stage, "Overlays/SettingsBody/ToggleShakeHit")
+    eq(semantic_text(node("Overlays/SettingsBody/ToggleFlashLabel")), "护眼弱闪：开启", "weak-flash label follows the default when shake is off")
+    click(stage, "Overlays/SettingsBody/ToggleFlashHit")
+    eq(app.raw.settings.reduce_flash, false, "weak-flash toggle changes the effective current setting")
+    click(stage, "Overlays/SettingsBody/ToggleShakeHit")
     -- Clicking INSIDE ModalPaper does NOT dismiss Settings
     click(stage, "Overlays/ScrimHit", ui_ev(100, 40))
     eq(node("Overlays").visible, true, "R8: clicking inside ModalPaper must NOT dismiss Settings")
@@ -648,12 +654,19 @@ do
     -- Solo Room Standings dismissed by ScrimHit
     click(stage, "LobbyFront/BtnRoomHit")
     click(stage, "Overlays/BtnConfirmHit")
+    click(stage, "OfferFront/Offer1/Hit")
+    local room_before = app.raw:view_model().shop
     click(stage, "TopHud/BtnStandingsHit")
     eq(node("Overlays").visible, true, "Standings opened")
     eq(node("StandingsTable").visible, true, "StandingsTable visible")
+    click(stage, "TeamFront/Team1/Hit")
     click(stage, "Overlays/ScrimHit", ui_ev(-540, 0))
     eq(node("Overlays").visible, false, "R8: ScrimHit dismisses Standings")
     eq(node("StandingsTable").visible, false, "R8: StandingsTable hidden when dismissed by ScrimHit")
+    local room_after = app.raw:view_model().shop
+    eq(room_after.gold, room_before.gold, "standings must block transactions behind the modal")
+    eq(room_after.selection.index, room_before.selection.index, "closing standings restores existing shop selection")
+    click(stage, "OfferFront/Offer1/Hit")
 
     -- Entering Battle directly without prior shop_aim keeps all five playback icons visible.
     click(stage, "OfferFront/Offer1/Hit")
