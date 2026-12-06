@@ -2,6 +2,10 @@
 
 《小动物自走棋》是原神千星奇域 UGC。日常从主仓最新 `origin/develop` 切隔离短分支（统一使用 `feat/*`、`fix/*`、`docs/*`、`chore/*`、`refactor/*`、`exp/*`），通过同仓 PR 集成。`main` 与按需 `release/*` 仅承接发布（历史裸 `release` 与复数 `releases/**` 已归档至 `archive/*` Tag 并清理）。先核对用户目标、目标分支、在途 PR 与任务，保护他人工作树、唯一证据和已有成果。
 
+**Owner 交付。** 在当前对话交付精简、可直接阅读的结果，优先放结论、待 Owner 确认的事项和少量手机可读的低流量预览图。图片内嵌或提供可直接点开的链接，原图按需提供，默认无需下载 ZIP、解压或运行本地脚本。
+
+**工程留档。** Agent 在隔离环境完成制作、验证和归档。源文件、脚本、日志、哈希及详细验收记录留在对应工程或资产归档入口，Owner 需要时提供链接。
+
 - [产品范围](docs/PRODUCT.md) · [Backlog.md 任务](backlog/tasks/)（CLI 1.53.0） · [架构](docs/ARCHITECTURE.md)
 - [规则与设计](docs/design/README.md) · [生效设计清单](docs/design/manifest.json) · [美术管线](docs/ART_PIPELINE.md)
 - **SPDD**：Backlog.md 任务 Canvas 遵循 [Owner 原始 REASONS 七维与分级](docs/QA.md#reasons-canvas)。Lite 可直接实现。Standard / Full 有长期设计知识时，沿用[现有设计](docs/design/README.md)或[规格](docs/specs/)维护 Living Spec。已冻结设计及证据按既有流程保留。
