@@ -22,6 +22,10 @@
 | 规则与 Turtle 定向回归 | `sh scripts/check-turtle.sh --fast`（16 种子双版本 Lua + 原生布局）或 `sh scripts/check.sh`（全量 64 种子）。 |
 | 原生 GIL 构建与模拟器复验 | `MILIASTRA_ALLOW_LIVE_WRITE=0 node tests/native/verify-turtle-native.mjs <MCP> <隔离目录> lua5.3 <新候选目录> --solo` 与 `node scripts/verify-turtle-v4-sim.mjs --gil <GIL> --out <输出目录>`。 |
 
+### 可选质量检查
+
+需要检查复杂度、依赖和切片时，运行 `npm ci --prefix scripts/quality --no-audit --no-fund`，再以实际目标分支 SHA 执行 `SAP_PR_BODY="<PR正文>" node scripts/check-quality.mjs pr <BASE>`。维护质量工具时执行 `node --test tests/quality/*.test.mjs`。原生预算可对现有隔离候选运行 `node scripts/check-quality.mjs native <候选目录>`。用法和范围见[工程质量契约](docs/ARCHITECTURE.md#工程质量契约)。
+
 ## 合入与发布
 
 - 在 Codex Cloud、Dot VM 等隔离环境按影响验证。在 PR 正文附 `Work-Item: TASK-…` 与 `Design-Version: v…`，记录 PR HEAD、实际 BASE、合并树、执行命令、结果与未验项。由独立只读会话审查实际候选。等价验证复用一次，身份或影响变化时补验受影响部分。

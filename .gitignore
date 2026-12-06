@@ -19,3 +19,4 @@ art_work/rollout/batch_*_metrics.json
 /docs/evidence/sim-shop-juice/*.png
 /docs/media/turtle-*-atlas.png
 /docs/media/v3-battle-storyboard.png
+/scripts/quality/node_modules/
