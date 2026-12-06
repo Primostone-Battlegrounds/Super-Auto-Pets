@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -15,7 +16,8 @@ assert.match(artifactId, /^\d+$/);
 assert.ok(fs.lstatSync(downloadedGil).isFile(), 'GIL must be a regular file');
 
 const project = fileURLToPath(new URL('../', import.meta.url));
-const build = JSON.parse(fs.readFileSync(buildManifest));
+const manifestBytes = fs.readFileSync(buildManifest);
+const build = JSON.parse(manifestBytes);
 assert.equal(build.deliveryFilename, formalDeliveryFilename(build));
 assert.equal(path.basename(downloadedGil), build.deliveryFilename, 'Delivered filename must identify the exact GIL');
 const mapPath = fs.realpathSync(downloadedGil);
@@ -66,6 +68,7 @@ if (!build.friendDuel) {
 console.log(JSON.stringify({
   sourceRevision: build.sourceRevision,
   buildId: build.buildId,
+  buildManifestSha256: createHash('sha256').update(manifestBytes).digest('hex'),
   artifactId,
   filename: path.basename(mapPath),
   sha256: build.sha256,

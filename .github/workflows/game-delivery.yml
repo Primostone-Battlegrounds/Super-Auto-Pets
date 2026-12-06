@@ -8,6 +8,8 @@ on:
       - 'AGENTS.md'
       - 'CLAUDE.md'
       - 'README.md'
+      - 'CHANGELOG.md'
+      - 'backlog/**'
       - 'docs/**'
       - '.github/workflows/pr-metadata.yml'
       - '.github/workflows/project-checks.yml'
@@ -59,8 +61,8 @@ jobs:
           printf '%s\n' "$RUNNER_TEMP/backlog/node_modules/.bin" >> "$GITHUB_PATH"
       - name: Prepare pinned Miliastra MCP
         run: sh platform/setup-tools.sh "$RUNNER_TEMP/miliastra-mcp"
-      - name: Verify Active implementation before delivery
-        run: node scripts/check-design.mjs active-implementation
+      - name: Verify the implementation design before delivery
+        run: node scripts/check-design.mjs implementation
       - name: Run full project regressions on Lua 5.3 and Lua 5.4
         shell: bash
         env:

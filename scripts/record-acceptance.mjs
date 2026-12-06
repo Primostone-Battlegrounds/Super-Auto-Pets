@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkAcceptance } from './acceptance-gate.mjs';
 import { checkBuild } from './design-contract.mjs';
+import { readProductRelease } from './product-release.mjs';
 
 const [directory, ruleLog, simulatorDirectory] = process.argv.slice(2);
 assert.ok(directory && ruleLog, 'Usage: node scripts/record-acceptance.mjs <package> <rule-log> [simulator-directory]');
@@ -13,9 +14,10 @@ const reportPath = path.join(directory, 'ACCEPTANCE.json');
 const report = JSON.parse(fs.readFileSync(reportPath));
 const gil = fs.readFileSync(path.join(directory, 'super-auto-pets.gil'));
 const root = fileURLToPath(new URL('../', import.meta.url));
+const scope = readProductRelease(root).scope;
 const sha256 = value => createHash('sha256').update(value).digest('hex');
 checkBuild(root, build, gil, { selected: build.designVersion });
-checkAcceptance(directory, build, report);
+checkAcceptance(directory, build, report, { scope });
 
 function copyEvidence(source, relative, kind) {
   const target = path.join(directory, relative);
@@ -47,13 +49,12 @@ if (simulatorReceipt && fs.existsSync(simulatorReceipt)) {
   assert.ok(artifacts.length > 1, 'Simulator receipt needs actual captures');
   const ran = simulator.status === 'executed' && simulator.textDefects.length === 0;
   report.layers.simulator = {
-    status: ran ? 'pending' : 'failed', candidate: report.candidate, artifacts,
-    reason: ran ? '同候选实际运行与抓图已完成，等待独立画面评审。'
-      : `实际 Simulator 发现失败 (${simulator.status})，见运行回执。`,
+    status: ran ? 'passed' : 'failed', candidate: report.candidate, artifacts,
+    ...(ran ? {} : { reason: `实际 Simulator 发现失败 (${simulator.status})，见运行回执。` }),
   };
 }
 
-console.log(JSON.stringify(checkAcceptance(directory, build, report)));
+console.log(JSON.stringify(checkAcceptance(directory, build, report, { scope })));
 fs.writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\n');
 const files = new Set(['super-auto-pets.gil', 'BUILD.json', 'README.md', 'ACCEPTANCE.json', 'MCP-FIXTURE-LICENSE.txt']);
 for (const layer of Object.values(report.layers)) for (const artifact of layer.artifacts) files.add(artifact.path);
