@@ -1,0 +1,36 @@
+{
+  "animal_id": "cricket",
+  "version": 1,
+  "head_bbox": [
+    8.0,
+    -22.0,
+    44.0,
+    18.0
+  ],
+  "visible_eyes": 1,
+  "eye_style": "dark",
+  "eye_centers_hint": [
+    [
+      24.5,
+      1.0
+    ]
+  ],
+  "max_eye_dy": 4.0,
+  "anatomy_hints": {
+    "no_stray_arcs": true,
+    "connect_limbs": true,
+    "key_parts": [
+      "antennae",
+      "jumping_leg",
+      "standing_legs",
+      "blush"
+    ],
+    "occlusion_order": [
+      "far_legs",
+      "body",
+      "near_legs",
+      "head",
+      "antennae"
+    ]
+  }
+}

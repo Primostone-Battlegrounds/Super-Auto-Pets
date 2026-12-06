@@ -1,0 +1,47 @@
+{
+  "animal_id": "monkey",
+  "version": 1,
+  "head_bbox": [
+    -24.0,
+    -8.0,
+    35.0,
+    46.0
+  ],
+  "visible_eyes": 2,
+  "eye_style": "dark",
+  "eye_centers_hint": [
+    [
+      2.5,
+      14.5
+    ],
+    [
+      22.0,
+      14.5
+    ]
+  ],
+  "max_eye_dy": 3.0,
+  "snout_or_beak_bbox": [
+    8.0,
+    6.0,
+    19.0,
+    12.0
+  ],
+  "anatomy_hints": {
+    "no_stray_arcs": false,
+    "connect_limbs": true,
+    "key_parts": [
+      "face_mask",
+      "ears",
+      "arms",
+      "curled_tail"
+    ],
+    "occlusion_order": [
+      "curled_tail",
+      "far_arm",
+      "body",
+      "near_arm",
+      "head"
+    ],
+    "render_nostrils": true
+  }
+}

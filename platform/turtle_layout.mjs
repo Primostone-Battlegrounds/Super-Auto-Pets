@@ -1,0 +1,802 @@
+// Full 16:9 adaptive two-group native Miliastra UI layout for SAP Baton 2.
+//   - Group 1 (AutoPetsTurtleV3) mounts the entry script; Group 2 paints above it and is scriptless.
+//   - Combined Group 1 + Group 2 <= 1,200 physical controls; maxDirectChildren <= 48 in every container
+//   - Unified MeadowBackdrop (bright sky, clouds, faceted mountains, forest, meadow, organic ochre dirt roads)
+//   - Dedicated 13-slot PortraitPool (11x44L + 2x20L) + 44L Tooltip PreviewPortrait + 15 cross-page shared nodes in Group 1
+
+import {
+  IMG,
+  PALETTE,
+  btnBattleKey,
+  btnFlat,
+  btnIconOrange,
+  btnOrange,
+  btnSecondary,
+  container,
+  hit,
+  img,
+  pillFlat,
+  primaryPlate,
+  txt,
+} from './turtle_theme.mjs';
+import { composeTurtleSoloLayout } from './turtle_solo_layout.mjs';
+export { SOLO_WIDGET_BUDGET_CAP, serializeTurtleSoloProjection, turtleSoloControlPath } from './turtle_solo_layout.mjs';
+
+export const PORTRAIT_CAPACITIES = [44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 20, 20];
+export const WIDGET_BUDGET_CAP = 956;
+export const OVERLAY_WIDGET_BUDGET_CAP = 244;
+export const TOTAL_WIDGET_BUDGET_CAP = 1200;
+export const MAX_DIRECT_CHILDREN = 48;
+export const GIL_BUDGET_BYTES = 5 * 1024 * 1024;
+
+// Unified Geometry SSOT (1280x720 Logical -> Miliastra Stage center-origin Y-up, Math.round).
+// Mirrored identically in platform/turtle_ui_common.lua (M.COORDS).
+export const LAYOUT_COORDS = {
+  // Shop Team slots (business slot 1 = rightmost frontline, matching prototype teamSlots[4..0])
+  shopTeamX: [160, 38, -83, -205, -326],
+  shopTeamY: 56,
+  shopTeamHitSize: [104, 152],
+  // Shop Offer / Food / Reward slots (non-overlapping on 108.8px pitch)
+  shopOfferX: [-365, -256, -147, -38, 70],
+  shopFoodX: [224, 333],
+  shopRewardX: 454,
+  shopShelfY: -132,
+  shopOfferHitSize: [100, 152],
+  // Hidden at startup; the shop renderer anchors it above the current source.
+  shopTooltip: { x: 0, y: 0, w: 360, h: 144, subjectX: -137, subjectFromTop: 36 },
+  // Shop bottom bar & centered context action / drop zone
+  shopReroll: { x: -479, y: -296, w: 275, h: 90 },
+  shopBattle: { x: 456, y: -296, w: 322, h: 90 },
+  shopCtxSingle: { x: 0, y: -296, w: 220, h: 60 },
+  shopCtxLeft: { x: -116, y: -296, w: 216, h: 60 },
+  shopCtxRight: { x: 116, y: -296, w: 216, h: 60 },
+  shopDropZone: { x: 0, y: -296, halfW: 180, halfH: 48 },
+  // Battle 5v5 slots (business slot 1 = frontline near center, pitch 102.4px)
+  battlePlayerX: [-109, -211, -314, -416, -518],
+  battleEnemyX: [109, 211, 314, 416, 518],
+  battleY: -120,
+  // Battle 5-key playback bar: 80x78, gap 36, top 18 -> Stage Y = +303
+  battleKeysX: [-232, -116, 0, 116, 232],
+  battleKeysY: 303,
+  battleKeySize: [80, 78],
+  // Battle fixed bottom HUD (Left: -620..-124, Right: +124..+620, Y = -322, H = 46)
+  battleHudY: -322,
+  battleHudH: 46,
+  battleHudLeft: { x: -372, w: 496 },
+  battleHudRight: { x: 372, w: 496 },
+  // Home idle parade mascots (clear of center buttons)
+  lobbyMascotX: [-516, -400, -285, 285, 400, 516],
+  lobbyMascotY: -237,
+  // Settlement 5-slot business lineup strip
+  settlementX: [-280, -140, 0, 140, 280],
+  settlementY: 16,
+  // Almanac compact tier strips + fixed detail pane
+  codexGridX: [-270, -149, -28, 93],
+  codexGridY: [136, 38, -60, -158],
+  codexPageSize: 8,
+  codexPreview: [346, 136],
+  // Leaderboard 8 single-column rows
+  standingsRowY: [207, 146, 85, 24, -37, -98, -159, -220],
+};
+
+function makePortraitLayers(layers) {
+  const children = [];
+  for (let i = 1; i <= layers; i++) {
+    children.push({
+      name: `Layer${i}`,
+      kind: 'image',
+      image: IMG.rect,
+      colour: '#FFFFFF',
+      position: [0, 0],
+      size: [10, 10],
+      active: false,
+      visible: false,
+    });
+  }
+  return children;
+}
+
+function makePortraitSlot(index, layers) {
+  const children = makePortraitLayers(layers);
+  // Frontline Slot1..4 keep 1-layer FlashOverlay; Slot5..13 use renderer's built-in silhouette layer-tint hit-flash.
+  if (index <= 4 && layers > 20) {
+    children.push({
+      name: 'FlashOverlay',
+      kind: 'image',
+      image: IMG.glowMd,
+      colour: PALETTE.vfxWhite,
+      opacity: 0,
+      position: [0, 0],
+      size: [94, 94],
+      active: true,
+      visible: false,
+    });
+  }
+  return container(`Slot${index}`, [0, 0], [108, 108], children, { visible: false });
+}
+
+// Staggered edge lobes break the horizon of a compact native road strip.
+// All static dimensions stay strictly inside 1280x720 (offPhoneCanvas === undefined); runtime widens for battle shake overscan.
+function buildOrganicRoad(name, y, height, opts = {}) {
+  const edgeY = Math.round(height / 2) - 5;
+  return container(name, [0, y], [1280, height], [
+    img('Rim', [0, -2], [1280, height], PALETTE.dirtRoadEdge, IMG.rect),
+    img('Fill', [0, 0], [1280, height - 4], PALETTE.dirtRoadMain, IMG.rect),
+    img('Lobe1', [-450, edgeY], [336, 25], PALETTE.dirtRoadMain, IMG.circle),
+    img('Lobe2', [-54, edgeY + 2], [420, 20], PALETTE.dirtRoadMain, IMG.circle),
+    img('Lobe3', [402, edgeY], [382, 24], PALETTE.dirtRoadMain, IMG.circle),
+    img('Lobe4', [-376, -edgeY], [368, 22], PALETTE.dirtRoadMain, IMG.circle),
+    img('Lobe5', [35, -edgeY - 2], [416, 25], PALETTE.dirtRoadMain, IMG.circle),
+    img('Lobe6', [464, -edgeY], [330, 22], PALETTE.dirtRoadMain, IMG.circle),
+    ...(name === 'RoadUpper' ? [img('Glow', [0, 0], [1190, 74], PALETTE.dirtRoadHighlight, IMG.glowLg, { opacity: 0.62 })] : []),
+  ], opts);
+}
+
+function buildSceneBg() {
+  return container('SceneBg', [0, 0], [1280, 720], [
+    img('SkyGrad', [0, 150], [1280, 420], PALETTE.skyHorizon, IMG.skyGrad, { rotation: 180 }),
+    container('Clouds', [0, 0], [1280, 720], [
+      img('CloudL', [-405, 184], [465, 151], PALETTE.cloud, IMG.cloudTall),
+      img('CloudM', [0, 188], [514, 168], PALETTE.cloud, IMG.cloudA),
+      img('CloudR', [397, 181], [486, 158], PALETTE.cloud, IMG.cloudB),
+    ]),
+
+    container('MountainRidge', [0, 0], [1280, 720], [
+      img('RidgeBase', [0, 71], [1280, 110], PALETTE.mtnMid, IMG.rect),
+      img('PeakL', [-438, 129], [390, 148], PALETTE.mtnMid, IMG.triangle),
+      img('PeakML', [-195, 146], [450, 182], PALETTE.mtnMid, IMG.triangle),
+      img('PeakMR', [147, 149], [510, 188], PALETTE.mtnMid, IMG.triangle),
+      img('PeakR', [405, 139], [458, 168], PALETTE.mtnMid, IMG.triangle),
+      img('FacetML', [-245, 162], [195, 140], PALETTE.mtnLight, IMG.triangle),
+      img('FacetMR', [186, 164], [234, 142], PALETTE.mtnShadow, IMG.triangle),
+    ]),
+
+    // Three runs of overlapping scalloped shrub silhouettes. Tints compensate
+    // for each sprite's olive source colors while preserving the rounded crowns.
+    container('ForestBack', [0, 0], [1280, 720], [
+      img('FarL', [-431, 162], [418, 158], PALETTE.forestBackTint, IMG.bushA),
+      img('FarM', [0, 152], [476, 172], PALETTE.forestBackTint, IMG.bushA),
+      img('FarR', [423, 170], [434, 156], PALETTE.forestBackTint, IMG.bushA),
+      img('MidL', [-428, 138], [426, 128], PALETTE.forestMidTint, IMG.bushA),
+      img('MidM', [-4, 129], [470, 142], PALETTE.forestMidTint, IMG.bushA),
+      img('MidR', [426, 137], [428, 136], PALETTE.forestMidTint, IMG.bushA),
+      img('NearL', [-425, 122], [430, 94], PALETTE.forestShadowTint, IMG.bushA),
+      img('NearM', [0, 113], [468, 102], PALETTE.forestShadowTint, IMG.bushA),
+      img('NearR', [425, 122], [430, 94], PALETTE.forestShadowTint, IMG.bushA),
+    ]),
+
+    // Unified vibrant meadow & striped grass bands (single continuous meadow across Home, Shop, Battle)
+    img('MeadowBase', [0, -105], [1280, 510], PALETTE.meadowBase, IMG.rect),
+    img('GrassStripe1', [0, -40], [1280, 22], PALETTE.meadowLight, IMG.rect, { opacity: 0.65 }),
+    img('GrassStripe2', [0, -116], [1280, 22], PALETTE.meadowLight, IMG.rect, { opacity: 0.65 }),
+
+    // Organic ochre dirt roads: RoadUpper (Home parade / Shop team / Battle track) + RoadLower (Shop shelf ONLY)
+    buildOrganicRoad('RoadUpper', 50, 108),
+    buildOrganicRoad('RoadLower', -138, 108, { visible: false, active: false }),
+
+    // Decorative Shop battle wooden sign.
+    img('SignBattlePost', [282, 106], [14, 46], PALETTE.woodSignPost, IMG.rect, { visible: false }),
+    img('SignBattleBoard', [282, 137], [94, 36], PALETTE.woodSignFill, IMG.rect, { rotation: -6, visible: false }),
+  ]);
+}
+
+function buildBases() {
+  const unitBases = [];
+  for (let i = 1; i <= 5; i++) {
+    unitBases.push(
+      img(`TeamPad${i}`, [LAYOUT_COORDS.shopTeamX[i - 1], LAYOUT_COORDS.shopTeamY - 22], [86, 48], PALETTE.padStone, IMG.circle, { visible: false }),
+    );
+  }
+  // Cardless shop: pets, foods & rewards stand directly on grounded stone stepping pads (IMG.circle, never .imageType!)
+  for (let i = 1; i <= 5; i++) {
+    const x = LAYOUT_COORDS.shopOfferX[i - 1];
+    unitBases.push(
+      img(`OfferFrame${i}`, [x, LAYOUT_COORDS.shopShelfY - 22], [84, 48], PALETTE.padStone, IMG.circle, { visible: false }),
+    );
+  }
+  for (let i = 1; i <= 2; i++) {
+    const x = LAYOUT_COORDS.shopFoodX[i - 1];
+    unitBases.push(
+      img(`FoodFrame${i}`, [x, LAYOUT_COORDS.shopShelfY - 22], [84, 48], PALETTE.padStone, IMG.circle, { visible: false }),
+    );
+  }
+  unitBases.push(
+    img('RewardFrame', [LAYOUT_COORDS.shopRewardX, LAYOUT_COORDS.shopShelfY - 22], [84, 48], PALETTE.slotReward, IMG.circle, { visible: false }),
+  );
+
+  const modalScrim = img('ModalScrim', [0, 0], [1280, 720], PALETTE.scrim, IMG.rect, { opacity: 0.44, visible: false, active: false });
+
+  // SettlementBase sits in Group 1 BELOW PortraitPool so 44L/20L lineup animals render cleanly ON TOP of card paper!
+  const settlementBase = container('SettlementBase', [0, 0], [1280, 720], [
+    img('CardPaper', [0, 0], [820, 562], PALETTE.parchmentCard, IMG.parchment),
+    img('HeaderRibbon', [0, 280], [380, 58], PALETTE.actionGold, IMG.roundedPlate),
+    img('EmblemIcon', [0, 168], [64, 64], '#FFFFFF', IMG.winMark),
+  ], { visible: false, active: false });
+
+  // Paint tier strips below the shared catalog portraits.
+  const codexBaseChildren = [
+    img('BookPaper', [0, 0], [1000, 624], PALETTE.parchment, IMG.parchment),
+    img('HeaderBg', [0, 276], [1000, 68], PALETTE.modalHeader, IMG.rect),
+    img('DetailStage', [346, -24], [278, 520], PALETTE.parchmentWarm, IMG.roundedPlate),
+    ...LAYOUT_COORDS.codexGridY.map((y, i) =>
+      img(`RowDieBg${i + 1}`, [-106, y], [620, 86], PALETTE.parchmentWarm, IMG.roundedPlate, { visible: false })),
+  ];
+  const petpediaBase = container('PetpediaBase', [0, 0], [1280, 720], codexBaseChildren, { visible: false, active: false });
+
+  return [
+    modalScrim,
+    settlementBase,
+    petpediaBase,
+    container('UnitBases', [0, 0], [1280, 720], unitBases, { visible: false, active: false }),
+  ];
+}
+
+function buildPortraitPool() {
+  const slots = PORTRAIT_CAPACITIES.map((cap, idx) => makePortraitSlot(idx + 1, cap));
+  return container('PortraitPool', [0, 0], [1280, 720], slots);
+}
+
+function buildTopHud() {
+  // Parent at (0, +322); child local y = StageY - 322
+  return container('TopHud', [0, 322], [1280, 56], [
+    // Left 4 light HUD pills (.sap-hud-badge #F4F4F1)
+    img('GoldBg', [-568, -5], [104, 52], PALETTE.hudBadgeBg, IMG.roundedPlate),
+    img('GoldIcon', [-598, -5], [26, 26], '#FFFFFF', IMG.coin),
+    txt('GoldVal', [-550, -5], [58, 36], '10', 22, PALETTE.inkText),
+
+    img('LivesBg', [-449, -5], [114, 52], PALETTE.hudBadgeBg, IMG.roundedPlate),
+
+    img('WinsBg', [-321, -5], [122, 52], PALETTE.hudBadgeBg, IMG.roundedPlate),
+    img('WinsIcon', [-358, -5], [24, 24], '#FFFFFF', IMG.winMark),
+    txt('WinsVal', [-306, -5], [76, 36], '0/10', 20, PALETTE.inkText),
+
+    img('RoundBg', [-196, -5], [108, 52], PALETTE.hudBadgeBg, IMG.roundedPlate),
+    img('RoundIcon', [-228, -5], [22, 22], '#FFFFFF', IMG.hourglass),
+    txt('RoundVal', [-180, -5], [68, 36], '第1轮', 18, PALETTE.inkText, { align: 'left' }),
+
+    // Top-right 4 orange icon buttons (.sap-icon-btn 48x48, gap 8px)
+    ...btnIconOrange('BtnCodex', [355, -3], [48, 48], IMG.codexIcon, { highlight: true }),
+
+    ...primaryPlate('BtnStandings', [449, -3], [126, 48]),
+    img('BtnStandingsRankIcon', [405, -3], [20, 20], PALETTE.primaryInk, IMG.crown, { visible: false }),
+    img('BtnStandingsAliveIcon', [493, -3], [21, 21], PALETTE.primaryInk, IMG.aliveIcon, { visible: false }),
+    txt('BtnStandingsLabel', [449, -3], [62, 34], '', 17, PALETTE.primaryInk, { visible: false }),
+    hit('BtnStandingsHit', [449, -3], [126, 48]),
+
+    ...btnIconOrange('BtnSettings', [540, -3], [48, 48], IMG.settingsIcon),
+    ...btnIconOrange('BtnLobby', [596, -3], [48, 48], IMG.lobbyIcon),
+  ], { visible: false, active: false });
+}
+
+function buildLobbyFront(friendDuel) {
+  return container('LobbyFront', [0, 0], [1280, 720], [
+    txt('TitleText', [0, 224], [640, 116], '小动物自走棋', 64, PALETTE.titleGold, {
+      bold: true, outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1,
+    }),
+
+    // Vertical primary mode stack.
+    ...btnOrange('BtnArena', [0, -39], [340, 60], '单人竞技场', 22, { textColour: PALETTE.lobbyButtonInk, labelX: -81, labelW: 144 }),
+    img('BtnArenaIcon', [128, -39], [27, 27], PALETTE.primaryInk, IMG.crossedSwords),
+    txt('BtnArenaBadge', [24, -39], [54, 24], '10胜', 14, PALETTE.primaryInk, {
+      background: PALETTE.modeBadge, minFontSize: 14, bold: true,
+    }),
+    ...btnOrange('BtnRoom', [0, -114], [340, 56], '本地八席吃鸡', 21, { textColour: PALETTE.lobbyButtonInk, labelX: -74, labelW: 156, highlight: true }),
+    txt('BtnRoomBadge', [43, -114], [66, 24], '1+7 AI', 14, PALETTE.primaryInk, {
+      background: PALETTE.modeBadge, minFontSize: 14, bold: true,
+    }),
+    ...btnOrange('BtnContinue', [-74, -34], [340, 62], '继续对局', 22, { textColour: PALETTE.lobbyButtonInk,
+      bgOpts: { visible: false, active: false },
+      txtOpts: { visible: false, active: false },
+      hitOpts: { visible: false, active: false },
+    }),
+    ...pillFlat('BtnAbandon', [182, -34], [144, 50], '放弃本局', PALETTE.actionRed, PALETTE.creamText, 17, {
+      outline: true,
+      txtOpts: { visible: false, active: false },
+      hitOpts: { visible: false, active: false },
+    }),
+    ...(friendDuel ? [
+      ...pillFlat('BtnDuel', [-248, -186], [128, 48], '好友 1v1', PALETTE.secondaryCream, PALETTE.orangeInk, 16),
+    ] : []),
+
+    // Secondary row: Almanac / Settings / Guide + bottom Exit
+    ...btnOrange('BtnCodex', [-89, -186], [162, 54], '图鉴', 20, { textColour: PALETTE.lobbyButtonInk, labelX: -75, highlight: true }),
+    ...btnOrange('BtnSettings', [90, -186], [162, 54], '设置', 20, { textColour: PALETTE.lobbyButtonInk, labelX: 104, highlight: true }),
+    img('BtnSettingsIcon', [58, -186], [22, 22], PALETTE.primaryInk, IMG.gearIcon),
+    ...btnSecondary('BtnGuide', [186, -255], [128, 50], '玩法指引', 18),
+    ...btnSecondary('BtnExit', [0, -255], [230, 50], '退出游戏', 18, {
+      labelX: 12, plateTint: PALETTE.homeExit, textColour: PALETTE.primaryInk,
+    }),
+    img('BtnExitIcon', [-52, -255], [22, 22], PALETTE.primaryInk, IMG.exitArrow),
+    txt('LobbyTip', [0, -323], [760, 34], '选择模式即可开玩，对局进度自动保存', 16, PALETTE.creamText, {
+      outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 0.85,
+    }),
+    // Paint over both faces so Continue can borrow this inactive shine when Arena is cream.
+    img('BtnArenaShine', [0, -18], [306, 3], PALETTE.orangeHighlight, IMG.rect),
+    container('LobbyIcons', [0, 0], [1280, 720], [
+      img('BtnRoomIconBack', [128, -110], [25, 10], PALETTE.primaryInk, IMG.ring),
+      img('BtnRoomIconFoot', [128, -119.5], [13, 11], PALETTE.primaryInk, IMG.triangle),
+      img('BtnRoomIcon', [128, -110], [17, 11], PALETTE.primaryInk, IMG.smallRoundedSquare),
+      img('BtnCodexIconMirror', [-125.1, -186], [13, 18], PALETTE.primaryInk, IMG.codexIcon, { scale: [-1, 1] }),
+      img('BtnCodexIcon', [-114.9, -186], [13, 18], PALETTE.primaryInk, IMG.codexIcon),
+    ]),
+  ]);
+}
+
+function makeTeamSlot(i) {
+  const x = LAYOUT_COORDS.shopTeamX[i - 1];
+  const y = LAYOUT_COORDS.shopTeamY;
+  const [hw, hh] = LAYOUT_COORDS.shopTeamHitSize;
+  return container(`Team${i}`, [x, y], [hw, hh], [
+    txt('LvPill', [0, 62], [94, 34], 'Lv1 ○○', 16, PALETTE.lvGold, {
+      background: PALETTE.lvDarkBg, backgroundOpacity: 0.82,
+      outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 0.95,
+    }),
+    img('PerkIcon', [-38, 32], [26, 26], '#FFFFFF', IMG.perkHoney, { visible: false }),
+    img('AtkFace', [-30, -44], [38, 38], PALETTE.atkShield, IMG.atkFist),
+    txt('AtkVal', [-30, -43], [40, 36], '2', 17, '#FFFDF5', { outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1 }),
+    img('HpFace', [30, -44], [36, 34], '#FFFFFF', IMG.heart),
+    txt('HpVal', [30, -43], [40, 36], '3', 17, PALETTE.creamText, { outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1 }),
+    hit('Hit', [0, 0], [hw, hh]),
+  ], { visible: false });
+}
+
+function makeOfferSlot(i) {
+  const x = LAYOUT_COORDS.shopOfferX[i - 1];
+  const y = LAYOUT_COORDS.shopShelfY;
+  const [hw, hh] = LAYOUT_COORDS.shopOfferHitSize;
+  return container(`Offer${i}`, [x, y], [hw, hh], [
+    txt('TopLeft', [-32, 58], [36, 34], '★1', 16, PALETTE.creamText, {
+      background: '#4C8B48', backgroundOpacity: 0.94,
+      outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 0.9,
+    }),
+    txt('TopRight', [28, 58], [48, 34], '3 ', 16, PALETTE.priceInk, { align: 'right', background: PALETTE.priceGold, backgroundOpacity: 0.96 }),
+    img('CoinIcon', [14, 58], [18, 18], '#FFFFFF', IMG.coin),
+    img('FreezeIcon', [0, 8], [96, 96], PALETTE.freezeTint, IMG.iceCube, { opacity: 0.72, visible: false }),
+    img('AtkFace', [-30, -44], [38, 38], PALETTE.atkShield, IMG.atkFist),
+    txt('AtkVal', [-30, -43], [40, 36], '2', 17, '#FFFDF5', { outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1 }),
+    img('HpFace', [30, -44], [36, 34], '#FFFFFF', IMG.heart),
+    txt('HpVal', [30, -43], [40, 36], '2', 17, PALETTE.creamText, { outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1 }),
+    hit('Hit', [0, 0], [hw, hh]),
+  ], { visible: false });
+}
+
+function makeFoodSlot(i) {
+  const x = LAYOUT_COORDS.shopFoodX[i - 1];
+  const y = LAYOUT_COORDS.shopShelfY;
+  const [hw, hh] = LAYOUT_COORDS.shopOfferHitSize;
+  return container(`Food${i}`, [x, y], [hw, hh], [
+    img('FreezeIcon', [0, 10], [88, 88], PALETTE.freezeTint, IMG.iceCube, { opacity: 0.72, visible: false }),
+    txt('TopRight', [28, 58], [48, 34], '3 ', 16, PALETTE.priceInk, { align: 'right', background: PALETTE.priceGold, backgroundOpacity: 0.96 }),
+    img('CoinIcon', [14, 58], [18, 18], '#FFFFFF', IMG.coin),
+    hit('Hit', [0, 0], [hw, hh]),
+  ], { visible: false });
+}
+
+function makeRewardSlot() {
+  const x = LAYOUT_COORDS.shopRewardX;
+  const y = LAYOUT_COORDS.shopShelfY;
+  const [hw, hh] = LAYOUT_COORDS.shopOfferHitSize;
+  return container('Reward1', [x, y], [hw, hh], [
+    txt('TopTag', [-10, 58], [76, 34], ' 奖励 3', 16, PALETTE.priceInk, { align: 'left', background: PALETTE.priceGold, backgroundOpacity: 0.96 }),
+    img('CoinIcon', [38, 58], [18, 18], '#FFFFFF', IMG.coin),
+    img('AtkFace', [-30, -44], [38, 38], PALETTE.atkShield, IMG.atkFist),
+    txt('AtkVal', [-30, -43], [40, 36], '3', 17, '#FFFDF5', { outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1 }),
+    img('HpFace', [30, -44], [36, 34], '#FFFFFF', IMG.heart),
+    txt('HpVal', [30, -43], [40, 36], '3', 17, PALETTE.creamText, { outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1 }),
+    hit('Hit', [0, 0], [hw, hh]),
+  ], { visible: false });
+}
+
+function buildShopFront() {
+  const tip = LAYOUT_COORDS.shopTooltip;
+  const rr = LAYOUT_COORDS.shopReroll;
+  const bt = LAYOUT_COORDS.shopBattle;
+  const cL = LAYOUT_COORDS.shopCtxLeft;
+  const cS = LAYOUT_COORDS.shopCtxSingle;
+
+  return container('ShopFront', [0, 0], [1280, 720], [
+    // Decorative wooden "战斗" sign label.
+    txt('FrontSign', [282, 137], [84, 34], '战斗', 16, PALETTE.woodSignInk),
+    ...pillFlat('BtnFoodNext', [454, -44], [116, 34], '切换食物 ›', PALETTE.secondaryCream, PALETTE.orangeInk, 16, {
+      txtOpts: { visible: false },
+      hitOpts: { active: false },
+    }),
+
+    // Contextual detail card shared by all 13 shop sources and the Almanac preview.
+    container('Tooltip', [tip.x, tip.y], [tip.w, tip.h], [
+      img('Paper', [0, 0], [tip.w, tip.h], PALETTE.inkOutline, IMG.roundedPlate),
+      img('PreviewBg', [0, 0], [tip.w - 6, tip.h - 6], PALETTE.parchment, IMG.roundedPlate),
+      txt('Header', [-42, 51], [124, 26], '', 19, PALETTE.inkText, { align: 'left', minFontSize: 14, exactHeight: true }),
+      txt('TipTierVal', [52, 51], [64, 26], '★1', 14, PALETTE.creamText, {
+        minFontSize: 13, exactHeight: true,
+        background: '#4C8B48', backgroundOpacity: 0.94,
+      }),
+      img('TipCoinIcon', [97, 51], [16, 16], '#FFFFFF', IMG.coin),
+      txt('TipCoinVal', [138, 51], [66, 26], '3', 14, PALETTE.inkText, { align: 'left', minFontSize: 13, exactHeight: true }),
+      txt('Body', [28, 10], [278, 46], '', 16, PALETTE.inkMuted, { align: 'left', valign: 'top', lines: 3, minFontSize: 14 }),
+      container('PreviewPortrait', [-140, -48], [68, 68], makePortraitLayers(44), { visible: false }),
+      img('PreviewPerkIcon', [-110, -28], [24, 24], '#FFFFFF', IMG.perkChili, { visible: false }),
+      img('PreviewAtkFace', [-160, -82], [24, 24], PALETTE.atkShield, IMG.atkFist, { visible: false }),
+      txt('PreviewAtkVal', [-160, -81], [34, 34], '1', 16, '#FFFDF5', {
+        outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1, visible: false,
+      }),
+      img('PreviewHpFace', [-118, -82], [24, 22], '#FFFFFF', IMG.heart, { visible: false }),
+      txt('PreviewHpVal', [-118, -81], [34, 34], '1', 16, PALETTE.creamText, {
+        outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1, visible: false,
+      }),
+      txt('PreviewName', [42, -32], [268, 34], '', 17, PALETTE.inkText, { align: 'left', minFontSize: 13, visible: false }),
+      txt('PreviewDesc', [42, -70], [268, 56], '', 16, PALETTE.inkMuted, { align: 'left', valign: 'top', lines: 2, minFontSize: 14, visible: false }),
+    ], { visible: false }),
+
+    // Bottom-left Reroll.
+    ...btnOrange('BtnReroll', [rr.x, rr.y], [rr.w, rr.h], '刷新 1 金', 28, { labelX: rr.x - 19, labelW: 202, highlight: true }),
+    img('BtnRerollIcon', [rr.x + 90, rr.y], [32, 32], PALETTE.primaryInk, IMG.smallRoundedSquare),
+    img('BtnRerollCoin', [rr.x + 90, rr.y], [20, 20], PALETTE.modeBadge, IMG.diePips),
+
+    // Bottom-center dual Context Action Zone (100% empty grass when unselected):
+    //   - BtnCtxPrimary (Buy/Use green or Claim gold) + BtnCtxAction (Freeze blue or Sell red)
+    ...btnFlat('BtnCtxPrimary', [cL.x, cL.y], [cL.w, cL.h], '购买', IMG.roundedPlate, PALETTE.actionGreen, PALETTE.creamText, 22, {
+      outline: true,
+      bgOpts: { visible: false, active: false },
+      txtOpts: { visible: false, active: false },
+      hitOpts: { visible: false, active: false },
+    }),
+    ...btnFlat('BtnCtxAction', [cS.x, cS.y], [cS.w, cS.h], '冻结', IMG.roundedPlate, PALETTE.actionBlue, PALETTE.creamText, 22, {
+      outline: true,
+      bgOpts: { visible: false, active: false },
+      txtOpts: { visible: false, active: false },
+      hitOpts: { visible: false, active: false },
+    }),
+    img('BtnSellCoin', [cS.x - 62, cS.y], [24, 24], '#FFFFFF', IMG.coin, { visible: false }),
+
+    // Feedback strip between the shelf and the bottom action row.
+    img('ToastBg', [0, -229], [560, 48], PALETTE.parchmentGold, IMG.parchmentSoft, { opacity: 0.94, visible: false }),
+    txt('ToastBar', [0, -229], [536, 48], '', 17, PALETTE.inkText, { lines: 1, visible: false }),
+    ...pillFlat('BtnCoachSkip', [322, 254], [104, 48], '跳过引导', PALETTE.secondaryCream, PALETTE.orangeInk, 16, {
+      txtOpts: { visible: false, active: false },
+      hitOpts: { visible: false, active: false },
+    }),
+
+    // Bottom-right End Turn.
+    ...btnOrange('BtnBattle', [bt.x, bt.y], [bt.w, bt.h], '结束回合', 28, { labelX: bt.x - 23, highlight: true }),
+    img('BtnBattleIcon', [bt.x + 98, bt.y], [34, 34], PALETTE.primaryInk, IMG.crossedSwords),
+  ], { visible: false, active: false });
+}
+
+function buildBattleFront() {
+  const kx = LAYOUT_COORDS.battleKeysX;
+  const ky = LAYOUT_COORDS.battleKeysY;
+  const ksz = LAYOUT_COORDS.battleKeySize;
+  const hy = LAYOUT_COORDS.battleHudY;
+  const by = LAYOUT_COORDS.battleY;
+
+  return container('BattleFront', [0, 0], [1280, 720], [
+    // Top-center 5-key playback bar (80x78, gap 36, Y = +303; BtnNext repurposed as AUTOPLAY)
+    ...btnBattleKey('BtnPrev', [kx[0], ky], ksz, IMG.prevIcon, '后退'),
+    ...btnBattleKey('BtnPause', [kx[1], ky], ksz, IMG.pauseIcon, '暂停'),
+    ...btnBattleKey('BtnNext', [kx[2], ky], ksz, IMG.repeatIcon, '自动开'),
+    ...btnBattleKey('BtnSpeed', [kx[3], ky], ksz, IMG.fastForwardIcon, '1x 速'),
+    ...btnBattleKey('BtnSkip', [kx[4], ky], ksz, IMG.skipIcon, '跳过'),
+
+    // Compact narrative / coach banner (hidden on routine combat)
+    txt('EventText', [0, 232], [420, 62], '', 17, PALETTE.creamText, {
+      align: 'centre', lines: 2, background: PALETTE.floatDark, backgroundOpacity: 0.74, visible: false,
+    }),
+
+    // Fixed bottom-left / bottom-right Battle HUD (independent aligned columns, ZERO space-padding)
+    txt('PlayerTag', [-218, hy], [176, 36], '我方阵容', 16, PALETTE.creamText, { align: 'right' }),
+    txt('EnemyTag', [232, hy], [196, 36], '镜像战队', 16, PALETTE.creamText, { align: 'left' }),
+    img('EnemyHeartIcon', [358, hy], [22, 22], '#FFFFFF', IMG.heart, { visible: false }),
+    txt('EnemyHeartVal', [394, hy], [44, 34], '', 17, PALETTE.creamText, { align: 'left', visible: false }),
+    img('EnemyWinIcon', [444, hy], [22, 22], '#FFFFFF', IMG.winMark, { visible: false }),
+    txt('EnemyWinVal', [482, hy], [50, 34], '', 17, PALETTE.creamText, { align: 'left', visible: false }),
+    img('EnemyRoundIcon', [538, hy], [22, 22], '#FFFFFF', IMG.hourglass, { visible: false }),
+    txt('EnemyRoundVal', [578, hy], [54, 34], '', 17, PALETTE.creamText, { align: 'left', visible: false }),
+
+    // Battle VFX pool (all 15 cross-page shared nodes stay in Group 1 BattleFront!)
+    img('SkillGlow1', [-109, by + 8], [169, 135], PALETTE.vfxGlow, IMG.glowMd, { opacity: 0.85, visible: false }),
+    img('SkillGlow2', [109, by + 8], [169, 135], PALETTE.vfxGlow, IMG.glowMd, { opacity: 0.85, visible: false }),
+    img('ImpactOuter', [0, by + 12], [108, 108], PALETTE.vfxOrange, IMG.star5, { visible: false }),
+    img('ImpactInner', [0, by + 12], [68, 68], PALETTE.vfxGold, IMG.star4, { visible: false }),
+    img('ProjTrail', [0, by + 56], [36, 11], PALETTE.vfxGold, IMG.gradStrip, { opacity: 0.75, visible: false }),
+    img('ProjCore', [0, by + 56], [20, 20], PALETTE.vfxOrange, IMG.circle, { visible: false }),
+    img('Dust1', [-109, by - 38], [30, 22], PALETTE.vfxDust, IMG.circle, { opacity: 0.75, visible: false }),
+    img('Dust2', [-91, by - 32], [24, 18], PALETTE.vfxWhite, IMG.circle, { opacity: 0.75, visible: false }),
+    ...Array.from({ length: 4 }, (_, index) =>
+      txt(`Pop${index + 1}`, [0, by + 86], [246, 96], '', 54, PALETTE.popDamage, {
+        autoSize: false, outline: true, outlineOpacity: 1, visible: false,
+      })),
+  ], { visible: false, active: false });
+}
+
+// =========================================================================
+// Group 2 (AutoPetsTurtleV3Overlay) builders — 0 scripts, paints OVER Group 1
+// =========================================================================
+
+function buildShopDetail() {
+  const tip = LAYOUT_COORDS.shopTooltip;
+  const valueStyle = { outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1 };
+  return container('ShopDetail', [tip.x + tip.subjectX, tip.y + tip.h / 2 - tip.subjectFromTop], [72, 72], [
+    ...makePortraitLayers(44),
+    img('AtkFace', [-18, -30], [26, 26], PALETTE.atkShield, IMG.atkFist),
+    txt('AtkVal', [-18, -29], [32, 34], '', 16, PALETTE.creamText, valueStyle),
+    img('HpFace', [18, -30], [25, 24], '#FFFFFF', IMG.heart),
+    txt('HpVal', [18, -29], [32, 34], '', 16, PALETTE.creamText, valueStyle),
+  ], { visible: false });
+}
+
+function buildSettlementFront() {
+  return container('SettlementFront', [0, 0], [1280, 720], [
+    txt('ModeBadge', [0, 214], [360, 38], '单人竞技场 第 1 轮', 18, PALETTE.inkMuted, {
+      outline: false,
+    }),
+    txt('ResultTitle', [0, 280], [640, 68], '本轮胜利！', 36, PALETTE.titleGold, {
+      outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 0.95,
+    }),
+    txt('SubtitleText', [0, 148], [560, 34], '', 16, PALETTE.inkMuted),
+    txt('LifeCount', [0, 102], [94, 34], '', 17, PALETTE.inkText, { visible: false }),
+
+    img('WinIcon', [-212, 136], [28, 28], PALETTE.orangeInk, IMG.winMark),
+    img('RoundIcon', [104, 136], [24, 24], '#FFFFFF', IMG.hourglass),
+
+    ...btnSecondary('BtnReplay', [-244, -220], [166, 56], '回看战斗', 18),
+    img('BtnReplayIcon', [-297, -220], [20, 20], PALETTE.orangeInk, IMG.replayIcon),
+    ...btnOrange('BtnNextRound', [0, -220], [282, 58], '下一轮', 22, { highlight: true }),
+    ...btnSecondary('BtnFastForward', [0, -144], [268, 48], '快进查看房间最终排行', 16, {
+      bgOpts: { visible: false, active: false },
+      txtOpts: { visible: false, active: false },
+      hitOpts: { visible: false, active: false },
+    }),
+    ...btnSecondary('BtnToLobby', [244, -220], [166, 56], '返回大厅', 18),
+    img('BtnToLobbyIcon', [191, -220], [20, 20], PALETTE.inkText, IMG.shopStall),
+  ], { visible: false, active: false });
+}
+
+function buildPetpediaFront() {
+  // Split the category rail and catalog contents to stay under the 48-child cap.
+  const tabChildren = [
+    txt('Heading', [-348, 276], [260, 44], '乌龟包图鉴', 24, PALETTE.creamText, {
+      align: 'left', outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 0.95,
+    }),
+    txt('CountBadge', [-40, 276], [310, 34], '5 类 · 106 项', 16, PALETTE.orangeInk, {
+      background: PALETTE.parchmentGold, backgroundOpacity: 0.96,
+    }),
+    ...pillFlat('BtnClose', [448, 276], [84, 48], '返回', PALETTE.secondaryCream, PALETTE.orangeInk, 18),
+
+    // 6 category tabs (All 106 + 5 real categories)
+    ...pillFlat('TabAll', [-428, 212], [110, 48], '全部 106', PALETTE.orangePrimary, PALETTE.orangeInk, 16),
+    ...pillFlat('TabPets', [-310, 212], [110, 48], '宠物 60', PALETTE.secondaryCream, PALETTE.orangeInk, 16),
+    ...pillFlat('TabRare', [-198, 212], [98, 48], '树懒 1', PALETTE.secondaryCream, PALETTE.orangeInk, 16),
+    ...pillFlat('TabTokens', [-92, 212], [98, 48], '召唤 7', PALETTE.secondaryCream, PALETTE.orangeInk, 16),
+    ...pillFlat('TabFoods', [18, 212], [106, 48], '食物 27', PALETTE.secondaryCream, PALETTE.orangeInk, 16),
+    ...pillFlat('TabPerks', [130, 212], [106, 48], '装备 11', PALETTE.secondaryCream, PALETTE.orangeInk, 16),
+  ];
+
+  // 7 clickable Tier-Die rail buttons (1..6 + 0 = 非阶位 for tier=0 entries)
+  const dieY = [144, 92, 40, -12, -64, -116, -168];
+  for (let t = 1; t <= 6; t++) {
+    tabChildren.push(
+      ...pillFlat(`TierDie${t}`, [-446, dieY[t - 1]], [56, 48], `★${t}`, PALETTE.secondaryCream, PALETTE.orangeInk, 16),
+    );
+  }
+  tabChildren.push(
+    ...pillFlat('TierDie0', [-446, dieY[6]], [56, 48], '非阶', PALETTE.secondaryCream, PALETTE.orangeInk, 16),
+  );
+
+  const gridChildren = [
+    ...LAYOUT_COORDS.codexGridY.map((y, i) =>
+      txt(`RowHead${i + 1}`, [-367, y], [58, 58], '', 13, PALETTE.inkText, {
+        visible: false, autoSize: false, minFontSize: 13, background: PALETTE.hudBadgeBg,
+      })),
+    txt('DetailHeader', [280, 46], [132, 38], '', 19, PALETTE.inkText, { align: 'left' }),
+    txt('DetailTierVal', [376, 46], [52, 34], '★1', 16, PALETTE.creamText, {
+      background: '#4C8B48', backgroundOpacity: 0.94,
+    }),
+    img('DetailCoinIcon', [418, 46], [20, 20], '#FFFFFF', IMG.coin),
+    txt('DetailCoinVal', [454, 46], [48, 34], '3', 17, PALETTE.inkText, { align: 'left' }),
+    txt('DetailStats', [346, 6], [264, 36], '', 16, PALETTE.priceInk, { background: PALETTE.priceGold }),
+    txt('DetailSkills', [346, -127], [250, 112], '', 16, PALETTE.inkText, {
+      align: 'left', valign: 'top', lines: 5, autoSize: false,
+      background: PALETTE.parchment, backgroundOpacity: 0.96,
+    }),
+    ...[1, 2, 3].flatMap(lv => pillFlat(`Lv${lv}`, [346 + (lv - 2) * 87, -43], [78, 48], `Lv${lv}`, PALETTE.secondaryCream, PALETTE.orangeInk)),
+    ...pillFlat('BtnPrevPage', [-266, -256], [116, 48], '‹ 上一页', PALETTE.secondaryCream, PALETTE.orangeInk, 16),
+    txt('PageInfo', [-128, -256], [140, 38], '', 16, PALETTE.inkText),
+    ...pillFlat('BtnNextPage', [10, -256], [116, 48], '下一页 ›', PALETTE.secondaryCream, PALETTE.orangeInk, 16),
+  ];
+  for (let i = 1; i <= LAYOUT_COORDS.codexPageSize; i++) {
+    const cx = LAYOUT_COORDS.codexGridX[(i - 1) % LAYOUT_COORDS.codexGridX.length];
+    const cy = LAYOUT_COORDS.codexGridY[Math.floor((i - 1) / LAYOUT_COORDS.codexGridX.length)];
+    gridChildren.push(
+      txt(`CardLabel${i}`, [cx, cy - 27], [120, 25], '', 16, PALETTE.inkText),
+      hit(`CardHit${i}`, [cx, cy], [110, 84]),
+    );
+  }
+
+  return container('PetpediaFront', [0, 0], [1280, 720], [
+    container('CodexTabs', [0, 0], [1280, 720], tabChildren),
+    container('CodexGrid', [0, 0], [1280, 720], gridChildren),
+  ], { visible: false, active: false });
+}
+
+function buildBattleMenu() {
+  return container('BattleMenu', [489, 202], [256, 136], [
+    img('MenuBg', [0, 0], [256, 136], PALETTE.parchment, IMG.roundedPlate),
+    ...btnFlat('BtnBattleReplay', [0, 28], [224, 48], '重播战斗', IMG.roundedPlate, PALETTE.actionGreen, PALETTE.creamText, 19, { labelX: 13 }),
+    img('BtnBattleReplayIcon', [-55, 28], [20, 20], PALETTE.creamText, IMG.replayIcon),
+    ...btnSecondary('BtnBattleLobby', [0, -28], [224, 48], '返回大厅', 19, { labelX: 13, plateTint: PALETTE.hudBadgeBg, textColour: PALETTE.inkText }),
+    img('BtnBattleLobbyIcon', [-55, -28], [20, 20], PALETTE.inkText, IMG.shopStall),
+  ], { visible: false, active: false });
+}
+
+function buildOverlays() {
+  const plates = [];
+  for (let i = 1; i <= 7; i++) {
+    plates.push(img(`OverlayPlate${i}`, [0, -168], [186, 48], PALETTE.plateNative, IMG.roundedPlate, { visible: false }));
+  }
+  return container('Overlays', [0, 0], [1280, 720], [
+    img('Scrim', [0, 0], [1280, 720], PALETTE.scrim, IMG.rect, { opacity: 0.44 }),
+    hit('ScrimHit', [0, 0], [1280, 720], { active: false }),
+    img('ModalPaper', [0, 0], [500, 430], PALETTE.parchment, IMG.roundedPlate),
+    img('ModalHeaderBg', [0, 182], [500, 62], PALETTE.modalHeader, IMG.roundedPlate),
+    ...plates,
+    txt('ModalTitle', [0, 182], [420, 44], '设置', 24, PALETTE.creamText, {
+      outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 0.95,
+    }),
+    img('NamePreviewBg', [0, 116], [444, 48], PALETTE.parchmentGold, IMG.roundedPlate, { visible: false }),
+    txt('NamePreviewText', [0, 116], [432, 46], '', 24, PALETTE.orangeInk, {
+      outline: false, visible: false,
+    }),
+    ...pillFlat('BtnCycleCombo', [176, 182], [118, 48], '换个组合', PALETTE.secondaryCream, PALETTE.orangeInk, 16, {
+      txtOpts: { visible: false, active: false },
+      hitOpts: { visible: false, active: false },
+    }),
+    img('BtnCycleComboIcon', [131, 182], [18, 18], PALETTE.orangeInk, IMG.diePips, { visible: false }),
+    ...pillFlat('BtnClose', [0, -168], [186, 50], '返回', PALETTE.orangePrimary, PALETTE.orangeInk, 19),
+    ...pillFlat('BtnConfirm', [118, -168], [186, 50], '确认', PALETTE.actionRed, PALETTE.creamText, 17, {
+      txtOpts: { visible: false, active: false },
+      hitOpts: { visible: false, active: false },
+    }),
+    ...pillFlat('NameCommit', [86, -160], [224, 52], '确认出战', PALETTE.orangePrimary, PALETTE.orangeInk, 21, {
+      txtOpts: { visible: false, active: false },
+      hitOpts: { visible: false, active: false },
+    }),
+    img('NameCommitIcon', [151, -160], [24, 24], PALETTE.primaryInk, IMG.crossedSwords, { visible: false }),
+
+    // 6 dedicated toggle/word slots (hosts 2x3 TeamName words cleanly with ZERO BtnClose/BtnConfirm overload,
+    // plus 2-layer Settings: primary 1x/2x/3x + "更多设置" -> secondary Audio/Shake/Flash/Tips).
+    container('SettingsBody', [0, 10], [460, 286], [
+      ...pillFlat('ToggleSound', [0, 104], [430, 42], '音频：全开（音乐+音效）', PALETTE.parchmentWarm, PALETTE.inkText, 17),
+      ...pillFlat('ToggleShake', [0, 52], [430, 42], '战斗震屏：开启', PALETTE.parchmentWarm, PALETTE.inkText, 17),
+      ...pillFlat('ToggleFlash', [0, 0], [430, 42], '护眼弱闪：关闭', PALETTE.parchmentWarm, PALETTE.inkText, 17),
+      ...pillFlat('ToggleSpeed', [0, -52], [430, 42], '默认战斗倍速：1x', PALETTE.parchmentWarm, PALETTE.inkText, 17),
+      ...pillFlat('ToggleTips', [0, -104], [430, 42], '新手引导：开启', PALETTE.parchmentWarm, PALETTE.inkText, 17),
+      ...pillFlat('ToggleExtra', [0, -152], [204, 46], '更多设置', PALETTE.secondaryCream, PALETTE.orangeInk, 17, {
+        txtOpts: { visible: false, active: false },
+        hitOpts: { visible: false, active: false },
+      }),
+    ], { visible: false, active: false }),
+
+    txt('GuideBody', [0, 12], [560, 220], '', 17, PALETTE.inkText, {
+      align: 'left', valign: 'top', lines: 6, background: PALETTE.parchmentWarm, backgroundOpacity: 0.92,
+      visible: false, active: false,
+    }),
+  ], { visible: false, active: false });
+}
+
+// Exactly 48 children. The shared modal plates underlay the eight foreground rows.
+function buildStandingsTable() {
+  const rowY = LAYOUT_COORDS.standingsRowY;
+  const children = [];
+  for (let i = 1; i <= 8; i++) {
+    const ry = rowY[i - 1];
+    children.push(
+      txt(`Row${i}Rank`, [-247, ry], [39, 38], '', 16, PALETTE.inkText, {
+        background: PALETTE.hudBadgeBg, backgroundOpacity: 1, visible: false,
+      }),
+      txt(`Row${i}Text`, [-122, ry], [190, 44], '', 18, PALETTE.inkText, { align: 'left', visible: false }),
+      img(`Row${i}Heart`, [198, ry], [22, 22], '#FFFFFF', IMG.heart, { visible: false }),
+      txt(`Row${i}Life`, [250, ry], [74, 34], '', 16, PALETTE.inkText, { align: 'left', visible: false }),
+      img(`Row${i}Trophy`, [111, ry], [22, 22], '#FFFFFF', IMG.winMark, { visible: false }),
+      txt(`Row${i}Wins`, [143, ry], [40, 34], '', 16, PALETTE.inkText, { visible: false }),
+    );
+  }
+  return container('StandingsTable', [0, 0], [620, 580], children, { visible: false, active: false });
+}
+
+export function countLayoutMetrics(layout) {
+  let total = 1;
+  let maxChildren = (layout.controls || []).length;
+  function walk(list) {
+    for (const c of list || []) {
+      total++;
+      const ch = c.children || [];
+      if (ch.length > maxChildren) maxChildren = ch.length;
+      walk(ch);
+    }
+  }
+  walk(layout.controls);
+  return { total, maxChildren };
+}
+
+export function buildTurtleLayout(interfaceName, scriptName, { friendDuel, formal } = {}) {
+  const enableFriendDuel = typeof friendDuel === 'boolean' ? friendDuel : (formal === undefined ? false : !formal);
+  const stageChildren = [
+    buildSceneBg(),
+    ...buildBases(),
+    buildPortraitPool(),
+    buildTopHud(),
+    buildLobbyFront(enableFriendDuel),
+    container('TeamFront', [0, 0], [1280, 720], [1, 2, 3, 4, 5].map(makeTeamSlot), { visible: false, active: false }),
+    container('OfferFront', [0, 0], [1280, 720], [
+      ...[1, 2, 3, 4, 5].map(makeOfferSlot),
+      makeFoodSlot(1),
+      makeFoodSlot(2),
+      makeRewardSlot(),
+    ], { visible: false, active: false }),
+    buildShopFront(),
+    buildBattleFront(),
+    // Shared cross-page life/summary nodes in Group 1
+    txt('WinVal', [-196, 122], [78, 36], '0/10', 19, PALETTE.inkText, { align: 'left', visible: false }),
+    img('Heart1', [-64, 122], [26, 26], '#FFFFFF', IMG.heart, { visible: false }),
+    img('Heart2', [-32, 122], [26, 26], '#FFFFFF', IMG.heart, { visible: false }),
+    img('Heart3', [0, 122], [26, 26], '#FFFFFF', IMG.heart, { visible: false }),
+    img('Heart4', [32, 122], [26, 26], '#FFFFFF', IMG.heart, { visible: false }),
+    img('Heart5', [64, 122], [26, 26], '#FFFFFF', IMG.heart, { visible: false }),
+    txt('Summary', [236, 122], [182, 36], '第 1 轮 本轮阵容', 17, PALETTE.inkMuted, { align: 'left', visible: false }),
+  ];
+
+  return {
+    name: interfaceName,
+    script: scriptName,
+    showCursor: true,
+    blockCursor: true,
+    blockKeys: true,
+    controls: [
+      { ...img('OuterSky', [0, 0], [1, 1], PALETTE.skyTop), anchor: { min: [0, 0], max: [1, 1] } },
+      container('Stage', [0, 0], [1280, 720], stageChildren, {
+        scale: [1.25, 1.25],
+        devices: {
+          mobile: { scale: [1, 1] },
+          mobileGamepad: { scale: [1, 1] },
+          console: { scale: [1.5, 1.5] },
+        },
+      }),
+    ],
+  };
+}
+
+export function buildTurtleOverlayLayout(interfaceName = 'AutoPetsTurtleV3Overlay') {
+  const stage2Children = [
+    buildShopDetail(),
+    buildPetpediaFront(),
+    buildSettlementFront(),
+    buildBattleMenu(),
+    buildOverlays(),
+    buildStandingsTable(),
+    img('StandingsCrown', [-247, LAYOUT_COORDS.standingsRowY[0]], [24, 24], PALETTE.inkText, IMG.crown, {
+      visible: false, active: false,
+    }),
+  ];
+
+  return {
+    name: interfaceName,
+    showCursor: true,
+    blockCursor: false,
+    blockKeys: false,
+    controls: [
+      container('Stage2', [0, 0], [1280, 720], stage2Children, {
+        scale: [1.25, 1.25],
+        devices: {
+          mobile: { scale: [1, 1] },
+          mobileGamepad: { scale: [1, 1] },
+          console: { scale: [1.5, 1.5] },
+        },
+      }),
+    ],
+  };
+}
+
+export function buildTurtleSoloLayout(interfaceName, scriptName) {
+  return composeTurtleSoloLayout(buildTurtleLayout(interfaceName, scriptName, { friendDuel: false }), buildTurtleOverlayLayout());
+}

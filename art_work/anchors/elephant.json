@@ -1,0 +1,44 @@
+{
+  "animal_id": "elephant",
+  "version": 1,
+  "head_bbox": [
+    -2.0,
+    -16.0,
+    36.0,
+    28.0
+  ],
+  "visible_eyes": 1,
+  "eye_style": "dark",
+  "eye_centers_hint": [
+    [
+      14.5,
+      4.5
+    ]
+  ],
+  "max_eye_dy": 4.0,
+  "snout_or_beak_bbox": [
+    24.0,
+    -20.0,
+    47.0,
+    4.0
+  ],
+  "anatomy_hints": {
+    "no_stray_arcs": true,
+    "connect_limbs": true,
+    "key_parts": [
+      "trunk",
+      "pink_ear",
+      "tusk",
+      "pillar_legs"
+    ],
+    "occlusion_order": [
+      "tail",
+      "far_legs",
+      "body",
+      "near_legs",
+      "head",
+      "trunk",
+      "ear"
+    ]
+  }
+}

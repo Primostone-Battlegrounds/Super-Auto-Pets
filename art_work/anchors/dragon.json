@@ -1,0 +1,50 @@
+{
+  "animal_id": "dragon",
+  "version": 1,
+  "head_bbox": [
+    -6.0,
+    2.0,
+    40.0,
+    45.0
+  ],
+  "visible_eyes": 2,
+  "eye_style": "dark",
+  "eye_centers_hint": [
+    [
+      13.0,
+      21.5
+    ],
+    [
+      27.0,
+      23.0
+    ]
+  ],
+  "max_eye_dy": 3.5,
+  "snout_or_beak_bbox": [
+    22.0,
+    8.0,
+    39.0,
+    20.0
+  ],
+  "anatomy_hints": {
+    "no_stray_arcs": false,
+    "connect_limbs": true,
+    "key_parts": [
+      "horns",
+      "wings",
+      "belly",
+      "snout",
+      "spade_tail"
+    ],
+    "occlusion_order": [
+      "spade_tail",
+      "far_wing",
+      "body",
+      "belly",
+      "near_wing",
+      "legs",
+      "head"
+    ],
+    "render_nostrils": false
+  }
+}

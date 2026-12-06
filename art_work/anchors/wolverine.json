@@ -1,0 +1,48 @@
+{
+  "animal_id": "wolverine",
+  "version": 1,
+  "head_bbox": [
+    4.0,
+    -6.0,
+    43.0,
+    28.0
+  ],
+  "visible_eyes": 2,
+  "eye_style": "dark",
+  "eye_centers_hint": [
+    [
+      21.0,
+      12.0
+    ],
+    [
+      34.5,
+      12.5
+    ]
+  ],
+  "max_eye_dy": 3.0,
+  "snout_or_beak_bbox": [
+    24.0,
+    -2.0,
+    38.0,
+    9.0
+  ],
+  "anatomy_hints": {
+    "no_stray_arcs": false,
+    "connect_limbs": true,
+    "key_parts": [
+      "face_mask",
+      "flank_stripe",
+      "snout",
+      "claws"
+    ],
+    "occlusion_order": [
+      "tail",
+      "far_legs",
+      "body",
+      "flank_stripe",
+      "near_legs",
+      "head",
+      "face_mask"
+    ]
+  }
+}

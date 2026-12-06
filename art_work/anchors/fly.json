@@ -1,0 +1,42 @@
+{
+  "animal_id": "fly",
+  "version": 1,
+  "head_bbox": [
+    0.0,
+    -26.0,
+    47.0,
+    22.0
+  ],
+  "visible_eyes": 2,
+  "eye_style": "colored",
+  "eye_color_hex": "#B62535",
+  "eye_centers_hint": [
+    [
+      15.9,
+      0.6
+    ],
+    [
+      38.8,
+      1.7
+    ]
+  ],
+  "max_eye_dy": 4.0,
+  "anatomy_hints": {
+    "no_stray_arcs": true,
+    "connect_limbs": true,
+    "key_parts": [
+      "crimson_compound_eyes",
+      "wings",
+      "legs"
+    ],
+    "occlusion_order": [
+      "far_wing",
+      "far_legs",
+      "body",
+      "near_wing",
+      "near_legs",
+      "head",
+      "compound_eyes"
+    ]
+  }
+}

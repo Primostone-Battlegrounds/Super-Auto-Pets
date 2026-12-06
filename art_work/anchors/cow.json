@@ -1,0 +1,50 @@
+{
+  "animal_id": "cow",
+  "version": 1,
+  "head_bbox": [
+    5.0,
+    -13.0,
+    41.0,
+    22.0
+  ],
+  "visible_eyes": 2,
+  "eye_style": "dark",
+  "eye_centers_hint": [
+    [
+      14.5,
+      11.0
+    ],
+    [
+      31.5,
+      12.0
+    ]
+  ],
+  "max_eye_dy": 3.5,
+  "snout_or_beak_bbox": [
+    13.0,
+    -13.0,
+    41.0,
+    7.0
+  ],
+  "anatomy_hints": {
+    "no_stray_arcs": false,
+    "connect_limbs": true,
+    "key_parts": [
+      "pink_muzzle",
+      "cow_spots",
+      "horns",
+      "ears",
+      "legs"
+    ],
+    "occlusion_order": [
+      "tail",
+      "far_legs",
+      "body",
+      "near_legs",
+      "head",
+      "horns",
+      "pink_muzzle"
+    ],
+    "render_nostrils": true
+  }
+}

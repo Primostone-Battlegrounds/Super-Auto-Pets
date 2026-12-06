@@ -1,0 +1,42 @@
+{
+  "animal_id": "tiger",
+  "version": 1,
+  "head_bbox": [
+    -10.0,
+    0.0,
+    39.0,
+    44.0
+  ],
+  "visible_eyes": 2,
+  "eye_style": "dark",
+  "eye_centers_hint": [
+    [
+      10.0,
+      21.0
+    ],
+    [
+      29.5,
+      22.0
+    ]
+  ],
+  "max_eye_dy": 3.5,
+  "anatomy_hints": {
+    "no_stray_arcs": false,
+    "connect_limbs": true,
+    "key_parts": [
+      "stripes",
+      "cream_muzzle",
+      "cream_chest",
+      "paws",
+      "curved_tail"
+    ],
+    "occlusion_order": [
+      "curved_tail",
+      "far_legs",
+      "body",
+      "cream_chest",
+      "near_legs",
+      "head"
+    ]
+  }
+}

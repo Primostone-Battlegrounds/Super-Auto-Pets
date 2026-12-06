@@ -1,0 +1,109 @@
+name: Game delivery
+run-name: Game delivery · ${{ github.sha }}
+
+on:
+  push:
+    branches: [develop]
+    paths-ignore:
+      - 'AGENTS.md'
+      - 'CLAUDE.md'
+      - 'README.md'
+      - 'CHANGELOG.md'
+      - 'backlog/**'
+      - 'docs/**'
+      - '.github/workflows/pr-metadata.yml'
+      - '.github/workflows/project-checks.yml'
+  workflow_dispatch:
+    inputs:
+      friend_duel:
+        description: 'Override compile-time friendDuel switch (default: platform/product-release.json)'
+        required: false
+        type: choice
+        options:
+          - 'default'
+          - 'false'
+          - 'true'
+        default: 'default'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: game-delivery-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    name: Build and deliver game
+    if: >-
+      github.repository == 'Primostone-Battlegrounds/Super-Auto-Pets' &&
+      github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      MILIASTRA_ALLOW_LIVE_WRITE: '0'
+      SOURCE_SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - name: Install rules and renderer dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lua5.4 lua5.3 fonts-noto-cjk
+          npm install --prefix "$RUNNER_TEMP/backlog" --no-audit --no-fund backlog.md@1.53.0
+          printf '%s\n' "$RUNNER_TEMP/backlog/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Prepare pinned Miliastra MCP
+        run: sh platform/setup-tools.sh "$RUNNER_TEMP/miliastra-mcp"
+      - name: Verify the implementation design before delivery
+        run: node scripts/check-design.mjs implementation
+      - name: Run full project regressions on Lua 5.3 and Lua 5.4
+        shell: bash
+        env:
+          MILIASTRA_MCP_CHECKOUT: ${{ runner.temp }}/miliastra-mcp
+        run: sh scripts/check-rules.sh | tee "$RUNNER_TEMP/sap-rules.log"
+      - name: Prepare pinned Beyond Simulator
+        run: sh scripts/simulator-setup.sh "$RUNNER_TEMP/beyond-simulator" "$RUNNER_TEMP/simulator-setup"
+      - name: Build and verify the game package
+        shell: bash
+        env:
+          MILIASTRA_MCP_CHECKOUT: ${{ runner.temp }}/miliastra-mcp
+          MILIASTRA_MCP_ROOT: ${{ runner.temp }}/miliastra-mcp
+          MILIASTRA_SIM_ROOT: ${{ runner.temp }}/beyond-simulator
+          MILIASTRA_SIM_SCRATCH: ${{ runner.temp }}/simulator-runtime
+          TURTLE_CANDIDATE_DIR: ${{ runner.temp }}/game-package
+          FRIEND_DUEL_INPUT: ${{ inputs.friend_duel || 'default' }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          package="$TURTLE_CANDIDATE_DIR"
+          if [ "$FRIEND_DUEL_INPUT" = "true" ]; then
+            build_flag="--with-friend"
+          elif [ "$FRIEND_DUEL_INPUT" = "false" ]; then
+            build_flag="--solo"
+          else
+            friend_duel=$(node -p 'Boolean(require("./platform/product-release.json").friendDuel)')
+            if [ "$friend_duel" = "true" ]; then
+              build_flag="--with-friend"
+            else
+              build_flag="--solo"
+            fi
+          fi
+          echo "Using unified compile-time build flag: $build_flag"
+          node tests/native/verify-turtle-native.mjs "$MILIASTRA_MCP_CHECKOUT" "$RUNNER_TEMP/game-validation" lua5.3 "$package" "$build_flag"
+          if [ "$build_flag" = "--with-friend" ]; then
+            node --test tests/native/duel-lifecycle.test.mjs
+          fi
+          node scripts/verify-turtle-v4-sim.mjs --gil "$package/super-auto-pets.gil" --out "$RUNNER_TEMP/simulator-evidence"
+          node scripts/record-acceptance.mjs "$package" "$RUNNER_TEMP/sap-rules.log" "$RUNNER_TEMP/simulator-evidence"
+      - name: Test GitHub delivery of the verified game package
+        uses: ./.github/actions/game-transfer
+        with:
+          package: ${{ runner.temp }}/game-package
+          mcp-checkout: ${{ runner.temp }}/miliastra-mcp
+          source-sha: ${{ env.SOURCE_SHA }}

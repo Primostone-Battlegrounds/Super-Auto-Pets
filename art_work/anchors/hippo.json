@@ -1,0 +1,49 @@
+{
+  "animal_id": "hippo",
+  "version": 1,
+  "head_bbox": [
+    -6.0,
+    -20.0,
+    46.0,
+    30.0
+  ],
+  "visible_eyes": 2,
+  "eye_style": "dark",
+  "eye_centers_hint": [
+    [
+      9.5,
+      12.0
+    ],
+    [
+      28.0,
+      15.0
+    ]
+  ],
+  "max_eye_dy": 5.0,
+  "snout_or_beak_bbox": [
+    10.0,
+    -16.0,
+    45.0,
+    10.0
+  ],
+  "anatomy_hints": {
+    "no_stray_arcs": false,
+    "connect_limbs": true,
+    "key_parts": [
+      "snout",
+      "teeth",
+      "ears",
+      "pillar_legs"
+    ],
+    "occlusion_order": [
+      "tail",
+      "far_legs",
+      "body",
+      "near_legs",
+      "head",
+      "snout",
+      "teeth"
+    ],
+    "render_nostrils": true
+  }
+}
