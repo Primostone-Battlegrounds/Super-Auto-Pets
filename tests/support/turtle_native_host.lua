@@ -2,8 +2,20 @@
 local Host = {}
 Host.__index = Host
 local Node = {}
-Node.__index = Node
 local WIDTH, HEIGHT = 1600, 900
+
+local function active_in_hierarchy(node)
+    while node do
+        if not node.alive or not node.active then return false end
+        node = node.parent
+    end
+    return true
+end
+
+function Node.__index(node, key)
+    if key == "activeInHierarchy" then return active_in_hierarchy(node) end
+    return Node[key]
+end
 
 function Node:GetChild(name)
     local child = self.alive and self.by_name[name]
@@ -21,11 +33,15 @@ end
 
 function Node:GetChildren() return self.children end
 function Node:SetActive(value)
-    self.host:intercept(self, "SetActive")
+    self.host:intercept(self, "SetActive", value)
     self.active = value
 end
 function Node:SetVisible(value)
-    self.host:intercept(self, "SetVisible")
+    self.host:intercept(self, "SetVisible", value)
+    if value then
+        local shows = self.host.projections
+        shows[self.path] = (shows[self.path] or 0) + 1
+    end
     self.visible = value
 end
 function Node:GetAnchoredPosition() return self.x, self.y end
@@ -102,9 +118,16 @@ local function destroy(node)
 end
 
 function Host.new(layouts)
-    local self = setmetatable({layouts = layouts, roots = {}, faults = {}, touch = 0, logs = {}}, Host)
+    local self = setmetatable({
+        layouts = layouts, roots = {}, faults = {}, touch = 0, logs = {}, projections = {}, rootReads = 0,
+    }, Host)
     self.roots[1] = mount(self, nil, layouts[1], 1)
     return self
+end
+
+function Host:reportedRoots()
+    self.rootReads = self.rootReads + 1
+    return {table.unpack(self.roots)}
 end
 
 function Host:mountOverlay(omit)
@@ -133,6 +156,19 @@ end
 function Host:listenerCount(path, event)
     local node = self:find(path)
     return node and #(node.listeners[event] or {}) or 0
+end
+
+function Host:listenerMetrics()
+    local total, max_per_event = 0, 0
+    local function walk(node)
+        for _, callbacks in pairs(node.listeners) do
+            total = total + #callbacks
+            max_per_event = math.max(max_per_event, #callbacks)
+        end
+        for _, child in ipairs(node.children) do walk(child) end
+    end
+    for _, root in ipairs(self.roots) do walk(root) end
+    return total, max_per_event
 end
 
 local function hiddenAncestor(node)
@@ -207,6 +243,13 @@ function Host:tap(path)
     local target, x, y = self:target(path)
     local event = self:pointerEvent(x, y)
     for _, kind in ipairs({"down", "up", "click"}) do self:emit(target, kind, event) end
+end
+
+function Host:press(path)
+    local target, x, y = self:target(path)
+    local event = self:pointerEvent(x, y)
+    self:emit(target, "down", event)
+    return target, event
 end
 
 function Host:drag(fromPath, toPath)

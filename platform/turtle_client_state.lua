@@ -678,7 +678,7 @@ function client:room_battle_input_blocked()
     return self:room_battle_starting()
 end
 
-function client:request_battle()
+function client:request_battle(can_open_name)
     if self:room_battle_input_blocked() then return false end
     local ses = self.session
     local snap = ses.mode ~= "arena" and session_mod.room_snapshot(ses) or nil
@@ -690,6 +690,7 @@ function client:request_battle()
     local phase = ses.mode == "arena" and ses.run.phase or (snap and snap.phase)
     if ses.prefixId == nil and not ses.name_picker and phase == "preparation" and shop and shop.round == 1
         and #(shop.team or {}) > 0 and (not snap or snap.active ~= false) then
+        if can_open_name and not can_open_name() then return false end
         ses.name_picker = team_name.choices(ses.seed)
         ses.name_picker.timed = session_mod.is_server_authoritative(ses) and snap ~= nil and type(snap.remaining) == "number"
         return true

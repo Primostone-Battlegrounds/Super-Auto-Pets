@@ -181,17 +181,36 @@ M.STRETCH_PLATES_OVERLAY = {
 
 local overlay_stage
 
+function M.is_displayed(node)
+    if not node then return false end
+    while node do
+        if node.alive == false or node.activeInHierarchy == false or node.active == false or node.visible == false then return false end
+        node = node.parent
+    end
+    return true
+end
+
+function M.opt_path(parent, path)
+    if not parent then return nil end
+    local ok, node = pcall(parent.FindChild, parent, path)
+    return ok and node or nil
+end
+
 function M.refresh_overlay_stage(stage)
     if not stage then overlay_stage = nil; return end
-    local ok, roots = pcall(function() return game.GetClientUIRoots() end)
+    if not game or type(game.GetClientUIRoots) ~= "function" then
+        -- Lua renderer unit hosts can still mount the pre-split layout under Stage.
+        overlay_stage = M.opt_child(stage, "Overlays") and stage or nil
+        return overlay_stage
+    end
+    local ok, roots = pcall(game.GetClientUIRoots)
     if ok and type(roots) == "table" then
         for _, root in ipairs(roots) do
             local s2 = M.opt_child(root, "Stage2")
-            if s2 and s2.alive ~= false then overlay_stage = s2; return s2 end
+            if s2 and M.is_displayed(root) and M.is_displayed(s2) then overlay_stage = s2; return s2 end
         end
     end
-    if overlay_stage and overlay_stage.alive == false then overlay_stage = nil end
-    return overlay_stage or (M.opt_child(stage, "Overlays") and stage)
+    overlay_stage = nil
 end
 
 function M.get_overlay_stage(stage)

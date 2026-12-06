@@ -516,7 +516,6 @@ local function render_subject(stage, pool, tip, x, top)
     if not pool or not pool.render_subject then return end
     local overlay = common.get_overlay_stage(stage)
     local holder = opt(overlay, "ShopDetail")
-    if overlay ~= stage then assert(holder, "Stage2 ShopDetail missing") end
     local tc = common.COORDS.shop_tooltip
     pool.render_subject(holder, tip and tip.art_id, tip and tip.art_kind,
         tip and {x = x + tc.subject_x, y = top - tc.subject_from_top})

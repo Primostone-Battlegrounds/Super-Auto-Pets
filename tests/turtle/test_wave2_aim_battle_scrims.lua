@@ -865,6 +865,7 @@ do
     -- 3h. SPEED (BtnSpeedHit): cycles 1x -> 2x -> 3x -> 1x without restarting or resetting clock!
     local clock_before_speed = bc.clock_ms
     eq(bc.speed, 1, "CP3: initial speed 1x")
+    node("BattleFront/BtnSpeedHit"):fire("CursorDown")
     click(stage, "BattleFront/BtnSpeedHit")
     eq(bc.speed, 2, "CP3: speed cycled to 2x")
     eq(semantic_text(node("BattleFront/BtnSpeedLabel")), "2x 速", "CP3: speed label 2x")
@@ -1029,6 +1030,8 @@ local function split_overlay_stage(stage, id)
     local second = make_node("Stage2", 0, 0, 1280, 720, groups)
     second.id = id
     local codex = second:GetChild("PetpediaFront")
+    local tabs = make_node("CodexTabs")
+    local grid = make_node("CodexGrid")
     for _, name in ipairs({"TabAllHit", "CardHit7", "CardHit8", "Lv1Hit", "Lv2Hit", "Lv3Hit"}) do
         codex.children[name] = make_node(name)
     end
@@ -1036,6 +1039,12 @@ local function split_overlay_stage(stage, id)
         local name = "TierDie" .. tier .. "Hit"
         codex.children[name] = make_node(name)
     end
+    for name, child in pairs(codex.children) do
+        local group = (name == "Heading" or name == "CountBadge" or name:match("^BtnClose")
+            or name:match("^Tab") or name:match("^TierDie")) and tabs or grid
+        group.children[name] = child
+    end
+    codex.children = {CodexTabs = tabs, CodexGrid = grid}
     second:GetChild("SettlementFront").children.BtnFastForwardHit = make_node("BtnFastForwardHit")
     return second
 end
@@ -1053,22 +1062,24 @@ do
             return {{GetChild = function() return wrapper end}}
         end
     end)
-    local codex = second:GetChild("PetpediaFront")
+    local codex = second:FindChild("PetpediaFront/CodexTabs")
     local late_close = codex:GetChild("BtnCloseHit")
     codex.children.BtnCloseHit = nil
     click(stage, "LobbyFront/BtnCodexHit")
-    eq(app.raw.screen, "petpedia", "Codex state may change before Group 2 exists")
-    eq(stage:GetChild("LobbyFront").visible, true, "no partial Codex paint with the root unavailable")
+    eq(app.raw.screen, "lobby", "Codex must not replace the lobby without its mounted root")
+    eq(stage:GetChild("LobbyFront").visible, true, "the lobby remains visible with the root unavailable")
     root_visible = true
     OnUpdate(0.25)
-    eq(stage:GetChild("LobbyFront").visible, true, "no partial Codex paint with a required hit unavailable")
-    local card = codex:GetChild("CardHit1")
-    eq(#card.listeners.CursorClick, 1, "partial wiring does not duplicate handlers")
-    local old_add = card.AddCursorEventListener
-    local fail_registration = true
-    card.AddCursorEventListener = function(control, event, callback)
-        if event == "CursorClick" and fail_registration then
-            fail_registration = false
+    click(stage, "LobbyFront/BtnCodexHit")
+    eq(app.raw.screen, "lobby", "a missing Codex close hit must leave the lobby usable")
+    eq(stage:GetChild("LobbyFront").visible, true, "a missing close hit must not paint a partial Codex")
+    local card = second:FindChild("PetpediaFront/CodexGrid/CardHit1")
+    eq(#card.listeners.CursorClick, 1, "a missing sibling hit does not duplicate existing handlers")
+    local old_add = late_close.AddCursorEventListener
+    local failed_click
+    late_close.AddCursorEventListener = function(control, event, callback)
+        if event == "CursorClick" and not failed_click then
+            failed_click = callback
             old_add(control, event, callback)
             error("once-only native listener registration failure")
         end
@@ -1076,16 +1087,19 @@ do
     end
     codex.children.BtnCloseHit = late_close
     OnUpdate(0.25)
-    local failed_click = card.listeners.CursorClick[1]
-    eq(#card.listeners.CursorDown, 1, "partial attempt can leave one cancellable listener")
+    assert(failed_click, "the added listener must hit the injected native registration failure")
+    eq(#(late_close.listeners.CursorDown or {}), 0, "failed registration rolls back its earlier listener")
+    eq(#(late_close.listeners.CursorClick or {}), 0, "failed registration removes the installed callback")
     OnUpdate(0.25)
     eq(#late_close.listeners.CursorClick, 1, "same Stage2 should retry the late hit")
-    eq(#card.listeners.CursorDown, 1, "retry rolls back earlier partial listeners")
-    eq(#card.listeners.CursorClick, 1, "retry installs the failed listener once")
-    eq(stage:GetChild("LobbyFront").visible, false, "late root resolution redraws the requested screen")
+    eq(#card.listeners.CursorDown, 1, "retry preserves a single existing listener")
+    eq(#card.listeners.CursorClick, 1, "retry preserves a single existing click")
+    click(stage, "LobbyFront/BtnCodexHit")
+    eq(app.raw.screen, "petpedia", "fresh input opens a repaired Codex")
+    eq(stage:GetChild("LobbyFront").visible, false, "the opened Codex replaces the lobby projection")
     failed_click()
-    eq(app.raw.petpedia_state.selected_id, nil, "queued click from failed registration is ignored")
-    click(second, "PetpediaFront/BtnCloseHit")
+    eq(app.raw.screen, "petpedia", "queued close from failed registration is ignored")
+    click(second, "PetpediaFront/CodexTabs/BtnCloseHit")
     eq(app.raw.screen, "lobby", "Codex close works after late binding")
     local old_reads = reads
     for _ = 1, 300 do OnUpdate(1 / 60) end
@@ -1093,8 +1107,12 @@ do
     eq(#late_close.listeners.CursorClick, 1, "fresh wrappers with stable native ID do not rebind")
     root_visible = false
     OnUpdate(0.25)
-    eq(#late_close.listeners.CursorClick, 1, "transient empty root list keeps the still-live Stage2")
+    click(stage, "LobbyFront/BtnCodexHit")
+    eq(app.raw.screen, "lobby", "an alive but detached Stage2 cannot accept a Codex transition")
+    eq(#late_close.listeners.CursorClick, 0, "detached Stage2 listeners are removed")
     root_visible = true
+    OnUpdate(0.25)
+    eq(#late_close.listeners.CursorClick, 1, "reattachment restores exactly one click listener")
 
     local _, replacement_stage = build_full_mock_root()
     local queued_close = late_close.listeners.CursorClick[1]
@@ -1103,12 +1121,12 @@ do
     OnUpdate(0.25)
     eq(#late_close.listeners.CursorClick, 0, "old static listener removed on root replacement")
     eq(#second:FindChild("Overlays/BtnCloseHit").listeners.CursorClick, 0, "old dynamic listener removed on root replacement")
-    local close = active_root:FindChild("PetpediaFront/BtnCloseHit")
+    local close = active_root:FindChild("PetpediaFront/CodexTabs/BtnCloseHit")
     eq(#close.listeners.CursorClick, 1, "replacement root binds its own hit once")
     click(stage, "LobbyFront/BtnCodexHit")
     queued_close()
     eq(app.raw.screen, "petpedia", "queued click from destroyed Stage2 is ignored")
-    click(active_root, "PetpediaFront/BtnCloseHit")
+    click(active_root, "PetpediaFront/CodexTabs/BtnCloseHit")
     local title = active_root:FindChild("Overlays/ModalTitle")
     local old_write = title.SetAnchoredPosition
     local attempts = 0
@@ -1117,12 +1135,15 @@ do
         if attempts == 1 then error("once-only native render failure") end
         return old_write(...)
     end
-    pcall(click, stage, "LobbyFront/BtnSettingsHit")
-    eq(attempts, 1, "injected renderer fault reproduces a partial modal")
-    eq(app.raw.settings_open, true, "settings state committed before render fault")
+    click(stage, "LobbyFront/BtnSettingsHit")
+    assert(attempts >= 1, "the modal renderer must reach the fault")
     OnUpdate(0.25)
+    if app.raw.settings_open then click(active_root, "Overlays/BtnCloseHit") end
+    eq(app.raw.settings_open, false, "render failure leaves the lobby usable")
+    click(stage, "LobbyFront/BtnSettingsHit")
+    eq(app.raw.settings_open, true, "the repaired settings modal opens on fresh input")
     click(active_root, "Overlays/BtnCloseHit")
-    eq(app.raw.settings_open, false, "bounded render retry restores modal navigation")
+    eq(app.raw.settings_open, false, "the repaired settings modal can be closed")
     OnDestroy()
 end
 

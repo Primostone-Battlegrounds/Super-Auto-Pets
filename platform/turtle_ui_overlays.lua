@@ -655,15 +655,6 @@ local TIP_HIDE_FOR_PETPEDIA = {
     "Paper", "Header", "TipTierVal", "TipCoinIcon", "TipCoinVal", "Body",
 }
 
-local function ped_child(front, sub_name, name)
-    local sub = opt(front, sub_name)
-    if sub then
-        local c = opt(sub, name)
-        if c then return c end
-    end
-    return opt(front, name)
-end
-
 local function render_petpedia_preview(stage, pool, preview)
     local sf = opt(stage, "ShopFront")
     local tip_box = sf and opt(sf, "Tooltip")
@@ -743,6 +734,12 @@ end
 function M.render_petpedia(stage, pool, vm)
     local s2 = common.get_overlay_stage(stage)
     local base, front = stage:GetChild("PetpediaBase"), s2:GetChild("PetpediaFront")
+    local function ped_child(group, name)
+        local subgroup = opt(front, group)
+        local child = opt(subgroup, name)
+        if child or s2 ~= stage then return child end
+        return opt(front, name)
+    end
     vis(base, true); vis(front, true)
 
     local team_front = opt(stage, "TeamFront")
@@ -760,13 +757,13 @@ function M.render_petpedia(stage, pool, vm)
     end
 
     local c = ped.counts or {}
-    local badge = ped_child(front, "CodexTabs", "CountBadge")
+    local badge = ped_child("CodexTabs", "CountBadge")
     if badge then
         local t_tag = ped.tier == nil and "" or (ped.tier == 0 and " · 非阶位" or string.format(" · ★%d", ped.tier))
         badge.text = string.format("5 类 · %d 项（当前 %d 项%s）", c.all or 106, ped.total or 0, t_tag)
     end
     for _, t in ipairs(TAB_META) do
-        local lbl = ped_child(front, "CodexTabs", t.name .. "Label")
+        local lbl = ped_child("CodexTabs", t.name .. "Label")
         if lbl then
             local active = ped.category == t.cat
             lbl.text = string.format("%s %d", t.label, c[t.cat] or 0)
@@ -779,7 +776,7 @@ function M.render_petpedia(stage, pool, vm)
 
     -- 7 Tier-Die rail buttons (★1..★6 + 非阶 for tier=0 equipment perks)
     for t = 0, 6 do
-        local lbl = ped_child(front, "CodexTabs", "TierDie" .. t .. "Label")
+        local lbl = ped_child("CodexTabs", "TierDie" .. t .. "Label")
         if lbl then
             local active = ped.tier == t
             lbl.text = t == 0 and "非阶" or ("★" .. tostring(t))
@@ -791,8 +788,8 @@ function M.render_petpedia(stage, pool, vm)
     end
 
     for name, enabled in pairs({BtnPrevPage = ped.has_prev == true, BtnNextPage = ped.has_next == true}) do
-        local label = ped_child(front, "CodexGrid", name .. "Label")
-        local hit_area = ped_child(front, "CodexGrid", name .. "Hit")
+        local label = ped_child("CodexGrid", name .. "Label")
+        local hit_area = ped_child("CodexGrid", name .. "Hit")
         if label then
             label.bgColor = enabled and C_SEC_CREAM or C_BTN_DISABLED
             label.fontColor = enabled and C_ORANGE_INK or C_BTN_DISABLED_INK
@@ -812,8 +809,8 @@ function M.render_petpedia(stage, pool, vm)
     local row, col, tier = 0, 0, nil
     for i = 1, petpedia.PAGE_SIZE do
         local it = items[i]
-        local lbl = ped_child(front, "CodexGrid", "CardLabel" .. i)
-        local hit_area = ped_child(front, "CodexGrid", "CardHit" .. i)
+        local lbl = ped_child("CodexGrid", "CardLabel" .. i)
+        local hit_area = ped_child("CodexGrid", "CardHit" .. i)
         local on = it ~= nil
         ivis(lbl, on)
         if hit_area then hit_area:SetActive(on) end
@@ -821,7 +818,7 @@ function M.render_petpedia(stage, pool, vm)
             local item_tier = it.tier or 0
             if tier ~= item_tier or col == petpedia.ROW_WIDTH then
                 row, col, tier = row + 1, 0, item_tier
-                local rh = ped_child(front, "CodexGrid", "RowHead" .. row)
+                local rh = ped_child("CodexGrid", "RowHead" .. row)
                 ivis(opt(base, "RowDieBg" .. row), true)
                 ivis(rh, true)
                 if rh then rh.text = TIER_DICE[tier] end
@@ -840,17 +837,17 @@ function M.render_petpedia(stage, pool, vm)
     end
     for r = row + 1, petpedia.ROW_COUNT do
         ivis(opt(base, "RowDieBg" .. r), false)
-        ivis(ped_child(front, "CodexGrid", "RowHead" .. r), false)
+        ivis(ped_child("CodexGrid", "RowHead" .. r), false)
     end
-    local page_info = ped_child(front, "CodexGrid", "PageInfo")
+    local page_info = ped_child("CodexGrid", "PageInfo")
     if page_info then page_info.text = string.format("第 %d / %d 页", ped.page or 1, ped.total_pages or 1) end
 
-    local detail_stats = ped_child(front, "CodexGrid", "DetailStats")
+    local detail_stats = ped_child("CodexGrid", "DetailStats")
     local show_levels = sel ~= nil and sel.art_kind == "pet"
     local level = show_levels and (ped.level or 1) or 1
     for lv = 1, 3 do
-        local label = ped_child(front, "CodexGrid", "Lv" .. lv .. "Label")
-        local hit_area = ped_child(front, "CodexGrid", "Lv" .. lv .. "Hit")
+        local label = ped_child("CodexGrid", "Lv" .. lv .. "Label")
+        local hit_area = ped_child("CodexGrid", "Lv" .. lv .. "Hit")
         if hit_area then hit_area:SetActive(show_levels) end
         ivis(label, show_levels)
         if label and show_levels then
@@ -859,20 +856,20 @@ function M.render_petpedia(stage, pool, vm)
         end
     end
     ivis(detail_stats, sel ~= nil)
-    ivis(ped_child(front, "CodexGrid", "DetailHeader"), sel ~= nil)
-    ivis(ped_child(front, "CodexGrid", "DetailSkills"), sel ~= nil)
+    ivis(ped_child("CodexGrid", "DetailHeader"), sel ~= nil)
+    ivis(ped_child("CodexGrid", "DetailSkills"), sel ~= nil)
     if team_front then
         for i = 2, 5 do vis(opt(team_front, "Team" .. i), false) end
     end
     local detail_slot = team_front and opt(team_front, "Team1") or nil
     if sel then
-        local dh = ped_child(front, "CodexGrid", "DetailHeader")
+        local dh = ped_child("CodexGrid", "DetailHeader")
         local t_txt, t_col = common.tier_badge_info(sel.tier, sel.entry_kind or sel.kind, sel.generated, sel.rare)
         local has_cost = sel.cost ~= nil
         local is_free = has_cost and (tonumber(sel.cost) or 0) <= 0
-        local tval = ped_child(front, "CodexGrid", "DetailTierVal")
-        local cico = ped_child(front, "CodexGrid", "DetailCoinIcon")
-        local cval = ped_child(front, "CodexGrid", "DetailCoinVal")
+        local tval = ped_child("CodexGrid", "DetailTierVal")
+        local cico = ped_child("CodexGrid", "DetailCoinIcon")
+        local cval = ped_child("CodexGrid", "DetailCoinVal")
         if dh then
             dh:SetAnchoredPosition(has_cost and 280 or 310, 46)
             if dh.SetSizeDelta then dh:SetSizeDelta(has_cost and 132 or 192, 38) end
@@ -915,7 +912,7 @@ function M.render_petpedia(stage, pool, vm)
         if detail_stats then detail_stats.text = sel.trigger_label or "" end
         local preview = petpedia.build_preview(sel, level, sel.attack)
         local showed_preview = render_petpedia_preview(stage, pool, preview)
-        local skills_n = ped_child(front, "CodexGrid", "DetailSkills")
+        local skills_n = ped_child("CodexGrid", "DetailSkills")
         if skills_n then
             local top, bottom = show_levels and -71 or -17, showed_preview and -138 or -269
             skills_n:SetAnchoredPosition(346, (top + bottom) / 2)
@@ -931,7 +928,7 @@ function M.render_petpedia(stage, pool, vm)
     else
         if team_front then vis(team_front, false) end
         for _, name in ipairs({"DetailTierVal", "DetailCoinIcon", "DetailCoinVal"}) do
-            ivis(ped_child(front, "CodexGrid", name), false)
+            ivis(ped_child("CodexGrid", name), false)
         end
         render_petpedia_preview(stage, pool, nil)
     end
@@ -1386,15 +1383,6 @@ function M.render_battle_menu(stage, vm)
     vis(menu, show)
 end
 
-local function find_ped_hit(s2, group, name)
-    local pf = s2 and opt(s2, "PetpediaFront")
-    if not pf then return nil end
-    local sub = group and opt(pf, group) or nil
-    local node = sub and opt(sub, name) or nil
-    if node then return node end
-    return opt(pf, name)
-end
-
 function M.wire_overlay_hits(stage, hooks)
     local s2 = common.get_overlay_stage(stage)
     if not s2 or not hooks then return nil end
@@ -1417,38 +1405,48 @@ function M.wire_overlay_hits(stage, hooks)
     click("BattleMenu/BtnBattleLobbyHit", hooks.on_return_lobby)
 
     -- Petpedia Codex
-    on_node_click(find_ped_hit(s2, "CodexTabs", "BtnCloseHit"), "PetpediaFront/CodexTabs/BtnCloseHit", hooks.on_codex_close)
+    local function codex_hit(group, name, callback)
+        local path = "PetpediaFront/" .. group .. "/" .. name
+        local node = common.find_overlay_child(stage, path)
+        if not node and s2 == stage then node = common.find_overlay_child(stage, "PetpediaFront/" .. name) end
+        on_node_click(node, path, callback)
+    end
+    codex_hit("CodexTabs", "BtnCloseHit", hooks.on_codex_close)
     local codex_tabs = {
         {"All", "all"}, {"Pets", "pets"}, {"Rare", "rare"},
         {"Tokens", "tokens"}, {"Foods", "foods"}, {"Perks", "perks"},
     }
     for _, t in ipairs(codex_tabs) do
-        on_node_click(find_ped_hit(s2, "CodexTabs", "Tab" .. t[1] .. "Hit"), "PetpediaFront/Tab" .. t[1] .. "Hit", function()
+        codex_hit("CodexTabs", "Tab" .. t[1] .. "Hit", function()
             hooks.on_codex_tab(t[2])
         end)
     end
     for tier = 0, 6 do
-        on_node_click(find_ped_hit(s2, "CodexTabs", "TierDie" .. tier .. "Hit"), "PetpediaFront/TierDie" .. tier .. "Hit", function()
+        codex_hit("CodexTabs", "TierDie" .. tier .. "Hit", function()
             hooks.on_codex_tier(tier)
         end)
     end
-    on_node_click(find_ped_hit(s2, "CodexGrid", "BtnPrevPageHit"), "PetpediaFront/BtnPrevPageHit", hooks.on_codex_prev_page)
-    on_node_click(find_ped_hit(s2, "CodexGrid", "BtnNextPageHit"), "PetpediaFront/BtnNextPageHit", hooks.on_codex_next_page)
+    codex_hit("CodexGrid", "BtnPrevPageHit", hooks.on_codex_prev_page)
+    codex_hit("CodexGrid", "BtnNextPageHit", hooks.on_codex_next_page)
     for i = 1, petpedia.PAGE_SIZE do
-        on_node_click(find_ped_hit(s2, "CodexGrid", "CardHit" .. i), "PetpediaFront/CardHit" .. i, function()
+        codex_hit("CodexGrid", "CardHit" .. i, function()
             hooks.on_codex_card(i)
         end)
     end
     for i = 1, 3 do
-        on_node_click(find_ped_hit(s2, "CodexGrid", "Lv" .. i .. "Hit"), "PetpediaFront/Lv" .. i .. "Hit", function()
+        codex_hit("CodexGrid", "Lv" .. i .. "Hit", function()
             hooks.on_codex_level(i)
         end)
     end
 
     -- Overlays (Scrim, Confirm/Close DOWN guards, NameCommit, CycleCombo, 6 Word/Settings slots)
-    bind_ev(common.find_overlay_child(stage, "Overlays/ScrimHit"), CLICK, hooks.on_scrim_click)
-    bind_ev(common.find_overlay_child(stage, "Overlays/BtnConfirmHit"), DOWN, hooks.on_confirm_down)
-    bind_ev(common.find_overlay_child(stage, "Overlays/BtnCloseHit"), DOWN, hooks.on_close_down)
+    for _, hit in ipairs({
+        {"Overlays/ScrimHit", CLICK, hooks.on_scrim_click},
+        {"Overlays/BtnConfirmHit", DOWN, hooks.on_confirm_down},
+        {"Overlays/BtnCloseHit", DOWN, hooks.on_close_down},
+    }) do
+        bind_ev(common.find_overlay_child(stage, hit[1]), hit[2], hit[3], hit[1])
+    end
     click("Overlays/NameCommitHit", nil, hooks.on_name_commit)
     click("Overlays/BtnCycleComboHit", nil, hooks.on_name_cycle)
     click("Overlays/SettingsBody/ToggleSoundHit", hooks.on_toggle_sound, hooks.on_name_word("prefix", 1))

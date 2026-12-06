@@ -120,7 +120,7 @@ local function host(file, prefix, source, withTurtleOnline, seed, strict)
         print = function() end,
     }, {__index = _G})
     if strict then
-        env.game.GetClientUIRoots = function() return {table.unpack(strict.roots)} end
+        env.game.GetClientUIRoots = function() return strict:reportedRoots() end
         env.game.GetUICanvasSize = function() return strict:canvasSize() end
         env.print = function(message) strict.logs[#strict.logs + 1] = message end
         env.printerr = env.print
@@ -194,36 +194,74 @@ if arg and arg[1] == "--strict-host" then
         return context
     end
 
-    local function first_battle_recovery()
-        local context = new_context(7)
-        context.env.OnStart()
-        assert(context:find("Stage2") == nil and context:find("Stage/Overlays") == nil,
-            "Stage2 must start detached and missing controls must stay missing")
-        context:tap("Stage/LobbyFront/BtnArenaHit")
-        context:assertVisible("Stage/ShopFront")
-        context:tap("Stage/OfferFront/Offer1/Hit")
-        context:tap("Stage/TeamFront/Team1/Hit")
-        local client = context.client()
-        assert(client:view_model().shop.team_size == 1, "actual clicks must purchase a pet")
-        context:tap("Stage/ShopFront/BtnBattleHit")
-        local paid = client:view_model().shop.gold
-        local tapped, error_text = pcall(context.tap, context, "Stage/ShopFront/BtnRerollHit")
-        local progressed = tapped and client:view_model().shop.gold == paid - 1
-        assert(progressed, "FI-01: first battle without Stage2 left shop visible but reroll unusable"
-            .. (tapped and "" or " (" .. tostring(error_text) .. ")")
-            .. "\n" .. table.concat(context.logs, "\n"))
-        context:mountOverlay()
-        context:frame(0.3)
-        context:tap("Stage/ShopFront/BtnBattleHit")
-        context:assertVisible("Stage2/Overlays/ModalTitle")
-        context:tap("Stage2/Overlays/BtnCloseHit")
-        context:target("Stage/ShopFront/BtnBattleHit")
-        context.env.OnDestroy()
+    local function json(value)
+        local kind = type(value)
+        if kind == "string" then
+            return '"' .. value:gsub('[%z\1-\31\\"]', function(character)
+                return ("\\u%04x"):format(character:byte())
+            end) .. '"'
+        elseif kind == "table" then
+            local items = {}
+            if #value > 0 then
+                for index, item in ipairs(value) do items[index] = json(item) end
+                return "[" .. table.concat(items, ",") .. "]"
+            end
+            for key, item in pairs(value) do items[#items + 1] = json(key) .. ":" .. json(item) end
+            table.sort(items)
+            return "{" .. table.concat(items, ",") .. "}"
+        end
+        assert(kind == "boolean" or kind == "number", "invalid runtime evidence type " .. kind)
+        return tostring(value)
     end
 
-    assert(arg[2] == nil or arg[2] == "--first-battle-recovery", "unknown strict host scenario")
-    first_battle_recovery()
-    print(_VERSION .. " strict Turtle first-battle recovery passed")
+    local faults = require("tests.native.turtle-native-faults")
+    local scenario = arg[2]
+    if scenario == "--metrics" then
+        print(_VERSION .. " strict Turtle metrics " .. json(faults.measure(new_context)))
+        return
+    end
+    if scenario == "--first-battle-recovery" or scenario == "--fault" then
+        local id = scenario == "--first-battle-recovery" and "FI-01" or assert(arg[3], "need FI id")
+        local case = assert(faults[id:gsub("-", "")], "unknown fault scenario " .. id)
+        print(_VERSION .. " " .. id .. " " .. json(case(new_context)))
+        return
+    end
+    assert(scenario == nil or scenario == "--flows", "unknown strict host scenario")
+    local flows = require("tests.native.turtle-native-flow")(new_context)
+    if scenario == "--flows" then
+        print(_VERSION .. " strict Turtle flows " .. json(flows))
+        return
+    end
+    local observed = {}
+    for index = 1, 12 do
+        local id = ("FI-%02d"):format(index)
+        observed[id] = faults[id:gsub("-", "")](new_context)
+        print(_VERSION .. " " .. id .. " " .. json(observed[id]))
+    end
+
+    local context = new_context(7)
+    context.env.OnStart()
+    local stage2_at_startup = context:find("Stage2") ~= nil
+    local stage = assert(context:find("Stage"))
+    local missing = stage:GetChild("Overlays")
+    assert(not stage2_at_startup and missing == nil and stage:FindChild("Overlays/BtnCloseHit") == nil
+        and stage:FindChild("LobbyFront/BtnDuelHit") == nil, "strict solo layout contract")
+    context:mountOverlay()
+    local function count(node)
+        local result = 1
+        for _, child in ipairs(node:GetChildren()) do result = result + count(child) end
+        return result
+    end
+    local layout = {
+        source = "platform/turtle_layout.mjs", profile = "solo",
+        stage2AtStartup = stage2_at_startup, missingChild = type(missing),
+        group1Nodes = count(context.roots[1]), group2Nodes = count(context.roots[2]),
+    }
+    context.env.OnDestroy()
+    print("SAP_RUNTIME_EVIDENCE=" .. json({
+        schema = 1, runtime = _VERSION, layout = layout, flows = flows, faults = observed,
+        metrics = faults.measure(new_context),
+    }))
     return
 end
 

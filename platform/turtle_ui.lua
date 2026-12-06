@@ -17,19 +17,34 @@ local CANCELLED_CLICK_TTL, CANCELLED_CONTACTS_PER_HIT = 2, 16
 local AUDIO_CYCLE = {all = "sfx", sfx = "mute", mute = "all"}
 
 local root, stage, app, raw_client, pool, audio, online_ctl, achievements_tracker
-local overlay_root, overlay_ready, overlay_probe_at = nil, false, 0
-local overlay_first_binding
-local render_retries = 0
+local overlay_root, overlay_probe_at, overlay_probes = nil, 0, 0
+local poll_overlay_stage, require_overlay
+local render_retries, render_attempt = 0, 0
+local rendering, dispatching, redraw_pending, enabled = false, false, false, false
+local operation, first_failure, diagnostic_times = 0, nil, {}
 local lobby_unavailable, confirm_binding, update_confirm_hit
 local solo_terminal_exit, solo_exit_failed_session
 local confirm_generation, confirm_down = 0, {}
 local close_binding, update_close_hit, close_down, next_close_expiry = nil, nil, {}, nil
-local bindings, standings_open, idle_clock, drag = {}, false, 0, nil
+local bindings, overlay_bindings, standings_open, idle_clock, drag = {}, {}, false, 0, nil
 local shop_presses, cancelled_shop_presses, cancelled_shop_order = {}, {}, 0
 local food_offset, last_shop_round, last_fb_seq, feedback_ttl = 0, nil, 0, 0
 local last_bgm_enabled, last_bgm_track, last_screen = nil, nil, nil
 local press_pops = {}
 local PRESS_POP_DURATION = 0.12
+
+local function diagnostic(phase, path, binding, reason, target)
+    first_failure = first_failure or reason
+    local key = phase .. ":" .. (binding or "-")
+    if idle_clock < (diagnostic_times[key] or -1) then return end
+    diagnostic_times[key] = idle_clock + 1
+    local function field(value)
+        return (tostring(value or "-"):gsub("[%c%s=]+", "_"):sub(1, 160))
+    end
+    print(string.format("AUTO_PETS_UI_DIAG op=%d target=%s phase=%s missing=%s stage2=%s retry=%d bind=%s reason=%s",
+        operation, field(target or (raw_client and raw_client.screen)), phase, field(path),
+        common.is_displayed(overlay_root) and "ready" or "unavailable", render_attempt, binding or "-", field(first_failure)))
+end
 
 local function log_err(tag, err)
     local msg = "AUTO_PETS_ERR [" .. tostring(tag) .. "] " .. tostring(err)
@@ -195,10 +210,12 @@ end
 local function request_return_to_lobby()
     standings_open = false
     if raw_client and raw_client.screen == "battle" then
+        if not require_overlay("confirm", true) then return end
         if app.toggle_battle_menu then app.toggle_battle_menu(false) end
         if audio then audio.stop() end
         app.toggle_confirm_lobby(true)
     elseif raw_client and (raw_client.screen == "shop" or raw_client.screen == "settlement") then
+        if not require_overlay("confirm", true) then return end
         app.toggle_confirm_lobby(true)
     else return_to_lobby() end
 end
@@ -400,19 +417,21 @@ local function tick_press_pops(dt)
 end
 
 local press_overlay, press_settings_more, press_battle_menu
-local function refresh_all(retry)
-    if not app or not stage then return end
-    if not retry then render_retries = 3 end
-    local vm = app.view_model()
+local PRIMARY_PANEL = {lobby = "LobbyFront", shop = "ShopFront", battle = "BattleFront"}
+local function project(vm)
     local scr = vm.screen
-    if not overlay_ready and (scr == "petpedia" or scr == "settlement" or vm.battle_menu_open or overlay_open()) then return end
+    local capability = scr == "petpedia" and "petpedia" or scr == "settlement" and "settlement"
+        or vm.battle_menu_open and "battle_menu"
+    capability = vm.team_name_picker and "name" or vm.settings_open and "settings"
+        or (vm.confirm_abandon or vm.confirm_lobby_open or vm.exit_open) and "confirm"
+        or (standings_open or vm.guide_open) and "close" or capability
+    if capability and not require_overlay(capability, false) then return false end
     if scr ~= last_screen or vm.active_overlay ~= press_overlay or vm.settings_more ~= press_settings_more
         or vm.battle_menu_open ~= press_battle_menu then
         reset_press_pops()
         press_overlay, press_settings_more, press_battle_menu = vm.active_overlay, vm.settings_more, vm.battle_menu_open
     end
     if last_screen == "battle" and scr ~= "battle" and scr ~= "settlement" and audio then audio.stop() end
-    last_screen = scr
     common.set_meadow_mode(stage, scr)
     if scr ~= "battle" then
         stage:SetAnchoredPosition(0, 0)
@@ -514,27 +533,118 @@ local function refresh_all(retry)
 
     update_confirm_hit(ui_overlays.render_overlays(stage, vm, standings_open, online_ctl and online_ctl.lobby_view() or nil))
     update_close_hit()
-    if achievements_tracker then achievements_tracker.evaluate_vm(vm, nil, idle_clock) end
-    sync_bgm(false, desired_bgm_track(vm))
-    play_feedback_sounds(scr, coach_active)
-    render_retries = 0
+    local panel = PRIMARY_PANEL[scr] and common.opt_child(stage, PRIMARY_PANEL[scr])
+        or common.opt_child(overlay_root, scr == "petpedia" and "PetpediaFront" or "SettlementFront")
+    if not common.is_displayed(panel) then return false end
+    if ov_open then
+        local path = vm.team_name_picker and (vm.team_name_busy or vm.team_name_picker.submission) and "Overlays/ModalTitle"
+            or "Overlays/BtnCloseHit"
+        if not common.is_displayed(common.find_overlay_child(stage, path)) then return false end
+    end
+    last_screen = scr
+    return true, coach_active
 end
 
-local function bind_ev(node, ev_type, fn)
-    if not node then return end
+local function cancel_unpainted_view()
+    local changed = overlay_open() or raw_client.battle_menu_open or raw_client.screen == "petpedia"
+    if not changed then return false end
+    if app.team_name_picker() then app.cancel_team_name() end
+    if overlay_open() then close_all_overlays() end
+    if raw_client.battle_menu_open then app.toggle_battle_menu(false) end
+    if raw_client.screen == "petpedia" then app.close_petpedia() end
+    return not overlay_open()
+end
+
+local function refresh_all(retry)
+    if not (enabled and app and stage) or rendering then return false end
+    if not retry then render_retries, render_attempt = 3, 0 end
+    rendering = true
+    local saved = {}
+    local function remember(parent, names)
+        for _, name in ipairs(names) do
+            local node = common.opt_child(parent, name)
+            if node then saved[#saved + 1] = {node, node.visible, node.active} end
+        end
+    end
+    local vm
+    local ok, drawn, coach = pcall(function()
+        remember(stage, HIDE_GROUPS)
+        remember(stage, {"TopHud"})
+        remember(overlay_root, {"Overlays", "PetpediaFront", "SettlementFront", "BattleMenu", "StandingsTable", "StandingsCrown"})
+        vm = app.view_model()
+        return project(vm)
+    end)
+    if not ok or not drawn then
+        diagnostic("render", nil, nil, ok and "projection prerequisites unavailable" or drawn)
+        for _, prior in ipairs(saved) do
+            local node = prior[1]
+            if prior[2] ~= nil then pcall(node.SetVisible, node, prior[2]) end
+            if prior[3] ~= nil then pcall(node.SetActive, node, prior[3]) end
+        end
+        local overlay = common.opt_child(overlay_root, "Overlays")
+        if overlay then
+            pcall(overlay.SetActive, overlay, false)
+            pcall(overlay.SetVisible, overlay, false)
+        end
+        local recovered, recover = pcall(cancel_unpainted_view)
+        if recovered and recover then
+            ok, drawn, coach = pcall(function() vm = app.view_model(); return project(vm) end)
+            if not ok or not drawn then diagnostic("recover", nil, nil, ok and "fallback projection unavailable" or drawn) end
+        end
+        -- The requested view still failed even if the safe fallback painted.
+        redraw_pending = not (recovered and recover and ok and drawn)
+        rendering = false
+        if not redraw_pending then render_retries = 0 end
+        return false
+    end
+    rendering, redraw_pending, render_retries = false, false, 0
+    local applied, err = pcall(function()
+        if achievements_tracker then achievements_tracker.evaluate_vm(vm, nil, idle_clock) end
+        sync_bgm(false, desired_bgm_track(vm))
+        play_feedback_sounds(vm.screen, coach)
+    end)
+    if not applied then diagnostic("effects", nil, nil, err) end
+    return true
+end
+
+local function dispatch(path, fn)
+    if not enabled or rendering or dispatching then return false end
+    dispatching = true
+    operation, first_failure = operation + 1, nil
+    if redraw_pending then
+        local probed, reason = pcall(poll_overlay_stage, true)
+        if not probed then diagnostic("mount", "Stage2", "discover", reason) end
+        if not refresh_all() and redraw_pending and path == "TopHud/BtnLobbyHit" then
+            return_to_lobby()
+            refresh_all()
+        end
+        dispatching = false
+        return false
+    end
+    local ok, accepted = pcall(fn)
+    if not ok then diagnostic("dispatch", path, nil, accepted) end
+    local drawn = refresh_all()
+    dispatching = false
+    return ok and accepted ~= false and drawn
+end
+
+local function same_control(a, b)
+    return a and b and a.alive ~= false and b.alive ~= false and (a == b or (a.id ~= nil and a.id == b.id))
+end
+
+local function bind_ev(node, ev_type, fn, listeners)
     local binding = {node = node, event = ev_type}
     binding.callback = function(...)
-        if binding.active then fn(...) end
+        if enabled and binding.active and node.alive ~= false and not rendering and not dispatching then fn(...) end
     end
     -- Registration can throw after the native listener has been installed.
-    bindings[#bindings + 1] = binding
-    node:AddCursorEventListener(ev_type, binding.callback)
-    binding.active = true
+    listeners[#listeners + 1] = binding
+    if node:AddCursorEventListener(ev_type, binding.callback) == false then error("listener rejected") end
 end
 
-local function unbind_events(first)
-    for i = #bindings, first, -1 do
-        local binding = table.remove(bindings)
+local function unbind_events(listeners)
+    for i = #listeners, 1, -1 do
+        local binding = table.remove(listeners)
         binding.active = false
         pcall(function()
             if binding.node.alive ~= false then
@@ -544,42 +654,86 @@ local function unbind_events(first)
     end
 end
 
+local function unbind_all(records)
+    for path, record in pairs(records) do
+        unbind_events(record.listeners)
+        records[path] = nil
+    end
+end
+
+local function wire_control(records, path, node, wire)
+    local old = records[path]
+    if old and same_control(old.node, node) then return true end
+    if old then unbind_events(old.listeners); records[path] = nil end
+    local qualified = records == overlay_bindings and ("Stage2/" .. path) or ("Stage/" .. path)
+    if not node or node.alive == false then
+        diagnostic("bind", qualified, "discover", "missing cursor control")
+        return false
+    end
+
+    local listeners = {}
+    local ok, err = pcall(wire, listeners)
+    if not ok then
+        unbind_events(listeners)
+        diagnostic("bind", qualified, "register", err)
+        return false
+    end
+    for _, listener in ipairs(listeners) do listener.active = true end
+    records[path] = {node = node, listeners = listeners}
+    return true
+end
+
 local function on_node_click(node, path, fn, name_action, can_click, is_group2)
-    if not node then return end
     local is_overlay = string.sub(path, 1, 9) == "Overlays/"
     local is_settings = path:find("Overlays/SettingsBody/", 1, true) == 1
     local trace = path:match("^LobbyFront/") or path == "TopHud/BtnCodexHit" or path == "ShopFront/BtnBattleHit"
-    bind_ev(node, DOWN, function()
-        if solo_terminal_exit and not (solo_terminal_exit.retry and path == "LobbyFront/BtnExitHit") then return end
-        if not is_overlay and overlay_open() and not app.team_name_picker() then return end
+    local area = path:match("^[^/]+")
+    local screen = ({LobbyFront = "lobby", ShopFront = "shop", BattleFront = "battle", BattleMenu = "battle",
+        SettlementFront = "settlement", PetpediaFront = "petpedia"})[area]
+    local pressed
+    local function available()
+        if not common.is_displayed(node) then return false end
+        if solo_terminal_exit and not (solo_terminal_exit.retry and path == "LobbyFront/BtnExitHit") then return false end
+        if screen and raw_client.screen ~= screen then return false end
+        if app.team_name_picker() then return name_action ~= nil end
+        if not fn or (not is_overlay and overlay_open()) then return false end
+        if is_settings and not raw_client.settings_open then return false end
+        return not can_click or can_click()
+    end
+    local function down(event)
+        if redraw_pending or not available() then return end
+        pressed = {event and event.touchId, raw_client.session, raw_client.screen, app.team_name_picker()}
         safe_call("button:press", function() trigger_press_pop(path, is_group2) end)
-    end)
-    bind_ev(node, CLICK, function()
+    end
+    local function click(event)
         if trace then print("AUTO_PETS_UI click=" .. path .. " screen=" .. raw_client.screen) end
-        if solo_terminal_exit and not (solo_terminal_exit.retry and path == "LobbyFront/BtnExitHit") then return end
-        if app.team_name_picker() then
-            if name_action then name_action(); refresh_all() end
-            return
+        if redraw_pending then dispatch(path); return end
+        if pressed and pressed[1] == (event and event.touchId) then
+            local previous = pressed
+            pressed = nil
+            if previous[2] ~= raw_client.session or previous[3] ~= raw_client.screen
+                or previous[4] ~= app.team_name_picker() then return end
         end
-        if not fn or (not is_overlay and overlay_open()) then return end
-        if is_settings and not (raw_client and raw_client.settings_open == true) then return end
-        if can_click and not can_click() then return end
-        if not is_overlay and raw_client and raw_client.mode_intro_open then app.close_mode_intro() end
-        safe_call("button:press", function() trigger_press_pop(path, is_group2) end)
-        if not safe_call("click:" .. path, function()
+        if not available() then return end
+        local drawn = dispatch(path, function()
+            if app.team_name_picker() then return name_action() end
+            if not is_overlay and raw_client.mode_intro_open then app.close_mode_intro() end
             cancel_shop_input(feedback_ttl > 0)
-            fn()
-        end) then return end
-        local drawn = safe_call("render:" .. path, refresh_all) and render_retries == 0
+            return fn()
+        end)
         if trace then
             print("AUTO_PETS_UI result=" .. path .. " screen=" .. raw_client.screen
                 .. " picker=" .. tostring(app.team_name_picker() ~= nil) .. " drawn=" .. tostring(drawn))
         end
+    end
+    return wire_control(is_group2 and overlay_bindings or bindings, path, node, function(listeners)
+        bind_ev(node, DOWN, down, listeners)
+        bind_ev(node, CLICK, click, listeners)
     end)
 end
 
 local function on_click(path, fn, name_action, can_click)
-    on_node_click(stage:FindChild(path), path, fn, name_action, can_click, false)
+    on_node_click(common.opt_path(stage, path), path, fn, name_action, can_click, false)
 end
 
 local function name_word(kind, index)
@@ -714,7 +868,7 @@ local function suppress_anonymous_shop_click(contacts, hit)
 end
 
 local function wire_shop_slot(path, kind, idx)
-    local hit = stage:FindChild(path)
+    local hit = common.opt_path(stage, path)
     local function real_idx() return kind == "food" and (food_offset + idx) or idx end
     local function new_press(touch)
         local key = touch or hit
@@ -735,155 +889,166 @@ local function wire_shop_slot(path, kind, idx)
         return not cancelled_press(touch)
     end
 
-    if ENTER then
-        bind_ev(hit, ENTER, function()
-            if overlay_open() or drag or not raw_client or raw_client.screen ~= "shop" then return end
-            if app and app.set_shop_hover and app.set_shop_hover(kind, real_idx()) then
-                ui_shop.refresh_tooltip(stage, pool, app.view_model())
-            end
-        end)
-    end
-    if EXIT then
-        bind_ev(hit, EXIT, function()
-            if not raw_client or raw_client.screen ~= "shop" then return end
-            if app and app.clear_shop_hover and app.clear_shop_hover(kind, real_idx()) then
-                if not drag and not overlay_open() then
-                    ui_shop.refresh_tooltip(stage, pool, app.view_model())
-                end
-            end
-        end)
-    end
-    bind_ev(hit, DOWN, function(event)
-        if overlay_open() or not raw_client or raw_client.screen ~= "shop" then
-            shop_presses = {}
-            return
-        end
-        if raw_client.mode_intro_open then app.close_mode_intro() end
-        local press = new_press(event and event.touchId)
-        local cancelled = cancelled_shop_contacts(hit)
-        if cancelled then cancelled[press.key] = nil end
-    end)
-    if BEGIN_DRAG then
-        bind_ev(hit, BEGIN_DRAG, function(event)
-            if overlay_open() or not raw_client or raw_client.screen ~= "shop" or drag then return end
-            local touch = event and event.touchId
-            local press = find_shop_press(shop_presses, hit, touch)
-            if not press and cancelled_press(touch) then return end
-            if raw_client.mode_intro_open then app.close_mode_intro() end
-            local ri = press and press.index or real_idx()
-            local vm = app.view_model()
-            local src = drag_source_info(vm, kind, ri, idx)
-            if not src then return end
-            press = press or new_press(touch)
-            press.moved = true
-            local lx, ly = event_to_stage_pos(event)
-            lx, ly = lx or src.base_x, ly or src.base_y
-            local is_server = vm and vm.hud and vm.hud.authority == "server"
-            local tk, ti = hit_test_drop(lx, ly, kind, src.item, is_server)
-            local candidate = {
-                press = press, kind = kind, index = ri, slot_idx = idx,
-                session = raw_client.session, round = vm.shop.round,
-                tag = src.tag, base_x = src.base_x, base_y = src.base_y, item = src.item,
-                x = lx, y = ly, target_kind = tk, target_idx = ti,
-            }
-            if not can_preview_shop_drag(vm, candidate) then return end
-            if app.clear_shop_hover then app.clear_shop_hover() end
-            drag = candidate
-            if audio then audio.play("select", raw_client.settings.sound_enabled) end
-            ui_shop.render_drag_preview(stage, pool, vm, drag, feedback_ttl > 0)
-        end)
-    end
-    if DRAG then
-        bind_ev(hit, DRAG, function(event)
-            if not owns_drag(event) or overlay_open() or not raw_client or raw_client.screen ~= "shop" then return end
-            local vm = app.view_model()
-            if not can_preview_shop_drag(vm, drag) then return end
-            local lx, ly = event_to_stage_pos(event)
-            if lx and ly then
-                drag.x, drag.y = lx, ly
-                local is_server = vm and vm.hud and vm.hud.authority == "server"
-                drag.target_kind, drag.target_idx = hit_test_drop(lx, ly, drag.kind, drag.item, is_server)
-            end
-            ui_shop.render_drag_preview(stage, pool, vm, drag, feedback_ttl > 0)
-        end)
-    end
-    if END_DRAG then
-        bind_ev(hit, END_DRAG, function(event)
-            local touch = event and event.touchId
-            if not owns_drag(event) then
-                local cancelled = cancelled_shop_contacts(hit)
-                if not cancelled then return end
-                local press = touch ~= nil and cancelled[touch]
-                local anonymous = cancelled[hit]
-                if not press and anonymous and anonymous.moved and (touch == nil or not shop_presses[touch]) then
-                    -- The ID may first arrive in the terminal callback or its trailing Click.
-                    press = anonymous
-                    if touch ~= nil then number_shop_press(cancelled, press, touch) end
-                end
-                if press and not press.ended_order and not press.expires then
-                    cancelled_shop_order = cancelled_shop_order + 1
-                    press.ended_order = cancelled_shop_order
-                end
-                return
-            end
-            local d = drag
-            drag = nil
-            local press = d.press
-            -- An accepted release can supply the ID that Down and BeginDrag omitted.
-            if touch ~= nil and press.touch == nil and shop_presses[press.key] == press
-                and not shop_presses[touch] then
-                number_shop_press(shop_presses, press, touch)
-            end
-            local lx, ly = event_to_stage_pos(event)
-            local vm = app.view_model()
-            local is_server = vm and vm.hud and vm.hud.authority == "server"
-            local target_kind, target_idx = hit_test_drop(lx, ly, d.kind, d.item, is_server)
-            ui_shop.clear_drag_preview(stage, pool, vm, {show_fb = feedback_ttl > 0})
-            if not overlay_open() and raw_client and raw_client.screen == "shop" and target_kind
-                and ((d.kind == "reward" and vm.hud and vm.hud.authority == "server") or same_drag_source(vm, d)) then
-                local same_team = d.kind == "team" and target_kind == "team" and d.index == target_idx
-                if not same_team then
-                    local opts = (d.kind == "team" and target_kind == "team") and {prefer_merge = true} or nil
-                    app.drop_shop_item(d.kind, d.index, target_kind, target_idx, opts)
-                    refresh_all()
+    return wire_control(bindings, path, hit, function(listeners)
+        local function listen(event, callback)
+            bind_ev(hit, event, function(...)
+                if redraw_pending then
+                    if event == CLICK and common.is_displayed(hit) then dispatch(path) end
                     return
                 end
-            end
-            if d.kind == "food" and app.clear_selection then app.clear_selection() end
-            if audio then audio.play("cancel", raw_client.settings.sound_enabled) end
-            refresh_all()
-        end)
-    end
-    bind_ev(hit, CLICK, function(event)
-        local touch = event and event.touchId
-        local press = find_shop_press(shop_presses, hit, touch)
-        if press then
-            if not drag or drag.press ~= press then shop_presses[press.key] = nil end
-            if press.moved then return end
-        else
-            local by_contact = cancelled_shop_contacts(hit)
-            if touch == nil and suppress_anonymous_shop_click(by_contact, hit) then return end
-            local cancelled = touch ~= nil and by_contact and by_contact[touch]
-            if not cancelled and touch ~= nil and not shop_presses[touch] then
-                local anonymous = by_contact and by_contact[hit]
-                if anonymous and anonymous.ended_order then
-                    number_shop_press(by_contact, anonymous, touch)
-                    cancelled = anonymous
+                callback(...)
+            end, listeners)
+        end
+        if ENTER then
+            listen(ENTER, function()
+                if overlay_open() or drag or not raw_client or raw_client.screen ~= "shop" then return end
+                if app and app.set_shop_hover and app.set_shop_hover(kind, real_idx()) then
+                    ui_shop.refresh_tooltip(stage, pool, app.view_model())
                 end
-            end
-            if cancelled then
-                complete_cancelled_shop_press(by_contact, cancelled)
+            end)
+        end
+        if EXIT then
+            listen(EXIT, function()
+                if not raw_client or raw_client.screen ~= "shop" then return end
+                if app and app.clear_shop_hover and app.clear_shop_hover(kind, real_idx()) then
+                    if not drag and not overlay_open() then
+                        ui_shop.refresh_tooltip(stage, pool, app.view_model())
+                    end
+                end
+            end)
+        end
+        listen(DOWN, function(event)
+            if overlay_open() or not raw_client or raw_client.screen ~= "shop" then
+                shop_presses = {}
                 return
             end
-            local other = touch ~= nil and find_shop_press(shop_presses, hit)
-            if other and not other.moved and other.touch ~= nil then return end
+            if raw_client.mode_intro_open then app.close_mode_intro() end
+            local press = new_press(event and event.touchId)
+            local cancelled = cancelled_shop_contacts(hit)
+            if cancelled then cancelled[press.key] = nil end
+        end)
+        if BEGIN_DRAG then
+            listen(BEGIN_DRAG, function(event)
+                if overlay_open() or not raw_client or raw_client.screen ~= "shop" or drag then return end
+                local touch = event and event.touchId
+                local press = find_shop_press(shop_presses, hit, touch)
+                if not press and cancelled_press(touch) then return end
+                if raw_client.mode_intro_open then app.close_mode_intro() end
+                local ri = press and press.index or real_idx()
+                local vm = app.view_model()
+                local src = drag_source_info(vm, kind, ri, idx)
+                if not src then return end
+                press = press or new_press(touch)
+                press.moved = true
+                local lx, ly = event_to_stage_pos(event)
+                lx, ly = lx or src.base_x, ly or src.base_y
+                local is_server = vm and vm.hud and vm.hud.authority == "server"
+                local tk, ti = hit_test_drop(lx, ly, kind, src.item, is_server)
+                local candidate = {
+                    press = press, kind = kind, index = ri, slot_idx = idx,
+                    session = raw_client.session, round = vm.shop.round,
+                    tag = src.tag, base_x = src.base_x, base_y = src.base_y, item = src.item,
+                    x = lx, y = ly, target_kind = tk, target_idx = ti,
+                }
+                if not can_preview_shop_drag(vm, candidate) then return end
+                if app.clear_shop_hover then app.clear_shop_hover() end
+                drag = candidate
+                if audio then audio.play("select", raw_client.settings.sound_enabled) end
+                ui_shop.render_drag_preview(stage, pool, vm, drag, feedback_ttl > 0)
+            end)
         end
-        if overlay_open() or not raw_client or raw_client.screen ~= "shop" then return end
-        if raw_client.mode_intro_open then app.close_mode_intro() end
-        local ok, tag = app.click_shop_slot(kind, press and press.index or real_idx(), {prefer_merge = true})
-        if ok and tag == "selected" then audio.play("select", raw_client.settings.sound_enabled)
-        elseif ok and tag == "deselected" then audio.play("cancel", raw_client.settings.sound_enabled) end
-        refresh_all()
+        if DRAG then
+            listen(DRAG, function(event)
+                if not owns_drag(event) or overlay_open() or not raw_client or raw_client.screen ~= "shop" then return end
+                local vm = app.view_model()
+                if not can_preview_shop_drag(vm, drag) then return end
+                local lx, ly = event_to_stage_pos(event)
+                if lx and ly then
+                    drag.x, drag.y = lx, ly
+                    local is_server = vm and vm.hud and vm.hud.authority == "server"
+                    drag.target_kind, drag.target_idx = hit_test_drop(lx, ly, drag.kind, drag.item, is_server)
+                end
+                ui_shop.render_drag_preview(stage, pool, vm, drag, feedback_ttl > 0)
+            end)
+        end
+        if END_DRAG then
+            listen(END_DRAG, function(event)
+                local touch = event and event.touchId
+                if not owns_drag(event) then
+                    local cancelled = cancelled_shop_contacts(hit)
+                    if not cancelled then return end
+                    local press = touch ~= nil and cancelled[touch]
+                    local anonymous = cancelled[hit]
+                    if not press and anonymous and anonymous.moved and (touch == nil or not shop_presses[touch]) then
+                        -- The ID may first arrive in the terminal callback or its trailing Click.
+                        press = anonymous
+                        if touch ~= nil then number_shop_press(cancelled, press, touch) end
+                    end
+                    if press and not press.ended_order and not press.expires then
+                        cancelled_shop_order = cancelled_shop_order + 1
+                        press.ended_order = cancelled_shop_order
+                    end
+                    return
+                end
+                local d = drag
+                drag = nil
+                local press = d.press
+                -- An accepted release can supply the ID that Down and BeginDrag omitted.
+                if touch ~= nil and press.touch == nil and shop_presses[press.key] == press
+                    and not shop_presses[touch] then
+                    number_shop_press(shop_presses, press, touch)
+                end
+                local lx, ly = event_to_stage_pos(event)
+                local vm = app.view_model()
+                local is_server = vm and vm.hud and vm.hud.authority == "server"
+                local target_kind, target_idx = hit_test_drop(lx, ly, d.kind, d.item, is_server)
+                dispatch(path, function()
+                    ui_shop.clear_drag_preview(stage, pool, vm, {show_fb = feedback_ttl > 0})
+                    if not overlay_open() and raw_client and raw_client.screen == "shop" and target_kind
+                        and ((d.kind == "reward" and vm.hud and vm.hud.authority == "server") or same_drag_source(vm, d)) then
+                        local same_team = d.kind == "team" and target_kind == "team" and d.index == target_idx
+                        if not same_team then
+                            local opts = (d.kind == "team" and target_kind == "team") and {prefer_merge = true} or nil
+                            return app.drop_shop_item(d.kind, d.index, target_kind, target_idx, opts)
+                        end
+                    end
+                    if d.kind == "food" and app.clear_selection then app.clear_selection() end
+                    if audio then audio.play("cancel", raw_client.settings.sound_enabled) end
+                end)
+            end)
+        end
+        listen(CLICK, function(event)
+            local touch = event and event.touchId
+            local press = find_shop_press(shop_presses, hit, touch)
+            if press then
+                if not drag or drag.press ~= press then shop_presses[press.key] = nil end
+                if press.moved then return end
+            else
+                local by_contact = cancelled_shop_contacts(hit)
+                if touch == nil and suppress_anonymous_shop_click(by_contact, hit) then return end
+                local cancelled = touch ~= nil and by_contact and by_contact[touch]
+                if not cancelled and touch ~= nil and not shop_presses[touch] then
+                    local anonymous = by_contact and by_contact[hit]
+                    if anonymous and anonymous.ended_order then
+                        number_shop_press(by_contact, anonymous, touch)
+                        cancelled = anonymous
+                    end
+                end
+                if cancelled then
+                    complete_cancelled_shop_press(by_contact, cancelled)
+                    return
+                end
+                local other = touch ~= nil and find_shop_press(shop_presses, hit)
+                if other and not other.moved and other.touch ~= nil then return end
+            end
+            if overlay_open() or not raw_client or raw_client.screen ~= "shop" then return end
+            dispatch(path, function()
+                if raw_client.mode_intro_open then app.close_mode_intro() end
+                local ok, tag = app.click_shop_slot(kind, press and press.index or real_idx(), {prefer_merge = true})
+                if ok and tag == "selected" then audio.play("select", raw_client.settings.sound_enabled)
+                elseif ok and tag == "deselected" then audio.play("cancel", raw_client.settings.sound_enabled) end
+            end)
+        end)
     end)
 end
 
@@ -915,20 +1080,31 @@ local function expire_close_presses()
     close_down = retained
 end
 
+local function install_modal_click(hit, fn, path)
+    local ok, result = pcall(hit.AddCursorEventListener, hit, CLICK, fn)
+    if ok and result ~= false then return true end
+    pcall(hit.RemoveCursorEventListener, hit, CLICK, fn)
+    diagnostic("bind", path, "register", ok and "listener rejected" or result)
+    return false
+end
+
 local function clear_close_hit()
     local binding = close_binding
     close_binding = nil
-    if binding and binding.hit.alive then
-        binding.hit:RemoveCursorEventListener(CLICK, binding.click)
+    if binding and binding.hit.alive ~= false then
+        pcall(binding.hit.RemoveCursorEventListener, binding.hit, CLICK, binding.click)
     end
 end
 
 update_close_hit = function()
     local picker = app.team_name_picker()
-    if close_binding and close_binding.picker == picker then return end
+    local hit = overlay_root and common.find_overlay_child(stage, "Overlays/BtnCloseHit")
+    if close_binding and close_binding.picker == picker and same_control(close_binding.hit, hit) then return end
     clear_close_hit()
-    local hit = common.find_overlay_child(stage, "Overlays/BtnCloseHit")
-    if not hit then return end
+    if not hit then
+        if overlay_open() then error("Stage2/Overlays/BtnCloseHit missing") end
+        return
+    end
 
     local binding = {hit = hit, picker = picker, generation = {}}
     function binding.click(event)
@@ -946,39 +1122,40 @@ update_close_hit = function()
         if touch ~= nil then close_down[touch] = nil end
         if app.team_name_picker() ~= picker then return end
 
-        if picker then
-            app.cancel_team_name()
-        else
-            cancel_shop_input(feedback_ttl > 0)
-            close_all_overlays()
-        end
-        refresh_all()
+        dispatch("Overlays/BtnCloseHit", function()
+            if picker then app.cancel_team_name()
+            else cancel_shop_input(feedback_ttl > 0); close_all_overlays() end
+        end)
     end
-    hit:AddCursorEventListener(CLICK, binding.click)
+    if not install_modal_click(hit, binding.click, "Stage2/Overlays/BtnCloseHit") then
+        if overlay_open() then error("modal close listener unavailable") end
+        return
+    end
     close_binding = binding
 end
 
 local function clear_confirm_hit()
     local binding = confirm_binding
     confirm_binding = nil
-    if binding and binding.hit.alive then
-        binding.hit:RemoveCursorEventListener(CLICK, binding.click)
+    if binding and binding.hit.alive ~= false then
+        pcall(binding.hit.RemoveCursorEventListener, binding.hit, CLICK, binding.click)
     end
 end
 
 update_confirm_hit = function(kind, owner)
     if kind == "exit" and not friend_duel then owner = raw_client.session end
-    if confirm_binding and confirm_binding.kind == kind and confirm_binding.owner == owner then return end
+    local hit = kind and overlay_root and common.find_overlay_child(stage, "Overlays/BtnConfirmHit")
+    if confirm_binding and confirm_binding.kind == kind and confirm_binding.owner == owner
+        and same_control(confirm_binding.hit, hit) then return end
     clear_confirm_hit()
     if not kind then return end
-    local hit = common.find_overlay_child(stage, "Overlays/BtnConfirmHit")
-    if not hit then return end
+    if not hit then error("Stage2/Overlays/BtnConfirmHit missing") end
 
     -- Keep the rendered owner in this listener even if delivery is queued past removal.
     confirm_generation = confirm_generation + 1
     local binding = {hit = hit, kind = kind, owner = owner, generation = confirm_generation}
     function binding.click(event)
-        if confirm_binding ~= binding then return end
+        if confirm_binding ~= binding or rendering or dispatching then return end
         local touch = event and event.touchId
         local pressed = touch ~= nil and confirm_down[touch] or nil
         if pressed ~= nil then
@@ -986,38 +1163,42 @@ update_confirm_hit = function(kind, owner)
             confirm_down[touch] = nil
         end
         if app.team_name_picker() then return end
-        cancel_shop_input(false)
-        if kind == "abandon" then
-            if raw_client.confirm_abandon ~= owner then return end
-            app.close_abandon()
-            if online_ctl then online_ctl.confirm_abandon(owner)
-            else
-                app.abandon_match()
-                if owner.target == "arena" or owner.target == "solo_room" then start_solo_mode(owner.target) end
+        dispatch("Overlays/BtnConfirmHit", function()
+            cancel_shop_input(false)
+            if kind == "abandon" then
+                if raw_client.confirm_abandon ~= owner then return end
+                app.close_abandon()
+                if online_ctl then online_ctl.confirm_abandon(owner)
+                else
+                    app.abandon_match()
+                    if owner.target == "arena" or owner.target == "solo_room" then start_solo_mode(owner.target) end
+                end
+            elseif kind == "exit" then
+                if not raw_client.exit_open or (solo_terminal_exit and not solo_terminal_exit.retry) then return end
+                if not friend_duel and (raw_client.screen ~= "lobby" or raw_client.session ~= owner) then return end
+                app.toggle_exit(false); if audio then audio.stop() end
+                local exit_info = solo_terminal_exit and solo_terminal_exit.info or app.exit_qualification()
+                if online_ctl and online_ctl.request_exit_stage then online_ctl.request_exit_stage(exit_info)
+                else send_solo_exit(exit_info) end
+            elseif kind == "lobby" then
+                if not raw_client.confirm_lobby_open then return end
+                close_all_overlays(); return_to_lobby()
+            elseif kind == "settings_close" then
+                if not raw_client.settings_open or raw_client.settings_more ~= owner then return end
+                close_all_overlays()
             end
-        elseif kind == "exit" then
-            if not raw_client.exit_open or (solo_terminal_exit and not solo_terminal_exit.retry) then return end
-            if not friend_duel and (raw_client.screen ~= "lobby" or raw_client.session ~= owner) then return end
-            app.toggle_exit(false); if audio then audio.stop() end
-            local exit_info = solo_terminal_exit and solo_terminal_exit.info or app.exit_qualification()
-            if online_ctl and online_ctl.request_exit_stage then online_ctl.request_exit_stage(exit_info)
-            else send_solo_exit(exit_info) end
-        elseif kind == "lobby" then
-            if not raw_client.confirm_lobby_open then return end
-            close_all_overlays(); return_to_lobby()
-        elseif kind == "settings_close" then
-            if not raw_client.settings_open or raw_client.settings_more ~= owner then return end
-            close_all_overlays()
-        end
-        refresh_all()
+        end)
     end
-    hit:AddCursorEventListener(CLICK, binding.click)
+    if not install_modal_click(hit, binding.click, "Stage2/Overlays/BtnConfirmHit") then
+        error("modal confirm listener unavailable")
+    end
     confirm_binding = binding
 end
 
 local function select_solo_mode(mode)
     -- Solo mode selection completes locally without waiting on network; when online_ctl is present,
     -- routing through it also clears friend_duel_intent and best-effort cancels stale AP_FriendReady.
+    if app.can_continue() and not require_overlay("confirm", true) then return end
     if online_ctl then
         online_ctl.request_mode(mode)
         return
@@ -1044,13 +1225,13 @@ local function wire_overlay_stage()
     ui_overlays.wire_overlay_hits(stage, {
         CLICK = CLICK,
         DOWN = DOWN,
-        bind_ev = function(node, event, fn)
-            if not node then missing = true; return end
-            bind_ev(node, event, fn)
+        bind_ev = function(node, event, fn, path)
+            if not wire_control(overlay_bindings, path, node, function(listeners)
+                bind_ev(node, event, fn, listeners)
+            end) then missing = true end
         end,
         on_node_click = function(node, path, fn, name_action, can_click)
-            if not node then missing = true; return end
-            on_node_click(node, path, fn, name_action, can_click, true)
+            if not on_node_click(node, path, fn, name_action, can_click, true) then missing = true end
         end,
         on_settlement_replay = function()
             if raw_client.last_settlement and raw_client.last_settlement.can_replay_battle then
@@ -1189,23 +1370,53 @@ local function wire_overlay_stage()
     return not missing
 end
 
-local function poll_overlay_stage()
+local overlay_bindings_incomplete
+poll_overlay_stage = function(recheck)
     overlay_probe_at = idle_clock + 0.25
     local s2 = common.refresh_overlay_stage(stage)
-    local key = s2 and (s2.id or s2)
-    overlay_first_binding = overlay_first_binding or #bindings + 1
-    local previous = overlay_root and overlay_root.alive ~= false and (overlay_root.id or overlay_root)
-    if key ~= previous then
-        overlay_root, overlay_ready = s2, false
+    local changed = (s2 or overlay_root) and not same_control(overlay_root, s2)
+    if changed then
+        unbind_all(overlay_bindings)
         clear_confirm_hit()
         clear_close_hit()
     end
-    if overlay_ready then return false end
-    unbind_events(overlay_first_binding)
-    if not s2 then return false end
-    overlay_ready = wire_overlay_stage() or s2 == stage
-    if overlay_ready then common.apply_9slice_plates(stage, s2) end
-    return overlay_ready
+    overlay_root = s2
+    local repaired = false
+    if s2 and (changed or recheck or overlay_bindings_incomplete) then
+        local complete = wire_overlay_stage()
+        repaired = complete and overlay_bindings_incomplete
+        overlay_bindings_incomplete = not complete
+        if changed then common.apply_9slice_plates(stage, s2) end
+    end
+    return changed or repaired
+end
+
+local OVERLAY_REQUIRED = {
+    close = {"Overlays/BtnCloseHit"},
+    confirm = {"Overlays/BtnCloseHit", "Overlays/BtnConfirmHit"},
+    settings = {"Overlays/BtnCloseHit", "Overlays/BtnConfirmHit", "Overlays/SettingsBody/ToggleExtraHit"},
+    name = {"Overlays/BtnCloseHit", "Overlays/NameCommitHit", "Overlays/BtnCycleComboHit",
+        "Overlays/SettingsBody/ToggleSoundHit", "Overlays/SettingsBody/ToggleShakeHit", "Overlays/SettingsBody/ToggleFlashHit",
+        "Overlays/SettingsBody/ToggleSpeedHit", "Overlays/SettingsBody/ToggleTipsHit", "Overlays/SettingsBody/ToggleExtraHit"},
+    petpedia = {"PetpediaFront/CodexTabs/BtnCloseHit"},
+    settlement = {"SettlementFront/BtnNextRoundHit", "SettlementFront/BtnToLobbyHit"},
+    battle_menu = {"BattleMenu/BtnBattleReplayHit", "BattleMenu/BtnBattleLobbyHit"},
+}
+
+require_overlay = function(capability, recheck)
+    if recheck then poll_overlay_stage(true); overlay_probes = 16 end
+    if not overlay_root or not common.is_displayed(overlay_root) then
+        diagnostic("mount", "Stage2", "discover", "overlay root unavailable", capability)
+        return false
+    end
+    for _, path in ipairs(OVERLAY_REQUIRED[capability]) do
+        local record = overlay_bindings[path]
+        if not record or record.node.alive == false then
+            diagnostic("preflight", "Stage2/" .. path, "required", "required listener unavailable", capability)
+            return false
+        end
+    end
+    return true
 end
 
 local function wire_all()
@@ -1219,30 +1430,39 @@ local function wire_all()
         if online_ctl then online_ctl.handle_continue_or_cancel() elseif app.can_continue() then app.continue_match() end
     end)
     on_click("LobbyFront/BtnAbandonHit", function()
+        if not require_overlay("confirm", true) then return end
         if online_ctl then online_ctl.request_abandon()
         elseif app.can_continue() then app.open_abandon() end
     end)
-    on_click("LobbyFront/BtnCodexHit", function() app.open_petpedia({category = "all", clear_tier = true, page_size = 10, page = 1}) end)
-    on_click("LobbyFront/BtnGuideHit", function() app.toggle_guide(true) end)
-    on_click("LobbyFront/BtnSettingsHit", function() app.open_settings() end)
+    local function open_codex()
+        if require_overlay("petpedia", true) then
+            standings_open = false
+            app.open_petpedia({category = "all", clear_tier = true, page_size = 10, page = 1})
+        end
+    end
+    on_click("LobbyFront/BtnCodexHit", open_codex)
+    on_click("LobbyFront/BtnGuideHit", function() if require_overlay("close", true) then app.toggle_guide(true) end end)
+    on_click("LobbyFront/BtnSettingsHit", function() if require_overlay("settings", true) then app.open_settings() end end)
     on_click("LobbyFront/BtnExitHit", function()
-        app.toggle_exit(true)
+        if require_overlay("confirm", true) then app.toggle_exit(true) end
     end)
 
     -- Top HUD (BtnLobby opens safe confirmation modal while in-match)
     on_click("TopHud/BtnStandingsHit", function()
         if raw_client and raw_client.session and raw_client.session.mode == "arena" then return end
+        if not require_overlay("close", true) then return end
         standings_open = not standings_open
     end)
-    on_click("TopHud/BtnCodexHit", function() standings_open = false; app.open_petpedia({category = "all", clear_tier = true, page_size = 10, page = 1}) end)
+    on_click("TopHud/BtnCodexHit", open_codex)
     on_click("TopHud/BtnSettingsHit", function()
+        if not require_overlay("settings", true) then return end
         standings_open = false
         if raw_client and raw_client.screen == "battle" and audio then audio.stop() end
         app.open_settings()
     end)
     on_click("TopHud/BtnLobbyHit", function()
         if raw_client and raw_client.screen == "battle" and app.toggle_battle_menu then
-            app.toggle_battle_menu()
+            if require_overlay("battle_menu", true) then app.toggle_battle_menu() end
         else
             request_return_to_lobby()
         end
@@ -1255,7 +1475,7 @@ local function wire_all()
     end
     for i = 1, 2 do wire_shop_slot("OfferFront/Food" .. i .. "/Hit", "food", i) end
     wire_shop_slot("OfferFront/Reward1/Hit", "reward", 1)
-    bind_ev(stage:FindChild("ShopFront/BtnFoodNextHit"), CLICK, function()
+    on_click("ShopFront/BtnFoodNextHit", function()
         if overlay_open() or not raw_client or raw_client.screen ~= "shop" then return end
         if raw_client.mode_intro_open then app.close_mode_intro() end
         local shop = app.view_model().shop
@@ -1274,7 +1494,6 @@ local function wire_all()
             end
         end
         page_food(next_offset)
-        refresh_all()
     end)
     on_click("ShopFront/BtnRerollHit", function() food_offset = 0; app.reroll() end)
     on_click("ShopFront/BtnCtxPrimaryHit", function()
@@ -1321,7 +1540,10 @@ local function wire_all()
         if app.skip_coach then app.skip_coach() end
         if audio then audio.play("cancel", raw_client.settings.sound_enabled) end
     end)
-    on_click("ShopFront/BtnBattleHit", function() standings_open = false; app.request_battle() end, nil, function()
+    on_click("ShopFront/BtnBattleHit", function()
+        standings_open = false
+        return app.request_battle(function() return require_overlay("name", true) end)
+    end, nil, function()
         return not app.room_battle_input_blocked()
     end)
 
@@ -1354,13 +1576,15 @@ local function wire_all()
     end)
 
     -- Group 2 Overlay Stage (Settlement, BattleMenu, Petpedia, Overlays)
-    poll_overlay_stage()
+    overlay_probes = 16
+    poll_overlay_stage(true)
 end
 
 function OnStart()
     if stage then OnDestroy() end
     root = script.object
     stage = root:GetChild("Stage")
+    enabled = true
     script:EnableUpdate(true)
     print("AUTO_PETS_LOBBY client_start")
     safe_call("OnStart:9slice", function() common.apply_9slice_plates(stage, common.get_overlay_stage(stage)) end)
@@ -1392,17 +1616,22 @@ end
 
 function OnEnable()
     if not (app and stage) then return end
+    enabled = true
     script:EnableUpdate(true)
     if online_ctl then
         if online_ctl.attach and not online_ctl.is_connected() then online_ctl.attach() end
         if raw_client and raw_client.screen == "lobby" and online_ctl.query_lobby then online_ctl.query_lobby() end
     end
-    safe_call("OnEnable:bgm", sync_bgm); safe_call("OnEnable:refresh", refresh_all)
+    safe_call("OnEnable:wire", wire_all); safe_call("OnEnable:bgm", sync_bgm); safe_call("OnEnable:refresh", refresh_all)
 end
 
 function OnDisable()
+    enabled = false
     clear_confirm_hit()
     clear_close_hit()
+    unbind_all(bindings)
+    unbind_all(overlay_bindings)
+    overlay_root, overlay_probes = nil, 0
     reset_press_pops()
     if audio then audio.stop() end
     cancel_shop_input(false)
@@ -1412,6 +1641,7 @@ function OnDisable()
 end
 
 function OnUpdate(dt)
+    if not enabled or dispatching or rendering then return end
     local delta = math.max(0, dt or 0)
     idle_clock = idle_clock + delta
     tick_press_pops(delta)
@@ -1419,20 +1649,27 @@ function OnUpdate(dt)
     if audio then safe_call("OnUpdate:audio", function() audio.tick(delta) end) end
     if online_ctl then safe_call("OnUpdate:online", function() online_ctl.update(delta) end) end
     if not (app and stage) then return end
-    if idle_clock >= overlay_probe_at then
+    if overlay_root and not common.is_displayed(overlay_root) then
+        overlay_probes, overlay_probe_at = 16, idle_clock
+    end
+    if (overlay_probes > 0 or render_retries > 0) and idle_clock >= overlay_probe_at then
         safe_call("OnUpdate:wire_overlay", function()
+            overlay_probes = math.max(0, overlay_probes - 1)
             if poll_overlay_stage() then refresh_all()
             elseif render_retries > 0 then
                 render_retries = render_retries - 1
+                render_attempt = render_attempt + 1
                 refresh_all(true)
             end
         end)
     end
+    if redraw_pending then return end
     if achievements_tracker then achievements_tracker.retry_pending(idle_clock) end
     if app.record_play_time and raw_client and raw_client.screen ~= "petpedia" then
         app.record_play_time(delta)
     end
-    safe_call("OnUpdate:frame", function()
+    dispatching = true
+    local ok, err = pcall(function()
         if raw_client.screen == "battle" then
             local bframe = app.battle_frame_view_model()
             if bframe and bframe.paused then return end
@@ -1474,16 +1711,22 @@ function OnUpdate(dt)
             ui_overlays.animate_lobby(pool, idle_clock)
         end
     end)
+    dispatching = false
+    if not ok then
+        diagnostic("frame", nil, nil, err)
+        refresh_all()
+    end
 end
 
 function OnDestroy()
     OnDisable()
     if online_ctl then online_ctl.destroy() end
-    unbind_events(1)
-    bindings, confirm_down, close_down, cancelled_shop_presses = {}, {}, {}, {}
+    confirm_down, close_down, cancelled_shop_presses = {}, {}, {}
     next_close_expiry, last_bgm_enabled, last_bgm_track, last_screen = nil, nil, nil, nil
     solo_terminal_exit, solo_exit_failed_session = nil, nil
-    overlay_first_binding, overlay_root, overlay_ready, overlay_probe_at, render_retries = nil, nil, false, 0, 0
+    overlay_probe_at, render_retries, render_attempt = 0, 0, 0
+    rendering, dispatching, redraw_pending = false, false, false
+    operation, first_failure, diagnostic_times = 0, nil, {}
     common.refresh_overlay_stage()
     if pool then pool.clear_all() end
     app, raw_client, pool, audio, online_ctl, achievements_tracker, stage, root = nil, nil, nil, nil, nil, nil, nil, nil

@@ -6,6 +6,7 @@ const [lua, ...args] = process.argv.slice(2);
 if (!lua) throw new Error('Usage: node tests/native/run-turtle-runtime.mjs <lua> [scenario]');
 
 function luaLiteral(value) {
+  if (value === null || value === undefined) return 'nil';
   if (typeof value === 'string') {
     const escaped = value.replace(/["\\\x00-\x1f]/g, char => {
       if (char === '"' || char === '\\') return '\\' + char;
