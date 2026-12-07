@@ -95,7 +95,8 @@ local function emit_action_feedback(self, action, cmd, before_snap, after_snap, 
         local is_buy = action == "buy"
         self:emit_feedback({
             kind = is_buy and "buy" or "merge", soundKey = is_buy and "buy" or "merge",
-            offer_index = cmd.offer, target_slot = cmd.target, item_id = id, gold_delta = gold_delta,
+            offer_index = cmd.offer, target_slot = cmd.target or (is_buy and TeamBoard.first_empty(before_snap.team or {})),
+            item_id = id, gold_delta = gold_delta,
             text = string.format(is_buy and "购入 %s。" or "购买并合并 %s！", item_name(self, id, "pet")),
         })
     elseif action == "merge" then

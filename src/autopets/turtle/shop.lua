@@ -141,14 +141,20 @@ end
 function shop:summon_shop(id, position, opts)
     local def = definition(self, id)
     if not def or not Board.first_empty(self.team) then return end
-    if not position then
+    local anchor = self._faint_anchor
+    if anchor then
+        position = max(position or anchor.next_slot, anchor.next_slot)
+        if live(self, anchor.before) then position = min(position, anchor.before.slot) end
+    elseif not position then
         local _, rear = Board.neighbor(self.team, TEAM_SIZE + 1, -1)
         position = (rear or 0) + 1
     end
     local unit = unit_from(self, def, opts or {})
     local slot = Board.insert(self.team, position, unit)
-    local anchor = self._faint_anchor
-    if anchor then anchor.next_slot = slot + 1 end
+    if anchor then
+        anchor.first = anchor.first or unit
+        anchor.next_slot = slot + 1
+    end
     return arrival(self, unit)
 end
 local function discard_unfrozen(shelf, first)
@@ -331,9 +337,8 @@ local function remove_fainted(self, unit)
     self.team[unit.slot] = nil
     unit.health = 0
 end
-local function resolve_faint(self, unit)
-    local behind, survivors = self:behind(unit), self:allies(unit)
-    local anchor = {next_slot = unit.slot}
+local function resolve_faint(self, unit, behind, survivors, position)
+    local anchor = {next_slot = position or unit.slot}
     local prev_anchor = self._faint_anchor
     self._faint_anchor = anchor
     trigger(self, "faint", {unit}, event(unit), true)
@@ -347,11 +352,12 @@ local function resolve_faint(self, unit)
     payload.fly_position = anchor.next_slot
     trigger(self, "friend_faints", survivors, payload)
     self._faint_anchor = prev_anchor
+    return anchor
 end
 function shop:faint(unit)
     if not live(self, unit) then return end
     remove_fainted(self, unit)
-    resolve_faint(self, unit)
+    resolve_faint(self, unit, self:behind(unit), self:allies(unit))
 end
 function shop:damage_neighbors(unit, amount)
     local targets, fainted = {self:ahead(unit), self:behind(unit)}, {}
@@ -369,7 +375,19 @@ function shop:damage_neighbors(unit, amount)
             end
         end
     end
-    for _, target in ipairs(fainted) do resolve_faint(self, target) end
+    local survivors, followers = self:allies(nil), {}
+    for index, target in ipairs(fainted) do followers[index] = self:behind(target) end
+    local parent, next_slot = self._faint_anchor, 1
+    for index, target in ipairs(fainted) do
+        local anchor = resolve_faint(self, target, followers[index], survivors, max(target.slot, next_slot))
+        next_slot = anchor.next_slot
+        -- The initiating pet's own perk follows the front group and precedes the rear group.
+        if parent and target == targets[1] then
+            parent.next_slot = max(parent.next_slot, next_slot)
+        elseif parent and anchor.first then
+            parent.before = anchor.first
+        end
+    end
 end
 function actions.feed(self, index, position)
     local item = at(self.foods, index)

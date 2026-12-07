@@ -276,6 +276,40 @@ function tests.fixed_shop_damage_chain()
     assert(not store.team[2] and not store.team[3] and not store.team[4])
 end
 
+function tests.fixed_shop_batch_anchor_order()
+    local store = load_module("shop").new(25)
+    assert(store:summon_shop("rooster", 1, {level = 3, health = 1}))
+    assert(store:summon_shop("badger", 2, {attack = 8}))
+    assert(store:summon_shop("cricket", 3, {health = 1}))
+    local survivor = assert(store:summon_shop("fish", 5))
+    store.foods[1] = {id = "sleeping_pill", cost = 1}
+    assert(store:feed(1, 2))
+    for slot = 1, 3 do assert(store.team[slot].id == "chick") end
+    assert(store.team[4].id == "zombie_cricket" and store.team[5] == survivor)
+
+    store = load_module("shop").new(25)
+    assert(store:summon_shop("rooster", 3, {level = 3, health = 1}))
+    assert(store:summon_shop("badger", 4, {attack = 8, perk = "honey"}))
+    assert(store:summon_shop("cricket", 5, {health = 1}))
+    store.foods[1] = {id = "sleeping_pill", cost = 1}
+    assert(store:feed(1, 4))
+    for slot = 1, 3 do assert(store.team[slot].id == "chick") end
+    assert(store.team[4].id == "bee" and store.team[5].id == "zombie_cricket")
+end
+
+function tests.fixed_shop_batch_listeners()
+    local store = load_module("shop").new(25)
+    local shark = assert(store:summon_shop("shark", 1, {health = 2, perk = "mushroom"}))
+    assert(store:summon_shop("badger", 3, {attack = 8}))
+    assert(store:summon_shop("fish", 5, {health = 2}))
+    store.foods[1] = {id = "sleeping_pill", cost = 1}
+    assert(store:feed(1, 3))
+    local revived = store.team[1]
+    assert(revived.id == "shark" and revived.uid ~= shark.uid)
+    assert(revived.attack == 1 and revived.health == 1, "new summon reacted to an earlier simultaneous faint")
+    assert(not store.team[3] and not store.team[5])
+end
+
 function tests.economy()
     local store = load_module("shop").new(25, catalog({ant}, {apple}))
     local opening = store:snapshot()
@@ -572,8 +606,8 @@ end
 
 local count = 0
 local names = {"fixed_purchases", "fixed_departures", "fixed_drag_pairs", "sparse_snapshot_layouts",
-    "fixed_merge_state", "fixed_summon_chain", "fixed_shop_damage_chain", "economy", "experience", "shop_hooks", "food_effects",
-    "trigger_limit", "arena"}
+    "fixed_merge_state", "fixed_summon_chain", "fixed_shop_damage_chain", "fixed_shop_batch_anchor_order",
+    "fixed_shop_batch_listeners", "economy", "experience", "shop_hooks", "food_effects", "trigger_limit", "arena"}
 for _, name in ipairs(arg[1] and {arg[1]} or names) do
     tests[name]()
     count = count + 1
