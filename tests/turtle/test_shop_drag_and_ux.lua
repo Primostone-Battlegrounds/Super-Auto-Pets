@@ -1683,6 +1683,27 @@ do
     -- Start Arena -> fill all 13 shop sources (5 team + 5 pets + 2 foods + 1 reward)
     tap("LobbyFront/BtnArenaHit")
     local shop = test_client.session.run.shop
+    -- Owner's round-three report: the portrait and tier painted but the dynamic fields were blank.
+    local original_team, original_tier = shop.team, shop.tier
+    shop.team, shop.round, shop.tier = {}, 3, 2
+    assert(shop:summon_shop("horse", 1))
+    assert(shop:summon_shop("ant", 2))
+    OnEnable()
+    for i, name in ipairs({"马", "蚂蚁"}) do
+        local hit = p("TeamFront/Team" .. i .. "/Hit")
+        hit:fire("CursorEnter")
+        local tip = p("ShopFront/Tooltip")
+        local detail = test_client:view_model().shop.tooltip
+        assert(tip.visible and semantic_text(tip:GetChild("TipTierVal")) == "★1 Lv1")
+        assert(tip:GetChild("Header").visible and tip:GetChild("Header").text == name)
+        assert(tip:GetChild("TipCoinIcon").visible and tip:GetChild("TipCoinVal").text == "+" .. detail.sell_value)
+        assert(tip:GetChild("TipCoinVal").visible and tip:GetChild("Body").visible)
+        local effect = common.strip_leading_trigger(common.normalize_stat_text(detail.desc[1]), detail.trigger_label)
+        assert(#effect > 0 and #detail.trigger_label > 0)
+        assert(tip:GetChild("Body").text:find(detail.trigger_label .. " → " .. effect, 1, true))
+        hit:fire("CursorExit")
+    end
+    shop.team, shop.tier = original_team, original_tier
     shop.gold = 20
     shop.round = 9
     shop.pets = {

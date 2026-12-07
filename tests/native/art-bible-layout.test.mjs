@@ -42,6 +42,21 @@ function walkControls(nodes, visitor, parent = '', bounds = [1280, 720], ox = 0,
   }
 }
 
+test('solo tooltip critical fields carry an opaque native background matching the visible card', () => {
+  const { layout } = buildTurtleSoloLayout(turtleInterface, turtleScript);
+  let tooltip;
+  walkControls(layout.controls, ({ path, control }) => {
+    if (path === 'Stage/PageChrome/Tooltip') tooltip = control;
+  });
+  const nodes = Object.fromEntries(tooltip.children.map(node => [node.name, node]));
+  for (const name of ['Header', 'TipCoinVal', 'Body']) {
+    const field = nodes[name].text;
+    assert.equal(field.background, nodes.PreviewBg.colour, name);
+    assert.equal(field.backgroundOpacity, 1, name);
+    assert.notEqual(field.colour, field.background, name);
+  }
+});
+
 function collectColours(layout) {
   const colours = new Set();
   walkControls(layout.controls, ({ control }) => {
