@@ -113,7 +113,6 @@ M.THEME = {
     lv_dark_bg = "#1A1410",
     lv_gold = "#FFD34E",
     float_dark = "#22344A",
-    battle_chrome_active = "#DA5C10",
     battle_chrome_manual = "#375680",
     pad_coach = "#FFB830",
     pad_coach_hi = "#FFE27A",
@@ -247,7 +246,7 @@ M.STRETCH_PLATES = {
     -- END SOLO SINGLE ROOT
     "ShopFront/Tooltip/Paper", "ShopFront/Tooltip/PreviewBg",
     "ShopFront/BtnRerollBg", "ShopFront/BtnRerollIcon", "ShopFront/BtnCtxPrimaryBg", "ShopFront/BtnCtxActionBg",
-    "ShopFront/ToastBg", "ShopFront/BtnBattleBg",
+    "ShopFront/ToastBg", "ShopFront/BtnBattleBg", "ShopFront/BtnFoodNextBg", "ShopFront/BtnCoachSkipBg",
     "BattleFront/BtnPrevBg", "BattleFront/BtnPauseBg", "BattleFront/BtnNextBg",
     "BattleFront/BtnSpeedBg", "BattleFront/BtnSkipBg",
 }
@@ -256,7 +255,7 @@ M.STRETCH_PLATES_OVERLAY = {
     "SettlementFront/BtnReplayBg", "SettlementFront/BtnNextRoundBg",
     "SettlementFront/BtnFastForwardBg", "SettlementFront/BtnToLobbyBg",
     -- BEGIN SOLO SINGLE ROOT
-    "PetpediaFront/CodexTabs/BtnCloseBg",
+    "PetpediaFront/CodexTabs/BtnCloseBg", "PetpediaFront/CodexGrid/BtnPrevPageBg", "PetpediaFront/CodexGrid/BtnNextPageBg",
     "PetpediaFront/CodexTabs/TierDie1Rim", "PetpediaFront/CodexTabs/TierDie2Rim",
     "PetpediaFront/CodexTabs/TierDie3Rim", "PetpediaFront/CodexTabs/TierDie4Rim",
     "PetpediaFront/CodexTabs/TierDie5Rim", "PetpediaFront/CodexTabs/TierDie6Rim",

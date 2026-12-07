@@ -138,6 +138,16 @@ local function play_mode(new_context, mode, lobby_hit)
         round(expected)
     end
 
+    do
+        local bg = visible(LOBBY .. "BtnGuideBg")
+        local normal = bg.imageColor
+        local hit = physical(LOBBY .. "BtnGuideHit")
+        context:press(hit)
+        assert(bg.imageColor ~= normal, "press should dim the guide")
+        context:press(hit)
+        context:frame(0.15)
+        assert(bg.imageColor == normal, "repeated pointer down left lobby guide dimmed")
+    end
     tap(LOBBY .. lobby_hit)
     visible(SHOP .. "BtnRerollLabel")
     hidden(OVERLAY .. "ModalTitle")

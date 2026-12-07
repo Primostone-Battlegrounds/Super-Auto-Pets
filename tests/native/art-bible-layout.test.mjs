@@ -625,7 +625,7 @@ test('The shop tier uses an existing single-root text slot and stays off other p
 
 test('The formal catalogue shares the budget across six tiers and twelve independent cards', () => {
   const { layout, projection } = buildTurtleSoloLayout(turtleInterface, turtleScript);
-  assert.deepEqual(countLayoutMetrics(layout), { total: 996, maxChildren: 46 });
+  assert.deepEqual(countLayoutMetrics(layout), { total: 1000, maxChildren: 46 });
   const soloShopDetail = at(layout, 'OverlayChrome/ShopDetail');
   assert.equal(soloShopDetail.children.length, 44, 'Solo ShopDetail must reclaim redundant Atk/Hp stat controls');
   const soloTip = at(layout, 'Stage/PageChrome/Tooltip');
@@ -698,7 +698,7 @@ test('single-player button families cover every authored action and preserve the
   const panels = [
     ['Stage/LobbyFront', ['Arena', 'Room', 'Continue', 'Abandon', 'Codex', 'Settings', 'Guide', 'Exit']],
     ['Stage/TopHud', ['Codex', 'Standings', 'Settings', 'Lobby']],
-    ['Stage/ShopFront', ['Reroll', 'Battle', 'CtxAction'], ['CtxPrimary', 'FoodNext', 'CoachSkip']],
+    ['Stage/ShopFront', ['Reroll', 'Battle', 'CtxAction', 'CtxPrimary'], ['FoodNext', 'CoachSkip']],
     ['Stage/BattleFront', [], ['Prev', 'Pause', 'Next', 'Speed', 'Skip']],
     ['Stage2/SettlementFront', ['Replay', 'NextRound', 'FastForward', 'ToLobby']],
     ['Stage2/PetpediaFront/CodexTabs', ['Close']],
@@ -713,6 +713,11 @@ test('single-player button families cover every authored action and preserve the
     const panel = at(layouts[path.startsWith('Stage2/') ? 1 : 0], path);
     const names = panel.children.map(node => /^Btn(.+)Hit$/.exec(node.name)?.[1]).filter(Boolean);
     assert.deepEqual(names.sort(), [...layered, ...compact].sort(), path);
+    for (const name of compact) {
+      const prefix = path + '/Btn' + name;
+      assert.equal(projection.nodes[prefix + 'Bg'].image, 106001, prefix + ' uses the compact master face');
+      assert.equal(projection.nodes[prefix + 'Label'].text.background, undefined, prefix);
+    }
     for (const name of layered) {
       const prefix = path + '/Btn' + name;
       const hit = at(layouts[path.startsWith('Stage2/') ? 1 : 0], prefix + 'Hit');

@@ -896,22 +896,14 @@ local function style_ctx_primary(shop_front, spec)
     common.set_btn_vis(shop_front, "BtnCtxPrimary", active)
     local bg = opt(shop_front, "BtnCtxPrimaryBg")
     local lbl = opt(shop_front, "BtnCtxPrimaryLabel")
-    local hit_n = opt(shop_front, "BtnCtxPrimaryHit")
     if not active then
         if lbl then lbl.text = "" end
         return
     end
     local cx, cy = spec.x, spec.y
     local cw, ch = spec.w or 216, spec.h or 60
-    if bg then
-        bg.imageColor = spec.color or C.action_green
-        bg:SetAnchoredPosition(cx, cy)
-        if bg.SetSizeDelta then bg:SetSizeDelta(cw, ch) end
-    end
-    if hit_n then
-        hit_n:SetAnchoredPosition(cx, cy)
-        if hit_n.SetSizeDelta then hit_n:SetSizeDelta(cw, ch) end
-    end
+    common.set_btn_rect(shop_front, "BtnCtxPrimary", cx, cy, cw, ch)
+    if bg then bg.imageColor = spec.color or C.action_green end
     if lbl then
         lbl:SetAnchoredPosition(cx, cy + 1)
         if lbl.SetSizeDelta then lbl:SetSizeDelta(cw - 16, ch - 4) end
@@ -1073,7 +1065,7 @@ local function render_dock(stage, shop_front, vm, shop_vm, show_fb, food_offset)
     common.set_btn_vis(shop_front, "BtnCoachSkip", show_skip)
     local skip_lbl = opt(shop_front, "BtnCoachSkipLabel")
     if skip_lbl and show_skip then
-        pcall(function() skip_lbl.bgColor = C.btn_parch; skip_lbl.fontColor = C.orange_ink end)
+        common.apply_btn_style(shop_front, "BtnCoachSkip", C.btn_parch, C.orange_ink)
     end
     toast_base_x = 0
     toast_width = show_skip and 520 or 560
@@ -1616,16 +1608,11 @@ function M.render(stage, pool, vm, opts)
         pool.place("reward_1", rw.art_id, "pet", common.COORDS.shop_reward_x, sy + 8, {scale = 2.18, mirrored = false})
     end
 
-    local btn_fnext_lbl, btn_fnext_hit = shop_front:GetChild("BtnFoodNextLabel"), shop_front:GetChild("BtnFoodNextHit")
-    ivis(btn_fnext_lbl, has_more_foods)
-    vis(btn_fnext_hit, has_more_foods)
+    common.set_btn_vis(shop_front, "BtnFoodNext", has_more_foods)
     if has_more_foods then
-        btn_fnext_lbl.text = "切换食物 ›"
+        shop_front:GetChild("BtnFoodNextLabel").text = "切换食物 ›"
         local need_page = coach_food_needs_page(vm.coach, food_offset)
-        pcall(function()
-            btn_fnext_lbl.bgColor = need_page and C.pad_coach or C.btn_parch
-            btn_fnext_lbl.fontColor = C.ink
-        end)
+        common.apply_btn_style(shop_front, "BtnFoodNext", need_page and C.pad_coach or C.btn_parch, C.ink)
     end
     for i = 1, 2 do
         local x, offer = common.COORDS.shop_food_x[i], shop_vm.foods[food_offset + i]

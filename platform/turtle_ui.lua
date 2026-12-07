@@ -490,6 +490,11 @@ end
 
 local function trigger_press_pop(hit_path, is_group2)
     if not stage then return end
+    local previous = press_pops[hit_path]
+    if previous and previous.dim then
+        previous.t = 0
+        return
+    end
     local parts = get_button_parts(hit_path, is_group2)
     if not parts then return end
     local master = FLAT_SHOP_HITS[hit_path]

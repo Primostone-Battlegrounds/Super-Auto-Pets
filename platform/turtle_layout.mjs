@@ -508,10 +508,16 @@ function buildShopFront(soloPresentation = false) {
     txt('PreviewDesc', [42, -70], [268, 56], '', 16, PALETTE.inkMuted, { align: 'left', valign: 'top', lines: 2, minFontSize: 14, visible: false }),
   ];
 
+  // Compact text commands have a single rounded face; primary economic actions have the full rim.
+  const auxiliary = (name, position, size, label, opts) => soloPresentation
+    ? btnFlat(name, position, size, label, IMG.roundedPlateXs, PALETTE.secondaryCream, PALETTE.orangeInk, 16, {
+      ...opts, bgOpts: { visible: false, active: false },
+    })
+    : pillFlat(name, position, size, label, PALETTE.secondaryCream, PALETTE.orangeInk, 16, opts);
   return container('ShopFront', [0, 0], [1280, 720], [
     // Decorative wooden "战斗" sign label.
     txt('FrontSign', [282, 137], [84, 34], '战斗', 16, PALETTE.woodSignInk),
-    ...pillFlat('BtnFoodNext', [454, -44], [116, 34], '切换食物 ›', PALETTE.secondaryCream, PALETTE.orangeInk, 16, {
+    ...auxiliary('BtnFoodNext', [454, -44], [116, 34], '切换食物 ›', {
       txtOpts: { visible: false },
       hitOpts: { active: false },
     }),
@@ -533,7 +539,8 @@ function buildShopFront(soloPresentation = false) {
 
     // Bottom-center dual Context Action Zone (100% empty grass when unselected):
     //   - BtnCtxPrimary (Buy/Use green or Claim gold) + BtnCtxAction (flatDouble Freeze/Unfreeze/Sell)
-    ...btnFlat('BtnCtxPrimary', [cL.x, cL.y], [cL.w, cL.h], '购买', IMG.roundedPlate, PALETTE.parchmentGreen, PALETTE.shopActionInk, 24, {
+    ...btnSecondary('BtnCtxPrimary', [cL.x, cL.y], [cL.w, cL.h], '购买', 24, {
+      ...(soloPresentation ? compactAction : {}), plateTint: PALETTE.parchmentGreen, textColour: PALETTE.shopActionInk,
       bgOpts: { visible: false, active: false },
       txtOpts: { visible: false, active: false },
       hitOpts: { visible: false, active: false },
@@ -553,7 +560,7 @@ function buildShopFront(soloPresentation = false) {
     // Feedback strip between the shelf and the bottom action row.
     img('ToastBg', [0, -229], [560, 48], PALETTE.parchmentGold, IMG.parchmentSoft, { opacity: 0.94, visible: false }),
     txt('ToastBar', [0, -229], [536, 48], '', 17, PALETTE.inkText, { lines: 1, visible: false }),
-    ...pillFlat('BtnCoachSkip', [322, 254], [104, 48], '跳过引导', PALETTE.secondaryCream, PALETTE.orangeInk, 16, {
+    ...auxiliary('BtnCoachSkip', [322, 254], [104, 48], '跳过引导', {
       txtOpts: { visible: false, active: false },
       hitOpts: { visible: false, active: false },
     }),
@@ -575,16 +582,17 @@ function buildBattleFront(soloPresentation = false) {
   const kx = LAYOUT_COORDS.battleKeysX;
   const ky = LAYOUT_COORDS.battleKeysY;
   const ksz = LAYOUT_COORDS.battleKeySize;
+  const playback = soloPresentation ? { plateImage: IMG.roundedPlateXs } : {};
   const hy = LAYOUT_COORDS.battleHudY;
   const by = LAYOUT_COORDS.battleY;
 
   return container('BattleFront', [0, 0], [1280, 720], [
     // Top-center 5-key playback bar (80x78, gap 36, Y = +303; BtnNext repurposed as AUTOPLAY)
-    ...btnBattleKey('BtnPrev', [kx[0], ky], ksz, IMG.prevIcon, '后退'),
-    ...btnBattleKey('BtnPause', [kx[1], ky], ksz, IMG.pauseIcon, '暂停'),
-    ...btnBattleKey('BtnNext', [kx[2], ky], ksz, IMG.repeatIcon, '自动开'),
-    ...btnBattleKey('BtnSpeed', [kx[3], ky], ksz, IMG.fastForwardIcon, '1x 速'),
-    ...btnBattleKey('BtnSkip', [kx[4], ky], ksz, IMG.skipIcon, '跳过'),
+    ...btnBattleKey('BtnPrev', [kx[0], ky], ksz, IMG.prevIcon, '后退', playback),
+    ...btnBattleKey('BtnPause', [kx[1], ky], ksz, IMG.pauseIcon, '暂停', playback),
+    ...btnBattleKey('BtnNext', [kx[2], ky], ksz, IMG.repeatIcon, '自动开', playback),
+    ...btnBattleKey('BtnSpeed', [kx[3], ky], ksz, IMG.fastForwardIcon, '1x 速', playback),
+    ...btnBattleKey('BtnSkip', [kx[4], ky], ksz, IMG.skipIcon, '跳过', playback),
 
     // Compact narrative / coach banner (hidden on routine combat)
     txt('EventText', [0, 232], [420, 62], '', 17, PALETTE.creamText, {

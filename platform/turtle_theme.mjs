@@ -457,7 +457,7 @@ export function btnBattleKey(name, position, size, iconId, label, opts = {}) {
   const plateOpacity = opts.plateOpacity ?? 0.72;
   const iconTint = opts.iconTint ?? PALETTE.creamText;
   return [
-    img(`${name}Bg`, position, size, plateTint, IMG.roundedPlate, { opacity: plateOpacity, ...opts.bgOpts }),
+    img(`${name}Bg`, position, size, plateTint, opts.plateImage ?? IMG.roundedPlate, { opacity: plateOpacity, ...opts.bgOpts }),
     img(`${name}Icon`, [x, y - 12], iconSize, iconTint, iconId, opts.iconOpts),
     txt(`${name}Label`, [x, y + 18], [size[0] - 4, 34], label, 13, PALETTE.creamText, {
       minFontSize: 13,
