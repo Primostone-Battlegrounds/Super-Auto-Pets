@@ -38,6 +38,7 @@ import {
   buildTurtleSoloLayout, OVERLAY_WIDGET_BUDGET_CAP, SOLO_WIDGET_BUDGET_CAP, TOTAL_WIDGET_BUDGET_CAP,
   turtleSoloControlPath, WIDGET_BUDGET_CAP,
 } from '../platform/turtle_layout.mjs';
+import { captureShopActionStates } from './simulator/shop-action-states.mjs';
 import { captureRoundThreeTeamTooltips } from './simulator/round-three-team-tooltips.mjs';
 import { verifyTooltipCorpus } from './simulator/tooltip-corpus.mjs';
 import { createLobbyGraph, GameplayMode } from '../tests/native/lobby-graph.mjs';
@@ -778,8 +779,12 @@ async function verifySingleRootModes() {
       assert.equal(painted(overlay + 'ModalTitle'), null);
       checked('lobby_shop', hud + 'RoundVal');
 
+      assert.match(checkPaint(shop + 'ToastBar').text, /引导 1\/3/);
+      await capture('coach-buy', 'Coach step 1');
       await captureTooltip(offer(1), 'shop-pet-tooltip', true);
       buy(1, 1);
+      assert.match(checkPaint(shop + 'ToastBar').text, /引导 2\/3/);
+      await capture('coach-feed', 'Coach step 2');
       checked('buy', team(1) + 'AtkVal');
       const foodBalance = gold();
       const beforeStats = [readText(team(1) + 'AtkVal'), readText(team(1) + 'HpVal')];
@@ -816,6 +821,8 @@ async function verifySingleRootModes() {
       assert.equal(gold(), foodBalance - 3, 'feeding after the modal must charge the selected food exactly once');
       const afterStats = [readText(team(1) + 'AtkVal'), readText(team(1) + 'HpVal')];
       assert.ok(afterStats.some((value, index) => Number(value) > Number(beforeStats[index])), 'feeding must improve the actual team stats');
+      assert.match(checkPaint(shop + 'ToastBar').text, /引导 3\/3/);
+      await capture('coach-battle', 'Coach step 3');
       checked('feed', team(1) + 'AtkVal');
       buy(2, 2);
       await capture('shop', 'Restored Shop and team');
@@ -957,6 +964,14 @@ async function verifySingleRootModes() {
         useView('lobby');
         checkPaint(lobby + 'BtnContinueLabel');
       };
+      const beforeReturn = gold();
+      assert.equal(checkPaint(hud + 'BtnLobbyIcon').imageId, 100172);
+      click(hud + 'BtnLobbyHit');
+      assert.equal(readText(overlay + 'ModalTitle'), '返回大厅');
+      await capture('shop-return-confirm', 'Return from shop with the active match retained');
+      click(overlay + 'BtnCloseHit');
+      round(2);
+      assert.equal(gold(), beforeReturn);
       goToLobby();
       await capture('lobby-active', 'Lobby with an active match');
       click(lobby + 'BtnContinueHit');
@@ -1044,6 +1059,7 @@ async function verifySingleRootModes() {
 if (!friendDuel) {
   await verifySingleRootModes();
   const startSession = canvasId => startPlaySession(project, { scripts, canvasId, language: 'zh-CN' });
+  report.push(...await captureShopActionStates(startSession, makeHelpers, simSession));
   report.push(...await captureRoundThreeTeamTooltips(startSession, makeHelpers, simSession));
 }
 
