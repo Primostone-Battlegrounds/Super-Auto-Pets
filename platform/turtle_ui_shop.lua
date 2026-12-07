@@ -472,7 +472,6 @@ function M.reset_juice(pool, stage)
 end
 
 local function set_hud_menu_icon(hud, in_shop)
-    -- The same target opens a return confirmation in shop and a two-action menu during battle.
     local menu_icon = opt(hud, "BtnLobbyIcon")
     local sprite = in_shop and common.ICON_ID.return_arrow or common.ICON_ID.battle_menu
     if menu_icon and menu_icon.SetImage and Enum and Enum.ImageSource and menu_icon.imageId ~= sprite then
@@ -1068,8 +1067,7 @@ local function render_dock(stage, shop_front, vm, shop_vm, show_fb, food_offset)
 
     local show_skip = coach_active and coach.can_skip == true
     common.set_btn_vis(shop_front, "BtnCoachSkip", show_skip)
-    local skip_lbl = opt(shop_front, "BtnCoachSkipLabel")
-    if skip_lbl and show_skip then
+    if show_skip then
         common.apply_btn_style(shop_front, "BtnCoachSkip", C.btn_parch, C.orange_ink)
     end
     toast_base_x = 0
@@ -1392,9 +1390,12 @@ local function restore_freeze_icon(node, frozen, is_food)
 end
 
 local function style_food_pager(shop_front, coach, food_offset, has_more_foods)
-    common.set_btn_vis(shop_front, "BtnFoodNext", has_more_foods)
+    local label = shop_front:GetChild("BtnFoodNextLabel")
+    ivis(label, has_more_foods)
+    vis(opt(shop_front, "BtnFoodNextBg"), has_more_foods)
+    vis(shop_front:GetChild("BtnFoodNextHit"), has_more_foods)
     if has_more_foods then
-        shop_front:GetChild("BtnFoodNextLabel").text = "切换食物 ›"
+        label.text = "切换食物 ›"
         local need_page = coach_food_needs_page(coach, food_offset)
         common.apply_btn_style(shop_front, "BtnFoodNext", need_page and C.pad_coach or C.btn_parch, C.ink)
     end

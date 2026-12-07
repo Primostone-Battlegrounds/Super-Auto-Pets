@@ -887,11 +887,11 @@ local TAB_META = {
 
 local SHOP_HIDE_FOR_PETPEDIA = {
     "FrontSign", "BtnRerollIcon", "BtnRerollCoin", "BtnSellCoin", "ToastBg", "ToastBar",
-    "BtnFoodNextLabel",
+    "BtnFoodNextBg", "BtnFoodNextLabel",
     "BtnRerollRim", "BtnRerollLip", "BtnRerollBg", "BtnRerollLabel",
-    "BtnCtxPrimaryBg", "BtnCtxPrimaryLabel",
+    "BtnCtxPrimaryRim", "BtnCtxPrimaryLip", "BtnCtxPrimaryBg", "BtnCtxPrimaryLabel",
     "BtnCtxActionRim", "BtnCtxActionLip", "BtnCtxActionBg", "BtnCtxActionLabel",
-    "BtnCoachSkipLabel",
+    "BtnCoachSkipBg", "BtnCoachSkipLabel",
     "BtnBattleRim", "BtnBattleLip", "BtnBattleBg", "BtnBattleIcon", "BtnBattleLabel",
 }
 local SHOP_HITS_FOR_PETPEDIA = {
