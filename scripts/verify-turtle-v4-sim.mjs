@@ -23,6 +23,7 @@ import {
   turtleSoloControlPath, WIDGET_BUDGET_CAP,
 } from '../platform/turtle_layout.mjs';
 import { captureShopActionStates } from './simulator/shop-action-states.mjs';
+import { verifyPetpediaRoutes } from './simulator/petpedia-routes.mjs';
 import { captureRoundThreeTeamTooltips } from './simulator/round-three-team-tooltips.mjs';
 import { verifyTooltipCorpus } from './simulator/tooltip-corpus.mjs';
 import { createLobbyGraph, GameplayMode } from '../tests/native/lobby-graph.mjs';
@@ -746,6 +747,13 @@ async function verifySingleRootModes() {
         `The shared lobby bank must paint after OnStart: ${JSON.stringify(logs.slice(-8))}`);
       assert.equal(readText(lobby + 'TitleText'), '小动物自走棋');
       await capture('lobby', 'Lobby');
+      click(lobby + 'BtnCodexHit');
+      useView('petpedia');
+      assert.equal(readText(tabs + 'Heading'), '乌龟包图鉴');
+      click(tabs + 'BtnCloseHit');
+      useView('lobby');
+      assert.equal(readText(lobby + 'TitleText'), '小动物自走棋');
+      checked('lobby_petpedia_return', lobby + 'TitleText');
       click(lobby + 'BtnGuideHit');
       assert.equal(readText(overlay + 'ModalTitle'), '玩法指引');
       await capture('guide', 'Lobby guide');
@@ -840,17 +848,7 @@ async function verifySingleRootModes() {
       click(grid + 'BtnNextPageHit');
       assert.match(readText(grid + 'PageInfo'), /第 2 \/ \d+ 页/);
       await capture('petpedia-foods', 'Food catalog');
-      click(tabs + 'TierDie6Hit');
-      const mushroom = Array.from({ length: 12 }, (_, i) => i + 1).find(i =>
-        painted(grid + 'CardLabel' + i)?.text?.includes('蘑菇'));
-      assert.ok(mushroom, 'tier-six foods include mushroom');
-      click(grid + 'CardHit' + mushroom);
-      assert.equal(readText(grid + 'DetailHeader'), '蘑菇');
-      const relatedEffect = checkPaint(shop + 'Tooltip/PreviewDesc');
-      assert.match(relatedEffect.text, /继承经验与已用次数，阵亡时消耗。$/u);
-      assert.equal(relatedEffect.textLayout.visibleLineCount, relatedEffect.textLayout.lines.length);
-      checked('catalog_mushroom_effect', shop + 'Tooltip/PreviewDesc');
-      await capture('petpedia-mushroom', 'Mushroom related effect');
+      await verifyPetpediaRoutes({ tabs, grid, shop, click, painted, readText, checkPaint, checked, capture });
 
       click(tabs + 'BtnCloseHit');
       useView('shop');
