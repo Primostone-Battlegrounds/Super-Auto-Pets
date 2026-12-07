@@ -24,7 +24,7 @@ async function run(startSession, makeHelpers, sim, projection, mode) {
       assert.ok(read('Stage2/ShopDetail/Layer1') && read(tip + 'PreviewPortrait/Layer1'));
       assert.equal(read(tip + 'TipCoinVal'), null);
     } else assert.equal(header, null);
-    if (tag === 'projectile') assert.ok(read(battle + 'ProjCore'));
+    if (tag.endsWith('projectile')) assert.ok(read(battle + 'ProjCore'));
     if (tag.endsWith('damage')) assert.ok([1, 2, 3, 4].some(i => /−\d/.test(read(battle + 'Pop' + i)?.text)));
     const shot = await h.auditAndCapture('sim-' + mode + '-ability-' + tag + '-1280x720.png', mode + ' ' + tag);
     pictures.push({ ...shot, interactions: h.semanticEvidence().hits });
@@ -44,6 +44,13 @@ async function run(startSession, makeHelpers, sim, projection, mode) {
   await snapshot(99, 'damage', '蚊子', /1 点伤害/, arena);
   await snapshot(138, 'plain-damage');
   await snapshot(arena ? 282 : 287, 'faint-summon', '蟋蟀', /阵亡.*僵尸蟋蟀/, !arena);
+  h.click('Stage/TopHud/BtnLobbyHit');
+  assert.equal(h.readPaint()(tip + 'Header'), null);
+  h.click('Stage2/BattleMenu/BtnBattleReplayHit');
+  assert.equal(h.readPaint()(tip + 'Header'), null);
+  cursor = 0;
+  await snapshot(86, 'replay-projectile', '蚊子', /1 点伤害/, arena);
+  await snapshot(99, 'replay-damage', '蚊子', /1 点伤害/, arena);
   sim.stopPlay(session);
   return pictures;
 }
