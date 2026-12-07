@@ -224,3 +224,42 @@ walk([...main.controls, ...overlays.controls]);
 JS
 node scripts/extract-widget-ownership.mjs --out build/ownership.json --build-json "$PACKAGE/BUILD.json"
 ```
+
+### Stage A · 弹窗与卡片调用者
+
+计数单位为正式单人两模式中拥有独立呈现职责的一种面板。返回时是否终局、退出警示、榜单是否最终、阶级数、复用行数、设备和模式都属于状态维度，不重复增加面板数。面板内按钮另按逻辑热区计数。
+
+| 可达调用者或布局 | 总数 | 符合或已迁移 | 有名豁免 | 待迁移 |
+|---|---:|---:|---:|---:|
+| 返回大厅确认、放弃确认、退出确认、基础设置、更多设置、玩法指引。均使用内收纸面、墨边和标题字阶 | 6 | 6 | 0 | 0 |
+| 战队命名、阶级解锁、战斗菜单。命名使用纸色标题与预览；阶级庆祝保留骰面，主动作「继续经营」使用同心描边；战斗菜单复用纸面与两枚紧凑动作 | 3 | 3 | 0 | 0 |
+| 排行弹窗。实时与最终共用深蓝表头、8 行排名及名次／存活色，与结算保持一致 | 1 | 0 | 1 | 0 |
+| 结算结果卡、八席内嵌排行抽屉。分别保留结果绶带和与排名面板一致的深蓝表格 | 2 | 0 | 2 | 0 |
+| 图鉴详情卡、图鉴条目卡。保留深蓝图册、选中高亮和阶级分组；条目卡由同一生成循环复用 12 个可点击槽，双模式原生流程遍历全部 106 项 | 2 | 0 | 2 | 0 |
+| 合计 | **14** | **9** | **5** | **0** |
+
+弹窗下有 **10 个独立操作热区**，即换词、返回、确认、命名提交与 6 个设置／命名复用词位。全屏输入遮罩独立计为拦截区；战斗菜单的重播、大厅两键已经计入战斗家族。商店／战斗详情归 Tooltip，转场幕布仅遮挡输入。
+
+| 命名词位 | 未选中（底／字） | 选中（底／字） |
+|---|---|---|
+| 前缀 3 个 | #0036A0 / #FFFFFF，10.32:1 | #7E99CE / #26170B，6.06:1 |
+| 后缀 3 个 | #008433 / #FFFFFF，4.83:1 | #7FC99B / #26170B，8.87:1 |
+
+`tests/native/turtle-native-flow.lua` 在两模式按 6 个位置逐项换词，每次从实际投影读取全部 6 个面色及字色，断言不透明且对比度 ≥4.5:1。分别恢复旧选中白字时，两次独立注入在前缀 2.86:1 和后缀 1.96:1 拒绝。渲染与设备结论以对应候选 GIL 的截图和实测为准。
+
+在候选检出目录执行以下枚举，再跑 `node tests/native/run-turtle-runtime.mjs lua5.3 --flows`。第一条定位动态分支和静态卡片；第二条从正式声明列出热区、卡片槽与共享板。
+
+```sh
+rg -n 'style_modal_box\(ov|show_abandon then|elseif show_confirm then|show_solo_exit then|show_settings then|settings_more == true then|elseif show_(standings|guide) then|render_(team_name|tier_unlock|battle_menu|standings_table|settlement|petpedia)\(|"CardPaper"|"DetailStage"|"CardHit" \.\. i|"OfferFrame5"' platform/turtle_ui_overlays.lua
+node --input-type=module - <<'JS'
+import { buildTurtleOverlayLayout } from './platform/turtle_layout.mjs';
+const ui = buildTurtleOverlayLayout(undefined, { inlineResults: true, soloPresentation: true });
+function list(node, parent) {
+  const path = parent + '/' + node.name;
+  if ((path.includes('/Overlays/') || path.includes('/BattleMenu/')) && node.name.endsWith('Hit')
+      || /^CardHit\d+$/.test(node.name) || /^OverlayPlate\d+$/.test(node.name)) console.log(path);
+  for (const child of node.children ?? []) list(child, path);
+}
+for (const root of ui.controls) list(root, '');
+JS
+```
