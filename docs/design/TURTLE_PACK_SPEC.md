@@ -34,7 +34,7 @@
 
 `summoned`、`friend_hurt`、`before_food_apply` 和 `friend_ability_repeated` 是 Turtle 注册表的补充键。标准触发与战斗事件类型保持 v3 契约。`payload` 以 `trigger, subject, source, target, cause` 为通用字段，按事件增加 `amount, food_id, old_level, new_level, origin_slot, echo`。`subject` 是产生触发的实例，`source` 是致因实例或 `nil`。位置关系由事件快照确定，应用效果时按 UID 复核合法性并读取即时属性。`payload.neighbors` 提供触发时前、后紧邻实例，`payload.anchor` 是阵亡清理保留的原位锚点。触发时尚无目标的能力交给技能选择器，目标缺失时跳过。
 
-`BattleEvent.type` 取 `start, skill, attack, damage, buff, perk, summon, faint, knock_out, snipe, swallow, transform, result`。每条包含 `seq, strike, side, slot, uid, id, board`。`seq` 从 1 连续递增，开场 `strike=0`，首次交锋为 1。全局事件使用 `side="player", slot=0, uid=0, id=""`。个体动作主体取发起者，`damage/buff/perk/faint/summon/transform` 取被作用者。离场主体沿用最后槽位。`board` 是事件提交后双方活体的独立快照，按槽位排序。`skill` 附 `trigger, skill_id, level, echo`，`damage` 附 `source_uid, kind, raw, blocked, amount`，`attack/knock_out` 附 `target_uid`，`summon` 附 `source_uid, origin_slot`，`result` 附 `outcome=win|loss|draw`，均从 `player` 视角。完全格挡仍产出 `damage`。`buff` 附 `attack_delta, health_delta`，取提交的实际变化。`perk` 附 `old_perk, new_perk`，`swallow` 附 `target_uid, release_level`。直接减血用负 `health_delta` 的 `buff` 记录。`snipe` 表示 Mosquito、Dolphin、Elephant、Blowfish、Crocodile、Rhino、Leopard 或 Snake 的定向伤害，每个命中先记 `snipe` 再在 `damage` 记扣血，附 `target_uid`。`transform` 表示身份变化，Parrot 复制由 `skill` 表达。商店在领域内部复用触发，战斗帧流由战斗入口创建。
+`BattleEvent.type` 取 `start, skill, attack, damage, buff, perk, summon, faint, knock_out, snipe, swallow, transform, advance, result`。每条包含 `seq, strike, side, slot, uid, id, board`。`seq` 从 1 连续递增，开场 `strike=0`，首次交锋为 1。全局事件使用 `side="player", slot=0, uid=0, id=""`。个体动作主体取发起者，`damage/buff/perk/faint/summon/transform` 取被作用者。离场主体沿用最后槽位。`board` 是事件提交后双方活体的独立快照，按槽位排序。`advance` 记录全体前移后的快照，按 UID 对应移动前后的实例。`skill` 附 `trigger, skill_id, level, echo`，`damage` 附 `source_uid, kind, raw, blocked, amount`，`attack/knock_out` 附 `target_uid`，`summon` 附 `source_uid, origin_slot`，`result` 附 `outcome=win|loss|draw`，均从 `player` 视角。完全格挡仍产出 `damage`。`buff` 附 `attack_delta, health_delta`，取提交的实际变化。`perk` 附 `old_perk, new_perk`，`swallow` 附 `target_uid, release_level`。直接减血用负 `health_delta` 的 `buff` 记录。`snipe` 表示 Mosquito、Dolphin、Elephant、Blowfish、Crocodile、Rhino、Leopard 或 Snake 的定向伤害，每个命中先记 `snipe` 再在 `damage` 记扣血，附 `target_uid`。`transform` 表示身份变化，Parrot 复制由 `skill` 表达。商店在领域内部复用触发，战斗帧流由战斗入口创建。
 
 ### 顺序与 RNG
 
@@ -130,7 +130,7 @@
 
 | ID | 中文名 / 英文名 | 基础攻/血 | 触发 | Lv1 | Lv2 | Lv3 | 目标与限制 |
 | --- | --- | ---: | --- | --- | --- | --- | --- |
-| `badger` | 獾 / Badger | 6/3 | `faint` | 50% 攻伤害 | 100% 攻伤害 | 150% 攻伤害 | 触发时从原槽向前、后各锁定一名最近存活友军，跳过空槽。战斗中若前方没有友军，前方目标为敌方最前活体。商店只查友军。以离场前攻击算，一批提交。 |
+| `badger` | 獾 / Badger | 6/3 | `faint` | 50% 攻伤害 | 100% 攻伤害 | 150% 攻伤害 | 触发时从原槽向前、后各锁定一名最近存活友军，跳过空槽。战斗中若前方没有友军，前方目标为敌方最前活体。商店吃药只查友军，先提交两个命中再处理由此产生的阵亡与召唤。伤害以离场前攻击计算。 |
 | `camel` | 骆驼 / Camel | 3/3 | `hurt` | +1/2 | +2/4 | +3/6 | 给最近的身后友军。 |
 | `dodo` | 渡渡鸟 / Dodo | 4/2 | `start_of_battle` | 转赠 50% 攻 | 100% 攻 | 150% 攻 | 给最近的身前友军，自身保留攻击。 |
 | `dog` | 狗 / Dog | 3/2 | `friend_summoned` | +2/1 | +4/2 | +6/3 | 自身临时增益。 |

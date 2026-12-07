@@ -107,6 +107,28 @@ for level = 1, 3 do
         equal(hits[2].uid, result.events[1].board.player[2].uid, "adjacent ally UID")
     end)
 
+    test("Sleeping Pill Badger hits the nearest shop ally on each side across gaps" .. suffix, function()
+        local store = shop.new(17, catalog)
+        local front = assert(store:summon_shop("fish", 1, {health = 20}))
+        local rear = assert(store:summon_shop("fish", 5, {health = 20}))
+        assert(store:summon_shop("badger", 3, {level = level, attack = 7}))
+        feed(store, "sleeping_pill", 3)
+        local damage = ({3, 7, 10})[level]
+        for _, target in ipairs({front, rear}) do
+            stats(target, 1, 20 - damage)
+            equal(target.base_hp, 20, "Badger damage stays separate from permanent health")
+        end
+        equal(store.team[1], front, "front ally remains in its slot")
+        equal(store.team[5], rear, "rear ally remains in its slot")
+        equal(store.team[3], nil, "Badger leaves its slot empty")
+        local locked = assert(store:finish_turn())
+        stats(locked[1], 1, 20 - damage)
+        stats(locked[5], 1, 20 - damage)
+        assert(store:advance_round())
+        stats(front, 1, 20)
+        stats(rear, 1, 20)
+    end)
+
     test("Camel hurt buffs only the closest ally behind" .. suffix, function()
         local result = battle({unit("camel", level), unit("fish"), unit("fish")}, {unit("fish")})
         local buffs = events(result, "buff", 1)
@@ -293,6 +315,19 @@ test("Badger in the middle kills both adjacent allies in one batch", function()
     equal(#faints, 2, "adjacent ally faints")
     assert(hits[2].seq < faints[1].seq, "both hits must precede faint reactions")
     for _, hit in ipairs(hits) do equal(hit.side, "player", "hit side") end
+end)
+
+test("Sleeping Pill Badger removes both lethal targets before their shop reactions", function()
+    local store = shop.new(17, catalog)
+    assert(store:summon_shop("sheep", 1))
+    assert(store:summon_shop("badger", 3))
+    local ox = assert(store:summon_shop("ox", 5))
+    feed(store, "sleeping_pill", 3)
+    equal(store.team[1].id, "ram", "Sheep's first Ram uses its original slot")
+    equal(store.team[2].id, "ram", "Sheep's second Ram uses the next slot")
+    equal(store.team[3], nil, "Badger's slot stays empty")
+    equal(store.team[5], nil, "the rear casualty stays off the board")
+    equal(ox.triggers_used, 0, "Ox cannot react to another casualty in its own faint batch")
 end)
 
 test("Rear Badger only hits its front neighbor and deals at least one damage", function()

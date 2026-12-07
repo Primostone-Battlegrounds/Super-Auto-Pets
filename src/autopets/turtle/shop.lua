@@ -327,11 +327,12 @@ function actions.reroll(self)
     return true
 end
 local random_targets = {salad_bowl = 2, sushi = 3, pizza = 2}
-function shop:faint(unit)
-    if not live(self, unit) then return end
-    local behind, survivors = self:behind(unit), self:allies(unit)
+local function remove_fainted(self, unit)
     self.team[unit.slot] = nil
     unit.health = 0
+end
+local function resolve_faint(self, unit)
+    local behind, survivors = self:behind(unit), self:allies(unit)
     local anchor = {next_slot = unit.slot}
     local prev_anchor = self._faint_anchor
     self._faint_anchor = anchor
@@ -346,6 +347,29 @@ function shop:faint(unit)
     payload.fly_position = anchor.next_slot
     trigger(self, "friend_faints", survivors, payload)
     self._faint_anchor = prev_anchor
+end
+function shop:faint(unit)
+    if not live(self, unit) then return end
+    remove_fainted(self, unit)
+    resolve_faint(self, unit)
+end
+function shop:damage_neighbors(unit, amount)
+    local targets, fainted = {self:ahead(unit), self:behind(unit)}, {}
+    -- Lock both neighbors and commit their hits before any faint can summon.
+    for index = 1, 2 do
+        local target = targets[index]
+        if target then
+            local remaining = target.health - amount
+            if remaining <= 0 then
+                remove_fainted(self, target)
+                fainted[#fainted + 1] = target
+            else
+                target.temp_hp = remaining - target.base_hp
+                sync(target)
+            end
+        end
+    end
+    for _, target in ipairs(fainted) do resolve_faint(self, target) end
 end
 function actions.feed(self, index, position)
     local item = at(self.foods, index)

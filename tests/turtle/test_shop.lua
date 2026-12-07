@@ -255,6 +255,27 @@ function tests.fixed_summon_chain()
     for slot = 1, 5 do assert(store.team[slot].slot == slot) end
 end
 
+function tests.fixed_shop_damage_chain()
+    local pill = {id = "sleeping_pill", tier = 1, cost = 1}
+    local front = pet("front", 1, 2, 2, "faint", function(ctx)
+        assert(not ctx.team[5], "both lethal shop hits must settle before the first faint reaction")
+    end)
+    local attacker = pet("attacker", 1, 2, 2, "faint", function(ctx, unit)
+        ctx:damage_neighbors(unit, 3)
+    end)
+    local bee = pet("bee", nil, 1, 1)
+    local store = load_module("shop").new(25, catalog({front, attacker, ant}, {pill}, {bee}))
+    store.pets[1].id, store.pets[2].id, store.pets[3].id = front.id, attacker.id, ant.id
+    assert(store:buy(1, 1) and store:buy(2, 3) and store:buy(3, 5))
+    local old_front, old_rear = store.team[1], store.team[5]
+    old_front.perk, old_rear.perk, old_rear.triggers_used = "honey", "mushroom", 1
+    assert(store:feed(1, 3))
+    assert(store.team[1].id == bee.id and store.team[1].uid ~= old_front.uid)
+    assert(store.team[5].id == ant.id and store.team[5].uid ~= old_rear.uid)
+    assert(store.team[1].slot == 1 and store.team[5].slot == 5 and store.team[5].triggers_used == 1)
+    assert(not store.team[2] and not store.team[3] and not store.team[4])
+end
+
 function tests.economy()
     local store = load_module("shop").new(25, catalog({ant}, {apple}))
     local opening = store:snapshot()
@@ -551,7 +572,7 @@ end
 
 local count = 0
 local names = {"fixed_purchases", "fixed_departures", "fixed_drag_pairs", "sparse_snapshot_layouts",
-    "fixed_merge_state", "fixed_summon_chain", "economy", "experience", "shop_hooks", "food_effects",
+    "fixed_merge_state", "fixed_summon_chain", "fixed_shop_damage_chain", "economy", "experience", "shop_hooks", "food_effects",
     "trigger_limit", "arena"}
 for _, name in ipairs(arg[1] and {arg[1]} or names) do
     tests[name]()
