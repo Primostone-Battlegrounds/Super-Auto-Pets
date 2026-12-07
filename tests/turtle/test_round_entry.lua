@@ -548,7 +548,7 @@ end
 
 local function battle_hud_lifecycle()
     local common = require("turtle_ui_common")
-    local red, gray = common.hex("#FFFFFF"), common.hex(common.THEME.heart_off)
+    local red, gray = common.hex(common.THEME.heart_on), common.hex(common.THEME.heart_off)
     local failures, reported = {}, {}
     local function expect(label, actual, expected)
         if actual ~= expected and not reported[label] then

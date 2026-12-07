@@ -527,7 +527,7 @@ function M.render_hud(stage, vm)
         local lv_node = opt(hud, "LivesVal")
         if lv_node then lv_node.text = tostring(lives) end
         for i = 1, common.LIFE_HEART_SLOTS do
-            common.set_life_heart(stage, i, i <= lives, -485 + (i - 1) * 19, 321, 20)
+            common.set_life_heart(stage, i, i <= lives, -447 + (i - 3) * common.LIFE_HEART_PITCH, 321, common.LIFE_HEART_SIZE)
         end
 
         local wico, wval = opt(hud, "WinsIcon"), hud:GetChild("WinsVal")

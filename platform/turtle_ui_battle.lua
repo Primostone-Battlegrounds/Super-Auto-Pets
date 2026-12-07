@@ -345,7 +345,7 @@ local function render_life_count(stage, name, index, count, filled, x, width)
         node:SetAnchoredPosition(x + 12 + width / 2, -322); node:SetSizeDelta(width, 36)
         pcall(function() node.fontColor = filled and C_CREAM or C_CREAM_MUTED end)
         node.text = "x" .. tostring(count)
-        common.set_life_heart(stage, index, filled, x, -322, 20)
+        common.set_life_heart(stage, index, filled, x, -322, common.LIFE_HEART_SIZE)
     else
         common.set_life_heart(stage, index, nil)
     end
@@ -474,7 +474,7 @@ local function render_battle_huds(stage, battle_front, vm, bvm)
         for i = 1, common.LIFE_HEART_SLOTS do
             local filled
             if p_lives ~= nil and i <= capacity then filled = i <= p_lives end
-            common.set_life_heart(stage, i, filled, heart_x + (i - 1) * 23, -322, 20)
+            common.set_life_heart(stage, i, filled, heart_x + (i - 1) * common.LIFE_HEART_PITCH, -322, common.LIFE_HEART_SIZE)
         end
     end
 

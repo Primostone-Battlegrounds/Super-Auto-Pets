@@ -592,7 +592,7 @@ function buildBattleFront(soloPresentation = false) {
     // Fixed bottom-left / bottom-right Battle HUD (independent aligned columns, ZERO space-padding)
     txt('PlayerTag', [-218, hy], [176, 36], '我方阵容', 16, PALETTE.creamText, { align: 'right' }),
     txt('EnemyTag', [232, hy], [196, 36], '镜像战队', 16, PALETTE.creamText, { align: 'left' }),
-    img('EnemyHeartIcon', [358, hy], [22, 22], '#FFFFFF', IMG.heart, { visible: false }),
+    img('EnemyHeartIcon', [358, hy], [18, 18], PALETTE.heartOn, IMG.heartMono, { visible: false }),
     txt('EnemyHeartVal', [394, hy], [44, 34], '', 17, PALETTE.creamText, { align: 'left', visible: false }),
     img('EnemyWinIcon', [444, hy], [22, 22], '#FFFFFF', IMG.winMark, { visible: false }),
     txt('EnemyWinVal', [482, hy], [50, 34], '', 17, PALETTE.creamText, { align: 'left', visible: false }),
@@ -908,7 +908,7 @@ function buildStandingsTable() {
         background: PALETTE.hudBadgeBg, backgroundOpacity: 1, visible: false,
       }),
       txt(`Row${i}Text`, [-122, ry], [190, 44], '', 18, PALETTE.inkText, { align: 'left', visible: false }),
-      img(`Row${i}Heart`, [198, ry], [22, 22], '#FFFFFF', IMG.heart, { visible: false }),
+      img(`Row${i}Heart`, [198, ry], [22, 22], PALETTE.heartOn, IMG.heartMono, { visible: false }),
       txt(`Row${i}Life`, [250, ry], [74, 34], '', 16, PALETTE.inkText, { align: 'left', visible: false }),
       img(`Row${i}Trophy`, [111, ry], [22, 22], '#FFFFFF', IMG.winMark, { visible: false }),
       txt(`Row${i}Wins`, [143, ry], [40, 34], '', 16, PALETTE.inkText, { visible: false }),
@@ -951,11 +951,11 @@ export function buildTurtleLayout(interfaceName, scriptName, { friendDuel, forma
     buildBattleFront(soloPresentation),
     // Shared cross-page life/summary nodes in Group 1
     txt('WinVal', [-196, 122], [78, 36], '0/10', 19, PALETTE.inkText, { align: 'left', visible: false }),
-    img('Heart1', [-64, 122], [26, 26], '#FFFFFF', IMG.heart, { visible: false }),
-    img('Heart2', [-32, 122], [26, 26], '#FFFFFF', IMG.heart, { visible: false }),
-    img('Heart3', [0, 122], [26, 26], '#FFFFFF', IMG.heart, { visible: false }),
-    img('Heart4', [32, 122], [26, 26], '#FFFFFF', IMG.heart, { visible: false }),
-    img('Heart5', [64, 122], [26, 26], '#FFFFFF', IMG.heart, { visible: false }),
+    img('Heart1', [-64, 122], [26, 26], PALETTE.heartOn, IMG.heartMono, { visible: false }),
+    img('Heart2', [-32, 122], [26, 26], PALETTE.heartOn, IMG.heartMono, { visible: false }),
+    img('Heart3', [0, 122], [26, 26], PALETTE.heartOn, IMG.heartMono, { visible: false }),
+    img('Heart4', [32, 122], [26, 26], PALETTE.heartOn, IMG.heartMono, { visible: false }),
+    img('Heart5', [64, 122], [26, 26], PALETTE.heartOn, IMG.heartMono, { visible: false }),
     txt('Summary', [236, 122], [182, 36], '第 1 轮 本轮阵容', 17, PALETTE.inkMuted, { align: 'left', visible: false }),
   ];
 

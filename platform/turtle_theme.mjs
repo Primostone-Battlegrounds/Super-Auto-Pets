@@ -181,6 +181,7 @@ export const PALETTE = {
   secondaryBevel: '#D4BC8B',
 
   // Light HUD badges, cream panels & modal headers
+  heartOn: '#E53535',
   hudBadgeBg: '#F4F4F1',
   hudBadgeBevel: '#D4D4D0',
   hudPillFill: '#FFFFFF',

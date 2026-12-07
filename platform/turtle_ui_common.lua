@@ -709,16 +709,16 @@ function M.set_vis(node, on)
     if on then node:SetActive(true); node:SetVisible(true) else node:SetVisible(false); node:SetActive(false) end
 end
 function M.set_img_vis(node, on) if node then node:SetVisible(on == true) end end
-M.LIFE_HEART_SLOTS = 5
+M.LIFE_HEART_SLOTS, M.LIFE_HEART_SIZE, M.LIFE_HEART_PITCH = 5, 18, 22
 local C_WHITE = M.hex("#FFFFFF", 255)
-local C_HEART_OFF = M.hex(M.THEME.heart_off, 255)
+local C_HEART_ON, C_HEART_OFF = M.hex(M.THEME.heart_on), M.hex(M.THEME.heart_off)
 
 function M.apply_heart_sprite(node, filled)
     if not node then return end
     if node.SetImage and Enum and Enum.ImageSource then
-        node:SetImage(Enum.ImageSource.StaticReference, filled and M.ICON_ID.heart or M.ICON_ID.heart_mono)
+        node:SetImage(Enum.ImageSource.StaticReference, M.ICON_ID.heart_mono)
     end
-    node.imageColor = filled and C_WHITE or C_HEART_OFF
+    node.imageColor = filled and C_HEART_ON or C_HEART_OFF
 end
 
 function M.set_life_heart(stage, index, filled, x, y, size)
@@ -1659,7 +1659,7 @@ local BF_AIM_DEFAULTS = {
     {"ProjCore", 100002, 0, -64, 20, 20, "#FF9F1C", 255, false},
     {"Dust1", 100002, -109, -158, 30, 22, "#F7E3BA", 191, false},
     {"Dust2", 100002, -91, -152, 24, 18, "#FFFDF5", 191, false},
-    {"EnemyHeartIcon", 103102, 358, -322, 22, 22, "#FFFFFF", 255, false},
+    {"EnemyHeartIcon", M.ICON_ID.heart_mono, 358, -322, M.LIFE_HEART_SIZE, M.LIFE_HEART_SIZE, M.THEME.heart_on, 255, false},
     {"EnemyWinIcon", M.ICON_ID.win_mark, 444, -322, 22, 22, "#FFFFFF", 255, false},
     {"EnemyRoundIcon", 103139, 538, -322, 22, 22, "#FFFFFF", 255, false},
     {"BtnPrevIcon", 100104, battle_icon_x[1], battle_icon_y, 24, 24, "#FFFDF7", 255, true},

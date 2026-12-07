@@ -885,8 +885,8 @@ function tests.battle_uses_current_lives_and_mode_capacity()
     local stage, pool = node(), {clear_all = function() end, place = function() end}
     local previous_enum = _G.Enum
     _G.Enum = {ImageSource = {StaticReference = 0}}
-    local red, grey = common.hex("#FFFFFF"), common.hex(common.THEME.heart_off)
-    local full_id, empty_id = common.ICON_ID.heart, common.ICON_ID.heart_mono
+    local red, grey = common.hex(common.THEME.heart_on), common.hex(common.THEME.heart_off)
+    local heart_mask = common.ICON_ID.heart_mono
     local function render(lives, capacity)
         local vm = c:battle_frame_view_model()
         assert(c.screen == "battle" and vm.battle.active and #vm.battle.board.player > 0)
@@ -899,7 +899,7 @@ function tests.battle_uses_current_lives_and_mode_capacity()
             assert(heart.visible == (i <= capacity))
             if heart.visible then
                 assert(heart.imageColor == (i <= lives and red or grey))
-                assert(heart.imageId == (i <= lives and full_id or empty_id))
+                assert(heart.imageId == heart_mask)
             end
         end
         assert(not stage:GetChild("WinVal").visible and not stage:GetChild("Summary").visible)
@@ -940,8 +940,8 @@ function tests.battle_uses_current_lives_and_mode_capacity()
                 check_individual_hearts(lives, capacity)
             else
                 local full, empty = stage:GetChild("Heart1"), stage:GetChild("Heart2")
-                assert(full.visible == (lives > 0) and (lives == 0 or (full.imageColor == red and full.imageId == full_id)))
-                assert(empty.visible == (lives < capacity) and (lives == capacity or (empty.imageColor == grey and empty.imageId == empty_id)))
+                assert(full.visible == (lives > 0) and (lives == 0 or (full.imageColor == red and full.imageId == heart_mask)))
+                assert(empty.visible == (lives < capacity) and (lives == capacity or (empty.imageColor == grey and empty.imageId == heart_mask)))
                 for i = 3, 5 do assert(not stage:GetChild("Heart" .. i).visible) end
                 local full_count, empty_count = stage:GetChild("WinVal"), stage:GetChild("Summary")
                 assert(full_count.visible == (lives > 0))
