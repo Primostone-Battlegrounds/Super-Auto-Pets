@@ -403,11 +403,11 @@ function makeOfferSlot(i, soloPresentation) {
   const y = LAYOUT_COORDS.shopShelfY;
   const [hw, hh] = LAYOUT_COORDS.shopOfferHitSize;
   return container(`Offer${i}`, [x, y], [hw, hh], [
+    txt('TopRight', [28, 58], [48, 34], '3 ', 16, PALETTE.priceInk, { align: 'right', background: PALETTE.priceGold, backgroundOpacity: 0.96 }),
     soloPresentation ? shelfDie('TopLeft') : txt('TopLeft', [-32, 58], [36, 34], '★1', 16, PALETTE.creamText, {
       background: PALETTE.tierOneBadge, backgroundOpacity: 0.94,
       outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 0.9,
     }),
-    txt('TopRight', [28, 58], [48, 34], '3 ', 16, PALETTE.priceInk, { align: 'right', background: PALETTE.priceGold, backgroundOpacity: 0.96 }),
     ...(soloPresentation ? [] : [img('CoinIcon', [14, 58], [18, 18], '#FFFFFF', IMG.coin)]),
     img('FreezeIcon', [0, 8], [96, 96], PALETTE.freezeTint, IMG.iceCube, { opacity: 0.72, visible: false }),
     ...shopStatBadges('2', '2'),
