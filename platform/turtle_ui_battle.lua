@@ -358,9 +358,9 @@ end
 
 -- BEGIN SOLO SINGLE ROOT
 local VS_PILL_GROUPS = {
-    {"BtnCodex", -262, 274, 66},
-    {"BtnStandings", 0, 92, 102},
-    {"BtnSettings", 262, 274, 66},
+    {"BtnCodex", -333, 436, 84},
+    {"BtnStandings", 0, 96, 96},
+    {"BtnSettings", 333, 436, 84},
 }
 
 -- Side names slide from their own edge; the centre mark enters between them.
@@ -383,7 +383,7 @@ local function render_vs_banner_pills(top_hud, bvm)
             local node = opt(top_hud, group[1] .. layer[1])
             if node then
                 if alpha > 0 then
-                    node:SetAnchoredPosition(x, -248)
+                    node:SetAnchoredPosition(x, -216)
                     node:SetSizeDelta(group[3] - layer[2], group[4] - layer[2])
                     node.imageColor = common.hex(layer[3], alpha)
                 end
@@ -395,7 +395,7 @@ end
 
 local function title_size(name)
     local count = utf8 and utf8.len(name) or math.ceil(#name / 3)
-    return math.min(25, math.floor(232 / math.max(count, 1)))
+    return math.min(40, math.floor(400 / math.max(count, 1)))
 end
 
 local function arrange_battle_tag(tag, bvm, enemy, name)
@@ -405,13 +405,14 @@ local function arrange_battle_tag(tag, bvm, enemy, name)
     if bvm.intro_alpha then
         local title_x, a = opening_plate(bvm, enemy and 3 or 1)
         ivis(tag, a > 0)
-        tag:SetAnchoredPosition(title_x, 74)
-        tag:SetSizeDelta(246, 52)
+        tag:SetAnchoredPosition(title_x, 106)
+        tag:SetSizeDelta(408, 64)
         tag.fontSize = title_size(name)
         tag.bgColor = common.rgba(0, 0, 0, 0)
         tag.fontColor = common.hex(enemy and T.battle_vs_right_ink or T.battle_vs_left_ink, a)
         pcall(function() tag.enableOutline = false end)
         if align then tag.horizontalAlignment = align.Middle end
+        return title_x, a
     else
         ivis(tag, true)
         tag:SetAnchoredPosition(x, -322)
@@ -820,7 +821,7 @@ function M.render(stage, pool, vm, pet_index, idle_clock, allow_inspect)
     local versus = opt(battle_front, "Pop4")
     if versus and bvm.intro_alpha then
         local _, alpha = opening_plate(bvm, 2)
-        versus:SetAnchoredPosition(0, 74)
+        versus:SetAnchoredPosition(0, 106)
         pcall(versus.SetLocalScale, versus, 1, 1, 1)
         common.set_ui_text(versus, "VS", "damage")
         pcall(function() versus.fontSize = 46; versus.enableOutline = false end)
