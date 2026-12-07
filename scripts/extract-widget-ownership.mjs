@@ -1082,7 +1082,7 @@ function main() {
   const nonSoloLuaEntries = NON_SOLO_LUA_FILES.map(readSoloLuaLines);
   const luaBindings = parseLuaBindings(soloLuaEntries);
 
-  // Walk entire 996-control physical tree
+  // Walk the entire physical tree
   const widgets = [];
   const containers = [];
   const zoneCounts = {};
@@ -1398,7 +1398,7 @@ function main() {
 
   console.log('=== Widget Ownership Extraction Complete ===');
   console.log(`Output: ${outPath}`);
-  console.log(`Total physical controls: ${widgets.length} / ${SOLO_WIDGET_BUDGET_CAP}${candidateBuild ? ` (BUILD.json match: ${buildCrossCheck.matchesBuildJson})` : ''}`);
+  console.log(`Total physical controls: ${widgets.length} / ${SOLO_WIDGET_BUDGET_CAP} (official group limit)${candidateBuild ? ` (BUILD.json match: ${buildCrossCheck.matchesBuildJson})` : ''}`);
   console.log(`Max direct children: ${soloMetrics.maxChildren} / ${MAX_DIRECT_CHILDREN}`);
   console.log('Derived BANK_CAPACITIES:', JSON.stringify(bankCapacities));
   console.log('By kind:', output.summary.byKind);

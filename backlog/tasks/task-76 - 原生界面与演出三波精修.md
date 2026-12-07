@@ -26,7 +26,9 @@ REASONS Canvas · Standard。范围为 v0.6.0 正式单人 `arena`、`solo_room`
 - **S · Structure**　沿用 theme/layout/solo projection、现有 Lua UI、现有 juice/controller 和验收脚本。规格与 R01–R16 证据索引单独维护，媒体进入忽略的 `build/evidence/`。冻结版本和历史资产保留。
 - **O · Operations**　Wave 1 依次完成基线覆盖、组件布局、经营与前导；Wave 2 完成对阵、战斗及结果；Wave 3 完成附属页和闭环、同包终验。每波做构建、目视、交互和干净提交，最后独立复核视觉覆盖、交互规则、工程证据。
 - **N · Norms**　所有证据绑定源码 SHA、buildId、原始 GIL SHA-256、模式、画幅、倍速、输入和复现入口。记录确证、源码推断及待测；实测 PASS/FAIL/BLOCKED/N/A，不做整体相似度替代。PR 附实际提交、BASE、合并树、命令和未验状态。
-- **S · Safeguards**　正式单根 `≤996`，单容器直属 `≤48`，总 Lua `≤800,000 B`，单 Lua `≤320,000 B`，GIL `≤5 MiB`。沿能力与资源原生回读门禁，保持 `MILIASTRA_ALLOW_LIVE_WRITE=0`。同包官方 PC、手机证据分别收录，Owner 决定正式发布。
+- **S · Safeguards**　正式单根按官方单组上限 `≤1,000` 计数，单容器直属 `≤48`，总 Lua `≤800,000 B`，单 Lua `≤320,000 B`，GIL `≤5 MiB`。沿能力与资源原生回读门禁，保持 `MILIASTRA_ALLOW_LIVE_WRITE=0`。同包官方 PC、手机证据分别收录，Owner 决定正式发布。
+
+Stage A 预算核对：基线 `460da7ffd218` 的 996 个物理控件、直属最大 46 是候选实测值。正式单根按锁定版官方指南执行单组 1,000 上限。该基线余量为 4 个控件，按组件复用、回收、实测漂移的顺序施工。CI、真实 GIL 回读、下载复验及模拟器沿用同一有效门槛。 [官方指南，编辑项范围限制](https://github.com/FurinyaWorks/genshin-miliastra-mcp/blob/67772f2dc0150afc0925442c796beea9a9f89b87/knowledge/official/guide/mh74ae9fsg8i.md#L130)
 
 [设计规格](../../docs/design/revisions/v4.1.0/SPECIFICATION.md) · [Living Spec](../../docs/specs/visual-fidelity-and-ux.md) · [覆盖账本](../../docs/evidence/video-presentation-audit.md)
 <!-- SECTION:DESCRIPTION:END -->

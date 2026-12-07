@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { container, hit, img, txt } from './turtle_theme.mjs';
 
-export const SOLO_WIDGET_BUDGET_CAP = 996;
+// Pinned official guide mh74ae9fsg8i, "单个界面控件组内界面控件最大数量".
+export const SOLO_WIDGET_BUDGET_CAP = 1000;
 
 // Each mixed bank is one continuous slice of the page's authored draw order.
 // The cuts leave room for the tooltip and isolate the combat cards from the fixed HUD.
