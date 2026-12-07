@@ -53,13 +53,55 @@ function M.restore_arrow(stage, vm, i)
     end
 end
 
-local function lift_related(pool, drag, item, scale)
+-- All thirteen portrait slots can be occupied by five allies, seven offers and a reward.
+-- The aiming marks are idle throughout an animal drag. Trace its own outer shapes there
+-- while both detailed colour portraits occupy the dedicated card slots.
+local function source_outline(layers)
+    local outline, first = {}, layers[1]
+    for _, part in ipairs(layers) do
+        if part[6] == first[6] and part[7] == first[7] and part[8] == first[8] then
+            outline[#outline + 1] = part
+        end
+    end
+    table.sort(outline, function(a, b) return a[4] * a[5] > b[4] * b[5] end)
+    return outline
+end
+
+local function draw_shadow_parts(parent, roles, outline, first, drag, scale)
+    for i, role in ipairs(roles) do
+        local node, part = opt(parent, role), outline[first + i]
+        if node and part then
+            node:SetImage(Enum.ImageSource.StaticReference, part[1])
+            node:SetAnchoredPosition(drag.base_x + part[2] * scale, drag.base_y + part[3] * scale)
+            node:SetSizeDelta(part[4] * scale, part[5] * scale)
+            node:SetLocalRotation(part[14] or 0, part[15] or 0, part[9] or 0)
+            node:SetLocalScale(part[11] or 1, part[12] or 1, 1)
+            node.imageColor = common.hex(ink)
+        end
+        ivis(node, part ~= nil)
+    end
+end
+
+local function paint_source_outline(stage, pool, drag, item, scale)
+    local parts = pool.lookup(item.art_id, item.art_kind)
+    drag.outline = drag.outline or source_outline(parts)
+    common.set_battle_front_mode(stage, "shop_aim")
+    local marks = stage:GetChild("BattleFront")
+    local unit = scale * 44 / (parts.canvas or 44)
+    draw_shadow_parts(marks, common.AIM_RETICLE_NAMES, drag.outline, 0, drag, unit)
+    draw_shadow_parts(marks, common.AIM_DOT_NAMES, drag.outline, #common.AIM_RETICLE_NAMES, drag, unit)
+end
+
+local function lift_related(stage, pool, drag, item, scale)
     local shadow = "drag_source_shadow"
-    if not pool.get_key(shadow) then
+    if not drag.outline and not pool.get_key(shadow) then
         pool.place(shadow, item.art_id, item.art_kind, drag.base_x, drag.base_y, {scale = scale})
     end
-    if not pool.get_key(shadow) then return false end
-    pool.pose(shadow, {silhouette = true, flash = 1, flashColor = ink})
+    if pool.get_key(shadow) then
+        pool.pose(shadow, {silhouette = true, flash = 1, flashColor = ink})
+    else
+        paint_source_outline(stage, pool, drag, item, scale)
+    end
     pool.pose(drag.tag, {dx = drag.x - drag.base_x, dy = drag.y + 14 - drag.base_y,
         scaleX = 1.12, scaleY = 1.12, flash = 0, opacity = 1, visible = true})
     return true
@@ -72,7 +114,7 @@ function M.lift(stage, pool, drag, item, is_server)
     local holder = common.opt_child(common.get_overlay_stage(stage), "ShopDetail")
     if not holder then return end
     local scale = drag.kind == "team" and 2.28 or 2.18
-    if drag.inspection and drag.inspection.tooltip.preview and lift_related(pool, drag, item, scale) then return true end
+    if drag.inspection and drag.inspection.tooltip.preview and lift_related(stage, pool, drag, item, scale) then return true end
     -- The source stays beneath the badges. The lifted animal follows the cursor above them.
     pool.pose(drag.tag, {silhouette = true, flash = 1, flashColor = ink})
     pool.render_subject(holder, item.art_id, item.art_kind, {x = drag.x, y = drag.y + 14, scale = scale * 1.12})
