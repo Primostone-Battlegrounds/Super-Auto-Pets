@@ -1,4 +1,4 @@
-import { captureFormationDrag } from './formation-drag.mjs';
+import { captureFormationDrag, captureFormationLevels } from './formation-drag.mjs';
 import assert from 'node:assert/strict';
 import { captureShelfTooltips, shelfGeometry } from './shelf-tooltips.mjs';
 import { turtleInterface, turtleScript } from '../../platform/turtle-native.mjs';
@@ -66,6 +66,12 @@ export async function captureShopActionStates(startSession, makeHelpers, simSess
   const { projection } = buildTurtleSoloLayout(turtleInterface, turtleScript);
   const captures = await captureShelfTooltips(startSession, makeHelpers, simSession, projection);
   for (const mode of ['arena', 'solo_room']) {
+    const xpSession = startSession('mobile-16-9');
+    let xpView = 'lobby';
+    const useXpView = value => { xpView = value; };
+    const xpHelpers = makeHelpers(xpSession, role => turtleSoloControlPath(projection, xpView, role), useXpView, () => xpView);
+    captures.push(...await captureFormationLevels(xpSession, simSession, mode, xpHelpers, useXpView));
+    simSession.stopPlay(xpSession);
     for (const [canvasId, canvas] of [['pc-16-9', '1600x900'], ['mobile-16-9', '1280x720']]) {
       const session = startSession(canvasId);
       let view = 'lobby';
