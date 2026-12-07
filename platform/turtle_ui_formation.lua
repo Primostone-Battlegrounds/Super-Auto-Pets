@@ -92,9 +92,17 @@ local function paint_source_outline(stage, pool, drag, item, scale)
     draw_shadow_parts(marks, common.AIM_DOT_NAMES, drag.outline, #common.AIM_RETICLE_NAMES, drag, unit)
 end
 
+local function free_animal_slot(pool)
+    if not pool.get_key("reward_1") then return true end
+    for i = 1, 5 do
+        if not pool.get_key("team_" .. i) or not pool.get_key("pet_" .. i) then return true end
+    end
+    return false
+end
+
 local function lift_related(stage, pool, drag, item, scale)
     local shadow = "drag_source_shadow"
-    if not drag.outline and not pool.get_key(shadow) then
+    if not drag.outline and not pool.get_key(shadow) and free_animal_slot(pool) then
         pool.place(shadow, item.art_id, item.art_kind, drag.base_x, drag.base_y, {scale = scale})
     end
     if pool.get_key(shadow) then
@@ -114,7 +122,7 @@ function M.lift(stage, pool, drag, item, is_server)
     local holder = common.opt_child(common.get_overlay_stage(stage), "ShopDetail")
     if not holder then return end
     local scale = drag.kind == "team" and 2.28 or 2.18
-    if drag.inspection and drag.inspection.tooltip.preview and lift_related(stage, pool, drag, item, scale) then return true end
+    if drag.inspection and drag.inspection.tooltip.preview then return lift_related(stage, pool, drag, item, scale) end
     -- The source stays beneath the badges. The lifted animal follows the cursor above them.
     pool.pose(drag.tag, {silhouette = true, flash = 1, flashColor = ink})
     pool.render_subject(holder, item.art_id, item.art_kind, {x = drag.x, y = drag.y + 14, scale = scale * 1.12})

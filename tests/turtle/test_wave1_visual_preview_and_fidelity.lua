@@ -467,6 +467,7 @@ do
     assert(subject.visible and subject_slot.active_count == #pool.lookup("cricket", "pet"))
     eq(subject:GetChild("AtkVal").text, "1", "live subject attack")
     eq(subject:GetChild("HpVal").text, "3", "live subject health")
+    require("tests.support.saturated-shop-drag")(app, stage, pool, ui_shop, common)
     for _, shelf in ipairs({{"team", 5}, {"pet", 5}, {"reward", 1}, {"food", 2}}) do
         for i = 1, shelf[2] do
             assert(app:set_shop_hover(shelf[1], i))
