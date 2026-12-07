@@ -1282,7 +1282,7 @@ function M.new_portrait_pool(stage, art)
             renderer.set_base_position(key, opts.x, opts.y)
         end
         renderer.set_portrait(key, art_id, {
-            kind = art_kind,
+            kind = art_kind, layers = opts.layers,
             mirrored = opts.mirrored == true,
             scale = opts.scale or 1.48,
         })

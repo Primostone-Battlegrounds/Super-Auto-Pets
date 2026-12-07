@@ -57,4 +57,47 @@ function M.paint_cup(front, favored, settlement, x, y)
     return show
 end
 
+-- The topper is drawn by the same independent 44-layer holder that paints a
+-- shop inspector. Opening standings dismisses the inspector. Its ordinary
+-- portrait is rebuilt by the shared renderer on the next real inspection.
+local rank_layouts = {}
+local current_rank
+local function cup_layers(inline, count)
+    local key = (inline and 10 or 0) + count
+    if rank_layouts[key] then return rank_layouts[key] end
+    local layers = {}
+    for row = 1, count do
+        local y = inline and 193 - (row - 1) * 55 or common.COORDS.standings_row_y[row]
+        layers[#layers + 1] = {100006, 0, y + 2, 24, 11, 199, 125, 0}
+        -- The narrow mobile cup uses a tapered bowl and a separate foot.
+        layers[#layers + 1] = {100003, 0, y, 18, 13, 239, 163, 18, 180}
+    end
+    rank_layouts[key] = layers
+    return layers
+end
+
+function M.rank_cup_foot(node, opts, x, y)
+    if not node or not opts.local_room or not opts.visible then return end
+    common.set_plate_image(node, 100003, common.hex("#C77D00"))
+    node:SetAnchoredPosition(x, y - 7)
+    node:SetSizeDelta(12, 7)
+end
+
+function M.paint_rank_cups(stage, pool, vm, expanded)
+    local overlay = common.get_overlay_stage(stage)
+    local table_node = common.opt_child(overlay, "StandingsTable")
+    local rows = expanded and vm.standings or vm.settlement and vm.settlement.standings
+    local room = vm.hud and vm.hud.mode == "solo_room"
+    if room and rows and not vm.team_name_picker and common.is_displayed(table_node) then
+        local layers = cup_layers(not expanded, math.min(8, #rows))
+        local holder = common.opt_child(overlay, "ShopDetail")
+        pool.render_subject(holder, "standings-cups", nil, {x = expanded and 111 or -380, y = 0, scale = 1, layers = layers})
+        current_rank = layers
+    elseif current_rank then
+        local slot = pool.renderer.get_slot("ShopSubject")
+        if slot and slot.layers_ref == current_rank then pool.render_subject() end
+        current_rank = nil
+    end
+end
+
 return M

@@ -693,6 +693,7 @@ local function project(vm)
 
     update_confirm_hit(ui_overlays.render_overlays(stage, vm, standings_open, online_ctl and online_ctl.lobby_view() or nil))
     -- BEGIN SOLO SINGLE ROOT
+    ui_overlays.paint_rank_cups(stage, pool, vm, standings_open)
     if shift then
         ui_overlays.render_curtain(overlay_root, curtain_coverage(shift), true)
     elseif unlock then

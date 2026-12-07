@@ -362,6 +362,7 @@ local function standings_row_layout(y, columns, ...)
 end
 -- END SOLO SINGLE ROOT
 
+M.paint_rank_cups = results.paint_rank_cups
 local function render_standings_table(stage, rows, opts)
     local s2 = common.get_overlay_stage(stage)
     local tbl = opt(s2, "StandingsTable")
@@ -473,9 +474,11 @@ local function render_standings_table(stage, rows, opts)
             end
         end
         set_rect(heart, 198, y, 22, 22)
-        set_rect(win_mark, 111, y, 22, 22)
+
         -- BEGIN SOLO SINGLE ROOT
-        standings_row_layout(y, opts.inline and INLINE_COLUMNS or MODAL_COLUMNS, rank, name, heart, life, win_mark, wins)
+        local columns = opts.inline and INLINE_COLUMNS or MODAL_COLUMNS
+        standings_row_layout(y, columns, rank, name, heart, life, win_mark, wins)
+        results.rank_cup_foot(win_mark, opts, columns[5][1], y)
         -- END SOLO SINGLE ROOT
         local empty = i == 1 and not r and opts.empty_text
         if empty and name then
