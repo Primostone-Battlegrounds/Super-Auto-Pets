@@ -17,12 +17,13 @@ local function check_shelf_shapes(kind, lines, preview, pager)
             local x, y, height, columns = layout.shelf_anchor(source, slots, stacked, body, related, pager)
             local hw = coords.shop_tooltip_solo.w * (columns and 1 or 0.5) + 3
             local left, right, bot, top = x - hw, x + hw, y - height / 2 - 3, y + height / 2 + 3
-            assert(left >= -638 and right <= 638 and top <= 286 and bot >= -48)
+            assert(left >= -638 and right <= 638 and top <= 291 and bot >= -48)
             assert(left <= source + 50 and right >= source - 50)
             assert(right <= 235 or left >= 331 or top <= 83 or bot >= 155)
             assert(not pager or right <= 396 or left >= 512 or bot >= -15)
             for i, ally in ipairs(coords.shop_team_x) do
-                assert(slots[i].empty or left >= ally + 52 or right <= ally - 52 or bot >= 132)
+                assert(slots[i].empty or left >= ally + coords.shop_team_hit_w / 2
+                    or right <= ally - coords.shop_team_hit_w / 2 or bot >= coords.shop_team_y + coords.shop_team_hit_h / 2)
             end
         end
     end
@@ -67,6 +68,10 @@ return function(app, stage, pool)
             for line in card:GetChild("Body").text:gmatch("[^\n]+") do lines[#lines + 1] = line end
             check_shelf_shapes(kind, lines, tip.preview, false)
             check_shelf_shapes(kind, lines, tip.preview, true)
+            local slots = {{}, {}, {}, {}, {}}
+            shop.refresh_tooltip(stage, nil, {shop = {hovered = {kind = kind, index = 1}, tooltip = tip, team_slots = slots},
+                coach = {active = coach, can_skip = coach}})
+            inspect(kind .. "/crowded/" .. key, tip, tip.cost ~= nil)
         end
         if kind == "team" and card.x == 485 then
             assert(card.y - card.h / 2 - 3 >= -18 and card.y + card.h / 2 + 3 <= (coach and 224 or 284),

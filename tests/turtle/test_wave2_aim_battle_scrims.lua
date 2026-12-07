@@ -414,7 +414,7 @@ do
     eq(bf:GetChild(common.AIM_RETICLE_NAMES[1]).imageColor, common.hex("#FFFFFF", 215), "hover-aim exit restores white reticle 1")
     eq(bf:GetChild(common.AIM_RETICLE_NAMES[1]).sx, 1, "hover-aim exit restores 1.0x scale")
 
-    -- Mid-drag targeted food in open space: food portrait stays anchored on pad, Tooltip hides immediately, 10 WHITE parabolic dots
+    -- Mid-drag targeted food in open space: food portrait stays anchored on pad, the source Tooltip stays beside the targets, 10 WHITE parabolic dots
     local f1_hit = node("OfferFront/Food1/Hit")
     local f1_x, f1_y = common.COORDS.shop_food_x[1], common.COORDS.shop_shelf_y + 10
     local pool_root = stage:GetChild("PortraitPool")
@@ -428,7 +428,8 @@ do
 
     f1_hit:fire("CursorDown", ui_ev(f1_x, f1_y, 1))
     f1_hit:fire("CursorBeginDrag", ui_ev(f1_x, f1_y, 1))
-    eq(node("ShopFront/Tooltip").visible, false, "drag start immediately hides Tooltip")
+    eq(node("ShopFront/Tooltip").visible, true, "drag start keeps the food Tooltip")
+    eq(semantic_text(node("ShopFront/Tooltip/Header")), "苹果", "the held card describes the food")
     f1_hit:fire("CursorDrag", ui_ev(160, -80, 1))
     eq(f1_slot_before.x, f1_x, "Food1 portrait stays anchored X on pad during drag")
     eq(f1_slot_before.y, f1_y, "Food1 portrait stays anchored Y on pad during drag")

@@ -14,7 +14,7 @@ export function shelfGeometry(session, helpers, source) {
   const painted = readPaint();
   assert.ok(edge(card, target) >= -1, 'tooltip left its source column: ' + source);
   const gap = (card.bottom - target.top) / scale;
-  assert.ok(gap >= 6 && gap <= 198, 'tooltip vertical gap: ' + source + ' ' + gap);
+  assert.ok(gap >= 6 && gap <= 231, 'tooltip vertical gap: ' + source + ' ' + gap);
   assert.ok(card.left >= 0 && card.right <= session.runtime.canvasWidth && card.bottom >= 0
     && card.top <= session.runtime.canvasHeight, 'tooltip leaves the viewport');
   for (const name of ['Header', 'TipTierVal', 'TipCoinVal', 'Body', 'PreviewName', 'PreviewDesc']) {
@@ -29,7 +29,11 @@ export function shelfGeometry(session, helpers, source) {
   if (painted(pager + 'Label')) assert.ok(!intersects(card, box(pager + 'Hit')), 'card covers active food pager');
   for (let i = 1; i <= 5; i++) {
     const team = 'Stage/TeamFront/Team' + i + '/';
-    if (painted(team + 'AtkVal')) assert.ok(!intersects(card, box(team + 'Hit')), 'covers ally ' + i);
+    if (painted(team + 'AtkVal')) {
+      const ally = box(team + 'Hit');
+      assert.ok(!intersects(card, ally), 'covers ally ' + i);
+      if (edge(card, ally) > 1) assert.ok(card.bottom >= ally.top + 12 * scale, 'covers level digit ' + i);
+    }
   }
   return { source, gap: Math.round(gap), width: Math.round(card.w / scale) };
 }

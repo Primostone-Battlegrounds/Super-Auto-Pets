@@ -23,7 +23,7 @@ import {
 import { soloInputCoverage } from './simulator/solo-input-coverage.mjs';
 import { verifySecondaryNavigation } from './simulator/secondary-navigation.mjs';
 import { verifyPetpediaRoutes } from './simulator/petpedia-routes.mjs';
-import { captureMasterPhase, captureShopActionStates } from './simulator/shop-action-states.mjs';
+import { captureHeldFood, captureMasterPhase, captureShopActionStates } from './simulator/shop-action-states.mjs';
 import { captureChampionships, playMatchToTerminal } from './simulator/match-results.mjs';
 import { captureRoundThreeTeamTooltips } from './simulator/round-three-team-tooltips.mjs';
 import { verifyTooltipCorpus } from './simulator/tooltip-corpus.mjs';
@@ -769,12 +769,12 @@ async function verifySingleRootModes() {
       const foodBalance = gold();
       const beforeStats = [readText(team(1) + 'AtkVal'), readText(team(1) + 'HpVal')];
       await captureTooltip(food, 'food-tooltip', true);
+      await captureHeldFood(session, simSession, { findControl, screenRect, checkPaint, capture });
       click(food);
       const aim = battle + 'SkillGlow1';
       const reticle = findControl(aim);
       const aimRect = screenRect(reticle);
       assert.equal(reticle.imageId, 100203);
-      checkPaint(aim);
       await capture('food-aim', 'Food selection reticle');
       if (mode === 'solo_room') {
         click(hud + 'BtnStandingsHit');

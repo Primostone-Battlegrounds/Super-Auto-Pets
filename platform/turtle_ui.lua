@@ -1242,7 +1242,7 @@ local function wire_shop_slot(path, kind, idx)
                     x = lx, y = ly, target_kind = tk, target_idx = ti,
                 }
                 if not can_preview_shop_drag(vm, candidate) then return end
-                if app.clear_shop_hover then app.clear_shop_hover() end
+                ui_shop.begin_drag(app, candidate, is_server)
                 drag = candidate
                 if audio then audio.play("select", raw_client.settings.sound_enabled) end
                 ui_shop.render_drag_preview(stage, pool, vm, drag, feedback_ttl > 0)

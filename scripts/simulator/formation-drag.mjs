@@ -6,6 +6,11 @@ export async function captureFormationDrag(session, sim, { findControl, screenRe
   const target = screenRect(findControl('Stage/TeamFront/Team5/Hit'));
   const pointer = (type, x, y) => sim.injectPlayPointer(session, type, x, y);
   const step = () => sim.stepPlay(session, 1 / 60);
+  pointer('move', src.cx, src.cy);
+  step();
+  const tip = 'Stage/ShopFront/Tooltip/';
+  const name = checkPaint(tip + 'Header').text, body = checkPaint(tip + 'Body').text;
+  assert.ok(name.trim() && body.trim());
   pointer('down', src.cx, src.cy);
   pointer('move', src.cx + 22, src.cy + 18);
   pointer('move', target.cx, target.cy);
@@ -36,7 +41,21 @@ export async function captureFormationDrag(session, sim, { findControl, screenRe
   assert.equal(silhouettes.length, 1, 'only the picked pet leaves a silhouette');
   assert.ok(Math.abs(screenRect(silhouettes[0]).cx - src.cx) < 1);
   assert.ok(activeLayers(subject).some(node => (node.imageColor & 0xffffff) !== 0x161716));
-  assert.ok(Math.abs(screenRect(subject).cx - target.cx) < 1, 'colour portrait follows the pointer');
+  const related = readPaint()(tip + 'PreviewDesc');
+  if (related) {
+    const main = screenRect(subject), rim = screenRect(findControl(tip + 'TipRim'));
+    assert.ok(main.cx > rim.left && main.cx < rim.right, 'main portrait must stay on the held related card');
+    const relatedSlot = findControl(tip + 'PreviewPortrait');
+    assert.ok(activeLayers(relatedSlot).length > 5, 'related item keeps its own portrait');
+  }
+  const portraitHolders = [subject, ...findControl('Stage/PortraitPool').children];
+  assert.ok(portraitHolders.some(holder => holder.visible && Math.abs(screenRect(holder).cx - target.cx) < 1
+    && activeLayers(holder).some(node => (node.imageColor & 0xffffff) !== 0x161716)), 'colour portrait follows the pointer');
+  assert.equal(checkPaint(tip + 'Header').text, name);
+  assert.equal(checkPaint(tip + 'Body').text, body);
+  const rim = screenRect(findControl(tip + 'TipRim'));
+  const front = screenRect(findControl('Stage/TeamFront/Team1/Hit'));
+  assert.ok(rim.left > front.right && rim.left > target.right, 'held card clears all five targets');
   await capture('formation-drag', '五个合法空槽和拖起源位剪影');
   pointer('move', src.cx, src.cy + (target.cy - src.cy) * 0.5);
   pointer('up', 8, 8);
@@ -126,4 +145,33 @@ export async function captureFormationLevels(session, sim, mode, h, useView) {
   }
   assert.deepEqual([...seen], ['1-0', '1-1', '2-0', '2-1', '2-2', '3-3']);
   return captures;
+}
+
+// Inspect the apple while its native drag locks the trajectory onto a real teammate.
+export async function captureHeldFood(session, sim, { findControl, screenRect, checkPaint, capture }) {
+  const source = screenRect(findControl('Stage/OfferFront/Food1/Hit'));
+  const ally = screenRect(findControl('Stage/TeamFront/Team1/Hit'));
+  const pointer = (type, x, y) => sim.injectPlayPointer(session, type, x, y);
+  const step = () => sim.stepPlay(session, 1 / 60);
+  pointer('down', source.cx, source.cy);
+  pointer('move', source.cx - 22, source.cy + 18);
+  pointer('move', ally.cx, ally.cy);
+  step();
+  const tip = 'Stage/ShopFront/Tooltip/';
+  const rim = screenRect(findControl(tip + 'TipRim'));
+  assert.equal(checkPaint(tip + 'Header').text, '苹果');
+  assert.equal(checkPaint(tip + 'TipCoinVal').text, '3');
+  assert.equal(checkPaint(tip + 'Body').text, '使一只友方动物永久获得 攻+1 命+1。');
+  for (const name of ['SkillGlow1','ProjCore','Dust1','Dust2','EnemyHeartIcon','EnemyWinIcon',
+    'EnemyRoundIcon','BtnPrevIcon','BtnPauseIcon','BtnNextIcon','BtnSkipIcon']) {
+    const role = 'Stage/BattleFront/' + name;
+    assert.equal(checkPaint(role).imageColor >>> 0, 0xff1e1814);
+    const rect = screenRect(findControl(role));
+    assert.ok(rect.right <= rim.left || rect.top <= rim.bottom || rect.bottom >= rim.top,
+      name + ' must clear the held apple description');
+  }
+  await capture('food-drag-aim', '苹果拖瞄：说明、价格与锁定点线');
+  pointer('move', 8, 8);
+  pointer('up', 8, 8);
+  step();
 }

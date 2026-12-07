@@ -1745,7 +1745,8 @@ do
         local detail = test_client:view_model().shop.tooltip
         local header, price, body = tip:GetChild("Header"), tip:GetChild("TipCoinVal"), tip:GetChild("Body")
         local tier = tip:GetChild("TipTierVal")
-        assert(header.y - header.h / 2 > tier.y + tier.h / 2 and tier.y - tier.h / 2 > body.y + body.h / 2,
+        assert((header.y - header.h / 2 > tier.y + tier.h / 2 or header.x - header.w / 2 > tier.x + tier.w / 2)
+            and math.min(header.y - header.h / 2, tier.y - tier.h / 2) > body.y + body.h / 2,
             "opaque tooltip text boxes must not cover a neighboring text area: " .. hpath)
         assert(header.visible and header.text == detail.name and header.h >= 32, "native Tooltip name: " .. hpath)
         local cost = is_team and detail.sell_value or detail.cost
@@ -1762,7 +1763,7 @@ do
         assert(tip.visible, "hover detail must be visible for " .. hpath)
         local l, r = tip.x - tip.w / 2 - 3, tip.x + tip.w / 2 + 3
         local b, t = tip.y - tip.h / 2 - 3, tip.y + tip.h / 2 + 3
-        assert(l >= -638 and r <= 638 and t <= 288 and b >= (is_team and -24 or -48),
+        assert(l >= -638 and r <= 638 and t <= (is_team and 288 or 291) and b >= (is_team and -24 or -48),
             "detail must stay inside safe screen bounds for " .. hpath)
         for ti = 1, 5 do
             local tx = c.shop_team_x[ti]
@@ -1784,7 +1785,7 @@ do
         if not is_team then
             local source = i <= 10 and c.shop_offer_x[i - 5] or i <= 12 and c.shop_food_x[i - 10] or c.shop_reward_x
             assert(l <= source + 50 and r >= source - 50, "card must follow the triggering shelf slot: " .. hpath)
-            assert(b == -48 or b == c.shop_team_y + c.shop_team_hit_h / 2 + 8, "card must adjoin the shelf or clear occupied allies: " .. hpath)
+            assert(b == -48 or b == c.shop_team_y + c.shop_team_hit_h / 2 + 14, "card must adjoin the shelf or clear occupied allies: " .. hpath)
         else
             assert(b >= c.shop_team_y + c.shop_team_hit_h / 2 + 8 or tip.x == 485, "Team tooltip must float in Open Sky or dock in Right-Bay for " .. hpath)
         end
@@ -1886,7 +1887,8 @@ do
     assert(not tip.visible, "shop return must keep the card hidden until a target is present")
     tap("OfferFront/Offer3/Hit")
     assert(tip.visible and math.abs(tip.x - common.COORDS.shop_offer_x[3]) <= tip.w / 2
-        and tip.y + tip.h / 2 + 3 <= 284, "return must reanchor to the selected rooster")
+        and tip.y - tip.h / 2 - 3 == common.COORDS.shop_team_y + common.COORDS.shop_team_hit_h / 2 + 14
+        and tip.y + tip.h / 2 + 3 <= 291, "return must reanchor above the occupied formation to the selected rooster")
     assert(tip_rim.visible and tip_paper.visible and tip_div.visible
         and fill.visible and fill.imageId == common.ICON_ID.rounded_plate_xs)
     assert(tip:GetChild("Header").visible and tip:GetChild("Header").text == "公鸡")
