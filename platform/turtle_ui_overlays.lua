@@ -1398,7 +1398,7 @@ local NAME_DISABLED = common.hex(T.shop_disabled_face)
 local NAME_DISABLED_INK = common.hex(T.shop_disabled_ink)
 local NAME_ACTION_INK = common.hex(T.shop_action_ink)
 local NAME_BATTLE_INK = common.hex(T.battle_ink)
-local NAME_ORANGE_FLAT = common.hex(T.orange_flat)
+local NAME_WORD_INK = {[false] = C_PLATE_NATIVE, [true] = C_TEXT_INK}
 local NAME_BORDER_DARK = common.hex(T.hud_pill_border)
 local NAME_BORDER_SEL = common.hex(T.name_selected_border)
 local NAME_BORDER_DIS = common.hex("#4A443E")
@@ -1696,7 +1696,7 @@ local function render_team_name(stage, ov, picker, busy)
             local lbl = name_button(sb, key, {x, y, width, height}, word.text, can_edit)
             pcall(function() lbl.enableOutline = selected end)
             place_naming_double_btn(ov, tbl, (row - 1) * 3 + column, x, y, width, height, lbl,
-                fill, border, C_PLATE_NATIVE, key)
+                fill, border, NAME_WORD_INK[selected], key)
         end
     end
 
@@ -1728,11 +1728,11 @@ local function render_team_name(stage, ov, picker, busy)
     local commit_ink = available and NAME_BATTLE_INK or NAME_DISABLED_INK
     ivis(opt(ov, "NameCommitIcon"), false)
     local plate7, rim7, lip7 = place_naming_double_btn(ov, tbl, 7, x, y, w, h, commit,
-        available and NAME_ORANGE_FLAT or NAME_DISABLED,
+        available and C_ORANGE_FLAT or NAME_DISABLED,
         available and NAME_BORDER_DARK or NAME_BORDER_DIS,
         commit_ink, "NameCommit")
     common.set_flat_btn_state("NameCommit", available and {
-        fill = NAME_ORANGE_FLAT, ink = commit_ink, bg = plate7, rim = rim7, lip = lip7, lbl = commit, skip_icon = true,
+        fill = C_ORANGE_FLAT, ink = commit_ink, bg = plate7, rim = rim7, lip = lip7, lbl = commit, skip_icon = true,
     } or nil)
 end
 

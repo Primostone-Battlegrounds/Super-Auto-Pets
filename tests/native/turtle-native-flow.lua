@@ -19,15 +19,19 @@ local function luminance(argb)
     return 0.2126 * linear(16) + 0.7152 * linear(8) + 0.0722 * linear(0)
 end
 
+local function check_contrast(face, ink, minimum, label)
+    assert((face >> 24 & 255) == 255 and (ink >> 24 & 255) == 255, label .. " must be opaque")
+    local a, b = luminance(face), luminance(ink)
+    local ratio = (math.max(a, b) + 0.05) / (math.min(a, b) + 0.05)
+    assert(ratio >= minimum, string.format("%s: %.2f:1", label, ratio))
+end
+
 local function lobby_contrast(visible, resumed)
     local function check(key, part, icon)
         local face = visible(LOBBY .. key .. "Bg").imageColor
         local node = visible(LOBBY .. part)
         local ink = icon and node.imageColor or node.fontColor
-        assert((face >> 24 & 255) == 255 and (ink >> 24 & 255) == 255, part .. " must be opaque")
-        local a, b = luminance(face), luminance(ink)
-        local ratio = (math.max(a, b) + 0.05) / (math.min(a, b) + 0.05)
-        assert(ratio >= (icon and 3 or 4.5), string.format("%s on %s: %.2f:1", part, key, ratio))
+        check_contrast(face, ink, icon and 3 or 4.5, part .. " on " .. key)
     end
     for _, key in ipairs({"BtnArena", "BtnRoom", "BtnCodex", "BtnSettings", "BtnGuide", "BtnExit"}) do
         check(key, key .. "Label")
@@ -379,8 +383,19 @@ local function play_mode(new_context, mode, lobby_hit)
 
     tap(SHOP .. "BtnBattleHit")
     assert(text(OVERLAY .. "ModalTitle") == "为你的战队命名")
-    tap(OVERLAY .. "SettingsBody/ToggleSoundHit")
-    tap(OVERLAY .. "SettingsBody/ToggleShakeHit")
+    local words = {"ToggleSound", "ToggleSpeed", "ToggleFlash", "ToggleShake", "ToggleTips", "ToggleExtra"}
+    local function check_words()
+        for i, key in ipairs(words) do
+            local face = visible(OVERLAY .. "OverlayPlate" .. i).imageColor
+            local ink = visible(OVERLAY .. "SettingsBody/" .. key .. "Label").fontColor
+            check_contrast(face, ink, 4.5, "name picker " .. key)
+        end
+    end
+    check_words()
+    for _, index in ipairs({2, 3, 1, 5, 6, 4}) do
+        tap(OVERLAY .. "SettingsBody/" .. words[index] .. "Hit")
+        check_words()
+    end
     local name = text(OVERLAY .. "NamePreviewText")
     local commit_path = OVERLAY .. "NameCommitHit"
     local commit_authored = physical(commit_path)
