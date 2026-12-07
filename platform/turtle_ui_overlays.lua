@@ -1443,12 +1443,30 @@ local function bind_modal_face(ov, prefix, label, rim, lip, face, fill, ink)
     label.bgColor, label.fontColor = face and C_CLEAR or fill, ink
 end
 
--- The numbered plates belong to settings rows or die pips. Name controls are idle on these pages.
 local function place_overlay_primary(ov, y, w, h, prefix, label)
-    local face = render_overlay_plate(ov, "NamePreviewBg", 0, y, w - 10, h - 10, C_ORANGE_FLAT, common.ICON_ID.rounded_plate_xs)
-    local rim = render_overlay_plate(ov, "BtnCycleComboIcon", 0, y, w + 2, h + 2, C_PLATE_NATIVE, common.ICON_ID.rounded_ring_lg)
-    local lip = render_overlay_plate(ov, "NameCommitIcon", 0, y, w - 4, h - 4, NAME_BORDER_DARK, common.ICON_ID.rounded_ring_md)
-    bind_modal_face(ov, prefix, label, rim, lip, face, C_ORANGE_FLAT, NAME_BATTLE_INK)
+    -- BEGIN SOLO SINGLE ROOT
+    do
+        -- Settings rows and die pips own every numbered plate. The three name controls are idle.
+        local face = render_overlay_plate(ov, "NamePreviewBg", 0, y, w - 10, h - 10, C_ORANGE_FLAT, common.ICON_ID.rounded_plate_xs)
+        local rim = render_overlay_plate(ov, "BtnCycleComboIcon", 0, y, w + 2, h + 2, C_PLATE_NATIVE, common.ICON_ID.rounded_ring_lg)
+        local lip = render_overlay_plate(ov, "NameCommitIcon", 0, y, w - 4, h - 4, NAME_BORDER_DARK, common.ICON_ID.rounded_ring_md)
+        bind_modal_face(ov, prefix, label, rim, lip, face, C_ORANGE_FLAT, NAME_BATTLE_INK)
+        return
+    end
+    -- END SOLO SINGLE ROOT
+    -- BEGIN FRIEND DUEL
+    local layers = {}
+    local function layer(i, cy, width, height, fill, image)
+        local plate = render_overlay_plate(ov, i, 0, cy, width, height, fill, image)
+        if plate then layers[#layers + 1] = plate end
+    end
+    layer(4, y, w, h, C_PLATE_NATIVE)
+    layer(5, y, w - 6, h - 6, common.hex(T.orange_bevel))
+    layer(6, y + 2, w - 8, h - 13, C_ORANGE_BTN)
+    layer(7, y + math.floor(h / 2) - 9, w - 34, 3, common.hex(T.orange_highlight), common.ICON_ID.rect)
+    common.set_overlay_button_plates(prefix, layers)
+    label.bgColor, label.fontColor = #layers > 0 and C_CLEAR or C_ORANGE_BTN, C_PRIMARY_INK
+    -- END FRIEND DUEL
 end
 
 -- Two existing plates form the ink edge and paper. Standings keeps its navy scoreboard header.
