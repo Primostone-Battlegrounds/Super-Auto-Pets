@@ -610,10 +610,10 @@ do
         eq(sf:GetChild(name).visible, false, "Petpedia preview must still hide ShopFront/" .. name)
     end
     assert(not bases.visible, "Baton 2 Petpedia hides UnitBases instead of hijacking TeamPad1..5")
-    assert(bases:GetChild("TeamPad1").imageId == common.ICON_ID.circle, "TeamPad1 remains clean circle (100002)")
-    assert(bases:GetChild("TeamPad2").imageId == common.ICON_ID.circle, "TeamPad2 remains clean circle (100002)")
+    assert(bases:GetChild("TeamPad1").imageId == common.ICON_ID.formation_stone, "TeamPad1 remains clean formation stone")
+    assert(bases:GetChild("TeamPad2").imageId == common.ICON_ID.formation_stone, "TeamPad2 remains clean formation stone")
 
-    -- Close Petpedia and return to Shop: all 5 visual controls active=true & TeamPad1..5 restored to circle (100002)
+    -- Close Petpedia and return to Shop: all 5 visual controls active=true & TeamPad1..5 restored to formation stone
     assert(app:close_petpedia())
     assert(app:select_shop_slot("team", 1))
     ui_shop.render(stage, pool, app:view_model())
@@ -627,8 +627,8 @@ do
         eq(sf:GetChild(name).active, true, "P0-1: ShopFront/" .. name .. " must remain active=true after Petpedia -> Shop")
     end
     for i = 1, 5 do
-        eq(bases:GetChild("TeamPad" .. i).imageId, common.ICON_ID.circle,
-            "P0-2: UnitBases/TeamPad" .. i .. " must restore to circle (100002) on Petpedia -> Shop")
+        eq(bases:GetChild("TeamPad" .. i).imageId, common.ICON_ID.formation_stone,
+            "P0-2: UnitBases/TeamPad" .. i .. " must restore to formation stone on Petpedia -> Shop")
     end
 
     -- Re-open Petpedia so TeamPad1..5 are tab plates again, then render Battle directly: TeamPad1..5 must restore to 100002,

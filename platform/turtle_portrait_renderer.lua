@@ -435,6 +435,22 @@ function M.new(opts)
         apply_parent_visible(slot, false)
     end
 
+    local function flash_layers(slot, pose, flash)
+        local fr, fg, fb = parse_hex_rgb(pose.flashColor or pose.flash_color, self.flash_color)
+        if self.flash_mode ~= "overlay" or not slot.flash_overlay then return flash, fr, fg, fb end
+        if pose.silhouette then
+            set_overlay_state(slot.flash_overlay, slot.flash_cache, false)
+            return flash, fr, fg, fb
+        end
+        if flash > 0.01 then
+            local fa = round_int(clamp(flash * 0.88, 0, 1) * 255)
+            set_overlay_state(slot.flash_overlay, slot.flash_cache, true, fr, fg, fb, fa)
+        else
+            set_overlay_state(slot.flash_overlay, slot.flash_cache, false)
+        end
+        return 0, fr, fg, fb
+    end
+
     local function set_pose_impl(slot_key, pose)
         local slot = assert(self.slots[slot_key], "unknown portrait slot: " .. tostring(slot_key))
         pose = pose or {}
@@ -471,22 +487,8 @@ function M.new(opts)
             apply_parent_rot(slot, 0, 0, rz)
         end
 
-        -- Hit flash: prefer 1-layer FlashOverlay (<= 2 writes/frame) over 32-40 layer color writes.
-        -- Parse pose.flashColor once so BOTH FlashOverlay (Slot1..4) and layer-tint fallback (Slot5..11)
-        -- respect reduceFlash (#FFD89B) identically.
-        local fr, fg, fb = parse_hex_rgb(pose.flashColor or pose.flash_color, self.flash_color)
-        local use_overlay_flash = (self.flash_mode == "overlay") and (slot.flash_overlay ~= nil)
-        if use_overlay_flash then
-            if flash > 0.01 then
-                local fa = round_int(clamp(flash * 0.88, 0, 1) * 255)
-                set_overlay_state(slot.flash_overlay, slot.flash_cache, true, fr, fg, fb, fa)
-            else
-                set_overlay_state(slot.flash_overlay, slot.flash_cache, false)
-            end
-        end
-
-        -- Opacity fade: Miliastra Container has no alpha property.
-        local layer_flash = use_overlay_flash and 0 or flash
+        local layer_flash, fr, fg, fb = flash_layers(slot, pose, flash)
+        -- Miliastra Container has no alpha property.
         if self.fade_mode == "quantized_alpha" then
             set_overlay_state(slot.veil_overlay, slot.veil_cache, false)
             apply_layer_tint_alpha(slot, layer_flash, opacity, fr, fg, fb)

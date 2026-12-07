@@ -1977,6 +1977,15 @@ for _, mode in ipairs({"arena", "solo_room"}) do
     end
 
     stock(1, "fish", 3)
+    local function arrows(expected)
+        for i = 1, 5 do
+            local icon = p("TeamFront/Team" .. i .. "/PerkIcon")
+            local is_arrow = icon.visible and icon.imageId == 100110
+            assert(is_arrow == (expected[i] == true), "drop arrow " .. mode .. "/" .. i)
+            if is_arrow then assert(icon.sy == -1 and icon.y > 75, "arrow points towards its slot") end
+        end
+    end
+    arrows({})
     local bad_drop, reason = test_client:drop_shop_item("pet", 1, "team", nil)
     assert(not bad_drop and reason == "invalid_position" and shop.gold == 10 and shop.pets[1].id == "fish")
     local offer_hit = p("OfferFront/Offer1/Hit")
@@ -1984,6 +1993,7 @@ for _, mode in ipairs({"arena", "solo_room"}) do
     assert(p("UnitBases/TeamPad5").w == 130 and p("UnitBases/TeamPad1").w == 122,
         "explicit drag to slot 5 must preview that slot and highlight other legal slots")
     assert(p("ShopFront/ToastBar").text == "松手购买上阵")
+    arrows({true, true, true, true, true})
     for slot = 1, 5 do
         offer_hit:fire("CursorDrag", ui_ev(team_x[slot], team_y, 101))
         assert(p("UnitBases/TeamPad" .. slot).w == 130, "drop preview must follow physical slot " .. slot)
@@ -1996,6 +2006,7 @@ for _, mode in ipairs({"arena", "solo_room"}) do
     stock(1, "duck", 3)
     offer_hit:fire("CursorClick")
     local slot4 = p("TeamFront/Team4/Hit")
+    arrows({true, true, true, true})
     slot4:fire("CursorClick")
     local duck = shop.team[4]
     assert(duck and duck.id == "duck" and shop.team[5].uid == fish.uid and shop.gold == 4)
@@ -2003,6 +2014,7 @@ for _, mode in ipairs({"arena", "solo_room"}) do
 
     local move = drag_to(slot4, team_x[4], team_y, team_x[2], team_y, 102)
     assert(p("UnitBases/TeamPad2").w == 130)
+    arrows({true, true, true})
     slot4:fire("CursorEndDrag", move)
     slot4:fire("CursorClick", move)
     assert(shop.team[2].uid == duck.uid and not shop.team[4] and shop.team[5].uid == fish.uid)
@@ -2034,6 +2046,7 @@ for _, mode in ipairs({"arena", "solo_room"}) do
     stock(1, "fish", 3)
     local onto_lv3 = drag_to(offer_hit, offer_x[1], shelf_y, team_x[5], team_y, 103)
     assert(p("ShopFront/ToastBar").text == "松手合并（满级）")
+    arrows({})
     offer_hit:fire("CursorEndDrag", onto_lv3)
     assert(shop.gold == 1 and shop.team[5].uid == fish.uid and shop.team[5].level == 3)
     stock(2, "fish", 0)
