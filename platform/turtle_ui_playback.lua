@@ -84,7 +84,10 @@ local function legacy_faces(battle_front, bvm)
     set_key_bg(battle_front, "BtnNextBg", auto_on and C_KEY_IDLE or C_KEY_MANUAL)
     set_key_bg(battle_front, "BtnSpeedBg", sp > 1 and C_KEY_ACTIVE or C_KEY_IDLE)
     set_key_bg(battle_front, "BtnSkipBg", C_KEY_IDLE)
+end
 
+local function set_symbol(node, image)
+    if node and node.imageId ~= image then node:SetImage(Enum.ImageSource.StaticReference, image) end
 end
 
 local function legacy_symbols(battle_front, is_paused, auto_on)
@@ -95,16 +98,12 @@ local function legacy_symbols(battle_front, is_paused, auto_on)
     if not auto_on then play_icon, play_text = common.ICON_ID.battle_step, "步进" end
     -- END SOLO SINGLE ROOT
     local pause_ico = opt(battle_front, "BtnPauseIcon")
-    if pause_ico then
-        local icon = is_paused and play_icon or common.ICON_ID.pause
-        if pause_ico.imageId ~= icon then pause_ico:SetImage(Enum.ImageSource.StaticReference, icon) end
-    end
+    set_symbol(pause_ico, is_paused and play_icon or common.ICON_ID.pause)
     local pause_lbl = opt(battle_front, "BtnPauseLabel")
     common.set_ui_text(pause_lbl, is_paused and play_text or "暂停", "button")
     local next_ico = opt(battle_front, "BtnNextIcon")
     if next_ico then
-        local icon = auto_on and common.ICON_ID.battle_repeat or manual_icon
-        if next_ico.imageId ~= icon then next_ico:SetImage(Enum.ImageSource.StaticReference, icon) end
+        set_symbol(next_ico, auto_on and common.ICON_ID.battle_repeat or manual_icon)
         next_ico.imageColor = auto_on and C_CREAM or C_KEY_YELLOW
     end
     local next_lbl = opt(battle_front, "BtnNextLabel")
@@ -125,7 +124,6 @@ local function legacy(battle_front, bvm)
     if pause_lbl then pause_lbl.fontColor = is_paused and C_INK or C_CREAM end
     speed_lbl.fontColor = sp > 1 and C_INK or C_CREAM
     -- END SOLO SINGLE ROOT
-
 end
 
 function M.render(bf, bvm, vm)
