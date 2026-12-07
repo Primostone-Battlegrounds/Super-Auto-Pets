@@ -1428,21 +1428,20 @@ end
 function M.sample(plan, timeMs, opts) return sample(plan, math.max(0, timeMs), opts) end
 -- A manual event boundary freezes game time while an already launched pet finishes flying.
 -- Keep its visual origin until both clocks have passed the flight, including after step/resume.
+local function flight_origin(kb, origin, previous, clock, vclock, dt, stopped)
+    local age = clock - kb.launchMs
+    local moving = age >= 0 and age < kb.flyDur
+    if dt >= 2000 then return stopped and moving and vclock - kb.flyDur or nil end
+    if previous < kb.launchMs and age > kb.flyDur * 0.25 then return vclock - kb.flyDur * 0.12 end
+    if stopped and moving and not origin then return vclock - age end
+    if origin and age >= kb.flyDur and vclock - origin >= kb.flyDur then return nil end
+    return origin
+end
+
 local function update_flight_anchors(knockbacks, anchors, previous, clock, vclock, dt, stopped)
-    if dt >= 2000 then
-        for uid in pairs(anchors) do anchors[uid] = nil end
-        return
-    end
     if dt <= 0 then return end
     for _, kb in ipairs(knockbacks or {}) do
-        local age, origin = clock - kb.launchMs, anchors[kb.uid]
-        if previous < kb.launchMs and age > kb.flyDur * 0.25 then
-            anchors[kb.uid] = vclock - kb.flyDur * 0.12
-        elseif stopped and not origin and age >= 0 and age < kb.flyDur then
-            anchors[kb.uid] = vclock - age
-        elseif origin and age >= kb.flyDur and vclock - origin >= kb.flyDur then
-            anchors[kb.uid] = nil
-        end
+        anchors[kb.uid] = flight_origin(kb, anchors[kb.uid], previous, clock, vclock, dt, stopped)
     end
 end
 
