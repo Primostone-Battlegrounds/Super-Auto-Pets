@@ -822,14 +822,12 @@ local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset
         compact = true, width = 342, y = -38,
     })
     -- BEGIN SOLO SINGLE ROOT
-    if held and not tip.preview and pool and pool.render_preview then
-        pool.render_preview(tip.art_id, tip.art_kind, {x = tc.subject_x, y = top - tc.subject_from_top, scale = 0.88})
-    end
+    tooltip_layout.header_portrait(pool, tip, tc, top, held)
     -- END SOLO SINGLE ROOT
 end
 
 -- BEGIN SOLO SINGLE ROOT
-function M.render_battle_tooltip(stage, pool, unit, x, pet_index, allies)
+function M.render_battle_tooltip(stage, pool, unit, x, pet_index, allies, automatic)
     local sf = opt(stage, "ShopFront")
     if not sf then return end
     local tip
@@ -843,7 +841,7 @@ function M.render_battle_tooltip(stage, pool, unit, x, pet_index, allies)
         end
         tip = petpedia.build_tooltip({kind = "team", unit = unit, team_size = #(allies or {}),
             has_same_ally = has_same, max_other_ally_hp = max_other_hp}, nil, nil, pet_index)
-        if tip then tip.cost, tip.sell_value, tip.hints = nil, nil, nil end
+        tooltip_layout.focus_battle(tip, automatic)
     end
     render_tooltip(stage, sf, pool, nil, 0, nil, tip, x)
 end

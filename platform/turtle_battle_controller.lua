@@ -82,6 +82,35 @@ local function enrich_side(team, pet_index)
     return list
 end
 
+-- BEGIN SOLO SINGLE ROOT
+local ability_effects = {snipe = true, damage = true, buff = true, perk = true, shield = true,
+    summon = true, swallow = true, transform = true}
+local function casting_animal(known, event, noop)
+    local unit = known[event.uid]
+    if not unit or noop then return end
+    local subject = deep_copy(unit)
+    subject.level = event.level or subject.level
+    return {unit = subject, side = event.side, slot = event.slot or subject.slot}
+end
+local function index_ability_cards(plan)
+    local known, active = {}, nil
+    for _, commit in ipairs(plan.commits) do
+        local event = commit.event
+        for _, side in ipairs({"player", "enemy"}) do
+            for _, unit in ipairs(commit.board[side] or {}) do known[unit.uid] = unit end
+        end
+        if event.type == "skill" then
+            active = casting_animal(known, event, commit.meta.noop)
+        elseif not ability_effects[event.type] then
+            active = nil
+        elseif active and event.source_uid and event.source_uid ~= active.unit.uid then
+            active = nil
+        end
+        commit.ability_card = active
+    end
+end
+-- END SOLO SINGLE ROOT
+
 local function sync_commit(self)
     if not self.plan or not self.frame then
         self.commit_index = 0
@@ -102,6 +131,10 @@ local function sync_commit(self)
         if c.seq <= seq then idx = i else break end
     end
     self.commit_index = idx
+    -- BEGIN SOLO SINGLE ROOT
+    local commit = self.plan.commits[idx]
+    self.ability_card = commit and commit.ability_card
+    -- END SOLO SINGLE ROOT
 end
 
 local function sync_clock(self)
@@ -180,6 +213,9 @@ function controller:load(raw_events, meta)
     meta = meta or {}
     local events = meta.mirror and mirror_events(raw_events) or deep_copy(raw_events or {})
     local plan = juice.compile(events, nil, { pace = "comfortable" })
+    -- BEGIN SOLO SINGLE ROOT
+    index_ability_cards(plan)
+    -- END SOLO SINGLE ROOT
     self.plan = plan
     self.meta = deep_copy(meta)
     self.round = self.meta.round
@@ -435,6 +471,7 @@ function controller:view_model()
         active = true,
         -- BEGIN SOLO SINGLE ROOT
         intro_alpha = intro_alpha, intro_entry = intro_entry,
+        ability_card = self.ability_card,
         -- END SOLO SINGLE ROOT
         finished = self.finished,
         paused = self.paused,
