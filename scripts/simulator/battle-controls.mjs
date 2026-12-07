@@ -16,6 +16,14 @@ export function checkOpeningKeys(session, sim, findControl, screenRect, readPain
     const hit = findControl(path + 'Hit'), rect = screenRect(hit);
     assert.equal(hit.active, false, key + ' cannot receive input in the opening');
     assert.notEqual(sim.hitPlayControl(session, rect.cx, rect.cy)?.Id, hit.Id);
-    for (const layer of ['Bg', 'Label', 'Icon', 'Mark']) assert.equal(painted(path + layer), null);
+    for (const layer of (key === 'Next' ? ['Bg', 'Label', 'Symbol'] : ['Bg', 'Label', 'Icon', 'Mark'])) assert.equal(painted(path + layer), null);
   }
 }
+export function finishOpeningCurtain(session, simSession, findControl, preserveOpening = false) {
+    const cover = findControl('Stage2/Overlays/ScrimHit');
+    assert.equal(cover.active, true, 'the admitted match should start closing the old page immediately');
+    for (let i = 0; i < 30 && cover.active; i++) simSession.stepPlay(session, 1 / 60);
+    assert.equal(cover.active, false, 'the curtain must clear the scene');
+    if (!preserveOpening) waitPlayback(session, simSession, findControl);
+}
+

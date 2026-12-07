@@ -508,7 +508,7 @@ local function play_mode(new_context, mode, lobby_hit)
         context:frame(0.05)
     end
     assert(view().screen == "battle" and view().battle.paused and math.abs(player.clock_ms() - next_event_end) < 1e-6,
-        "manual playback must stop exactly at the first future event boundary")
+        string.format("manual playback must stop at %.3f (actual %.3f, screen %s, paused %s)", next_event_end, player.clock_ms(), view().screen, tostring(view().battle.paused)))
     assert(text(BATTLE .. "BtnPauseLabel") == "步进")
     context:target(physical(BATTLE .. "BtnPauseHit"))
     context:frame(0.2)

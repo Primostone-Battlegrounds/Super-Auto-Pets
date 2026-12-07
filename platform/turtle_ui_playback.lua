@@ -6,14 +6,13 @@ local plate = common.hex("#081320", 134)
 local keys = {"Prev", "Pause", "Next", "Speed", "Skip"}
 local x_positions = {-245, -123, 0, 123, 245}
 
--- Each mark uses one native geometric image and one matching image from the idle standings pool.
+-- Each mark uses one native geometric image and one matching image from the fixed page bank.
 -- A tuple gives image, horizontal offset, width, height and rotation.
-local left = {{100181, 5, 34, 43, 180}, {106003, -17, 8, 40, 0}}
-local pause = {{106003, -13, 11, 40, 0}, {106003, 13, 11, 40, 0}}
-local play = {{100181, 0, 42, 42, 0}}
-local step = {{100181, -3, 35, 41, 0}, {106003, 16, 7, 40, 0}}
-local repeat_mark = {{100006, -13, 34, 36, 0}, {100006, 13, 34, 36, 0}}
-local fast = {{100181, -12, 33, 42, 0}, {100181, 11, 33, 42, 0}}
+local left = {{100003, 5, 40, 33, 90}, {100001, -16, 8, 40, 0}}
+local pause = {{100001, -13, 11, 40, 0}, {100001, 13, 11, 40, 0}}
+local play = {{100003, 0, 40, 35, -90}}
+local step = {{100003, -4, 40, 32, -90}, {100001, 16, 7, 40, 0}}
+local fast = {{100003, -12, 40, 31, -90}, {100003, 12, 40, 31, -90}}
 
 local function draw_part(node, x, shape, colour)
     common.set_img_vis(node, shape ~= nil)
@@ -28,12 +27,18 @@ end
 local function draw_key(bf, i, caption, shape, visible, colour)
     local prefix, x = "Btn" .. keys[i], x_positions[i]
     local bg, hit = bf:GetChild(prefix .. "Bg"), bf:GetChild(prefix .. "Hit")
-    local label, icon, mark = bf:GetChild(prefix .. "Label"), bf:GetChild(prefix .. "Icon"), bf:GetChild(prefix .. "Mark")
+    local label = bf:GetChild(prefix .. "Label")
     common.set_vis(hit, visible)
     common.set_img_vis(bg, visible)
     common.set_img_vis(label, visible)
-    draw_part(icon, x, visible and shape[1] or nil, colour)
-    draw_part(mark, x, visible and shape[2] or nil, colour)
+    if shape then
+        draw_part(bf:GetChild(prefix .. "Icon"), x, visible and shape[1] or nil, colour)
+        draw_part(bf:GetChild(prefix .. "Mark"), x, visible and shape[2] or nil, colour)
+    else
+        local symbol = bf:GetChild("BtnNextSymbol")
+        symbol.fontColor = colour
+        common.set_img_vis(symbol, visible)
+    end
     if not visible then return end
     bg:SetAnchoredPosition(x, 303); bg:SetSizeDelta(80, 94)
     bg.imageColor = plate
@@ -43,7 +48,7 @@ local function draw_key(bf, i, caption, shape, visible, colour)
     common.set_ui_text(label, caption, "button")
 end
 
-function M.render(bf, bvm, blocked)
+local function formal(bf, bvm, blocked)
     local auto, stopped = bvm.auto_play ~= false, bvm.paused == true
     local visible = (bvm.intro_alpha == nil or stopped) and not blocked
     local middle, symbol = "暂停", pause
@@ -52,9 +57,82 @@ function M.render(bf, bvm, blocked)
     end
     draw_key(bf, 1, "后退", left, visible, white)
     draw_key(bf, 2, middle, symbol, visible, white)
-    draw_key(bf, 3, auto and "自动开" or "自动关", repeat_mark, visible, auto and white or subdued)
+    draw_key(bf, 3, auto and "自动开" or "自动关", nil, visible, auto and white or subdued)
     draw_key(bf, 4, tostring(bvm.speed or 1) .. "x 速", fast, visible, white)
     draw_key(bf, 5, "跳过", step, visible, white)
+end
+
+local T, opt = common.THEME, common.opt_child
+local C_CREAM, C_INK = common.hex(T.cream), common.hex(T.ink)
+local C_KEY_IDLE = common.hex(T.float_dark, 184)
+local C_KEY_ACTIVE = common.hex(T.orange_flat)
+local C_KEY_MANUAL = common.hex(T.battle_chrome_manual, 235)
+local C_KEY_YELLOW = common.hex("#FFE234", 255)
+
+local function set_key_bg(bf, name, col)
+    local n = opt(bf, name)
+    if n then n.imageColor = col end
+end
+
+local function legacy_faces(battle_front, bvm)
+    -- 4. 5-Key Playback Bar (REWIND / PAUSE-PLAY / AUTOPLAY / SPEED / SKIP)
+    local is_paused = bvm.paused == true
+    local auto_on = bvm.auto_play ~= false
+    local sp = bvm.speed or 1
+    set_key_bg(battle_front, "BtnPrevBg", C_KEY_IDLE)
+    set_key_bg(battle_front, "BtnPauseBg", is_paused and C_KEY_ACTIVE or C_KEY_IDLE)
+    set_key_bg(battle_front, "BtnNextBg", auto_on and C_KEY_IDLE or C_KEY_MANUAL)
+    set_key_bg(battle_front, "BtnSpeedBg", sp > 1 and C_KEY_ACTIVE or C_KEY_IDLE)
+    set_key_bg(battle_front, "BtnSkipBg", C_KEY_IDLE)
+
+end
+
+local function legacy_symbols(battle_front, is_paused, auto_on)
+    local play_icon, manual_icon = common.ICON_ID.play, common.ICON_ID.battle_step
+    local play_text, manual_text = "继续", "手动步"
+    -- BEGIN SOLO SINGLE ROOT
+    manual_icon, manual_text = common.ICON_ID.battle_repeat, "自动关"
+    if not auto_on then play_icon, play_text = common.ICON_ID.battle_step, "步进" end
+    -- END SOLO SINGLE ROOT
+    local pause_ico = opt(battle_front, "BtnPauseIcon")
+    if pause_ico then
+        local icon = is_paused and play_icon or common.ICON_ID.pause
+        if pause_ico.imageId ~= icon then pause_ico:SetImage(Enum.ImageSource.StaticReference, icon) end
+    end
+    local pause_lbl = opt(battle_front, "BtnPauseLabel")
+    common.set_ui_text(pause_lbl, is_paused and play_text or "暂停", "button")
+    local next_ico = opt(battle_front, "BtnNextIcon")
+    if next_ico then
+        local icon = auto_on and common.ICON_ID.battle_repeat or manual_icon
+        if next_ico.imageId ~= icon then next_ico:SetImage(Enum.ImageSource.StaticReference, icon) end
+        next_ico.imageColor = auto_on and C_CREAM or C_KEY_YELLOW
+    end
+    local next_lbl = opt(battle_front, "BtnNextLabel")
+    if next_lbl then
+        common.set_ui_text(next_lbl, auto_on and "自动开" or manual_text, "button")
+        pcall(function() next_lbl.fontColor = auto_on and C_CREAM or C_KEY_YELLOW end)
+    end
+    return pause_lbl
+end
+
+local function legacy(battle_front, bvm)
+    legacy_faces(battle_front, bvm)
+    local is_paused, auto_on, sp = bvm.paused == true, bvm.auto_play ~= false, bvm.speed or 1
+    local pause_lbl = legacy_symbols(battle_front, is_paused, auto_on)
+    local speed_lbl = battle_front:GetChild("BtnSpeedLabel")
+    common.set_ui_text(speed_lbl, tostring(sp) .. "x 速", "button")
+    -- BEGIN SOLO SINGLE ROOT
+    if pause_lbl then pause_lbl.fontColor = is_paused and C_INK or C_CREAM end
+    speed_lbl.fontColor = sp > 1 and C_INK or C_CREAM
+    -- END SOLO SINGLE ROOT
+
+end
+
+function M.render(bf, bvm, vm)
+    -- BEGIN SOLO SINGLE ROOT
+    if opt(bf, "BtnNextSymbol") then return formal(bf, bvm, vm.battle_menu_open or vm.active_overlay) end
+    -- END SOLO SINGLE ROOT
+    legacy(bf, bvm)
 end
 
 return M

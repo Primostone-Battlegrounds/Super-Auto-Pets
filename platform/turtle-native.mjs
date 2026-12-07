@@ -92,11 +92,12 @@ const sharedUiModules = [
   'turtle_ui_formation',
   'turtle_ui_results',
   'turtle_ui_shop',
+  'turtle_ui_playback',
   'turtle_ui_battle',
   'turtle_ui_overlays',
 ];
 
-export const soloUiModules = [...sharedUiModules, 'turtle_ui_single_root', 'turtle_ui_shop_tooltip', 'turtle_ui_battle_corners', 'turtle_ui_playback'];
+export const soloUiModules = [...sharedUiModules, 'turtle_ui_single_root', 'turtle_ui_shop_tooltip', 'turtle_ui_battle_corners'];
 
 export const uiModules = [
   'turtle_online_bridge',
