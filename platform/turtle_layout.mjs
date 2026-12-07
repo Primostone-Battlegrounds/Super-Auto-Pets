@@ -639,7 +639,6 @@ function buildShopDetail(soloPresentation = false) {
 
 function buildSettlementFront(inlineResults) {
   return container('SettlementFront', [0, 0], [1280, 720], [
-    ...(inlineResults ? cupParts('VictoryCup', 0, 0) : []),
     txt('ModeBadge', [0, 214], [360, 38], '单人竞技场 第 1 轮', 18, PALETTE.creamText, {
       outline: false,
     }),
@@ -648,7 +647,7 @@ function buildSettlementFront(inlineResults) {
     }),
     txt('SubtitleText', [0, 148], [560, 34], '', 16, PALETTE.settleSubText),
     txt('LifeCount', [0, 102], [94, 34], '', 17, PALETTE.creamText, { visible: false }),
-    ...(inlineResults ? [txt('StandingsHeading', [-385, 244], [390, 48], '', 22, PALETTE.creamText,
+    ...(inlineResults ? [...cupParts('VictoryCup', 0, 0), txt('StandingsHeading', [-385, 244], [390, 48], '', 22, PALETTE.creamText,
       { visible: false, bold: true })] : []),
 
     img('WinIcon', [-212, 136], [28, 28], '#FFFFFF', IMG.winMark),
