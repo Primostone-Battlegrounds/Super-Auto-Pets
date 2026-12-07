@@ -718,8 +718,13 @@ async function verifySingleRootModes() {
         `The shared lobby bank must paint after OnStart: ${JSON.stringify(logs.slice(-8))}`);
       assert.equal(readText(lobby + 'TitleText'), '小动物自走棋');
       await capture('lobby', 'Lobby');
+      click(lobby + 'BtnGuideHit');
+      assert.equal(readText(overlay + 'ModalTitle'), '玩法指引');
+      await capture('guide', 'Lobby guide');
+      click(overlay + 'BtnCloseHit');
       click(lobby + 'BtnExitHit');
       assert.equal(readText(overlay + 'BtnConfirmLabel'), '确认退出');
+      await capture('exit-confirm', 'Exit confirmation');
       const exitBefore = countExitRequests(session);
       click(overlay + 'BtnCloseHit');
       assert.equal(countExitRequests(session), exitBefore);
@@ -798,6 +803,7 @@ async function verifySingleRootModes() {
       click(tabs + 'TierDie1Hit');
       click(grid + 'BtnNextPageHit');
       assert.match(readText(grid + 'PageInfo'), /第 2 \/ \d+ 页/);
+      await capture('petpedia-foods', 'Food catalog');
       click(tabs + 'BtnCloseHit');
       useView('shop');
       assert.equal(gold(), shopBalance);
@@ -809,6 +815,7 @@ async function verifySingleRootModes() {
 
       click(hud + 'BtnSettingsHit');
       assert.equal(readText(overlay + 'ModalTitle'), '设置');
+      await capture('settings-main', 'Settings');
       click(overlay + 'SettingsBody/ToggleExtraHit');
       assert.equal(readText(overlay + 'ModalTitle'), '更多设置');
       click(overlay + 'SettingsBody/ToggleFlashHit');
@@ -880,6 +887,7 @@ async function verifySingleRootModes() {
         checkPaint(lobby + 'BtnContinueLabel');
       };
       goToLobby();
+      await capture('lobby-active', 'Lobby with an active match');
       click(lobby + 'BtnContinueHit');
       useView('shop');
       round(2);
@@ -935,6 +943,7 @@ async function verifySingleRootModes() {
       goToLobby();
       click(lobby + modeButton);
       assert.equal(readText(overlay + 'ModalTitle'), '放弃本局');
+      await capture('abandon-confirm', 'Abandon match confirmation');
       click(overlay + 'BtnConfirmHit');
       useView('shop');
       round(1);
