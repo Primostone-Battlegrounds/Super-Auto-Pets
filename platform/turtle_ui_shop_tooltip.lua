@@ -21,10 +21,15 @@ local function nearest_open_x(source, half, obstacles)
     return best, distance
 end
 
-function M.shelf_anchor(source, slots, height, body_h, preview_h)
+local function shelf_bottom(pager, x, half)
+    local c = common.COORDS
+    if pager and x + half > 396 and x - half < 512 then return -8 end
+    return c.shop_shelf_y + c.shop_offer_hit_h / 2 + 8
+end
+
+function M.shelf_anchor(source, slots, height, body_h, preview_h, pager)
     local c = common.COORDS
     local half = c.shop_tooltip_solo.w / 2 + 3
-    local bottom = c.shop_shelf_y + c.shop_offer_hit_h / 2 + 8
     local obstacles = {}
     for i, center in ipairs(c.shop_team_x) do
         local unit = slots and slots[i]
@@ -33,10 +38,10 @@ function M.shelf_anchor(source, slots, height, body_h, preview_h)
             obstacles[#obstacles + 1] = {center - edge, center + edge}
         end
     end
-    if bottom + height + 6 > 83 then obstacles[#obstacles + 1] = {231, 332} end
+    if shelf_bottom(pager, c.shop_reward_x, half) + height + 6 > 83 then obstacles[#obstacles + 1] = {231, 332} end
     local x, distance = nearest_open_x(source, half, obstacles)
     if x and distance <= half + c.shop_offer_hit_w / 2 then
-        return x, bottom + 3 + height / 2, height
+        return x, shelf_bottom(pager, x, half) + 3 + height / 2, height
     end
 
     -- With occupied allies directly above, stay over the same shelf lane in the open sky.

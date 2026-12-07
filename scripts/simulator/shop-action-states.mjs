@@ -161,6 +161,10 @@ export async function captureShopActionStates(startSession, makeHelpers, simSess
       assert.equal(Number(readText(hud + 'GoldVal')), beforeSale + 2);
       assert.equal(readPaint()('Stage/TeamFront/Team1/AtkVal'), null);
       await capture('shop-food-page-one', shop + 'BtnFoodNextLabel');
+      if (mode === 'arena') {
+        click(reward);
+        shelfGeometry(session, helpers, reward);
+      }
       click(shop + 'BtnFoodNextHit');
       click('Stage/OfferFront/Food1/Hit');
       assert.equal(checkPaint(shop + 'Tooltip/Header').text, '面包屑');

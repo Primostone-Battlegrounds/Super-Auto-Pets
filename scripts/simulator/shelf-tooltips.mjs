@@ -25,6 +25,8 @@ export function shelfGeometry(session, helpers, source) {
     assert.ok(rect.left >= card.left - 1 && rect.right <= card.right + 1 &&
       rect.bottom >= card.bottom - 1 && rect.top <= card.top + 1, name + ' outside the card');
   }
+  const pager = 'Stage/ShopFront/BtnFoodNext';
+  if (painted(pager + 'Label')) assert.ok(!intersects(card, box(pager + 'Hit')), 'card covers active food pager');
   for (let i = 1; i <= 5; i++) {
     const team = 'Stage/TeamFront/Team' + i + '/';
     if (painted(team + 'AtkVal')) assert.ok(!intersects(card, box(team + 'Hit')), 'covers ally ' + i);
