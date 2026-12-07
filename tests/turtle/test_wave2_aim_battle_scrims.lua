@@ -1096,7 +1096,20 @@ do
         sprites[i] = sprite
     end
     local road = make_node("RoadLower", 0, -138, 1280, 108, sprites)
-    local scene = make_node("SceneBg", 0, 0, 1280, 720, {road})
+    local sign_post = make_node("SignBattlePost", 282, 106, 14, 46)
+    local sign_board = make_node("SignBattleBoard", 282, 137, 94, 36)
+    for _, sn in ipairs({sign_post, sign_board}) do
+        function sn:GetAnchoredPosition() return self.x, self.y end
+        function sn:GetSizeDelta() return self.w, self.h end
+        sn:SetImage(Enum.ImageSource.StaticReference, 100001)
+        sn.imageColor = common.hex("#E08C38")
+        sn.rot_z = sn.name == "SignBattleBoard" and -6 or 0
+        function sn:SetLocalRotation(_, _, rz) self.rot_z = rz end
+    end
+    local bush_l = make_node("BottomBushL", -380, -242, 520, 86)
+    local bush_m = make_node("BottomBushM", 0, -246, 520, 82)
+    local bush_r = make_node("BottomBushR", 380, -242, 520, 86)
+    local scene = make_node("SceneBg", 0, 0, 1280, 720, {road, sign_post, sign_board, bush_l, bush_m, bush_r})
     local get_child = scene.GetChild
     scene.GetChild = function(self, name)
         local child = get_child(self, name)
@@ -1110,15 +1123,27 @@ do
     end
     common.set_meadow_mode(stage, "battle", false, matchup)
     eq(sprites[1].x, 450, "an opponent seat applies a real second battle environment")
+    eq(sprites[5].imageId, 105071, "split-biome battle uses verified 105071 faceted rock monolith")
+    eq(sign_board.imageId, 105071, "split-biome battle repurposes SignBattleBoard as foreground rock crag")
+    eq(sign_post.x, 0, "split-biome battle repurposes SignBattlePost as center biome seam")
+    eq(bush_l.imageId, 100001, "battle repurposes BottomBushL as left mowed grass band")
+    eq(bush_l.x, -440, "split-biome battle confines left mowed stripe to left half")
     common.set_meadow_mode(stage, "shop", false, matchup)
     assert(road.visible, "returning to the shop needs the original shelf road")
     for i, sprite in ipairs(sprites) do
         assert(is_original(sprite, i), "the shop must restore every road sprite despite a different handle wrapper")
     end
+    eq(sign_post.x, 282, "returning to shop restores SignBattlePost x")
+    eq(sign_board.x, 282, "returning to shop restores SignBattleBoard x")
+    eq(sign_board.imageId, 100001, "returning to shop restores SignBattleBoard rect sprite")
+    eq(sign_board.rot_z, -6, "returning to shop restores SignBattleBoard -6 deg tilt")
+    eq(bush_l.imageId, 105137, "returning to shop restores BottomBushL jagged tuft sprite")
     common.set_meadow_mode(stage, "battle", false, matchup)
     eq(sprites[1].x, 450, "the opposing environment still applies on later admissions")
     common.set_meadow_mode(stage, "lobby", false, matchup)
     assert(not road.visible and is_original(sprites[1], 1), "the next lobby or resume loses the past opponent environment")
+    assert(not sign_board.visible and sign_board.rot_z == -6 and not bush_l.visible,
+        "lobby restores and hides SignBattleBoard and BottomBushL cleanly")
 end
 
 do
