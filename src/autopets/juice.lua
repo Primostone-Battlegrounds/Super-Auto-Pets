@@ -19,6 +19,10 @@ local function make_pace(a, extra)
 end
 M.KNOCKBACK_EXIT_X = 660
 M.KO_FLYOUT_TRAVEL_X = 425 -- 425 * 1.024 = 435.2px prototype horizontal KO flyout travel
+local entry_distance, entry_delay = 360, {player = 0, enemy = 0}
+-- BEGIN SOLO SINGLE ROOT
+entry_distance, entry_delay.enemy = 630, 0.44
+-- END SOLO SINGLE ROOT
 local PACES = {
     legacy = make_pace({300, 320, 120, 180, 140, 240, 200, 160, 220, 180, 320, 220, 80, 180, 220, 270, 320, 112, 90, 96, 112, 16, 32, 140, 84, 48, 60, 120, 56, 24, 120, 180, 44, 100, 110, 70, 160, 300, 66, 74, 135, 300, 360, 280, 220, 160, 300, false}, {
         recoilMode = "split_6stage",
@@ -1049,10 +1053,10 @@ local function effect(f, c, t, width, present, carry, active_atk, active_kb, cfg
                 if up and not active_kb[p_uid] then
                     local dir = entry.side == "player" and 1 or -1
                     local slot0 = (entry.slot or 1) - 1
-                    local stagger = slot0 * 0.065 + (entry.side == "enemy" and 0.44 or 0)
+                    local stagger = slot0 * 0.065 + entry_delay[entry.side]
                     local local_t = fraction(t_norm - stagger, math.max(0.25, 1 - stagger))
                     local eased = ease(local_t)
-                    up.dx = up.dx - dir * 630 * (1 - eased)
+                    up.dx = up.dx - dir * entry_distance * (1 - eased)
                     up.dy = up.dy + math.abs(math.sin(local_t * math.pi * 2.5)) * (1 - local_t) * 32.4
                 end
             end

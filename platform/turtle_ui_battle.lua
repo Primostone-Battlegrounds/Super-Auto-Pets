@@ -46,7 +46,9 @@ local function actor_dx(side, slot_i, pdx)
     return map_x(jx + pdx) - map_x(jx)
 end
 
-local clip_name = common.clip_text
+local function clip_name(name, opening)
+    return common.clip_text(name, opening and 16 or 10)
+end
 
 local function show_stats(slot, on)
     ivis(opt(slot, "AtkFace"), on)
@@ -391,6 +393,11 @@ local function render_vs_banner_pills(top_hud, bvm)
     end
 end
 
+local function title_size(name)
+    local count = utf8 and utf8.len(name) or math.ceil(#name / 3)
+    return math.min(25, math.floor(232 / math.max(count, 1)))
+end
+
 local function arrange_battle_tag(tag, bvm, enemy, name)
     local x = enemy and 232 or -218
     local width = enemy and 196 or 176
@@ -400,8 +407,7 @@ local function arrange_battle_tag(tag, bvm, enemy, name)
         ivis(tag, a > 0)
         tag:SetAnchoredPosition(title_x, 74)
         tag:SetSizeDelta(246, 52)
-        local count = utf8 and utf8.len(name) or math.ceil(#name / 3)
-        tag.fontSize = math.min(25, math.floor(232 / math.max(count or 1, 1)))
+        tag.fontSize = title_size(name)
         tag.bgColor = common.rgba(0, 0, 0, 0)
         tag.fontColor = common.hex(enemy and T.battle_vs_right_ink or T.battle_vs_left_ink, a)
         pcall(function() tag.enableOutline = false end)
@@ -431,7 +437,7 @@ local function render_battle_huds(stage, battle_front, vm, bvm)
     local p_wins_unk = (p and p.wins_unknown == true) or (p == nil and fallback_hud.wins_unknown == true)
     local p_wins = (p and p.wins) or fallback_hud.wins or 0
     local p_max_wins = (p and p.max_wins) or fallback_hud.max_wins or 10
-    local p_name = clip_name(vm.team_name or (p and p.name) or "我方阵容", bvm.intro_alpha and 16 or 10)
+    local p_name = clip_name(vm.team_name or (p and p.name) or "我方阵容", bvm.intro_alpha)
 
     -- Fixed bottom-left Player Battle HUD (-620..-124, Y=-322, H=46)
     local top_hud = opt(stage, "TopHud")
@@ -496,7 +502,7 @@ local function render_battle_huds(stage, battle_front, vm, bvm)
     local show_e_lives = e ~= nil and not e.lives_unknown and e.lives ~= nil
     local show_e_wins = e ~= nil and not e.wins_unknown and e.wins ~= nil
     local e_round = (e and e.round) or (hsnap and hsnap.round) or bvm.round or 1
-    local e_name = clip_name((e and e.name) or bvm.opponent_label or "镜像战队", bvm.intro_alpha and 16 or 10)
+    local e_name = clip_name((e and e.name) or bvm.opponent_label or "镜像战队", bvm.intro_alpha)
     if top_hud then
         local e_bg = opt(top_hud, "LivesBg")
         if e_bg then
