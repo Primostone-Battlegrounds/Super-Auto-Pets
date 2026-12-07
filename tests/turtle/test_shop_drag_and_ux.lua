@@ -1887,7 +1887,8 @@ do
     assert(not tip.visible, "shop return must keep the card hidden until a target is present")
     tap("OfferFront/Offer3/Hit")
     assert(tip.visible and math.abs(tip.x - common.COORDS.shop_offer_x[3]) <= tip.w / 2
-        and tip.y + tip.h / 2 + 3 <= 284, "return must reanchor to the selected rooster")
+        and tip.y - tip.h / 2 - 3 == common.COORDS.shop_team_y + common.COORDS.shop_team_hit_h / 2 + 14
+        and tip.y + tip.h / 2 + 3 <= 291, "return must reanchor above the occupied formation to the selected rooster")
     assert(tip_rim.visible and tip_paper.visible and tip_div.visible
         and fill.visible and fill.imageId == common.ICON_ID.rounded_plate_xs)
     assert(tip:GetChild("Header").visible and tip:GetChild("Header").text == "公鸡")
