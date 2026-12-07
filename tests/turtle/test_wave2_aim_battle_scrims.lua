@@ -1034,6 +1034,16 @@ do
     local frame = {popups = {}}
     local vm = {battle = {active = true, frame = frame}}
     local pool = {begin_frame = function() end}
+    -- Saved opponents may have longer names than a newly named six-character squad.
+    vm.team_name = "慢吞吞小板凳乐呵呵圆滚滚"
+    vm.battle.opponent_label = "The Iconic Turtles"
+    vm.battle.intro_alpha, vm.battle.intro_entry = 1, 1
+    ui_battle.render(stage, pool, vm)
+    local own, other = battle:GetChild("PlayerTag"), battle:GetChild("EnemyTag")
+    eq(own.text, vm.team_name, "the opening preserves a twelve-character saved team name")
+    eq(other.text, common.clip_text(vm.battle.opponent_label, 16), "long opponents keep a complete glyph before the ellipsis")
+    assert(own.w >= own.fontSize * utf8.len(own.text) and other.w >= other.fontSize * utf8.len(other.text))
+    vm.battle.intro_alpha, vm.battle.intro_entry = nil, nil
     local scales = {0.78, 1.12, 1.36, 1}
     for _, sizes in ipairs({{54,54,54,54}, {32,32,32,32}, {54,32,54,32}, {32,54,32,54}}) do
         for i, size in ipairs(sizes) do

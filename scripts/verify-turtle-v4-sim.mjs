@@ -1,3 +1,4 @@
+import { captureBattleOpenings } from './simulator/battle-opening.mjs';
 #!/usr/bin/env node
 /**
  * Exercise the delivered Turtle GIL through native input on the pinned Beyond Simulator.
@@ -1070,6 +1071,7 @@ if (!friendDuel) {
   report.push(...await captureShopActionStates(startSession, makeHelpers, simSession));
   const { projection } = buildTurtleSoloLayout(turtleInterface, turtleScript);
   soloBlockers = verifySecondaryNavigation(startSession, makeHelpers, simSession, projection);
+  report.push(...await captureBattleOpenings(startSession, makeHelpers, simSession, projection));
   report.push(...await captureChampionships(startSession, makeHelpers, simSession, projection));
   report.push(...await captureRoundThreeTeamTooltips(startSession, makeHelpers, simSession));
 }

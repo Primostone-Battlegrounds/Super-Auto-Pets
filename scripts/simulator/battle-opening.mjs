@@ -1,0 +1,94 @@
+import assert from 'node:assert/strict';
+import { turtleSoloControlPath } from '../../platform/turtle_layout.mjs';
+
+const shop = 'Stage/ShopFront/';
+const battle = 'Stage/BattleFront/';
+const overlay = 'Stage2/Overlays/';
+
+function pickLongName(h) {
+  const words = roles => roles.map(role => {
+    const stem = overlay + 'SettingsBody/Toggle' + role;
+    return { text: h.readText(stem + 'Label'), hit: stem + 'Hit' };
+  }).sort((a, b) => b.text.length - a.text.length);
+  h.click(shop + 'BtnBattleHit');
+  const [prefix] = words(['Sound', 'Speed', 'Flash']);
+  const [suffix] = words(['Shake', 'Tips', 'Extra']);
+  h.click(prefix.hit);
+  h.click(suffix.hit);
+  const name = prefix.text + suffix.text;
+  assert.equal(h.readText(overlay + 'NamePreviewText'), name);
+  h.click(overlay + 'NameCommitHit');
+  return name;
+}
+
+async function captureMode(startSession, makeHelpers, sim, projection, mode, canvasId, canvas) {
+  const session = startSession(canvasId);
+  let view = 'lobby';
+  const useView = value => { view = value; };
+  const h = makeHelpers(session, role => turtleSoloControlPath(projection, view, role), useView, () => view);
+  const tick = n => { for (let i = 0; i < n; i++) sim.stepPlay(session, 1 / 60); };
+  const pictures = [];
+  const save = async tag => {
+    const shot = await h.auditAndCapture('sim-' + mode + '-opening-' + tag + '-' + canvas + '.png', mode + ' ' + tag);
+    pictures.push({ ...shot, interactions: h.semanticEvidence().hits });
+  };
+  h.click('Stage/LobbyFront/' + (mode === 'arena' ? 'BtnArenaHit' : 'BtnRoomHit'));
+  useView('shop');
+  h.click(shop + 'BtnCoachSkipHit');
+  h.click('Stage/OfferFront/Offer1/Hit');
+  h.click('Stage/TeamFront/Team1/Hit');
+  const name = pickLongName(h);
+  useView('battle');
+  h.finishBattleCurtain(true);
+  const read = role => h.readPaint()(battle + role);
+  const left = () => {
+    assert.equal(read('PlayerTag').text, name);
+    assert.equal(read('EnemyTag'), null);
+    assert.equal(read('Pop4'), null);
+  };
+  const both = () => {
+    for (const role of ['PlayerTag', 'EnemyTag', 'Pop4']) {
+      const paint = read(role);
+      assert.ok(paint.textLayout.fits && paint.textLayout.visibleLineCount === 1, role);
+    }
+    assert.equal(h.readText(battle + 'Pop4'), 'VS');
+  };
+  left();
+  await save('left');
+  tick(10);
+  assert.ok(read('Pop4'));
+  assert.equal(read('EnemyTag'), null);
+  await save('versus');
+  tick(22);
+  both();
+  await save('both');
+  tick(20);
+  const fadeAlpha = read('PlayerTag').fontColor >>> 24;
+  assert.ok(fadeAlpha > 0 && fadeAlpha < 255);
+  await save('fade');
+  tick(8);
+  assert.doesNotMatch(read('Pop4')?.text || '', /VS/);
+  await save('play');
+  h.click('Stage/TopHud/BtnLobbyHit');
+  h.click('Stage2/BattleMenu/BtnBattleReplayHit');
+  left();
+  await save('replay-left');
+  tick(32);
+  both();
+  await save('replay-both');
+  tick(28);
+  assert.doesNotMatch(read('Pop4')?.text || '', /VS/);
+  await save('replay-play');
+  sim.stopPlay(session);
+  return pictures;
+}
+
+export async function captureBattleOpenings(startSession, makeHelpers, sim, projection) {
+  const captures = [];
+  for (const mode of ['arena', 'solo_room']) {
+    for (const [canvasId, canvas] of [['mobile-16-9', '1280x720'], ['pc-16-9', '1600x900']]) {
+      captures.push(...await captureMode(startSession, makeHelpers, sim, projection, mode, canvasId, canvas));
+    }
+  }
+  return captures;
+}
