@@ -530,7 +530,13 @@ local function play_mode(new_context, mode, lobby_hit)
     text(SHOP .. "Tooltip/Body")
     hidden(SHOP .. "Tooltip/TipCoinVal")
     tap(slot(1))
-    hidden(SHOP .. "Tooltip/Header")
+    local ability = view().battle.ability_card
+    if ability then
+        assert(text(SHOP .. "Tooltip/Header") == require("turtle_petpedia").get(ability.unit.id, nil, client.pet_index).name,
+            "releasing manual inspection restores the current casting animal")
+    else
+        hidden(SHOP .. "Tooltip/Header")
+    end
     local current_enemy = view().battle.board.enemy[1]
     tap(offer(1))
     assert(text(SHOP .. "Tooltip/Header"):find(current_enemy.name, 1, true))
