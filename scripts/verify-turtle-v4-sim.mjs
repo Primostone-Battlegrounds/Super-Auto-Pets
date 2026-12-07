@@ -1,10 +1,8 @@
 #!/usr/bin/env node
 /**
  * Exercise the delivered Turtle GIL through native input on the pinned Beyond Simulator.
- * The solo profile covers Arena and the local eight-seat championship, including match
- * progression, both terminal outcomes, rankings, battle controls, Petpedia and Tooltip text.
- * The optional friend profile also verifies two client views, authoritative ready/replay
- * signals, private shops and settlement. The GIL and BUILD.json determine the profile.
+ * The solo profile verifies both matches through their endings, rankings, controls, catalog and tooltips.
+ * The friend profile also verifies two clients, ready/replay signals, private shops and settlement.
  * MILIASTRA_ALLOW_LIVE_WRITE must be 0. Captures and receipt.json are written under --out.
  */
 import assert from 'node:assert/strict';
@@ -22,6 +20,7 @@ import {
   buildTurtleSoloLayout, OVERLAY_WIDGET_BUDGET_CAP, SOLO_WIDGET_BUDGET_CAP, TOTAL_WIDGET_BUDGET_CAP,
   turtleSoloControlPath, WIDGET_BUDGET_CAP,
 } from '../platform/turtle_layout.mjs';
+import { verifySecondaryNavigation } from './simulator/secondary-navigation.mjs';
 import { verifyPetpediaRoutes } from './simulator/petpedia-routes.mjs';
 import { captureShopActionStates } from './simulator/shop-action-states.mjs';
 import { captureChampionships, playMatchToTerminal } from './simulator/match-results.mjs';
@@ -1079,6 +1078,7 @@ if (!friendDuel) {
   const startSession = canvasId => startPlaySession(project, { scripts, canvasId, language: 'zh-CN' });
   report.push(...await captureShopActionStates(startSession, makeHelpers, simSession));
   const { projection } = buildTurtleSoloLayout(turtleInterface, turtleScript);
+  verifySecondaryNavigation(startSession, makeHelpers, simSession, projection);
   report.push(...await captureChampionships(startSession, makeHelpers, simSession, projection));
   report.push(...await captureRoundThreeTeamTooltips(startSession, makeHelpers, simSession));
 }
