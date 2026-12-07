@@ -646,6 +646,17 @@ local function tooltip_anchor(shop_vm, food_offset, height
 end
 
 -- BEGIN SOLO SINGLE ROOT
+local function tooltip_rows(line, columns)
+    -- Count UTF-8 leading bytes. Restricted Lua hosts may omit the utf8 library.
+    local width = 0
+    for i = 1, #line do
+        local byte = line:byte(i)
+        if byte < 128 then width = width + 0.52
+        elseif byte >= 192 then width = width + 1 end
+    end
+    return math.max(1, math.ceil(width / columns))
+end
+
 local function tooltip_text(tip, has_preview)
     local is_food = tip.kind == "food"
     local trigger = tip.trigger_label or ""
@@ -691,6 +702,7 @@ local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset
     local has_preview = tip and tip.preview ~= nil
     local height = has_preview and tc.h or 134
     local body_h = has_preview and 42 or 78
+    local preview_desc_h = 48
     local x, y, lines
     local solo_style = false
     -- BEGIN LEGACY OVERLAY
@@ -702,17 +714,15 @@ local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset
         lines = tooltip_text(tip, has_preview)
         local rows = 0
         for _, line in ipairs(lines) do
-            local width = 0
-            -- Count UTF-8 leading bytes. Restricted Lua hosts may omit the utf8 library.
-            for i = 1, #line do
-                local byte = line:byte(i)
-                if byte < 128 then width = width + 0.52
-                elseif byte >= 192 then width = width + 1 end
-            end
-            rows = rows + math.max(1, math.ceil(width / 18.2))
+            rows = rows + tooltip_rows(line, 18.2)
         end
         body_h = math.max(28, rows * 21 + 7)
-        local preview_h = has_preview and 72 or 0
+        if has_preview then
+            -- The 210-wide preview column holds about 14 full-width characters at 14 px.
+            local preview_rows = tooltip_rows(common.normalize_stat_text(tip.preview.desc or ""), 14)
+            preview_desc_h = math.max(48, preview_rows * 19 + 10)
+        end
+        local preview_h = 72 + preview_desc_h - 48
         height = 58 + body_h + (has_preview and (4 + preview_h) or 0) + 8
         if battle_tip then
             x = clamp(battle_x or 0, -466, 466)
@@ -860,8 +870,8 @@ local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset
     ivis(body, true)
 
     common.render_tooltip_preview(tip_box, pool, tip.preview, solo_style and {
-        compact = true, width = tc.w - 18, y = 44 - top, scale_mul = 0.68,
-        name_dy = 19, desc_dy = 15,
+        compact = true, width = tc.w - 18, y = 44 - top + preview_desc_h - 48, scale_mul = 0.68,
+        name_dy = 20, desc_dy = 18 + (preview_desc_h - 48) / 2, desc_height = preview_desc_h,
         name_color = C.tip_preview_name, desc_color = C.tip_preview_desc,
     } or {
         compact = true, width = 342, y = -38,
