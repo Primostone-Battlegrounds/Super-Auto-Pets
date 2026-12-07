@@ -806,6 +806,8 @@ local function style_ctx_button(shop_front, mode, opts)
     common.set_flat_btn_rect(shop_front, "BtnCtxAction", cx, cy, cw, ch)
     if not active then
         common.clear_flat_btn_state("BtnCtxAction")
+        local bg = opt(shop_front, "BtnCtxActionBg")
+        if bg then bg.imageColor = C.orange_flat end
         if lbl then
             lbl:SetAnchoredPosition(cx - 31, cy - 1)
             lbl.text = ""
