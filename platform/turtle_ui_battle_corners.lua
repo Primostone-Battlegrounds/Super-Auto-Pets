@@ -6,7 +6,7 @@ local show, color = common.set_img_vis, common.hex
 local white, ink = color("#FFFFFF"), color("#191712")
 local panel = color("#201D19", 172)
 local blue, orange = color("#A1E3FF"), color("#FFB78B")
-local EDGE, STEP, Y = 628, 40, -323
+local STEP = 40
 
 local function box(node, x, y, w, h)
     node:SetAnchoredPosition(x, y)
@@ -31,15 +31,15 @@ end
 local sides = {
     player = {root = "TopHud", bg = "GoldBg", tag = "PlayerTag", identity = "PlayerSide", align = "Left",
         round = "RoundIcon", round_value = "RoundVal", wins = "WinsIcon", win_value = "WinsVal",
-        heart = "Heart1", life_value = "Summary", ink = blue, local_y = Y - 322},
+        heart = "Heart1", life_value = "Summary", ink = blue, parent_y = 322},
     enemy = {root = "BattleFront", bg = "LivesBg", tag = "EnemyTag", identity = "EnemySide", align = "Right",
         round = "EnemyRoundIcon", round_value = "EnemyRoundVal", wins = "EnemyWinIcon", win_value = "EnemyWinVal",
-        heart = "EnemyHeartIcon", life_value = "EnemyHeartVal", ink = orange, local_y = Y, enemy = true},
+        heart = "EnemyHeartIcon", life_value = "EnemyHeartVal", ink = orange, parent_y = 0, enemy = true},
 }
 
-local function draw_metrics(stage, front, config, snapshot, start)
+local function draw_metrics(stage, front, config, snapshot, start, base_y)
     local metric = stage:GetChild(config.root)
-    local x, y = start + STEP / 2, config.local_y
+    local x, y = start + STEP / 2, base_y - config.parent_y
     counter(metric:GetChild(config.round), metric:GetChild(config.round_value), snapshot.round, x, y, 34)
     x = x + STEP
     counter(metric:GetChild(config.wins), metric:GetChild(config.win_value), snapshot.wins, x, y, 28)
@@ -48,12 +48,12 @@ local function draw_metrics(stage, front, config, snapshot, start)
     local life_root = config.enemy and front or stage
     local heart = life_root:GetChild(config.heart)
     if snapshot.lives ~= nil then common.apply_heart_sprite(heart, snapshot.lives > 0) end
-    counter(heart, life_root:GetChild(config.life_value), snapshot.lives, x, Y, 32)
+    counter(heart, life_root:GetChild(config.life_value), snapshot.lives, x, base_y, 32)
 end
 
-local function identity(front, config, name, x, width, bvm, intro)
+local function identity(front, config, name, x, width, y, bvm, intro)
     local label = front:GetChild(config.identity)
-    box(label, x, Y + 10, width, 26)
+    box(label, x, y + 10, width, 26)
     align(label, config.align)
     show(label, true)
     local team = front:GetChild(config.tag)
@@ -61,7 +61,7 @@ local function identity(front, config, name, x, width, bvm, intro)
     if bvm.intro_alpha then
         intro(team, bvm, config.enemy, name)
     else
-        box(team, x, Y - 11, width, 30)
+        box(team, x, y - 11, width, 30)
         team.fontSize, team.minimumFontSize, team.fontColor = 17, 17, config.ink
         team.bgColor, team.enableOutline = common.rgba(0, 0, 0, 0), false
         align(team, config.align)
@@ -75,15 +75,17 @@ local function side(stage, front, config, snapshot, bvm, intro)
     local name_width = math.max(88, (utf8.len(name) or #name) * 18 + 10)
     local count = 1 + (snapshot.wins ~= nil and 1 or 0) + (snapshot.lives ~= nil and 1 or 0)
     local width = name_width + count * STEP + 22
-    local edge = config.enemy and EDGE - width or -EDGE
+    local half_w, half_h = markers.canvas_half_size()
+    local outer, y = half_w - 12, 37 - half_h
+    local edge = config.enemy and outer - width or -outer
     local bg = stage:GetChild("TopHud"):GetChild(config.bg)
-    box(bg, edge + width / 2, Y - 322, width, 54)
+    box(bg, edge + width / 2, y - 322, width, 54)
     bg.imageColor = panel
     show(bg, true)
-    local start = config.enemy and EDGE - 12 - count * STEP or -EDGE + 10
-    local nx = config.enemy and edge + 10 + name_width / 2 or -EDGE + width - 10 - name_width / 2
-    draw_metrics(stage, front, config, snapshot, start)
-    identity(front, config, name, nx, name_width, bvm, intro)
+    local start = config.enemy and outer - 12 - count * STEP or -outer + 10
+    local nx = config.enemy and edge + 10 + name_width / 2 or -outer + width - 10 - name_width / 2
+    draw_metrics(stage, front, config, snapshot, start, y)
+    identity(front, config, name, nx, name_width, y, bvm, intro)
 end
 
 function M.render(stage, front, vm, bvm, player, opponent, intro)
