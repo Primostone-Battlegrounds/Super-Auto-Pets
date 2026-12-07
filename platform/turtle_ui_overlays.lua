@@ -474,7 +474,7 @@ local function render_standings_table(stage, rows, opts)
             end
         end
         set_rect(heart, 198, y, 22, 22)
-
+        set_rect(win_mark, 111, y, 22, 22)
         -- BEGIN SOLO SINGLE ROOT
         local columns = opts.inline and INLINE_COLUMNS or MODAL_COLUMNS
         standings_row_layout(y, columns, rank, name, heart, life, win_mark, wins)
