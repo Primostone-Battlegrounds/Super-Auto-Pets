@@ -20,7 +20,7 @@ import {
   buildTurtleSoloLayout, OVERLAY_WIDGET_BUDGET_CAP, SOLO_WIDGET_BUDGET_CAP, TOTAL_WIDGET_BUDGET_CAP,
   turtleSoloControlPath, WIDGET_BUDGET_CAP,
 } from '../platform/turtle_layout.mjs';
-import { waitPlayback, checkOpeningKeys, finishOpeningCurtain } from './simulator/battle-controls.mjs';
+import { waitPlayback, checkOpeningKeys, checkTransportLayout, finishOpeningCurtain } from './simulator/battle-controls.mjs';
 import { soloInputCoverage } from './simulator/solo-input-coverage.mjs';
 import { verifySecondaryNavigation } from './simulator/secondary-navigation.mjs';
 import { verifyPetpediaRoutes } from './simulator/petpedia-routes.mjs';
@@ -872,6 +872,7 @@ async function verifySingleRootModes() {
       waitPlayback(session, simSession, findControl);
       assert.equal(readText(battle + 'PlayerTag').trim(), name);
       checkPaint(team(1) + 'AtkVal');
+      checkTransportLayout(session, simSession, { findControl, screenRect, checkPaint });
       await capture('battle', 'Battle and its player controls');
       frame(15);
       click(battle + 'BtnPauseHit');
@@ -906,13 +907,12 @@ async function verifySingleRootModes() {
       click(hud + 'BtnLobbyHit');
       click(battleMenu + 'BtnBattleReplayHit');
       assert.equal(painted(battleMenu + 'BtnBattleReplayLabel'), null);
-      assert.equal(readText(battle + 'BtnNextLabel'), '自动开');
-      assert.equal(readText(battle + 'BtnPauseLabel'), '暂停');
-      assert.equal(readText(battle + 'Pop4'), 'VS');
       checkOpeningKeys(session, simSession, findControl, screenRect, readPaint);
       checked('rewind_and_menu_replay', battle + 'Pop4');
       await capture('battle-replay', 'Restarted battle from the menu');
       waitPlayback(session, simSession, findControl);
+      assert.equal(readText(battle + 'BtnNextLabel'), '自动开');
+      assert.equal(readText(battle + 'BtnPauseLabel'), '暂停');
       click(battle + 'BtnSkipHit');
       useView('settlement');
       assertMode();

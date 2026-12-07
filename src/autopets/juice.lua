@@ -1426,6 +1426,26 @@ local function sample(plan, t, opts, limit, previous, anchors, splash_overflow)
     popups(f, pending, cfg); return f
 end
 function M.sample(plan, timeMs, opts) return sample(plan, math.max(0, timeMs), opts) end
+-- A manual event boundary freezes game time while an already launched pet finishes flying.
+-- Keep its visual origin until both clocks have passed the flight, including after step/resume.
+local function update_flight_anchors(knockbacks, anchors, previous, clock, vclock, dt, stopped)
+    if dt >= 2000 then
+        for uid in pairs(anchors) do anchors[uid] = nil end
+        return
+    end
+    if dt <= 0 then return end
+    for _, kb in ipairs(knockbacks or {}) do
+        local age, origin = clock - kb.launchMs, anchors[kb.uid]
+        if previous < kb.launchMs and age > kb.flyDur * 0.25 then
+            anchors[kb.uid] = vclock - kb.flyDur * 0.12
+        elseif stopped and not origin and age >= 0 and age < kb.flyDur then
+            anchors[kb.uid] = vclock - age
+        elseif origin and age >= kb.flyDur and vclock - origin >= kb.flyDur then
+            anchors[kb.uid] = nil
+        end
+    end
+end
+
 function M.player(plan, opts)
     local p, clock, vclock, real, speed, paused, position, next_sound = {}, 0, 0, 0, 1, false, 0, 1
     local active, occupied, last, due_last, settled, requests, heard_impact, anchors = nil, 0, {}, {}, {}, {}, nil, {}
@@ -1651,39 +1671,14 @@ function M.player(plan, opts)
         if paused then due = {}; return frame end
         local previous = position == 0 and -1 or clock
         local step_ms = dt * speed
-        local hit_stop = false
-        if stop_at_ms ~= nil then
-            if clock < stop_at_ms and clock + step_ms >= stop_at_ms then
-                step_ms = stop_at_ms - clock
-                clock = stop_at_ms
-                vclock = vclock + step_ms
-                hit_stop = true
-            elseif clock >= stop_at_ms then
-                -- Holding at boundary while a hitch-anchored knockback finishes cleanly
-                vclock = vclock + step_ms
-                hit_stop = true
-            else
-                clock = math.min(max_clock, clock + step_ms)
-                vclock = vclock + step_ms
-            end
-        else
-            clock = math.min(max_clock, clock + step_ms)
-            vclock = vclock + step_ms
+        local next_clock = math.min(max_clock, clock + step_ms)
+        local hit_stop = stop_at_ms and next_clock >= stop_at_ms
+        if hit_stop then
+            next_clock = math.max(clock, stop_at_ms)
+            if next_clock > clock then step_ms = next_clock - clock end
         end
-        if dt >= 2000 then
-            anchors = {}
-        elseif dt > 0 then
-            for _, kb in ipairs(plan.knockbacks or {}) do
-                if previous < kb.launchMs and clock >= kb.launchMs then
-                    local overshoot = clock - kb.launchMs
-                    if overshoot > kb.flyDur * 0.25 then
-                        anchors[kb.uid] = vclock - kb.flyDur * 0.12
-                    end
-                elseif anchors[kb.uid] and (vclock - anchors[kb.uid]) >= kb.flyDur then
-                    anchors[kb.uid] = nil
-                end
-            end
-        end
+        clock, vclock = next_clock, vclock + step_ms
+        update_flight_anchors(plan.knockbacks, anchors, previous, clock, vclock, dt, hit_stop)
         play(false)
         local out = render(nil, previous)
         if hit_stop and not p.has_active_knockbacks() then

@@ -16,6 +16,7 @@ function pickLongName(h) {
   h.click(prefix.hit);
   h.click(suffix.hit);
   const name = prefix.text + suffix.text;
+  assert.equal(name.length, 6, 'longest reachable three-character prefix and suffix');
   assert.equal(h.readText(overlay + 'NamePreviewText'), name);
   h.click(overlay + 'NameCommitHit');
   return name;
@@ -32,9 +33,18 @@ async function captureMode(startSession, makeHelpers, sim, projection, mode, can
     const shot = await h.auditAndCapture('sim-' + mode + '-opening-' + tag + '-' + canvas + '.png', mode + ' ' + tag);
     pictures.push({ ...shot, interactions: h.semanticEvidence().hits });
   };
-  h.click('Stage/LobbyFront/' + (mode === 'arena' ? 'BtnArenaHit' : 'BtnRoomHit'));
+  const modeButton = 'Stage/LobbyFront/' + (mode === 'arena' ? 'BtnArenaHit' : 'BtnRoomHit');
+  h.click(modeButton);
   useView('shop');
   h.click(shop + 'BtnCoachSkipHit');
+  // The second normal run offers a three-character prefix and suffix on both modes.
+  h.click('Stage/TopHud/BtnLobbyHit');
+  h.click(overlay + 'BtnConfirmHit');
+  useView('lobby');
+  h.click('Stage/LobbyFront/BtnAbandonHit');
+  h.click(overlay + 'BtnConfirmHit');
+  h.click(modeButton);
+  useView('shop');
   h.click('Stage/OfferFront/Offer1/Hit');
   h.click('Stage/TeamFront/Team1/Hit');
   const name = pickLongName(h);
