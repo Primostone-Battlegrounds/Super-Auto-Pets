@@ -1587,6 +1587,20 @@ do
     near(pl.clock_ms(), 1810, 1e-6)
     eq(pl.is_paused(), true)
 
+    -- A different team can die mid-way through another event. Stop the game clock
+    -- there without freezing or replaying its remaining flight animation.
+    local flight = assert(draw_p.knockbacks[1])
+    local mid_flight = flight.launchMs + flight.flyDur / 2
+    local held = juice.player(draw_p)
+    held.set_event_stop(mid_flight, mid_flight)
+    for _ = 1, 250 do held.update(0.016) end
+    near(held.clock_ms(), mid_flight, 1e-6)
+    eq(held.is_paused(), true)
+    eq(held.has_active_knockbacks(), false)
+    held.set_paused(false)
+    held.update(0.016)
+    eq(held.has_active_knockbacks(), false)
+
     -- (3) O4: Manual step_event_play plays ONE full event, and pausing/resuming mid-event still finishes the SAME target event!
     local pl2 = juice.player(inv_plan)
     pl2.set_paused(true)
