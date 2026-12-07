@@ -310,6 +310,46 @@ function tests.fixed_shop_batch_listeners()
     assert(not store.team[3] and not store.team[5])
 end
 
+function tests.faint_follower_before_summons()
+    local data = load_module("shop").copy(load_module("catalog"))
+    local observed = {}
+    for _, id in ipairs({"zombie_cricket", "bee"}) do
+        local token = data.token_by_id[id]
+        token.trigger = "summoned"
+        token.shop_fn = function(ctx, unit)
+            local ox = ctx.team[5]
+            assert(ox.perk == "melon" and ox.triggers_used == 1,
+                "Ox must react to the faint before the summons enter")
+            observed[#observed + 1] = unit.id
+        end
+    end
+    local store = load_module("shop").new(25, data)
+    assert(store:summon_shop("cricket", 2, {perk = "honey"}))
+    assert(store:summon_shop("ox", 5))
+    store.foods[1] = {id = "sleeping_pill", cost = 1}
+    assert(store:feed(1, 2))
+    assert(table.concat(observed, ",") == "zombie_cricket,bee")
+end
+
+function tests.shop_trigger_rng_eligibility()
+    for eligible = 0, 2 do
+        local store = load_module("shop").new(25)
+        local first = assert(store:summon_shop("cat", 1))
+        local second = assert(store:summon_shop("cat", 3))
+        local eater = assert(store:summon_shop("fish", 5))
+        first.triggers_used = eligible >= 1 and 0 or 2
+        second.triggers_used = eligible == 2 and 0 or 2
+        store.foods[1] = {id = "apple", cost = 3}
+        local expected_rng = require("autopets.rng").new(store.rng.state)
+        if eligible == 2 then expected_rng:int(1, 2) end
+        local old_attack, old_health = eater.attack, eater.health
+        assert(store:feed(1, 5))
+        assert(eater.attack == old_attack + 1 + eligible and eater.health == old_health + 1 + eligible)
+        assert(store.rng.state == expected_rng.state,
+            ("expected one tie draw only for two ready Cats, found %d ready Cats"):format(eligible))
+    end
+end
+
 function tests.economy()
     local store = load_module("shop").new(25, catalog({ant}, {apple}))
     local opening = store:snapshot()
@@ -535,17 +575,25 @@ function tests.trigger_limit()
     local recursive = pet("recursive", 1, 1, 1, {"summoned", "faint"}, function(ctx, unit, _, payload)
         if payload.trigger == "summoned" then
             ctx:add_gold(ctx.rng:int(1, 3))
+            ctx:discount_foods(1)
+            ctx:buff(ctx.team[5], 1, 1)
             ctx:emit("recursive", {uid = unit.uid})
             ctx:faint(unit)
         else
             ctx:summon_shop(unit.id, unit.slot)
         end
     end)
-    local store = load_module("shop").new(19, catalog({recursive}, {apple}))
+    local store = load_module("shop").new(19, catalog({recursive, ant}, {apple}))
+    store.pets[1].id = recursive.id
+    local ally = assert(store:summon_shop(ant.id, 5))
+    local offer, untouched, food = store.pets[1], store.pets[2], store.foods[1]
     local before = store:snapshot()
     local ok, reason = store:buy(1)
     assert(not ok and reason == "trigger_limit")
     assert(equal(before, store:snapshot()))
+    assert(store.pets[1] == offer and store.pets[2] == untouched and store.foods[1] == food,
+        "rollback changed stable identity for the active shop offers")
+    assert(store.team[5] == ally, "rollback replaced the original teammate")
 end
 
 function tests.arena()
@@ -607,7 +655,8 @@ end
 local count = 0
 local names = {"fixed_purchases", "fixed_departures", "fixed_drag_pairs", "sparse_snapshot_layouts",
     "fixed_merge_state", "fixed_summon_chain", "fixed_shop_damage_chain", "fixed_shop_batch_anchor_order",
-    "fixed_shop_batch_listeners", "economy", "experience", "shop_hooks", "food_effects", "trigger_limit", "arena"}
+    "fixed_shop_batch_listeners", "faint_follower_before_summons", "shop_trigger_rng_eligibility", "economy", "experience", "shop_hooks",
+    "food_effects", "trigger_limit", "arena"}
 for _, name in ipairs(arg[1] and {arg[1]} or names) do
     tests[name]()
     count = count + 1
