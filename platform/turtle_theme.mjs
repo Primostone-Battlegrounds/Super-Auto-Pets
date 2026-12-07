@@ -254,7 +254,7 @@ export const PALETTE = {
   ctaDisabledInk: '#DCD6CC',
   namePrefix: '#0036A0',
   namePrefixSelected: '#7E99CE',
-  nameSuffix: '#009538',
+  nameSuffix: '#008433',
   nameSuffixSelected: '#7FC99B',
   nameSelectedBorder: '#7E8082',
   nameTitleBg: '#263C4A',

@@ -19,15 +19,19 @@ local function luminance(argb)
     return 0.2126 * linear(16) + 0.7152 * linear(8) + 0.0722 * linear(0)
 end
 
+local function check_contrast(face, ink, minimum, label)
+    assert((face >> 24 & 255) == 255 and (ink >> 24 & 255) == 255, label .. " must be opaque")
+    local a, b = luminance(face), luminance(ink)
+    local ratio = (math.max(a, b) + 0.05) / (math.min(a, b) + 0.05)
+    assert(ratio >= minimum, string.format("%s: %.2f:1", label, ratio))
+end
+
 local function lobby_contrast(visible, resumed)
     local function check(key, part, icon)
         local face = visible(LOBBY .. key .. "Bg").imageColor
         local node = visible(LOBBY .. part)
         local ink = icon and node.imageColor or node.fontColor
-        assert((face >> 24 & 255) == 255 and (ink >> 24 & 255) == 255, part .. " must be opaque")
-        local a, b = luminance(face), luminance(ink)
-        local ratio = (math.max(a, b) + 0.05) / (math.min(a, b) + 0.05)
-        assert(ratio >= (icon and 3 or 4.5), string.format("%s on %s: %.2f:1", part, key, ratio))
+        check_contrast(face, ink, icon and 3 or 4.5, part .. " on " .. key)
     end
     for _, key in ipairs({"BtnArena", "BtnRoom", "BtnCodex", "BtnSettings", "BtnGuide", "BtnExit"}) do
         check(key, key .. "Label")
@@ -58,6 +62,16 @@ local function play_mode(new_context, mode, lobby_hit)
     end
     local function tap(path) context:tap(physical(path)) end
     local function visible(path) return context:assertVisible(physical(path)) end
+    local function press_action(hit, plate)
+        local face = visible(OVERLAY .. plate)
+        local fill = face.imageColor
+        local target, event = context:press(physical(OVERLAY .. hit))
+        assert(face.imageColor ~= fill, hit .. " must darken its current face")
+        context:frame(0.14)
+        assert(face.imageColor == fill, hit .. " must restore its own semantic fill")
+        context:emit(target, "up", event)
+        context:emit(target, "click", event)
+    end
     local function text(path)
         local value = semantic_text(visible(path))
         assert(type(value) == "string" and value ~= "", "empty projected text: " .. path)
@@ -162,8 +176,15 @@ local function play_mode(new_context, mode, lobby_hit)
         local unlocked = expected >= 3 and expected <= 11 and expected % 2 == 1
         if unlocked then
             assert(text(OVERLAY .. "ModalTitle"):find("解锁", 1, true))
+            assert(text(OVERLAY .. "BtnCloseLabel") == "继续经营")
+            local face = visible(OVERLAY .. "NamePreviewBg")
+            local rim = visible(OVERLAY .. "BtnCycleComboIcon")
+            local lip = visible(OVERLAY .. "NameCommitIcon")
+            assert(rim.imageId == 106008 and lip.imageId == 106006 and face.imageId == 106001)
+            assert(rim.y == face.y and lip.y == face.y and rim.w > lip.w and lip.w > face.w,
+                "tier CTA needs concentric edges on every unlocked die")
             assert(not pcall(context.target, context, physical(SHOP .. "BtnRerollHit")), "the tier notice owns input")
-            tap(OVERLAY .. "BtnCloseHit")
+            press_action("BtnCloseHit", "NamePreviewBg")
             checked("tier_unlock_r" .. expected)
         end
         hidden(OVERLAY .. "ScrimHit")
@@ -345,6 +366,9 @@ local function play_mode(new_context, mode, lobby_hit)
 
     tap(SHOP .. "BtnBattleHit")
     assert(text(OVERLAY .. "ModalTitle") == "为你的战队命名")
+    for _, slot in ipairs({"Row8Heart", "Row8Trophy"}) do
+        assert(visible(STANDINGS .. slot).imageId == 106006, "naming utility needs its borrowed edge")
+    end
     local can_click_behind = pcall(context.target, context, physical(SHOP .. "BtnBattleHit"))
     assert(not can_click_behind, "the naming overlay must intercept the shop battle hit")
     tap(OVERLAY .. "BtnCloseHit")
@@ -354,8 +378,19 @@ local function play_mode(new_context, mode, lobby_hit)
 
     tap(SHOP .. "BtnBattleHit")
     assert(text(OVERLAY .. "ModalTitle") == "为你的战队命名")
-    tap(OVERLAY .. "SettingsBody/ToggleSoundHit")
-    tap(OVERLAY .. "SettingsBody/ToggleShakeHit")
+    local words = {"ToggleSound", "ToggleSpeed", "ToggleFlash", "ToggleShake", "ToggleTips", "ToggleExtra"}
+    local function check_words()
+        for i, key in ipairs(words) do
+            local face = visible(OVERLAY .. "OverlayPlate" .. i).imageColor
+            local ink = visible(OVERLAY .. "SettingsBody/" .. key .. "Label").fontColor
+            check_contrast(face, ink, 4.5, "name picker " .. key)
+        end
+    end
+    check_words()
+    for _, index in ipairs({2, 3, 1, 5, 6, 4}) do
+        tap(OVERLAY .. "SettingsBody/" .. words[index] .. "Hit")
+        check_words()
+    end
     local name = text(OVERLAY .. "NamePreviewText")
     local commit_path = OVERLAY .. "NameCommitHit"
     local commit_authored = physical(commit_path)
@@ -368,7 +403,7 @@ local function play_mode(new_context, mode, lobby_hit)
     context.env.OnEnable()
     assert(text(OVERLAY .. "NamePreviewText") == name, "resuming must project the pending name")
     assert(context:listenerCount(commit_authored, "click") == 1, "resuming must restore one confirmation listener")
-    tap(commit_path)
+    press_action("NameCommitHit", "OverlayPlate7")
     hidden(commit_path)
     assert(not pcall(context.target, context, commit_authored), "a repeated confirmation must not hit after battle starts")
     reveal_battle(OVERLAY .. "ModalTitle")
@@ -441,6 +476,13 @@ local function play_mode(new_context, mode, lobby_hit)
     hidden(SHOP .. "Tooltip/Header")
     tap("Stage2/BattleMenu/BtnBattleLobbyHit")
     assert(text(OVERLAY .. "ModalTitle") == "返回大厅")
+    local paper, inset = visible(OVERLAY .. "ModalPaper"), visible(OVERLAY .. "ModalHeaderBg")
+    assert(paper.w - inset.w == 8 and paper.h - inset.h == 8 and inset.y == 0)
+    for i = 1, 6 do
+        local plate = visible(OVERLAY .. "OverlayPlate" .. i)
+        assert(plate.imageId == ({106005, 106003, 106001})[(i - 1) % 3 + 1],
+            "confirmation action must keep its native rim, stroke and face")
+    end
     tap(OVERLAY .. "BtnCloseHit")
     hidden(OVERLAY .. "ModalTitle")
     assert(view().screen == "battle" and not view().battle.auto_play)
@@ -469,7 +511,7 @@ local function play_mode(new_context, mode, lobby_hit)
     tap(OVERLAY .. "BtnCloseHit")
     round(2)
     tap(HUD .. "BtnLobbyHit")
-    tap(OVERLAY .. "BtnConfirmHit")
+    press_action("BtnConfirmHit", "OverlayPlate6")
     lobby_contrast(visible, true)
     text(LOBBY .. "BtnContinueLabel")
     tap(LOBBY .. lobby_hit)
@@ -520,7 +562,7 @@ local function play_mode(new_context, mode, lobby_hit)
     checked("terminal_restart")
 
     tap(HUD .. "BtnLobbyHit")
-    tap(OVERLAY .. "BtnConfirmHit")
+    press_action("BtnConfirmHit", "OverlayPlate6")
     text(LOBBY .. "BtnContinueLabel")
     tap(LOBBY .. lobby_hit)
     assert(text(OVERLAY .. "ModalTitle") == "放弃本局")
@@ -540,7 +582,7 @@ local function play_mode(new_context, mode, lobby_hit)
     tap(OVERLAY .. "BtnCloseHit")
     assert(#exits() == exit_count)
     tap(LOBBY .. "BtnExitHit")
-    tap(OVERLAY .. "BtnConfirmHit")
+    press_action("BtnConfirmHit", "OverlayPlate6")
     local signals = exits()
     assert(#signals == exit_count + 1 and #signals[#signals] == 5,
         "only confirming exit must emit one native AP_StageExit with five fields")

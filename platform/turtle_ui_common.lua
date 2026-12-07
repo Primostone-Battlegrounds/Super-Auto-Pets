@@ -101,7 +101,7 @@ M.THEME = {
     cta_disabled_ink = "#DCD6CC",
     name_prefix = "#0036A0",
     name_prefix_selected = "#7E99CE",
-    name_suffix = "#009538",
+    name_suffix = "#008433",
     name_suffix_selected = "#7FC99B",
     name_selected_border = "#7E8082",
     name_title_bg = "#263C4A",
@@ -910,7 +910,7 @@ function M.shift_button_parts(parts, base, dy)
 end
 
 function M.get_button_parts(parent, prefix)
-    local parts = button_parts(parent, prefix)
+    local parts, overlay_plates = button_parts(parent, prefix), overlay_button_plates[prefix]
     if is_flat_double(parent, prefix) then
         parts.flat_prefix = prefix
         local bg, lip = M.opt_child(parent, prefix .. "Bg"), M.opt_child(parent, prefix .. "Lip")
@@ -925,8 +925,8 @@ function M.get_button_parts(parent, prefix)
         local icon = M.opt_child(parent, "BtnSellCoin")
         if icon then parts[#parts + 1] = icon end
     end
-    local overlay_plates = overlay_button_plates[prefix]
     if overlay_plates then
+        if overlay_plates.style and overlay_plates.owner == parent then parts.flat_prefix, parts.style = prefix, overlay_plates.style end
         for _, plate in ipairs(overlay_plates) do parts[#parts + 1] = plate end
     end
     return parts
