@@ -359,7 +359,11 @@ local function switch_arena_food_group()
             assert(node(path).visible == (expected ~= nil), path .. " visibility in group " .. index)
             if expected then
                 local want_price = expected == "面包屑" and "免费" or "3 "
-                assert(node(path .. "/TopRight").text == want_price, path .. " price in group " .. index)
+                local price, die = node(path .. "/TopRight"), node(path .. "/TierDie")
+                assert(price.text == want_price and price.visible == (expected == "面包屑"), path .. " exception price in group " .. index)
+                local _, dots = die.text:gsub("●", "")
+                local real_offer = app.view_model().shop.foods[((index - 1) * 2 + slot - 1) % 3 + 1]
+                assert(die.visible and dots == real_offer.tier, path .. " must show actual tier pips")
             end
         end
         if index == 3 then

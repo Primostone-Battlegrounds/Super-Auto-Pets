@@ -459,6 +459,7 @@ local function render_battle_huds(stage, battle_front, vm, bvm)
         else
             ivis(w_ico, false); ivis(w_val, false)
         end
+        common.draw_win_cup(top_hud, "WinsIcon", -524, -644, not p_wins_unk)
     end
 
     local capacity = math.max(p_max_lives, p_lives or 0)
@@ -523,6 +524,7 @@ local function render_battle_huds(stage, battle_front, vm, bvm)
         ivis(ew_ico, show_e_wins)
         if show_e_wins then ew_ico:SetAnchoredPosition(444, -322) end
     end
+    common.draw_win_cup(battle_front, "EnemyWinIcon", 444, -322, show_e_wins)
     if er_ico then
         ivis(er_ico, true); er_ico:SetAnchoredPosition(538, -322)
     end
@@ -736,7 +738,7 @@ function M.render(stage, pool, vm, pet_index, idle_clock, allow_inspect)
                     hit:SetActive(allow_inspect == true and (u.health or 0) > 0)
                     local lv = is_enemy and card:GetChild("TopLeft") or card:GetChild("LvPill")
                     lv:SetAnchoredPosition(0, 64); lv:SetSizeDelta(94, 34)
-                    pcall(function() lv.bgColor = C_LV_BG; lv.fontColor = C_LV_GOLD end)
+                    pcall(function() lv.bgColor = C_LV_BG; lv.fontColor = C_LV_GOLD; lv.fontSize = 16; lv.minimumFontSize = 16 end)
                     ivis(lv, true); lv.text = common.level_text(u.level, u.xp)
                     if is_enemy then
                         ivis(opt(card, "CoinIcon"), false)

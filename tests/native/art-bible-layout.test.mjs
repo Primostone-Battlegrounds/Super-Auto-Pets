@@ -652,9 +652,30 @@ test('The shop tier uses an existing single-root text slot and stays off other p
   }
 });
 
+test('Shop dice, price exceptions and both battle trophies have independent native roles', () => {
+  const { projection } = buildTurtleSoloLayout(turtleInterface, turtleScript);
+  const product = kind => Array.from({ length: kind === 'Food' ? 2 : 5 }, (_, n) => 'Stage/OfferFront/' + kind + (n + 1));
+  for (const root of [...product('Offer'), ...product('Food')]) {
+    const die = root + (root.includes('/Food') ? '/TierDie' : '/TopLeft');
+    assert.ok(turtleSoloControlPath(projection, 'shop', die));
+    assert.deepEqual(projection.nodes[die].size, [34, 34]);
+    assert.equal(projection.nodes[die].text.background, '#FFFEF8');
+    assert.ok(turtleSoloControlPath(projection, 'shop', root + '/TopRight'));
+    assert.equal(projection.nodes[root + '/CoinIcon'], undefined);
+  }
+  for (const [root, views] of [['Stage/TopHud/WinsIcon', ['shop', 'battle']], ['Stage/BattleFront/EnemyWinIcon', ['battle']]]) {
+    for (const view of views) {
+      const pieces = ['', 'Handles', 'Foot'].map(part => turtleSoloControlPath(projection, view, root + part));
+      assert.ok(pieces.every(Boolean));
+      assert.equal(new Set(pieces).size, 3);
+    }
+  }
+  assert.equal(projection.nodes['Stage/ShopFront/ShelfSign'].text.content, '<b>Shop</b>');
+});
+
 test('The formal catalogue shares the budget across six tiers and twelve independent cards', () => {
   const { layout, projection } = buildTurtleSoloLayout(turtleInterface, turtleScript);
-  assert.deepEqual(countLayoutMetrics(layout), { total: 1000, maxChildren: 46 });
+  assert.deepEqual(countLayoutMetrics(layout), { total: 1000, maxChildren: 45 });
   const soloShopDetail = at(layout, 'OverlayChrome/ShopDetail');
   assert.equal(soloShopDetail.children.length, 44, 'Solo ShopDetail must reclaim redundant Atk/Hp stat controls');
   const soloTip = at(layout, 'Stage/PageChrome/Tooltip');
