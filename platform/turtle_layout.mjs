@@ -302,7 +302,7 @@ function buildTopHud(projectShopTier) {
     hit('BtnStandingsHit', [443, -1], [128, 50]),
 
     ...btnIconOrange('BtnSettings', [540, -1], [50, 50], IMG.settingsIcon, { ...compactAction, iconSize: [26, 26], iconTint: PALETTE.battleInk }),
-    ...btnIconOrange('BtnLobby', [598, -1], [50, 50], IMG.exitArrow, { ...compactAction, iconSize: [26, 26], iconTint: PALETTE.battleInk }),
+    ...btnIconOrange('BtnLobby', [598, -1], [50, 50], IMG.returnArrow, { ...compactAction, iconSize: [26, 26], iconTint: PALETTE.battleInk }),
   ], { visible: false, active: false });
 }
 
@@ -671,7 +671,7 @@ function buildSettlementFront(inlineResults) {
     ...btnSecondary('BtnToLobby', [244, -220], [166, 56], '返回大厅', 18, {
       ...(inlineResults ? compactAction : {}), plateTint: PALETTE.settleBtnSec, textColour: PALETTE.creamText,
     }),
-    img('BtnToLobbyIcon', [191, -220], [20, 20], PALETTE.creamText, IMG.exitArrow),
+    img('BtnToLobbyIcon', [191, -220], [20, 20], PALETTE.creamText, IMG.returnArrow),
   ], { visible: false, active: false });
 }
 
@@ -837,7 +837,7 @@ function buildBattleMenu(soloPresentation) {
     }),
     img('BtnBattleReplayIcon', [-55, 28], [20, 20], PALETTE.shopActionInk, IMG.replayIcon),
     ...btnSecondary('BtnBattleLobby', [0, -28], [224, 48], '返回大厅', 19, { ...plates, labelX: 13, plateTint: PALETTE.hudBadgeBg, textColour: PALETTE.inkText }),
-    img('BtnBattleLobbyIcon', [-55, -28], [20, 20], PALETTE.inkText, IMG.exitArrow),
+    img('BtnBattleLobbyIcon', [-55, -28], [20, 20], PALETTE.inkText, IMG.returnArrow),
   ], { visible: false, active: false });
 }
 

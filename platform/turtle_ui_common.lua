@@ -185,7 +185,7 @@ M.ICON_ID = {
     play = 101018,
     battle_repeat = 100174,
     battle_step = 100181,
-    return_arrow = 100166, battle_menu = 101061,
+    return_arrow = 100172, battle_menu = 101061,
     rounded_plate_xs = 106001,
     small_rounded_square = 106003,
     rounded_plate_md = 106005,

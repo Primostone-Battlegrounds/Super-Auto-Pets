@@ -207,6 +207,7 @@ local function play_mode(new_context, mode, lobby_hit)
         assert(bg.imageColor == normal, "repeated pointer down left lobby guide dimmed")
     end
     tap(LOBBY .. lobby_hit)
+    assert(visible(HUD .. "BtnLobbyIcon").imageId == 100172, "shop returns to the lobby with a left-turn arrow")
     visible(SHOP .. "BtnRerollLabel")
     hidden(OVERLAY .. "ModalTitle")
     assert(view().screen == "shop" and view().mode == mode)
@@ -461,6 +462,7 @@ local function play_mode(new_context, mode, lobby_hit)
     context:frame(0.2)
     assert(player.is_paused() and math.abs(player.clock_ms() - next_event_end) < 1e-6,
         "manual playback must stay paused until the player resumes")
+    assert(visible(HUD .. "BtnLobbyIcon").imageId == 101061, "battle opens the playback menu")
     checked("battle_playback")
 
     local current_ally = view().battle.board.player[1]
@@ -477,6 +479,7 @@ local function play_mode(new_context, mode, lobby_hit)
     checked("battle_inspect")
 
     tap(HUD .. "BtnLobbyHit")
+    assert(visible("Stage2/BattleMenu/BtnBattleLobbyIcon").imageId == 100172)
     text("Stage2/BattleMenu/BtnBattleReplayLabel")
     hidden(SHOP .. "Tooltip/Header")
     tap("Stage2/BattleMenu/BtnBattleLobbyHit")
@@ -496,6 +499,7 @@ local function play_mode(new_context, mode, lobby_hit)
     tap(BATTLE .. "BtnSkipHit")
     assert(text(SETTLEMENT .. "ModeBadge"):find(mode == "arena" and "单人竞技场" or "本地八席吃鸡", 1, true))
     assert(text("Stage/Summary") == "第 1 轮" and view().completed_battles == 1 and view().settlement.round == 1)
+    assert(visible(SETTLEMENT .. "BtnToLobbyIcon").imageId == 100172)
     checked("settle")
     tap(SETTLEMENT .. "BtnReplayHit")
     assert(text(BATTLE .. "PlayerTag"):match("^%s*(.-)%s*$") == name and view().is_replaying_battle)
@@ -508,6 +512,7 @@ local function play_mode(new_context, mode, lobby_hit)
     local shelf_rim = context:assertVisible(road_path .. "/Rim")
     assert(shelf_rim.x == 0 and shelf_rim.w == 1280 and shelf_rim.imageId == 100001,
         "the shop shelf must recover its authored road after the battle scene")
+    assert(visible(HUD .. "BtnLobbyIcon").imageId == 100172, "returning to shop restores the return arrow")
     checked("next_round")
 
     local session = client.session

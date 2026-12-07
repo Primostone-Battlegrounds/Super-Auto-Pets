@@ -56,6 +56,7 @@ export const IMG = {
   winMark: 105114,
   crossedSwords: 102035,
   exitArrow: 100166,
+  returnArrow: 100172,
   diePips: 100193,
   crown: 102024,
   shopStall: 102025,
