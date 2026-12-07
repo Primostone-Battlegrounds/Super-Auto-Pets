@@ -334,6 +334,13 @@ local C_SKULL_OUT = common.hex("#D0DCE6")
 local C_GOLD_BADGE_TXT = common.hex("#FFD147")
 local C_TIER_CAPTION = common.hex("#D6F4FF")
 local C_BORDER_BLACK = common.hex("#080000")
+local C_DEX_TILE = common.hex(T.dex_tile)
+local C_DEX_TAB = common.hex(T.dex_tab)
+local C_DEX_TAB_INK = common.hex(T.dex_tab_ink)
+local C_DEX_TRIGGER_BG = common.hex(T.dex_trigger_bg)
+local C_DEX_PAGE_BTN = common.hex(T.dex_page_btn)
+local C_DEX_PAGE_DIS = common.hex(T.dex_page_dis)
+local C_DEX_PAGE_DIS_INK = common.hex(T.dex_page_dis_ink)
 
 local utf8_clip = common.clip_text
 
@@ -894,7 +901,7 @@ local TIP_HIDE_FOR_PETPEDIA = {
     "Paper", "Header", "TipTierVal", "TipCoinIcon", "TipCoinVal", "Body",
 }
 
-local function render_petpedia_preview(stage, pool, preview)
+local function render_petpedia_preview(stage, pool, preview, solo)
     local sf = opt(stage, "ShopFront")
     local tip_box = sf and opt(sf, "Tooltip")
     if not sf or not tip_box or not opt(tip_box, "PreviewBg") then
@@ -915,11 +922,25 @@ local function render_petpedia_preview(stage, pool, preview)
         vis(opt(sf, SHOP_HITS_FOR_PETPEDIA[i]), false)
     end
     vis(tip_box, true)
-    tip_box:SetAnchoredPosition(346, -204)
-    if tip_box.SetSizeDelta then tip_box:SetSizeDelta(268, 130) end
     for i = 1, #TIP_HIDE_FOR_PETPEDIA do
         ivis(opt(tip_box, TIP_HIDE_FOR_PETPEDIA[i]), false)
     end
+    -- BEGIN SOLO SINGLE ROOT
+    if solo then
+        set_rect(tip_box, 344, 252, 324, 94)
+        local shown = common.render_tooltip_preview(tip_box, pool, preview, {
+            y = 0, width = 324, height = 94,
+            bg_plate = common.ICON_ID.rounded_plate, bg_color = C_DEX_TILE,
+            name_color = C_GOLD_BADGE_TXT, desc_color = C_DEX_TAB_INK,
+            scale_mul = 0.72, portrait_dy = 4, stat_dy = 22,
+        })
+        set_rect(opt(tip_box, "PreviewName"), 48, 24, 212, 26)
+        set_rect(opt(tip_box, "PreviewDesc"), 48, -15, 212, 48)
+        return shown
+    end
+    -- END SOLO SINGLE ROOT
+    tip_box:SetAnchoredPosition(346, -204)
+    if tip_box.SetSizeDelta then tip_box:SetSizeDelta(268, 130) end
     local shown = common.render_tooltip_preview(tip_box, pool, preview, {y = 0, width = 268, height = 130})
     local name, desc = opt(tip_box, "PreviewName"), opt(tip_box, "PreviewDesc")
     if name then
@@ -971,23 +992,46 @@ local function place_codex_badges(slot, x, y, hide, ax, ay, asz, hx, hy, hw, hh,
 end
 
 -- BEGIN SOLO SINGLE ROOT
-local GALLERY_COLUMNS_X = {-225, 35}
+local GALLERY_COLUMNS_X = {-182, 252}
+local SOLO_GRID_X = {-251, -41, 169, 379}
+local SOLO_GRID_Y = {88, -14, -116, -218}
 local function gallery_tag(prefix, entry)
     return prefix .. entry.art_kind .. ":" .. entry.id
 end
 
 local function place_codex_rail(base, ped_child, ped, tier)
-    local y = tier == 0 and -245 or common.COORDS.codex_tier_rows_y[tier]
     local label = ped_child("CodexTabs", "TierDie" .. tier .. "Label")
-    set_rect(label, -419, y, 112, 54)
-    set_rect(ped_child("CodexTabs", "TierDie" .. tier .. "Hit"), -419, y, 112, 54)
-    if tier > 0 then
-        if label then label.text = string.rep("●", tier) .. "\n第 " .. ped.unlock_rounds[tier] .. " 轮" end
-        local band = opt(base, "RowDieBg" .. tier)
-        if ped.tier_rows then set_rect(band, -143, y, 668, 58) end
-        ivis(band, ped.tier_rows)
+    local hit_area = ped_child("CodexTabs", "TierDie" .. tier .. "Hit")
+    local active = ped.tier == tier
+    if tier == 0 then
+        set_rect(label, 160, 172, 76, 38)
+        set_rect(hit_area, 160, 172, 76, 38)
+        if label then
+            pcall(function()
+                label.bgColor = active and C_ORANGE_FLAT or C_DEX_TAB
+                label.fontColor = active and C_TEXT_INK or C_DEX_TAB_INK
+            end)
+        end
+        return
     end
-    if label and ped.tier == tier then label.fontColor = C_TEXT_INK end
+    local y = common.COORDS.codex_tier_rows_y[tier]
+    local rim = ped_child("CodexTabs", "TierDie" .. tier .. "Rim")
+    if rim then
+        set_rect(rim, -455, y, 110, 64)
+        rim.imageColor = active and C_PLATE_NATIVE or C_BORDER_BLACK
+    end
+    set_rect(label, -455, y, 104, 58)
+    set_rect(hit_area, -455, y, 104, 58)
+    if label then
+        label.text = string.rep("●", tier) .. "\n第 " .. ped.unlock_rounds[tier] .. " 轮"
+        pcall(function()
+            label.bgColor = active and C_ORANGE_FLAT or C_PLATE_NATIVE
+            label.fontColor = C_BORDER_BLACK
+        end)
+    end
+    local band = opt(base, "RowDieBg" .. tier)
+    if ped.tier_rows then set_rect(band, 56, y, 900, 64) end
+    ivis(band, ped.tier_rows)
 end
 -- END SOLO SINGLE ROOT
 
@@ -1015,6 +1059,7 @@ function M.render_petpedia(stage, pool, vm)
         vis(bases, false)
         hide_all_unit_bases(bases)
     end
+    local solo_codex = ped.unlock_rounds ~= nil
 
     local c = ped.counts or {}
     local badge = ped_child("CodexTabs", "CountBadge")
@@ -1028,11 +1073,13 @@ function M.render_petpedia(stage, pool, vm)
             local active = ped.category == t.cat
             lbl.text = string.format("%s %d", t.label, c[t.cat] or 0)
             pcall(function()
-                lbl.bgColor = active and C_ORANGE_BTN or C_SEC_CREAM
-                lbl.fontColor = active and C_PRIMARY_INK or C_TEXT_INK
-                -- BEGIN SOLO SINGLE ROOT
-                if ped.unlock_rounds then lbl.fontColor = C_TEXT_INK end
-                -- END SOLO SINGLE ROOT
+                if solo_codex then
+                    lbl.bgColor = active and C_ORANGE_FLAT or C_DEX_TAB
+                    lbl.fontColor = active and C_TEXT_INK or C_DEX_TAB_INK
+                else
+                    lbl.bgColor = active and C_ORANGE_BTN or C_SEC_CREAM
+                    lbl.fontColor = active and C_PRIMARY_INK or C_TEXT_INK
+                end
             end)
         end
     end
@@ -1049,7 +1096,7 @@ function M.render_petpedia(stage, pool, vm)
             end)
         end
         -- BEGIN SOLO SINGLE ROOT
-        if ped.unlock_rounds then place_codex_rail(base, ped_child, ped, t) end
+        if solo_codex then place_codex_rail(base, ped_child, ped, t) end
         -- END SOLO SINGLE ROOT
     end
 
@@ -1057,8 +1104,13 @@ function M.render_petpedia(stage, pool, vm)
         local label = ped_child("CodexGrid", name .. "Label")
         local hit_area = ped_child("CodexGrid", name .. "Hit")
         if label then
-            label.bgColor = enabled and C_SEC_CREAM or C_BTN_DISABLED
-            label.fontColor = enabled and C_ORANGE_INK or C_BTN_DISABLED_INK
+            if solo_codex then
+                label.bgColor = enabled and C_DEX_PAGE_BTN or C_DEX_PAGE_DIS
+                label.fontColor = enabled and C_PLATE_NATIVE or C_DEX_PAGE_DIS_INK
+            else
+                label.bgColor = enabled and C_SEC_CREAM or C_BTN_DISABLED
+                label.fontColor = enabled and C_ORANGE_INK or C_BTN_DISABLED_INK
+            end
         end
         if hit_area then hit_area:SetActive(enabled) end
     end
@@ -1067,7 +1119,7 @@ function M.render_petpedia(stage, pool, vm)
     local sel = ped.selected or items[1]
     -- BEGIN SOLO SINGLE ROOT
     local gallery_tags
-    if ped.unlock_rounds then
+    if solo_codex then
         local keep, hero = {}, sel and gallery_tag("codex_preview:", sel)
         gallery_tags = {}
         for i, entry in ipairs(items) do
@@ -1077,7 +1129,7 @@ function M.render_petpedia(stage, pool, vm)
         if hero then keep[hero] = true end
         pool.begin_frame("petpedia", keep)
         if sel then
-            pool.place(hero, sel.art_id, sel.art_kind, common.COORDS.codex_preview_x, common.COORDS.codex_preview_y, {scale = 2.35})
+            pool.place(hero, sel.art_id, sel.art_kind, -456, 278, {scale = 1.75})
         end
     else
     -- END SOLO SINGLE ROOT
@@ -1093,7 +1145,7 @@ function M.render_petpedia(stage, pool, vm)
     local row, col, tier = 0, 0, nil
     local capacity = petpedia.PAGE_SIZE
     -- BEGIN SOLO SINGLE ROOT
-    if ped.unlock_rounds then capacity = petpedia.TIER_PAGE_SIZE end
+    if solo_codex then capacity = petpedia.TIER_PAGE_SIZE end
     -- END SOLO SINGLE ROOT
     for i = 1, capacity do
         local it = items[i]
@@ -1107,14 +1159,14 @@ function M.render_petpedia(stage, pool, vm)
             if ped.tier_rows then
                 local cell = ped.item_cells[i]
                 local x, y = GALLERY_COLUMNS_X[cell.col], common.COORDS.codex_tier_rows_y[cell.row]
-                set_rect(hit_area, x, y, 204, 54)
+                set_rect(hit_area, x, y, 368, 60)
                 if lbl then
                     local selected = sel.id == it.id and sel.art_kind == it.art_kind
-                    set_rect(lbl, x + 44, y, 112, 42)
+                    set_rect(lbl, x + 28, y, 224, 42)
                     lbl.text, lbl.bgColor = it.name, C_CLEAR
                     lbl.fontColor = selected and C_CARD_SEL or C_TEXT_CREAM
                 end
-                pool.place(gallery_tags[i], it.art_id, it.art_kind, x - 63, y - 1, {scale = 1.08})
+                pool.place(gallery_tags[i], it.art_id, it.art_kind, x - 134, y, {scale = it.art_kind == "food" and 1.18 or 1.24})
             else
             -- END SOLO SINGLE ROOT
                 local item_tier = it.tier or 0
@@ -1122,24 +1174,27 @@ function M.render_petpedia(stage, pool, vm)
                     row, col, tier = row + 1, 0, item_tier
                     local rh = ped_child("CodexGrid", "RowHead" .. row)
                     -- BEGIN SOLO SINGLE ROOT
-                    if ped.unlock_rounds then set_rect(opt(base, "RowDieBg" .. row), -106, common.COORDS.codex_grid_y[row], 620, 86) end
+                    if solo_codex then set_rect(opt(base, "RowDieBg" .. row), 56, SOLO_GRID_Y[row], 900, 94) end
                     -- END SOLO SINGLE ROOT
                     ivis(opt(base, "RowDieBg" .. row), true)
                     ivis(rh, true)
                     if rh then rh.text = TIER_DICE[tier] end
                     -- BEGIN SOLO SINGLE ROOT
-                    if ped.unlock_rounds then ivis(rh, false) end
+                    if solo_codex then ivis(rh, false) end
                     -- END SOLO SINGLE ROOT
                 end
                 col = col + 1
                 local cx, cy = common.COORDS.codex_grid_x[col], common.COORDS.codex_grid_y[row]
+                -- BEGIN SOLO SINGLE ROOT
+                if solo_codex then cx, cy = SOLO_GRID_X[col], SOLO_GRID_Y[row] end
+                -- END SOLO SINGLE ROOT
                 if lbl then
                     lbl:SetAnchoredPosition(cx, cy - 27)
                     lbl.text = it.name or it.id
                     lbl.bgColor = sel.id == it.id and sel.art_kind == it.art_kind and C_CARD_SEL or C_CLEAR
                     -- BEGIN SOLO SINGLE ROOT
-                    if ped.unlock_rounds then
-                        set_rect(lbl, cx, cy - 27, 120, 32)
+                    if solo_codex then
+                        set_rect(lbl, cx, cy - 28, 180, 32)
                         lbl.fontColor = sel.id == it.id and sel.art_kind == it.art_kind and C_CARD_SEL or C_TEXT_CREAM
                         lbl.bgColor = C_CLEAR
                     end
@@ -1147,14 +1202,14 @@ function M.render_petpedia(stage, pool, vm)
                 end
                 if hit_area then hit_area:SetAnchoredPosition(cx, cy) end
                 -- BEGIN SOLO SINGLE ROOT
-                if ped.unlock_rounds then set_rect(hit_area, cx, cy, 110, 84) end
+                if solo_codex then set_rect(hit_area, cx, cy, 190, 88) end
                 -- END SOLO SINGLE ROOT
                 local tag = "codex_" .. i
                 -- BEGIN SOLO SINGLE ROOT
                 if gallery_tags then tag = gallery_tags[i] end
                 -- END SOLO SINGLE ROOT
                 pool.place(tag, it.art_id or it.id, it.art_kind,
-                    cx, cy + 11, {scale = 1.24, mirrored = false})
+                    cx, cy + (solo_codex and 12 or 11), {scale = solo_codex and 1.28 or 1.24, mirrored = false})
             -- BEGIN SOLO SINGLE ROOT
             end
             -- END SOLO SINGLE ROOT
@@ -1173,7 +1228,7 @@ function M.render_petpedia(stage, pool, vm)
     local page_info = ped_child("CodexGrid", "PageInfo")
     if page_info then page_info.text = string.format("第 %d / %d 页", ped.page or 1, ped.total_pages or 1) end
     -- BEGIN SOLO SINGLE ROOT
-    if ped.unlock_rounds and page_info then page_info.fontColor = C_TEXT_CREAM end
+    if solo_codex and page_info then page_info.fontColor = C_DEX_TAB_INK end
     -- END SOLO SINGLE ROOT
 
     local detail_stats = ped_child("CodexGrid", "DetailStats")
@@ -1185,11 +1240,13 @@ function M.render_petpedia(stage, pool, vm)
         if hit_area then hit_area:SetActive(show_levels) end
         ivis(label, show_levels)
         if label and show_levels then
-            label.bgColor = lv == level and C_ORANGE_BTN or C_SEC_CREAM
-            label.fontColor = lv == level and C_PRIMARY_INK or C_ORANGE_INK
-            -- BEGIN SOLO SINGLE ROOT
-            if ped.unlock_rounds then label.fontColor = C_TEXT_INK end
-            -- END SOLO SINGLE ROOT
+            if solo_codex then
+                label.bgColor = lv == level and C_ORANGE_FLAT or C_DEX_TRIGGER_BG
+                label.fontColor = lv == level and C_TEXT_INK or C_DEX_TAB_INK
+            else
+                label.bgColor = lv == level and C_ORANGE_BTN or C_SEC_CREAM
+                label.fontColor = lv == level and C_PRIMARY_INK or C_ORANGE_INK
+            end
         end
     end
     ivis(detail_stats, sel ~= nil)
@@ -1207,73 +1264,133 @@ function M.render_petpedia(stage, pool, vm)
         local tval = ped_child("CodexGrid", "DetailTierVal")
         local cico = ped_child("CodexGrid", "DetailCoinIcon")
         local cval = ped_child("CodexGrid", "DetailCoinVal")
-        if dh then
-            dh:SetAnchoredPosition(has_cost and 280 or 310, 46)
-            if dh.SetSizeDelta then dh:SetSizeDelta(has_cost and 132 or 192, 38) end
-            dh.text = sel.name or ""
-            -- BEGIN SOLO SINGLE ROOT
-            if ped.unlock_rounds then dh.fontColor = C_TEXT_CREAM end
-            -- END SOLO SINGLE ROOT
-        end
-        if tval then
-            tval:SetAnchoredPosition(has_cost and 376 or 448, 46)
-            if tval.SetSizeDelta then tval:SetSizeDelta(has_cost and 52 or 56, 34) end
-            tval.text = t_txt
-            pcall(function() tval.bgColor = t_col; tval.fontColor = C_TEXT_CREAM end)
-            ivis(tval, true)
-        end
-        if cico then
-            cico:SetAnchoredPosition(418, 46)
-            ivis(cico, has_cost and not is_free)
-        end
-        if cval then
-            ivis(cval, has_cost)
-            if has_cost then
-                cval:SetAnchoredPosition(is_free and 444 or 454, 46)
-                if cval.SetSizeDelta then cval:SetSizeDelta(48, 34) end
-                cval.text = is_free and "免费" or tostring(sel.cost)
-                -- BEGIN SOLO SINGLE ROOT
-                if ped.unlock_rounds then cval.fontColor = C_TEXT_CREAM end
-                -- END SOLO SINGLE ROOT
-            end
-        end
         local show_detail_stats = detail_slot ~= nil and has_base_unit_stats(sel)
         if team_front then vis(team_front, show_detail_stats) end
-        if show_detail_stats then
-            place_codex_badges(detail_slot, 346, 6, CODEX_DETAIL_HIDE, -114, 0, 32, -66, 0, 30, 28, sel.attack, sel.health)
-            if detail_stats then
-                detail_stats:SetAnchoredPosition(390, 6)
-                if detail_stats.SetSizeDelta then detail_stats:SetSizeDelta(176, 36) end
+        if solo_codex then
+            -- BEGIN SOLO SINGLE ROOT
+            if dh then
+                set_rect(dh, -318, 326, 156, 38)
+                dh.text, dh.fontColor = sel.name or "", C_PLATE_NATIVE
             end
+            if show_detail_stats then
+                place_codex_badges(detail_slot, -192, 326, CODEX_DETAIL_HIDE, -22, 0, 30, 22, 0, 29, 27, sel.attack, sel.health)
+                set_rect(tval, -118, 326, 52, 34)
+                if cico then cico:SetAnchoredPosition(-76, 326); ivis(cico, has_cost and not is_free) end
+                set_rect(cval, -46, 326, 42, 34)
+                set_rect(detail_stats, 42, 326, 124, 34)
+            else
+                if detail_slot then vis(detail_slot, false) end
+                set_rect(tval, -204, 326, 64, 34)
+                if cico then cico:SetAnchoredPosition(-156, 326); ivis(cico, has_cost and not is_free) end
+                set_rect(cval, -124, 326, 46, 34)
+                set_rect(detail_stats, 4, 326, 196, 34)
+            end
+            if tval then
+                tval.text = t_txt
+                pcall(function() tval.bgColor = t_col; tval.fontColor = C_TEXT_CREAM end)
+                ivis(tval, true)
+            end
+            if cval then
+                ivis(cval, has_cost)
+                if has_cost then
+                    cval.text = is_free and "免费" or tostring(sel.cost)
+                    cval.fontColor = C_PLATE_NATIVE
+                end
+            end
+            if detail_stats then
+                detail_stats.text = sel.trigger_label or ""
+                pcall(function() detail_stats.bgColor = C_DEX_TRIGGER_BG; detail_stats.fontColor = C_GOLD_BADGE_TXT end)
+            end
+            local preview = petpedia.build_preview(sel, level, sel.attack)
+            local showed_preview = render_petpedia_preview(stage, pool, preview, true)
+            local skills_n = ped_child("CodexGrid", "DetailSkills")
+            if skills_n then
+                if showed_preview then
+                    set_rect(skills_n, -114, 252, 564, 96)
+                else
+                    set_rect(skills_n, 55, 252, 902, 96)
+                end
+                pcall(function() skills_n.bgColor = C_CLEAR; skills_n.fontColor = C_TEXT_CREAM end)
+                if show_levels and type(sel.desc) == "table" then
+                    local lines = {}
+                    for lv = 1, 3 do
+                        local d = petpedia.strip_leading_trigger(sel.desc[lv] or sel.desc[1] or "", sel.trigger_label)
+                        local mark = lv == level and "▶ " or "  "
+                        lines[lv] = mark .. "等级 " .. lv .. "：" .. common.normalize_stat_text(d)
+                    end
+                    skills_n.text = table.concat(lines, "\n")
+                else
+                    local desc = sel.desc and (sel.desc[level] or sel.desc[1]) or sel.desc_lv1
+                    local body = petpedia.strip_leading_trigger(desc or "", sel.trigger_label)
+                    if not showed_preview then
+                        local kw = sel.keyword_hint or petpedia.keyword_hint_for(sel)
+                        if kw and kw ~= "" then body = body .. "\n" .. kw end
+                    end
+                    skills_n.text = common.normalize_stat_text(body)
+                end
+            end
+            -- END SOLO SINGLE ROOT
         else
-            if detail_slot then vis(detail_slot, false) end
-            if detail_stats then
-                detail_stats:SetAnchoredPosition(346, 6)
-                if detail_stats.SetSizeDelta then detail_stats:SetSizeDelta(264, 36) end
+            if dh then
+                dh:SetAnchoredPosition(has_cost and 280 or 310, 46)
+                if dh.SetSizeDelta then dh:SetSizeDelta(has_cost and 132 or 192, 38) end
+                dh.text = sel.name or ""
             end
-        end
-        if detail_stats then detail_stats.text = sel.trigger_label or "" end
-        local preview = petpedia.build_preview(sel, level, sel.attack)
-        local showed_preview = render_petpedia_preview(stage, pool, preview)
-        local skills_n = ped_child("CodexGrid", "DetailSkills")
-        if skills_n then
-            local top, bottom = show_levels and -71 or -17, showed_preview and -138 or -269
-            skills_n:SetAnchoredPosition(346, (top + bottom) / 2)
-            if skills_n.SetSizeDelta then skills_n:SetSizeDelta(250, top - bottom) end
-            local desc = sel.desc and (sel.desc[level] or sel.desc[1]) or sel.desc_lv1
-            local body = petpedia.strip_leading_trigger(desc or "", sel.trigger_label)
-            if not showed_preview then
-                local kw = sel.keyword_hint or petpedia.keyword_hint_for(sel)
-                if kw and kw ~= "" then body = body .. "\n" .. kw end
+            if tval then
+                tval:SetAnchoredPosition(has_cost and 376 or 448, 46)
+                if tval.SetSizeDelta then tval:SetSizeDelta(has_cost and 52 or 56, 34) end
+                tval.text = t_txt
+                pcall(function() tval.bgColor = t_col; tval.fontColor = C_TEXT_CREAM end)
+                ivis(tval, true)
             end
-            skills_n.text = common.normalize_stat_text(body)
+            if cico then
+                cico:SetAnchoredPosition(418, 46)
+                ivis(cico, has_cost and not is_free)
+            end
+            if cval then
+                ivis(cval, has_cost)
+                if has_cost then
+                    cval:SetAnchoredPosition(is_free and 444 or 454, 46)
+                    if cval.SetSizeDelta then cval:SetSizeDelta(48, 34) end
+                    cval.text = is_free and "免费" or tostring(sel.cost)
+                end
+            end
+            if show_detail_stats then
+                place_codex_badges(detail_slot, 346, 6, CODEX_DETAIL_HIDE, -114, 0, 32, -66, 0, 30, 28, sel.attack, sel.health)
+                if detail_stats then
+                    detail_stats:SetAnchoredPosition(390, 6)
+                    if detail_stats.SetSizeDelta then detail_stats:SetSizeDelta(176, 36) end
+                end
+            else
+                if detail_slot then vis(detail_slot, false) end
+                if detail_stats then
+                    detail_stats:SetAnchoredPosition(346, 6)
+                    if detail_stats.SetSizeDelta then detail_stats:SetSizeDelta(264, 36) end
+                end
+            end
+            if detail_stats then detail_stats.text = sel.trigger_label or "" end
+            local preview = petpedia.build_preview(sel, level, sel.attack)
+            local showed_preview = render_petpedia_preview(stage, pool, preview, false)
+            local skills_n = ped_child("CodexGrid", "DetailSkills")
+            if skills_n then
+                local top, bottom = show_levels and -71 or -17, showed_preview and -138 or -269
+                skills_n:SetAnchoredPosition(346, (top + bottom) / 2)
+                if skills_n.SetSizeDelta then skills_n:SetSizeDelta(250, top - bottom) end
+                local desc = sel.desc and (sel.desc[level] or sel.desc[1]) or sel.desc_lv1
+                local body = petpedia.strip_leading_trigger(desc or "", sel.trigger_label)
+                if not showed_preview then
+                    local kw = sel.keyword_hint or petpedia.keyword_hint_for(sel)
+                    if kw and kw ~= "" then body = body .. "\n" .. kw end
+                end
+                skills_n.text = common.normalize_stat_text(body)
+            end
         end
     else
         if team_front then vis(team_front, false) end
         for _, name in ipairs({"DetailTierVal", "DetailCoinIcon", "DetailCoinVal"}) do
             ivis(ped_child("CodexGrid", name), false)
         end
-        render_petpedia_preview(stage, pool, nil)
+        render_petpedia_preview(stage, pool, nil, solo_codex)
     end
     if pool.end_frame then pool.end_frame() end
 end
@@ -1469,7 +1586,7 @@ local function sync_backdrop(stage, ov, vm, open, show_scrim)
         if open then
             vis(mscrim, false)
         else
-            local scol = vm.screen == "settlement" and common.hex(T.settle_scrim, 212) or common.hex(T.scrim, 133)
+            local scol = vm.screen == "settlement" and common.hex(T.settle_scrim, 212) or common.hex(T.dex_scrim, 160)
             common.set_plate_image(mscrim, common.ICON_ID.rect, scol)
             mscrim:SetAnchoredPosition(0, 0)
             if mscrim.SetSizeDelta then mscrim:SetSizeDelta(1760, 760) end

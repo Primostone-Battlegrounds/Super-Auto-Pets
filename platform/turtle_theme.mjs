@@ -273,6 +273,22 @@ export const PALETTE = {
   tierUnlockGlow: '#00E5FF',
   tierUnlockScrim: '#060D14',
 
+  // R12 6-tier horizontal Dex (deep ocean navy #002639 & midnight detail header #000C1B)
+  dexScrim: '#05131E',
+  dexRim: '#041522',
+  dexNavy: '#002639',
+  dexHeader: '#000C1B',
+  dexDivider: '#0E5A82',
+  dexTile: '#073046',
+  dexStage: '#092438',
+  dexTab: '#0D344D',
+  dexTabInk: '#D8EEF8',
+  dexSkillBg: '#061B2B',
+  dexTriggerBg: '#0F3A58',
+  dexPageBtn: '#134160',
+  dexPageDis: '#0B2233',
+  dexPageDisInk: '#5A7A91',
+
   // VFX & floating popups
   vfxGold: '#FFE234',
   vfxGlow: '#FFE85C',
