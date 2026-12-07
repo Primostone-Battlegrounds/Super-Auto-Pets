@@ -1437,32 +1437,36 @@ local function place_overlay_plate(ov, idx, x, y, w, h, label_node, fill, ink, p
     end
 end
 
-local function place_overlay_primary(ov, idx, x, y, w, h, prefix, label, disabled)
-    local lip = common.hex(disabled and T.cta_disabled_lip or T.orange_bevel)
-    local face = disabled and C_BTN_DISABLED or C_ORANGE_BTN
-    local layers = {}
-    local function layer(i, cy, width, height, fill, image_id)
-        local plate = render_overlay_plate(ov, idx + i, x, cy, width, height, fill, image_id)
-        if plate then layers[#layers + 1] = plate end
-    end
-    layer(0, y, w, h, C_PLATE_NATIVE)
-    layer(1, y, w - 6, h - 6, lip)
-    layer(2, y + 2, w - 8, h - 13, face)
-    if not disabled then
-        layer(3, y + math.floor(h / 2) - 9, w - 34, 3, common.hex(T.orange_highlight), common.ICON_ID.rect)
-    end
-    common.set_overlay_button_plates(prefix, layers)
-    label.bgColor = #layers > 0 and C_CLEAR or face
-    label.fontColor = disabled and C_BTN_DISABLED_INK or C_PRIMARY_INK
-    -- BEGIN SOLO SINGLE ROOT
-    if not disabled then label.fontColor = NAME_ACTION_INK end
-    -- END SOLO SINGLE ROOT
-end
-
 local function bind_modal_face(ov, prefix, label, rim, lip, face, fill, ink)
     local style = {rim = rim, lip = lip, bg = face, lbl = label, fill = fill, ink = ink, skip_icon = true}
     common.set_overlay_button_plates(prefix, {rim, lip, face, owner = ov, style = style})
     label.bgColor, label.fontColor = face and C_CLEAR or fill, ink
+end
+
+local function place_overlay_primary(ov, y, w, h, prefix, label)
+    -- BEGIN SOLO SINGLE ROOT
+    do
+        -- Settings rows and die pips own every numbered plate. The three name controls are idle.
+        local face = render_overlay_plate(ov, "NamePreviewBg", 0, y, w - 10, h - 10, C_ORANGE_FLAT, common.ICON_ID.rounded_plate_xs)
+        local rim = render_overlay_plate(ov, "BtnCycleComboIcon", 0, y, w + 2, h + 2, C_PLATE_NATIVE, common.ICON_ID.rounded_ring_lg)
+        local lip = render_overlay_plate(ov, "NameCommitIcon", 0, y, w - 4, h - 4, NAME_BORDER_DARK, common.ICON_ID.rounded_ring_md)
+        bind_modal_face(ov, prefix, label, rim, lip, face, C_ORANGE_FLAT, NAME_BATTLE_INK)
+        return
+    end
+    -- END SOLO SINGLE ROOT
+    -- BEGIN FRIEND DUEL
+    local layers = {}
+    local function layer(i, cy, width, height, fill, image)
+        local plate = render_overlay_plate(ov, i, 0, cy, width, height, fill, image)
+        if plate then layers[#layers + 1] = plate end
+    end
+    layer(4, y, w, h, C_PLATE_NATIVE)
+    layer(5, y, w - 6, h - 6, common.hex(T.orange_bevel))
+    layer(6, y + 2, w - 8, h - 13, C_ORANGE_BTN)
+    layer(7, y + math.floor(h / 2) - 9, w - 34, 3, common.hex(T.orange_highlight), common.ICON_ID.rect)
+    common.set_overlay_button_plates(prefix, layers)
+    label.bgColor, label.fontColor = #layers > 0 and C_CLEAR or C_ORANGE_BTN, C_PRIMARY_INK
+    -- END FRIEND DUEL
 end
 
 -- Two existing plates form the ink edge and paper. Standings keeps its navy scoreboard header.
@@ -1917,18 +1921,10 @@ function M.render_overlays(stage, vm, standings_open, online_lb)
             common.set_btn_vis(ov, "BtnConfirm", true)
             common.set_btn_rect(ov, "BtnConfirm", 0, close_y, 220, 48)
             common.set_ui_text(confirm_lbl, "返回", "button")
-            -- BEGIN SOLO SINGLE ROOT
-            do
-                place_overlay_plate(ov, 7, 0, close_y, 220, 48, confirm_lbl, C_ORANGE_BTN, NAME_ACTION_INK, "BtnConfirm")
-                return "settings_close", vm.settings_more == true
-            end
-            -- END SOLO SINGLE ROOT
-            -- BEGIN FRIEND DUEL
-            place_overlay_primary(ov, 4, 0, close_y, 220, 48, "BtnConfirm", confirm_lbl)
-            -- END FRIEND DUEL
+            place_overlay_primary(ov, close_y, 220, 48, "BtnConfirm", confirm_lbl)
             return "settings_close", vm.settings_more == true
         elseif show_exit then
-            place_overlay_primary(ov, 4, 0, -164, 186, 48, "BtnClose", close_lbl)
+            place_overlay_primary(ov, -164, 186, 48, "BtnClose", close_lbl)
             ov:GetChild("ModalTitle").text, gb.text, close_lbl.text = "退出游戏", EXIT_MULTI_TEXT, "知道了"
         elseif show_standings then
             style_modal_box(ov, 620, 600, 64, true)
@@ -1966,7 +1962,7 @@ function M.render_overlays(stage, vm, standings_open, online_lb)
                 empty_text = "当前为单人竞技场模式",
             })
         elseif show_guide then
-            place_overlay_primary(ov, 4, 0, -164, 186, 48, "BtnClose", close_lbl)
+            place_overlay_primary(ov, -164, 186, 48, "BtnClose", close_lbl)
             common.set_ui_text(ov:GetChild("ModalTitle"), "玩法指引", "title")
             common.set_ui_text(close_lbl, "返回", "button")
             set_rect(gb, 0, 3, 540, 215)
@@ -2080,12 +2076,7 @@ function M.render_tier_unlock(stage, pool, notice, pet_index, settings, elapsed,
         vis(caption, true)
         local done = name_button(ov, "BtnClose", {0, -250, 232, 58}, "继续经营", true)
         pcall(function() done.fontSize = 24 end)
-        -- All seven numbered plates can be occupied by the six-pip die.
-        -- Reuse the idle name-preview plate and its two action icons for the CTA.
-        local face = render_overlay_plate(ov, "NamePreviewBg", 0, -250, 222, 48, C_ORANGE_FLAT, common.ICON_ID.rounded_plate_xs)
-        local rim = render_overlay_plate(ov, "BtnCycleComboIcon", 0, -250, 234, 60, C_PLATE_NATIVE, common.ICON_ID.rounded_ring_lg)
-        local lip = render_overlay_plate(ov, "NameCommitIcon", 0, -250, 228, 54, NAME_BORDER_DARK, common.ICON_ID.rounded_ring_md)
-        bind_modal_face(ov, "BtnClose", done, rim, lip, face, C_ORANGE_FLAT, NAME_BATTLE_INK)
+        place_overlay_primary(ov, -250, 232, 58, "BtnClose", done)
     end
 end
 -- END SOLO SINGLE ROOT

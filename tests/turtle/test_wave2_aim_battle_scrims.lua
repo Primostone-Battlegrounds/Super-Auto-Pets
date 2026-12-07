@@ -69,6 +69,7 @@ local function make_node(name, x, y, w, h, children)
     function raw:SetActive(v) raw.active = v == true end
     function raw:SetVisible(v) raw.visible = v == true end
     function raw:SetAnchoredPosition(nx, ny) raw.x, raw.y = nx, ny end
+    function raw:GetAnchoredPosition() return raw.x, raw.y end
     function raw:SetSizeDelta(nw, nh) raw.w, raw.h = nw, nh end
     function raw:SetLocalScale(sx, sy, sz) raw.sx, raw.sy, raw.sz = sx, sy, sz or 1 end
     function raw:GetLocalScale() return raw.sx, raw.sy, raw.sz end
@@ -571,10 +572,24 @@ do
     eq(node("Overlays").visible, true, "ConfirmLobby opened over Settlement")
     eq(node("Overlays/Scrim").visible, true, "R8: ConfirmLobby shows Overlays/Scrim")
     eq(node("ModalScrim").visible, false, "R8: Stage/ModalScrim hidden when Overlays is open (no double-scrim!)")
+    local confirm_hit, confirm_face = node("Overlays/BtnConfirmHit"), node("Overlays/OverlayPlate6")
+    local original_y, target_y, original_fill = confirm_face.y, confirm_hit.y, confirm_face.imageColor
+    confirm_hit:fire("CursorEnter")
+    eq(confirm_face.y, original_y + common.FLAT_DOUBLE_HOVER_DY, "confirmation hover lifts its face")
+    eq(confirm_hit.y, target_y, "confirmation hover keeps its target fixed")
+    confirm_hit:fire("CursorDown")
+    eq(confirm_face.y, original_y, "press returns the lifted face to its base")
+    assert(confirm_face.imageColor ~= original_fill)
+    confirm_hit:fire("CursorExit")
+    OnUpdate(0.15)
+    eq(confirm_face.y, original_y, "exiting before release restores the face")
+    eq(confirm_face.imageColor, original_fill, "exiting before release restores the semantic colour")
     -- ScrimHit outside ModalPaper does NOT dismiss ConfirmLobby
     click(stage, "Overlays/ScrimHit", ui_ev(-540, 0))
     eq(node("Overlays").visible, true, "R8: ScrimHit must NOT dismiss destructive ConfirmLobby")
+    confirm_hit:fire("CursorEnter")
     click(stage, "Overlays/BtnCloseHit")
+    eq(confirm_face.y, original_y, "closing a modal resets hover before the shared plate is reused")
     eq(node("Overlays").visible, false, "BtnClose dismisses ConfirmLobby")
     eq(node("ModalScrim").visible, true, "R8: Stage/ModalScrim cleanly restored after ConfirmLobby closes")
 
