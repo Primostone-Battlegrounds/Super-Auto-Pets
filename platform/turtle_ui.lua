@@ -477,13 +477,11 @@ local function reset_press_pops()
 end
 
 local function get_button_parts(hit_path, is_group2)
-    local base_path = hit_path:gsub("Hit$", "")
-    if base_path == hit_path then return end
+    local parent_path, prefix = hit_path:match("^(.*)/([^/]+)Hit$")
+    if not parent_path then return end
     local find = is_group2
         and function(p) return common.find_overlay_child(stage, p) end
         or function(p) return stage:FindChild(p) end
-    local parent_path, prefix = base_path:match("^(.*)/([^/]+)$")
-    if not parent_path then return end
     local parts = common.get_button_parts(find(parent_path), prefix)
     if #parts == 0 then return end
     return parts
@@ -491,18 +489,12 @@ end
 
 local function trigger_press_pop(hit_path, is_group2)
     if not stage then return end
-    local previous = press_pops[hit_path]
-    if previous and previous.dim then
-        previous.t = 0
-        return
-    end
     local parts = get_button_parts(hit_path, is_group2)
     if not parts then return end
-    local master = FLAT_SHOP_HITS[hit_path]
-    local flat_prefix = master or parts.flat_prefix
+    local flat_prefix = FLAT_SHOP_HITS[hit_path] or parts.flat_prefix
     if flat_prefix then
-        local style
-        if not master then style = parts.style end
+        local previous = press_pops[hit_path]
+        local style = previous and previous.style or (not FLAT_SHOP_HITS[hit_path] and parts.style)
         if not common.set_flat_press(parts.parent, flat_prefix, true, style) then return end
         if hovered_button and hovered_button.path == hit_path and hovered_button.base then
             common.shift_button_parts(hovered_button.parts, hovered_button.base, 0)

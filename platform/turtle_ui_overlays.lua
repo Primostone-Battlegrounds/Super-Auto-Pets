@@ -1105,10 +1105,8 @@ function M.render_petpedia(stage, pool, vm)
         local hit_area = ped_child("CodexGrid", name .. "Hit")
         if label then
             if solo_codex then
-                local face = ped_child("CodexGrid", name .. "Bg")
-                if face then face.imageColor = enabled and C_DEX_PAGE_BTN or C_DEX_PAGE_DIS end
-                label.bgColor = C_CLEAR
-                label.fontColor = enabled and C_PLATE_NATIVE or C_DEX_PAGE_DIS_INK
+                common.apply_btn_style(opt(front, "CodexGrid"), name,
+                    enabled and C_DEX_PAGE_BTN or C_DEX_PAGE_DIS, enabled and C_PLATE_NATIVE or C_DEX_PAGE_DIS_INK)
             else
                 label.bgColor = enabled and C_SEC_CREAM or C_BTN_DISABLED
                 label.fontColor = enabled and C_ORANGE_INK or C_BTN_DISABLED_INK

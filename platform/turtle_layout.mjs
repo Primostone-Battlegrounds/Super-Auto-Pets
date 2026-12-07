@@ -449,15 +449,7 @@ function buildShopFront(soloPresentation = false) {
   const bt = LAYOUT_COORDS.shopBattle;
   const cL = LAYOUT_COORDS.shopCtxLeft;
   const cS = LAYOUT_COORDS.shopCtxSingle;
-  const flatDouble = {
-    flatDouble: true,
-    rimImage: IMG.roundedPlateMd,
-    lipImage: IMG.smallRoundedSquare,
-    bgImage: IMG.roundedPlateXs,
-    spriteMargin: 2,
-    whiteBorder: 4,
-    blackBorder: 4,
-  };
+  const flatDouble = { flatDouble: true, whiteBorder: 4, blackBorder: 4 };
   const tooltipChildren = soloPresentation ? [
     img('TipRim', [0, 0], [tip.w + 6, tip.h + 6], PALETTE.plateNative, IMG.roundedPlateMd),
     img('Paper', [0, 0], [tip.w, tip.h], PALETTE.battleStrokeBlack, IMG.smallRoundedSquare),
