@@ -655,6 +655,20 @@ async function verifySingleRootModes() {
       const frame = count => {
         for (let i = 0; i < count; i++) simSession.stepPlay(session, 1 / 60);
       };
+      const captureTooltip = async (target, tag, priced) => {
+        const hit = findControl(target);
+        const { cx, cy } = screenRect(hit);
+        assert.equal(simSession.hitPlayControl(session, cx, cy)?.Id, hit.Id, target);
+        simSession.injectPlayPointer(session, 'move', cx, cy);
+        frame(1);
+        checkPaint(shop + 'Tooltip/Header');
+        checkPaint(shop + 'Tooltip/Body');
+        if (priced) checkPaint(shop + 'Tooltip/TipCoinVal');
+        else assert.equal(painted(shop + 'Tooltip/TipCoinVal'), null);
+        await capture(tag, tag);
+        simSession.injectPlayPointer(session, 'move', 8, 8);
+        frame(1);
+      };
       const gold = () => Number(readText(hud + 'GoldVal'));
       const round = expected => assert.equal(readText(hud + 'RoundVal'), `第${expected}轮`);
       const assertMode = () => assert.ok(readText(settle + 'ModeBadge').includes(modeTitle));
@@ -729,10 +743,12 @@ async function verifySingleRootModes() {
       assert.equal(painted(overlay + 'ModalTitle'), null);
       checked('lobby_shop', hud + 'RoundVal');
 
+      await captureTooltip(offer(1), 'shop-pet-tooltip', true);
       buy(1, 1);
       checked('buy', team(1) + 'AtkVal');
       const foodBalance = gold();
       const beforeStats = [readText(team(1) + 'AtkVal'), readText(team(1) + 'HpVal')];
+      await captureTooltip(food, 'food-tooltip', true);
       click(food);
       const aim = battle + 'SkillGlow1';
       const reticle = findControl(aim);
@@ -802,6 +818,7 @@ async function verifySingleRootModes() {
       assert.equal(gold(), shopBalance);
       assert.deepEqual([readText(team(1) + 'AtkVal'), readText(team(1) + 'HpVal')], afterStats);
       checked('shop_petpedia_return', hud + 'GoldVal', team(1) + 'AtkVal');
+      await captureTooltip(team(1) + 'Hit', 'team-tooltip', true);
       clickTeam(1);
       checkPaint(shop + 'Tooltip/Header');
       clickTeam(1);
@@ -863,6 +880,13 @@ async function verifySingleRootModes() {
       click(settle + 'BtnReplayHit');
       useView('battle');
       assert.equal(readText(battle + 'PlayerTag').trim(), name);
+      const battlePet = findControl(team(1) + 'Hit');
+      const battlePetHit = () => {
+        const { cx, cy } = screenRect(battlePet);
+        return simSession.hitPlayControl(session, cx, cy)?.Id === battlePet.Id;
+      };
+      for (let i = 0; i < 240 && !battlePetHit(); i++) frame(1);
+      await captureTooltip(team(1) + 'Hit', 'battle-tooltip', false);
       click(battle + 'BtnSkipHit');
       useView('settlement');
       assert.equal(readText('Stage/Summary'), '第 1 轮');
