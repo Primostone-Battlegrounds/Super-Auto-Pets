@@ -55,6 +55,12 @@ async function captureMode(startSession, makeHelpers, sim, projection, mode, can
     assert.equal(read('PlayerTag').text, name);
     assert.equal(read('EnemyTag'), null);
     assert.equal(read('Pop4'), null);
+    const painted = h.readPaint();
+    for (const hidden of ['Stage/TopHud/GoldBg', 'Stage/TopHud/LivesBg', battle + 'EnemyRoundVal', battle + 'PlayerSide']) {
+      assert.equal(painted(hidden), null, hidden);
+    }
+    assert.equal(h.readText('Stage/TopHud/RoundVal'), '1');
+    assert.ok(painted('Stage/TopHud/RoundVal'));
   };
   const both = () => {
     for (const role of ['PlayerTag', 'EnemyTag', 'Pop4']) {
@@ -62,6 +68,12 @@ async function captureMode(startSession, makeHelpers, sim, projection, mode, can
       assert.ok(paint.textLayout.fits && paint.textLayout.visibleLineCount === 1, role);
     }
     assert.equal(h.readText(battle + 'Pop4'), 'VS');
+    for (const [name, round] of [['PlayerTag', 'Stage/TopHud/RoundVal'], ['EnemyTag', battle + 'EnemyRoundVal']]) {
+      assert.ok(h.readPaint()(round));
+      const plate = h.screenRect(h.findControl(battle + name));
+      const counter = h.screenRect(h.findControl(round));
+      assert.ok(counter.top < plate.bottom && counter.cx > plate.left && counter.cx < plate.right, round);
+    }
   };
   left();
   await save('left');
@@ -78,6 +90,8 @@ async function captureMode(startSession, makeHelpers, sim, projection, mode, can
   await save('fade');
   tick(8);
   assert.doesNotMatch(read('Pop4')?.text || '', /VS/);
+  h.checkPaint('Stage/TopHud/GoldBg');
+  h.checkPaint('Stage/TopHud/LivesBg');
   await save('play');
   h.click('Stage/TopHud/BtnLobbyHit');
   h.click('Stage2/BattleMenu/BtnBattleReplayHit');
