@@ -15,6 +15,8 @@ export async function captureFormationDrag(session, sim, { findControl, screenRe
   pointer('move', src.cx + 22, src.cy + 18);
   pointer('move', target.cx, target.cy);
   step();
+  const { canvasWidth, canvasHeight } = sim.playSnapshot(session);
+  const scale = Math.min(canvasWidth / 1280, canvasHeight / 720);
   for (let i = 1; i <= 5; i++) {
     const stem = 'Stage/TeamFront/Team' + i;
     const arrow = checkPaint(stem + '/PerkIcon');
@@ -23,6 +25,11 @@ export async function captureFormationDrag(session, sim, { findControl, screenRe
     const hit = screenRect(findControl(stem + '/Hit'));
     assert.equal(arrow.imageId, 100110);
     assert.equal(pad.imageId, 107401);
+    const stone = screenRect(findControl('Stage/UnitBases/TeamPad' + i));
+    // The five original flat stones have 96-pixel pitch and an 88-by-50 neutral face.
+    assert.ok(Math.abs(hit.cx - (canvasWidth / 2 + (2 - i) * 96 * scale)) < 1);
+    assert.ok(Math.abs(stone.cx - hit.cx) < 1 && Math.abs(stone.cy - (canvasHeight / 2 + 61 * scale)) < 1);
+    assert.ok(stone.w >= 88 * scale && stone.w <= 92 * scale && stone.h >= 50 * scale && stone.h <= 56 * scale);
     assert.ok(Math.abs(marker.cx - hit.cx) < 1 && marker.bottom > hit.cy);
   }
   const subject = findControl('Stage2/ShopDetail');
@@ -46,4 +53,87 @@ export async function captureFormationDrag(session, sim, { findControl, screenRe
   step();
   for (let i = 1; i <= 5; i++) assert.equal(readPaint()('Stage/TeamFront/Team' + i + '/PerkIcon'), null);
   assert.equal(subject.visible, false);
+}
+
+const arenaRounds = [
+  [[1, 2], 0, [2, 1], [1, 3]], [[2, 1], 0, [1, 1], [2, 4]],
+  [[2, 1], 0, 0, 0, [3, 1]], [[1, 5], 0, 0, 0, 0, [3, 1]],
+];
+const roomRounds = [
+  [0, 0, 0, [3, 1], 0, [1, 2]], [0, 0, [2, 1], 0, 0, [3, 1]],
+  [0, [3, 1], 0, [1, 1]], [[1, 1], 0, [3, 1], [1, 3]],
+];
+
+function readGauge(paint) {
+  const [rank, track] = paint.textLayout.richLines;
+  const digit = rank.runs.at(-1);
+  assert.equal(digit.color >>> 0, 0xffffc347);
+  const level = Number(digit.text);
+  const segments = track.runs.filter(run => run.text !== ' ').map(run => {
+    assert.equal(run.text, '▀');
+    return run.color >>> 0;
+  });
+  const full = segments.filter(color => color === 0xffffbe42).length;
+  assert.deepEqual(segments, Array.from({ length: level === 1 ? 2 : 3 },
+    (_, index) => index < full ? 0xffffbe42 : 0xffa66212));
+  return level + '-' + full;
+}
+
+// Release-seed routes. Each pair buys an offer into a team slot, zero rerolls the shop.
+export async function captureFormationLevels(session, sim, mode, h, useView) {
+  const shop = 'Stage/ShopFront/';
+  const team = n => 'Stage/TeamFront/Team' + n + '/';
+  const offer = n => 'Stage/OfferFront/Offer' + n + '/';
+  const seen = new Set();
+  const captures = [];
+  const tick = n => { for (let i = 0; i < n; i++) sim.stepPlay(session, 1 / 60); };
+  const capture = async tag => {
+    tick(22);
+    sim.injectPlayPointer(session, 'move', 8, 8);
+    tick(1);
+    const shot = await h.auditAndCapture('sim-' + mode + '-formation-' + tag + '-1280x720.png', mode + ' ' + tag);
+    captures.push({ ...shot, interactions: h.semanticEvidence().hits });
+  };
+  const buy = async ([slot, target]) => {
+    h.click(offer(slot) + 'Hit');
+    if (target === 1) assert.equal(h.readText(shop + 'Tooltip/Header'), '蚂蚁');
+    h.click(team(target) + 'Hit');
+    if (target !== 1) return;
+    const state = readGauge(h.checkPaint(team(1) + 'LvPill'));
+    if (seen.has(state)) return;
+    seen.add(state);
+    await capture('shop-xp-' + state);
+  };
+  h.click('Stage/LobbyFront/' + (mode === 'arena' ? 'BtnArenaHit' : 'BtnRoomHit'));
+  useView('shop');
+  h.click(shop + 'BtnCoachSkipHit');
+  const rounds = mode === 'arena' ? arenaRounds : roomRounds;
+  for (const [index, moves] of rounds.entries()) {
+    for (const move of moves) {
+      if (move === 0) h.click(shop + 'BtnRerollHit');
+      else await buy(move);
+    }
+    if (index === 0) h.startNamedBattle(mode);
+    else {
+      h.click(shop + 'BtnBattleHit');
+      useView('battle');
+      h.finishBattleCurtain();
+    }
+    const ally = readGauge(h.checkPaint(team(1) + 'LvPill'));
+    assert.equal(ally, [...seen].at(-1));
+    const read = h.readPaint();
+    const opponents = [1, 2, 3, 4, 5].map(i => read(offer(i) + 'TopLeft')).filter(Boolean);
+    assert.ok(opponents.length > 0);
+    opponents.forEach(readGauge);
+    await capture('battle-round-' + (index + 1) + '-xp-' + ally);
+    if (index === rounds.length - 1) break;
+    h.click('Stage/BattleFront/BtnSkipHit');
+    useView('settlement');
+    h.click('Stage2/SettlementFront/BtnNextRoundHit');
+    tick(25);
+    useView('shop');
+    if (index === 1) h.click('Stage2/Overlays/BtnCloseHit');
+  }
+  assert.deepEqual([...seen], ['1-0', '1-1', '2-0', '2-1', '2-2', '3-3']);
+  return captures;
 }
