@@ -293,6 +293,8 @@ function countExitRequests(session) {
     name === 'AP_StageExit' || (name === 'AP_AuthAction' && Number(values[3]) === 5)).length;
 }
 
+const soloClickedRoles = new Map();
+
 function makeHelpers(session, resolveRole, useView, currentView) {
   const hits = new Map();
   const paints = new Map();
@@ -355,7 +357,9 @@ function makeHelpers(session, resolveRole, useView, currentView) {
     simSession.injectPlayPointer(session, 'down', r.cx, r.cy);
     simSession.injectPlayPointer(session, 'up', r.cx, r.cy);
     simSession.stepPlay(session, 1 / 60);
-    hits.set(`${trail}:${c.Id}`, { path: trail, controlId: c.Id, hitId: hit.Id, ...identification });
+    const witness = { path: trail, controlId: c.Id, hitId: hit.Id, ...identification };
+    hits.set(`${trail}:${c.Id}`, witness);
+    if (identification.rolePath) soloClickedRoles.set(trail, witness);
   };
 
   const readPaint = () => {
@@ -2278,7 +2282,7 @@ const receiptPayload = {
   serverWireProfile: friendDuel ? 'release_exact_parity' : 'solo_full_turtle_local',
   serverTransport: friendDuel ? 'beyond_simulator_signal_fixture' : 'local_only',
   modes: modeReceipts,
-  ...(tooltipCorpus && { tooltipCorpus }),
+  ...(tooltipCorpus && { tooltipCorpus, soloClickedRoles: [...soloClickedRoles.values()] }),
   captures: report,
 };
 const receiptPath = path.join(outDir, 'receipt.json');
