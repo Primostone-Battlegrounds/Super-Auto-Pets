@@ -1454,7 +1454,7 @@ function M.render_tooltip_preview(tip_box, pool, preview, opts)
     end
     if ds then
         ds:SetAnchoredPosition(text_x, cy - (opts.desc_dy or (compact and 15 or 14)))
-        if ds.SetSizeDelta then ds:SetSizeDelta(text_w, compact and 38 or 56) end
+        if ds.SetSizeDelta then ds:SetSizeDelta(text_w, opts.desc_height or (compact and 38 or 56)) end
         pcall(function() ds.fontColor = opts.desc_color or C_PREVIEW_MUTED end)
         ds.text = M.normalize_stat_text(preview.desc or "")
         M.set_img_vis(ds, true)
