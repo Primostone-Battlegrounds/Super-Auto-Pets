@@ -623,14 +623,6 @@ local function tooltip_anchor(shop_vm, food_offset, height
         local sf = shop_vm.foods and shop_vm.foods[sel.index]
         if sf and not sf.auto_target then target = sel end
     end
-    -- BEGIN SOLO SINGLE ROOT
-    if shop_vm.held then
-        -- The original keeps the lifted pet's card beside the legal formation targets.
-        -- The outer right bay clears all five arrows and leaves the moving portrait unobstructed.
-        local top = coach and coach.active and coach.can_skip and 224 or 284
-        return 485, clamp(86, -18 + height / 2 + 3, top - height / 2 - 3), height
-    end
-    -- END SOLO SINGLE ROOT
     if not target then return end
     local c = common.COORDS
     local tc = tooltip_coords()
@@ -667,38 +659,6 @@ local function tooltip_anchor(shop_vm, food_offset, height
     -- END LEGACY OVERLAY
 end
 
--- BEGIN SOLO SINGLE ROOT
-local function tooltip_text(tip, has_preview)
-    local is_food = tip.kind == "food"
-    local trigger = tip.trigger_label or ""
-    local lines = {}
-    local raw_desc = (tip.desc and tip.desc[tip.level or 1]) or tip.desc_lv1 or tip.active_desc or ""
-    raw_desc = common.normalize_stat_text(raw_desc)
-    if not is_food and trigger ~= "" then
-        local stripped = common.strip_leading_trigger(raw_desc, trigger)
-        lines[#lines + 1] = trigger .. " → " .. stripped
-    elseif raw_desc ~= "" then
-        lines[#lines + 1] = raw_desc
-    end
-    if tip.live_preview and tip.live_preview ~= "" then
-        lines[#lines + 1] = common.normalize_stat_text(tip.live_preview)
-    end
-    if tip.trigger_exhausted then
-        lines[#lines + 1] = "本回合触发次数已用完"
-    elseif tip.triggers_remaining and tip.triggers_used and tip.triggers_used > 0 then
-        lines[#lines + 1] = string.format("本回合剩余触发：%d/%d",
-            tip.triggers_remaining, tip.trigger_limit)
-    end
-    local perk = tip.perk
-    local perk_in_preview = has_preview and tip.preview and tip.preview.kind == "perk" and perk and tip.preview.id == perk.id
-    if perk and perk.desc and perk.desc ~= "" and not perk_in_preview then
-        lines[#lines + 1] = "装备：" .. (perk.name or "") .. " · " .. common.normalize_stat_text(perk.desc)
-    elseif not has_preview and tip.keyword_hint and tip.keyword_hint ~= "" then
-        lines[#lines + 1] = common.normalize_stat_text(tip.keyword_hint)
-    end
-    return lines
-end
--- END SOLO SINGLE ROOT
 
 local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset
     -- BEGIN SOLO SINGLE ROOT
@@ -720,14 +680,14 @@ local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset
     -- BEGIN SOLO SINGLE ROOT
     solo_style = true
     if tip then
-        lines = tooltip_text(tip, has_preview)
+        lines = tooltip_layout.text(tip, has_preview)
         body_h, preview_desc_h, height = tooltip_layout.measure(lines, tip.preview)
         if battle_tip then
             x = clamp(battle_x or 0, -466, 466)
             y = math.min(252 - height / 2, math.max(10 + height / 2, 136))
         end
         if shop_vm then
-            x, y, height, columns, inline_tier = tooltip_anchor(shop_vm, food_offset, height, coach, body_h, preview_desc_h)
+            x, y, height, columns, inline_tier = tooltip_layout.anchor(tooltip_anchor, shop_vm, food_offset, height, coach, body_h, preview_desc_h)
             if columns then width, main_x = tc.w * 2, -tc.w / 2 end
         end
     end
@@ -793,21 +753,9 @@ local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset
     local cico, cval = opt(tip_box, "TipCoinIcon"), opt(tip_box, "TipCoinVal")
 
     if solo_style then
-        common.set_ui_text(hdr, tip.name or "")
-        pcall(function() hdr.fontColor = C.tip_title end)
-        hdr:SetAnchoredPosition(main_x + (inline_tier and 11 or has_price and -4 or 0), top - 19)
-        if hdr.SetSizeDelta then hdr:SetSizeDelta(inline_tier and 136 or has_price and 168 or 196, 32) end
-        ivis(hdr, true)
-        if tval then
-            local show_lv = not is_food and tip.level ~= nil and (is_team or battle_tip ~= nil)
-            local tier_label = show_lv and (t_txt .. " Lv" .. tostring(tip.level)) or t_txt
-            common.set_ui_text(tval, tier_label, "value")
-            tval:SetAnchoredPosition(main_x - (inline_tier and 77 or 0), top - (inline_tier and 19 or 48))
-            if tval.SetSizeDelta then tval:SetSizeDelta(inline_tier and 36 or show_lv and 84 or 48, 24) end
-            tval.bgColor = C.tip_tier_bg
-            pcall(function() tval.fontColor = C.tip_body end)
-            ivis(tval, true)
-        end
+        -- BEGIN SOLO SINGLE ROOT
+        tooltip_layout.render_heading(hdr, tval, tip, t_txt, battle_tip, has_price, top, main_x, inline_tier, C)
+        -- END SOLO SINGLE ROOT
         ivis(cico, has_price and not is_free)
         ivis(cval, has_price)
         if has_price then
@@ -1265,6 +1213,30 @@ local function render_drag_subject(stage, pool, drag, item, is_server)
     end
 end
 
+function M.begin_drag(app, candidate, is_server)
+    -- BEGIN SOLO SINGLE ROOT
+    if not is_server and candidate.kind ~= "food" then
+        app.set_shop_hover(candidate.kind, candidate.index)
+        candidate.inspection = {held = true, tooltip = app.view_model().shop.tooltip}
+    end
+    -- END SOLO SINGLE ROOT
+    if app.clear_shop_hover then app.clear_shop_hover() end
+end
+
+local function render_held_card(stage, sf, pool, use_vm, drag)
+    local inspecting = false
+    -- BEGIN SOLO SINGLE ROOT
+    inspecting = drag.inspection ~= nil
+    if inspecting then render_tooltip(stage, sf, pool, drag.inspection, 0, use_vm.coach) end
+    -- END SOLO SINGLE ROOT
+    if sf and not inspecting then
+        local tb = opt(sf, "Tooltip")
+        vis(tb, false)
+        common.render_tooltip_preview(tb, pool, nil)
+    end
+
+end
+
 function M.render_drag_preview(stage, pool, vm, drag, show_fb)
     if not stage or not drag then return end
     local use_vm = vm or last_vm
@@ -1278,16 +1250,7 @@ function M.render_drag_preview(stage, pool, vm, drag, show_fb)
     local can_sell_drag = drag.kind == "team" and src_item and not src_item.empty
     local is_targeted_food = drag.kind == "food" and src_item and not src_item.empty and not src_item.auto_target
 
-    local inspecting = false
-    -- BEGIN SOLO SINGLE ROOT
-    inspecting = drag.inspection ~= nil
-    if inspecting then render_tooltip(stage, sf, pool, drag.inspection, 0, use_vm.coach) end
-    -- END SOLO SINGLE ROOT
-    if sf and not inspecting then
-        local tb = opt(sf, "Tooltip")
-        vis(tb, false)
-        common.render_tooltip_preview(tb, pool, nil)
-    end
+    render_held_card(stage, sf, pool, use_vm, drag)
 
     -- Targeted single-pet food stays anchored on its stone pad and projects Steam-style aim reticles + dot arc.
     if is_targeted_food then

@@ -81,4 +81,64 @@ function M.measure(lines, preview)
     return body_h, desc_h, 66 + body_h + (preview and 28 + desc_h or 0)
 end
 
+
+function M.anchor(standard, shop_vm, food_offset, height, coach, body_h, preview_h)
+    if shop_vm.held then
+        -- The original keeps the lifted pet's card beside the legal formation targets.
+        -- The outer right bay clears all five arrows and leaves the moving portrait unobstructed.
+        local top = coach and coach.active and coach.can_skip and 224 or 284
+        return 485, math.max(-18 + height / 2 + 3, math.min(86, top - height / 2 - 3)), height
+    end
+    return standard(shop_vm, food_offset, height, coach, body_h, preview_h)
+end
+
+function M.render_heading(hdr, tval, tip, t_txt, battle_tip, has_price, top, main_x, inline_tier, C)
+    common.set_ui_text(hdr, tip.name or "")
+    pcall(function() hdr.fontColor = C.tip_title end)
+    hdr:SetAnchoredPosition(main_x + (inline_tier and 11 or has_price and -4 or 0), top - 19)
+    if hdr.SetSizeDelta then hdr:SetSizeDelta(inline_tier and 136 or has_price and 168 or 196, 32) end
+    common.set_img_vis(hdr, true)
+    if tval then
+        local show_lv = tip.kind ~= "food" and tip.level ~= nil and (tip.kind == "team" or battle_tip ~= nil)
+        local tier_label = show_lv and (t_txt .. " Lv" .. tostring(tip.level)) or t_txt
+        common.set_ui_text(tval, tier_label, "value")
+        tval:SetAnchoredPosition(main_x - (inline_tier and 77 or 0), top - (inline_tier and 19 or 48))
+        if tval.SetSizeDelta then tval:SetSizeDelta(inline_tier and 36 or show_lv and 84 or 48, 24) end
+        tval.bgColor = C.tip_tier_bg
+        pcall(function() tval.fontColor = C.tip_body end)
+        common.set_img_vis(tval, true)
+    end
+end
+
+function M.text(tip, has_preview)
+    local is_food = tip.kind == "food"
+    local trigger = tip.trigger_label or ""
+    local lines = {}
+    local raw_desc = (tip.desc and tip.desc[tip.level or 1]) or tip.desc_lv1 or tip.active_desc or ""
+    raw_desc = common.normalize_stat_text(raw_desc)
+    if not is_food and trigger ~= "" then
+        local stripped = common.strip_leading_trigger(raw_desc, trigger)
+        lines[#lines + 1] = trigger .. " → " .. stripped
+    elseif raw_desc ~= "" then
+        lines[#lines + 1] = raw_desc
+    end
+    if tip.live_preview and tip.live_preview ~= "" then
+        lines[#lines + 1] = common.normalize_stat_text(tip.live_preview)
+    end
+    if tip.trigger_exhausted then
+        lines[#lines + 1] = "本回合触发次数已用完"
+    elseif tip.triggers_remaining and tip.triggers_used and tip.triggers_used > 0 then
+        lines[#lines + 1] = string.format("本回合剩余触发：%d/%d",
+            tip.triggers_remaining, tip.trigger_limit)
+    end
+    local perk = tip.perk
+    local perk_in_preview = has_preview and tip.preview and tip.preview.kind == "perk" and perk and tip.preview.id == perk.id
+    if perk and perk.desc and perk.desc ~= "" and not perk_in_preview then
+        lines[#lines + 1] = "装备：" .. (perk.name or "") .. " · " .. common.normalize_stat_text(perk.desc)
+    elseif not has_preview and tip.keyword_hint and tip.keyword_hint ~= "" then
+        lines[#lines + 1] = common.normalize_stat_text(tip.keyword_hint)
+    end
+    return lines
+end
+
 return M
