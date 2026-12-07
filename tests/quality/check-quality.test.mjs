@@ -161,7 +161,7 @@ test('zero LFS rejects pointer blobs and nested tracking attributes even with a 
 });
 
 
-test('native budgets require a matching, read-back package and reject control growth past 960', t => {
+test('native budgets require a matching readback and select the control limit by topology', t => {
   const f = fixture(t, { 'docs/readme.md': 'Fixture' });
   const dir = path.join(f.cwd, 'build');
   fs.mkdirSync(dir);
@@ -186,6 +186,10 @@ test('native budgets require a matching, read-back package and reject control gr
     const run = spawnSync(process.execPath, [tool, 'native', dir, f.base], { cwd: f.cwd, encoding: 'utf8' });
     return { status: run.status, output: run.stdout + run.stderr };
   }
+  const solo = { uiTopology: { mode: 'single-authored-root', rootCount: 1 }, overlayControlCount: 0 };
+  pass(check({ ...solo, controlCount: 1000, totalControlCount: 1000 }));
+  fail(check({ ...solo, controlCount: 1001, totalControlCount: 1001 }), /controls 1001 \(maximum 1000\)/);
+  fail(check({ ...solo, controlCount: 1000, totalControlCount: 1000, maxChildren: 49 }), /children 49/);
   pass(check({}));
   fail(check({ controlCount: 961, totalControlCount: 1921 }), /controls 961/);
   fail(check({ overlayControlCount: 961, totalControlCount: 1921 }), /controls 961/);
