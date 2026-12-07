@@ -340,7 +340,6 @@ local C_DEX_PAGE_DIS = common.hex(T.dex_page_dis)
 local C_DEX_PAGE_DIS_INK = common.hex(T.dex_page_dis_ink)
 
 local utf8_clip = common.clip_text
-
 local function set_rect(node, x, y, w, h)
     if not node then return end
     node:SetAnchoredPosition(x, y)
@@ -353,7 +352,6 @@ local RESULT_X = 232
 local INLINE_COLUMNS = {{-168, 39, 36}, {-79, 126, 38}, {65, 20, 20}, {135, 110, 36}, {5, 20, 20}, {32, 32, 36}}
 local MODAL_COLUMNS = {{-247, 39, 38}, {-122, 190, 44}, {198, 22, 22}, {250, 74, 34}, {111, 22, 22}, {143, 40, 34}}
 local RECENT_OUTCOME = {win = "胜", loss = "负", draw = "平", bye = "轮空"}
-
 local function standings_row_layout(y, columns, ...)
     for i = 1, #columns do
         local xw = columns[i]
