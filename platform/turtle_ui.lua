@@ -1242,6 +1242,12 @@ local function wire_shop_slot(path, kind, idx)
                     x = lx, y = ly, target_kind = tk, target_idx = ti,
                 }
                 if not can_preview_shop_drag(vm, candidate) then return end
+                -- BEGIN SOLO SINGLE ROOT
+                if not is_server and kind ~= "food" then
+                    app.set_shop_hover(kind, ri)
+                    candidate.inspection = {held = true, tooltip = app.view_model().shop.tooltip}
+                end
+                -- END SOLO SINGLE ROOT
                 if app.clear_shop_hover then app.clear_shop_hover() end
                 drag = candidate
                 if audio then audio.play("select", raw_client.settings.sound_enabled) end

@@ -22,7 +22,8 @@ local function check_shelf_shapes(kind, lines, preview, pager)
             assert(right <= 235 or left >= 331 or top <= 83 or bot >= 155)
             assert(not pager or right <= 396 or left >= 512 or bot >= -15)
             for i, ally in ipairs(coords.shop_team_x) do
-                assert(slots[i].empty or left >= ally + 52 or right <= ally - 52 or bot >= 132)
+                assert(slots[i].empty or left >= ally + coords.shop_team_hit_w / 2
+                    or right <= ally - coords.shop_team_hit_w / 2 or bot >= coords.shop_team_y + coords.shop_team_hit_h / 2)
             end
         end
     end

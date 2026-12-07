@@ -52,7 +52,10 @@ function M.shelf_anchor(source, slots, height, body_h, preview_h, pager)
         half = c.shop_tooltip_solo.w + 3
     end
     x = math.min(230 - half, math.max(-638 + half, source))
-    return x, c.shop_team_y + c.shop_team_hit_h / 2 + 11 + height / 2, height, columns
+    local bottom = c.shop_team_y + c.shop_team_hit_h / 2 + 2
+    local inline_tier = bottom + height + 6 > 286
+    if inline_tier then height = math.max(body_h + 44, columns and preview_h + 42 or 0) end
+    return x, bottom + 3 + height / 2, height, columns, inline_tier
 end
 
 function M.rows(line, columns)

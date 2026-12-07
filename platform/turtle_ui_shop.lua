@@ -623,6 +623,14 @@ local function tooltip_anchor(shop_vm, food_offset, height
         local sf = shop_vm.foods and shop_vm.foods[sel.index]
         if sf and not sf.auto_target then target = sel end
     end
+    -- BEGIN SOLO SINGLE ROOT
+    if shop_vm.held then
+        -- The original keeps the lifted pet's card beside the legal formation targets.
+        -- The outer right bay clears all five arrows and leaves the moving portrait unobstructed.
+        local top = coach and coach.active and coach.can_skip and 224 or 284
+        return 485, clamp(86, -18 + height / 2 + 3, top - height / 2 - 3), height
+    end
+    -- END SOLO SINGLE ROOT
     if not target then return end
     local c = common.COORDS
     local tc = tooltip_coords()
@@ -706,7 +714,7 @@ local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset
     local height = has_preview and tc.h or 134
     local body_h = has_preview and 42 or 78
     local preview_desc_h = 48
-    local x, y, lines, columns
+    local x, y, lines, columns, inline_tier
     local width, main_x = tc.w, 0
     local solo_style = false
     -- BEGIN SOLO SINGLE ROOT
@@ -719,7 +727,7 @@ local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset
             y = math.min(252 - height / 2, math.max(10 + height / 2, 136))
         end
         if shop_vm then
-            x, y, height, columns = tooltip_anchor(shop_vm, food_offset, height, coach, body_h, preview_desc_h)
+            x, y, height, columns, inline_tier = tooltip_anchor(shop_vm, food_offset, height, coach, body_h, preview_desc_h)
             if columns then width, main_x = tc.w * 2, -tc.w / 2 end
         end
     end
@@ -754,7 +762,7 @@ local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset
         common.set_plate_image(fill, common.ICON_ID.rounded_plate_xs, C.white)
         ivis(paper, true); ivis(fill, true)
         if div then
-            div:SetAnchoredPosition(main_x, top - 48)
+            div:SetAnchoredPosition(main_x, top - (inline_tier and 37 or 48))
             if div.SetSizeDelta then div:SetSizeDelta(tc.w - 32, 2) end
             div.imageColor = C.tip_divider
             ivis(div, true)
@@ -767,7 +775,8 @@ local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset
         common.set_plate_image(fill, common.ICON_ID.rounded_plate, C.parch)
         ivis(paper, true); ivis(fill, true)
     end
-    render_subject(stage, pool, tip, x + main_x, y + top)
+    local held = shop_vm and shop_vm.held
+    if not held then render_subject(stage, pool, tip, x + main_x, y + top) end
 
     local hdr = tip_box:GetChild("Header")
     local is_food = tip.kind == "food"
@@ -786,15 +795,15 @@ local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset
     if solo_style then
         common.set_ui_text(hdr, tip.name or "")
         pcall(function() hdr.fontColor = C.tip_title end)
-        hdr:SetAnchoredPosition(main_x + (has_price and -4 or 0), top - 19)
-        if hdr.SetSizeDelta then hdr:SetSizeDelta(has_price and 168 or 196, 32) end
+        hdr:SetAnchoredPosition(main_x + (inline_tier and 11 or has_price and -4 or 0), top - 19)
+        if hdr.SetSizeDelta then hdr:SetSizeDelta(inline_tier and 136 or has_price and 168 or 196, 32) end
         ivis(hdr, true)
         if tval then
             local show_lv = not is_food and tip.level ~= nil and (is_team or battle_tip ~= nil)
             local tier_label = show_lv and (t_txt .. " Lv" .. tostring(tip.level)) or t_txt
             common.set_ui_text(tval, tier_label, "value")
-            tval:SetAnchoredPosition(main_x, top - 48)
-            if tval.SetSizeDelta then tval:SetSizeDelta(show_lv and 84 or 48, 24) end
+            tval:SetAnchoredPosition(main_x - (inline_tier and 77 or 0), top - (inline_tier and 19 or 48))
+            if tval.SetSizeDelta then tval:SetSizeDelta(inline_tier and 36 or show_lv and 84 or 48, 24) end
             tval.bgColor = C.tip_tier_bg
             pcall(function() tval.fontColor = C.tip_body end)
             ivis(tval, true)
@@ -855,7 +864,7 @@ local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset
     -- END LEGACY OVERLAY
     local body = tip_box:GetChild("Body")
     if solo_style then
-        body:SetAnchoredPosition(main_x, top - 61 - body_h / 2)
+        body:SetAnchoredPosition(main_x, top - (inline_tier and 39 or 61) - body_h / 2)
         body:SetSizeDelta(tc.w - 20, body_h)
         pcall(function() body.fontColor = C.tip_body end)
     else
@@ -873,6 +882,11 @@ local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset
     } or {
         compact = true, width = 342, y = -38,
     })
+    -- BEGIN SOLO SINGLE ROOT
+    if held and not tip.preview and pool and pool.render_preview then
+        pool.render_preview(tip.art_id, tip.art_kind, {x = tc.subject_x, y = top - tc.subject_from_top, scale = 0.88})
+    end
+    -- END SOLO SINGLE ROOT
 end
 
 -- BEGIN SOLO SINGLE ROOT
@@ -1264,8 +1278,12 @@ function M.render_drag_preview(stage, pool, vm, drag, show_fb)
     local can_sell_drag = drag.kind == "team" and src_item and not src_item.empty
     local is_targeted_food = drag.kind == "food" and src_item and not src_item.empty and not src_item.auto_target
 
-    -- Auto-hide Tooltip while dragging so board and drop zones are 100% unobstructed.
-    if sf then
+    local inspecting = false
+    -- BEGIN SOLO SINGLE ROOT
+    inspecting = drag.inspection ~= nil
+    if inspecting then render_tooltip(stage, sf, pool, drag.inspection, 0, use_vm.coach) end
+    -- END SOLO SINGLE ROOT
+    if sf and not inspecting then
         local tb = opt(sf, "Tooltip")
         vis(tb, false)
         common.render_tooltip_preview(tb, pool, nil)

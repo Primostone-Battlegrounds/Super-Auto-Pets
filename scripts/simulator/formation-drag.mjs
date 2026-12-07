@@ -6,6 +6,11 @@ export async function captureFormationDrag(session, sim, { findControl, screenRe
   const target = screenRect(findControl('Stage/TeamFront/Team5/Hit'));
   const pointer = (type, x, y) => sim.injectPlayPointer(session, type, x, y);
   const step = () => sim.stepPlay(session, 1 / 60);
+  pointer('move', src.cx, src.cy);
+  step();
+  const tip = 'Stage/ShopFront/Tooltip/';
+  const name = checkPaint(tip + 'Header').text, body = checkPaint(tip + 'Body').text;
+  assert.ok(name.trim() && body.trim());
   pointer('down', src.cx, src.cy);
   pointer('move', src.cx + 22, src.cy + 18);
   pointer('move', target.cx, target.cy);
@@ -30,6 +35,11 @@ export async function captureFormationDrag(session, sim, { findControl, screenRe
   assert.ok(Math.abs(screenRect(silhouettes[0]).cx - src.cx) < 1);
   assert.ok(activeLayers(subject).some(node => (node.imageColor & 0xffffff) !== 0x161716));
   assert.ok(Math.abs(screenRect(subject).cx - target.cx) < 1, 'colour portrait follows the pointer');
+  assert.equal(checkPaint(tip + 'Header').text, name);
+  assert.equal(checkPaint(tip + 'Body').text, body);
+  const rim = screenRect(findControl(tip + 'TipRim'));
+  const front = screenRect(findControl('Stage/TeamFront/Team1/Hit'));
+  assert.ok(rim.left > front.right && rim.left > target.right, 'held card clears all five targets');
   await capture('formation-drag', '五个合法空槽和拖起源位剪影');
   pointer('move', src.cx, src.cy + (target.cy - src.cy) * 0.5);
   pointer('up', 8, 8);

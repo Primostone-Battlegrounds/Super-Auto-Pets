@@ -14,7 +14,7 @@ export function shelfGeometry(session, helpers, source) {
   const painted = readPaint();
   assert.ok(edge(card, target) >= -1, 'tooltip left its source column: ' + source);
   const gap = (card.bottom - target.top) / scale;
-  assert.ok(gap >= 6 && gap <= 198, 'tooltip vertical gap: ' + source + ' ' + gap);
+  assert.ok(gap >= 6 && gap <= 219, 'tooltip vertical gap: ' + source + ' ' + gap);
   assert.ok(card.left >= 0 && card.right <= session.runtime.canvasWidth && card.bottom >= 0
     && card.top <= session.runtime.canvasHeight, 'tooltip leaves the viewport');
   for (const name of ['Header', 'TipTierVal', 'TipCoinVal', 'Body', 'PreviewName', 'PreviewDesc']) {
