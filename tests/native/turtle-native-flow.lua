@@ -485,8 +485,11 @@ local function play_mode(new_context, mode, lobby_hit)
     local paused_elapsed = view().battle.elapsed_ms
     context:frame(0.2)
     assert(view().battle.paused and view().battle.elapsed_ms == paused_elapsed)
-    tap(BATTLE .. "BtnSpeedHit")
-    assert(view().battle.speed == 2 and text(BATTLE .. "BtnSpeedLabel"):find("2x", 1, true))
+    for _, speed in ipairs({2, 3, 1, 2}) do
+        tap(BATTLE .. "BtnSpeedHit")
+        assert(view().battle.speed == speed and text(BATTLE .. "BtnSpeedLabel"):find(speed .. "x", 1, true))
+        assert(view().battle.elapsed_ms == paused_elapsed and view().battle.paused, "speed alone must not resume a paused battle")
+    end
     tap(BATTLE .. "BtnNextHit")
     assert(not view().battle.auto_play and text(BATTLE .. "BtnNextLabel") == "自动关")
     assert(text(BATTLE .. "BtnPauseLabel") == "步进")

@@ -20,7 +20,7 @@ import {
   buildTurtleSoloLayout, OVERLAY_WIDGET_BUDGET_CAP, SOLO_WIDGET_BUDGET_CAP, TOTAL_WIDGET_BUDGET_CAP,
   turtleSoloControlPath, WIDGET_BUDGET_CAP,
 } from '../platform/turtle_layout.mjs';
-import { waitPlayback, checkOpeningKeys, checkTransportLayout, finishOpeningCurtain } from './simulator/battle-controls.mjs';
+import { waitPlayback, checkOpeningKeys, checkInfinityPixels, checkTransportLayout, cycleSpeedWhilePaused, finishOpeningCurtain } from './simulator/battle-controls.mjs';
 import { soloInputCoverage } from './simulator/solo-input-coverage.mjs';
 import { verifySecondaryNavigation } from './simulator/secondary-navigation.mjs';
 import { verifyPetpediaRoutes } from './simulator/petpedia-routes.mjs';
@@ -874,14 +874,14 @@ async function verifySingleRootModes() {
       checkPaint(team(1) + 'AtkVal');
       checkTransportLayout(session, simSession, { findControl, screenRect, checkPaint });
       await capture('battle', 'Battle and its player controls');
+      await checkInfinityPixels(report.at(-1), simRoot);
       frame(15);
       click(battle + 'BtnPauseHit');
       assert.equal(readText(battle + 'BtnPauseLabel'), '继续');
       frame(15);
       assert.equal(readText(battle + 'BtnPauseLabel'), '继续');
       await capture('battle-paused', 'Battle paused');
-      click(battle + 'BtnSpeedHit');
-      assert.equal(readText(battle + 'BtnSpeedLabel'), '2x 速');
+      cycleSpeedWhilePaused(click, readText);
       click(battle + 'BtnNextHit');
       assert.equal(readText(battle + 'BtnNextLabel'), '自动关');
       assert.equal(readText(battle + 'BtnPauseLabel'), '步进');

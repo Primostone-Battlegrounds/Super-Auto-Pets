@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import path from 'node:path';
+import { createRequire } from 'node:module';
 
 const keys = ['Prev', 'Pause', 'Next', 'Speed', 'Skip'];
 const root = 'Stage/BattleFront/Btn';
@@ -20,15 +22,19 @@ export function checkOpeningKeys(session, sim, findControl, screenRect, readPain
     assert.notEqual(sim.hitPlayControl(session, rect.cx, rect.cy)?.Id, hit.Id);
     for (const layer of (key === 'Next' ? ['Bg', 'Label', 'Symbol'] : ['Bg', 'Label', 'Icon', 'Mark'])) assert.equal(painted(path + layer), null);
   }
-}
-export function finishOpeningCurtain(session, simSession, findControl, preserveOpening = false) {
-    const cover = findControl('Stage2/Overlays/ScrimHit');
-    assert.equal(cover.active, true, 'the admitted match should start closing the old page immediately');
-    for (let i = 0; i < 30 && cover.active; i++) simSession.stepPlay(session, 1 / 60);
-    assert.equal(cover.active, false, 'the curtain must clear the scene');
-    if (!preserveOpening) waitPlayback(session, simSession, findControl);
+  const skip = screenRect(findControl(root + 'SkipHit'));
+  sim.injectPlayPointer(session, 'down', skip.cx, skip.cy);
+  sim.injectPlayPointer(session, 'up', skip.cx, skip.cy);
+  assert.equal(findControl(root + 'SkipHit').active, false);
 }
 
+export function finishOpeningCurtain(session, simSession, findControl, preserveOpening = false) {
+  const cover = findControl('Stage2/Overlays/ScrimHit');
+  assert.equal(cover.active, true, 'the admitted match should start closing the old page immediately');
+  for (let i = 0; i < 30 && cover.active; i++) simSession.stepPlay(session, 1 / 60);
+  assert.equal(cover.active, false, 'the curtain must clear the scene');
+  if (!preserveOpening) waitPlayback(session, simSession, findControl);
+}
 
 export function checkTransportLayout(session, sim, helpers) {
   const { canvasWidth, canvasHeight } = sim.playSnapshot(session);
@@ -52,4 +58,28 @@ export function checkTransportLayout(session, sim, helpers) {
       assert.deepEqual(['Icon', 'Mark'].map(part => helpers.checkPaint(path + part).imageId), expected[index]);
     }
   });
+}
+
+export function cycleSpeedWhilePaused(click, readText) {
+  for (const speed of [2, 3, 1, 2]) {
+    click(root + 'SpeedHit');
+    assert.equal(readText(root + 'SpeedLabel'), speed + 'x 速');
+    assert.equal(readText(root + 'PauseLabel'), '继续');
+  }
+}
+
+
+// The central stroke and both open counters distinguish a painted infinity from tofu or two touching circles.
+export async function checkInfinityPixels(shot, simulatorRoot) {
+  const { createCanvas, loadImage } = createRequire(path.join(simulatorRoot, 'package.json'))('@napi-rs/canvas');
+  const image = await loadImage(shot.outPath);
+  const scale = Math.min(image.width / 1280, image.height / 720);
+  const ctx = createCanvas(image.width, image.height).getContext('2d');
+  ctx.drawImage(image, 0, 0);
+  const y = Math.round(image.height / 2 - (360 - 73) * scale);
+  const row = ctx.getImageData(0, y, image.width, 1).data;
+  for (const [offset, stroke] of [[-27, true], [-14, false], [0, true], [14, false], [26, true]]) {
+    const x = Math.round(image.width / 2 + offset * scale) * 4;
+    assert.equal(Math.min(row[x], row[x + 1], row[x + 2]) >= 220, stroke, 'infinity stroke at ' + offset);
+  }
 }
