@@ -21,12 +21,15 @@ function M.menu_icon(hud, in_shop, solo)
     if icon.imageId ~= sprite then icon:SetImage(Enum.ImageSource.StaticReference, sprite) end
 end
 
-function M.draw_win_cup(parent, name, x, y, visible)
+function M.draw_win_cup(parent, name, x, y, visible, scale)
     local handles, foot, bowl = opt(parent, name .. "Handles"), opt(parent, name .. "Foot"), opt(parent, name)
     if not handles or not foot or not bowl then return end
-    handles:SetAnchoredPosition(x, y + 3); foot:SetAnchoredPosition(x, y - 7); bowl:SetAnchoredPosition(x, y + 9)
+    scale = scale or 1
+    handles:SetAnchoredPosition(x, y + 3 * scale); handles:SetSizeDelta(28 * scale, 12 * scale)
+    foot:SetAnchoredPosition(x, y - 7 * scale); foot:SetSizeDelta(15 * scale, 10 * scale)
+    bowl:SetAnchoredPosition(x, y + 9 * scale)
     if bowl.SetImage and Enum and Enum.ImageSource then bowl:SetImage(Enum.ImageSource.StaticReference, 100002) end
-    bowl:SetSizeDelta(20, 26); bowl.imageColor = common.hex("#EFA312")
+    bowl:SetSizeDelta(20 * scale, 26 * scale); bowl.imageColor = common.hex("#EFA312")
     ivis(handles, visible); ivis(foot, visible); ivis(bowl, visible)
 end
 

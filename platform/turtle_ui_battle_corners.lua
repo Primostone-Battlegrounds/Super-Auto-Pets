@@ -22,7 +22,7 @@ local function counter(icon, label, value, x, y, size)
     show(label, value ~= nil)
     if value == nil then return end
     box(icon, x, y, size, size)
-    box(label, x, y, 42, 40)
+    box(label, x + 4, y - 2, 42, 40)
     label.text, label.fontSize, label.minimumFontSize = tostring(value), 18, 18
     label.fontColor, label.enableOutline, label.outlineColor = white, true, ink
     align(label, "Middle")
@@ -43,7 +43,7 @@ local function draw_metrics(stage, front, config, snapshot, start)
     counter(metric:GetChild(config.round), metric:GetChild(config.round_value), snapshot.round, x, y, 34)
     x = x + STEP
     counter(metric:GetChild(config.wins), metric:GetChild(config.win_value), snapshot.wins, x, y, 28)
-    markers.draw_win_cup(metric, config.wins, x, y, snapshot.wins ~= nil)
+    markers.draw_win_cup(metric, config.wins, x, y, snapshot.wins ~= nil, 1.17)
     if snapshot.wins ~= nil then x = x + STEP end
     local life_root = config.enemy and front or stage
     local heart = life_root:GetChild(config.heart)
