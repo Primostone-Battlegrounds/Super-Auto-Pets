@@ -1,26 +1,13 @@
 -- Native shop tier and price markers, plus the handled HUD trophy shared with battle.
 local common = require("turtle_ui_common")
 local opt, ivis = common.opt_child, common.set_img_vis
+local viewport = require("turtle_ui_viewport")
 local M = {}
 
 function M.restore_count(node, size, align, ink)
     node.fontSize, node.minimumFontSize, node.enableOutline = size, 16, false
     node.fontColor = ink
     if Enum and Enum.TextHorizontalAlignment then node.horizontalAlignment = Enum.TextHorizontalAlignment[align] end
-end
-
-function M.canvas_half_size()
-    if not game or not game.GetUICanvasSize then return 640, 360 end
-    local width, height = game.GetUICanvasSize()
-    if not width or not height or width <= 0 or height <= 0 then return 640, 360 end
-    local scale = math.min(width / 1280, height / 720)
-    return width / (2 * scale), height / (2 * scale)
-end
-
-function M.battle_extra_height(mode, solo)
-    if not solo or mode ~= "battle" and mode ~= "settlement" then return 0 end
-    local _, half_height = M.canvas_half_size()
-    return half_height - 360
 end
 
 function M.menu_icon(hud, in_shop, solo)
@@ -33,7 +20,7 @@ function M.menu_icon(hud, in_shop, solo)
         local x, y = 598, -1
         if not in_shop then
             sprite = 100001
-            local half_w, half_h = M.canvas_half_size()
+            local half_w, half_h = viewport.half_size()
             x, y = half_w - 42, half_h - 361
         end
         common.set_btn_pos(hud, "BtnLobby", x, y, 50)

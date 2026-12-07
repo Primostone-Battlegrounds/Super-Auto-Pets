@@ -1158,12 +1158,12 @@ do
     eq(bush_l.x, -440, "split-biome battle confines left mowed stripe to left half")
     local original_canvas = game.GetUICanvasSize
     game.GetUICanvasSize = function() return 1280, 960 end
-    common.set_meadow_mode(stage, "battle", false, matchup, require("turtle_ui_markers").battle_extra_height("battle", true))
+    common.set_meadow_mode(stage, "battle", false, matchup, true)
     assert(sprites[1].h / 2 >= 480, "the battle sky covers the taller viewport")
     assert(sprites[2].y - sprites[2].h / 2 <= -480, "the opponent ground reaches the lower edge")
     eq(sprites[2].y + sprites[2].h / 2, 22, "the opponent horizon stays at its original height")
     game.GetUICanvasSize = original_canvas
-    common.set_meadow_mode(stage, "battle", false, matchup, require("turtle_ui_markers").battle_extra_height("battle", true))
+    common.set_meadow_mode(stage, "battle", false, matchup, true)
     eq(sprites[1].h, 760, "resizing back to 16:9 restores the original sky")
     common.set_meadow_mode(stage, "shop", false, matchup)
     assert(road.visible, "returning to the shop needs the original shelf road")

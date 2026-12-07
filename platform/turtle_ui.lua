@@ -577,7 +577,7 @@ local function project(vm)
         press_overlay, press_settings_more, press_battle_menu = active_overlay, vm.settings_more, vm.battle_menu_open
     end
     if last_screen == "battle" and scr ~= "battle" and scr ~= "settlement" and audio then audio.stop() end
-    common.set_meadow_mode(stage, scr, naming, vm.battle, require("turtle_ui_markers").battle_extra_height(scr, vm.solo_presentation))
+    common.set_meadow_mode(stage, scr, naming, vm.battle, vm.solo_presentation)
     if scr ~= "battle" then
         stage:SetAnchoredPosition(0, 0)
         if ui_battle.reset_world_shake then ui_battle.reset_world_shake(stage) end
