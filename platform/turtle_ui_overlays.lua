@@ -938,18 +938,10 @@ local function render_petpedia_preview(stage, pool, preview, solo)
         return shown
     end
     -- END SOLO SINGLE ROOT
-    tip_box:SetAnchoredPosition(346, -204)
-    if tip_box.SetSizeDelta then tip_box:SetSizeDelta(268, 130) end
+    set_rect(tip_box, 346, -204, 268, 130)
     local shown = common.render_tooltip_preview(tip_box, pool, preview, {y = 0, width = 268, height = 130})
-    local name, desc = opt(tip_box, "PreviewName"), opt(tip_box, "PreviewDesc")
-    if name then
-        name:SetAnchoredPosition(41, 44)
-        if name.SetSizeDelta then name:SetSizeDelta(178, 30) end
-    end
-    if desc then
-        desc:SetAnchoredPosition(41, -17)
-        if desc.SetSizeDelta then desc:SetSizeDelta(178, 92) end
-    end
+    set_rect(opt(tip_box, "PreviewName"), 41, 44, 178, 30)
+    set_rect(opt(tip_box, "PreviewDesc"), 41, -17, 178, 92)
     return shown
 end
 
@@ -1420,19 +1412,18 @@ local function hide_overlay_plates(ov)
         common.set_overlay_button_plates(prefix)
     end
     common.clear_flat_btn_state("NameCommit")
-    common.clear_flat_btn_state("BtnClose")
-    common.clear_flat_btn_state("BtnConfirm")
     for i = 1, 7 do
         ivis(opt(ov, "OverlayPlate" .. i), false)
     end
 end
 
 local function render_overlay_plate(ov, idx, x, y, w, h, fill, image_id)
-    local plate = idx and opt(ov, "OverlayPlate" .. idx)
+    if type(idx) == "number" then idx = "OverlayPlate" .. idx end
+    local plate = idx and opt(ov, idx)
     if plate then
         common.set_plate_image(plate, image_id or common.ICON_ID.rounded_plate, fill)
         set_rect(plate, x, y, w, h)
-        ivis(plate, true)
+        vis(plate, true)
     end
     return plate
 end
@@ -1470,21 +1461,22 @@ local function place_overlay_primary(ov, idx, x, y, w, h, prefix, label, disable
     -- END SOLO SINGLE ROOT
 end
 
+local function bind_modal_face(ov, prefix, label, rim, lip, face, fill, ink)
+    local style = {rim = rim, lip = lip, bg = face, lbl = label, fill = fill, ink = ink, skip_icon = true}
+    common.set_overlay_button_plates(prefix, {rim, lip, face, owner = ov, style = style})
+    label.bgColor, label.fontColor = face and C_CLEAR or fill, ink
+end
+
 -- Two existing plates form the ink edge and paper. Standings keeps its navy scoreboard header.
 local function style_modal_box(ov, w, h, header_h, standings)
-    local paper = opt(ov, "ModalPaper")
-    set_rect(paper, 0, 0, w, h)
-    common.set_plate_image(paper, common.ICON_ID.rounded_plate_md, standings and C_SETTLE_DRAWER or NAME_BORDER_DARK)
-    ivis(paper, true)
+    local plate = common.ICON_ID.rounded_plate_md
+    render_overlay_plate(ov, "ModalPaper", 0, 0, w, h, standings and C_SETTLE_DRAWER or NAME_BORDER_DARK, plate)
     local hy = math.floor((h - header_h) / 2)
-    local inset = opt(ov, "ModalHeaderBg")
     if standings then
-        set_rect(inset, 0, hy, w, header_h)
+        render_overlay_plate(ov, "ModalHeaderBg", 0, hy, w, header_h, C_SETTLE_HEADER, plate)
     else
-        set_rect(inset, 0, 0, w - 8, h - 8)
+        render_overlay_plate(ov, "ModalHeaderBg", 0, 0, w - 8, h - 8, C_PARCHMENT, plate)
     end
-    common.set_plate_image(inset, common.ICON_ID.rounded_plate_md, standings and C_SETTLE_HEADER or C_PARCHMENT)
-    ivis(inset, true)
     local title = opt(ov, "ModalTitle")
     if title then
         ivis(title, true)
@@ -1736,8 +1728,7 @@ local function render_team_name(stage, ov, picker, busy)
     set_rect(commit, x, y - 1, w - 24, h - 12)
     pcall(function() commit.fontSize = busy and 26 or 40 end)
     local commit_ink = available and NAME_BATTLE_INK or NAME_DISABLED_INK
-    local swords = opt(ov, "NameCommitIcon")
-    if swords then ivis(swords, false) end
+    ivis(opt(ov, "NameCommitIcon"), false)
     local plate7, rim7, lip7 = place_naming_double_btn(ov, tbl, 7, x, y, w, h, commit,
         available and NAME_ORANGE_FLAT or NAME_DISABLED,
         available and NAME_BORDER_DARK or NAME_BORDER_DIS,
@@ -1745,6 +1736,20 @@ local function render_team_name(stage, ov, picker, busy)
     common.set_flat_btn_state("NameCommit", available and {
         fill = NAME_ORANGE_FLAT, ink = commit_ink, bg = plate7, rim = rim7, lip = lip7, lbl = commit, skip_icon = true,
     } or nil)
+end
+
+local function style_decision(ov, gb, close_lbl, confirm_lbl, danger)
+    local function decision_button(idx, x, prefix, label, fill, ink)
+        local rim = render_overlay_plate(ov, idx, x, -164, 188, 50, C_PLATE_NATIVE, common.ICON_ID.rounded_plate_md)
+        local lip = render_overlay_plate(ov, idx + 1, x, -164, 182, 44, NAME_BORDER_DARK, common.ICON_ID.small_rounded_square)
+        local face = render_overlay_plate(ov, idx + 2, x, -164, 176, 38, fill, common.ICON_ID.rounded_plate_xs)
+        bind_modal_face(ov, prefix, label, rim, lip, face, fill, ink)
+    end
+    decision_button(1, -118, "BtnClose", close_lbl, C_SEC_CREAM, C_TEXT_INK)
+    decision_button(4, 118, "BtnConfirm", confirm_lbl, danger and C_BTN_DANGER or C_ORANGE_FLAT,
+        danger and C_TEXT_CREAM or NAME_BATTLE_INK)
+    set_rect(gb, 0, 4, 548, 202)
+    if Enum and Enum.TextVerticalAlignment then gb.verticalAlignment = Enum.TextVerticalAlignment.Middle end
 end
 
 function M.render_overlays(stage, vm, standings_open, online_lb)
@@ -1803,21 +1808,7 @@ function M.render_overlays(stage, vm, standings_open, online_lb)
     if show_confirm or show_solo_exit then
         common.set_btn_rect(ov, "BtnClose", -118, -164, 186, 48)
         common.set_btn_rect(ov, "BtnConfirm", 118, -164, 186, 48)
-        local function decision_button(idx, x, prefix, label, fill, ink)
-            local rim = render_overlay_plate(ov, idx, x, -164, 188, 50, C_PLATE_NATIVE, common.ICON_ID.rounded_plate_md)
-            local lip = render_overlay_plate(ov, idx + 1, x, -164, 182, 44, NAME_BORDER_DARK, common.ICON_ID.small_rounded_square)
-            local face = render_overlay_plate(ov, idx + 2, x, -164, 176, 38, fill, common.ICON_ID.rounded_plate_xs)
-            common.set_overlay_button_plates(prefix, {rim, lip, face})
-            common.set_flat_btn_state(prefix, {rim = rim, lip = lip, bg = face, lbl = label,
-                fill = fill, ink = ink, skip_icon = true})
-            label.bgColor, label.fontColor = face and C_CLEAR or fill, ink
-        end
-        decision_button(1, -118, "BtnClose", close_lbl, C_SEC_CREAM, C_TEXT_INK)
-        local danger = show_abandon or show_solo_exit
-        decision_button(4, 118, "BtnConfirm", confirm_lbl, danger and C_BTN_DANGER or C_ORANGE_FLAT,
-            danger and C_TEXT_CREAM or NAME_BATTLE_INK)
-        set_rect(gb, 0, 4, 548, 202)
-        if Enum and Enum.TextVerticalAlignment then gb.verticalAlignment = Enum.TextVerticalAlignment.Middle end
+        style_decision(ov, gb, close_lbl, confirm_lbl, show_abandon or show_solo_exit)
     end
     if show_abandon then
         ov:GetChild("ModalTitle").text = "放弃本局"
@@ -2093,20 +2084,10 @@ function M.render_tier_unlock(stage, pool, notice, pet_index, settings, elapsed,
         pcall(function() done.fontSize = 24 end)
         -- All seven numbered plates can be occupied by the six-pip die.
         -- Reuse the idle name-preview plate and its two action icons for the CTA.
-        local function tier_layer(name, width, height, image, fill)
-            local layer = opt(ov, name)
-            set_rect(layer, 0, -250, width, height)
-            common.set_plate_image(layer, image, fill)
-            vis(layer, true)
-            return layer
-        end
-        local face = tier_layer("NamePreviewBg", 222, 48, common.ICON_ID.rounded_plate_xs, C_ORANGE_FLAT)
-        local rim = tier_layer("BtnCycleComboIcon", 234, 60, common.ICON_ID.rounded_ring_lg, C_PLATE_NATIVE)
-        local lip = tier_layer("NameCommitIcon", 228, 54, common.ICON_ID.rounded_ring_md, NAME_BORDER_DARK)
-        done.bgColor, done.fontColor = face and C_CLEAR or C_ORANGE_FLAT, NAME_BATTLE_INK
-        common.set_overlay_button_plates("BtnClose", {rim, lip, face})
-        common.set_flat_btn_state("BtnClose", {rim = rim, lip = lip, bg = face, lbl = done,
-            fill = C_ORANGE_FLAT, ink = NAME_BATTLE_INK, skip_icon = true})
+        local face = render_overlay_plate(ov, "NamePreviewBg", 0, -250, 222, 48, C_ORANGE_FLAT, common.ICON_ID.rounded_plate_xs)
+        local rim = render_overlay_plate(ov, "BtnCycleComboIcon", 0, -250, 234, 60, C_PLATE_NATIVE, common.ICON_ID.rounded_ring_lg)
+        local lip = render_overlay_plate(ov, "NameCommitIcon", 0, -250, 228, 54, NAME_BORDER_DARK, common.ICON_ID.rounded_ring_md)
+        bind_modal_face(ov, "BtnClose", done, rim, lip, face, C_ORANGE_FLAT, NAME_BATTLE_INK)
     end
 end
 -- END SOLO SINGLE ROOT
