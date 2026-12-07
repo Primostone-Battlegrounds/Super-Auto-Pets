@@ -17,6 +17,12 @@ function M.canvas_half_size()
     return width / (2 * scale), height / (2 * scale)
 end
 
+function M.battle_extra_height(mode, solo)
+    if not solo or mode ~= "battle" and mode ~= "settlement" then return 0 end
+    local _, half_height = M.canvas_half_size()
+    return half_height - 360
+end
+
 function M.menu_icon(hud, in_shop, solo)
     local icon = opt(hud, "BtnLobbyIcon")
     if not icon or not icon.SetImage or not Enum or not Enum.ImageSource then return end
