@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 
 const keys = ['Prev', 'Pause', 'Next', 'Speed', 'Skip'];
 const root = 'Stage/BattleFront/Btn';
+const content = paint => paint.textLayout.richLines.flatMap(line => line.runs.map(run => run.text)).join('');
 
 export function waitPlayback(session, sim, findControl) {
   const hit = findControl(root + 'PauseHit');
@@ -14,7 +15,7 @@ export function waitPlayback(session, sim, findControl) {
 export function checkOpeningKeys(session, sim, findControl, screenRect, readPaint) {
   const painted = readPaint();
   const versus = painted('Stage/BattleFront/Pop4');
-  if (versus) assert.equal(versus.text, 'VS');
+  if (versus) assert.equal(content(versus), 'VS');
   for (const key of keys) {
     const path = root + key;
     const hit = findControl(path + 'Hit'), rect = screenRect(hit);
@@ -52,7 +53,7 @@ export function checkTransportLayout(session, sim, helpers) {
     assert.ok(helpers.checkPaint(path + 'Label').textLayout.fits);
     if (key === 'Next') {
       const glyph = helpers.checkPaint(path + 'Symbol');
-      assert.equal(glyph.textLayout.richLines[0].runs.map(run => run.text).join(''), '∞');
+      assert.equal(content(glyph), '∞');
       assert.equal(glyph.textLayout.visibleLineCount, 1);
     } else {
       assert.deepEqual(['Icon', 'Mark'].map(part => helpers.checkPaint(path + part).imageId), expected[index]);
