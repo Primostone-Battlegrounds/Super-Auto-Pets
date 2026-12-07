@@ -330,15 +330,15 @@ export const textHeight = (fontSize, lines = 1) => Math.ceil(1.5 * fontSize * li
 
 export function cupParts(name, x, y) {
   return [
-    img(name + 'Handles', [x, y + 3], [27, 13], '#C77D00', IMG.ring),
-    img(name + 'Foot', [x, y - 6], [15, 10], '#C77D00', IMG.triangle),
-    img(name, [x, y + 3], [18, 13], '#F9B921', IMG.smallRoundedSquare),
+    img(name + 'Handles', [x, y + 3], [28, 12], '#C77D00', IMG.ring),
+    img(name + 'Foot', [x, y - 7], [15, 10], '#C77D00', IMG.triangle),
+    img(name, [x, y + 9], [20, 26], '#EFA312', IMG.circle, { bottomFill: 0.5 }),
   ];
 }
 
 export function shelfDie(name) {
-  return txt(name, [-30, 54], [34, 34], '●', 9, '#211D19', {
-    background: '#FFFEF8', minFontSize: 9, backgroundOpacity: 1,
+  return txt(name, [-30, 54], [36, 36], '●', 8, '#211D19', {
+    background: '#FFFEF8', minFontSize: 8, backgroundOpacity: 1,
   });
 }
 

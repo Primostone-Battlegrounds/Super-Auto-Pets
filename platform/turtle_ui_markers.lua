@@ -6,9 +6,9 @@ local M = {}
 function M.draw_win_cup(parent, name, x, y, visible)
     local handles, foot, bowl = opt(parent, name .. "Handles"), opt(parent, name .. "Foot"), opt(parent, name)
     if not handles or not foot or not bowl then return end
-    handles:SetAnchoredPosition(x, y + 3); foot:SetAnchoredPosition(x, y - 6); bowl:SetAnchoredPosition(x, y + 3)
-    if bowl.SetImage and Enum and Enum.ImageSource then bowl:SetImage(Enum.ImageSource.StaticReference, 106003) end
-    bowl:SetSizeDelta(18, 13); bowl.imageColor = common.hex("#F9B921")
+    handles:SetAnchoredPosition(x, y + 3); foot:SetAnchoredPosition(x, y - 7); bowl:SetAnchoredPosition(x, y + 9)
+    if bowl.SetImage and Enum and Enum.ImageSource then bowl:SetImage(Enum.ImageSource.StaticReference, 100002) end
+    bowl:SetSizeDelta(20, 26); bowl.imageColor = common.hex("#EFA312")
     ivis(handles, visible); ivis(foot, visible); ivis(bowl, visible)
 end
 
@@ -26,8 +26,8 @@ function M.price(lbl, coin_ico, cost, is_coach, die, tier, colors)
         ivis(lbl, not die or n ~= 3)
     end
     if die then
-        die:SetAnchoredPosition(-30, 54); die:SetSizeDelta(34, 34)
-        die.fontSize, die.minimumFontSize, die.enableOutline = 9, 9, false
+        die:SetAnchoredPosition(-30, 54); die:SetSizeDelta(36, 36)
+        die.fontSize, die.minimumFontSize, die.enableOutline = 8, 8, false
         die.bgColor, die.fontColor = colors.white, colors.ink
         die.text = SHELF_DICE[tonumber(tier)] or SHELF_DICE[1]
         ivis(die, true)

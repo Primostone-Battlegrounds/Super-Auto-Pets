@@ -658,7 +658,7 @@ test('Shop dice, price exceptions and both battle trophies have independent nati
   for (const root of [...product('Offer'), ...product('Food')]) {
     const die = root + (root.includes('/Food') ? '/TierDie' : '/TopLeft');
     assert.ok(turtleSoloControlPath(projection, 'shop', die));
-    assert.deepEqual(projection.nodes[die].size, [34, 34]);
+    assert.deepEqual(projection.nodes[die].size, [36, 36]);
     assert.equal(projection.nodes[die].text.background, '#FFFEF8');
     assert.ok(turtleSoloControlPath(projection, 'shop', root + '/TopRight'));
     assert.equal(projection.nodes[root + '/CoinIcon'], undefined);
@@ -668,6 +668,7 @@ test('Shop dice, price exceptions and both battle trophies have independent nati
       const pieces = ['', 'Handles', 'Foot'].map(part => turtleSoloControlPath(projection, view, root + part));
       assert.ok(pieces.every(Boolean));
       assert.equal(new Set(pieces).size, 3);
+      assert.equal(projection.nodes[root].bottomFill, 0.5);
     }
   }
   assert.equal(projection.nodes['Stage/ShopFront/ShelfSign'].text.content, '<b>Shop</b>');
