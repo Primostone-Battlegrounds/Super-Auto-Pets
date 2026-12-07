@@ -13,6 +13,7 @@ import {
   TOTAL_WIDGET_BUDGET_CAP,
   WIDGET_BUDGET_CAP,
   buildTurtleLayout,
+  buildTurtleOverlayLayout,
   buildTurtleSoloLayout,
   countLayoutMetrics,
   turtleSoloControlPath,
@@ -690,4 +691,40 @@ test('The solo result action uses the same dark ink on orange as the shop', () =
   const background = projection.nodes['Stage2/SettlementFront/BtnNextRoundBg'].colour;
   assert.equal(result.colour, shop.colour);
   assert.ok((luminance(background) + 0.05) / (luminance(result.colour) + 0.05) >= 4.5);
+});
+
+test('single-player button families cover every authored action and preserve the flat master', () => {
+  const { projection } = buildTurtleSoloLayout(turtleInterface, turtleScript);
+  const panels = [
+    ['Stage/LobbyFront', ['Arena', 'Room', 'Continue', 'Abandon', 'Codex', 'Settings', 'Guide', 'Exit']],
+    ['Stage/TopHud', ['Codex', 'Standings', 'Settings', 'Lobby']],
+    ['Stage/ShopFront', ['Reroll', 'Battle', 'CtxAction'], ['CtxPrimary', 'FoodNext', 'CoachSkip']],
+    ['Stage/BattleFront', [], ['Prev', 'Pause', 'Next', 'Speed', 'Skip']],
+    ['Stage2/SettlementFront', ['Replay', 'NextRound', 'FastForward', 'ToLobby']],
+    ['Stage2/PetpediaFront/CodexTabs', ['Close']],
+    ['Stage2/PetpediaFront/CodexGrid', ['PrevPage', 'NextPage']],
+    ['Stage2/BattleMenu', ['BattleReplay', 'BattleLobby']],
+  ];
+  const layouts = [
+    buildTurtleLayout(turtleInterface, turtleScript, { friendDuel: false, soloPresentation: true }),
+    buildTurtleOverlayLayout(undefined, { inlineResults: true, soloPresentation: true }),
+  ];
+  for (const [path, layered, compact = []] of panels) {
+    const panel = at(layouts[path.startsWith('Stage2/') ? 1 : 0], path);
+    const names = panel.children.map(node => /^Btn(.+)Hit$/.exec(node.name)?.[1]).filter(Boolean);
+    assert.deepEqual(names.sort(), [...layered, ...compact].sort(), path);
+    for (const name of layered) {
+      const prefix = path + '/Btn' + name;
+      const hit = at(layouts[path.startsWith('Stage2/') ? 1 : 0], prefix + 'Hit');
+      const parts = ['Rim', 'Lip', 'Bg'].map(suffix => projection.nodes[prefix + suffix]);
+      assert.ok(parts.every(Boolean), prefix + " requires Rim, Lip and Bg");
+      assert.deepEqual(parts.map(part => part.image), [106005, 106003, 106001], prefix);
+      assert.deepEqual(parts.slice(0, 2).map(part => part.colour), ['#FFFFFF', '#080000'], prefix);
+      for (const [i, part] of parts.entries()) {
+        assert.deepEqual(part.position, hit.position, prefix);
+        if (i) assert.ok(part.size.every((value, axis) => value < parts[i - 1].size[axis]), prefix);
+      }
+      assert.ok(!projection.nodes[prefix + 'Shine'], prefix);
+    }
+  }
 });

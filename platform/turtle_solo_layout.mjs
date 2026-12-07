@@ -20,8 +20,12 @@ const AIM_IMAGES = [
 ];
 const MENU_VISUALS = {
   MenuBg: 'ModalPaper',
-  BtnBattleReplayBg: 'OverlayPlate1',
-  BtnBattleLobbyBg: 'OverlayPlate2',
+  BtnBattleReplayRim: 'OverlayPlate1',
+  BtnBattleReplayLip: 'OverlayPlate2',
+  BtnBattleReplayBg: 'OverlayPlate3',
+  BtnBattleLobbyRim: 'OverlayPlate4',
+  BtnBattleLobbyLip: 'OverlayPlate5',
+  BtnBattleLobbyBg: 'OverlayPlate6',
   BtnBattleReplayLabel: 'BtnCloseLabel',
   BtnBattleLobbyLabel: 'BtnConfirmLabel',
   BtnBattleReplayIcon: 'BtnCycleComboIcon',

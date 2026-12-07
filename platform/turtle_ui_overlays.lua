@@ -86,7 +86,7 @@ local function render_lobby_mode(front, key, label, badge_x, x, y, w, h, has_run
     if not has_run and text.SetSizeDelta then text:SetSizeDelta(156, 40) end
     -- BEGIN SOLO SINGLE ROOT
     if solo_presentation then
-        text.enableOutline = not has_run
+        text.enableOutline = false
         if has_run then
             text:SetAnchoredPosition(x - 70, y + 1)
             if text.SetSizeDelta then text:SetSizeDelta(165, 40) end
@@ -1105,7 +1105,9 @@ function M.render_petpedia(stage, pool, vm)
         local hit_area = ped_child("CodexGrid", name .. "Hit")
         if label then
             if solo_codex then
-                label.bgColor = enabled and C_DEX_PAGE_BTN or C_DEX_PAGE_DIS
+                local face = ped_child("CodexGrid", name .. "Bg")
+                if face then face.imageColor = enabled and C_DEX_PAGE_BTN or C_DEX_PAGE_DIS end
+                label.bgColor = C_CLEAR
                 label.fontColor = enabled and C_PLATE_NATIVE or C_DEX_PAGE_DIS_INK
             else
                 label.bgColor = enabled and C_SEC_CREAM or C_BTN_DISABLED

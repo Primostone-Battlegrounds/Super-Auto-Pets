@@ -473,6 +473,12 @@ function M.render_hud(stage, vm)
     if not h or (vm.screen ~= "shop" and vm.screen ~= "battle") then vis(hud, false); return end
     vis(hud, true)
     local in_shop = vm.screen == "shop"
+    -- The same target opens a return confirmation in shop and a two-action menu during battle.
+    local menu_icon = opt(hud, "BtnLobbyIcon")
+    local sprite = in_shop and common.ICON_ID.return_arrow or common.ICON_ID.battle_menu
+    if menu_icon and menu_icon.SetImage and Enum and Enum.ImageSource and menu_icon.imageId ~= sprite then
+        menu_icon:SetImage(Enum.ImageSource.StaticReference, sprite)
+    end
 
     for i = 1, #HUD_SHOP_ONLY do
         local n = opt(hud, HUD_SHOP_ONLY[i])

@@ -186,6 +186,7 @@ M.ICON_ID = {
     play = 101018,
     battle_repeat = 100174,
     battle_step = 100181,
+    return_arrow = 100166, battle_menu = 101061,
     rounded_plate_xs = 106001,
     small_rounded_square = 106003,
     rounded_plate_md = 106005,
@@ -240,7 +241,7 @@ M.STRETCH_PLATES = {
     "TopHud/WinsRim", "TopHud/WinsBg", "TopHud/RoundRim", "TopHud/RoundBg",
     "TopHud/BtnStandingsBg", "TopHud/BtnCodexBg", "TopHud/BtnSettingsBg", "TopHud/BtnLobbyBg",
     "LobbyFront/BtnRoomBg", "LobbyFront/BtnArenaBg", "LobbyFront/BtnContinueBg",
-    "LobbyFront/BtnCodexBg", "LobbyFront/BtnSettingsBg", "LobbyFront/BtnGuideBg", "LobbyFront/BtnExitBg",
+    "LobbyFront/BtnAbandonBg", "LobbyFront/BtnCodexBg", "LobbyFront/BtnSettingsBg", "LobbyFront/BtnGuideBg", "LobbyFront/BtnExitBg",
     -- BEGIN SOLO SINGLE ROOT
     "ShopFront/Tooltip/TipRim",
     -- END SOLO SINGLE ROOT
@@ -775,6 +776,8 @@ M.FLAT_DOUBLE_HOVER_DY = 7
 local flat_btn_state = {}
 
 local function is_flat_double(parent, prefix)
+    local rim = M.opt_child(parent, prefix .. "Rim")
+    if rim and rim.imageId == M.ICON_ID.rounded_plate_md then return true end
     return M.FLAT_DOUBLE_BUTTONS[prefix] == true
         and (not parent or (parent.name ~= "LobbyFront" and M.opt_child(parent, prefix .. "Shine") == nil))
 end
@@ -883,19 +886,19 @@ local function apply_flat_press_extras(p, prefix, face, ink)
     end
 end
 
-function M.set_flat_press(p, prefix, on)
-    local st = p and prefix and flat_btn_state[prefix]
+function M.set_flat_press(p, prefix, on, style)
+    local st = style or (p and prefix and flat_btn_state[prefix])
     if not st then return false end
     local c, h, t = M.opt_child, M.hex, M.THEME
     local r, l, b = st.rim or c(p, prefix .. "Rim"), st.lip or c(p, prefix .. "Lip"), st.bg or c(p, prefix .. "Bg")
     local lb, ic = st.lbl or c(p, prefix .. "Label"), c(p, prefix .. "Icon")
-    local k = on and h("#4A1500") or st.ink or h(t.battle_ink)
-    local face = on and h("#993E00") or st.fill
+    local k = on and (style and C_WHITE or h("#4A1500")) or st.ink or h(t.battle_ink)
+    local face = on and (style and h("#594B41") or h("#993E00")) or st.fill
     if r then r.imageColor = on and h("#929999") or C_WHITE end
-    if l then l.imageColor = h("#080000") end
+    if l then l.imageColor = (not on and st.lip_fill) or h("#080000") end
     if b then b.imageColor = face end
     if lb then pcall(function() lb.fontColor = k end) end
-    if ic and not st.skip_icon then ic.imageColor = k end
+    if ic and not st.skip_icon then ic.imageColor = (not on and st.icon_fill) or k end
     apply_flat_press_extras(p, prefix, face, k)
     return true
 end
@@ -921,6 +924,15 @@ end
 
 function M.get_button_parts(parent, prefix)
     local parts = button_parts(parent, prefix)
+    if is_flat_double(parent, prefix) then
+        parts.flat_prefix = prefix
+        local bg, lip = M.opt_child(parent, prefix .. "Bg"), M.opt_child(parent, prefix .. "Lip")
+        local lbl, icon = M.opt_child(parent, prefix .. "Label"), M.opt_child(parent, prefix .. "Icon")
+        if bg then
+            parts.style = {fill = bg.imageColor, ink = lbl and lbl.fontColor,
+                lip_fill = lip and lip.imageColor, icon_fill = icon and icon.imageColor}
+        end
+    end
     parts.parent = parent
     if prefix == "BtnCtxAction" then
         local icon = M.opt_child(parent, "BtnSellCoin")

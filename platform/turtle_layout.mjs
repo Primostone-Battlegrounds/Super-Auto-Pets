@@ -259,18 +259,12 @@ function buildPortraitPool() {
   return container('PortraitPool', [0, 0], [1280, 720], slots);
 }
 
+// Native flat-double master; compact labels and icon actions use 3 px seams.
+const compactAction = { flatDouble: true, whiteBorder: 3, blackBorder: 3 };
+
 function buildTopHud(projectShopTier) {
   // Parent at (0, +322); child local y = StageY - 322
   const tier = LAYOUT_COORDS.shopTier;
-  const hudFlat = {
-    flatDouble: true,
-    rimImage: IMG.roundedPlateMd,
-    lipImage: IMG.smallRoundedSquare,
-    bgImage: IMG.roundedPlateXs,
-    spriteMargin: 2,
-    whiteBorder: 3,
-    blackBorder: 3,
-  };
   const pillFill = projectShopTier ? PALETTE.hudPillFill : PALETTE.hudBadgeBg;
   const pillPlate = projectShopTier ? IMG.smallRoundedSquare : IMG.roundedPlate;
   const pillH = projectShopTier ? 50 : 52;
@@ -303,23 +297,25 @@ function buildTopHud(projectShopTier) {
     txt('RoundVal', [-172, -1], [74, 42], '第1轮', 20, PALETTE.inkText, { align: 'left', bold: projectShopTier }),
 
     // Top-right 4 flat double-bordered orange icon buttons (BtnCodexShine reclaimed)
-    ...btnIconOrange('BtnCodex', [346, -1], [50, 50], IMG.codexIcon, { ...hudFlat, iconSize: [26, 26], iconTint: PALETTE.battleInk }),
+    ...btnIconOrange('BtnCodex', [346, -1], [50, 50], IMG.codexIcon, { ...compactAction, iconSize: [26, 26], iconTint: PALETTE.battleInk }),
 
-    ...primaryPlate('BtnStandings', [443, -1], [128, 50], hudFlat),
+    ...primaryPlate('BtnStandings', [443, -1], [128, 50], compactAction),
     img('BtnStandingsRankIcon', [399, -1], [20, 20], PALETTE.battleInk, IMG.crown, { visible: false }),
     img('BtnStandingsAliveIcon', [487, -1], [21, 21], PALETTE.battleInk, IMG.aliveIcon, { visible: false }),
     txt('BtnStandingsLabel', [443, -1], [62, 36], '', 18, PALETTE.battleInk, { bold: true, visible: false }),
     hit('BtnStandingsHit', [443, -1], [128, 50]),
 
-    ...btnIconOrange('BtnSettings', [540, -1], [50, 50], IMG.settingsIcon, { ...hudFlat, iconSize: [26, 26], iconTint: PALETTE.battleInk }),
-    ...btnIconOrange('BtnLobby', [598, -1], [50, 50], IMG.lobbyIcon, { ...hudFlat, iconSize: [26, 26], iconTint: PALETTE.battleInk }),
+    ...btnIconOrange('BtnSettings', [540, -1], [50, 50], IMG.settingsIcon, { ...compactAction, iconSize: [26, 26], iconTint: PALETTE.battleInk }),
+    ...btnIconOrange('BtnLobby', [598, -1], [50, 50], IMG.exitArrow, { ...compactAction, iconSize: [26, 26], iconTint: PALETTE.battleInk }),
   ], { visible: false, active: false });
 }
 
 function buildLobbyFront(friendDuel, formalPresentation) {
+  const plates = formalPresentation ? compactAction : {};
   const orangeLabel = {
+    ...plates,
     textColour: formalPresentation ? PALETTE.primaryInk : PALETTE.lobbyButtonInk,
-    outline: formalPresentation,
+    outline: false,
   };
   return container('LobbyFront', [0, 0], [1280, 720], [
     txt('TitleText', [0, 224], [640, 116], '小动物自走棋', 64, PALETTE.titleGold, {
@@ -343,11 +339,15 @@ function buildLobbyFront(friendDuel, formalPresentation) {
       txtOpts: { visible: false, active: false },
       hitOpts: { visible: false, active: false },
     }),
-    ...pillFlat('BtnAbandon', [182, -34], [144, 50], '放弃本局', PALETTE.actionRed, PALETTE.creamText, 17, {
+    ...(formalPresentation ? btnSecondary('BtnAbandon', [182, -34], [144, 50], '放弃本局', 17, {
+      ...plates, plateTint: PALETTE.actionRed, textColour: PALETTE.creamText,
+      bgOpts: { visible: false, active: false }, txtOpts: { visible: false, active: false },
+      hitOpts: { visible: false, active: false },
+    }) : pillFlat('BtnAbandon', [182, -34], [144, 50], '放弃本局', PALETTE.actionRed, PALETTE.creamText, 17, {
       outline: true,
       txtOpts: { visible: false, active: false },
       hitOpts: { visible: false, active: false },
-    }),
+    })),
     ...(friendDuel ? [
       ...pillFlat('BtnDuel', [-248, -186], [128, 48], '好友 1v1', PALETTE.secondaryCream, PALETTE.orangeInk, 16),
     ] : []),
@@ -356,16 +356,16 @@ function buildLobbyFront(friendDuel, formalPresentation) {
     ...btnOrange('BtnCodex', [-89, -186], [162, 54], '图鉴', 20, { ...orangeLabel, labelX: -75, highlight: true }),
     ...btnOrange('BtnSettings', [90, -186], [162, 54], '设置', 20, { ...orangeLabel, labelX: 104, highlight: true }),
     img('BtnSettingsIcon', [58, -186], [22, 22], PALETTE.primaryInk, IMG.gearIcon),
-    ...btnSecondary('BtnGuide', [186, -255], [128, 50], '玩法指引', 18),
+    ...btnSecondary('BtnGuide', [186, -255], [128, 50], '玩法指引', 18, plates),
     ...btnSecondary('BtnExit', [0, -255], [230, 50], '退出游戏', 18, {
-      labelX: 12, plateTint: PALETTE.homeExit, textColour: PALETTE.primaryInk,
+      ...plates, labelX: 12, plateTint: formalPresentation ? PALETTE.secondaryCream : PALETTE.homeExit, textColour: PALETTE.primaryInk,
     }),
     img('BtnExitIcon', [-52, -255], [22, 22], PALETTE.primaryInk, IMG.exitArrow),
     txt('LobbyTip', [0, -323], [760, 34], '选择模式即可开玩，对局进度自动保存', 16, PALETTE.creamText, {
       outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 0.85,
     }),
     // Paint over both faces so Continue can borrow this inactive shine when Arena is cream.
-    img('BtnArenaShine', [0, -18], [306, 3], PALETTE.orangeHighlight, IMG.rect),
+    ...(formalPresentation ? [] : [img('BtnArenaShine', [0, -18], [306, 3], PALETTE.orangeHighlight, IMG.rect)]),
     container('LobbyIcons', [0, 0], [1280, 720], [
       img('BtnRoomIconBack', [128, -110], [25, 10], PALETTE.primaryInk, IMG.ring),
       img('BtnRoomIconFoot', [128, -119.5], [13, 11], PALETTE.primaryInk, IMG.triangle),
@@ -640,15 +640,6 @@ function buildShopDetail(soloPresentation = false) {
 }
 
 function buildSettlementFront(inlineResults) {
-  const settleFlat = {
-    flatDouble: true,
-    rimImage: IMG.roundedPlateMd,
-    lipImage: IMG.smallRoundedSquare,
-    bgImage: IMG.roundedPlateXs,
-    spriteMargin: 2,
-    whiteBorder: 3,
-    blackBorder: 3,
-  };
   return container('SettlementFront', [0, 0], [1280, 720], [
     txt('ModeBadge', [0, 214], [360, 38], '单人竞技场 第 1 轮', 18, PALETTE.creamText, {
       outline: false,
@@ -665,22 +656,22 @@ function buildSettlementFront(inlineResults) {
     img('RoundIcon', [104, 136], [24, 24], '#FFFFFF', IMG.hourglass),
 
     ...btnSecondary('BtnReplay', [-244, -220], [166, 56], '回看战斗', 18, {
-      plateTint: PALETTE.settleBtnSec, textColour: PALETTE.creamText,
+      ...(inlineResults ? compactAction : {}), plateTint: PALETTE.settleBtnSec, textColour: PALETTE.creamText,
     }),
     img('BtnReplayIcon', [-297, -220], [20, 20], PALETTE.creamText, IMG.replayIcon),
     ...btnOrange('BtnNextRound', [0, -220], [282, 58], '下一轮', 24, {
-      ...settleFlat, textColour: PALETTE.shopActionInk,
+      ...compactAction, textColour: PALETTE.shopActionInk,
     }),
     ...btnSecondary('BtnFastForward', [0, -144], [268, 48], '快进查看房间最终排行', 16, {
-      plateTint: PALETTE.settleBtnAzure, textColour: PALETTE.creamText,
+      ...(inlineResults ? compactAction : {}), plateTint: PALETTE.settleBtnAzure, textColour: PALETTE.creamText,
       bgOpts: { visible: false, active: false },
       txtOpts: { visible: false, active: false },
       hitOpts: { visible: false, active: false },
     }),
     ...btnSecondary('BtnToLobby', [244, -220], [166, 56], '返回大厅', 18, {
-      plateTint: PALETTE.settleBtnSec, textColour: PALETTE.creamText,
+      ...(inlineResults ? compactAction : {}), plateTint: PALETTE.settleBtnSec, textColour: PALETTE.creamText,
     }),
-    img('BtnToLobbyIcon', [191, -220], [20, 20], PALETTE.creamText, IMG.shopStall),
+    img('BtnToLobbyIcon', [191, -220], [20, 20], PALETTE.creamText, IMG.exitArrow),
   ], { visible: false, active: false });
 }
 
@@ -744,9 +735,13 @@ function buildPetpediaFront(soloPresentation) {
         pillFlat(`Lv${lv}`, [140 + (lv - 1) * 56, 326], [52, 36], `Lv${lv}`, PALETTE.dexTriggerBg, PALETTE.dexTabInk, 16, {
           txtOpts: { bold: true },
         })),
-      ...pillFlat('BtnPrevPage', [-168, -320], [128, 44], '‹ 上一页', PALETTE.dexPageBtn, PALETTE.plateNative, 16, { txtOpts: { bold: true } }),
+      ...btnSecondary('BtnPrevPage', [-168, -320], [128, 44], '‹ 上一页', 16, {
+        ...compactAction, plateTint: PALETTE.dexPageBtn, textColour: PALETTE.plateNative,
+      }),
       txt('PageInfo', [0, -320], [160, 38], '', 16, PALETTE.dexTabInk, { bold: true }),
-      ...pillFlat('BtnNextPage', [168, -320], [128, 44], '下一页 ›', PALETTE.dexPageBtn, PALETTE.plateNative, 16, { txtOpts: { bold: true } }),
+      ...btnSecondary('BtnNextPage', [168, -320], [128, 44], '下一页 ›', 16, {
+        ...compactAction, plateTint: PALETTE.dexPageBtn, textColour: PALETTE.plateNative,
+      }),
     ];
     const catalogCards = 2 * dieY.length;
     for (let i = 1; i <= catalogCards; i++) {
@@ -833,13 +828,16 @@ function buildPetpediaFront(soloPresentation) {
   ], { visible: false, active: false });
 }
 
-function buildBattleMenu() {
+function buildBattleMenu(soloPresentation) {
+  const plates = soloPresentation ? compactAction : {};
   return container('BattleMenu', [489, 202], [256, 136], [
     img('MenuBg', [0, 0], [256, 136], PALETTE.parchment, IMG.roundedPlate),
-    ...btnFlat('BtnBattleReplay', [0, 28], [224, 48], '重播战斗', IMG.roundedPlate, PALETTE.actionGreen, PALETTE.creamText, 19, { labelX: 13 }),
+    ...btnSecondary('BtnBattleReplay', [0, 28], [224, 48], '重播战斗', 19, {
+      ...plates, plateTint: PALETTE.actionGreen, textColour: PALETTE.creamText, labelX: 13,
+    }),
     img('BtnBattleReplayIcon', [-55, 28], [20, 20], PALETTE.creamText, IMG.replayIcon),
-    ...btnSecondary('BtnBattleLobby', [0, -28], [224, 48], '返回大厅', 19, { labelX: 13, plateTint: PALETTE.hudBadgeBg, textColour: PALETTE.inkText }),
-    img('BtnBattleLobbyIcon', [-55, -28], [20, 20], PALETTE.inkText, IMG.shopStall),
+    ...btnSecondary('BtnBattleLobby', [0, -28], [224, 48], '返回大厅', 19, { ...plates, labelX: 13, plateTint: PALETTE.hudBadgeBg, textColour: PALETTE.inkText }),
+    img('BtnBattleLobbyIcon', [-55, -28], [20, 20], PALETTE.inkText, IMG.exitArrow),
   ], { visible: false, active: false });
 }
 
@@ -988,7 +986,7 @@ export function buildTurtleOverlayLayout(interfaceName = 'AutoPetsTurtleV3Overla
     buildShopDetail(soloPresentation),
     buildPetpediaFront(soloPresentation),
     buildSettlementFront(inlineResults),
-    buildBattleMenu(),
+    buildBattleMenu(soloPresentation),
     buildOverlays(soloPresentation),
     buildStandingsTable(),
     img('StandingsCrown', [-247, LAYOUT_COORDS.standingsRowY[0]], [24, 24], PALETTE.inkText, IMG.crown, {

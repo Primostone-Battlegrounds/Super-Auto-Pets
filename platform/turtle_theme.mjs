@@ -76,7 +76,6 @@ export const IMG = {
   skipIcon: 101045,
   codexIcon: 100201,
   settingsIcon: 100161,
-  lobbyIcon: 101061,
   aliveIcon: 100146,
 
   // Verified 11 Turtle Pack single-widget food perk icons
@@ -399,7 +398,7 @@ export function primaryPlate(name, position, size, opts = {}) {
     return [
       img(`${name}Rim`, position, [rimW, rimH], PALETTE.plateNative, rimPlate, bg),
       img(`${name}Lip`, position, [lipW, lipH], PALETTE.battleStrokeBlack, lipPlate, bg),
-      img(`${name}Bg`, position, [faceW, faceH], PALETTE.orangeFlat, bgPlate, bg),
+      img(`${name}Bg`, position, [faceW, faceH], opts.plateTint ?? PALETTE.orangeFlat, bgPlate, bg),
     ];
   }
   return [
@@ -435,7 +434,8 @@ export function btnOrange(name, position, size, label, fontSize = 22, opts = {})
 
 export function btnSecondary(name, position, size, label, fontSize = 18, opts = {}) {
   return labelButton(name, position, size, label, fontSize, opts.textColour ?? PALETTE.orangeInk,
-    [img(`${name}Bg`, position, size, opts.plateTint ?? PALETTE.secondaryCream, IMG.roundedPlate, opts.bgOpts)], opts);
+    opts.flatDouble ? primaryPlate(name, position, size, { plateTint: PALETTE.secondaryCream, ...opts })
+      : [img(`${name}Bg`, position, size, opts.plateTint ?? PALETTE.secondaryCream, IMG.roundedPlate, opts.bgOpts)], opts);
 }
 
 // Top-right orange icon button. The same materials are used on the wide CTA.
