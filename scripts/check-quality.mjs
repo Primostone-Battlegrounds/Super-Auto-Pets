@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
+import { SOLO_WIDGET_BUDGET_CAP } from '../platform/turtle_solo_layout.mjs';
 import { category, components, internalEdges, isJs, isLua, luaGraph, measureJs, measureLua } from './quality/measure.mjs';
 
 const policyPath = 'scripts/quality/rules.json';
@@ -237,8 +238,9 @@ function nativeBudget(directory, revision) {
     gilBytes: gil.length,
   };
   console.log(JSON.stringify({ head, sourceTree, buildProfile: build.buildProfile, sha256: digest, ...metrics }));
+  const budgets = singleRoot ? { ...config.nativeBudgets, controls: SOLO_WIDGET_BUDGET_CAP } : config.nativeBudgets;
   for (const [metric, value] of Object.entries(metrics)) {
-    const limit = config.nativeBudgets[metric];
+    const limit = budgets[metric];
     if (!Number.isSafeInteger(limit) || limit < 1) throw new Error(`Invalid native budget rule for ${metric}`);
     if (!Number.isSafeInteger(value) || value < 1 || value > limit) {
       console.error(`Native budget failed: ${metric} ${value} (maximum ${limit})`);
