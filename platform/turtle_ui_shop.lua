@@ -473,20 +473,12 @@ function M.reset_juice(pool, stage)
     dirty_slots, ghost_placed, pending_sound, toast_dirty = {}, {}, nil, false
 end
 
-local function set_hud_menu_icon(hud, in_shop)
-    local menu_icon = opt(hud, "BtnLobbyIcon")
-    local sprite = in_shop and common.ICON_ID.return_arrow or common.ICON_ID.battle_menu
-    if menu_icon and menu_icon.SetImage and Enum and Enum.ImageSource and menu_icon.imageId ~= sprite then
-        menu_icon:SetImage(Enum.ImageSource.StaticReference, sprite)
-    end
-end
-
 function M.render_hud(stage, vm)
     local hud, h = stage:GetChild("TopHud"), vm.hud
     if not h or (vm.screen ~= "shop" and vm.screen ~= "battle") then vis(hud, false); return end
     vis(hud, true)
     local in_shop = vm.screen == "shop"
-    set_hud_menu_icon(hud, in_shop)
+    markers.menu_icon(hud, in_shop, vm.solo_presentation)
 
     for i = 1, #HUD_SHOP_ONLY do
         local n = opt(hud, HUD_SHOP_ONLY[i])
@@ -538,15 +530,15 @@ function M.render_hud(stage, vm)
             ivis(wico, true)
         end
         markers.draw_win_cup(hud, "WinsIcon", -355, -1, true)
+        markers.restore_count(wval, 22, "Middle", C.ink)
         wval:SetAnchoredPosition(-300, -1); wval:SetSizeDelta(76, 44); ivis(wval, true)
-        pcall(function() wval.fontColor = C.ink end)
         wval.text = h.wins_unknown and "—" or (h.mode == "arena"
             and string.format("%d/%d", h.wins or 0, h.max_wins or 10) or tostring(h.wins or 0))
 
         local rico, rval = opt(hud, "RoundIcon"), hud:GetChild("RoundVal")
-        if rico then rico:SetAnchoredPosition(-225, -1); ivis(rico, true) end
+        if rico then rico:SetAnchoredPosition(-225, -1); rico:SetSizeDelta(26, 26); ivis(rico, true) end
+        markers.restore_count(rval, 20, "Left", C.ink)
         rval:SetAnchoredPosition(-172, -1); rval:SetSizeDelta(74, 42); ivis(rval, true)
-        pcall(function() rval.fontColor = C.ink end)
         rval.text = string.format("第%d轮", h.round or 1)
     else
         -- In battle, TopHud/GoldBg, LivesBg, RoundIcon/Val, WinsIcon/Val are driven by turtle_ui_battle.lua!

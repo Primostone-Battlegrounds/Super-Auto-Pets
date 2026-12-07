@@ -3,12 +3,47 @@ local common = require("turtle_ui_common")
 local opt, ivis = common.opt_child, common.set_img_vis
 local M = {}
 
-function M.draw_win_cup(parent, name, x, y, visible)
+function M.restore_count(node, size, align, ink)
+    node.fontSize, node.minimumFontSize, node.enableOutline = size, 16, false
+    node.fontColor = ink
+    if Enum and Enum.TextHorizontalAlignment then node.horizontalAlignment = Enum.TextHorizontalAlignment[align] end
+end
+
+function M.canvas_half_size()
+    if not game or not game.GetUICanvasSize then return 640, 360 end
+    local width, height = game.GetUICanvasSize()
+    if not width or not height or width <= 0 or height <= 0 then return 640, 360 end
+    local scale = math.min(width / 1280, height / 720)
+    return width / (2 * scale), height / (2 * scale)
+end
+
+function M.menu_icon(hud, in_shop, solo)
+    local icon = opt(hud, "BtnLobbyIcon")
+    if not icon or not icon.SetImage or not Enum or not Enum.ImageSource then return end
+    local sprite = in_shop and common.ICON_ID.return_arrow or common.ICON_ID.battle_menu
+    if solo then
+        local height = in_shop and 26 or 4
+        icon:SetSizeDelta(in_shop and 26 or 24, height)
+        local x, y = 598, -1
+        if not in_shop then
+            sprite = 100001
+            local half_w, half_h = M.canvas_half_size()
+            x, y = half_w - 42, half_h - 361
+        end
+        common.set_btn_pos(hud, "BtnLobby", x, y, 50)
+    end
+    if icon.imageId ~= sprite then icon:SetImage(Enum.ImageSource.StaticReference, sprite) end
+end
+
+function M.draw_win_cup(parent, name, x, y, visible, scale)
     local handles, foot, bowl = opt(parent, name .. "Handles"), opt(parent, name .. "Foot"), opt(parent, name)
     if not handles or not foot or not bowl then return end
-    handles:SetAnchoredPosition(x, y + 3); foot:SetAnchoredPosition(x, y - 7); bowl:SetAnchoredPosition(x, y + 9)
+    scale = scale or 1
+    handles:SetAnchoredPosition(x, y + 3 * scale); handles:SetSizeDelta(28 * scale, 12 * scale)
+    foot:SetAnchoredPosition(x, y - 7 * scale); foot:SetSizeDelta(15 * scale, 10 * scale)
+    bowl:SetAnchoredPosition(x, y + 9 * scale)
     if bowl.SetImage and Enum and Enum.ImageSource then bowl:SetImage(Enum.ImageSource.StaticReference, 100002) end
-    bowl:SetSizeDelta(20, 26); bowl.imageColor = common.hex("#EFA312")
+    bowl:SetSizeDelta(20 * scale, 26 * scale); bowl.imageColor = common.hex("#EFA312")
     ivis(handles, visible); ivis(foot, visible); ivis(bowl, visible)
 end
 

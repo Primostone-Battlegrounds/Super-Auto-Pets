@@ -1183,7 +1183,7 @@ function client:battle_frame_view_model()
     }
     return {
         paused = self.battle_ctrl and self.battle_ctrl.paused == true,
-        battle = bvm,
+        battle = bvm, solo_presentation = not self.friend_duel,
         coach = build_coach_vm(self, nil),
         settings = self.settings,
         hud = resolve_battle_hud_overlay(ses, bvm, base_hud),
@@ -1215,7 +1215,7 @@ function client:view_model()
     local st, picker = self.settings, self:team_name_picker()
     local coach_vm = build_coach_vm(self, shop_vm)
     return {
-        screen = self.screen, effective_screen = self.settings_open and "settings" or self.screen,
+        screen = self.screen, solo_presentation = not self.friend_duel, effective_screen = self.settings_open and "settings" or self.screen,
         active_overlay = ov, settings_open = self.settings_open, settings_more = self.settings_more == true, guide_open = self.guide_open,
         exit_open = self.exit_open, confirm_lobby_open = self.confirm_lobby_open, confirm_abandon = self.confirm_abandon,
         battle_menu_open = self.battle_menu_open == true,

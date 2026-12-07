@@ -211,10 +211,11 @@ local function build_mock_root()
     add_all(ov_ch, make_btn("BtnCycleCombo"))
 
     local bf_ch = {
+        make_node("PlayerSide"), make_node("EnemySide"),
         make_node("PlayerTag"), make_node("EnemyTag"), make_node("EventText"),
         make_node("BtnPauseIcon"), make_node("BtnSpeedLabel"),
         make_node("EnemyHeartIcon"), make_node("EnemyHeartVal"),
-        make_node("EnemyWinIcon"),
+        make_node("EnemyWinIcon"), make_node("EnemyWinVal"), make_node("EnemyRoundVal"),
         make_node("EnemyRoundIcon"),
         make_node("ImpactOuter"), make_node("ImpactInner"),
         make_node("ProjCore"), make_node("ProjTrail"),

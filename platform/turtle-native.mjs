@@ -96,7 +96,7 @@ const sharedUiModules = [
   'turtle_ui_overlays',
 ];
 
-export const soloUiModules = [...sharedUiModules, 'turtle_ui_single_root', 'turtle_ui_shop_tooltip'];
+export const soloUiModules = [...sharedUiModules, 'turtle_ui_single_root', 'turtle_ui_shop_tooltip', 'turtle_ui_battle_corners'];
 
 export const uiModules = [
   'turtle_online_bridge',
