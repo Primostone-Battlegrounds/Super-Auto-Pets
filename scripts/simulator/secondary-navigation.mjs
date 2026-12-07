@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { waitPlayback } from './battle-controls.mjs';
 import { turtleSoloControlPath } from '../../platform/turtle_layout.mjs';
 
 export function verifySecondaryNavigation(startSession, makeHelpers, simSession, projection) {
@@ -40,6 +41,7 @@ export function verifySecondaryNavigation(startSession, makeHelpers, simSession,
     click('Stage/TopHud/BtnLobbyHit');
     assert.equal(readText(menu + 'BtnBattleReplayLabel'), '重播战斗');
     click(menu + 'BtnBattleReplayHit');
+    waitPlayback(session, simSession, findControl);
     click(battle + 'BtnSkipHit');
     useView('settlement');
     assert.equal(readText('Stage/Summary'), '第 1 轮');

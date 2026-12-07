@@ -88,6 +88,13 @@ local function play_mode(new_context, mode, lobby_hit)
         assert(battle.frame.poses[left.uid].dx < 0 and battle.frame.poses[right.uid].dx > 0,
             "the first paint must place both sides at their entry positions before the timeline advances")
     end
+    local function wait_playback()
+        for _ = 1, 100 do
+            if context:find(physical(BATTLE .. "BtnPauseHit")).active then return end
+            context:frame(0.05)
+        end
+        error("the five controls must enter after the opening")
+    end
     local function reveal_battle(outgoing)
         assert(view().screen == "battle" and view().battle.elapsed_ms == 0,
             "matching commits immediately at the existing opening pose")
@@ -466,6 +473,11 @@ local function play_mode(new_context, mode, lobby_hit)
     if split_scene then assert(context:find(road_path .. "/Rim").x == 450) end
     checked("name_commit_once")
 
+    for _, key in ipairs({"Prev", "Pause", "Next", "Speed", "Skip"}) do
+        hidden(BATTLE .. "Btn" .. key .. "Bg")
+        assert(not pcall(context.target, context, physical(BATTLE .. "Btn" .. key .. "Hit")))
+    end
+    wait_playback()
     local initial_elapsed = view().battle.elapsed_ms
     context:frame(0.15)
     assert(view().battle.elapsed_ms > initial_elapsed, "automatic playback must advance")
@@ -567,6 +579,7 @@ local function play_mode(new_context, mode, lobby_hit)
     tap(SETTLEMENT .. "BtnReplayHit")
     assert(text(BATTLE .. "PlayerTag"):match("^%s*(.-)%s*$") == name and view().is_replaying_battle)
     initial_entry_pose()
+    wait_playback()
     tap(BATTLE .. "BtnSkipHit")
     assert(text("Stage/Summary") == "第 1 轮" and view().completed_battles == 1,
         "round replay must not settle a second battle")
@@ -605,6 +618,7 @@ local function play_mode(new_context, mode, lobby_hit)
         tap(SHOP .. "BtnBattleHit")
         if view().screen == "battle" then
             reveal_battle(SHOP .. "BtnBattleLabel")
+            wait_playback()
             tap(BATTLE .. "BtnSkipHit")
         else
             hidden(OVERLAY .. "ScrimHit")

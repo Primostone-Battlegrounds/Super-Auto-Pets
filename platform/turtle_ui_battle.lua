@@ -802,6 +802,11 @@ function M.render(stage, pool, vm, pet_index, idle_clock, allow_inspect)
     end
     if pool.end_frame then pool.end_frame() end
 
+    -- BEGIN SOLO SINGLE ROOT
+    if opt(battle_front, "BtnPrevMark") then
+        require("turtle_ui_playback").render(battle_front, bvm, vm.battle_menu_open or vm.active_overlay)
+    else
+    -- END SOLO SINGLE ROOT
     -- 4. 5-Key Playback Bar (REWIND / PAUSE-PLAY / AUTOPLAY / SPEED / SKIP)
     local is_paused = bvm.paused == true
     local auto_on = bvm.auto_play ~= false
@@ -841,6 +846,7 @@ function M.render(stage, pool, vm, pet_index, idle_clock, allow_inspect)
     -- BEGIN SOLO SINGLE ROOT
     if pause_lbl then pause_lbl.fontColor = is_paused and C_INK or C_CREAM end
     speed_lbl.fontColor = sp > 1 and C_INK or C_CREAM
+    end
     -- END SOLO SINGLE ROOT
 
     local ev_node = battle_front:GetChild("EventText")

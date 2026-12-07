@@ -19,6 +19,7 @@ const AIM_IMAGES = [
   'ProjCore', 'Dust1', 'Dust2', 'EnemyHeartIcon', 'EnemyWinIcon',
   'EnemyRoundIcon', 'BtnPrevIcon', 'BtnPauseIcon', 'BtnNextIcon', 'BtnSkipIcon', 'AimTickSouth',
 ];
+const PLAYBACK_KEYS = ['Prev', 'Pause', 'Next', 'Speed', 'Skip'];
 const MENU_VISUALS = {
   MenuBg: 'ModalPaper',
   BtnBattleReplayRim: 'OverlayPlate1',
@@ -94,7 +95,7 @@ function pageProjection(nodes) {
   shop.push(...['West', 'East', 'North'].map(direction => tickRoot + direction));
   const sideLabels = {'Stage/TopHud/GoldVal': 'Stage/BattleFront/PlayerSide', 'Stage/TopHud/BtnStandingsLabel': 'Stage/BattleFront/EnemySide'};
   const battle = byRoot(['TopHud', 'TeamFront', 'OfferFront', 'BattleFront'].map(name => 'Stage/' + name))
-    .filter(path => !['Stage/TopHud/GoldIcon', 'Stage/TopHud/RoundBg'].includes(path) && !path.startsWith(menuIcon + '/')
+    .filter(path => nodes[path].owner !== 'playback' && !['Stage/TopHud/GoldIcon', 'Stage/TopHud/RoundBg'].includes(path) && !path.startsWith(menuIcon + '/')
       && !Object.values(sideLabels).includes(path) && !path.startsWith(tickRoot) && path !== 'Stage/TopHud/TierVal'
       && !/^Stage\/TopHud\/(?:Gold|Lives|Wins|Round)Rim$/u.test(path)
       && !/^Stage\/TeamFront\/Team[1-5]\/Hit$/u.test(path)
@@ -192,6 +193,13 @@ export function composeTurtleSoloLayout(main, secondary) {
     const target = 'OverlayChrome/RankAndAimIcons/' + name;
     staticPaths[path] = target;
     describe(path, 'standings');
+    if (index < PLAYBACK_KEYS.length) {
+      const mark = 'Btn' + PLAYBACK_KEYS[index] + 'Mark';
+      const role = 'Stage/BattleFront/' + mark;
+      logical.set(role, img(mark, [0, 0], [1, 1], '#FFFFFF', 100001, { visible: false }));
+      staticPaths[role] = target;
+      describe(role, 'playback');
+    }
     if (index < AIM_IMAGES.length) {
       const aim = 'Stage/BattleFront/' + AIM_IMAGES[index];
       staticPaths[aim] = target;
@@ -257,6 +265,7 @@ export function turtleSoloControlPath(projection, view, logicalPath) {
   if (underlayIndex >= 0) return 'Stage/PageUnderlays/Image' + (underlayIndex + 1);
   const owner = projection.nodes[logicalPath]?.owner;
   if (Object.hasOwn(projection.static, logicalPath)) {
+    if (owner === 'playback' && view !== 'battle') return null;
     return owner === 'shop_aim' && view !== 'shop' ? null : projection.static[logicalPath];
   }
   if (projection.nodes[logicalPath]) return null;
