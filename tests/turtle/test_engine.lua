@@ -218,6 +218,42 @@ test("priority uses current attack and seeded ties across sides", function()
     assert(events(result, "attack")[1].id == "strong" and result.outcome == "draw")
 end)
 
+test("summon events run self, ally and enemy layers with seeded ally ties", function()
+    local observed = {}
+    local function record(_, unit) observed[#observed + 1] = unit.id end
+    local catalog = {
+        starter = ability("start_of_battle", function(ctx) ctx:summon("arrival", 1, 1) end),
+        arrival = ability("summoned", record),
+        strong_ally = ability("friend_summoned", record),
+        tied_ally_one = ability("friend_summoned", record),
+        tied_ally_two = ability("friend_summoned", record),
+        enemy = ability("enemy_summoned", record),
+    }
+    local player = {pet("starter", 20, 20), pet("strong_ally", 10, 10),
+        pet("tied_ally_one", 7, 10), pet("tied_ally_two", 7, 10)}
+    for seed = 1, 2 do
+        observed = {}
+        local result = resolve(player, {pet("enemy", 30, 30)}, catalog, seed)
+        local ties = rng.new(seed):int(1, 2) == 1 and "tied_ally_one,tied_ally_two" or "tied_ally_two,tied_ally_one"
+        assert(table.concat(observed, ",") == "arrival,strong_ally," .. ties .. ",enemy", table.concat(observed, ","))
+        local opening = events(result, "skill", function(e) return e.strike == 0 end)
+        assert(#opening == 6 and opening[2].trigger == "summoned" and opening[6].trigger == "enemy_summoned")
+    end
+end)
+
+test("a summon layer rechecks the listeners after earlier reactions", function()
+    local catalog = {
+        starter = ability("start_of_battle", function(ctx) ctx:summon("arrival", 1, 1) end),
+        arrival = ability("summoned", function(ctx) ctx:damage(ctx:behind(), 10) end),
+        observer = ability("friend_summoned", function(ctx, unit) ctx:buff(unit, 0, 1) end),
+    }
+    local result = resolve({pet("starter", 20, 20), pet("observer", 10, 4)}, {pet("enemy", 30, 30)}, catalog)
+    local opening = events(result, "skill", function(e) return e.strike == 0 end)
+    assert(#opening == 2 and opening[2].id == "arrival", "departed listener reacted to another summon layer")
+    local faint = assert(events(result, "faint", function(e) return e.strike == 0 end)[1])
+    assert(faint.id == "observer" and faint.seq > opening[2].seq)
+end)
+
 test("offensive and defensive perks apply and consume at the correct hit", function()
     local function hit(attack, offense, defense, health)
         return resolve({pet("left", attack, 50, offense)}, {pet("right", 1, health or 50, defense)})
@@ -248,6 +284,19 @@ test("offensive and defensive perks apply and consume at the correct hit", funct
     local frame = first_damage(cake, "right").board
     assert(frame.player[1].base_atk == 1 and frame.player[1].max_health == 50
         and frame.player[1].perk == nil and frame.enemy[1].perk == "bread")
+end)
+
+test("Garlic reduces positive skill and splash damage without being consumed", function()
+    local result = resolve({pet("attacker", 5, 50, "chili")},
+        {pet("front", 1, 20), pet("target", 1, 20, "garlic")}, {
+            attacker = ability("start_of_battle", function(ctx) ctx:damage(ctx:last_enemy(), 5) end),
+        })
+    local hits = events(result, "damage", function(e) return e.id == "target" end)
+    for index, kind in ipairs({"ability", "splash"}) do
+        local hit = assert(hits[index])
+        assert(hit.kind == kind and hit.raw == 5 and hit.blocked == 2 and hit.amount == 3)
+        assert(hit.health == 20 - 3 * index and hit.board.enemy[2].perk == "garlic")
+    end
 end)
 
 test("a queued opening perk checks the holder still has it", function()

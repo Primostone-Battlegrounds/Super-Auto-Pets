@@ -89,13 +89,18 @@ local function ox(ctx, pet)
 end
 
 local function shop_ox(ctx, pet)
-    if not use_charge(pet, pet.level) then return end
+    pet.triggers_used = pet.triggers_used + 1
     pet.perk = "melon"
     ctx:buff(pet, 1, 0)
 end
 
+local function rabbit_ready(_, pet)
+    return pet.triggers_used < 3
+end
+
 local function rabbit(ctx, pet, level, payload)
-    if use_charge(pet, 3) then ctx:buff(payload.target, 0, level) end
+    pet.triggers_used = pet.triggers_used + 1
+    ctx:buff(payload.target, 0, level)
 end
 
 local function sheep(ctx, _, level)
@@ -155,12 +160,12 @@ return {
         "自身获得西瓜和 +1 攻击，每场战斗或每个商店回合限 1 次。",
         "自身获得西瓜和 +1 攻击，每场战斗或每个商店回合限 2 次。",
         "自身获得西瓜和 +1 攻击，每场战斗或每个商店回合限 3 次。",
-    }, ox, shop_ox, {ready = ox_ready}),
+    }, ox, shop_ox, {ready = ox_ready, shop_ready = ox_ready}),
     pet("rabbit", "兔子", "Rabbit", 1, 2, "friend_eats_food", {
         "使进食的己方动物额外获得 +1 生命，每轮限 3 次。",
         "使进食的己方动物额外获得 +2 生命，每轮限 3 次。",
         "使进食的己方动物额外获得 +3 生命，每轮限 3 次。",
-    }, nil, rabbit),
+    }, nil, rabbit, {shop_ready = rabbit_ready}),
     pet("sheep", "绵羊", "Sheep", 2, 2, "faint", {
         "在原位召唤两只 2/2 的 Lv1 公羊。",
         "在原位召唤两只 4/4 的 Lv1 公羊。",
