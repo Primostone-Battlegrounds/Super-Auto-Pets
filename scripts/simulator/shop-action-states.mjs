@@ -172,6 +172,8 @@ export async function captureShopActionStates(startSession, makeHelpers, simSess
       click('Stage/OfferFront/Food1/Hit');
       assert.equal(checkPaint(shop + 'Tooltip/Header').text, '面包屑');
       shelfGeometry(session, helpers, 'Stage/OfferFront/Food1/Hit');
+      assert.equal(checkPaint(shop + 'Tooltip/TipCoinVal').text, '免费');
+      assert.equal(checkPaint('Stage/OfferFront/Food1/TopRight').text, '免费');
       await capture('shop-food-page-two', shop + 'Tooltip/Header');
       simSession.stopPlay(session);
       captures.push(await captureAutoFood(startSession, makeHelpers, simSession, projection, mode, canvasId, canvas));
