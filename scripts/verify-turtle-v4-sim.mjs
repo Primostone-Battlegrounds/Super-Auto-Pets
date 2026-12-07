@@ -20,7 +20,7 @@ import {
   buildTurtleSoloLayout, OVERLAY_WIDGET_BUDGET_CAP, SOLO_WIDGET_BUDGET_CAP, TOTAL_WIDGET_BUDGET_CAP,
   turtleSoloControlPath, WIDGET_BUDGET_CAP,
 } from '../platform/turtle_layout.mjs';
-import { waitPlayback, checkOpeningKeys, checkInfinityPixels, checkTransportLayout, cycleSpeedWhilePaused, finishOpeningCurtain } from './simulator/battle-controls.mjs';
+import { waitPlayback, checkOpeningKeys, checkReplayOpening, checkInfinityPixels, checkTransportLayout, cycleSpeedWhilePaused, finishOpeningCurtain } from './simulator/battle-controls.mjs';
 import { soloInputCoverage } from './simulator/solo-input-coverage.mjs';
 import { verifySecondaryNavigation } from './simulator/secondary-navigation.mjs';
 import { verifyPetpediaRoutes } from './simulator/petpedia-routes.mjs';
@@ -907,7 +907,7 @@ async function verifySingleRootModes() {
       click(hud + 'BtnLobbyHit');
       click(battleMenu + 'BtnBattleReplayHit');
       assert.equal(painted(battleMenu + 'BtnBattleReplayLabel'), null);
-      checkOpeningKeys(session, simSession, findControl, screenRect, readPaint);
+      checkReplayOpening(session, simSession, findControl, screenRect, readPaint);
       checked('rewind_and_menu_replay', battle + 'Pop4');
       await capture('battle-replay', 'Restarted battle from the menu');
       waitPlayback(session, simSession, findControl);

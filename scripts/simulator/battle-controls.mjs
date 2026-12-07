@@ -29,6 +29,20 @@ export function checkOpeningKeys(session, sim, findControl, screenRect, readPain
   assert.equal(findControl(root + 'SkipHit').active, false);
 }
 
+export function checkReplayOpening(session, sim, findControl, screenRect, readPaint) {
+  checkOpeningKeys(session, sim, findControl, screenRect, readPaint);
+  assert.ok(readPaint()('Stage/BattleFront/PlayerTag'), 'replay begins with the left name');
+  for (let frame = 0; frame < 24; frame++) {
+    const versus = readPaint()('Stage/BattleFront/Pop4');
+    if (versus) {
+      assert.equal(content(versus), 'VS');
+      return;
+    }
+    sim.stepPlay(session, 1 / 60);
+  }
+  assert.fail('the central VS must follow the left team on replay');
+}
+
 export function finishOpeningCurtain(session, simSession, findControl, preserveOpening = false) {
   const cover = findControl('Stage2/Overlays/ScrimHit');
   assert.equal(cover.active, true, 'the admitted match should start closing the old page immediately');
