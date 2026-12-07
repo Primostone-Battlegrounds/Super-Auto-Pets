@@ -72,7 +72,9 @@ local function side(stage, front, config, snapshot, bvm, intro)
     if snapshot.wins_unknown then snapshot.wins = nil end
     if snapshot.lives_unknown then snapshot.lives = nil end
     local name = common.clip_text(snapshot.name, bvm.intro_alpha and 16 or 10)
-    local name_width = math.max(88, (utf8.len(name) or #name) * 18 + 10)
+    -- Count UTF-8 lead bytes, including in native runtimes without the utf8 library.
+    local _, letters = name:gsub("[^\128-\191]", "")
+    local name_width = math.max(88, letters * 18 + 10)
     local count = 1 + (snapshot.wins ~= nil and 1 or 0) + (snapshot.lives ~= nil and 1 or 0)
     local width = name_width + count * STEP + 22
     local half_w, half_h = markers.canvas_half_size()
