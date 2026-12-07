@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { captureWideShelf } from './shelf-tooltips.mjs';
 import { turtleSoloControlPath } from '../../platform/turtle_layout.mjs';
 
 // Each triple records normal shelf/food and team slot selections from a released seed-7 match.
@@ -49,8 +50,9 @@ export async function captureChampionships(startSession, makeHelpers, simSession
     const session = startSession('mobile-16-9');
     let view = 'lobby';
     const useView = next => { view = next; };
-    const { click, checkPaint, readPaint, readText, findControl, auditAndCapture, startNamedBattle, finishBattleCurtain } =
-      makeHelpers(session, role => turtleSoloControlPath(projection, view, role), useView, () => view);
+    const helpers = makeHelpers(session, role => turtleSoloControlPath(projection, view, role), useView, () => view);
+    const { click, checkPaint, readPaint, readText, findControl, auditAndCapture, startNamedBattle, finishBattleCurtain } = helpers;
+    let wideShelfShot;
     const painted = role => readPaint()(role);
     const frame = n => { for (let i = 0; i < n; i++) simSession.stepPlay(session, 1 / 60); };
     const capture = async (tag, label) => report.push(await auditAndCapture(
@@ -123,6 +125,10 @@ export async function captureChampionships(startSession, makeHelpers, simSession
         await capture('standings-survivors', living);
         click(overlay + 'BtnCloseHit');
       }
+      if (!wideShelfShot) {
+        wideShelfShot = await captureWideShelf(mode, session, helpers, simSession);
+        if (wideShelfShot) report.push(wideShelfShot);
+      }
       playShopTurn(actions, round);
       if (round === 1) startNamedBattle(mode);
       else {
@@ -141,6 +147,7 @@ export async function captureChampionships(startSession, makeHelpers, simSession
       }
       await verifySettlement(round, expected);
     }
+    assert.ok(wideShelfShot, mode + ' needs a full-team related shelf capture');
     simSession.stopPlay(session);
   }
   return report;
