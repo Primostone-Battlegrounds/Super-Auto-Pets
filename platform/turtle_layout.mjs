@@ -450,19 +450,22 @@ function buildShopFront(soloPresentation = false) {
   const cL = LAYOUT_COORDS.shopCtxLeft;
   const cS = LAYOUT_COORDS.shopCtxSingle;
   const flatDouble = { flatDouble: true, whiteBorder: 4, blackBorder: 4 };
+  // The official client paints the tier on an opaque field. Use the same native path
+  // for critical text, matching the sticker face so the field blends into the card.
+  const tooltipField = { background: PALETTE.plateNative, backgroundOpacity: 1 };
   const tooltipChildren = soloPresentation ? [
     img('TipRim', [0, 0], [tip.w + 6, tip.h + 6], PALETTE.plateNative, IMG.roundedPlateMd),
     img('Paper', [0, 0], [tip.w, tip.h], PALETTE.battleStrokeBlack, IMG.smallRoundedSquare),
     img('PreviewBg', [0, 0], [tip.w - 6, tip.h - 6], PALETTE.plateNative, IMG.roundedPlateXs),
     img('TipDivider', [0, 28], [tip.w - 32, 2], PALETTE.tipDivider, IMG.rect),
-    txt('Header', [-4, 53], [168, 26], '', 19, PALETTE.tipTitleCoral, { align: 'centre', minFontSize: 15, exactHeight: true }),
+    txt('Header', [-4, 53], [168, 32], '', 19, PALETTE.tipTitleCoral, { ...tooltipField, align: 'centre', minFontSize: 15, exactHeight: true }),
     txt('TipTierVal', [0, 28], [64, 24], '★1', 12, PALETTE.tipBodyInk, {
       minFontSize: 11, exactHeight: true,
       background: PALETTE.tipTierBg, backgroundOpacity: 1,
     }),
     img('TipCoinIcon', [94, 53], [16, 16], '#FFFFFF', IMG.coin),
-    txt('TipCoinVal', [125, 53], [40, 24], '3', 15, PALETTE.battleInk, { align: 'left', minFontSize: 13, exactHeight: true }),
-    txt('Body', [0, -10], [280, 46], '', 16, PALETTE.tipBodyInk, { align: 'centre', valign: 'top', lines: 3, minFontSize: 14 }),
+    txt('TipCoinVal', [125, 53], [40, 26], '3', 15, PALETTE.battleInk, { ...tooltipField, align: 'left', minFontSize: 13, exactHeight: true }),
+    txt('Body', [0, -10], [280, 46], '', 16, PALETTE.tipBodyInk, { ...tooltipField, align: 'centre', valign: 'top', lines: 3, minFontSize: 14 }),
     container('PreviewPortrait', [-104, -48], [68, 68], makePortraitLayers(44), { visible: false }),
     img('PreviewPerkIcon', [-80, -28], [24, 24], '#FFFFFF', IMG.perkChili, { visible: false }),
     img('PreviewAtkFace', [-122, -82], [24, 24], PALETTE.atkShield, IMG.atkFist, { visible: false }),
