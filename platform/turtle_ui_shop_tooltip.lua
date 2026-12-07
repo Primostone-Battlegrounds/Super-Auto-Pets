@@ -148,7 +148,10 @@ function M.header_portrait(pool, tip, tc, top)
     pool.render_preview(tip.art_id, tip.art_kind, {x = x, y = top - tc.subject_from_top, scale = 0.88, mirrored = tip.automatic})
 end
 
-function M.focus_ability(tip)
+function M.focus_battle(tip, automatic)
+    if not tip then return end
+    tip.cost, tip.sell_value, tip.hints = nil, nil, nil
+    if not automatic then return end
     -- The automatic event shows the casting animal and its ability at the recorded level.
     tip.automatic, tip.attack, tip.health, tip.keyword_hint = true, nil, nil, nil
     tip.preview, tip.perk, tip.live_preview = nil, nil, nil

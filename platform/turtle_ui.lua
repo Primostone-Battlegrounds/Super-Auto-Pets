@@ -244,7 +244,7 @@ local function render_battle_inspect(vm, repaint)
             if u.uid == target.uid then unit = inspectable_unit(u, frame); break end
         end
         if unit then
-            if repaint or target ~= state.painted or (target.uid and frame.cursorSeq ~= state.seq) then
+            if repaint or target ~= state.painted or frame.cursorSeq ~= state.seq then
                 local slot = target.slot or unit.slot
                 local x = target.side == "player" and common.COORDS.battle_player_x[slot] or common.COORDS.battle_enemy_x[slot]
                 common.set_vis(common.opt_child(stage, "ShopFront"), true)
