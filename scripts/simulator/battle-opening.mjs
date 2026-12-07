@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { checkTransportLayout } from './battle-controls.mjs';
 import { turtleSoloControlPath } from '../../platform/turtle_layout.mjs';
 
 const shop = 'Stage/ShopFront/';
@@ -107,11 +108,34 @@ async function captureMode(startSession, makeHelpers, sim, projection, mode, can
   return pictures;
 }
 
+async function captureAspectTransport(startSession, makeHelpers, sim, projection, mode, canvasId) {
+  const session = startSession(canvasId);
+  let view = 'lobby';
+  const h = makeHelpers(session, role => turtleSoloControlPath(projection, view, role),
+    value => { view = value; }, () => view);
+  h.click('Stage/LobbyFront/' + (mode === 'arena' ? 'BtnArenaHit' : 'BtnRoomHit'));
+  view = 'shop';
+  h.click(shop + 'BtnCoachSkipHit');
+  h.click('Stage/OfferFront/Offer1/Hit');
+  h.click('Stage/TeamFront/Team1/Hit');
+  h.startNamedBattle(mode);
+  checkTransportLayout(session, sim, h);
+  const { canvasWidth, canvasHeight } = sim.playSnapshot(session);
+  const shot = await h.auditAndCapture(`sim-${mode}-battle-transport-${canvasWidth}x${canvasHeight}.png`, mode + ' transport');
+  h.click(battle + 'BtnPauseHit');
+  assert.equal(h.readText(battle + 'BtnPauseLabel'), '继续');
+  sim.stopPlay(session);
+  return { ...shot, interactions: h.semanticEvidence().hits };
+}
+
 export async function captureBattleOpenings(startSession, makeHelpers, sim, projection) {
   const captures = [];
   for (const mode of ['arena', 'solo_room']) {
     for (const [canvasId, canvas] of [['mobile-16-9', '1280x720'], ['pc-16-9', '1600x900']]) {
       captures.push(...await captureMode(startSession, makeHelpers, sim, projection, mode, canvasId, canvas));
+    }
+    for (const canvasId of ['mobile-4-3', 'mobile-19.5-9']) {
+      captures.push(await captureAspectTransport(startSession, makeHelpers, sim, projection, mode, canvasId));
     }
   }
   return captures;
