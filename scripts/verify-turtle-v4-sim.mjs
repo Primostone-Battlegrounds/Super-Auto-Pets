@@ -23,7 +23,7 @@ import {
 import { soloInputCoverage } from './simulator/solo-input-coverage.mjs';
 import { verifySecondaryNavigation } from './simulator/secondary-navigation.mjs';
 import { verifyPetpediaRoutes } from './simulator/petpedia-routes.mjs';
-import { captureShopActionStates } from './simulator/shop-action-states.mjs';
+import { captureMasterPhase, captureShopActionStates } from './simulator/shop-action-states.mjs';
 import { captureChampionships, playMatchToTerminal } from './simulator/match-results.mjs';
 import { captureRoundThreeTeamTooltips } from './simulator/round-three-team-tooltips.mjs';
 import { verifyTooltipCorpus } from './simulator/tooltip-corpus.mjs';
@@ -614,30 +614,6 @@ let tooltipCorpus, soloBlockers;
 const arenaByCanvas = {};
 const roomByCanvas = {};
 
-// Reproduce the baseline shop input sequence so the end-turn coach pulse is sampled at the same frame.
-async function captureMasterPhase(mode, modeButton, canvasId, canvas, projection) {
-  const session = startPlaySession(project, { scripts, canvasId, language: 'zh-CN' });
-  let view = 'lobby';
-  const { click, auditAndCapture } = makeHelpers(session, role => turtleSoloControlPath(projection, view, role),
-    next => { view = next; }, () => view);
-  click('Stage/LobbyFront/BtnExitHit');
-  click('Stage2/Overlays/BtnCloseHit');
-  click('Stage/LobbyFront/' + modeButton);
-  view = 'shop';
-  click('Stage/OfferFront/Offer1/Hit');
-  click('Stage/TeamFront/Team1/Hit');
-  click('Stage/OfferFront/Food1/Hit');
-  if (mode === 'solo_room') {
-    click('Stage/TopHud/BtnStandingsHit');
-    click('Stage2/Overlays/BtnCloseHit');
-  }
-  click('Stage/TeamFront/Team1/Hit');
-  click('Stage/OfferFront/Offer2/Hit');
-  click('Stage/TeamFront/Team2/Hit');
-  report.push(await auditAndCapture(`sim-${mode}-shop-master-${canvas}.png`, mode + ' baseline shop pulse phase'));
-  simSession.stopPlay(session);
-}
-
 async function verifySingleRootModes() {
   const { layout, projection } = buildTurtleSoloLayout(turtleInterface, turtleScript);
   tooltipCorpus = await verifyTooltipCorpus({ repoRoot, simRoot, luaBin, layout, projection });
@@ -660,7 +636,9 @@ async function verifySingleRootModes() {
   ]) {
     const byCanvas = {};
     for (const [canvasId, canvas] of [['pc-16-9', '1600x900'], ['mobile-16-9', '1280x720']]) {
-      await captureMasterPhase(mode, modeButton, canvasId, canvas, projection);
+      const masterSession = startPlaySession(project, { scripts, canvasId, language: 'zh-CN' });
+      report.push(await captureMasterPhase(masterSession, makeHelpers, mode, modeButton, canvas, projection));
+      simSession.stopPlay(masterSession);
       const session = startPlaySession(project, { scripts, canvasId, language: 'zh-CN' });
       let view = 'lobby';
       const useView = next => { view = next; };
