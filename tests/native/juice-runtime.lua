@@ -2027,15 +2027,19 @@ for _, canvas in ipairs({{1600, 900}, {1280, 720}, {960, 540}}) do
                 local scale = width / 1280
                 return {touchId = 2, GetUIPos = function() return width / 2 + x * scale, height / 2 + y * scale end}
             end
-            local coords = require("turtle_ui_common").COORDS
-            local start = pointer(coords.shop_offer_x[1], coords.shop_shelf_y)
-            local target = pointer(coords.shop_team_x[5], coords.shop_team_y)
+            local c = require("turtle_ui_common").COORDS
+            local start = pointer(c.shop_offer_x[1], c.shop_shelf_y)
+            local target = pointer(c.shop_team_x[5], c.shop_team_y)
+            local source_name = semantic_text(node("ShopFront/Tooltip/Header"))
+            local source_body = body.text
             offer.down(start)
             offer.begin(start)
             offer.drag(target)
-            assert(not tooltip.visible, "dragging must auto-hide tooltip")
+            assert(tooltip.visible and semantic_text(node("ShopFront/Tooltip/Header")) == source_name
+                and source_name ~= "" and body.text == source_body, "keep the actual dragged pet and its effect visible")
             assert(toast.visible and toast.text == "松手购买上阵", "drag prompt must take priority")
             offer.finish(target)
+            assert(not tooltip.visible, "release on the team clears the purchased source card")
             local shop = app.view_model().shop
             assert(shop.team_size == 1 and shop.team_slots[1].empty and not shop.team_slots[5].empty
                 and node("TeamFront/Team5/LvPill").visible and not node("TeamFront/Team1/LvPill").visible,

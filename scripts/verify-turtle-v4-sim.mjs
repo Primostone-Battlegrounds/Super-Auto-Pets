@@ -20,6 +20,7 @@ import {
   buildTurtleSoloLayout, OVERLAY_WIDGET_BUDGET_CAP, SOLO_WIDGET_BUDGET_CAP, TOTAL_WIDGET_BUDGET_CAP,
   turtleSoloControlPath, WIDGET_BUDGET_CAP,
 } from '../platform/turtle_layout.mjs';
+import { captureHeldFood } from './simulator/formation-drag.mjs';
 import { soloInputCoverage } from './simulator/solo-input-coverage.mjs';
 import { verifySecondaryNavigation } from './simulator/secondary-navigation.mjs';
 import { verifyPetpediaRoutes } from './simulator/petpedia-routes.mjs';
@@ -769,6 +770,7 @@ async function verifySingleRootModes() {
       const foodBalance = gold();
       const beforeStats = [readText(team(1) + 'AtkVal'), readText(team(1) + 'HpVal')];
       await captureTooltip(food, 'food-tooltip', true);
+      await captureHeldFood(session, simSession, { findControl, screenRect, checkPaint, capture });
       click(food);
       const aim = battle + 'SkillGlow1';
       const reticle = findControl(aim);

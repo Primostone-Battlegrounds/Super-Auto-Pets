@@ -1215,11 +1215,11 @@ end
 
 function M.begin_drag(app, candidate, is_server)
     -- BEGIN SOLO SINGLE ROOT
-    if not is_server and candidate.kind ~= "food" then
+    if not is_server then
         local client = app.raw
         local view = shop_view.build(client.backend.get_shop_snapshot(), nil,
             client.catalog, client.art, client.pet_index, candidate)
-        candidate.inspection = {held = true, tooltip = view.tooltip}
+        candidate.inspection = {held = true, food_x = candidate.kind == "food" and candidate.base_x, tooltip = view.tooltip}
     end
     -- END SOLO SINGLE ROOT
     if app.clear_shop_hover then app.clear_shop_hover() end

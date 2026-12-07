@@ -137,3 +137,32 @@ export async function captureFormationLevels(session, sim, mode, h, useView) {
   assert.deepEqual([...seen], ['1-0', '1-1', '2-0', '2-1', '2-2', '3-3']);
   return captures;
 }
+
+// Inspect the apple while its native drag locks the trajectory onto a real teammate.
+export async function captureHeldFood(session, sim, { findControl, screenRect, checkPaint, capture }) {
+  const source = screenRect(findControl('Stage/OfferFront/Food1/Hit'));
+  const ally = screenRect(findControl('Stage/TeamFront/Team1/Hit'));
+  const pointer = (type, x, y) => sim.injectPlayPointer(session, type, x, y);
+  const step = () => sim.stepPlay(session, 1 / 60);
+  pointer('down', source.cx, source.cy);
+  pointer('move', source.cx - 22, source.cy + 18);
+  pointer('move', ally.cx, ally.cy);
+  step();
+  const tip = 'Stage/ShopFront/Tooltip/';
+  const rim = screenRect(findControl(tip + 'TipRim'));
+  assert.equal(checkPaint(tip + 'Header').text, '苹果');
+  assert.equal(checkPaint(tip + 'TipCoinVal').text, '3');
+  assert.match(checkPaint(tip + 'Body').text, /生命/);
+  for (const name of ['SkillGlow1','ProjCore','Dust1','Dust2','EnemyHeartIcon','EnemyWinIcon',
+    'EnemyRoundIcon','BtnPrevIcon','BtnPauseIcon','BtnNextIcon','BtnSkipIcon']) {
+    const role = 'Stage/BattleFront/' + name;
+    assert.equal(checkPaint(role).imageColor >>> 0, 0xff1e1814);
+    const rect = screenRect(findControl(role));
+    assert.ok(rect.right <= rim.left || rect.top <= rim.bottom || rect.bottom >= rim.top,
+      name + ' must clear the held apple description');
+  }
+  await capture('food-drag-aim', '苹果拖瞄：说明、价格与锁定点线');
+  pointer('move', 8, 8);
+  pointer('up', 8, 8);
+  step();
+}

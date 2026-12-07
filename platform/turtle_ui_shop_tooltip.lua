@@ -89,6 +89,7 @@ function M.anchor(standard, shop_vm, food_offset, height, coach, body_h, preview
         if height + 6 <= 132 then
             local c = common.COORDS
             local left = c.shop_team_x[1] + c.shop_team_hit_w / 2 + 8
+            if shop_vm.food_x then left = math.min(332, math.max(left, shop_vm.food_x + 12)) end
             return left + c.shop_tooltip_solo.w / 2 + 3, 80 - 3 - height / 2, height
         end
         local top = coach and coach.active and coach.can_skip and 224 or 284
