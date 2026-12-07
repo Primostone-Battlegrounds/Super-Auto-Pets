@@ -1,3 +1,4 @@
+import { captureFormationDrag } from './formation-drag.mjs';
 import assert from 'node:assert/strict';
 import { captureShelfTooltips, shelfGeometry } from './shelf-tooltips.mjs';
 import { turtleInterface, turtleScript } from '../../platform/turtle-native.mjs';
@@ -70,7 +71,7 @@ export async function captureShopActionStates(startSession, makeHelpers, simSess
       let view = 'lobby';
       const useView = next => { view = next; };
       const helpers = makeHelpers(session, role => turtleSoloControlPath(projection, view, role), useView, () => view);
-      const { click, checkPaint, readText, readPaint, auditAndCapture, startNamedBattle, semanticEvidence } = helpers;
+      const { click, checkPaint, readText, readPaint, findControl, screenRect, auditAndCapture, startNamedBattle, semanticEvidence } = helpers;
       const shop = 'Stage/ShopFront/';
       const hud = 'Stage/TopHud/';
       const offer = i => `Stage/OfferFront/Offer${i}/Hit`;
@@ -91,6 +92,8 @@ export async function captureShopActionStates(startSession, makeHelpers, simSess
       useView('shop');
       click(shop + 'BtnCoachSkipHit');
       assert.equal(readPaint()(action + 'Label'), null);
+      await captureFormationDrag(session, simSession, { findControl, screenRect, checkPaint, readPaint,
+        capture: () => capture('formation-drag', 'Stage/TeamFront/Team1/PerkIcon') });
       click(offer(1));
       assert.equal(readPaint()(shop + 'BtnCtxPrimaryBg'), null);
       assert.equal(readText(action + 'Label'), '冻结');

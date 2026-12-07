@@ -3,6 +3,7 @@
 local common = require("turtle_ui_common")
 local markers = require("turtle_ui_markers")
 local shop_juice = require("turtle_shop_juice")
+local formation = require("turtle_ui_formation")
 -- BEGIN SOLO SINGLE ROOT
 local petpedia = require("turtle_petpedia")
 local tooltip_layout = require("turtle_ui_shop_tooltip")
@@ -225,11 +226,11 @@ local function apply_slot_glow(stage, use_vm, shop_vm, bucket, idx, glow_color, 
     local glowing = glow_color ~= nil and (glow_alpha or 0) > 0.02
     if glowing then
         pad.imageColor = common.hex(glow_color)
-        pad:SetSizeDelta(116 + 16 * glow_alpha, 22 + 6 * glow_alpha)
+        formation.set_pad_size(pad, use_vm, bucket, 116 + 16 * glow_alpha, 22 + 6 * glow_alpha)
     else
         local col, w, h = rest_pad_style(use_vm, shop_vm, bucket, idx, last_food_offset, 0)
         pad.imageColor = col
-        pad:SetSizeDelta(w, h)
+        formation.set_pad_size(pad, use_vm, bucket, w, h)
     end
 end
 
@@ -435,7 +436,7 @@ function M.tick_coach(stage, vm, clock, battle_pop_active)
         local col, w, h, is_c = rest_pad_style(use_vm, shop_vm, bucket, idx, last_food_offset, p)
         if is_c then
             pad.imageColor = col
-            pad:SetSizeDelta(w, h)
+            formation.set_pad_size(pad, use_vm, bucket, w, h)
         end
     end
     if tk == "offer" then
@@ -1186,7 +1187,8 @@ local function render_food_aim(stage, shop_vm, food_item, drag_info)
     return true
 end
 
-local function render_drag_pads(bases, shop_vm, drag, src_item, is_server)
+local function render_drag_pads(stage, use_vm, shop_vm, drag, src_item, is_server)
+    local bases = stage:GetChild("UnitBases")
     local hint_text = ""
     local action, slot, problem, context
     if drag.target_kind == "team" then
@@ -1210,20 +1212,43 @@ local function render_drag_pads(bases, shop_vm, drag, src_item, is_server)
         local pad = bases and bases:GetChild("TeamPad" .. i)
         if pad then
             local candidate, mapped, rejected = preview_team_drop(shop_vm, drag.kind, drag.index, src_item, i)
+            -- BEGIN SOLO SINGLE ROOT
+            formation.drag_arrow(stage, shop_vm, drag, i, candidate, mapped, rejected, is_server)
+            -- END SOLO SINGLE ROOT
             if action and not problem and slot == i then
                 pad.imageColor = (action == "merge" or action == "combine") and C.pad_m or C.pad_s
-                pad:SetSizeDelta(130, 28)
+                formation.set_pad_size(pad, use_vm, "team", 130, 28)
             elseif candidate and not rejected and mapped == i then
                 pad.imageColor = C.pad_legal
-                pad:SetSizeDelta(122, 24)
+                formation.set_pad_size(pad, use_vm, "team", 122, 24)
             else
                 local item = shop_vm.team_slots[i]
                 pad.imageColor = (item and item.selected) and C.pad_s or C.pad_n
-                pad:SetSizeDelta(116, 22)
+                formation.set_pad_size(pad, use_vm, "team", 116, 22)
             end
         end
     end
     return hint_text
+end
+
+local function render_drag_subject(stage, pool, drag, item, is_server)
+    -- BEGIN SOLO SINGLE ROOT
+    if formation.lift(stage, pool, drag, item, is_server) then return end
+    -- END SOLO SINGLE ROOT
+    render_subject(stage, pool, nil)
+    -- Move dragged portrait smoothly under cursor & bring to front
+    if pool and drag.tag and drag.x ~= nil and drag.y ~= nil then
+        local key = type(pool.get_key) == "function" and pool.get_key(drag.tag) or nil
+        if key then
+            local holder = opt(stage:GetChild("PortraitPool"), key)
+            if holder and type(holder.SetAsLastSibling) == "function" then pcall(holder.SetAsLastSibling, holder) end
+        end
+        apply_pool_pose(pool, drag.tag, {
+            dx = drag.x - (drag.base_x or 0),
+            dy = (drag.y + 14) - (drag.base_y or 0),
+            scaleX = 1.12, scaleY = 1.12, rotZ = 0, flash = 0, opacity = 1, mirrored = false, visible = true,
+        })
+    end
 end
 
 function M.render_drag_preview(stage, pool, vm, drag, show_fb)
@@ -1231,7 +1256,6 @@ function M.render_drag_preview(stage, pool, vm, drag, show_fb)
     local use_vm = vm or last_vm
     local shop_vm = use_vm and use_vm.shop
     if not shop_vm then return end
-    local bases = stage:GetChild("UnitBases")
     local sf = stage:GetChild("ShopFront")
     local src_item = drag_offer(shop_vm, drag.kind, drag.index)
     local is_server = use_vm and use_vm.hud and use_vm.hud.authority == "server"
@@ -1245,11 +1269,11 @@ function M.render_drag_preview(stage, pool, vm, drag, show_fb)
         local tb = opt(sf, "Tooltip")
         vis(tb, false)
         common.render_tooltip_preview(tb, pool, nil)
-        render_subject(stage, pool, nil)
     end
 
     -- Targeted single-pet food stays anchored on its stone pad and projects Steam-style aim reticles + dot arc.
     if is_targeted_food then
+        render_subject(stage, pool, nil)
         render_food_aim(stage, shop_vm, src_item, drag)
         if pool and drag.tag then
             apply_pool_pose(pool, drag.tag, {
@@ -1258,22 +1282,10 @@ function M.render_drag_preview(stage, pool, vm, drag, show_fb)
         end
     else
         common.set_battle_front_mode(stage, "off")
-        -- Move dragged portrait smoothly under cursor & bring to front
-        if pool and drag.tag and drag.x ~= nil and drag.y ~= nil then
-            local key = type(pool.get_key) == "function" and pool.get_key(drag.tag) or nil
-            if key then
-                local holder = opt(stage:GetChild("PortraitPool"), key)
-                if holder and type(holder.SetAsLastSibling) == "function" then pcall(holder.SetAsLastSibling, holder) end
-            end
-            apply_pool_pose(pool, drag.tag, {
-                dx = drag.x - (drag.base_x or 0),
-                dy = (drag.y + 14) - (drag.base_y or 0),
-                scaleX = 1.12, scaleY = 1.12, rotZ = 0, flash = 0, opacity = 1, mirrored = false, visible = true,
-            })
-        end
+        render_drag_subject(stage, pool, drag, src_item, is_server)
     end
 
-    local hint_text = render_drag_pads(bases, shop_vm, drag, src_item, is_server)
+    local hint_text = render_drag_pads(stage, use_vm, shop_vm, drag, src_item, is_server)
 
     -- Strictly contextual unified Freeze / Sell drop zone during drag
     if sf then
@@ -1318,10 +1330,13 @@ function M.clear_drag_preview(stage, pool, vm, opts)
         local bases = st:GetChild("UnitBases")
         for i = 1, 5 do
             local pad = bases and bases:GetChild("TeamPad" .. i)
+            -- BEGIN SOLO SINGLE ROOT
+            formation.restore_arrow(st, use_vm, i)
+            -- END SOLO SINGLE ROOT
             if pad then
                 local col, w, h = rest_pad_style(use_vm, use_vm.shop, "team", i, last_food_offset, 0)
                 pad.imageColor = col
-                pad:SetSizeDelta(w, h)
+                formation.set_pad_size(pad, use_vm, "team", w, h)
             end
         end
         local sf = st:GetChild("ShopFront")
@@ -1429,46 +1444,10 @@ function M.render(stage, pool, vm, opts)
         pool.clear_all()
     end
 
-    local ty = common.COORDS.shop_team_y
-    for i = 1, 5 do
-        local x, slot_vm = common.COORDS.shop_team_x[i], shop_vm.team_slots[i]
-        local pad, card = bases:GetChild("TeamPad" .. i), team_front:GetChild("Team" .. i)
-        -- Restore circle shadow pad after Petpedia tab-plate reuse (100002 — NEVER set .imageType!)
-        if pad and pad.SetImage and Enum and Enum.ImageSource then
-            pad:SetImage(Enum.ImageSource.StaticReference, common.ICON_ID.circle)
-        end
-        local pad_col, pad_w, pad_h = rest_pad_style(vm, shop_vm, "team", i, food_offset, 0)
-        pad:SetAnchoredPosition(x, ty - 22); pad:SetSizeDelta(pad_w, pad_h); ivis(pad, true)
-        pad.imageColor = pad_col
-        card:SetAnchoredPosition(x, ty); vis(card, true); card:GetChild("Hit"):SetActive(true)
-        if slot_vm and not slot_vm.empty then
-            local lv = card:GetChild("LvPill")
-            lv:SetAnchoredPosition(0, 62); lv:SetSizeDelta(104, 40)
-            pcall(function() lv.bgColor = C.lv_dark_bg; lv.fontColor = C.lv_gold end)
-            ivis(lv, true)
-            lv.text = common.level_text(slot_vm.level, slot_vm.xp)
-            show_slot_stats(card, true); apply_badge_geom(card, SLOT_BADGE_GEOM)
-            common.set_stat_val(card:GetChild("AtkVal"), slot_vm.attack or 1)
-            common.set_stat_val(card:GetChild("HpVal"), slot_vm.health or 1)
-            local perk_ico = opt(card, "PerkIcon")
-            if perk_ico then
-                local pid = slot_vm.perk and common.PERK_ICON_ID and common.PERK_ICON_ID[slot_vm.perk] or nil
-                if pid then
-                    perk_ico:SetImage(Enum.ImageSource.StaticReference, pid)
-                    perk_ico:SetAnchoredPosition(-38, 32); perk_ico:SetSizeDelta(26, 26)
-                    perk_ico.imageColor = C.white; pcall(perk_ico.SetLocalScale, perk_ico, 1, 1, 1)
-                    ivis(perk_ico, true)
-                else
-                    ivis(perk_ico, false)
-                end
-            end
-            pool.place("team_" .. i, slot_vm.art_id, slot_vm.art_kind, x, ty + 8, {scale = 2.28, mirrored = false})
-        else
-            ivis(card:GetChild("LvPill"), false)
-            ivis(opt(card, "PerkIcon"), false)
-            show_slot_stats(card, false)
-        end
-    end
+    formation.render_team(bases, team_front, pool, vm, food_offset, opts.overlay_open, rest_pad_style, function(card, occupied)
+        show_slot_stats(card, occupied)
+        if occupied then apply_badge_geom(card, SLOT_BADGE_GEOM) end
+    end)
 
     local sy = common.COORDS.shop_shelf_y
     for i = 1, 5 do
