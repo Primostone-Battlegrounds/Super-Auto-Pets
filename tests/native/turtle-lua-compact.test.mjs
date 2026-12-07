@@ -190,3 +190,20 @@ test('tokenizeLua preserves line numbers and rejects malformed strings cleanly',
   assert.throws(() => tokenizeLua('local s = "unterminated'), SyntaxError);
   assert.throws(() => tokenizeLua('local s = [=[unterminated'), SyntaxError);
 });
+
+test('compaction keeps token lines across leading comments and blank gaps', () => {
+  const cases = [
+    '-- header\n\nlocal x = 1\n\n\nreturn x\n',
+    '--[=[\r\nwork\r\ncomment]=]\r\n\r\nlocal x = [=[\r\nhello\r\nworld]=]\r\n\r\nreturn x\r\n',
+    '#! lua\n\nreturn 1  -- tail\n\n',
+    '-- header only\n\n',
+  ];
+  const lines = source => tokenizeLua(source).map(t => [t.type, t.line, t.endLine]);
+  for (const source of cases) assert.deepEqual(lines(compactLua(source)), lines(source));
+});
+
+test('compaction retains the runtime line reported by both supported Lua versions', () => {
+  const source = '-- header\n\nlocal ok, detail = pcall(function()\n\n  error("sentinel")\nend)\nassert(not ok)\nprint(detail)';
+  const compact = assertLuaEquivalence('runtime error line', source);
+  for (const bin of LUA_BINS) assert.match(runLua(bin, compact), /stdin:5: sentinel/);
+});
