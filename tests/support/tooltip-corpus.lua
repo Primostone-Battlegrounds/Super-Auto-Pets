@@ -68,6 +68,10 @@ return function(app, stage, pool)
             for line in card:GetChild("Body").text:gmatch("[^\n]+") do lines[#lines + 1] = line end
             check_shelf_shapes(kind, lines, tip.preview, false)
             check_shelf_shapes(kind, lines, tip.preview, true)
+            local slots = {{}, {}, {}, {}, {}}
+            shop.refresh_tooltip(stage, nil, {shop = {hovered = {kind = kind, index = 1}, tooltip = tip, team_slots = slots},
+                coach = {active = coach, can_skip = coach}})
+            inspect(kind .. "/crowded/" .. key, tip, tip.cost ~= nil)
         end
         if kind == "team" and card.x == 485 then
             assert(card.y - card.h / 2 - 3 >= -18 and card.y + card.h / 2 + 3 <= (coach and 224 or 284),
