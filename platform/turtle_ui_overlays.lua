@@ -340,7 +340,6 @@ local C_DEX_PAGE_DIS = common.hex(T.dex_page_dis)
 local C_DEX_PAGE_DIS_INK = common.hex(T.dex_page_dis_ink)
 
 local utf8_clip = common.clip_text
-
 local function set_rect(node, x, y, w, h)
     if not node then return end
     node:SetAnchoredPosition(x, y)
@@ -353,7 +352,6 @@ local RESULT_X = 232
 local INLINE_COLUMNS = {{-168, 39, 36}, {-79, 126, 38}, {65, 20, 20}, {135, 110, 36}, {5, 20, 20}, {32, 32, 36}}
 local MODAL_COLUMNS = {{-247, 39, 38}, {-122, 190, 44}, {198, 22, 22}, {250, 74, 34}, {111, 22, 22}, {143, 40, 34}}
 local RECENT_OUTCOME = {win = "胜", loss = "负", draw = "平", bye = "轮空"}
-
 local function standings_row_layout(y, columns, ...)
     for i = 1, #columns do
         local xw = columns[i]
@@ -362,6 +360,7 @@ local function standings_row_layout(y, columns, ...)
 end
 -- END SOLO SINGLE ROOT
 
+M.paint_rank_cups = results.paint_rank_cups
 local function render_standings_table(stage, rows, opts)
     local s2 = common.get_overlay_stage(stage)
     local tbl = opt(s2, "StandingsTable")
@@ -475,7 +474,9 @@ local function render_standings_table(stage, rows, opts)
         set_rect(heart, 198, y, 22, 22)
         set_rect(win_mark, 111, y, 22, 22)
         -- BEGIN SOLO SINGLE ROOT
-        standings_row_layout(y, opts.inline and INLINE_COLUMNS or MODAL_COLUMNS, rank, name, heart, life, win_mark, wins)
+        local columns = opts.inline and INLINE_COLUMNS or MODAL_COLUMNS
+        standings_row_layout(y, columns, rank, name, heart, life, win_mark, wins)
+        results.rank_cup_foot(win_mark, opts, columns[5][1], y)
         -- END SOLO SINGLE ROOT
         local empty = i == 1 and not r and opts.empty_text
         if empty and name then
@@ -715,9 +716,7 @@ function M.render_settlement(stage, pool, vm)
         ivis(plate, true)
     end
     set_rect(opt(front, "RoundIcon"), met_x - 46, met_y, 22, 22)
-    local settle_win_icon = opt(front, "WinIcon")
-    if settle_win_icon then settle_win_icon.imageColor = C_PLATE_NATIVE end
-    set_rect(settle_win_icon, met_x + 111, met_y, 24, 24)
+    results.paint_win_count(front, met_x + 111, met_y)
     local win_val = stage:GetChild("WinVal")
     set_rect(win_val, met_x + 171, met_y, 90, 39)
     win_val.fontColor = C_TEXT_CREAM

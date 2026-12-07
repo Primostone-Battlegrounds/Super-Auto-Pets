@@ -4,7 +4,6 @@ local client_pkg = require("turtle_client_pkg")
 local friend_duel = client_pkg.friend_duel == true
 local common, ui_shop = client_pkg.ui_common, client_pkg.ui_shop
 local ui_battle, ui_overlays, ui_online = client_pkg.ui_battle, client_pkg.ui_overlays, client_pkg.ui_online
-
 local EV = Enum.CursorEventType
 local CLICK, DOWN = EV.CursorClick, EV.CursorDown
 local ENTER, EXIT = EV.CursorEnter, EV.CursorExit
@@ -693,6 +692,7 @@ local function project(vm)
 
     update_confirm_hit(ui_overlays.render_overlays(stage, vm, standings_open, online_ctl and online_ctl.lobby_view() or nil))
     -- BEGIN SOLO SINGLE ROOT
+    ui_overlays.paint_rank_cups(stage, pool, vm, standings_open)
     if shift then
         ui_overlays.render_curtain(overlay_root, curtain_coverage(shift), true)
     elseif unlock then

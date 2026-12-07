@@ -1282,7 +1282,7 @@ function M.new_portrait_pool(stage, art)
             renderer.set_base_position(key, opts.x, opts.y)
         end
         renderer.set_portrait(key, art_id, {
-            kind = art_kind,
+            kind = art_kind, layers = opts.layers,
             mirrored = opts.mirrored == true,
             scale = opts.scale or 1.48,
         })
@@ -1301,7 +1301,7 @@ function M.new_portrait_pool(stage, art)
 
     function pool.render_subject(holder, art_id, art_kind, opts)
         if not holder or not art_id then
-            if subject_holder then renderer.clear_slot("ShopSubject") end
+            if subject_holder and not renderer.get_slot("ShopSubject").layers_ref then renderer.clear_slot("ShopSubject") end
             return
         end
         local id = holder.id or holder

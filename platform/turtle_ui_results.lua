@@ -43,18 +43,75 @@ function M.paint_rank_marker(node, show, crown_y, opts, rows, center, columns)
 end
 
 local CUP_PARTS = {{"Handles", 6, 56, 24}, {"Foot", -14, 30, 20}, {"", 18, 40, 52}}
-function M.paint_cup(front, favored, settlement, x, y)
-    if not common.opt_child(front, "VictoryCup") then return false end
-    local show = favored and not (settlement.ended and settlement.mode == "solo_room")
+local function paint_cup_parts(front, name, x, y, scale, show)
+    if not common.opt_child(front, name .. "Handles") then return false end
     for _, part in ipairs(CUP_PARTS) do
-        local node = common.opt_child(front, "VictoryCup" .. part[1])
+        local node = common.opt_child(front, name .. part[1])
         common.set_img_vis(node, show)
         if node and show then
-            node:SetAnchoredPosition(x, y + part[2])
-            node:SetSizeDelta(part[3], part[4])
+            node:SetAnchoredPosition(x, y + part[2] * scale)
+            node:SetSizeDelta(part[3] * scale, part[4] * scale)
         end
     end
     return show
+end
+
+function M.paint_cup(front, favored, settlement, x, y)
+    local show = favored and not (settlement.ended and settlement.mode == "solo_room")
+    return paint_cup_parts(front, "VictoryCup", x, y, 1, show)
+end
+
+function M.paint_win_count(front, x, y)
+    if paint_cup_parts(front, "WinIcon", x, y, 0.45, true) then return end
+    local mark = common.opt_child(front, "WinIcon")
+    if mark then mark:SetAnchoredPosition(x, y); mark:SetSizeDelta(24, 24) end
+end
+
+-- The topper is drawn by the same independent 44-layer holder that paints a
+-- shop inspector. Opening standings dismisses the inspector. Its ordinary
+-- portrait is rebuilt by the shared renderer on the next real inspection.
+local rank_layouts = {}
+local current_rank
+local function cup_layers(inline, count)
+    local key = (inline and 10 or 0) + count
+    if rank_layouts[key] then return rank_layouts[key] end
+    local layers = {}
+    for row = 1, count do
+        local y = inline and 193 - (row - 1) * 55 or common.COORDS.standings_row_y[row]
+        if not inline then
+            -- Keep the gold silhouette distinct on orange, blue and eliminated seats.
+            layers[#layers + 1] = {100002, 0, y - 1, 31, 26, 20, 38, 54}
+        end
+        layers[#layers + 1] = {100006, 0, y + 2, 24, 11, 199, 125, 0}
+        -- The narrow mobile cup uses a tapered bowl and a separate foot.
+        layers[#layers + 1] = {100003, 0, y, 18, 13, 239, 163, 18, 180}
+    end
+    rank_layouts[key] = layers
+    return layers
+end
+
+function M.rank_cup_foot(node, opts, x, y)
+    if not node or not opts.local_room or not opts.visible then return end
+    common.set_plate_image(node, 100003, common.hex("#C77D00"))
+    node:SetAnchoredPosition(x, y - 7)
+    node:SetSizeDelta(12, 7)
+end
+
+function M.paint_rank_cups(stage, pool, vm, expanded)
+    local overlay = common.get_overlay_stage(stage)
+    local table_node = common.opt_child(overlay, "StandingsTable")
+    local rows = expanded and vm.standings or vm.settlement and vm.settlement.standings
+    local room = vm.hud and vm.hud.mode == "solo_room"
+    if room and rows and not vm.team_name_picker and common.is_displayed(table_node) then
+        local layers = cup_layers(not expanded, math.min(8, #rows))
+        local holder = common.opt_child(overlay, "ShopDetail")
+        pool.render_subject(holder, "standings-cups", nil, {x = expanded and 111 or -380, y = 0, scale = 1, layers = layers})
+        current_rank = layers
+    elseif current_rank then
+        local slot = pool.renderer.get_slot("ShopSubject")
+        if slot and slot.layers_ref == current_rank then pool.renderer.clear_slot("ShopSubject") end
+        current_rank = nil
+    end
 end
 
 return M
