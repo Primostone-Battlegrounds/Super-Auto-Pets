@@ -175,8 +175,8 @@ local function build_mock_root()
     local sf_ch = {
         make_node("FrontSign"), make_node("ShelfSign"),
         make_node("BtnFoodNextLabel"), make_node("BtnFoodNextHit"),
-        make_node("Tooltip", -240, 12, 376, 128, {
-            make_node("Paper"), make_node("Header"),
+        make_node("Tooltip", -240, 12, 296, 144, {
+            make_node("TipRim"), make_node("Paper"), make_node("TipDivider"), make_node("Header"),
             make_node("TipTierVal"),
             make_node("TipCoinIcon"), make_node("TipCoinVal"),
             make_node("Body"),
@@ -518,21 +518,23 @@ do
         "selling the lone pigeon must generate free Bread Crumbs")
     assert(stage:FindChild("OfferFront/Food2/TopRight").text == "免费" and not stage:FindChild("OfferFront/Food2/CoinIcon").visible)
     click("OfferFront/Food2/Hit")
-    local function assert_food_hint(frozen, action, note)
+    local function assert_food_state(frozen, action)
         local tooltip = stage:FindChild("ShopFront/Tooltip")
-        assert(tooltip.visible and tooltip:GetChild("Header").text == "面包屑  食物")
+        assert(tooltip.visible and semantic_text(tooltip:GetChild("Header")) == "面包屑")
         assert(shop().foods[2].frozen == frozen and stage:FindChild("OfferFront/Food2/FreezeIcon").visible == frozen)
         assert(semantic_text(stage:FindChild("ShopFront/BtnCtxActionLabel")) == action)
         local body = tooltip:GetChild("Body").text
-        assert(body:match("[^\n]+$") == note, "unexpected Bread Crumbs hint: " .. body)
+        assert(body:find("+1", 1, true), "Bread Crumbs body must preserve ability text: " .. body)
+        assert(not body:find("点击友军或拖拽喂食", 1, true) and not body:find("暂无友军可喂食", 1, true),
+            "1080p tooltip body must strip verbose tutorial fluff: " .. body)
     end
-    assert_food_hint(false, "冻结", "暂无友军可喂食，可先冻结。")
+    assert_food_state(false, "冻结")
     click("ShopFront/BtnCtxActionHit")
     click("OfferFront/Food2/Hit")
-    assert_food_hint(true, "解冻", "暂无友军可喂食，已冻结。")
+    assert_food_state(true, "解冻")
     click("ShopFront/BtnCtxActionHit")
     click("OfferFront/Food2/Hit")
-    assert_food_hint(false, "冻结", "暂无友军可喂食，可先冻结。")
+    assert_food_state(false, "冻结")
     OnDestroy()
 end
 
@@ -1705,20 +1707,46 @@ do
         "OfferFront/Food1/Hit", "OfferFront/Food2/Hit", "OfferFront/Reward1/Hit",
     }
     local tip = p("ShopFront/Tooltip")
+    local tip_rim = p("ShopFront/Tooltip/TipRim")
     local tip_paper = p("ShopFront/Tooltip/Paper")
+    local tip_div = p("ShopFront/Tooltip/TipDivider")
+    local function rect_overlap(ax1, ay1, ax2, ay2, bx1, by1, bx2, by2)
+        return math.max(0, math.min(ax2, bx2) - math.max(ax1, bx1))
+            * math.max(0, math.min(ay2, by2) - math.max(ay1, by1))
+    end
     for i, hpath in ipairs(all_13) do
         local c = common.COORDS
         local is_team = i <= 5
-        local x = c.shop_team_x[i] or c.shop_offer_x[i - 5] or c.shop_food_x[i - 10] or c.shop_reward_x
-        local row_y = is_team and c.shop_team_y or c.shop_shelf_y
-        local hit_h = is_team and c.shop_team_hit_h or c.shop_offer_hit_h
         p(hpath):fire("CursorEnter")
-        assert(tip.visible and x >= tip.x - tip.w / 2 and x <= tip.x + tip.w / 2,
-            "hover detail must span the source center for " .. hpath)
-        assert(tip.y - tip.h / 2 == row_y + hit_h / 2 + 10, "detail must stay above " .. hpath)
-        assert(math.abs(tip.x) + tip.w / 2 <= 616 and tip.y + tip.h / 2 <= 286,
-            "detail must leave space for the HUD and screen margin for " .. hpath)
-        assert(tip_paper.w == tip.w and tip_paper.h == tip.h, "Tooltip rim follows the card")
+        assert(tip.visible, "hover detail must be visible for " .. hpath)
+        local l, r = tip.x - tip.w / 2 - 3, tip.x + tip.w / 2 + 3
+        local b, t = tip.y - tip.h / 2 - 3, tip.y + tip.h / 2 + 3
+        assert(l >= -638 and r <= 638 and t <= 288 and b >= -24,
+            "detail must stay inside safe screen bounds for " .. hpath)
+        for ti = 1, 5 do
+            local tx = c.shop_team_x[ti]
+            assert(rect_overlap(l, b, r, t, tx - 52, c.shop_team_y - 76, tx + 52, c.shop_team_y + 76) == 0,
+                "Tooltip must have 0 px^2 overlap with Team" .. ti .. " for " .. hpath)
+        end
+        for oi = 1, 5 do
+            local ox = c.shop_offer_x[oi]
+            assert(rect_overlap(l, b, r, t, ox - 50, c.shop_shelf_y - 76, ox + 50, c.shop_shelf_y + 76) == 0,
+                "Tooltip must have 0 px^2 overlap with Offer" .. oi .. " for " .. hpath)
+        end
+        for fi = 1, 2 do
+            local fx = c.shop_food_x[fi]
+            assert(rect_overlap(l, b, r, t, fx - 50, c.shop_shelf_y - 76, fx + 50, c.shop_shelf_y + 76) == 0,
+                "Tooltip must have 0 px^2 overlap with Food" .. fi .. " for " .. hpath)
+        end
+        assert(rect_overlap(l, b, r, t, 235, 83, 331, 155) == 0,
+            "Tooltip must have 0 px^2 overlap with Signpost for " .. hpath)
+        if not is_team then
+            assert(tip.x == 485, "Shop offer tooltip must dock cleanly in Right-Bay for " .. hpath)
+        else
+            assert(b >= 140 or tip.x == 485, "Team tooltip must float in Open Sky or dock in Right-Bay for " .. hpath)
+        end
+        assert(tip_rim.visible and tip_div.visible and tip_paper.w == tip.w and tip_paper.h == tip.h,
+            "Tooltip sticker rim & divider follow the card")
         assert(p("ShopFront/FrontSign").visible, "FrontSign must never be hidden by Tooltip")
         assert(not test_client.shop_ctrl.selection, "hover must NOT mutate selection")
         assert(not p("ShopFront/BtnCtxPrimaryHit").active and not p("ShopFront/BtnCtxActionHit").active,
@@ -1732,12 +1760,12 @@ do
     shop.pets[2] = {id = "duck", cost = 3, base_cost = 3}
     OnEnable()
     tap("OfferFront/Offer1/Hit")
-    assert(p("ShopFront/Tooltip/Header").text == "水獭" and tip.x == common.COORDS.shop_offer_x[1])
+    assert(semantic_text(p("ShopFront/Tooltip/Header")) == "水獭" and tip.x == 485)
     p("OfferFront/Offer2/Hit"):fire("CursorEnter")
-    assert(p("ShopFront/Tooltip/Header").text == "鸭子" and tip.x == common.COORDS.shop_offer_x[2])
+    assert(semantic_text(p("ShopFront/Tooltip/Header")) == "鸭子" and tip.x == 485)
     assert(test_client.shop_ctrl.selection.index == 1, "hovering Duck must keep Otter selected")
     p("OfferFront/Offer2/Hit"):fire("CursorExit")
-    assert(p("ShopFront/Tooltip/Header").text == "水獭" and tip.x == common.COORDS.shop_offer_x[1])
+    assert(semantic_text(p("ShopFront/Tooltip/Header")) == "水獭" and tip.x == 485)
     test_client:clear_selection()
     shop.pets[1], shop.pets[2] = ant, cricket
     OnEnable()
@@ -1772,8 +1800,15 @@ do
     tap("ShopFront/BtnCtxActionHit")
     assert(#shop.team == 4, "BtnCtxAction sold selected Team1")
 
-    -- Single-target food (apple) bottom bar shows ONLY Freeze (NO BtnCtxPrimary!), auto food (canned_food) shows Use + Freeze!
+    -- Single-target food (apple) bottom bar shows ONLY Freeze (NO BtnCtxPrimary!), and hovering team pets keeps food tooltip pinned (zero flicker)!
     tap("OfferFront/Food1/Hit")
+    assert(semantic_text(p("ShopFront/Tooltip/Header")) == "苹果" and tip.x == 485, "Food1 tooltip docks in Right-Bay")
+    p("TeamFront/Team1/Hit"):fire("CursorEnter")
+    assert(test_client.shop_ctrl.hovered and test_client.shop_ctrl.hovered.kind == "team",
+        "food-aim still tracks hovered team slot for targeting reticle")
+    assert(semantic_text(p("ShopFront/Tooltip/Header")) == "苹果" and tip.x == 485,
+        "hovering Team1 during food-aim must keep Food1 tooltip pinned without flicker")
+    p("TeamFront/Team1/Hit"):fire("CursorExit")
     assert(not p("ShopFront/BtnCtxPrimaryHit").active and not p("ShopFront/BtnCtxPrimaryBg").visible,
         "single-target food MUST NOT show direct Use button")
     assert(p("ShopFront/BtnCtxActionHit").active and p("ShopFront/BtnCtxActionBg").x == 0
@@ -1799,17 +1834,16 @@ do
     OnEnable()
     assert(tip.x == 346 and tip.y == -204 and tip.w == 268 and tip.h == 130, "Petpedia borrows Tooltip geometry")
     local fill = p("ShopFront/Tooltip/PreviewBg")
-    assert(fill.imageId == common.ICON_ID.parchment_soft and not tip_paper.visible, "Petpedia restores its preview inset")
+    assert(fill.imageId == common.ICON_ID.parchment_soft and not tip_paper.visible
+        and not tip_rim.visible and not tip_div.visible, "Petpedia restores its preview inset and hides TipRim/TipDivider")
     tap("PetpediaFront/BtnCloseHit")
     assert(test_client.screen == "shop")
     assert(not tip.visible, "shop return must keep the card hidden until a target is present")
     tap("OfferFront/Offer3/Hit")
-    local above_team = tip.x == common.COORDS.shop_offer_x[3]
-        and tip.y - tip.h / 2 >= common.COORDS.shop_team_y + common.COORDS.shop_team_hit_h / 2 + 10
-    local in_gutter = tip.x - tip.w / 2 > common.COORDS.shop_team_x[1] + common.COORDS.shop_team_hit_w / 2
-    assert(tip.visible and tip.y + tip.h / 2 <= 286 and (above_team or in_gutter),
-        "selected offer detail must restore shop geometry clear of available team drop targets")
-    assert(tip_paper.visible and fill.visible and fill.imageId == common.ICON_ID.rounded_plate)
+    assert(tip.visible and tip.x == 485 and tip.y + tip.h / 2 + 3 <= 284 and tip.x - tip.w / 2 - 3 >= 332,
+        "selected offer detail must restore Right-Bay shop geometry clear of Team, Shop & Signpost")
+    assert(tip_rim.visible and tip_paper.visible and tip_div.visible
+        and fill.visible and fill.imageId == common.ICON_ID.rounded_plate_xs)
     assert(p("ShopFront/Tooltip/PreviewName").text == "小鸡")
 
     -- O1: Return to Lobby preserves session & exact phase (shop -> battle -> settlement); Abandon clears only session; Exit fires AP_StageExit

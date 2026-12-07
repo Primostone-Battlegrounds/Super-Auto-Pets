@@ -898,7 +898,7 @@ local SHOP_HITS_FOR_PETPEDIA = {
     "BtnFoodNextHit", "BtnRerollHit", "BtnCtxPrimaryHit", "BtnCtxActionHit", "BtnCoachSkipHit", "BtnBattleHit",
 }
 local TIP_HIDE_FOR_PETPEDIA = {
-    "Paper", "Header", "TipTierVal", "TipCoinIcon", "TipCoinVal", "Body",
+    "TipRim", "Paper", "TipDivider", "Header", "TipTierVal", "TipCoinIcon", "TipCoinVal", "Body",
 }
 
 local function render_petpedia_preview(stage, pool, preview, solo)

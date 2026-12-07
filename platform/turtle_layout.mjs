@@ -44,8 +44,9 @@ export const LAYOUT_COORDS = {
   shopOfferHitSize: [100, 152],
   shopTier: { x: -67, y: -1, w: 112, h: 48 },
   shopStats: { x: 27, y: -44, faceSize: [40, 38], valueSize: [48, 44] },
-  // Hidden at startup; the shop renderer anchors it above the current source.
+  // Legacy dual-group (--with-friend) tooltip geometry (360px) and --solo 1080p white sticker tooltip (300px).
   shopTooltip: { x: 0, y: 0, w: 360, h: 144, subjectX: -137, subjectFromTop: 36 },
+  shopTooltipSolo: { x: 0, y: 0, w: 300, h: 144, subjectX: -118, subjectFromTop: 22 },
   // Shop bottom bar & centered context action / drop zone
   shopReroll: { x: -491, y: -304, w: 276, h: 102 },
   shopBattle: { x: 440, y: -304, w: 378, h: 102 },
@@ -436,13 +437,12 @@ function makeRewardSlot() {
   ], { visible: false });
 }
 
-function buildShopFront() {
-  const tip = LAYOUT_COORDS.shopTooltip;
+function buildShopFront(soloPresentation = false) {
+  const tip = soloPresentation ? LAYOUT_COORDS.shopTooltipSolo : LAYOUT_COORDS.shopTooltip;
   const rr = LAYOUT_COORDS.shopReroll;
   const bt = LAYOUT_COORDS.shopBattle;
   const cL = LAYOUT_COORDS.shopCtxLeft;
   const cS = LAYOUT_COORDS.shopCtxSingle;
-
   const flatDouble = {
     flatDouble: true,
     rimImage: IMG.roundedPlateMd,
@@ -452,6 +452,55 @@ function buildShopFront() {
     whiteBorder: 4,
     blackBorder: 4,
   };
+  const tooltipChildren = soloPresentation ? [
+    img('TipRim', [0, 0], [tip.w + 6, tip.h + 6], PALETTE.plateNative, IMG.roundedPlateMd),
+    img('Paper', [0, 0], [tip.w, tip.h], PALETTE.battleStrokeBlack, IMG.smallRoundedSquare),
+    img('PreviewBg', [0, 0], [tip.w - 6, tip.h - 6], PALETTE.plateNative, IMG.roundedPlateXs),
+    img('TipDivider', [0, 28], [tip.w - 32, 2], PALETTE.tipDivider, IMG.rect),
+    txt('Header', [-4, 53], [168, 26], '', 19, PALETTE.tipTitleCoral, { align: 'centre', minFontSize: 15, exactHeight: true }),
+    txt('TipTierVal', [0, 28], [64, 24], '★1', 12, PALETTE.tipBodyInk, {
+      minFontSize: 11, exactHeight: true,
+      background: PALETTE.tipTierBg, backgroundOpacity: 1,
+    }),
+    img('TipCoinIcon', [94, 53], [16, 16], '#FFFFFF', IMG.coin),
+    txt('TipCoinVal', [125, 53], [40, 24], '3', 15, PALETTE.battleInk, { align: 'left', minFontSize: 13, exactHeight: true }),
+    txt('Body', [0, -10], [280, 46], '', 16, PALETTE.tipBodyInk, { align: 'centre', valign: 'top', lines: 3, minFontSize: 14 }),
+    container('PreviewPortrait', [-104, -48], [68, 68], makePortraitLayers(44), { visible: false }),
+    img('PreviewPerkIcon', [-80, -28], [24, 24], '#FFFFFF', IMG.perkChili, { visible: false }),
+    img('PreviewAtkFace', [-122, -82], [24, 24], PALETTE.atkShield, IMG.atkFist, { visible: false }),
+    txt('PreviewAtkVal', [-122, -81], [34, 34], '1', 16, '#FFFDF5', {
+      outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1, visible: false,
+    }),
+    img('PreviewHpFace', [-86, -82], [24, 22], '#FFFFFF', IMG.heart, { visible: false }),
+    txt('PreviewHpVal', [-86, -81], [34, 34], '1', 16, PALETTE.creamText, {
+      outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1, visible: false,
+    }),
+    txt('PreviewName', [34, -32], [210, 26], '', 15, PALETTE.tipPreviewName, { align: 'left', minFontSize: 13, exactHeight: true, visible: false }),
+    txt('PreviewDesc', [34, -64], [210, 48], '', 14, PALETTE.tipPreviewDesc, { align: 'left', valign: 'top', lines: 2, minFontSize: 13, visible: false }),
+  ] : [
+    img('Paper', [0, 0], [tip.w, tip.h], PALETTE.inkOutline, IMG.roundedPlate),
+    img('PreviewBg', [0, 0], [tip.w - 6, tip.h - 6], PALETTE.parchment, IMG.roundedPlate),
+    txt('Header', [-42, 51], [124, 26], '', 19, PALETTE.inkText, { align: 'left', minFontSize: 14, exactHeight: true }),
+    txt('TipTierVal', [52, 51], [64, 26], '★1', 14, PALETTE.creamText, {
+      minFontSize: 13, exactHeight: true,
+      background: '#4C8B48', backgroundOpacity: 0.94,
+    }),
+    img('TipCoinIcon', [97, 51], [16, 16], '#FFFFFF', IMG.coin),
+    txt('TipCoinVal', [138, 51], [66, 26], '3', 14, PALETTE.inkText, { align: 'left', minFontSize: 13, exactHeight: true }),
+    txt('Body', [28, 10], [278, 46], '', 16, PALETTE.inkMuted, { align: 'left', valign: 'top', lines: 3, minFontSize: 14 }),
+    container('PreviewPortrait', [-140, -48], [68, 68], makePortraitLayers(44), { visible: false }),
+    img('PreviewPerkIcon', [-110, -28], [24, 24], '#FFFFFF', IMG.perkChili, { visible: false }),
+    img('PreviewAtkFace', [-160, -82], [24, 24], PALETTE.atkShield, IMG.atkFist, { visible: false }),
+    txt('PreviewAtkVal', [-160, -81], [34, 34], '1', 16, '#FFFDF5', {
+      outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1, visible: false,
+    }),
+    img('PreviewHpFace', [-118, -82], [24, 22], '#FFFFFF', IMG.heart, { visible: false }),
+    txt('PreviewHpVal', [-118, -81], [34, 34], '1', 16, PALETTE.creamText, {
+      outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1, visible: false,
+    }),
+    txt('PreviewName', [42, -32], [268, 34], '', 17, PALETTE.inkText, { align: 'left', minFontSize: 13, visible: false }),
+    txt('PreviewDesc', [42, -70], [268, 56], '', 16, PALETTE.inkMuted, { align: 'left', valign: 'top', lines: 2, minFontSize: 14, visible: false }),
+  ];
 
   return container('ShopFront', [0, 0], [1280, 720], [
     // Decorative wooden "战斗" sign label.
@@ -462,30 +511,7 @@ function buildShopFront() {
     }),
 
     // Contextual detail card shared by all 13 shop sources and the Almanac preview.
-    container('Tooltip', [tip.x, tip.y], [tip.w, tip.h], [
-      img('Paper', [0, 0], [tip.w, tip.h], PALETTE.inkOutline, IMG.roundedPlate),
-      img('PreviewBg', [0, 0], [tip.w - 6, tip.h - 6], PALETTE.parchment, IMG.roundedPlate),
-      txt('Header', [-42, 51], [124, 26], '', 19, PALETTE.inkText, { align: 'left', minFontSize: 14, exactHeight: true }),
-      txt('TipTierVal', [52, 51], [64, 26], '★1', 14, PALETTE.creamText, {
-        minFontSize: 13, exactHeight: true,
-        background: '#4C8B48', backgroundOpacity: 0.94,
-      }),
-      img('TipCoinIcon', [97, 51], [16, 16], '#FFFFFF', IMG.coin),
-      txt('TipCoinVal', [138, 51], [66, 26], '3', 14, PALETTE.inkText, { align: 'left', minFontSize: 13, exactHeight: true }),
-      txt('Body', [28, 10], [278, 46], '', 16, PALETTE.inkMuted, { align: 'left', valign: 'top', lines: 3, minFontSize: 14 }),
-      container('PreviewPortrait', [-140, -48], [68, 68], makePortraitLayers(44), { visible: false }),
-      img('PreviewPerkIcon', [-110, -28], [24, 24], '#FFFFFF', IMG.perkChili, { visible: false }),
-      img('PreviewAtkFace', [-160, -82], [24, 24], PALETTE.atkShield, IMG.atkFist, { visible: false }),
-      txt('PreviewAtkVal', [-160, -81], [34, 34], '1', 16, '#FFFDF5', {
-        outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1, visible: false,
-      }),
-      img('PreviewHpFace', [-118, -82], [24, 22], '#FFFFFF', IMG.heart, { visible: false }),
-      txt('PreviewHpVal', [-118, -81], [34, 34], '1', 16, PALETTE.creamText, {
-        outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1, visible: false,
-      }),
-      txt('PreviewName', [42, -32], [268, 34], '', 17, PALETTE.inkText, { align: 'left', minFontSize: 13, visible: false }),
-      txt('PreviewDesc', [42, -70], [268, 56], '', 16, PALETTE.inkMuted, { align: 'left', valign: 'top', lines: 2, minFontSize: 14, visible: false }),
-    ], { visible: false }),
+    container('Tooltip', [tip.x, tip.y], [tip.w, tip.h], tooltipChildren, { visible: false }),
 
     // Bottom-left Reroll (flat double-bordered concentric plates, authentic 1080p '刷新' + oversized die).
     ...btnOrange('BtnReroll', [rr.x, rr.y], [rr.w, rr.h], '刷新', 46, {
@@ -592,15 +618,18 @@ function buildBattleFront(soloPresentation = false) {
 // Group 2 (AutoPetsTurtleV3Overlay) builders — 0 scripts, paints OVER Group 1
 // =========================================================================
 
-function buildShopDetail() {
-  const tip = LAYOUT_COORDS.shopTooltip;
+function buildShopDetail(soloPresentation = false) {
+  const tip = soloPresentation ? LAYOUT_COORDS.shopTooltipSolo : LAYOUT_COORDS.shopTooltip;
   const valueStyle = { outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1 };
-  return container('ShopDetail', [tip.x + tip.subjectX, tip.y + tip.h / 2 - tip.subjectFromTop], [72, 72], [
-    ...makePortraitLayers(44),
+  const statBadges = soloPresentation ? [] : [
     img('AtkFace', [-18, -30], [26, 26], PALETTE.atkShield, IMG.atkFist),
     txt('AtkVal', [-18, -29], [32, 34], '', 16, PALETTE.creamText, valueStyle),
     img('HpFace', [18, -30], [25, 24], '#FFFFFF', IMG.heart),
     txt('HpVal', [18, -29], [32, 34], '', 16, PALETTE.creamText, valueStyle),
+  ];
+  return container('ShopDetail', [tip.x + tip.subjectX, tip.y + tip.h / 2 - tip.subjectFromTop], [72, 72], [
+    ...makePortraitLayers(44),
+    ...statBadges,
   ], { visible: false });
 }
 
@@ -916,7 +945,7 @@ export function buildTurtleLayout(interfaceName, scriptName, { friendDuel, forma
       makeFoodSlot(2),
       makeRewardSlot(),
     ], { visible: false, active: false }),
-    buildShopFront(),
+    buildShopFront(soloPresentation),
     buildBattleFront(soloPresentation),
     // Shared cross-page life/summary nodes in Group 1
     txt('WinVal', [-196, 122], [78, 36], '0/10', 19, PALETTE.inkText, { align: 'left', visible: false }),
@@ -950,7 +979,7 @@ export function buildTurtleLayout(interfaceName, scriptName, { friendDuel, forma
 
 export function buildTurtleOverlayLayout(interfaceName = 'AutoPetsTurtleV3Overlay', { inlineResults = false, soloPresentation = false } = {}) {
   const stage2Children = [
-    buildShopDetail(),
+    buildShopDetail(soloPresentation),
     buildPetpediaFront(soloPresentation),
     buildSettlementFront(inlineResults),
     buildBattleMenu(),

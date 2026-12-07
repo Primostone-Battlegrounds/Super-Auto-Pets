@@ -236,7 +236,14 @@ function vm.build(snap, selection, catalog, art, pet_index, hovered)
         rewards[i] = build_offer(snap, "reward", i, snap.rewards[i], next_sel, pet_index)
     end
 
-    local tooltip = build_target_tooltip(snap, next_hov or next_sel, #team, id_counts, catalog, art, pet_index)
+    local tip_target = next_hov or next_sel
+    if next_sel and next_sel.kind == "food" and next_hov and next_hov.kind == "team" then
+        local sel_food = (snap.foods or {})[next_sel.index]
+        if sel_food and not vm.AUTO_FOODS[sel_food.id] then
+            tip_target = next_sel
+        end
+    end
+    local tooltip = build_target_tooltip(snap, tip_target, #team, id_counts, catalog, art, pet_index)
 
     return {
         round = round, tier = snap.tier or 1, gold = snap.gold or 0,

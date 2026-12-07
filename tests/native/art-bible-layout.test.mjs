@@ -459,6 +459,20 @@ test('Turtle Baton 2 preserves 13-slot PortraitPool, 44L Tooltip, Z-order bases,
     assert.deepEqual(tip.size, [LAYOUT_COORDS.shopTooltip.w, LAYOUT_COORDS.shopTooltip.h], `${label} initial Tooltip size`);
     assert.equal(tip.visible, false);
     assert.equal(tip.children.some(c => c.kind === 'cursorArea'), false);
+    const tipHalfW = LAYOUT_COORDS.shopTooltip.w / 2;
+    for (const child of tip.children) {
+      if (child.name === 'PreviewPortrait' || child.visible === false) continue;
+      const left = child.position[0] - child.size[0] / 2;
+      const right = child.position[0] + child.size[0] / 2;
+      assert.ok(left >= -tipHalfW && right <= tipHalfW,
+        `${label} Tooltip/${child.name} [${left}, ${right}] must stay inside Paper [${-tipHalfW}, ${tipHalfW}]`);
+    }
+    const legacyHeader = at(layout, 'Stage/ShopFront/Tooltip/Header');
+    const legacyBody = at(layout, 'Stage/ShopFront/Tooltip/Body');
+    const detailRight = shopDetail.position[0] + shopDetail.size[0] / 2;
+    assert.ok(detailRight <= legacyHeader.position[0] - legacyHeader.size[0] / 2 + 4
+      && detailRight <= legacyBody.position[0] - legacyBody.size[0] / 2 + 10,
+      `${label} Stage2/ShopDetail (right=${detailRight}) must stay clear of legacy Header/Body`);
     const previewPortrait = at(layout, 'Stage/ShopFront/Tooltip/PreviewPortrait');
     assert.equal(previewPortrait.children.filter(c => /^Layer\d+$/u.test(c.name)).length, 44, `${label} PreviewPortrait must have 44 layers`);
 
@@ -554,12 +568,13 @@ test('Unified Geometry SSOT: LAYOUT_COORDS in turtle_layout.mjs matches common.C
     print(string.format(
       '{"shopTeamX":%s,"shopTeamY":%d,"shopOfferX":%s,"shopFoodX":%s,"shopRewardX":%d,"shopShelfY":%d,' ..
       '"battlePlayerX":%s,"battleEnemyX":%s,"battleY":%d,"battleKeysX":%s,"battleKeysY":%d,' ..
-      '"shopTooltip":[%d,%d,%d,%d,%d,%d],"shopDropZone":[%d,%d,%d,%d],"codexGridX":%s,"codexGridY":%s,"codexTierRowsY":%s,"codexPageSize":%d,' ..
+      '"shopTooltip":[%d,%d,%d,%d,%d,%d],"shopTooltipSolo":[%d,%d,%d,%d,%d,%d],"shopDropZone":[%d,%d,%d,%d],"codexGridX":%s,"codexGridY":%s,"codexTierRowsY":%s,"codexPageSize":%d,' ..
       '"shopStats":{"x":%d,"y":%d,"faceSize":%s,"valueSize":%s},' ..
       '"namePicker":{"wordsX":%s,"wordsY":%s,"wordSize":%s,"title":%s,"cycle":%s,"preview":%s,"cancel":%s,"commit":%s}}',
       arr(c.shop_team_x), c.shop_team_y, arr(c.shop_offer_x), arr(c.shop_food_x), c.shop_reward_x, c.shop_shelf_y,
       arr(c.battle_player_x), arr(c.battle_enemy_x), c.battle_y, arr(c.battle_keys_x), c.battle_keys_y,
       c.shop_tooltip.x, c.shop_tooltip.y, c.shop_tooltip.w, c.shop_tooltip.h, c.shop_tooltip.subject_x, c.shop_tooltip.subject_from_top,
+      c.shop_tooltip_solo.x, c.shop_tooltip_solo.y, c.shop_tooltip_solo.w, c.shop_tooltip_solo.h, c.shop_tooltip_solo.subject_x, c.shop_tooltip_solo.subject_from_top,
       c.shop_drop_zone.x, c.shop_drop_zone.y, c.shop_drop_zone.half_w, c.shop_drop_zone.half_h,
       arr(c.codex_grid_x), arr(c.codex_grid_y), arr(c.codex_tier_rows_y), require("turtle_petpedia").PAGE_SIZE,
       c.shop_stats.x, c.shop_stats.y, arr(c.shop_stats.face_size), arr(c.shop_stats.value_size),
@@ -583,6 +598,8 @@ test('Unified Geometry SSOT: LAYOUT_COORDS in turtle_layout.mjs matches common.C
     battleKeysY: LAYOUT_COORDS.battleKeysY,
     shopTooltip: [LAYOUT_COORDS.shopTooltip.x, LAYOUT_COORDS.shopTooltip.y, LAYOUT_COORDS.shopTooltip.w, LAYOUT_COORDS.shopTooltip.h,
       LAYOUT_COORDS.shopTooltip.subjectX, LAYOUT_COORDS.shopTooltip.subjectFromTop],
+    shopTooltipSolo: [LAYOUT_COORDS.shopTooltipSolo.x, LAYOUT_COORDS.shopTooltipSolo.y, LAYOUT_COORDS.shopTooltipSolo.w, LAYOUT_COORDS.shopTooltipSolo.h,
+      LAYOUT_COORDS.shopTooltipSolo.subjectX, LAYOUT_COORDS.shopTooltipSolo.subjectFromTop],
     shopDropZone: [LAYOUT_COORDS.shopDropZone.x, LAYOUT_COORDS.shopDropZone.y, LAYOUT_COORDS.shopDropZone.halfW, LAYOUT_COORDS.shopDropZone.halfH],
     codexGridX: LAYOUT_COORDS.codexGridX,
     codexGridY: LAYOUT_COORDS.codexGridY,
@@ -607,7 +624,13 @@ test('The shop tier uses an existing single-root text slot and stays off other p
 
 test('The formal catalogue shares the budget across six tiers and twelve independent cards', () => {
   const { layout, projection } = buildTurtleSoloLayout(turtleInterface, turtleScript);
-  assert.deepEqual(countLayoutMetrics(layout), { total: 996, maxChildren: 48 });
+  assert.deepEqual(countLayoutMetrics(layout), { total: 994, maxChildren: 46 });
+  const soloShopDetail = at(layout, 'OverlayChrome/ShopDetail');
+  assert.equal(soloShopDetail.children.length, 44, 'Solo ShopDetail must reclaim redundant Atk/Hp stat controls');
+  const soloTip = at(layout, 'Stage/PageChrome/Tooltip');
+  assert.equal(soloTip.children.length, 17, 'Solo Tooltip must include TipRim and TipDivider');
+  assert.equal(at(layout, 'Stage/PageChrome/Tooltip/TipRim').image, 106005);
+  assert.equal(at(layout, 'Stage/PageChrome/Tooltip/TipDivider').image, 100001);
   const grid = 'Stage2/PetpediaFront/CodexGrid/';
   const hits = new Set();
   for (let i = 1; i <= 12; i++) {

@@ -14,6 +14,9 @@ M.COORDS = {
     shop_offer_hit_w = 100, shop_offer_hit_h = 152,
     shop_stats = {x = 27, y = -44, face_size = {40, 38}, value_size = {48, 44}},
     shop_tooltip = {x = 0, y = 0, w = 360, h = 144, subject_x = -137, subject_from_top = 36},
+    -- BEGIN SOLO SINGLE ROOT
+    shop_tooltip_solo = {x = 0, y = 0, w = 300, h = 144, subject_x = -118, subject_from_top = 22},
+    -- END SOLO SINGLE ROOT
     shop_reroll = {x = -491, y = -304, w = 276, h = 102},
     shop_battle = {x = 440, y = -304, w = 378, h = 102},
     shop_ctx_single = {x = 0, y = -304, w = 290, h = 102},
@@ -153,6 +156,13 @@ M.THEME = {
     dex_page_btn = "#134160",
     dex_page_dis = "#0B2233",
     dex_page_dis_ink = "#5A7A91",
+    tip_title_coral = "#D6664C",
+    tip_body_ink = "#1A1A1A",
+    tip_muted_ink = "#6B7280",
+    tip_divider = "#D5DCE4",
+    tip_tier_bg = "#EEF2F6",
+    tip_preview_name = "#D6664C",
+    tip_preview_desc = "#374151",
 }
 
 M.PERK_ICON_ID = {
@@ -176,6 +186,7 @@ M.ICON_ID = {
     play = 101018,
     battle_repeat = 100174,
     battle_step = 100181,
+    rounded_plate_xs = 106001,
     small_rounded_square = 106003,
     rounded_plate_md = 106005,
     rounded_ring_md = 106006,
@@ -230,6 +241,9 @@ M.STRETCH_PLATES = {
     "TopHud/BtnStandingsBg", "TopHud/BtnCodexBg", "TopHud/BtnSettingsBg", "TopHud/BtnLobbyBg",
     "LobbyFront/BtnRoomBg", "LobbyFront/BtnArenaBg", "LobbyFront/BtnContinueBg",
     "LobbyFront/BtnCodexBg", "LobbyFront/BtnSettingsBg", "LobbyFront/BtnGuideBg", "LobbyFront/BtnExitBg",
+    -- BEGIN SOLO SINGLE ROOT
+    "ShopFront/Tooltip/TipRim",
+    -- END SOLO SINGLE ROOT
     "ShopFront/Tooltip/Paper", "ShopFront/Tooltip/PreviewBg",
     "ShopFront/BtnRerollBg", "ShopFront/BtnRerollIcon", "ShopFront/BtnCtxPrimaryBg", "ShopFront/BtnCtxActionBg",
     "ShopFront/ToastBg", "ShopFront/BtnBattleBg",
@@ -1200,9 +1214,10 @@ function M.render_tooltip_preview(tip_box, pool, preview, opts)
     local card_h = opts.height or 84
     local cy = opts.y or -56
     local left_x = -card_w * 0.5
-    local portrait_x = left_x + 48
-    local text_w = math.max(120, card_w - (compact and 78 or 108))
-    local text_x = left_x + (compact and 68 or 98) + text_w * 0.5
+    local portrait_x = left_x + (opts.portrait_pad or (compact and 36 or 48))
+    local text_pad = opts.text_pad or (compact and 66 or 98)
+    local text_w = math.max(120, card_w - text_pad - 6)
+    local text_x = left_x + text_pad + text_w * 0.5
 
     if bg and not compact then
         bg:SetAnchoredPosition(0, cy)
@@ -1215,7 +1230,7 @@ function M.render_tooltip_preview(tip_box, pool, preview, opts)
     local rendered_art = false
     if preview.art_id and pool and type(pool.render_preview) == "function" then
         local sc = preview.art_kind == "food" and 1.32 or (preview.art_kind == "perk" and 1.22 or 1.34)
-        local scale_mul = opts.scale_mul or (compact and 0.76 or 1)
+        local scale_mul = opts.scale_mul or (compact and 0.68 or 1)
         rendered_art = pool.render_preview(preview.art_id, preview.art_kind, {
             x = portrait_x, y = cy + (opts.portrait_dy or (compact and 4 or 8)), scale = sc * scale_mul,
         })
@@ -1229,15 +1244,15 @@ function M.render_tooltip_preview(tip_box, pool, preview, opts)
                 pico:SetImage(Enum.ImageSource.StaticReference, preview.emblem_id)
             end
             pico:SetAnchoredPosition(portrait_x, cy + (compact and 4 or 8))
-            if pico.SetSizeDelta then pico:SetSizeDelta(40, 40) end
+            if pico.SetSizeDelta then pico:SetSizeDelta(36, 36) end
             pico.imageColor = C_STAR_GOLD
             M.set_img_vis(pico, true)
         elseif preview.perk_id and preview.kind == "token" and M.PERK_ICON_ID[preview.perk_id] then
             if pico.SetImage and Enum and Enum.ImageSource then
                 pico:SetImage(Enum.ImageSource.StaticReference, M.PERK_ICON_ID[preview.perk_id])
             end
-            pico:SetAnchoredPosition(portrait_x + 26, cy + (compact and 12 or 22))
-            if pico.SetSizeDelta then pico:SetSizeDelta(24, 24) end
+            pico:SetAnchoredPosition(portrait_x + 22, cy + (compact and 12 or 22))
+            if pico.SetSizeDelta then pico:SetSizeDelta(22, 22) end
             pico.imageColor = C_WHITE
             M.set_img_vis(pico, true)
         else
@@ -1256,12 +1271,13 @@ function M.render_tooltip_preview(tip_box, pool, preview, opts)
             if hf.SetImage and Enum and Enum.ImageSource then
                 hf:SetImage(Enum.ImageSource.StaticReference, M.ICON_ID.heart)
             end
-            local stat_y = cy - (opts.stat_dy or (compact and 18 or 26))
-            af:SetAnchoredPosition(portrait_x - 22, stat_y)
-            av:SetAnchoredPosition(portrait_x - 22, stat_y + 1)
+            local stat_dx = compact and 18 or 22
+            local stat_y = cy - (opts.stat_dy or (compact and 19 or 26))
+            af:SetAnchoredPosition(portrait_x - stat_dx, stat_y)
+            av:SetAnchoredPosition(portrait_x - stat_dx, stat_y + 1)
             av.text = tostring(preview.attack)
-            hf:SetAnchoredPosition(portrait_x + 22, stat_y)
-            hv:SetAnchoredPosition(portrait_x + 22, stat_y + 1)
+            hf:SetAnchoredPosition(portrait_x + stat_dx, stat_y)
+            hv:SetAnchoredPosition(portrait_x + stat_dx, stat_y + 1)
             hv.text = tostring(preview.health)
         end
     end
@@ -1271,15 +1287,15 @@ function M.render_tooltip_preview(tip_box, pool, preview, opts)
         if preview.count and preview.count > 1 then
             title = title .. " ×" .. tostring(preview.count)
         end
-        nm:SetAnchoredPosition(text_x, cy + (compact and 20 or 24))
-        if nm.SetSizeDelta then nm:SetSizeDelta(text_w, compact and 24 or 30) end
+        nm:SetAnchoredPosition(text_x, cy + (opts.name_dy or (compact and 19 or 24)))
+        if nm.SetSizeDelta then nm:SetSizeDelta(text_w, compact and 26 or 30) end
         pcall(function() nm.fontColor = opts.name_color or C_PREVIEW_INK end)
         nm.text = title
         M.set_img_vis(nm, true)
     end
     if ds then
-        ds:SetAnchoredPosition(text_x, cy - 14)
-        if ds.SetSizeDelta then ds:SetSizeDelta(text_w, compact and 42 or 56) end
+        ds:SetAnchoredPosition(text_x, cy - (opts.desc_dy or (compact and 15 or 14)))
+        if ds.SetSizeDelta then ds:SetSizeDelta(text_w, compact and 38 or 56) end
         pcall(function() ds.fontColor = opts.desc_color or C_PREVIEW_MUTED end)
         ds.text = M.normalize_stat_text(preview.desc or "")
         M.set_img_vis(ds, true)
