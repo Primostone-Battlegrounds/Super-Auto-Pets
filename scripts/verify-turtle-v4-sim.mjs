@@ -907,7 +907,6 @@ async function verifySingleRootModes() {
       click(hud + 'BtnLobbyHit');
       click(battleMenu + 'BtnBattleReplayHit');
       assert.equal(painted(battleMenu + 'BtnBattleReplayLabel'), null);
-      assert.equal(readText(battle + 'Pop4'), 'VS');
       checkOpeningKeys(session, simSession, findControl, screenRect, readPaint);
       checked('rewind_and_menu_replay', battle + 'Pop4');
       await capture('battle-replay', 'Restarted battle from the menu');

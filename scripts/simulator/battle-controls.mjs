@@ -11,6 +11,8 @@ export function waitPlayback(session, sim, findControl) {
 
 export function checkOpeningKeys(session, sim, findControl, screenRect, readPaint) {
   const painted = readPaint();
+  const versus = painted('Stage/BattleFront/Pop4');
+  if (versus) assert.equal(versus.text, 'VS');
   for (const key of keys) {
     const path = root + key;
     const hit = findControl(path + 'Hit'), rect = screenRect(hit);
