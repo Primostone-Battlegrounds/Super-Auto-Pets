@@ -718,9 +718,7 @@ function M.render_settlement(stage, pool, vm)
         ivis(plate, true)
     end
     set_rect(opt(front, "RoundIcon"), met_x - 46, met_y, 22, 22)
-    local settle_win_icon = opt(front, "WinIcon")
-    if settle_win_icon then settle_win_icon.imageColor = C_PLATE_NATIVE end
-    set_rect(settle_win_icon, met_x + 111, met_y, 24, 24)
+    results.paint_win_count(front, met_x + 111, met_y)
     local win_val = stage:GetChild("WinVal")
     set_rect(win_val, met_x + 171, met_y, 90, 39)
     win_val.fontColor = C_TEXT_CREAM

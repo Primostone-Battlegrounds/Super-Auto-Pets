@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { captureBattleOpenings } from './battle-opening.mjs';
+import { checkRankCups, checkWinCount } from './settlement-cups.mjs';
 import { captureWideShelf } from './shelf-tooltips.mjs';
 import { captureShelfDice } from './shelf-dice.mjs';
 import { turtleSoloControlPath } from '../../platform/turtle_layout.mjs';
@@ -96,6 +97,8 @@ export async function captureMatchScenes(startSession, makeHelpers, simSession, 
       const outcome = { win: '本轮胜利', draw: '本轮平局', loss: '本轮落败', bye: '本轮轮空' };
       assert.equal(title, final ? (mode === 'arena' ? '十胜夺冠！' : '八人锦标赛夺冠！') : outcome[expected],
         `${mode} round ${round}`);
+      checkWinCount(checkPaint);
+      if (mode === 'solo_room') checkRankCups(helpers);
       if (expected === 'win' && !(final && mode === 'solo_room')) {
         for (const part of ['Handles', 'Foot', '']) checkPaint(result + 'VictoryCup' + part);
       }
@@ -107,6 +110,7 @@ export async function captureMatchScenes(startSession, makeHelpers, simSession, 
         if (mode === 'solo_room') {
           click(result + 'BtnFastForwardHit');
           assert.match(readText('Stage2/StandingsTable/Row1Text'), /我/u);
+          checkRankCups(helpers);
           await capture('champion-standings', 'Champion expanded standings');
         }
       } else {
@@ -129,6 +133,7 @@ export async function captureMatchScenes(startSession, makeHelpers, simSession, 
         click(hud + 'BtnStandingsHit');
         const living = readText(overlay + 'NamePreviewText');
         assert.match(living, /存活 [1-7]\/8/u);
+        checkRankCups(helpers);
         await capture('standings-survivors', living);
         click(overlay + 'BtnCloseHit');
       }

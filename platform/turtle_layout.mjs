@@ -650,7 +650,7 @@ function buildSettlementFront(inlineResults) {
     ...(inlineResults ? [...cupParts('VictoryCup', 0, 0), txt('StandingsHeading', [-385, 244], [390, 48], '', 22, PALETTE.creamText,
       { visible: false, bold: true })] : []),
 
-    img('WinIcon', [-212, 136], [28, 28], '#FFFFFF', IMG.winMark),
+    ...(inlineResults ? cupParts('WinIcon', -212, 136) : [img('WinIcon', [-212, 136], [28, 28], '#FFFFFF', IMG.winMark)]),
     img('RoundIcon', [104, 136], [24, 24], '#FFFFFF', IMG.hourglass),
 
     ...btnSecondary('BtnReplay', [-244, -220], [166, 56], '回看战斗', 18, {

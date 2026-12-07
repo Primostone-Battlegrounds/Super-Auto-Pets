@@ -43,18 +43,28 @@ function M.paint_rank_marker(node, show, crown_y, opts, rows, center, columns)
 end
 
 local CUP_PARTS = {{"Handles", 6, 56, 24}, {"Foot", -14, 30, 20}, {"", 18, 40, 52}}
-function M.paint_cup(front, favored, settlement, x, y)
-    if not common.opt_child(front, "VictoryCup") then return false end
-    local show = favored and not (settlement.ended and settlement.mode == "solo_room")
+local function paint_cup_parts(front, name, x, y, scale, show)
+    if not common.opt_child(front, name .. "Handles") then return false end
     for _, part in ipairs(CUP_PARTS) do
-        local node = common.opt_child(front, "VictoryCup" .. part[1])
+        local node = common.opt_child(front, name .. part[1])
         common.set_img_vis(node, show)
         if node and show then
-            node:SetAnchoredPosition(x, y + part[2])
-            node:SetSizeDelta(part[3], part[4])
+            node:SetAnchoredPosition(x, y + part[2] * scale)
+            node:SetSizeDelta(part[3] * scale, part[4] * scale)
         end
     end
     return show
+end
+
+function M.paint_cup(front, favored, settlement, x, y)
+    local show = favored and not (settlement.ended and settlement.mode == "solo_room")
+    return paint_cup_parts(front, "VictoryCup", x, y, 1, show)
+end
+
+function M.paint_win_count(front, x, y)
+    if paint_cup_parts(front, "WinIcon", x, y, 0.45, true) then return end
+    local mark = common.opt_child(front, "WinIcon")
+    if mark then mark:SetAnchoredPosition(x, y); mark:SetSizeDelta(24, 24) end
 end
 
 -- The topper is drawn by the same independent 44-layer holder that paints a
@@ -95,7 +105,7 @@ function M.paint_rank_cups(stage, pool, vm, expanded)
         current_rank = layers
     elseif current_rank then
         local slot = pool.renderer.get_slot("ShopSubject")
-        if slot and slot.layers_ref == current_rank then pool.render_subject() end
+        if slot and slot.layers_ref == current_rank then pool.renderer.clear_slot("ShopSubject") end
         current_rank = nil
     end
 end

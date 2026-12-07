@@ -472,6 +472,7 @@ function M.new(root, projection)
         return next_paths
     end
 
+    local detail_order = {[true] = 3, [false] = 0}
     function ui.begin(vm, standings, session, phase)
         local mode = standings and "standings" or vm.battle_menu_open and "battle_menu" or "modal"
         local input = {vm.screen, mode, session, vm.active_overlay, vm.settings_more, vm.team_name_picker ~= nil, phase}
@@ -483,7 +484,7 @@ function M.new(root, projection)
         for _, path in pairs(selected) do hide(assert(native(path), "lost physical UI slot " .. path)); slots[path] = nil end
         scope = input
         local naming = vm.team_name_picker ~= nil
-        call(native("OverlayChrome/ShopDetail"), "SetSiblingIndex", standings and 3 or 0)
+        call(native("OverlayChrome/ShopDetail"), "SetSiblingIndex", detail_order[standings == true])
         local rank_and_aim = assert(native("OverlayChrome/RankAndAimIcons"), "missing rank and aim holder")
         local use_rank_and_aim = mode == "standings" or vm.screen == "shop" or vm.screen == "settlement" or naming
         call(rank_and_aim, "SetVisible", use_rank_and_aim)

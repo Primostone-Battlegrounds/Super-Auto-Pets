@@ -4,7 +4,6 @@ local client_pkg = require("turtle_client_pkg")
 local friend_duel = client_pkg.friend_duel == true
 local common, ui_shop = client_pkg.ui_common, client_pkg.ui_shop
 local ui_battle, ui_overlays, ui_online = client_pkg.ui_battle, client_pkg.ui_overlays, client_pkg.ui_online
-
 local EV = Enum.CursorEventType
 local CLICK, DOWN = EV.CursorClick, EV.CursorDown
 local ENTER, EXIT = EV.CursorEnter, EV.CursorExit
