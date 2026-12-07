@@ -736,7 +736,7 @@ local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset
         ivis(paper, true); ivis(fill, true)
     end
     local held = shop_vm and shop_vm.held
-    if not held then render_subject(stage, pool, tip, x + main_x, y + top) end
+    if not held or tip.preview then render_subject(stage, pool, tip, x + main_x, y + top) end
 
     local hdr = tip_box:GetChild("Header")
     local is_food = tip.kind == "food"
@@ -1256,7 +1256,7 @@ function M.render_drag_preview(stage, pool, vm, drag, show_fb)
 
     -- Targeted single-pet food stays anchored on its stone pad and projects Steam-style aim reticles + dot arc.
     if is_targeted_food then
-        render_subject(stage, pool, nil)
+        if not drag.inspection then render_subject(stage, pool, nil) end
         render_food_aim(stage, shop_vm, src_item, drag)
         if pool and drag.tag then
             apply_pool_pose(pool, drag.tag, {
@@ -1302,6 +1302,7 @@ function M.clear_drag_preview(stage, pool, vm, opts)
     local use_vm = vm or last_vm
     common.set_battle_front_mode(st, "off")
     if pool then
+        reset_pool_tag(pool, "drag_source_shadow", true)
         for i = 1, 5 do
             reset_pool_tag(pool, "team_" .. i, false)
             reset_pool_tag(pool, "pet_" .. i, false)

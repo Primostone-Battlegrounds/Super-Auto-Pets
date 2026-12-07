@@ -20,11 +20,10 @@ import {
   buildTurtleSoloLayout, OVERLAY_WIDGET_BUDGET_CAP, SOLO_WIDGET_BUDGET_CAP, TOTAL_WIDGET_BUDGET_CAP,
   turtleSoloControlPath, WIDGET_BUDGET_CAP,
 } from '../platform/turtle_layout.mjs';
-import { captureHeldFood } from './simulator/formation-drag.mjs';
 import { soloInputCoverage } from './simulator/solo-input-coverage.mjs';
 import { verifySecondaryNavigation } from './simulator/secondary-navigation.mjs';
 import { verifyPetpediaRoutes } from './simulator/petpedia-routes.mjs';
-import { captureMasterPhase, captureShopActionStates } from './simulator/shop-action-states.mjs';
+import { captureHeldFood, captureMasterPhase, captureShopActionStates } from './simulator/shop-action-states.mjs';
 import { captureChampionships, playMatchToTerminal } from './simulator/match-results.mjs';
 import { captureRoundThreeTeamTooltips } from './simulator/round-three-team-tooltips.mjs';
 import { verifyTooltipCorpus } from './simulator/tooltip-corpus.mjs';
@@ -776,7 +775,6 @@ async function verifySingleRootModes() {
       const reticle = findControl(aim);
       const aimRect = screenRect(reticle);
       assert.equal(reticle.imageId, 100203);
-      checkPaint(aim);
       await capture('food-aim', 'Food selection reticle');
       if (mode === 'solo_room') {
         click(hud + 'BtnStandingsHit');

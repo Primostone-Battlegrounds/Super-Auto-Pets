@@ -1,4 +1,5 @@
 import { captureFormationDrag, captureFormationLevels } from './formation-drag.mjs';
+export { captureHeldFood } from './formation-drag.mjs';
 import assert from 'node:assert/strict';
 import { captureShelfTooltips, shelfGeometry } from './shelf-tooltips.mjs';
 import { turtleInterface, turtleScript } from '../../platform/turtle-native.mjs';

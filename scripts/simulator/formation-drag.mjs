@@ -41,7 +41,16 @@ export async function captureFormationDrag(session, sim, { findControl, screenRe
   assert.equal(silhouettes.length, 1, 'only the picked pet leaves a silhouette');
   assert.ok(Math.abs(screenRect(silhouettes[0]).cx - src.cx) < 1);
   assert.ok(activeLayers(subject).some(node => (node.imageColor & 0xffffff) !== 0x161716));
-  assert.ok(Math.abs(screenRect(subject).cx - target.cx) < 1, 'colour portrait follows the pointer');
+  const related = readPaint()(tip + 'PreviewDesc');
+  if (related) {
+    const main = screenRect(subject), rim = screenRect(findControl(tip + 'TipRim'));
+    assert.ok(main.cx > rim.left && main.cx < rim.right, 'main portrait must stay on the held related card');
+    const relatedSlot = findControl(tip + 'PreviewPortrait');
+    assert.ok(activeLayers(relatedSlot).length > 5, 'related item keeps its own portrait');
+  }
+  const portraitHolders = [subject, ...findControl('Stage/PortraitPool').children];
+  assert.ok(portraitHolders.some(holder => holder.visible && Math.abs(screenRect(holder).cx - target.cx) < 1
+    && activeLayers(holder).some(node => (node.imageColor & 0xffffff) !== 0x161716)), 'colour portrait follows the pointer');
   assert.equal(checkPaint(tip + 'Header').text, name);
   assert.equal(checkPaint(tip + 'Body').text, body);
   const rim = screenRect(findControl(tip + 'TipRim'));

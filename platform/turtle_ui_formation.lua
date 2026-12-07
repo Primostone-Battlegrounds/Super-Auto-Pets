@@ -53,6 +53,18 @@ function M.restore_arrow(stage, vm, i)
     end
 end
 
+local function lift_related(pool, drag, item, scale)
+    local shadow = "drag_source_shadow"
+    if not pool.get_key(shadow) then
+        pool.place(shadow, item.art_id, item.art_kind, drag.base_x, drag.base_y, {scale = scale})
+    end
+    if not pool.get_key(shadow) then return false end
+    pool.pose(shadow, {silhouette = true, flash = 1, flashColor = ink})
+    pool.pose(drag.tag, {dx = drag.x - drag.base_x, dy = drag.y + 14 - drag.base_y,
+        scaleX = 1.12, scaleY = 1.12, flash = 0, opacity = 1, visible = true})
+    return true
+end
+
 function M.lift(stage, pool, drag, item, is_server)
     if is_server or drag.kind == "food" then return end
     if not pool or not pool.render_subject or not pool.pose or not item or item.empty then return end
@@ -60,6 +72,7 @@ function M.lift(stage, pool, drag, item, is_server)
     local holder = common.opt_child(common.get_overlay_stage(stage), "ShopDetail")
     if not holder then return end
     local scale = drag.kind == "team" and 2.28 or 2.18
+    if drag.inspection and drag.inspection.tooltip.preview and lift_related(pool, drag, item, scale) then return true end
     -- The source stays beneath the badges. The lifted animal follows the cursor above them.
     pool.pose(drag.tag, {silhouette = true, flash = 1, flashColor = ink})
     pool.render_subject(holder, item.art_id, item.art_kind, {x = drag.x, y = drag.y + 14, scale = scale * 1.12})
