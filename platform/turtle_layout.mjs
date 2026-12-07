@@ -454,9 +454,9 @@ function buildShopFront(soloPresentation = false) {
     img('TipRim', [0, 0], [tip.w + 6, tip.h + 6], PALETTE.plateNative, IMG.roundedPlateMd),
     img('Paper', [0, 0], [tip.w, tip.h], PALETTE.battleStrokeBlack, IMG.smallRoundedSquare),
     img('PreviewBg', [0, 0], [tip.w - 6, tip.h - 6], PALETTE.plateNative, IMG.roundedPlateXs),
-    img('TipDivider', [0, 28], [tip.w - 32, 2], PALETTE.tipDivider, IMG.rect),
+    img('TipDivider', [0, 24], [tip.w - 32, 2], PALETTE.tipDivider, IMG.rect),
     txt('Header', [-4, 53], [168, 32], '', 19, PALETTE.tipTitleCoral, { ...tooltipField, align: 'centre', minFontSize: 15, exactHeight: true }),
-    txt('TipTierVal', [0, 28], [64, 24], '★1', 12, PALETTE.tipBodyInk, {
+    txt('TipTierVal', [0, 24], [64, 24], '★1', 12, PALETTE.tipBodyInk, {
       minFontSize: 11, exactHeight: true,
       background: PALETTE.tipTierBg, backgroundOpacity: 1,
     }),

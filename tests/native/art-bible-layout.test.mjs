@@ -54,8 +54,9 @@ test('solo tooltip critical fields carry an opaque native background matching th
     const field = nodes[name].text;
     assert.equal(field.background, nodes.PreviewBg.colour, name);
     assert.equal(field.backgroundOpacity, 1, name);
-    assert.notEqual(field.colour, field.background, name);
+    assert.ok((luminance(field.background) + 0.05) / (luminance(field.colour) + 0.05) >= 4.5, name);
   }
+  assert.ok((luminance(nodes.PreviewBg.colour) + 0.05) / (luminance(nodes.PreviewName.text.colour) + 0.05) >= 4.5);
 });
 
 function collectColours(layout) {

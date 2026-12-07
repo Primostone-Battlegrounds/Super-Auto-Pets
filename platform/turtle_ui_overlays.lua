@@ -933,8 +933,8 @@ local function render_petpedia_preview(stage, pool, preview, solo)
             name_color = C_GOLD_BADGE_TXT, desc_color = C_DEX_TAB_INK,
             scale_mul = 0.72, portrait_dy = 4, stat_dy = 22,
         })
-        set_rect(opt(tip_box, "PreviewName"), 48, 24, 212, 26)
-        set_rect(opt(tip_box, "PreviewDesc"), 48, -15, 212, 48)
+        set_rect(opt(tip_box, "PreviewName"), 48, 31, 212, 26)
+        set_rect(opt(tip_box, "PreviewDesc"), 48, -13, 212, 60)
         return shown
     end
     -- END SOLO SINGLE ROOT

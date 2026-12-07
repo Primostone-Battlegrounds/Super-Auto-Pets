@@ -155,12 +155,12 @@ M.THEME = {
     dex_page_btn = "#134160",
     dex_page_dis = "#0B2233",
     dex_page_dis_ink = "#5A7A91",
-    tip_title_coral = "#D6664C",
+    tip_title_coral = "#B64C35",
     tip_body_ink = "#1A1A1A",
     tip_muted_ink = "#6B7280",
     tip_divider = "#D5DCE4",
     tip_tier_bg = "#EEF2F6",
-    tip_preview_name = "#D6664C",
+    tip_preview_name = "#B64C35",
     tip_preview_desc = "#374151",
 }
 
