@@ -299,12 +299,12 @@ export const PALETTE = {
   dexPageDisInk: '#5A7A91',
 
   // Stage A2 1080p pure-white sticker Tooltip palette
-  tipTitleCoral: '#D6664C',
+  tipTitleCoral: '#B64C35',
   tipBodyInk: '#1A1A1A',
   tipMutedInk: '#6B7280',
   tipDivider: '#D5DCE4',
   tipTierBg: '#EEF2F6',
-  tipPreviewName: '#D6664C',
+  tipPreviewName: '#B64C35',
   tipPreviewDesc: '#374151',
 
   // VFX & floating popups (R09 1080p high-contrast SAP combat palette)

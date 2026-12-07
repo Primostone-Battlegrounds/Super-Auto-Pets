@@ -38,6 +38,8 @@ import {
   buildTurtleSoloLayout, OVERLAY_WIDGET_BUDGET_CAP, SOLO_WIDGET_BUDGET_CAP, TOTAL_WIDGET_BUDGET_CAP,
   turtleSoloControlPath, WIDGET_BUDGET_CAP,
 } from '../platform/turtle_layout.mjs';
+import { captureRoundThreeTeamTooltips } from './simulator/round-three-team-tooltips.mjs';
+import { verifyTooltipCorpus } from './simulator/tooltip-corpus.mjs';
 import { createLobbyGraph, GameplayMode } from '../tests/native/lobby-graph.mjs';
 import { readProductRelease, turtleBuildStartupLog } from './product-release.mjs';
 
@@ -617,6 +619,7 @@ function makeHelpers(session, resolveRole, useView, currentView) {
 
 const report = [];
 const modeReceipts = {};
+let tooltipCorpus;
 const arenaByCanvas = {};
 const roomByCanvas = {};
 
@@ -645,7 +648,8 @@ async function captureMasterPhase(mode, modeButton, canvasId, canvas, projection
 }
 
 async function verifySingleRootModes() {
-  const { projection } = buildTurtleSoloLayout(turtleInterface, turtleScript);
+  const { layout, projection } = buildTurtleSoloLayout(turtleInterface, turtleScript);
+  tooltipCorpus = await verifyTooltipCorpus({ repoRoot, simRoot, luaBin, layout, projection });
   const lobby = 'Stage/LobbyFront/';
   const shop = 'Stage/ShopFront/';
   const hud = 'Stage/TopHud/';
@@ -845,6 +849,18 @@ async function verifySingleRootModes() {
       click(grid + 'BtnNextPageHit');
       assert.match(readText(grid + 'PageInfo'), /第 2 \/ \d+ 页/);
       await capture('petpedia-foods', 'Food catalog');
+      click(tabs + 'TierDie6Hit');
+      const mushroom = Array.from({ length: 12 }, (_, i) => i + 1).find(i =>
+        painted(grid + 'CardLabel' + i)?.text?.includes('蘑菇'));
+      assert.ok(mushroom, 'tier-six foods include mushroom');
+      click(grid + 'CardHit' + mushroom);
+      assert.equal(readText(grid + 'DetailHeader'), '蘑菇');
+      const relatedEffect = checkPaint(shop + 'Tooltip/PreviewDesc');
+      assert.match(relatedEffect.text, /继承经验与已用次数，阵亡时消耗。$/u);
+      assert.equal(relatedEffect.textLayout.visibleLineCount, relatedEffect.textLayout.lines.length);
+      checked('catalog_mushroom_effect', shop + 'Tooltip/PreviewDesc');
+      await capture('petpedia-mushroom', 'Mushroom related effect');
+
       click(tabs + 'BtnCloseHit');
       useView('shop');
       assert.equal(gold(), shopBalance);
@@ -1025,69 +1041,10 @@ async function verifySingleRootModes() {
   }
 }
 
-// Replay the Owner's round-three inspection using the released arena seed and player input.
-async function captureRoundThreeTeamTooltips() {
-  const { projection } = buildTurtleSoloLayout(turtleInterface, turtleScript);
-  for (const [canvasId, canvas] of [['pc-16-9', '1600x900'], ['mobile-16-9', '1280x720']]) {
-    const session = startPlaySession(project, { scripts, canvasId, language: 'zh-CN' });
-    let view = 'lobby';
-    const useView = next => { view = next; };
-    const { click, readText, checkPaint, findControl, screenRect, auditAndCapture, startNamedBattle, finishBattleCurtain } =
-      makeHelpers(session, role => turtleSoloControlPath(projection, view, role), useView, () => view);
-    const offer = i => `Stage/OfferFront/Offer${i}/Hit`;
-    const team = i => `Stage/TeamFront/Team${i}/Hit`;
-    const shop = 'Stage/ShopFront/';
-    const tip = shop + 'Tooltip/';
-    const step = () => simSession.stepPlay(session, 1 / 60);
-    click('Stage/LobbyFront/BtnArenaHit');
-    useView('shop');
-    click(shop + 'BtnCoachSkipHit');
-    click(shop + 'BtnRerollHit');
-    for (const slot of [1, 2]) {
-      click(offer(slot));
-      click(team(slot));
-    }
-    for (const round of [1, 2]) {
-      if (round === 1) startNamedBattle();
-      else {
-        click(shop + 'BtnBattleHit');
-        useView('battle');
-        finishBattleCurtain();
-      }
-      click('Stage/BattleFront/BtnSkipHit');
-      useView('settlement');
-      click('Stage2/SettlementFront/BtnNextRoundHit');
-      for (let i = 0; i < 24; i++) step();
-      useView('shop');
-    }
-    click('Stage2/Overlays/BtnCloseHit');
-    assert.equal(readText('Stage/TopHud/RoundVal'), '第3轮');
-    assert.match(readText('Stage/TopHud/TierVal'), /2/);
-    for (const [slot, species, tag, effect] of [
-      [1, '马', 'horse', /友军入场.*临时获得.*\+1 攻击/u],
-      [2, '蚂蚁', 'ant', /阵亡.*随机一名友军.*攻\+1 命\+1/u],
-    ]) {
-      const hit = findControl(team(slot));
-      const { cx, cy } = screenRect(hit);
-      assert.equal(simSession.hitPlayControl(session, cx, cy)?.Id, hit.Id);
-      simSession.injectPlayPointer(session, 'move', cx, cy);
-      step();
-      assert.equal(checkPaint(tip + 'Header').text, species);
-      checkPaint(tip + 'TipTierVal');
-      assert.equal(readText(tip + 'TipTierVal'), '★1 Lv1');
-      assert.equal(checkPaint(tip + 'TipCoinVal').text, '+1');
-      assert.match(checkPaint(tip + 'Body').text, effect);
-      report.push(await auditAndCapture(`sim-arena-owner-${tag}-${canvas}.png`, `第3轮商店2阶 · 己方${species}`));
-      simSession.injectPlayPointer(session, 'move', 8, 8);
-      step();
-    }
-    simSession.stopPlay(session);
-  }
-}
-
 if (!friendDuel) {
   await verifySingleRootModes();
-  await captureRoundThreeTeamTooltips();
+  const startSession = canvasId => startPlaySession(project, { scripts, canvasId, language: 'zh-CN' });
+  report.push(...await captureRoundThreeTeamTooltips(startSession, makeHelpers, simSession));
 }
 
 function playMatchToTerminal(helpers, mode, needsName) {
@@ -2332,6 +2289,7 @@ const receiptPayload = {
   serverWireProfile: friendDuel ? 'release_exact_parity' : 'solo_full_turtle_local',
   serverTransport: friendDuel ? 'beyond_simulator_signal_fixture' : 'local_only',
   modes: modeReceipts,
+  ...(tooltipCorpus && { tooltipCorpus }),
   captures: report,
 };
 const receiptPath = path.join(outDir, 'receipt.json');

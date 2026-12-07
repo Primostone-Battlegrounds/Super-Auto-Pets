@@ -769,7 +769,7 @@ local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset
         common.set_plate_image(fill, common.ICON_ID.rounded_plate_xs, C.white)
         ivis(paper, true); ivis(fill, true)
         if div then
-            div:SetAnchoredPosition(0, top - 44)
+            div:SetAnchoredPosition(0, top - 48)
             if div.SetSizeDelta then div:SetSizeDelta(tc.w - 32, 2) end
             div.imageColor = C.tip_divider
             ivis(div, true)
@@ -808,7 +808,7 @@ local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset
             local show_lv = not is_food and tip.level ~= nil and (is_team or battle_tip ~= nil)
             local tier_label = show_lv and (t_txt .. " Lv" .. tostring(tip.level)) or t_txt
             common.set_ui_text(tval, tier_label, "value")
-            tval:SetAnchoredPosition(0, top - 44)
+            tval:SetAnchoredPosition(0, top - 48)
             if tval.SetSizeDelta then tval:SetSizeDelta(show_lv and 84 or 48, 24) end
             tval.bgColor = C.tip_tier_bg
             pcall(function() tval.fontColor = C.tip_body end)
@@ -870,7 +870,7 @@ local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset
     -- END LEGACY OVERLAY
     local body = tip_box:GetChild("Body")
     if solo_style then
-        body:SetAnchoredPosition(0, top - 58 - body_h / 2)
+        body:SetAnchoredPosition(0, top - 61 - body_h / 2)
         body:SetSizeDelta(tc.w - 20, body_h)
         pcall(function() body.fontColor = C.tip_body end)
     else

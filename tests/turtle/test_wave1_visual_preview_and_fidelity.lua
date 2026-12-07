@@ -337,6 +337,13 @@ local function make_full_stage()
     return stage
 end
 
+if arg and arg[1] == "--tooltip-corpus" then
+    local app = client_mod.new({seed = 7, friend_duel = false})
+    local stage = make_full_stage()
+    require("tests.support.tooltip-corpus")(app, stage, common.new_portrait_pool(stage, app.art))
+    return
+end
+
 do
     local app = client_mod.new({seed = 7, friend_duel = false})
     local stage = make_full_stage()
