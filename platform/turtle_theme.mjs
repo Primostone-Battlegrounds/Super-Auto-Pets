@@ -61,7 +61,7 @@ export const IMG = {
   crown: 102024,
   shopStall: 102025,
   starIcon: 100188,
-  reticle: 100203,
+  reticle: 106026,
   vsGlyph: 109030,
   rerollIcon: 100126,
   replayIcon: 100127,

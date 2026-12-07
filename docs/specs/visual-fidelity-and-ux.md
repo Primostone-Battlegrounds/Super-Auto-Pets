@@ -9,7 +9,7 @@
 ## 1. 全局图形化信息体系与结构化实体预览
 
 - **全局语义图标 SSOT**（[`platform/turtle_theme.mjs`](../../platform/turtle_theme.mjs) `IMG` 与 [`platform/turtle_ui_common.lua`](../../platform/turtle_ui_common.lua) `M.ICON_ID`）：
-  - 攻击力：`110018`（拳头）；生命值：`103102`（描边红心）与 `100186`（可着色灰心，经 `common.apply_heart_sprite(node, filled)` 统一控制）；金币：`105077`（免费显示 `免费`，禁用 `0 金币`）；阶位星标：`100188`；回合沙漏：`103139`；胜场奖杯：`105115`；排名皇冠：`102024`；冰冻：`105020`（3D 冰块）/ `105274` & `102004`（雪花状态图标）；准星：`100203`。
+  - 攻击力：`110018`（拳头）；生命值：`103102`（描边红心）与 `100186`（可着色灰心，经 `common.apply_heart_sprite(node, filled)` 统一控制）；金币：`105077`（免费显示 `免费`，禁用 `0 金币`）；阶位星标：`100188`；回合沙漏：`103139`；胜场奖杯：`105115`；排名皇冠：`102024`；冰冻：`105020`（3D 冰块）/ `105274` & `102004`（雪花状态图标）；准星：`106026`。
   - 攻血与增益文本统一经 `turtle_petpedia.normalize_stat_text` 与 `strip_leading_trigger`（`turtle_ui_common.lua` 单一代理，零重复正则）规范为「攻在前、命在后」，清除 `Tier N` 与重复触发前缀。
 - **结构化 `tip.preview` 与 44 层实体预览**：
   - [`platform/turtle_petpedia.lua`](../../platform/turtle_petpedia.lua) 为全目录 106 项（60 普通动物 + 1 稀有 `sloth` + 7 召唤物 + 27 食物 + 11 装备）生成结构化 `tip.preview`：覆盖 7 种召唤宠精确等级/实时公式、3 种衍生食物宠、4 种装备宠、9 种装备食物，以及动态鹦鹉（复制前排能力）与已持装备动物。
@@ -34,7 +34,7 @@
 - **`STRETCH_PLATES` 同步与安全约束**：
   - 全部静态 9-slice 节点登记于 `common.STRETCH_PLATES`，启动时由 `common.apply_9slice_plates(stage)` 设置 `Enum.ImageType.Stretch`；动态换板一律经 `common.set_plate_image(node, image_id, color)`，内置 `id == 100001 or id > 100006` 守卫（严禁对基础图元 `100002..100006` 写 `.imageType`）。
 - **按压与禁用态**：
-  - 所有操作钮具备统一悬停/按压缩放反馈与高对比禁用态（`C.plate_dis` `#A09A92` α=215 + `C.btn_dis_ink` `#DCD6CC`），禁用态文本清晰可辨且与活跃态区分明显。
+  - 所有操作钮具备统一悬停/按压缩放反馈与高对比禁用态（`C.plate_dis` `#A09A92` α=255 + `C.btn_dis_ink` `#DCD6CC`），禁用态文本清晰可辨且与活跃态区分明显。
   - `ShopFront/ToastBg` 采用暖羊皮纸圆角 9-slice 胶囊，`ToastBar` 保持双行防裁切高度（`54–58px`）；`BtnCoachSkip` 在商店态零新增控件复用空闲 `Stage/ModalScrim` 呈现原生 3D 暖象牙底板（`107315`）。
 
 ---
@@ -73,13 +73,13 @@
 
 - **零新增控件复用空闲 `BattleFront` 图像池（15 节点）**：
   - [`platform/turtle_ui_common.lua`](../../platform/turtle_ui_common.lua) 提供状态机 `set_battle_front_mode(stage, "shop_aim" | "battle" | "off")` 与脏标记 `bf_aim_dirty`：
-    - 5 个准星节点（`AIM_RETICLE_NAMES`：`SkillGlow1/2`、`ImpactOuter/Inner`、`ProjTrail`）承载 `IMG.reticle`（`100203`）。
+    - 5 个准星节点（`AIM_RETICLE_NAMES`：`SkillGlow1/2`、`ImpactOuter/Inner`、`ProjTrail`）承载 `IMG.reticle`（`106026`）。
     - 10 个抛物线圆点节点（`AIM_DOT_NAMES`：`ProjCore`、`Dust1/2`、`EnemyHeart/Win/RoundIcon`、`BtnPrev/Pause/Next/SkipIcon`）承载 `IMG.circle`（`100002`，严禁写 `.imageType`）。
     - 进入 `"shop_aim"` 时隐藏全部战斗顶底交互热区与文本，避免抢占商店点击；进入 `"battle"` 时若脏标记为真，一次性完整还原 15 个节点的原始精灵 ID、坐标、尺寸、色值、缩放、旋转与显隐，战斗逐帧零额外开销。
 - **选中与拖拽瞄准表现**：
-  - 选中可负担的单体指向食物（`not item.auto_target` 且金币足够）时，在所有合法己方目标宠物中心显示白色圆形十字准星（`#FFFFFF` α=215，`78×78`）。
+  - 选中可负担的单体指向食物（`not item.auto_target` 且金币足够）时，在所有合法己方目标宠物中心显示白色空心圆环（`#FFFFFF` α=255，`88×88`）。
   - 拖拽该食物时，食物立绘稳固留在原石台不随手指漂移；从食物石台中心到光标绘制 10 颗弧长均匀采样的白色二次贝塞尔抛物线圆点（拱高 `clamp(dist * 0.28, 70, 145)`，中段直径微增 `12..15px`）。
-  - 悬停合法目标宠物时，弧线终点磁吸锁定至目标宠物中心，全部 10 颗圆点与目标准星同步切换为实心深黑 `#1E1814`（α=255），目标准星放大至 `1.14×`，其余非锁定准星淡化至 α=170。
+  - 悬停合法目标宠物时，弧线终点磁吸锁定至目标宠物中心，全部 10 颗圆点与目标准星同步切换为实心深黑 `#1E1814`（α=255），黑白圆环均为 88px，锁定圆环内沿带四枚短刻度，其余合法位保留不透明白圈。
 - **单一权威判定与自动目标防误导**：
   - 瞄准合法性与投放落点严格共用 `turtle_ui.lua` `hit_test_drop` + `turtle_ui_shop.lua` `is_legal_drag_pad` 单一真源，零重复判定逻辑。
   - 随机/全队自动食物（沙拉、寿司、披萨、罐头等 `auto_target == true`）绝不渲染单体准星与单体瞄准弧；支持垂直上拖进入 `board`（`lx ∈ [-600, 440]`）平滑生效，且修复起手 `6px` 纵跳。

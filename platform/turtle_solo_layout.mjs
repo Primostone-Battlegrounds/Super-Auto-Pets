@@ -17,7 +17,7 @@ const CURTAIN_LEAVES = ['CurtainTop', 'CurtainBottom'];
 const AIM_IMAGES = [
   'SkillGlow1', 'SkillGlow2', 'ImpactOuter', 'ImpactInner', 'ProjTrail',
   'ProjCore', 'Dust1', 'Dust2', 'EnemyHeartIcon', 'EnemyWinIcon',
-  'EnemyRoundIcon', 'BtnPrevIcon', 'BtnPauseIcon', 'BtnNextIcon', 'BtnSkipIcon',
+  'EnemyRoundIcon', 'BtnPrevIcon', 'BtnPauseIcon', 'BtnNextIcon', 'BtnSkipIcon', 'AimTickSouth',
 ];
 const MENU_VISUALS = {
   MenuBg: 'ModalPaper',
@@ -87,8 +87,11 @@ function pageProjection(nodes) {
   const byRoot = roots => Object.keys(nodes).filter(path =>
     nodes[path].kind !== 'container' && startsIn(path, roots));
   const shop = byRoot(['TopHud', 'TeamFront', 'OfferFront', 'ShopFront'].map(name => 'Stage/' + name));
+  // Three unused shop image slots and the sixteenth rank/aim image hold the lock marks.
+  const tickRoot = 'Stage/BattleFront/AimTick';
+  shop.push(...['West', 'East', 'North'].map(direction => tickRoot + direction));
   const battle = byRoot(['TopHud', 'TeamFront', 'OfferFront', 'BattleFront'].map(name => 'Stage/' + name))
-    .filter(path => path !== 'Stage/TopHud/TierVal'
+    .filter(path => !path.startsWith(tickRoot) && path !== 'Stage/TopHud/TierVal'
       && !/^Stage\/TopHud\/(?:Gold|Lives|Wins|Round)Rim$/u.test(path)
       && !/^Stage\/TeamFront\/Team[1-5]\/Hit$/u.test(path)
       && !/^Stage\/OfferFront\/(?:Food|Reward)/u.test(path)
@@ -143,6 +146,11 @@ export function composeTurtleSoloLayout(main, secondary) {
   const logical = new Map();
   indexControls(stage, 'Stage', logical);
   indexControls(overlay, 'Stage2', logical);
+  for (const direction of ['West', 'East', 'North', 'South']) {
+    const name = 'AimTick' + direction;
+    const size = direction === 'West' || direction === 'East' ? [13, 5] : [5, 13];
+    logical.set('Stage/BattleFront/' + name, img(name, [0, 0], size, '#1E1814', 100001, { visible: false }));
+  }
 
   const virtual = [
     ...STAGE_CHROME.map(name => 'Stage/' + name),

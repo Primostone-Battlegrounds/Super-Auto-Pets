@@ -3,7 +3,7 @@ local semantic_text = require("tests.support.semantic_ui_text")
 
 -- Wave 2 (TASK-65) comprehensive regression suite:
 --   R5: Steam-faithful food targeting aim (+0 widgets via idle BattleFront pool),
---       anchored food portrait, 5 reticles (100203) + 10 Bezier dots (100002, never .imageType),
+--       anchored food portrait, 5 reticles (106026) + 10 Bezier dots (100002, never .imageType),
 --       white -> black lock-on, auto-target food isolation + Food2 vertical drop fix,
 --       0px pickup jump, full teardown, and BattleFront 15-node lazy restore.
 --   R6: Battle EventText de-logging (nil for routine combat, preserved for coach step 3)
@@ -387,10 +387,10 @@ do
     for i = 1, 2 do
         local r = bf:GetChild(common.AIM_RETICLE_NAMES[i])
         eq(r.visible, true, "reticle " .. i .. " visible on occupied ally")
-        eq(r.imageId, common.ICON_ID.reticle, "reticle " .. i .. " uses 100203")
+        eq(r.imageId, common.ICON_ID.reticle, "reticle " .. i .. " uses 106026")
         eq(r.x, common.COORDS.shop_team_x[i], "reticle " .. i .. " x")
         eq(r.y, common.COORDS.shop_team_y + 8, "reticle " .. i .. " y")
-        eq(r.imageColor, common.hex("#FFFFFF", 215), "selected reticle is white")
+        eq(r.imageColor, common.hex("#FFFFFF", 255), "selected reticle is white")
         eq(r.sx, 1, "selected reticle scale 1")
     end
     for i = 3, 5 do
@@ -405,13 +405,13 @@ do
     eq(node("ShopFront/BtnCtxActionBg").visible, true, "single-target food shows centered Freeze")
     eq(semantic_text(node("ShopFront/BtnCtxActionLabel")), "冻结", "single-target food shows 冻结")
 
-    -- Hovering valid ally Team1 while single-target food is selected locks reticle 1 to dark 1.14x without mutating selection!
+    -- Hovering valid ally Team1 while single-target food is selected locks reticle 1 to dark without mutating selection!
     node("TeamFront/Team1/Hit"):fire("CursorEnter")
     eq(bf:GetChild(common.AIM_RETICLE_NAMES[1]).imageColor, common.hex("#1E1814", 255), "hover-aim darkens reticle 1")
-    assert(math.abs(bf:GetChild(common.AIM_RETICLE_NAMES[1]).sx - 1.14) < 1e-4, "hover-aim scales reticle 1 to 1.14x")
+    eq(bf:GetChild(common.AIM_RETICLE_NAMES[1]).w, 88, "hover lock keeps the original ring diameter")
     eq(app.raw.shop_ctrl.selection.kind, "food", "hovering ally keeps food selected")
     node("TeamFront/Team1/Hit"):fire("CursorExit")
-    eq(bf:GetChild(common.AIM_RETICLE_NAMES[1]).imageColor, common.hex("#FFFFFF", 215), "hover-aim exit restores white reticle 1")
+    eq(bf:GetChild(common.AIM_RETICLE_NAMES[1]).imageColor, common.hex("#FFFFFF", 255), "hover-aim exit restores white reticle 1")
     eq(bf:GetChild(common.AIM_RETICLE_NAMES[1]).sx, 1, "hover-aim exit restores 1.0x scale")
 
     -- Mid-drag targeted food in open space: food portrait stays anchored on pad, the source Tooltip stays beside the targets, 10 WHITE parabolic dots
@@ -443,14 +443,14 @@ do
         if d.y > apex_y then apex_y = d.y end
     end
     assert(apex_y > -60, "parabolic dot arc must arch upward above endpoint")
-    eq(bf:GetChild(common.AIM_RETICLE_NAMES[1]).imageColor, common.hex("#FFFFFF", 215), "reticle 1 stays white in open drag")
+    eq(bf:GetChild(common.AIM_RETICLE_NAMES[1]).imageColor, common.hex("#FFFFFF", 255), "reticle 1 stays white in open drag")
 
     -- Hover over EMPTY Team3 -> NOT locked on (stays white)
     f1_hit:fire("CursorDrag", ui_ev(common.COORDS.shop_team_x[3], common.COORDS.shop_team_y, 1))
     eq(bf:GetChild(common.AIM_DOT_NAMES[1]).imageColor, common.hex("#FFFFFF", 235), "empty slot hover stays white")
     eq(bf:GetChild(common.AIM_RETICLE_NAMES[3]).visible, false, "empty slot 3 has no reticle")
 
-    -- Hover over VALID ally Team1 -> LOCK-ON! All 10 dots & reticle 1 turn solid dark (#1E1814), reticle 1 scales 1.14x
+    -- Hover over VALID ally Team1 -> LOCK-ON! All 10 dots & reticle 1 turn solid dark (#1E1814)
     f1_hit:fire("CursorDrag", ui_ev(common.COORDS.shop_team_x[1], common.COORDS.shop_team_y, 1))
     local dark = common.hex("#1E1814", 255)
     for k = 1, 10 do
@@ -461,8 +461,8 @@ do
     local r1 = bf:GetChild(common.AIM_RETICLE_NAMES[1])
     local r2 = bf:GetChild(common.AIM_RETICLE_NAMES[2])
     eq(r1.imageColor, dark, "locked reticle 1 turns solid dark #1E1814")
-    assert(math.abs(r1.sx - 1.14) < 1e-4, "locked reticle 1 scales to 1.14x")
-    eq(r2.imageColor, common.hex("#FFFFFF", 170), "non-locked reticle 2 stays subtle white")
+    eq(r1.w, r2.w, "locked and available reticles fit the same diameter")
+    eq(r2.imageColor, common.hex("#FFFFFF", 255), "non-locked reticle 2 stays opaque white")
     eq(r2.sx, 1, "non-locked reticle 2 stays 1.0x")
 
     -- Cancel drag in open space -> 0 lingering dots or reticles

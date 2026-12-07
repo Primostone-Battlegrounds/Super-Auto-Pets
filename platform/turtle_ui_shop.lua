@@ -55,8 +55,7 @@ local C = {
     clear_bg = common.rgba(0, 0, 0, 0),
     price_bg = common.hex("#FFE7AE", 245),
     price_coach = common.hex(T.price_coach, 252),
-    aim_white_ret = common.hex("#FFFFFF", 215),
-    aim_white_ret_sub = common.hex("#FFFFFF", 170),
+    aim_white_ret = common.hex("#FFFFFF", 255),
     aim_white_dot = common.hex("#FFFFFF", 235),
     aim_black = common.hex("#1E1814", 255),
     tip_title = common.hex(T.tip_title_coral),
@@ -1081,18 +1080,18 @@ local function render_food_aim(stage, shop_vm, food_item, drag_info)
     end
     local src = Enum and Enum.ImageSource and Enum.ImageSource.StaticReference
     local ty = common.COORDS.shop_team_y + 8
+    formation.place_food_lock_ticks(bf, locked_slot and common.COORDS.shop_team_x[locked_slot], ty)
     for i = 1, 5 do
         local n = opt(bf, common.AIM_RETICLE_NAMES[i])
         if n then
             if valid_slots[i] then
                 if src and n.SetImage then n:SetImage(src, common.ICON_ID.reticle) end
                 n:SetAnchoredPosition(common.COORDS.shop_team_x[i], ty)
-                if n.SetSizeDelta then n:SetSizeDelta(78, 78) end
+                if n.SetSizeDelta then n:SetSizeDelta(88, 88) end
                 if n.SetLocalRotation then pcall(n.SetLocalRotation, n, 0, 0, 0) end
                 local is_lock = locked_slot == i
-                local sc = is_lock and 1.14 or 1
-                if n.SetLocalScale then pcall(n.SetLocalScale, n, sc, sc, 1) end
-                n.imageColor = is_lock and C.aim_black or (locked_slot and C.aim_white_ret_sub or C.aim_white_ret)
+                if n.SetLocalScale then pcall(n.SetLocalScale, n, 1, 1, 1) end
+                n.imageColor = is_lock and C.aim_black or C.aim_white_ret
                 ivis(n, true)
             else
                 ivis(n, false)

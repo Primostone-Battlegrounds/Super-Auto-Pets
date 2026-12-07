@@ -774,7 +774,7 @@ async function verifySingleRootModes() {
       const aim = battle + 'SkillGlow1';
       const reticle = findControl(aim);
       const aimRect = screenRect(reticle);
-      assert.equal(reticle.imageId, 100203);
+      assert.equal(checkPaint(aim).imageId, 106026);
       await capture('food-aim', 'Food selection reticle');
       if (mode === 'solo_room') {
         click(hud + 'BtnStandingsHit');
@@ -793,7 +793,7 @@ async function verifySingleRootModes() {
         assert.equal(painted(ranks + 'Row1Text'), null, 'closing standings must hide every row');
         const restored = findControl(aim);
         assert.equal(restored.Id, reticle.Id);
-        assert.equal(restored.imageId, 100203);
+        assert.equal(restored.imageId, 106026);
         assert.deepEqual(screenRect(restored), aimRect, 'closing standings must restore reticle geometry');
         checked('food_aim_standings_restore', aim, hud + 'GoldVal');
       }
@@ -1187,7 +1187,7 @@ for (const cfg of friendDuel ? [
   if (cfg.canvasId === 'pc-16-9') {
     assert.equal(findControl('Stage/BattleFront').visible, true, 'R5: Selecting targeted Food1 must enable BattleFront shop_aim');
     assert.equal(findControl('Stage/BattleFront/SkillGlow1').visible, true, 'R5: Valid ally Team1 must show crosshair reticle');
-    assert.equal(findControl('Stage/BattleFront/SkillGlow1').imageId, 100203, 'R5: Crosshair reticle must use IMG.reticle (100203)');
+    assert.equal(findControl('Stage/BattleFront/SkillGlow1').imageId, 106026, 'R5: Crosshair reticle must use IMG.reticle (106026)');
     report.push(await auditAndCapture(`sim-coach-step2-sel-${cfg.tag}.png`, `Coach Step 2 Selected + Clear Team1 (${cfg.tag})`));
 
     // Wave 2 R5: Mid-drag targeted Food1 locked onto Team1 -> curved dark circular-dot arc + dark crosshair while food stays on pad!
@@ -1199,7 +1199,7 @@ for (const cfg of friendDuel ? [
     simSession.stepPlay(session, 1 / 60);
     assert.equal(findControl('Stage/BattleFront').visible, true, 'R5: Mid-drag targeted food must keep BattleFront shop_aim active');
     assert.equal(findControl('Stage2/ShopDetail').visible, false, 'Dragging must hide the independent subject portrait');
-    assert.equal(findControl('Stage/BattleFront/SkillGlow1').imageId, 100203, 'R5: Locked reticle must be 100203');
+    assert.equal(findControl('Stage/BattleFront/SkillGlow1').imageId, 106026, 'R5: Locked reticle must be 106026');
     assert.equal(findControl('Stage/BattleFront/ProjCore').visible, true, 'R5: Mid-drag arc dots must be visible');
     assert.equal(findControl('Stage/BattleFront/ProjCore').imageId, 100002, 'R5: Arc dots must use IMG.circle (100002)');
     assert.equal(findControl('Stage/BattleFront/ProjCore').imageColor >>> 0, 0xFF1E1814, 'R5: Locked arc dots must turn solid dark (#1E1814)');

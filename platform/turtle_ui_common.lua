@@ -182,7 +182,7 @@ M.ICON_ID = {
     ice_cube = 105020,
     snowflake = 102004,
     ice_flake = 105274,
-    reticle = 100203, formation_stone = 107401,
+    reticle = 106026, formation_stone = 107401,
     pause = 101019,
     play = 101018,
     battle_repeat = 100174,
