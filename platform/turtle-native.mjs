@@ -86,6 +86,7 @@ export const artModules = [
 
 const sharedUiModules = [
   'turtle_achievements',
+  'turtle_ui_viewport',
   'turtle_ui_common',
   'turtle_ui_markers',
   'turtle_shop_juice',
