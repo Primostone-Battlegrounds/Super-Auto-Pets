@@ -624,13 +624,24 @@ test('The shop tier uses an existing single-root text slot and stays off other p
 
 test('The formal catalogue shares the budget across six tiers and twelve independent cards', () => {
   const { layout, projection } = buildTurtleSoloLayout(turtleInterface, turtleScript);
-  assert.deepEqual(countLayoutMetrics(layout), { total: 994, maxChildren: 46 });
+  assert.deepEqual(countLayoutMetrics(layout), { total: 996, maxChildren: 46 });
   const soloShopDetail = at(layout, 'OverlayChrome/ShopDetail');
   assert.equal(soloShopDetail.children.length, 44, 'Solo ShopDetail must reclaim redundant Atk/Hp stat controls');
   const soloTip = at(layout, 'Stage/PageChrome/Tooltip');
   assert.equal(soloTip.children.length, 17, 'Solo Tooltip must include TipRim and TipDivider');
   assert.equal(at(layout, 'Stage/PageChrome/Tooltip/TipRim').image, 106005);
   assert.equal(at(layout, 'Stage/PageChrome/Tooltip/TipDivider').image, 100001);
+  // Stage A2 Wave 2: rich layered 1080p SceneBg within 996/996 budget
+  for (const cloud of ['CloudL', 'CloudM', 'CloudR']) {
+    assert.equal(at(layout, `Stage/SceneBg/Clouds/${cloud}`).image, 105101, `${cloud} must use clean 105101 sprite`);
+  }
+  const forestSprites = new Set(at(layout, 'Stage/SceneBg/ForestBack').children.map(c => c.image));
+  for (const id of [105137, 105136, 105098, 105135]) {
+    assert.ok(forestSprites.has(id), `ForestBack must include verified sprite ${id}`);
+  }
+  for (const node of ['MeadowShadowLip', 'MeadowStripe3', 'BottomBushL', 'BottomBushM', 'BottomBushR']) {
+    assert.ok(at(layout, `Stage/SceneBg/${node}`), `SceneBg missing Stage A2 layer ${node}`);
+  }
   const grid = 'Stage2/PetpediaFront/CodexGrid/';
   const hits = new Set();
   for (let i = 1; i <= 12; i++) {

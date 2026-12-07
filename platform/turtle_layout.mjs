@@ -128,62 +128,68 @@ function makePortraitSlot(index, layers) {
 // All static dimensions stay strictly inside 1280x720 (offPhoneCanvas === undefined); runtime widens for battle shake overscan.
 function buildOrganicRoad(name, y, height, opts = {}) {
   const edgeY = Math.round(height / 2) - 5;
+  const includeRim = name === 'RoadLower';
   return container(name, [0, y], [1280, height], [
-    img('Rim', [0, -2], [1280, height], PALETTE.dirtRoadEdge, IMG.rect),
+    ...(includeRim ? [img('Rim', [0, -2], [1280, height], PALETTE.dirtRoadEdge, IMG.rect)] : []),
     img('Fill', [0, 0], [1280, height - 4], PALETTE.dirtRoadMain, IMG.rect),
-    img('Lobe1', [-450, edgeY], [336, 25], PALETTE.dirtRoadMain, IMG.circle),
-    img('Lobe2', [-54, edgeY + 2], [420, 20], PALETTE.dirtRoadMain, IMG.circle),
-    img('Lobe3', [402, edgeY], [382, 24], PALETTE.dirtRoadMain, IMG.circle),
-    img('Lobe4', [-376, -edgeY], [368, 22], PALETTE.dirtRoadMain, IMG.circle),
-    img('Lobe5', [35, -edgeY - 2], [416, 25], PALETTE.dirtRoadMain, IMG.circle),
-    img('Lobe6', [464, -edgeY], [330, 22], PALETTE.dirtRoadMain, IMG.circle),
-    ...(name === 'RoadUpper' ? [img('Glow', [0, 0], [1190, 74], PALETTE.dirtRoadHighlight, IMG.glowLg, { opacity: 0.62 })] : []),
+    img('Lobe1', [-455, edgeY], [250, 22], PALETTE.dirtRoadMain, IMG.circle),
+    img('Lobe2', [-40, edgeY + 2], [290, 20], PALETTE.dirtRoadMain, IMG.circle),
+    img('Lobe3', [410, edgeY], [270, 22], PALETTE.dirtRoadMain, IMG.circle),
+    img('Lobe4', [-385, -edgeY], [260, 20], PALETTE.dirtRoadMain, IMG.circle),
+    img('Lobe5', [45, -edgeY - 2], [285, 22], PALETTE.dirtRoadMain, IMG.circle),
+    img('Lobe6', [460, -edgeY], [245, 20], PALETTE.dirtRoadMain, IMG.circle),
   ], opts);
 }
 
-function buildSceneBg() {
+function buildSceneBg(soloPresentation = false) {
   return container('SceneBg', [0, 0], [1280, 720], [
     img('SkyGrad', [0, 150], [1280, 420], PALETTE.skyHorizon, IMG.skyGrad, { rotation: 180 }),
     container('Clouds', [0, 0], [1280, 720], [
-      img('CloudL', [-405, 184], [465, 151], PALETTE.cloud, IMG.cloudTall),
-      img('CloudM', [0, 188], [514, 168], PALETTE.cloud, IMG.cloudA),
-      img('CloudR', [397, 181], [486, 158], PALETTE.cloud, IMG.cloudB),
+      img('CloudL', [-295, 224], [265, 116], PALETTE.cloud, IMG.cloudTall, { opacity: 0.96 }),
+      img('CloudM', [-8, 238], [290, 128], PALETTE.cloud, IMG.cloudTall, { opacity: 0.96 }),
+      img('CloudR', [295, 220], [265, 114], PALETTE.cloud, IMG.cloudTall, { opacity: 0.96 }),
     ]),
 
     container('MountainRidge', [0, 0], [1280, 720], [
-      img('RidgeBase', [0, 71], [1280, 110], PALETTE.mtnMid, IMG.rect),
-      img('PeakL', [-438, 129], [390, 148], PALETTE.mtnMid, IMG.triangle),
-      img('PeakML', [-195, 146], [450, 182], PALETTE.mtnMid, IMG.triangle),
-      img('PeakMR', [147, 149], [510, 188], PALETTE.mtnMid, IMG.triangle),
-      img('PeakR', [405, 139], [458, 168], PALETTE.mtnMid, IMG.triangle),
-      img('FacetML', [-245, 162], [195, 140], PALETTE.mtnLight, IMG.triangle),
-      img('FacetMR', [186, 164], [234, 142], PALETTE.mtnShadow, IMG.triangle),
+      img('PeakL', [-385, 140], [360, 152], PALETTE.mtnMid, IMG.triangle),
+      img('PeakML', [-165, 156], [390, 174], PALETTE.mtnMid, IMG.triangle),
+      img('PeakMR', [150, 160], [430, 180], PALETTE.mtnMid, IMG.triangle),
+      img('PeakR', [385, 146], [370, 158], PALETTE.mtnMid, IMG.triangle),
+      img('FacetML', [-205, 166], [175, 142], PALETTE.mtnLight, IMG.triangle),
+      img('FacetMR', [195, 168], [200, 146], PALETTE.mtnShadow, IMG.triangle),
     ]),
 
-    // Three runs of overlapping scalloped shrub silhouettes. Tints compensate
-    // for each sprite's olive source colors while preserving the rounded crowns.
+    // 3-tier mixed-sprite forest canopy (105136 asymmetric crown, 105098 slender pine spire, 105137 jagged tufts, 105135 double-hump)
+    // with exact 1080p compensating tints: far cool teal (#169171) -> mid emerald (#0E7C36) -> near dark pine (#06572E).
     container('ForestBack', [0, 0], [1280, 720], [
-      img('FarL', [-431, 162], [418, 158], PALETTE.forestBackTint, IMG.bushA),
-      img('FarM', [0, 152], [476, 172], PALETTE.forestBackTint, IMG.bushA),
-      img('FarR', [423, 170], [434, 156], PALETTE.forestBackTint, IMG.bushA),
-      img('MidL', [-428, 138], [426, 128], PALETTE.forestMidTint, IMG.bushA),
-      img('MidM', [-4, 129], [470, 142], PALETTE.forestMidTint, IMG.bushA),
-      img('MidR', [426, 137], [428, 136], PALETTE.forestMidTint, IMG.bushA),
-      img('NearL', [-425, 122], [430, 94], PALETTE.forestShadowTint, IMG.bushA),
-      img('NearM', [0, 113], [468, 102], PALETTE.forestShadowTint, IMG.bushA),
-      img('NearR', [425, 122], [430, 94], PALETTE.forestShadowTint, IMG.bushA),
+      img('FarL', [-320, 194], [400, 134], PALETTE.forestFarBushTint, IMG.bushB),
+      img('FarM', [-145, 192], [74, 134], PALETTE.forestFarPineTint, IMG.pineTree),
+      img('FarR', [300, 194], [420, 136], PALETTE.forestFarBushTint, IMG.bushB),
+      img('MidL', [-345, 174], [410, 118], PALETTE.forestMidTuftTint, IMG.grassTuft),
+      img('MidM', [10, 186], [460, 130], PALETTE.forestMidTuftTint, IMG.grassTuft),
+      img('MidR', [345, 174], [410, 118], PALETTE.forestMidBushATint, IMG.bushA),
+      img('NearL', [-345, 156], [410, 92], PALETTE.forestNearTuftTint, IMG.grassTuft),
+      img('NearM', [0, 154], [450, 94], PALETTE.forestNearBushATint, IMG.bushA),
+      img('NearR', [345, 156], [410, 92], PALETTE.forestNearTuftTint, IMG.grassTuft),
     ]),
 
-    // Unified vibrant meadow & striped grass bands (single continuous meadow across Home, Shop, Battle)
+    // Unified sunlit meadow, horizon shadow lip & alternating mowed grass stripes across Home, Shop, and Battle
     img('MeadowBase', [0, -105], [1280, 510], PALETTE.meadowBase, IMG.rect),
-    img('GrassStripe1', [0, -40], [1280, 22], PALETTE.meadowLight, IMG.rect, { opacity: 0.65 }),
-    img('GrassStripe2', [0, -116], [1280, 22], PALETTE.meadowLight, IMG.rect, { opacity: 0.65 }),
+    img('MeadowShadowLip', [0, 143], [1280, 14], PALETTE.meadowShadowLip, IMG.rect, { opacity: 0.9 }),
+    img('GrassStripe1', [0, -32], [1280, 30], PALETTE.meadowLight, IMG.rect, { opacity: 0.84 }),
+    img('GrassStripe2', [0, -76], [1280, 26], PALETTE.meadowDeep, IMG.rect, { opacity: 0.72 }),
+    ...(soloPresentation ? [img('MeadowStripe3', [0, -214], [1280, 28], PALETTE.meadowLight, IMG.rect, { opacity: 0.82 })] : []),
 
-    // Organic ochre dirt roads: RoadUpper (Home parade / Shop team / Battle track) + RoadLower (Shop shelf ONLY)
+    // Organic ochre dirt roads: RoadUpper (Home parade / Shop team / Battle track) + RoadLower (Shop shelf / Solo split-biome right)
     buildOrganicRoad('RoadUpper', 50, 108),
     buildOrganicRoad('RoadLower', -138, 108, { visible: false, active: false }),
 
-    // Decorative Shop battle wooden sign.
+    // Organic jagged #192E0E foreground bush silhouettes in Shop; repurposed as mowed battle meadow stripes in Battle
+    img('BottomBushL', [-400, -252], [476, 72], PALETTE.darkGrassTuftTint, IMG.grassTuft, { visible: false }),
+    img('BottomBushM', [0, -254], [476, 68], PALETTE.darkGrassTuftTint, IMG.grassTuft, { visible: false }),
+    img('BottomBushR', [400, -252], [476, 72], PALETTE.darkGrassTuftTint, IMG.grassTuft, { visible: false }),
+
+    // Decorative Shop battle wooden sign (repurposed in Battle & restored cleanly on Shop/Lobby return).
     img('SignBattlePost', [282, 106], [14, 46], PALETTE.woodSignPost, IMG.rect, { visible: false }),
     img('SignBattleBoard', [282, 137], [94, 36], PALETTE.woodSignFill, IMG.rect, { rotation: -6, visible: false }),
   ]);
@@ -933,7 +939,7 @@ export function countLayoutMetrics(layout) {
 export function buildTurtleLayout(interfaceName, scriptName, { friendDuel, formal, soloPresentation = false } = {}) {
   const enableFriendDuel = typeof friendDuel === 'boolean' ? friendDuel : (formal === undefined ? false : !formal);
   const stageChildren = [
-    buildSceneBg(),
+    buildSceneBg(soloPresentation),
     ...buildBases(soloPresentation),
     buildPortraitPool(),
     buildTopHud(soloPresentation),
