@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { captureBattleOpenings } from './battle-opening.mjs';
 import { captureWideShelf } from './shelf-tooltips.mjs';
 import { captureShelfDice } from './shelf-dice.mjs';
 import { turtleSoloControlPath } from '../../platform/turtle_layout.mjs';
@@ -43,8 +44,8 @@ const routes = {
   ],
 };
 
-export async function captureChampionships(startSession, makeHelpers, simSession, projection) {
-  const report = [];
+export async function captureMatchScenes(startSession, makeHelpers, simSession, projection) {
+  const report = await captureBattleOpenings(startSession, makeHelpers, simSession, projection);
   const dice = new Set();
   const battle = 'Stage/BattleFront/', shop = 'Stage/ShopFront/', hud = 'Stage/TopHud/';
   const result = 'Stage2/SettlementFront/', overlay = 'Stage2/Overlays/';
