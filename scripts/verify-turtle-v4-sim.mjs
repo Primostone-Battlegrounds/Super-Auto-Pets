@@ -23,9 +23,8 @@ import {
 import { soloInputCoverage } from './simulator/solo-input-coverage.mjs';
 import { verifySecondaryNavigation } from './simulator/secondary-navigation.mjs';
 import { verifyPetpediaRoutes } from './simulator/petpedia-routes.mjs';
-import { captureBattleOpenings } from './simulator/battle-opening.mjs';
 import { captureHeldFood, captureMasterPhase, captureShopActionStates } from './simulator/shop-action-states.mjs';
-import { captureChampionships, playMatchToTerminal } from './simulator/match-results.mjs';
+import { captureMatchScenes, playMatchToTerminal } from './simulator/match-results.mjs';
 import { captureRoundThreeTeamTooltips } from './simulator/round-three-team-tooltips.mjs';
 import { verifyTooltipCorpus } from './simulator/tooltip-corpus.mjs';
 import { createLobbyGraph, GameplayMode } from '../tests/native/lobby-graph.mjs';
@@ -1071,8 +1070,7 @@ if (!friendDuel) {
   report.push(...await captureShopActionStates(startSession, makeHelpers, simSession));
   const { projection } = buildTurtleSoloLayout(turtleInterface, turtleScript);
   soloBlockers = verifySecondaryNavigation(startSession, makeHelpers, simSession, projection);
-  report.push(...await captureBattleOpenings(startSession, makeHelpers, simSession, projection));
-  report.push(...await captureChampionships(startSession, makeHelpers, simSession, projection));
+  report.push(...await captureMatchScenes(startSession, makeHelpers, simSession, projection));
   report.push(...await captureRoundThreeTeamTooltips(startSession, makeHelpers, simSession));
 }
 
