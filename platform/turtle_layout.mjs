@@ -50,10 +50,9 @@ export const LAYOUT_COORDS = {
   // Shop bottom bar & centered context action / drop zone
   shopReroll: { x: -491, y: -304, w: 276, h: 102 },
   shopBattle: { x: 440, y: -304, w: 378, h: 102 },
-  shopCtxSingle: { x: 0, y: -304, w: 290, h: 102 },
+  shopCtxSingle: { x: 62, y: -304, w: 372, h: 102 },
   shopCtxLeft: { x: -116, y: -304, w: 216, h: 88 },
   shopCtxRight: { x: 116, y: -304, w: 216, h: 102 },
-  shopDropZone: { x: 0, y: -304, halfW: 180, halfH: 52 },
   namePicker: {
     wordsX: [-416, 0, 416], wordsY: [94, -105], wordSize: [308, 96],
     title: [0, 308, 360, 68], cycle: [536, 308, 156, 52],
@@ -529,14 +528,13 @@ function buildShopFront(soloPresentation = false) {
     img('BtnRerollIcon', [rr.x + 84, rr.y], [68, 68], PALETTE.battleInk, IMG.smallRoundedSquare),
     img('BtnRerollCoin', [rr.x + 84, rr.y], [50, 50], PALETTE.orangeFlat, IMG.diePips),
 
-    // Bottom-center dual Context Action Zone (100% empty grass when unselected):
-    //   - BtnCtxPrimary (Buy/Use green or Claim gold) + BtnCtxAction (flatDouble Freeze/Unfreeze/Sell)
-    ...btnSecondary('BtnCtxPrimary', [cL.x, cL.y], [cL.w, cL.h], '购买', 24, {
-      ...(soloPresentation ? compactAction : {}), plateTint: PALETTE.parchmentGreen, textColour: PALETTE.shopActionInk,
+    // Solo purchases use the chosen team slot. Only the freeze/sell action belongs in the dock.
+    ...(!soloPresentation ? btnSecondary('BtnCtxPrimary', [cL.x, cL.y], [cL.w, cL.h], '购买', 24, {
+      plateTint: PALETTE.parchmentGreen, textColour: PALETTE.shopActionInk,
       bgOpts: { visible: false, active: false },
       txtOpts: { visible: false, active: false },
       hitOpts: { visible: false, active: false },
-    }),
+    }) : []),
     ...btnOrange('BtnCtxAction', [cS.x, cS.y], [cS.w, cS.h], '冻结', 36, {
       ...flatDouble,
       labelX: cS.x - 31,

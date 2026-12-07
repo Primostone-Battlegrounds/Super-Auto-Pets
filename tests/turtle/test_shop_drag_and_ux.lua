@@ -363,9 +363,9 @@ else
 end
 
 -- 4. Drag Offer3 -> Freeze button (freezes offer)
-local dz = common.COORDS.shop_drop_zone
+local dz = common.COORDS.shop_ctx_single
 local dz_x, dz_y = dz.x, dz.y
-local dz_edge_y = dz.y - dz.half_h
+local dz_edge_y = dz.y - dz.h / 2
 local offer3_hit = stage:FindChild("OfferFront/Offer3/Hit")
 drag_between(offer3_hit, common.COORDS.shop_offer_x[3], common.COORDS.shop_shelf_y, dz_x, dz_y, 13)
 assert(stage:FindChild("OfferFront/Offer3/FreezeIcon").visible == true, "dragging Offer3 onto Freeze button must freeze it")
@@ -1856,7 +1856,7 @@ do
     p("TeamFront/Team2/Hit"):fire("CursorExit")
     assert(not p("ShopFront/BtnCtxPrimaryHit").active and not p("ShopFront/BtnCtxPrimaryBg").visible,
         "single-target food MUST NOT show direct Use button")
-    assert(p("ShopFront/BtnCtxActionHit").active and p("ShopFront/BtnCtxActionBg").x == 0
+    assert(p("ShopFront/BtnCtxActionHit").active and p("ShopFront/BtnCtxActionBg").x == dz_x
         and semantic_text(p("ShopFront/BtnCtxActionLabel")) == "冻结", "single-target food centers Freeze")
     local gold_before_noop = shop.gold
     p("ShopFront/BtnCtxPrimaryHit"):fire("CursorClick")

@@ -480,7 +480,7 @@ do
     f1_hit:fire("CursorBeginDrag", ui_ev(f1_x, f1_y, 2))
     f1_hit:fire("CursorDrag", ui_ev(common.COORDS.shop_team_x[1], common.COORDS.shop_team_y, 2))
     eq(bf.visible, false, "unaffordable food drag must not show aim arc")
-    local dz = common.COORDS.shop_drop_zone
+    local dz = common.COORDS.shop_ctx_single
     f1_hit:fire("CursorEndDrag", ui_ev(dz.x, dz.y, 2)) -- drag to freeze still works!
     f1_hit:fire("CursorClick", ui_ev(dz.x, dz.y, 2))
     eq(shop.foods[1].frozen, true, "unaffordable food can still be frozen by drag")

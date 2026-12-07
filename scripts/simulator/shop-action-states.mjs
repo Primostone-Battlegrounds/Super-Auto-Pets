@@ -44,14 +44,14 @@ async function captureAutoFood(startSession, makeHelpers, simSession, projection
   for (let i = 0; i < rolls; i++) click(shop + 'BtnRerollHit');
   click('Stage/OfferFront/Food2/Hit');
   assert.equal(checkPaint(shop + 'Tooltip/Header').text, '沙拉碗');
-  assert.match(checkPaint(shop + 'BtnCtxPrimaryLabel').text, /使用.*3金/);
+  assert.equal(readText(shop + 'BtnCtxActionLabel'), '冻结');
   const shot = await auditAndCapture(`sim-${mode}-shop-use-food-${canvas}.png`, `${mode} 使用群体食物 (${canvas})`);
   const balance = Number(readText(hud + 'GoldVal'));
   const attackSum = () => [1, 2, 3, 4, 5].reduce(
     (sum, slot) => sum + Number(readText(`Stage/TeamFront/Team${slot}/AtkVal`)), 0,
   );
   const before = attackSum();
-  click(shop + 'BtnCtxPrimaryHit');
+  click('Stage/OfferFront/Food2/Hit');
   assert.equal(Number(readText(hud + 'GoldVal')), balance - 3);
   assert.equal(attackSum(), before + 2, 'salad buffs two real team members');
   const interactions = semanticEvidence().hits;
@@ -90,7 +90,9 @@ export async function captureShopActionStates(startSession, makeHelpers, simSess
       click('Stage/LobbyFront/' + (mode === 'arena' ? 'BtnArenaHit' : 'BtnRoomHit'));
       useView('shop');
       click(shop + 'BtnCoachSkipHit');
+      assert.equal(readPaint()(action + 'Label'), null);
       click(offer(1));
+      assert.equal(readPaint()(shop + 'BtnCtxPrimaryBg'), null);
       assert.equal(readText(action + 'Label'), '冻结');
       await capture('shop-freeze', action + 'Label');
       click(action + 'Hit');
@@ -126,24 +128,30 @@ export async function captureShopActionStates(startSession, makeHelpers, simSess
         buyPigeon(2);
       }
       const reward = 'Stage/OfferFront/Reward1/Hit';
-      const primary = shop + 'BtnCtxPrimary';
       click(reward);
       shelfGeometry(session, helpers, reward);
-      assert.match(checkPaint(primary + 'Label').text, /购买.*3金/);
+      assert.equal(checkPaint(shop + 'Tooltip/TipCoinVal').text, '3');
       assert.equal(readText(action + 'Label'), '冻结');
-      await capture('shop-reward', primary + 'Label');
+      await capture('shop-reward', action + 'Label');
       const balance = Number(readText(hud + 'GoldVal'));
       click(action + 'Hit');
       click(reward);
       assert.equal(readText(action + 'Label'), '解冻');
+      assert.equal(checkPaint('Stage/OfferFront/Reward1/CoinIcon').imageId, 105020);
       await capture('shop-unfreeze', action + 'Label');
       click(action + 'Hit');
+      assert.equal(checkPaint('Stage/OfferFront/Reward1/CoinIcon').imageId, 105077);
       assert.equal(Number(readText(hud + 'GoldVal')), balance);
-      if (mode === 'solo_room') {
-        click(reward);
-        click(primary + 'Hit');
+      click(reward);
+      click('Stage/TeamFront/Team2/Hit');
+      if (balance >= 3) {
         assert.equal(Number(readText(hud + 'GoldVal')), balance - 3);
         checkPaint('Stage/TeamFront/Team2/AtkVal');
+      } else {
+        assert.equal(Number(readText(hud + 'GoldVal')), balance);
+        assert.equal(readPaint()('Stage/TeamFront/Team2/AtkVal'), null);
+        assert.match(checkPaint(shop + 'ToastBar').text, /金币|金钱/);
+        click(reward);
       }
       click(pigeon);
       assert.equal(readText(action + 'Label'), '出售 +2');

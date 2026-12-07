@@ -592,7 +592,7 @@ test('Unified Geometry SSOT: LAYOUT_COORDS in turtle_layout.mjs matches common.C
       arr(c.battle_player_x), arr(c.battle_enemy_x), c.battle_y, arr(c.battle_keys_x), c.battle_keys_y,
       c.shop_tooltip.x, c.shop_tooltip.y, c.shop_tooltip.w, c.shop_tooltip.h, c.shop_tooltip.subject_x, c.shop_tooltip.subject_from_top,
       c.shop_tooltip_solo.x, c.shop_tooltip_solo.y, c.shop_tooltip_solo.w, c.shop_tooltip_solo.h, c.shop_tooltip_solo.subject_x, c.shop_tooltip_solo.subject_from_top,
-      c.shop_drop_zone.x, c.shop_drop_zone.y, c.shop_drop_zone.half_w, c.shop_drop_zone.half_h,
+      c.shop_ctx_single.x, c.shop_ctx_single.y, c.shop_ctx_single.w, c.shop_ctx_single.h,
       arr(c.codex_grid_x), arr(c.codex_grid_y), arr(c.codex_tier_rows_y), require("turtle_petpedia").PAGE_SIZE,
       c.shop_stats.x, c.shop_stats.y, arr(c.shop_stats.face_size), arr(c.shop_stats.value_size),
       arr(c.name_picker.words_x), arr(c.name_picker.words_y), arr(c.name_picker.word_size),
@@ -617,7 +617,7 @@ test('Unified Geometry SSOT: LAYOUT_COORDS in turtle_layout.mjs matches common.C
       LAYOUT_COORDS.shopTooltip.subjectX, LAYOUT_COORDS.shopTooltip.subjectFromTop],
     shopTooltipSolo: [LAYOUT_COORDS.shopTooltipSolo.x, LAYOUT_COORDS.shopTooltipSolo.y, LAYOUT_COORDS.shopTooltipSolo.w, LAYOUT_COORDS.shopTooltipSolo.h,
       LAYOUT_COORDS.shopTooltipSolo.subjectX, LAYOUT_COORDS.shopTooltipSolo.subjectFromTop],
-    shopDropZone: [LAYOUT_COORDS.shopDropZone.x, LAYOUT_COORDS.shopDropZone.y, LAYOUT_COORDS.shopDropZone.halfW, LAYOUT_COORDS.shopDropZone.halfH],
+    shopDropZone: [LAYOUT_COORDS.shopCtxSingle.x, LAYOUT_COORDS.shopCtxSingle.y, LAYOUT_COORDS.shopCtxSingle.w, LAYOUT_COORDS.shopCtxSingle.h],
     codexGridX: LAYOUT_COORDS.codexGridX,
     codexGridY: LAYOUT_COORDS.codexGridY,
     codexTierRowsY: LAYOUT_COORDS.codexTierRowsY,
@@ -734,10 +734,12 @@ test('The solo result action uses the same dark ink on orange as the shop', () =
 
 test('single-player button families cover every authored action and preserve the flat master', () => {
   const { projection } = buildTurtleSoloLayout(turtleInterface, turtleScript);
+  assert.equal(projection.nodes['Stage/ShopFront/BtnCtxPrimaryHit'], undefined,
+    'solo buys through the chosen team slot');
   const panels = [
     ['Stage/LobbyFront', ['Arena', 'Room', 'Continue', 'Abandon', 'Codex', 'Settings', 'Guide', 'Exit']],
     ['Stage/TopHud', ['Codex', 'Standings', 'Settings', 'Lobby']],
-    ['Stage/ShopFront', ['Reroll', 'Battle', 'CtxAction', 'CtxPrimary'], ['FoodNext', 'CoachSkip']],
+    ['Stage/ShopFront', ['Reroll', 'Battle', 'CtxAction'], ['FoodNext', 'CoachSkip']],
     ['Stage/BattleFront', [], ['Prev', 'Pause', 'Next', 'Speed', 'Skip']],
     ['Stage2/SettlementFront', ['Replay', 'NextRound', 'FastForward', 'ToLobby']],
     ['Stage2/PetpediaFront/CodexTabs', ['Close']],
