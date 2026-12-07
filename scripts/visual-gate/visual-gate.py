@@ -5,9 +5,9 @@ Stage 0 Dual-Axis Visual Gate for BtnBattle (结束回合).
 Axis 1 — Target-Zone Anatomy, Color (CIEDE2000), Flatness, WCAG Contrast, Typography/Icon,
          States (Hover lift / Pressed dim), Mobile 720p parity, Click & Hitbox alignment, Resource Budget.
 Axis 2 — Protected Non-Target Zone Regression (pixel-for-pixel diff vs Baseline rendered with
-         identical poc_sim_capture.mjs across all pixels outside BtnBattle ROI).
+         identical scripts/visual-gate/sim-capture.mjs across all pixels outside BtnBattle ROI).
 
-STRICT RULE: Never weaken tolerances from frozen_target_btn_battle.json.
+STRICT RULE: Never weaken tolerances from docs/specs/visual-targets/btn-battle-1080p.json.
 """
 import argparse
 import hashlib

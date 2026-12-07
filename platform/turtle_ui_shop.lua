@@ -397,7 +397,7 @@ function M.tick_coach(stage, vm, clock, battle_pop_active)
     local st, use_vm = stage or last_stage, vm or last_vm
     if not st or not use_vm or use_vm.screen ~= "shop" then return end
     local sf = opt(st, "ShopFront")
-    if battle_pop_active then battle_coach_scaled = false end
+    if battle_pop_active then reset_battle_coach_scale(sf) end
     local coach = use_vm.coach
     if not coach or not coach.active or coach_reduce_flash(use_vm) then
         reset_battle_coach_scale(sf)

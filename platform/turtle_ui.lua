@@ -486,9 +486,9 @@ local function trigger_press_pop(hit_path, is_group2)
     local parts = get_button_parts(hit_path, is_group2)
     if not parts then return end
     if hit_path == BATTLE_HIT then
+        if not common.set_battle_press(parts.parent, true) then return end
         if hovered_button and hovered_button.base then common.shift_button_parts(hovered_button.parts, hovered_button.base, 0) end
         press_pops[hit_path] = {parts = parts, t = 0, dim = true}
-        common.set_battle_press(parts.parent, true)
         return
     end
     press_pops[hit_path] = {parts = parts, t = 0}
@@ -2066,8 +2066,8 @@ function OnUpdate(dt)
         elseif raw_client.screen == "shop" and not app.team_name_picker() then
             if not drag and ui_shop.has_active_juice() then ui_shop.tick_juice(stage, pool, nil, delta) end
             if not drag and not overlay_open() and ui_shop.tick_coach then
-                ui_shop.tick_coach(stage, nil, idle_clock, press_pops["ShopFront/BtnBattleHit"] ~= nil
-                    or (hovered_button and hovered_button.path == "ShopFront/BtnBattleHit"))
+                ui_shop.tick_coach(stage, nil, idle_clock, press_pops[BATTLE_HIT] ~= nil
+                    or (hovered_button and hovered_button.path == BATTLE_HIT))
             end
             if feedback_ttl > 0 then
                 feedback_ttl = feedback_ttl - delta

@@ -570,6 +570,8 @@ function M.set_btn_rect(parent, prefix, x, y, w, h)
     M.set_btn_size(parent, prefix, w, h)
 end
 
+local battle_fill, battle_ink
+
 function M.apply_btn_style(parent, prefix, fill, ink)
     local c, h, t = M.opt_child, M.hex, M.THEME
     local bg, lbl, lip = c(parent, prefix .. "Bg"), c(parent, prefix .. "Label"), c(parent, prefix .. "Lip")
@@ -577,9 +579,11 @@ function M.apply_btn_style(parent, prefix, fill, ink)
     if bg then bg.imageColor = fill
     elseif lbl then pcall(function() lbl.bgColor = fill end) end
     if prefix == "BtnBattle" then
+        local ok = is_primary or fill == h(t.orange_flat)
+        battle_fill, battle_ink = ok and fill or nil, ok and ink or nil
         local rim = c(parent, "BtnBattleRim")
         if rim then rim.imageColor = C_WHITE end
-        if lip then lip.imageColor = h((is_primary or fill == h(t.orange_flat)) and "#080000" or "#4A443E") end
+        if lip then lip.imageColor = h(ok and "#080000" or "#4A443E") end
     else
         if lip then
             lip.imageColor = is_primary and h(t.orange_bevel)
@@ -593,15 +597,16 @@ function M.apply_btn_style(parent, prefix, fill, ink)
 end
 
 function M.set_battle_press(p, on)
-    if not p then return end
+    if not p or not battle_fill then return false end
     local c, h, t = M.opt_child, M.hex, M.THEME
     local r, l, b, lb, ic = c(p, "BtnBattleRim"), c(p, "BtnBattleLip"), c(p, "BtnBattleBg"), c(p, "BtnBattleLabel"), c(p, "BtnBattleIcon")
-    local k = h(on and "#4A1500" or t.battle_ink)
+    local k = on and h("#4A1500") or battle_ink or h(t.battle_ink)
     if r then r.imageColor = on and h("#929999") or C_WHITE end
     if l then l.imageColor = h("#080000") end
-    if b then b.imageColor = h(on and "#993E00" or t.orange_flat) end
+    if b then b.imageColor = on and h("#993E00") or battle_fill end
     if lb then pcall(function() lb.fontColor = k end) end
     if ic then ic.imageColor = k end
+    return true
 end
 
 function M.shift_button_parts(parts, base, dy)

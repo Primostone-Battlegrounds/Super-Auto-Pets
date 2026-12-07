@@ -636,7 +636,7 @@ function collectNodeLuaRefs(node, mappedRoles, luaBindings) {
   return refs;
 }
 
-// Build deep runtime trace for BtnReroll (8) and BtnBattle (7)
+// Build deep runtime trace for BtnReroll (8) and BtnBattle (6, flatDouble)
 function buildPocButtonDeepTrace(projection, soloLuaFiles) {
   const findLines = (relPath, regex) => {
     const entry = soloLuaFiles.find(f => f.relPath === relPath);
@@ -744,7 +744,7 @@ function buildPocButtonDeepTrace(projection, soloLuaFiles) {
           {
             file: 'platform/turtle_ui_common.lua',
             line: 551,
-            code: 'M.set_btn_size (helper exists; NOT called at runtime for BtnReroll/BtnBattle — fixed sizes 275x90 / 322x90)',
+            code: 'M.set_btn_size (helper exists; NOT called at runtime for BtnReroll/BtnBattle — fixed sizes 275x90 / 378x102)',
           },
         ],
         SetLocalScale_Hover_Press_Coach: [
@@ -790,11 +790,11 @@ function buildPocButtonDeepTrace(projection, soloLuaFiles) {
           ]
         : [
             'M.STRETCH_PLATES in turtle_ui_common.lua:187 lists "ShopFront/BtnBattleBg" and auto-applies Stretch to BtnBattleRim and BtnBattleLip.',
-            'M.apply_btn_style toggles BtnBattleShine visibility based on `is_primary` (`fill == orange_primary or fill == cta_battle_coach`), including coach highlight state (`#FF9E2C`).',
-            'tick_coach in turtle_ui_shop.lua:408-412 pulses all parts returned by common.get_button_parts(sf, "BtnBattle") between 1.0 and 1.035x when coach.target_kind == "battle", paused when hovered or pressed.',
+            'M.apply_btn_style styles BtnBattle as flatDouble (concentric 106005/106003/106001, no BtnBattleShine) across normal (#FF6900), coach (#FF9E2C), and disabled states, and tracks active fill/ink for set_battle_press.',
+            'tick_coach in turtle_ui_shop.lua pulses all parts returned by common.get_button_parts(sf, "BtnBattle") between 1.0 and 1.035x when coach.target_kind == "battle", resetting to 1.0x when hovered or pressed.',
             'BtnBattleLabel text dynamically switches between "结束回合", "等待同步…", "正在开战…", and "等待对手…" via common.set_ui_text(..., "button").',
             'BtnBattleHit:SetActive(not starting and not syncing) + can_click checks `not app.room_battle_input_blocked()` + dispatch() triggers solo battle curtain on "ShopFront/BtnBattleHit".',
-            'SHOP_HIDE_FOR_PETPEDIA in turtle_ui_overlays.lua:851 explicitly hides BtnBattleRim/Lip/Bg/Shine/Icon/Label — any renamed/added sub-part MUST be added there too!',
+            'SHOP_HIDE_FOR_PETPEDIA in turtle_ui_overlays.lua explicitly hides BtnBattleRim/Lip/Bg/Icon/Label (flatDouble, BtnBattleShine reclaimed) — any renamed/added sub-part MUST be added there too!',
           ],
     };
   };
