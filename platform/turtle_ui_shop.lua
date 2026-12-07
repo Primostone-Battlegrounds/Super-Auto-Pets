@@ -822,9 +822,7 @@ local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset
         compact = true, width = 342, y = -38,
     })
     -- BEGIN SOLO SINGLE ROOT
-    if (held or tip.automatic) and not tip.preview and pool and pool.render_preview then
-        tooltip_layout.header_portrait(pool, tip, tc, top)
-    end
+    tooltip_layout.header_portrait(pool, tip, tc, top, held)
     -- END SOLO SINGLE ROOT
 end
 

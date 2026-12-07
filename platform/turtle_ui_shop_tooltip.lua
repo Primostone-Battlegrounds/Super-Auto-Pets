@@ -143,7 +143,8 @@ local function append_perk(lines, tip, has_preview)
     end
 end
 
-function M.header_portrait(pool, tip, tc, top)
+function M.header_portrait(pool, tip, tc, top, held)
+    if not (held or tip.automatic) or tip.preview or not pool or not pool.render_preview then return end
     local x = tip.automatic and -tc.subject_x or tc.subject_x
     pool.render_preview(tip.art_id, tip.art_kind, {x = x, y = top - tc.subject_from_top, scale = 0.88, mirrored = tip.automatic})
 end
