@@ -21,9 +21,9 @@ M.COORDS = {
     shop_ctx_right = {x = 116, y = -304, w = 216, h = 102},
     shop_drop_zone = {x = 0, y = -304, half_w = 180, half_h = 52},
     name_picker = {
-        words_x = {-300, 0, 300}, words_y = {72, -112}, word_size = {240, 64},
-        title = {0, 234, 440, 52}, cycle = {362, 234, 156, 48},
-        preview = {-432, -280, 252, 52}, cancel = {0, -280, 148, 52}, commit = {432, -280, 236, 56},
+        words_x = {-416, 0, 416}, words_y = {94, -105}, word_size = {308, 96},
+        title = {0, 308, 360, 68}, cycle = {536, 308, 156, 52},
+        preview = {-478, -304, 292, 72}, cancel = {0, -304, 160, 58}, commit = {499, -304, 252, 102},
     },
     battle_player_x = {-109, -211, -314, -416, -518}, battle_enemy_x = {109, 211, 314, 416, 518}, battle_y = -120,
     battle_keys_x = {-232, -116, 0, 116, 232}, battle_keys_y = 303,
@@ -96,10 +96,17 @@ M.THEME = {
     cta_disabled = "#A09A92",
     cta_disabled_lip = "#8A847C",
     cta_disabled_ink = "#DCD6CC",
-    name_prefix = "#B8DDF4",
-    name_prefix_selected = "#286F96",
-    name_suffix = "#D9EAB7",
-    name_suffix_selected = "#477727",
+    name_prefix = "#0036A0",
+    name_prefix_selected = "#7E99CE",
+    name_suffix = "#009538",
+    name_suffix_selected = "#7FC99B",
+    name_selected_border = "#7E8082",
+    name_title_bg = "#263C4A",
+    name_preview_bg = "#101C0E",
+    dark_grass = "#192E0E",
+    hud_pill_fill = "#FFFFFF",
+    hud_pill_border = "#080000",
+    hud_tier_bg = "#1C2B20",
     lv_dark_bg = "#1A1410",
     lv_gold = "#FFD34E",
     float_dark = "#22344A",
@@ -135,7 +142,11 @@ M.ICON_ID = {
     play = 101018,
     battle_repeat = 100174,
     battle_step = 100181,
+    small_rounded_square = 106003,
+    rounded_plate_md = 106005,
+    rounded_ring_md = 106006,
     rounded_plate = 106007,
+    rounded_ring_lg = 106008,
     parchment_soft = 107103,
     skull = 102034,
     crown = 102024,
@@ -180,7 +191,8 @@ M.STRETCH_PLATES = {
     -- BEGIN SOLO SINGLE ROOT
     "PetpediaBase/RowDieBg5", "PetpediaBase/RowDieBg6",
     -- END SOLO SINGLE ROOT
-    "TopHud/GoldBg", "TopHud/LivesBg", "TopHud/WinsBg", "TopHud/RoundBg",
+    "TopHud/GoldRim", "TopHud/GoldBg", "TopHud/LivesRim", "TopHud/LivesBg",
+    "TopHud/WinsRim", "TopHud/WinsBg", "TopHud/RoundRim", "TopHud/RoundBg",
     "TopHud/BtnStandingsBg", "TopHud/BtnCodexBg", "TopHud/BtnSettingsBg", "TopHud/BtnLobbyBg",
     "LobbyFront/BtnRoomBg", "LobbyFront/BtnArenaBg", "LobbyFront/BtnContinueBg",
     "LobbyFront/BtnCodexBg", "LobbyFront/BtnSettingsBg", "LobbyFront/BtnGuideBg", "LobbyFront/BtnExitBg",
@@ -395,8 +407,15 @@ function M.set_meadow_mode(stage, scr, naming, battle)
     for i = 1, #cfg.stripes do
         local st = M.opt_child(bg, "GrassStripe" .. i)
         if st then
-            st:SetAnchoredPosition(0, cfg.stripes[i])
-            if st.SetSizeDelta then st:SetSizeDelta(bw, 22) end
+            if mode == "shop" and i == 2 then
+                st:SetAnchoredPosition(0, -316)
+                if st.SetSizeDelta then st:SetSizeDelta(bw, 128) end
+                st.imageColor = M.hex(M.THEME.dark_grass, 255)
+            else
+                st:SetAnchoredPosition(0, cfg.stripes[i])
+                if st.SetSizeDelta then st:SetSizeDelta(bw, 22) end
+                if i == 2 then st.imageColor = M.hex("#52A828", 166) end
+            end
         end
     end
 
@@ -544,7 +563,7 @@ function M.set_btn_pos(parent, prefix, x, y, h)
     local hit_n = M.opt_child(parent, prefix .. "Hit")
     if rim then rim:SetAnchoredPosition(x, y) end
     if lip then lip:SetAnchoredPosition(x, y) end
-    if bg then bg:SetAnchoredPosition(x, y + (rim and 2 or 0)) end
+    if bg then bg:SetAnchoredPosition(x, y + ((rim and not M.FLAT_DOUBLE_BUTTONS[prefix]) and 2 or 0)) end
     if shine then shine:SetAnchoredPosition(x, y + math.floor((h or 48) / 2) - 9) end
     if ico then ico:SetAnchoredPosition(x, y) end
     if lbl then lbl:SetAnchoredPosition(x, y + 1) end
@@ -570,7 +589,10 @@ function M.set_btn_rect(parent, prefix, x, y, w, h)
     M.set_btn_size(parent, prefix, w, h)
 end
 
-M.FLAT_DOUBLE_BUTTONS = {BtnReroll = true, BtnCtxAction = true, BtnBattle = true}
+M.FLAT_DOUBLE_BUTTONS = {
+    BtnReroll = true, BtnCtxAction = true, BtnBattle = true, NameCommit = true,
+    BtnCodex = true, BtnStandings = true, BtnSettings = true, BtnLobby = true,
+}
 M.FLAT_DOUBLE_HOVER_DY = 7
 local flat_btn_state = {}
 
@@ -586,6 +608,10 @@ function M.set_flat_btn_rect(parent, prefix, x, y, w, h)
     set_node_box(c(parent, prefix .. "Lip"), x, y, w - 6, h - 6)
     set_node_box(c(parent, prefix .. "Bg"), x, y, w - 14, h - 14)
     set_node_box(c(parent, prefix .. "Hit"), x, y, w, h)
+end
+
+function M.set_flat_btn_state(prefix, state)
+    flat_btn_state[prefix] = state
 end
 
 function M.clear_flat_btn_state(prefix)
@@ -630,15 +656,15 @@ function M.set_flat_press(p, prefix, on)
     local st = p and prefix and flat_btn_state[prefix]
     if not st then return false end
     local c, h, t = M.opt_child, M.hex, M.THEME
-    local r, l, b = c(p, prefix .. "Rim"), c(p, prefix .. "Lip"), c(p, prefix .. "Bg")
-    local lb, ic = c(p, prefix .. "Label"), c(p, prefix .. "Icon")
+    local r, l, b = st.rim or c(p, prefix .. "Rim"), st.lip or c(p, prefix .. "Lip"), st.bg or c(p, prefix .. "Bg")
+    local lb, ic = st.lbl or c(p, prefix .. "Label"), c(p, prefix .. "Icon")
     local k = on and h("#4A1500") or st.ink or h(t.battle_ink)
     local face = on and h("#993E00") or st.fill
     if r then r.imageColor = on and h("#929999") or C_WHITE end
     if l then l.imageColor = h("#080000") end
     if b then b.imageColor = face end
     if lb then pcall(function() lb.fontColor = k end) end
-    if ic then ic.imageColor = k end
+    if ic and not st.skip_icon then ic.imageColor = k end
     apply_flat_press_extras(p, prefix, face, k)
     return true
 end

@@ -42,7 +42,7 @@ export const LAYOUT_COORDS = {
   shopRewardX: 454,
   shopShelfY: -132,
   shopOfferHitSize: [100, 152],
-  shopTier: { x: -77, y: -5, w: 110, h: 50 },
+  shopTier: { x: -67, y: -1, w: 112, h: 48 },
   shopStats: { x: 27, y: -44, faceSize: [40, 38], valueSize: [48, 44] },
   // Hidden at startup; the shop renderer anchors it above the current source.
   shopTooltip: { x: 0, y: 0, w: 360, h: 144, subjectX: -137, subjectFromTop: 36 },
@@ -54,9 +54,9 @@ export const LAYOUT_COORDS = {
   shopCtxRight: { x: 116, y: -304, w: 216, h: 102 },
   shopDropZone: { x: 0, y: -304, halfW: 180, halfH: 52 },
   namePicker: {
-    wordsX: [-300, 0, 300], wordsY: [72, -112], wordSize: [240, 64],
-    title: [0, 234, 440, 52], cycle: [362, 234, 156, 48],
-    preview: [-432, -280, 252, 52], cancel: [0, -280, 148, 52], commit: [432, -280, 236, 56],
+    wordsX: [-416, 0, 416], wordsY: [94, -105], wordSize: [308, 96],
+    title: [0, 308, 360, 68], cycle: [536, 308, 156, 52],
+    preview: [-478, -304, 292, 72], cancel: [0, -304, 160, 58], commit: [499, -304, 252, 102],
   },
   // Battle 5v5 slots (business slot 1 = frontline near center, pitch 102.4px)
   battlePlayerX: [-109, -211, -314, -416, -518],
@@ -249,36 +249,57 @@ function buildPortraitPool() {
 function buildTopHud(projectShopTier) {
   // Parent at (0, +322); child local y = StageY - 322
   const tier = LAYOUT_COORDS.shopTier;
+  const hudFlat = {
+    flatDouble: true,
+    rimImage: IMG.roundedPlateMd,
+    lipImage: IMG.smallRoundedSquare,
+    bgImage: IMG.roundedPlateXs,
+    spriteMargin: 2,
+    whiteBorder: 3,
+    blackBorder: 3,
+  };
+  const pillFill = projectShopTier ? PALETTE.hudPillFill : PALETTE.hudBadgeBg;
+  const pillPlate = projectShopTier ? IMG.smallRoundedSquare : IMG.roundedPlate;
+  const pillH = projectShopTier ? 50 : 52;
+  const pillRimH = 56;
+  const pillValStyle = projectShopTier
+    ? { bold: true, outline: true, outlineColour: PALETTE.hudPillBorder, outlineOpacity: 1 }
+    : {};
+  const pillTextColour = projectShopTier ? PALETTE.hudPillFill : PALETTE.inkText;
   return container('TopHud', [0, 322], [1280, 56], [
     // Keep the tier label in the first page bank, which has one spare text slot.
-    img('GoldBg', [-568, -5], [104, 52], PALETTE.hudBadgeBg, IMG.roundedPlate),
-    img('GoldIcon', [-598, -5], [26, 26], '#FFFFFF', IMG.coin),
-    txt('GoldVal', [-550, -5], [58, 36], '10', 22, PALETTE.inkText),
+    ...(projectShopTier ? [img('GoldRim', [-570, -1], [106, pillRimH], PALETTE.hudPillBorder, IMG.roundedPlateMd)] : []),
+    img('GoldBg', [-570, -1], [projectShopTier ? 100 : 104, pillH], pillFill, pillPlate),
+    img('GoldIcon', [-600, -1], [30, 30], '#FFFFFF', IMG.coin),
+    txt('GoldVal', [-550, -1], [58, 46], '10', 26, pillTextColour, pillValStyle),
 
-    img('LivesBg', [-449, -5], [114, 52], PALETTE.hudBadgeBg, IMG.roundedPlate),
-    ...(projectShopTier ? [txt('TierVal', [tier.x, tier.y], [tier.w, tier.h], '', 20, PALETTE.inkText, {
-      bold: true, background: PALETTE.hudBadgeBg, visible: false,
+    ...(projectShopTier ? [img('LivesRim', [-447, -1], [120, pillRimH], PALETTE.hudPillBorder, IMG.roundedPlateMd)] : []),
+    img('LivesBg', [-447, -1], [projectShopTier ? 114 : 114, pillH], pillFill, pillPlate),
+    ...(projectShopTier ? [txt('TierVal', [tier.x, tier.y], [tier.w, tier.h], '', 18, PALETTE.inkText, {
+      bold: true, background: '#F4F9FC', backgroundOpacity: 0.92, visible: false,
     })] : []),
 
-    img('WinsBg', [-321, -5], [122, 52], PALETTE.hudBadgeBg, IMG.roundedPlate),
-    img('WinsIcon', [-358, -5], [24, 24], '#FFFFFF', IMG.winMark),
-    txt('WinsVal', [-306, -5], [76, 36], '0/10', 20, PALETTE.inkText),
+    ...(projectShopTier ? [img('WinsRim', [-317, -1], [120, pillRimH], PALETTE.hudPillBorder, IMG.roundedPlateMd)] : []),
+    img('WinsBg', [-317, -1], [projectShopTier ? 114 : 122, pillH], pillFill, pillPlate),
+    img('WinsIcon', [-355, -1], [26, 26], projectShopTier ? '#D48200' : '#FFFFFF', IMG.winMark),
+    txt('WinsVal', [-300, -1], [76, 44], '0/10', 23, pillTextColour, pillValStyle),
 
-    img('RoundBg', [-196, -5], [108, 52], PALETTE.hudBadgeBg, IMG.roundedPlate),
-    img('RoundIcon', [-228, -5], [22, 22], '#FFFFFF', IMG.hourglass),
-    txt('RoundVal', [-180, -5], [68, 36], '第1轮', 18, PALETTE.inkText, { align: 'left' }),
+    ...(projectShopTier ? [img('RoundRim', [-190, -1], [114, pillRimH], PALETTE.hudPillBorder, IMG.roundedPlateMd)] : []),
+    img('RoundBg', [-190, -1], [projectShopTier ? 108 : 108, pillH], pillFill, pillPlate),
+    img('RoundIcon', [-225, -1], [26, 26], '#FFFFFF', IMG.hourglass),
+    txt('RoundVal', [-172, -1], [74, 42], '第1轮', 20, PALETTE.inkText, { align: 'left', bold: projectShopTier }),
 
-    // Top-right 4 orange icon buttons (.sap-icon-btn 48x48, gap 8px)
-    ...btnIconOrange('BtnCodex', [355, -3], [48, 48], IMG.codexIcon, { highlight: true, iconTint: PALETTE.shopActionInk }),
+    // Top-right 4 flat double-bordered orange icon buttons (BtnCodexShine reclaimed)
+    ...btnIconOrange('BtnCodex', [346, -1], [50, 50], IMG.codexIcon, { ...hudFlat, iconSize: [26, 26], iconTint: PALETTE.battleInk }),
 
-    ...primaryPlate('BtnStandings', [449, -3], [126, 48]),
-    img('BtnStandingsRankIcon', [405, -3], [20, 20], PALETTE.shopActionInk, IMG.crown, { visible: false }),
-    img('BtnStandingsAliveIcon', [493, -3], [21, 21], PALETTE.shopActionInk, IMG.aliveIcon, { visible: false }),
-    txt('BtnStandingsLabel', [449, -3], [62, 34], '', 17, PALETTE.shopActionInk, { visible: false }),
-    hit('BtnStandingsHit', [449, -3], [126, 48]),
+    ...primaryPlate('BtnStandings', [443, -1], [128, 50], hudFlat),
+    img('BtnStandingsRankIcon', [399, -1], [20, 20], PALETTE.battleInk, IMG.crown, { visible: false }),
+    img('BtnStandingsAliveIcon', [487, -1], [21, 21], PALETTE.battleInk, IMG.aliveIcon, { visible: false }),
+    txt('BtnStandingsLabel', [443, -1], [62, 36], '', 18, PALETTE.battleInk, { bold: true, visible: false }),
+    hit('BtnStandingsHit', [443, -1], [128, 50]),
 
-    ...btnIconOrange('BtnSettings', [540, -3], [48, 48], IMG.settingsIcon, { iconTint: PALETTE.shopActionInk }),
-    ...btnIconOrange('BtnLobby', [596, -3], [48, 48], IMG.lobbyIcon, { iconTint: PALETTE.shopActionInk }),
+    ...btnIconOrange('BtnSettings', [540, -1], [50, 50], IMG.settingsIcon, { ...hudFlat, iconSize: [26, 26], iconTint: PALETTE.battleInk }),
+    ...btnIconOrange('BtnLobby', [598, -1], [50, 50], IMG.lobbyIcon, { ...hudFlat, iconSize: [26, 26], iconTint: PALETTE.battleInk }),
   ], { visible: false, active: false });
 }
 
@@ -701,21 +722,21 @@ function buildOverlays(soloPresentation) {
     txt('ModalTitle', [0, 182], [420, 44], '设置', 24, PALETTE.creamText, {
       outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 0.95,
     }),
-    img('NamePreviewBg', preview.slice(0, 2), preview.slice(2), PALETTE.parchmentGold, IMG.roundedPlate, { visible: false }),
-    txt('NamePreviewText', preview.slice(0, 2), [preview[2] - 12, preview[3] - 4], '', 24, PALETTE.orangeInk, {
+    img('NamePreviewBg', preview.slice(0, 2), preview.slice(2), PALETTE.namePreviewBg, IMG.roundedPlateMd, { visible: false }),
+    txt('NamePreviewText', preview.slice(0, 2), [preview[2] - 16, preview[3] - 6], '', 26, PALETTE.creamText, {
       outline: false, visible: false,
     }),
     ...pillFlat('BtnCycleCombo', cycle.slice(0, 2), cycle.slice(2), '换个组合', PALETTE.secondaryCream, PALETTE.orangeInk, 16, {
       txtOpts: { visible: false, active: false },
       hitOpts: { visible: false, active: false },
     }),
-    img('BtnCycleComboIcon', [cycle[0] - 56, cycle[1]], [18, 18], PALETTE.orangeInk, IMG.diePips, { visible: false }),
+    img('BtnCycleComboIcon', [cycle[0] - 54, cycle[1]], [18, 18], PALETTE.orangeInk, IMG.diePips, { visible: false }),
     ...pillFlat('BtnClose', [0, -168], [186, 50], '返回', PALETTE.orangePrimary, PALETTE.orangeInk, 19),
     ...pillFlat('BtnConfirm', [118, -168], [186, 50], '确认', PALETTE.actionRed, PALETTE.creamText, 17, {
       txtOpts: { visible: false, active: false },
       hitOpts: { visible: false, active: false },
     }),
-    ...pillFlat('NameCommit', commit.slice(0, 2), commit.slice(2), '确认出战', PALETTE.orangePrimary, PALETTE.orangeInk, 21, {
+    ...pillFlat('NameCommit', commit.slice(0, 2), commit.slice(2), '确认', PALETTE.orangeFlat, PALETTE.battleInk, 40, {
       txtOpts: { visible: false, active: false },
       hitOpts: { visible: false, active: false },
     }),

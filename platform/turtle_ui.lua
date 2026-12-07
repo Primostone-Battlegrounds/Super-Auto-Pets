@@ -454,6 +454,7 @@ local FLAT_SHOP_HITS = {
     ["ShopFront/BtnRerollHit"] = "BtnReroll",
     ["ShopFront/BtnCtxActionHit"] = "BtnCtxAction",
     ["ShopFront/BtnBattleHit"] = "BtnBattle",
+    ["Overlays/NameCommitHit"] = "NameCommit",
 }
 
 local function clear_button_hover(path)
