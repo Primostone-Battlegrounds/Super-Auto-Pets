@@ -713,6 +713,16 @@ test('Shop context labels use readable ink without a heavy outline', () => {
   }
 });
 
+test('Shop food paging keeps the entire reward slot clickable', () => {
+  const layout = buildTurtleLayout(turtleInterface, turtleScript, { friendDuel: false, soloPresentation: true });
+  const reward = at(layout, 'Stage/OfferFront/Reward1');
+  const target = at(layout, 'Stage/OfferFront/Reward1/Hit');
+  const pager = at(layout, 'Stage/ShopFront/BtnFoodNextHit');
+  const rewardTop = reward.position[1] + target.position[1] + target.size[1] / 2;
+  const pagerBottom = pager.position[1] - pager.size[1] / 2;
+  assert.ok(pagerBottom > rewardTop, 'food pager must leave clear space above the reward target');
+});
+
 test('The solo result action uses the same dark ink on orange as the shop', () => {
   const { projection } = buildTurtleSoloLayout(turtleInterface, turtleScript);
   const result = projection.nodes['Stage2/SettlementFront/BtnNextRoundLabel'].text;

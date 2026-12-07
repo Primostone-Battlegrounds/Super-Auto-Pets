@@ -509,7 +509,7 @@ function buildShopFront(soloPresentation = false) {
   return container('ShopFront', [0, 0], [1280, 720], [
     // Decorative wooden "战斗" sign label.
     txt('FrontSign', [282, 137], [84, 34], '战斗', 16, PALETTE.woodSignInk),
-    ...auxiliary('BtnFoodNext', [454, -44], [116, 34], '切换食物 ›', {
+    ...auxiliary('BtnFoodNext', [454, soloPresentation ? -32 : -44], [116, 34], '切换食物 ›', {
       txtOpts: { visible: false },
       hitOpts: { active: false },
     }),

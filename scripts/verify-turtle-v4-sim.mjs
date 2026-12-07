@@ -1,27 +1,11 @@
 #!/usr/bin/env node
 /**
- * Beyond Simulator full visual & interactive verification for Turtle Pack v4.
- * Always enforces MILIASTRA_ALLOW_LIVE_WRITE=0 and mounts ONLY entry script on root
- * while keeping library scripts as require()-only (controlId: null).
- *
- * Supports BOTH compile-time build profiles (auto-detected from BUILD.json / GIL or explicit --solo / --with-friend):
- *   1. Single-Player Arena (pc-16-9 & mobile-16-9, ALL builds):
- *      lobby button visibility (BtnDuel stripped in --solo), solo exit modal,
- *      mode intro once, shop juice, 5-life ribbon, battle playback, settlement,
- *      Round 2, return to lobby & Continue, 3-state Audio/BGM, 106-entry Petpedia.
- *   2. Local 1+7 AI 8-Seat Battle Royale (`solo_room`, pc-16-9 & mobile-16-9, ALL builds):
- *      zero multiplayer signals, mode intro once, full 106-entry Turtle catalog,
- *      5-life ribbon, 8-seat live Standings drawer, immediate battle (zero ready countdown)
- *      with clash/popup VFX capture, 8-seat settlement standings and live self-row highlight,
- *      Round 2 progression, and return to lobby / Continue / Abandon.
- *   3. Native 1v1 Friend Duel (`friend_duel`, playerCount: 2, ONLY when friendDuel === true):
- *      unsynced click-to-retry on BtnDuelHit, AP_GameLobby sync, multiplayer exit safeguard,
- *      symmetric both-ready handshake (P1 -> reason=10, cancel ready -> reason=0, P1+P2 -> STARTING),
- *      dual-client setPlayView(1) vs setPlayView(2) private shop isolation,
- *      real AP_DuelRequest buy/ready/continue, tampered AP_DuelReplay rejection
- *      (replay_mismatch), genuine AP_DuelReplay playback & authoritative settlement.
- *
- * Captures and receipt.json go to build/evidence/turtle-v4-sim/ (or --out <dir>).
+ * Exercise the delivered Turtle GIL through native input on the pinned Beyond Simulator.
+ * The solo profile covers Arena and the local eight-seat championship, including match
+ * progression, both terminal outcomes, rankings, battle controls, Petpedia and Tooltip text.
+ * The optional friend profile also verifies two client views, authoritative ready/replay
+ * signals, private shops and settlement. The GIL and BUILD.json determine the profile.
+ * MILIASTRA_ALLOW_LIVE_WRITE must be 0. Captures and receipt.json are written under --out.
  */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -38,6 +22,7 @@ import {
   buildTurtleSoloLayout, OVERLAY_WIDGET_BUDGET_CAP, SOLO_WIDGET_BUDGET_CAP, TOTAL_WIDGET_BUDGET_CAP,
   turtleSoloControlPath, WIDGET_BUDGET_CAP,
 } from '../platform/turtle_layout.mjs';
+import { captureShopActionStates } from './simulator/shop-action-states.mjs';
 import { captureRoundThreeTeamTooltips } from './simulator/round-three-team-tooltips.mjs';
 import { verifyTooltipCorpus } from './simulator/tooltip-corpus.mjs';
 import { createLobbyGraph, GameplayMode } from '../tests/native/lobby-graph.mjs';
@@ -778,8 +763,12 @@ async function verifySingleRootModes() {
       assert.equal(painted(overlay + 'ModalTitle'), null);
       checked('lobby_shop', hud + 'RoundVal');
 
+      assert.match(checkPaint(shop + 'ToastBar').text, /引导 1\/3/);
+      await capture('coach-buy', 'Coach step 1');
       await captureTooltip(offer(1), 'shop-pet-tooltip', true);
       buy(1, 1);
+      assert.match(checkPaint(shop + 'ToastBar').text, /引导 2\/3/);
+      await capture('coach-feed', 'Coach step 2');
       checked('buy', team(1) + 'AtkVal');
       const foodBalance = gold();
       const beforeStats = [readText(team(1) + 'AtkVal'), readText(team(1) + 'HpVal')];
@@ -816,6 +805,8 @@ async function verifySingleRootModes() {
       assert.equal(gold(), foodBalance - 3, 'feeding after the modal must charge the selected food exactly once');
       const afterStats = [readText(team(1) + 'AtkVal'), readText(team(1) + 'HpVal')];
       assert.ok(afterStats.some((value, index) => Number(value) > Number(beforeStats[index])), 'feeding must improve the actual team stats');
+      assert.match(checkPaint(shop + 'ToastBar').text, /引导 3\/3/);
+      await capture('coach-battle', 'Coach step 3');
       checked('feed', team(1) + 'AtkVal');
       buy(2, 2);
       await capture('shop', 'Restored Shop and team');
@@ -957,6 +948,14 @@ async function verifySingleRootModes() {
         useView('lobby');
         checkPaint(lobby + 'BtnContinueLabel');
       };
+      const beforeReturn = gold();
+      assert.equal(checkPaint(hud + 'BtnLobbyIcon').imageId, 100172);
+      click(hud + 'BtnLobbyHit');
+      assert.equal(readText(overlay + 'ModalTitle'), '返回大厅');
+      await capture('shop-return-confirm', 'Return from shop with the active match retained');
+      click(overlay + 'BtnCloseHit');
+      round(2);
+      assert.equal(gold(), beforeReturn);
       goToLobby();
       await capture('lobby-active', 'Lobby with an active match');
       click(lobby + 'BtnContinueHit');
@@ -1044,6 +1043,7 @@ async function verifySingleRootModes() {
 if (!friendDuel) {
   await verifySingleRootModes();
   const startSession = canvasId => startPlaySession(project, { scripts, canvasId, language: 'zh-CN' });
+  report.push(...await captureShopActionStates(startSession, makeHelpers, simSession));
   report.push(...await captureRoundThreeTeamTooltips(startSession, makeHelpers, simSession));
 }
 
