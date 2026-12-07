@@ -4,6 +4,9 @@ local common = require("turtle_ui_common")
 local formation = require("turtle_ui_formation")
 local markers = require("turtle_ui_markers")
 
+-- BEGIN SOLO SINGLE ROOT
+local corners = require("turtle_battle_corners")
+-- END SOLO SINGLE ROOT
 local M = {}
 
 local T = common.THEME
@@ -427,6 +430,9 @@ local function render_battle_huds(stage, battle_front, vm, bvm)
     local phase_data = hsnap and (hsnap[bvm.hud_phase or "pre"] or hsnap.pre or hsnap.post) or nil
     local p = phase_data and phase_data.player or nil
     local e = phase_data and phase_data.enemy or nil
+    -- BEGIN SOLO SINGLE ROOT
+    if vm.solo_presentation then return corners.render(stage, battle_front, vm, bvm, p, e, arrange_battle_tag) end
+    -- END SOLO SINGLE ROOT
     local fallback_hud = vm.hud or {}
 
     local mode = (hsnap and hsnap.mode) or fallback_hud.mode or "arena"

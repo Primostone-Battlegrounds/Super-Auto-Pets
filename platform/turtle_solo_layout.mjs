@@ -86,16 +86,21 @@ function assignCatalogBanks(roles, title, nodes) {
 function pageProjection(nodes) {
   const byRoot = roots => Object.keys(nodes).filter(path =>
     nodes[path].kind !== 'container' && startsIn(path, roots));
-  const shop = byRoot(['TopHud', 'TeamFront', 'OfferFront', 'ShopFront'].map(name => 'Stage/' + name));
+  const menuIcon = 'Stage/TopHud/BtnLobbyIcon';
+  const shop = byRoot(['TopHud', 'TeamFront', 'OfferFront', 'ShopFront'].map(name => 'Stage/' + name))
+    .filter(path => !path.startsWith(menuIcon + '/'));
   // Three unused shop image slots and the sixteenth rank/aim image hold the lock marks.
   const tickRoot = 'Stage/BattleFront/AimTick';
   shop.push(...['West', 'East', 'North'].map(direction => tickRoot + direction));
+  const sideLabels = {'Stage/TopHud/GoldVal': 'Stage/BattleFront/PlayerSide', 'Stage/TopHud/BtnStandingsLabel': 'Stage/BattleFront/EnemySide'};
   const battle = byRoot(['TopHud', 'TeamFront', 'OfferFront', 'BattleFront'].map(name => 'Stage/' + name))
-    .filter(path => !path.startsWith(tickRoot) && path !== 'Stage/TopHud/TierVal'
+    .filter(path => !['Stage/TopHud/GoldIcon', 'Stage/TopHud/RoundBg'].includes(path) && !path.startsWith(menuIcon + '/')
+      && !Object.values(sideLabels).includes(path) && !path.startsWith(tickRoot) && path !== 'Stage/TopHud/TierVal'
       && !/^Stage\/TopHud\/(?:Gold|Lives|Wins|Round)Rim$/u.test(path)
       && !/^Stage\/TeamFront\/Team[1-5]\/Hit$/u.test(path)
       && !/^Stage\/OfferFront\/(?:Food|Reward)/u.test(path)
-      && !/^Stage\/OfferFront\/Offer[1-5]\/(?:CoinIcon|TopRight|Hit)$/u.test(path));
+      && !/^Stage\/OfferFront\/Offer[1-5]\/(?:CoinIcon|TopRight|Hit)$/u.test(path))
+    .flatMap(path => path === menuIcon ? [path, path + '/UpperBar', path + '/LowerBar'] : [sideLabels[path] ?? path]);
   const settlement = byRoot(['Stage/TeamFront', 'Stage2/SettlementFront'])
     .filter(path => !path.endsWith('/Hit') || path.startsWith('Stage2/'));
   const petpedia = byRoot(['Stage/TeamFront/Team1', 'Stage2/PetpediaFront'])
@@ -146,6 +151,12 @@ export function composeTurtleSoloLayout(main, secondary) {
   const logical = new Map();
   indexControls(stage, 'Stage', logical);
   indexControls(overlay, 'Stage2', logical);
+  for (const [name, y] of [['UpperBar', 8], ['LowerBar', -8]]) {
+    logical.set('Stage/TopHud/BtnLobbyIcon/' + name, img(name, [0, y], [24, 4], '#211810', 100001));
+  }
+  for (const [name, caption] of [['PlayerSide', '玩家'], ['EnemySide', '对手']]) {
+    logical.set('Stage/BattleFront/' + name, txt(name, [0, 0], [100, 30], caption, 14, '#FFFFFF', { minFontSize: 14 }));
+  }
   for (const direction of ['West', 'East', 'North', 'South']) {
     const name = 'AimTick' + direction;
     const size = direction === 'West' || direction === 'East' ? [13, 5] : [5, 13];

@@ -502,7 +502,13 @@ local function play_mode(new_context, mode, lobby_hit)
     context:frame(0.2)
     assert(player.is_paused() and math.abs(player.clock_ms() - next_event_end) < 1e-6,
         "manual playback must stay paused until the player resumes")
-    assert(visible(HUD .. "BtnLobbyIcon").imageId == 101061, "battle opens the playback menu")
+    for _, bar in ipairs({"BtnLobbyIcon", "BtnLobbyIcon/UpperBar", "BtnLobbyIcon/LowerBar"}) do
+        local stroke = visible(HUD .. bar)
+        assert(stroke.imageId == 100001 and stroke.w == 24 and stroke.h == 4, "battle menu uses three horizontal strokes")
+    end
+    assert(visible(BATTLE .. "PlayerSide").text == "玩家" and visible(BATTLE .. "EnemySide").text == "对手")
+    assert(text("Stage/Summary") == "5" and visible("Stage/Heart1").w == 32)
+    hidden("Stage/Heart2")
     checked("battle_playback")
 
     local current_ally = view().battle.board.player[1]

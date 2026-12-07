@@ -3,6 +3,18 @@ local common = require("turtle_ui_common")
 local opt, ivis = common.opt_child, common.set_img_vis
 local M = {}
 
+function M.menu_icon(hud, in_shop, solo)
+    local icon = opt(hud, "BtnLobbyIcon")
+    if not icon or not icon.SetImage or not Enum or not Enum.ImageSource then return end
+    local sprite = in_shop and common.ICON_ID.return_arrow or common.ICON_ID.battle_menu
+    if solo then
+        local height = in_shop and 26 or 4
+        icon:SetSizeDelta(in_shop and 26 or 24, height)
+        if not in_shop then sprite = 100001 end
+    end
+    if icon.imageId ~= sprite then icon:SetImage(Enum.ImageSource.StaticReference, sprite) end
+end
+
 function M.draw_win_cup(parent, name, x, y, visible)
     local handles, foot, bowl = opt(parent, name .. "Handles"), opt(parent, name .. "Foot"), opt(parent, name)
     if not handles or not foot or not bowl then return end
