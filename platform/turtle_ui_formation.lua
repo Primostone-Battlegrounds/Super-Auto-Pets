@@ -115,9 +115,13 @@ local function lift_related(stage, pool, drag, item, scale)
     return true
 end
 
+local function has_lift_portrait(pool, item)
+    return pool and pool.render_subject and pool.pose and item and not item.empty
+end
+
 function M.lift(stage, pool, drag, item, is_server)
     if is_server or drag.kind == "food" then return end
-    if not pool or not pool.render_subject or not pool.pose or not item or item.empty then return end
+    if not has_lift_portrait(pool, item) then return end
     if not drag.tag or drag.x == nil or drag.y == nil then return end
     local holder = common.opt_child(common.get_overlay_stage(stage), "ShopDetail")
     if not holder then return end
