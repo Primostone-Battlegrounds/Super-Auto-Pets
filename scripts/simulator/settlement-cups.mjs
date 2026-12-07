@@ -7,11 +7,13 @@ export function checkWinCount(checkPaint) {
   }
 }
 
-export function checkRankCups({ checkPaint, findControl, screenRect }) {
+export function checkRankCups({ checkPaint, findControl, screenRect }, expanded = false) {
   for (let i = 1; i <= 8; i++) {
     const foot = 'Stage2/StandingsTable/Row' + i + 'Trophy';
-    const handles = 'Stage2/ShopDetail/Layer' + (i * 2 - 1);
-    const bowl = 'Stage2/ShopDetail/Layer' + (i * 2);
+    const last = i * (expanded ? 3 : 2);
+    const handles = 'Stage2/ShopDetail/Layer' + (last - 1);
+    const bowl = 'Stage2/ShopDetail/Layer' + last;
+    if (expanded) assert.equal(checkPaint('Stage2/ShopDetail/Layer' + (last - 2)).imageId, 100002);
     for (const [part, sprite] of [[handles, 100006], [bowl, 100003], [foot, 100003]]) {
       assert.equal(checkPaint(part).imageId, sprite);
     }

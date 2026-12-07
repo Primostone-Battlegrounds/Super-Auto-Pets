@@ -748,6 +748,37 @@ do
     eq(intro:view_model().intro_alpha, nil)
 end
 
+-- Show the causative skill at its own level, including the original dead summoner.
+do
+    local resolved = turtle.resolve({pet("mosquito", 1, 7, nil, 2)}, {pet("cricket", 2, 2, nil, 3)}, 17, require("autopets.turtle.catalog"))
+    local ctrl = battle_ctrl_mod.new()
+    for _, mirror in ipairs({false, true}) do
+        assert(ctrl:load(resolved.events, {mirror = mirror}))
+        local ranged, regular, summon = false, false, false
+        for _, commit in ipairs(ctrl.plan.commits) do
+            local event, card = commit.event, commit.ability_card
+            if event.type == "damage" and event.kind == "ability" then
+                eq(card.unit.id, "mosquito")
+                eq(card.side, mirror and "enemy" or "player")
+                ranged = true
+            elseif event.type == "damage" and event.kind == "attack" then
+                eq(card, nil)
+                regular = true
+            elseif event.type == "summon" then
+                eq(card.unit.id, "cricket")
+                eq(card.unit.uid, event.source_uid)
+                eq(card.side, mirror and "player" or "enemy")
+                summon = true
+            end
+        end
+        assert(ranged and regular and summon)
+        ctrl:skip_to_end()
+        eq(ctrl:view_model().ability_card, nil)
+        ctrl:restart()
+        eq(ctrl:view_model().ability_card, nil)
+    end
+end
+
 -- 11. Group B KO Flyout, UID Lifecycle, Simultaneous Deaths, Summon Isolation & Playback Parity
 -- 11a. Mutual lethal clash: continuous launch from impact pose (zero snap), 425 logical (~435px) travel, 520 deg spin, 420ms arc, zero double-death
 do

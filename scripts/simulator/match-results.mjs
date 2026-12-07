@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { captureBattleOpenings } from './battle-opening.mjs';
 import { checkRankCups, checkWinCount } from './settlement-cups.mjs';
+import { captureAbilityCards } from './battle-ability.mjs';
 import { captureWideShelf } from './shelf-tooltips.mjs';
 import { captureShelfDice } from './shelf-dice.mjs';
 import { turtleSoloControlPath } from '../../platform/turtle_layout.mjs';
@@ -110,7 +111,7 @@ export async function captureMatchScenes(startSession, makeHelpers, simSession, 
         if (mode === 'solo_room') {
           click(result + 'BtnFastForwardHit');
           assert.match(readText('Stage2/StandingsTable/Row1Text'), /我/u);
-          checkRankCups(helpers);
+          checkRankCups(helpers, true);
           await capture('champion-standings', 'Champion expanded standings');
         }
       } else {
@@ -133,7 +134,7 @@ export async function captureMatchScenes(startSession, makeHelpers, simSession, 
         click(hud + 'BtnStandingsHit');
         const living = readText(overlay + 'NamePreviewText');
         assert.match(living, /存活 [1-7]\/8/u);
-        checkRankCups(helpers);
+        checkRankCups(helpers, true);
         await capture('standings-survivors', living);
         click(overlay + 'BtnCloseHit');
       }
@@ -165,6 +166,7 @@ export async function captureMatchScenes(startSession, makeHelpers, simSession, 
   for (const kind of ['pet', 'food']) {
     for (let tier = 1; tier <= 6; tier++) assert.ok(dice.has(kind + '-' + tier), 'missing ' + kind + ' shelf tier ' + tier);
   }
+  report.push(...await captureAbilityCards(startSession, makeHelpers, simSession, projection));
   return report;
 }
 
