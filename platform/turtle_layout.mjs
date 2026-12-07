@@ -80,7 +80,7 @@ export const LAYOUT_COORDS = {
   // Almanac compact tier strips + fixed detail pane
   codexGridX: [-270, -149, -28, 93],
   codexGridY: [136, 38, -60, -158],
-  codexTierRowsY: [154, 88, 22, -44, -110, -176],
+  codexTierRowsY: [110, 38, -34, -106, -178, -250],
   codexPageSize: 8,
   codexPreview: [346, 136],
   // Leaderboard 8 single-column rows
@@ -222,14 +222,20 @@ function buildBases(soloPresentation) {
   ], { visible: false, active: false });
 
   // Paint tier strips below the shared catalog portraits.
-  const codexBaseChildren = [
-    img('BookPaper', [0, 0], [1000, 624], soloPresentation ? '#173150' : PALETTE.parchment,
-      soloPresentation ? IMG.roundedPlate : IMG.parchment),
-    img('HeaderBg', [0, 276], [1000, 68], soloPresentation ? '#264E74' : PALETTE.modalHeader, IMG.rect),
-    img('DetailStage', [346, -24], [278, 520], soloPresentation ? '#23466A' : PALETTE.parchmentWarm, IMG.roundedPlate),
-    ...(soloPresentation ? LAYOUT_COORDS.codexTierRowsY : LAYOUT_COORDS.codexGridY).map((y, i) =>
-      img(`RowDieBg${i + 1}`, [-106, y], [620, soloPresentation ? 58 : 86],
-        soloPresentation ? '#294E73' : PALETTE.parchmentWarm, IMG.roundedPlate, { visible: false })),
+  const codexBaseChildren = soloPresentation ? [
+    img('BookRim', [0, 0], [1048, 720], PALETTE.dexRim, IMG.roundedPlateMd),
+    img('BookPaper', [0, 0], [1040, 720], PALETTE.dexNavy, IMG.roundedPlateMd),
+    img('HeaderBg', [0, 280], [1038, 160], PALETTE.dexHeader, IMG.rect),
+    img('HeaderDivider', [0, 200], [1038, 3], PALETTE.dexDivider, IMG.rect),
+    img('DetailStage', [-456, 278], [104, 128], PALETTE.dexStage, IMG.roundedPlate),
+    ...LAYOUT_COORDS.codexTierRowsY.map((y, i) =>
+      img(`RowDieBg${i + 1}`, [56, y], [900, 64], PALETTE.dexTile, IMG.roundedPlate, { visible: false })),
+  ] : [
+    img('BookPaper', [0, 0], [1000, 624], PALETTE.parchment, IMG.parchment),
+    img('HeaderBg', [0, 276], [1000, 68], PALETTE.modalHeader, IMG.rect),
+    img('DetailStage', [346, -24], [278, 520], PALETTE.parchmentWarm, IMG.roundedPlate),
+    ...LAYOUT_COORDS.codexGridY.map((y, i) =>
+      img(`RowDieBg${i + 1}`, [-106, y], [620, 86], PALETTE.parchmentWarm, IMG.roundedPlate, { visible: false })),
   ];
   const petpediaBase = container('PetpediaBase', [0, 0], [1280, 720], codexBaseChildren, { visible: false, active: false });
 
@@ -481,17 +487,17 @@ function buildShopFront() {
       txt('PreviewDesc', [42, -70], [268, 56], '', 16, PALETTE.inkMuted, { align: 'left', valign: 'top', lines: 2, minFontSize: 14, visible: false }),
     ], { visible: false }),
 
-    // Bottom-left Reroll (flat double-bordered concentric plates, -1 shine widget reclaimed).
-    ...btnOrange('BtnReroll', [rr.x, rr.y], [rr.w, rr.h], '刷新 1 金', 36, {
+    // Bottom-left Reroll (flat double-bordered concentric plates, authentic 1080p '刷新' + oversized die).
+    ...btnOrange('BtnReroll', [rr.x, rr.y], [rr.w, rr.h], '刷新', 46, {
       ...flatDouble,
-      labelX: rr.x - 35,
+      labelX: rr.x - 49,
       labelY: rr.y - 1,
-      labelW: 164,
-      textColour: PALETTE.shopActionInk,
+      labelW: 148,
+      textColour: PALETTE.battleInk,
       txtOpts: { align: 'left', valign: 'middle' },
     }),
-    img('BtnRerollIcon', [rr.x + 86, rr.y], [62, 62], PALETTE.shopActionInk, IMG.smallRoundedSquare),
-    img('BtnRerollCoin', [rr.x + 86, rr.y], [44, 44], PALETTE.orangeFlat, IMG.diePips),
+    img('BtnRerollIcon', [rr.x + 84, rr.y], [68, 68], PALETTE.battleInk, IMG.smallRoundedSquare),
+    img('BtnRerollCoin', [rr.x + 84, rr.y], [50, 50], PALETTE.orangeFlat, IMG.diePips),
 
     // Bottom-center dual Context Action Zone (100% empty grass when unselected):
     //   - BtnCtxPrimary (Buy/Use green or Claim gold) + BtnCtxAction (flatDouble Freeze/Unfreeze/Sell)
@@ -641,6 +647,85 @@ function buildSettlementFront(inlineResults) {
 }
 
 function buildPetpediaFront(soloPresentation) {
+  if (soloPresentation) {
+    const dieY = LAYOUT_COORDS.codexTierRowsY;
+    const soloGridX = [-251, -41, 169, 379];
+    const soloGridY = [88, -14, -116, -218];
+    const tabChildren = [
+      // Heading stays first so turtle_solo_layout keeps it as the petpediaTooltipCut boundary.
+      txt('Heading', [346, 326], [122, 34], '乌龟包图鉴', 18, '#9FD4F5', { align: 'right', bold: true }),
+      img('BtnCloseRim', [460, 326], [96, 42], PALETTE.plateNative, IMG.roundedPlateMd),
+      img('BtnCloseLip', [460, 326], [90, 36], PALETTE.battleStrokeBlack, IMG.smallRoundedSquare),
+      img('BtnCloseBg', [460, 326], [84, 30], PALETTE.orangeFlat, IMG.roundedPlateXs),
+      ...pillFlat('BtnClose', [460, 326], [92, 38], '返回', PALETTE.orangeFlat, PALETTE.battleInk, 18, {
+        bgOpacity: 0,
+        txtOpts: { bold: true },
+      }),
+      txt('CountBadge', [358, 172], [296, 36], '5 类 · 106 项', 16, PALETTE.dexTabInk, {
+        background: PALETTE.dexTab, backgroundOpacity: 0.96,
+      }),
+
+      // 6 dark-navy category tabs + non-tier pill on one crisp strip below the detail header
+      ...pillFlat('TabAll', [-454, 172], [104, 38], '全部 106', PALETTE.orangeFlat, PALETTE.shopActionInk, 16, { txtOpts: { bold: true } }),
+      ...pillFlat('TabPets', [-344, 172], [104, 38], '宠物 60', PALETTE.dexTab, PALETTE.dexTabInk, 16),
+      ...pillFlat('TabRare', [-242, 172], [88, 38], '树懒 1', PALETTE.dexTab, PALETTE.dexTabInk, 16),
+      ...pillFlat('TabTokens', [-148, 172], [88, 38], '召唤 7', PALETTE.dexTab, PALETTE.dexTabInk, 16),
+      ...pillFlat('TabFoods', [-46, 172], [104, 38], '食物 27', PALETTE.dexTab, PALETTE.dexTabInk, 16),
+      ...pillFlat('TabPerks', [64, 172], [104, 38], '装备 11', PALETTE.dexTab, PALETTE.dexTabInk, 16),
+      ...pillFlat('TierDie0', [160, 172], [76, 38], '非阶', PALETTE.dexTab, PALETTE.dexTabInk, 16),
+    ];
+
+    for (let t = 1; t <= 6; t++) {
+      tabChildren.push(
+        img(`TierDie${t}Rim`, [-455, dieY[t - 1]], [110, 64], PALETTE.battleStrokeBlack, IMG.smallRoundedSquare),
+        ...pillFlat(`TierDie${t}`, [-455, dieY[t - 1]], [104, 58], `★${t}`, PALETTE.plateNative, PALETTE.battleStrokeBlack, 16, {
+          bgOpacity: 1,
+          txtOpts: { lines: 2, minFontSize: 16, bold: true },
+        }),
+      );
+    }
+
+    const gridChildren = [
+      ...soloGridY.map((y, i) =>
+        txt(`RowHead${i + 1}`, [-367, y], [58, 58], '', 13, PALETTE.inkText, {
+          visible: false, autoSize: false, minFontSize: 13, background: PALETTE.hudBadgeBg,
+        })),
+      txt('DetailHeader', [-318, 326], [156, 38], '', 22, PALETTE.plateNative, { align: 'left', bold: true }),
+      txt('DetailTierVal', [-118, 326], [52, 34], '★1', 16, PALETTE.creamText, {
+        background: '#4C8B48', backgroundOpacity: 0.96, bold: true,
+      }),
+      img('DetailCoinIcon', [-76, 326], [20, 20], '#FFFFFF', IMG.coin),
+      txt('DetailCoinVal', [-46, 326], [42, 34], '3', 17, PALETTE.plateNative, { align: 'left', bold: true }),
+      txt('DetailStats', [42, 326], [124, 34], '', 16, '#FFD666', {
+        background: PALETTE.dexTriggerBg, backgroundOpacity: 0.96, bold: true,
+      }),
+      txt('DetailSkills', [55, 252], [902, 96], '', 16, PALETTE.creamText, {
+        align: 'left', valign: 'top', lines: 3, autoSize: true, minFontSize: 13,
+      }),
+      ...[1, 2, 3].flatMap(lv =>
+        pillFlat(`Lv${lv}`, [140 + (lv - 1) * 56, 326], [52, 36], `Lv${lv}`, PALETTE.dexTriggerBg, PALETTE.dexTabInk, 16, {
+          txtOpts: { bold: true },
+        })),
+      ...pillFlat('BtnPrevPage', [-168, -320], [128, 44], '‹ 上一页', PALETTE.dexPageBtn, PALETTE.plateNative, 16, { txtOpts: { bold: true } }),
+      txt('PageInfo', [0, -320], [160, 38], '', 16, PALETTE.dexTabInk, { bold: true }),
+      ...pillFlat('BtnNextPage', [168, -320], [128, 44], '下一页 ›', PALETTE.dexPageBtn, PALETTE.plateNative, 16, { txtOpts: { bold: true } }),
+    ];
+    const catalogCards = 2 * dieY.length;
+    for (let i = 1; i <= catalogCards; i++) {
+      const cx = soloGridX[(i - 1) % soloGridX.length];
+      const cy = soloGridY[Math.floor((i - 1) / soloGridX.length) % soloGridY.length];
+      gridChildren.push(
+        txt(`CardLabel${i}`, [cx, cy - 28], [180, 32], '', 16, PALETTE.creamText, { bold: true }),
+        hit(`CardHit${i}`, [cx, cy], [190, 88]),
+      );
+    }
+
+    return container('PetpediaFront', [0, 0], [1280, 720], [
+      container('CodexTabs', [0, 0], [1280, 720], tabChildren),
+      container('CodexGrid', [0, 0], [1280, 720], gridChildren),
+    ], { visible: false, active: false });
+  }
+
   // Split the category rail and catalog contents to stay under the 48-child cap.
   const tabChildren = [
     txt('Heading', [-348, 276], [260, 44], '乌龟包图鉴', 24, PALETTE.creamText, {
@@ -661,13 +746,12 @@ function buildPetpediaFront(soloPresentation) {
   ];
 
   // 7 clickable Tier-Die rail buttons (1..6 + 0 = 非阶位 for tier=0 entries)
-  const dieY = soloPresentation ? [...LAYOUT_COORDS.codexTierRowsY, -245] : [144, 92, 40, -12, -64, -116, -168];
-  const dieX = soloPresentation ? -419 : -446;
-  const dieSize = soloPresentation ? [112, 54] : [56, 48];
+  const dieY = [144, 92, 40, -12, -64, -116, -168];
+  const dieX = -446;
+  const dieSize = [56, 48];
   for (let t = 1; t <= 6; t++) {
     tabChildren.push(
-      ...pillFlat(`TierDie${t}`, [dieX, dieY[t - 1]], dieSize, `★${t}`, PALETTE.secondaryCream, PALETTE.orangeInk, 16,
-        soloPresentation ? { txtOpts: { lines: 2, minFontSize: 16 } } : {}),
+      ...pillFlat(`TierDie${t}`, [dieX, dieY[t - 1]], dieSize, `★${t}`, PALETTE.secondaryCream, PALETTE.orangeInk, 16),
     );
   }
   tabChildren.push(
@@ -695,7 +779,7 @@ function buildPetpediaFront(soloPresentation) {
     txt('PageInfo', [-128, -256], [140, 38], '', 16, PALETTE.inkText),
     ...pillFlat('BtnNextPage', [10, -256], [116, 48], '下一页 ›', PALETTE.secondaryCream, PALETTE.orangeInk, 16),
   ];
-  const catalogCards = soloPresentation ? 2 * LAYOUT_COORDS.codexTierRowsY.length : LAYOUT_COORDS.codexPageSize;
+  const catalogCards = LAYOUT_COORDS.codexPageSize;
   for (let i = 1; i <= catalogCards; i++) {
     const cx = LAYOUT_COORDS.codexGridX[(i - 1) % LAYOUT_COORDS.codexGridX.length];
     const cy = LAYOUT_COORDS.codexGridY[Math.floor((i - 1) / LAYOUT_COORDS.codexGridX.length)];

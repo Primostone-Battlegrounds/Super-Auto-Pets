@@ -34,7 +34,7 @@ M.COORDS = {
     codex_grid_x = {-270, -149, -28, 93},
     codex_grid_y = {136, 38, -60, -158},
     -- BEGIN SOLO SINGLE ROOT
-    codex_tier_rows_y = {154, 88, 22, -44, -110, -176},
+    codex_tier_rows_y = {110, 38, -34, -106, -178, -250},
     -- END SOLO SINGLE ROOT
     codex_preview_x = 346, codex_preview_y = 136,
     standings_row_y = {207, 146, 85, 24, -37, -98, -159, -220},
@@ -139,6 +139,20 @@ M.THEME = {
     row_out_ink = "#C8D4E0",
     tier_unlock_glow = "#00E5FF",
     tier_unlock_scrim = "#060D14",
+    dex_scrim = "#05131E",
+    dex_rim = "#041522",
+    dex_navy = "#002639",
+    dex_header = "#000C1B",
+    dex_divider = "#0E5A82",
+    dex_tile = "#073046",
+    dex_stage = "#092438",
+    dex_tab = "#0D344D",
+    dex_tab_ink = "#D8EEF8",
+    dex_skill_bg = "#061B2B",
+    dex_trigger_bg = "#0F3A58",
+    dex_page_btn = "#134160",
+    dex_page_dis = "#0B2233",
+    dex_page_dis_ink = "#5A7A91",
 }
 
 M.PERK_ICON_ID = {
@@ -209,7 +223,7 @@ M.STRETCH_PLATES = {
     "PetpediaBase/BookPaper", "PetpediaBase/DetailStage",
     "PetpediaBase/RowDieBg1", "PetpediaBase/RowDieBg2", "PetpediaBase/RowDieBg3", "PetpediaBase/RowDieBg4",
     -- BEGIN SOLO SINGLE ROOT
-    "PetpediaBase/RowDieBg5", "PetpediaBase/RowDieBg6",
+    "PetpediaBase/BookRim", "PetpediaBase/RowDieBg5", "PetpediaBase/RowDieBg6",
     -- END SOLO SINGLE ROOT
     "TopHud/GoldRim", "TopHud/GoldBg", "TopHud/LivesRim", "TopHud/LivesBg",
     "TopHud/WinsRim", "TopHud/WinsBg", "TopHud/RoundRim", "TopHud/RoundBg",
@@ -226,6 +240,12 @@ M.STRETCH_PLATES = {
 M.STRETCH_PLATES_OVERLAY = {
     "SettlementFront/BtnReplayBg", "SettlementFront/BtnNextRoundBg",
     "SettlementFront/BtnFastForwardBg", "SettlementFront/BtnToLobbyBg",
+    -- BEGIN SOLO SINGLE ROOT
+    "PetpediaFront/CodexTabs/BtnCloseBg",
+    "PetpediaFront/CodexTabs/TierDie1Rim", "PetpediaFront/CodexTabs/TierDie2Rim",
+    "PetpediaFront/CodexTabs/TierDie3Rim", "PetpediaFront/CodexTabs/TierDie4Rim",
+    "PetpediaFront/CodexTabs/TierDie5Rim", "PetpediaFront/CodexTabs/TierDie6Rim",
+    -- END SOLO SINGLE ROOT
     "BattleMenu/MenuBg", "BattleMenu/BtnBattleReplayBg", "BattleMenu/BtnBattleLobbyBg",
     "Overlays/ModalPaper", "Overlays/ModalHeaderBg", "Overlays/NamePreviewBg",
     "Overlays/OverlayPlate1", "Overlays/OverlayPlate2", "Overlays/OverlayPlate3",
@@ -1147,6 +1167,8 @@ end
 local C_STAR_GOLD = M.hex("#E8B230", 255)
 local C_PREVIEW_BG = M.hex(M.THEME.parchment_inset, 255)
 local C_PREVIEW_PERK_BG = M.hex(M.THEME.parchment_green, 255)
+local C_PREVIEW_INK = M.hex(M.THEME.ink, 255)
+local C_PREVIEW_MUTED = M.hex(M.THEME.ink_muted, 255)
 
 -- The shop uses PreviewBg for its entire cream face. Petpedia uses it for its related-art inset.
 function M.render_tooltip_preview(tip_box, pool, preview, opts)
@@ -1185,15 +1207,17 @@ function M.render_tooltip_preview(tip_box, pool, preview, opts)
     if bg and not compact then
         bg:SetAnchoredPosition(0, cy)
         if bg.SetSizeDelta then bg:SetSizeDelta(card_w, card_h) end
-        M.set_plate_image(bg, M.ICON_ID.parchment_soft, preview.kind == "perk" and C_PREVIEW_PERK_BG or C_PREVIEW_BG)
+        M.set_plate_image(bg, opts.bg_plate or M.ICON_ID.parchment_soft,
+            opts.bg_color or (preview.kind == "perk" and C_PREVIEW_PERK_BG or C_PREVIEW_BG))
         M.set_img_vis(bg, true)
     end
 
     local rendered_art = false
     if preview.art_id and pool and type(pool.render_preview) == "function" then
         local sc = preview.art_kind == "food" and 1.32 or (preview.art_kind == "perk" and 1.22 or 1.34)
+        local scale_mul = opts.scale_mul or (compact and 0.76 or 1)
         rendered_art = pool.render_preview(preview.art_id, preview.art_kind, {
-            x = portrait_x, y = cy + (compact and 4 or 8), scale = compact and sc * 0.76 or sc,
+            x = portrait_x, y = cy + (opts.portrait_dy or (compact and 4 or 8)), scale = sc * scale_mul,
         })
     elseif pool and type(pool.clear_preview) == "function" then
         pool.clear_preview()
@@ -1232,7 +1256,7 @@ function M.render_tooltip_preview(tip_box, pool, preview, opts)
             if hf.SetImage and Enum and Enum.ImageSource then
                 hf:SetImage(Enum.ImageSource.StaticReference, M.ICON_ID.heart)
             end
-            local stat_y = cy - (compact and 18 or 26)
+            local stat_y = cy - (opts.stat_dy or (compact and 18 or 26))
             af:SetAnchoredPosition(portrait_x - 22, stat_y)
             av:SetAnchoredPosition(portrait_x - 22, stat_y + 1)
             av.text = tostring(preview.attack)
@@ -1249,12 +1273,14 @@ function M.render_tooltip_preview(tip_box, pool, preview, opts)
         end
         nm:SetAnchoredPosition(text_x, cy + (compact and 20 or 24))
         if nm.SetSizeDelta then nm:SetSizeDelta(text_w, compact and 24 or 30) end
+        pcall(function() nm.fontColor = opts.name_color or C_PREVIEW_INK end)
         nm.text = title
         M.set_img_vis(nm, true)
     end
     if ds then
         ds:SetAnchoredPosition(text_x, cy - 14)
         if ds.SetSizeDelta then ds:SetSizeDelta(text_w, compact and 42 or 56) end
+        pcall(function() ds.fontColor = opts.desc_color or C_PREVIEW_MUTED end)
         ds.text = M.normalize_stat_text(preview.desc or "")
         M.set_img_vis(ds, true)
     end
