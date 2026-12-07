@@ -823,20 +823,6 @@ function M.set_btn_rect(parent, prefix, x, y, w, h)
     M.set_btn_size(parent, prefix, w, h)
 end
 
-local function set_node_box(node, x, y, w, h)
-    if not node then return end
-    node:SetAnchoredPosition(x, y)
-    if node.SetSizeDelta then node:SetSizeDelta(w, h) end
-end
-
-function M.set_flat_btn_rect(parent, prefix, x, y, w, h)
-    local c = M.opt_child
-    set_node_box(c(parent, prefix .. "Rim"), x, y, w + 2, h + 2)
-    set_node_box(c(parent, prefix .. "Lip"), x, y, w - 6, h - 6)
-    set_node_box(c(parent, prefix .. "Bg"), x, y, w - 14, h - 14)
-    set_node_box(c(parent, prefix .. "Hit"), x, y, w, h)
-end
-
 function M.set_flat_btn_state(prefix, state)
     flat_btn_state[prefix] = state
 end

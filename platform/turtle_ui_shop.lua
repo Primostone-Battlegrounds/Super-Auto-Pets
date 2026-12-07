@@ -912,8 +912,6 @@ local function style_ctx_primary(shop_front, spec)
     common.set_btn_rect(shop_front, "BtnCtxPrimary", cx, cy, cw, ch)
     if bg then bg.imageColor = spec.color or C.action_green end
     if lbl then
-        lbl:SetAnchoredPosition(cx, cy + 1)
-        if lbl.SetSizeDelta then lbl:SetSizeDelta(cw - 16, ch - 4) end
         common.set_ui_text(lbl, spec.text or "", "button")
         pcall(function() lbl.fontColor = spec.text_color or C.cream end)
     end
@@ -929,7 +927,7 @@ local function style_ctx_button(shop_front, mode, opts)
     local ctx_ico = opt(shop_front, "BtnSellCoin")
     ivis(ctx_ico, active)
     local lbl = opt(shop_front, "BtnCtxActionLabel")
-    common.set_flat_btn_rect(shop_front, "BtnCtxAction", cx, cy, cw, ch)
+    common.set_btn_rect(shop_front, "BtnCtxAction", cx, cy, cw, ch)
     if not active then
         common.clear_flat_btn_state("BtnCtxAction")
         local bg = opt(shop_front, "BtnCtxActionBg")
