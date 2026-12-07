@@ -86,11 +86,15 @@ for level = 1, 3 do
     local count = level == 1 and 2 or 3
     level_faces[level] = {}
     for progress = 0, count do
-        local filled = string.rep("▬", progress)
-        local empty = string.rep("▬", count - progress)
+        local sections = {}
+        for i = 1, count do
+            local colour = i <= progress and "#FFBE42" or "#A66212"
+            local face = count == 2 and "███" or "██"
+            sections[i] = "<color=" .. colour .. ">" .. face .. "</color>"
+        end
         level_faces[level][progress] = string.format(
-            '<b><size=14>Lv</size><size=23><color=#FFC347>%d</color></size>\n<size=%d><color=#FFBE42>%s</color><color=#A66B38>%s</color></size></b>',
-            level, count == 2 and 17 or 13, filled, empty)
+            '<b><size=14>Lv</size><size=23><color=#FFC347>%d</color></size>\n<size=8>%s</size></b>',
+            level, table.concat(sections, " "))
     end
 end
 

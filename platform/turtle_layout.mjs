@@ -86,9 +86,7 @@ export const LAYOUT_COORDS = {
   // Leaderboard 8 single-column rows
   standingsRowY: [207, 146, 85, 24, -37, -98, -159, -220],
 };
-
 const legacyTeam = { shopTeamX: [160, 38, -83, -205, -326], shopTeamY: 56, shopTeamHitSize: [104, 152] };
-
 function makePortraitLayers(layers) {
   const children = [];
   for (let i = 1; i <= layers; i++) {
@@ -220,9 +218,7 @@ function buildBases(soloPresentation) {
   unitBases.push(
     img('RewardFrame', [LAYOUT_COORDS.shopRewardX, LAYOUT_COORDS.shopShelfY - 22], [84, 48], PALETTE.slotReward, IMG.circle, { visible: false }),
   );
-
   const modalScrim = img('ModalScrim', [0, 0], [1280, 720], PALETTE.scrim, IMG.rect, { opacity: 0.44, visible: false, active: false });
-
   // SettlementBase sits in Group 1 BELOW PortraitPool so 44L/20L lineup animals render cleanly ON TOP of card paper!
   const settlementBase = container('SettlementBase', [0, 0], [1280, 720], [
     img('CardPaper', [0, 0], [820, 562], PALETTE.settleNavy, IMG.roundedPlate),

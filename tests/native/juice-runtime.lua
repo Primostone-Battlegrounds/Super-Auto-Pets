@@ -1885,7 +1885,8 @@ test("Turtle food pagination returns to the base slots after the last bonus food
         local first, last = event(43, 208, -146), event(44, 354, -146)
         food1.down(first)
         food1.begin(first)
-        food1.finish(event(43, 160, 56))
+        local team = require("turtle_ui_common").COORDS
+        food1.finish(event(43, team.shop_team_x[1], team.shop_team_y))
         food1.click(first)
         assert(not store.foods[3] and store.foods[4] and pager.active and label.visible
             and not card1.visible and card2.visible,
@@ -1893,7 +1894,7 @@ test("Turtle food pagination returns to the base slots after the last bonus food
 
         food2.down(last)
         food2.begin(last)
-        food2.finish(event(44, 160, 56))
+        food2.finish(event(44, team.shop_team_x[1], team.shop_team_y))
         food2.click(last)
         local after = app.view_model().shop.foods
         assert(#after == 4 and after[3].empty and after[4].empty, "the view model retains the empty rows")
@@ -2026,7 +2027,9 @@ for _, canvas in ipairs({{1600, 900}, {1280, 720}, {960, 540}}) do
                 local scale = width / 1280
                 return {touchId = 2, GetUIPos = function() return width / 2 + x * scale, height / 2 + y * scale end}
             end
-            local start, target = pointer(-536, -146), pointer(-326, 56)
+            local coords = require("turtle_ui_common").COORDS
+            local start = pointer(coords.shop_offer_x[1], coords.shop_shelf_y)
+            local target = pointer(coords.shop_team_x[5], coords.shop_team_y)
             offer.down(start)
             offer.begin(start)
             offer.drag(target)

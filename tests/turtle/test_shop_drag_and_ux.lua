@@ -424,7 +424,7 @@ local function read_drop_indicators()
     local state = {}
     for i = 1, 5 do
         local pad = stage:FindChild("UnitBases/TeamPad" .. i)
-        state[#state + 1] = string.format("%d,%d,%s", pad.w, pad.h, tostring(pad.imageColor))
+        state[#state + 1] = string.format("%g,%g,%s", pad.w, pad.h, tostring(pad.imageColor))
     end
     local bg = stage:FindChild("ShopFront/BtnCtxActionBg")
     local label = stage:FindChild("ShopFront/BtnCtxActionLabel")
@@ -594,7 +594,7 @@ local duel_cases = {
     {name = "replaced source cannot merge", uid = 3, x = team_x[2], y = team_y},
     {name = "replaced source cannot sell", uid = 3, x = dz_x, y = dz_edge_y},
     {name = "new round cannot use old drag", round = 2, x = team_x[2], y = team_y},
-    {name = "same source merges at pocket edge", x = team_x[2] + 60, y = team_y, action = 15},
+    {name = "same source merges at pocket edge", x = (team_x[1] + team_x[2]) / 2 - 1, y = team_y, action = 15},
     {name = "same source sells at boundary", x = dz_x, y = dz_edge_y, action = 13},
     {name = "release outside sell boundary cancels", x = dz_x, y = dz_edge_y - 1},
     {name = "release offscreen cancels", x = dz_x, y = -361},
