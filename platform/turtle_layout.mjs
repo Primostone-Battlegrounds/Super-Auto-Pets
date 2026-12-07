@@ -599,6 +599,9 @@ function buildBattleFront(soloPresentation = false) {
     img('EnemyRoundIcon', [538, hy], [22, 22], '#FFFFFF', IMG.hourglass, { visible: false }),
     txt('EnemyRoundVal', [578, hy], [54, 34], '', 17, PALETTE.creamText, { align: 'left', visible: false }),
 
+    ...(soloPresentation ? ['West', 'East', 'North', 'South'].map(direction =>
+      img('AimTick' + direction, [0, 0], direction === 'West' || direction === 'East' ? [13, 5] : [5, 13],
+        '#1E1814', IMG.rect, { visible: false })) : []),
     // Battle VFX pool (all 15 cross-page shared nodes stay in Group 1 BattleFront!)
     img('SkillGlow1', [-109, by + 8], [169, 135], PALETTE.vfxGlow, IMG.glowMd, { opacity: 0.85, visible: false }),
     img('SkillGlow2', [109, by + 8], [169, 135], PALETTE.vfxGlow, IMG.glowMd, { opacity: 0.85, visible: false }),

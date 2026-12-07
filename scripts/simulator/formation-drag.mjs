@@ -175,3 +175,52 @@ export async function captureHeldFood(session, sim, { findControl, screenRect, c
   pointer('up', 8, 8);
   step();
 }
+
+// Compare both legal destinations during the very same paid apple gesture.
+export async function captureFoodLockTransfer(session, sim, h, mode, canvas) {
+  const team = i => 'Stage/TeamFront/Team' + i + '/';
+  const ring = i => 'Stage/BattleFront/SkillGlow' + i;
+  for (const i of [1, 2]) {
+    h.click('Stage/OfferFront/Offer' + i + '/Hit');
+    h.click(team(i) + 'Hit');
+  }
+  const rect = path => h.screenRect(h.findControl(path));
+  const source = rect('Stage/OfferFront/Food1/Hit');
+  const tap = (type, x, y) => sim.injectPlayPointer(session, type, x, y);
+  const step = () => sim.stepPlay(session, 1 / 60);
+  const stats = i => ['AtkVal', 'HpVal'].map(key => Number(h.readText(team(i) + key)));
+  const before = [stats(1), stats(2)];
+  const gold = () => Number(h.readText('Stage/TopHud/GoldVal'));
+  const balance = gold();
+  tap('down', source.cx, source.cy);
+  tap('move', source.cx - 22, source.cy + 18);
+  const shots = [];
+  for (const i of [1, 2]) {
+    const target = rect(team(i) + 'Hit');
+    tap('move', target.cx, target.cy);
+    step();
+    const locked = h.checkPaint(ring(i)), other = h.checkPaint(ring(3 - i));
+    assert.equal(locked.imageId, 106026);
+    assert.equal(other.imageId, locked.imageId);
+    assert.equal(locked.imageColor >>> 0, 0xff1e1814);
+    assert.equal(other.imageColor >>> 0, 0xffffffff);
+    assert.equal(rect(ring(1)).w, rect(ring(2)).w);
+    for (const direction of ['West', 'East', 'North', 'South']) {
+      const role = 'Stage/BattleFront/AimTick' + direction;
+      assert.equal(h.checkPaint(role).imageColor >>> 0, locked.imageColor >>> 0);
+      const tick = rect(role), center = rect(ring(i));
+      assert.ok(Math.abs(Math.hypot(tick.cx - center.cx, tick.cy - center.cy) / center.w - 36 / 88) < 0.015);
+    }
+    assert.equal(h.findControl('Stage/BattleFront/EnemyWinIcon').enableMask, false, 'the arc dot must clear the battle trophy mask');
+    assert.equal(gold(), balance);
+    const shot = await h.auditAndCapture('sim-' + mode + '-food-lock-' + i + '-' + canvas + '.png', '苹果投喂锁定队员 ' + i);
+    shots.push({ ...shot, interactions: h.semanticEvidence().hits });
+  }
+  const target = rect(team(2) + 'Hit');
+  tap('up', target.cx, target.cy);
+  step();
+  assert.equal(gold(), balance - 3);
+  assert.deepEqual(stats(1), before[0]);
+  assert.deepEqual(stats(2), before[1].map(stat => stat + 1));
+  return shots;
+}

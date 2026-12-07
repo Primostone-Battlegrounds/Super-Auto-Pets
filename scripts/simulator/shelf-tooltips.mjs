@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { captureFoodLockTransfer } from './formation-drag.mjs';
 import { turtleSoloControlPath } from '../../platform/turtle_layout.mjs';
 
 const tip = 'Stage/ShopFront/Tooltip/';
@@ -92,6 +93,9 @@ export async function captureShelfTooltips(startSession, makeHelpers, simSession
         const shot = await auditAndCapture(`sim-${mode}-shelf-near-${item}-${canvas}.png`, `${name}货位详情 (${canvas})`);
         shots.push({ ...shot, shelfPlacement: hovered });
       }
+    }
+    if (canvasId === 'mobile-16-9' || canvasId === 'pc-16-9') {
+      shots.push(...await captureFoodLockTransfer(session, simSession, helpers, mode, canvas));
     }
     simSession.stopPlay(session);
   }

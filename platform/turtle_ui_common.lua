@@ -182,7 +182,7 @@ M.ICON_ID = {
     ice_cube = 105020,
     snowflake = 102004,
     ice_flake = 105274,
-    reticle = 100203, formation_stone = 107401,
+    reticle = 106026, formation_stone = 107401,
     pause = 101019,
     play = 101018,
     battle_repeat = 100174,
@@ -1636,6 +1636,17 @@ M.AIM_DOT_NAMES = {
     "EnemyRoundIcon", "BtnPrevIcon", "BtnPauseIcon", "BtnNextIcon", "BtnSkipIcon",
 }
 
+local aim_ticks = {{"West", -36, 0}, {"East", 36, 0}, {"North", 0, 36}, {"South", 0, -36}}
+function M.place_food_lock_ticks(bf, x, y)
+    for _, tick in ipairs(aim_ticks) do
+        local mark = M.opt_child(bf, "AimTick" .. tick[1])
+        if mark then
+            if x then mark:SetAnchoredPosition(x + tick[2], y + tick[3]) end
+            M.set_img_vis(mark, x ~= nil)
+        end
+    end
+end
+
 local BF_CHROME_ON = {
     "BtnPrevBg", "BtnPrevLabel", "BtnPrevHit",
     "BtnPauseBg", "BtnPauseLabel", "BtnPauseHit",
@@ -1689,6 +1700,7 @@ function M.set_battle_front_mode(stage, mode)
         bf_mode[stage] = "shop_aim"
     elseif mode == "off" then
         if bf_aim_dirty[stage] or bf_mode[stage] == "shop_aim" then
+            M.place_food_lock_ticks(bf)
             for i = 1, #BF_AIM_DEFAULTS do M.set_img_vis(M.opt_child(bf, BF_AIM_DEFAULTS[i][1]), false) end
             bf_aim_dirty[stage] = true
         end
@@ -1696,6 +1708,7 @@ function M.set_battle_front_mode(stage, mode)
         bf_mode[stage] = "off"
     elseif mode == "battle" then
         if bf_aim_dirty[stage] then
+            M.place_food_lock_ticks(bf)
             local src = Enum and Enum.ImageSource and Enum.ImageSource.StaticReference
             for i = 1, #BF_CHROME_ON do M.set_vis(M.opt_child(bf, BF_CHROME_ON[i]), true) end
             for i = 1, #BF_CHROME_DYN do

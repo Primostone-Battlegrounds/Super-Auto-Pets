@@ -278,7 +278,7 @@ local function play_mode(new_context, mode, lobby_hit)
         local aim = BATTLE .. "SkillGlow1"
         local reticle = visible(aim)
         local aim_x, aim_y = reticle:GetAnchoredPosition()
-        assert(reticle.imageId == 100203)
+        assert(reticle.imageId == 106026)
         local old_target, old_contact = context:press(physical(slot(1)))
         tap(HUD .. "BtnStandingsHit")
         assert(text("Stage2/StandingsTable/Row1Text") == "我")
@@ -292,7 +292,7 @@ local function play_mode(new_context, mode, lobby_hit)
         hidden("Stage2/StandingsTable/Row1Text")
         local restored = visible(aim)
         local restored_x, restored_y = restored:GetAnchoredPosition()
-        assert(restored.id == reticle.id and restored.imageId == 100203 and restored_x == aim_x and restored_y == aim_y,
+        assert(restored.id == reticle.id and restored.imageId == 106026 and restored_x == aim_x and restored_y == aim_y,
             "closing standings must restore the same physical slot and reticle geometry")
         context:target(physical(slot(1)))
         context:emit(old_target, "up", old_contact)

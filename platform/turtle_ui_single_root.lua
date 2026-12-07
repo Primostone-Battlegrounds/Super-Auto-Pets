@@ -244,7 +244,8 @@ function M.new(root, projection)
 
     -- A leased image must release its mask before another page uses that slot.
     local function sync_bottom_fill(control, spec)
-        local amount = spec and spec.bottomFill
+        -- A battle cup becomes a full arc dot when the shop leases its logical role.
+        local amount = spec and (spec.owner ~= "shop_aim" or view ~= "shop") and spec.bottomFill or nil
         if masked[control] == amount or not control.SetFillVertical then return end
         if amount then
             control.enableMask = true
