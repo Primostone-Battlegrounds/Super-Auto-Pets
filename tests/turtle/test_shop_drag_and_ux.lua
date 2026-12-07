@@ -1745,7 +1745,8 @@ do
         local detail = test_client:view_model().shop.tooltip
         local header, price, body = tip:GetChild("Header"), tip:GetChild("TipCoinVal"), tip:GetChild("Body")
         local tier = tip:GetChild("TipTierVal")
-        assert(header.y - header.h / 2 > tier.y + tier.h / 2 and tier.y - tier.h / 2 > body.y + body.h / 2,
+        assert((header.y - header.h / 2 > tier.y + tier.h / 2 or header.x - header.w / 2 > tier.x + tier.w / 2)
+            and math.min(header.y - header.h / 2, tier.y - tier.h / 2) > body.y + body.h / 2,
             "opaque tooltip text boxes must not cover a neighboring text area: " .. hpath)
         assert(header.visible and header.text == detail.name and header.h >= 32, "native Tooltip name: " .. hpath)
         local cost = is_team and detail.sell_value or detail.cost
