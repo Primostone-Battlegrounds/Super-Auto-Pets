@@ -44,8 +44,9 @@ export const LAYOUT_COORDS = {
   shopOfferHitSize: [100, 152],
   shopTier: { x: -67, y: -1, w: 112, h: 48 },
   shopStats: { x: 27, y: -44, faceSize: [40, 38], valueSize: [48, 44] },
-  // Hidden at startup; the shop renderer anchors it deterministically (Right-Bay Dock / Open Sky).
-  shopTooltip: { x: 0, y: 0, w: 300, h: 144, subjectX: -118, subjectFromTop: 22 },
+  // Legacy dual-group (--with-friend) tooltip geometry (360px) and --solo 1080p white sticker tooltip (300px).
+  shopTooltip: { x: 0, y: 0, w: 360, h: 144, subjectX: -137, subjectFromTop: 36 },
+  shopTooltipSolo: { x: 0, y: 0, w: 300, h: 144, subjectX: -118, subjectFromTop: 22 },
   // Shop bottom bar & centered context action / drop zone
   shopReroll: { x: -491, y: -304, w: 276, h: 102 },
   shopBattle: { x: 440, y: -304, w: 378, h: 102 },
@@ -437,7 +438,7 @@ function makeRewardSlot() {
 }
 
 function buildShopFront(soloPresentation = false) {
-  const tip = LAYOUT_COORDS.shopTooltip;
+  const tip = soloPresentation ? LAYOUT_COORDS.shopTooltipSolo : LAYOUT_COORDS.shopTooltip;
   const rr = LAYOUT_COORDS.shopReroll;
   const bt = LAYOUT_COORDS.shopBattle;
   const cL = LAYOUT_COORDS.shopCtxLeft;
@@ -618,7 +619,7 @@ function buildBattleFront(soloPresentation = false) {
 // =========================================================================
 
 function buildShopDetail(soloPresentation = false) {
-  const tip = LAYOUT_COORDS.shopTooltip;
+  const tip = soloPresentation ? LAYOUT_COORDS.shopTooltipSolo : LAYOUT_COORDS.shopTooltip;
   const valueStyle = { outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1 };
   const statBadges = soloPresentation ? [] : [
     img('AtkFace', [-18, -30], [26, 26], PALETTE.atkShield, IMG.atkFist),

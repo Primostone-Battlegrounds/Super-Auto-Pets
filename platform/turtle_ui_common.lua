@@ -13,7 +13,10 @@ M.COORDS = {
     shop_reward_x = 454, shop_shelf_y = -132,
     shop_offer_hit_w = 100, shop_offer_hit_h = 152,
     shop_stats = {x = 27, y = -44, face_size = {40, 38}, value_size = {48, 44}},
-    shop_tooltip = {x = 0, y = 0, w = 300, h = 144, subject_x = -118, subject_from_top = 22},
+    shop_tooltip = {x = 0, y = 0, w = 360, h = 144, subject_x = -137, subject_from_top = 36},
+    -- BEGIN SOLO SINGLE ROOT
+    shop_tooltip_solo = {x = 0, y = 0, w = 300, h = 144, subject_x = -118, subject_from_top = 22},
+    -- END SOLO SINGLE ROOT
     shop_reroll = {x = -491, y = -304, w = 276, h = 102},
     shop_battle = {x = 440, y = -304, w = 378, h = 102},
     shop_ctx_single = {x = 0, y = -304, w = 290, h = 102},

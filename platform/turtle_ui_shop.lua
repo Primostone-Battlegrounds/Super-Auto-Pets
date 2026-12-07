@@ -567,11 +567,18 @@ function M.render_hud(stage, vm)
     common.set_btn_vis(hud, "BtnSettings", in_shop)
 end
 
+local function tooltip_coords()
+    -- BEGIN SOLO SINGLE ROOT
+    if common.COORDS.shop_tooltip_solo then return common.COORDS.shop_tooltip_solo end
+    -- END SOLO SINGLE ROOT
+    return common.COORDS.shop_tooltip
+end
+
 local function render_subject(stage, pool, tip, x, top)
     if not pool or not pool.render_subject then return end
     local overlay = common.get_overlay_stage(stage)
     local holder = opt(overlay, "ShopDetail")
-    local tc = common.COORDS.shop_tooltip
+    local tc = tooltip_coords()
     local subject_scale
     -- BEGIN SOLO SINGLE ROOT
     subject_scale = 0.88
@@ -596,22 +603,21 @@ local function tooltip_anchor(shop_vm, food_offset, height
     -- END SOLO SINGLE ROOT
 )
     local target = shop_vm.hovered or shop_vm.selection
-    -- BEGIN SOLO SINGLE ROOT
     local sel, hov = shop_vm.selection, shop_vm.hovered
     if sel and sel.kind == "food" and hov and hov.kind == "team" then
         local sf = shop_vm.foods and shop_vm.foods[sel.index]
         if sf and not sf.auto_target then target = sel end
     end
-    -- END SOLO SINGLE ROOT
     if not target then return end
     local c = common.COORDS
+    local tc = tooltip_coords()
     local kind, i = target.kind, target.index
     local team, food = kind == "team", kind == "food"
     local xs = team and c.shop_team_x or food and c.shop_food_x or c.shop_offer_x
     local x = kind == "reward" and c.shop_reward_x or xs[food and i - food_offset or i]
     if not x then return end
     -- BEGIN SOLO SINGLE ROOT
-    local half_rim = c.shop_tooltip.w / 2 + 3
+    local half_rim = tc.w / 2 + 3
     local skip = coach and coach.active and coach.can_skip
     local right_x = 485
     local right_top = skip and 224 or 284
@@ -631,9 +637,9 @@ local function tooltip_anchor(shop_vm, food_offset, height
     -- BEGIN LEGACY OVERLAY
     if food and shop_vm.team_size > 0 and not shop_vm.foods[i].auto_target then
         -- Keep the frontline target visible during food selection.
-        x = math.max(x, c.shop_team_x[1] + c.shop_team_hit_w / 2 + c.shop_tooltip.w / 2 + 5)
+        x = math.max(x, c.shop_team_x[1] + c.shop_team_hit_w / 2 + tc.w / 2 + 5)
     end
-    local max_x = 616 - c.shop_tooltip.w / 2
+    local max_x = 616 - tc.w / 2
     local row_top = team and c.shop_team_y + c.shop_team_hit_h / 2 or c.shop_shelf_y + c.shop_offer_hit_h / 2
     return clamp(x, -max_x, max_x), row_top + 10 + height / 2
     -- END LEGACY OVERLAY
@@ -678,7 +684,7 @@ local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset
     -- END SOLO SINGLE ROOT
 )
     local tip_box, tip = shop_front:GetChild("Tooltip"), shop_vm and shop_vm.tooltip
-    local tc = common.COORDS.shop_tooltip
+    local tc = tooltip_coords()
     -- BEGIN SOLO SINGLE ROOT
     if battle_tip then tip = battle_tip end
     -- END SOLO SINGLE ROOT
