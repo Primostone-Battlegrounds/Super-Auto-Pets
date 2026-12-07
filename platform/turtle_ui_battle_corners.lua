@@ -1,6 +1,7 @@
 -- The trailer's 26–29s layout keeps both identities and snapshot counters in their own corner.
 local common = require("turtle_ui_common")
 local markers = require("turtle_ui_markers")
+local viewport = require("turtle_ui_viewport")
 local M = {}
 local show, color = common.set_img_vis, common.hex
 local white, ink = color("#FFFFFF"), color("#191712")
@@ -77,7 +78,7 @@ local function side(stage, front, config, snapshot, bvm, intro)
     local name_width = math.max(88, letters * 18 + 10)
     local count = 1 + (snapshot.wins ~= nil and 1 or 0) + (snapshot.lives ~= nil and 1 or 0)
     local width = name_width + count * STEP + 22
-    local half_w, half_h = markers.canvas_half_size()
+    local half_w, half_h = viewport.half_size()
     local outer, y = half_w - 12, 37 - half_h
     local edge = config.enemy and outer - width or -outer
     local bg = stage:GetChild("TopHud"):GetChild(config.bg)

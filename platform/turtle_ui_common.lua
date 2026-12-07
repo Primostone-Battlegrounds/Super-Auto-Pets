@@ -4,6 +4,7 @@ local portrait_renderer = require("turtle_portrait_renderer")
 local petpedia = require("turtle_petpedia")
 local audio_catalog = require("autopets.audio_catalog")
 
+local viewport = require("turtle_ui_viewport")
 local M = {}
 
 local team_x, team_y, team_w, drop_w = {160, 38, -83, -205, -326}, 56, 104, 64
@@ -520,12 +521,12 @@ local BATTLE_EXTRA_STRIPES = {
     {"BottomBushR", -314, 24, "#368105", 225},
 }
 
-function M.set_meadow_mode(stage, scr, naming, battle, extra)
+function M.set_meadow_mode(stage, scr, naming, battle, solo)
     local bg = stage and M.opt_child(stage, "SceneBg")
     if not bg then return end
     local mode = (scr == "shop") and "shop" or ((scr == "lobby") and "lobby" or "battle")
     local cfg = MEADOW_SHIFT[mode]
-    extra = extra or 0
+    local extra = viewport.battle_extra_height(scr, solo)
 
     place_scene_band(bg, "Clouds", cfg.cloud_dy)
     place_scene_band(bg, "MountainRidge", cfg.mtn_dy)
