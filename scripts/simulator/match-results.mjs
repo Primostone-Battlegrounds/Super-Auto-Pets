@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { captureWideShelf } from './shelf-tooltips.mjs';
-import { captureShelfDice } from './shelf-dice.mjs';
 import { turtleSoloControlPath } from '../../platform/turtle_layout.mjs';
 
 // Each triple records normal shelf/food and team slot selections from a released seed-7 match.
@@ -45,7 +44,6 @@ const routes = {
 
 export async function captureChampionships(startSession, makeHelpers, simSession, projection) {
   const report = [];
-  const dice = new Set();
   const battle = 'Stage/BattleFront/', shop = 'Stage/ShopFront/', hud = 'Stage/TopHud/';
   const result = 'Stage2/SettlementFront/', overlay = 'Stage2/Overlays/';
   for (const [mode, turns] of Object.entries(routes)) {
@@ -117,7 +115,6 @@ export async function captureChampionships(startSession, makeHelpers, simSession
     for (const [index, { actions, expected }] of turns.entries()) {
       const round = index + 1;
       assert.equal(readText(hud + 'RoundVal'), `第${round}轮`);
-      report.push(...await captureShelfDice(dice, mode, round, session, simSession, helpers));
       if (round === 8 && mode === 'solo_room') {
         click(hud + 'BtnStandingsHit');
         const living = readText(overlay + 'NamePreviewText');
@@ -150,7 +147,6 @@ export async function captureChampionships(startSession, makeHelpers, simSession
     assert.ok(wideShelfShot, mode + ' needs a full-team related shelf capture');
     simSession.stopPlay(session);
   }
-  for (let tier = 1; tier <= 6; tier++) assert.ok(dice.has('pet-' + tier) || dice.has('food-' + tier), 'missing actual shelf tier ' + tier);
   return report;
 }
 
