@@ -109,13 +109,25 @@ local function play_mode(new_context, mode, lobby_hit)
         hidden(OVERLAY .. "ScrimHit")
         assert(view().battle.elapsed_ms == 0, "the curtain must not hide the real opening beat")
     end
+    local function standings_contrast(inline)
+        for i = 1, 8 do
+            local prefix = STANDINGS .. "Row" .. i
+            local backing = inline and visible("Stage/UnitBases/OfferFrame5").imageColor
+                or visible(OVERLAY .. (i == 8 and "NamePreviewBg" or "OverlayPlate" .. i)).imageColor
+            for _, field in ipairs({"Text", "Life", "Wins"}) do
+                local label = visible(prefix .. field)
+                local face = label.bgColor and (label.bgColor >> 24 & 255) == 255 and label.bgColor or backing
+                check_contrast(face, label.fontColor, 4.5, prefix .. field)
+            end
+        end
+    end
     local function standings_panel()
         visible(OVERLAY .. "ModalPaper")
         visible(OVERLAY .. "ModalHeaderBg")
         assert(text(OVERLAY .. "BtnCloseLabel") == "×")
-        for i = 1, 8 do
-            visible(OVERLAY .. (i == 8 and "NamePreviewBg" or "OverlayPlate" .. i))
-        end
+        local living = visible(OVERLAY .. "NamePreviewText")
+        check_contrast(living.bgColor, living.fontColor, 4.5, "standings header count")
+        standings_contrast(false)
     end
     local function offer(index) return "Stage/OfferFront/Offer" .. index .. "/Hit" end
     local function slot(index) return "Stage/TeamFront/Team" .. index .. "/Hit" end
@@ -344,6 +356,8 @@ local function play_mode(new_context, mode, lobby_hit)
             assert(not seen[key], "duplicate entry on catalogue page: " .. key)
             seen[key], count = true, count + 1
             tap(CODEX_GRID .. "CardHit" .. i)
+            local tier_badge = visible(CODEX_GRID .. "DetailTierVal")
+            check_contrast(tier_badge.bgColor, tier_badge.fontColor, 4.5, "catalogue tier badge " .. key)
             assert(view().petpedia.selected.id == item.id,
                 "catalogue hit must select the mapped entry: " .. key)
         end
@@ -520,6 +534,7 @@ local function play_mode(new_context, mode, lobby_hit)
     assert(text(SETTLEMENT .. "ModeBadge"):find(mode == "arena" and "单人竞技场" or "本地八席吃鸡", 1, true))
     assert(text("Stage/Summary") == "第 1 轮" and view().completed_battles == 1 and view().settlement.round == 1)
     assert(visible(SETTLEMENT .. "BtnToLobbyIcon").imageId == 100172)
+    if mode == "solo_room" then standings_contrast(true) end
     checked("settle")
     local function settlement_confirmation(ended)
         local session_before, round_before = client.session, view().settlement.round

@@ -691,13 +691,13 @@ function M.set_stat_val(node, val)
     if node.SetLocalScale then pcall(node.SetLocalScale, node, sc, sc, 1) end
 end
 
-M.TIER_HEX = {"#4C8B48", "#357B9E", "#8354A8", "#C26D1F", "#B83D32", "#B27E16"}
+M.TIER_HEX = {"#41783D", "#357B9E", "#8354A8", "#A45B13", "#B83D32", "#946A12"}
 function M.tier_badge_info(tier, entry_kind, generated, rare)
     if entry_kind == "perk" then return "装备", M.hex("#6B533E") end
     if entry_kind == "token" then return "召唤", M.hex("#6B533E") end
     if generated then return "衍生", M.hex("#6B533E") end
     local t = math.max(1, math.min(6, tonumber(tier) or 1))
-    return "★" .. tostring(t), M.hex(rare and "#B27E16" or M.TIER_HEX[t])
+    return "★" .. tostring(t), M.hex(M.TIER_HEX[rare and 6 or t])
 end
 
 function M.opt_child(parent, name)
