@@ -150,7 +150,9 @@ export async function captureChampionships(startSession, makeHelpers, simSession
     assert.ok(wideShelfShot, mode + ' needs a full-team related shelf capture');
     simSession.stopPlay(session);
   }
-  for (let tier = 1; tier <= 6; tier++) assert.ok(dice.has('pet-' + tier) || dice.has('food-' + tier), 'missing actual shelf tier ' + tier);
+  for (const kind of ['pet', 'food']) {
+    for (let tier = 1; tier <= 6; tier++) assert.ok(dice.has(kind + '-' + tier), 'missing ' + kind + ' shelf tier ' + tier);
+  }
   return report;
 }
 
