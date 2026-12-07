@@ -39,6 +39,7 @@ import {
   turtleSoloControlPath, WIDGET_BUDGET_CAP,
 } from '../platform/turtle_layout.mjs';
 import { captureRoundThreeTeamTooltips } from '../tests/native/round-three-team-tooltips.mjs';
+import { verifyTooltipCorpus } from '../tests/native/tooltip-corpus.mjs';
 import { createLobbyGraph, GameplayMode } from '../tests/native/lobby-graph.mjs';
 import { readProductRelease, turtleBuildStartupLog } from './product-release.mjs';
 
@@ -618,6 +619,7 @@ function makeHelpers(session, resolveRole, useView, currentView) {
 
 const report = [];
 const modeReceipts = {};
+let tooltipCorpus;
 const arenaByCanvas = {};
 const roomByCanvas = {};
 
@@ -646,7 +648,8 @@ async function captureMasterPhase(mode, modeButton, canvasId, canvas, projection
 }
 
 async function verifySingleRootModes() {
-  const { projection } = buildTurtleSoloLayout(turtleInterface, turtleScript);
+  const { layout, projection } = buildTurtleSoloLayout(turtleInterface, turtleScript);
+  tooltipCorpus = await verifyTooltipCorpus({ repoRoot, simRoot, luaBin, layout, projection });
   const lobby = 'Stage/LobbyFront/';
   const shop = 'Stage/ShopFront/';
   const hud = 'Stage/TopHud/';
@@ -2286,6 +2289,7 @@ const receiptPayload = {
   serverWireProfile: friendDuel ? 'release_exact_parity' : 'solo_full_turtle_local',
   serverTransport: friendDuel ? 'beyond_simulator_signal_fixture' : 'local_only',
   modes: modeReceipts,
+  ...(tooltipCorpus && { tooltipCorpus }),
   captures: report,
 };
 const receiptPath = path.join(outDir, 'receipt.json');
