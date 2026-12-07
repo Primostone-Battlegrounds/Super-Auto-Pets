@@ -449,22 +449,10 @@ function buildShopFront(soloPresentation = false) {
   const bt = LAYOUT_COORDS.shopBattle;
   const cL = LAYOUT_COORDS.shopCtxLeft;
   const cS = LAYOUT_COORDS.shopCtxSingle;
-<<<<<<< HEAD
   const flatDouble = { flatDouble: true, whiteBorder: 4, blackBorder: 4 };
-=======
-  const flatDouble = {
-    flatDouble: true,
-    rimImage: IMG.roundedPlateMd,
-    lipImage: IMG.smallRoundedSquare,
-    bgImage: IMG.roundedPlateXs,
-    spriteMargin: 2,
-    whiteBorder: 4,
-    blackBorder: 4,
-  };
   // The official client paints the tier on an opaque field. Use the same native path
   // for critical text, matching the sticker face so the field blends into the card.
   const tooltipField = { background: PALETTE.plateNative, backgroundOpacity: 1 };
->>>>>>> origin/develop
   const tooltipChildren = soloPresentation ? [
     img('TipRim', [0, 0], [tip.w + 6, tip.h + 6], PALETTE.plateNative, IMG.roundedPlateMd),
     img('Paper', [0, 0], [tip.w, tip.h], PALETTE.battleStrokeBlack, IMG.smallRoundedSquare),
