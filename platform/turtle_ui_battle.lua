@@ -7,8 +7,8 @@ local M = {}
 local T = common.THEME
 local opt, vis, ivis = common.opt_child, common.set_vis, common.set_img_vis
 local C_SHADOW_MEADOW = common.hex(T.pad_shadow, 110)
-local C_LV_BG = common.hex(T.lv_dark_bg, 200)
-local C_LV_GOLD = common.hex(T.lv_gold)
+local C_LV_BG = common.hex("#140E0A", 224)
+local C_LV_GOLD = common.hex("#FFD954")
 local C_HUD_DARK = common.hex(T.float_dark, 190)
 local C_KEY_IDLE = common.hex(T.float_dark, 184)
 local C_KEY_ACTIVE = common.hex(T.battle_chrome_active, 230)
@@ -20,13 +20,14 @@ local C_CREAM = common.hex(T.cream)
 local C_CREAM_MUTED = common.hex("#CFC3B2")
 local C_INK = common.hex(T.ink)
 local C_WHITE = common.hex("#FFFFFF")
+local C_PERK_SHIELD = common.hex("#D6F6FF")
 
 local POP_HEX = {
-    loss = "#FF2424",
-    gain = "#4ADE80",
-    shield = "#5AC8FF",
-    debuff = "#D98CFF",
-    state = "#FFE084",
+    loss = "#FF1C1C",
+    gain = "#3CE865",
+    shield = "#4CD4FF",
+    debuff = "#E07AFF",
+    state = "#FFE14D",
 }
 
 local function map_x(jx)
@@ -55,15 +56,15 @@ end
 
 local function sync_battle_badges(card)
     card:GetChild("AtkFace"):SetAnchoredPosition(-32, -48)
-    card:GetChild("AtkFace"):SetSizeDelta(36, 36)
+    card:GetChild("AtkFace"):SetSizeDelta(40, 40)
     card:GetChild("AtkVal"):SetAnchoredPosition(-32, -47)
     local hp_rim = opt(card, "HpRim")
     if hp_rim then
         hp_rim:SetAnchoredPosition(32, -48)
-        hp_rim:SetSizeDelta(38, 36)
+        hp_rim:SetSizeDelta(42, 40)
     end
     card:GetChild("HpFace"):SetAnchoredPosition(32, -48)
-    card:GetChild("HpFace"):SetSizeDelta(36, 34)
+    card:GetChild("HpFace"):SetSizeDelta(40, 38)
     card:GetChild("HpVal"):SetAnchoredPosition(32, -47)
 end
 
@@ -118,8 +119,8 @@ local function render_vfx(battle_front, frame, reduce_flash, sx, sy)
             ivis(node, true)
             node:SetAnchoredPosition(map_x(g.x) + sx, common.COORDS.battle_y + 8 + sy)
             local sc = g.scale or 1
-            node:SetSizeDelta(169 * sc, 135 * sc)
-            local ga = math.max(0, math.min(0.85, g.alpha or 0.55))
+            node:SetSizeDelta(176 * sc, 142 * sc)
+            local ga = math.max(0, math.min(0.90, (g.alpha or 0.58) * 1.08))
             if reduce_flash then ga = math.min(ga, 0.42) end
             node.imageColor = common.hex(g.color or "#FFE85C", q_alpha(ga))
         else
@@ -127,7 +128,7 @@ local function render_vfx(battle_front, frame, reduce_flash, sx, sy)
         end
     end
 
-    -- 2. Differentiated comic clash starburst
+    -- 2. Differentiated 4-layer SAP comic clash starburst + dark outline rim + diagonal hit slash
     local imp = nil
     local impacts = frame and frame.impacts
     if impacts and #impacts > 0 then
@@ -140,28 +141,51 @@ local function render_vfx(battle_front, frame, reduce_flash, sx, sy)
             if sc > best_score then best_score, imp = sc, cand end
         end
     end
+    local imp_rim = opt(battle_front, "ImpactRim")
     local imp_out, imp_in = battle_front:GetChild("ImpactOuter"), battle_front:GetChild("ImpactInner")
+    local imp_slash = opt(battle_front, "ImpactSlash")
     if imp then
         local ix, iy = map_x(imp.x) + sx, common.COORDS.battle_y + 12 + sy
         local l1 = imp.layers and imp.layers[1]
         local heavy = imp.heavy == true or (imp.weight or 1) >= 3
         local med = (not heavy) and ((imp.weight or 1) == 2 or imp.lethal == true)
-        local w1 = (l1 and (l1.w * 2.12) or 96) * (heavy and 1.12 or (med and 1.05 or 1.0))
-        local raw_a = math.max(0.20, math.min(1, l1 and l1.alpha or 0.85))
+        local w1 = (l1 and (l1.w * 2.08) or 100) * (heavy and 1.15 or (med and 1.07 or 1.0))
+        local raw_a = math.max(0.28, math.min(1, (l1 and l1.alpha or 0.90) * (reduce_flash and 1.0 or 1.24)))
         if reduce_flash and not imp.reducedFlash then raw_a = math.min(raw_a * 0.42, 0.38) end
         local a1 = q_alpha(raw_a)
-        local out_hex = (l1 and l1.color) or (heavy and "#FF4530" or (med and "#FF9F1C" or "#FFE234"))
-        local in_hex = (reduce_flash or imp.reducedFlash) and "#FFE7B3" or "#FFFDF5"
+        local rim_a = q_alpha(raw_a * (reduce_flash and 0.55 or 0.96))
+        local out_hex = heavy and "#FF2E1F" or (med and "#FF8414" or "#FFD41A")
+        local in_hex = (reduce_flash or imp.reducedFlash) and "#FFE7B3" or "#FFFFFF"
+        local rim_hex = heavy and "#140404" or "#1C0804"
         local prog = imp.progress or (imp.hitstop and 0.25 or 0.75)
         local spin = heavy and (28 - prog * 54) or (med and (18 - prog * 36) or (12 - prog * 24))
+        if imp_rim then
+            ivis(imp_rim, true)
+            imp_rim:SetAnchoredPosition(ix, iy); imp_rim:SetSizeDelta(w1 * 1.14, w1 * 1.14)
+            imp_rim.imageColor = common.hex(rim_hex, rim_a)
+            set_rot_z(imp_rim, spin)
+        end
         ivis(imp_out, true); ivis(imp_in, true)
         imp_out:SetAnchoredPosition(ix, iy); imp_out:SetSizeDelta(w1, w1); imp_out.imageColor = common.hex(out_hex, a1)
-        imp_in:SetAnchoredPosition(ix, iy); imp_in:SetSizeDelta(w1 * 0.62, w1 * 0.62); imp_in.imageColor = common.hex(in_hex, a1)
+        imp_in:SetAnchoredPosition(ix, iy); imp_in:SetSizeDelta(w1 * 0.70, w1 * 0.70); imp_in.imageColor = common.hex(in_hex, a1)
         set_rot_z(imp_out, spin)
         set_rot_z(imp_in, -spin * 1.15)
+        if imp_slash then
+            if prog < 0.78 then
+                local sa = q_alpha(math.min(1, raw_a * math.max(0.25, 1.05 - prog * 0.75) * (reduce_flash and 0.45 or 1.0)))
+                ivis(imp_slash, true)
+                imp_slash:SetAnchoredPosition(ix, iy)
+                imp_slash:SetSizeDelta(w1 * 0.78, heavy and 20 or 16)
+                imp_slash.imageColor = common.hex("#FFF5CC", sa)
+                set_rot_z(imp_slash, (imp.x or 0) < 0 and -36 or 36)
+            else
+                ivis(imp_slash, false)
+                set_rot_z(imp_slash, 0)
+            end
+        end
     else
-        ivis(imp_out, false); ivis(imp_in, false)
-        set_rot_z(imp_out, 0); set_rot_z(imp_in, 0)
+        ivis(imp_rim, false); ivis(imp_out, false); ivis(imp_in, false); ivis(imp_slash, false)
+        set_rot_z(imp_rim, 0); set_rot_z(imp_out, 0); set_rot_z(imp_in, 0); set_rot_z(imp_slash, 0)
     end
 
     -- 3. Ranged projectile / splash or buff arc / lunge streak
@@ -172,14 +196,14 @@ local function render_vfx(battle_front, frame, reduce_flash, sx, sy)
     if proj then
         ivis(p_core, true)
         p_core:SetAnchoredPosition(map_x(proj.x) + sx, common.COORDS.battle_y + (proj.y or 44) - 24 + sy)
-        p_core:SetSizeDelta(20, 20)
-        p_core.imageColor = common.hex(proj.color or "#FF9F1C", 255)
+        p_core:SetSizeDelta(28, 28)
+        p_core.imageColor = common.hex("#FFFFFF", 255)
         set_rot_z(p_core, proj.rotZ or 0)
         if proj.trail then
             ivis(p_trail, true)
             p_trail:SetAnchoredPosition(map_x(proj.trail.x) + sx, common.COORDS.battle_y + (proj.trail.y or 44) - 24 + sy)
-            p_trail:SetSizeDelta(36, 11)
-            p_trail.imageColor = common.hex("#FFE234", 224)
+            p_trail:SetSizeDelta(56, 16)
+            p_trail.imageColor = common.hex("#FFE135", 248)
             set_rot_z(p_trail, proj.trail.rotZ or proj.rotZ or 0)
         else
             ivis(p_trail, false)
@@ -196,52 +220,98 @@ local function render_vfx(battle_front, frame, reduce_flash, sx, sy)
         local a = q_alpha(arc.alpha or 1)
         ivis(p_core, true); ivis(p_trail, true)
         p_core:SetAnchoredPosition(map_x(ax) + sx, common.COORDS.battle_y + ay - 24 + sy)
-        p_core:SetSizeDelta(arc.kind == "splash" and 22 or 18, arc.kind == "splash" and 22 or 18)
-        p_core.imageColor = common.hex(arc.core or "#FFE234", a)
+        p_core:SetSizeDelta(arc.kind == "splash" and 28 or 24, arc.kind == "splash" and 28 or 24)
+        p_core.imageColor = common.hex(arc.core or "#FFE135", a)
         set_rot_z(p_core, arc_rot)
         p_trail:SetAnchoredPosition(map_x(bx) + sx, common.COORDS.battle_y + by - 24 + sy)
-        p_trail:SetSizeDelta(38, 12); p_trail.imageColor = common.hex(arc.color or "#FF5A36", q_alpha((arc.alpha or 1) * 0.85))
+        p_trail:SetSizeDelta(48, 15); p_trail.imageColor = common.hex(arc.color or "#FF5A36", q_alpha((arc.alpha or 1) * 0.90))
         set_rot_z(p_trail, arc_rot)
     elseif lunge_t and (lunge_t.alpha or 0) > 0.05 then
         ivis(p_core, false)
         ivis(p_trail, true)
         p_trail:SetAnchoredPosition(map_x(lunge_t.x) + sx, common.COORDS.battle_y + (lunge_t.y or 44) - 34 + sy)
-        p_trail:SetSizeDelta((lunge_t.w or 48) * 1.18, (lunge_t.h or 8) * 1.15)
-        local ta = math.max(0, math.min(1, lunge_t.alpha or 0.48))
-        if reduce_flash then ta = ta * 0.60 end
-        p_trail.imageColor = common.hex(lunge_t.color or "#FFE234", q_alpha(ta))
+        p_trail:SetSizeDelta((lunge_t.w or 48) * 1.30, (lunge_t.h or 8) * 1.28)
+        local ta = math.max(0, math.min(0.86, (lunge_t.alpha or 0.52) * 1.28))
+        if reduce_flash then ta = ta * 0.58 end
+        p_trail.imageColor = common.hex(lunge_t.color or "#FFE135", q_alpha(ta))
         set_rot_z(p_trail, 0)
     else
         ivis(p_core, false); ivis(p_trail, false)
         set_rot_z(p_core, 0); set_rot_z(p_trail, 0)
     end
 
-    -- 4. Symmetric 2-puff summon dust & shield-shatter shards
+    -- 4. Crisp pure-white cartoon smoke puffs, shield-shatter shards & golden KO/projectile star
     local dusts = frame and frame.dusts or {}
+    local ko_dust = nil
+    local poses = frame and frame.poses or nil
     for i = 1, 2 do
         local node, d = battle_front:GetChild("Dust" .. i), dusts[i]
         if d then
             ivis(node, true)
             node:SetAnchoredPosition(map_x(d.x) + sx, common.COORDS.battle_y - 38 + ((d.y or 40) - 40) + sy)
-            node:SetSizeDelta((d.w or 14) * 1.7, (d.h or 10) * 1.7)
-            node.imageColor = common.hex(d.color or "#F7E3BA", q_alpha(d.alpha or 0.8))
+            node:SetSizeDelta((d.w or 16) * 1.90, (d.h or 12) * 1.85)
+            node.imageColor = common.hex(d.color or "#FFFFFF", q_alpha(d.alpha or 0.88))
+            if not ko_dust and d.uid and poses and poses[d.uid] and poses[d.uid].koStyle == "flyout" then
+                ko_dust = d
+            end
         else
             ivis(node, false)
         end
     end
+    local faint_star = opt(battle_front, "FaintStar")
+    if faint_star then
+        if proj and proj.tail then
+            ivis(faint_star, true)
+            faint_star:SetAnchoredPosition(map_x(proj.tail.x) + sx, common.COORDS.battle_y + (proj.tail.y or 44) - 24 + sy)
+            faint_star:SetSizeDelta(28, 28)
+            faint_star.imageColor = common.hex("#FFE135", q_alpha(math.min(1, (proj.tail.alpha or 0.65) * 1.5)))
+            set_rot_z(faint_star, (proj.rotZ or 0) * 1.5)
+        elseif ko_dust and (ko_dust.alpha or 0) > 0.06 then
+            local ka = math.min(1, (ko_dust.alpha or 0.85) * 1.25)
+            if reduce_flash then ka = math.min(ka, 0.48) end
+            local sz = math.max(52, math.min(76, (ko_dust.w or 34) * 1.48))
+            local fx_off = (ko_dust.x or 0) < 0 and -22 or 22
+            ivis(faint_star, true)
+            faint_star:SetAnchoredPosition(map_x(ko_dust.x) + fx_off + sx, common.COORDS.battle_y - 16 + ((ko_dust.y or 40) - 40) + sy)
+            faint_star:SetSizeDelta(sz, sz)
+            faint_star.imageColor = common.hex("#FFE135", q_alpha(ka))
+            set_rot_z(faint_star, ((ko_dust.x or 0) * 1.1) % 360)
+        else
+            ivis(faint_star, false)
+            set_rot_z(faint_star, 0)
+        end
+    end
 
-    -- 5. Borderless bold-outline floating popups (720ms Group B lifetime)
+    -- 5. Borderless SAP 1080p bold-outline floating popups (720ms Group B lifetime)
     local pops = frame and frame.popups or {}
     for i = 1, 4 do
         local node, p = battle_front:GetChild("Pop" .. i), pops[i]
         if p and p.text and p.text ~= "" and (p.alpha or 1) > 0.04 then
             ivis(node, true)
+            local px = map_x(p.x)
             local y = (p.y or 96) + (p.floatY or 0)
             -- BEGIN SOLO SINGLE ROOT
-            -- Native damage glyphs can grow to 73px; colliding labels need fixed, wider baselines.
-            if p.lane then y = p.lane == 98 and 92 or 176 end
+            -- Stack vertically ONLY when another active popup actually collides in native X (< 150px);
+            -- opposite-side frontline clashes (218px apart) stay side-by-side at hero impact height!
+            if p.lane then
+                local crowded_x = false
+                for j = 1, 4 do
+                    if j ~= i then
+                        local q = pops[j]
+                        if q and q.text and q.text ~= "" and (q.alpha or 1) > 0.04 and math.abs(px - map_x(q.x)) < 150 then
+                            crowded_x = true
+                            break
+                        end
+                    end
+                end
+                if crowded_x then
+                    y = p.lane == 98 and 92 or 176
+                else
+                    y = 104 + (p.floatY or 0) * 0.55
+                end
+            end
             -- END SOLO SINGLE ROOT
-            node:SetAnchoredPosition(map_x(p.x) + sx, common.COORDS.battle_y + y + 22 + sy)
+            node:SetAnchoredPosition(px + sx, common.COORDS.battle_y + y + 22 + sy)
             local sc = p.scale or 1
             pcall(node.SetLocalScale, node, sc, sc, 1)
             common.set_ui_text(node, common.normalize_stat_text(p.text), p.label == "loss" and "damage" or "gain")
@@ -250,7 +320,7 @@ local function render_vfx(battle_front, frame, reduce_flash, sx, sy)
             pcall(function() node.fontColor = col end)
             -- BEGIN SOLO SINGLE ROOT
             pcall(function() node.enableOutline = true end)
-            node.outlineColor = common.hex("#111111", alpha)
+            node.outlineColor = common.hex("#080000", alpha)
             -- END SOLO SINGLE ROOT
         else
             ivis(node, false)
@@ -476,12 +546,13 @@ local function apply_perk_icon(node, perk_id, x, y, shield_scale)
     if not node then return end
     local icon_id = perk_id and common.PERK_ICON_ID and common.PERK_ICON_ID[perk_id] or nil
     if icon_id then
+        local defending = shield_scale and shield_scale > 1.03
         node:SetImage(Enum.ImageSource.StaticReference, icon_id)
         node:SetAnchoredPosition(x, y)
-        node:SetSizeDelta(28, 28)
-        node.imageColor = C_WHITE
+        node:SetSizeDelta(32, 32)
+        node.imageColor = defending and C_PERK_SHIELD or C_WHITE
         ivis(node, true)
-        local ps = shield_scale or 1
+        local ps = defending and (shield_scale * 1.08) or (shield_scale or 1)
         pcall(node.SetLocalScale, node, ps, ps, 1)
     else
         ivis(node, false)
