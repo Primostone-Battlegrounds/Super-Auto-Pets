@@ -83,6 +83,8 @@ local function enrich_side(team, pet_index)
 end
 
 -- BEGIN SOLO SINGLE ROOT
+local ability_effects = {snipe = true, damage = true, buff = true, perk = true, shield = true,
+    summon = true, swallow = true, transform = true}
 local function index_ability_cards(plan)
     local known, active = {}, nil
     for _, commit in ipairs(plan.commits) do
@@ -98,7 +100,7 @@ local function index_ability_cards(plan)
                 subject.level = event.level or subject.level
                 active = {unit = subject, side = event.side, slot = event.slot or unit.slot}
             end
-        elseif event.type == "start" or event.type == "attack" or event.type == "result" or event.type == "faint" then
+        elseif not ability_effects[event.type] then
             active = nil
         elseif active and event.source_uid and event.source_uid ~= active.unit.uid then
             active = nil

@@ -143,8 +143,14 @@ local function append_perk(lines, tip, has_preview)
     end
 end
 
+function M.header_portrait(pool, tip, tc, top)
+    local x = tip.automatic and -tc.subject_x or tc.subject_x
+    pool.render_preview(tip.art_id, tip.art_kind, {x = x, y = top - tc.subject_from_top, scale = 0.88, mirrored = tip.automatic})
+end
+
 function M.focus_ability(tip)
     -- The automatic event shows the casting animal and its ability at the recorded level.
+    tip.automatic, tip.attack, tip.health, tip.keyword_hint = true, nil, nil, nil
     tip.preview, tip.perk, tip.live_preview = nil, nil, nil
     tip.trigger_exhausted, tip.triggers_remaining = nil, nil
 end

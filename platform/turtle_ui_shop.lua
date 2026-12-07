@@ -822,8 +822,8 @@ local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset
         compact = true, width = 342, y = -38,
     })
     -- BEGIN SOLO SINGLE ROOT
-    if held and not tip.preview and pool and pool.render_preview then
-        pool.render_preview(tip.art_id, tip.art_kind, {x = tc.subject_x, y = top - tc.subject_from_top, scale = 0.88})
+    if (held or tip.automatic) and not tip.preview and pool and pool.render_preview then
+        tooltip_layout.header_portrait(pool, tip, tc, top)
     end
     -- END SOLO SINGLE ROOT
 end
