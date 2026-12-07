@@ -77,7 +77,7 @@ local function side(stage, front, config, snapshot, bvm, intro)
     local name_width = math.max(88, letters * 18 + 10)
     local count = 1 + (snapshot.wins ~= nil and 1 or 0) + (snapshot.lives ~= nil and 1 or 0)
     local width = name_width + count * STEP + 22
-    local half_w, half_h = common.canvas_half_size()
+    local half_w, half_h = markers.canvas_half_size()
     local outer, y = half_w - 12, 37 - half_h
     local edge = config.enemy and outer - width or -outer
     local bg = stage:GetChild("TopHud"):GetChild(config.bg)

@@ -9,6 +9,14 @@ function M.restore_count(node, size, align, ink)
     if Enum and Enum.TextHorizontalAlignment then node.horizontalAlignment = Enum.TextHorizontalAlignment[align] end
 end
 
+function M.canvas_half_size()
+    if not game or not game.GetUICanvasSize then return 640, 360 end
+    local width, height = game.GetUICanvasSize()
+    if not width or not height or width <= 0 or height <= 0 then return 640, 360 end
+    local scale = math.min(width / 1280, height / 720)
+    return width / (2 * scale), height / (2 * scale)
+end
+
 function M.menu_icon(hud, in_shop, solo)
     local icon = opt(hud, "BtnLobbyIcon")
     if not icon or not icon.SetImage or not Enum or not Enum.ImageSource then return end
@@ -19,7 +27,7 @@ function M.menu_icon(hud, in_shop, solo)
         local x, y = 598, -1
         if not in_shop then
             sprite = 100001
-            local half_w, half_h = common.canvas_half_size()
+            local half_w, half_h = M.canvas_half_size()
             x, y = half_w - 42, half_h - 361
         end
         common.set_btn_pos(hud, "BtnLobby", x, y, 50)
