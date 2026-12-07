@@ -47,7 +47,7 @@ export function checkTransportLayout(session, sim, helpers) {
     const hit = helpers.findControl(path + 'Hit'), rect = helpers.screenRect(hit);
     assert.equal(sim.hitPlayControl(session, rect.cx, rect.cy)?.Id, hit.Id);
     assert.ok(Math.abs(rect.cx - (canvasWidth / 2 + centers[index] * scale)) < 1);
-    assert.ok(Math.abs(rect.cy - (canvasHeight / 2 + 303 * scale)) < 1);
+    assert.ok(Math.abs(rect.cy - (canvasHeight - 57 * scale)) < 1);
     assert.ok(Math.abs(rect.w - 80 * scale) < 1 && Math.abs(rect.h - 94 * scale) < 1);
     assert.equal(helpers.checkPaint(path + 'Bg').imageColor >>> 0, 0x86081320);
     assert.ok(helpers.checkPaint(path + 'Label').textLayout.fits);
@@ -77,7 +77,7 @@ export async function checkInfinityPixels(shot, simulatorRoot) {
   const scale = Math.min(image.width / 1280, image.height / 720);
   const ctx = createCanvas(image.width, image.height).getContext('2d');
   ctx.drawImage(image, 0, 0);
-  const y = Math.round(image.height / 2 - (360 - 73) * scale);
+  const y = Math.round(73 * scale);
   const row = ctx.getImageData(0, y, image.width, 1).data;
   for (const [offset, stroke] of [[-27, true], [-14, false], [0, true], [14, false], [26, true]]) {
     const x = Math.round(image.width / 2 + offset * scale) * 4;

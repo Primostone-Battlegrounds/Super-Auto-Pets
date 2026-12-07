@@ -1,5 +1,6 @@
 -- Five native transport keys, measured against the 1280 × 720 Steam battle frames.
 local common = require("turtle_ui_common")
+local viewport = require("turtle_ui_viewport")
 local M = {}
 local white, subdued = common.hex("#FFFFFF"), common.hex("#D5D8D8")
 local plate = common.hex("#081320", 134)
@@ -14,17 +15,17 @@ local play = {{100003, 0, 40, 35, -90}}
 local step = {{100003, -4, 40, 32, -90}, {100001, 16, 7, 40, 0}}
 local fast = {{100003, -12, 40, 31, -90}, {100003, 12, 40, 31, -90}}
 
-local function draw_part(node, x, shape, colour)
+local function draw_part(node, x, top, shape, colour)
     common.set_img_vis(node, shape ~= nil)
     if not shape then return end
     node:SetImage(Enum.ImageSource.StaticReference, shape[1])
-    node:SetAnchoredPosition(x + shape[2], 286)
+    node:SetAnchoredPosition(x + shape[2], top - 74)
     node:SetSizeDelta(shape[3], shape[4])
     node:SetLocalRotation(0, 0, shape[5])
     node.imageColor = colour
 end
 
-local function draw_key(bf, i, caption, shape, visible, colour)
+local function draw_key(bf, top, i, caption, shape, visible, colour)
     local prefix, x = "Btn" .. keys[i], x_positions[i]
     local bg, hit = bf:GetChild(prefix .. "Bg"), bf:GetChild(prefix .. "Hit")
     local label = bf:GetChild(prefix .. "Label")
@@ -32,34 +33,36 @@ local function draw_key(bf, i, caption, shape, visible, colour)
     common.set_img_vis(bg, visible)
     common.set_img_vis(label, visible)
     if shape then
-        draw_part(bf:GetChild(prefix .. "Icon"), x, visible and shape[1] or nil, colour)
-        draw_part(bf:GetChild(prefix .. "Mark"), x, visible and shape[2] or nil, colour)
+        draw_part(bf:GetChild(prefix .. "Icon"), x, top, visible and shape[1] or nil, colour)
+        draw_part(bf:GetChild(prefix .. "Mark"), x, top, visible and shape[2] or nil, colour)
     else
         local symbol = bf:GetChild("BtnNextSymbol")
+        symbol:SetAnchoredPosition(x, top - 70)
         symbol.fontColor = colour
         common.set_img_vis(symbol, visible)
     end
     if not visible then return end
-    bg:SetAnchoredPosition(x, 303); bg:SetSizeDelta(80, 94)
+    bg:SetAnchoredPosition(x, top - 57); bg:SetSizeDelta(80, 94)
     bg.imageColor = plate
-    hit:SetAnchoredPosition(x, 303); hit:SetSizeDelta(80, 94)
-    label:SetAnchoredPosition(x, 332); label:SetSizeDelta(79, 32)
+    hit:SetAnchoredPosition(x, top - 57); hit:SetSizeDelta(80, 94)
+    label:SetAnchoredPosition(x, top - 28); label:SetSizeDelta(79, 32)
     label.fontSize, label.minimumFontSize, label.fontColor = 20, 18, colour
     common.set_ui_text(label, caption, "button")
 end
 
 local function formal(bf, bvm, blocked)
+    local _, top = viewport.half_size()
     local auto, stopped = bvm.auto_play ~= false, bvm.paused == true
     local visible = (bvm.intro_alpha == nil or stopped) and not blocked
     local middle, symbol = "暂停", pause
     if stopped then
         middle, symbol = auto and "继续" or "步进", auto and play or step
     end
-    draw_key(bf, 1, "后退", left, visible, white)
-    draw_key(bf, 2, middle, symbol, visible, white)
-    draw_key(bf, 3, auto and "自动开" or "自动关", nil, visible, auto and white or subdued)
-    draw_key(bf, 4, tostring(bvm.speed or 1) .. "x 速", fast, visible, white)
-    draw_key(bf, 5, "跳过", step, visible, white)
+    draw_key(bf, top, 1, "后退", left, visible, white)
+    draw_key(bf, top, 2, middle, symbol, visible, white)
+    draw_key(bf, top, 3, auto and "自动开" or "自动关", nil, visible, auto and white or subdued)
+    draw_key(bf, top, 4, tostring(bvm.speed or 1) .. "x 速", fast, visible, white)
+    draw_key(bf, top, 5, "跳过", step, visible, white)
 end
 
 local T, opt = common.THEME, common.opt_child
