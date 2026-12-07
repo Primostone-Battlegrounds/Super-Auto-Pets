@@ -450,9 +450,15 @@ local function play_mode(new_context, mode, lobby_hit)
     assert(text(BATTLE .. "PlayerTag"):match("^%s*(.-)%s*$") == name and view().team_name == name)
     assert(view().screen == "battle" and view().battle.active and view().battle.round == 1)
     initial_entry_pose()
-    assert(text(BATTLE .. "Pop4") == "VS", "the real opening beat must project the versus marker")
-    assert(visible(BATTLE .. "PlayerTag").y == 74 and visible(BATTLE .. "EnemyTag").y == 74,
-        "both teams must have an opening name anchor over the battle line")
+    hidden(BATTLE .. "Pop4")
+    hidden(BATTLE .. "EnemyTag")
+    local left_anchor = visible(BATTLE .. "PlayerTag").x
+    context:frame(0.18)
+    assert(text(BATTLE .. "Pop4") == "VS" and visible(BATTLE .. "PlayerTag").x > left_anchor)
+    hidden(BATTLE .. "EnemyTag")
+    context:frame(0.22)
+    assert(visible(BATTLE .. "PlayerTag").y == 74 and visible(BATTLE .. "EnemyTag").x > 0,
+        "the opponent arrives after the centre mark")
     local road_path = "Stage/SceneBg/RoadLower"
     local enemy_seat = view().battle.opponent_seat
     local split_scene = mode == "solo_room" and enemy_seat and enemy_seat % 3 ~= 1 or false

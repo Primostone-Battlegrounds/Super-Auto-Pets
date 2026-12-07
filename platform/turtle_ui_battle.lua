@@ -361,52 +361,53 @@ local VS_PILL_GROUPS = {
     {"BtnSettings", 262, 274, 66},
 }
 
-local function render_vs_banner_pills(top_hud, intro_alpha)
+-- Side names slide from their own edge; the centre mark enters between them.
+local function opening_plate(bvm, index)
+    if not bvm.intro_alpha then return 0, 0 end
+    local phase = bvm.intro_entry or 0
+    local progress = math.min(1, math.max(0, (phase - (index - 1) * 0.22) / 0.27))
+    local anchor = VS_PILL_GROUPS[index][2]
+    local alpha = bvm.intro_alpha
+    if index ~= 1 then alpha = alpha * progress end
+    return anchor * (1 + (1 - progress) * 0.32), common.quantize_alpha(alpha)
+end
+
+local plate_layers = {{"Rim", 0, "#FFFFFF"}, {"Lip", 6, "#080000"}, {"Bg", 14, "#FFFFFF"}}
+local function render_vs_banner_pills(top_hud, bvm)
     if not top_hud then return end
-    local on = intro_alpha ~= nil
-    local a = on and common.quantize_alpha(intro_alpha) or 0
-    local col_white = on and common.hex("#FFFFFF", a) or nil
-    local col_black = on and common.hex("#080000", a) or nil
-    for i = 1, #VS_PILL_GROUPS do
-        local g = VS_PILL_GROUPS[i]
-        local prefix, px, w, h = g[1], g[2], g[3], g[4]
-        local rim = opt(top_hud, prefix .. "Rim")
-        local lip = opt(top_hud, prefix .. "Lip")
-        local bg = opt(top_hud, prefix .. "Bg")
-        if on then
-            local ly = -248 -- Stage y = +74 inside TopHud (y = +322)
-            if rim then
-                rim:SetAnchoredPosition(px, ly); rim:SetSizeDelta(w, h)
-                rim.imageColor = col_white; vis(rim, true)
+    for index, group in ipairs(VS_PILL_GROUPS) do
+        local x, alpha = opening_plate(bvm, index)
+        for _, layer in ipairs(plate_layers) do
+            local node = opt(top_hud, group[1] .. layer[1])
+            if node then
+                if alpha > 0 then
+                    node:SetAnchoredPosition(x, -248)
+                    node:SetSizeDelta(group[3] - layer[2], group[4] - layer[2])
+                    node.imageColor = common.hex(layer[3], alpha)
+                end
+                vis(node, alpha > 0)
             end
-            if lip then
-                lip:SetAnchoredPosition(px, ly); lip:SetSizeDelta(w - 6, h - 6)
-                lip.imageColor = col_black; vis(lip, true)
-            end
-            if bg then
-                bg:SetAnchoredPosition(px, ly); bg:SetSizeDelta(w - 14, h - 14)
-                bg.imageColor = col_white; vis(bg, true)
-            end
-        else
-            vis(rim, false); vis(lip, false); vis(bg, false)
         end
     end
 end
 
-local function arrange_battle_tag(tag, alpha, enemy)
+local function arrange_battle_tag(tag, bvm, enemy, name)
     local x = enemy and 232 or -218
     local width = enemy and 196 or 176
     local align = Enum and Enum.TextHorizontalAlignment
-    if alpha then
-        local a = common.quantize_alpha(alpha)
-        tag:SetAnchoredPosition(enemy and 262 or -262, 74)
+    if bvm.intro_alpha then
+        local title_x, a = opening_plate(bvm, enemy and 3 or 1)
+        ivis(tag, a > 0)
+        tag:SetAnchoredPosition(title_x, 74)
         tag:SetSizeDelta(246, 52)
-        tag.fontSize = 25
+        local count = utf8 and utf8.len(name) or math.ceil(#name / 3)
+        tag.fontSize = math.min(25, math.floor(232 / math.max(count or 1, 1)))
         tag.bgColor = common.rgba(0, 0, 0, 0)
         tag.fontColor = common.hex(enemy and T.battle_vs_right_ink or T.battle_vs_left_ink, a)
         pcall(function() tag.enableOutline = false end)
         if align then tag.horizontalAlignment = align.Middle end
     else
+        ivis(tag, true)
         tag:SetAnchoredPosition(x, -322)
         tag:SetSizeDelta(width, 36)
         tag.fontSize, tag.bgColor, tag.fontColor = 16, common.rgba(0, 0, 0, 0), C_CREAM
@@ -430,7 +431,7 @@ local function render_battle_huds(stage, battle_front, vm, bvm)
     local p_wins_unk = (p and p.wins_unknown == true) or (p == nil and fallback_hud.wins_unknown == true)
     local p_wins = (p and p.wins) or fallback_hud.wins or 0
     local p_max_wins = (p and p.max_wins) or fallback_hud.max_wins or 10
-    local p_name = clip_name(vm.team_name or (p and p.name) or "我方阵容", 10)
+    local p_name = clip_name(vm.team_name or (p and p.name) or "我方阵容", bvm.intro_alpha and 16 or 10)
 
     -- Fixed bottom-left Player Battle HUD (-620..-124, Y=-322, H=46)
     local top_hud = opt(stage, "TopHud")
@@ -487,7 +488,7 @@ local function render_battle_huds(stage, battle_front, vm, bvm)
     pcall(function() p_tag.fontColor = C_CREAM end)
     -- END LEGACY OVERLAY
     -- BEGIN SOLO SINGLE ROOT
-    arrange_battle_tag(p_tag, bvm.intro_alpha, false)
+    arrange_battle_tag(p_tag, bvm, false, p_name)
     -- END SOLO SINGLE ROOT
     p_tag.text = p_name
 
@@ -495,7 +496,7 @@ local function render_battle_huds(stage, battle_front, vm, bvm)
     local show_e_lives = e ~= nil and not e.lives_unknown and e.lives ~= nil
     local show_e_wins = e ~= nil and not e.wins_unknown and e.wins ~= nil
     local e_round = (e and e.round) or (hsnap and hsnap.round) or bvm.round or 1
-    local e_name = clip_name((e and e.name) or bvm.opponent_label or "镜像战队", 10)
+    local e_name = clip_name((e and e.name) or bvm.opponent_label or "镜像战队", bvm.intro_alpha and 16 or 10)
     if top_hud then
         local e_bg = opt(top_hud, "LivesBg")
         if e_bg then
@@ -510,7 +511,7 @@ local function render_battle_huds(stage, battle_front, vm, bvm)
     pcall(function() e_tag.fontColor = C_CREAM end)
     -- END LEGACY OVERLAY
     -- BEGIN SOLO SINGLE ROOT
-    arrange_battle_tag(e_tag, bvm.intro_alpha, true)
+    arrange_battle_tag(e_tag, bvm, true, e_name)
     -- END SOLO SINGLE ROOT
     e_tag.text = e_name
 
@@ -845,17 +846,17 @@ function M.render(stage, pool, vm, pet_index, idle_clock, allow_inspect)
     render_battle_huds(stage, battle_front, vm, bvm)
     render_vfx(battle_front, frame, reduce_flash, shake_x, shake_y)
     -- BEGIN SOLO SINGLE ROOT
-    render_vs_banner_pills(opt(stage, "TopHud"), bvm.intro_alpha)
+    render_vs_banner_pills(opt(stage, "TopHud"), bvm)
     local versus = opt(battle_front, "Pop4")
     if versus and bvm.intro_alpha then
-        local alpha = common.quantize_alpha(bvm.intro_alpha)
+        local _, alpha = opening_plate(bvm, 2)
         versus:SetAnchoredPosition(0, 74)
         pcall(versus.SetLocalScale, versus, 1, 1, 1)
         common.set_ui_text(versus, "VS", "damage")
         pcall(function() versus.fontSize = 46; versus.enableOutline = false end)
         versus.outlineColor = common.hex("#080000", alpha)
         versus.fontColor = common.hex("#080000", alpha)
-        ivis(versus, true)
+        ivis(versus, alpha > 0)
     end
     -- END SOLO SINGLE ROOT
 end

@@ -423,17 +423,18 @@ function controller:view_model()
     local ev_type = self.frame and self.frame.event and self.frame.event.type or nil
     local hud_phase = (self.finished or ev_type == "result") and "post" or "pre"
     -- BEGIN SOLO SINGLE ROOT
-    local intro_alpha
+    local intro_alpha, intro_entry
     local start = self.plan.beats[1]
     if start and start.primaryKind == "start" and self.clock_ms < start.endMs then
         local cfg = self.plan.cfg
+        intro_entry = math.min(1, self.clock_ms / cfg.entryMs)
         intro_alpha = math.min(1, (start.endMs - self.clock_ms) / (cfg.entryMs - cfg.startFadeAt))
     end
     -- END SOLO SINGLE ROOT
     return {
         active = true,
         -- BEGIN SOLO SINGLE ROOT
-        intro_alpha = intro_alpha,
+        intro_alpha = intro_alpha, intro_entry = intro_entry,
         -- END SOLO SINGLE ROOT
         finished = self.finished,
         paused = self.paused,

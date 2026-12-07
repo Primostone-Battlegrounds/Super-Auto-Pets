@@ -1049,10 +1049,10 @@ local function effect(f, c, t, width, present, carry, active_atk, active_kb, cfg
                 if up and not active_kb[p_uid] then
                     local dir = entry.side == "player" and 1 or -1
                     local slot0 = (entry.slot or 1) - 1
-                    local stagger = slot0 * 0.065
+                    local stagger = slot0 * 0.065 + (entry.side == "enemy" and 0.44 or 0)
                     local local_t = fraction(t_norm - stagger, math.max(0.25, 1 - stagger))
                     local eased = ease(local_t)
-                    up.dx = up.dx - dir * 360 * (1 - eased)
+                    up.dx = up.dx - dir * 630 * (1 - eased)
                     up.dy = up.dy + math.abs(math.sin(local_t * math.pi * 2.5)) * (1 - local_t) * 32.4
                 end
             end
