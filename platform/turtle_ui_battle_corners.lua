@@ -22,8 +22,8 @@ local function counter(icon, label, value, x, y, size)
     show(label, value ~= nil)
     if value == nil then return end
     box(icon, x, y, size, size)
-    box(label, x + 4, y - 2, 42, 40)
-    label.text, label.fontSize, label.minimumFontSize = tostring(value), 18, 18
+    box(label, x + 4, y - 2, 54, 46)
+    label.text, label.fontSize, label.minimumFontSize = tostring(value), size >= 43 and 26 or 18, 18
     label.fontColor, label.enableOutline, label.outlineColor = white, true, ink
     align(label, "Middle")
 end
@@ -37,57 +37,63 @@ local sides = {
         heart = "EnemyHeartIcon", life_value = "EnemyHeartVal", ink = orange, parent_y = 0, enemy = true},
 }
 
-local function draw_metrics(stage, front, config, snapshot, start, base_y)
+local function draw_metrics(stage, front, config, snapshot, start, base_y, step)
+    local scale = step / STEP
     local metric = stage:GetChild(config.root)
-    local x, y = start + STEP / 2, base_y - config.parent_y
-    counter(metric:GetChild(config.round), metric:GetChild(config.round_value), snapshot.round, x, y, 34)
-    x = x + STEP
-    counter(metric:GetChild(config.wins), metric:GetChild(config.win_value), snapshot.wins, x, y, 28)
-    markers.draw_win_cup(metric, config.wins, x, y, snapshot.wins ~= nil, 1.17)
-    if snapshot.wins ~= nil then x = x + STEP end
+    local x, y = start + step / 2, base_y - config.parent_y
+    counter(metric:GetChild(config.round), metric:GetChild(config.round_value), snapshot.round, x, y, 34 * scale)
+    x = x + step
+    counter(metric:GetChild(config.wins), metric:GetChild(config.win_value), snapshot.wins, x, y, 28 * scale)
+    markers.draw_win_cup(metric, config.wins, x, y, snapshot.wins ~= nil, 1.17 * scale)
+    if snapshot.wins ~= nil then x = x + step end
     local life_root = config.enemy and front or stage
     local heart = life_root:GetChild(config.heart)
     if snapshot.lives ~= nil then common.apply_heart_sprite(heart, snapshot.lives > 0) end
-    counter(heart, life_root:GetChild(config.life_value), snapshot.lives, x, base_y, 32)
+    counter(heart, life_root:GetChild(config.life_value), snapshot.lives, x, base_y, 32 * scale)
 end
 
-local function identity(front, config, name, x, width, y, bvm, intro)
+local function identity(front, config, name, x, width, y)
     local label = front:GetChild(config.identity)
     box(label, x, y + 10, width, 26)
     align(label, config.align)
     show(label, true)
     local team = front:GetChild(config.tag)
     team.text = name
-    if bvm.intro_alpha then
-        intro(team, bvm, config.enemy, name)
-    else
-        box(team, x, y - 11, width, 30)
-        team.fontSize, team.minimumFontSize, team.fontColor = 17, 17, config.ink
-        team.bgColor, team.enableOutline = common.rgba(0, 0, 0, 0), false
-        align(team, config.align)
-    end
+    show(team, true)
+    box(team, x, y - 11, width, 30)
+    team.fontSize, team.minimumFontSize, team.fontColor = 17, 17, config.ink
+    team.bgColor, team.enableOutline = common.rgba(0, 0, 0, 0), false
+    align(team, config.align)
 end
 
 local function side(stage, front, config, snapshot, bvm, intro)
     if snapshot.wins_unknown then snapshot.wins = nil end
     if snapshot.lives_unknown then snapshot.lives = nil end
     local name = common.clip_text(snapshot.name, bvm.intro_alpha and 16 or 10)
-    -- Count UTF-8 lead bytes, including in native runtimes without the utf8 library.
-    local _, letters = name:gsub("[^\128-\191]", "")
-    local name_width = math.max(88, letters * 18 + 10)
     local count = 1 + (snapshot.wins ~= nil and 1 or 0) + (snapshot.lives ~= nil and 1 or 0)
+    local bg = stage:GetChild("TopHud"):GetChild(config.bg)
+    if bvm.intro_alpha then
+        show(bg, false)
+        show(front:GetChild(config.identity), false)
+        local tag = front:GetChild(config.tag)
+        tag.text = name
+        local x, alpha = intro(tag, bvm, config.enemy, name)
+        local step = 66
+        draw_metrics(stage, front, config, alpha > 0 and snapshot or {}, x - count * step / 2, 31, step)
+        return
+    end
+    local name_width = math.max(88, (utf8.len(name) or #name) * 18 + 10)
     local width = name_width + count * STEP + 22
     local half_w, half_h = markers.canvas_half_size()
     local outer, y = half_w - 12, 37 - half_h
     local edge = config.enemy and outer - width or -outer
-    local bg = stage:GetChild("TopHud"):GetChild(config.bg)
     box(bg, edge + width / 2, y - 322, width, 54)
     bg.imageColor = panel
     show(bg, true)
     local start = config.enemy and outer - 12 - count * STEP or -outer + 10
     local nx = config.enemy and edge + 10 + name_width / 2 or -outer + width - 10 - name_width / 2
-    draw_metrics(stage, front, config, snapshot, start, y)
-    identity(front, config, name, nx, name_width, y, bvm, intro)
+    draw_metrics(stage, front, config, snapshot, start, y, STEP)
+    identity(front, config, name, nx, name_width, y)
 end
 
 function M.render(stage, front, vm, bvm, player, opponent, intro)

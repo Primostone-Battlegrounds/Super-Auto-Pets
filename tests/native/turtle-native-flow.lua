@@ -464,7 +464,7 @@ local function play_mode(new_context, mode, lobby_hit)
     assert(text(BATTLE .. "Pop4") == "VS" and visible(BATTLE .. "PlayerTag").x > left_anchor)
     hidden(BATTLE .. "EnemyTag")
     context:frame(0.22)
-    assert(visible(BATTLE .. "PlayerTag").y == 74 and visible(BATTLE .. "EnemyTag").x > 0,
+    assert(visible(BATTLE .. "PlayerTag").y == 106 and visible(BATTLE .. "EnemyTag").x > 0,
         "the opponent arrives after the centre mark")
     local road_path = "Stage/SceneBg/RoadLower"
     local enemy_seat = view().battle.opponent_seat
