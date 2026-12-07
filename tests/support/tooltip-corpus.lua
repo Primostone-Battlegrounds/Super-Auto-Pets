@@ -3,6 +3,30 @@
 local petpedia = require("turtle_petpedia")
 local shop = require("turtle_ui_shop")
 local overlays = require("turtle_ui_overlays")
+local layout = require("turtle_ui_shop_tooltip")
+local coords = require("turtle_ui_common").COORDS
+
+local function check_shelf_shapes(kind, lines, preview, pager)
+    local body, related, stacked = layout.measure(lines, preview)
+    local sources = kind == "reward" and {coords.shop_reward_x}
+        or kind == "food" and coords.shop_food_x or coords.shop_offer_x
+    for occupied = 0, 31 do
+        local slots = {}
+        for i = 1, 5 do slots[i] = {empty = occupied & (1 << (i - 1)) == 0} end
+        for _, source in ipairs(sources) do
+            local x, y, height, columns = layout.shelf_anchor(source, slots, stacked, body, related, pager)
+            local hw = coords.shop_tooltip_solo.w * (columns and 1 or 0.5) + 3
+            local left, right, bot, top = x - hw, x + hw, y - height / 2 - 3, y + height / 2 + 3
+            assert(left >= -638 and right <= 638 and top <= 286 and bot >= -48)
+            assert(left <= source + 50 and right >= source - 50)
+            assert(right <= 235 or left >= 331 or top <= 83 or bot >= 155)
+            assert(not pager or right <= 396 or left >= 512 or bot >= -15)
+            for i, ally in ipairs(coords.shop_team_x) do
+                assert(slots[i].empty or left >= ally + 52 or right <= ally - 52 or bot >= 132)
+            end
+        end
+    end
+end
 
 return function(app, stage, pool)
     local index = app.pet_index
@@ -38,7 +62,13 @@ return function(app, stage, pool)
         shop.refresh_tooltip(stage, nil, {shop = {hovered = {kind = kind, index = 1}, tooltip = tip},
             coach = {active = coach, can_skip = coach}})
         inspect(kind .. "/" .. key, tip, (unit and tip.sell_value or tip.cost) ~= nil)
-        if card.x == 485 then
+        if not unit then
+            local lines = {}
+            for line in card:GetChild("Body").text:gmatch("[^\n]+") do lines[#lines + 1] = line end
+            check_shelf_shapes(kind, lines, tip.preview, false)
+            check_shelf_shapes(kind, lines, tip.preview, true)
+        end
+        if kind == "team" and card.x == 485 then
             assert(card.y - card.h / 2 - 3 >= -18 and card.y + card.h / 2 + 3 <= (coach and 224 or 284),
                 "shop card exceeds right bay: " .. key)
         end

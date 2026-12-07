@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { captureShelfTooltips, shelfGeometry } from './shelf-tooltips.mjs';
 import { turtleInterface, turtleScript } from '../../platform/turtle-native.mjs';
 import { buildTurtleSoloLayout, turtleSoloControlPath } from '../../platform/turtle_layout.mjs';
 
@@ -62,14 +63,14 @@ async function captureAutoFood(startSession, makeHelpers, simSession, projection
 // on the shelf, the third item is reachable on the next page on the release seed.
 export async function captureShopActionStates(startSession, makeHelpers, simSession) {
   const { projection } = buildTurtleSoloLayout(turtleInterface, turtleScript);
-  const captures = [];
+  const captures = await captureShelfTooltips(startSession, makeHelpers, simSession, projection);
   for (const mode of ['arena', 'solo_room']) {
     for (const [canvasId, canvas] of [['pc-16-9', '1600x900'], ['mobile-16-9', '1280x720']]) {
       const session = startSession(canvasId);
       let view = 'lobby';
       const useView = next => { view = next; };
-      const { click, checkPaint, readText, readPaint, auditAndCapture, startNamedBattle, semanticEvidence } =
-        makeHelpers(session, role => turtleSoloControlPath(projection, view, role), useView, () => view);
+      const helpers = makeHelpers(session, role => turtleSoloControlPath(projection, view, role), useView, () => view);
+      const { click, checkPaint, readText, readPaint, auditAndCapture, startNamedBattle, semanticEvidence } = helpers;
       const shop = 'Stage/ShopFront/';
       const hud = 'Stage/TopHud/';
       const offer = i => `Stage/OfferFront/Offer${i}/Hit`;
@@ -127,6 +128,7 @@ export async function captureShopActionStates(startSession, makeHelpers, simSess
       const reward = 'Stage/OfferFront/Reward1/Hit';
       const primary = shop + 'BtnCtxPrimary';
       click(reward);
+      shelfGeometry(session, helpers, reward);
       assert.match(checkPaint(primary + 'Label').text, /购买.*3金/);
       assert.equal(readText(action + 'Label'), '冻结');
       await capture('shop-reward', primary + 'Label');
@@ -151,9 +153,14 @@ export async function captureShopActionStates(startSession, makeHelpers, simSess
       assert.equal(Number(readText(hud + 'GoldVal')), beforeSale + 2);
       assert.equal(readPaint()('Stage/TeamFront/Team1/AtkVal'), null);
       await capture('shop-food-page-one', shop + 'BtnFoodNextLabel');
+      if (mode === 'arena') {
+        click(reward);
+        shelfGeometry(session, helpers, reward);
+      }
       click(shop + 'BtnFoodNextHit');
       click('Stage/OfferFront/Food1/Hit');
       assert.equal(checkPaint(shop + 'Tooltip/Header').text, '面包屑');
+      shelfGeometry(session, helpers, 'Stage/OfferFront/Food1/Hit');
       await capture('shop-food-page-two', shop + 'Tooltip/Header');
       simSession.stopPlay(session);
       captures.push(await captureAutoFood(startSession, makeHelpers, simSession, projection, mode, canvasId, canvas));
