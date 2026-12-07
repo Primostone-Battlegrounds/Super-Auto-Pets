@@ -23,6 +23,8 @@ local C = {
     pap_r = common.hex(T.slot_reward),
     hud_light = common.hex(T.hud_badge_bg, 255),
     orange_btn = common.hex(T.orange_primary, 255),
+    orange_flat = common.hex(T.orange_flat, 255),
+    battle_ink = common.hex(T.battle_ink, 255),
     orange_ink = common.hex(T.orange_ink, 255),
     action_ink = common.hex(T.shop_action_ink),
     action_green = common.hex(T.parchment_green),
@@ -939,10 +941,10 @@ local function render_dock(stage, shop_front, vm, shop_vm, show_fb, food_offset)
     local b_lbl = shop_front:GetChild("BtnBattleLabel")
     common.set_ui_text(b_lbl, syncing and "等待同步…"
         or (starting and STARTING_TEXT or (waiting and "等待对手…" or "结束回合")), "button")
-    common.apply_btn_style(shop_front, "BtnBattle", battle_ready and (coach_battle and C.battle_coach or C.orange_btn) or C.plate_dis,
-        battle_ready and C.action_ink or C.btn_dis_ink)
+    common.apply_btn_style(shop_front, "BtnBattle", battle_ready and (coach_battle and C.battle_coach or C.orange_flat) or C.plate_dis,
+        battle_ready and C.battle_ink or C.btn_dis_ink)
     local battle_icon = opt(shop_front, "BtnBattleIcon")
-    if battle_icon then battle_icon.imageColor = battle_ready and C.action_ink or C.btn_dis_ink end
+    if battle_icon then battle_icon.imageColor = battle_ready and C.battle_ink or C.btn_dis_ink end
     if not (battle_ready and coach_battle) then
         reset_battle_coach_scale(shop_front)
     end

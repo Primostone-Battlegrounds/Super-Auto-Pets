@@ -590,7 +590,7 @@ test('The shop tier uses an existing single-root text slot and stays off other p
 
 test('The formal catalogue shares the budget across six tiers and twelve independent cards', () => {
   const { layout, projection } = buildTurtleSoloLayout(turtleInterface, turtleScript);
-  assert.deepEqual(countLayoutMetrics(layout), { total: 996, maxChildren: 48 });
+  assert.deepEqual(countLayoutMetrics(layout), { total: 995, maxChildren: 48 });
   const grid = 'Stage2/PetpediaFront/CodexGrid/';
   const hits = new Set();
   for (let i = 1; i <= 12; i++) {

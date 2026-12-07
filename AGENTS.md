@@ -31,3 +31,14 @@
 - 在 Codex Cloud、Dot VM 等隔离环境按影响验证。在 PR 正文附 `Work-Item: TASK-…` 与 `Design-Version: v…`，记录 PR HEAD、实际 BASE、合并树、执行命令、结果与未验项。由独立只读会话审查实际候选。等价验证复用一次，身份或影响变化时补验受影响部分。
 - 按[PR 集成](docs/QA.md#pr-集成)核对身份和独立评审后正常 Squash Merge（如 `gh pr merge <PR> --squash --match-head-commit <HEAD> --delete-branch`）。**日常 `develop` PR 无需等待 GitHub Actions 状态或 Full CI**。合后核对实际提交与源码树，确认源分支无新增工作再清理短分支。缺必要验证记 BLOCKED，不适用记 N/A。
 - [Game delivery](.github/workflows/game-delivery.yml) 默认从 `platform/product-release.json` 读取正式配置，当前以 `--solo` 构建单人双模式 GIL，见[持续交付验收](docs/QA.md#持续交付验收)。官方客户端验收见 [官方客户端验收](platform/GAME.md#官方客户端验收)。千星 MCP 保持 `MILIASTRA_ALLOW_LIVE_WRITE=0`，只写副本；不得以模拟器冒充官方真机验收，正式发布由 Owner 人工确认并操作。
+
+## 视觉与原生能力速查
+
+完整跨项目能力目录与合规边界见 [能力目录](docs/CAPABILITIES.md)。
+
+- **V7 原生美术拟合与导出**：`scripts/art_fit/`（`anchors.py`/`preprocess.py`/`fitter.py`/`qa_gate.py`/`batch_fit.py`）与 `scripts/emit-v5-lua.py` 提供锚点配对描边拟合与 13 项硬门禁（未过 QA 禁导出）。
+- **17 原生图元、缓存与官方资产目录**：`src/autopets/art_palette.lua` 与 `platform/turtle_portrait_renderer.lua` 维护 17 个已验图元（`100001..100006` + 11 白底染色精灵，严守 `supports_image_type_write` 护栏）；`scripts/art_fit/primitives.py` 1:1 复现精灵缓存与 OSS 拉取，全量官方图库查固定版 Beyond Simulator `studio/assets/catalog.js`。
+- **按钮与通用原生 UI**：`platform/turtle_theme.mjs`、`platform/turtle_layout.mjs`、`platform/turtle_ui_common.lua` 管理 9 宫格与交互样式；纯平双描边按钮模式（`flatDouble`，同心 `106005/106003/106001`、回收 `*Shine` 控件、纯垂直悬停上浮与统一按下压暗）已在 `BtnBattle` 实装。
+- **原生 GIL 构建、模拟器与质量门禁**：严守 `MILIASTRA_ALLOW_LIVE_WRITE=0` 与 `platform/TOOLCHAIN.md`，经 `sh scripts/check-turtle.sh --fast`、`tests/native/verify-turtle-native.mjs --solo`、`scripts/verify-turtle-v4-sim.mjs` 与 `scripts/check-quality.mjs` 复验（模拟器与离线测试不得替代官方真机验收）。
+- **双轴视觉闭环与控件所有权**：`scripts/extract-widget-ownership.mjs`（单根物理控件所有权与多视图 Bank 容量仿真）与 `scripts/visual-gate/`（`sim-capture.mjs`、`visual-gate.py`、`reference-bridge.mjs` + `docs/specs/visual-targets/btn-battle-1080p.json`，标定 `STAGE0_POC_GATE`，与全量 `TASK-76` 验收严格区分）。
+- **稳定能力与动态指标分离**：上述入口为长期稳定能力；控件总数、单容器直系子项、Lua 字节与 GIL 体积属易变运行态，禁止硬编码依赖，一律以当次隔离构建产出的 `BUILD.json` 与 `verify-turtle-native.mjs` 实时回读为准。

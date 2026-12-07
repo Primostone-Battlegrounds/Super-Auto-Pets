@@ -449,16 +449,20 @@ local function can_preview_shop_drag(vm, d)
     return not is_room_stock_drag(vm, d) or same_drag_source(vm, d)
 end
 
+local BATTLE_HIT = "ShopFront/BtnBattleHit"
+
 local function clear_button_hover(path)
     local item = hovered_button
     if not item or (path and item.path ~= path) then return end
-    if not press_pops[item.path] then common.scale_button_parts(item.parts, 1, 1) end
+    if item.base then common.shift_button_parts(item.parts, item.base, 0)
+    elseif not press_pops[item.path] then common.scale_button_parts(item.parts, 1, 1) end
     hovered_button = nil
 end
 
 local function reset_press_pops()
     for _, item in pairs(press_pops) do
-        common.scale_button_parts(item.parts, 1, 1)
+        if item.dim then common.set_battle_press(item.parts.parent, false)
+        else common.scale_button_parts(item.parts, 1, 1) end
     end
     press_pops = {}
     clear_button_hover()
@@ -481,6 +485,12 @@ local function trigger_press_pop(hit_path, is_group2)
     if not stage then return end
     local parts = get_button_parts(hit_path, is_group2)
     if not parts then return end
+    if hit_path == BATTLE_HIT then
+        if hovered_button and hovered_button.base then common.shift_button_parts(hovered_button.parts, hovered_button.base, 0) end
+        press_pops[hit_path] = {parts = parts, t = 0, dim = true}
+        common.set_battle_press(parts.parent, true)
+        return
+    end
     press_pops[hit_path] = {parts = parts, t = 0}
     common.scale_button_parts(parts, 0.96, 0.94)
 end
@@ -491,11 +501,18 @@ local function tick_press_pops(dt)
     for k, item in pairs(press_pops) do
         item.t = item.t + dt
         if item.t >= PRESS_POP_DURATION then
-            local scale = hovered_button and hovered_button.path == k and BUTTON_HOVER_SCALE or 1
-            common.scale_button_parts(item.parts, scale, scale)
+            if item.dim then
+                common.set_battle_press(item.parts.parent, false)
+                if hovered_button and hovered_button.path == k and hovered_button.base then
+                    common.shift_button_parts(hovered_button.parts, hovered_button.base, 7)
+                end
+            else
+                local scale = hovered_button and hovered_button.path == k and BUTTON_HOVER_SCALE or 1
+                common.scale_button_parts(item.parts, scale, scale)
+            end
             done = done or {}
             done[#done + 1] = k
-        else
+        elseif not item.dim then
             local u = item.t / PRESS_POP_DURATION
             local sx = 0.96 + 0.04 * (1 - (1 - u) * (1 - u))
             local sy = 0.94 + 0.06 * (1 - (1 - u) * (1 - u))
@@ -939,8 +956,12 @@ local function on_node_click(node, path, fn, name_action, can_click, is_group2)
                 clear_button_hover()
                 local parts = get_button_parts(path, is_group2)
                 if not parts then return end
-                hovered_button = {path = path, parts = parts}
-                if not press_pops[path] then common.scale_button_parts(parts, BUTTON_HOVER_SCALE, BUTTON_HOVER_SCALE) end
+                if path == BATTLE_HIT then
+                    hovered_button = {path = path, parts = parts, base = common.shift_button_parts(parts, nil, press_pops[path] and 0 or 7)}
+                else
+                    hovered_button = {path = path, parts = parts}
+                    if not press_pops[path] then common.scale_button_parts(parts, BUTTON_HOVER_SCALE, BUTTON_HOVER_SCALE) end
+                end
             end, listeners)
             bind_ev(node, EXIT, function() clear_button_hover(path) end, listeners)
         end

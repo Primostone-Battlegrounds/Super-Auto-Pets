@@ -15,7 +15,7 @@ M.COORDS = {
     shop_stats = {x = 27, y = -44, face_size = {40, 38}, value_size = {48, 44}},
     shop_tooltip = {x = 0, y = 0, w = 360, h = 144, subject_x = -137, subject_from_top = 36},
     shop_reroll = {x = -479, y = -296, w = 275, h = 90},
-    shop_battle = {x = 456, y = -296, w = 322, h = 90},
+    shop_battle = {x = 440, y = -304, w = 378, h = 102},
     shop_ctx_single = {x = 0, y = -296, w = 220, h = 60},
     shop_ctx_left = {x = -116, y = -296, w = 216, h = 60},
     shop_ctx_right = {x = 116, y = -296, w = 216, h = 60},
@@ -50,6 +50,8 @@ M.MAX_VOICES = audio_catalog.MAX_VOICES
 -- Runtime mirror of platform/turtle_theme.mjs Baton 2 tokens
 M.THEME = {
     orange_primary = "#FF7C18",
+    orange_flat = "#FF6900",
+    battle_ink = "#521800",
     orange_ink = "#632708",
     primary_ink = "#FFC29A",
     shop_action_ink = "#381E0A",
@@ -569,25 +571,57 @@ function M.set_btn_rect(parent, prefix, x, y, w, h)
 end
 
 function M.apply_btn_style(parent, prefix, fill, ink)
-    local bg = M.opt_child(parent, prefix .. "Bg")
-    local lbl = M.opt_child(parent, prefix .. "Label")
-    local lip = M.opt_child(parent, prefix .. "Lip")
-    local t = M.THEME
-    local is_primary = fill == M.hex(t.orange_primary) or fill == M.hex(t.cta_battle_coach)
+    local c, h, t = M.opt_child, M.hex, M.THEME
+    local bg, lbl, lip = c(parent, prefix .. "Bg"), c(parent, prefix .. "Label"), c(parent, prefix .. "Lip")
+    local is_primary = fill == h(t.orange_primary) or fill == h(t.cta_battle_coach)
     if bg then bg.imageColor = fill
     elseif lbl then pcall(function() lbl.bgColor = fill end) end
-    if lip then
-        lip.imageColor = is_primary and M.hex(t.orange_bevel)
-            or (fill == M.hex(t.secondary_cream) and M.hex(t.secondary_bevel))
-            or (fill == M.hex(t.cta_danger) and M.hex(t.cta_danger_lip))
-            or M.hex(t.cta_disabled_lip)
+    if prefix == "BtnBattle" then
+        local rim = c(parent, "BtnBattleRim")
+        if rim then rim.imageColor = C_WHITE end
+        if lip then lip.imageColor = h((is_primary or fill == h(t.orange_flat)) and "#080000" or "#4A443E") end
+    else
+        if lip then
+            lip.imageColor = is_primary and h(t.orange_bevel)
+                or (fill == h(t.secondary_cream) and h(t.secondary_bevel))
+                or (fill == h(t.cta_danger) and h(t.cta_danger_lip))
+                or h(t.cta_disabled_lip)
+        end
+        M.set_img_vis(c(parent, prefix .. "Shine"), is_primary)
     end
-    M.set_img_vis(M.opt_child(parent, prefix .. "Shine"), is_primary)
     if lbl and ink then pcall(function() lbl.fontColor = ink end) end
+end
+
+function M.set_battle_press(p, on)
+    if not p then return end
+    local c, h, t = M.opt_child, M.hex, M.THEME
+    local r, l, b, lb, ic = c(p, "BtnBattleRim"), c(p, "BtnBattleLip"), c(p, "BtnBattleBg"), c(p, "BtnBattleLabel"), c(p, "BtnBattleIcon")
+    local k = h(on and "#4A1500" or t.battle_ink)
+    if r then r.imageColor = on and h("#929999") or C_WHITE end
+    if l then l.imageColor = h("#080000") end
+    if b then b.imageColor = h(on and "#993E00" or t.orange_flat) end
+    if lb then pcall(function() lb.fontColor = k end) end
+    if ic then ic.imageColor = k end
+end
+
+function M.shift_button_parts(parts, base, dy)
+    base = base or {}
+    for i, n in ipairs(parts) do
+        if n.alive ~= false then
+            if not base[i] and n.GetAnchoredPosition then
+                local ok, x, y = pcall(n.GetAnchoredPosition, n)
+                if ok and type(x) == "number" then base[i] = {x, y} end
+            end
+            local p = base[i]
+            if p and n.SetAnchoredPosition then pcall(n.SetAnchoredPosition, n, p[1], p[2] + (dy or 0)) end
+        end
+    end
+    return base
 end
 
 function M.get_button_parts(parent, prefix)
     local parts = button_parts(parent, prefix)
+    parts.parent = parent
     if prefix == "BtnCtxAction" then
         local icon = M.opt_child(parent, "BtnSellCoin")
         if icon then parts[#parts + 1] = icon end
