@@ -532,7 +532,7 @@ local function play_mode(new_context, mode, lobby_hit)
     tap(slot(1))
     local ability = view().battle.ability_card
     if ability then
-        assert(text(SHOP .. "Tooltip/Header") == require("turtle_petpedia").get(ability.unit.id, nil, client.pet_index).name,
+        assert(text(SHOP .. "Tooltip/Header") == client.pet_index.by_id[ability.unit.id].name,
             "releasing manual inspection restores the current casting animal")
     else
         hidden(SHOP .. "Tooltip/Header")
