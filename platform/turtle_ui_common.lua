@@ -1343,7 +1343,9 @@ local C_PREVIEW_PERK_BG = M.hex(M.THEME.parchment_green, 255)
 local C_PREVIEW_INK = M.hex(M.THEME.ink, 255)
 local C_PREVIEW_MUTED = M.hex(M.THEME.ink_muted, 255)
 
--- The shop uses PreviewBg for its entire cream face. Petpedia uses it for its related-art inset.
+local function preview_left(opts, width)
+    return (opts.x or 0) - width / 2
+end
 function M.render_tooltip_preview(tip_box, pool, preview, opts)
     if not tip_box then return false end
     opts = opts or {}
@@ -1351,10 +1353,8 @@ function M.render_tooltip_preview(tip_box, pool, preview, opts)
     local bg = M.opt_child(tip_box, "PreviewBg")
     local port = M.opt_child(tip_box, "PreviewPortrait")
     local pico = M.opt_child(tip_box, "PreviewPerkIcon")
-    local af = M.opt_child(tip_box, "PreviewAtkFace")
-    local av = M.opt_child(tip_box, "PreviewAtkVal")
-    local hf = M.opt_child(tip_box, "PreviewHpFace")
-    local hv = M.opt_child(tip_box, "PreviewHpVal")
+    local af, av = M.opt_child(tip_box, "PreviewAtkFace"), M.opt_child(tip_box, "PreviewAtkVal")
+    local hf, hv = M.opt_child(tip_box, "PreviewHpFace"), M.opt_child(tip_box, "PreviewHpVal")
     local nm = M.opt_child(tip_box, "PreviewName")
     local ds = M.opt_child(tip_box, "PreviewDesc")
 
@@ -1372,7 +1372,7 @@ function M.render_tooltip_preview(tip_box, pool, preview, opts)
     local card_w = opts.width or 376
     local card_h = opts.height or 84
     local cy = opts.y or -56
-    local left_x = (opts.x or 0) - card_w * 0.5
+    local left_x = preview_left(opts, card_w)
     local portrait_x = left_x + (opts.portrait_pad or (compact and 36 or 48))
     local text_pad = opts.text_pad or (compact and 66 or 98)
     local text_w = math.max(120, card_w - text_pad - 6)

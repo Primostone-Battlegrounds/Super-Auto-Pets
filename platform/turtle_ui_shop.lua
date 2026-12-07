@@ -656,6 +656,39 @@ local function tooltip_anchor(shop_vm, food_offset, height
     -- END LEGACY OVERLAY
 end
 
+-- BEGIN SOLO SINGLE ROOT
+local function tooltip_text(tip, has_preview)
+    local is_food = tip.kind == "food"
+    local trigger = tip.trigger_label or ""
+    local lines = {}
+    local raw_desc = (tip.desc and tip.desc[tip.level or 1]) or tip.desc_lv1 or tip.active_desc or ""
+    raw_desc = common.normalize_stat_text(raw_desc)
+    if not is_food and trigger ~= "" then
+        local stripped = common.strip_leading_trigger(raw_desc, trigger)
+        lines[#lines + 1] = trigger .. " → " .. stripped
+    elseif raw_desc ~= "" then
+        lines[#lines + 1] = raw_desc
+    end
+    if tip.live_preview and tip.live_preview ~= "" then
+        lines[#lines + 1] = common.normalize_stat_text(tip.live_preview)
+    end
+    if tip.trigger_exhausted then
+        lines[#lines + 1] = "本回合触发次数已用完"
+    elseif tip.triggers_remaining and tip.triggers_used and tip.triggers_used > 0 then
+        lines[#lines + 1] = string.format("本回合剩余触发：%d/%d",
+            tip.triggers_remaining, tip.trigger_limit)
+    end
+    local perk = tip.perk
+    local perk_in_preview = has_preview and tip.preview and tip.preview.kind == "perk" and perk and tip.preview.id == perk.id
+    if perk and perk.desc and perk.desc ~= "" and not perk_in_preview then
+        lines[#lines + 1] = "装备：" .. (perk.name or "") .. " · " .. common.normalize_stat_text(perk.desc)
+    elseif not has_preview and tip.keyword_hint and tip.keyword_hint ~= "" then
+        lines[#lines + 1] = common.normalize_stat_text(tip.keyword_hint)
+    end
+    return lines
+end
+-- END SOLO SINGLE ROOT
+
 local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset
     -- BEGIN SOLO SINGLE ROOT
     , coach, battle_tip, battle_x
@@ -676,19 +709,8 @@ local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset
     -- BEGIN SOLO SINGLE ROOT
     solo_style = true
     if tip then
-        lines = tooltip_layout.lines(tip, has_preview)
-        local rows = 0
-        for _, line in ipairs(lines) do
-            rows = rows + tooltip_layout.rows(line, 18.2)
-        end
-        body_h = math.max(28, rows * 21 + 7)
-        if has_preview then
-            -- The 210-wide preview column holds about 14 full-width characters at 14 px.
-            local preview_rows = tooltip_layout.rows(common.normalize_stat_text(tip.preview.desc or ""), 14)
-            preview_desc_h = math.max(48, preview_rows * 19 + 10)
-        end
-        local preview_h = 72 + preview_desc_h - 48
-        height = 58 + body_h + (has_preview and (4 + preview_h) or 0) + 8
+        lines = tooltip_text(tip, has_preview)
+        body_h, preview_desc_h, height = tooltip_layout.measure(lines, tip.preview)
         if battle_tip then
             x = clamp(battle_x or 0, -466, 466)
             y = math.min(252 - height / 2, math.max(10 + height / 2, 136))
