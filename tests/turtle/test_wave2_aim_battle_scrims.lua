@@ -212,6 +212,7 @@ local function build_full_mock_root()
     add_all(ov_ch, make_btn("NameCommit"))
 
     local bf_ch = {
+        make_node("PlayerSide"), make_node("EnemySide"),
         make_node("EventText"), make_node("PlayerTag"), make_node("EnemyTag"),
         make_node("EnemyHeartIcon"), make_node("EnemyWinIcon"), make_node("EnemyRoundIcon"),
         make_node("EnemyHeartVal"), make_node("EnemyWinVal"), make_node("EnemyRoundVal"),
@@ -768,9 +769,10 @@ do
     eq(node("TopHud/BtnStandingsHit").active, false, "CP3: TopHud/BtnStandings hidden in battle")
     eq(node("TopHud/BtnLobbyHit").active, true, "CP3: TopHud/BtnLobby active as BattleMenu trigger")
 
-    -- 3b. Arena HUD: FIXED right frame, NO fabricated enemy hearts/wins, real round only!
-    eq(node("TopHud/LivesBg").x, 372, "CP3: Arena right HUD frame fixed at X=+372")
-    eq(node("TopHud/LivesBg").w, 496, "CP3: Arena right HUD frame fixed W=496")
+    -- Unknown opponent statistics leave room for a compact, right-aligned identity strip.
+    local arena_strip = node("TopHud/LivesBg")
+    eq(arena_strip.x + arena_strip.w / 2, 628, "CP3: Arena strip retains its right margin")
+    assert(arena_strip.w < 320, "CP3: unknown enemy statistics do not reserve empty columns")
     eq(node("BattleFront/EnemyHeartIcon").visible, false, "CP3: Arena hides enemy heart icon")
     eq(node("BattleFront/EnemyHeartVal").visible, false, "CP3: Arena hides enemy heart val")
     eq(node("BattleFront/EnemyWinIcon").visible, false, "CP3: Arena hides enemy win icon")
