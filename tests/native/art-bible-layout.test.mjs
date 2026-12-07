@@ -531,6 +531,12 @@ test('Turtle Baton 2 preserves 13-slot PortraitPool, 44L Tooltip, Z-order bases,
       }
       assert.equal(at(layout, `${prefix}Shine`), undefined, `${label} ${prefix}Shine must stay reclaimed`);
     }
+    for (const [suffix, colour, image] of [['Rim', '#FFFFFF', 106005], ['Lip', '#080000', 106003], ['Bg', '#FF6900', 106001]]) {
+      const plate = at(overlay, `Stage2/SettlementFront/BtnNextRound${suffix}`);
+      assert.equal(plate.colour, colour, `${label} Stage2/SettlementFront/BtnNextRound${suffix} color`);
+      assert.equal(plate.image, image, `${label} Stage2/SettlementFront/BtnNextRound${suffix} material`);
+    }
+    assert.equal(at(overlay, 'Stage2/SettlementFront/BtnNextRoundShine'), undefined, `${label} BtnNextRoundShine must stay reclaimed`);
   }
 });
 

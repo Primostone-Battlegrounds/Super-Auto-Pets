@@ -513,7 +513,11 @@ function M.render_hud(stage, vm)
         end
 
         local wico, wval = opt(hud, "WinsIcon"), hud:GetChild("WinsVal")
-        if wico then wico:SetAnchoredPosition(-355, -1); ivis(wico, true) end
+        if wico then
+            wico:SetAnchoredPosition(-355, -1)
+            wico.imageColor = has_rim and common.hex("#D48200") or C.white
+            ivis(wico, true)
+        end
         wval:SetAnchoredPosition(-300, -1); wval:SetSizeDelta(76, 44); ivis(wval, true)
         pcall(function() wval.fontColor = val_col end)
         wval.text = h.wins_unknown and "—" or (h.mode == "arena"
@@ -530,6 +534,15 @@ function M.render_hud(stage, vm)
     end
 
     local has_standings = h.mode ~= "arena"
+    if in_shop then
+        local codex_x = has_standings and 346 or 482
+        common.set_btn_rect(hud, "BtnCodex", codex_x, -1, 50, 50)
+        common.apply_btn_style(hud, "BtnCodex", C.orange_flat, C.battle_ink)
+        common.set_btn_rect(hud, "BtnStandings", 443, -1, 128, 50)
+        common.apply_btn_style(hud, "BtnStandings", C.orange_flat, C.battle_ink)
+        common.set_btn_rect(hud, "BtnSettings", 540, -1, 50, 50)
+        common.apply_btn_style(hud, "BtnSettings", C.orange_flat, C.battle_ink)
+    end
     common.set_btn_vis(hud, "BtnStandings", in_shop and has_standings)
     if in_shop and has_standings then
         local my_rank = h.place

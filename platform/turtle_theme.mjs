@@ -251,6 +251,28 @@ export const PALETTE = {
   nameTitleBg: '#263C4A',
   namePreviewBg: '#101C0E',
 
+  // R08 Battle VS pills, R10/R11 dark-navy settlement & standings, R13 tier unlock
+  battleVsLeftInk: '#007CC4',
+  battleVsRightInk: '#DC4A0A',
+  settleScrim: '#07131E',
+  settleNavy: '#0E2638',
+  settleDrawer: '#0B1F32',
+  settleHeader: '#123A5C',
+  settlePill: '#173A56',
+  settleSlotEmpty: '#0B1D2E',
+  settleBtnSec: '#1B4970',
+  settleBtnAzure: '#1B7CC4',
+  settleSubText: '#B8D6EE',
+  rowSelfSap: '#FF6900',
+  rowSelfBadge: '#C44B00',
+  rowAliveSap: '#1B8AE6',
+  rowAliveBadge: '#12538C',
+  rowOutSap: '#455463',
+  rowOutBadge: '#2F3B47',
+  rowOutInk: '#C8D4E0',
+  tierUnlockGlow: '#00E5FF',
+  tierUnlockScrim: '#060D14',
+
   // VFX & floating popups
   vfxGold: '#FFE234',
   vfxGlow: '#FFE85C',
