@@ -1821,15 +1821,11 @@ local function wire_all()
     -- BEGIN FRIEND DUEL
     on_click("ShopFront/BtnCtxPrimaryHit", function()
         local sel = raw_client.shop_ctrl and raw_client.shop_ctrl.selection
-        if not sel then return end
-        local vm = app.view_model()
-        local shop_vm = vm and vm.shop
+        local shop_vm = sel and app.view_model().shop
         if not shop_vm then return end
         if sel.kind == "food" then
             local fo = shop_vm.foods and shop_vm.foods[sel.index]
-            if fo and not fo.empty and fo.auto_target then
-                app.feed_food(sel.index, nil)
-            end
+            if fo and not fo.empty and fo.auto_target then app.feed_food(sel.index, nil) end
         elseif sel.kind == "pet" or sel.kind == "reward" then
             local offer = (sel.kind == "reward" and shop_vm.rewards or shop_vm.pets)[sel.index]
             if not offer or offer.empty then return end

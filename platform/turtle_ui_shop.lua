@@ -1366,6 +1366,20 @@ local function restore_freeze_icon(node, frozen, is_food)
     ivis(node, frozen == true)
 end
 
+local function render_reward_icon(card, frozen, free)
+    local icon = opt(card, "CoinIcon")
+    if not icon then return end
+    if frozen then
+        restore_freeze_icon(icon, true, false)
+        return
+    end
+    icon:SetImage(Enum.ImageSource.StaticReference, common.ICON_ID.coin)
+    icon:SetAnchoredPosition(38, 58)
+    icon:SetSizeDelta(18, 18)
+    icon.imageColor = C.white
+    ivis(icon, not free)
+end
+
 local function style_food_pager(shop_front, coach, food_offset, has_more_foods)
     local label = shop_front:GetChild("BtnFoodNextLabel")
     ivis(label, has_more_foods)
@@ -1523,18 +1537,7 @@ function M.render(stage, pool, vm, opts)
                 or string.format(" 奖励 %d", rw_cost)
         end
         ivis(tag, true)
-        local coin = opt(rw_card, "CoinIcon")
-        if coin then
-            if rw.frozen then
-                restore_freeze_icon(coin, true, false)
-            else
-                coin:SetImage(Enum.ImageSource.StaticReference, common.ICON_ID.coin)
-                coin:SetAnchoredPosition(38, 58)
-                coin:SetSizeDelta(18, 18)
-                coin.imageColor = C.white
-                ivis(coin, not rw_free)
-            end
-        end
+        render_reward_icon(rw_card, rw.frozen, rw_free)
         show_slot_stats(rw_card, true); apply_badge_geom(rw_card, SLOT_BADGE_GEOM)
         common.set_stat_val(rw_card:GetChild("AtkVal"), rw.attack or 1)
         common.set_stat_val(rw_card:GetChild("HpVal"), rw.health or 1)
