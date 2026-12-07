@@ -1,6 +1,7 @@
 -- Shop view renderer, click/drag interaction controller, 3-step novice coach highlights,
 -- near-object compact Tooltip, cardless stone stepping pads & native shop micro-animation driver.
 local common = require("turtle_ui_common")
+local markers = require("turtle_ui_markers")
 local shop_juice = require("turtle_shop_juice")
 -- BEGIN SOLO SINGLE ROOT
 local petpedia = require("turtle_petpedia")
@@ -536,7 +537,7 @@ function M.render_hud(stage, vm)
             wico.imageColor = has_rim and common.hex("#D48200") or C.white
             ivis(wico, true)
         end
-        common.draw_win_cup(hud, "WinsIcon", -355, -1, true)
+        markers.draw_win_cup(hud, "WinsIcon", -355, -1, true)
         wval:SetAnchoredPosition(-300, -1); wval:SetSizeDelta(76, 44); ivis(wval, true)
         pcall(function() wval.fontColor = C.ink end)
         wval.text = h.wins_unknown and "—" or (h.mode == "arena"
@@ -1339,29 +1340,6 @@ function M.food_slot_count(foods)
     return count
 end
 
--- The native text renderer supports solid dots and ideographic space. Each row is
--- centred in the same white square; the narrow dot artwork is distinct from level/XP.
-local SHELF_DICE = {"●", "●　\n　●", "●　　\n●\n　　●", "●　●\n●　●", "●　●\n●\n●　●", "●　●\n●　●\n●　●"}
-
-local function render_price_pill(lbl, coin_ico, cost, is_coach, die, tier)
-    local n = tonumber(cost)
-    local is_free = n ~= nil and n <= 0
-    if lbl then
-        pcall(function() lbl.bgColor = is_coach and C.price_coach or C.price_bg; lbl.fontColor = C.ink end)
-        lbl.text = is_free and "免费" or string.format("%d ", n or 3)
-        if die and n and n > 0 and n ~= 3 then lbl.text = string.format("%d币", n) end
-        ivis(lbl, not die or n ~= 3)
-    end
-    if die then
-        die:SetAnchoredPosition(-30, 54); die:SetSizeDelta(34, 34)
-        die.fontSize, die.minimumFontSize, die.enableOutline = 9, 9, false
-        die.bgColor, die.fontColor = C.white, C.ink
-        die.text = SHELF_DICE[tonumber(tier)] or SHELF_DICE[1]
-        ivis(die, true)
-    end
-    if coin_ico then ivis(coin_ico, not is_free) end
-end
-
 -- R4 Freeze Fidelity: encase frozen shop pets & foods in 3D faceted translucent ice cube (105020).
 -- Symmetric with turtle_ui_battle.lua's apply_perk_icon reuse of Offer1..5/FreezeIcon.
 local function restore_freeze_icon(node, frozen, is_food)
@@ -1507,13 +1485,7 @@ function M.render(stage, pool, vm, opts)
         if active then
             card:GetChild("Hit"):SetActive(true)
             frame.imageColor = pad_col
-            local tl, tr = card:GetChild("TopLeft"), card:GetChild("TopRight")
-            tl:SetAnchoredPosition(-32, 58); tl:SetSizeDelta(36, 34)
-            tr:SetAnchoredPosition(28, 58); tr:SetSizeDelta(48, 34)
-            local t_txt, t_col = common.tier_badge_info(offer.tier)
-            pcall(function() tl.bgColor = t_col; tl.fontColor = C.cream end)
-            ivis(tl, true); tl.text = t_txt
-            render_price_pill(tr, opt(card, "CoinIcon"), offer.cost, is_coach, shelf_sign and tl, offer.tier)
+            markers.pet_tags(card, offer, is_coach, shelf_sign, C)
             restore_freeze_icon(opt(card, "FreezeIcon"), offer.frozen, false)
             show_slot_stats(card, true); apply_badge_geom(card, SLOT_BADGE_GEOM)
             common.set_stat_val(card:GetChild("AtkVal"), offer.attack or 1)
@@ -1571,7 +1543,7 @@ function M.render(stage, pool, vm, opts)
             local pad_col, pad_w, pad_h, is_coach = rest_pad_style(vm, shop_vm, "food", i, food_offset, 0)
             frame:SetAnchoredPosition(x, sy - 22); frame:SetSizeDelta(pad_w, pad_h)
             frame.imageColor = pad_col
-            render_price_pill(card:GetChild("TopRight"), opt(card, "CoinIcon"), offer.cost, is_coach, opt(card, "TierDie"), offer.tier)
+            markers.price(card:GetChild("TopRight"), opt(card, "CoinIcon"), offer.cost, is_coach, opt(card, "TierDie"), offer.tier, C)
             restore_freeze_icon(opt(card, "FreezeIcon"), offer.frozen, true)
             pool.place("food_" .. i, offer.art_id, "food", x, sy + 10, {scale = 2.05, mirrored = false})
         end

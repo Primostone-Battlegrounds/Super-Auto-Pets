@@ -1,6 +1,7 @@
 -- Battle view renderer, dual-biome split stage, faint ghost dissolve, splash arcs,
 -- and borderless floating popup driver (Direction B).
 local common = require("turtle_ui_common")
+local markers = require("turtle_ui_markers")
 
 local M = {}
 
@@ -459,7 +460,7 @@ local function render_battle_huds(stage, battle_front, vm, bvm)
         else
             ivis(w_ico, false); ivis(w_val, false)
         end
-        common.draw_win_cup(top_hud, "WinsIcon", -524, -644, not p_wins_unk)
+        markers.draw_win_cup(top_hud, "WinsIcon", -524, -644, not p_wins_unk)
     end
 
     local capacity = math.max(p_max_lives, p_lives or 0)
@@ -524,7 +525,7 @@ local function render_battle_huds(stage, battle_front, vm, bvm)
         ivis(ew_ico, show_e_wins)
         if show_e_wins then ew_ico:SetAnchoredPosition(444, -322) end
     end
-    common.draw_win_cup(battle_front, "EnemyWinIcon", 444, -322, show_e_wins)
+    markers.draw_win_cup(battle_front, "EnemyWinIcon", 444, -322, show_e_wins)
     if er_ico then
         ivis(er_ico, true); er_ico:SetAnchoredPosition(538, -322)
     end

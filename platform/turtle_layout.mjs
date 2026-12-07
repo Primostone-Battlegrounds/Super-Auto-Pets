@@ -12,7 +12,7 @@ import {
   btnIconOrange,
   btnOrange,
   btnSecondary,
-  container,
+  container, cupParts, shelfDie, shopShelfSign,
   hit,
   img,
   pillFlat,
@@ -261,14 +261,6 @@ function buildPortraitPool() {
 // Native flat-double master; compact labels and icon actions use 3 px seams.
 const compactAction = { flatDouble: true, whiteBorder: 3, blackBorder: 3 };
 
-function cupParts(name, x, y) {
-  return [
-    img(name + 'Handles', [x, y + 3], [27, 13], '#C77D00', IMG.ring),
-    img(name + 'Foot', [x, y - 6], [15, 10], '#C77D00', IMG.triangle),
-    img(name, [x, y + 3], [18, 13], '#F9B921', IMG.smallRoundedSquare),
-  ];
-}
-
 function buildTopHud(projectShopTier) {
   // Parent at (0, +322); child local y = StageY - 322
   const tier = LAYOUT_COORDS.shopTier;
@@ -277,7 +269,7 @@ function buildTopHud(projectShopTier) {
   const pillH = projectShopTier ? 50 : 52;
   const pillRimH = 56;
   return container('TopHud', [0, 322], [1280, 56], [
-    // Paint the extended round/tier plate before either value. The first bank has five images and two text slots.
+    // Paint the extended round/tier plate before either value.
     ...(projectShopTier ? [img('GoldRim', [-570, -1], [106, pillRimH], PALETTE.hudPillBorder, IMG.roundedPlateMd)] : []),
     img('GoldBg', [-570, -1], [projectShopTier ? 100 : 104, pillH], pillFill, pillPlate),
     img('GoldIcon', [-600, -1], [30, 30], '#FFFFFF', IMG.coin),
@@ -406,12 +398,6 @@ function makeTeamSlot(i) {
   ], { visible: false });
 }
 
-function shelfDie(name) {
-  return txt(name, [-30, 54], [34, 34], '●', 9, '#211D19', {
-    background: '#FFFEF8', minFontSize: 9, backgroundOpacity: 1,
-  });
-}
-
 function makeOfferSlot(i, soloPresentation) {
   const x = LAYOUT_COORDS.shopOfferX[i - 1];
   const y = LAYOUT_COORDS.shopShelfY;
@@ -520,12 +506,7 @@ function buildShopFront(soloPresentation = false) {
     })
     : pillFlat(name, position, size, label, PALETTE.secondaryCream, PALETTE.orangeInk, 16, opts);
   return container('ShopFront', [0, 0], [1280, 720], [
-    ...(soloPresentation ? [
-      img('ShelfPost', [-490, -137], [11, 55], PALETTE.woodSignPost, IMG.rect),
-      img('ShelfArrow', [-451, -106], [31, 24], PALETTE.woodSignFill, IMG.triangle, { rotation: -90 }),
-      txt('ShelfSign', [-492, -106], [70, 31], 'Shop', 17, PALETTE.woodSignInk, { bold: true, background: PALETTE.woodSignFill }),
-    ] : []),
-    // Decorative wooden "战斗" sign label.
+    ...(soloPresentation ? shopShelfSign() : []),
     txt('FrontSign', [282, 137], [84, 34], '战斗', 16, PALETTE.woodSignInk),
     ...auxiliary('BtnFoodNext', [454, soloPresentation ? -32 : -44], [116, 34], '切换食物 ›', {
       txtOpts: { visible: false },

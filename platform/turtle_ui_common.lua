@@ -713,15 +713,6 @@ M.LIFE_HEART_SLOTS, M.LIFE_HEART_SIZE, M.LIFE_HEART_PITCH = 5, 18, 22
 local C_WHITE = M.hex("#FFFFFF", 255)
 local C_HEART_ON, C_HEART_OFF = M.hex(M.THEME.heart_on), M.hex(M.THEME.heart_off)
 
-function M.draw_win_cup(parent, name, x, y, visible)
-    local handles, foot, bowl = M.opt_child(parent, name .. "Handles"), M.opt_child(parent, name .. "Foot"), M.opt_child(parent, name)
-    if not handles or not foot or not bowl then return end
-    handles:SetAnchoredPosition(x, y + 3); foot:SetAnchoredPosition(x, y - 6); bowl:SetAnchoredPosition(x, y + 3)
-    if bowl.SetImage and Enum and Enum.ImageSource then bowl:SetImage(Enum.ImageSource.StaticReference, 106003) end
-    bowl:SetSizeDelta(18, 13); bowl.imageColor = M.hex("#F9B921")
-    M.set_img_vis(handles, visible); M.set_img_vis(foot, visible); M.set_img_vis(bowl, visible)
-end
-
 function M.apply_heart_sprite(node, filled)
     if not node then return end
     if node.SetImage and Enum and Enum.ImageSource then

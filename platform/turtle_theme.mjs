@@ -328,6 +328,28 @@ export const PALETTE = {
 
 export const textHeight = (fontSize, lines = 1) => Math.ceil(1.5 * fontSize * lines) + 10;
 
+export function cupParts(name, x, y) {
+  return [
+    img(name + 'Handles', [x, y + 3], [27, 13], '#C77D00', IMG.ring),
+    img(name + 'Foot', [x, y - 6], [15, 10], '#C77D00', IMG.triangle),
+    img(name, [x, y + 3], [18, 13], '#F9B921', IMG.smallRoundedSquare),
+  ];
+}
+
+export function shelfDie(name) {
+  return txt(name, [-30, 54], [34, 34], '●', 9, '#211D19', {
+    background: '#FFFEF8', minFontSize: 9, backgroundOpacity: 1,
+  });
+}
+
+export function shopShelfSign() {
+  return [
+    img('ShelfPost', [-490, -137], [11, 55], PALETTE.woodSignPost, IMG.rect),
+    img('ShelfArrow', [-451, -106], [31, 24], PALETTE.woodSignFill, IMG.triangle, { rotation: -90 }),
+    txt('ShelfSign', [-492, -106], [70, 31], 'Shop', 17, PALETTE.woodSignInk, { bold: true, background: PALETTE.woodSignFill }),
+  ];
+}
+
 export function container(name, position, size, children = [], opts = {}) {
   return { name, kind: 'container', position, size, children, ...opts };
 }
