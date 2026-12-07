@@ -645,7 +645,7 @@ local function tooltip_anchor(shop_vm, food_offset, height
         end
         return right_x, right_y, height
     end
-    do return tooltip_layout.shelf_anchor(x, shop_vm.team_slots, height, body_h, preview_h) end
+    do return tooltip_layout.shelf_anchor(x, shop_vm.team_slots, height, body_h, preview_h, M.food_slot_count(shop_vm.foods) > 2) end
     -- END SOLO SINGLE ROOT
     -- BEGIN LEGACY OVERLAY
     if food and shop_vm.team_size > 0 and not shop_vm.foods[i].auto_target then
@@ -1335,7 +1335,7 @@ function M.clear_drag_preview(stage, pool, vm, opts)
 end
 
 function M.food_slot_count(foods)
-    local count = #foods
+    local count = foods and #foods or 0
     while count > 2 and foods[count].empty do count = count - 1 end
     return count
 end
