@@ -654,25 +654,25 @@ local function tooltip_text(tip, has_preview)
     raw_desc = common.normalize_stat_text(raw_desc)
     if not is_food and trigger ~= "" then
         local stripped = common.strip_leading_trigger(raw_desc, trigger)
-        lines[#lines + 1] = "<b>" .. trigger .. " →</b> " .. stripped
+        lines[#lines + 1] = trigger .. " → " .. stripped
     elseif raw_desc ~= "" then
         lines[#lines + 1] = raw_desc
     end
     if tip.live_preview and tip.live_preview ~= "" then
-        lines[#lines + 1] = "<color=#6B7280>" .. common.normalize_stat_text(tip.live_preview) .. "</color>"
+        lines[#lines + 1] = common.normalize_stat_text(tip.live_preview)
     end
     if tip.trigger_exhausted then
-        lines[#lines + 1] = "<color=#6B7280>本回合触发次数已用完</color>"
+        lines[#lines + 1] = "本回合触发次数已用完"
     elseif tip.triggers_remaining and tip.triggers_used and tip.triggers_used > 0 then
-        lines[#lines + 1] = string.format("<color=#6B7280>本回合剩余触发：%d/%d</color>",
+        lines[#lines + 1] = string.format("本回合剩余触发：%d/%d",
             tip.triggers_remaining, tip.trigger_limit)
     end
     local perk = tip.perk
     local perk_in_preview = has_preview and tip.preview and tip.preview.kind == "perk" and perk and tip.preview.id == perk.id
     if perk and perk.desc and perk.desc ~= "" and not perk_in_preview then
-        lines[#lines + 1] = "<b>装备：" .. (perk.name or "") .. "</b> · " .. common.normalize_stat_text(perk.desc)
+        lines[#lines + 1] = "装备：" .. (perk.name or "") .. " · " .. common.normalize_stat_text(perk.desc)
     elseif not has_preview and tip.keyword_hint and tip.keyword_hint ~= "" then
-        lines[#lines + 1] = "<color=#6B7280>" .. common.normalize_stat_text(tip.keyword_hint) .. "</color>"
+        lines[#lines + 1] = common.normalize_stat_text(tip.keyword_hint)
     end
     return lines
 end
@@ -702,12 +702,16 @@ local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset
         lines = tooltip_text(tip, has_preview)
         local rows = 0
         for _, line in ipairs(lines) do
-            local plain = line:gsub("<[^>]+>", "")
             local width = 0
-            for _, cp in utf8.codes(plain) do width = width + (cp < 128 and 0.52 or 1) end
+            -- Count UTF-8 leading bytes. Restricted Lua hosts may omit the utf8 library.
+            for i = 1, #line do
+                local byte = line:byte(i)
+                if byte < 128 then width = width + 0.52
+                elseif byte >= 192 then width = width + 1 end
+            end
             rows = rows + math.max(1, math.ceil(width / 18.2))
         end
-        body_h = math.max(24, rows * 21 + 6)
+        body_h = math.max(28, rows * 21 + 7)
         local preview_h = has_preview and 72 or 0
         height = 58 + body_h + (has_preview and (4 + preview_h) or 0) + 8
         if battle_tip then
@@ -774,10 +778,10 @@ local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset
     local cico, cval = opt(tip_box, "TipCoinIcon"), opt(tip_box, "TipCoinVal")
 
     if solo_style then
-        common.set_ui_text(hdr, tip.name or "", "value")
+        common.set_ui_text(hdr, tip.name or "")
         pcall(function() hdr.fontColor = C.tip_title end)
         hdr:SetAnchoredPosition(has_price and -4 or 0, top - 19)
-        if hdr.SetSizeDelta then hdr:SetSizeDelta(has_price and 168 or 196, 26) end
+        if hdr.SetSizeDelta then hdr:SetSizeDelta(has_price and 168 or 196, 32) end
         ivis(hdr, true)
         if tval then
             local show_lv = not is_food and tip.level ~= nil and (is_team or battle_tip ~= nil)
@@ -795,16 +799,16 @@ local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset
             if is_free then
                 if cval then
                     cval:SetAnchoredPosition(116, top - 19)
-                    if cval.SetSizeDelta then cval:SetSizeDelta(48, 24) end
-                    common.set_ui_text(cval, "免费", "value")
+                    if cval.SetSizeDelta then cval:SetSizeDelta(48, 26) end
+                    common.set_ui_text(cval, "免费")
                 end
             else
                 if cico then cico:SetAnchoredPosition(is_team and 90 or 94, top - 19) end
                 if cval then
                     cval:SetAnchoredPosition(is_team and 121 or 125, top - 19)
-                    if cval.SetSizeDelta then cval:SetSizeDelta(40, 24) end
+                    if cval.SetSizeDelta then cval:SetSizeDelta(40, 26) end
                     local label = is_team and ("+" .. tostring(price)) or tostring(price)
-                    common.set_ui_text(cval, label, "value")
+                    common.set_ui_text(cval, label)
                 end
             end
         end
