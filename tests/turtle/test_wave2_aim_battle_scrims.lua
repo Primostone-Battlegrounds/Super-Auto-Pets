@@ -541,7 +541,7 @@ do
     local expected_ids = {
         SkillGlow1 = 106056, SkillGlow2 = 106056, ImpactOuter = 100005, ImpactInner = 100004,
         ProjTrail = 106091, ProjCore = 100002, Dust1 = 100002, Dust2 = 100002,
-        EnemyHeartIcon = 103102, EnemyWinIcon = 105114, EnemyRoundIcon = 103139,
+        EnemyHeartIcon = 100186, EnemyWinIcon = 105114, EnemyRoundIcon = 103139,
         BtnPrevIcon = 100104, BtnPauseIcon = 101019, BtnNextIcon = 100174, BtnSkipIcon = 101045,
     }
     for name, eid in pairs(expected_ids) do

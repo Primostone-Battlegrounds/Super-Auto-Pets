@@ -12,7 +12,7 @@ import {
   btnIconOrange,
   btnOrange,
   btnSecondary,
-  container,
+  container, cupParts, shelfDie, shopShelfSign,
   hit,
   img,
   pillFlat,
@@ -269,7 +269,7 @@ function buildTopHud(projectShopTier) {
   const pillH = projectShopTier ? 50 : 52;
   const pillRimH = 56;
   return container('TopHud', [0, 322], [1280, 56], [
-    // Paint the extended round/tier plate before either value. The first bank has five images and two text slots.
+    // Paint the extended round/tier plate before either value.
     ...(projectShopTier ? [img('GoldRim', [-570, -1], [106, pillRimH], PALETTE.hudPillBorder, IMG.roundedPlateMd)] : []),
     img('GoldBg', [-570, -1], [projectShopTier ? 100 : 104, pillH], pillFill, pillPlate),
     img('GoldIcon', [-600, -1], [30, 30], '#FFFFFF', IMG.coin),
@@ -283,7 +283,7 @@ function buildTopHud(projectShopTier) {
 
     ...(projectShopTier ? [img('WinsRim', [-317, -1], [120, pillRimH], PALETTE.hudPillBorder, IMG.roundedPlateMd)] : []),
     img('WinsBg', [-317, -1], [projectShopTier ? 114 : 122, pillH], pillFill, pillPlate),
-    img('WinsIcon', [-355, -1], [26, 26], projectShopTier ? '#D48200' : '#FFFFFF', IMG.winMark),
+    ...(projectShopTier ? cupParts('WinsIcon', -355, -1) : [img('WinsIcon', [-355, -1], [26, 26], '#FFFFFF', IMG.winMark)]),
     txt('WinsVal', [-300, -1], [76, 44], '0/10', projectShopTier ? 22 : 23, PALETTE.inkText),
 
     ...(projectShopTier ? [img('LivesRim', [-447, -1], [120, pillRimH], PALETTE.hudPillBorder, IMG.roundedPlateMd)] : []),
@@ -398,31 +398,31 @@ function makeTeamSlot(i) {
   ], { visible: false });
 }
 
-function makeOfferSlot(i) {
+function makeOfferSlot(i, soloPresentation) {
   const x = LAYOUT_COORDS.shopOfferX[i - 1];
   const y = LAYOUT_COORDS.shopShelfY;
   const [hw, hh] = LAYOUT_COORDS.shopOfferHitSize;
   return container(`Offer${i}`, [x, y], [hw, hh], [
-    txt('TopLeft', [-32, 58], [36, 34], '★1', 16, PALETTE.creamText, {
+    txt('TopRight', [28, 58], [48, 34], '3 ', 16, PALETTE.priceInk, { align: 'right', background: PALETTE.priceGold, backgroundOpacity: 0.96 }),
+    soloPresentation ? shelfDie('TopLeft') : txt('TopLeft', [-32, 58], [36, 34], '★1', 16, PALETTE.creamText, {
       background: PALETTE.tierOneBadge, backgroundOpacity: 0.94,
       outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 0.9,
     }),
-    txt('TopRight', [28, 58], [48, 34], '3 ', 16, PALETTE.priceInk, { align: 'right', background: PALETTE.priceGold, backgroundOpacity: 0.96 }),
-    img('CoinIcon', [14, 58], [18, 18], '#FFFFFF', IMG.coin),
+    ...(soloPresentation ? [] : [img('CoinIcon', [14, 58], [18, 18], '#FFFFFF', IMG.coin)]),
     img('FreezeIcon', [0, 8], [96, 96], PALETTE.freezeTint, IMG.iceCube, { opacity: 0.72, visible: false }),
     ...shopStatBadges('2', '2'),
     hit('Hit', [0, 0], [hw, hh]),
   ], { visible: false });
 }
 
-function makeFoodSlot(i) {
+function makeFoodSlot(i, soloPresentation) {
   const x = LAYOUT_COORDS.shopFoodX[i - 1];
   const y = LAYOUT_COORDS.shopShelfY;
   const [hw, hh] = LAYOUT_COORDS.shopOfferHitSize;
   return container(`Food${i}`, [x, y], [hw, hh], [
     img('FreezeIcon', [0, 10], [88, 88], PALETTE.freezeTint, IMG.iceCube, { opacity: 0.72, visible: false }),
     txt('TopRight', [28, 58], [48, 34], '3 ', 16, PALETTE.priceInk, { align: 'right', background: PALETTE.priceGold, backgroundOpacity: 0.96 }),
-    img('CoinIcon', [14, 58], [18, 18], '#FFFFFF', IMG.coin),
+    soloPresentation ? shelfDie('TierDie') : img('CoinIcon', [14, 58], [18, 18], '#FFFFFF', IMG.coin),
     hit('Hit', [0, 0], [hw, hh]),
   ], { visible: false });
 }
@@ -506,7 +506,7 @@ function buildShopFront(soloPresentation = false) {
     })
     : pillFlat(name, position, size, label, PALETTE.secondaryCream, PALETTE.orangeInk, 16, opts);
   return container('ShopFront', [0, 0], [1280, 720], [
-    // Decorative wooden "战斗" sign label.
+    ...(soloPresentation ? shopShelfSign() : []),
     txt('FrontSign', [282, 137], [84, 34], '战斗', 16, PALETTE.woodSignInk),
     ...auxiliary('BtnFoodNext', [454, soloPresentation ? -32 : -44], [116, 34], '切换食物 ›', {
       txtOpts: { visible: false },
@@ -592,9 +592,9 @@ function buildBattleFront(soloPresentation = false) {
     // Fixed bottom-left / bottom-right Battle HUD (independent aligned columns, ZERO space-padding)
     txt('PlayerTag', [-218, hy], [176, 36], '我方阵容', 16, PALETTE.creamText, { align: 'right' }),
     txt('EnemyTag', [232, hy], [196, 36], '镜像战队', 16, PALETTE.creamText, { align: 'left' }),
-    img('EnemyHeartIcon', [358, hy], [22, 22], '#FFFFFF', IMG.heart, { visible: false }),
+    img('EnemyHeartIcon', [358, hy], [18, 18], PALETTE.heartOn, IMG.heartMono, { visible: false }),
     txt('EnemyHeartVal', [394, hy], [44, 34], '', 17, PALETTE.creamText, { align: 'left', visible: false }),
-    img('EnemyWinIcon', [444, hy], [22, 22], '#FFFFFF', IMG.winMark, { visible: false }),
+    ...(soloPresentation ? cupParts('EnemyWinIcon', 444, hy) : [img('EnemyWinIcon', [444, hy], [22, 22], '#FFFFFF', IMG.winMark, { visible: false })]),
     txt('EnemyWinVal', [482, hy], [50, 34], '', 17, PALETTE.creamText, { align: 'left', visible: false }),
     img('EnemyRoundIcon', [538, hy], [22, 22], '#FFFFFF', IMG.hourglass, { visible: false }),
     txt('EnemyRoundVal', [578, hy], [54, 34], '', 17, PALETTE.creamText, { align: 'left', visible: false }),
@@ -908,7 +908,7 @@ function buildStandingsTable() {
         background: PALETTE.hudBadgeBg, backgroundOpacity: 1, visible: false,
       }),
       txt(`Row${i}Text`, [-122, ry], [190, 44], '', 18, PALETTE.inkText, { align: 'left', visible: false }),
-      img(`Row${i}Heart`, [198, ry], [22, 22], '#FFFFFF', IMG.heart, { visible: false }),
+      img(`Row${i}Heart`, [198, ry], [22, 22], PALETTE.heartOn, IMG.heartMono, { visible: false }),
       txt(`Row${i}Life`, [250, ry], [74, 34], '', 16, PALETTE.inkText, { align: 'left', visible: false }),
       img(`Row${i}Trophy`, [111, ry], [22, 22], '#FFFFFF', IMG.winMark, { visible: false }),
       txt(`Row${i}Wins`, [143, ry], [40, 34], '', 16, PALETTE.inkText, { visible: false }),
@@ -942,20 +942,20 @@ export function buildTurtleLayout(interfaceName, scriptName, { friendDuel, forma
     buildLobbyFront(enableFriendDuel, soloPresentation),
     container('TeamFront', [0, 0], [1280, 720], [1, 2, 3, 4, 5].map(makeTeamSlot), { visible: false, active: false }),
     container('OfferFront', [0, 0], [1280, 720], [
-      ...[1, 2, 3, 4, 5].map(makeOfferSlot),
-      makeFoodSlot(1),
-      makeFoodSlot(2),
+      ...[1, 2, 3, 4, 5].map(i => makeOfferSlot(i, soloPresentation)),
+      makeFoodSlot(1, soloPresentation),
+      makeFoodSlot(2, soloPresentation),
       makeRewardSlot(),
     ], { visible: false, active: false }),
     buildShopFront(soloPresentation),
     buildBattleFront(soloPresentation),
     // Shared cross-page life/summary nodes in Group 1
     txt('WinVal', [-196, 122], [78, 36], '0/10', 19, PALETTE.inkText, { align: 'left', visible: false }),
-    img('Heart1', [-64, 122], [26, 26], '#FFFFFF', IMG.heart, { visible: false }),
-    img('Heart2', [-32, 122], [26, 26], '#FFFFFF', IMG.heart, { visible: false }),
-    img('Heart3', [0, 122], [26, 26], '#FFFFFF', IMG.heart, { visible: false }),
-    img('Heart4', [32, 122], [26, 26], '#FFFFFF', IMG.heart, { visible: false }),
-    img('Heart5', [64, 122], [26, 26], '#FFFFFF', IMG.heart, { visible: false }),
+    img('Heart1', [-64, 122], [26, 26], PALETTE.heartOn, IMG.heartMono, { visible: false }),
+    img('Heart2', [-32, 122], [26, 26], PALETTE.heartOn, IMG.heartMono, { visible: false }),
+    img('Heart3', [0, 122], [26, 26], PALETTE.heartOn, IMG.heartMono, { visible: false }),
+    img('Heart4', [32, 122], [26, 26], PALETTE.heartOn, IMG.heartMono, { visible: false }),
+    img('Heart5', [64, 122], [26, 26], PALETTE.heartOn, IMG.heartMono, { visible: false }),
     txt('Summary', [236, 122], [182, 36], '第 1 轮 本轮阵容', 17, PALETTE.inkMuted, { align: 'left', visible: false }),
   ];
 

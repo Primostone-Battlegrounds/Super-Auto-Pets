@@ -1,6 +1,7 @@
 -- Battle view renderer, dual-biome split stage, faint ghost dissolve, splash arcs,
 -- and borderless floating popup driver (Direction B).
 local common = require("turtle_ui_common")
+local markers = require("turtle_ui_markers")
 
 local M = {}
 
@@ -345,7 +346,7 @@ local function render_life_count(stage, name, index, count, filled, x, width)
         node:SetAnchoredPosition(x + 12 + width / 2, -322); node:SetSizeDelta(width, 36)
         pcall(function() node.fontColor = filled and C_CREAM or C_CREAM_MUTED end)
         node.text = "x" .. tostring(count)
-        common.set_life_heart(stage, index, filled, x, -322, 20)
+        common.set_life_heart(stage, index, filled, x, -322, common.LIFE_HEART_SIZE)
     else
         common.set_life_heart(stage, index, nil)
     end
@@ -459,6 +460,7 @@ local function render_battle_huds(stage, battle_front, vm, bvm)
         else
             ivis(w_ico, false); ivis(w_val, false)
         end
+        markers.draw_win_cup(top_hud, "WinsIcon", -524, -644, not p_wins_unk)
     end
 
     local capacity = math.max(p_max_lives, p_lives or 0)
@@ -474,7 +476,7 @@ local function render_battle_huds(stage, battle_front, vm, bvm)
         for i = 1, common.LIFE_HEART_SLOTS do
             local filled
             if p_lives ~= nil and i <= capacity then filled = i <= p_lives end
-            common.set_life_heart(stage, i, filled, heart_x + (i - 1) * 23, -322, 20)
+            common.set_life_heart(stage, i, filled, heart_x + (i - 1) * common.LIFE_HEART_PITCH, -322, common.LIFE_HEART_SIZE)
         end
     end
 
@@ -523,6 +525,7 @@ local function render_battle_huds(stage, battle_front, vm, bvm)
         ivis(ew_ico, show_e_wins)
         if show_e_wins then ew_ico:SetAnchoredPosition(444, -322) end
     end
+    markers.draw_win_cup(battle_front, "EnemyWinIcon", 444, -322, show_e_wins)
     if er_ico then
         ivis(er_ico, true); er_ico:SetAnchoredPosition(538, -322)
     end
@@ -736,7 +739,7 @@ function M.render(stage, pool, vm, pet_index, idle_clock, allow_inspect)
                     hit:SetActive(allow_inspect == true and (u.health or 0) > 0)
                     local lv = is_enemy and card:GetChild("TopLeft") or card:GetChild("LvPill")
                     lv:SetAnchoredPosition(0, 64); lv:SetSizeDelta(94, 34)
-                    pcall(function() lv.bgColor = C_LV_BG; lv.fontColor = C_LV_GOLD end)
+                    pcall(function() lv.bgColor = C_LV_BG; lv.fontColor = C_LV_GOLD; lv.fontSize = 16; lv.minimumFontSize = 16 end)
                     ivis(lv, true); lv.text = common.level_text(u.level, u.xp)
                     if is_enemy then
                         ivis(opt(card, "CoinIcon"), false)

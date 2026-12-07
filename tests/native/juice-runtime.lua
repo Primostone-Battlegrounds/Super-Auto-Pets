@@ -46,7 +46,7 @@ local function host(file, prefix, source, withTurtleOnline, seed, strict)
                 GetSiblingIndex = function(self) return self.sibling or 1 end,
                 SetSiblingIndex = function(self, idx) self.sibling = idx end,
                 SetAsLastSibling = function(self) self.sibling = 99 end,
-                SetImage = function() end,
+                SetImage = function(self, _, id) self.imageId = id end,
                 AddCursorEventListener = function(self, event, click) self[event] = click end,
                 RemoveCursorEventListener = function(self, event, listener)
                     assert(self[event] == listener, "must remove the registered cursor listener")
@@ -1946,7 +1946,9 @@ for _, mode in ipairs({
                 for i = 1, 5 do
                     local heart = node("Stage/Heart" .. i)
                     assert(heart.visible == true)
-                    assert(heart.imageColor == (i <= filled and 0xffffffff or 0xff9e9386),
+                    assert(heart.imageId == 100186 and heart.w == 18 and heart.h == 18)
+                    assert(heart.x == -447 + (i - 3) * 22 and heart.y == 321)
+                    assert(heart.imageColor == (i <= filled and 0xffe53535 or 0xff9e9386),
                         ("heart %d has the wrong color at %d lives"):format(i, filled))
                 end
             end

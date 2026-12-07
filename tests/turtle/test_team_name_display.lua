@@ -28,7 +28,7 @@ local front = stage:GetChild("BattleFront")
 local tag, opponent = front:GetChild("PlayerTag"), front:GetChild("EnemyTag")
 local heart1, heart5 = stage:GetChild("Heart1"), stage:GetChild("Heart5")
 local wins, summary = stage:GetChild("WinVal"), stage:GetChild("Summary")
-local red, gray = common.hex("#FFFFFF"), common.hex(common.THEME.heart_off)
+local red, gray = common.hex(common.THEME.heart_on), common.hex(common.THEME.heart_off)
 local function left(control) return control.x - control.w / 2 end
 local function right(control) return control.x + control.w / 2 end
 

@@ -358,8 +358,12 @@ local function switch_arena_food_group()
             local expected = names[slot]
             assert(node(path).visible == (expected ~= nil), path .. " visibility in group " .. index)
             if expected then
-                local want_price = expected == "面包屑" and "免费" or "3 "
-                assert(node(path .. "/TopRight").text == want_price, path .. " price in group " .. index)
+                local want_price = expected == "面包屑" and "免费" or ""
+                local price, die = node(path .. "/TopRight"), node(path .. "/TierDie")
+                assert(price.text == want_price and price.visible, path .. " exception price in group " .. index)
+                local _, dots = die.text:gsub("●", "")
+                local real_offer = app.view_model().shop.foods[((index - 1) * 2 + slot - 1) % 3 + 1]
+                assert(die.visible and dots == real_offer.tier, path .. " must show actual tier pips")
             end
         end
         if index == 3 then
@@ -379,9 +383,9 @@ local function switch_arena_food_group()
     local shop = app.view_model().shop
     assert(shop.foods[3].empty, "feeding must consume the third food")
     assert(not label.visible and not hit.active, "a consumed bonus food must hide and disable the switch")
-    assert(node("OfferFront/Food1").visible and node("OfferFront/Food1/TopRight").text == "3 ",
+    assert(node("OfferFront/Food1").visible and node("OfferFront/Food1/TopRight").text == "",
         "consuming the bonus food must restore the first base slot")
-    assert(node("OfferFront/Food2").visible and node("OfferFront/Food2/TopRight").text == "3 ",
+    assert(node("OfferFront/Food2").visible and node("OfferFront/Food2/TopRight").text == "",
         "consuming the bonus food must restore the second base slot")
 
     local gold = shop.gold
@@ -448,7 +452,7 @@ local function skip_empty_arena_food_group()
 
     -- The five-slot cycle still wraps, and Food2 on the next overlapping group is slot 5.
     click(next_food)
-    assert(node("OfferFront/Food1").visible and node("OfferFront/Food1/TopRight").text == "3 ")
+    assert(node("OfferFront/Food1").visible and node("OfferFront/Food1/TopRight").text == "")
     click(next_food)
     assert(not node("OfferFront/Food1").visible and node("OfferFront/Food2").visible and node("OfferFront/Food2/TopRight").text == "免费")
     local attack = app.view_model().shop.team[1].attack
@@ -495,12 +499,12 @@ local function align_even_arena_food_group()
     local first, second = foods[1].name, foods[2].name
 
     for _ = 1, 3 do click(next_food) end
-    assert(node("OfferFront/Food1").visible and node("OfferFront/Food1/TopRight").text == "3 "
+    assert(node("OfferFront/Food1").visible and node("OfferFront/Food1/TopRight").text == ""
         and node("OfferFront/Food2").visible and node("OfferFront/Food2/TopRight").text == "免费")
     sell(2)
     assert(app.view_model().shop.foods[6].id == "bread_crumbs")
-    assert(node("OfferFront/Food1").visible and node("OfferFront/Food1/TopRight").text == "3 "
-        and node("OfferFront/Food2").visible and node("OfferFront/Food2/TopRight").text == "3 ",
+    assert(node("OfferFront/Food1").visible and node("OfferFront/Food1/TopRight").text == ""
+        and node("OfferFront/Food2").visible and node("OfferFront/Food2/TopRight").text == "",
         "five to six slots must preserve access to slot 1")
 
     local tooltip = node("ShopFront/Tooltip")
@@ -520,7 +524,7 @@ local function align_even_arena_food_group()
     assert(not old_tooltip_visible and not foods[2].frozen and not foods[4].frozen,
         "leaving a food page must close its tooltip and block freeze on hidden food")
     click(next_food); click(next_food)
-    assert(node("OfferFront/Food2").visible and node("OfferFront/Food2/TopRight").text == "3 " and not tooltip.visible,
+    assert(node("OfferFront/Food2").visible and node("OfferFront/Food2/TopRight").text == "" and not tooltip.visible,
         "returning to the first page must leave the old selection cleared")
 
     click(next_food); click(next_food)
@@ -536,7 +540,7 @@ local function align_even_arena_food_group()
     assert(app.view_model().shop.foods[4].frozen, "after five to four slots, visible slot 2 must still freeze original slot 4")
 
     click(next_food)
-    assert(node("OfferFront/Food1").visible and node("OfferFront/Food1/TopRight").text == "3 ",
+    assert(node("OfferFront/Food1").visible and node("OfferFront/Food1/TopRight").text == "",
         "five to four slots must preserve access to slot 1")
     select_food(1, 1)
     assert(header.text:gsub("</?b>", ""):find(first, 1, true) == 1)
@@ -548,7 +552,7 @@ end
 
 local function battle_hud_lifecycle()
     local common = require("turtle_ui_common")
-    local red, gray = common.hex("#FFFFFF"), common.hex(common.THEME.heart_off)
+    local red, gray = common.hex(common.THEME.heart_on), common.hex(common.THEME.heart_off)
     local failures, reported = {}, {}
     local function expect(label, actual, expected)
         if actual ~= expected and not reported[label] then

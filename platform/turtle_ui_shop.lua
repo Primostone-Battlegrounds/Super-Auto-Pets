@@ -1,6 +1,7 @@
 -- Shop view renderer, click/drag interaction controller, 3-step novice coach highlights,
 -- near-object compact Tooltip, cardless stone stepping pads & native shop micro-animation driver.
 local common = require("turtle_ui_common")
+local markers = require("turtle_ui_markers")
 local shop_juice = require("turtle_shop_juice")
 -- BEGIN SOLO SINGLE ROOT
 local petpedia = require("turtle_petpedia")
@@ -527,7 +528,7 @@ function M.render_hud(stage, vm)
         local lv_node = opt(hud, "LivesVal")
         if lv_node then lv_node.text = tostring(lives) end
         for i = 1, common.LIFE_HEART_SLOTS do
-            common.set_life_heart(stage, i, i <= lives, -485 + (i - 1) * 19, 321, 20)
+            common.set_life_heart(stage, i, i <= lives, -447 + (i - 3) * common.LIFE_HEART_PITCH, 321, common.LIFE_HEART_SIZE)
         end
 
         local wico, wval = opt(hud, "WinsIcon"), hud:GetChild("WinsVal")
@@ -536,6 +537,7 @@ function M.render_hud(stage, vm)
             wico.imageColor = has_rim and common.hex("#D48200") or C.white
             ivis(wico, true)
         end
+        markers.draw_win_cup(hud, "WinsIcon", -355, -1, true)
         wval:SetAnchoredPosition(-300, -1); wval:SetSizeDelta(76, 44); ivis(wval, true)
         pcall(function() wval.fontColor = C.ink end)
         wval.text = h.wins_unknown and "—" or (h.mode == "arena"
@@ -1338,17 +1340,6 @@ function M.food_slot_count(foods)
     return count
 end
 
-local function render_price_pill(lbl, coin_ico, cost, is_coach)
-    local n = tonumber(cost)
-    local is_free = n ~= nil and n <= 0
-    if lbl then
-        pcall(function() lbl.bgColor = is_coach and C.price_coach or C.price_bg; lbl.fontColor = C.ink end)
-        lbl.text = is_free and "免费" or string.format("%d ", n or 3)
-        ivis(lbl, true)
-    end
-    if coin_ico then ivis(coin_ico, not is_free) end
-end
-
 -- R4 Freeze Fidelity: encase frozen shop pets & foods in 3D faceted translucent ice cube (105020).
 -- Symmetric with turtle_ui_battle.lua's apply_perk_icon reuse of Offer1..5/FreezeIcon.
 local function restore_freeze_icon(node, frozen, is_food)
@@ -1412,7 +1403,7 @@ function M.render(stage, pool, vm, opts)
     common.set_btn_vis(shop_front, "BtnReroll", true)
     common.set_btn_vis(shop_front, "BtnBattle", true)
     local shelf_sign = opt(shop_front, "ShelfSign")
-    if shelf_sign then ivis(shelf_sign, false) end
+    if shelf_sign then ivis(shelf_sign, true) end
 
     local total_foods = M.food_slot_count(shop_vm.foods or {})
     local has_more_foods = total_foods > 2
@@ -1494,13 +1485,7 @@ function M.render(stage, pool, vm, opts)
         if active then
             card:GetChild("Hit"):SetActive(true)
             frame.imageColor = pad_col
-            local tl, tr = card:GetChild("TopLeft"), card:GetChild("TopRight")
-            tl:SetAnchoredPosition(-32, 58); tl:SetSizeDelta(36, 34)
-            tr:SetAnchoredPosition(28, 58); tr:SetSizeDelta(48, 34)
-            local t_txt, t_col = common.tier_badge_info(offer.tier)
-            pcall(function() tl.bgColor = t_col; tl.fontColor = C.cream end)
-            ivis(tl, true); tl.text = t_txt
-            render_price_pill(tr, opt(card, "CoinIcon"), offer.cost, is_coach)
+            markers.pet_tags(card, offer, is_coach, shelf_sign, C)
             restore_freeze_icon(opt(card, "FreezeIcon"), offer.frozen, false)
             show_slot_stats(card, true); apply_badge_geom(card, SLOT_BADGE_GEOM)
             common.set_stat_val(card:GetChild("AtkVal"), offer.attack or 1)
@@ -1558,7 +1543,7 @@ function M.render(stage, pool, vm, opts)
             local pad_col, pad_w, pad_h, is_coach = rest_pad_style(vm, shop_vm, "food", i, food_offset, 0)
             frame:SetAnchoredPosition(x, sy - 22); frame:SetSizeDelta(pad_w, pad_h)
             frame.imageColor = pad_col
-            render_price_pill(card:GetChild("TopRight"), opt(card, "CoinIcon"), offer.cost, is_coach)
+            markers.price(card:GetChild("TopRight"), opt(card, "CoinIcon"), offer.cost, is_coach, opt(card, "TierDie"), offer.tier, C)
             restore_freeze_icon(opt(card, "FreezeIcon"), offer.frozen, true)
             pool.place("food_" .. i, offer.art_id, "food", x, sy + 10, {scale = 2.05, mirrored = false})
         end

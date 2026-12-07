@@ -284,7 +284,7 @@ local function play_mode(new_context, mode, lobby_hit)
         assert(text("Stage2/StandingsTable/Row1Text") == "我")
         assert(text(OVERLAY .. "NamePreviewText") == "存活 8/8")
         local heart = visible("Stage2/StandingsTable/Row1Heart")
-        assert(heart.id == reticle.id and heart.imageId == 103102,
+        assert(heart.id == reticle.id and heart.imageId == 100186,
             "opening standings must repurpose the exact reticle slot as its first heart")
         assert(not pcall(context.target, context, physical(slot(1))), "standings must block aiming at the team")
         gold(before_feed)

@@ -783,7 +783,7 @@ async function verifySingleRootModes() {
         checkStandings();
         const heart = findControl(ranks + 'Row1Heart');
         assert.equal(heart.Id, reticle.Id, 'standings and shop aim must use the same physical icon');
-        assert.equal(heart.imageId, 103102, 'the rank projection must replace the reticle asset');
+        assert.equal(heart.imageId, 100186, 'the rank projection must replace the reticle asset');
         checkPaint(ranks + 'Row1Heart');
         assertBlocked(team(1) + 'Hit');
         assert.equal(gold(), foodBalance, 'opening the drawer must not submit the selected food');
