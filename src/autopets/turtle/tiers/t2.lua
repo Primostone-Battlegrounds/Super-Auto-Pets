@@ -1,4 +1,5 @@
 local C = require("autopets.turtle.constants")
+local B = require("autopets.turtle.board")
 local S = require("autopets.turtle.state")
 
 local function crab_open(ctx, pet, level)
@@ -42,15 +43,13 @@ local function rat_faint(ctx, pet, level)
     local state, side = ctx.state, C.OPPONENT[pet.side]
     local team, line = state.teams[side], state.lines[side]
     local base = ctx.rat_offset or 0
-    local count = math.min(level, C.TEAM_SIZE - #team)
+    local count = math.min(level, C.TEAM_SIZE - B.count(team))
     -- Silent summons update both the active team and the line of faint anchors.
     for i = 1, count do
-        local slot = math.min(base + i, #team + 1)
-        local line_index = slot <= #team and S.index(line, team[slot]) or #line + 1
+        local next_pet = B.neighbor(team, 0, 1, base + i, true)
+        local line_index = next_pet and S.index(line, next_pet) or #line + 1
         local rat = S.pet(state, {id = "dirty_rat", attack = 1, health = 1, level = 1}, side, S.uid(state))
-        table.insert(line, line_index, rat)
-        table.insert(team, slot, rat)
-        for j = slot, #team do team[j].slot = j end
+        S.place(state, side, line_index, base + i, rat)
         ctx:emit("summon", rat, {source_uid = pet.uid, origin_slot = pet.slot, attack = 1, health = 1})
     end
     ctx.rat_offset = base + count
@@ -69,13 +68,13 @@ end
 local tier3_ids = {"badger", "camel", "dodo", "dog", "dolphin", "elephant", "giraffe", "ox", "rabbit", "sheep"}
 
 local function spider_faint(ctx, pet, level)
-    if #ctx.state.teams[pet.side] >= C.TEAM_SIZE then return end
+    if not B.first_empty(ctx.state.teams[pet.side]) then return end
     local id = tier3_ids[ctx.rng:int(1, #tier3_ids)]
     ctx:summon(id, 2 * level, 2 * level, level)
 end
 
 local function spider_shop_faint(ctx, pet, level)
-    if #ctx.team >= C.TEAM_SIZE then return end
+    if not B.first_empty(ctx.team) then return end
     local pool = ctx.catalog.pets_at_tier(3)
     if #pool == 0 then return end
     local def = pool[ctx.rng:int(1, #pool)]

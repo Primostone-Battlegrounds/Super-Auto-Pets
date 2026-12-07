@@ -1,4 +1,6 @@
 local shop = require("autopets.turtle.shop")
+local board = require("autopets.turtle.board")
+local team_size = require("autopets.turtle.constants").TEAM_SIZE
 local bot = {}
 local styles = {
     summon = {cricket = 6, horse = 7, spider = 5, sheep = 7, rooster = 7, turkey = 8, fly = 8, dog = 6},
@@ -46,6 +48,7 @@ function bot.play_turn(store, style)
     local bias = assert(styles[style or "balanced"], "unknown bot style")
     local team, data = store.team, store.catalog
     for _ = 1, 24 do
+        local count = board.count(team)
         local best, action, first, second, reward = 0
         local function consider(score, name, a, b, c)
             if score > best then best, action, first, second, reward = score, name, a, b, c end
@@ -55,18 +58,21 @@ function bot.play_turn(store, style)
                 if offer and store.gold >= offer.cost then
                     local def = data.pet_by_id[offer.id]
                     local value = def.attack + def.health + 2 * def.tier + (bias[def.id] or 0)
-                    if #team < 5 then consider(40 + value, "buy", slot, nil, shelf_index == 1) end
-                    for target, pet in ipairs(team) do
-                        if pet.id == def.id and pet.level < 3 then
+                    if count < team_size then consider(40 + value, "buy", slot, nil, shelf_index == 1) end
+                    for target = 1, team_size do
+                        local pet = team[target]
+                        if pet and pet.id == def.id and pet.level < 3 then
                             consider(32 + (bias[def.id] or 0) + pet.xp, "combine", slot, target, shelf_index == 1)
                         end
                     end
                 end
             end
         end
-        if #team == 5 then
-            for from, donor in ipairs(team) do
-                for to, target in ipairs(team) do
+        if count == team_size then
+            for from = 1, team_size do
+                local donor = team[from]
+                for to = 1, team_size do
+                    local target = team[to]
                     if from ~= to and donor.id == target.id and target.level < 3 then
                         consider(10 + target.xp, "merge", from, to)
                     end
@@ -77,23 +83,25 @@ function bot.play_turn(store, style)
             if offer and store.gold >= offer.cost and offer.id ~= "sleeping_pill" then
                 local food = data.food_by_id[offer.id]
                 if offer.id == "canned_food" then consider(23, "feed", slot) end
-                for target, pet in ipairs(team) do
-                    if (not food.perk or not pet.perk) and (not food.xp or pet.level < 3) then
+                for target = 1, team_size do
+                    local pet = team[target]
+                    if pet and (not food.perk or not pet.perk) and (not food.xp or pet.level < 3) then
                         local value = (food.attack or 0) + (food.health or 0) + (food.perk and 3 or 0)
                         consider(12 + value + (bias[pet.id] or 0), "feed", slot, target)
                     end
                 end
             end
         end
-        if not action and store.gold >= (#team == 0 and 1 or 4) then action = "reroll" end
+        if not action and store.gold >= (count == 0 and 1 or 4) then action = "reroll" end
         if not action then break end
         local ok, reason = store:apply_action(action, first, second, reward)
         if not ok then return nil, reason end
     end
     for slot, offer in ipairs(store.pets) do
         if offer and not offer.frozen and offer.cost > store.gold then
-            for _, pet in ipairs(team) do
-                if pet.id == offer.id and (pet.xp == 1 or pet.xp == 4) then
+            for target = 1, team_size do
+                local pet = team[target]
+                if pet and pet.id == offer.id and (pet.xp == 1 or pet.xp == 4) then
                     local ok, reason = store:freeze("pet", slot, true)
                     if not ok then return nil, reason end
                     break
@@ -102,12 +110,16 @@ function bot.play_turn(store, style)
         end
     end
     local function front(pet) return pet.attack + pet.health - (support[pet.id] and 101 or 0) end
-    for slot = 1, #team - 1 do
-        local best = slot
-        for i = slot + 1, #team do if front(team[i]) > front(team[best]) then best = i end end
-        if best ~= slot then
-            local ok, reason = store:move(slot, best)
-            if not ok then return nil, reason end
+    for slot = 1, team_size - 1 do
+        if team[slot] then
+            local best = slot
+            for i = slot + 1, team_size do
+                if team[i] and front(team[i]) > front(team[best]) then best = i end
+            end
+            if best ~= slot then
+                local ok, reason = store:move(slot, best)
+                if not ok then return nil, reason end
+            end
         end
     end
     return store:finish_turn()

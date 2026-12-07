@@ -328,6 +328,17 @@ local function render_vfx(battle_front, frame, reduce_flash, sx, sy)
     end
 end
 
+local function units_by_slot(units)
+    for i, unit in ipairs(units) do
+        if unit.slot and unit.slot ~= i then
+            local slots = {}
+            for index, item in ipairs(units) do slots[item.slot or index] = item end
+            return slots
+        end
+    end
+    return units
+end
+
 local function render_life_count(stage, name, index, count, filled, x, width)
     local node = stage:GetChild(name)
     if count > 0 then
@@ -623,8 +634,8 @@ function M.render(stage, pool, vm, pet_index, idle_clock, allow_inspect)
         return fa
     end
 
-    local p_units = bvm.board and bvm.board.player or {}
-    local e_units = bvm.board and bvm.board.enemy or {}
+    local p_units = units_by_slot(bvm.board and bvm.board.player or {})
+    local e_units = units_by_slot(bvm.board and bvm.board.enemy or {})
     local ghosts = frame and frame.ghosts or nil
 
     local function unit_tag(side, unit, slot_index)

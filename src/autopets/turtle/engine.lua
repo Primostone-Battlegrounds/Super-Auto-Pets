@@ -1,4 +1,5 @@
 local C = require("autopets.turtle.constants")
+local B = require("autopets.turtle.board")
 local S = require("autopets.turtle.state")
 local P = require("autopets.turtle.perks")
 local Q = require("autopets.turtle.queue")
@@ -13,25 +14,26 @@ end
 
 local function select_team(self, side, excluded)
     local selected, team = {}, self.state.teams[side]
-    for i = 1, #team do
+    for i = 1, C.TEAM_SIZE do
         local unit = team[i]
-        if unit ~= excluded and unit.health > 0 then selected[#selected + 1] = unit end
+        if unit and unit ~= excluded and unit.health > 0 then selected[#selected + 1] = unit end
     end
     return selected
 end
 
 function ctx:allies() return select_team(self, self.pet.side, self.pet) end
 function ctx:enemies() return select_team(self, C.OPPONENT[self.pet.side]) end
-function ctx:ahead() return S.neighbor(self.state, self.pet, -1) end
-function ctx:behind() return S.neighbor(self.state, self.pet, 1) end
-function ctx:first_enemy() return self:enemies()[1] end
-function ctx:last_enemy() local team = self:enemies(); return team[#team] end
+function ctx:ahead(distance) return S.neighbor(self.state, self.pet, -1, distance) end
+function ctx:behind(distance) return S.neighbor(self.state, self.pet, 1, distance) end
+function ctx:first_enemy() return (B.front(self.state.teams[C.OPPONENT[self.pet.side]])) end
+function ctx:last_enemy() return (B.neighbor(self.state.teams[C.OPPONENT[self.pet.side]], C.TEAM_SIZE + 1, -1)) end
 function ctx:live_pet(uid)
     if not uid then return end
     local s = self.state
     for _, side in ipairs(C.SIDES) do
-        for _, pet in ipairs(s.teams[side]) do
-            if pet.uid == uid and S.live(s, pet) then return pet end
+        for slot = 1, C.TEAM_SIZE do
+            local pet = s.teams[side][slot]
+            if pet and pet.uid == uid and S.live(s, pet) then return pet end
         end
     end
 end
@@ -120,27 +122,24 @@ end
 function ctx:summon(id, attack, health, level)
     local s, source = self.state, self.pet
     local team, line = s.teams[source.side], s.lines[source.side]
-    if #team >= C.TEAM_SIZE or s.status then return end
+    if not B.first_empty(team) or s.status then return end
     local index = S.index(line, source) or #line + 1
-    if S.live(s, source) then index = (S.index(line, self.last_summon) or index) + 1 end
-    local slot = 1
-    for i = 1, index - 1 do
-        local unit = line[i]
-        if team[unit.slot] == unit then slot = slot + 1 end
+    local slot = source.slot
+    if S.live(s, source) then
+        index = (S.index(line, self.last_summon) or index) + 1
+        slot = source.slot + 1
     end
     local pet = S.pet(s, template(id, attack, health, level), source.side, S.uid(s))
-    table.insert(line, index, pet)
-    table.insert(team, slot, pet)
-    for i = slot, #team do team[i].slot = i end
+    S.place(s, source.side, index, slot, pet)
     self.last_summon = pet
     S.emit(s, "summon", pet, {source_uid = source.uid, attack = pet.attack, health = pet.health})
     local batch = Q.add(s, nil, pet, "summoned", pet)
-    for i = 1, #team do
+    for i = 1, C.TEAM_SIZE do
         local ally = team[i]
         if ally ~= pet then batch = Q.add(s, batch, ally, "friend_summoned", pet) end
     end
     local enemies = s.teams[C.OPPONENT[pet.side]]
-    for i = 1, #enemies do batch = Q.add(s, batch, enemies[i], "enemy_summoned", pet) end
+    for i = 1, C.TEAM_SIZE do batch = Q.add(s, batch, enemies[i], "enemy_summoned", pet) end
     if batch then Q.run(s, batch) end
     return pet
 end
@@ -149,8 +148,7 @@ function ctx:swallow(target)
     if not S.live(s, target) or target == pet or target.side ~= pet.side then return end
     pet.swallowed = {id = target.id, level = target.level, attack = target.attack, health = target.health}
     local team = s.teams[target.side]
-    table.remove(team, target.slot)
-    for i = target.slot, #team do team[i].slot = i end
+    team[target.slot] = nil
     S.erase(s, target)
     S.emit(s, "swallow", target, {source_uid = pet.uid})
     return pet.swallowed
@@ -183,8 +181,9 @@ settle = function(s)
         if not hit.fatal and S.live(s, target) then
             hurt = Q.add(s, hurt, target, "hurt", hit.source)
         end
-        for _, ally in ipairs(s.teams[target.side]) do
-            if ally ~= target and ally.health > 0 then
+        for slot = 1, C.TEAM_SIZE do
+            local ally = s.teams[target.side][slot]
+            if ally and ally ~= target and ally.health > 0 then
                 friend_hurt = Q.add(s, friend_hurt, ally, "friend_hurt", target)
             end
         end
@@ -195,36 +194,28 @@ settle = function(s)
         for i = 1, #marked do deferred[marked[i]] = nil end
     end
     local dead = {}
-    local player_front, enemy_front = s.teams.player[1], s.teams.enemy[1]
+    local player_front, enemy_front = B.front(s.teams.player), B.front(s.teams.enemy)
     local enemy_front_uids = {player = enemy_front and enemy_front.uid, enemy = player_front and player_front.uid}
     for side_i = 1, 2 do
         local side = C.SIDES[side_i]
         local team = s.teams[side]
-        local has_dead = false
-        for i = 1, #team do
-            if team[i].health <= 0 and not deferred[team[i]] then has_dead = true; break end
-        end
-        if has_dead then
-            local kept, live_before, ahead_uid = 0, 0, nil
-            for i = 1, #team do
-                local pet = team[i]
+        local live_before, ahead_uid = 0, nil
+        for slot = 1, C.TEAM_SIZE do
+            local pet = team[slot]
+            if pet then
                 if pet.health <= 0 and not deferred[pet] then
-                    local follower, behind_uids = team[i + 1], {}
-                    for j = i + 1, #team do
-                        if team[j].health > 0 then behind_uids[#behind_uids + 1] = team[j].uid end
-                        if #behind_uids == 2 then break end
-                    end
+                    local follower = B.neighbor(team, slot, 1, 1, true)
+                    local first, second = B.neighbor(team, slot, 1), B.neighbor(team, slot, 1, 2)
+                    local behind_uids = {first and first.uid, second and second.uid}
                     s.faint_followers[pet] = follower
                     dead[#dead + 1] = {pet = pet, orig_slot = pet.slot, follower = follower, before = live_before,
                         neighbors = {ahead_uid = ahead_uid, behind_uids = behind_uids,
-                            enemy_front_uid = i == 1 and enemy_front_uids[side] or nil}}
-                else
-                    kept = kept + 1
-                    team[kept], pet.slot = pet, kept
-                    if pet.health > 0 then live_before, ahead_uid = live_before + 1, pet.uid end
+                            enemy_front_uid = not ahead_uid and enemy_front_uids[side] or nil}}
+                    team[slot] = nil
+                elseif pet.health > 0 then
+                    live_before, ahead_uid = live_before + 1, pet.uid
                 end
             end
-            for i = #team, kept + 1, -1 do team[i] = nil end
         end
     end
     if #dead == 0 then return end
@@ -251,14 +242,15 @@ settle = function(s)
             Q.add(s, ahead_faints, follower, "friend_ahead_faints", pet)
         end
         local allies = s.teams[pet.side]
-        for j = 1, #allies do
-            if allies[j].health > 0 then Q.add(s, friend_faints, allies[j], "friend_faints", pet) end
+        for slot = 1, C.TEAM_SIZE do
+            local ally = allies[slot]
+            if ally and ally.health > 0 then Q.add(s, friend_faints, ally, "friend_faints", pet) end
         end
     end
     for _, hit in ipairs(hits) do
         if hit.fatal and hit.source.side ~= hit.target.side then
             local src = hit.source
-            local follower = S.live(s, src) and s.teams[src.side][src.slot + 1] or s.faint_followers[src]
+            local follower = S.live(s, src) and S.neighbor(s, src, 1) or s.faint_followers[src]
             Q.add(s, knockout, src, "knock_out", hit.target, nil, follower or false)
         end
     end
@@ -301,7 +293,11 @@ local function fire(s, entry)
         P.faint(skill, pet)
     end
 end
-local function fronts(s) return s.teams.player[1], s.teams.enemy[1] end
+local function fronts(s) return B.front(s.teams.player), (B.front(s.teams.enemy)) end
+local function advance(s)
+    local player_moved, enemy_moved = B.compact(s.teams.player), B.compact(s.teams.enemy)
+    if player_moved or enemy_moved then S.emit(s, "advance") end
+end
 local function window(s, trigger, first, second)
     local batch = Q.add(s, nil, first, trigger, second)
     batch = Q.add(s, batch, second, trigger, first)
@@ -314,7 +310,7 @@ local function collide(s, first, second)
     if not S.live(s, first) or not S.live(s, second) or s.status then return end
     window(s, "attacks", first, second)
     if not S.live(s, first) or not S.live(s, second) or s.status then return end
-    local first_back, second_back = s.teams[first.side][first.slot + 1], s.teams[second.side][second.slot + 1]
+    local first_back, second_back = S.neighbor(s, first, 1), S.neighbor(s, second, 1)
     if first.attack < second.attack or (first.attack == second.attack and s.rng:int(1, 2) == 2) then
         first, second = second, first
         first_back, second_back = second_back, first_back
@@ -374,18 +370,29 @@ function engine.resolve(player_team, enemy_team, seed, catalog)
     S.init(s, player_team, enemy_team, catalog or {})
     S.emit(s, "start", nil, {seed = seed})
     local cake_battle = not (s.perks.cake and s.perks.cake.phase == "shop")
-    local batch = {}
+    local entrants = {}
     for _, side in ipairs(C.SIDES) do
-        for _, pet in ipairs(s.teams[side]) do
-            Q.add(s, batch, pet, "start_of_battle", nil, cake_battle and pet.perk == "cake" and P.open)
+        for slot = 1, C.TEAM_SIZE do
+            local pet = s.teams[side][slot]
+            if pet then entrants[#entrants + 1] = pet end
         end
     end
+    local batch = {}
+    for _, pet in ipairs(entrants) do Q.add(s, batch, pet, "before_battle") end
     Q.run(s, batch)
-    while s.teams.player[1] and s.teams.enemy[1] and not s.status and s.strike < C.MAX_STRIKES do
-        s.strike = s.strike + 1
-        collide(s, fronts(s))
+    batch = {}
+    for _, pet in ipairs(entrants) do
+        Q.add(s, batch, pet, "start_of_battle", nil, cake_battle and pet.perk == "cake" and P.open)
     end
+    Q.run(s, batch)
+    settle(s)
     local player, enemy = fronts(s)
+    while player and enemy and not s.status and s.strike < C.MAX_STRIKES do
+        advance(s)
+        s.strike = s.strike + 1
+        collide(s, player, enemy)
+        player, enemy = fronts(s)
+    end
     local status = s.status or (player and enemy and "strike_limit") or "resolved"
     local outcome = "draw"
     if status == "resolved" then

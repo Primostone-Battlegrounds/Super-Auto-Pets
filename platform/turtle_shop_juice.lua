@@ -193,20 +193,19 @@ function M.resolve_event(ev, shop_vm, food_offset, food_tags)
         elseif shelf == "reward" then
             out.offer_index = 1
         end
-    elseif k == "buy" then
-        if not out.target_slot and not out.slot and type(shop_vm) == "table" and (shop_vm.team_size or 0) > 0 then
-            out.target_slot = shop_vm.team_size
-        end
-    elseif k == "merge" then
-        if out.slot and out.target_slot and out.slot < out.target_slot then
-            out.target_slot = out.target_slot - 1
-        end
     elseif k == "feed" then
         if not out.popupText and not out.popup_text and out.item_id and type(food_tags) == "table" then
             out.popupText = food_tags[out.item_id]
         end
-        if not out.target_slot and not out.slot and type(shop_vm) == "table" and shop_vm.team_size then
-            out.team_count = shop_vm.team_size
+        if not out.target_slot and not out.slot and type(shop_vm) == "table" then
+            if shop_vm.team_slots then
+                out.team_targets = {}
+                for slot, unit in ipairs(shop_vm.team_slots) do
+                    if not unit.empty then out.team_targets[#out.team_targets + 1] = slot end
+                end
+            else
+                out.team_count = shop_vm.team_size
+            end
         end
     elseif k == "reward" then
         out.offer_index = 1
@@ -310,8 +309,13 @@ function M.new(opts)
             if ev.item_id and ev.item_id ~= "" then state.ghosts[sk] = {item_id = ev.item_id, kind = k} end
         elseif k == "feed" then
             local txt = ev.popupText or ev.popup_text or "+增益"
-            if ev.target_slot or ev.slot then add_track("team:" .. tostring(ev.target_slot or ev.slot), k, 0, {popupText = txt})
-            else for i = 1, (ev.team_count or 5) do add_track("team:" .. i, k, (i - 1) * 30, {popupText = txt}) end end
+            if ev.target_slot or ev.slot then
+                add_track("team:" .. tostring(ev.target_slot or ev.slot), k, 0, {popupText = txt})
+            elseif ev.team_targets then
+                for i, slot in ipairs(ev.team_targets) do add_track("team:" .. slot, k, (i - 1) * 30, {popupText = txt}) end
+            else
+                for i = 1, (ev.team_count or 5) do add_track("team:" .. i, k, (i - 1) * 30, {popupText = txt}) end
+            end
         elseif k == "merge" or k == "level_up" then
             local slot = ev.target_slot or ev.slot or 1
             add_track("team:" .. tostring(slot), k, 0, {popupText = ev.popupText or (k == "level_up" and "升级!" or "合并!")})

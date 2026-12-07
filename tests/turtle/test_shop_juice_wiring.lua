@@ -271,7 +271,7 @@ assert(h_t1_f.sx > 1.07 and h_t1_f.sy < 0.93, "feed second chew squash")
 ui_shop.tick_juice(stage, pool, vm_fd, 0.30)
 assert_all_slots_at_rest(pool, "after feed")
 
--- 5. MERGE + LEVEL-UP + REWARD: golden bounce + priority sound + team-merge from<to reindex!
+-- 5. MERGE + LEVEL-UP + REWARD: golden bounce, priority sound and stable merge destination
 shop_ref.gold = 30
 local species = shop_ref.team[1].id
 shop_ref.pets[1] = { id = species, cost = 3, base_cost = 3, frozen = false }
@@ -297,46 +297,49 @@ assert(h_rw and h_rw.sy ~= 1.0, "reward_1 bounce active")
 ui_shop.tick_juice(stage, pool, vm_lv, 0.60)
 assert_all_slots_at_rest(pool, "after level_up")
 
--- Test team-merge from < to (slot 1 merged into slot 3 -> survives at slot 2!)
-shop_ref:summon_shop("fish", 2)
-shop_ref:summon_shop(species, 3) -- team = [species(1), fish(2), species(3)]
+-- A team merge from slot 1 into slot 3 preserves both the target UID and the other ally.
+local middle = assert(shop_ref:summon_shop("fish", 2))
+local destination = assert(shop_ref:summon_shop(species, 3))
 assert(app:merge_team_pets(1, 3))
+assert(not shop_ref.team[1] and shop_ref.team[2].uid == middle.uid and shop_ref.team[3].uid == destination.uid)
 local vm_tm = render_and_ingest()
 ui_shop.tick_juice(stage, pool, vm_tm, 0.18)
-assert(slot_holder(pool, "team_2").sx > 1.10, "from<to team merge hits surviving reindexed slot team_2")
+assert(slot_holder(pool, "team_3").sx > 1.10, "team merge animates the target in slot 3")
+near(slot_holder(pool, "team_2").sx, 1.0, 0.002, "slot 2 ally does not animate during merge")
 ui_shop.tick_juice(stage, pool, vm_tm, 0.50)
 assert_all_slots_at_rest(pool, "after team merge")
 
 -- 6. SWAP: dual-slot arc
-assert(app:move_pet(1, 2))
+assert(app:move_pet(2, 3))
 local vm_sw = render_and_ingest()
 ui_shop.tick_juice(stage, pool, vm_sw, 0.08)
-local h_sw1, sl_sw1 = slot_holder(pool, "team_1")
 local h_sw2, sl_sw2 = slot_holder(pool, "team_2")
-assert(math.abs(h_sw1.x - sl_sw1.base_x) > 3 and math.abs(h_sw2.x - sl_sw2.base_x) > 3, "swap offsets both slots")
+local h_sw3, sl_sw3 = slot_holder(pool, "team_3")
+assert(math.abs(h_sw2.x - sl_sw2.base_x) > 3 and math.abs(h_sw3.x - sl_sw3.base_x) > 3, "swap offsets both slots")
 ui_shop.tick_juice(stage, pool, vm_sw, 0.30)
 assert_all_slots_at_rest(pool, "after swap")
 
--- 7. SELL: (a) selling occupied slot 1 when slot 2 shifts into 1 -> ghost_team_1 lifts without fading team_1!
-assert(app:sell_pet(1))
+-- 7. SELL: the departing portrait uses its original slot and the survivor stays put.
+assert(app:sell_pet(2))
+assert(not shop_ref.team[2] and shop_ref.team[3].uid == middle.uid)
 local vm_s1, _, snd_s1 = render_and_ingest()
 assert(snd_s1 ~= nil, "sell sound present")
 ui_shop.tick_juice(stage, pool, vm_s1, 0.12)
-local h_ghost1, sl_ghost1 = slot_holder(pool, "ghost_team_1")
-local h_surv1 = slot_holder(pool, "team_1")
-assert(h_ghost1 and h_ghost1.y > sl_ghost1.base_y + 8 and h_ghost1.sx < 0.88, "shifted sell animates ghost_team_1")
-near(h_surv1.sx, 1.0, 0.002, "surviving shifted team_1 stays intact")
+local h_ghost2, sl_ghost2 = slot_holder(pool, "team_2")
+local h_surv3 = slot_holder(pool, "team_3")
+assert(h_ghost2 and h_ghost2.y > sl_ghost2.base_y + 8 and h_ghost2.sx < 0.88, "sale animates the original slot 2")
+near(h_surv3.sx, 1.0, 0.002, "surviving slot 3 stays intact")
 ui_shop.tick_juice(stage, pool, vm_s1, 0.30)
-assert(not h_ghost1.visible, "ghost_team_1 hidden after sell completes")
-assert_all_slots_at_rest(pool, "after shifted sell")
+assert(not h_ghost2.visible, "slot 2 ghost hidden after sell completes")
+assert_all_slots_at_rest(pool, "after first sell")
 
--- (b) selling last pet (slot 1 becomes empty) -> ghost placed directly at team_1 lifts & disappears cleanly!
-assert(app:sell_pet(1))
+-- Selling the last pet lifts its portrait in slot 3.
+assert(app:sell_pet(3))
 local vm_s2 = render_and_ingest()
 ui_shop.tick_juice(stage, pool, vm_s2, 0.12)
-local h_sold_last, sl_sold_last = slot_holder(pool, "team_1")
+local h_sold_last, sl_sold_last = slot_holder(pool, "team_3")
 assert(h_sold_last and h_sold_last.visible and h_sold_last.y > sl_sold_last.base_y + 8 and h_sold_last.rz > 3,
-    "last-slot sell spawns departing portrait at team_1")
+    "last sale animates the departing portrait in slot 3")
 ui_shop.tick_juice(stage, pool, vm_s2, 0.30)
 assert(not h_sold_last.visible, "last-slot sell ghost hidden when finished")
 assert_all_slots_at_rest(pool, "after last-slot sell")
@@ -359,22 +362,32 @@ shop_ref.gold = 20
 shop_ref.pets[1] = { id = "ant", cost = 3, base_cost = 3, frozen = false }
 shop_ref.pets[2] = { id = "fish", cost = 3, base_cost = 3, frozen = false }
 shop_ref.foods[1] = { id = "sleeping_pill", cost = 1, base_cost = 1, frozen = false }
-assert(app:buy_pet(1, 1))
+assert(app:buy_pet(1, 5))
 local vm_r1 = render_and_ingest()
 ui_shop.tick_juice(stage, pool, vm_r1, 0.05)
-assert(app:buy_pet(2, 2))
-local vm_r2 = render_and_ingest()
-ui_shop.tick_juice(stage, pool, vm_r2, 0.06) -- BOTH team_1 and team_2 mid-animation!
+assert(app:buy_pet(2))
+local vm_r2, evs_r2 = render_and_ingest()
+eq(evs_r2[1].target_slot, 1, "implicit purchase feedback uses the actual free slot")
+ui_shop.tick_juice(stage, pool, vm_r2, 0.06)
 assert(ui_shop.has_active_juice(), "rapid clicks active")
-assert(slot_holder(pool, "team_1").sx ~= 1.0 or slot_holder(pool, "team_2").sx ~= 1.0, "mid-animation non-identity pose")
+assert(slot_holder(pool, "team_1").sx ~= 1.0 and slot_holder(pool, "team_5").sx ~= 1.0, "both sparse purchases animate")
+ui_shop.tick_juice(stage, pool, vm_r2, 0.50)
 
--- Feed sleeping pill to slot 2 -> faint ghost departs cleanly
-assert(app:feed_food(1, 2))
+shop_ref.foods[2] = { id = "sushi", cost = 1, base_cost = 1, frozen = false }
+assert(app:feed_food(2))
+local vm_group = render_and_ingest()
+local group = ui_shop.tick_juice(stage, pool, vm_group, 0.14)
+assert(group.slots["team:1"] and group.slots["team:5"] and not group.slots["team:2"], "group food animates occupied slots")
+ui_shop.tick_juice(stage, pool, vm_group, 0.50)
+
+-- Feed sleeping pill to slot 1; the pet in slot 5 keeps its position.
+assert(app:feed_food(1, 1))
 local vm_pill, _, snd_pill = render_and_ingest()
 eq(snd_pill and snd_pill.staticId, audio_catalog.SOUND_IDS.faint, "sleeping pill prioritizes faint sound")
 ui_shop.tick_juice(stage, pool, vm_pill, 0.14)
-local h_faint = slot_holder(pool, "team_2")
-assert(h_faint and h_faint.visible and h_faint.rz < -5, "sleeping pill faint tilts departing ghost at team_2")
+local h_faint = slot_holder(pool, "team_1")
+assert(h_faint and h_faint.visible and h_faint.rz < -5, "sleeping pill faint tilts departing ghost at team_1")
+near(slot_holder(pool, "team_5").sx, 1.0, 0.002, "distant survivor is not affected by pill animation")
 
 -- Simulate page switch (shop -> battle/lobby/petpedia): reset_juice must leave ZERO residue!
 ui_shop.reset_juice(pool, stage)
@@ -401,13 +414,13 @@ near(stage:GetChild("ShopFront"):GetChild("ToastBar").x, 0, 0.01, "ToastBar x cl
 local vm_rel = app:view_model()
 ui_shop.render(stage, pool, vm_rel)
 local rel_sell_snd, rel_sell_cnt = ui_shop.ingest_feedback({
-    {seq = 9001, kind = "sell", soundKey = "sell", slot = 1, item_id = "reed_turtle", gold_delta = 1, text = "出售 芦纹龟，获得 +1 金币。"},
+    {seq = 9001, kind = "sell", soundKey = "sell", slot = 5, item_id = "reed_turtle", gold_delta = 1, text = "出售 芦纹龟，获得 +1 金币。"},
 }, vm_rel)
 eq(rel_sell_cnt, 1, "release reed_turtle sell ingested")
 assert(rel_sell_snd ~= nil, "release sell sound present")
 ui_shop.tick_juice(stage, pool, vm_rel, 0.12)
-local h_rel_ghost, sl_rel_ghost = slot_holder(pool, "ghost_team_1")
-if not h_rel_ghost then h_rel_ghost, sl_rel_ghost = slot_holder(pool, "team_1") end
+local h_rel_ghost, sl_rel_ghost = slot_holder(pool, "ghost_team_5")
+near(slot_holder(pool, "team_5").sx, 1.0, 0.002, "a live pet in the slot keeps its separate portrait")
 assert(h_rel_ghost and h_rel_ghost.visible and h_rel_ghost.y > sl_rel_ghost.base_y + 8,
     "reed_turtle sell ghost renders via RELEASE_ART_MAP and lifts cleanly")
 ui_shop.tick_juice(stage, pool, vm_rel, 0.35)

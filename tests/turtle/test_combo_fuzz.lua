@@ -127,12 +127,16 @@ local function inspect_board(case, board, pending)
     for _, side in ipairs(sides) do
         local team = assert(board[side], "missing board side: " .. side)
         if #team > TEAM_SIZE or not dense(team) then
-            fail(case, "board_slots", ("%s has length %d or sparse slots"):format(side, #team))
+            fail(case, "board_slots", ("%s has an invalid snapshot list of length %d"):format(side, #team))
         end
-        for slot, pet in pairs(team) do
-            if pet.slot ~= slot or pet.side ~= side then
-                fail(case, "board_slots", ("%s[%s] claims %s[%s]"):format(side, tostring(slot),
-                    tostring(pet.side), tostring(pet.slot)))
+        local previous = 0
+        for index, pet in ipairs(team) do
+            local slot = pet.slot
+            if not in_range(slot, previous + 1, TEAM_SIZE) or pet.side ~= side then
+                fail(case, "board_slots", ("%s entry %d claims an invalid or unordered slot %s[%s]"):format(
+                    side, index, tostring(pet.side), tostring(slot)))
+            else
+                previous = slot
             end
             if not in_range(pet.uid, 1, math.maxinteger) or units[pet.uid] then
                 fail(case, "board_uid", ("invalid or duplicate UID %s at %s[%s]"):format(
@@ -160,7 +164,7 @@ local function same(left, right)
     return true
 end
 
-local frames = {start = true, damage = true, buff = true, perk = true, summon = true,
+local frames = {start = true, advance = true, damage = true, buff = true, perk = true, summon = true,
     faint = true, swallow = true, transform = true, result = true}
 local event_kinds, opened, opened_perks, outcomes = {}, {}, {}, {win = 0, loss = 0, draw = 0}
 local function validate_events(case, res)

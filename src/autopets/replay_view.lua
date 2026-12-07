@@ -66,8 +66,9 @@ local function moved_units(before, after)
     if not before then return end
     for _, side in ipairs({"player", "enemy"}) do
         local positions = {}
-        for slot, unit in ipairs(before[side]) do positions[unit.uid] = slot end
-        for slot, unit in ipairs(after[side]) do
+        for i, unit in ipairs(before[side]) do positions[unit.uid] = unit.slot or i end
+        for i, unit in ipairs(after[side]) do
+            local slot = unit.slot or i
             local from = positions[unit.uid]
             if from and from ~= slot then
                 moves = moves or {}
@@ -80,21 +81,29 @@ end
 
 -- The canonical stream is also a training-trace hash input. Add display-only
 -- facts to a copy, from the emitted event order and adjacent boards.
+local function unit_at(board, side, slot)
+    if not board or not side or not slot then return end
+    for i, unit in ipairs(board[side] or {}) do
+        if (unit.slot or i) == slot then return unit end
+    end
+end
+
 function M.event(events, position, catalog)
     local original = events[position]
     local kind = original.type
     if kind ~= "damage" and kind ~= "shield" and kind ~= "buff" and kind ~= "summon"
-        and (kind ~= "faint" or not original.board) then return original end
+        and ((kind ~= "faint" and kind ~= "advance") or not original.board) then return original end
     local event = {}
     for key, value in pairs(original) do event[key] = value end
     if kind == "damage" then
         local before = M.board(events, position - 1)
-        local previous = before and before[event.side][event.slot]
+        local previous = unit_at(before, event.side, event.slot)
         if previous and previous.uid == event.uid then
             event.health_loss = math.max(0, previous.health - event.health)
         end
-        event.shield = event.board[event.side][event.slot].shield
-    elseif kind == "faint" then
+        local current = unit_at(event.board, event.side, event.slot)
+        event.shield = current and current.shield
+    elseif kind == "faint" or kind == "advance" then
         event.shifts = moved_units(M.board(events, position - 1), event.board)
         return event
     end
@@ -163,6 +172,8 @@ function M.describe(event, catalog, sides)
         return actor .. " 发动「" .. (event.ability or "技能") .. "」" .. target
     elseif event.type == "faint" then
         return actor .. " 退场" .. (event.shifts and (" · %d 名队员补位"):format(#event.shifts) or "")
+    elseif event.type == "advance" then
+        return "队伍补位"
     elseif event.type == "summon" then
         return effect_target .. string.format(" 入场 · %d攻 %d命", event.attack, event.health)
     elseif event.type == "shield" then
@@ -177,7 +188,7 @@ function M.describe(event, catalog, sides)
 end
 
 local function cue(board, side, slot, uid, kind, label)
-    local unit = slot and board[side] and board[side][slot]
+    local unit = unit_at(board, side, slot)
     if unit and unit.uid == uid then
         local paint = cue_paints[kind]
         return {side = side, slot = slot, kind = kind, label = label, face = paint.face, ink = paint.ink}
@@ -207,7 +218,7 @@ function M.cues(event, board)
         kind, label = debuff and "debuff" or kind, debuff and "减益" or "增益"
     elseif kind == "summon" then
         label = "入场"
-    elseif kind == "faint" then
+    elseif kind == "faint" or kind == "advance" then
         if event.shifts then
             local move = event.shifts[1]
             return cue(board, move.side, move.to, move.uid, "shift", "补位")

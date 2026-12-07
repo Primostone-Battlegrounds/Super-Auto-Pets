@@ -8,6 +8,8 @@
 package.path = "src/?.lua;platform/?.lua;" .. package.path
 
 local catalog = require("autopets.turtle.catalog")
+local board = require("autopets.turtle.board")
+local team_size = require("autopets.turtle.constants").TEAM_SIZE
 local engine = require("autopets.turtle.engine")
 local shop = require("autopets.turtle.shop")
 local bot = require("autopets.turtle.bot")
@@ -16,6 +18,11 @@ local mp = require("autopets.turtle.multiplayer")
 
 local STYLES = {"summon", "scaling", "snipe", "balanced"}
 local MILESTONES = {1, 3, 5, 7, 9, 11}
+
+local function next_slot(team, previous)
+    local pet, slot = board.neighbor(team, previous, 1, 1, true)
+    return slot, pet
+end
 
 local CMD_FIELDS = {
     buy = {"offer", "target", "reward"},
@@ -152,7 +159,12 @@ end
 
 local function check_shop_invariants(tracker, store)
     if store.gold < 0 then tracker.invariants.gold_neg = tracker.invariants.gold_neg + 1 end
-    if #store.team > 5 then tracker.invariants.team_oob = tracker.invariants.team_oob + 1 end
+    for slot, pet in pairs(store.team) do
+        if not board.valid_slot(slot) or pet.slot ~= slot then
+            tracker.invariants.team_oob = tracker.invariants.team_oob + 1
+            break
+        end
+    end
     local expected_tier = math.min(6, (store.round + 1) // 2)
     local expected_pets = store.round < 5 and 3 or store.round < 9 and 4 or 5
     local expected_foods = store.round < 3 and 1 or 2
@@ -175,7 +187,7 @@ local function check_shop_invariants(tracker, store)
             end
         end
     end
-    for _, u in ipairs(store.team) do
+    for _, u in next_slot, store.team, 0 do
         if u.attack < 1 or u.attack > 50 or u.health < 1 or u.health > 50 then
             tracker.invariants.stat_oob = tracker.invariants.stat_oob + 1
         end
@@ -203,10 +215,10 @@ local function record_team_milestone(tracker, round, team, start_gold, end_gold)
     local m = tracker.milestones[round]
     if not m then return end
     m.samples = m.samples + 1
-    m.team_size = m.team_size + #team
+    m.team_size = m.team_size + board.count(team)
     m.start_gold = m.start_gold + start_gold
     m.end_gold = m.end_gold + end_gold
-    for _, u in ipairs(team) do
+    for _, u in next_slot, team, 0 do
         local def = catalog.pet_by_id[u.id] or catalog.token_by_id[u.id]
         local tier = def and def.tier or 1
         m.units = m.units + 1
@@ -220,7 +232,7 @@ local function record_team_milestone(tracker, round, team, start_gold, end_gold)
 end
 
 local function record_winner_team(tracker, team)
-    for _, u in ipairs(team or {}) do
+    for _, u in next_slot, team or {}, 0 do
         if catalog.pet_by_id[u.id] then inc(tracker.nodes.winner_pets, u.id) end
         if u.perk then inc(tracker.nodes.perks, u.perk) end
     end
@@ -327,7 +339,7 @@ local function with_hooks(tracker, fn)
         local before_gold = store.gold
         local before_rewards = #store.rewards
         local before_lv = {}
-        for _, u in ipairs(store.team) do before_lv[u.uid] = u.level end
+        for _, u in next_slot, store.team, 0 do before_lv[u.uid] = u.level end
         local offer_id, is_reward
         if action == "buy" or action == "combine" then
             is_reward = c == true
@@ -367,7 +379,7 @@ local function with_hooks(tracker, fn)
                 if store.rewards[i] then inc(active_tracker.nodes.offered_pets, store.rewards[i].id) end
             end
         end
-        for _, u in ipairs(store.team) do
+        for _, u in next_slot, store.team, 0 do
             local prev = before_lv[u.uid]
             if prev and u.level > prev then
                 if u.level == 2 then active_tracker.levels.lv2 = active_tracker.levels.lv2 + 1
@@ -470,6 +482,7 @@ local function pivot_play_turn(store, apply_fn)
     end
     for _ = 1, 28 do
         local team = store.team
+        local count = board.count(team)
         local best, action, a, b, c = 0
         local function consider(score, name, x, y, z)
             if score > best then best, action, a, b, c = score, name, x, y, z end
@@ -481,10 +494,10 @@ local function pivot_play_turn(store, apply_fn)
                     local def = data.pet_by_id[offer.id]
                     local stat_v = def.attack + def.health + store.shop_buff_atk + store.shop_buff_hp
                     local tier_v = def.tier * 5 + (is_rw and 8 or 0)
-                    if #team < 5 then
+                    if count < team_size then
                         consider(42 + stat_v + tier_v, "buy", slot, nil, is_rw)
                     end
-                    for idx, pet in ipairs(team) do
+                    for idx, pet in next_slot, team, 0 do
                         if pet.id == def.id and pet.level < 3 then
                             local lv_bonus = (pet.xp == 1 or pet.xp == 4) and 14 or 4
                             consider(44 + tier_v + pet.xp * 2 + lv_bonus, "combine", slot, idx, is_rw)
@@ -493,16 +506,16 @@ local function pivot_play_turn(store, apply_fn)
                 end
             end
         end
-        for i = 1, #team do
-            for j = 1, #team do
-                if i ~= j and team[i].id == team[j].id and team[j].level < 3 then
-                    consider(55 + team[j].xp, "merge", i, j)
+        for i, pet in next_slot, team, 0 do
+            for j, target in next_slot, team, 0 do
+                if i ~= j and pet.id == target.id and target.level < 3 then
+                    consider(55 + target.xp, "merge", i, j)
                 end
             end
         end
-        if #team == 5 then
+        if count == team_size then
             local worst_i, worst_score = nil, math.huge
-            for idx, pet in ipairs(team) do
+            for idx, pet in next_slot, team, 0 do
                 local def = data.pet_by_id[pet.id] or data.token_by_id[pet.id]
                 local p_tier = def and def.tier or 1
                 local keep_score = pet.attack + pet.health + p_tier * 6 + (pet.level - 1) * 14
@@ -541,14 +554,14 @@ local function pivot_play_turn(store, apply_fn)
                 if offer.id == "canned_food" then
                     consider(store.round <= 11 and 35 or 18, "feed", slot)
                 elseif offer.id == "salad_bowl" or offer.id == "sushi" or offer.id == "pizza" then
-                    if #team > 0 then
+                    if count > 0 then
                         local mult = offer.id == "sushi" and 3 or 2
                         local total_val = mult * ((food.attack or 0) + (food.health or 0))
                         consider(28 + total_val * 2 - offer.cost, "feed", slot)
                     end
                 elseif offer.id == "sleeping_pill" then
-                    if #team >= 2 then
-                        for idx, pet in ipairs(team) do
+                    if count >= 2 then
+                        for idx, pet in next_slot, team, 0 do
                             local pv = PILL_TARGETS[pet.id]
                             if pv and pet.attack + pet.health <= 14 then
                                 consider(34 + pv, "feed", slot, idx)
@@ -556,7 +569,7 @@ local function pivot_play_turn(store, apply_fn)
                         end
                     end
                 else
-                    for idx, pet in ipairs(team) do
+                    for idx, pet in next_slot, team, 0 do
                         local f_val = 0
                         if food.xp then
                             if pet.level < 3 then
@@ -578,7 +591,7 @@ local function pivot_play_turn(store, apply_fn)
                 end
             end
         end
-        if not action and store.gold >= (#team == 0 and 1 or 4) then action = "reroll" end
+        if not action and store.gold >= (count == 0 and 1 or 4) then action = "reroll" end
         if not action then break end
         act(action, a, b, c)
     end
@@ -595,10 +608,10 @@ local function pivot_play_turn(store, apply_fn)
         local role = BACKLINE_ROLES[pet.id] or FRONTLINE_ROLES[pet.id] or 0
         return pet.attack + pet.health + role
     end
-    for i = 1, #team - 1 do
-        local best_j = i
-        for j = i + 1, #team do
-            if pos_score(team[j]) > pos_score(team[best_j]) then best_j = j end
+    for i, pet in next_slot, team, 0 do
+        local best_j, best_pet = i, pet
+        for j, candidate in next_slot, team, i do
+            if pos_score(candidate) > pos_score(best_pet) then best_j, best_pet = j, candidate end
         end
         if best_j ~= i then act("move", i, best_j) end
     end

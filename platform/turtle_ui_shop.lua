@@ -4,8 +4,8 @@ local common = require("turtle_ui_common")
 local shop_juice = require("turtle_shop_juice")
 -- BEGIN SOLO SINGLE ROOT
 local petpedia = require("turtle_petpedia")
-local shop_view = require("turtle_shop_viewmodel")
 -- END SOLO SINGLE ROOT
+local shop_view = require("turtle_shop_viewmodel")
 
 local M = {}
 local T = common.THEME
@@ -194,6 +194,9 @@ local function rest_pad_style(vm, shop_vm, bucket, idx, food_offset, pulse_01)
     end
     if selected then
         return C.pad_s, 124, 25, false
+    end
+    if bucket == "team" and item and item.click_target then
+        return C.pad_legal, 122, 24, false
     end
     if frozen then
         return C.pap_f, 118, 23, false
@@ -1100,8 +1103,6 @@ local function drag_offer(shop_vm, kind, index)
     return nil
 end
 
--- BEGIN SOLO SINGLE ROOT
-local PREFER_MERGE = {prefer_merge = true}
 local function preview_team_drop(shop_vm, kind, source_index, source, slot_idx)
     if not source or source.empty then return end
     local target = shop_vm.team_slots[slot_idx]
@@ -1113,27 +1114,11 @@ local function preview_team_drop(shop_vm, kind, source_index, source, slot_idx)
         if source.auto_target then slot = nil end
         return "feed", slot, problem, context
     end
-    local action, slot, problem = shop_view.team_drop(kind, source_index, source, slot_idx, target, size, PREFER_MERGE)
+    local action, slot, problem = shop_view.team_drop(kind, source_index, source, slot_idx, target)
     if source.affordable == false then return action, slot, "insufficient_gold" end
-    return action, slot, problem, problem and "buy_full" or nil
+    local context = problem == "invalid_position" and size >= 5 and "buy_full" or nil
+    return action, slot, problem, context
 end
--- END SOLO SINGLE ROOT
-
--- BEGIN LEGACY OVERLAY
-local function is_legal_drag_pad(drag, src_item, slot_idx, sv, team_size)
-    if not src_item then return false end
-    if drag.kind == "pet" or drag.kind == "reward" then
-        if not sv or sv.empty then return (team_size or 0) < 5 end
-        return sv.id == src_item.id and (sv.level or 1) < 3
-    elseif drag.kind == "food" then
-        if src_item.id == "canned_food" then return true end
-        return sv ~= nil and not sv.empty
-    elseif drag.kind == "team" then
-        return slot_idx ~= drag.index and (sv ~= nil and not sv.empty or slot_idx <= (team_size or 1))
-    end
-    return false
-end
--- END LEGACY OVERLAY
 
 local function is_targeted_affordable_food(shop_vm, item)
     if not item or item.empty or item.auto_target then return false end
@@ -1142,27 +1127,16 @@ local function is_targeted_affordable_food(shop_vm, item)
 end
 
 -- Wave 2 R5: Steam-faithful food targeting aim (+0 widgets via idle BattleFront pool).
--- Driven strictly by authoritative hit_test_drop + is_legal_drag_pad (zero duplicate target logic).
+-- Reuses the team drop rules and the existing BattleFront targeting widgets.
 local function render_food_aim(stage, shop_vm, food_item, drag_info)
     if not stage or not shop_vm or not is_targeted_affordable_food(shop_vm, food_item) then
         common.set_battle_front_mode(stage, "off")
         return false
     end
-    -- BEGIN LEGACY OVERLAY
-    local probe = drag_info or {kind = "food"}
-    -- END LEGACY OVERLAY
     local valid_slots, valid_count = {}, 0
     for i = 1, 5 do
-        local legal
-        -- BEGIN SOLO SINGLE ROOT
         local action, _, problem = preview_team_drop(shop_vm, "food", nil, food_item, i)
-        legal = action ~= nil and problem == nil
-        -- END SOLO SINGLE ROOT
-        -- BEGIN LEGACY OVERLAY
-        local sv = shop_vm.team_slots and shop_vm.team_slots[i]
-        legal = is_legal_drag_pad(probe, food_item, i, sv, shop_vm.team_size)
-        -- END LEGACY OVERLAY
-        if legal then
+        if action and not problem then
             valid_slots[i] = true
             valid_count = valid_count + 1
         end
@@ -1251,8 +1225,7 @@ local function render_food_aim(stage, shop_vm, food_item, drag_info)
     return true
 end
 
--- BEGIN SOLO SINGLE ROOT
-local function render_drag_pads(bases, shop_vm, drag, src_item)
+local function render_drag_pads(bases, shop_vm, drag, src_item, is_server)
     local hint_text = ""
     local action, slot, problem, context
     if drag.target_kind == "team" then
@@ -1264,9 +1237,14 @@ local function render_drag_pads(bases, shop_vm, drag, src_item)
     elseif action == "buy" then hint_text = "松手购买上阵"
     elseif action == "combine" or action == "merge" then
         local target = shop_vm.team_slots[slot]
-        hint_text = (target.level or 1) < 3 and "松手合并" or "松手合并（满级）"
+        if (target.level or 1) >= 3 then hint_text = "松手合并（满级）"
+        elseif is_server then hint_text = "松手合体升星"
+        else hint_text = "松手合并" end
     elseif action == "feed" then hint_text = src_item.auto_target and "松手使用" or "松手喂食"
-    elseif action == "move" then hint_text = "松手交换站位" end
+    elseif action == "move" then
+        local target = shop_vm.team_slots[slot]
+        hint_text = target and not target.empty and "松手交换站位" or "松手移动站位"
+    end
     for i = 1, 5 do
         local pad = bases and bases:GetChild("TeamPad" .. i)
         if pad then
@@ -1286,7 +1264,6 @@ local function render_drag_pads(bases, shop_vm, drag, src_item)
     end
     return hint_text
 end
--- END SOLO SINGLE ROOT
 
 function M.render_drag_preview(stage, pool, vm, drag, show_fb)
     if not stage or not drag then return end
@@ -1335,49 +1312,7 @@ function M.render_drag_preview(stage, pool, vm, drag, show_fb)
         end
     end
 
-    local hint_text = ""
-    -- BEGIN SOLO SINGLE ROOT
-    if not is_server then
-        hint_text = render_drag_pads(bases, shop_vm, drag, src_item)
-    else
-    -- END SOLO SINGLE ROOT
-    -- BEGIN LEGACY OVERLAY
-    for i = 1, 5 do
-        local pad = bases and bases:GetChild("TeamPad" .. i)
-        if pad then
-            local sv = shop_vm.team_slots and shop_vm.team_slots[i]
-            local hovered = drag.target_kind == "team" and drag.target_idx == i
-            if hovered then
-                local is_merge = false
-                if src_item and sv and not sv.empty and src_item.id == sv.id and (sv.level or 1) < 3 then
-                    if drag.kind == "pet" or drag.kind == "reward" then is_merge = true
-                    elseif drag.kind == "team" and drag.index ~= i then is_merge = true end
-                end
-                pad.imageColor = is_merge and C.pad_m or C.pad_s
-                pad:SetSizeDelta(130, 28)
-                if drag.kind == "pet" or drag.kind == "reward" then
-                    hint_text = is_merge and "松手合体升星" or "松手购买上阵"
-                elseif drag.kind == "food" then
-                    hint_text = (sv and not sv.empty or (src_item and src_item.auto_target)) and "松手喂食" or "拖到友军身上喂食"
-                elseif drag.kind == "team" and drag.index ~= i then
-                    hint_text = is_merge and "松手合体升星" or "松手交换站位"
-                end
-            elseif is_legal_drag_pad(drag, src_item, i, sv, shop_vm.team_size) then
-                pad.imageColor = C.pad_legal
-                pad:SetSizeDelta(122, 24)
-            else
-                pad.imageColor = (sv and sv.selected) and C.pad_s or C.pad_n
-                pad:SetSizeDelta(116, 22)
-            end
-        end
-    end
-    if drag.target_kind == "board" and drag.kind == "food" and src_item and src_item.auto_target then
-        hint_text = "松手使用"
-    end
-    -- END LEGACY OVERLAY
-    -- BEGIN SOLO SINGLE ROOT
-    end
-    -- END SOLO SINGLE ROOT
+    local hint_text = render_drag_pads(bases, shop_vm, drag, src_item, is_server)
 
     -- Strictly contextual unified Freeze / Sell drop zone during drag
     if sf then
