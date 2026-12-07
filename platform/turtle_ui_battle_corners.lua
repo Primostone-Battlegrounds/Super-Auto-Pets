@@ -66,6 +66,16 @@ local function identity(front, config, name, x, width, y)
     align(team, config.align)
 end
 
+local function opening_side(stage, front, config, snapshot, bvm, intro, name, count, bg)
+    show(bg, false)
+    show(front:GetChild(config.identity), false)
+    local tag = front:GetChild(config.tag)
+    tag.text = name
+    local x, alpha = intro(tag, bvm, config.enemy, name)
+    local step = 66
+    draw_metrics(stage, front, config, alpha > 0 and snapshot or {}, x - count * step / 2, 31, step)
+end
+
 local function side(stage, front, config, snapshot, bvm, intro)
     if snapshot.wins_unknown then snapshot.wins = nil end
     if snapshot.lives_unknown then snapshot.lives = nil end
@@ -73,13 +83,7 @@ local function side(stage, front, config, snapshot, bvm, intro)
     local count = 1 + (snapshot.wins ~= nil and 1 or 0) + (snapshot.lives ~= nil and 1 or 0)
     local bg = stage:GetChild("TopHud"):GetChild(config.bg)
     if bvm.intro_alpha then
-        show(bg, false)
-        show(front:GetChild(config.identity), false)
-        local tag = front:GetChild(config.tag)
-        tag.text = name
-        local x, alpha = intro(tag, bvm, config.enemy, name)
-        local step = 66
-        draw_metrics(stage, front, config, alpha > 0 and snapshot or {}, x - count * step / 2, 31, step)
+        opening_side(stage, front, config, snapshot, bvm, intro, name, count, bg)
         return
     end
     local name_width = math.max(88, (utf8.len(name) or #name) * 18 + 10)
