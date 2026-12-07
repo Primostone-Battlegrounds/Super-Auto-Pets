@@ -1431,11 +1431,12 @@ function M.sample(plan, timeMs, opts) return sample(plan, math.max(0, timeMs), o
 local function update_flight_anchors(knockbacks, anchors, previous, clock, vclock, dt, stopped)
     if dt >= 2000 then
         for uid in pairs(anchors) do anchors[uid] = nil end
+        return
     end
     if dt <= 0 then return end
     for _, kb in ipairs(knockbacks or {}) do
         local age, origin = clock - kb.launchMs, anchors[kb.uid]
-        if dt < 2000 and previous < kb.launchMs and age > kb.flyDur * 0.25 then
+        if previous < kb.launchMs and age > kb.flyDur * 0.25 then
             anchors[kb.uid] = vclock - kb.flyDur * 0.12
         elseif stopped and not origin and age >= 0 and age < kb.flyDur then
             anchors[kb.uid] = vclock - age
@@ -1670,25 +1671,13 @@ function M.player(plan, opts)
         if paused then due = {}; return frame end
         local previous = position == 0 and -1 or clock
         local step_ms = dt * speed
-        local hit_stop = false
-        if stop_at_ms ~= nil then
-            if clock < stop_at_ms and clock + step_ms >= stop_at_ms then
-                step_ms = stop_at_ms - clock
-                clock = stop_at_ms
-                vclock = vclock + step_ms
-                hit_stop = true
-            elseif clock >= stop_at_ms then
-                -- Holding at boundary while a hitch-anchored knockback finishes cleanly
-                vclock = vclock + step_ms
-                hit_stop = true
-            else
-                clock = math.min(max_clock, clock + step_ms)
-                vclock = vclock + step_ms
-            end
-        else
-            clock = math.min(max_clock, clock + step_ms)
-            vclock = vclock + step_ms
+        local next_clock = math.min(max_clock, clock + step_ms)
+        local hit_stop = stop_at_ms and next_clock >= stop_at_ms
+        if hit_stop then
+            next_clock = math.max(clock, stop_at_ms)
+            if next_clock > clock then step_ms = next_clock - clock end
         end
+        clock, vclock = next_clock, vclock + step_ms
         update_flight_anchors(plan.knockbacks, anchors, previous, clock, vclock, dt, hit_stop)
         play(false)
         local out = render(nil, previous)
