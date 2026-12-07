@@ -758,6 +758,11 @@ async function verifySingleRootModes() {
       useView('lobby');
       assert.equal(readText(lobby + 'TitleText'), '小动物自走棋');
       checked('lobby_petpedia_return', lobby + 'TitleText');
+      click(lobby + 'BtnSettingsHit');
+      assert.equal(readText(overlay + 'ModalTitle'), '设置');
+      await capture('lobby-settings', 'Settings opened from the lobby');
+      click(overlay + 'BtnCloseHit');
+      checkPaint(lobby + 'TitleText');
       click(lobby + 'BtnGuideHit');
       assert.equal(readText(overlay + 'ModalTitle'), '玩法指引');
       await capture('guide', 'Lobby guide');
@@ -1055,6 +1060,13 @@ async function verifySingleRootModes() {
       checked('lobby_reopen', hud + 'RoundVal', hud + 'GoldVal');
 
       goToLobby();
+      click(lobby + 'BtnAbandonHit');
+      assert.match(readText(overlay + 'GuideBody'), /不能继续当前对局/);
+      await capture('abandon-only-confirm', 'Abandon an active match without starting another');
+      click(overlay + 'BtnConfirmHit');
+      checkPaint(lobby + 'TitleText');
+      assert.equal(painted(lobby + 'BtnContinueLabel'), null);
+      assertBlocked(lobby + 'BtnAbandonHit');
       click(lobby + 'BtnExitHit');
       assert.equal(readText(overlay + 'BtnConfirmLabel'), '确认退出');
       click(overlay + 'BtnConfirmHit');
