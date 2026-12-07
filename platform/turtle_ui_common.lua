@@ -937,6 +937,11 @@ function M.get_button_parts(parent, prefix)
         local icon = M.opt_child(parent, "BtnSellCoin")
         if icon then parts[#parts + 1] = icon end
     end
+    -- Shared modal hits borrow different plates for each action. Capture the current
+    -- owner so release restores the same controls and their semantic colours.
+    if parent and parent.name == "Overlays" and flat_btn_state[prefix] then
+        parts.flat_prefix, parts.style = prefix, flat_btn_state[prefix]
+    end
     local overlay_plates = overlay_button_plates[prefix]
     if overlay_plates then
         for _, plate in ipairs(overlay_plates) do parts[#parts + 1] = plate end

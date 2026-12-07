@@ -130,6 +130,13 @@ local function play_mode(new_context, mode, lobby_hit)
         local unlocked = expected >= 3 and expected <= 11 and expected % 2 == 1
         if unlocked then
             assert(text(OVERLAY .. "ModalTitle"):find("解锁", 1, true))
+            assert(text(OVERLAY .. "BtnCloseLabel") == "继续经营")
+            local face = visible(OVERLAY .. "NamePreviewBg")
+            local rim = visible(OVERLAY .. "BtnCycleComboIcon")
+            local lip = visible(OVERLAY .. "NameCommitIcon")
+            assert(rim.imageId == 106008 and lip.imageId == 106006 and face.imageId == 106001)
+            assert(rim.y == face.y and lip.y == face.y and rim.w > lip.w and lip.w > face.w,
+                "tier CTA needs concentric edges on every unlocked die")
             assert(not pcall(context.target, context, physical(SHOP .. "BtnRerollHit")), "the tier notice owns input")
             tap(OVERLAY .. "BtnCloseHit")
             checked("tier_unlock_r" .. expected)
@@ -403,6 +410,13 @@ local function play_mode(new_context, mode, lobby_hit)
     hidden(SHOP .. "Tooltip/Header")
     tap("Stage2/BattleMenu/BtnBattleLobbyHit")
     assert(text(OVERLAY .. "ModalTitle") == "返回大厅")
+    local paper, inset = visible(OVERLAY .. "ModalPaper"), visible(OVERLAY .. "ModalHeaderBg")
+    assert(paper.w - inset.w == 8 and paper.h - inset.h == 8 and inset.y == 0)
+    for i = 1, 6 do
+        local plate = visible(OVERLAY .. "OverlayPlate" .. i)
+        assert(plate.imageId == ({106005, 106003, 106001})[(i - 1) % 3 + 1],
+            "confirmation action must keep its native rim, stroke and face")
+    end
     tap(OVERLAY .. "BtnCloseHit")
     hidden(OVERLAY .. "ModalTitle")
     assert(view().screen == "battle" and not view().battle.auto_play)

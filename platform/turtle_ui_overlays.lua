@@ -30,7 +30,6 @@ local C_LOBBY_BUTTON_INK = common.hex(T.lobby_button_ink)
 -- END FRIEND DUEL
 local C_SEC_CREAM = common.hex(T.secondary_cream)
 local C_PARCHMENT = common.hex(T.parchment)
-local C_MODAL_HEADER = common.hex("#FF9E2C")
 local C_SHADOW_MEADOW = common.hex(T.pad_shadow, 110)
 
 local EXIT_SOLO_TEXT = "确定要退出《小动物自走棋》并结束当前千星关卡吗？\n\n点击「确认退出」将直接触发千星官方退出结算流程；也可随时按 ESC 键退出。"
@@ -1413,10 +1412,6 @@ local NAME_ORANGE_FLAT = common.hex(T.orange_flat)
 local NAME_BORDER_DARK = common.hex(T.hud_pill_border)
 local NAME_BORDER_SEL = common.hex(T.name_selected_border)
 local NAME_BORDER_DIS = common.hex("#4A443E")
-local NAME_TITLE_BG = common.hex(T.name_title_bg, 204)
-local NAME_PREVIEW_BG = common.hex(T.name_preview_bg, 218)
-local NAME_CAPTION_BG = common.hex("#14241A", 198)
-local NAME_PREVIEW_PROMPT = common.hex("#C4D2BE")
 local SETTINGS_MORE_KEYS = {"ToggleSound", "ToggleShake", "ToggleFlash", "ToggleTips"}
 local SETTINGS_SPEED_KEYS = {"ToggleSound", "ToggleShake", "ToggleSpeed"}
 
@@ -1425,6 +1420,8 @@ local function hide_overlay_plates(ov)
         common.set_overlay_button_plates(prefix)
     end
     common.clear_flat_btn_state("NameCommit")
+    common.clear_flat_btn_state("BtnClose")
+    common.clear_flat_btn_state("BtnConfirm")
     for i = 1, 7 do
         ivis(opt(ov, "OverlayPlate" .. i), false)
     end
@@ -1473,34 +1470,26 @@ local function place_overlay_primary(ov, idx, x, y, w, h, prefix, label, disable
     -- END SOLO SINGLE ROOT
 end
 
-local function style_modal_box(ov, w, h, header_h, bordered)
+-- Two existing plates form the ink edge and paper. Standings keeps its navy scoreboard header.
+local function style_modal_box(ov, w, h, header_h, standings)
     local paper = opt(ov, "ModalPaper")
-    if paper then
-        set_rect(paper, 0, 0, w, h)
-        common.set_plate_image(paper, common.ICON_ID.rounded_plate, bordered and C_TEXT_INK or C_PARCHMENT)
-        ivis(paper, true)
+    set_rect(paper, 0, 0, w, h)
+    common.set_plate_image(paper, common.ICON_ID.rounded_plate_md, standings and C_SETTLE_DRAWER or NAME_BORDER_DARK)
+    ivis(paper, true)
+    local hy = math.floor((h - header_h) / 2)
+    local inset = opt(ov, "ModalHeaderBg")
+    if standings then
+        set_rect(inset, 0, hy, w, header_h)
+    else
+        set_rect(inset, 0, 0, w - 8, h - 8)
     end
-    local hh = header_h or 62
-    local hy = math.floor(h / 2 - hh / 2)
-    local hbg = opt(ov, "ModalHeaderBg")
-    if hbg then
-        if bordered then
-            set_rect(hbg, 0, 0, w - 10, h - 10)
-            common.set_plate_image(hbg, common.ICON_ID.rounded_plate, C_PARCHMENT)
-            place_overlay_plate(ov, 1, 0, hy - 2, w - 10, hh - 4, nil, C_MODAL_HEADER)
-        else
-            set_rect(hbg, 0, hy, w, hh)
-            common.set_plate_image(hbg, common.ICON_ID.rounded_plate, C_MODAL_HEADER)
-        end
-        ivis(hbg, true)
-    end
+    common.set_plate_image(inset, common.ICON_ID.rounded_plate_md, standings and C_SETTLE_HEADER or C_PARCHMENT)
+    ivis(inset, true)
     local title = opt(ov, "ModalTitle")
     if title then
-        -- BEGIN SOLO SINGLE ROOT
         ivis(title, true)
-        -- END SOLO SINGLE ROOT
-        title:SetAnchoredPosition(0, hy)
-        if title.SetSizeDelta then title:SetSizeDelta(math.max(240, w - 60), 44) end
+        set_rect(title, 0, hy, w - 60, 52)
+        title.fontColor = standings and C_TEXT_CREAM or C_TEXT_INK
     end
 end
 
@@ -1516,8 +1505,8 @@ local function reset_overlay_geometry(ov, naming)
     local title = opt(ov, "ModalTitle")
     if title then
         pcall(function()
-            title.fontSize = naming and 34 or 24
-            title.enableOutline = not naming
+            title.fontSize = naming and 34 or 26
+            title.enableOutline = false
         end)
     end
     vis(opt(ov, "NamePreviewBg"), false)
@@ -1529,7 +1518,7 @@ local function reset_overlay_geometry(ov, naming)
     local guide = opt(ov, "GuideBody")
     if guide then
         set_rect(guide, 0, 12, 560, 220)
-        guide.bgColor, guide.fontColor = C_CARD_IDLE, C_TEXT_INK
+        guide.bgColor, guide.fontColor = C_CLEAR, C_TEXT_INK
         local horizontal = Enum and Enum.TextHorizontalAlignment
         local vertical = Enum and Enum.TextVerticalAlignment
         if horizontal then guide.horizontalAlignment = naming and horizontal.Middle or horizontal.Left end
@@ -1670,11 +1659,11 @@ local function render_team_name(stage, ov, picker, busy)
     set_rect(title, table.unpack(g.title))
     if hbg then
         set_rect(hbg, table.unpack(g.title))
-        common.set_plate_image(hbg, common.ICON_ID.rounded_plate_md, NAME_TITLE_BG)
+        common.set_plate_image(hbg, common.ICON_ID.rounded_plate_md, C_PARCHMENT)
         ivis(hbg, true)
     end
     common.set_ui_text(title, "为你的战队命名", "title")
-    pcall(function() title.fontColor = C_PLATE_NATIVE end)
+    title.fontColor = C_TEXT_INK
 
     local sb = ov:GetChild("SettingsBody")
     vis(sb, true)
@@ -1684,8 +1673,8 @@ local function render_team_name(stage, ov, picker, busy)
     local cycle_ink = can_edit and NAME_ACTION_INK or NAME_DISABLED_INK
     cyc_lbl.bgColor, cyc_lbl.fontColor = can_edit and C_SEC_CREAM or NAME_DISABLED, cycle_ink
     if cyc_icon then
-        cyc_icon:SetAnchoredPosition(g.cycle[1] - 54, g.cycle[2])
-        cyc_icon.imageColor = cycle_ink
+        set_rect(cyc_icon, g.cycle[1] - 54, g.cycle[2], 18, 18)
+        common.set_plate_image(cyc_icon, 100193, cycle_ink)
     end
 
     local tbl = prepare_naming_border_holder(stage)
@@ -1700,7 +1689,7 @@ local function render_team_name(stage, ov, picker, busy)
         local y = g.words_y[row]
         local head = headers[row]
         set_rect(head, g.words_x[1] - 44, y + 73, 220, 34)
-        head.bgColor, head.fontColor = NAME_CAPTION_BG, C_TEXT_CREAM
+        head.bgColor, head.fontColor = C_CARD_IDLE, C_TEXT_INK
         common.set_ui_text(head, tags[row], "title")
         vis(head, true)
         for column, key in ipairs(keys) do
@@ -1720,14 +1709,14 @@ local function render_team_name(stage, ov, picker, busy)
     local px, py, pw, ph = table.unpack(g.preview)
     if pbg then
         set_rect(pbg, px, py, pw, ph)
-        common.set_plate_image(pbg, common.ICON_ID.rounded_plate_md, NAME_PREVIEW_BG)
+        common.set_plate_image(pbg, common.ICON_ID.rounded_plate_md, C_PARCHMENT)
         vis(pbg, true)
     end
     if ptxt then
         set_rect(ptxt, px, py, pw - 16, ph - 6)
         pcall(function() ptxt.fontSize = picker.preview and 28 or 21 end)
         common.set_ui_text(ptxt, picker.preview or (picker.timed and "超时沿用席位名" or "请选择前缀与后缀"), "title")
-        ptxt.bgColor, ptxt.fontColor = C_CLEAR, picker.preview and C_PLATE_NATIVE or NAME_PREVIEW_PROMPT
+        ptxt.bgColor, ptxt.fontColor = C_CLEAR, picker.preview and C_TEXT_INK or C_TEXT_MUTED
         vis(ptxt, true)
     end
 
@@ -1808,8 +1797,21 @@ function M.render_overlays(stage, vm, standings_open, online_lb)
     if show_confirm or show_solo_exit then
         common.set_btn_rect(ov, "BtnClose", -118, -164, 186, 48)
         common.set_btn_rect(ov, "BtnConfirm", 118, -164, 186, 48)
-        place_overlay_plate(ov, 1, -118, -164, 186, 48, close_lbl, C_SEC_CREAM, C_ORANGE_INK, "BtnClose")
-        place_overlay_plate(ov, 2, 118, -164, 186, 48, confirm_lbl, C_BTN_DANGER, C_TEXT_CREAM, "BtnConfirm")
+        local function decision_button(idx, x, prefix, label, fill, ink)
+            local rim = render_overlay_plate(ov, idx, x, -164, 188, 50, C_PLATE_NATIVE, common.ICON_ID.rounded_plate_md)
+            local lip = render_overlay_plate(ov, idx + 1, x, -164, 182, 44, NAME_BORDER_DARK, common.ICON_ID.small_rounded_square)
+            local face = render_overlay_plate(ov, idx + 2, x, -164, 176, 38, fill, common.ICON_ID.rounded_plate_xs)
+            common.set_overlay_button_plates(prefix, {rim, lip, face})
+            common.set_flat_btn_state(prefix, {rim = rim, lip = lip, bg = face, lbl = label,
+                fill = fill, ink = ink, skip_icon = true})
+            label.bgColor, label.fontColor = face and C_CLEAR or fill, ink
+        end
+        decision_button(1, -118, "BtnClose", close_lbl, C_SEC_CREAM, C_TEXT_INK)
+        local danger = show_abandon or show_solo_exit
+        decision_button(4, 118, "BtnConfirm", confirm_lbl, danger and C_BTN_DANGER or C_ORANGE_FLAT,
+            danger and C_TEXT_CREAM or NAME_BATTLE_INK)
+        set_rect(gb, 0, 4, 548, 202)
+        if Enum and Enum.TextVerticalAlignment then gb.verticalAlignment = Enum.TextVerticalAlignment.Middle end
     end
     if show_abandon then
         ov:GetChild("ModalTitle").text = "放弃本局"
@@ -1934,11 +1936,7 @@ function M.render_overlays(stage, vm, standings_open, online_lb)
             place_overlay_primary(ov, 4, 0, -164, 186, 48, "BtnClose", close_lbl)
             ov:GetChild("ModalTitle").text, gb.text, close_lbl.text = "退出游戏", EXIT_MULTI_TEXT, "知道了"
         elseif show_standings then
-            style_modal_box(ov, 620, 600, 64)
-            local spaper = opt(ov, "ModalPaper")
-            if spaper then spaper.imageColor = C_SETTLE_DRAWER end
-            local shbg = opt(ov, "ModalHeaderBg")
-            if shbg then shbg.imageColor = C_SETTLE_HEADER end
+            style_modal_box(ov, 620, 600, 64, true)
             local rows = vm.standings or {}
             local alive = 0
             for i = 1, #rows do if rows[i].active or (rows[i].lives or 0) > 0 then alive = alive + 1 end end
@@ -2087,7 +2085,22 @@ function M.render_tier_unlock(stage, pool, notice, pet_index, settings, elapsed,
         vis(caption, true)
         local done = name_button(ov, "BtnClose", {0, -250, 232, 58}, "继续经营", true)
         pcall(function() done.fontSize = 24 end)
-        done.bgColor, done.fontColor = C_ORANGE_FLAT, NAME_ACTION_INK
+        -- All seven numbered plates can be occupied by the six-pip die.
+        -- Reuse the idle name-preview plate and its two action icons for the CTA.
+        local function tier_layer(name, width, height, image, fill)
+            local layer = opt(ov, name)
+            set_rect(layer, 0, -250, width, height)
+            common.set_plate_image(layer, image, fill)
+            vis(layer, true)
+            return layer
+        end
+        local face = tier_layer("NamePreviewBg", 222, 48, common.ICON_ID.rounded_plate_xs, C_ORANGE_FLAT)
+        local rim = tier_layer("BtnCycleComboIcon", 234, 60, common.ICON_ID.rounded_ring_lg, C_PLATE_NATIVE)
+        local lip = tier_layer("NameCommitIcon", 228, 54, common.ICON_ID.rounded_ring_md, NAME_BORDER_DARK)
+        done.bgColor, done.fontColor = face and C_CLEAR or C_ORANGE_FLAT, NAME_BATTLE_INK
+        common.set_overlay_button_plates("BtnClose", {rim, lip, face})
+        common.set_flat_btn_state("BtnClose", {rim = rim, lip = lip, bg = face, lbl = done,
+            fill = C_ORANGE_FLAT, ink = NAME_BATTLE_INK, skip_icon = true})
     end
 end
 -- END SOLO SINGLE ROOT
