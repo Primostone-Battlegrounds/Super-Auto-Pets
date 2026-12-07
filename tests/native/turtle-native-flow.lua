@@ -315,6 +315,9 @@ local function play_mode(new_context, mode, lobby_hit)
 
     tap(SHOP .. "BtnBattleHit")
     assert(text(OVERLAY .. "ModalTitle") == "为你的战队命名")
+    for _, slot in ipairs({"Row8Heart", "Row8Trophy"}) do
+        assert(visible(STANDINGS .. slot).imageId == 106006, "naming utility needs its borrowed edge")
+    end
     local can_click_behind = pcall(context.target, context, physical(SHOP .. "BtnBattleHit"))
     assert(not can_click_behind, "the naming overlay must intercept the shop battle hit")
     tap(OVERLAY .. "BtnCloseHit")

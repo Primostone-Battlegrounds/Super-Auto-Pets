@@ -1416,7 +1416,7 @@ local SETTINGS_MORE_KEYS = {"ToggleSound", "ToggleShake", "ToggleFlash", "Toggle
 local SETTINGS_SPEED_KEYS = {"ToggleSound", "ToggleShake", "ToggleSpeed"}
 
 local function hide_overlay_plates(ov)
-    for _, prefix in ipairs({"BtnClose", "BtnConfirm", "NameCommit", "ToggleExtra", "ToggleSound", "ToggleShake", "ToggleSpeed", "ToggleFlash", "ToggleTips"}) do
+    for _, prefix in ipairs({"BtnClose", "BtnConfirm", "NameCommit", "BtnCycleCombo", "ToggleExtra", "ToggleSound", "ToggleShake", "ToggleSpeed", "ToggleFlash", "ToggleTips"}) do
         common.set_overlay_button_plates(prefix)
     end
     common.clear_flat_btn_state("NameCommit")
@@ -1641,10 +1641,6 @@ local function prepare_naming_border_holder(stage)
         ivis(opt(tbl, p .. "Text"), false)
         ivis(opt(tbl, p .. "Life"), false)
         ivis(opt(tbl, p .. "Wins"), false)
-        if i == 8 then
-            ivis(opt(tbl, p .. "Heart"), false)
-            ivis(opt(tbl, p .. "Trophy"), false)
-        end
     end
     return tbl
 end
@@ -1678,6 +1674,16 @@ local function render_team_name(stage, ov, picker, busy)
     end
 
     local tbl = prepare_naming_border_holder(stage)
+    -- Seven word/submit buttons borrow rows 1–7. The final row outlines both utility controls.
+    local function outline_utility(key, slot, rect)
+        local rim = opt(tbl, slot)
+        if not rim then return end
+        set_rect(rim, rect[1], rect[2], rect[3] + 4, rect[4] + 4)
+        common.set_plate_image(rim, common.ICON_ID.rounded_ring_md, NAME_BORDER_DARK)
+        ivis(rim, true)
+        common.set_overlay_button_plates(key, {rim})
+    end
+    outline_utility("BtnCycleCombo", "Row8Heart", g.cycle)
 
     common.set_btn_vis(ov, "BtnConfirm", false)
     local headers = {ov:GetChild("GuideBody"), ov:GetChild("BtnConfirmLabel")}
@@ -1721,7 +1727,7 @@ local function render_team_name(stage, ov, picker, busy)
     end
 
     local close_lbl = name_button(ov, "BtnClose", g.cancel, "再想想", can_edit)
-    common.set_overlay_button_plates("BtnClose")
+    outline_utility("BtnClose", "Row8Trophy", g.cancel)
     close_lbl.bgColor, close_lbl.fontColor = can_edit and C_SEC_CREAM or NAME_DISABLED, cycle_ink
     local available = picker.preview ~= nil and not busy
     local label = busy and "等待确认…" or ((picker.retry or picker.submission) and "重试" or "确认")
