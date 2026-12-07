@@ -52,7 +52,7 @@ export function checkTransportLayout(session, sim, helpers) {
     assert.ok(helpers.checkPaint(path + 'Label').textLayout.fits);
     if (key === 'Next') {
       const glyph = helpers.checkPaint(path + 'Symbol');
-      assert.equal(glyph.text, '∞');
+      assert.equal(glyph.textLayout.richLines[0].runs.map(run => run.text).join(''), '∞');
       assert.equal(glyph.textLayout.visibleLineCount, 1);
     } else {
       assert.deepEqual(['Icon', 'Mark'].map(part => helpers.checkPaint(path + part).imageId), expected[index]);
