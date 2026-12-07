@@ -1,131 +1,149 @@
 # Turtle 研究覆盖表 v1
 
-研究候选 `sap-turtle-grounded-2026-03-16` 固定到随附 `turtle_research_facts.json`。
-该附件 SHA-256 为 `3279f6b713776f2cc3aaa75d9af233c81d8116de19737c1768ac1f800ce021a6`。
-历史标签来自 Grounded 社区档案，对应 Steam 客户端构建尚未核定。
+历史目录沿用 `sap-turtle-grounded-2026-03-16`。原研究附录 `turtle_research_facts.json` 的登记 SHA-256 为 `3279f6b713776f2cc3aaa75d9af233c81d8116de19737c1768ac1f800ce021a6`，本次检出的工作树未附原始 JSON。以既有索引和仓库冻结的目录契约保留历史范围。标签日期与 Steam 构建号分别记录。[项目规则规范](TURTLE_PACK_SPEC.md) · [原版公开参照矩阵](../REFERENCE_MATRIX.md)
 
-| 类别 | 已知条目 | 运行实现 | 同版行为通过 |
+| 类别 | 历史节点 | 已审阅项目机制 | 已取得同版 Steam 实机证据 |
 | --- | ---: | ---: | ---: |
-| 常规动物 | 60 | 0 | 0 |
-| 常规食物 | 18 | 0 | 0 |
-| 召唤模板 | 7 | 0 | 0 |
-| 稀有动物 | 1 | 0 | 0 |
-| 额外生成食物 | 9 | 0 | 0 |
-| 装备／状态 | 11 | 0 | 0 |
-| **已知节点合计** | **106** | **0** | **0** |
+| 常规动物 | 60 | 60 | 0 |
+| 稀有动物 | 1 | 1 | 0 |
+| 召唤模板 | 7 | 7 | 0 |
+| 常规食物 | 18 | 18 | 0 |
+| 额外生成食物 | 9 | 9 | 0 |
+| 装备／状态 | 11 | 11 | 0 |
+| **合计** | **106** | **106** | **0** |
 
-食物与同名持有状态是不同生命周期节点。Worm 生成的基础 Apple 与常规 Apple 共用节点。Spider 的随机池、复制和复活载荷、买入奖励及满货架交互仍需验证闭包，已知节点数不能作为闭包已穷尽的证据。M1 候选目录与本表分开统计。
+覆盖核对以类别和 ID 为联合键。食物与同名持有状态是不同生命周期节点。Worm 生成的基础 Apple 与常规 Apple 共用节点。审计基线为第一阶段合入后的 `a1c136b172af16f0c51220c9159d1e0ad3c23a32`。Spider 的候选池、复制与复活闭包、奖励溢出及连续生成以共用规则和组合测试核查。
+
+`项目契约一致` 表示源码及回归符合本项目经确认的规则。`偏差已修复` 标明角色受明确修复的机制影响。`保留差异` 表示已授权的项目或历史版本口径。`待处理差异` 为非阻塞追踪。`证据不足` 表示缺少相应 Steam 行为或版本依据。本轮未取得 Steam 客户端构建及实机回放，历史公告、社区目录、项目源码、离线 Lua 及千星原生回读各自按来源和验证范围使用。
 
 ## 条目
 
-| 类别 | 研究 ID | 名称 | 证据 | 实现 | 等价验收与待核字段 | 来源 |
+- 三级节点用例见 [T1–T2](../../tests/turtle/test_t1_t2.lua)、[T3](../../tests/turtle/test_t3.lua)、[T4](../../tests/turtle/test_t4.lua)、[T5](../../tests/turtle/test_t5.lua) 和 [T6 与食物](../../tests/turtle/test_t6_foods.lua)。G01–G15 指 [组合金样](../../tests/turtle/test_matrix_106.lua)。Dxx 及 `pets.*`、`foods.*`、`tokens.*`、`perks.*` 来自 [节点和交互断言](../../tests/turtle/test_parity_edges.lua)。
+
+| 类别／节点 ID | 当前行为 | 原版证据 | 判定 | 优先级 | 测试 | 修复状态 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 常规动物 T1 | `ant` | Ant | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=0) |
-| 常规动物 T1 | `beaver` | Beaver | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=3) |
-| 常规动物 T1 | `cricket` | Cricket | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=17) |
-| 常规动物 T1 | `duck` | Duck | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=26) |
-| 常规动物 T1 | `fish` | Fish | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=32) |
-| 常规动物 T1 | `horse` | Horse | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=39) |
-| 常规动物 T1 | `mosquito` | Mosquito | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=47) |
-| 常规动物 T1 | `otter` | Otter | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=51) |
-| 常规动物 T1 | `pig` | Pig | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=59) |
-| 常规动物 T1 | `pigeon` | Pigeon | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=559) |
-| 常规动物 T2 | `crab` | Crab | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=16) |
-| 常规动物 T2 | `flamingo` | Flamingo | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=29) |
-| 常规动物 T2 | `hedgehog` | Hedgehog | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=37) |
-| 常规动物 T2 | `kangaroo` | Kangaroo | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=40) |
-| 常规动物 T2 | `peacock` | Peacock | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=54) |
-| 常规动物 T2 | `rat` | Rat | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=57) |
-| 常规动物 T2 | `snail` | Snail | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=72) |
-| 常规动物 T2 | `spider` | Spider | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=74) |
-| 常规动物 T2 | `swan` | Swan | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=76) |
-| 常规动物 T2 | `worm` | Worm | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=82) |
-| 常规动物 T3 | `badger` | Badger | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=2) |
-| 常规动物 T3 | `camel` | Camel | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=10) |
-| 常规动物 T3 | `dodo` | Dodo | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=21) |
-| 常规动物 T3 | `dog` | Dog | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=22) |
-| 常规动物 T3 | `dolphin` | Dolphin | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=23) |
-| 常规动物 T3 | `elephant` | Elephant | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=28) |
-| 常规动物 T3 | `giraffe` | Giraffe | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=33) |
-| 常规动物 T3 | `ox` | Ox | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=52) |
-| 常规动物 T3 | `rabbit` | Rabbit | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=60) |
-| 常规动物 T3 | `sheep` | Sheep | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=68) |
-| 常规动物 T4 | `bison` | Bison | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=5) |
-| 常规动物 T4 | `blowfish` | Blowfish | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=7) |
-| 常规动物 T4 | `deer` | Deer | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=20) |
-| 常规动物 T4 | `hippo` | Hippo | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=38) |
-| 常规动物 T4 | `parrot` | Parrot | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=53) |
-| 常规动物 T4 | `penguin` | Penguin | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=56) |
-| 常规动物 T4 | `skunk` | Skunk | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=70) |
-| 常规动物 T4 | `squirrel` | Squirrel | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=75) |
-| 常规动物 T4 | `turtle` | Turtle | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=80) |
-| 常规动物 T4 | `whale` | Whale | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=81) |
-| 常规动物 T5 | `armadillo` | Armadillo | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=166) |
-| 常规动物 T5 | `cow` | Cow | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=15) |
-| 常规动物 T5 | `crocodile` | Crocodile | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=19) |
-| 常规动物 T5 | `monkey` | Monkey | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=46) |
-| 常规动物 T5 | `rhino` | Rhino | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=55) |
-| 常规动物 T5 | `rooster` | Rooster | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=63) |
-| 常规动物 T5 | `scorpion` | Scorpion | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=65) |
-| 常规动物 T5 | `seal` | Seal | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=66) |
-| 常规动物 T5 | `shark` | Shark | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=69) |
-| 常规动物 T5 | `turkey` | Turkey | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=79) |
-| 常规动物 T6 | `boar` | Boar | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=103) |
-| 常规动物 T6 | `cat` | Cat | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=11) |
-| 常规动物 T6 | `dragon` | Dragon | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=25) |
-| 常规动物 T6 | `fly` | Fly | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=30) |
-| 常规动物 T6 | `gorilla` | Gorilla | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=36) |
-| 常规动物 T6 | `leopard` | Leopard | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=41) |
-| 常规动物 T6 | `mammoth` | Mammoth | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=45) |
-| 常规动物 T6 | `snake` | Snake | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=73) |
-| 常规动物 T6 | `tiger` | Tiger | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=77) |
-| 常规动物 T6 | `wolverine` | Wolverine | 成员、基础攻血与三级技能的社区历史行 | 未实现 | 未通过。Steam 行为与生物志映射待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=269) |
-| 召唤模板 | `bee` | Bee | 社区历史档案 | 未实现 | 未通过。实际生成参数、插入与满格规则待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=4) |
-| 召唤模板 | `bus` | Bus | 社区历史档案 | 未实现 | 未通过。实际生成参数、插入与满格规则待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=85) |
-| 召唤模板 | `chick` | Chick | 社区历史档案 | 未实现 | 未通过。实际生成参数、插入与满格规则待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=13) |
-| 召唤模板 | `dirty_rat` | Dirty Rat | 社区历史档案 | 未实现 | 未通过。实际生成参数、插入与满格规则待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=58) |
-| 召唤模板 | `ram` | Ram | 社区历史档案 | 未实现 | 未通过。实际生成参数、插入与满格规则待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=62) |
-| 稀有动物 | `sloth` | Sloth | 社区历史档案 | 未实现 | 未通过。刷新与开轮概率待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=71) |
-| 召唤模板 | `zombie_cricket` | Zombie Cricket | 社区历史档案 | 未实现 | 未通过。实际生成参数、插入与满格规则待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=86) |
-| 召唤模板 | `zombie_fly` | Zombie Fly | 社区历史档案 | 未实现 | 未通过。实际生成参数、插入与满格规则待核 | [来源](https://groundedsap.co.uk/PetProfile.aspx?ID=31) |
-| 常规食物 | `apple` | Apple | 历史成员索引 | 未实现 | 未通过。同版价格、效果和持续时间待核 | [来源](https://groundedsap.co.uk/Foods.aspx) |
-| 额外生成食物 | `better_apple` | Better Apple | 生成索引 | 未实现 | 未通过。同版生成、消费和满货架行为待核 | [来源](https://groundedsap.co.uk/Foods.aspx) |
-| 额外生成食物 | `best_apple` | Best Apple | 生成索引 | 未实现 | 未通过。同版生成、消费和满货架行为待核 | [来源](https://groundedsap.co.uk/Foods.aspx) |
-| 额外生成食物 | `bread_crumbs` | Bread Crumbs | 生成索引 | 未实现 | 未通过。同版生成、消费和满货架行为待核 | [来源](https://groundedsap.co.uk/Foods.aspx) |
-| 额外生成食物 | `chocolate_milk` | Chocolate Milk | 生成索引 | 未实现 | 未通过。同版生成、消费和满货架行为待核 | [来源](https://groundedsap.co.uk/Foods.aspx) |
-| 额外生成食物 | `better_chocolate_milk` | Better Chocolate Milk | 生成索引 | 未实现 | 未通过。同版生成、消费和满货架行为待核 | [来源](https://groundedsap.co.uk/Foods.aspx) |
-| 额外生成食物 | `best_chocolate_milk` | Best Chocolate Milk | 生成索引 | 未实现 | 未通过。同版生成、消费和满货架行为待核 | [来源](https://groundedsap.co.uk/Foods.aspx) |
-| 常规食物 | `honey` | Honey | 历史成员索引 | 未实现 | 未通过。同版价格、效果和持续时间待核 | [来源](https://groundedsap.co.uk/Foods.aspx) |
-| 额外生成食物 | `milk` | Milk | 生成索引 | 未实现 | 未通过。同版生成、消费和满货架行为待核 | [来源](https://groundedsap.co.uk/Foods.aspx) |
-| 额外生成食物 | `better_milk` | Better Milk | 生成索引 | 未实现 | 未通过。同版生成、消费和满货架行为待核 | [来源](https://groundedsap.co.uk/Foods.aspx) |
-| 额外生成食物 | `best_milk` | Best Milk | 生成索引 | 未实现 | 未通过。同版生成、消费和满货架行为待核 | [来源](https://groundedsap.co.uk/Foods.aspx) |
-| 常规食物 | `cupcake` | Cupcake | 历史成员索引 | 未实现 | 未通过。同版价格、效果和持续时间待核 | [来源](https://groundedsap.co.uk/Foods.aspx) |
-| 常规食物 | `meat_bone` | Meat Bone | 历史成员索引 | 未实现 | 未通过。同版价格、效果和持续时间待核 | [来源](https://groundedsap.co.uk/Foods.aspx) |
-| 常规食物 | `sleeping_pill` | Sleeping Pill | 历史成员索引 | 未实现 | 未通过。同版价格、效果和持续时间待核 | [来源](https://groundedsap.co.uk/Foods.aspx) |
-| 常规食物 | `cake` | Cake | 历史成员索引 | 未实现 | 未通过。同版价格、效果和持续时间待核 | [来源](https://groundedsap.co.uk/Foods.aspx) |
-| 常规食物 | `garlic` | Garlic | 历史成员索引 | 未实现 | 未通过。同版价格、效果和持续时间待核 | [来源](https://groundedsap.co.uk/Foods.aspx) |
-| 常规食物 | `salad_bowl` | Salad Bowl | 历史成员索引 | 未实现 | 未通过。同版价格、效果和持续时间待核 | [来源](https://groundedsap.co.uk/Foods.aspx) |
-| 常规食物 | `bread` | Bread | 历史成员索引 | 未实现 | 未通过。同版价格、效果和持续时间待核 | [来源](https://groundedsap.co.uk/Foods.aspx) |
-| 常规食物 | `canned_food` | Canned Food | 历史成员索引 | 未实现 | 未通过。同版价格、效果和持续时间待核 | [来源](https://groundedsap.co.uk/Foods.aspx) |
-| 常规食物 | `pear` | Pear | 历史成员索引 | 未实现 | 未通过。同版价格、效果和持续时间待核 | [来源](https://groundedsap.co.uk/Foods.aspx) |
-| 常规食物 | `chili` | Chili | 历史成员索引 | 未实现 | 未通过。同版价格、效果和持续时间待核 | [来源](https://groundedsap.co.uk/Foods.aspx) |
-| 常规食物 | `chocolate` | Chocolate | 历史成员索引 | 未实现 | 未通过。同版价格、效果和持续时间待核 | [来源](https://groundedsap.co.uk/Foods.aspx) |
-| 常规食物 | `sushi` | Sushi | 历史成员索引 | 未实现 | 未通过。同版价格、效果和持续时间待核 | [来源](https://groundedsap.co.uk/Foods.aspx) |
-| 常规食物 | `melon` | Melon | 历史成员索引 | 未实现 | 未通过。同版价格、效果和持续时间待核 | [来源](https://groundedsap.co.uk/Foods.aspx) |
-| 常规食物 | `mushroom` | Mushroom | 历史成员索引 | 未实现 | 未通过。同版价格、效果和持续时间待核 | [来源](https://groundedsap.co.uk/Foods.aspx) |
-| 常规食物 | `pizza` | Pizza | 历史成员索引 | 未实现 | 未通过。同版价格、效果和持续时间待核 | [来源](https://groundedsap.co.uk/Foods.aspx) |
-| 常规食物 | `steak` | Steak | 历史成员索引 | 未实现 | 未通过。同版价格、效果和持续时间待核 | [来源](https://groundedsap.co.uk/Foods.aspx) |
-| 装备／状态 | `honey` | Honey | 社区交叉索引 | 未实现 | 未通过。同版授予、覆盖、消耗和恢复待核 | [来源](https://superautopets.wiki.gg/wiki/Honey) |
-| 装备／状态 | `meat_bone` | Meat Bone | 社区交叉索引 | 未实现 | 未通过。同版授予、覆盖、消耗和恢复待核 | [来源](https://superautopets.wiki.gg/wiki/Meat_Bone) |
-| 装备／状态 | `garlic` | Garlic | 社区交叉索引 | 未实现 | 未通过。同版授予、覆盖、消耗和恢复待核 | [来源](https://superautopets.wiki.gg/wiki/Garlic) |
-| 装备／状态 | `cake` | Cake | 社区交叉索引 | 未实现 | 未通过。同版授予、覆盖、消耗和恢复待核 | [来源](https://superautopets.wiki.gg/wiki/Cake) |
-| 装备／状态 | `bread` | Bread | 社区交叉索引 | 未实现 | 未通过。同版授予、覆盖、消耗和恢复待核 | [来源](https://superautopets.wiki.gg/wiki/Bread) |
-| 装备／状态 | `chili` | Chili | 社区交叉索引 | 未实现 | 未通过。同版授予、覆盖、消耗和恢复待核 | [来源](https://superautopets.wiki.gg/wiki/Chili) |
-| 装备／状态 | `melon` | Melon | 社区交叉索引 | 未实现 | 未通过。同版授予、覆盖、消耗和恢复待核 | [来源](https://superautopets.wiki.gg/wiki/Melon) |
-| 装备／状态 | `mushroom` | Mushroom | 社区交叉索引 | 未实现 | 未通过。同版授予、覆盖、消耗和恢复待核 | [来源](https://superautopets.wiki.gg/wiki/Mushroom) |
-| 装备／状态 | `steak` | Steak | 社区交叉索引 | 未实现 | 未通过。同版授予、覆盖、消耗和恢复待核 | [来源](https://superautopets.wiki.gg/wiki/Steak) |
-| 装备／状态 | `peanut` | Peanut | 社区交叉索引 | 未实现 | 未通过。同版授予、覆盖、消耗和恢复待核 | [来源](https://superautopets.wiki.gg/wiki/Peanut) |
-| 装备／状态 | `coconut` | Coconut | 社区交叉索引 | 未实现 | 未通过。同版授予、覆盖、消耗和恢复待核 | [来源](https://superautopets.wiki.gg/wiki/Coconut) |
+| 常规动物 T1 · `pet.ant` | 战斗与商店阵亡从存活友军中取一人并增益。商店按原位处理，本体增益、后位友军反应与 Honey 生成依次结算 | 商店次序是项目 G10 明示契约。[历史来源](https://groundedsap.co.uk/PetProfile.aspx?ID=0) | 已核实偏差并修复；Steam 同版待核 | P1 | `tests/turtle/test_t1_t2.lua::tests.ant`，`tests/turtle/test_shop.lua::tests.faint_follower_before_summons` | 基础攻血与历史能力冻结。复用公共商店阵亡顺序修复 |
+| 常规动物 T1 · `pet.beaver` | 出售先摘除实例，选不同的存活友军，金币、Buff 和 RNG 走商店事务 | 历史出售增益冻结。[历史来源](https://groundedsap.co.uk/PetProfile.aspx?ID=3) | 证据不足，尚未确认 Steam，项目回归一致 | — | `tests/turtle/test_t1_t2.lua::tests.beaver`，`tests/turtle/test_parity_edges.lua::pets.beaver` | 沿用 |
+| 常规动物 T1 · `pet.cricket` | 原位生成 Zombie Cricket。商店先结算后位友军的阵亡监听，再尝试本体和装备召唤；战斗按相同事件层级和实际容量结算 | 档案。[Steam v44](https://steamcommunity.com/games/1714040/announcements/detail/501718945006355542) 仅作历史参考，项目 G02、G10、D07。[历史来源](https://groundedsap.co.uk/PetProfile.aspx?ID=17) | 已核实偏差并修复；Steam 同版待核 | P1 | `tests/turtle/test_t1_t2.lua::tests.cricket`，`tests/turtle/test_shop.lua::tests.faint_follower_before_summons` | 复用公共顺序修复，召唤模板和数值冻结 |
+| 常规动物 T1 · `pet.duck` | 出售只增加当时普通与独立奖励货架条目的生命，覆盖其冻结条目。购买通过优惠条目属性结算，刷新后的新实例不承接旧增益 | 项目货架结算口径见规范 §5。[历史来源](https://groundedsap.co.uk/PetProfile.aspx?ID=26) | 证据不足，尚未确认 Steam，项目回归一致 | — | `tests/turtle/test_t1_t2.lua::tests.duck`，`tests/turtle/test_parity_edges.lua::pets.duck` | 沿用 |
+| 常规动物 T1 · `pet.fish` | XP 跨阈值先生成独立奖励，再按升级前等级增益不同友军。满级无重复升级奖。冻结正常货架与升级奖励分开维护 | 档案。[Steam 0.27](https://steamcommunity.com/games/1714040/announcements/detail/3698065064748065722) 和 [Experience](https://superautopets.wiki.gg/wiki/Experience) 是历史核查入口。奖励数量沿用本轮授权项目口径。[历史来源](https://groundedsap.co.uk/PetProfile.aspx?ID=32) | 明确保留项目奖励数量与选择模式，经验对标待核 | — | `tests/turtle/test_t1_t2.lua::tests.fish`，`tests/turtle/test_parity_edges.lua::pets.fish`，`tests/turtle/test_shop.lua::tests.experience` | 沿用独立奖励栏，引用公共冻结回归 |
+| 常规动物 T1 · `pet.horse` | 只增益该次入场的友军。商店攻击记入临时属性并于开新轮清除。战斗副本属性独立。购买合并不再次派发召唤 | 项目规范 §2、§5。[历史来源](https://groundedsap.co.uk/PetProfile.aspx?ID=39) | 证据不足，尚未确认 Steam，临时属性项目契约已核 | — | `tests/turtle/test_t1_t2.lua::tests.horse`，`tests/turtle/test_parity_edges.lua::pets.horse` | 沿用，引用公共临时属性回归 |
+| 常规动物 T1 · `pet.mosquito` | 开战按最高攻击优先，同攻走种子 RNG。一次登记选不同有效敌人，按原位顺序提交同批伤害，该批反应完成后继续开战队列 | 档案。[Steam 0.28](https://store.steampowered.com/news/app/1714040/view/3689065475857403445) 是开战前移历史参考，项目 G01。[历史来源](https://groundedsap.co.uk/PetProfile.aspx?ID=47) | 证据不足，尚未确认 Steam，项目优先级回归已核 | — | `tests/turtle/test_t1_t2.lua::tests.mosquito`，`tests/turtle/test_parity_edges.lua::pets.mosquito`，`tests/turtle/test_engine.lua` 开战同攻用例 | 沿用攻击顺序与单卡击中基线 |
+| 常规动物 T1 · `pet.otter` | 购买合并按合并后等级派发一次自己购买能力，目标是不同友军。队内合并不派发购买或召唤能力 | 项目规范 §5 明示合并契约。[历史来源](https://groundedsap.co.uk/PetProfile.aspx?ID=51) | 证据不足，尚未确认 Steam，项目回归一致 | — | `tests/turtle/test_t1_t2.lua::tests.otter`，`tests/turtle/test_parity_edges.lua::pets.otter`，`tests/turtle/test_shop.lua::tests.fixed_merge_state` | 沿用 |
+| 常规动物 T1 · `pet.pig` | 出售先返还等级售价和 Cake 累积，再加自身等级对应金币。商店保持原位空缺 | 项目 Cake 归属与历史售价规则冻结。[历史来源](https://groundedsap.co.uk/PetProfile.aspx?ID=59) | 证据不足，尚未确认 Steam，项目经济回归一致 | — | `tests/turtle/test_t1_t2.lua::tests.pig`，`tests/turtle/test_parity_edges.lua::pets.pig` | 沿用 |
+| 常规动物 T1 · `pet.pigeon` | 出售每级生成一份零价 Bread Crumbs，先填普通食物空格，余量追加并保留已有冻结条目。碎屑提供永久攻击 | 项目 G14 与历史生成栏口径。[历史来源](https://groundedsap.co.uk/PetProfile.aspx?ID=559) | 明确保留项目货架口径，原版跨轮生成栏待核 | — | `tests/turtle/test_t1_t2.lua::tests.pigeon`，`tests/turtle/test_parity_edges.lua::pets.pigeon` | 沿用 |
+| 常规动物 T2 · `pet.crab` | 开战取执行时最高友方当前生命，按历史比例取整，增益自身当前和最大生命，遵守上限。无友军时无效果 | 档案。公共开战顺序有 [Steam 0.28 历史入口](https://store.steampowered.com/news/app/1714040/view/3689065475857403445)。[历史来源](https://groundedsap.co.uk/PetProfile.aspx?ID=16) | 证据不足，尚未确认 Steam，项目回归一致 | — | `tests/turtle/test_t1_t2.lua::tests.crab`，`tests/turtle/test_parity_edges.lua::pets.crab` | 沿用实时取值与上限 |
+| 常规动物 T2 · `pet.flamingo` | 战斗锁定退场时最近两名身后存活 UID，执行复核。商店药丸以原槽跳过空位选择最近友军，永久增益 | 固定槽位与事件目标属于 PR-1 已裁决。[历史来源](https://groundedsap.co.uk/PetProfile.aspx?ID=29) | 证据不足，尚未确认 Steam，PR-1 站位已核 | — | `tests/turtle/test_t1_t2.lua::tests.flamingo`，`tests/turtle/test_parity_edges.lua::pets.flamingo` | 沿用 |
+| 常规动物 T2 · `pet.hedgehog` | 战斗阵亡对双方活体同批伤害，再派发受伤、亡语。没有商店伤害处理器。Badger 的已授权商店行为不能作为 Hedgehog 原版行为证据 | 项目 G04。[历史来源](https://groundedsap.co.uk/PetProfile.aspx?ID=37) | 证据不足，尚未确认 Steam 药丸伤害 | P2 | `tests/turtle/test_t1_t2.lua::tests.hedgehog`，`tests/turtle/test_parity_edges.lua::pets.hedgehog` | 保留战斗现行能力，商店差异待原版证据 |
+| 常规动物 T2 · `pet.kangaroo` | 普攻前按近邻锁定站位，在两边碰撞伤害后监听前友普攻。前友碰撞中阵亡亦能触发，失效的袋鼠会被跳过 | 项目 D05。[历史来源](https://groundedsap.co.uk/PetProfile.aspx?ID=40) | 证据不足，尚未确认 Steam，项目时序已核 | — | `tests/turtle/test_t1_t2.lua::tests.kangaroo`，`tests/turtle/test_parity_edges.lua` D05 | 沿用 |
+| 常规动物 T2 · `pet.peacock` | 实际扣血且仍存活时获得攻击，完全格挡时无扣血触发。逐发伤害调用可分别触发 | 项目 G05。[历史来源](https://groundedsap.co.uk/PetProfile.aspx?ID=54) | 证据不足，尚未确认 Steam，项目回归一致 | — | `tests/turtle/test_t1_t2.lua::tests.peacock`，`tests/turtle/test_parity_edges.lua::pets.peacock` | 沿用 |
+| 常规动物 T2 · `pet.rat` | 在敌方前排逐只静默召唤，按实际容量决定成功数量。场上动物相对顺序、复制生成先后保留，静默不通知 Dog、Horse 或 Turkey | 档案。[Steam v44 历史入口](https://steamcommunity.com/games/1714040/announcements/detail/501718945006355542)，项目 G15、D08。[历史来源](https://groundedsap.co.uk/PetProfile.aspx?ID=57) | 证据不足，尚未确认 Steam 同版，项目静默与容量规则已核 | — | `tests/turtle/test_t1_t2.lua::tests.rat`，`tests/turtle/test_parity_edges.lua` D08 | 沿用 |
+| 常规动物 T2 · `pet.snail` | 仅上场战败时于回合结束增益前方最近至多三名友军。平局、胜利和首轮无效果。稀疏目标通过公共 Board | 历史触发门类和增益冻结。[历史来源](https://groundedsap.co.uk/PetProfile.aspx?ID=72) | 证据不足，尚未确认 Steam，项目回归一致 | — | `tests/turtle/test_t1_t2.lua::tests.snail`，`tests/turtle/test_parity_edges.lua::pets.snail` | 沿用 |
+| 常规动物 T2 · `pet.spider` | 有空位时按冻结的等权 Tier 3 池原位生宠，采用目标的默认装备和指定等级。商店在后位友军反应后生成 | 档案。[Spider 历史说明](https://superautopets.wiki.gg/wiki/Spider)。项目测试覆盖全部十只。[历史来源](https://groundedsap.co.uk/PetProfile.aspx?ID=74) | 已核实偏差并修复；Steam 同版和随机池待核 | P1 | `tests/turtle/test_t1_t2.lua::tests.spider`，`tests/turtle/test_parity_edges.lua::pets.spider` 及默认装备组合 | 复用公共顺序修复，不迁移随机池或模板数值 |
+| 常规动物 T2 · `pet.swan` | 回合先重置金币和处理补货，再结算 Swan 增加金币。出售后不再监听下轮 | 项目回合货架和金币契约 §5。[历史来源](https://groundedsap.co.uk/PetProfile.aspx?ID=76) | 证据不足，尚未确认 Steam，项目经济回归一致 | — | `tests/turtle/test_t1_t2.lua::tests.swan`，`tests/turtle/test_parity_edges.lua::pets.swan` | 沿用 |
+| 常规动物 T2 · `pet.worm` | 回合开始在可用食物格添加对应苹果，满架则追加。与 Squirrel 折扣依合法触发层级和当时在架物品决定，冻结正常品保留 | 项目 G14 与授权生成栏口径。[历史来源](https://groundedsap.co.uk/PetProfile.aspx?ID=82) | 明确保留项目货架口径，原版跨轮行为待核 | — | `tests/turtle/test_t1_t2.lua::tests.worm`，`tests/turtle/test_parity_edges.lua::pets.worm` | 沿用，引用公共调度和货架回归 |
+| 常规动物 T3 · `pet.badger` | 战斗锁定退场两边最近的有效目标，前无友军可打敌方前活体。商店两边友军同时受击、无敌方目标，非致死扣血暂记临时值。多重亡语继承战斗／商店公共反应 | 档案。[Badger 社区入口](https://superautopets.wiki.gg/wiki/Badger)，项目 G03。Steam 非致死商店伤害的生命周期未核。[历史来源](https://groundedsap.co.uk/PetProfile.aspx?ID=2) | 已核实并修复工程稀疏缺陷。非致死生命周期证据不足 | P2 | `tests/turtle/test_t3.lua` Badger 喂药跨空槽／双亡，`tests/turtle/test_review1_fixes.lua` P1.2，`tests/turtle/test_review2_fixes.lua` 锁定目标回归 | PR-1 已修，沿用临时生命处理。后续原版校验 |
+| 常规动物 T3 · `pet.camel` | 实际扣血且骆驼存活时执行。按实时最近后方有效友军增益，可随每发重新定位。无合法目标无效果 | 项目 G05、G11。[历史来源](https://groundedsap.co.uk/PetProfile.aspx?ID=10) | 证据不足，尚未确认 Steam，项目回归一致 | — | `tests/turtle/test_t3.lua` Camel 邻位及 Elephant 连发，`tests/turtle/test_parity_edges.lua::pets.camel` | 沿用 |
+| 常规动物 T3 · `pet.dodo` | 开战按自身当前攻击计算比例和取整，从真实位置取最近前方活体，受益攻击上限 50 | 档案。[Steam 0.28 历史入口](https://store.steampowered.com/news/app/1714040/view/3689065475857403445)。[历史来源](https://groundedsap.co.uk/PetProfile.aspx?ID=21) | 证据不足，尚未确认 Steam，PR-1 已核站位 | — | `tests/turtle/test_t3.lua` Dodo 邻位和攻上限，`tests/turtle/test_parity_edges.lua::pets.dodo` | 沿用 |
+| 常规动物 T3 · `pet.dog` | 每次正式友方入场增加自身属性。商店增益独立记录为临时量、下轮清除，战斗只修改副本，Rat 的静默实体不触发 | 项目 G15 与 §2、§5。[历史来源](https://groundedsap.co.uk/PetProfile.aspx?ID=22) | 证据不足，尚未确认 Steam，临时属性项目契约已核 | — | `tests/turtle/test_t3.lua` Dog 逐 Ram 入场与商店临时属性，`tests/turtle/test_parity_edges.lua::pets.dog` | 沿用，引用公共临时属性回归 |
+| 常规动物 T3 · `pet.dolphin` | 开战逐发选择当下最低当前生命敌人，同血用种子 RNG。每发冲刷伤害，死亡或复活会影响下一发选择 | 项目开战和逐发金样。[历史来源](https://groundedsap.co.uk/PetProfile.aspx?ID=23) | 证据不足，尚未确认 Steam，项目最低血选择和确定性已核 | — | `tests/turtle/test_t3.lua` Dolphin 逐发和同血 RNG，`tests/turtle/test_parity_edges.lua::pets.dolphin` | 沿用 |
+| 常规动物 T3 · `pet.elephant` | 存活完成普攻后对实时最近后方好友逐发伤害，单发受伤反应及时结算，死亡仍接入碰撞亡语批 | 项目 G05 和 D06。[历史来源](https://groundedsap.co.uk/PetProfile.aspx?ID=28) | 证据不足，尚未确认 Steam，项目逐发边界已核 | — | `tests/turtle/test_t3.lua` Elephant 连发、致死重选，`tests/turtle/test_parity_edges.lua` D06 | 沿用 |
+| 常规动物 T3 · `pet.giraffe` | 新回合开始按等级增益最近前方不同友军，跳过空槽。上轮锁阵快照不被这个增益修改 | 历史回合触发和数值冻结。[历史来源](https://groundedsap.co.uk/PetProfile.aspx?ID=33) | 证据不足，尚未确认 Steam，项目快照和站位已核 | — | `tests/turtle/test_t3.lua` Giraffe 新轮邻位，`tests/turtle/test_parity_edges.lua::pets.giraffe` | 沿用 |
+| 常规动物 T3 · `pet.ox` | 存活且有剩余额度时，监听最近前方友军的阵亡，在本体和装备召唤前取得 Melon 和攻击；商店耗尽额度的实例退出同攻候选 | 项目 G10、D07 实证与商店顺序不符。[历史来源](https://groundedsap.co.uk/PetProfile.aspx?ID=52) | 已核实偏差并修复；Steam 同版待核 | P1 | `tests/turtle/test_t3.lua` 战斗／商店限次，`tests/turtle/test_shop.lua` 的 `faint_follower_before_summons`、`shop_trigger_rng_eligibility` | 公共商店阵亡顺序和有效候选门禁修复 |
+| 常规动物 T3 · `pet.rabbit` | 监听进食并提高受益目标生命，每轮每实例最多三次。剩余充能用尽时退出商店排序候选，新轮重置充能 | 历史限次和进食增益冻结。[历史来源](https://groundedsap.co.uk/PetProfile.aspx?ID=60) | 已核实偏差并修复；Steam 同版待核 | P1 | `tests/turtle/test_t3.lua` Rabbit 自身进食及次数，`tests/turtle/test_shop.lua::tests.shop_trigger_rng_eligibility` 共用排序 | 公共商店有效候选门禁修复，保留每轮上限 |
+| 常规动物 T3 · `pet.sheep` | 原位生成两只 Ram，逐只核容量，满队腾一格优先本体得到一个生成。商店同锚点后续 Fly 追加，客户端只消费各生成的实际槽 | 档案。[Steam v44 历史入口](https://steamcommunity.com/games/1714040/announcements/detail/501718945006355542)，项目 G02 与 D04。[历史来源](https://groundedsap.co.uk/PetProfile.aspx?ID=68) | 已核实偏差并修复；Steam 同版原位容量待核 | P1 | `tests/turtle/test_t3.lua` Sheep 原位／药丸／满队 Honey，`tests/turtle/test_parity_edges.lua` D04 | 复用公共顺序修复，保留生成先后与模板 |
+| 常规动物 T4 · `pet.bison` | 结束回合有 Lv3 友军且同队本轮尚未触发时参与优先级排序，获永久增益；当轮门禁在下次排序前生效 | [社区档案](https://groundedsap.co.uk/PetProfile.aspx?ID=5)，当前限额未复核 | 已核实偏差并修复；同队限额按项目冻结契约 | P1 | `tests/turtle/test_t4.lua` 的三级、共享限额与攻序，`tests/turtle/test_shop.lua::tests.shop_trigger_rng_eligibility` 共用排序 | 商店执行资格预检已修复 |
+| 常规动物 T4 · `pet.blowfish` | 存活受伤后选一个敌人，先记对应 UID 的狙击，再提交伤害 | [社区档案](https://groundedsap.co.uk/PetProfile.aspx?ID=7) | 冻结规格一致 | P2 待原版验证 | T4 三级、G04、G05 逐发受伤 | 复用现有行为 |
+| 常规动物 T4 · `pet.deer` | 战斗和药丸亡语原位生成 Lv1 Chili Bus | [社区档案](https://groundedsap.co.uk/PetProfile.aspx?ID=20) | 项目属性契约一致；公共商店阵亡顺序已修复 | P1 | T4 三级及吃药、G06 吞噬产生 Bus | 复用商店阵亡层级和固定队伍锚点 |
+| 常规动物 T4 · `pet.hippo` | 存活击倒时自增，三次后停止，蘑菇复活继承次数 | [社区档案](https://groundedsap.co.uk/PetProfile.aspx?ID=38)，规则规范转引官方 v37 | 冻结规格一致 | P2 待原版验证 | T4 三级、互杀、范围击倒、matrix_106 蘑菇耗尽后的复活 | 复用现有行为 |
+| 常规动物 T4 · `pet.parrot` | 锁阵复制前方最近友军的战斗技能，自身 UID/等级执行，下轮清除 | [社区档案](https://groundedsap.co.uk/PetProfile.aspx?ID=53)，多只复制细节待补 | 保留已声明复制契约 | P2 | T4 三级、双鹦鹉前后攻序、新轮清除、G07 Tiger | 保留并登记 |
+| 常规动物 T4 · `pet.penguin` | 进入下一轮升益至多两名不同 Lv2+ 友军 | [社区档案](https://groundedsap.co.uk/PetProfile.aspx?ID=56) | 历史触发时机冻结 | P2 | T4 三级，目标资格及不放回 | 保留并登记 |
+| 常规动物 T4 · `pet.skunk` | 直接减当下生命最高敌方单位血至至少 1，同值用确定性 RNG，保留装备且无受伤触发 | [社区档案](https://groundedsap.co.uk/PetProfile.aspx?ID=70) | 冻结规格一致 | P2 待原版验证 | T4 三级、当前血选择、Melon/Blowfish 不触发 | 复用现有行为 |
+| 常规动物 T4 · `pet.squirrel` | 新轮只折扣当时在售食物，冻结条目跨轮累计折扣，成交最低 0 金 | [社区档案](https://groundedsap.co.uk/PetProfile.aspx?ID=75)，跨轮折扣属项目口径 | 保留项目差异 | P2 | T4 三级、冻结至 0 金、G14 生成条目顺序 | 保留并登记 |
+| 常规动物 T4 · `pet.turtle` | 从阵亡锚点向后选有效友军，覆盖装备为 Melon | [社区档案](https://groundedsap.co.uk/PetProfile.aspx?ID=80)，历史开场站位见官方 0.28 | 冻结规格一致 | P2 待原版验证 | T4 三级、G10 药丸/Ox/Honey | 稀疏索敌由 PR #172 验证 |
+| 常规动物 T4 · `pet.whale` | 吞最近的前方友军，允许目标发生亡语；吞入记录依序消费，按基础攻血召出新实例 | [社区档案](https://groundedsap.co.uk/PetProfile.aspx?ID=81)，[Wiki](https://superautopets.wiki.gg/wiki/Whale) 另一版本记载保留属性 | 保留规范已声明的基础攻血、旧装备清除口径 | P2 | T4 三级、G06 双吞单次释放、新 UID 和无旧装备 | 保留并登记 |
+| 常规动物 T5 · `pet.armadillo` | 开场增强双方活体血，当前和最大生命各封顶 | [社区档案](https://groundedsap.co.uk/PetProfile.aspx?ID=166) | 冻结规格一致 | P2 待原版验证 | T5 三级、双方上限 | 开场门类公共回归 |
+| 常规动物 T5 · `pet.cow` | 买入或吃巧克力替换食物货架，冻结食物也被替换，升级奖励使用独立货架 | [社区档案](https://groundedsap.co.uk/PetProfile.aspx?ID=15)，[Wiki](https://superautopets.wiki.gg/wiki/Cow)，替换范围按规范裁决 | 保留项目差异 | P2 | T5 三级、G13 奖励货架和冻结食物 | 与升级奖励冻结保护分别复核 |
+| 常规动物 T5 · `pet.crocodile` | 每发取实时最后一名敌人，各发之间结清反应 | [社区档案](https://groundedsap.co.uk/PetProfile.aspx?ID=19) | 冻结规格一致 | P2 待原版验证 | T5 三级、发间 Mushroom、G07 Parrot/Tiger | 复用现有行为 |
+| 常规动物 T5 · `pet.monkey` | 结束回合永久增强第一只有效友军，自己最前时可选自己 | [社区档案](https://groundedsap.co.uk/PetProfile.aspx?ID=46) | 冻结规格一致 | P2 待原版验证 | T5 三级、自身和其他前排 | 稀疏索敌由 PR #172 验证 |
+| 常规动物 T5 · `pet.rhino` | 打倒敌人后命中实时最前敌人，Tier 1 倍伤，可继续连锁；互杀后允许已登记的有效技能 | [社区档案](https://groundedsap.co.uk/PetProfile.aspx?ID=55)，死后击倒待原版补证 | 冻结规格一致 | P2 | T5 三级、G11 互杀之后连锁 | 复用现有行为 |
+| 常规动物 T5 · `pet.rooster` | 原位生成半攻的 Chick，商店与战斗按实际可用容量逐只尝试 | [社区档案](https://groundedsap.co.uk/PetProfile.aspx?ID=63) | 项目属性契约一致；公共商店阵亡顺序已修复 | P1 | T5 三级、药丸、满队、G08 Turkey/Fly | 复用商店阵亡层级和固定队伍锚点 |
+| 常规动物 T5 · `pet.scorpion` | 自身入场先取得 Peanut，再结算其他友军的入场监听；Mushroom 复活获默认装备 | [社区档案](https://groundedsap.co.uk/PetProfile.aspx?ID=65)，规范转引官方 v37 的复活数据限制 | 已核实公共召唤层级偏差并修复；Steam 同版待核 | P1 | T5 三级、G09 Melon/Mushroom | 分层保留自身入场优先，装备数值未迁移 |
+| 常规动物 T5 · `pet.seal` | 进食成功后给最多三名不同的其他友军加永久攻击 | [社区档案](https://groundedsap.co.uk/PetProfile.aspx?ID=66) | 冻结规格一致 | P2 待原版验证 | T5 三级、排除自身和不放回 | 复用现有行为 |
+| 常规动物 T5 · `pet.shark` | 对其他友军的阵亡逐只触发，商店药丸和战斗分别作用 | [社区档案](https://groundedsap.co.uk/PetProfile.aspx?ID=69) | 冻结规格一致 | P2 待原版验证 | T5 三级、连续两次亡语、药丸 | 公共死亡批次回归 |
+| 常规动物 T5 · `pet.turkey` | 对已完成自身入场的友军增益；同层按实时攻击，商店与战斗作用实例独立 | [社区档案](https://groundedsap.co.uk/PetProfile.aspx?ID=79) | 已核实公共召唤层级偏差并修复；Steam 同版待核 | P1 | T5 三级、药丸或满编 Rooster、G08 Chick/Fly | 分层区分友军监听与入场者自身触发 |
+| 常规动物 T6 · `pet.boar` | 有效交锋前只增强自身，战斗属性隔离，事件报告实际增益 | [社区档案](https://groundedsap.co.uk/PetProfile.aspx?ID=103) | 冻结规格一致 | P2 待原版验证 | T6 三级、Tiger、review2 溢出实际增益 | 复用现有行为 |
+| 常规动物 T6 · `pet.cat` | 每份食物的直接属性增益按有额度的 Cat 等级合并，每只有效 Cat 扣一次。用完额度的实例退出同攻候选，Cupcake 仍为临时属性 | [社区档案](https://groundedsap.co.uk/PetProfile.aspx?ID=11)，多猫项目已有定义 | 已核实偏差并修复；保留倍率和限次 | P1 | `tests/turtle/test_shop.lua::tests.shop_trigger_rng_eligibility`，`tests/turtle/test_t6_foods.lua` 双 Cat 与跨轮 | 商店执行资格预检已修复 |
+| 常规动物 T6 · `pet.dragon` | 购买 Tier 1 后增强其他友军，包含新购宠物；每轮四次后退出优先级候选 | [社区档案](https://groundedsap.co.uk/PetProfile.aspx?ID=25) | 公共商店候选偏差已修复；Steam 同版待核 | P1 | T6 三级、卖掉再买、到限和跨轮、非 Tier 1 | 商店执行资格预检已修复，购买门类和增益冻结 |
+| 常规动物 T6 · `pet.fly` | 友军原锚点生成 Zombie Fly，商店候选核查空位、次数与非同种亡者；满格、额度耗尽和递归对象跳过。战斗与商店各自计次 | [社区档案](https://groundedsap.co.uk/PetProfile.aspx?ID=30) | 公共商店候选偏差已修复；Steam 同版待核 | P1 | T6 三级、G08、药丸、Honey 抢位、阻止递归 | 复用固定锚点，商店执行资格预检已修复 |
+| 常规动物 T6 · `pet.gorilla` | 实际受伤后获 Coconut，完全吸收不耗技能次数，Tiger 使用同一来源上限 | [社区档案](https://groundedsap.co.uk/PetProfile.aspx?ID=36)，规范转引官方 v44 | 冻结规格一致 | P2 待原版验证 | T6 三级、G12、review1 Tiger 受同一上限约束 | 复用现有行为 |
+| 常规动物 T6 · `pet.leopard` | 取不同敌人，基于攻击计算比例伤害，同批后结清反应，唯一目标不消耗选择 RNG | [社区档案](https://groundedsap.co.uk/PetProfile.aspx?ID=41) | 冻结规格一致 | P2 待原版验证 | T6 三级、取整、位置顺序、唯一目标 RNG、review2 | 开场门类公共回归 |
+| 常规动物 T6 · `pet.mammoth` | 增强其他存活友军，商店药丸与战斗副本属性独立 | [社区档案](https://groundedsap.co.uk/PetProfile.aspx?ID=45) | 冻结规格一致 | P2 待原版验证 | T6 三级、商店药丸和 Honey/Fly 连锁 | 复用现有行为 |
+| 常规动物 T6 · `pet.snake` | 依据碰撞时的前方相邻关系触发并从实时敌军选目标，每战五次 | [社区档案](https://groundedsap.co.uk/PetProfile.aspx?ID=73) | 冻结规格一致 | P2 待原版验证 | T6 三级、真实五次触发 | 稀疏索敌由 PR #172 验证 |
+| 常规动物 T6 · `pet.tiger` | 按 Tiger 级重复，UID 和限次归源单位，Tiger 需存活且不可递归 | [社区档案](https://groundedsap.co.uk/PetProfile.aspx?ID=77)，规范转引官方 v44 的源限次 | 已核验项目公共限制 | P2 待原版验证 | G06、G07、Gorilla 共享次数、Boar/双 Tiger | 复用现有行为 |
+| 常规动物 T6 · `pet.wolverine` | 每四次其他友军实际受伤触发直接群体减血，至少留 1；Tiger 追加不额外累计 | [社区档案](https://groundedsap.co.uk/PetProfile.aspx?ID=269) | 冻结规格一致 | P2 待原版验证 | T6 注入法、parity_edges 与 matrix_106 使用真实 friend_hurt 和 Tiger | 受伤门类与计数范围回归 |
+| 召唤模板 · `token.bee` | Honey 原槽产生 1/1 Lv1 Bee，满编不超出五只。 | [Grounded ID 4](https://groundedsap.co.uk/PetProfile.aspx?ID=4)、规格 §6 召唤模板 | 项目契约一致。召唤子层级 P1 的受益节点。 | P1 | `test_parity_edges.lua` `tokens.bee`，矩阵 G02/G10 | 公共召唤／事件顺序修复已覆盖 |
+| 召唤模板 · `token.bus` | Deer 原槽召 Lv1 带 Chili 的 Bus，属性随来源等级取冻结参数，商店药丸可生成。 | [Grounded ID 85](https://groundedsap.co.uk/PetProfile.aspx?ID=85)、规格 §6 召唤模板 | 项目契约一致。召唤子层级 P1 的受益节点。 | P1 | `tokens.bus`，矩阵 G06，`test_t4.lua` Sleeping Pill/Deer | 公共召唤／事件顺序修复已覆盖 |
+| 召唤模板 · `token.chick` | Rooster 依来源等级产生 1/2/3 只 Lv1 1 血 Chick，攻击为来源攻击一半向下取整、最低 1，受空位限制。 | [Grounded ID 13](https://groundedsap.co.uk/PetProfile.aspx?ID=13)、规格 §6 召唤模板 | 项目契约一致。召唤子层级 P1 的受益节点。 | P1 | `tokens.chick`，矩阵 G08 | 公共召唤／事件顺序修复已覆盖 |
+| 召唤模板 · `token.dirty_rat` | 敌方最前插入 1 HP/1 攻，数量受空位限制。Rat 生成专门绕过三种召唤监听。 | [Grounded ID 58](https://groundedsap.co.uk/PetProfile.aspx?ID=58)、[Steam v44 档案索引](https://steamcommunity.com/games/1714040/announcements/detail/501718945006355542) | 历史静默口径保留。当前 PR2 调度修复不对 Dirty Rat 新增监听。 | — | `tokens.dirty_rat`，矩阵 G15 | 保留当前项目规则 |
+| 召唤模板 · `token.ram` | Sheep 原槽依序召两只 Lv1 Ram，参数随来源等级取冻结值，可只召一只。 | [Grounded ID 62](https://groundedsap.co.uk/PetProfile.aspx?ID=62)、规格 §6 召唤模板 | 项目契约一致。召唤子层级 P1 的受益节点。 | P1 | `tokens.ram`，矩阵 G02，`test_engine.lua` rear faint summons | 公共召唤／事件顺序修复已覆盖 |
+| 稀有动物 · `pet.sloth` | 无能力，正常购买可按槽落位。每次补货在首个未冻结正常宠物格尝试一次稀有替换，种子 1631 能复现后移替换 | 档案。[Roll Chances](https://superautopets.wiki.gg/wiki/Roll_Chances) 和 [Sloth](https://superautopets.wiki.gg/wiki/Sloth) 是历史入口。[历史来源](https://groundedsap.co.uk/PetProfile.aspx?ID=71) | 证据不足，尚未确认 Steam 的概率和替换时点。项目已核 | P2 | `tests/turtle/test_parity_edges.lua::pets.sloth` 与 Sloth rare roll，`tests/turtle/test_shop.lua::tests.fixed_purchases` | 沿用项目 1/10000 与首未冻结槽行为，待原版确认 |
+| 召唤模板 · `token.zombie_cricket` | Cricket 在自身原位召一只 Lv1 同值攻血，不会继承源装备。 | [Grounded ID 86](https://groundedsap.co.uk/PetProfile.aspx?ID=86)、规格 §6 召唤模板 | 项目契约一致。召唤子层级 P1 的受益节点。 | P1 | `tokens.zombie_cricket`，矩阵 G02，`test_t1_t2.lua` Cricket | 公共召唤／事件顺序修复已覆盖 |
+| 召唤模板 · `token.zombie_fly` | Fly 友方阵亡后在其锚点生成 Lv1，满格不耗次，最多成功三次，自身种类阵亡不触发。 | [Grounded ID 31](https://groundedsap.co.uk/PetProfile.aspx?ID=31)、规格 §6 召唤模板 | 项目契约一致。召唤子层级 P1 的受益节点。 | P1 | `tokens.zombie_fly`，矩阵 G08，`test_t6_foods.lua` Fly | 公共召唤／事件顺序修复已覆盖 |
+| 常规食物 · `food.apple` | 单目标永久攻血；Lv1 Worm 可追加同 ID；Cat 仅修正直接属性。`foods.lua`、`shop.lua:feed/buff`、`tiers/t2.lua:worm_start_turn`。 | Grounded 食物档案索引。[历史来源](https://groundedsap.co.uk/Foods.aspx) | 项目规范一致；同版未核，无新 P0/P1。 | — | `foods.apple`、`pets.worm`、`test_t6_foods.check_cat_stack` | 保留当前项目规则 |
+| 额外生成食物 · `food.better_apple` | Lv2 Worm 新轮按食物空位或扩展栏追加，价格与永久属性按冻结目录，原有冻结保留。`tiers/t2.lua:worm_start_turn`、`shop.lua:add_food_offer/refresh`。 | Grounded 生成索引，组合只验证现行规则。[历史来源](https://groundedsap.co.uk/Foods.aspx) | 项目规范一致；P2 同版生成时点/满栏待核。 | P2 | `foods.better_apple`、`pets.worm`、`test_matrix_106.G14` | 保留当前规则，后续同版复核 |
+| 额外生成食物 · `food.best_apple` | Lv3 Worm 新轮追加；该条消费与折扣、冻结遵循同一管线。`tiers/t2.lua:worm_start_turn`、`shop.lua:add_food_offer/feed`。 | Grounded 生成索引。[历史来源](https://groundedsap.co.uk/Foods.aspx) | 项目规范一致；P2 同版生成交互待核。 | P2 | `foods.best_apple`、`pets.worm`、`test_t6_foods.check_food` | 保留当前规则，后续同版复核 |
+| 额外生成食物 · `food.bread_crumbs` | 出售 Pigeon 后按等级批量追加，保留已冻结条目，零价永久攻击走实际进食。`tiers/t1.lua:pigeon_sell`、`shop.lua:add_food_offer/feed`。 | Grounded 生成索引。[历史来源](https://groundedsap.co.uk/Foods.aspx) | 项目规范一致；P2 同版满栏与版本差异待核。 | P2 | `foods.bread_crumbs`、`pets.pigeon`、`test_matrix_106.G14` | 保留当前规则，后续同版复核 |
+| 额外生成食物 · `food.chocolate_milk` | Lv1 Cow 喂 Chocolate 后替换食物栏并生成两份；零价永久攻击。若该次跨阈值，按新等级生成进阶品。`tiers/t5.lua:cow`、`shop.lua:add_xp/feed`。 | Grounded 生成索引、Wiki Chocolate Milk/Cow。[历史来源](https://groundedsap.co.uk/Foods.aspx) | 明确保留项目替换口径，含冻结食物；P2 同版交易与跨轮证据待核。 | P2 | `foods.chocolate_milk`、`pets.cow`、parity edge `Cow chooses chocolate milk after gaining its new level` | 保留当前规则，后续同版复核 |
+| 额外生成食物 · `food.better_chocolate_milk` | Lv2 Cow 喂 Chocolate 用升级后的等级替换食物，有奖励宠物时两栏并行。`tiers/t5.lua:cow`、`shop.lua:add_xp/feed`。 | Grounded 生成索引、Wiki Chocolate Milk/Cow。[历史来源](https://groundedsap.co.uk/Foods.aspx) | 明确保留项目替换口径；P2 同版未核。 | P2 | `foods.better_chocolate_milk`、`pets.cow`、`test_matrix_106.G13` | 保留当前规则，后续同版复核 |
+| 额外生成食物 · `food.best_chocolate_milk` | Lv3 Cow 喂 Chocolate 替换并生成；满级 XP 上限不取消入食事件。`tiers/t5.lua:cow`、`shop.lua:feed/add_xp`。 | Grounded 生成索引、Wiki Chocolate Milk/Cow。[历史来源](https://groundedsap.co.uk/Foods.aspx) | 明确保留项目替换口径；P2 同版未核。 | P2 | `foods.best_chocolate_milk`、`pets.cow`、parity edge `Cow chooses chocolate milk after gaining its new level` | 保留当前规则，后续同版复核 |
+| 常规食物 · `food.honey` | 对选中单位覆盖装备；商店/战斗阵亡沿原位尝试召唤；容量及生成归独立装备节点。`shop.lua:feed/resolve_faint`、`perks.lua:P.faint`。 | Grounded 食物索引、Wiki Honey；本轮无新实机。[历史来源](https://groundedsap.co.uk/Foods.aspx) | 已核实商店阵亡子层偏差并修复；Steam 同版待核 | P1 | `foods.honey`、`perks.honey`、`test_matrix_106.G02/G10`、`test_shop.faint_follower_before_summons` | 公共阵亡子层顺序已修复 |
+| 额外生成食物 · `food.milk` | 买入 Lv1 Cow 后替换食物栏；零价永久攻血，Cat 仍可修正。`tiers/t5.lua:cow`、`shop.lua:purchase/feed`。 | Grounded 生成索引、Wiki Cow。[历史来源](https://groundedsap.co.uk/Foods.aspx) | 明确保留项目替换口径；P2 同版未核。 | P2 | `foods.milk`、`pets.cow`、`test_matrix_106.G13`、`test_t6_foods.check_cat_stack` | 保留当前规则，后续同版复核 |
+| 额外生成食物 · `food.better_milk` | 买入合并升至 Lv2 后按当前等级生成，普通食物冻结受 Cow 授权替换；奖励货架独立。`tiers/t5.lua:cow`、`shop.lua:purchase/add_xp`。 | Grounded 生成索引、Wiki Cow。[历史来源](https://groundedsap.co.uk/Foods.aspx) | 明确保留项目替换口径；P2 同版购买与选择边界待核。 | P2 | `foods.better_milk`、`pets.cow`、`test_shop.experience`（通用等级奖励路径） | 保留当前规则，后续同版复核 |
+| 额外生成食物 · `food.best_milk` | 买入合并或以已满级目标购买时按 Lv3 生成，价格零，永久食物效果。`tiers/t5.lua:cow`、`shop.lua:purchase/feed`。 | Grounded 生成索引、Wiki Cow。[历史来源](https://groundedsap.co.uk/Foods.aspx) | 明确保留项目替换口径；P2 同版满级合并证据待核。 | P2 | `foods.best_milk`、`pets.cow`、`test_shop.fixed_merge_state`（满级购买通用路径） | 保留当前规则，后续同版复核 |
+| 常规食物 · `food.cupcake` | 临时属性单独写 `temp_atk/temp_hp`，当前商店与锁队快照参与有效攻血，下一轮清除；Cat 可修正。`shop.lua:buff/finish_turn/begin`。 | Grounded 食物档案索引。[历史来源](https://groundedsap.co.uk/Foods.aspx) | 项目规范一致；持续时间同版未核，无新 P0/P1。 | — | `foods.cupcake`、`test_t6_foods.check_shop_pets/check_food`、`test_shop.fixed_merge_state/shop_hooks` | 保留当前项目规则 |
+| 常规食物 · `food.meat_bone` | 对选中单位覆盖装备，无直接属性；普攻触发独立装备能力。`shop.lua:feed`、`perks.lua:P.strike_hits`。 | Grounded 食物索引、Wiki Meat Bone。[历史来源](https://groundedsap.co.uk/Foods.aspx) | 项目规范一致；同版未核，无新 P0/P1。 | — | `foods.meat_bone`、`perks.meat_bone` | 保留当前项目规则 |
+| 常规食物 · `food.sleeping_pill` | 扣费及进食后原槽阵亡，先本体非召唤效果，再友军前位阵亡反应，再本体及装备召唤。`shop.lua:feed/resolve_faint`。 | Grounded 食物索引；镜像阶段顺序以项目规范 §3.5/§5、G10 为准。[历史来源](https://groundedsap.co.uk/Foods.aspx) | 已核实商店阵亡子层偏差并修复；Steam 同版待核 | P1 | `foods.sleeping_pill`、`test_shop.fixed_departures/faint_follower_before_summons`、`test_matrix_106.G10` | 公共阵亡子层顺序已修复 |
+| 常规食物 · `food.cake` | 覆盖装备，无直接属性；结束回合累加售价存量，后来换装备仍保留该宠物累积。`shop.lua:feed/finish_turn/sell`。 | Grounded 食物索引、Wiki Cake，历史冻结。[历史来源](https://groundedsap.co.uk/Foods.aspx) | 项目规范一致；同版未核，无新 P0/P1。 | — | `foods.cake`、`perks.cake`、`test_matrix_106.cake` | 保留当前项目规则 |
+| 常规食物 · `food.garlic` | 覆盖目标装备，战斗中减伤；商店结算未迁移战斗装备规则。`shop.lua:feed`、`perks.lua:P.incoming`。 | Grounded 食物索引、Wiki Garlic。[历史来源](https://groundedsap.co.uk/Foods.aspx) | 项目规范一致；商店伤害装备跨阶段边界与同版原版未核，无新 P0/P1。 | — | `foods.garlic`、`perks.garlic` | 保留当前项目规则 |
+| 常规食物 · `food.salad_bowl` | 无放回抽 2 只，动物不足时全选；分别在属性提交后发进食事件。`shop.lua:random_allies/feed`。 | Grounded 食物索引。[历史来源](https://groundedsap.co.uk/Foods.aspx) | 项目规范一致；同版未核，无新 P0/P1。 | — | `foods.salad_bowl`、`test_t6_foods.check_food` | 保留当前项目规则 |
+| 常规食物 · `food.bread` | 覆盖目标装备，无直接属性，锁队给临时生命。`shop.lua:feed/finish_turn`。 | Grounded 食物索引、Wiki Bread。[历史来源](https://groundedsap.co.uk/Foods.aspx) | 项目规范一致；同版未核，无新 P0/P1。 | — | `foods.bread`、`perks.bread` | 保留当前项目规则 |
+| 常规食物 · `food.canned_food` | 无需队伍/进食目标；商店攻血加成累计作用于当前、未来、冻结普通与奖励动物购买。`shop.lua:feed/add_shop_buff/purchase`。 | Grounded 食物索引。[历史来源](https://groundedsap.co.uk/Foods.aspx) | 项目规范一致；无新 P0/P1，同版未核。 | — | `foods.canned_food`、parity edge `Canned Food stacks on rewards created before and after purchase`、`test_t6_foods.check_food` | 保留当前项目规则 |
+| 常规食物 · `food.pear` | 单目标永久属性，冻结与叠加折扣按条目结算，同名购买独立。`shop.lua:feed/buff/discount_foods`。 | Grounded 食物索引。[历史来源](https://groundedsap.co.uk/Foods.aspx) | 项目规范一致；同版未核，无新 P0/P1。 | — | `foods.pear`、parity edge `Two Cats apply 1+L1+L2 once per purchase to all targets` | 保留当前项目规则 |
+| 常规食物 · `food.chili` | 覆盖指定装备；战斗独立主命中/溅射和击倒。`shop.lua:feed`、`perks.lua:P.strike_hits`。 | Grounded 食物索引、Wiki Chili。[历史来源](https://groundedsap.co.uk/Foods.aspx) | 项目规范一致；同版未核，无新 P0/P1。 | — | `foods.chili`、`perks.chili`、parity edge `Chili splash awards Hippo and Rhino separate knockouts` | 保留当前项目规则 |
+| 常规食物 · `food.chocolate` | +1 XP 跨阈值进独立奖励栏；满级仍可消费。喂给 Cow 先结新等级奖励，再按该等级替换食物。`shop.lua:add_xp/feed`、`tiers/t5.lua:cow`。 | Grounded 食物索引、Wiki Experience/Cow。[历史来源](https://groundedsap.co.uk/Foods.aspx) | 确认独立货架正确。Cow 替换冻结食物和奖励数量/样式保留为项目契约；P2 同版、跨轮及选择差异待核。 | P2 | `foods.chocolate`、`test_shop.experience/fixed_merge_state`、`test_matrix_106.G13`、parity edges `Cow chooses chocolate milk after gaining its new level` 和 `Canned Food stacks on rewards created before and after purchase` | 保留当前规则，后续同版复核 |
+| 常规食物 · `food.sushi` | 无放回抽 3 只永久属性，资源不足时全选；Cat 每份交易按一次计数。`shop.lua:random_allies/feed`。 | Grounded 食物索引。[历史来源](https://groundedsap.co.uk/Foods.aspx) | 项目规范一致；同版未核，无新 P0/P1。 | — | `foods.sushi`、`test_t6_foods.check_food/check_cat_stack`、parity edge `Two Cats apply 1+L1+L2 once per purchase to all targets` | 保留当前项目规则 |
+| 常规食物 · `food.melon` | 覆盖目标装备；正战斗伤害处理格挡及装备消耗。`shop.lua:feed`、`perks.lua:P.incoming`。 | Grounded 食物索引、Wiki Melon。[历史来源](https://groundedsap.co.uk/Foods.aspx) | 项目规范一致；商店非战斗伤害装备处理同版边界未核，无新 P0/P1。 | — | `foods.melon`、`perks.melon`、`test_matrix_106.G09/G10` | 保留当前项目规则 |
+| 常规食物 · `food.mushroom` | 覆盖目标装备；复活新 UID、保留 XP/主技能次数，重置临时和复制字段。`shop.lua:feed/resolve_faint`、`perks.lua:P.faint`。 | Grounded 食物索引；规范将主技能已用次数口径追溯到 Steam v37；此次未独立重放。[历史来源](https://groundedsap.co.uk/Foods.aspx) | 已核实商店阵亡子层偏差并修复；PR-1 已修复旧事件传播至新 UID，Steam 同版待核 | P1 | `foods.mushroom`、`perks.mushroom`、`test_shop.fixed_shop_batch_listeners`、parity edge `Pill revives Mushroom holder and preserves XP and spent charges` | 公共阵亡子层顺序已修复 |
+| 常规食物 · `food.pizza` | 无放回抽 2 只永久属性；Cat 每份交易按一次计数。`shop.lua:random_allies/feed`。 | Grounded 食物索引。[历史来源](https://groundedsap.co.uk/Foods.aspx) | 项目规范一致；同版未核，无新 P0/P1。 | — | `foods.pizza`、`test_t6_foods.check_food/check_cat_stack` | 保留当前项目规则 |
+| 常规食物 · `food.steak` | 覆盖目标装备；战斗正常主攻击消耗。`shop.lua:feed`、`perks.lua:P.strike_hits`。 | Grounded 食物索引、Wiki Steak。[历史来源](https://groundedsap.co.uk/Foods.aspx) | 项目规范一致；同版未核，无新 P0/P1。 | — | `foods.steak`、`perks.steak` | 保留当前项目规则 |
+| 装备／状态 · `perk.honey` | 持有者阵亡后尝试原位召 Bee，不依赖普攻或伤害路径，尝试后旧实例、装备离场。 | [Honey 历史索引](https://superautopets.wiki.gg/wiki/Honey)、规格 §8 | 项目契约一致。P1 的召唤子层级及商店阵亡顺序适用。 | P1 | `perks.honey`，矩阵 G02/G10 | 公共召唤／事件顺序修复已覆盖 |
+| 装备／状态 · `perk.meat_bone` | 每次普攻主命中增加原始伤害 3，装备持续，技能与 溅射 不引用普攻攻击奖励。 | [Meat Bone 历史索引](https://superautopets.wiki.gg/wiki/Meat_Bone)、规格 §§3/8 | 项目契约一致。 | — | `perks.meat_bone`，`test_engine.lua` offensive and defensive perks | 保留当前项目规则 |
+| 装备／状态 · `perk.garlic` | 各种正伤害减 2，至少 1，技能和溅射均应用且不会消耗。 | [Garlic 历史索引](https://superautopets.wiki.gg/wiki/Garlic)、规格 §§3/8 | 项目契约一致 | — | `perks.garlic`，`test_engine.lua` Garlic reduces positive skill and splash damage without being consumed | 既有减伤入口保留，PR-2 增加技能和溅射回归 |
+| 装备／状态 · `perk.cake` | 生产目录每轮提高持有者累计卖价 1，换装仍保留已积累金币，战斗不开钩子。测试旧目录会兼容历史开场装备。 | [Cake 历史索引](https://superautopets.wiki.gg/wiki/Cake)、项目规格 §§5/8 | 明确保留冻结项目版本和旧目录兼容。当前 Steam 装备版本待核。 | — | `perks.cake`，`test_engine.lua` legacy fixture branch，`test_t6_foods.lua` `check_food` Cake 授予 | 保留当前项目规则 |
+| 装备／状态 · `perk.bread` | 生产目录每轮结束增加 7 临时血，入战快照带入，下一商店轮清除临时值。 | [Bread 历史索引](https://superautopets.wiki.gg/wiki/Bread)、项目规格 §§5/8 | 明确保留冻结项目版本。当前 Steam 装备版本待核。 | — | `perks.bread`，`test_t6_foods.lua` `check_food` Bread 授予 | 保留当前项目规则 |
+| 装备／状态 · `perk.chili` | 普攻同时给敌方第二名有效个体独立 5 伤害。后排可通过防御装备减伤；命中可独立触发阵亡及击倒。 | [Chili 历史索引](https://superautopets.wiki.gg/wiki/Chili)、规格 §§3/8 | 项目契约一致。 | — | `perks.chili`，`test_engine.lua` Garlic 溅射，`test_review1_fixes.lua` Chili 与 Kangaroo | 保留当前项目规则 |
+| 装备／状态 · `perk.melon` | 对下一发正伤害减最多 20，正伤害结算后消耗。完全防住时阻止 Peanut。 | [Melon 历史索引](https://superautopets.wiki.gg/wiki/Melon)、规格 §§3/8 | 项目契约一致。 | — | `perks.melon`，矩阵 G09 | 保留当前项目规则 |
+| 装备／状态 · `perk.mushroom` | 原锚点生成同物种同等级 1/1 新 UID，保留累计经验和已用主技能计数，去掉临时属性、复制、吞入状态及旧装备，恢复固有装备。 | [Mushroom 历史索引](https://superautopets.wiki.gg/wiki/Mushroom)、规格 §4 所记 Steam v37 | 历史继承口径保留。P1 的召唤子层级及商店阵亡顺序适用。 | P1 | `perks.mushroom`，商店 Pill revives Mushroom holder and preserves XP and spent charges，矩阵 G09/G10/intrinsic_and_mushroom | 公共召唤／事件顺序修复已覆盖 |
+| 装备／状态 · `perk.steak` | 实际发出下一次普攻时主命中原始伤害 +20 后消耗，伤害可以越过 50，实际扣血受剩余生命约束。 | [Steak 历史索引](https://superautopets.wiki.gg/wiki/Steak)、规格 §§3/8 | 项目契约一致。 | — | `perks.steak`，`test_engine.lua` offensive and defensive perks | 保留当前项目规则 |
+| 装备／状态 · `perk.peanut` | 只在普攻主命中格挡后仍大于零时直接击倒。完全减免不击倒；普通技能与溅射不借用 Peanut。 | [Peanut 历史索引](https://superautopets.wiki.gg/wiki/Peanut)、规格 §§3/8 | 项目契约一致。Scorpion 自身入场属于调度 P1 修复覆盖。 | P1 | `perks.peanut`，`test_parity_edges.lua` D03，矩阵 G09，500 场组合检查 | 公共召唤／事件顺序修复已覆盖 |
+| 装备／状态 · `perk.coconut` | Gorilla 受伤且存活时在限次内获取，对下一发正伤害完全挡住并消耗。全挡后没有实际受伤触发。 | [Coconut 历史索引](https://superautopets.wiki.gg/wiki/Coconut)、规格 §§3/8 | 项目契约一致。 | — | `perks.coconut`，矩阵 G12，`test_review1_fixes.lua` copied Gorilla 的已用次数 | 保留当前项目规则 |
+
+## 公共机制核查
+
+| 机制 | 当前行为 | 原版证据 | 判定 | 优先级 | 测试 | 修复状态 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 商店交易、失败事务与 RNG | 普通费率、冻结、刷新与既有供货位置按项目契约。预检或技能级联回滚后，同一实例引用和序列化值均恢复；货架、队友、事件及随机状态可继续使用。 | Steam 0.27 公告的刷新及冻结为历史参照。金币费率、对象身份与恢复由本项目定义。[参照矩阵](../REFERENCE_MATRIX.md#arena-normal-五项核对) | 已核实回滚偏差并修复 | P1 | `tests/turtle/test_shop.lua` 的 `economy`、`fixed_merge_state`、`trigger_limit` | 已修复原引用被替换的问题。 |
+| 经验、等级与升级奖励 | 仓库累计 XP 为 0–5，跨阈值向独立奖励栏追加。正常冻结商品与奖励独立，付费刷新保留奖励。新轮按冻结标记保留条目，Cow 替换食物按已授权口径。 | 0.27 改过奖励个数及经验公式，所述版本有 SteamDB Build 11422935 档案；当前两个候选及历史差异仍需同版核实。[参照矩阵](../REFERENCE_MATRIX.md#arena-normal-五项核对) | 项目契约一致，保留历史奖励模式 | P2 | `tests/turtle/test_shop.lua` 的 `experience`、`food_effects`，`tests/turtle/test_matrix_106.lua` G13/G14 | 维持奖励数量和展示模式，登记跨轮及原版选择差异。 |
+| 永久、临时属性及上限 | 商店永久和临时分量独立存储。合并分别计算，战斗快照隔离。新轮重置临时分量；Mushroom 复活清临时量。非致死 Badger 吃药伤害按当轮生命处理。 | 历史资料的 XP 和临时属性未取得同版金样。Badger 社区历史只作为定向复核入口。[Badger](https://superautopets.wiki.gg/wiki/Badger) | 项目契约一致，非致死药丸伤害证据不足 | P2 | `tests/turtle/test_shop.lua` 的 `fixed_merge_state`、`shop_hooks`，`tests/turtle/test_parity_edges.lua` 的 Cupcake、Horse、Dog 及 Mushroom 用例 | 保留当前上限及生命周期，登记药丸非致死、装备与下一轮的原版边界。 |
+| 攻击、伤害、格挡及击倒 | 普攻共享碰撞快照，技能、主命中及溅射分别记录；完全格挡保留事件，跳过受伤；击倒按因果和存活契约。 | 历史 0.23、0.27 和 v44 分别调整部分触发顺序及对象，适用边界见既有参照。[参照矩阵](../REFERENCE_MATRIX.md#arena-normal-五项核对) | 项目契约一致 | — | `tests/turtle/test_engine.lua`，`tests/turtle/test_review1_fixes.lua` P1.1/P1.5，`tests/turtle/test_combo_fuzz.lua` | 保留既有结算入口，增加 Garlic 对技能、溅射不消耗的回归。 |
+| 技能调度与同攻并列 | 同层动态读取攻击，高攻优先，等攻使用种子 RNG。生成者、友军及敌军分别入层，执行前复核存活。商店每次排序前剔除未满足执行条件的注册监听。 | 历史 0.23 说明部分阵亡能力应高攻优先。2023 社区实现曾加入血量比较，版本和 Steam 原版尚未确认；本轮采用已裁决的直接同攻抽样。[项目已有参照](../REFERENCE_MATRIX.md#arena-normal-五项核对) · [社区固定源码](https://github.com/manny405/sapai/blob/3850d25b1646aa9f8696306c6b8df2a2f7b6aecd/sapai/battle.py#L221) | 已核实跨层偏差并修复 | P1 | `tests/turtle/test_engine.lua` 的实时攻击与同攻、生成层级、失效监听，`tests/turtle/test_shop.lua::tests.shop_trigger_rng_eligibility`，`tests/turtle/test_matrix_106.lua` G01 | 原先的混合排序拆为既有触发层级；无效商店候选退出 RNG 选取，Rat 静默召唤继续适用。 |
+| 同时阵亡、召唤容量与局部推挤 | 处理同批离场后按实际空位排原槽生成。战斗原槽同位候选按攻击及 RNG，局部位移保留幸存相对顺序。商店前位阵亡监听先于本体与装备召唤。 | 0.28 官方公告为已裁决开场前移边界来源。当前 Steam 原位挤入、商店监听与容量顺序未获同版回放。[Steam 0.28](https://store.steampowered.com/news/app/1714040/view/3689065475857403445) | 商店子层偏差已修复；战斗固定槽契约已核 | P1 | `tests/turtle/test_shop.lua` 的 `faint_follower_before_summons`、`fixed_shop_batch_anchor_order`，`tests/turtle/test_engine.lua` 相邻阵亡锚点，矩阵 G02/G08/G10/G15 | 原位容量沿用 PR-1；修复商店身后友军的阵亡反应时点。 |
+| 复制、吞噬、复活与次数 | Parrot 复制拥有者技能，Tiger 追加在已锁定关系中复核状态，Whale 按目录重建。Mushroom 继承经验与规定计次，获得新 UID。 | 现有规范记录 v37/v44 继承口径及 Whale 社区差异，同版验证仍待进行。[规则规范](TURTLE_PACK_SPEC.md#4-复制与复活) | 项目契约一致，保留 Whale 明示差异 | P2 | `tests/turtle/test_matrix_106.lua` G06/G07/G09，`tests/turtle/test_review1_fixes.lua` P1.3，`tests/turtle/test_parity_edges.lua` D02 | 无需修改既有复制及复活数据。 |
+| 食物、消耗及装备生命周期 | 食物成交后按选定目标提交效果和进食事件。装备单槽覆盖；药丸先结进食再按原锚点阵亡，装备的伤害、格挡、蜂蜜及复活走各自入口。生成货架使用独立追加或经授权替换。 | 版本与食物价格冻结，原版非战斗装备处理、生成货架选项及替换的同版语义待核。[历史食物索引](https://groundedsap.co.uk/Foods.aspx) · [规则规范](TURTLE_PACK_SPEC.md#5-商店与回合) | 项目契约一致；相关商店子层偏差已修复 | P1 | `tests/turtle/test_parity_edges.lua` 的食物和装备节点，`tests/turtle/test_shop.lua` 的 `food_effects`、`faint_follower_before_summons` | 现有冻结和消耗规则保留，药丸事件顺序已回归。 |
+| 游戏生命周期和胜负 | Arena 十胜或零命终局，平局保持。八席本地房间按各座对局收敛唯一终榜，战斗链稳定后才判胜负，可继续、重开。 | Steam 公共商店确认 Arena 目标，Golden Pack 历史公告记第三轮生命调整。本项目八席单人 AI 和开轮生命口径沿用发布配置。[参照矩阵](../REFERENCE_MATRIX.md#arena-normal-五项核对) | 项目契约一致，保留模式差异 | P2 | `tests/turtle/test_solo_room_perf.lua`，`tests/native/run-turtle-runtime.mjs`，`tests/turtle/test_review1_fixes.lua` P1.7 | 当前第三轮生命政策的 Steam 同版行为继续待证。 |
+| AI、对手快照与回放 | AI 走同一合法交易入口。固定槽、种子及回放保留稳定身份，同一候选可重复。规则修复可能改变旧实现的历史结果。 | Steam 公告描述不同版本回放能力和 Normal 对手强度。原版匹配抽样与回放编码未公开。[参照矩阵](../REFERENCE_MATRIX.md#完整流程核对) | 项目契约一致，保留本地策略及数据协议 | — | `tests/turtle/test_sparse_integration.lua`，`tests/turtle/test_matrix_106.lua` 的重复回放，`scripts/check-turtle.sh` 64 种子比较 | PR-1 保槽链路维持，回放随同候选的机制变动复验。 |
+| 通用抽样的全选路径 | 战斗通用抽样对全取仍推进 RNG；当前已核查的龟包调用路径对唯一合法目标或必选组采用直接返回。 | Grounded 触发档案为历史来源；当前 Steam RNG 消费粒度未核。[Grounded 优先级](https://groundedsap.co.uk/Article.aspx?ID=11) | 证据不足，未发现生产复现 | P2 | `tests/turtle/test_t4.lua` 的 Blowfish，`tests/turtle/test_t6_foods.lua` 的 Leopard 多目标，战斗调用链审查 | 保留历史种子语义，后续若发现调用路径应加专门反例。 |
 
 ## 跨条目与闭包输入
 

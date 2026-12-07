@@ -1,14 +1,14 @@
 local S = require("autopets.turtle.state")
 
-local function bison(ctx, pet, level)
-    if ctx.bison_buff_round == ctx.round then return end
+local function bison_ready(ctx, pet)
+    if ctx.bison_buff_round == ctx.round then return false end
     for _, ally in ipairs(ctx:allies(pet)) do
-        if ally.level == 3 then
-            ctx:buff(pet, 2 * level, 2 * level)
-            ctx.bison_buff_round = ctx.round
-            return
-        end
+        if ally.level == 3 then return true end
     end
+end
+local function bison(ctx, pet, level)
+    ctx:buff(pet, 2 * level, 2 * level)
+    ctx.bison_buff_round = ctx.round
 end
 
 local function blowfish(ctx, pet, level)
@@ -145,7 +145,7 @@ local function whale(ctx, pet, level)
 end
 
 return {
-    {id = "bison", tier = 4, attack = 4, health = 4, trigger = "end_of_turn", shop_fn = bison},
+    {id = "bison", tier = 4, attack = 4, health = 4, trigger = "end_of_turn", shop_fn = bison, shop_ready = bison_ready},
     {id = "blowfish", tier = 4, attack = 3, health = 6, trigger = "hurt", fn = blowfish},
     {id = "deer", tier = 4, attack = 2, health = 2, trigger = "faint", faint_summon = true, fn = deer, shop_fn = deer_shop},
     {id = "hippo", tier = 4, attack = 4, health = 6, trigger = "knock_out", ready = hippo_ready, fn = hippo},
