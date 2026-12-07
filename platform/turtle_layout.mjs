@@ -47,12 +47,12 @@ export const LAYOUT_COORDS = {
   // Hidden at startup; the shop renderer anchors it above the current source.
   shopTooltip: { x: 0, y: 0, w: 360, h: 144, subjectX: -137, subjectFromTop: 36 },
   // Shop bottom bar & centered context action / drop zone
-  shopReroll: { x: -479, y: -296, w: 275, h: 90 },
+  shopReroll: { x: -491, y: -304, w: 276, h: 102 },
   shopBattle: { x: 440, y: -304, w: 378, h: 102 },
-  shopCtxSingle: { x: 0, y: -296, w: 220, h: 60 },
-  shopCtxLeft: { x: -116, y: -296, w: 216, h: 60 },
-  shopCtxRight: { x: 116, y: -296, w: 216, h: 60 },
-  shopDropZone: { x: 0, y: -296, halfW: 180, halfH: 48 },
+  shopCtxSingle: { x: 0, y: -304, w: 290, h: 102 },
+  shopCtxLeft: { x: -116, y: -304, w: 216, h: 88 },
+  shopCtxRight: { x: 116, y: -304, w: 216, h: 102 },
+  shopDropZone: { x: 0, y: -304, halfW: 180, halfH: 52 },
   namePicker: {
     wordsX: [-300, 0, 300], wordsY: [72, -112], wordSize: [240, 64],
     title: [0, 234, 440, 52], cycle: [362, 234, 156, 48],
@@ -416,6 +416,16 @@ function buildShopFront() {
   const cL = LAYOUT_COORDS.shopCtxLeft;
   const cS = LAYOUT_COORDS.shopCtxSingle;
 
+  const flatDouble = {
+    flatDouble: true,
+    rimImage: IMG.roundedPlateMd,
+    lipImage: IMG.smallRoundedSquare,
+    bgImage: IMG.roundedPlateXs,
+    spriteMargin: 2,
+    whiteBorder: 4,
+    blackBorder: 4,
+  };
+
   return container('ShopFront', [0, 0], [1280, 720], [
     // Decorative wooden "战斗" sign label.
     txt('FrontSign', [282, 137], [84, 34], '战斗', 16, PALETTE.woodSignInk),
@@ -450,26 +460,36 @@ function buildShopFront() {
       txt('PreviewDesc', [42, -70], [268, 56], '', 16, PALETTE.inkMuted, { align: 'left', valign: 'top', lines: 2, minFontSize: 14, visible: false }),
     ], { visible: false }),
 
-    // Bottom-left Reroll.
-    ...btnOrange('BtnReroll', [rr.x, rr.y], [rr.w, rr.h], '刷新 1 金', 28, {
-      labelX: rr.x - 19, labelW: 202, highlight: true, textColour: PALETTE.shopActionInk,
+    // Bottom-left Reroll (flat double-bordered concentric plates, -1 shine widget reclaimed).
+    ...btnOrange('BtnReroll', [rr.x, rr.y], [rr.w, rr.h], '刷新 1 金', 36, {
+      ...flatDouble,
+      labelX: rr.x - 35,
+      labelY: rr.y - 1,
+      labelW: 164,
+      textColour: PALETTE.shopActionInk,
+      txtOpts: { align: 'left', valign: 'middle' },
     }),
-    img('BtnRerollIcon', [rr.x + 90, rr.y], [32, 32], PALETTE.shopActionInk, IMG.smallRoundedSquare),
-    img('BtnRerollCoin', [rr.x + 90, rr.y], [20, 20], PALETTE.orangePrimary, IMG.diePips),
+    img('BtnRerollIcon', [rr.x + 86, rr.y], [62, 62], PALETTE.shopActionInk, IMG.smallRoundedSquare),
+    img('BtnRerollCoin', [rr.x + 86, rr.y], [44, 44], PALETTE.orangeFlat, IMG.diePips),
 
     // Bottom-center dual Context Action Zone (100% empty grass when unselected):
-    //   - BtnCtxPrimary (Buy/Use green or Claim gold) + BtnCtxAction (Freeze blue or Sell red)
-    ...btnFlat('BtnCtxPrimary', [cL.x, cL.y], [cL.w, cL.h], '购买', IMG.roundedPlate, PALETTE.parchmentGreen, PALETTE.shopActionInk, 22, {
+    //   - BtnCtxPrimary (Buy/Use green or Claim gold) + BtnCtxAction (flatDouble Freeze/Unfreeze/Sell)
+    ...btnFlat('BtnCtxPrimary', [cL.x, cL.y], [cL.w, cL.h], '购买', IMG.roundedPlate, PALETTE.parchmentGreen, PALETTE.shopActionInk, 24, {
       bgOpts: { visible: false, active: false },
       txtOpts: { visible: false, active: false },
       hitOpts: { visible: false, active: false },
     }),
-    ...btnFlat('BtnCtxAction', [cS.x, cS.y], [cS.w, cS.h], '冻结', IMG.roundedPlate, PALETTE.actionBlue, PALETTE.shopActionInk, 22, {
+    ...btnOrange('BtnCtxAction', [cS.x, cS.y], [cS.w, cS.h], '冻结', 36, {
+      ...flatDouble,
+      labelX: cS.x - 31,
+      labelY: cS.y - 1,
+      labelW: 182,
+      textColour: PALETTE.shopActionInk,
       bgOpts: { visible: false, active: false },
-      txtOpts: { visible: false, active: false },
+      txtOpts: { align: 'left', valign: 'middle', visible: false, active: false },
       hitOpts: { visible: false, active: false },
     }),
-    img('BtnSellCoin', [cS.x - 62, cS.y], [24, 24], '#FFFFFF', IMG.coin, { visible: false }),
+    img('BtnSellCoin', [cS.x + 96, cS.y], [56, 56], PALETTE.shopActionInk, IMG.coin, { visible: false }),
 
     // Feedback strip between the shelf and the bottom action row.
     img('ToastBg', [0, -229], [560, 48], PALETTE.parchmentGold, IMG.parchmentSoft, { opacity: 0.94, visible: false }),
@@ -481,13 +501,7 @@ function buildShopFront() {
 
     // Bottom-right End Turn (flat double-bordered concentric plates, -1 shine widget reclaimed).
     ...btnOrange('BtnBattle', [bt.x, bt.y], [bt.w, bt.h], '结束回合', 46, {
-      flatDouble: true,
-      rimImage: IMG.roundedPlateMd,
-      lipImage: IMG.smallRoundedSquare,
-      bgImage: IMG.roundedPlateXs,
-      spriteMargin: 2,
-      whiteBorder: 4,
-      blackBorder: 4,
+      ...flatDouble,
       labelX: bt.x - 58,
       labelY: bt.y - 1,
       labelW: 240,

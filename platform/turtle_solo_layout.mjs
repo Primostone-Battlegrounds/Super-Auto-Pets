@@ -5,7 +5,7 @@ export const SOLO_WIDGET_BUDGET_CAP = 996;
 
 // Each mixed bank is one continuous slice of the page's authored draw order.
 // The cuts leave room for the tooltip and isolate the combat cards from the fixed HUD.
-const BANK_CAPACITIES = [[3, 2, 0], [23, 5, 4], [18, 20, 8], [12, 11, 3], [7, 5, 3], [4, 6, 5], [14, 6, 8]];
+const BANK_CAPACITIES = [[3, 2, 0], [23, 4, 4], [18, 20, 8], [12, 11, 3], [8, 5, 4], [3, 5, 4], [15, 6, 8]];
 const SLOT_KINDS = ['image', 'text', 'cursorArea'];
 const SLOT_NAMES = { image: 'Image', text: 'Text', cursorArea: 'Hit' };
 const STAGE_CHROME = ['TopHud', 'LobbyFront', 'TeamFront', 'OfferFront', 'ShopFront', 'BattleFront'];

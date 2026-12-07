@@ -802,58 +802,50 @@ local function style_ctx_button(shop_front, mode, opts)
     common.set_btn_vis(shop_front, "BtnCtxAction", active)
     local ctx_ico = opt(shop_front, "BtnSellCoin")
     ivis(ctx_ico, active)
-    local bg = opt(shop_front, "BtnCtxActionBg")
     local lbl = opt(shop_front, "BtnCtxActionLabel")
-    local hit_n = opt(shop_front, "BtnCtxActionHit")
-    if bg then
-        bg:SetAnchoredPosition(cx, cy)
-        if bg.SetSizeDelta then bg:SetSizeDelta(cw, ch) end
-    end
-    if hit_n then
-        hit_n:SetAnchoredPosition(cx, cy)
-        if hit_n.SetSizeDelta then hit_n:SetSizeDelta(cw, ch) end
-    end
+    common.set_flat_btn_rect(shop_front, "BtnCtxAction", cx, cy, cw, ch)
     if not active then
-        if bg then bg.imageColor = C.action_blue end
+        common.clear_flat_btn_state("BtnCtxAction")
+        local bg = opt(shop_front, "BtnCtxActionBg")
+        if bg then bg.imageColor = C.orange_flat end
         if lbl then
-            lbl:SetAnchoredPosition(cx, cy + 1)
+            lbl:SetAnchoredPosition(cx - 31, cy - 1)
             lbl.text = ""
         end
         return
     end
     local hovered = opts.hovered == true
+    local wide = cw >= 260
+    local ico_sz, ico_x = wide and 56 or 52, cx + (wide and 96 or 64)
+    local lbl_x, lbl_w = cx - (wide and 31 or 28), wide and 182 or 120
+    local face = hovered and C.plate_hover or C.orange_flat
+    local ink = hovered and C.action_ink or C.battle_ink
+    common.apply_btn_style(shop_front, "BtnCtxAction", face, ink)
+    if lbl then
+        lbl:SetAnchoredPosition(lbl_x, cy - 1)
+        if lbl.SetSizeDelta then lbl:SetSizeDelta(lbl_w, ch - 16) end
+    end
+    if ctx_ico then
+        ctx_ico:SetAnchoredPosition(ico_x, cy)
+        if ctx_ico.SetSizeDelta then ctx_ico:SetSizeDelta(ico_sz, ico_sz) end
+    end
     if mode == "freeze" then
         local is_frozen = opts.is_frozen == true
-        local col = hovered and C.plate_hover or (is_frozen and C.action_blue_deep or C.action_blue)
-        if bg then bg.imageColor = col end
-        if lbl then
-            lbl:SetAnchoredPosition(cx + 14, cy + 1)
-            if lbl.SetSizeDelta then lbl:SetSizeDelta(cw - 44, ch - 4) end
-            common.set_ui_text(lbl, is_frozen and "解冻" or "冻结", "button")
-            pcall(function() lbl.fontColor = is_frozen and not hovered and C.cream or C.action_ink end)
-        end
+        if lbl then common.set_ui_text(lbl, is_frozen and "解冻" or "冻结", "button") end
         if ctx_ico then
             if ctx_ico.SetImage and Enum and Enum.ImageSource then
                 ctx_ico:SetImage(Enum.ImageSource.StaticReference,
                     is_frozen and common.ICON_ID.snowflake or common.ICON_ID.ice_flake)
             end
-            ctx_ico:SetAnchoredPosition(cx - 56, cy)
-            ctx_ico.imageColor = is_frozen and not hovered and C.ice_flake_tint or C.action_ink
+            ctx_ico.imageColor = ink
         end
     elseif mode == "sell" then
         local sell_val = opts.sell_val or 1
-        if bg then bg.imageColor = hovered and C.plate_hover or C.action_red end
-        if lbl then
-            lbl:SetAnchoredPosition(cx + 14, cy + 1)
-            if lbl.SetSizeDelta then lbl:SetSizeDelta(cw - 44, ch - 4) end
-            common.set_ui_text(lbl, string.format("出售 +%d", sell_val), "button")
-            pcall(function() lbl.fontColor = hovered and C.action_ink or C.cream end)
-        end
+        if lbl then common.set_ui_text(lbl, string.format("出售 +%d", sell_val), "button") end
         if ctx_ico then
             if ctx_ico.SetImage and Enum and Enum.ImageSource then
                 ctx_ico:SetImage(Enum.ImageSource.StaticReference, common.ICON_ID.coin)
             end
-            ctx_ico:SetAnchoredPosition(cx - 62, cy)
             ctx_ico.imageColor = C.white
         end
     end
@@ -865,11 +857,11 @@ local function render_dock(stage, shop_front, vm, shop_vm, show_fb, food_offset)
     local coach_battle = coach_active and coach.target_kind == "battle"
 
     local sel = shop_vm.selection
-    common.apply_btn_style(shop_front, "BtnReroll", shop_vm.can_reroll and C.orange_btn or C.plate_dis,
-        shop_vm.can_reroll and C.action_ink or C.btn_dis_ink)
+    common.apply_btn_style(shop_front, "BtnReroll", shop_vm.can_reroll and C.orange_flat or C.plate_dis,
+        shop_vm.can_reroll and C.battle_ink or C.btn_dis_ink)
     local die, pips = opt(shop_front, "BtnRerollIcon"), opt(shop_front, "BtnRerollCoin")
-    if die then die.imageColor = shop_vm.can_reroll and C.action_ink or C.btn_dis_ink end
-    if pips then pips.imageColor = shop_vm.can_reroll and C.orange_btn or C.plate_dis end
+    if die then die.imageColor = shop_vm.can_reroll and C.battle_ink or C.btn_dis_ink end
+    if pips then pips.imageColor = shop_vm.can_reroll and C.orange_flat or C.plate_dis end
     ivis(pips, true)
 
     -- Centered bottom Context Action Zone (100% empty grass when nothing selected; strictly driven by selection, never hover!)

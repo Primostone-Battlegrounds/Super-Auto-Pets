@@ -14,12 +14,12 @@ M.COORDS = {
     shop_offer_hit_w = 100, shop_offer_hit_h = 152,
     shop_stats = {x = 27, y = -44, face_size = {40, 38}, value_size = {48, 44}},
     shop_tooltip = {x = 0, y = 0, w = 360, h = 144, subject_x = -137, subject_from_top = 36},
-    shop_reroll = {x = -479, y = -296, w = 275, h = 90},
+    shop_reroll = {x = -491, y = -304, w = 276, h = 102},
     shop_battle = {x = 440, y = -304, w = 378, h = 102},
-    shop_ctx_single = {x = 0, y = -296, w = 220, h = 60},
-    shop_ctx_left = {x = -116, y = -296, w = 216, h = 60},
-    shop_ctx_right = {x = 116, y = -296, w = 216, h = 60},
-    shop_drop_zone = {x = 0, y = -296, half_w = 180, half_h = 48},
+    shop_ctx_single = {x = 0, y = -304, w = 290, h = 102},
+    shop_ctx_left = {x = -116, y = -304, w = 216, h = 88},
+    shop_ctx_right = {x = 116, y = -304, w = 216, h = 102},
+    shop_drop_zone = {x = 0, y = -304, half_w = 180, half_h = 52},
     name_picker = {
         words_x = {-300, 0, 300}, words_y = {72, -112}, word_size = {240, 64},
         title = {0, 234, 440, 52}, cycle = {362, 234, 156, 48},
@@ -185,7 +185,7 @@ M.STRETCH_PLATES = {
     "LobbyFront/BtnRoomBg", "LobbyFront/BtnArenaBg", "LobbyFront/BtnContinueBg",
     "LobbyFront/BtnCodexBg", "LobbyFront/BtnSettingsBg", "LobbyFront/BtnGuideBg", "LobbyFront/BtnExitBg",
     "ShopFront/Tooltip/Paper", "ShopFront/Tooltip/PreviewBg",
-    "ShopFront/BtnRerollBg", "ShopFront/BtnCtxPrimaryBg", "ShopFront/BtnCtxActionBg",
+    "ShopFront/BtnRerollBg", "ShopFront/BtnRerollIcon", "ShopFront/BtnCtxPrimaryBg", "ShopFront/BtnCtxActionBg",
     "ShopFront/ToastBg", "ShopFront/BtnBattleBg",
     "BattleFront/BtnPrevBg", "BattleFront/BtnPauseBg", "BattleFront/BtnNextBg",
     "BattleFront/BtnSpeedBg", "BattleFront/BtnSkipBg",
@@ -570,7 +570,27 @@ function M.set_btn_rect(parent, prefix, x, y, w, h)
     M.set_btn_size(parent, prefix, w, h)
 end
 
-local battle_fill, battle_ink
+M.FLAT_DOUBLE_BUTTONS = {BtnReroll = true, BtnCtxAction = true, BtnBattle = true}
+M.FLAT_DOUBLE_HOVER_DY = 7
+local flat_btn_state = {}
+
+local function set_node_box(node, x, y, w, h)
+    if not node then return end
+    node:SetAnchoredPosition(x, y)
+    if node.SetSizeDelta then node:SetSizeDelta(w, h) end
+end
+
+function M.set_flat_btn_rect(parent, prefix, x, y, w, h)
+    local c = M.opt_child
+    set_node_box(c(parent, prefix .. "Rim"), x, y, w + 2, h + 2)
+    set_node_box(c(parent, prefix .. "Lip"), x, y, w - 6, h - 6)
+    set_node_box(c(parent, prefix .. "Bg"), x, y, w - 14, h - 14)
+    set_node_box(c(parent, prefix .. "Hit"), x, y, w, h)
+end
+
+function M.clear_flat_btn_state(prefix)
+    flat_btn_state[prefix] = nil
+end
 
 function M.apply_btn_style(parent, prefix, fill, ink)
     local c, h, t = M.opt_child, M.hex, M.THEME
@@ -578,10 +598,10 @@ function M.apply_btn_style(parent, prefix, fill, ink)
     local is_primary = fill == h(t.orange_primary) or fill == h(t.cta_battle_coach)
     if bg then bg.imageColor = fill
     elseif lbl then pcall(function() lbl.bgColor = fill end) end
-    if prefix == "BtnBattle" then
+    if M.FLAT_DOUBLE_BUTTONS[prefix] then
         local ok = is_primary or fill == h(t.orange_flat)
-        battle_fill, battle_ink = ok and fill or nil, ok and ink or nil
-        local rim = c(parent, "BtnBattleRim")
+        flat_btn_state[prefix] = ok and {fill = fill, ink = ink} or nil
+        local rim = c(parent, prefix .. "Rim")
         if rim then rim.imageColor = C_WHITE end
         if lip then lip.imageColor = h(ok and "#080000" or "#4A443E") end
     else
@@ -596,17 +616,35 @@ function M.apply_btn_style(parent, prefix, fill, ink)
     if lbl and ink then pcall(function() lbl.fontColor = ink end) end
 end
 
-function M.set_battle_press(p, on)
-    if not p or not battle_fill then return false end
+local function apply_flat_press_extras(p, prefix, face, ink)
+    if prefix == "BtnReroll" then
+        local pips = M.opt_child(p, "BtnRerollCoin")
+        if pips then pips.imageColor = face end
+    elseif prefix == "BtnCtxAction" then
+        local coin = M.opt_child(p, "BtnSellCoin")
+        if coin and coin.imageId ~= M.ICON_ID.coin then coin.imageColor = ink end
+    end
+end
+
+function M.set_flat_press(p, prefix, on)
+    local st = p and prefix and flat_btn_state[prefix]
+    if not st then return false end
     local c, h, t = M.opt_child, M.hex, M.THEME
-    local r, l, b, lb, ic = c(p, "BtnBattleRim"), c(p, "BtnBattleLip"), c(p, "BtnBattleBg"), c(p, "BtnBattleLabel"), c(p, "BtnBattleIcon")
-    local k = on and h("#4A1500") or battle_ink or h(t.battle_ink)
+    local r, l, b = c(p, prefix .. "Rim"), c(p, prefix .. "Lip"), c(p, prefix .. "Bg")
+    local lb, ic = c(p, prefix .. "Label"), c(p, prefix .. "Icon")
+    local k = on and h("#4A1500") or st.ink or h(t.battle_ink)
+    local face = on and h("#993E00") or st.fill
     if r then r.imageColor = on and h("#929999") or C_WHITE end
     if l then l.imageColor = h("#080000") end
-    if b then b.imageColor = on and h("#993E00") or battle_fill end
+    if b then b.imageColor = face end
     if lb then pcall(function() lb.fontColor = k end) end
     if ic then ic.imageColor = k end
+    apply_flat_press_extras(p, prefix, face, k)
     return true
+end
+
+function M.set_battle_press(p, on)
+    return M.set_flat_press(p, "BtnBattle", on)
 end
 
 function M.shift_button_parts(parts, base, dy)

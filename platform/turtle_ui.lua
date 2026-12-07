@@ -450,6 +450,11 @@ local function can_preview_shop_drag(vm, d)
 end
 
 local BATTLE_HIT = "ShopFront/BtnBattleHit"
+local FLAT_SHOP_HITS = {
+    ["ShopFront/BtnRerollHit"] = "BtnReroll",
+    ["ShopFront/BtnCtxActionHit"] = "BtnCtxAction",
+    ["ShopFront/BtnBattleHit"] = "BtnBattle",
+}
 
 local function clear_button_hover(path)
     local item = hovered_button
@@ -461,7 +466,7 @@ end
 
 local function reset_press_pops()
     for _, item in pairs(press_pops) do
-        if item.dim then common.set_battle_press(item.parts.parent, false)
+        if item.dim then common.set_flat_press(item.parts.parent, item.prefix, false)
         else common.scale_button_parts(item.parts, 1, 1) end
     end
     press_pops = {}
@@ -485,10 +490,13 @@ local function trigger_press_pop(hit_path, is_group2)
     if not stage then return end
     local parts = get_button_parts(hit_path, is_group2)
     if not parts then return end
-    if hit_path == BATTLE_HIT then
-        if not common.set_battle_press(parts.parent, true) then return end
-        if hovered_button and hovered_button.base then common.shift_button_parts(hovered_button.parts, hovered_button.base, 0) end
-        press_pops[hit_path] = {parts = parts, t = 0, dim = true}
+    local flat_prefix = FLAT_SHOP_HITS[hit_path]
+    if flat_prefix then
+        if not common.set_flat_press(parts.parent, flat_prefix, true) then return end
+        if hovered_button and hovered_button.path == hit_path and hovered_button.base then
+            common.shift_button_parts(hovered_button.parts, hovered_button.base, 0)
+        end
+        press_pops[hit_path] = {parts = parts, prefix = flat_prefix, t = 0, dim = true}
         return
     end
     press_pops[hit_path] = {parts = parts, t = 0}
@@ -502,9 +510,9 @@ local function tick_press_pops(dt)
         item.t = item.t + dt
         if item.t >= PRESS_POP_DURATION then
             if item.dim then
-                common.set_battle_press(item.parts.parent, false)
+                common.set_flat_press(item.parts.parent, item.prefix, false)
                 if hovered_button and hovered_button.path == k and hovered_button.base then
-                    common.shift_button_parts(hovered_button.parts, hovered_button.base, 7)
+                    common.shift_button_parts(hovered_button.parts, hovered_button.base, common.FLAT_DOUBLE_HOVER_DY)
                 end
             else
                 local scale = hovered_button and hovered_button.path == k and BUTTON_HOVER_SCALE or 1
@@ -657,6 +665,7 @@ local function project(vm)
         if drag and is_room_stock_drag(vm, drag) and drag.session.online_bridge.is_disconnected() then
             cancel_shop_input(feedback_ttl > 0, vm)
         end
+        clear_button_hover("ShopFront/BtnCtxActionHit")
         ui_shop.render(stage, pool, vm, {food_offset = food_offset, show_fb = feedback_ttl > 0, overlay_open = ov_open})
         if drag and is_room_stock_drag(vm, drag) and not ov_open and can_preview_shop_drag(vm, drag) then
             ui_shop.render_drag_preview(stage, pool, vm, drag, feedback_ttl > 0)
@@ -956,8 +965,8 @@ local function on_node_click(node, path, fn, name_action, can_click, is_group2)
                 clear_button_hover()
                 local parts = get_button_parts(path, is_group2)
                 if not parts then return end
-                if path == BATTLE_HIT then
-                    hovered_button = {path = path, parts = parts, base = common.shift_button_parts(parts, nil, press_pops[path] and 0 or 7)}
+                if FLAT_SHOP_HITS[path] then
+                    hovered_button = {path = path, parts = parts, base = common.shift_button_parts(parts, nil, press_pops[path] and 0 or common.FLAT_DOUBLE_HOVER_DY)}
                 else
                     hovered_button = {path = path, parts = parts}
                     if not press_pops[path] then common.scale_button_parts(parts, BUTTON_HOVER_SCALE, BUTTON_HOVER_SCALE) end
