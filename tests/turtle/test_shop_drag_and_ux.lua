@@ -1766,7 +1766,7 @@ do
             "detail must stay inside safe screen bounds for " .. hpath)
         for ti = 1, 5 do
             local tx = c.shop_team_x[ti]
-            assert(rect_overlap(l, b, r, t, tx - 52, c.shop_team_y - 76, tx + 52, c.shop_team_y + 76) == 0,
+            assert(rect_overlap(l, b, r, t, tx - c.shop_team_hit_w / 2, c.shop_team_y - 76, tx + c.shop_team_hit_w / 2, c.shop_team_y + 76) == 0,
                 "Tooltip must have 0 px^2 overlap with Team" .. ti .. " for " .. hpath)
         end
         for oi = 1, 5 do
@@ -1784,9 +1784,9 @@ do
         if not is_team then
             local source = i <= 10 and c.shop_offer_x[i - 5] or i <= 12 and c.shop_food_x[i - 10] or c.shop_reward_x
             assert(l <= source + 50 and r >= source - 50, "card must follow the triggering shelf slot: " .. hpath)
-            assert(b == -48 or b == 140, "card must adjoin the shelf or clear occupied allies: " .. hpath)
+            assert(b == -48 or b == c.shop_team_y + c.shop_team_hit_h / 2 + 8, "card must adjoin the shelf or clear occupied allies: " .. hpath)
         else
-            assert(b >= 140 or tip.x == 485, "Team tooltip must float in Open Sky or dock in Right-Bay for " .. hpath)
+            assert(b >= c.shop_team_y + c.shop_team_hit_h / 2 + 8 or tip.x == 485, "Team tooltip must float in Open Sky or dock in Right-Bay for " .. hpath)
         end
         assert(tip_rim.visible and tip_div.visible and tip_paper.w == tip.w and tip_paper.h == tip.h,
             "Tooltip sticker rim & divider follow the card")
