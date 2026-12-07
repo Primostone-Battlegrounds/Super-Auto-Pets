@@ -124,8 +124,9 @@ async function captureAspectTransport(startSession, makeHelpers, sim, projection
   const shot = await h.auditAndCapture(`sim-${mode}-battle-transport-${canvasWidth}x${canvasHeight}.png`, mode + ' transport');
   h.click(battle + 'BtnPauseHit');
   assert.equal(h.readText(battle + 'BtnPauseLabel'), '继续');
+  const interactions = h.semanticEvidence().hits;
   sim.stopPlay(session);
-  return { ...shot, interactions: h.semanticEvidence().hits };
+  return { ...shot, interactions };
 }
 
 export async function captureBattleOpenings(startSession, makeHelpers, sim, projection) {
