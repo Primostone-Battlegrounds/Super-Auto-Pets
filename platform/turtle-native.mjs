@@ -92,6 +92,7 @@ const sharedUiModules = [
   'turtle_ui_formation',
   'turtle_ui_results',
   'turtle_ui_shop',
+  'turtle_ui_playback',
   'turtle_ui_battle',
   'turtle_ui_overlays',
 ];

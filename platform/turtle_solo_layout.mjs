@@ -83,6 +83,20 @@ function assignCatalogBanks(roles, title, nodes) {
   return banks.map(bank => bank.sort((a, b) => order.get(a) - order.get(b)));
 }
 
+function assignBattleSymbols(battleBanks, nodes) {
+  // Rewind borrows the image previously used by autoplay. Its native infinity text and the
+  // remaining transport strokes fit the free slots in the fixed HUD banks.
+  const prefix = 'Stage/BattleFront/Btn';
+  const keyBank = battleBanks.find(bank => bank.includes(prefix + 'NextIcon'));
+  keyBank.splice(keyBank.indexOf(prefix + 'NextIcon'), 1, prefix + 'PrevMark', prefix + 'NextSymbol');
+  battleBanks.at(-1).push(...['PauseMark', 'SpeedMark', 'SkipMark'].map(name => prefix + name));
+  for (const [index, bank] of battleBanks.entries()) {
+    for (const [kind, type] of SLOT_KINDS.entries()) {
+      assert.ok(bank.filter(role => nodes[role].kind === type).length <= BANK_CAPACITIES[index][kind]);
+    }
+  }
+}
+
 function pageProjection(nodes) {
   const byRoot = roots => Object.keys(nodes).filter(path =>
     nodes[path].kind !== 'container' && startsIn(path, roots));
@@ -94,7 +108,7 @@ function pageProjection(nodes) {
   shop.push(...['West', 'East', 'North'].map(direction => tickRoot + direction));
   const sideLabels = {'Stage/TopHud/GoldVal': 'Stage/BattleFront/PlayerSide', 'Stage/TopHud/BtnStandingsLabel': 'Stage/BattleFront/EnemySide'};
   const battle = byRoot(['TopHud', 'TeamFront', 'OfferFront', 'BattleFront'].map(name => 'Stage/' + name))
-    .filter(path => !['Stage/TopHud/GoldIcon', 'Stage/TopHud/RoundBg'].includes(path) && !path.startsWith(menuIcon + '/')
+    .filter(path => !/Btn(?:NextSymbol|(?:Prev|Pause|Speed|Skip)Mark)$/u.test(path) && !['Stage/TopHud/GoldIcon', 'Stage/TopHud/RoundBg'].includes(path) && !path.startsWith(menuIcon + '/')
       && !Object.values(sideLabels).includes(path) && !path.startsWith(tickRoot) && path !== 'Stage/TopHud/TierVal'
       && !/^Stage\/TopHud\/(?:Gold|Lives|Wins|Round)Rim$/u.test(path)
       && !/^Stage\/TeamFront\/Team[1-5]\/Hit$/u.test(path)
@@ -119,6 +133,7 @@ function pageProjection(nodes) {
   const battleFixedStart = 'Stage/BattleFront/BtnPrevBg';
   const shopBanks = assignBanks(shop, [shopTooltipCut], nodes);
   const battleBanks = assignBanks(battle, [battleWorldStart, battleFixedStart], nodes);
+  assignBattleSymbols(battleBanks, nodes);
   const petpediaBanks = assignCatalogBanks(petpedia, petpediaTooltipCut, nodes);
   const before = (banks, first) => {
     const index = banks.findIndex(slice => slice[0] === first);
@@ -162,6 +177,13 @@ export function composeTurtleSoloLayout(main, secondary) {
     const size = direction === 'West' || direction === 'East' ? [13, 5] : [5, 13];
     logical.set('Stage/BattleFront/' + name, img(name, [0, 0], size, '#1E1814', 100001, { visible: false }));
   }
+
+  for (const key of ['Prev', 'Pause', 'Speed', 'Skip']) {
+    const name = 'Btn' + key + 'Mark';
+    logical.set('Stage/BattleFront/' + name, img(name, [0, 0], [1, 1], '#FFFFFF', 100001, { visible: false }));
+  }
+  logical.set('Stage/BattleFront/BtnNextSymbol', txt('BtnNextSymbol', [0, 290], [110, 110],
+    '∞', 63, '#FFFFFF', { bold: true, minFontSize: 60, visible: false }));
 
   const virtual = [
     ...STAGE_CHROME.map(name => 'Stage/' + name),

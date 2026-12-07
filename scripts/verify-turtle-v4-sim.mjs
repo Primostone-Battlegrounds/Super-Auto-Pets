@@ -20,6 +20,7 @@ import {
   buildTurtleSoloLayout, OVERLAY_WIDGET_BUDGET_CAP, SOLO_WIDGET_BUDGET_CAP, TOTAL_WIDGET_BUDGET_CAP,
   turtleSoloControlPath, WIDGET_BUDGET_CAP,
 } from '../platform/turtle_layout.mjs';
+import { waitPlayback, checkOpeningKeys, finishOpeningCurtain } from './simulator/battle-controls.mjs';
 import { soloInputCoverage } from './simulator/solo-input-coverage.mjs';
 import { verifySecondaryNavigation } from './simulator/secondary-navigation.mjs';
 import { verifyPetpediaRoutes } from './simulator/petpedia-routes.mjs';
@@ -401,14 +402,9 @@ function makeHelpers(session, resolveRole, useView, currentView) {
     return typeof text === 'string' ? text.replace(/^<b>([\s\S]*)<\/b>$/, '$1') : text;
   }
 
-  const finishBattleCurtain = () => {
-    const cover = findControl('Stage2/Overlays/ScrimHit');
-    assert.equal(cover.active, true, 'the admitted match should start closing the old page immediately');
-    for (let i = 0; i < 30 && cover.active; i++) simSession.stepPlay(session, 1 / 60);
-    assert.equal(cover.active, false, 'battle input resumes after the scene opens');
-  };
+  const finishBattleCurtain = preserve => finishOpeningCurtain(session, simSession, findControl, preserve);
 
-  const startNamedBattle = (mode = 'arena') => {
+  const startNamedBattle = (mode = 'arena', preserveOpening = false) => {
     const isServerDuel = mode === 'duel' || mode === 'friend_duel';
     const inboundStart = session.server.inbound().length;
     const readyMode = ({ name, values }) => {
@@ -471,7 +467,7 @@ function makeHelpers(session, resolveRole, useView, currentView) {
     } else {
       assert.notEqual(simSession.hitPlayControl(session, commitRect.cx, commitRect.cy)?.Id, commit.Id,
         'submitted naming confirmation must no longer be hit-testable');
-      if (useView) { useView('battle'); finishBattleCurtain(); }
+      if (useView) { useView('battle'); finishBattleCurtain(preserveOpening); }
       assert.equal(readText('Stage/BattleFront/PlayerTag').trim(), selected);
       checked('name_commit_once', 'Stage/BattleFront/PlayerTag');
     }
@@ -871,7 +867,9 @@ async function verifySingleRootModes() {
       checkPaint(overlay + 'NamePreviewText');
       await capture('name-selected', 'Naming with the prefix and suffix selected');
       click(overlay + 'BtnCloseHit');
-      const name = startNamedBattle(mode);
+      const name = startNamedBattle(mode, true);
+      checkOpeningKeys(session, simSession, findControl, screenRect, readPaint);
+      waitPlayback(session, simSession, findControl);
       assert.equal(readText(battle + 'PlayerTag').trim(), name);
       checkPaint(team(1) + 'AtkVal');
       await capture('battle', 'Battle and its player controls');
@@ -886,7 +884,7 @@ async function verifySingleRootModes() {
       click(battle + 'BtnNextHit');
       assert.equal(readText(battle + 'BtnNextLabel'), '自动关');
       assert.equal(readText(battle + 'BtnPauseLabel'), '步进');
-      assert.equal(findControl(battle + 'BtnPauseIcon').imageId, 100181);
+      assert.equal(findControl(battle + 'BtnPauseIcon').imageId, 100003);
       await capture('battle-manual', 'Manual stepping at 2x speed');
       checked('battle_playback', battle + 'BtnNextLabel', battle + 'BtnPauseLabel');
       click(hud + 'BtnLobbyHit');
@@ -911,8 +909,10 @@ async function verifySingleRootModes() {
       assert.equal(readText(battle + 'BtnNextLabel'), '自动开');
       assert.equal(readText(battle + 'BtnPauseLabel'), '暂停');
       assert.equal(readText(battle + 'Pop4'), 'VS');
-      checked('rewind_and_menu_replay', battle + 'BtnPauseLabel', battle + 'Pop4');
+      checkOpeningKeys(session, simSession, findControl, screenRect, readPaint);
+      checked('rewind_and_menu_replay', battle + 'Pop4');
       await capture('battle-replay', 'Restarted battle from the menu');
+      waitPlayback(session, simSession, findControl);
       click(battle + 'BtnSkipHit');
       useView('settlement');
       assertMode();

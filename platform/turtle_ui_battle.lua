@@ -2,6 +2,7 @@
 -- and borderless floating popup driver (Direction B).
 local common = require("turtle_ui_common")
 local formation = require("turtle_ui_formation")
+local playback = require("turtle_ui_playback")
 local markers = require("turtle_ui_markers")
 
 -- BEGIN SOLO SINGLE ROOT
@@ -15,10 +16,6 @@ local C_SHADOW_MEADOW = common.hex(T.pad_shadow, 110)
 local C_LV_BG = common.hex("#140E0A", 224)
 local C_LV_GOLD = common.hex("#FFD954")
 local C_HUD_DARK = common.hex(T.float_dark, 190)
-local C_KEY_IDLE = common.hex(T.float_dark, 184)
-local C_KEY_ACTIVE = common.hex(T.orange_flat)
-local C_KEY_MANUAL = common.hex(T.battle_chrome_manual, 235)
-local C_KEY_YELLOW = common.hex("#FFE234", 255)
 local C_EVENT_DARK = common.hex(T.float_dark, 192)
 local C_COACH_BG = common.hex("#FFE8A3", 244)
 local C_CREAM = common.hex(T.cream)
@@ -610,11 +607,6 @@ function M.reset_world_shake(stage)
     apply_world_shake(stage, 0, 0)
 end
 
-local function set_key_bg(bf, name, col)
-    local n = opt(bf, name)
-    if n then n.imageColor = col end
-end
-
 function M.render(stage, pool, vm, pet_index, idle_clock, allow_inspect)
     local bvm = vm.battle
     if not bvm or not bvm.active then return end
@@ -802,46 +794,7 @@ function M.render(stage, pool, vm, pet_index, idle_clock, allow_inspect)
     end
     if pool.end_frame then pool.end_frame() end
 
-    -- 4. 5-Key Playback Bar (REWIND / PAUSE-PLAY / AUTOPLAY / SPEED / SKIP)
-    local is_paused = bvm.paused == true
-    local auto_on = bvm.auto_play ~= false
-    local sp = bvm.speed or 1
-    set_key_bg(battle_front, "BtnPrevBg", C_KEY_IDLE)
-    set_key_bg(battle_front, "BtnPauseBg", is_paused and C_KEY_ACTIVE or C_KEY_IDLE)
-    set_key_bg(battle_front, "BtnNextBg", auto_on and C_KEY_IDLE or C_KEY_MANUAL)
-    set_key_bg(battle_front, "BtnSpeedBg", sp > 1 and C_KEY_ACTIVE or C_KEY_IDLE)
-    set_key_bg(battle_front, "BtnSkipBg", C_KEY_IDLE)
-
-    local play_icon, manual_icon = common.ICON_ID.play, common.ICON_ID.battle_step
-    local play_text, manual_text = "继续", "手动步"
-    -- BEGIN SOLO SINGLE ROOT
-    manual_icon, manual_text = common.ICON_ID.battle_repeat, "自动关"
-    if not auto_on then play_icon, play_text = common.ICON_ID.battle_step, "步进" end
-    -- END SOLO SINGLE ROOT
-    local pause_ico = opt(battle_front, "BtnPauseIcon")
-    if pause_ico then
-        local icon = is_paused and play_icon or common.ICON_ID.pause
-        if pause_ico.imageId ~= icon then pause_ico:SetImage(Enum.ImageSource.StaticReference, icon) end
-    end
-    local pause_lbl = opt(battle_front, "BtnPauseLabel")
-    common.set_ui_text(pause_lbl, is_paused and play_text or "暂停", "button")
-    local next_ico = opt(battle_front, "BtnNextIcon")
-    if next_ico then
-        local icon = auto_on and common.ICON_ID.battle_repeat or manual_icon
-        if next_ico.imageId ~= icon then next_ico:SetImage(Enum.ImageSource.StaticReference, icon) end
-        next_ico.imageColor = auto_on and C_CREAM or C_KEY_YELLOW
-    end
-    local next_lbl = opt(battle_front, "BtnNextLabel")
-    if next_lbl then
-        common.set_ui_text(next_lbl, auto_on and "自动开" or manual_text, "button")
-        pcall(function() next_lbl.fontColor = auto_on and C_CREAM or C_KEY_YELLOW end)
-    end
-    local speed_lbl = battle_front:GetChild("BtnSpeedLabel")
-    common.set_ui_text(speed_lbl, tostring(sp) .. "x 速", "button")
-    -- BEGIN SOLO SINGLE ROOT
-    if pause_lbl then pause_lbl.fontColor = is_paused and C_INK or C_CREAM end
-    speed_lbl.fontColor = sp > 1 and C_INK or C_CREAM
-    -- END SOLO SINGLE ROOT
+    playback.render(battle_front, bvm, vm)
 
     local ev_node = battle_front:GetChild("EventText")
     local banner = format_event_banner(bvm)
