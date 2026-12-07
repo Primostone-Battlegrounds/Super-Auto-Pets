@@ -163,7 +163,21 @@ assert(semantic_text(st:GetChild("Row1Life")) == "4 · 负", "a recent loss does
 assert(semantic_text(st:GetChild("Row8Life")) == "已淘汰 · 负", "actual elimination is shown separately from the outcome")
 assert(semantic_text(st:GetChild("Row8Text")) == "均衡流 #8", "compact labels must retain the unique seat number")
 
+local marker = stage:GetChild("StandingsCrown")
+local self_index
+for i, row in ipairs(recent) do if row.is_self then self_index = i end end
+local me = recent[self_index]
+me.active, me.lives, me.outcome = true, 4, "loss"
+overlays.render_settlement(stage, pool, solo_vm)
+assert(marker.visible and marker.imageId == common.ICON_ID.skull and marker.w == 14)
+assert(marker.x == st.x + st:GetChild("Row" .. self_index .. "Heart").x)
+assert(st:GetChild("Row" .. self_index .. "Heart").imageId ~= common.ICON_ID.skull)
+me.outcome = "draw"
+overlays.render_settlement(stage, pool, solo_vm)
+assert(not marker.visible, "a previous loss must not mark the next result")
+recent[1].outcome = "loss"
 overlays.render_overlays(stage, solo_vm, true)
+assert(marker.visible and marker.imageId == common.ICON_ID.crown and marker.w == 24)
 assert(st.visible and st.x == 0, "Leaderboard modal must restore centered eight-row StandingsTable geometry")
 local found_self_live = false
 for i = 1, 8 do

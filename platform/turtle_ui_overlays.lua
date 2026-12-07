@@ -2,6 +2,7 @@
 -- Harmonized to Candidate A (Soft Storybook Pasture 60-30-10) tokens from turtle_ui_common.THEME.
 local common = require("turtle_ui_common")
 local formation = require("turtle_ui_formation")
+local results = require("turtle_ui_results")
 local petpedia = require("turtle_petpedia")
 
 local M = {}
@@ -487,13 +488,7 @@ local function render_standings_table(stage, rows, opts)
         ivis(win_mark, r ~= nil and not opts.wins_unknown and r.wins ~= nil)
         ivis(wins, r ~= nil and not opts.wins_unknown)
     end
-    if show and crown and crown_y then
-        crown:SetAnchoredPosition(-247, crown_y)
-        -- BEGIN SOLO SINGLE ROOT
-        if opts.inline then crown:SetAnchoredPosition(STANDINGS_X + INLINE_COLUMNS[1][1], crown_y) end
-        -- END SOLO SINGLE ROOT
-        vis(crown, true)
-    end
+    results.paint_rank_marker(crown, show, crown_y, opts, rows, STANDINGS_X, INLINE_COLUMNS)
 end
 
 local function format_round_delta(s)
@@ -666,7 +661,7 @@ function M.render_settlement(stage, pool, vm)
         -- BEGIN SOLO SINGLE ROOT
         if survived_room_limit then emblem.imageColor = C_TEXT_INK end
         -- END SOLO SINGLE ROOT
-        ivis(emblem, true)
+        ivis(emblem, not results.paint_cup(front, favored, s, emblem_x, emblem_y))
     end
     if is_loss and not (show_ended and s.mode == "solo_room") then
         local crack = opt(bases, "OfferFrame5")
@@ -854,21 +849,7 @@ function M.render_settlement(stage, pool, vm)
         end
     else
         if team_front then vis(team_front, false) end
-        if not is_bye then
-            local team = (s.surviving_team and #s.surviving_team > 0) and s.surviving_team
-                or (vm.shop and vm.shop.team) or {}
-            local n = math.min(5, #team)
-            for i = 1, n do
-                local u = team[i]
-                if u and not u.empty then
-                    local slot_x = ((n + 1) / 2 - i) * 86
-                    -- BEGIN SOLO SINGLE ROOT
-                    if inline then slot_x = RESULT_X + slot_x end
-                    -- END SOLO SINGLE ROOT
-                    pool.place("win_" .. i, u.art_id or u.id, u.art_kind or "pet", slot_x, -69, {scale = 1.20, mirrored = false})
-                end
-            end
-        end
+        results.paint_survivors(pool, s, inline and RESULT_X or 0)
     end
     if pool.end_frame then pool.end_frame() end
 end

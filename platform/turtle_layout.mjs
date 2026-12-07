@@ -639,6 +639,7 @@ function buildShopDetail(soloPresentation = false) {
 
 function buildSettlementFront(inlineResults) {
   return container('SettlementFront', [0, 0], [1280, 720], [
+    ...(inlineResults ? cupParts('VictoryCup', 0, 0) : []),
     txt('ModeBadge', [0, 214], [360, 38], '单人竞技场 第 1 轮', 18, PALETTE.creamText, {
       outline: false,
     }),
