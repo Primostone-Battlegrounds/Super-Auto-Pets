@@ -76,11 +76,15 @@ local function opening_side(stage, front, config, snapshot, bvm, intro, name, co
     draw_metrics(stage, front, config, alpha > 0 and snapshot or {}, x - count * step / 2, 31, step)
 end
 
+local function known_count(snapshot)
+    return 1 + (snapshot.wins ~= nil and 1 or 0) + (snapshot.lives ~= nil and 1 or 0)
+end
+
 local function side(stage, front, config, snapshot, bvm, intro)
     if snapshot.wins_unknown then snapshot.wins = nil end
     if snapshot.lives_unknown then snapshot.lives = nil end
     local name = common.clip_text(snapshot.name, bvm.intro_alpha and 16 or 10)
-    local count = 1 + (snapshot.wins ~= nil and 1 or 0) + (snapshot.lives ~= nil and 1 or 0)
+    local count = known_count(snapshot)
     local bg = stage:GetChild("TopHud"):GetChild(config.bg)
     if bvm.intro_alpha then
         opening_side(stage, front, config, snapshot, bvm, intro, name, count, bg)
