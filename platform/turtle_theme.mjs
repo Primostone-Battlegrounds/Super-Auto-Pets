@@ -76,7 +76,6 @@ export const IMG = {
   skipIcon: 101045,
   codexIcon: 100201,
   settingsIcon: 100161,
-  lobbyIcon: 101061,
   aliveIcon: 100146,
 
   // Verified 11 Turtle Pack single-widget food perk icons
@@ -271,7 +270,7 @@ export const PALETTE = {
   settlePill: '#173A56',
   settleSlotEmpty: '#0B1D2E',
   settleBtnSec: '#1B4970',
-  settleBtnAzure: '#1B7CC4',
+  settleBtnAzure: '#176BA9',
   settleSubText: '#B8D6EE',
   rowSelfSap: '#FF6900',
   rowSelfBadge: '#C44B00',
@@ -399,7 +398,7 @@ export function primaryPlate(name, position, size, opts = {}) {
     return [
       img(`${name}Rim`, position, [rimW, rimH], PALETTE.plateNative, rimPlate, bg),
       img(`${name}Lip`, position, [lipW, lipH], PALETTE.battleStrokeBlack, lipPlate, bg),
-      img(`${name}Bg`, position, [faceW, faceH], PALETTE.orangeFlat, bgPlate, bg),
+      img(`${name}Bg`, position, [faceW, faceH], opts.plateTint ?? PALETTE.orangeFlat, bgPlate, bg),
     ];
   }
   return [
@@ -435,7 +434,8 @@ export function btnOrange(name, position, size, label, fontSize = 22, opts = {})
 
 export function btnSecondary(name, position, size, label, fontSize = 18, opts = {}) {
   return labelButton(name, position, size, label, fontSize, opts.textColour ?? PALETTE.orangeInk,
-    [img(`${name}Bg`, position, size, opts.plateTint ?? PALETTE.secondaryCream, IMG.roundedPlate, opts.bgOpts)], opts);
+    opts.flatDouble ? primaryPlate(name, position, size, { plateTint: PALETTE.secondaryCream, ...opts })
+      : [img(`${name}Bg`, position, size, opts.plateTint ?? PALETTE.secondaryCream, IMG.roundedPlate, opts.bgOpts)], opts);
 }
 
 // Top-right orange icon button. The same materials are used on the wide CTA.
@@ -457,7 +457,7 @@ export function btnBattleKey(name, position, size, iconId, label, opts = {}) {
   const plateOpacity = opts.plateOpacity ?? 0.72;
   const iconTint = opts.iconTint ?? PALETTE.creamText;
   return [
-    img(`${name}Bg`, position, size, plateTint, IMG.roundedPlate, { opacity: plateOpacity, ...opts.bgOpts }),
+    img(`${name}Bg`, position, size, plateTint, opts.plateImage ?? IMG.roundedPlate, { opacity: plateOpacity, ...opts.bgOpts }),
     img(`${name}Icon`, [x, y - 12], iconSize, iconTint, iconId, opts.iconOpts),
     txt(`${name}Label`, [x, y + 18], [size[0] - 4, 34], label, 13, PALETTE.creamText, {
       minFontSize: 13,

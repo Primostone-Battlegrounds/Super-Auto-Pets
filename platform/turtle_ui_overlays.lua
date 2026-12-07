@@ -18,13 +18,13 @@ local C_PLATE_NATIVE = common.hex("#FFFFFF")
 local C_CLEAR = common.rgba(0, 0, 0, 0)
 local C_BTN_TEAL = common.hex(T.cta_teal)
 local C_BTN_HONEY = common.hex(T.cta_honey)
-local C_BTN_DANGER = common.hex(T.cta_danger)
+local C_BTN_DANGER, C_RESULT_LOSS = common.hex(T.cta_danger_lip), common.hex(T.cta_danger)
 local C_BTN_DISABLED = common.hex(T.cta_disabled)
 local C_BTN_DISABLED_INK = common.hex(T.cta_disabled_ink)
 local C_BTN_CHAMPION = common.hex(T.cta_champion)
 local C_ORANGE_BTN = common.hex(T.orange_primary)
 local C_ORANGE_INK = common.hex(T.orange_ink)
-local C_PRIMARY_INK = common.hex(T.primary_ink)
+local C_PRIMARY_INK = common.hex(T.shop_action_ink)
 -- BEGIN FRIEND DUEL
 local C_LOBBY_BUTTON_INK = common.hex(T.lobby_button_ink)
 -- END FRIEND DUEL
@@ -86,7 +86,7 @@ local function render_lobby_mode(front, key, label, badge_x, x, y, w, h, has_run
     if not has_run and text.SetSizeDelta then text:SetSizeDelta(156, 40) end
     -- BEGIN SOLO SINGLE ROOT
     if solo_presentation then
-        text.enableOutline = not has_run
+        text.enableOutline = false
         if has_run then
             text:SetAnchoredPosition(x - 70, y + 1)
             if text.SetSizeDelta then text:SetSizeDelta(165, 40) end
@@ -646,7 +646,7 @@ function M.render_settlement(stage, pool, vm)
     if ribbon then
         set_rect(ribbon, 0, title_y, show_ended and 440 or 288, show_ended and 58 or 54)
         ribbon.imageColor = favored and C_BTN_CHAMPION
-            or (is_loss and C_BTN_DANGER or (is_bye and C_BTN_HONEY or C_ROW_ALIVE_SAP))
+            or (is_loss and C_RESULT_LOSS or (is_bye and C_BTN_HONEY or C_ROW_ALIVE_SAP))
         ivis(ribbon, true)
     end
     local halo = opt(bases, "OfferFrame4")
@@ -668,7 +668,7 @@ function M.render_settlement(stage, pool, vm)
             -- END SOLO SINGLE ROOT
             emblem:SetImage(Enum.ImageSource.StaticReference, icon_id)
         end
-        emblem.imageColor = is_loss and C_BTN_DANGER or (favored and C_BTN_CHAMPION or C_GOLD_BADGE_TXT)
+        emblem.imageColor = is_loss and C_RESULT_LOSS or (favored and C_BTN_CHAMPION or C_GOLD_BADGE_TXT)
         -- BEGIN SOLO SINGLE ROOT
         if survived_room_limit then emblem.imageColor = C_TEXT_INK end
         -- END SOLO SINGLE ROOT
@@ -887,11 +887,11 @@ local TAB_META = {
 
 local SHOP_HIDE_FOR_PETPEDIA = {
     "FrontSign", "BtnRerollIcon", "BtnRerollCoin", "BtnSellCoin", "ToastBg", "ToastBar",
-    "BtnFoodNextLabel",
+    "BtnFoodNextBg", "BtnFoodNextLabel",
     "BtnRerollRim", "BtnRerollLip", "BtnRerollBg", "BtnRerollLabel",
-    "BtnCtxPrimaryBg", "BtnCtxPrimaryLabel",
+    "BtnCtxPrimaryRim", "BtnCtxPrimaryLip", "BtnCtxPrimaryBg", "BtnCtxPrimaryLabel",
     "BtnCtxActionRim", "BtnCtxActionLip", "BtnCtxActionBg", "BtnCtxActionLabel",
-    "BtnCoachSkipLabel",
+    "BtnCoachSkipBg", "BtnCoachSkipLabel",
     "BtnBattleRim", "BtnBattleLip", "BtnBattleBg", "BtnBattleIcon", "BtnBattleLabel",
 }
 local SHOP_HITS_FOR_PETPEDIA = {
@@ -1105,8 +1105,8 @@ function M.render_petpedia(stage, pool, vm)
         local hit_area = ped_child("CodexGrid", name .. "Hit")
         if label then
             if solo_codex then
-                label.bgColor = enabled and C_DEX_PAGE_BTN or C_DEX_PAGE_DIS
-                label.fontColor = enabled and C_PLATE_NATIVE or C_DEX_PAGE_DIS_INK
+                common.apply_btn_style(opt(front, "CodexGrid"), name,
+                    enabled and C_DEX_PAGE_BTN or C_DEX_PAGE_DIS, enabled and C_PLATE_NATIVE or C_DEX_PAGE_DIS_INK)
             else
                 label.bgColor = enabled and C_SEC_CREAM or C_BTN_DISABLED
                 label.fontColor = enabled and C_ORANGE_INK or C_BTN_DISABLED_INK

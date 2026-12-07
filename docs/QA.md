@@ -51,7 +51,7 @@ REASONS Canvas 的七维及分级以 Owner 原始模板为唯一权威，按以�
 
 `Game delivery` 在推送到 `develop` 且涉及 [工作流 `paths-ignore`](../.github/workflows/game-delivery.yml) 之外的路径时，按 `platform/product-release.json` 自动构建一次隔离 GIL，使用同一份文件做原生回读与下载校验。`CHANGELOG.md`、Backlog 与交付说明的纯文档变更跳过自动出包。有效的 Proposed 或 Active 实建设计均可出包，清单绑定和设计指纹随包记录。工作流以 `super-auto-pets-v<版本>-<buildId>.gil` 上传原始 GIL，并用同次工件 ID 回下载。Summary 提供下载链接、Git SHA、GIL SHA-256、`buildId` 和登录要求。同次运行的 `game-evidence-<buildId>` 工件保留 `BUILD.json`、`ACCEPTANCE.json`、`SHA256SUMS`、下载回执 `DOWNLOAD.json`、各层验证记录和夹具许可。工程全量校验时，将同次下载的 GIL 复制为工程证据目录根部的 `super-auto-pets.gil`，再运行 `sha256sum --strict -c SHA256SUMS`。[固定下载入口](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/actions/workflows/game-delivery.yml?query=branch%3Adevelop)
 
-交付回执需包含该源码完整 64 种子双 Lua 对拍、两版严格 Host 的两模式流程与全部 FI 观察、同包原生回读和 Beyond 双画幅命中与投影。单人 GIL 的原生回读证明唯一控件组、最多 996 个控件，并且不含 Stage2 探针。图鉴从商店切回、食品瞄准与实时榜切换、从大厅重开的实跑记录随包核验。独立复核在临时 worktree 分别破坏必要控件、输入绑定和共享页面复位，失败必须能定位到实际功能断言。
+交付回执需包含该源码完整 64 种子双 Lua 对拍、两版严格 Host 的两模式流程与全部 FI 观察、同包原生回读和 Beyond 双画幅命中与投影。单人 GIL 的原生回读证明唯一控件组、控件总数符合官方单组上限 1,000，并且不含 Stage2 探针。图鉴从商店切回、食品瞄准与实时榜切换、从大厅重开的实跑记录随包核验。独立复核在临时 worktree 分别破坏必要控件、输入绑定和共享页面复位，失败必须能定位到实际功能断言。
 
 `record-acceptance.mjs` 核验原始结果后收录，`acceptance-gate.mjs --delivery` 在传输前重新校验包内同一证据。工程验证完成后，使用同包官方试玩。`--require-go` 读取 PC 和手机的原始 `AUTO_PETS_BUILD` 行以及 `device-review` 的逐项观察。Agent 记录 `candidate`（源码 SHA、buildId、GIL SHA-256）、`runId` 与 `observations`，各项记录可见、真实命中、后续可操作和对应包内 `official-capture`。覆盖图鉴、设置、两模式的命名取消与确认、竞技场战斗结算、1+7 最终榜及回大厅重开。Owner 收到最小操作清单并回传原始日志和短片即可。
 

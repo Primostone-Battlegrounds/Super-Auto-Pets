@@ -124,7 +124,7 @@ export function checkNativeRuntimeEvidence(build) {
   assert.ok([topology.containerId, topology.rootId].every(id => Number.isSafeInteger(id) && id > 0) &&
     topology.containerId !== topology.rootId, 'Missing native container or root identity');
   assert.ok(Number.isInteger(build.controlCount) && build.controlCount > 0 && build.controlCount <= SOLO_WIDGET_BUDGET_CAP,
-    'Single-root GIL exceeds the 996-control limit');
+    `Invalid single-root GIL control count ${build.controlCount} (maximum ${SOLO_WIDGET_BUDGET_CAP})`);
   assert.equal(build.overlayControlCount, 0, 'Single-root GIL contains an overlay group');
   assert.equal(build.totalControlCount, build.controlCount, 'Single-root GIL control totals differ');
   assert.ok(Array.isArray(build.signals) && build.signals.every(signal => !/^AP_Stage2/u.test(signal)),

@@ -471,11 +471,20 @@ function M.reset_juice(pool, stage)
     dirty_slots, ghost_placed, pending_sound, toast_dirty = {}, {}, nil, false
 end
 
+local function set_hud_menu_icon(hud, in_shop)
+    local menu_icon = opt(hud, "BtnLobbyIcon")
+    local sprite = in_shop and common.ICON_ID.return_arrow or common.ICON_ID.battle_menu
+    if menu_icon and menu_icon.SetImage and Enum and Enum.ImageSource and menu_icon.imageId ~= sprite then
+        menu_icon:SetImage(Enum.ImageSource.StaticReference, sprite)
+    end
+end
+
 function M.render_hud(stage, vm)
     local hud, h = stage:GetChild("TopHud"), vm.hud
     if not h or (vm.screen ~= "shop" and vm.screen ~= "battle") then vis(hud, false); return end
     vis(hud, true)
     local in_shop = vm.screen == "shop"
+    set_hud_menu_icon(hud, in_shop)
 
     for i = 1, #HUD_SHOP_ONLY do
         local n = opt(hud, HUD_SHOP_ONLY[i])
@@ -907,25 +916,15 @@ local function style_ctx_primary(shop_front, spec)
     common.set_btn_vis(shop_front, "BtnCtxPrimary", active)
     local bg = opt(shop_front, "BtnCtxPrimaryBg")
     local lbl = opt(shop_front, "BtnCtxPrimaryLabel")
-    local hit_n = opt(shop_front, "BtnCtxPrimaryHit")
     if not active then
         if lbl then lbl.text = "" end
         return
     end
     local cx, cy = spec.x, spec.y
     local cw, ch = spec.w or 216, spec.h or 60
-    if bg then
-        bg.imageColor = spec.color or C.action_green
-        bg:SetAnchoredPosition(cx, cy)
-        if bg.SetSizeDelta then bg:SetSizeDelta(cw, ch) end
-    end
-    if hit_n then
-        hit_n:SetAnchoredPosition(cx, cy)
-        if hit_n.SetSizeDelta then hit_n:SetSizeDelta(cw, ch) end
-    end
+    common.set_btn_rect(shop_front, "BtnCtxPrimary", cx, cy, cw, ch)
+    if bg then bg.imageColor = spec.color or C.action_green end
     if lbl then
-        lbl:SetAnchoredPosition(cx, cy + 1)
-        if lbl.SetSizeDelta then lbl:SetSizeDelta(cw - 16, ch - 4) end
         common.set_ui_text(lbl, spec.text or "", "button")
         pcall(function() lbl.fontColor = spec.text_color or C.cream end)
     end
@@ -941,7 +940,7 @@ local function style_ctx_button(shop_front, mode, opts)
     local ctx_ico = opt(shop_front, "BtnSellCoin")
     ivis(ctx_ico, active)
     local lbl = opt(shop_front, "BtnCtxActionLabel")
-    common.set_flat_btn_rect(shop_front, "BtnCtxAction", cx, cy, cw, ch)
+    common.set_btn_rect(shop_front, "BtnCtxAction", cx, cy, cw, ch)
     if not active then
         common.clear_flat_btn_state("BtnCtxAction")
         local bg = opt(shop_front, "BtnCtxActionBg")
@@ -1082,9 +1081,8 @@ local function render_dock(stage, shop_front, vm, shop_vm, show_fb, food_offset)
 
     local show_skip = coach_active and coach.can_skip == true
     common.set_btn_vis(shop_front, "BtnCoachSkip", show_skip)
-    local skip_lbl = opt(shop_front, "BtnCoachSkipLabel")
-    if skip_lbl and show_skip then
-        pcall(function() skip_lbl.bgColor = C.btn_parch; skip_lbl.fontColor = C.orange_ink end)
+    if show_skip then
+        common.apply_btn_style(shop_front, "BtnCoachSkip", C.btn_parch, C.orange_ink)
     end
     toast_base_x = 0
     toast_width = show_skip and 520 or 560
@@ -1405,6 +1403,18 @@ local function restore_freeze_icon(node, frozen, is_food)
     ivis(node, frozen == true)
 end
 
+local function style_food_pager(shop_front, coach, food_offset, has_more_foods)
+    local label = shop_front:GetChild("BtnFoodNextLabel")
+    ivis(label, has_more_foods)
+    vis(opt(shop_front, "BtnFoodNextBg"), has_more_foods)
+    vis(shop_front:GetChild("BtnFoodNextHit"), has_more_foods)
+    if has_more_foods then
+        label.text = "切换食物 ›"
+        local need_page = coach_food_needs_page(coach, food_offset)
+        common.apply_btn_style(shop_front, "BtnFoodNext", need_page and C.pad_coach or C.btn_parch, C.ink)
+    end
+end
+
 function M.render(stage, pool, vm, opts)
     opts = opts or {}
     local shop_vm = vm.shop
@@ -1559,17 +1569,7 @@ function M.render(stage, pool, vm, opts)
         pool.place("reward_1", rw.art_id, "pet", common.COORDS.shop_reward_x, sy + 8, {scale = 2.18, mirrored = false})
     end
 
-    local btn_fnext_lbl, btn_fnext_hit = shop_front:GetChild("BtnFoodNextLabel"), shop_front:GetChild("BtnFoodNextHit")
-    ivis(btn_fnext_lbl, has_more_foods)
-    vis(btn_fnext_hit, has_more_foods)
-    if has_more_foods then
-        btn_fnext_lbl.text = "切换食物 ›"
-        local need_page = coach_food_needs_page(vm.coach, food_offset)
-        pcall(function()
-            btn_fnext_lbl.bgColor = need_page and C.pad_coach or C.btn_parch
-            btn_fnext_lbl.fontColor = C.ink
-        end)
-    end
+    style_food_pager(shop_front, vm.coach, food_offset, has_more_foods)
     for i = 1, 2 do
         local x, offer = common.COORDS.shop_food_x[i], shop_vm.foods[food_offset + i]
         local frame, paper, card = bases:GetChild("FoodFrame" .. i), opt(bases, "FoodPaper" .. i), offer_front:GetChild("Food" .. i)

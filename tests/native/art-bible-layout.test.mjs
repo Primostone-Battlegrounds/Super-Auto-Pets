@@ -13,6 +13,7 @@ import {
   TOTAL_WIDGET_BUDGET_CAP,
   WIDGET_BUDGET_CAP,
   buildTurtleLayout,
+  buildTurtleOverlayLayout,
   buildTurtleSoloLayout,
   countLayoutMetrics,
   turtleSoloControlPath,
@@ -639,7 +640,7 @@ test('The shop tier uses an existing single-root text slot and stays off other p
 
 test('The formal catalogue shares the budget across six tiers and twelve independent cards', () => {
   const { layout, projection } = buildTurtleSoloLayout(turtleInterface, turtleScript);
-  assert.deepEqual(countLayoutMetrics(layout), { total: 996, maxChildren: 46 });
+  assert.deepEqual(countLayoutMetrics(layout), { total: 1000, maxChildren: 46 });
   const soloShopDetail = at(layout, 'OverlayChrome/ShopDetail');
   assert.equal(soloShopDetail.children.length, 44, 'Solo ShopDetail must reclaim redundant Atk/Hp stat controls');
   const soloTip = at(layout, 'Stage/PageChrome/Tooltip');
@@ -705,4 +706,57 @@ test('The solo result action uses the same dark ink on orange as the shop', () =
   const background = projection.nodes['Stage2/SettlementFront/BtnNextRoundBg'].colour;
   assert.equal(result.colour, shop.colour);
   assert.ok((luminance(background) + 0.05) / (luminance(result.colour) + 0.05) >= 4.5);
+});
+
+test('single-player button families cover every authored action and preserve the flat master', () => {
+  const { projection } = buildTurtleSoloLayout(turtleInterface, turtleScript);
+  const panels = [
+    ['Stage/LobbyFront', ['Arena', 'Room', 'Continue', 'Abandon', 'Codex', 'Settings', 'Guide', 'Exit']],
+    ['Stage/TopHud', ['Codex', 'Standings', 'Settings', 'Lobby']],
+    ['Stage/ShopFront', ['Reroll', 'Battle', 'CtxAction', 'CtxPrimary'], ['FoodNext', 'CoachSkip']],
+    ['Stage/BattleFront', [], ['Prev', 'Pause', 'Next', 'Speed', 'Skip']],
+    ['Stage2/SettlementFront', ['Replay', 'NextRound', 'FastForward', 'ToLobby']],
+    ['Stage2/PetpediaFront/CodexTabs', ['Close']],
+    ['Stage2/PetpediaFront/CodexGrid', ['PrevPage', 'NextPage']],
+    ['Stage2/BattleMenu', ['BattleReplay', 'BattleLobby']],
+  ];
+  const layouts = [
+    buildTurtleLayout(turtleInterface, turtleScript, { friendDuel: false, soloPresentation: true }),
+    buildTurtleOverlayLayout(undefined, { inlineResults: true, soloPresentation: true }),
+  ];
+  for (const [path, layered, compact = []] of panels) {
+    const panel = at(layouts[path.startsWith('Stage2/') ? 1 : 0], path);
+    const names = panel.children.map(node => /^Btn(.+)Hit$/.exec(node.name)?.[1]).filter(Boolean);
+    assert.deepEqual(names.sort(), [...layered, ...compact].sort(), path);
+    for (const name of compact) {
+      const prefix = path + '/Btn' + name;
+      assert.equal(projection.nodes[prefix + 'Bg'].image, 106001, prefix + ' uses the compact master face');
+      assert.equal(projection.nodes[prefix + 'Label'].text.background, undefined, prefix);
+    }
+    for (const name of layered) {
+      const prefix = path + '/Btn' + name;
+      const hit = at(layouts[path.startsWith('Stage2/') ? 1 : 0], prefix + 'Hit');
+      const parts = ['Rim', 'Lip', 'Bg'].map(suffix => projection.nodes[prefix + suffix]);
+      assert.ok(parts.every(Boolean), prefix + " requires Rim, Lip and Bg");
+      assert.deepEqual(parts.map(part => part.image), [106005, 106003, 106001], prefix);
+      assert.deepEqual(parts.slice(0, 2).map(part => part.colour), ['#FFFFFF', '#080000'], prefix);
+      for (const [i, part] of parts.entries()) {
+        assert.deepEqual(part.position, hit.position, prefix);
+        if (i) assert.ok(part.size.every((value, axis) => value < parts[i - 1].size[axis]), prefix);
+      }
+      assert.ok(!projection.nodes[prefix + 'Shine'], prefix);
+    }
+  }
+});
+
+test('solo command captions contrast with their actual face, including labels with an intrinsic background', () => {
+  const { projection } = buildTurtleSoloLayout(turtleInterface, turtleScript);
+  for (const [role, node] of Object.entries(projection.nodes)) {
+    if (!/\/Btn\w+Label$/.test(role)) continue;
+    const face = projection.nodes[role.replace(/Label$/, 'Bg')]?.colour ?? node.text.background;
+    if (!face) continue; // Transparent text on a runtime-owned overlay plate is checked in the native flow.
+    const bg = luminance(face), ink = luminance(node.text.colour);
+    const ratio = (Math.max(bg, ink) + 0.05) / (Math.min(bg, ink) + 0.05);
+    assert.ok(ratio >= 4.5, `${role} ${node.text.colour} on ${face}: ${ratio.toFixed(2)}:1`);
+  }
 });
