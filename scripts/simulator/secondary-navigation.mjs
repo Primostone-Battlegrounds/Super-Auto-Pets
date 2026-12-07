@@ -4,6 +4,7 @@ import { turtleSoloControlPath } from '../../platform/turtle_layout.mjs';
 export function verifySecondaryNavigation(startSession, makeHelpers, simSession, projection) {
   const lobby = 'Stage/LobbyFront/', shop = 'Stage/ShopFront/', battle = 'Stage/BattleFront/';
   const overlay = 'Stage2/Overlays/', menu = 'Stage2/BattleMenu/', settlement = 'Stage2/SettlementFront/';
+  const blockers = [];
   for (const [mode, modeButton] of [['arena', 'BtnArenaHit'], ['solo_room', 'BtnRoomHit']]) {
     const session = startSession('mobile-16-9');
     let view = 'lobby';
@@ -26,6 +27,7 @@ export function verifySecondaryNavigation(startSession, makeHelpers, simSession,
     simSession.injectPlayPointer(session, 'up', 8, 8);
     simSession.stepPlay(session, 1 / 60);
     assert.equal(readText(overlay + 'ModalTitle'), '为你的战队命名');
+    blockers.push({ mode, rolePath: overlay + 'ScrimHit', controlId: blocker.Id, authoredControlId: blocker.prefabIndex, x: 8, y: 8 });
     click(overlay + 'BtnCycleComboHit');
     click(overlay + 'SettingsBody/ToggleSpeedHit');
     click(overlay + 'SettingsBody/ToggleTipsHit');
@@ -53,4 +55,5 @@ export function verifySecondaryNavigation(startSession, makeHelpers, simSession,
     assert.equal(readText('Stage/Summary'), '第 1 轮');
     simSession.stopPlay(session);
   }
+  return blockers;
 }

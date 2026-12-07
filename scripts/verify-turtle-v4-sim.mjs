@@ -20,6 +20,7 @@ import {
   buildTurtleSoloLayout, OVERLAY_WIDGET_BUDGET_CAP, SOLO_WIDGET_BUDGET_CAP, TOTAL_WIDGET_BUDGET_CAP,
   turtleSoloControlPath, WIDGET_BUDGET_CAP,
 } from '../platform/turtle_layout.mjs';
+import { soloInputCoverage } from './simulator/solo-input-coverage.mjs';
 import { verifySecondaryNavigation } from './simulator/secondary-navigation.mjs';
 import { verifyPetpediaRoutes } from './simulator/petpedia-routes.mjs';
 import { captureShopActionStates } from './simulator/shop-action-states.mjs';
@@ -609,7 +610,7 @@ function makeHelpers(session, resolveRole, useView, currentView) {
 
 const report = [];
 const modeReceipts = {};
-let tooltipCorpus;
+let tooltipCorpus, soloBlockers;
 const arenaByCanvas = {};
 const roomByCanvas = {};
 
@@ -1090,7 +1091,7 @@ if (!friendDuel) {
   const startSession = canvasId => startPlaySession(project, { scripts, canvasId, language: 'zh-CN' });
   report.push(...await captureShopActionStates(startSession, makeHelpers, simSession));
   const { projection } = buildTurtleSoloLayout(turtleInterface, turtleScript);
-  verifySecondaryNavigation(startSession, makeHelpers, simSession, projection);
+  soloBlockers = verifySecondaryNavigation(startSession, makeHelpers, simSession, projection);
   report.push(...await captureChampionships(startSession, makeHelpers, simSession, projection));
   report.push(...await captureRoundThreeTeamTooltips(startSession, makeHelpers, simSession));
 }
@@ -2294,7 +2295,8 @@ const receiptPayload = {
   serverWireProfile: friendDuel ? 'release_exact_parity' : 'solo_full_turtle_local',
   serverTransport: friendDuel ? 'beyond_simulator_signal_fixture' : 'local_only',
   modes: modeReceipts,
-  ...(tooltipCorpus && { tooltipCorpus, soloClickedRoles: [...soloClickedRoles.values()] }),
+  ...(tooltipCorpus && { tooltipCorpus, soloClickedRoles: [...soloClickedRoles.values()],
+    soloInputCoverage: soloInputCoverage(soloClickedRoles, soloBlockers) }),
   captures: report,
 };
 const receiptPath = path.join(outDir, 'receipt.json');
