@@ -185,7 +185,7 @@ M.STRETCH_PLATES = {
     "LobbyFront/BtnRoomBg", "LobbyFront/BtnArenaBg", "LobbyFront/BtnContinueBg",
     "LobbyFront/BtnCodexBg", "LobbyFront/BtnSettingsBg", "LobbyFront/BtnGuideBg", "LobbyFront/BtnExitBg",
     "ShopFront/Tooltip/Paper", "ShopFront/Tooltip/PreviewBg",
-    "ShopFront/BtnRerollBg", "ShopFront/BtnCtxPrimaryBg", "ShopFront/BtnCtxActionBg",
+    "ShopFront/BtnRerollBg", "ShopFront/BtnRerollIcon", "ShopFront/BtnCtxPrimaryBg", "ShopFront/BtnCtxActionBg",
     "ShopFront/ToastBg", "ShopFront/BtnBattleBg",
     "BattleFront/BtnPrevBg", "BattleFront/BtnPauseBg", "BattleFront/BtnNextBg",
     "BattleFront/BtnSpeedBg", "BattleFront/BtnSkipBg",
