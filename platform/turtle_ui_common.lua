@@ -1372,7 +1372,7 @@ function M.render_tooltip_preview(tip_box, pool, preview, opts)
     local card_w = opts.width or 376
     local card_h = opts.height or 84
     local cy = opts.y or -56
-    local left_x = -card_w * 0.5
+    local left_x = (opts.x or 0) - card_w * 0.5
     local portrait_x = left_x + (opts.portrait_pad or (compact and 36 or 48))
     local text_pad = opts.text_pad or (compact and 66 or 98)
     local text_w = math.max(120, card_w - text_pad - 6)

@@ -1762,7 +1762,7 @@ do
         assert(tip.visible, "hover detail must be visible for " .. hpath)
         local l, r = tip.x - tip.w / 2 - 3, tip.x + tip.w / 2 + 3
         local b, t = tip.y - tip.h / 2 - 3, tip.y + tip.h / 2 + 3
-        assert(l >= -638 and r <= 638 and t <= 288 and b >= -24,
+        assert(l >= -638 and r <= 638 and t <= 288 and b >= (is_team and -24 or -48),
             "detail must stay inside safe screen bounds for " .. hpath)
         for ti = 1, 5 do
             local tx = c.shop_team_x[ti]
@@ -1782,7 +1782,9 @@ do
         assert(rect_overlap(l, b, r, t, 235, 83, 331, 155) == 0,
             "Tooltip must have 0 px^2 overlap with Signpost for " .. hpath)
         if not is_team then
-            assert(tip.x == 485, "Shop offer tooltip must dock cleanly in Right-Bay for " .. hpath)
+            local source = i <= 10 and c.shop_offer_x[i - 5] or i <= 12 and c.shop_food_x[i - 10] or c.shop_reward_x
+            assert(l <= source + 50 and r >= source - 50, "card must follow the triggering shelf slot: " .. hpath)
+            assert(b == -48 or b == 140, "card must adjoin the shelf or clear occupied allies: " .. hpath)
         else
             assert(b >= 140 or tip.x == 485, "Team tooltip must float in Open Sky or dock in Right-Bay for " .. hpath)
         end
@@ -1801,12 +1803,12 @@ do
     shop.pets[2] = {id = "duck", cost = 3, base_cost = 3}
     OnEnable()
     tap("OfferFront/Offer1/Hit")
-    assert(semantic_text(p("ShopFront/Tooltip/Header")) == "水獭" and tip.x == 485)
+    assert(semantic_text(p("ShopFront/Tooltip/Header")) == "水獭" and tip.x == common.COORDS.shop_offer_x[1])
     p("OfferFront/Offer2/Hit"):fire("CursorEnter")
-    assert(semantic_text(p("ShopFront/Tooltip/Header")) == "鸭子" and tip.x == 485)
+    assert(semantic_text(p("ShopFront/Tooltip/Header")) == "鸭子" and tip.x == common.COORDS.shop_offer_x[2])
     assert(test_client.shop_ctrl.selection.index == 1, "hovering Duck must keep Otter selected")
     p("OfferFront/Offer2/Hit"):fire("CursorExit")
-    assert(semantic_text(p("ShopFront/Tooltip/Header")) == "水獭" and tip.x == 485)
+    assert(semantic_text(p("ShopFront/Tooltip/Header")) == "水獭" and tip.x == common.COORDS.shop_offer_x[1])
     test_client:clear_selection()
     shop.pets[1], shop.pets[2] = ant, cricket
     OnEnable()
@@ -1844,11 +1846,12 @@ do
 
     -- Single-target food (apple) bottom bar shows ONLY Freeze (NO BtnCtxPrimary!), and hovering team pets keeps food tooltip pinned (zero flicker)!
     tap("OfferFront/Food1/Hit")
-    assert(semantic_text(p("ShopFront/Tooltip/Header")) == "苹果" and tip.x == 485, "Food1 tooltip docks in Right-Bay")
+    local food_tip_x, food_tip_y = tip.x, tip.y
+    assert(semantic_text(p("ShopFront/Tooltip/Header")) == "苹果" and math.abs(tip.x - common.COORDS.shop_food_x[1]) <= tip.w / 2 + 50)
     p("TeamFront/Team2/Hit"):fire("CursorEnter")
     assert(test_client.shop_ctrl.hovered and test_client.shop_ctrl.hovered.kind == "team",
         "food-aim still tracks hovered team slot for targeting reticle")
-    assert(semantic_text(p("ShopFront/Tooltip/Header")) == "苹果" and tip.x == 485,
+    assert(semantic_text(p("ShopFront/Tooltip/Header")) == "苹果" and tip.x == food_tip_x and tip.y == food_tip_y,
         "hovering Team2 during food-aim must keep Food1 tooltip pinned without flicker")
     p("TeamFront/Team2/Hit"):fire("CursorExit")
     assert(not p("ShopFront/BtnCtxPrimaryHit").active and not p("ShopFront/BtnCtxPrimaryBg").visible,
@@ -1882,8 +1885,8 @@ do
     assert(test_client.screen == "shop")
     assert(not tip.visible, "shop return must keep the card hidden until a target is present")
     tap("OfferFront/Offer3/Hit")
-    assert(tip.visible and tip.x == 485 and tip.y + tip.h / 2 + 3 <= 284 and tip.x - tip.w / 2 - 3 >= 332,
-        "selected offer detail must restore Right-Bay shop geometry clear of Team, Shop & Signpost")
+    assert(tip.visible and math.abs(tip.x - common.COORDS.shop_offer_x[3]) <= tip.w / 2
+        and tip.y + tip.h / 2 + 3 <= 284, "return must reanchor to the selected rooster")
     assert(tip_rim.visible and tip_paper.visible and tip_div.visible
         and fill.visible and fill.imageId == common.ICON_ID.rounded_plate_xs)
     assert(tip:GetChild("Header").visible and tip:GetChild("Header").text == "公鸡")

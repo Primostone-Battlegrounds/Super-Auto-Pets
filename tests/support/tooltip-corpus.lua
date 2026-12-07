@@ -38,7 +38,7 @@ return function(app, stage, pool)
         shop.refresh_tooltip(stage, nil, {shop = {hovered = {kind = kind, index = 1}, tooltip = tip},
             coach = {active = coach, can_skip = coach}})
         inspect(kind .. "/" .. key, tip, (unit and tip.sell_value or tip.cost) ~= nil)
-        if card.x == 485 then
+        if kind == "team" and card.x == 485 then
             assert(card.y - card.h / 2 - 3 >= -18 and card.y + card.h / 2 + 3 <= (coach and 224 or 284),
                 "shop card exceeds right bay: " .. key)
         end
