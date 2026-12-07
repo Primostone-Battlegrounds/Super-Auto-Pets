@@ -69,6 +69,13 @@ local function mount(seed, friend_duel)
     check_errors()
     local function stage_node(path) return node("root/Stage/" .. path) end
     local function click(path)
+        if path == "BattleFront/BtnSkipHit" then
+            for _ = 1, 100 do
+                if stage_node(path).active and not app.view_model().battle.intro_alpha then break end
+                OnUpdate(0.05)
+            end
+            assert(stage_node(path).active, "skip must become reachable after the opening")
+        end
         assert(stage_node(path).click, path)({touchId = 1})
         check_errors()
     end
