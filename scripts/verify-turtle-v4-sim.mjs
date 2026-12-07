@@ -871,6 +871,12 @@ async function verifySingleRootModes() {
       click(shop + 'BtnBattleHit');
       assert.equal(readText(overlay + 'ModalTitle'), '为你的战队命名');
       await capture('name', 'Naming before the first battle');
+      click(overlay + 'SettingsBody/ToggleSoundHit');
+      click(overlay + 'SettingsBody/ToggleShakeHit');
+      assert.equal(readText(overlay + 'NamePreviewText'), readText(overlay + 'SettingsBody/ToggleSoundLabel')
+        + readText(overlay + 'SettingsBody/ToggleShakeLabel'));
+      checkPaint(overlay + 'NamePreviewText');
+      await capture('name-selected', 'Naming with the prefix and suffix selected');
       click(overlay + 'BtnCloseHit');
       const name = startNamedBattle(mode);
       assert.equal(readText(battle + 'PlayerTag').trim(), name);
