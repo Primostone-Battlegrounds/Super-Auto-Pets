@@ -620,6 +620,30 @@ const modeReceipts = {};
 const arenaByCanvas = {};
 const roomByCanvas = {};
 
+// Reproduce the baseline shop input sequence so the end-turn coach pulse is sampled at the same frame.
+async function captureMasterPhase(mode, modeButton, canvasId, canvas, projection) {
+  const session = startPlaySession(project, { scripts, canvasId, language: 'zh-CN' });
+  let view = 'lobby';
+  const { click, auditAndCapture } = makeHelpers(session, role => turtleSoloControlPath(projection, view, role),
+    next => { view = next; }, () => view);
+  click('Stage/LobbyFront/BtnExitHit');
+  click('Stage2/Overlays/BtnCloseHit');
+  click('Stage/LobbyFront/' + modeButton);
+  view = 'shop';
+  click('Stage/OfferFront/Offer1/Hit');
+  click('Stage/TeamFront/Team1/Hit');
+  click('Stage/OfferFront/Food1/Hit');
+  if (mode === 'solo_room') {
+    click('Stage/TopHud/BtnStandingsHit');
+    click('Stage2/Overlays/BtnCloseHit');
+  }
+  click('Stage/TeamFront/Team1/Hit');
+  click('Stage/OfferFront/Offer2/Hit');
+  click('Stage/TeamFront/Team2/Hit');
+  report.push(await auditAndCapture(`sim-${mode}-shop-master-${canvas}.png`, mode + ' baseline shop pulse phase'));
+  simSession.stopPlay(session);
+}
+
 async function verifySingleRootModes() {
   const { projection } = buildTurtleSoloLayout(turtleInterface, turtleScript);
   const lobby = 'Stage/LobbyFront/';
@@ -641,6 +665,7 @@ async function verifySingleRootModes() {
   ]) {
     const byCanvas = {};
     for (const [canvasId, canvas] of [['pc-16-9', '1600x900'], ['mobile-16-9', '1280x720']]) {
+      await captureMasterPhase(mode, modeButton, canvasId, canvas, projection);
       const session = startPlaySession(project, { scripts, canvasId, language: 'zh-CN' });
       let view = 'lobby';
       const useView = next => { view = next; };
@@ -677,7 +702,7 @@ async function verifySingleRootModes() {
         const { cx, cy } = screenRect(control);
         assert.notEqual(simSession.hitPlayControl(session, cx, cy)?.Id, control.Id, `${role} must be blocked by the current modal`);
       };
-      const nextRound = expected => {
+      const nextRound = async expected => {
         click(settle + 'BtnNextRoundHit');
         assert.equal(readText('Stage/Summary'), `第 ${expected - 1} 轮`);
         assert.equal(findControl(overlay + 'ScrimHit').active, true);
@@ -687,6 +712,7 @@ async function verifySingleRootModes() {
         if (expected >= 3 && expected <= 11 && expected % 2 === 1) {
           assert.match(readText(overlay + 'ModalTitle'), /解锁/u);
           assertBlocked(shop + 'BtnRerollHit');
+          if (expected === 3) await capture('tier-unlock', 'Shop tier unlock');
           click(overlay + 'BtnCloseHit');
         }
         assert.equal(findControl(overlay + 'ScrimHit').active, false);
@@ -731,8 +757,13 @@ async function verifySingleRootModes() {
         `The shared lobby bank must paint after OnStart: ${JSON.stringify(logs.slice(-8))}`);
       assert.equal(readText(lobby + 'TitleText'), '小动物自走棋');
       await capture('lobby', 'Lobby');
+      click(lobby + 'BtnGuideHit');
+      assert.equal(readText(overlay + 'ModalTitle'), '玩法指引');
+      await capture('guide', 'Lobby guide');
+      click(overlay + 'BtnCloseHit');
       click(lobby + 'BtnExitHit');
       assert.equal(readText(overlay + 'BtnConfirmLabel'), '确认退出');
+      await capture('exit-confirm', 'Exit confirmation');
       const exitBefore = countExitRequests(session);
       click(overlay + 'BtnCloseHit');
       assert.equal(countExitRequests(session), exitBefore);
@@ -813,6 +844,7 @@ async function verifySingleRootModes() {
       click(tabs + 'TierDie1Hit');
       click(grid + 'BtnNextPageHit');
       assert.match(readText(grid + 'PageInfo'), /第 2 \/ \d+ 页/);
+      await capture('petpedia-foods', 'Food catalog');
       click(tabs + 'BtnCloseHit');
       useView('shop');
       assert.equal(gold(), shopBalance);
@@ -825,6 +857,7 @@ async function verifySingleRootModes() {
 
       click(hud + 'BtnSettingsHit');
       assert.equal(readText(overlay + 'ModalTitle'), '设置');
+      await capture('settings-main', 'Settings');
       click(overlay + 'SettingsBody/ToggleExtraHit');
       assert.equal(readText(overlay + 'ModalTitle'), '更多设置');
       click(overlay + 'SettingsBody/ToggleFlashHit');
@@ -838,6 +871,12 @@ async function verifySingleRootModes() {
       click(shop + 'BtnBattleHit');
       assert.equal(readText(overlay + 'ModalTitle'), '为你的战队命名');
       await capture('name', 'Naming before the first battle');
+      click(overlay + 'SettingsBody/ToggleSoundHit');
+      click(overlay + 'SettingsBody/ToggleShakeHit');
+      assert.equal(readText(overlay + 'NamePreviewText'), readText(overlay + 'SettingsBody/ToggleSoundLabel')
+        + readText(overlay + 'SettingsBody/ToggleShakeLabel'));
+      checkPaint(overlay + 'NamePreviewText');
+      await capture('name-selected', 'Naming with the prefix and suffix selected');
       click(overlay + 'BtnCloseHit');
       const name = startNamedBattle(mode);
       assert.equal(readText(battle + 'PlayerTag').trim(), name);
@@ -864,6 +903,7 @@ async function verifySingleRootModes() {
       await capture('battle-menu', 'Battle menu using the shared modal controls');
       click(battleMenu + 'BtnBattleLobbyHit');
       assert.equal(readText(overlay + 'ModalTitle'), '返回大厅');
+      await capture('return-confirm', 'Return to lobby confirmation');
       click(overlay + 'BtnCloseHit');
       assert.equal(readText(battle + 'BtnPauseLabel'), '步进');
       checked('battle_menu', battle + 'BtnPauseLabel');
@@ -891,7 +931,7 @@ async function verifySingleRootModes() {
       useView('settlement');
       assert.equal(readText('Stage/Summary'), '第 1 轮');
       checked('replay', settle + 'ModeBadge');
-      nextRound(2);
+      await nextRound(2);
       checked('next_round', hud + 'RoundVal');
 
       const goToLobby = () => {
@@ -902,6 +942,7 @@ async function verifySingleRootModes() {
         checkPaint(lobby + 'BtnContinueLabel');
       };
       goToLobby();
+      await capture('lobby-active', 'Lobby with an active match');
       click(lobby + 'BtnContinueHit');
       useView('shop');
       round(2);
@@ -925,7 +966,7 @@ async function verifySingleRootModes() {
         assert.equal(readText('Stage/Summary'), `第 ${expected} 轮`);
         terminal = readText(settle + 'BtnNextRoundLabel') === '再来一局';
         if (terminal) break;
-        nextRound(expected + 1);
+        await nextRound(expected + 1);
       }
       assert.ok(terminal, `${mode} did not reach a terminal match through player controls`);
       checked('terminal', settle + 'ResultTitle');
@@ -957,6 +998,7 @@ async function verifySingleRootModes() {
       goToLobby();
       click(lobby + modeButton);
       assert.equal(readText(overlay + 'ModalTitle'), '放弃本局');
+      await capture('abandon-confirm', 'Abandon match confirmation');
       click(overlay + 'BtnConfirmHit');
       useView('shop');
       round(1);

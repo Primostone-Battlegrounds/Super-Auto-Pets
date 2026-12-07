@@ -42,7 +42,7 @@ export const LAYOUT_COORDS = {
   shopRewardX: 454,
   shopShelfY: -132,
   shopOfferHitSize: [100, 152],
-  shopTier: { x: -67, y: -1, w: 112, h: 48 },
+  shopTier: { x: -70, y: -1, w: 100, h: 48 },
   shopStats: { x: 27, y: -44, faceSize: [40, 38], valueSize: [48, 44] },
   // Legacy dual-group (--with-friend) tooltip geometry (360px) and --solo 1080p white sticker tooltip (300px).
   shopTooltip: { x: 0, y: 0, w: 360, h: 144, subjectX: -137, subjectFromTop: 36 },
@@ -269,32 +269,28 @@ function buildTopHud(projectShopTier) {
   const pillPlate = projectShopTier ? IMG.smallRoundedSquare : IMG.roundedPlate;
   const pillH = projectShopTier ? 50 : 52;
   const pillRimH = 56;
-  const pillValStyle = projectShopTier
-    ? { bold: true, outline: true, outlineColour: PALETTE.hudPillBorder, outlineOpacity: 1 }
-    : {};
-  const pillTextColour = projectShopTier ? PALETTE.hudPillFill : PALETTE.inkText;
   return container('TopHud', [0, 322], [1280, 56], [
-    // Keep the tier label in the first page bank, which has one spare text slot.
+    // Paint the extended round/tier plate before either value. The first bank has five images and two text slots.
     ...(projectShopTier ? [img('GoldRim', [-570, -1], [106, pillRimH], PALETTE.hudPillBorder, IMG.roundedPlateMd)] : []),
     img('GoldBg', [-570, -1], [projectShopTier ? 100 : 104, pillH], pillFill, pillPlate),
     img('GoldIcon', [-600, -1], [30, 30], '#FFFFFF', IMG.coin),
-    txt('GoldVal', [-550, -1], [58, 46], '10', 26, pillTextColour, pillValStyle),
+    txt('GoldVal', [-550, -1], [58, 46], '10', projectShopTier ? 22 : 26, PALETTE.inkText),
 
-    ...(projectShopTier ? [img('LivesRim', [-447, -1], [120, pillRimH], PALETTE.hudPillBorder, IMG.roundedPlateMd)] : []),
-    img('LivesBg', [-447, -1], [projectShopTier ? 114 : 114, pillH], pillFill, pillPlate),
+    ...(projectShopTier ? [img('RoundRim', [-128, -1], [238, pillRimH], PALETTE.hudPillBorder, IMG.roundedPlateMd)] : []),
+    img('RoundBg', [projectShopTier ? -128 : -190, -1], [projectShopTier ? 232 : 114, pillH], pillFill, pillPlate),
     ...(projectShopTier ? [txt('TierVal', [tier.x, tier.y], [tier.w, tier.h], '', 18, PALETTE.inkText, {
-      bold: true, background: '#F4F9FC', backgroundOpacity: 0.92, visible: false,
+      visible: false,
     })] : []),
 
     ...(projectShopTier ? [img('WinsRim', [-317, -1], [120, pillRimH], PALETTE.hudPillBorder, IMG.roundedPlateMd)] : []),
     img('WinsBg', [-317, -1], [projectShopTier ? 114 : 122, pillH], pillFill, pillPlate),
     img('WinsIcon', [-355, -1], [26, 26], projectShopTier ? '#D48200' : '#FFFFFF', IMG.winMark),
-    txt('WinsVal', [-300, -1], [76, 44], '0/10', 23, pillTextColour, pillValStyle),
+    txt('WinsVal', [-300, -1], [76, 44], '0/10', projectShopTier ? 22 : 23, PALETTE.inkText),
 
-    ...(projectShopTier ? [img('RoundRim', [-190, -1], [114, pillRimH], PALETTE.hudPillBorder, IMG.roundedPlateMd)] : []),
-    img('RoundBg', [-190, -1], [projectShopTier ? 108 : 108, pillH], pillFill, pillPlate),
+    ...(projectShopTier ? [img('LivesRim', [-447, -1], [120, pillRimH], PALETTE.hudPillBorder, IMG.roundedPlateMd)] : []),
+    img('LivesBg', [-447, -1], [114, pillH], pillFill, pillPlate),
     img('RoundIcon', [-225, -1], [26, 26], '#FFFFFF', IMG.hourglass),
-    txt('RoundVal', [-172, -1], [74, 42], '第1轮', 20, PALETTE.inkText, { align: 'left', bold: projectShopTier }),
+    txt('RoundVal', [-172, -1], [74, 42], '第1轮', 20, PALETTE.inkText, { align: 'left' }),
 
     // Top-right 4 flat double-bordered orange icon buttons (BtnCodexShine reclaimed)
     ...btnIconOrange('BtnCodex', [346, -1], [50, 50], IMG.codexIcon, { ...compactAction, iconSize: [26, 26], iconTint: PALETTE.battleInk }),

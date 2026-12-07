@@ -67,7 +67,7 @@ local C = {
 local STAT_NODES = {"AtkFace", "AtkVal", "HpRim", "HpFace", "HpVal"}
 local HUD_SHOP_ONLY = {"GoldRim", "GoldIcon", "GoldVal", "LivesRim", "WinsRim", "WinsBg", "RoundRim", "RoundBg"}
 local HUD_BADGES = {
-    {"Gold", -570, 106}, {"Lives", -447, 120}, {"Wins", -317, 120}, {"Round", -190, 114},
+    {"Gold", -570, 106}, {"Lives", -447, 120}, {"Wins", -317, 120},
 }
 local SHOP_STATS = common.COORDS.shop_stats
 local SLOT_BADGE_GEOM = {
@@ -493,14 +493,13 @@ function M.render_hud(stage, vm)
     -- BEGIN SOLO SINGLE ROOT
     local tier = opt(hud, "TierVal")
     local show_tier = in_shop and h.tier ~= nil
-    if show_tier then common.set_ui_text(tier, string.format("商店 %d 阶", h.tier), "value") end
+    if tier and show_tier then tier.text = string.format("商店 %d 阶", h.tier) end
     ivis(tier, show_tier)
     -- END SOLO SINGLE ROOT
 
     if in_shop then
         -- Restore shop badge positions after the battle HUD borrows those controls.
         local has_rim = opt(hud, "GoldRim") ~= nil
-        local val_col = has_rim and C.hud_pill or C.ink
         for _, badge in ipairs(HUD_BADGES) do
             local key, x, width = table.unpack(badge)
             local rim, bg = opt(hud, key .. "Rim"), opt(hud, key .. "Bg")
@@ -521,7 +520,7 @@ function M.render_hud(stage, vm)
         local gval = hud:GetChild("GoldVal")
         gval:SetAnchoredPosition(-550, -1)
         gval.text = tostring(h.gold or 0)
-        pcall(function() gval.fontColor = val_col end)
+        pcall(function() gval.fontColor = C.ink end)
 
         local lives = h.lives or 0
         local lv_node = opt(hud, "LivesVal")
@@ -537,7 +536,7 @@ function M.render_hud(stage, vm)
             ivis(wico, true)
         end
         wval:SetAnchoredPosition(-300, -1); wval:SetSizeDelta(76, 44); ivis(wval, true)
-        pcall(function() wval.fontColor = val_col end)
+        pcall(function() wval.fontColor = C.ink end)
         wval.text = h.wins_unknown and "—" or (h.mode == "arena"
             and string.format("%d/%d", h.wins or 0, h.max_wins or 10) or tostring(h.wins or 0))
 
