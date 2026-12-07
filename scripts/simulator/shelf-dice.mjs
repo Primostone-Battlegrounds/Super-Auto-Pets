@@ -21,7 +21,7 @@ export async function captureShelfDice(seen, mode, round, session, sim, helpers)
     assert.ok(tier >= 1 && tier <= 6, root + ' must show one to six pips');
     const key = kind + '-' + tier;
     const visiblePrice = readPaint()(root + 'TopRight')?.text || '';
-    const priceKey = visiblePrice && 'price-' + visiblePrice;
+    const priceKey = visiblePrice && 'price-' + visiblePrice.replace('免费', '0').replace(/币$/, '');
     if (seen.has(key) && (!priceKey || seen.has(priceKey))) continue;
     const hit = findControl(root + 'Hit');
     const source = screenRect(hit);
