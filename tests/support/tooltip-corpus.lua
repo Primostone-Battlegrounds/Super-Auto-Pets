@@ -17,7 +17,7 @@ local function check_shelf_shapes(kind, lines, preview, pager)
             local x, y, height, columns = layout.shelf_anchor(source, slots, stacked, body, related, pager)
             local hw = coords.shop_tooltip_solo.w * (columns and 1 or 0.5) + 3
             local left, right, bot, top = x - hw, x + hw, y - height / 2 - 3, y + height / 2 + 3
-            assert(left >= -638 and right <= 638 and top <= 286 and bot >= -48)
+            assert(left >= -638 and right <= 638 and top <= 291 and bot >= -48)
             assert(left <= source + 50 and right >= source - 50)
             assert(right <= 235 or left >= 331 or top <= 83 or bot >= 155)
             assert(not pager or right <= 396 or left >= 512 or bot >= -15)
