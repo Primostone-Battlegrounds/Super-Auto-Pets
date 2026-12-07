@@ -89,12 +89,11 @@ for level = 1, 3 do
         local sections = {}
         for i = 1, count do
             local colour = i <= progress and "#FFBE42" or "#A66212"
-            local face = count == 2 and "███" or "██"
-            sections[i] = "<color=" .. colour .. ">" .. face .. "</color>"
+            sections[i] = "<color=" .. colour .. ">▀</color>"
         end
         level_faces[level][progress] = string.format(
-            '<b><size=14>Lv</size><size=23><color=#FFC347>%d</color></size>\n<size=8>%s</size></b>',
-            level, table.concat(sections, " "))
+            '<b><size=14>Lv</size><size=23><color=#FFC347>%d</color></size>\n<size=%d>%s</size></b>',
+            level, count == 2 and 15 or 11, table.concat(sections, " "))
     end
 end
 
@@ -102,7 +101,7 @@ function M.draw_level(node, unit, vm, y, width, height, bg, fg)
     local level, xp = unit.level or 1, unit.xp or 0
     if formal(vm) then
         local progress = level == 3 and 3 or (level == 2 and xp - 2 or xp)
-        node:SetAnchoredPosition(-24, y)
+        node:SetAnchoredPosition(-26, y + 8)
         node:SetSizeDelta(60, 62)
         node.bgColor, node.fontColor = common.rgba(0, 0, 0, 0), white
         node.enableOutline, node.outlineColor = true, common.hex("#171410")
