@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { checkTransportLayout } from './battle-controls.mjs';
 import { turtleSoloControlPath } from '../../platform/turtle_layout.mjs';
 
 const shop = 'Stage/ShopFront/';
@@ -55,6 +56,12 @@ async function captureMode(startSession, makeHelpers, sim, projection, mode, can
     assert.equal(read('PlayerTag').text, name);
     assert.equal(read('EnemyTag'), null);
     assert.equal(read('Pop4'), null);
+    const painted = h.readPaint();
+    for (const hidden of ['Stage/TopHud/GoldBg', 'Stage/TopHud/LivesBg', battle + 'EnemyRoundVal', battle + 'PlayerSide']) {
+      assert.equal(painted(hidden), null, hidden);
+    }
+    assert.equal(h.readText('Stage/TopHud/RoundVal'), '1');
+    assert.ok(painted('Stage/TopHud/RoundVal'));
   };
   const both = () => {
     for (const role of ['PlayerTag', 'EnemyTag', 'Pop4']) {
@@ -62,6 +69,12 @@ async function captureMode(startSession, makeHelpers, sim, projection, mode, can
       assert.ok(paint.textLayout.fits && paint.textLayout.visibleLineCount === 1, role);
     }
     assert.equal(h.readText(battle + 'Pop4'), 'VS');
+    for (const [name, round] of [['PlayerTag', 'Stage/TopHud/RoundVal'], ['EnemyTag', battle + 'EnemyRoundVal']]) {
+      assert.ok(h.readPaint()(round));
+      const plate = h.screenRect(h.findControl(battle + name));
+      const counter = h.screenRect(h.findControl(round));
+      assert.ok(counter.top < plate.bottom && counter.cx > plate.left && counter.cx < plate.right, round);
+    }
   };
   left();
   await save('left');
@@ -78,6 +91,8 @@ async function captureMode(startSession, makeHelpers, sim, projection, mode, can
   await save('fade');
   tick(8);
   assert.doesNotMatch(read('Pop4')?.text || '', /VS/);
+  h.checkPaint('Stage/TopHud/GoldBg');
+  h.checkPaint('Stage/TopHud/LivesBg');
   await save('play');
   h.click('Stage/TopHud/BtnLobbyHit');
   h.click('Stage2/BattleMenu/BtnBattleReplayHit');
@@ -93,11 +108,35 @@ async function captureMode(startSession, makeHelpers, sim, projection, mode, can
   return pictures;
 }
 
+async function captureAspectTransport(startSession, makeHelpers, sim, projection, mode, canvasId) {
+  const session = startSession(canvasId);
+  let view = 'lobby';
+  const h = makeHelpers(session, role => turtleSoloControlPath(projection, view, role),
+    value => { view = value; }, () => view);
+  h.click('Stage/LobbyFront/' + (mode === 'arena' ? 'BtnArenaHit' : 'BtnRoomHit'));
+  view = 'shop';
+  h.click(shop + 'BtnCoachSkipHit');
+  h.click('Stage/OfferFront/Offer1/Hit');
+  h.click('Stage/TeamFront/Team1/Hit');
+  h.startNamedBattle(mode);
+  checkTransportLayout(session, sim, h);
+  const { canvasWidth, canvasHeight } = sim.playSnapshot(session);
+  const shot = await h.auditAndCapture(`sim-${mode}-battle-transport-${canvasWidth}x${canvasHeight}.png`, mode + ' transport');
+  h.click(battle + 'BtnPauseHit');
+  assert.equal(h.readText(battle + 'BtnPauseLabel'), '继续');
+  const interactions = h.semanticEvidence().hits;
+  sim.stopPlay(session);
+  return { ...shot, interactions };
+}
+
 export async function captureBattleOpenings(startSession, makeHelpers, sim, projection) {
   const captures = [];
   for (const mode of ['arena', 'solo_room']) {
     for (const [canvasId, canvas] of [['mobile-16-9', '1280x720'], ['pc-16-9', '1600x900']]) {
       captures.push(...await captureMode(startSession, makeHelpers, sim, projection, mode, canvasId, canvas));
+    }
+    for (const canvasId of ['mobile-4-3', 'mobile-19.5-9']) {
+      captures.push(await captureAspectTransport(startSession, makeHelpers, sim, projection, mode, canvasId));
     }
   }
   return captures;

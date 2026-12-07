@@ -204,9 +204,8 @@ function cases.FI07(new_context)
     choose_name(context)
     local throws, submitted = 0, nil
     context.faults["SetVisible " .. role(context, "battle", PAUSE)] = function(visible)
-        if visible and throws == 0 then
+        if not visible and client.screen == "battle" and throws == 0 then
             throws = throws + 1
-            assert(client.screen == "battle", "fault must run after battle submission")
             submitted = assert(client.battle_ctrl, "fault must observe the already submitted battle")
             error("injected first battle projection failure", 0)
         end
@@ -216,7 +215,11 @@ function cases.FI07(new_context)
     context:frame(0.02)
     local retained = client.session == session and client.screen == "battle"
     assert(throws == 1 and retained, "FI-07: successful battle submission must survive the projection fault")
-    context:frame(0.3)
+    local pause_hit = role(context, "battle", PAUSE)
+    for _ = 1, 100 do
+        if context:find(pause_hit).active then break end
+        context:frame(0.05)
+    end
     tap(context, PAUSE)
     local paused = client:battle_frame_view_model().paused
     assert(paused == true and client.session == session and client.battle_ctrl == submitted,

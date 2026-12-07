@@ -18,6 +18,7 @@ local function node()
         SetImage = function(self, _, id) self.imageId = id end,
         SetVisible = function(self, value) self.visible = value end,
         SetAnchoredPosition = function(self, x) self.x = x end,
+        SetLocalRotation = function(self, rx, ry, rz) self.rx, self.ry, self.rz = rx, ry, rz end,
         SetSizeDelta = function(self, width) self.w = width end,
     }
 end

@@ -1631,6 +1631,12 @@ do
     held.set_paused(false)
     held.update(0.016)
     eq(held.has_active_knockbacks(), false)
+    local backgrounded = juice.player(draw_p)
+    backgrounded.set_event_stop(mid_flight, mid_flight)
+    backgrounded.update(2.5)
+    eq(backgrounded.is_paused(), true)
+    eq(backgrounded.has_active_knockbacks(), false)
+    near(backgrounded.clock_ms(), mid_flight, 1e-6)
 
     -- (3) O4: Manual step_event_play plays ONE full event, and pausing/resuming mid-event still finishes the SAME target event!
     local pl2 = juice.player(inv_plan)

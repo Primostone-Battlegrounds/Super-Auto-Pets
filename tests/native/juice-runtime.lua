@@ -766,6 +766,15 @@ local function check_motion(update, plan, side, picture, origin, speed)
 end
 
 local failed = false
+local function await_battle_controls(env, app)
+    for _ = 1, 100 do
+        local battle = app.view_model().battle
+        if battle and not battle.intro_alpha then return end
+        env.OnUpdate(0.05)
+    end
+    error("battle controls did not appear after the opening")
+end
+
 local function test(name, check)
     local ok, problem = pcall(check)
     if not ok then failed = true; io.stderr:write(name, ": ", problem, "\n") end
@@ -2057,6 +2066,7 @@ for _, canvas in ipairs({{1600, 900}, {1280, 720}, {960, 540}}) do
             assert(semantic_text(node("Overlays/NamePreviewText")) == longest, "TeamName preview must show composed name: " .. tostring(node("Overlays/NamePreviewText").text))
             tap("Overlays/NameCommitHit")
             assert(node("BattleFront/PlayerTag").text:find(longest, 1, true))
+            await_battle_controls(env, app)
             tap("BattleFront/BtnSkipHit")
             assert(node("Summary").text == "第 1 轮", "round settlement summary shows round badge")
             tap("SettlementFront/BtnNextRoundHit")
@@ -2469,6 +2479,7 @@ test("WS2+WS3+WS4 turtle_ui wiring: final-frame battle cues, 2-voice shop batch,
         assert(t3x[#t3x].track == 0, "3x battle must keep BGM stable on track 0 instead of switching to track 1")
 
         -- 3. Dropping speed from 3x -> 1x switches battle BGM to track 1
+        await_battle_controls(env, app_ref())
         press("Stage/BattleFront/BtnSpeedHit")
         assert(client.battle_ctrl.speed == 1, "speed button must wrap 3x -> 1x")
         local t1x = bgm_tracks()

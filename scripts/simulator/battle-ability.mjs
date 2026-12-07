@@ -10,7 +10,7 @@ async function run(startSession, makeHelpers, sim, projection, mode) {
   const useView = next => { view = next; };
   const h = makeHelpers(session, role => turtleSoloControlPath(projection, view, role), useView, () => view);
   const tick = n => { for (let i = 0; i < n; i++) sim.stepPlay(session, 1 / 60); };
-  const pictures = [];
+  const pictures = [], positions = new Map();
   let cursor = 0;
   const snapshot = async (at, tag, animal, text, onLeft) => {
     tick(at - cursor);
@@ -24,8 +24,15 @@ async function run(startSession, makeHelpers, sim, projection, mode) {
       assert.ok(read('Stage2/ShopDetail/Layer1') && read(tip + 'PreviewPortrait/Layer1'));
       assert.equal(read(tip + 'TipCoinVal'), null);
     } else assert.equal(header, null);
-    if (tag === 'projectile') assert.ok(read(battle + 'ProjCore'));
-    if (tag.endsWith('damage')) assert.ok([1, 2, 3, 4].some(i => /−\d/.test(read(battle + 'Pop' + i)?.text)));
+    if (tag.endsWith('projectile') || tag.endsWith('damage')) {
+      const pop = [1, 2, 3, 4].find(i => /−\d/.test(read(battle + 'Pop' + i)?.text));
+      const role = battle + (tag.endsWith('projectile') ? 'ProjCore' : 'Pop' + pop);
+      h.checkPaint(role);
+      const marker = h.screenRect(h.findControl(role));
+      const first = positions.get(tag.replace('replay-', ''));
+      if (first) assert.ok(Math.hypot(first.cx - marker.cx, first.cy - marker.cy) < 2, tag + ' marker must repeat the recorded frame');
+      else positions.set(tag, marker);
+    }
     const shot = await h.auditAndCapture('sim-' + mode + '-ability-' + tag + '-1280x720.png', mode + ' ' + tag);
     pictures.push({ ...shot, interactions: h.semanticEvidence().hits });
   };
@@ -44,6 +51,14 @@ async function run(startSession, makeHelpers, sim, projection, mode) {
   await snapshot(99, 'damage', '蚊子', /1 点伤害/, arena);
   await snapshot(138, 'plain-damage');
   await snapshot(arena ? 282 : 287, 'faint-summon', '蟋蟀', /阵亡.*僵尸蟋蟀/, !arena);
+  h.click('Stage/TopHud/BtnLobbyHit');
+  assert.equal(h.readPaint()(tip + 'Header'), null);
+  h.click('Stage2/BattleMenu/BtnBattleReplayHit');
+  assert.equal(h.readPaint()(tip + 'Header'), null);
+  // The menu click helper advances the newly restarted battle by one frame.
+  cursor = 1;
+  await snapshot(86, 'replay-projectile', '蚊子', /1 点伤害/, arena);
+  await snapshot(99, 'replay-damage', '蚊子', /1 点伤害/, arena);
   sim.stopPlay(session);
   return pictures;
 }
