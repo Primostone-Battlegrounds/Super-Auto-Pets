@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { compactLua } from './turtle-lua-compact.mjs';
 import {
   buildTurtleLayout,
   buildTurtleOverlayLayout,
@@ -208,78 +209,8 @@ function rewriteRequires(source, relativePath, parse, validModules, loaderName) 
   return source;
 }
 
-const tightLuaOperators = new Set(['+', '-', '*', '/', '%', '^', '#', '&', '|', '~', '<', '>']);
-const joinedLuaTokens = new Set(['--', '//', '<<', '>>', '<=', '>=', '~=', '==']);
-// An opening bracket is excluded because joining '[' can start a long string.
-const luaDelimiters = `,;{}()]'"`;
-
-function compactLuaLine(line) {
-  let out = '';
-  let i = 0;
-  const n = line.length;
-  let quote = null;
-  while (i < n) {
-    const ch = line[i];
-    if (quote) {
-      out += ch;
-      if (ch === '\\' && i + 1 < n) {
-        out += line[++i];
-      } else if (ch === quote) {
-        quote = null;
-      }
-      i += 1;
-      continue;
-    }
-    if (ch === '"' || ch === "'") {
-      quote = ch;
-      out += ch;
-      i += 1;
-      continue;
-    }
-    if (ch === ' ' || ch === '\t') {
-      while (i < n && (line[i] === ' ' || line[i] === '\t')) i += 1;
-      const prev = out[out.length - 1] || '';
-      const next = line[i] || '';
-      if (!prev || !next) continue;
-      if (luaDelimiters.includes(prev) || luaDelimiters.includes(next)) continue;
-      if (
-        (prev === '=' && next !== '=' && next !== '[')
-        || (next === '=' && prev !== '=' && prev !== '~' && prev !== '<' && prev !== '>' && prev !== '[')
-      ) {
-        continue;
-      }
-      // Keep boundaries that could form a compound operator, comment or number exponent.
-      const joinsTokens = joinedLuaTokens.has(prev + next) || (/[eEpP]/.test(prev) && '+-'.includes(next));
-      if (!joinsTokens && (tightLuaOperators.has(prev) || tightLuaOperators.has(next))) continue;
-      out += ' ';
-      continue;
-    }
-    out += ch;
-    i += 1;
-  }
-  return out;
-}
-
-function stripLuaCommentsAndIndent(source, parse) {
-  let hasVerbatimString = false;
-  const ast = parse(source, {
-    luaVersion: '5.3', comments: true, ranges: true,
-    onCreateNode(node) {
-      if (node.type === 'StringLiteral' && (node.raw.startsWith('[') || node.raw.includes('\n'))) {
-        hasVerbatimString = true;
-      }
-    },
-  });
-  // Per-line compaction would change whitespace inside these string tokens.
-  if (hasVerbatimString) return source;
-  let out = source;
-  for (const comment of (ast.comments ?? []).slice().sort((a, b) => b.range[0] - a.range[0])) {
-    const [start, end] = comment.range;
-    const separator = out.slice(start, end).replace(/[^\n]+/g, ' ');
-    out = out.slice(0, start) + separator + out.slice(end);
-  }
-  const lines = out.split('\n').map(line => compactLuaLine(line.trim()));
-  const compact = lines.filter(line => line.length > 0).join('\n');
+function compactAndVerifyLua(source, parse, opts) {
+  const compact = compactLua(source, opts);
   parse(compact, { luaVersion: '5.3' });
   return compact;
 }
@@ -288,8 +219,8 @@ function buildPackageScript(moduleList, validSet, parse, preamble, epilogue, { f
   const factories = moduleList.map(name => {
     const rel = resolveModuleFile(name);
     const raw = readLuaSource(rel, friendDuel);
-    const converted = rewriteRequires(raw, rel, parse, validSet, 'loadPkgModule');
-    const compact = stripLuaCommentsAndIndent(converted, parse);
+    const converted = rewriteRequires(raw, rel, parse, validSet, '_L');
+    const compact = compactAndVerifyLua(converted, parse, { pinned: ['_L'] });
     return `factories[${JSON.stringify(name)}] = function()\n${compact}\nend`;
   });
   const source = [
@@ -337,7 +268,7 @@ export function bundleTurtlePackages(parse, buildStartupLog, opts = {}) {
     [
       '-- Turtle Pack v4 native library package: 106-asset art + parent-container portrait renderer',
       'local factories, loaded, loading = {}, {}, {}',
-      'local function loadPkgModule(name)',
+      'local function _L(name)',
       '    if loaded[name] == nil then',
       '        assert(not loading[name], "cyclic AutoPets art dependency: " .. tostring(name))',
       '        loading[name] = true',
@@ -347,7 +278,7 @@ export function bundleTurtlePackages(parse, buildStartupLog, opts = {}) {
       '    return loaded[name]',
       'end',
     ].join('\n'),
-    'return { load = loadPkgModule, has = function(name) return factories[name] ~= nil end }',
+    'return { load = _L, has = function(name) return factories[name] ~= nil end }',
     { friendDuel },
   );
 
@@ -360,7 +291,7 @@ export function bundleTurtlePackages(parse, buildStartupLog, opts = {}) {
       '-- Turtle Pack v4 native library package: authoritative engine + juice + T01 client state',
       'local art_pkg = require("turtle_art_pkg")',
       'local factories, loaded, loading = {}, {}, {}',
-      'local function loadPkgModule(name)',
+      'local function _L(name)',
       '    if loaded[name] ~= nil then return loaded[name] end',
       '    if factories[name] ~= nil then',
       '        assert(not loading[name], "cyclic AutoPets engine dependency: " .. tostring(name))',
@@ -387,9 +318,9 @@ export function bundleTurtlePackages(parse, buildStartupLog, opts = {}) {
       '    return api',
       'end',
       'return {',
-      '    load = loadPkgModule,',
+      '    load = _L,',
       '    has = function(name) return factories[name] ~= nil end,',
-      '    create_client = function(opts) return wrap_client(loadPkgModule("turtle_client_state").new(opts)) end,',
+      '    create_client = function(opts) return wrap_client(_L("turtle_client_state").new(opts)) end,',
       '}',
     ].join('\n'),
     { friendDuel },
@@ -405,7 +336,7 @@ export function bundleTurtlePackages(parse, buildStartupLog, opts = {}) {
       'local engine_pkg = require("turtle_engine_pkg")',
       'local art_pkg = require("turtle_art_pkg")',
       'local factories, loaded, loading = {}, {}, {}',
-      'local function loadPkgModule(name)',
+      'local function _L(name)',
       '    if loaded[name] ~= nil then return loaded[name] end',
       '    if factories[name] ~= nil then',
       '        assert(not loading[name], "cyclic AutoPets UI dependency: " .. tostring(name))',
@@ -421,29 +352,29 @@ export function bundleTurtlePackages(parse, buildStartupLog, opts = {}) {
     ].join('\n'),
     [
       'return {',
-      '    load = loadPkgModule,',
+      '    load = _L,',
       '    engine = engine_pkg,',
       `    friend_duel = ${friendDuel ? 'true' : 'false'},`,
       '    art = art_pkg,',
-      ...(friendDuel ? ['    online_bridge = loadPkgModule("turtle_online_bridge"),'] : []),
-      '    achievements = loadPkgModule("turtle_achievements"),',
+      ...(friendDuel ? ['    online_bridge = _L("turtle_online_bridge"),'] : []),
+      '    achievements = _L("turtle_achievements"),',
       '    create_client = engine_pkg.create_client,',
-      '    client_state = loadPkgModule("turtle_client_state"),',
-      '    ui_common = loadPkgModule("turtle_ui_common"),',
-      '    ui_shop = loadPkgModule("turtle_ui_shop"),',
-      '    ui_battle = loadPkgModule("turtle_ui_battle"),',
-      '    ui_overlays = loadPkgModule("turtle_ui_overlays"),',
+      '    client_state = _L("turtle_client_state"),',
+      '    ui_common = _L("turtle_ui_common"),',
+      '    ui_shop = _L("turtle_ui_shop"),',
+      '    ui_battle = _L("turtle_ui_battle"),',
+      '    ui_overlays = _L("turtle_ui_overlays"),',
       ...(!friendDuel ? [
-        '    ui_single_root = loadPkgModule("turtle_ui_single_root"),',
+        '    ui_single_root = _L("turtle_ui_single_root"),',
         `    solo_projection = ${serializeTurtleSoloProjection(projection)},`,
       ] : []),
-      ...(friendDuel ? ['    ui_online = loadPkgModule("turtle_ui_online"),'] : []),
+      ...(friendDuel ? ['    ui_online = _L("turtle_ui_online"),'] : []),
       '}',
     ].join('\n'),
     { friendDuel },
   );
 
-  let entrySource = stripLuaCommentsAndIndent(readLuaSource('./turtle_ui.lua', friendDuel), parse);
+  let entrySource = compactAndVerifyLua(readLuaSource('./turtle_ui.lua', friendDuel), parse, { pinned: ['app'] });
   if (buildStartupLog) {
     const start = 'function OnStart()';
     assert.equal(entrySource.split(start).length, 2, 'Expected one Turtle client startup');
