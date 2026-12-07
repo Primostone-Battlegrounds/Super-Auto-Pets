@@ -38,8 +38,8 @@ import {
   buildTurtleSoloLayout, OVERLAY_WIDGET_BUDGET_CAP, SOLO_WIDGET_BUDGET_CAP, TOTAL_WIDGET_BUDGET_CAP,
   turtleSoloControlPath, WIDGET_BUDGET_CAP,
 } from '../platform/turtle_layout.mjs';
-import { captureRoundThreeTeamTooltips } from '../tests/native/round-three-team-tooltips.mjs';
-import { verifyTooltipCorpus } from '../tests/native/tooltip-corpus.mjs';
+import { captureRoundThreeTeamTooltips } from './simulator/round-three-team-tooltips.mjs';
+import { verifyTooltipCorpus } from './simulator/tooltip-corpus.mjs';
 import { createLobbyGraph, GameplayMode } from '../tests/native/lobby-graph.mjs';
 import { readProductRelease, turtleBuildStartupLog } from './product-release.mjs';
 
