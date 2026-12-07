@@ -748,3 +748,15 @@ test('single-player button families cover every authored action and preserve the
     }
   }
 });
+
+test('solo command captions contrast with their actual face, including labels with an intrinsic background', () => {
+  const { projection } = buildTurtleSoloLayout(turtleInterface, turtleScript);
+  for (const [role, node] of Object.entries(projection.nodes)) {
+    if (!/\/Btn\w+Label$/.test(role)) continue;
+    const face = projection.nodes[role.replace(/Label$/, 'Bg')]?.colour ?? node.text.background;
+    if (!face) continue; // Transparent text on a runtime-owned overlay plate is checked in the native flow.
+    const bg = luminance(face), ink = luminance(node.text.colour);
+    const ratio = (Math.max(bg, ink) + 0.05) / (Math.min(bg, ink) + 0.05);
+    assert.ok(ratio >= 4.5, `${role} ${node.text.colour} on ${face}: ${ratio.toFixed(2)}:1`);
+  }
+});

@@ -312,9 +312,10 @@ function buildTopHud(projectShopTier) {
 
 function buildLobbyFront(friendDuel, formalPresentation) {
   const plates = formalPresentation ? compactAction : {};
+  const ink = formalPresentation ? PALETTE.shopActionInk : PALETTE.primaryInk;
   const orangeLabel = {
     ...plates,
-    textColour: formalPresentation ? PALETTE.primaryInk : PALETTE.lobbyButtonInk,
+    textColour: formalPresentation ? ink : PALETTE.lobbyButtonInk,
     outline: false,
   };
   return container('LobbyFront', [0, 0], [1280, 720], [
@@ -325,13 +326,13 @@ function buildLobbyFront(friendDuel, formalPresentation) {
     // Vertical primary mode stack.
     ...btnOrange('BtnArena', [0, -39], [340, 60], '单人竞技场', 22, { ...orangeLabel,
       labelX: formalPresentation ? -76 : -81, labelW: formalPresentation ? 156 : 144 }),
-    img('BtnArenaIcon', [128, -39], [27, 27], PALETTE.primaryInk, IMG.crossedSwords),
-    txt('BtnArenaBadge', [24, -39], [54, 24], '10胜', 14, PALETTE.primaryInk, {
+    img('BtnArenaIcon', [128, -39], [27, 27], ink, IMG.crossedSwords),
+    txt('BtnArenaBadge', [24, -39], [54, 24], '10胜', 14, PALETTE.creamText, {
       background: PALETTE.modeBadge, minFontSize: 14, bold: true,
     }),
     ...btnOrange('BtnRoom', [0, -114], [340, formalPresentation ? 60 : 56], '本地八席吃鸡', 21, { ...orangeLabel,
       labelX: formalPresentation ? -76 : -74, labelW: 156, highlight: true }),
-    txt('BtnRoomBadge', [43, -114], [66, 24], '1+7 AI', 14, PALETTE.primaryInk, {
+    txt('BtnRoomBadge', [43, -114], [66, 24], '1+7 AI', 14, PALETTE.creamText, {
       background: PALETTE.modeBadge, minFontSize: 14, bold: true,
     }),
     ...btnOrange('BtnContinue', [-74, -34], [340, 62], '继续对局', 22, { ...orangeLabel,
@@ -340,7 +341,7 @@ function buildLobbyFront(friendDuel, formalPresentation) {
       hitOpts: { visible: false, active: false },
     }),
     ...(formalPresentation ? btnSecondary('BtnAbandon', [182, -34], [144, 50], '放弃本局', 17, {
-      ...plates, plateTint: PALETTE.actionRed, textColour: PALETTE.creamText,
+      ...plates, plateTint: PALETTE.ctaDangerLip, textColour: PALETTE.creamText,
       bgOpts: { visible: false, active: false }, txtOpts: { visible: false, active: false },
       hitOpts: { visible: false, active: false },
     }) : pillFlat('BtnAbandon', [182, -34], [144, 50], '放弃本局', PALETTE.actionRed, PALETTE.creamText, 17, {
@@ -355,23 +356,23 @@ function buildLobbyFront(friendDuel, formalPresentation) {
     // Secondary row: Almanac / Settings / Guide + bottom Exit
     ...btnOrange('BtnCodex', [-89, -186], [162, 54], '图鉴', 20, { ...orangeLabel, labelX: -75, highlight: true }),
     ...btnOrange('BtnSettings', [90, -186], [162, 54], '设置', 20, { ...orangeLabel, labelX: 104, highlight: true }),
-    img('BtnSettingsIcon', [58, -186], [22, 22], PALETTE.primaryInk, IMG.gearIcon),
+    img('BtnSettingsIcon', [58, -186], [22, 22], ink, IMG.gearIcon),
     ...btnSecondary('BtnGuide', [186, -255], [128, 50], '玩法指引', 18, plates),
     ...btnSecondary('BtnExit', [0, -255], [230, 50], '退出游戏', 18, {
-      ...plates, labelX: 12, plateTint: formalPresentation ? PALETTE.secondaryCream : PALETTE.homeExit, textColour: PALETTE.primaryInk,
+      ...plates, labelX: 12, plateTint: formalPresentation ? PALETTE.secondaryCream : PALETTE.homeExit, textColour: ink,
     }),
-    img('BtnExitIcon', [-52, -255], [22, 22], PALETTE.primaryInk, IMG.exitArrow),
+    img('BtnExitIcon', [-52, -255], [22, 22], ink, IMG.exitArrow),
     txt('LobbyTip', [0, -323], [760, 34], '选择模式即可开玩，对局进度自动保存', 16, PALETTE.creamText, {
       outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 0.85,
     }),
     // Paint over both faces so Continue can borrow this inactive shine when Arena is cream.
     ...(formalPresentation ? [] : [img('BtnArenaShine', [0, -18], [306, 3], PALETTE.orangeHighlight, IMG.rect)]),
     container('LobbyIcons', [0, 0], [1280, 720], [
-      img('BtnRoomIconBack', [128, -110], [25, 10], PALETTE.primaryInk, IMG.ring),
-      img('BtnRoomIconFoot', [128, -119.5], [13, 11], PALETTE.primaryInk, IMG.triangle),
-      img('BtnRoomIcon', [128, -110], [17, 11], PALETTE.primaryInk, IMG.smallRoundedSquare),
-      img('BtnCodexIconMirror', [-125.1, -186], [13, 18], PALETTE.primaryInk, IMG.codexIcon, { scale: [-1, 1] }),
-      img('BtnCodexIcon', [-114.9, -186], [13, 18], PALETTE.primaryInk, IMG.codexIcon),
+      img('BtnRoomIconBack', [128, -110], [25, 10], ink, IMG.ring),
+      img('BtnRoomIconFoot', [128, -119.5], [13, 11], ink, IMG.triangle),
+      img('BtnRoomIcon', [128, -110], [17, 11], ink, IMG.smallRoundedSquare),
+      img('BtnCodexIconMirror', [-125.1, -186], [13, 18], ink, IMG.codexIcon, { scale: [-1, 1] }),
+      img('BtnCodexIcon', [-114.9, -186], [13, 18], ink, IMG.codexIcon),
     ]),
   ]);
 }
@@ -836,9 +837,9 @@ function buildBattleMenu(soloPresentation) {
   return container('BattleMenu', [489, 202], [256, 136], [
     img('MenuBg', [0, 0], [256, 136], PALETTE.parchment, IMG.roundedPlate),
     ...btnSecondary('BtnBattleReplay', [0, 28], [224, 48], '重播战斗', 19, {
-      ...plates, plateTint: PALETTE.actionGreen, textColour: PALETTE.creamText, labelX: 13,
+      ...plates, plateTint: PALETTE.actionGreen, textColour: PALETTE.shopActionInk, labelX: 13,
     }),
-    img('BtnBattleReplayIcon', [-55, 28], [20, 20], PALETTE.creamText, IMG.replayIcon),
+    img('BtnBattleReplayIcon', [-55, 28], [20, 20], PALETTE.shopActionInk, IMG.replayIcon),
     ...btnSecondary('BtnBattleLobby', [0, -28], [224, 48], '返回大厅', 19, { ...plates, labelX: 13, plateTint: PALETTE.hudBadgeBg, textColour: PALETTE.inkText }),
     img('BtnBattleLobbyIcon', [-55, -28], [20, 20], PALETTE.inkText, IMG.exitArrow),
   ], { visible: false, active: false });
@@ -868,8 +869,8 @@ function buildOverlays(soloPresentation) {
       hitOpts: { visible: false, active: false },
     }),
     img('BtnCycleComboIcon', [cycle[0] - 54, cycle[1]], [18, 18], PALETTE.orangeInk, IMG.diePips, { visible: false }),
-    ...pillFlat('BtnClose', [0, -168], [186, 50], '返回', PALETTE.orangePrimary, PALETTE.orangeInk, 19),
-    ...pillFlat('BtnConfirm', [118, -168], [186, 50], '确认', PALETTE.actionRed, PALETTE.creamText, 17, {
+    ...pillFlat('BtnClose', [0, -168], [186, 50], '返回', PALETTE.orangeFlat, PALETTE.shopActionInk, 19),
+    ...pillFlat('BtnConfirm', [118, -168], [186, 50], '确认', PALETTE.ctaDangerLip, PALETTE.creamText, 17, {
       txtOpts: { visible: false, active: false },
       hitOpts: { visible: false, active: false },
     }),

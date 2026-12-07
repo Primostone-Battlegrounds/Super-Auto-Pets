@@ -270,7 +270,7 @@ export const PALETTE = {
   settlePill: '#173A56',
   settleSlotEmpty: '#0B1D2E',
   settleBtnSec: '#1B4970',
-  settleBtnAzure: '#1B7CC4',
+  settleBtnAzure: '#176BA9',
   settleSubText: '#B8D6EE',
   rowSelfSap: '#FF6900',
   rowSelfBadge: '#C44B00',
