@@ -35,7 +35,10 @@ Stage A 施工按 P0、按钮、弹窗、HUD 四个 PR 分批。P0 的两次复�
 | 实测阶段 | 原生构建与截图 | 返回结果 |
 | --- | --- | --- |
 | P0 首轮 → 加入两例实机报告 | 三次隔离 CI，耗时分别为 6 分 47 秒、6 分 48 秒、6 分 56 秒。最后一次绑定 66 张原图。 | 测宽、文本框、关联预览与真实指针回归通过，待 Owner 官服复验。 [最终 P0 记录](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/actions/runs/47828625215) |
-| 三批组件合成 | 合并前在同一 GIL 上跑一次完整工程回归，实拍模拟器两模式、两画幅共 98 张。 | 还原失败时保留原门禁。隔离环境无法抓取精灵，转用既有 GitHub runner 后取得零素材告警的同包证据。 [合成候选运行](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/actions/runs/47829451445) |
+| Batch 1 按钮 | PR 完整工程回归 1 次，6 分 59 秒。 | 记录三项返工：连续按压复原、图鉴返回后的翻页状态、大厅对比度。 [验证](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/actions/runs/47832455575) |
+| Batch 2 弹窗 | PR 完整工程回归 1 次，5 分 11 秒。 | 记录一项视觉返工：命名词卡的选中及未选中对比度。 [验证](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/actions/runs/47833140364) |
+| Batch 3 HUD 与全家族复查 | 最后一轮合成回归 1 次，7 分 17 秒，同包截图 106 张。 | 独立检查涵盖两个模式、两个画幅，补拍母版同相位与已选命名词卡。各批次额外局部构建和截图没有统一计时。 [验证](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/actions/runs/47833086406) |
+| 三批组件合成 | 合并前在同一 GIL 上跑一次完整工程回归，输出模拟器两模式、两画幅共 98 张。 | 还原失败时保留原门禁。隔离环境无法抓取精灵，转用既有 GitHub runner 后取得零素材告警的同包证据。 [合成候选运行](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/actions/runs/47829451445) |
 
 [设计规格](../../docs/design/revisions/v4.1.0/SPECIFICATION.md) · [Living Spec](../../docs/specs/visual-fidelity-and-ux.md) · [覆盖账本](../../docs/evidence/video-presentation-audit.md)
 <!-- SECTION:DESCRIPTION:END -->
