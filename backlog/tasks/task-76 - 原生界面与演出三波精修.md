@@ -30,6 +30,13 @@ REASONS Canvas · Standard。范围为 v0.6.0 正式单人 `arena`、`solo_room`
 
 Stage A 预算核对：基线 `460da7ffd218` 的 996 个物理控件、直属最大 46 是候选实测值。正式单根按锁定版官方指南执行单组 1,000 上限。该基线余量为 4 个控件，按组件复用、回收、实测漂移的顺序施工。CI、真实 GIL 回读、下载复验及模拟器沿用同一有效门槛。 [官方指南，编辑项范围限制](https://github.com/FurinyaWorks/genshin-miliastra-mcp/blob/67772f2dc0150afc0925442c796beea9a9f89b87/knowledge/official/guide/mh74ae9fsg8i.md#L130)
 
+Stage A 施工按 P0、按钮、弹窗、HUD 四个 PR 分批。P0 的两次复查分别补足鸽子关联说明的第二行和第 3 轮己方马、蚂蚁的实指针样本。按钮复查修复重复按压后未复色和图鉴返回时食物翻页标签状态错误。详见 [家族覆盖与官服复验表](../../docs/evidence/video-presentation-audit.md)。
+
+| 实测阶段 | 原生构建与截图 | 返回结果 |
+| --- | --- | --- |
+| P0 首轮 → 加入两例实机报告 | 三次隔离 CI，耗时分别为 6 分 47 秒、6 分 48 秒、6 分 56 秒。最后一次绑定 66 张原图。 | 测宽、文本框、关联预览与真实指针回归通过，待 Owner 官服复验。 [最终 P0 记录](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/actions/runs/47828625215) |
+| 三批组件合成 | 合并前在同一 GIL 上跑一次完整工程回归，实拍模拟器两模式、两画幅共 98 张。 | 还原失败时保留原门禁。隔离环境无法抓取精灵，转用既有 GitHub runner 后取得零素材告警的同包证据。 [合成候选运行](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/actions/runs/47829451445) |
+
 [设计规格](../../docs/design/revisions/v4.1.0/SPECIFICATION.md) · [Living Spec](../../docs/specs/visual-fidelity-and-ux.md) · [覆盖账本](../../docs/evidence/video-presentation-audit.md)
 <!-- SECTION:DESCRIPTION:END -->
 
