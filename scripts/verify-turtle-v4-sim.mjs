@@ -663,7 +663,7 @@ async function verifySingleRootModes() {
         const { cx, cy } = screenRect(control);
         assert.notEqual(simSession.hitPlayControl(session, cx, cy)?.Id, control.Id, `${role} must be blocked by the current modal`);
       };
-      const nextRound = expected => {
+      const nextRound = async expected => {
         click(settle + 'BtnNextRoundHit');
         assert.equal(readText('Stage/Summary'), `第 ${expected - 1} 轮`);
         assert.equal(findControl(overlay + 'ScrimHit').active, true);
@@ -673,6 +673,7 @@ async function verifySingleRootModes() {
         if (expected >= 3 && expected <= 11 && expected % 2 === 1) {
           assert.match(readText(overlay + 'ModalTitle'), /解锁/u);
           assertBlocked(shop + 'BtnRerollHit');
+          if (expected === 3) await capture('tier-unlock', 'Shop tier unlock');
           click(overlay + 'BtnCloseHit');
         }
         assert.equal(findControl(overlay + 'ScrimHit').active, false);
@@ -847,6 +848,7 @@ async function verifySingleRootModes() {
       await capture('battle-menu', 'Battle menu using the shared modal controls');
       click(battleMenu + 'BtnBattleLobbyHit');
       assert.equal(readText(overlay + 'ModalTitle'), '返回大厅');
+      await capture('return-confirm', 'Return to lobby confirmation');
       click(overlay + 'BtnCloseHit');
       assert.equal(readText(battle + 'BtnPauseLabel'), '步进');
       checked('battle_menu', battle + 'BtnPauseLabel');
@@ -867,7 +869,7 @@ async function verifySingleRootModes() {
       useView('settlement');
       assert.equal(readText('Stage/Summary'), '第 1 轮');
       checked('replay', settle + 'ModeBadge');
-      nextRound(2);
+      await nextRound(2);
       checked('next_round', hud + 'RoundVal');
 
       const goToLobby = () => {
@@ -901,7 +903,7 @@ async function verifySingleRootModes() {
         assert.equal(readText('Stage/Summary'), `第 ${expected} 轮`);
         terminal = readText(settle + 'BtnNextRoundLabel') === '再来一局';
         if (terminal) break;
-        nextRound(expected + 1);
+        await nextRound(expected + 1);
       }
       assert.ok(terminal, `${mode} did not reach a terminal match through player controls`);
       checked('terminal', settle + 'ResultTitle');
