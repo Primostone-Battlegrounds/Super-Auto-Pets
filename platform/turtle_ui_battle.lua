@@ -1,7 +1,6 @@
 -- Battle view renderer, dual-biome split stage, faint ghost dissolve, splash arcs,
 -- and borderless floating popup driver (Direction B).
 local common = require("turtle_ui_common")
-local formation = require("turtle_ui_formation")
 local markers = require("turtle_ui_markers")
 
 local M = {}
@@ -739,8 +738,9 @@ function M.render(stage, pool, vm, pet_index, idle_clock, allow_inspect)
                     -- END SOLO SINGLE ROOT
                     hit:SetActive(allow_inspect == true and (u.health or 0) > 0)
                     local lv = is_enemy and card:GetChild("TopLeft") or card:GetChild("LvPill")
-                    lv.fontSize, lv.minimumFontSize = 16, 16
-                    formation.draw_level(lv, u, vm, 64, 94, 34, C_LV_BG, C_LV_GOLD)
+                    lv:SetAnchoredPosition(0, 64); lv:SetSizeDelta(94, 34)
+                    pcall(function() lv.bgColor = C_LV_BG; lv.fontColor = C_LV_GOLD; lv.fontSize = 16; lv.minimumFontSize = 16 end)
+                    ivis(lv, true); lv.text = common.level_text(u.level, u.xp)
                     if is_enemy then
                         ivis(opt(card, "CoinIcon"), false)
                         ivis(card:GetChild("TopRight"), false)

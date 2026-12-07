@@ -42,12 +42,6 @@ M.COORDS = {
     standings_row_y = {207, 146, 85, 24, -37, -98, -159, -220},
 }
 
--- BEGIN SOLO SINGLE ROOT
--- Official 1280×720 shop: x = 736,640,544,448,352; stone centres at screen y=299.
-M.COORDS.shop_team_x = {96, 0, -96, -192, -288}
-M.COORDS.shop_team_y, M.COORDS.shop_team_hit_w = 83, 92
--- END SOLO SINGLE ROOT
-
 M.SLOT_CAPS = {44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 20, 20}
 
 -- Single Source of Truth delegation (autopets.audio_catalog)
