@@ -473,7 +473,7 @@ function M.new(root, projection)
     end
 
     local function detail_order(standings)
-        if standings then return 3 end
+        if standings then return 2 end
         return 0
     end
     function ui.begin(vm, standings, session, phase)
