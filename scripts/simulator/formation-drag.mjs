@@ -152,7 +152,7 @@ export async function captureHeldFood(session, sim, { findControl, screenRect, c
   const rim = screenRect(findControl(tip + 'TipRim'));
   assert.equal(checkPaint(tip + 'Header').text, '苹果');
   assert.equal(checkPaint(tip + 'TipCoinVal').text, '3');
-  assert.match(checkPaint(tip + 'Body').text, /生命/);
+  assert.equal(checkPaint(tip + 'Body').text, '使一只友方动物永久获得 攻+1 命+1。');
   for (const name of ['SkillGlow1','ProjCore','Dust1','Dust2','EnemyHeartIcon','EnemyWinIcon',
     'EnemyRoundIcon','BtnPrevIcon','BtnPauseIcon','BtnNextIcon','BtnSkipIcon']) {
     const role = 'Stage/BattleFront/' + name;
