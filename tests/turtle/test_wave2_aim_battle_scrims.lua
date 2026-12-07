@@ -769,17 +769,7 @@ do
     eq(node("TopHud/BtnStandingsHit").active, false, "CP3: TopHud/BtnStandings hidden in battle")
     eq(node("TopHud/BtnLobbyHit").active, true, "CP3: TopHud/BtnLobby active as BattleMenu trigger")
 
-    -- Unknown opponent statistics leave room for a compact, right-aligned identity strip.
-    local arena_strip = node("TopHud/LivesBg")
-    eq(arena_strip.x + arena_strip.w / 2, 628, "CP3: Arena strip retains its right margin")
-    assert(arena_strip.w < 320, "CP3: unknown enemy statistics do not reserve empty columns")
-    eq(node("BattleFront/EnemyHeartIcon").visible, false, "CP3: Arena hides enemy heart icon")
-    eq(node("BattleFront/EnemyHeartVal").visible, false, "CP3: Arena hides enemy heart val")
-    eq(node("BattleFront/EnemyWinIcon").visible, false, "CP3: Arena hides enemy win icon")
-    eq(node("BattleFront/EnemyWinVal").visible, false, "CP3: Arena hides enemy win val")
-    eq(node("BattleFront/EnemyRoundIcon").visible, true, "CP3: Arena shows real enemy round icon")
-    eq(node("BattleFront/EnemyRoundVal").visible, true, "CP3: Arena shows real enemy round val")
-    eq(node("BattleFront/EnemyRoundVal").text, "1", "CP3: Arena enemy round val = 1")
+    eq(node("TopHud/LivesBg").visible, false, "CP3: opening hides the opponent corner")
     -- 2-digit (0.94x), 3-digit (0.74x), and 1-digit (1.0x) badge scaling!
     assert(math.abs(node("TeamFront/Team1/AtkVal").sx - 0.94) < 1e-4, "CP3: 2-digit Atk scales to 0.94x")
     assert(math.abs(node("TeamFront/Team1/HpVal").sx - 0.94) < 1e-4, "CP3: 50-capped Hp scales to 0.94x")
@@ -830,6 +820,17 @@ do
     -- Advance into event #2 (first clash, mid-windup)
     while bc.clock_ms < evs[2].startMs + 100 do OnUpdate(0.05) end
     assert(bc.clock_ms > evs[2].startMs and bc.clock_ms < evs[2].endMs, "CP3: inside event #2")
+    -- Unknown opponent statistics leave room for a compact, right-aligned identity strip.
+    local arena_strip = node("TopHud/LivesBg")
+    eq(arena_strip.x + arena_strip.w / 2, 628, "CP3: Arena strip retains its right margin")
+    assert(arena_strip.w < 320, "CP3: unknown enemy statistics do not reserve empty columns")
+    eq(node("BattleFront/EnemyHeartIcon").visible, false, "CP3: Arena hides enemy heart icon")
+    eq(node("BattleFront/EnemyHeartVal").visible, false, "CP3: Arena hides enemy heart val")
+    eq(node("BattleFront/EnemyWinIcon").visible, false, "CP3: Arena hides enemy win icon")
+    eq(node("BattleFront/EnemyWinVal").visible, false, "CP3: Arena hides enemy win val")
+    eq(node("BattleFront/EnemyRoundIcon").visible, true, "CP3: Arena shows real enemy round icon")
+    eq(node("BattleFront/EnemyRoundVal").visible, true, "CP3: Arena shows real enemy round val")
+    eq(node("BattleFront/EnemyRoundVal").text, "1", "CP3: Arena enemy round val = 1")
     -- Turn AUTOPLAY OFF while PLAYING -> completes CURRENT meaningful event #2 then pauses cleanly at boundary!
     click(stage, "BattleFront/BtnNextHit")
     eq(bc.auto_play, false, "CP3: AUTOPLAY turned OFF mid-event #2")
@@ -1011,6 +1012,10 @@ do
     eq(app.raw.screen, "battle", "CP3: entered Solo Room battle")
     eq(app.raw.battle_ctrl.speed, 2, "CP3: new run inherits settings.default_speed = 2x")
     eq(semantic_text(node("BattleFront/BtnSpeedLabel")), "2x 速", "CP3: speed label reflects inherited 2x")
+    eq(node("TopHud/LivesBg").visible, false, "CP3: Solo opening begins without a corner strip")
+    local ctrl = app.raw.battle_ctrl
+    while ctrl.clock_ms < ctrl.plan.beats[1].endMs do OnUpdate(1 / 60) end
+    eq(node("TopHud/LivesBg").visible, true, "CP3: Solo opponent strip appears after opening")
     eq(node("BattleFront/EnemyHeartIcon").visible, true, "CP3: Solo Room shows real enemy heart icon")
     eq(node("BattleFront/EnemyHeartVal").visible, true, "CP3: Solo Room shows real enemy heart val")
     eq(node("BattleFront/EnemyWinIcon").visible, true, "CP3: Solo Room shows real enemy win icon")
