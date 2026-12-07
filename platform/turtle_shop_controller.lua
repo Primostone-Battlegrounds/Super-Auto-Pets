@@ -1,5 +1,6 @@
 -- Shop interaction state machine, drag/click router, and UI feedback emitter.
 local audio_catalog = require("autopets.audio_catalog")
+local TeamBoard = require("autopets.turtle.board")
 local petpedia = require("turtle_petpedia")
 local shop_vm = require("turtle_shop_viewmodel")
 
@@ -61,11 +62,13 @@ end
 local function emit_side_effects(self, before_snap, after_snap)
     if not before_snap or not after_snap then return end
     local prev_levels = {}
-    for _, unit in ipairs(before_snap.team or {}) do
-        if unit.uid then prev_levels[unit.uid] = unit.level end
+    for slot = 1, 5 do
+        local unit = (before_snap.team or {})[slot]
+        if unit and unit.uid then prev_levels[unit.uid] = unit.level end
     end
-    for _, unit in ipairs(after_snap.team or {}) do
-        local old_lv = unit.uid and prev_levels[unit.uid]
+    for slot = 1, 5 do
+        local unit = (after_snap.team or {})[slot]
+        local old_lv = unit and unit.uid and prev_levels[unit.uid]
         if old_lv and unit.level > old_lv then
             self:emit_feedback({
                 kind = "level_up", soundKey = "level_up", slot = unit.slot, item_id = unit.id,
@@ -92,7 +95,8 @@ local function emit_action_feedback(self, action, cmd, before_snap, after_snap, 
         local is_buy = action == "buy"
         self:emit_feedback({
             kind = is_buy and "buy" or "merge", soundKey = is_buy and "buy" or "merge",
-            offer_index = cmd.offer, target_slot = cmd.target, item_id = id, gold_delta = gold_delta,
+            offer_index = cmd.offer, target_slot = cmd.target or (is_buy and TeamBoard.first_empty(before_snap.team or {})),
+            item_id = id, gold_delta = gold_delta,
             text = string.format(is_buy and "购入 %s。" or "购买并合并 %s！", item_name(self, id, "pet")),
         })
     elseif action == "merge" then
@@ -169,10 +173,10 @@ function ctrl:execute(backend, action, cmd)
     local ok, reason = backend.apply_shop_action(action, cmd)
     if not ok then
         local ctx_hint = action
-        if action == "buy" and #(before_snap.team or {}) >= 5 then ctx_hint = "buy_full"
+        if action == "buy" and TeamBoard.count(before_snap.team or {}) >= 5 then ctx_hint = "buy_full"
         elseif action == "feed" then
             local offer = (before_snap.foods or {})[cmd.offer]
-            if offer and shop_vm.RANDOM_FOODS[offer.id] and #(before_snap.team or {}) == 0 then
+            if offer and shop_vm.RANDOM_FOODS[offer.id] and TeamBoard.count(before_snap.team or {}) == 0 then
                 ctx_hint = "feed_empty"
             elseif offer and not shop_vm.AUTO_FOODS[offer.id] then
                 ctx_hint = "feed_target"
@@ -265,69 +269,32 @@ function ctrl:drop(backend, src_kind, src_idx, dst_kind, dst_idx, opts)
         self:emit_feedback({kind = "error", reason = "wrong_phase", text = msg})
         return nil, "wrong_phase", msg
     end
-    local team = snap.team or {}
-    -- BEGIN SOLO SINGLE ROOT
-    if not backend.is_server_authoritative or not backend.is_server_authoritative() then
-        if (src_kind == "pet" or src_kind == "reward") and dst_kind == "team" then
-            local is_reward = src_kind == "reward"
-            local offer = (is_reward and snap.rewards or snap.pets or {})[src_idx]
-            local action, target = shop_vm.team_drop(src_kind, src_idx, offer, dst_idx, team[dst_idx], #team, opts)
-            return self:execute(backend, action, {offer = src_idx, target = target, reward = is_reward})
-        elseif src_kind == "team" and dst_kind == "team" then
-            local action, target = shop_vm.team_drop(src_kind, src_idx, team[src_idx], dst_idx, team[dst_idx], #team, opts)
-            if not action then self:reset(); return true, "deselected" end
-            return self:execute(backend, action, {from = src_idx, to = target})
-        elseif src_kind == "food" and (dst_kind == "team" or dst_kind == "board") then
-            local offer = (snap.foods or {})[src_idx]
-            local slot = dst_kind == "team" and dst_idx or nil
-            local target, context = shop_vm.food_drop(offer, slot, team[slot] ~= nil, #team)
-            if context then
-                local msg = shop_vm.error_message("invalid_position", context)
-                self:emit_feedback({kind = "error", reason = "invalid_position", text = msg, offer_index = src_idx})
-                return nil, "invalid_position", msg
-            end
-            return self:execute(backend, "feed", {offer = src_idx, target = target})
-        end
+    if dst_kind == "team" and not TeamBoard.valid_slot(dst_idx) then
+        local msg = shop_vm.error_message("invalid_position")
+        self:emit_feedback({kind = "error", reason = "invalid_position", text = msg, slot = dst_idx, offer_index = src_idx})
+        return nil, "invalid_position", msg
     end
-    -- END SOLO SINGLE ROOT
-    -- BEGIN LEGACY OVERLAY
+    local team = snap.team or {}
     if (src_kind == "pet" or src_kind == "reward") and dst_kind == "team" then
         local is_reward = src_kind == "reward"
         local offer = (is_reward and snap.rewards or snap.pets or {})[src_idx]
-        if not offer then return self:execute(backend, "buy", {offer = src_idx, target = dst_idx, reward = is_reward}) end
-        if dst_idx and team[dst_idx] and team[dst_idx].id == offer.id and not opts.no_combine then
-            return self:execute(backend, "combine", {offer = src_idx, target = dst_idx, reward = is_reward})
-        end
-        local pos = dst_idx and #team < 5 and math.min(dst_idx, #team + 1) or dst_idx
-        return self:execute(backend, "buy", {offer = src_idx, target = pos, reward = is_reward})
-    end
-    if src_kind == "food" and (dst_kind == "team" or dst_kind == "board") then
-        local target = dst_kind == "team" and dst_idx or nil
+        local action, target = shop_vm.team_drop(src_kind, src_idx, offer, dst_idx, team[dst_idx], opts)
+        return self:execute(backend, action, {offer = src_idx, target = target, reward = is_reward})
+    elseif src_kind == "team" and dst_kind == "team" then
+        local action, target = shop_vm.team_drop(src_kind, src_idx, team[src_idx], dst_idx, team[dst_idx], opts)
+        if not action then self:reset(); return true, "deselected" end
+        return self:execute(backend, action, {from = src_idx, to = target})
+    elseif src_kind == "food" and (dst_kind == "team" or dst_kind == "board") then
         local offer = (snap.foods or {})[src_idx]
-        if offer then
-            local is_auto = shop_vm.AUTO_FOODS[offer.id] == true
-            if is_auto and (not target or not team[target]) then target = nil end
-            if offer.id ~= "canned_food" and #team == 0 then
-                local msg = shop_vm.error_message("invalid_position", "feed_empty")
-                self:emit_feedback({kind = "error", reason = "invalid_position", text = msg, offer_index = src_idx})
-                return nil, "invalid_position", msg
-            end
-            if not is_auto and (not target or not team[target]) then
-                local msg = shop_vm.error_message("invalid_position", "feed_target")
-                self:emit_feedback({kind = "error", reason = "invalid_position", text = msg, offer_index = src_idx})
-                return nil, "invalid_position", msg
-            end
+        local slot = dst_kind == "team" and dst_idx or nil
+        local target, context = shop_vm.food_drop(offer, slot, team[slot] ~= nil, TeamBoard.count(team))
+        if context then
+            local msg = shop_vm.error_message("invalid_position", context)
+            self:emit_feedback({kind = "error", reason = "invalid_position", text = msg, offer_index = src_idx})
+            return nil, "invalid_position", msg
         end
         return self:execute(backend, "feed", {offer = src_idx, target = target})
     end
-    if src_kind == "team" and dst_kind == "team" then
-        local src, dst = team[src_idx], dst_idx and team[dst_idx]
-        if opts.merge or (opts.prefer_merge and src and dst and src.id == dst.id and src_idx ~= dst_idx and (dst.level or 1) < 3) then
-            return self:execute(backend, "merge", {from = src_idx, to = dst_idx})
-        end
-        return self:execute(backend, "move", {from = src_idx, to = dst_idx and math.min(dst_idx, #team) or dst_idx})
-    end
-    -- END LEGACY OVERLAY
     if src_kind == "team" and dst_kind == "sell" then
         return self:execute(backend, "sell", {target = src_idx})
     end

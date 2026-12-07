@@ -1,8 +1,16 @@
+local function badger_damage(pet, level)
+    return math.max(1, pet.attack * level // 2)
+end
+
 local function badger(ctx, pet, level, payload)
     local neighbors = payload.neighbors
-    local amount = math.max(1, pet.attack * level // 2)
+    local amount = badger_damage(pet, level)
     ctx:damage(ctx:live_pet(neighbors.enemy_front_uid or neighbors.ahead_uid), amount)
     ctx:damage(ctx:live_pet(neighbors.behind_uids[1]), amount)
+end
+
+local function shop_badger(ctx, pet, level)
+    ctx:damage_neighbors(pet, badger_damage(pet, level))
 end
 
 local function camel(ctx, _, level)
@@ -109,10 +117,10 @@ end
 
 return {
     pet("badger", "獾", "Badger", 6, 3, "faint", {
-        "对前后邻位造成自身攻击力 50% 的伤害。",
-        "对前后邻位造成自身攻击力 100% 的伤害。",
-        "对前后邻位造成自身攻击力 150% 的伤害。",
-    }, badger),
+        "对前后最近的有效目标造成自身攻击力 50% 的伤害。",
+        "对前后最近的有效目标造成自身攻击力 100% 的伤害。",
+        "对前后最近的有效目标造成自身攻击力 150% 的伤害。",
+    }, badger, shop_badger),
     pet("camel", "骆驼", "Camel", 3, 3, "hurt", {
         "使身后最近的友军获得 +1/+2。",
         "使身后最近的友军获得 +2/+4。",

@@ -1,3 +1,5 @@
+local B = require("autopets.turtle.board")
+
 local function boar(ctx, pet, level)
     ctx:buff(pet, 4 * level, 2 * level)
 end
@@ -55,7 +57,7 @@ local function shop_fly(ctx, pet, level, payload)
 end
 
 local function fly_ready(state, pet, target)
-    return can_summon_fly(pet, target) and #state.teams[pet.side] < 5
+    return can_summon_fly(pet, target) and B.first_empty(state.teams[pet.side]) ~= nil
 end
 
 local function gorilla_ready(_, pet)

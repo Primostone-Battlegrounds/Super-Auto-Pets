@@ -1,5 +1,7 @@
 -- Pure Shop ViewModel builder and friendly Chinese error message formatter.
 local petpedia = require("turtle_petpedia")
+local Board = require("autopets.turtle.board")
+local TEAM_SIZE = require("autopets.turtle.constants").TEAM_SIZE
 
 local vm = {}
 
@@ -65,24 +67,19 @@ function vm.error_message(reason, context)
     return ERROR_MESSAGES[reason] or "操作未能完成，请稍后重试。"
 end
 
--- BEGIN SOLO SINGLE ROOT
--- Resolve the same board address for the pointer preview and the domain command.
--- The caller still submits failing commands so the backend can return its reason.
-function vm.team_drop(kind, from, source, to, target, team_size, opts)
+-- Pointer previews and commands share the same absolute team address.
+function vm.team_drop(kind, from, source, to, target, opts)
+    opts = opts or {}
     if kind == "pet" or kind == "reward" then
         if source and target and source.id == target.id and not opts.no_combine then
             return "combine", to
         end
-        local position = to and team_size < 5 and math.min(to, team_size + 1) or to
-        return "buy", position, team_size >= 5 and "invalid_position" or nil
-    elseif kind == "team" then
-        if opts.merge or (opts.prefer_merge and source and target and source.id == target.id
-            and from ~= to and (target.level or 1) < 3) then
-            return "merge", to
-        end
-        local position = to and math.min(to, team_size) or to
-        if source and position == from then return nil, position end
-        return "move", position
+        return "buy", to, target and "invalid_position" or nil
+    end
+    if kind == "team" then
+        if source and from == to then return nil, to end
+        if opts.merge or (source and target and source.id == target.id) then return "merge", to end
+        return "move", to
     end
 end
 
@@ -93,7 +90,6 @@ function vm.food_drop(source, target, occupied, team_size)
     if not occupied then return nil, "feed_target" end
     return target
 end
--- END SOLO SINGLE ROOT
 
 local function build_offer(snap, kind, index, offer, selection, pet_index)
     local selected = selection and selection.kind == kind and selection.index == index or false
@@ -107,28 +103,21 @@ local function build_offer(snap, kind, index, offer, selection, pet_index)
         atk = math.min(50, ((entry and entry.attack) or 1) + (snap.shop_buff_atk or 0))
         hp = math.min(50, ((entry and entry.health) or 1) + (snap.shop_buff_hp or 0) + (offer.health_bonus or 0))
     end
-    local can_combine = false
-    -- BEGIN SOLO SINGLE ROOT
-    local quick_target
+    local empty_slot, combine_slot
     if kind ~= "food" then
         local team = snap.team or {}
-        for slot, ally in ipairs(team) do
-            if ally.id == offer.id then
-                quick_target = quick_target or slot
-                if (ally.level or 1) < 3 then quick_target = slot; break end
+        empty_slot = Board.first_empty(team)
+        for slot = 1, TEAM_SIZE do
+            local ally = team[slot]
+            if ally and ally.id == offer.id then
+                combine_slot = combine_slot or slot
+                if (ally.level or 1) < 3 then
+                    combine_slot = slot
+                    break
+                end
             end
         end
-        can_combine = quick_target ~= nil
-        quick_target = #team < 5 and #team + 1 or quick_target
     end
-    -- END SOLO SINGLE ROOT
-    -- BEGIN LEGACY OVERLAY
-    if kind ~= "food" then
-        for _, ally in ipairs(snap.team or {}) do
-            if ally.id == offer.id then can_combine = true; break end
-        end
-    end
-    -- END LEGACY OVERLAY
     return {
         index = index, kind = kind, empty = false, id = offer.id,
         name = entry and entry.name or offer.id, en_name = entry and entry.en_name or offer.id,
@@ -139,10 +128,8 @@ local function build_offer(snap, kind, index, offer, selection, pet_index)
         refreshing = snap.reroll_pending and kind ~= "reward" and not offer.frozen,
         discounted = offer.base_cost ~= nil and offer.cost < offer.base_cost,
         frozen = offer.frozen == true, affordable = (snap.gold or 0) >= offer.cost,
-        can_combine = can_combine,
-        -- BEGIN SOLO SINGLE ROOT
-        quick_target = quick_target,
-        -- END SOLO SINGLE ROOT
+        can_combine = combine_slot ~= nil,
+        quick_target = empty_slot or combine_slot,
         auto_target = kind == "food" and vm.AUTO_FOODS[offer.id] == true or false,
         generated = entry and entry.generated == true or false,
         selected = selected,
@@ -165,10 +152,9 @@ local function build_target_tooltip(snap, target, team_size, id_counts, catalog,
     if sk == "team" and snap.team[si] then
         local unit = snap.team[si]
         local max_other_hp = 0
-        for idx, other in ipairs(snap.team or {}) do
-            if idx ~= si and (other.health or 0) > max_other_hp then
-                max_other_hp = other.health or 0
-            end
+        for idx = 1, TEAM_SIZE do
+            local other = snap.team[idx]
+            if idx ~= si and other then max_other_hp = math.max(max_other_hp, other.health or 0) end
         end
         return petpedia.build_tooltip({
             kind = "team", unit = unit, slot = si, team_size = team_size,
@@ -195,9 +181,13 @@ function vm.build(snap, selection, catalog, art, pet_index, hovered)
     local next_sel = validate_target(snap, selection)
     local next_hov = validate_target(snap, hovered)
     local team, team_slots, id_counts = {}, {}, {}
-    for _, unit in ipairs(snap.team or {}) do id_counts[unit.id] = (id_counts[unit.id] or 0) + 1 end
-    for slot = 1, 5 do
-        local unit = (snap.team or {})[slot]
+    local lineup = snap.team or {}
+    for slot = 1, TEAM_SIZE do
+        local unit = lineup[slot]
+        if unit then id_counts[unit.id] = (id_counts[unit.id] or 0) + 1 end
+    end
+    for slot = 1, TEAM_SIZE do
+        local unit = lineup[slot]
         if unit then
             local entry = petpedia.get(unit.id, nil, pet_index)
             local perk_entry = unit.perk and petpedia.get(unit.perk, "perk", pet_index) or nil
@@ -236,6 +226,16 @@ function vm.build(snap, selection, catalog, art, pet_index, hovered)
         rewards[i] = build_offer(snap, "reward", i, snap.rewards[i], next_sel, pet_index)
     end
 
+    if next_sel and next_sel.kind ~= "food" then
+        local source = ({team = team_slots, pet = pets, reward = rewards})[next_sel.kind][next_sel.index]
+        if source.affordable ~= false then
+            for slot = 1, TEAM_SIZE do
+                local item = team_slots[slot]
+                local action, _, problem = vm.team_drop(next_sel.kind, next_sel.index, source, slot, lineup[slot])
+                item.click_target = action ~= nil and problem == nil
+            end
+        end
+    end
     local tip_target = next_hov or next_sel
     if next_sel and next_sel.kind == "food" and next_hov and next_hov.kind == "team" then
         local sel_food = (snap.foods or {})[next_sel.index]

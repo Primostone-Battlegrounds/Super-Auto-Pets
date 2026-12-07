@@ -244,8 +244,9 @@ local function render_battle_inspect(vm, repaint)
         for i, u in ipairs(board) do
             if u.uid == target.uid and inspectable_unit(u, frame) then
                 if repaint or target ~= state.painted or seq ~= state.seq then
-                    local x = target.side == "player" and common.COORDS.battle_player_x[i]
-                        or common.COORDS.battle_enemy_x[i]
+                    local slot = u.slot or i
+                    local x = target.side == "player" and common.COORDS.battle_player_x[slot]
+                        or common.COORDS.battle_enemy_x[slot]
                     common.set_vis(common.opt_child(stage, "ShopFront"), true)
                     ui_shop.render_battle_tooltip(stage, pool, u, x, raw_client.pet_index, board)
                     state.painted, state.seq = target, seq
@@ -1150,7 +1151,13 @@ local function wire_shop_slot(path, kind, idx)
         if not (single_root and side and raw_client and raw_client.screen == "battle") then return false end
         local vm = app.battle_frame_view_model()
         local board, frame = inspectable_board(vm, side)
-        local unit = board and inspectable_unit(board[idx], frame)
+        local unit
+        for i, candidate in ipairs(board or {}) do
+            if (candidate.slot or i) == idx then
+                unit = inspectable_unit(candidate, frame)
+                break
+            end
+        end
         local target = unit and {side = side, uid = unit.uid, path = path}
         if action == DOWN then
             battle_press = target and {uid = target.uid, touch = touch}
@@ -1302,8 +1309,7 @@ local function wire_shop_slot(path, kind, idx)
                         and ((d.kind == "reward" and vm.hud and vm.hud.authority == "server") or same_drag_source(vm, d)) then
                         local same_team = d.kind == "team" and target_kind == "team" and d.index == target_idx
                         if not same_team then
-                            local opts = (d.kind == "team" and target_kind == "team") and {prefer_merge = true} or nil
-                            return app.drop_shop_item(d.kind, d.index, target_kind, target_idx, opts)
+                            return app.drop_shop_item(d.kind, d.index, target_kind, target_idx)
                         end
                     end
                     if d.kind == "food" and app.clear_selection then app.clear_selection() end
@@ -1341,7 +1347,7 @@ local function wire_shop_slot(path, kind, idx)
             if overlay_open() or not raw_client or raw_client.screen ~= "shop" then return end
             dispatch(path, function()
                 if raw_client.mode_intro_open then app.close_mode_intro() end
-                local ok, tag = app.click_shop_slot(kind, press and press.index or real_idx(), {prefer_merge = true})
+                local ok, tag = app.click_shop_slot(kind, press and press.index or real_idx())
                 if ok and tag == "selected" then audio.play("select", raw_client.settings.sound_enabled)
                 elseif ok and tag == "deselected" then audio.play("cancel", raw_client.settings.sound_enabled) end
             end)
@@ -1835,24 +1841,7 @@ local function wire_all()
         elseif sel.kind == "pet" or sel.kind == "reward" then
             local offer = (sel.kind == "reward" and shop_vm.rewards or shop_vm.pets)[sel.index]
             if not offer or offer.empty then return end
-            -- BEGIN SOLO SINGLE ROOT
-            if single_root or offer.quick_target then
-                return app.drop_shop_item(sel.kind, sel.index, "team", offer.quick_target or 1, {prefer_merge = true})
-            end
-            -- END SOLO SINGLE ROOT
-            local target = nil
-            if (shop_vm.team_size or 0) < 5 then
-                target = (shop_vm.team_size or 0) + 1
-            else
-                for i = 1, 5 do
-                    local u = shop_vm.team_slots and shop_vm.team_slots[i]
-                    if u and not u.empty and u.id == offer.id and (u.level or 1) < 3 then
-                        target = i; break
-                    end
-                end
-                target = target or 1
-            end
-            app.drop_shop_item(sel.kind, sel.index, "team", target, {prefer_merge = true})
+            app.drop_shop_item(sel.kind, sel.index, "team", offer.quick_target or 1)
         end
     end)
     on_click("ShopFront/BtnCtxActionHit", function()

@@ -19,7 +19,7 @@ function Q.add(s, batch, pet, trigger, target, action, follower, orig_slot)
     end
     if not fn and not action and trigger ~= "knock_out" then return batch end
     if follower == nil and pet.health > 0 and s.teams[pet.side][pet.slot] == pet then
-        follower = s.teams[pet.side][pet.slot + 1]
+        follower = S.neighbor(s, pet, 1)
     end
     batch = batch or {}
     batch[#batch + 1] = {pet = pet, trigger = trigger, target = target,
