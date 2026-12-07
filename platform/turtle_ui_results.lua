@@ -78,6 +78,10 @@ local function cup_layers(inline, count)
     local layers = {}
     for row = 1, count do
         local y = inline and 193 - (row - 1) * 55 or common.COORDS.standings_row_y[row]
+        if not inline then
+            -- Keep the gold silhouette distinct on orange, blue and eliminated seats.
+            layers[#layers + 1] = {100002, 0, y - 1, 31, 26, 20, 38, 54}
+        end
         layers[#layers + 1] = {100006, 0, y + 2, 24, 11, 199, 125, 0}
         -- The narrow mobile cup uses a tapered bowl and a separate foot.
         layers[#layers + 1] = {100003, 0, y, 18, 13, 239, 163, 18, 180}

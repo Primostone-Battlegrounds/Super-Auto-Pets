@@ -110,7 +110,7 @@ export async function captureMatchScenes(startSession, makeHelpers, simSession, 
         if (mode === 'solo_room') {
           click(result + 'BtnFastForwardHit');
           assert.match(readText('Stage2/StandingsTable/Row1Text'), /我/u);
-          checkRankCups(helpers);
+          checkRankCups(helpers, true);
           await capture('champion-standings', 'Champion expanded standings');
         }
       } else {
@@ -133,7 +133,7 @@ export async function captureMatchScenes(startSession, makeHelpers, simSession, 
         click(hud + 'BtnStandingsHit');
         const living = readText(overlay + 'NamePreviewText');
         assert.match(living, /存活 [1-7]\/8/u);
-        checkRankCups(helpers);
+        checkRankCups(helpers, true);
         await capture('standings-survivors', living);
         click(overlay + 'BtnCloseHit');
       }
