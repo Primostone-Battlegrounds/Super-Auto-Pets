@@ -1156,6 +1156,15 @@ do
     eq(sign_post.x, 0, "split-biome battle repurposes SignBattlePost as center biome seam")
     eq(bush_l.imageId, 100001, "battle repurposes BottomBushL as left mowed grass band")
     eq(bush_l.x, -440, "split-biome battle confines left mowed stripe to left half")
+    local original_canvas = game.GetUICanvasSize
+    game.GetUICanvasSize = function() return 1280, 960 end
+    common.set_meadow_mode(stage, "battle", false, matchup, true)
+    assert(sprites[1].h / 2 >= 480, "the battle sky covers the taller viewport")
+    assert(sprites[2].y - sprites[2].h / 2 <= -480, "the opponent ground reaches the lower edge")
+    eq(sprites[2].y + sprites[2].h / 2, 22, "the opponent horizon stays at its original height")
+    game.GetUICanvasSize = original_canvas
+    common.set_meadow_mode(stage, "battle", false, matchup, true)
+    eq(sprites[1].h, 760, "resizing back to 16:9 restores the original sky")
     common.set_meadow_mode(stage, "shop", false, matchup)
     assert(road.visible, "returning to the shop needs the original shelf road")
     for i, sprite in ipairs(sprites) do

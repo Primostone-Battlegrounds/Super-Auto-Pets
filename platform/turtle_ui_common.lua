@@ -356,6 +356,20 @@ function M.apply_9slice_plates(stage, stage2)
     apply(stage2 or M.get_overlay_stage(stage), M.STRETCH_PLATES_OVERLAY)
 end
 
+function M.canvas_half_size()
+    if not game or not game.GetUICanvasSize then return 640, 360 end
+    local width, height = game.GetUICanvasSize()
+    if not width or not height or width <= 0 or height <= 0 then return 640, 360 end
+    local scale = math.min(width / 1280, height / 720)
+    return width / (2 * scale), height / (2 * scale)
+end
+
+local function battle_extra_height(mode, solo)
+    if not solo or mode ~= "battle" then return 0 end
+    local _, half_height = M.canvas_half_size()
+    return half_height - 360
+end
+
 -- Unified MeadowBackdrop mode switcher (replaces legacy BattleRightBg, WoodShelfBg, ShopGrassFringeL/R).
 -- Modes: "lobby" (home parade road), "shop" (dual upper+lower roads + organic dark bush + wood battle sign),
 -- "battle" (single continuous road + 6 mowed grass bands / split-biome rocky crags).
@@ -429,7 +443,7 @@ local function pick_right_theme(seat)
     return (seat % 6 == 0) and RIGHT_SCENE_THEMES.cavern or RIGHT_SCENE_THEMES.desert
 end
 
-local function paint_right_scene(stage, road, theme)
+local function paint_right_scene(stage, road, theme, extra)
     -- The projected stage survives native wrappers being recreated across frames.
     local colours = theme and theme.sprites or nil
     local state = road_states[stage]
@@ -446,12 +460,14 @@ local function paint_right_scene(stage, road, theme)
         state = {original = original}
         road_states[stage] = state
     end
-    if state.colours == colours then return end
+    if state.colours == colours and state.extra == extra then return end
     for i, spec in ipairs(RIGHT_SCENE_SPRITES) do
         local node = M.opt_child(road, spec[1])
         local x, y, w, h, image, colour = table.unpack(state.original[i])
         if colours then
             x, y, w, h, image = table.unpack(spec, 2)
+            if i == 1 then h = h + 2 * extra end
+            if i == 2 then y, h = y - extra / 2, h + extra end
             colour = M.hex(colours[i])
         end
         node:SetAnchoredPosition(x, y)
@@ -459,14 +475,14 @@ local function paint_right_scene(stage, road, theme)
         node:SetImage(Enum.ImageSource.StaticReference, image)
         node.imageColor = colour
     end
-    state.colours = colours
+    state.colours, state.extra = colours, extra
     if not colours then road_states[stage] = nil end
 end
 -- END SOLO SINGLE ROOT
 
 local sign_states = setmetatable({}, {__mode = "k"})
 
-local function paint_battle_signs(stage, bg, scr, mode, naming, right_theme, bw)
+local function paint_battle_signs(stage, bg, scr, mode, naming, right_theme, bw, extra)
     local post = M.opt_child(bg, "SignBattlePost")
     local board = M.opt_child(bg, "SignBattleBoard")
     if not post and not board then return end
@@ -487,7 +503,7 @@ local function paint_battle_signs(stage, bg, scr, mode, naming, right_theme, bw)
     end
     if battle_reuse then
         if right_theme then
-            set_scene_sprite(post, 0, 0, 4, 760, 100001, M.hex(right_theme.seam, 120), 0)
+            set_scene_sprite(post, 0, 0, 4, 760 + 2 * extra, 100001, M.hex(right_theme.seam, 120), 0)
             set_scene_sprite(board, 355, 20, 190, 96, 105071, M.hex(right_theme.boulder, 255), 0)
         else
             set_scene_sprite(post, 0, -344, bw, 26, 100001, M.hex("#53A30C", 220), 0)
@@ -522,11 +538,12 @@ local BATTLE_EXTRA_STRIPES = {
     {"BottomBushR", -314, 24, "#368105", 225},
 }
 
-function M.set_meadow_mode(stage, scr, naming, battle)
+function M.set_meadow_mode(stage, scr, naming, battle, solo)
     local bg = stage and M.opt_child(stage, "SceneBg")
     if not bg then return end
     local mode = (scr == "shop") and "shop" or ((scr == "lobby") and "lobby" or "battle")
     local cfg = MEADOW_SHIFT[mode]
+    local extra = battle_extra_height(mode, solo)
 
     place_scene_band(bg, "Clouds", cfg.cloud_dy)
     place_scene_band(bg, "MountainRidge", cfg.mtn_dy)
@@ -540,7 +557,7 @@ function M.set_meadow_mode(stage, scr, naming, battle)
         local hud = battle and battle.hud_snapshot
         local seat = battle and battle.opponent_seat
         right_theme = scr == "battle" and hud and hud.mode == "solo_room" and pick_right_theme(seat) or nil
-        paint_right_scene(stage, lower, right_theme)
+        paint_right_scene(stage, lower, right_theme, extra)
         if right_theme then
             lower:SetAnchoredPosition(0, 0)
             if lower.SetLocalScale then lower:SetLocalScale(1, 1, 1) end
@@ -558,8 +575,8 @@ function M.set_meadow_mode(stage, scr, naming, battle)
             if sky.SetSizeDelta then sky:SetSizeDelta(bw, 260) end
             sky.imageColor = M.hex("#9CE8FE", 255)
         else
-            sky:SetAnchoredPosition(0, 140)
-            if sky.SetSizeDelta then sky:SetSizeDelta(bw, 440) end
+            sky:SetAnchoredPosition(0, 140 + extra / 2)
+            if sky.SetSizeDelta then sky:SetSizeDelta(bw, 440 + extra) end
             sky.imageColor = M.hex("#8CE2FC", 255)
         end
     end
@@ -568,8 +585,8 @@ function M.set_meadow_mode(stage, scr, naming, battle)
     if mb then
         local h = mode == "battle" and (cfg.meadow_h + 36) or cfg.meadow_h
         local my = mode == "battle" and (cfg.meadow_y - 18) or cfg.meadow_y
-        mb:SetAnchoredPosition(0, my)
-        if mb.SetSizeDelta then mb:SetSizeDelta(bw, h) end
+        mb:SetAnchoredPosition(0, my - extra / 2)
+        if mb.SetSizeDelta then mb:SetSizeDelta(bw, h + extra) end
     end
 
     local lip = M.opt_child(bg, "MeadowShadowLip")
@@ -638,7 +655,7 @@ function M.set_meadow_mode(stage, scr, naming, battle)
         end
     end
 
-    paint_battle_signs(stage, bg, scr, mode, naming, right_theme, bw)
+    paint_battle_signs(stage, bg, scr, mode, naming, right_theme, bw, extra)
 end
 
 function M.set_plate_image(node, image_id, color)
