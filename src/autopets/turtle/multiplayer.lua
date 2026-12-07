@@ -2,6 +2,8 @@ local rng = require("autopets.rng")
 local shop = require("autopets.turtle.shop")
 local bot = require("autopets.turtle.bot")
 local engine = require("autopets.turtle.engine")
+local board = require("autopets.turtle.board")
+local team_size = require("autopets.turtle.constants").TEAM_SIZE
 local copy = shop.copy
 local mp, pool, room = {}, {}, {}
 pool.__index, room.__index = pool, room
@@ -26,22 +28,24 @@ function mp.new_ghost_pool(seed, catalog)
 end
 
 local function ghost_team(team)
-    for _, pet in ipairs(team) do pet.cake_bonus = nil end
+    for slot = 1, team_size do
+        local pet = team[slot]
+        if pet then pet.cake_bonus = nil end
+    end
     return team
 end
 
 -- Only submit round snapshots and player IDs validated by the host.
 function pool:submit(round, team, meta)
     if meta == nil then meta = {} end
-    if not positive(round) or type(team) ~= "table" or not plain(team, {}) or #team < 1 or #team > 5
+    if not positive(round) or type(team) ~= "table" or not plain(team, {}) or board.count(team) == 0
         or type(meta) ~= "table" or not plain(meta, {}) or meta.player_id ~= nil and not player_id(meta.player_id) then
         return nil, "invalid_ghost"
     end
     for slot, pet in pairs(team) do
-        if not positive(slot) or slot > #team or type(pet) ~= "table" or type(pet.id) ~= "string"
+        if not board.valid_slot(slot) or type(pet) ~= "table" or type(pet.id) ~= "string"
             or pet.id == "" then return nil, "invalid_ghost" end
     end
-    for slot = 1, #team do if not team[slot] then return nil, "invalid_ghost" end end
     local entries = self.rounds[round] or {}
     local index = #entries + 1
     for i, entry in ipairs(entries) do
@@ -67,11 +71,38 @@ function pool:match(round, seed, exclude_player_id)
     return copy(entry.team), copy(entry.meta)
 end
 
-function pool:serialize() return {seed = self.seed, rounds = copy(self.rounds)} end
+function pool:serialize()
+    local rounds = {}
+    for round, entries in pairs(self.rounds) do
+        rounds[round] = {}
+        for i, entry in ipairs(entries) do
+            local team, slots = {}, {}
+            for slot = 1, team_size do
+                if entry.team[slot] then
+                    team[#team + 1], slots[#slots + 1] = copy(entry.team[slot]), slot
+                end
+            end
+            rounds[round][i] = {team = team, slots = slots, meta = copy(entry.meta)}
+        end
+    end
+    return {seed = self.seed, rounds = rounds}
+end
+
 function mp.deserialize(data, catalog)
     local result = mp.new_ghost_pool(data.seed, catalog)
     for round, entries in pairs(data.rounds) do
-        for _, entry in ipairs(entries) do assert(result:submit(round, entry.team, entry.meta)) end
+        for _, entry in ipairs(entries) do
+            local team = entry.team
+            if entry.slots then
+                team = {}
+                assert(#entry.slots == #entry.team, "invalid_ghost")
+                for i, slot in ipairs(entry.slots) do
+                    assert(board.valid_slot(slot) and not team[slot], "invalid_ghost")
+                    team[slot] = entry.team[i]
+                end
+            end
+            assert(result:submit(round, team, entry.meta))
+        end
     end
     return result
 end
@@ -232,7 +263,7 @@ function room:request(player, request)
     if request.sequence ~= seat.sequence + 1 then return nil, "invalid_sequence" end
     local ok, reason
     if name == "ready" then
-        if #seat.store.team == 0 then return nil, "empty_team" end
+        if board.count(seat.store.team) == 0 then return nil, "empty_team" end
         ok, reason = seat.store:finish_turn()
         seat.team = ok
     else
@@ -298,7 +329,7 @@ function room:advance_clock(now)
             expired = true
             if self.on_timeout == "bot_takeover" then
                 local team = seat.team or bot_turn(seat)
-                if team and #team > 0 then seat.team, seat.bot_controlled = team, true end
+                if team and board.count(team) > 0 then seat.team, seat.bot_controlled = team, true end
             end
             if not seat.bot_controlled then
                 forfeits[#forfeits + 1] = seat

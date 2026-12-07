@@ -3,6 +3,7 @@ package.path = "src/?.lua;src/?/init.lua;" .. package.path
 local catalog = require("autopets.turtle.catalog")
 local engine = require("autopets.turtle.engine")
 local shop = require("autopets.turtle.shop")
+local board = require("autopets.turtle.board")
 
 local function eq(actual, expected, label)
     assert(actual == expected, ("%s: expected %s, got %s"):format(
@@ -84,8 +85,12 @@ local function summoned(result, strike, id, count, level, attack, health, perk)
     local found = events(result, "summon", strike, id)
     eq(#found, count, id .. " summon count")
     for _, event in ipairs(found) do
-        local unit = event.board[event.side][event.slot]
-        eq(unit.uid, event.uid, "summon UID")
+        local unit
+        for _, candidate in ipairs(event.board[event.side]) do
+            if candidate.uid == event.uid then unit = candidate; break end
+        end
+        assert(unit, "missing summon UID")
+        eq(unit.slot, event.slot, "summon slot")
         eq(unit.level, level, "summon level")
         eq(unit.xp, ({0, 2, 5})[level], "summon XP")
         stats(unit, attack, health)
@@ -191,8 +196,9 @@ function pets.beaver(level)
     for _ = 1, 3 do add(store, "sloth") end
     assert(store:sell(1))
     local changed = 0
-    for _, unit in ipairs(store.team) do
-        if unit.attack ~= 1 then
+    for slot = 1, 5 do
+        local unit = store.team[slot]
+        if unit and unit.attack ~= 1 then
             stats(unit, 1 + level, 1)
             changed = changed + 1
         end
@@ -217,8 +223,9 @@ function pets.duck(level)
     assert(store:sell(1))
     for _, item in ipairs({ordinary, reward}) do
         local def = catalog.pet_by_id[item.id]
+        local slot = board.first_empty(store.team)
         assert(store:buy(1, nil, item == reward))
-        stats(store.team[#store.team], def.attack, def.health + level)
+        stats(store.team[slot], def.attack, def.health + level)
     end
 end
 
@@ -585,7 +592,7 @@ function pets.turtle(level)
     local granted = events(result, "perk", 1, "sloth")
     eq(#granted, level)
     for i, event in ipairs(granted) do
-        eq(event.slot, i)
+        eq(event.slot, i + 1)
         eq(event.board.player[i].perk, "melon")
     end
 end
@@ -900,7 +907,7 @@ function foods.sleeping_pill(level)
     local shark = add(store, "shark")
     feed(store, "sleeping_pill", 1)
     eq(store.gold, 9)
-    eq(#store.team, 3)
+    eq(board.count(store.team), 3)
     eq(store.team[1].id, "zombie_cricket")
     stats(store.team[1], level, level)
     eq(store.team[2].id, "bee")
@@ -1169,8 +1176,9 @@ edges["Canned Food stacks on rewards created before and after purchase"] = funct
         local def = catalog.pet_by_id[item.id]
         eq(def.tier, 5)
         eq(item.cost, 3)
+        local slot = board.first_empty(store.team)
         assert(store:buy(1, nil, true))
-        stats(store.team[#store.team], def.attack + 2, def.health + 2)
+        stats(store.team[slot], def.attack + 2, def.health + 2)
     end
     eq(store.gold, 4)
 end
@@ -1209,7 +1217,7 @@ edges["Pill revives Mushroom holder and preserves XP and spent charges"] = funct
     feed(store, "sleeping_pill", 1)
     local revived = store.team[1]
     eq(store.gold, 9)
-    eq(#store.team, 2)
+    eq(board.count(store.team), 2)
     assert(revived.uid ~= old.uid)
     stats(revived, 1, 1)
     eq(revived.level, 2)
@@ -1320,7 +1328,11 @@ edges["D02 Whale records the first swallow on the root and later ones in extra"]
         pet("whale", 1, 8), pet("tiger", 2)}, {plain(10, 50)})
     local swallows = events(result, "swallow", 0, "whale")
     eq(#swallows, 2)
-    local unit = swallows[2].board.player[swallows[2].slot - 1]
+    local unit
+    for _, candidate in ipairs(swallows[2].board.player) do
+        if candidate.uid == swallows[2].uid then unit = candidate; break end
+    end
+    assert(unit and unit.slot == swallows[2].slot)
     local payload = unit.swallowed
     eq(payload.id, "fish", "root swallow record")
     eq(payload.level, 1)

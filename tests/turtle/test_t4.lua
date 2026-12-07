@@ -285,11 +285,12 @@ test("Sleeping Pill applies Turtle's Melon and Deer summons a permanent Chili Bu
     assert(store:summon_shop("fish"))
     assert(store:add_food_offer("sleeping_pill"))
     assert(store:feed(2, 1))
-    eq(store.team[1].perk, "melon")
+    eq(store.team[1], nil)
     eq(store.team[2].perk, "melon")
+    eq(store.team[3].perk, "melon")
     assert(store:add_food_offer("sleeping_pill"))
-    assert(store:feed(2, 1))
-    local spawned = store.team[1]
+    assert(store:feed(2, 2))
+    local spawned = store.team[2]
     eq(spawned.id, "bus")
     eq(spawned.level, 1)
     eq(spawned.perk, "chili")

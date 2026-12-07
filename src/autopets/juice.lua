@@ -74,11 +74,20 @@ local function append(list, entry) list[#list + 1] = entry; return entry end
 local function x_at(side, slot) return (side == "player" and -1 or 1) * (50 + 100 * (slot - 1)) end
 local function index(board)
     local entries = {}
-    for _, side in ipairs(sides) do for slot, unit in ipairs(board[side] or {}) do
-        if unit.uid then entries[unit.uid] = {unit = unit, side = side, slot = slot, x = x_at(side, slot)} end
-    end end; return entries
+    for _, side in ipairs(sides) do
+        for i, unit in ipairs(board[side] or {}) do
+            local slot = unit.slot or i
+            if unit.uid then entries[unit.uid] = {unit = unit, side = side, slot = slot, x = x_at(side, slot)} end
+        end
+    end
+    return entries
 end
-local function locate(board, side, slot) return ((board[side] or {})[slot] or {}).uid end
+local function locate(board, side, slot)
+    if not side or not slot then return end
+    for i, unit in ipairs(board[side] or {}) do
+        if (unit.slot or i) == slot then return unit.uid end
+    end
+end
 local function delta(old, key, new) return old and old.unit[key] and new and new - old.unit[key] end
 local function shake_weight(loss, lethal, comfortable)
     local dmg = loss or 0
@@ -637,6 +646,8 @@ function M.compile(events, openingBoard, opts)
             else
                 last_faint_sound_at = at
             end
+        elseif a.kind == "advance" then
+            duration = cfg.shiftDur
         elseif a.kind == "result" then
             local kb_done = compute_max_kb_finish()
             if kb_done > at then at = kb_done end

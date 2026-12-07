@@ -83,6 +83,178 @@ end
 
 local tests = {}
 
+function tests.fixed_purchases()
+    local data = catalog({ant}, {apple})
+    for target = 1, 5 do
+        local store = load_module("shop").new(25, data)
+        assert(store:buy(1, target), "purchase into slot " .. target)
+        for slot = 1, 5 do
+            local unit = store.team[slot]
+            assert((unit ~= nil) == (slot == target), "purchase changed the requested slot")
+            if unit then assert(unit.slot == target) end
+        end
+    end
+end
+
+function tests.fixed_departures()
+    local pill = {id = "sleeping_pill", tier = 1, cost = 1}
+    local store = load_module("shop").new(25, catalog({ant}, {pill}))
+    for slot = 1, 3 do assert(store:buy(slot, slot)) end
+    local survivor = store.team[3]
+    assert(store:sell(1))
+    assert(not store.team[1] and store.team[3] == survivor and survivor.slot == 3,
+        "selling compressed the surviving pets")
+    assert(store:feed(1, 2))
+    assert(not store.team[2] and store.team[3] == survivor and survivor.slot == 3,
+        "a pill without a summon compressed the surviving pets")
+end
+
+function tests.fixed_drag_pairs()
+    local other = pet("other", 1, 3, 2)
+    local data = catalog({ant, other}, {apple})
+    local function store_with(id, slot, to)
+        local store = load_module("shop").new(25, data)
+        store.pets[1].id = "ant"
+        assert(store:buy(1, slot))
+        if id then
+            store.pets[2].id = id
+            assert(store:buy(2, to))
+        end
+        return store
+    end
+    for source = 1, 5 do
+        for target = 1, 5 do
+            local store = store_with(nil, source)
+            local unit, before = store.team[source], store:snapshot()
+            assert(store:move(source, target))
+            if source == target then
+                assert(equal(store:snapshot(), before), "dragging to self changed state")
+            else
+                assert(not store.team[source] and store.team[target] == unit and unit.slot == target)
+                store = store_with(other.id, source, target)
+                local left, right = store.team[source], store.team[target]
+                assert(store:move(source, target))
+                assert(store.team[source] == right and right.slot == source)
+                assert(store.team[target] == left and left.slot == target)
+                store = store_with(ant.id, source, target)
+                local receiver = store.team[target]
+                assert(store:merge(source, target))
+                assert(not store.team[source] and store.team[target] == receiver and receiver.slot == target)
+                assert(receiver.xp == 1 and receiver.level == 1)
+            end
+        end
+    end
+end
+
+function tests.sparse_snapshot_layouts()
+    local pill = {id = "sleeping_pill", tier = 1, cost = 1}
+    local data = catalog({ant}, {pill})
+    for mask = 0, 31 do
+        local store = load_module("shop").new(25, data)
+        store:add_gold(15)
+        local count = 0
+        for slot = 1, 5 do
+            if (mask & (1 << (slot - 1))) ~= 0 then
+                store.pets[1] = {id = ant.id, cost = 3}
+                assert(store:buy(1, slot))
+                store.team[slot].triggers_used = slot
+                count = count + 1
+            end
+        end
+        local allies, snap = store:allies(nil), store:snapshot()
+        assert(#allies == count)
+        local battle = assert(store:finish_turn())
+        for slot = 1, 5 do
+            local unit = store.team[slot]
+            if unit then
+                assert(unit.slot == slot and snap.team[slot] ~= unit and equal(snap.team[slot], unit))
+                assert(battle[slot] ~= unit and battle[slot].uid == unit.uid and battle[slot].slot == slot)
+                assert(battle[slot].attack == unit.attack and battle[slot].health == unit.health)
+                assert(battle[slot].triggers_used == 0 and unit.triggers_used == slot)
+            else
+                assert(not snap.team[slot] and not battle[slot])
+            end
+        end
+    end
+end
+
+function tests.fixed_merge_state()
+    local merge_pet = pet("merge_pet", 1, 4, 4, {"summoned", "buy", "level_up"}, function(ctx, unit, level, payload)
+        ctx:emit(payload.trigger, {uid = unit.uid, level = level})
+    end)
+    local other = pet("other", 1, 3, 2)
+    local reward = pet("reward", 2, 3, 3)
+    local data = catalog({merge_pet, other, reward}, {apple})
+    local store = load_module("shop").new(25, data)
+    store:add_gold(20)
+    local function stock(id)
+        store.pets[1] = {id = id, cost = 3}
+    end
+    for slot = 1, 5 do
+        stock(merge_pet.id)
+        assert(store:buy(1, slot))
+    end
+    local receiver, source = store.team[5], store.team[2]
+    receiver.level, receiver.xp, receiver.triggers_used, receiver.cake_bonus = 2, 2, 1, 2
+    source.level, source.xp, source.triggers_used, source.cake_bonus, source.perk = 2, 2, 3, 5, "cake"
+    store:buff(receiver, 0, 3)
+    store:buff(source, 5, 0)
+    store:buff(receiver, 1, 5, {temp = true})
+    store:buff(source, 6, 1, {temp = true})
+    local events = #store.events
+    assert(store:merge(2, 5))
+    assert(not store.team[2] and store.team[5] == receiver and receiver.slot == 5)
+    assert(receiver.base_atk == 10 and receiver.base_hp == 8)
+    assert(receiver.temp_atk == 6 and receiver.temp_hp == 5 and receiver.attack == 16 and receiver.health == 13)
+    assert(receiver.perk == "cake" and receiver.cake_bonus == 2 and receiver.triggers_used == 1)
+    assert(receiver.xp == 5 and receiver.level == 3 and #store.rewards == 1)
+    assert(#store.events == events + 1 and store.events[events + 1].type == "level_up")
+
+    stock(other.id)
+    assert(store:buy(1)) -- Omitted slot resolves to the first vacancy, here slot 2.
+    assert(store.team[2].id == other.id)
+    stock(other.id)
+    reject(store, "buy", 1, 5)
+    reject(store, "buy", 1, 5.0)
+    reject(store, "combine", 1, 5)
+    reject(store, "merge", 2, 5)
+    reject(store, "move", 2, 6)
+    stock(merge_pet.id)
+    local gold, rng_state = store.gold, store.rng.state
+    events = #store.events
+    assert(store:combine(1, 5)) -- Full board, including a max-level target.
+    assert(store.team[5] == receiver and receiver.slot == 5 and receiver.xp == 5)
+    assert(not store.pets[1] and store.gold == gold - 3 and store.rng.state == rng_state)
+    assert(#store.events == events + 1 and store.events[events + 1].type == "buy")
+    assert(store.events[events + 1].payload.uid == receiver.uid and store.events[events + 1].payload.level == 3)
+
+    local max_source, level_one = store.team[1], store.team[3]
+    max_source.level, max_source.xp, max_source.perk = 3, 5, "honey"
+    assert(store:merge(1, 3) and store.team[3] == level_one and level_one.level == 3 and level_one.xp == 5)
+    assert(store:merge(3, 5) and store.team[5] == receiver and receiver.perk == "cake" and receiver.xp == 5)
+    assert(store:merge(4, 5) and store.team[5] == receiver and receiver.xp == 5)
+end
+
+function tests.fixed_summon_chain()
+    local first = pet("first_token", nil, 1, 1)
+    local second = pet("second_token", nil, 2, 2)
+    local bee = pet("bee", nil, 1, 1)
+    local spawner = pet("spawner", 1, 2, 2, "faint", function(ctx, unit)
+        assert(ctx:summon_shop(first.id, unit.slot))
+        assert(ctx:summon_shop(second.id, unit.slot + 1))
+    end)
+    local pill = {id = "sleeping_pill", tier = 1, cost = 1}
+    local store = load_module("shop").new(25, catalog({ant, spawner}, {pill}, {first, second, bee}))
+    store.pets[1].id, store.pets[2].id, store.pets[3].id = spawner.id, ant.id, ant.id
+    for index = 1, 3 do assert(store:buy(index, index + 2)) end
+    store.team[3].perk = "honey"
+    local fourth, fifth = store.team[4], store.team[5]
+    assert(store:feed(1, 3))
+    assert(store.team[1].id == first.id and store.team[2].id == second.id and store.team[3].id == bee.id)
+    assert(store.team[4] == fourth and store.team[5] == fifth)
+    for slot = 1, 5 do assert(store.team[slot].slot == slot) end
+end
+
 function tests.economy()
     local store = load_module("shop").new(25, catalog({ant}, {apple}))
     local opening = store:snapshot()
@@ -90,7 +262,7 @@ function tests.economy()
     assert(#opening.pets == 3 and #opening.foods == 1)
     reject(store, "buy", 0, 1)
     reject(store, "buy", {}, 1)
-    reject(store, "buy", 1, 2)
+    reject(store, "buy", 1, 6)
     reject(store, "buy", 1, 1, "true")
     reject(store, "feed", 1, 1)
     reject(store, "freeze", "food", 1, 3)
@@ -113,7 +285,7 @@ function tests.economy()
     reject(store, "merge", 2, 2)
     assert(store:sell(2))
     local after_sale = store:snapshot()
-    assert(after_sale.gold == 1 and #after_sale.team == 2 and after_sale.team[2].slot == 2)
+    assert(after_sale.gold == 1 and not after_sale.team[2] and after_sale.team[3].slot == 3)
     local locked = assert(store:finish_turn())
     reject(store, "reroll")
     reject(store, "sell", 1)
@@ -378,7 +550,9 @@ function tests.arena()
 end
 
 local count = 0
-local names = {"economy", "experience", "shop_hooks", "food_effects", "trigger_limit", "arena"}
+local names = {"fixed_purchases", "fixed_departures", "fixed_drag_pairs", "sparse_snapshot_layouts",
+    "fixed_merge_state", "fixed_summon_chain", "economy", "experience", "shop_hooks", "food_effects",
+    "trigger_limit", "arena"}
 for _, name in ipairs(arg[1] and {arg[1]} or names) do
     tests[name]()
     count = count + 1

@@ -1,4 +1,6 @@
 local rng = require("autopets.rng")
+local Board = require("autopets.turtle.board")
+local TEAM_SIZE = require("autopets.turtle.constants").TEAM_SIZE
 local shop = {}
 shop.__index = shop
 local min, max = math.min, math.max
@@ -17,9 +19,6 @@ local function sync(unit)
     unit.health = clamp(unit.base_hp + unit.temp_hp)
     unit.max_health = unit.health
 end
-local function reindex(team)
-    for slot, unit in ipairs(team) do unit.slot = slot end
-end
 local function definition(self, id) return self.catalog.pet_by_id[id] or (self.catalog.token_by_id or {})[id] end
 local function unit_from(self, def, opts)
     local level = opts.level or 1
@@ -33,13 +32,14 @@ local function unit_from(self, def, opts)
 end
 function shop:allies(unit, include_self)
     local allies = {}
-    for _, ally in ipairs(self.team) do
-        if include_self or ally ~= unit then allies[#allies + 1] = ally end
+    for slot = 1, TEAM_SIZE do
+        local ally = self.team[slot]
+        if ally and (include_self or ally ~= unit) then allies[#allies + 1] = ally end
     end
     return allies
 end
-function shop:ahead(unit, n) return self.team[unit.slot - (n or 1)] end
-function shop:behind(unit, n) return self.team[unit.slot + (n or 1) - (live(self, unit) and 0 or 1)] end
+function shop:ahead(unit, n) return (Board.neighbor(self.team, unit.slot, -1, n)) end
+function shop:behind(unit, n) return (Board.neighbor(self.team, unit.slot, 1, n)) end
 function shop:random_allies(unit, n, exclude_self)
     local allies, selected = self:allies(unit, not exclude_self), {}
     if n >= #allies then return allies end
@@ -86,9 +86,14 @@ local function trigger(self, kind, candidates, payload, departed)
     payload = payload or {}
     payload.trigger = kind
     local attack, health = payload.attack, payload.health
-    for _, unit in ipairs(candidates) do
-        local def = definition(self, unit.id)
-        if def.shop_fn and listens(def.trigger, kind) then pending[#pending + 1] = unit end
+    local limit = candidates and #candidates or TEAM_SIZE
+    local units = candidates or self.team
+    for index = 1, limit do
+        local unit = units[index]
+        if unit then
+            local def = definition(self, unit.id)
+            if def.shop_fn and listens(def.trigger, kind) then pending[#pending + 1] = unit end
+        end
     end
     local root = self.trigger_count == nil
     if root then self.trigger_count = 0 end
@@ -128,20 +133,23 @@ function shop:add_xp(unit, amount)
             {subject = unit, target = unit, old_level = old_level, new_level = unit.level})
     end
 end
-local function insert(self, unit, position)
-    local slot = min(position or #self.team + 1, #self.team + 1)
-    table.insert(self.team, slot, unit)
-    if self._faint_anchor and slot <= self._faint_anchor.next_slot then
-        self._faint_anchor.next_slot = self._faint_anchor.next_slot + 1
-    end
-    reindex(self.team)
+local function arrival(self, unit)
     trigger(self, "summoned", {unit}, event(unit))
     trigger(self, "friend_summoned", self:allies(unit), event(unit))
     return unit
 end
 function shop:summon_shop(id, position, opts)
     local def = definition(self, id)
-    if def and #self.team < 5 then return insert(self, unit_from(self, def, opts or {}), position) end
+    if not def or not Board.first_empty(self.team) then return end
+    if not position then
+        local _, rear = Board.neighbor(self.team, TEAM_SIZE + 1, -1)
+        position = (rear or 0) + 1
+    end
+    local unit = unit_from(self, def, opts or {})
+    local slot = Board.insert(self.team, position, unit)
+    local anchor = self._faint_anchor
+    if anchor then anchor.next_slot = slot + 1 end
+    return arrival(self, unit)
 end
 local function discard_unfrozen(shelf, first)
     for slot = #shelf, first, -1 do
@@ -171,13 +179,16 @@ local function begin(self)
     self.tier = min(6, (self.round + 1) // 2)
     self.gold, self.events = 10, {}
     discard_unfrozen(self.rewards, 1)
-    for _, unit in ipairs(self.team) do
-        unit.temp_atk, unit.temp_hp, unit.triggers_used, unit.copied_id = 0, 0, 0, nil
-        sync(unit)
+    for slot = 1, TEAM_SIZE do
+        local unit = self.team[slot]
+        if unit then
+            unit.temp_atk, unit.temp_hp, unit.triggers_used, unit.copied_id = 0, 0, 0, nil
+            sync(unit)
+        end
     end
     refresh(self)
     self.phase = "preparation"
-    trigger(self, "start_of_turn", self.team)
+    trigger(self, "start_of_turn")
     return true
 end
 function shop.new(seed, catalog, opts)
@@ -211,14 +222,20 @@ end
 function shop:finish_turn()
     if self.phase ~= "preparation" then return nil, "wrong_phase" end
     return transact(self, function(store)
-        trigger(store, "end_of_turn", store.team)
-        for _, unit in ipairs(store.team) do
-            if unit.perk == "cake" then unit.cake_bonus = (unit.cake_bonus or 0) + 1
-            elseif unit.perk == "bread" then store:buff(unit, 0, 7, {temp = true}) end
+        trigger(store, "end_of_turn")
+        for slot = 1, TEAM_SIZE do
+            local unit = store.team[slot]
+            if unit then
+                if unit.perk == "cake" then unit.cake_bonus = (unit.cake_bonus or 0) + 1
+                elseif unit.perk == "bread" then store:buff(unit, 0, 7, {temp = true}) end
+            end
         end
         store.phase = "battle"
         local team = shop.copy(store.team)
-        for _, unit in ipairs(team) do unit.triggers_used = 0 end
+        for slot = 1, TEAM_SIZE do
+            local unit = team[slot]
+            if unit then unit.triggers_used = 0 end
+        end
         return team
     end)
 end
@@ -241,11 +258,12 @@ local function purchase(self, index, position, reward, combine)
     local item = at(shelf, index)
     if not item then return nil, "missing_offer" end
     if self.gold < item.cost then return nil, "insufficient_gold" end
-    local target = at(self.team, position)
-    if position == nil then position = #self.team + 1 end
+    if position == nil and not combine then position = Board.first_empty(self.team) end
+    local valid = Board.valid_slot(position)
+    local target = valid and self.team[position] or nil
     if combine then
         if not target or target.id ~= item.id then return nil, "invalid_merge" end
-    elseif #self.team == 5 or math.type(position) ~= "integer" or position < 1 or position > #self.team + 1 then
+    elseif not valid or target then
         return nil, "invalid_position"
     end
     local def = definition(self, item.id)
@@ -256,7 +274,9 @@ local function purchase(self, index, position, reward, combine)
         grow(self, {base_atk = atk, base_hp = hp, temp_atk = 0, temp_hp = 0}, target)
         self:add_xp(target, 1)
     else
-        target = insert(self, unit_from(self, def, {attack = atk, health = hp}), position)
+        target = unit_from(self, def, {attack = atk, health = hp})
+        self.team[position], target.slot = target, position
+        arrival(self, target)
     end
     trigger(self, "buy", {target}, event(target))
     trigger(self, "friend_bought", self:allies(target), event(target))
@@ -268,8 +288,7 @@ function actions.combine(self, index, position, reward) return purchase(self, in
 function actions.merge(self, from, to)
     local source, target = at(self.team, from), at(self.team, to)
     if not source or not target or source == target or source.id ~= target.id then return nil, "invalid_merge" end
-    table.remove(self.team, from)
-    reindex(self.team)
+    self.team[from] = nil
     grow(self, source, target)
     self:add_xp(target, source.xp + 1)
     return true
@@ -277,17 +296,19 @@ end
 function actions.sell(self, position)
     local unit = at(self.team, position)
     if not unit then return nil, "invalid_position" end
-    table.remove(self.team, position)
-    reindex(self.team)
+    self.team[position] = nil
     self.gold = self.gold + unit.level + (unit.cake_bonus or 0)
     trigger(self, "sell", {unit}, event(unit), true)
-    trigger(self, "friend_sold", self.team, event(unit))
+    trigger(self, "friend_sold", nil, event(unit))
     return true
 end
 function actions.move(self, from, to)
-    local left, right = at(self.team, from), at(self.team, to)
-    if not left or not right then return nil, "invalid_position" end
-    self.team[from], self.team[to], left.slot, right.slot = right, left, to, from
+    local source = at(self.team, from)
+    if not source or not Board.valid_slot(to) then return nil, "invalid_position" end
+    if from == to then return true end
+    local target = self.team[to]
+    self.team[from], self.team[to], source.slot = target, source, to
+    if target then target.slot = from end
     return true
 end
 function actions.freeze(self, kind, index, frozen)
@@ -302,16 +323,15 @@ function actions.reroll(self)
     if self.gold < 1 then return nil, "insufficient_gold" end
     self.gold = self.gold - 1
     refresh(self)
-    trigger(self, "roll", self.team)
+    trigger(self, "roll")
     return true
 end
 local random_targets = {salad_bowl = 2, sushi = 3, pizza = 2}
 function shop:faint(unit)
     if not live(self, unit) then return end
     local behind, survivors = self:behind(unit), self:allies(unit)
-    table.remove(self.team, unit.slot)
+    self.team[unit.slot] = nil
     unit.health = 0
-    reindex(self.team)
     local anchor = {next_slot = unit.slot}
     local prev_anchor = self._faint_anchor
     self._faint_anchor = anchor
@@ -333,7 +353,7 @@ function actions.feed(self, index, position)
     if self.gold < item.cost then return nil, "insufficient_gold" end
     local food, unit = self.catalog.food_by_id[item.id], at(self.team, position)
     local canned, count = food.id == "canned_food", random_targets[food.id]
-    if position ~= nil and not unit or not (canned or unit or count and #self.team > 0) then
+    if position ~= nil and not unit or not (canned or unit or count and Board.front(self.team)) then
         return nil, "invalid_position"
     end
     self.foods[index], self.gold = false, self.gold - item.cost
@@ -341,7 +361,7 @@ function actions.feed(self, index, position)
         attack = food.attack or 0, health = food.health or 0}
     if canned then return self:add_shop_buff(payload.attack, payload.health) end
     local targets = count and self:random_allies(nil, count) or {unit}
-    if payload.attack ~= 0 or payload.health ~= 0 then trigger(self, "before_food_apply", self.team, payload) end
+    if payload.attack ~= 0 or payload.health ~= 0 then trigger(self, "before_food_apply", nil, payload) end
     local xp = food.experience or food.xp or (food.id == "chocolate" and 1)
     for _, target in ipairs(targets) do
         self:buff(target, payload.attack, payload.health, {temp = food.temp})
@@ -351,7 +371,7 @@ function actions.feed(self, index, position)
     for _, target in ipairs(targets) do
         payload.subject, payload.target = target, target
         trigger(self, "eat_food", {target}, payload)
-        trigger(self, "friend_eats_food", self.team, payload)
+        trigger(self, "friend_eats_food", nil, payload)
         if food.id == "sleeping_pill" then self:faint(target) end
     end
     return true

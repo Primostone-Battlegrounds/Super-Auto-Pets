@@ -90,11 +90,10 @@ local function squirrel(ctx, _, level)
 end
 
 local function turtle(ctx, _, level)
-    local first = ctx:behind()
-    if not first then return end
-    local team = ctx.state.teams[first.side]
-    for slot = first.slot, math.min(first.slot + level - 1, #team) do
-        ctx:set_perk(team[slot], "melon")
+    for distance = 1, level do
+        local target = ctx:behind(distance)
+        if not target then return end
+        ctx:set_perk(target, "melon")
     end
 end
 
@@ -142,10 +141,7 @@ local function whale(ctx, pet, level)
     target.health = 0
     local hits = ctx.state.hits
     hits[#hits + 1] = {source = pet, target = target, fatal = true}
-    local event = ctx:emit("swallow", pet, {source_uid = pet.uid, target_uid = target.uid, release_level = level})
-    local team = event.board[target.side]
-    table.remove(team, target.slot)
-    for slot = target.slot, #team do team[slot].slot = slot end
+    ctx:emit("swallow", pet, {source_uid = pet.uid, target_uid = target.uid, release_level = level})
 end
 
 return {

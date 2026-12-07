@@ -51,6 +51,113 @@ local function encode(value)
 end
 
 local replay, milliseconds
+test("all five-slot layouts preserve their opening positions and advance in order", function()
+    for mask = 0, 31 do
+        local team, slots = {}, {}
+        for slot = 1, 5 do
+            if mask & (1 << (slot - 1)) ~= 0 then
+                team[slot] = pet("slot_" .. slot, slot, 7)
+                team[slot].uid = 100 + slot
+                slots[#slots + 1] = slot
+            end
+        end
+        local before = encode(team)
+        local result = resolve(team, {[5] = pet("foe", 1, 8)})
+        local opening = result.events[1].board
+        assert(#opening.player == #slots and opening.enemy[1].slot == 5, "opening snapshot dropped a slot")
+        for index, slot in ipairs(slots) do
+            local unit = opening.player[index]
+            assert(unit.slot == slot and unit.uid == 100 + slot and unit.attack == slot)
+        end
+        if #slots > 0 then
+            local advanced = assert(events(result, "advance")[1])
+            assert(advanced.strike == 0 and advanced.seq < events(result, "attack")[1].seq)
+            for index, slot in ipairs(slots) do
+                local unit = advanced.board.player[index]
+                assert(unit.slot == index and unit.uid == 100 + slot)
+            end
+        else
+            assert(result.outcome == "loss" and result.strikes == 0)
+        end
+        assert(encode(team) == before, "battle changed its input team")
+    end
+end)
+
+test("opening reactions revive their original slots before advancing once", function()
+    local observed
+    local catalog = {
+        sniper = ability("start_of_battle", function(ctx)
+            ctx:damage(ctx:first_enemy(), 20)
+        end),
+        observer = ability("start_of_battle", function(ctx, unit)
+            observed = {unit.slot, ctx:first_enemy().slot}
+        end),
+    }
+    local result = resolve({[2] = pet("sniper", 10, 5), [5] = pet("observer", 2, 5)},
+        {[4] = pet("victim", 1, 2, "mushroom")}, catalog)
+    local summon = assert(events(result, "summon")[1])
+    local advance = assert(events(result, "advance")[1])
+    assert(observed[1] == 5 and observed[2] == 4, "opening skill saw a compacted board")
+    assert(summon.slot == 4 and summon.strike == 0 and summon.seq < advance.seq)
+    assert(advance.board.enemy[1].uid == summon.uid and advance.board.enemy[1].slot == 1)
+    assert(result.strikes > 0, "opening window ended before the revival")
+end)
+
+test("opening double elimination is resolved only after pending revivals", function()
+    local catalog = {
+        both = ability("before_battle", function(ctx, unit)
+            ctx:damage(ctx:first_enemy(), 10)
+            ctx:damage(unit, 10)
+        end),
+    }
+    for _, perk in ipairs({false, "mushroom"}) do
+        local result = resolve({[4] = pet("both", 1, 5)}, {[5] = pet("victim", 1, 5, perk)}, catalog)
+        assert(#events(result, "faint") == 2)
+        assert(result.strikes == 0 and #events(result, "advance") == 0)
+        assert(result.outcome == (perk and "loss" or "draw"))
+        if perk then
+            local revived = result.remaining.enemy[1]
+            assert(revived.slot == 5 and revived.uid == events(result, "summon")[1].uid)
+        end
+    end
+end)
+
+test("Badger skips gaps and crosses to the opposing front only if it has no ally ahead", function()
+    local catalog = {
+        sniper = ability("start_of_battle", function(ctx)
+            for _, unit in ipairs(ctx:enemies()) do
+                if unit.id == "badger" then ctx:damage(unit, 20) end
+            end
+        end),
+    }
+    for _, def in ipairs(require("autopets.turtle.tiers.t3")) do catalog[def.id] = def end
+    for _, has_front in ipairs({false, true}) do
+        local own = {[3] = pet("badger", 6, 3), [5] = pet("rear", 1, 10)}
+        if has_front then own[1] = pet("front", 1, 10) end
+        local result = resolve(own, {[4] = pet("sniper", 12, 20), [5] = pet("enemy_rear", 2, 10)}, catalog)
+        local hits = events(result, "damage", function(e) return e.strike == 0 and e.source_id == "badger" end)
+        assert(#hits == 2 and hits[1].amount == 3 and hits[2].amount == 3)
+        assert(hits[1].id == (has_front and "front" or "sniper") and hits[1].slot == (has_front and 1 or 4))
+        assert(hits[2].id == "rear" and hits[2].slot == 5)
+    end
+end)
+
+test("rear faint summons keep order when their only remaining space is ahead", function()
+    local catalog = {
+        sniper = ability("start_of_battle", function(ctx)
+            ctx:damage(ctx:last_enemy(), 20)
+        end),
+    }
+    for _, def in ipairs(require("autopets.turtle.tiers.t3")) do catalog[def.id] = def end
+    local own = {[2] = pet("a", 1, 10), [3] = pet("b", 1, 10), [4] = pet("c", 1, 10), [5] = pet("sheep", 2, 2)}
+    local result = resolve(own, {pet("sniper", 12, 20)}, catalog)
+    local summons = events(result, "summon", function(e) return e.strike == 0 end)
+    assert(#summons == 2 and summons[1].slot == 5 and summons[2].slot == 5)
+    assert(summons[1].board.player[1].slot == 2, "first summon moved an unrelated ally")
+    local full = summons[2].board.player
+    assert(ids(full) == "a,b,c,ram,ram" and full[4].uid == summons[1].uid and full[5].uid == summons[2].uid)
+end)
+
 test("fixed seed produces byte-identical complete replay and leaves inputs intact", function()
     local player = {pet("ant", 3, 2, "honey"), pet("bear", 5, 9, "cake"), pet("tiger", 2, 4, nil, 2),
         pet("elf", 4, 4, "chili"), pet("hippo", 10, 10, "garlic")}
@@ -259,7 +366,7 @@ test("context positioning, selectors, transformation, swallow and replay payload
             assert(ctx:ahead().id == "front" and ctx:behind().id == "rear" and #ctx:allies() == 2)
             assert(ctx:first_enemy() == ctx:highest_hp_enemy() and ctx:last_enemy() == ctx:lowest_hp_enemy())
             local swallowed = ctx:swallow(ctx:ahead())
-            assert(swallowed.id == "front" and whale.slot == 1)
+            assert(swallowed.id == "front" and whale.slot == 2)
             local rear = ctx:behind()
             local uid = rear.uid
             ctx:emit("snipe", whale, {target = rear})

@@ -227,7 +227,7 @@ for level = 1, 3 do
             equal(ox.perk, "melon", "Ox equips Melon")
         end
         local team = assert(store:finish_turn())
-        equal(team[1].triggers_used, 0, "battle counter starts fresh")
+        equal(team[ox.slot].triggers_used, 0, "battle counter starts fresh")
         assert(store:advance_round())
         assert(store:summon_shop("fish", 1))
         feed(store, "sleeping_pill", 1)

@@ -1,10 +1,12 @@
 local shop = require("autopets.turtle.shop")
+local board = require("autopets.turtle.board")
+local team_size = require("autopets.turtle.constants").TEAM_SIZE
 local rng = require("autopets.rng")
 local run = {}
 run.__index = run
 local function prepare(self)
     local bot = self.bot
-    for slot = 1, math.min(#bot.pets, 5 - #bot.team) do bot:buy(slot) end
+    for slot = 1, math.min(#bot.pets, team_size - board.count(bot.team)) do bot:buy(slot) end
     local generated = assert(bot:finish_turn())
     local round, pool, matched = self.shop.round, self.ghosts
     if type(pool.match) == "function" then
@@ -14,7 +16,10 @@ local function prepare(self)
         if bucket and #bucket > 0 then matched = bucket[self.ghost_rng:int(1, #bucket)] end
     end
     self.opponent = matched and shop.copy(matched) or generated
-    for _, unit in ipairs(self.opponent) do unit.side = "enemy" end
+    for slot = 1, team_size do
+        local unit = self.opponent[slot]
+        if unit then unit.side = "enemy" end
+    end
     self.phase, self.battle = "preparation", nil
 end
 function run.new(seed, catalog, engine_mod, opts)
@@ -35,7 +40,7 @@ end
 function run:shop_action(name, ...) return self.shop:apply_action(name, ...) end
 function run:submit()
     if self.phase ~= "preparation" then return nil, "wrong_phase" end
-    if #self.shop.team == 0 then return nil, "empty_team" end
+    if board.count(self.shop.team) == 0 then return nil, "empty_team" end
     local team, reason = self.shop:finish_turn()
     if not team then return nil, reason end
     self.battle = self.engine.resolve(team, self.opponent, self.battle_rng:next(), self.shop.catalog)

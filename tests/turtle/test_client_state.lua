@@ -405,13 +405,14 @@ function tests.special_foods_pill_and_group()
         error("food offer not found: " .. id)
     end
     local pill_slot = add_food_slot("sleeping_pill", 1)
-    local count_before = #shop.team
+    local pill_target_uid, survivor_uid = shop.team[1].uid, shop.team[2].uid
     c:drain_feedback()
     assert(c:feed_food(pill_slot, 1))
     local evs = c:drain_feedback()
     assert(has_feedback(evs, "feed") and has_feedback(evs, "faint"), "sleeping pill must emit feed + faint feedback")
-    -- Sleeping pill faints target (cricket may summon zombie_cricket, otherwise team shrinks)
-    assert(shop.team[1] ~= nil or count_before == 1)
+    -- The consumer leaves its original slot and can only be replaced by a legal summon.
+    assert(not shop.team[1] or shop.team[1].uid ~= pill_target_uid)
+    assert(shop.team[2] and shop.team[2].uid == survivor_uid, "pill must preserve the remaining slot")
 
     -- Test canned_food (no target needed) & salad_bowl (auto random targets via double-click or nil target)
     local canned_slot = add_food_slot("canned_food", 1)
@@ -420,7 +421,6 @@ function tests.special_foods_pill_and_group()
     assert(shop.shop_buff_atk == buff_before + 1)
 
     local salad_slot = add_food_slot("salad_bowl", 1)
-    if #shop.team == 0 then assert(c:buy_pet(3)) end
     -- Double click auto-target food to auto-apply
     assert(c:click_shop_slot("food", salad_slot))
     assert(c:click_shop_slot("food", salad_slot))
@@ -711,7 +711,7 @@ function tests.p5a_polish_regressions()
     assert(c:return_to_lobby() and c:view_model().screen == "lobby" and c:can_continue() == true)
     assert(c:continue_match() and c:view_model().screen == "battle", "continue_match must resume active battle")
 
-    -- (c) P0-2: team-to-team drag with prefer_merge merges < Lv3, and swaps cleanly when target is Lv3
+    -- (c) P0-2: team-to-team drag merges same species and preserves the target UID at Lv3
     local c2 = client_mod.new({seed = 55})
     assert(c2:start_mode("arena", {seed = 55}))
     local shop = c2.session.run.shop
@@ -721,10 +721,11 @@ function tests.p5a_polish_regressions()
     assert(has_feedback(c2:drain_feedback(), "merge") ~= nil, "same-species drag < Lv3 must merge")
     assert(#shop.team == 1 and shop.team[1].xp == 1)
     shop.team[1].level, shop.team[1].xp = 3, 5
+    local max_level_uid = shop.team[1].uid
     shop:summon_shop("ant", 2)
-    assert(c2:drop_shop_item("team", 2, "team", 1, {prefer_merge = true}))
-    assert(has_feedback(c2:drain_feedback(), "swap") ~= nil, "same-species drag onto Lv3 must swap instead of error")
-    assert(#shop.team == 2 and shop.team[2].level == 3)
+    assert(c2:drop_shop_item("team", 2, "team", 1))
+    assert(has_feedback(c2:drain_feedback(), "merge") ~= nil, "same-species drag onto Lv3 must merge")
+    assert(shop.team[1].uid == max_level_uid and shop.team[1].level == 3 and shop.team[2] == nil)
 
     -- (d) P0-1: token art fallback when requested as "pet" + rim-skip keeps layers within pool cap (35L v4 / 44L v5)
     local lookup = common.make_sticker_lookup(art_turtle)
@@ -1070,7 +1071,7 @@ tests.ws1_coach_and_tooltip_polish = function()
     local c_empty_pets = client_mod.new({seed = 23})
     assert(c_empty_pets:start_mode("arena"))
     assert(c_empty_pets:buy_pet(1, 1) and c_empty_pets:buy_pet(2, 2) and c_empty_pets:buy_pet(3, 3))
-    assert(c_empty_pets:sell_pet(1) and c_empty_pets:sell_pet(1) and c_empty_pets:sell_pet(1))
+    assert(c_empty_pets:sell_pet(1) and c_empty_pets:sell_pet(2) and c_empty_pets:sell_pet(3))
     local vm_ep = c_empty_pets:view_model()
     assert(vm_ep.shop.team_size == 0 and vm_ep.shop.gold >= 4)
     for _, o in ipairs(vm_ep.shop.pets) do assert(o.empty == true) end
