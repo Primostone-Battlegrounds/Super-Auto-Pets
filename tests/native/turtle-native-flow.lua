@@ -10,6 +10,37 @@ local STANDINGS = "Stage2/StandingsTable/"
 local CODEX_TABS = "Stage2/PetpediaFront/CodexTabs/"
 local CODEX_GRID = "Stage2/PetpediaFront/CodexGrid/"
 
+-- Read emitted ARGB, including dynamic fill/ink writes made after the page bank was projected.
+local function luminance(argb)
+    local function linear(shift)
+        local channel = ((argb >> shift) & 255) / 255
+        return channel <= 0.04045 and channel / 12.92 or ((channel + 0.055) / 1.055) ^ 2.4
+    end
+    return 0.2126 * linear(16) + 0.7152 * linear(8) + 0.0722 * linear(0)
+end
+
+local function lobby_contrast(visible, resumed)
+    local function check(key, part, icon)
+        local face = visible(LOBBY .. key .. "Bg").imageColor
+        local node = visible(LOBBY .. part)
+        local ink = icon and node.imageColor or node.fontColor
+        assert((face >> 24 & 255) == 255 and (ink >> 24 & 255) == 255, part .. " must be opaque")
+        local a, b = luminance(face), luminance(ink)
+        local ratio = (math.max(a, b) + 0.05) / (math.min(a, b) + 0.05)
+        assert(ratio >= (icon and 3 or 4.5), string.format("%s on %s: %.2f:1", part, key, ratio))
+    end
+    for _, key in ipairs({"BtnArena", "BtnRoom", "BtnCodex", "BtnSettings", "BtnGuide", "BtnExit"}) do
+        check(key, key .. "Label")
+    end
+    if resumed then
+        check("BtnContinue", "BtnContinueLabel")
+        check("BtnAbandon", "BtnAbandonLabel")
+    end
+    for _, key in ipairs({"BtnArena", "BtnSettings", "BtnExit"}) do check(key, key .. "Icon", true) end
+    check("BtnRoom", "LobbyIcons/BtnRoomIcon", true)
+    check("BtnCodex", "LobbyIcons/BtnCodexIcon", true)
+end
+
 local function play_mode(new_context, mode, lobby_hit)
     local context = new_context(7)
     context.env.OnStart()
@@ -83,6 +114,7 @@ local function play_mode(new_context, mode, lobby_hit)
         return sent
     end
 
+    lobby_contrast(visible, false)
     visible(LOBBY .. "BtnExitLabel")
     local function gold(amount)
         assert(tonumber(text(HUD .. "GoldVal")) == amount and view().shop.gold == amount,
@@ -438,6 +470,7 @@ local function play_mode(new_context, mode, lobby_hit)
     round(2)
     tap(HUD .. "BtnLobbyHit")
     tap(OVERLAY .. "BtnConfirmHit")
+    lobby_contrast(visible, true)
     text(LOBBY .. "BtnContinueLabel")
     tap(LOBBY .. lobby_hit)
     assert(text(OVERLAY .. "ModalTitle") == "放弃本局")
