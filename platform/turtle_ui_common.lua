@@ -553,6 +553,18 @@ function M.set_btn_vis(parent, prefix, on)
     end
     M.set_vis(M.opt_child(parent, prefix .. "Hit"), on)
 end
+M.FLAT_DOUBLE_BUTTONS = {
+    BtnReroll = true, BtnCtxAction = true, BtnBattle = true, NameCommit = true,
+    BtnCodex = true, BtnStandings = true, BtnSettings = true, BtnLobby = true,
+}
+M.FLAT_DOUBLE_HOVER_DY = 7
+local flat_btn_state = {}
+
+local function is_flat_double(parent, prefix)
+    return M.FLAT_DOUBLE_BUTTONS[prefix] == true
+        and (not parent or (parent.name ~= "LobbyFront" and M.opt_child(parent, prefix .. "Shine") == nil))
+end
+
 function M.set_btn_pos(parent, prefix, x, y, h)
     local rim = M.opt_child(parent, prefix .. "Rim")
     local lip = M.opt_child(parent, prefix .. "Lip")
@@ -563,7 +575,7 @@ function M.set_btn_pos(parent, prefix, x, y, h)
     local hit_n = M.opt_child(parent, prefix .. "Hit")
     if rim then rim:SetAnchoredPosition(x, y) end
     if lip then lip:SetAnchoredPosition(x, y) end
-    if bg then bg:SetAnchoredPosition(x, y + ((rim and not M.FLAT_DOUBLE_BUTTONS[prefix]) and 2 or 0)) end
+    if bg then bg:SetAnchoredPosition(x, y + ((rim and not is_flat_double(parent, prefix)) and 2 or 0)) end
     if shine then shine:SetAnchoredPosition(x, y + math.floor((h or 48) / 2) - 9) end
     if ico then ico:SetAnchoredPosition(x, y) end
     if lbl then lbl:SetAnchoredPosition(x, y + 1) end
@@ -588,13 +600,6 @@ function M.set_btn_rect(parent, prefix, x, y, w, h)
     M.set_btn_pos(parent, prefix, x, y, h)
     M.set_btn_size(parent, prefix, w, h)
 end
-
-M.FLAT_DOUBLE_BUTTONS = {
-    BtnReroll = true, BtnCtxAction = true, BtnBattle = true, NameCommit = true,
-    BtnCodex = true, BtnStandings = true, BtnSettings = true, BtnLobby = true,
-}
-M.FLAT_DOUBLE_HOVER_DY = 7
-local flat_btn_state = {}
 
 local function set_node_box(node, x, y, w, h)
     if not node then return end
@@ -624,7 +629,7 @@ function M.apply_btn_style(parent, prefix, fill, ink)
     local is_primary = fill == h(t.orange_primary) or fill == h(t.cta_battle_coach)
     if bg then bg.imageColor = fill
     elseif lbl then pcall(function() lbl.bgColor = fill end) end
-    if M.FLAT_DOUBLE_BUTTONS[prefix] then
+    if is_flat_double(parent, prefix) then
         local ok = is_primary or fill == h(t.orange_flat)
         flat_btn_state[prefix] = ok and {fill = fill, ink = ink} or nil
         local rim = c(parent, prefix .. "Rim")

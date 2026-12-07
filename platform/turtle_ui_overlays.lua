@@ -412,13 +412,13 @@ local function render_standings_table(stage, rows, opts)
                 -- END SOLO SINGLE ROOT
             end
             if heart then
-                if Enum and Enum.ImageType then pcall(function() heart.imageType = Enum.ImageType.Basic end) end
                 if eliminated and heart.SetImage and Enum and Enum.ImageSource then
                     heart:SetImage(Enum.ImageSource.StaticReference, common.ICON_ID.skull)
                     heart.imageColor = C_TEXT_OUT
                 else
                     common.apply_heart_sprite(heart, true)
                 end
+                if Enum and Enum.ImageType then pcall(function() heart.imageType = Enum.ImageType.Basic end) end
             end
             if life then
                 local label = eliminated and "已淘汰" or tostring(r.lives or "—")
@@ -448,6 +448,8 @@ local function render_standings_table(stage, rows, opts)
                 vis(self_badge, true)
             end
         end
+        set_rect(heart, 198, y, 22, 22)
+        set_rect(win_mark, 111, y, 22, 22)
         -- BEGIN SOLO SINGLE ROOT
         standings_row_layout(y, opts.inline and INLINE_COLUMNS or MODAL_COLUMNS, rank, name, heart, life, win_mark, wins)
         -- END SOLO SINGLE ROOT
@@ -1337,11 +1339,11 @@ local function style_modal_box(ov, w, h, header_h, bordered)
     if hbg then
         if bordered then
             set_rect(hbg, 0, 0, w - 10, h - 10)
-            hbg.imageColor = C_PARCHMENT
+            common.set_plate_image(hbg, common.ICON_ID.rounded_plate, C_PARCHMENT)
             place_overlay_plate(ov, 1, 0, hy - 2, w - 10, hh - 4, nil, C_MODAL_HEADER)
         else
             set_rect(hbg, 0, hy, w, hh)
-            hbg.imageColor = C_MODAL_HEADER
+            common.set_plate_image(hbg, common.ICON_ID.rounded_plate, C_MODAL_HEADER)
         end
         ivis(hbg, true)
     end
