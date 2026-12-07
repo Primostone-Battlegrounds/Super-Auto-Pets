@@ -4,12 +4,16 @@ local function boar(ctx, pet, level)
     ctx:buff(pet, 4 * level, 2 * level)
 end
 
+local function cat_ready(_, pet)
+    return pet.triggers_used < 2
+end
+
 local function cat(ctx, pet, _, payload)
     -- The shop stops dispatching once a handler changes the food's stat payload.
     -- Resolve all eligible Cats together so each contributes its level once.
     local multiplier = 1
     for _, ally in ipairs(ctx:allies(pet, true)) do
-        if ally.id == "cat" and ally.triggers_used < 2 then
+        if ally.id == "cat" and cat_ready(ctx, ally) then
             ally.triggers_used = ally.triggers_used + 1
             multiplier = multiplier + ally.level
         end
@@ -18,8 +22,11 @@ local function cat(ctx, pet, _, payload)
     payload.health = payload.health * multiplier
 end
 
+local function dragon_ready(_, pet)
+    return pet.triggers_used < 4
+end
+
 local function dragon(ctx, pet, level)
-    if pet.triggers_used >= 4 then return end
     pet.triggers_used = pet.triggers_used + 1
     for _, ally in ipairs(ctx:allies(pet)) do
         ctx:buff(ally, level, level)
@@ -41,7 +48,6 @@ end
 
 local function shop_fly(ctx, pet, level, payload)
     local fainted = payload.subject
-    if not can_summon_fly(pet, fainted) then return end
     local position = payload.fly_position or fainted.slot
     if not payload.fly_position then
         local replacement = ctx.team[position]
@@ -54,6 +60,10 @@ local function shop_fly(ctx, pet, level, payload)
         pet.triggers_used = pet.triggers_used + 1
         payload.fly_position = position + 1
     end
+end
+
+local function shop_fly_ready(ctx, pet, payload)
+    return can_summon_fly(pet, payload.subject) and B.first_empty(ctx.team) ~= nil
 end
 
 local function fly_ready(state, pet, target)
@@ -138,20 +148,20 @@ return {
     },
     {
         id = "cat", name = "猫", en_name = "Cat", tier = 6, attack = 4, health = 5,
-        trigger = "before_food_apply", shop_fn = cat,
+        trigger = "before_food_apply", shop_fn = cat, shop_ready = cat_ready,
         desc = {"食物的直接攻血效果 ×2，每轮限 2 次。", "食物的直接攻血效果 ×3，每轮限 2 次。",
             "食物的直接攻血效果 ×4，每轮限 2 次。"},
     },
     {
         id = "dragon", name = "龙", en_name = "Dragon", tier = 6, attack = 3, health = 8,
-        trigger = "buy_tier1_pet", shop_fn = dragon,
+        trigger = "buy_tier1_pet", shop_fn = dragon, shop_ready = dragon_ready,
         desc = {"购买 Tier 1 宠物时，其他友军各 +1/+1，每轮限 4 次。",
             "购买 Tier 1 宠物时，其他友军各 +2/+2，每轮限 4 次。",
             "购买 Tier 1 宠物时，其他友军各 +3/+3，每轮限 4 次。"},
     },
     {
         id = "fly", name = "苍蝇", en_name = "Fly", tier = 6, attack = 4, health = 4,
-        trigger = "friend_faints", ready = fly_ready, fn = fly, shop_fn = shop_fly,
+        trigger = "friend_faints", ready = fly_ready, fn = fly, shop_fn = shop_fly, shop_ready = shop_fly_ready,
         desc = {"友军阵亡后原位召唤 4/4 僵尸苍蝇，每轮、每战各限 3 次。",
             "友军阵亡后原位召唤 8/8 僵尸苍蝇，每轮、每战各限 3 次。",
             "友军阵亡后原位召唤 12/12 僵尸苍蝇，每轮、每战各限 3 次。"},

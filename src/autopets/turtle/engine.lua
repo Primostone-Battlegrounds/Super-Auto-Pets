@@ -133,14 +133,17 @@ function ctx:summon(id, attack, health, level)
     S.place(s, source.side, index, slot, pet)
     self.last_summon = pet
     S.emit(s, "summon", pet, {source_uid = source.uid, attack = pet.attack, health = pet.health})
-    local batch = Q.add(s, nil, pet, "summoned", pet)
+    local arrival = Q.add(s, nil, pet, "summoned", pet)
+    local friends, opponents
     for i = 1, C.TEAM_SIZE do
         local ally = team[i]
-        if ally ~= pet then batch = Q.add(s, batch, ally, "friend_summoned", pet) end
+        if ally ~= pet then friends = Q.add(s, friends, ally, "friend_summoned", pet) end
     end
     local enemies = s.teams[C.OPPONENT[pet.side]]
-    for i = 1, C.TEAM_SIZE do batch = Q.add(s, batch, enemies[i], "enemy_summoned", pet) end
-    if batch then Q.run(s, batch) end
+    for i = 1, C.TEAM_SIZE do opponents = Q.add(s, opponents, enemies[i], "enemy_summoned", pet) end
+    if arrival then Q.run(s, arrival) end
+    if friends then Q.run(s, friends) end
+    if opponents then Q.run(s, opponents) end
     return pet
 end
 function ctx:swallow(target)
