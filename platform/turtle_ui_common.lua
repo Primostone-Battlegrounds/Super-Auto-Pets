@@ -119,6 +119,26 @@ M.THEME = {
     heart_on = "#E53535",
     heart_off = "#9E9386",
     scrim = "#122A14",
+    battle_vs_left_ink = "#007CC4",
+    battle_vs_right_ink = "#DC4A0A",
+    settle_scrim = "#07131E",
+    settle_navy = "#0E2638",
+    settle_drawer = "#0B1F32",
+    settle_header = "#123A5C",
+    settle_pill = "#173A56",
+    settle_slot_empty = "#0B1D2E",
+    settle_btn_sec = "#1B4970",
+    settle_btn_azure = "#1B7CC4",
+    settle_sub_text = "#B8D6EE",
+    row_self_sap = "#FF6900",
+    row_self_badge = "#C44B00",
+    row_alive_sap = "#1B8AE6",
+    row_alive_badge = "#12538C",
+    row_out_sap = "#455463",
+    row_out_badge = "#2F3B47",
+    row_out_ink = "#C8D4E0",
+    tier_unlock_glow = "#00E5FF",
+    tier_unlock_scrim = "#060D14",
 }
 
 M.PERK_ICON_ID = {
@@ -554,7 +574,7 @@ function M.set_btn_vis(parent, prefix, on)
     M.set_vis(M.opt_child(parent, prefix .. "Hit"), on)
 end
 M.FLAT_DOUBLE_BUTTONS = {
-    BtnReroll = true, BtnCtxAction = true, BtnBattle = true, NameCommit = true,
+    BtnReroll = true, BtnCtxAction = true, BtnBattle = true, NameCommit = true, BtnNextRound = true,
     BtnCodex = true, BtnStandings = true, BtnSettings = true, BtnLobby = true,
 }
 M.FLAT_DOUBLE_HOVER_DY = 7
@@ -588,6 +608,18 @@ function M.set_btn_size(parent, prefix, w, h)
     local shine = M.opt_child(parent, prefix .. "Shine")
     local lbl = M.opt_child(parent, prefix .. "Label")
     local hit_n = M.opt_child(parent, prefix .. "Hit")
+    if is_flat_double(parent, prefix) then
+        local bw = h <= 64 and 3 or 4
+        local rim_w, rim_h = w + 2, h + 2
+        local lip_w, lip_h = rim_w - bw * 2, rim_h - bw * 2
+        local face_w, face_h = lip_w - bw * 2, lip_h - bw * 2
+        if rim and rim.SetSizeDelta then rim:SetSizeDelta(rim_w, rim_h) end
+        if lip and lip.SetSizeDelta then lip:SetSizeDelta(lip_w, lip_h) end
+        if bg and bg.SetSizeDelta then bg:SetSizeDelta(face_w, face_h) end
+        if lbl and lbl.SetSizeDelta then lbl:SetSizeDelta(math.max(40, w - 16), math.max(34, h - 4)) end
+        if hit_n and hit_n.SetSizeDelta then hit_n:SetSizeDelta(w, h) end
+        return
+    end
     if rim and rim.SetSizeDelta then rim:SetSizeDelta(w, h) end
     if lip and lip.SetSizeDelta then lip:SetSizeDelta(w - 6, h - 6) end
     if bg and bg.SetSizeDelta then bg:SetSizeDelta(rim and w - 8 or w, rim and h - 13 or h) end

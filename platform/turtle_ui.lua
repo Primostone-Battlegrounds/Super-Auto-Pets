@@ -455,6 +455,7 @@ local FLAT_SHOP_HITS = {
     ["ShopFront/BtnCtxActionHit"] = "BtnCtxAction",
     ["ShopFront/BtnBattleHit"] = "BtnBattle",
     ["Overlays/NameCommitHit"] = "NameCommit",
+    ["SettlementFront/BtnNextRoundHit"] = "BtnNextRound",
 }
 
 local function clear_button_hover(path)
@@ -677,7 +678,7 @@ local function project(vm)
     elseif scr == "settlement" then
         local scrim = common.opt_child(stage, "ModalScrim")
         if scrim and not ov_open then
-            common.set_plate_image(scrim, common.ICON_ID.rect, common.hex(common.THEME.scrim, 133))
+            common.set_plate_image(scrim, common.ICON_ID.rect, common.hex(common.THEME.settle_scrim, 212))
             scrim:SetAnchoredPosition(0, 0); scrim:SetSizeDelta(1760, 760)
             common.set_vis(scrim, true)
         end

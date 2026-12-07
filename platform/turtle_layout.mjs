@@ -216,7 +216,7 @@ function buildBases(soloPresentation) {
 
   // SettlementBase sits in Group 1 BELOW PortraitPool so 44L/20L lineup animals render cleanly ON TOP of card paper!
   const settlementBase = container('SettlementBase', [0, 0], [1280, 720], [
-    img('CardPaper', [0, 0], [820, 562], PALETTE.parchmentCard, IMG.parchment),
+    img('CardPaper', [0, 0], [820, 562], PALETTE.settleNavy, IMG.roundedPlate),
     img('HeaderRibbon', [0, 280], [380, 58], PALETTE.actionGold, IMG.roundedPlate),
     img('EmblemIcon', [0, 168], [64, 64], '#FFFFFF', IMG.winMark),
   ], { visible: false, active: false });
@@ -596,33 +596,47 @@ function buildShopDetail() {
 }
 
 function buildSettlementFront(inlineResults) {
+  const settleFlat = {
+    flatDouble: true,
+    rimImage: IMG.roundedPlateMd,
+    lipImage: IMG.smallRoundedSquare,
+    bgImage: IMG.roundedPlateXs,
+    spriteMargin: 2,
+    whiteBorder: 3,
+    blackBorder: 3,
+  };
   return container('SettlementFront', [0, 0], [1280, 720], [
-    txt('ModeBadge', [0, 214], [360, 38], '单人竞技场 第 1 轮', 18, PALETTE.inkMuted, {
+    txt('ModeBadge', [0, 214], [360, 38], '单人竞技场 第 1 轮', 18, PALETTE.creamText, {
       outline: false,
     }),
     txt('ResultTitle', [0, 280], [640, 68], '本轮胜利！', 36, PALETTE.titleGold, {
       outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 0.95,
     }),
-    txt('SubtitleText', [0, 148], [560, 34], '', 16, PALETTE.inkMuted),
-    txt('LifeCount', [0, 102], [94, 34], '', 17, PALETTE.inkText, { visible: false }),
-    ...(inlineResults ? [txt('StandingsHeading', [-385, 244], [390, 48], '', 22, PALETTE.inkText,
+    txt('SubtitleText', [0, 148], [560, 34], '', 16, PALETTE.settleSubText),
+    txt('LifeCount', [0, 102], [94, 34], '', 17, PALETTE.creamText, { visible: false }),
+    ...(inlineResults ? [txt('StandingsHeading', [-385, 244], [390, 48], '', 22, PALETTE.creamText,
       { visible: false, bold: true })] : []),
 
-    img('WinIcon', [-212, 136], [28, 28], PALETTE.orangeInk, IMG.winMark),
+    img('WinIcon', [-212, 136], [28, 28], '#FFFFFF', IMG.winMark),
     img('RoundIcon', [104, 136], [24, 24], '#FFFFFF', IMG.hourglass),
 
-    ...btnSecondary('BtnReplay', [-244, -220], [166, 56], '回看战斗', 18),
-    img('BtnReplayIcon', [-297, -220], [20, 20], PALETTE.orangeInk, IMG.replayIcon),
-    ...btnOrange('BtnNextRound', [0, -220], [282, 58], '下一轮', 22, {
-      highlight: true, textColour: inlineResults ? PALETTE.shopActionInk : undefined,
+    ...btnSecondary('BtnReplay', [-244, -220], [166, 56], '回看战斗', 18, {
+      plateTint: PALETTE.settleBtnSec, textColour: PALETTE.creamText,
+    }),
+    img('BtnReplayIcon', [-297, -220], [20, 20], PALETTE.creamText, IMG.replayIcon),
+    ...btnOrange('BtnNextRound', [0, -220], [282, 58], '下一轮', 24, {
+      ...settleFlat, textColour: PALETTE.shopActionInk,
     }),
     ...btnSecondary('BtnFastForward', [0, -144], [268, 48], '快进查看房间最终排行', 16, {
+      plateTint: PALETTE.settleBtnAzure, textColour: PALETTE.creamText,
       bgOpts: { visible: false, active: false },
       txtOpts: { visible: false, active: false },
       hitOpts: { visible: false, active: false },
     }),
-    ...btnSecondary('BtnToLobby', [244, -220], [166, 56], '返回大厅', 18),
-    img('BtnToLobbyIcon', [191, -220], [20, 20], PALETTE.inkText, IMG.shopStall),
+    ...btnSecondary('BtnToLobby', [244, -220], [166, 56], '返回大厅', 18, {
+      plateTint: PALETTE.settleBtnSec, textColour: PALETTE.creamText,
+    }),
+    img('BtnToLobbyIcon', [191, -220], [20, 20], PALETTE.creamText, IMG.shopStall),
   ], { visible: false, active: false });
 }
 

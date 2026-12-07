@@ -249,6 +249,7 @@ local function render_vfx(battle_front, frame, reduce_flash, sx, sy)
             local col = common.hex(POP_HEX[p.label] or POP_HEX.state, alpha)
             pcall(function() node.fontColor = col end)
             -- BEGIN SOLO SINGLE ROOT
+            pcall(function() node.enableOutline = true end)
             node.outlineColor = common.hex("#111111", alpha)
             -- END SOLO SINGLE ROOT
         else
@@ -271,16 +272,56 @@ local function render_life_count(stage, name, index, count, filled, x, width)
 end
 
 -- BEGIN SOLO SINGLE ROOT
+local VS_PILL_GROUPS = {
+    {"BtnCodex", -262, 274, 66},
+    {"BtnStandings", 0, 92, 102},
+    {"BtnSettings", 262, 274, 66},
+}
+
+local function render_vs_banner_pills(top_hud, intro_alpha)
+    if not top_hud then return end
+    local on = intro_alpha ~= nil
+    local a = on and common.quantize_alpha(intro_alpha) or 0
+    local col_white = on and common.hex("#FFFFFF", a) or nil
+    local col_black = on and common.hex("#080000", a) or nil
+    for i = 1, #VS_PILL_GROUPS do
+        local g = VS_PILL_GROUPS[i]
+        local prefix, px, w, h = g[1], g[2], g[3], g[4]
+        local rim = opt(top_hud, prefix .. "Rim")
+        local lip = opt(top_hud, prefix .. "Lip")
+        local bg = opt(top_hud, prefix .. "Bg")
+        if on then
+            local ly = -248 -- Stage y = +74 inside TopHud (y = +322)
+            if rim then
+                rim:SetAnchoredPosition(px, ly); rim:SetSizeDelta(w, h)
+                rim.imageColor = col_white; vis(rim, true)
+            end
+            if lip then
+                lip:SetAnchoredPosition(px, ly); lip:SetSizeDelta(w - 6, h - 6)
+                lip.imageColor = col_black; vis(lip, true)
+            end
+            if bg then
+                bg:SetAnchoredPosition(px, ly); bg:SetSizeDelta(w - 14, h - 14)
+                bg.imageColor = col_white; vis(bg, true)
+            end
+        else
+            vis(rim, false); vis(lip, false); vis(bg, false)
+        end
+    end
+end
+
 local function arrange_battle_tag(tag, alpha, enemy)
     local x = enemy and 232 or -218
     local width = enemy and 196 or 176
     local align = Enum and Enum.TextHorizontalAlignment
     if alpha then
-        tag:SetAnchoredPosition(enemy and 222 or -222, 74)
-        tag:SetSizeDelta(254, 52)
-        tag.fontSize = 22
-        tag.bgColor = common.hex(T.float_dark, math.floor(205 * alpha + 0.5))
-        tag.fontColor = common.hex(T.cream, common.quantize_alpha(alpha))
+        local a = common.quantize_alpha(alpha)
+        tag:SetAnchoredPosition(enemy and 262 or -262, 74)
+        tag:SetSizeDelta(246, 52)
+        tag.fontSize = 25
+        tag.bgColor = common.rgba(0, 0, 0, 0)
+        tag.fontColor = common.hex(enemy and T.battle_vs_right_ink or T.battle_vs_left_ink, a)
+        pcall(function() tag.enableOutline = false end)
         if align then tag.horizontalAlignment = align.Middle end
     else
         tag:SetAnchoredPosition(x, -322)
@@ -327,7 +368,7 @@ local function render_battle_huds(stage, battle_front, vm, bvm)
         end
         local w_ico, w_val = opt(top_hud, "WinsIcon"), opt(top_hud, "WinsVal")
         if not p_wins_unk then
-            if w_ico then w_ico:SetAnchoredPosition(-524, -644); ivis(w_ico, true) end
+            if w_ico then w_ico:SetAnchoredPosition(-524, -644); w_ico.imageColor = C_WHITE; ivis(w_ico, true) end
             if w_val then
                 w_val:SetAnchoredPosition(-482, -644); w_val:SetSizeDelta(64, 34)
                 w_val.text = mode == "arena" and string.format("%d/%d", p_wins, p_max_wins) or tostring(p_wins)
@@ -719,14 +760,16 @@ function M.render(stage, pool, vm, pet_index, idle_clock, allow_inspect)
     render_battle_huds(stage, battle_front, vm, bvm)
     render_vfx(battle_front, frame, reduce_flash, shake_x, shake_y)
     -- BEGIN SOLO SINGLE ROOT
+    render_vs_banner_pills(opt(stage, "TopHud"), bvm.intro_alpha)
     local versus = opt(battle_front, "Pop4")
     if versus and bvm.intro_alpha then
         local alpha = common.quantize_alpha(bvm.intro_alpha)
         versus:SetAnchoredPosition(0, 74)
         pcall(versus.SetLocalScale, versus, 1, 1, 1)
         common.set_ui_text(versus, "VS", "damage")
-        versus.outlineColor = common.hex("#111111", alpha)
-        versus.fontColor = common.hex(T.cream, alpha)
+        pcall(function() versus.fontSize = 46; versus.enableOutline = false end)
+        versus.outlineColor = common.hex("#080000", alpha)
+        versus.fontColor = common.hex("#080000", alpha)
         ivis(versus, true)
     end
     -- END SOLO SINGLE ROOT
