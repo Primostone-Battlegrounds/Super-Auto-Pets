@@ -68,14 +68,31 @@ test("P1.2 first fainted slot gets the first summon vacancy", function()
     eq(summoned[2].slot, 2)
 end)
 
-test("P1.2 Badger uses its original neighbor even when that UID faints", function()
+test("P1.2 Badger crosses an empty front but cannot retarget its fallen rear neighbor", function()
     local result = resolve({pet("hedgehog", 9, 1), pet("badger", 7, 1),
         pet("cricket", 1, 2), pet("fish")}, {pet("pig", 5, 20, "chili")})
-    local badger = result.events[1].board.player[2]
-    eq(#events(result, "summon", "zombie_cricket", 1), 1)
+    local opening = result.events[1].board
+    local badger, cricket, fish = opening.player[2], opening.player[3], opening.player[4]
+    local pig = opening.enemy[1]
+    local cricket_faint = assert(events(result, "faint", "cricket", 1)[1])
+    local replacements = events(result, "summon", "zombie_cricket", 1)
+    eq(#replacements, 1)
+    local replacement = replacements[1]
+    eq(cricket_faint.uid, cricket.uid)
+    eq(replacement.slot, cricket.slot)
+    assert(replacement.uid ~= cricket.uid and cricket_faint.seq < replacement.seq)
+    local badger_hits = {}
     for _, damage in ipairs(events(result, "damage", nil, 1)) do
-        assert(damage.source_uid ~= badger.uid, "Badger retargeted UID " .. damage.uid)
+        if damage.source_uid == badger.uid then
+            assert(damage.uid ~= cricket.uid and damage.uid ~= replacement.uid and damage.uid ~= fish.uid,
+                "Badger retargeted a rear UID " .. damage.uid)
+            badger_hits[#badger_hits + 1] = damage
+        end
     end
+    eq(#badger_hits, 1)
+    eq(badger_hits[1].uid, pig.uid)
+    eq(badger_hits[1].amount, 3)
+    assert(replacement.seq < badger_hits[1].seq, "replacement appeared after Badger fired")
 end)
 
 test("P1.3 Parrot copies Tiger and provides its passive", function()

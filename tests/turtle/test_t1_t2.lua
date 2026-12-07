@@ -85,7 +85,10 @@ function tests.ant(level)
     local buffs = events(result, "buff", nil, nil, 1)
     eq(#buffs, 1, "one friend buffed")
     eq(buffs[1].uid, 1 + rng.new(1):int(1, 3), "seeded friend")
-    stats(buffs[1].board.player[buffs[1].slot], 2 + level, 3 + level)
+    local buff = buffs[1]
+    local unit = buff.board.player[buff.slot - 1]
+    eq(unit.uid, buff.uid)
+    stats(unit, 2 + level, 3 + level)
 
     local store = shop.new(1, catalog)
     summon(store, "ant", level).perk = "honey"
@@ -106,7 +109,8 @@ function tests.beaver(level)
     for _ = 1, 2 do chosen[table.remove(slots, random:int(1, #slots))] = true end
     for _ = 1, 4 do summon(store, "fish", 1) end
     assert(store:sell(1))
-    for i, ally in ipairs(store.team) do stats(ally, 2 + (chosen[i] and level or 0), 3) end
+    eq(store.team[1], nil)
+    for i = 1, 4 do stats(store.team[i + 1], 2 + (chosen[i] and level or 0), 3) end
 end
 
 function tests.cricket(level)

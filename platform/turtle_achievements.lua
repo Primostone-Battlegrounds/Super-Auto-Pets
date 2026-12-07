@@ -25,7 +25,8 @@ local REAL_AUTHORITIES = {local_arena = true, local_solo_room = true, server = t
 
 local function has_level_three_pet(list)
     if type(list) ~= "table" then return false end
-    for _, unit in ipairs(list) do
+    for slot = 1, 5 do
+        local unit = list[slot]
         if type(unit) == "table" and not unit.empty and (tonumber(unit.level) or 0) >= 3 then
             return true
         end

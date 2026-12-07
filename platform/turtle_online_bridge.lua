@@ -4,6 +4,8 @@
 -- Public 8-player online matchmaking is permanently removed; arena and solo_room run 100% locally.
 local catalog_mod, engine_mod = require("autopets.turtle.catalog"), require("autopets.turtle.engine")
 local release_data_mod, release_battle_mod = require("autopets.release_data"), require("autopets.battle")
+local board = require("autopets.turtle.board")
+local team_size = require("autopets.turtle.constants").TEAM_SIZE
 
 local M = {}
 local MODE_SIGNALS = {friend_duel = {"AP_DuelSnapshot", "AP_DuelMarket", "AP_DuelReplay"}}
@@ -93,32 +95,66 @@ end
 function M.pack_level_perk(level, perk_id, codec) return math.max(1, math.min(15, level or 1)) + (perk_id and codec and codec.perk_to_wire[perk_id] or 0) * 16 end
 function M.unpack_level_perk(packed, codec) local val = packed or 1; local lv, pk = val % 16, val // 16; return lv > 0 and lv or 1, pk > 0 and codec and codec.wire_to_perk[pk] or nil end
 
+-- Dense legacy formations keep their existing wire bytes. An all-zero row
+-- denotes an empty physical slot before the final occupied slot.
 function M.encode_formation(team, style, codec)
-    local out = style == "room" and {#(team or {})} or {}
-    for _, u in ipairs(team or {}) do
-        local code = codec.pet_to_wire[u.id]
-        if not code then return nil, "unknown_pet_id" end
-        out[#out + 1] = code; out[#out + 1] = u.uid or 0; out[#out + 1] = u.attack or 1
-        out[#out + 1] = u.health or 1; out[#out + 1] = M.pack_level_perk(u.level or 1, u.perk, codec)
-        if style == "room" then out[#out + 1] = u.xp or 0 end
+    team = team or {}
+    for key in pairs(team) do
+        if not board.valid_slot(key) then return nil, "invalid_formation_slot" end
+    end
+    local slots, last = {}, 0
+    for i = 1, team_size do
+        local unit = team[i]
+        if unit then
+            local slot = unit.slot or i
+            if not board.valid_slot(slot) or slots[slot] then return nil, "invalid_formation_slot" end
+            slots[slot] = unit
+            last = math.max(last, slot)
+        end
+    end
+    local is_room = style == "room"
+    local out = is_room and {last} or {}
+    for slot = 1, last do
+        local unit = slots[slot]
+        if unit then
+            local code = codec.pet_to_wire[unit.id]
+            if not code then return nil, "unknown_pet_id" end
+            out[#out + 1] = code
+            out[#out + 1] = unit.uid or 0
+            out[#out + 1] = unit.attack or 1
+            out[#out + 1] = unit.health or 1
+            out[#out + 1] = M.pack_level_perk(unit.level or 1, unit.perk, codec)
+            if is_room then out[#out + 1] = unit.xp or 0 end
+        else
+            for _ = 1, is_room and 6 or 5 do out[#out + 1] = 0 end
+        end
     end
     return out
 end
 
 function M.decode_formation(wire, style, codec, max_team)
     if type(wire) ~= "table" then return nil end
-    local limit, team = max_team or 5, {}
-    local step, start = style == "room" and 6 or 5, style == "room" and 2 or 1
-    if style == "room" then
-        local cnt = wire[1]
-        if math.type(cnt) ~= "integer" or cnt < 0 or cnt > limit or #wire ~= 1 + cnt * 6 then return nil end
-    elseif #wire % 5 ~= 0 or #wire > 5 * limit then return nil end
+    local limit, team = max_team or team_size, {}
+    local is_room = style == "room"
+    local step, start = is_room and 6 or 5, is_room and 2 or 1
+    if is_room then
+        local rows = wire[1]
+        if math.type(rows) ~= "integer" or rows < 0 or rows > limit or #wire ~= 1 + rows * step then return nil end
+    elseif #wire % step ~= 0 or #wire > step * limit then return nil end
     for at = start, #wire, step do
-        local id = codec.wire_to_pet[wire[at]]
-        if not id then return nil end
-        local lv, perk = M.unpack_level_perk(wire[at + 4], codec)
-        local raw_uid = wire[at + 1]
-        team[#team + 1] = {id = id, uid = (raw_uid and raw_uid > 0) and raw_uid or nil, attack = wire[at + 2], health = wire[at + 3], level = lv, xp = style == "room" and wire[at + 5] or 0, perk = perk}
+        local code = wire[at]
+        if code == 0 then
+            for i = at + 1, at + step - 1 do if wire[i] ~= 0 then return nil end end
+        else
+            local id = codec.wire_to_pet[code]
+            if not id then return nil end
+            local slot = 1 + (at - start) // step
+            local lv, perk = M.unpack_level_perk(wire[at + 4], codec)
+            local raw_uid = wire[at + 1]
+            team[slot] = {id = id, uid = (raw_uid and raw_uid > 0) and raw_uid or nil,
+                slot = slot, attack = wire[at + 2], health = wire[at + 3], level = lv,
+                xp = is_room and wire[at + 5] or 0, perk = perk}
+        end
     end
     return team
 end
@@ -848,7 +884,7 @@ function M.new(opts)
                 return nil, "wrong_phase"
             end
         end
-        if not shop_snap or #(shop_snap.team or {}) == 0 then return nil, "empty_team" end
+        if not shop_snap or board.count(shop_snap.team or {}) == 0 then return nil, "empty_team" end
         return send_mutating(1, 0, 0, 0, ready_request)
     end
     function api.send_advance()

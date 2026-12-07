@@ -1798,17 +1798,18 @@ do
     p("OfferFront/Offer3/Hit"):fire("CursorExit")
     assert(p("ShopFront/Tooltip/Header").text:find("鱼", 1, true), "hover exit immediately restores Team1")
     tap("ShopFront/BtnCtxActionHit")
-    assert(#shop.team == 4, "BtnCtxAction sold selected Team1")
+    assert(not shop.team[1] and test_client:view_model().shop.team_size == 4,
+        "BtnCtxAction must sell selected Team1 without compacting the board")
 
     -- Single-target food (apple) bottom bar shows ONLY Freeze (NO BtnCtxPrimary!), and hovering team pets keeps food tooltip pinned (zero flicker)!
     tap("OfferFront/Food1/Hit")
     assert(semantic_text(p("ShopFront/Tooltip/Header")) == "苹果" and tip.x == 485, "Food1 tooltip docks in Right-Bay")
-    p("TeamFront/Team1/Hit"):fire("CursorEnter")
+    p("TeamFront/Team2/Hit"):fire("CursorEnter")
     assert(test_client.shop_ctrl.hovered and test_client.shop_ctrl.hovered.kind == "team",
         "food-aim still tracks hovered team slot for targeting reticle")
     assert(semantic_text(p("ShopFront/Tooltip/Header")) == "苹果" and tip.x == 485,
-        "hovering Team1 during food-aim must keep Food1 tooltip pinned without flicker")
-    p("TeamFront/Team1/Hit"):fire("CursorExit")
+        "hovering Team2 during food-aim must keep Food1 tooltip pinned without flicker")
+    p("TeamFront/Team2/Hit"):fire("CursorExit")
     assert(not p("ShopFront/BtnCtxPrimaryHit").active and not p("ShopFront/BtnCtxPrimaryBg").visible,
         "single-target food MUST NOT show direct Use button")
     assert(p("ShopFront/BtnCtxActionHit").active and p("ShopFront/BtnCtxActionBg").x == 0
@@ -1860,7 +1861,7 @@ do
     assert(test_client:can_continue() and test_client.session.mode == "arena")
     -- Continue resumes exact Shop phase with squad intact
     tap("LobbyFront/BtnContinueHit")
-    assert(test_client.screen == "shop" and #test_client.session.run.shop.team == 4)
+    assert(test_client.screen == "shop" and test_client:view_model().shop.team_size == 4)
 
     -- Enter Battle -> BattleMenu -> Return to Lobby -> Continue resumes Battle
     assert(test_client:submit_turn())
@@ -1908,50 +1909,91 @@ do
     _G.game.ServerSignal = orig_server_signal
 end
 
--- Board preview and commit agree on insertion, tail normalization, and a full-team Lv3 combine.
-do
+-- Native board hit targets preserve explicit sparse positions through preview and commit.
+for _, mode in ipairs({"arena", "solo_room"}) do
     root, stage = build_mock_root()
     script.object = root
     client_seed = 7
     OnStart()
     local p = function(path) return stage:FindChild(path) end
-    p("LobbyFront/BtnArenaHit"):fire("CursorClick")
-    local shop = test_client.session.run.shop
-    local fish = assert(shop:summon_shop("fish"))
-    local duck = assert(shop:summon_shop("duck"))
-    shop.pets[1] = {id = "ant", cost = 3, base_cost = 3}
-    OnEnable()
+    p(mode == "arena" and "LobbyFront/BtnArenaHit" or "LobbyFront/BtnRoomHit"):fire("CursorClick")
+    assert(test_client.session.mode == mode)
+    if test_client.mode_intro_open then p("Overlays/BtnCloseHit"):fire("CursorClick") end
+    local session = test_client.session
+    local shop = mode == "arena" and session.run.shop or session.room.seats[session.seat].store
+    local function stock(index, id, cost)
+        shop.pets[index] = {id = id, cost = cost, base_cost = cost}
+        OnEnable()
+    end
+    for slot = 1, 5 do
+        assert(p("TeamFront/Team" .. slot .. "/Hit").active, "empty slot " .. slot .. " is clickable")
+    end
+
+    stock(1, "fish", 3)
+    local bad_drop, reason = test_client:drop_shop_item("pet", 1, "team", nil)
+    assert(not bad_drop and reason == "invalid_position" and shop.gold == 10 and shop.pets[1].id == "fish")
     local offer_hit = p("OfferFront/Offer1/Hit")
-    local over_first = drag_to(offer_hit, offer_x[1], shelf_y, team_x[1], team_y, 101)
-    assert(p("UnitBases/TeamPad1").w == 130 and p("ShopFront/ToastBar").text == "松手购买上阵")
-    offer_hit:fire("CursorEndDrag", over_first)
-    offer_hit:fire("CursorClick", over_first)
-    assert(shop.gold == 7 and #shop.team == 3 and shop.team[1].id == "ant"
-        and shop.team[2].uid == fish.uid and shop.team[3].uid == duck.uid)
+    local at_tail = drag_to(offer_hit, offer_x[1], shelf_y, team_x[5], team_y, 101)
+    assert(p("UnitBases/TeamPad5").w == 130 and p("UnitBases/TeamPad1").w == 122,
+        "explicit drag to slot 5 must preview that slot and highlight other legal slots")
+    assert(p("ShopFront/ToastBar").text == "松手购买上阵")
+    for slot = 1, 5 do
+        offer_hit:fire("CursorDrag", ui_ev(team_x[slot], team_y, 101))
+        assert(p("UnitBases/TeamPad" .. slot).w == 130, "drop preview must follow physical slot " .. slot)
+    end
+    offer_hit:fire("CursorEndDrag", at_tail)
+    offer_hit:fire("CursorClick", at_tail)
+    local fish = shop.team[5]
+    assert(fish and fish.id == "fish" and not shop.team[1] and not shop.team[4] and shop.gold == 7)
 
-    local team_hit = p("TeamFront/Team1/Hit")
-    local at_tail = drag_to(team_hit, team_x[1], team_y, team_x[5], team_y, 102)
-    assert(p("UnitBases/TeamPad3").w == 130 and p("UnitBases/TeamPad5").w == 116)
-    team_hit:fire("CursorEndDrag", at_tail)
-    assert(shop.team[3].id == "ant" and shop.team[1].uid == duck.uid)
+    stock(1, "duck", 3)
+    offer_hit:fire("CursorClick")
+    local slot4 = p("TeamFront/Team4/Hit")
+    slot4:fire("CursorClick")
+    local duck = shop.team[4]
+    assert(duck and duck.id == "duck" and shop.team[5].uid == fish.uid and shop.gold == 4)
+    assert(not shop.team[1] and not shop.team[3])
+
+    local move = drag_to(slot4, team_x[4], team_y, team_x[2], team_y, 102)
+    assert(p("UnitBases/TeamPad2").w == 130)
+    slot4:fire("CursorEndDrag", move)
+    slot4:fire("CursorClick", move)
+    assert(shop.team[2].uid == duck.uid and not shop.team[4] and shop.team[5].uid == fish.uid)
     local feedback = test_client.shop_ctrl.last_feedback
-    assert(test_client:drop_shop_item("team", 3, "team", 5, {prefer_merge = true}))
-    assert(test_client.shop_ctrl.last_feedback == feedback and shop.gold == 7)
+    assert(test_client:drop_shop_item("team", 2, "team", 2, {prefer_merge = true}))
+    assert(test_client.shop_ctrl.last_feedback == feedback and shop.gold == 4)
 
-    assert(shop:summon_shop("beaver"))
-    assert(shop:summon_shop("beaver"))
-    shop:add_xp(fish, 5)
-    shop.pets[1] = {id = "fish", cost = 3, base_cost = 3}
-    shop.pets[2] = {id = "fish", cost = 3, base_cost = 3}
-    OnEnable()
-    local onto_lv3 = drag_to(offer_hit, offer_x[1], shelf_y, team_x[2], team_y, 103)
+    stock(1, "ant", 0)
+    assert(test_client:view_model().shop.pets[1].quick_target == 1)
+    offer_hit:fire("CursorClick")
+    slot4:fire("CursorClick")
+    assert(shop.team[4].id == "ant" and not shop.team[1])
+    local ant = shop.team[4]
+    local at_duck = drag_to(slot4, team_x[4], team_y, team_x[2], team_y, 104)
+    assert(p("ShopFront/ToastBar").text == "松手交换站位")
+    slot4:fire("CursorEndDrag", at_duck)
+    slot4:fire("CursorClick", at_duck)
+    assert(shop.team[2].uid == ant.uid and shop.team[4].uid == duck.uid and shop.team[5].uid == fish.uid)
+    stock(1, "beaver", 0)
+    offer_hit:fire("CursorClick")
+    p("ShopFront/BtnCtxPrimaryHit"):fire("CursorClick")
+    assert(shop.team[1].id == "beaver")
+    stock(1, "beaver", 0)
+    offer_hit:fire("CursorClick")
+    p("TeamFront/Team3/Hit"):fire("CursorClick")
+    assert(shop.team[3].id == "beaver" and test_client:view_model().shop.team_size == 5)
+
+    shop:add_xp(shop.team[5], 5)
+    stock(1, "fish", 3)
+    local onto_lv3 = drag_to(offer_hit, offer_x[1], shelf_y, team_x[5], team_y, 103)
     assert(p("ShopFront/ToastBar").text == "松手合并（满级）")
     offer_hit:fire("CursorEndDrag", onto_lv3)
-    assert(shop.gold == 4 and #shop.team == 5 and shop.team[2].uid == fish.uid and fish.level == 3)
+    assert(shop.gold == 1 and shop.team[5].uid == fish.uid and shop.team[5].level == 3)
+    stock(2, "fish", 0)
     p("OfferFront/Offer2/Hit"):fire("CursorClick")
-    assert(test_client:view_model().shop.pets[2].quick_target == 2)
+    assert(test_client:view_model().shop.pets[2].quick_target == 5)
     p("ShopFront/BtnCtxPrimaryHit"):fire("CursorClick")
-    assert(shop.gold == 1 and #shop.team == 5 and shop.team[2].uid == fish.uid)
+    assert(shop.gold == 1 and test_client:view_model().shop.team_size == 5 and shop.team[5].uid == fish.uid)
     OnDestroy()
 end
 

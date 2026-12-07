@@ -2,6 +2,7 @@
 -- Business paths: "arena" (local), "solo_room" (local 1+7 AI), and optional "friend_duel" (compile-time switch).
 -- Both arena and solo_room ALWAYS use the full 106-entry Turtle Pack catalog and are strictly isolated from multiplayer events.
 local catalog_mod = require("autopets.turtle.catalog")
+local board = require("autopets.turtle.board")
 local engine_mod = require("autopets.turtle.engine")
 local art_mod = require("autopets.art_turtle")
 local petpedia = require("turtle_petpedia")
@@ -692,7 +693,7 @@ function client:request_battle(can_open_name)
     local shop = session_mod.shop_snapshot(ses)
     local phase = ses.mode == "arena" and ses.run.phase or (snap and snap.phase)
     if ses.prefixId == nil and not ses.name_picker and phase == "preparation" and shop and shop.round == 1
-        and #(shop.team or {}) > 0 and (not snap or snap.active ~= false) then
+        and board.count(shop.team or {}) > 0 and (not snap or snap.active ~= false) then
         if can_open_name and not can_open_name() then return false end
         ses.name_picker = team_name.choices(ses.seed)
         ses.name_picker.timed = session_mod.is_server_authoritative(ses) and snap ~= nil and type(snap.remaining) == "number"
@@ -848,14 +849,14 @@ function client:submit_turn(ready_request)
     local ses = self.session
     if not ses then return fail(self, "wrong_phase") end
     local shop_snap = session_mod.shop_snapshot(ses)
-    if not shop_snap or #(shop_snap.team or {}) == 0 then return fail(self, "empty_team") end
+    if not shop_snap or board.count(shop_snap.team or {}) == 0 then return fail(self, "empty_team") end
     if ses.mode == "arena" then
         local ok, reason = ses.run:submit()
         if not ok then return fail(self, reason) end
         self.shop_ctrl:reset()
         local snap = ses.run:snapshot()
         ses.lineup_snapshot = session_mod.capture_lineup_snapshot(snap.shop or shop_snap)
-        if ses.ghost_pool and snap.shop and snap.shop.team and #snap.shop.team > 0 then
+        if ses.ghost_pool and snap.shop and snap.shop.team and board.count(snap.shop.team) > 0 then
             pcall(ses.ghost_pool.submit, ses.ghost_pool, snap.round, snap.shop.team, {player_id = ses.player_id})
         end
         self.is_replaying_battle = false

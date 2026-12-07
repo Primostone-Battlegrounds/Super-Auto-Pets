@@ -1,5 +1,6 @@
 package.path = "src/?.lua;" .. package.path
 local prefix = "autopets.turtle."
+local team_size = require(prefix .. "constants").TEAM_SIZE
 local data, run, bot = require(prefix .. "catalog"), require(prefix .. "run"), require(prefix .. "bot")
 local engine, mp, shop = require(prefix .. "engine"), require(prefix .. "multiplayer"), require(prefix .. "shop")
 local styles, human_counts = {"balanced", "summon", "scaling", "snipe"}, {1, 2, 4, 8}
@@ -25,8 +26,9 @@ local function play(seed)
             :format(seed, store.round, game.wins, game.lives, store.gold, store.tier))
         for index, team in ipairs({store.team, game.opponent}) do
             print(index == 1 and "己方（前到后）" or "对手（前到后）")
-            for slot, unit in ipairs(team) do
-                print(slot, describe(data.pet_by_id[unit.id] or data.token_by_id[unit.id], unit, unit.level))
+            for slot = 1, team_size do
+                local unit = team[slot]
+                if unit then print(slot, describe(data.pet_by_id[unit.id] or data.token_by_id[unit.id], unit, unit.level)) end
             end
         end
         for _, shelf in ipairs(shelves) do

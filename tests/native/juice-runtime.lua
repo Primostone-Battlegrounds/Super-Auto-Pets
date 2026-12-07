@@ -2024,14 +2024,17 @@ for _, canvas in ipairs({{1600, 900}, {1280, 720}, {960, 540}}) do
                 local scale = width / 1280
                 return {touchId = 2, GetUIPos = function() return width / 2 + x * scale, height / 2 + y * scale end}
             end
-            local start, target = pointer(-536, -146), pointer(48, 58)
+            local start, target = pointer(-536, -146), pointer(-326, 56)
             offer.down(start)
             offer.begin(start)
             offer.drag(target)
             assert(not tooltip.visible, "dragging must auto-hide tooltip")
             assert(toast.visible and toast.text == "松手购买上阵", "drag prompt must take priority")
             offer.finish(target)
-            assert(app.view_model().shop.team_size == 1 and node("TeamFront/Team1/LvPill").visible, "first pet must be bought")
+            local shop = app.view_model().shop
+            assert(shop.team_size == 1 and shop.team_slots[1].empty and not shop.team_slots[5].empty
+                and node("TeamFront/Team5/LvPill").visible and not node("TeamFront/Team1/LvPill").visible,
+                "buying the first pet must preserve the highlighted fifth slot")
             assert(app.view_model().coach.step == 2 or app.view_model().coach.step == 3, "buying pet advances coach")
             tap("ShopFront/BtnCoachSkipHit")
             assert(not app.view_model().coach.active, "skip button dismisses coach cleanly")
@@ -2095,6 +2098,45 @@ test("Turtle battle UI flies lethal knockbacks monotonically past full bbox and 
                 return nodes[path]
             end
             return make_node("Stage"), make_node
+        end
+
+        -- A sparse opening uses physical cards, then changes slots without reallocating the portrait.
+        do
+            local stage, get_node = make_stage()
+            local pool = common.new_portrait_pool(stage, art)
+            local battle = engine.resolve({[5] = {id = "fish", uid = 41, attack = 4, health = 30}},
+                {[4] = {id = "duck", uid = 52, attack = 3, health = 30}}, 18, catalog)
+            local ctrl = ctrl_mod.new({speed = 1, pet_index = pet_index})
+            assert(ctrl:load(battle.events))
+            local function paint()
+                battle_ui.render(stage, pool, {battle = ctrl:view_model(), hud = {lives = 5, max_lives = 5, wins = 0},
+                    settings = {screen_shake = false}}, pet_index, 0, true)
+            end
+            local function card(slot) return get_node("Stage/TeamFront/Team" .. slot) end
+            paint()
+            local initial_hit = get_node("Stage/TeamFront/Team5/Hit")
+            assert(card(5).visible and not card(1).visible and initial_hit.active
+                and math.abs(card(5).x + initial_hit.x - common.COORDS.battle_player_x[5]) < 0.01,
+                "sparse opening must mount the unit and its inspection hit region at slot 5")
+            local fish_portrait = assert(pool.get_key("bu_player_41"))
+            local advance
+            for _, event in ipairs(battle.events) do
+                if event.type == "advance" then advance = event; break end
+            end
+            assert(advance and advance.board.player[1].slot == 1)
+            local shifted = false
+            for _ = 1, 120 do
+                ctrl:update(0.016)
+                local frame = ctrl:view_model().frame
+                if frame.cursorSeq == advance.seq then
+                    paint()
+                    assert(card(1).visible and not card(5).visible)
+                    assert(pool.get_key("bu_player_41") == fish_portrait)
+                    shifted = true
+                    break
+                end
+            end
+            assert(shifted, "replay must render the advance event before the first collision")
         end
 
         -- 1. Mutual lethal clash: continuous slot ownership, monotonic Group B 420ms flyout (435px/520deg), smooth alpha fade, clean retirement

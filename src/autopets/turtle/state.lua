@@ -1,7 +1,8 @@
 local C = require("autopets.turtle.constants")
+local B = require("autopets.turtle.board")
 local S = {}
 local level_xp = {0, 2, 5}
-local frames = {start = true, damage = true, buff = true, perk = true,
+local frames = {start = true, advance = true, damage = true, buff = true, perk = true,
     summon = true, faint = true, swallow = true, transform = true, result = true}
 local single_side = {buff = true, perk = true, summon = true, transform = true}
 local read_frames = {attack = true, skill = true}
@@ -49,17 +50,23 @@ function S.init(s, player, enemy, catalog)
     s.teams, s.lines, s.snaps, s.uid = {player = {}, enemy = {}}, {player = {}, enemy = {}}, {}, 0
     local inputs, used = {player = player, enemy = enemy}, {}
     for _, side in ipairs(C.SIDES) do
-        assert(#inputs[side] <= C.TEAM_SIZE, "battle team exceeds five slots")
-        for _, raw in ipairs(inputs[side]) do s.uid = math.max(s.uid, math.tointeger(raw.uid) or 0) end
+        for slot, raw in pairs(inputs[side]) do
+            assert(B.valid_slot(slot), "battle team exceeds five slots")
+            if raw then s.uid = math.max(s.uid, math.tointeger(raw.uid) or 0) end
+        end
     end
     for _, side in ipairs(C.SIDES) do
-        for slot, raw in ipairs(inputs[side]) do
-            local uid = raw.uid
-            if math.type(uid) ~= "integer" or uid < 1 or used[uid] then uid = S.uid(s) end
-            used[uid] = true
-            local pet = S.pet(s, raw, side, uid)
-            pet.slot = slot
-            s.teams[side][slot], s.lines[side][slot] = pet, pet
+        local team, line = s.teams[side], s.lines[side]
+        for slot = 1, C.TEAM_SIZE do
+            local raw = inputs[side][slot]
+            if raw then
+                local uid = raw.uid
+                if math.type(uid) ~= "integer" or uid < 1 or used[uid] then uid = S.uid(s) end
+                used[uid] = true
+                local pet = S.pet(s, raw, side, uid)
+                pet.slot = slot
+                team[slot], line[#line + 1] = pet, pet
+            end
         end
     end
 end
@@ -75,35 +82,60 @@ function S.erase(s, pet)
     local line = s.lines[pet.side]
     table.remove(line, assert(S.index(line, pet)))
 end
-function S.neighbor(s, pet, step)
+function S.neighbor(s, pet, step, distance)
+    local team = s.teams[pet.side]
+    if team[pet.slot] == pet then return (B.neighbor(team, pet.slot, step, distance)) end
     local line = s.lines[pet.side]
     local index = S.index(line, pet)
     if not index then return end
-    for i = index + step, step > 0 and #line or 1, step do
-        if S.live(s, line[i]) then return line[i] end
+    distance = distance or 1
+    for cursor = index + step, step > 0 and #line or 1, step do
+        if S.live(s, line[cursor]) then
+            distance = distance - 1
+            if distance == 0 then return line[cursor] end
+        end
     end
 end
 
-local function copy_team(snaps, team)
+-- The line tracks relative order while faint sources have no board slot.
+-- Resolve an anchor against the live board again after each insertion.
+function S.place(s, side, index, preferred, pet)
+    local team, line = s.teams[side], s.lines[side]
+    local lower, upper = 1, C.TEAM_SIZE + 1
+    for i = index - 1, 1, -1 do
+        local unit = line[i]
+        if team[unit.slot] == unit then lower = unit.slot + 1; break end
+    end
+    for i = index, #line do
+        local unit = line[i]
+        if team[unit.slot] == unit then upper = unit.slot; break end
+    end
+    local anchor = math.max(lower, math.min(preferred, upper))
+    if not B.insert(team, anchor, pet) then return end
+    table.insert(line, index, pet)
+    return pet
+end
+
+local function copy_team(snaps, team, excluded_uid)
     local out = {}
-    for i = 1, #team do
-        local p = team[i]
-        local snap = snaps and snaps[p]
-        if snap and snap.health == p.health and snap.attack == p.attack and snap.slot == p.slot
-            and snap.perk == p.perk and snap.triggers_used == p.triggers_used and snap.id == p.id
-            and snap.max_health == p.max_health and p.swallowed == nil and snap.swallowed == nil then
-            out[i] = snap
-        else
-            snap = {
-                id = p.id, side = p.side, uid = p.uid, slot = p.slot,
-                base_atk = p.base_atk, base_hp = p.base_hp, temp_atk = p.temp_atk, temp_hp = p.temp_hp,
-                attack = p.attack, health = p.health, max_health = p.max_health,
-                xp = p.xp, level = p.level, perk = p.perk, triggers_used = p.triggers_used,
-                copied_id = p.copied_id, swallowed = p.swallowed and S.copy(p.swallowed) or nil,
-                frozen = p.frozen,
-            }
-            if snaps then snaps[p] = snap end
-            out[i] = snap
+    for slot = 1, C.TEAM_SIZE do
+        local p = team[slot]
+        if p and p.uid ~= excluded_uid then
+            local snap = snaps and snaps[p]
+            if not (snap and snap.health == p.health and snap.attack == p.attack and snap.slot == p.slot
+                and snap.perk == p.perk and snap.triggers_used == p.triggers_used and snap.id == p.id
+                and snap.max_health == p.max_health and p.swallowed == nil and snap.swallowed == nil) then
+                snap = {
+                    id = p.id, side = p.side, uid = p.uid, slot = p.slot,
+                    base_atk = p.base_atk, base_hp = p.base_hp, temp_atk = p.temp_atk, temp_hp = p.temp_hp,
+                    attack = p.attack, health = p.health, max_health = p.max_health,
+                    xp = p.xp, level = p.level, perk = p.perk, triggers_used = p.triggers_used,
+                    copied_id = p.copied_id, swallowed = p.swallowed and S.copy(p.swallowed) or nil,
+                    frozen = p.frozen,
+                }
+                if snaps then snaps[p] = snap end
+            end
+            out[#out + 1] = snap
         end
     end
     return out
@@ -116,6 +148,7 @@ function S.emit(s, kind, pet, data, mode)
     if mode == "reuse" and s.last_board then
         event.board = s.last_board
     elseif frames[kind] then
+        local swallowed = kind == "swallow" and event.target_uid or nil
         local snaps = kind ~= "swallow" and s.snaps or nil
         local last = s.last_board
         if last and pet and (mode == "side" or single_side[kind]) then
@@ -125,7 +158,8 @@ function S.emit(s, kind, pet, data, mode)
                 event.board = {player = last.player, enemy = copy_team(snaps, s.teams.enemy)}
             end
         else
-            event.board = {player = copy_team(snaps, s.teams.player), enemy = copy_team(snaps, s.teams.enemy)}
+            event.board = {player = copy_team(snaps, s.teams.player, swallowed),
+                enemy = copy_team(snaps, s.teams.enemy, swallowed)}
         end
         s.last_board = kind ~= "swallow" and event.board or nil
     elseif read_frames[kind] then

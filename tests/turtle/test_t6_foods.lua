@@ -2,6 +2,7 @@ package.path = "src/?.lua;" .. package.path
 
 local engine = require("autopets.turtle.engine")
 local shop = require("autopets.turtle.shop")
+local board = require("autopets.turtle.board")
 local rng = require("autopets.rng")
 
 local function eq(actual, expected, label)
@@ -287,7 +288,7 @@ local function check_shop_pets(level)
     s:summon_shop("grunt", 2, {perk = "honey"})
     for _ = 1, 3 do s:summon_shop("grunt") end
     feed(s, "sleeping_pill", 2)
-    eq(#s.team, 5, "Honey fills the only open slot")
+    eq(board.count(s.team), 5, "Honey fills the only open slot")
     eq(blocked_fly.triggers_used, 0, "Fly retains its use when the team is full")
 
     s = store()
@@ -300,7 +301,8 @@ local function check_shop_pets(level)
     eq(s.team[2].id, "zombie_fly", "Fly summons next at the departed slot")
     eq(s.team[2].attack, 4 * level, "shop Zombie Fly attack")
     feed(s, "sleeping_pill", 2)
-    eq(#s.team, 2, "Zombie Fly does not summon another in the shop")
+    eq(board.count(s.team), 2, "Zombie Fly does not summon another in the shop")
+    eq(s.team[2], nil, "Zombie Fly's slot stays open")
     for _ = 1, 3 do
         s:summon_shop("grunt", 1)
         feed(s, "sleeping_pill", 1)
@@ -360,7 +362,7 @@ local function check_food(id, row)
             end
         end
         eq(changed, row[6], id .. " distinct recipients")
-        while #s.team > 1 do assert(s:sell(2)) end
+        for slot = 2, 4 do assert(s:sell(slot)) end
         local attack = s.team[1].attack
         feed(s, id)
         eq(s.team[1].attack, attack + row[3], id .. " works with fewer teammates")
@@ -384,7 +386,8 @@ local function check_food(id, row)
         feed(s, id, 1)
     end
     if id == "sleeping_pill" then
-        eq(#s.team, 3, "Sleeping Pill removes the target")
+        eq(board.count(s.team), 3, "Sleeping Pill removes the target")
+        eq(s.team[1], nil, "Sleeping Pill leaves the target's slot open")
         eq(target.health, 0, "Sleeping Pill faints the target")
         return
     end
