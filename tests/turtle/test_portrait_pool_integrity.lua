@@ -613,6 +613,20 @@ local ok_all, err_all = pcall(function()
         ui_overlays.render_settlement(stage, pool, vm)
         assert(pool.renderer.stats().layer_setup == 0, "Settlement re-render must have 0 layer_setup writes")
         assert(pool.stats().evictions == 0)
+        local painted = {}
+        local spy = {clear_all = function() painted = {} end,
+            place = function(tag, id, _, _, _, draw) painted[tag] = {id = id, mirrored = draw.mirrored} end}
+        vm.shop = {team = vm.settlement.surviving_team}
+        vm.settlement.surviving_team = {}
+        vm.settlement.enemy_surviving_team = {{id = "otter"}}
+        vm.settlement.outcome = "loss"
+        ui_overlays.render_settlement(stage, spy, vm)
+        assert(painted.win_1.id == "otter" and painted.win_1.mirrored and not painted.win_2)
+        for _, outcome in ipairs({"draw", "bye", "win"}) do
+            vm.settlement.outcome = outcome
+            ui_overlays.render_settlement(stage, spy, vm)
+            assert(next(painted) == nil, "do not substitute the management formation on " .. outcome)
+        end
     end
 
     -- =========================================================================
