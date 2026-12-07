@@ -160,7 +160,9 @@ local function play_mode(new_context, mode, lobby_hit)
     local pet = view().shop.pets[1]
     tap(offer(1))
     assert(text(SHOP .. "Tooltip/Header"):find(pet.name, 1, true))
-    visible("Stage2/ShopDetail/AtkFace")
+    visible("Stage2/ShopDetail/Layer1")
+    visible(SHOP .. "Tooltip/TipRim")
+    visible(SHOP .. "Tooltip/TipDivider")
     tap(slot(1))
     gold(10 - pet.cost)
     local ally = view().shop.team_slots[1]

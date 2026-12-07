@@ -786,7 +786,9 @@ async function verifySingleRootModes() {
       assert.equal(readText(grid + 'DetailHeader'), '蟋蟀');
       assert.equal(readText(shop + 'Tooltip/PreviewName'), '僵尸蟋蟀');
       assert.equal(readText(team(1) + 'HpVal'), '3');
-      assert.equal(painted('Stage2/ShopDetail/AtkFace'), null);
+      assert.equal(painted('Stage2/ShopDetail/Layer1'), null);
+      assert.equal(painted(shop + 'Tooltip/TipRim'), null);
+      assert.equal(painted(shop + 'Tooltip/TipDivider'), null);
       checked('petpedia', tabs + 'Heading', grid + 'DetailHeader', shop + 'Tooltip/PreviewName');
       await capture('petpedia', 'Petpedia with related portrait');
       click(tabs + 'TabFoodsHit');

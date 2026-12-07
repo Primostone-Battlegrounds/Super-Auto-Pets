@@ -607,7 +607,13 @@ test('The shop tier uses an existing single-root text slot and stays off other p
 
 test('The formal catalogue shares the budget across six tiers and twelve independent cards', () => {
   const { layout, projection } = buildTurtleSoloLayout(turtleInterface, turtleScript);
-  assert.deepEqual(countLayoutMetrics(layout), { total: 996, maxChildren: 48 });
+  assert.deepEqual(countLayoutMetrics(layout), { total: 994, maxChildren: 46 });
+  const soloShopDetail = at(layout, 'OverlayChrome/ShopDetail');
+  assert.equal(soloShopDetail.children.length, 44, 'Solo ShopDetail must reclaim redundant Atk/Hp stat controls');
+  const soloTip = at(layout, 'Stage/PageChrome/Tooltip');
+  assert.equal(soloTip.children.length, 17, 'Solo Tooltip must include TipRim and TipDivider');
+  assert.equal(at(layout, 'Stage/PageChrome/Tooltip/TipRim').image, 106005);
+  assert.equal(at(layout, 'Stage/PageChrome/Tooltip/TipDivider').image, 100001);
   const grid = 'Stage2/PetpediaFront/CodexGrid/';
   const hits = new Set();
   for (let i = 1; i <= 12; i++) {

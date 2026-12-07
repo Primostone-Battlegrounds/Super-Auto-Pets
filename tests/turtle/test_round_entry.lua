@@ -364,7 +364,7 @@ local function switch_arena_food_group()
         end
         if index == 3 then
             click("OfferFront/Food2/Hit")
-            assert(node("ShopFront/Tooltip/Header").text == "面包屑  食物",
+            assert(node("ShopFront/Tooltip/Header").text:gsub("</?b>", "") == "面包屑",
                 "the second visible slot must select the third food")
             assert(label.text == "切换食物 ›", "unexpected food switch label: " .. tostring(label.text))
         end
@@ -441,7 +441,7 @@ local function skip_empty_arena_food_group()
     assert(node("OfferFront/Food1").visible and node("OfferFront/Food1/TopRight").text == "免费" and not node("OfferFront/Food2").visible,
         "the next nonempty food group must expose slot 5")
     click("OfferFront/Food1/Hit")
-    assert(node("ShopFront/Tooltip/Header").text == "面包屑  食物")
+    assert(node("ShopFront/Tooltip/Header").text:gsub("</?b>", "") == "面包屑")
     click("ShopFront/BtnCtxActionHit")
     foods = app.view_model().shop.foods
     assert(foods[5].frozen and not foods[1].frozen and not foods[2].frozen)
@@ -506,7 +506,7 @@ local function align_even_arena_food_group()
     local tooltip = node("ShopFront/Tooltip")
     local header = node("ShopFront/Tooltip/Header")
     select_food(2, 2)
-    assert(tooltip.visible and header.text:find(second, 1, true) == 1)
+    assert(tooltip.visible and header.text:gsub("</?b>", ""):find(second, 1, true) == 1)
     OnUpdate(4.1)
     check_errors()
     assert(tooltip.visible and app.raw.shop_ctrl.selection.index == 2,
@@ -539,7 +539,7 @@ local function align_even_arena_food_group()
     assert(node("OfferFront/Food1").visible and node("OfferFront/Food1/TopRight").text == "3 ",
         "five to four slots must preserve access to slot 1")
     select_food(1, 1)
-    assert(header.text:find(first, 1, true) == 1)
+    assert(header.text:gsub("</?b>", ""):find(first, 1, true) == 1)
     click("TeamFront/Team1/Hit")
     foods = app.view_model().shop.foods
     assert(foods[1].empty and foods[2].id == "meat_bone" and foods[4].frozen)

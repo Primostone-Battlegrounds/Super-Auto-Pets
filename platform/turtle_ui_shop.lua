@@ -56,6 +56,12 @@ local C = {
     aim_white_ret_sub = common.hex("#FFFFFF", 170),
     aim_white_dot = common.hex("#FFFFFF", 235),
     aim_black = common.hex("#1E1814", 255),
+    tip_title = common.hex(T.tip_title_coral),
+    tip_body = common.hex(T.tip_body_ink),
+    tip_divider = common.hex(T.tip_divider),
+    tip_tier_bg = common.hex(T.tip_tier_bg),
+    tip_preview_name = common.hex(T.tip_preview_name),
+    tip_preview_desc = common.hex(T.tip_preview_desc),
 }
 
 local STAT_NODES = {"AtkFace", "AtkVal", "HpRim", "HpFace", "HpVal"}
@@ -566,13 +572,19 @@ local function render_subject(stage, pool, tip, x, top)
     local overlay = common.get_overlay_stage(stage)
     local holder = opt(overlay, "ShopDetail")
     local tc = common.COORDS.shop_tooltip
+    local subject_scale
+    -- BEGIN SOLO SINGLE ROOT
+    subject_scale = 0.88
+    -- END SOLO SINGLE ROOT
     pool.render_subject(holder, tip and tip.art_id, tip and tip.art_kind,
-        tip and {x = x + tc.subject_x, y = top - tc.subject_from_top})
+        tip and {x = x + tc.subject_x, y = top - tc.subject_from_top, scale = subject_scale})
     if not holder or not tip then return end
+    local atk_face, hp_face = opt(holder, "AtkFace"), opt(holder, "HpFace")
+    local atk, hp = opt(holder, "AtkVal"), opt(holder, "HpVal")
+    if not atk_face and not hp_face and not atk and not hp then return end
     local has_stats = tip.kind ~= "food" and tip.attack ~= nil and tip.health ~= nil
-    ivis(holder:GetChild("AtkFace"), has_stats)
-    ivis(holder:GetChild("HpFace"), has_stats)
-    local atk, hp = holder:GetChild("AtkVal"), holder:GetChild("HpVal")
+    ivis(atk_face, has_stats)
+    ivis(hp_face, has_stats)
     ivis(atk, has_stats)
     ivis(hp, has_stats)
     if has_stats then common.set_stat_val(atk, tip.attack); common.set_stat_val(hp, tip.health) end
@@ -584,6 +596,13 @@ local function tooltip_anchor(shop_vm, food_offset, height
     -- END SOLO SINGLE ROOT
 )
     local target = shop_vm.hovered or shop_vm.selection
+    -- BEGIN SOLO SINGLE ROOT
+    local sel, hov = shop_vm.selection, shop_vm.hovered
+    if sel and sel.kind == "food" and hov and hov.kind == "team" then
+        local sf = shop_vm.foods and shop_vm.foods[sel.index]
+        if sf and not sf.auto_target then target = sel end
+    end
+    -- END SOLO SINGLE ROOT
     if not target then return end
     local c = common.COORDS
     local kind, i = target.kind, target.index
@@ -591,31 +610,31 @@ local function tooltip_anchor(shop_vm, food_offset, height
     local xs = team and c.shop_team_x or food and c.shop_food_x or c.shop_offer_x
     local x = kind == "reward" and c.shop_reward_x or xs[food and i - food_offset or i]
     if not x then return end
+    -- BEGIN SOLO SINGLE ROOT
+    local half_rim = c.shop_tooltip.w / 2 + 3
+    local skip = coach and coach.active and coach.can_skip
+    local right_x = 485
+    local right_top = skip and 224 or 284
+    local right_bot = -18
+    local right_y = clamp(86, right_bot + height / 2 + 3, right_top - height / 2 - 3)
+    if team then
+        -- Open Sky Above Team Pet (bottom_rim = +140, top_rim <= +286, right_rim <= +230 clear of Signpost & BtnCoachSkip)
+        if height + 6 <= 146 then
+            local sky_x = clamp(x, -468, 230 - half_rim)
+            return sky_x, 140 + 3 + height / 2
+        end
+        return right_x, right_y
+    end
+    -- Shop Offers (pet / food / reward): deterministic Right-Bay Dock (0 px^2 occlusion on Team, Shop, Signpost, HUD)
+    do return right_x, right_y end
+    -- END SOLO SINGLE ROOT
+    -- BEGIN LEGACY OVERLAY
     if food and shop_vm.team_size > 0 and not shop_vm.foods[i].auto_target then
         -- Keep the frontline target visible during food selection.
         x = math.max(x, c.shop_team_x[1] + c.shop_team_hit_w / 2 + c.shop_tooltip.w / 2 + 5)
     end
     local max_x = 616 - c.shop_tooltip.w / 2
     local row_top = team and c.shop_team_y + c.shop_team_hit_h / 2 or c.shop_shelf_y + c.shop_offer_hit_h / 2
-    -- BEGIN SOLO SINGLE ROOT
-    x = clamp(x, -max_x, max_x)
-    local skip = coach and coach.active and coach.can_skip
-    local half = c.shop_tooltip.w / 2
-    local bottom = row_top + 10
-    local selected = not shop_vm.hovered and shop_vm.selection
-    if selected and (kind == "pet" or kind == "reward") and shop_vm.team_size > 0 then
-        bottom = c.shop_team_y + c.shop_team_hit_h / 2 + 10
-    end
-    if bottom + height > 286 then
-        -- Use the open right gutter when the card needs more rows above a team slot.
-        return max_x, (skip and 222 or 286) - height / 2
-    end
-    if skip and bottom + height > 222 and x + half > 262 and x - half < 382 then
-        x = 262 - half
-    end
-    do return x, bottom + height / 2 end
-    -- END SOLO SINGLE ROOT
-    -- BEGIN LEGACY OVERLAY
     return clamp(x, -max_x, max_x), row_top + 10 + height / 2
     -- END LEGACY OVERLAY
 end
@@ -625,23 +644,29 @@ local function tooltip_text(tip, has_preview)
     local is_food = tip.kind == "food"
     local trigger = tip.trigger_label or ""
     local lines = {}
-    local raw_desc = tip.active_desc or tip.desc_lv1 or ""
+    local raw_desc = (tip.desc and tip.desc[tip.level or 1]) or tip.desc_lv1 or tip.active_desc or ""
+    raw_desc = common.normalize_stat_text(raw_desc)
     if not is_food and trigger ~= "" then
-        raw_desc = trigger .. " · " .. common.strip_leading_trigger(raw_desc, trigger)
+        local stripped = common.strip_leading_trigger(raw_desc, trigger)
+        lines[#lines + 1] = "<b>" .. trigger .. " →</b> " .. stripped
+    elseif raw_desc ~= "" then
+        lines[#lines + 1] = raw_desc
     end
-    if raw_desc ~= "" then lines[#lines + 1] = common.normalize_stat_text(raw_desc) end
+    if tip.live_preview and tip.live_preview ~= "" then
+        lines[#lines + 1] = "<color=#6B7280>" .. common.normalize_stat_text(tip.live_preview) .. "</color>"
+    end
+    if tip.trigger_exhausted then
+        lines[#lines + 1] = "<color=#6B7280>本回合触发次数已用完</color>"
+    elseif tip.triggers_remaining and tip.triggers_used and tip.triggers_used > 0 then
+        lines[#lines + 1] = string.format("<color=#6B7280>本回合剩余触发：%d/%d</color>",
+            tip.triggers_remaining, tip.trigger_limit)
+    end
     local perk = tip.perk
-    if has_preview and perk and perk.desc and (tip.preview.kind ~= "perk" or tip.preview.id ~= perk.id) then
-        lines[#lines + 1] = common.normalize_stat_text("装备：" .. perk.name .. " · " .. perk.desc)
-    end
-    if not has_preview then
-        if perk and perk.desc and perk.desc ~= "" then
-            lines[#lines + 1] = common.normalize_stat_text("装备：" .. perk.desc)
-        elseif tip.keyword_hint and tip.keyword_hint ~= "" then
-            lines[#lines + 1] = common.normalize_stat_text(tip.keyword_hint)
-        end
-        local hint = (tip.hints and tip.hints[1]) or ""
-        if hint ~= "" then lines[#lines + 1] = hint end
+    local perk_in_preview = has_preview and tip.preview and tip.preview.kind == "perk" and perk and tip.preview.id == perk.id
+    if perk and perk.desc and perk.desc ~= "" and not perk_in_preview then
+        lines[#lines + 1] = "<b>装备：" .. (perk.name or "") .. "</b> · " .. common.normalize_stat_text(perk.desc)
+    elseif not has_preview and tip.keyword_hint and tip.keyword_hint ~= "" then
+        lines[#lines + 1] = "<color=#6B7280>" .. common.normalize_stat_text(tip.keyword_hint) .. "</color>"
     end
     return lines
 end
@@ -661,24 +686,27 @@ local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset
     local height = has_preview and tc.h or 134
     local body_h = has_preview and 42 or 78
     local x, y, lines
+    local solo_style = false
     -- BEGIN LEGACY OVERLAY
     if shop_vm and tip then x, y = tooltip_anchor(shop_vm, food_offset, height) end
     -- END LEGACY OVERLAY
     -- BEGIN SOLO SINGLE ROOT
+    solo_style = true
     if tip then
         lines = tooltip_text(tip, has_preview)
         local rows = 0
         for _, line in ipairs(lines) do
+            local plain = line:gsub("<[^>]+>", "")
             local width = 0
-            for _, cp in utf8.codes(line) do width = width + (cp < 128 and 0.6 or 1) end
-            rows = rows + math.ceil(width / 15.5)
+            for _, cp in utf8.codes(plain) do width = width + (cp < 128 and 0.52 or 1) end
+            rows = rows + math.max(1, math.ceil(width / 18.2))
         end
-        local extra = math.max(0, rows * 20 + 2 - body_h)
-        body_h, height = body_h + extra, height + extra
+        body_h = math.max(24, rows * 21 + 6)
+        local preview_h = has_preview and 72 or 0
+        height = 58 + body_h + (has_preview and (4 + preview_h) or 0) + 8
         if battle_tip then
-            local max_x = 616 - tc.w / 2
-            x = clamp(battle_x or 0, -max_x, max_x)
-            y = math.min(10 + height / 2, 252 - height / 2)
+            x = clamp(battle_x or 0, -466, 466)
+            y = math.min(252 - height / 2, math.max(10 + height / 2, 136))
         end
         if shop_vm then x, y = tooltip_anchor(shop_vm, food_offset, height, coach) end
     end
@@ -693,12 +721,36 @@ local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset
     local top = height / 2
     tip_box:SetAnchoredPosition(x, y)
     tip_box:SetSizeDelta(tc.w, height)
+    local rim = opt(tip_box, "TipRim")
     local paper, fill = tip_box:GetChild("Paper"), tip_box:GetChild("PreviewBg")
-    paper:SetSizeDelta(tc.w, height)
-    fill:SetAnchoredPosition(0, 0)
-    fill:SetSizeDelta(tc.w - 6, height - 6)
-    common.set_plate_image(fill, common.ICON_ID.rounded_plate, C.parch)
-    ivis(paper, true); ivis(fill, true)
+    local div = opt(tip_box, "TipDivider")
+    if solo_style then
+        if rim then
+            rim:SetAnchoredPosition(0, 0)
+            if rim.SetSizeDelta then rim:SetSizeDelta(tc.w + 6, height + 6) end
+            common.set_plate_image(rim, common.ICON_ID.rounded_plate_md, C.white)
+            ivis(rim, true)
+        end
+        paper:SetSizeDelta(tc.w, height)
+        common.set_plate_image(paper, common.ICON_ID.small_rounded_square, C.hud_border)
+        fill:SetAnchoredPosition(0, 0)
+        fill:SetSizeDelta(tc.w - 6, height - 6)
+        common.set_plate_image(fill, common.ICON_ID.rounded_plate_xs, C.white)
+        ivis(paper, true); ivis(fill, true)
+        if div then
+            div:SetAnchoredPosition(0, top - 44)
+            if div.SetSizeDelta then div:SetSizeDelta(tc.w - 32, 2) end
+            div.imageColor = C.tip_divider
+            ivis(div, true)
+        end
+    else
+        ivis(rim, false); ivis(div, false)
+        paper:SetSizeDelta(tc.w, height)
+        fill:SetAnchoredPosition(0, 0)
+        fill:SetSizeDelta(tc.w - 6, height - 6)
+        common.set_plate_image(fill, common.ICON_ID.rounded_plate, C.parch)
+        ivis(paper, true); ivis(fill, true)
+    end
     render_subject(stage, pool, tip, x, y + top)
 
     local hdr = tip_box:GetChild("Header")
@@ -706,33 +758,64 @@ local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset
     -- BEGIN LEGACY OVERLAY
     local trigger = tip.trigger_label or ""
     -- END LEGACY OVERLAY
-    common.set_ui_text(hdr, (tip.name or "") .. (is_food and "  食物" or ""))
-    ivis(hdr, true)
-
     local t_txt, t_col = common.tier_badge_info(tip.tier, tip.entry_kind, tip.generated, tip.rare)
     local is_team = tip.kind == "team"
     local price = tip.cost
     if is_team then price = tip.sell_value end
     local is_free = not is_team and price == 0
+    local has_price = price ~= nil
     local tval = opt(tip_box, "TipTierVal")
     local cico, cval = opt(tip_box, "TipCoinIcon"), opt(tip_box, "TipCoinVal")
-    -- BEGIN SOLO SINGLE ROOT
-    hdr:SetAnchoredPosition(-42, top - 21)
-    if tval then tval:SetAnchoredPosition(52, top - 21) end
-    if cico then cico:SetAnchoredPosition(97, top - 21) end
-    if cval then cval:SetAnchoredPosition(138, top - 21) end
-    -- END SOLO SINGLE ROOT
-    if tval then
-        common.set_ui_text(tval, t_txt .. (not is_food and tip.level and ("  Lv" .. tip.level) or ""), "value")
-        tval.bgColor = t_col
-        ivis(tval, true)
-    end
-    local has_price = price ~= nil
-    ivis(cico, has_price and not is_free)
-    ivis(cval, has_price)
-    if has_price then
-        local label = is_team and ("售价 +" .. price .. " 金") or (is_free and "免费" or ("购买 " .. price .. " 金"))
-        common.set_ui_text(cval, label, "value")
+
+    if solo_style then
+        common.set_ui_text(hdr, tip.name or "", "value")
+        pcall(function() hdr.fontColor = C.tip_title end)
+        hdr:SetAnchoredPosition(has_price and -4 or 0, top - 19)
+        if hdr.SetSizeDelta then hdr:SetSizeDelta(has_price and 168 or 196, 26) end
+        ivis(hdr, true)
+        if tval then
+            local show_lv = not is_food and tip.level ~= nil and (is_team or battle_tip ~= nil)
+            local tier_label = show_lv and (t_txt .. " Lv" .. tostring(tip.level)) or t_txt
+            common.set_ui_text(tval, tier_label, "value")
+            tval:SetAnchoredPosition(0, top - 44)
+            if tval.SetSizeDelta then tval:SetSizeDelta(show_lv and 84 or 48, 24) end
+            tval.bgColor = C.tip_tier_bg
+            pcall(function() tval.fontColor = C.tip_body end)
+            ivis(tval, true)
+        end
+        ivis(cico, has_price and not is_free)
+        ivis(cval, has_price)
+        if has_price then
+            if is_free then
+                if cval then
+                    cval:SetAnchoredPosition(116, top - 19)
+                    if cval.SetSizeDelta then cval:SetSizeDelta(48, 24) end
+                    common.set_ui_text(cval, "免费", "value")
+                end
+            else
+                if cico then cico:SetAnchoredPosition(is_team and 90 or 94, top - 19) end
+                if cval then
+                    cval:SetAnchoredPosition(is_team and 121 or 125, top - 19)
+                    if cval.SetSizeDelta then cval:SetSizeDelta(40, 24) end
+                    local label = is_team and ("+" .. tostring(price)) or tostring(price)
+                    common.set_ui_text(cval, label, "value")
+                end
+            end
+        end
+    else
+        common.set_ui_text(hdr, (tip.name or "") .. (is_food and "  食物" or ""))
+        ivis(hdr, true)
+        if tval then
+            common.set_ui_text(tval, t_txt .. (not is_food and tip.level and ("  Lv" .. tip.level) or ""), "value")
+            tval.bgColor = t_col
+            ivis(tval, true)
+        end
+        ivis(cico, has_price and not is_free)
+        ivis(cval, has_price)
+        if has_price then
+            local label = is_team and ("售价 +" .. price .. " 金") or (is_free and "免费" or ("购买 " .. price .. " 金"))
+            common.set_ui_text(cval, label, "value")
+        end
     end
 
     -- BEGIN LEGACY OVERLAY
@@ -755,19 +838,23 @@ local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset
     end
     -- END LEGACY OVERLAY
     local body = tip_box:GetChild("Body")
-    body:SetAnchoredPosition(28, top - 35 - body_h / 2)
-    body:SetSizeDelta(278, body_h)
+    if solo_style then
+        body:SetAnchoredPosition(0, top - 58 - body_h / 2)
+        body:SetSizeDelta(tc.w - 20, body_h)
+        pcall(function() body.fontColor = C.tip_body end)
+    else
+        body:SetAnchoredPosition(28, top - 35 - body_h / 2)
+        body:SetSizeDelta(278, body_h)
+    end
     body.text = table.concat(lines, "\n")
     ivis(body, true)
 
-    common.render_tooltip_preview(tip_box, pool, tip.preview, {
-        compact = true, width = 342,
-        -- BEGIN LEGACY OVERLAY
-        y = -38,
-        -- END LEGACY OVERLAY
-        -- BEGIN SOLO SINGLE ROOT
-        y = 34 - top,
-        -- END SOLO SINGLE ROOT
+    common.render_tooltip_preview(tip_box, pool, tip.preview, solo_style and {
+        compact = true, width = tc.w - 18, y = 44 - top, scale_mul = 0.68,
+        name_dy = 19, desc_dy = 15,
+        name_color = C.tip_preview_name, desc_color = C.tip_preview_desc,
+    } or {
+        compact = true, width = 342, y = -38,
     })
 end
 
