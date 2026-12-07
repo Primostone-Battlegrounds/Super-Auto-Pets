@@ -188,3 +188,39 @@ Owner 补充的两张官服截图均为第 3 轮、商店 2 阶，分别悬停�
 确认、放弃、退出、指引、基础及更多设置共用纸色内底与 4 单位墨色边框；榜单保留对应结算的深蓝表头。命名页保持牧场不压暗，标题、预览及分组标签使用纸色底和深色字。返回大厅保留进度，确认用橙色；放弃或结束当前关卡用红色。命名的换词及取消为奶油色辅助按钮，命名提交和阶级「继续经营」为主动作。6 个 Toggle 的豁免限于设置选项或三选一词卡，使用填色指示当前值；命名词卡另有双描边。排行弹窗的 × 沿用标题内图标位。
 
 双模式原生流程 `tests/native/turtle-native-flow.lua` 对返回确认的六个图层、命名辅助描边、阶级骰子旁按钮的图层与按下复色逐项断言；在独立副本把其中 106001 圆角面改成 100001 矩形时，流程拒绝该候选。命名、设置、切场与战斗菜单沿用原有热区。视觉验收需使用相同 GIL 的模拟器截图，官服实测另记。
+
+### HUD、徽章与文字覆盖
+
+源码核对 `dc47a0984bc4`，比较基线 `460da7ffd218`。计数单位为正式单根布局的**逻辑使用者**，按完整路径去重。两个模式共用的角色只计一次；弹窗、战斗和图鉴借用同一物理文字槽时保留各自的逻辑角色。
+
+| 家族及口径 | 总数 | 已接入 | 待接入 | 豁免 |
+| --- | ---: | ---: | ---: | ---: |
+| Typography，全部文本声明 | 189 | 185（23 项改动文字声明或几何，162 项沿用共享 `txt`） | 0 | 4，图鉴 `RowHead1..4` 在单人六阶布局及筛选布局收起，阶位由可交互阶位行显示 |
+| HUD/Badge，有独立文字的状态读数，是上行的子集 | 89 | 89（7 项声明或几何变化，82 项复用） | 0 | 0 |
+| HUD/Badge，独立纯图形状态槽 | 18 | 18（沿用 5 个生命心、5 个己方装备槽、5 个货架冻品/战斗敌方装备复用槽、2 个食物冻结槽、1 个榜首皇冠） | 0 | 0 |
+
+**使用者对账。** Typography 的 189 项依次分属顶栏 5、大厅 12、己方队伍 15、货架/食物/奖励 25、经营面板含共享 Tooltip 16、战斗面板 15、共享 `WinVal/Summary` 2、图鉴 43、结算 9、战斗菜单 2、弹层含设置 13、八席榜 32。涵盖标题、说明与技能正文、按钮与选择器、牌名、数值、排行和飘字。投影后共用 108 个物理文字槽。
+
+**徽章对账。** 顶栏 5 项为金币、回合、阶位、胜场和席次/存活标签；大厅 2 个模式标签；己方五槽各含等级、攻、命（15）；五个宠物报价各含阶位、价格、攻、命，另有两种食价和奖励标签/攻/命（25）。Tooltip 的阶位、价格及预览攻命共 4 项；战斗双方队名牌与敌方命、胜、轮次共 5 项，另有共享的 2 个己方分组生命读数；图鉴的目录计数、详情阶位/价格/属性及页码共 5 项；结算的模式与生命 2 项；八席每行的名次、命、胜共 24 项。纯图形徽记见上表。金币图标、攻击/生命图案、回合沙漏以及榜单行的心与奖杯随对应数值验收。图鉴分类、阶位、等级筛选及回放控件归按钮家族，文字仍纳入 Typography 总数。
+
+**实际视觉与复用。** 经营使用亮面深字，金币/胜场 22px、回合 20px、阶位 18px；战斗复用底板与读数时切为深底亮字，回到经营恢复。等级与价格按阶色/金色区分，数值配拳头/心形，冻结、装备和榜首保留形状语义。组合包 `0e40c7ff33fb` 两模式两画幅的模拟器回执记录零文本缺陷，双模式 HUD 独立目视通过。表中“已接入”表示共享组件与运行时角色归属，逐状态视觉、Tooltip 官服 P0 及最终候选身份分别见各自回执。
+
+可重跑总清单及物理映射。在待验 SHA 的仓库根目录执行以下命令。文本清单输出全部逻辑路径、字号和各页对应的物理槽；固定路径的跨页映射需结合 Lua 的显隐条件判断。
+
+```sh
+node --input-type=module <<'JS'
+import {buildTurtleLayout, buildTurtleOverlayLayout, buildTurtleSoloLayout, turtleSoloControlPath} from './platform/turtle_layout.mjs';
+const {projection} = buildTurtleSoloLayout('UI', 'entry');
+const main = buildTurtleLayout('UI', 'entry', {friendDuel:false, soloPresentation:true});
+const overlays = buildTurtleOverlayLayout('UI2', {inlineResults:true, soloPresentation:true});
+function walk(nodes, prefix = '') {
+  for (const n of nodes) {
+    const key = prefix + n.name;
+    if (n.kind === 'text') console.log(key, n.text.fontSize, Object.fromEntries(Object.keys(projection.views).map(v => [v, turtleSoloControlPath(projection, v, key)])));
+    if (n.children) walk(n.children, key + '/');
+  }
+}
+walk([...main.controls, ...overlays.controls]);
+JS
+node scripts/extract-widget-ownership.mjs --out build/ownership.json --build-json "$PACKAGE/BUILD.json"
+```
