@@ -405,7 +405,7 @@ function makeOfferSlot(i) {
   const [hw, hh] = LAYOUT_COORDS.shopOfferHitSize;
   return container(`Offer${i}`, [x, y], [hw, hh], [
     txt('TopLeft', [-32, 58], [36, 34], '★1', 16, PALETTE.creamText, {
-      background: '#4C8B48', backgroundOpacity: 0.94,
+      background: PALETTE.tierOneBadge, backgroundOpacity: 0.94,
       outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 0.9,
     }),
     txt('TopRight', [28, 58], [48, 34], '3 ', 16, PALETTE.priceInk, { align: 'right', background: PALETTE.priceGold, backgroundOpacity: 0.96 }),
@@ -481,7 +481,7 @@ function buildShopFront(soloPresentation = false) {
     txt('Header', [-42, 51], [124, 26], '', 19, PALETTE.inkText, { align: 'left', minFontSize: 14, exactHeight: true }),
     txt('TipTierVal', [52, 51], [64, 26], '★1', 14, PALETTE.creamText, {
       minFontSize: 13, exactHeight: true,
-      background: '#4C8B48', backgroundOpacity: 0.94,
+      background: PALETTE.tierOneBadge, backgroundOpacity: 0.94,
     }),
     img('TipCoinIcon', [97, 51], [16, 16], '#FFFFFF', IMG.coin),
     txt('TipCoinVal', [138, 51], [66, 26], '3', 14, PALETTE.inkText, { align: 'left', minFontSize: 13, exactHeight: true }),
@@ -721,7 +721,7 @@ function buildPetpediaFront(soloPresentation) {
         })),
       txt('DetailHeader', [-318, 326], [156, 38], '', 22, PALETTE.plateNative, { align: 'left', bold: true }),
       txt('DetailTierVal', [-118, 326], [52, 34], '★1', 16, PALETTE.creamText, {
-        background: '#4C8B48', backgroundOpacity: 0.96, bold: true,
+        background: PALETTE.tierOneBadge, backgroundOpacity: 0.96, bold: true,
       }),
       img('DetailCoinIcon', [-76, 326], [20, 20], '#FFFFFF', IMG.coin),
       txt('DetailCoinVal', [-46, 326], [42, 34], '3', 17, PALETTE.plateNative, { align: 'left', bold: true }),
@@ -798,7 +798,7 @@ function buildPetpediaFront(soloPresentation) {
       })),
     txt('DetailHeader', [280, 46], [132, 38], '', 19, PALETTE.inkText, { align: 'left' }),
     txt('DetailTierVal', [376, 46], [52, 34], '★1', 16, PALETTE.creamText, {
-      background: '#4C8B48', backgroundOpacity: 0.94,
+      background: PALETTE.tierOneBadge, backgroundOpacity: 0.94,
     }),
     img('DetailCoinIcon', [418, 46], [20, 20], '#FFFFFF', IMG.coin),
     txt('DetailCoinVal', [454, 46], [48, 34], '3', 17, PALETTE.inkText, { align: 'left' }),

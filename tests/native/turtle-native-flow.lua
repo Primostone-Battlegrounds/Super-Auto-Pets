@@ -356,6 +356,8 @@ local function play_mode(new_context, mode, lobby_hit)
             assert(not seen[key], "duplicate entry on catalogue page: " .. key)
             seen[key], count = true, count + 1
             tap(CODEX_GRID .. "CardHit" .. i)
+            local tier_badge = visible(CODEX_GRID .. "DetailTierVal")
+            check_contrast(tier_badge.bgColor, tier_badge.fontColor, 4.5, "catalogue tier badge " .. key)
             assert(view().petpedia.selected.id == item.id,
                 "catalogue hit must select the mapped entry: " .. key)
         end

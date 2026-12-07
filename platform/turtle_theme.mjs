@@ -186,6 +186,7 @@ export const PALETTE = {
   hudPillFill: '#FFFFFF',
   hudPillBorder: '#080000',
   hudTierBg: '#1C2B20',
+  tierOneBadge: '#41783D',
   modalHeader: '#FF9E2C',
   parchment: '#FFF8E8',
   parchmentWarm: '#F5ECD7',
