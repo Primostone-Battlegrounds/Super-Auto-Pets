@@ -479,12 +479,9 @@ end
 local function get_button_parts(hit_path, is_group2)
     local parent_path, prefix = hit_path:match("^(.*)/([^/]+)Hit$")
     if not parent_path then return end
-    local find = is_group2
-        and function(p) return common.find_overlay_child(stage, p) end
-        or function(p) return stage:FindChild(p) end
-    local parts = common.get_button_parts(find(parent_path), prefix)
-    if #parts == 0 then return end
-    return parts
+    local find = is_group2 and common.find_overlay_child or stage.FindChild
+    local parts = common.get_button_parts(find(stage, parent_path), prefix)
+    if #parts > 0 then return parts end
 end
 
 local function trigger_press_pop(hit_path, is_group2)
@@ -915,6 +912,21 @@ local function wire_control(records, path, node, wire)
     return true
 end
 
+local function bind_button_hover(node, path, is_group2, listeners, available)
+    if not (ENTER and EXIT) then return end
+    bind_ev(node, ENTER, function()
+        if redraw_pending or drag or not available(node) then return end
+        clear_button_hover()
+        local parts = get_button_parts(path, is_group2)
+        if not parts then return end
+        hovered_button = {path = path, parts = parts}
+        if FLAT_SHOP_HITS[path] or parts.flat_prefix then
+            hovered_button.base = common.shift_button_parts(parts, nil, press_pops[path] and 0 or common.FLAT_DOUBLE_HOVER_DY)
+        elseif not press_pops[path] then common.scale_button_parts(parts, BUTTON_HOVER_SCALE, BUTTON_HOVER_SCALE) end
+    end, listeners)
+    bind_ev(node, EXIT, function() clear_button_hover(path) end, listeners)
+end
+
 local function on_node_click(node, path, fn, name_action, can_click, is_group2)
     local is_overlay = string.sub(path, 1, 9) == "Overlays/"
     local is_settings = path:find("Overlays/SettingsBody/", 1, true) == 1
@@ -962,21 +974,7 @@ local function on_node_click(node, path, fn, name_action, can_click, is_group2)
     return wire_control(is_group2 and overlay_bindings or bindings, path, node, function(listeners)
         bind_ev(node, DOWN, down, listeners)
         bind_ev(node, CLICK, click, listeners)
-        if ENTER and EXIT then
-            bind_ev(node, ENTER, function()
-                if redraw_pending or drag or not available() then return end
-                clear_button_hover()
-                local parts = get_button_parts(path, is_group2)
-                if not parts then return end
-                if FLAT_SHOP_HITS[path] or parts.flat_prefix then
-                    hovered_button = {path = path, parts = parts, base = common.shift_button_parts(parts, nil, press_pops[path] and 0 or common.FLAT_DOUBLE_HOVER_DY)}
-                else
-                    hovered_button = {path = path, parts = parts}
-                    if not press_pops[path] then common.scale_button_parts(parts, BUTTON_HOVER_SCALE, BUTTON_HOVER_SCALE) end
-                end
-            end, listeners)
-            bind_ev(node, EXIT, function() clear_button_hover(path) end, listeners)
-        end
+        bind_button_hover(node, path, is_group2, listeners, available)
     end)
 end
 
@@ -1530,6 +1528,7 @@ local function wire_overlay_stage()
         bind_ev = function(node, event, fn, path)
             if not wire_control(overlay_bindings, path, node, function(listeners)
                 bind_ev(node, event, fn, listeners)
+                if event == DOWN then bind_button_hover(node, path, true, listeners, common.is_displayed) end
             end) then missing = true end
         end,
         on_node_click = function(node, path, fn, name_action, can_click)
