@@ -3,6 +3,12 @@ local common = require("turtle_ui_common")
 local opt, ivis = common.opt_child, common.set_img_vis
 local M = {}
 
+function M.restore_count(node, size, align, ink)
+    node.fontSize, node.minimumFontSize, node.enableOutline = size, 16, false
+    node.fontColor = ink
+    if Enum and Enum.TextHorizontalAlignment then node.horizontalAlignment = Enum.TextHorizontalAlignment[align] end
+end
+
 function M.menu_icon(hud, in_shop, solo)
     local icon = opt(hud, "BtnLobbyIcon")
     if not icon or not icon.SetImage or not Enum or not Enum.ImageSource then return end

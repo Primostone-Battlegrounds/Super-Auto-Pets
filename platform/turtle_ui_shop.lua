@@ -530,18 +530,15 @@ function M.render_hud(stage, vm)
             ivis(wico, true)
         end
         markers.draw_win_cup(hud, "WinsIcon", -355, -1, true)
-        wval.fontSize, wval.minimumFontSize, wval.enableOutline = 22, 16, false
+        markers.restore_count(wval, 22, "Middle", C.ink)
         wval:SetAnchoredPosition(-300, -1); wval:SetSizeDelta(76, 44); ivis(wval, true)
-        pcall(function() wval.fontColor = C.ink end)
         wval.text = h.wins_unknown and "—" or (h.mode == "arena"
             and string.format("%d/%d", h.wins or 0, h.max_wins or 10) or tostring(h.wins or 0))
 
         local rico, rval = opt(hud, "RoundIcon"), hud:GetChild("RoundVal")
         if rico then rico:SetAnchoredPosition(-225, -1); rico:SetSizeDelta(26, 26); ivis(rico, true) end
-        rval.fontSize, rval.minimumFontSize, rval.enableOutline = 20, 16, false
-        if Enum and Enum.TextHorizontalAlignment then rval.horizontalAlignment = Enum.TextHorizontalAlignment.Left end
+        markers.restore_count(rval, 20, "Left", C.ink)
         rval:SetAnchoredPosition(-172, -1); rval:SetSizeDelta(74, 42); ivis(rval, true)
-        pcall(function() rval.fontColor = C.ink end)
         rval.text = string.format("第%d轮", h.round or 1)
     else
         -- In battle, TopHud/GoldBg, LivesBg, RoundIcon/Val, WinsIcon/Val are driven by turtle_ui_battle.lua!

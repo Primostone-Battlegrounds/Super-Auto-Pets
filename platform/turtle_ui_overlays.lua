@@ -3,6 +3,7 @@
 local common = require("turtle_ui_common")
 local formation = require("turtle_ui_formation")
 local results = require("turtle_ui_results")
+local markers = require("turtle_ui_markers")
 local petpedia = require("turtle_petpedia")
 
 local M = {}
@@ -742,13 +743,10 @@ function M.render_settlement(stage, pool, vm)
     ivis(life_count, true)
     local summary = stage:GetChild("Summary")
     set_rect(summary, met_x + 12, met_y, 104, 36)
-    summary.fontSize, summary.minimumFontSize, summary.enableOutline = 17, 16, false
-    if Enum and Enum.TextHorizontalAlignment then summary.horizontalAlignment = Enum.TextHorizontalAlignment.Left end
-    summary.fontColor = C_SETTLE_SUB
+    markers.restore_count(summary, 17, "Left", C_SETTLE_SUB)
     summary.text = string.format("第 %d 轮", s.round or 1)
     ivis(summary, true)
 
-    -- The same table serves the inline room result and the expanded leaderboard.
     local standings_opts = {
         visible = false,
         populate_only = s.standings ~= nil and #s.standings > 0,
