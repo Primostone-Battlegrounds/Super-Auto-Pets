@@ -893,6 +893,7 @@ function M.render_battle_tooltip(stage, pool, unit, x, pet_index, allies)
 end
 -- END SOLO SINGLE ROOT
 
+-- BEGIN FRIEND DUEL
 local function style_ctx_primary(shop_front, spec)
     local active = spec ~= nil
     common.set_btn_vis(shop_front, "BtnCtxPrimary", active)
@@ -911,6 +912,8 @@ local function style_ctx_primary(shop_front, spec)
         pcall(function() lbl.fontColor = spec.text_color or C.cream end)
     end
 end
+
+-- END FRIEND DUEL
 
 local function style_ctx_button(shop_front, mode, opts)
     opts = opts or {}
@@ -935,8 +938,8 @@ local function style_ctx_button(shop_front, mode, opts)
     end
     local hovered = opts.hovered == true
     local wide = cw >= 260
-    local ico_sz, ico_x = wide and 56 or 52, cx + (wide and 96 or 64)
-    local lbl_x, lbl_w = cx - (wide and 31 or 28), wide and 182 or 120
+    local ico_sz, ico_x = wide and 68 or 52, cx + cw / 2 - (wide and 56 or 44)
+    local lbl_x, lbl_w = cx - (wide and 42 or 28), cw - (wide and 108 or 96)
     local face = hovered and C.plate_hover or C.orange_flat
     local ink = hovered and C.action_ink or C.battle_ink
     common.apply_btn_style(shop_front, "BtnCtxAction", face, ink)
@@ -984,66 +987,42 @@ local function render_dock(stage, shop_front, vm, shop_vm, show_fb, food_offset)
     ivis(pips, true)
 
     -- Centered bottom Context Action Zone (100% empty grass when nothing selected; strictly driven by selection, never hover!)
-    local is_server = vm.hud and vm.hud.authority == "server"
-    local cs = common.COORDS.shop_ctx_single
-    local cL, cR = common.COORDS.shop_ctx_left, common.COORDS.shop_ctx_right
-    local primary_spec, ctx_mode, ctx_opts = nil, nil, nil
-    if sel and sel.kind == "team" then
-        local unit = shop_vm.team_slots and shop_vm.team_slots[sel.index]
-        if unit and not unit.empty then
-            ctx_mode, ctx_opts = "sell", {sell_val = unit.sell_value or 1, x = cs.x, y = cs.y, w = cs.w, h = cs.h}
+    local shelves = {pet = shop_vm.pets, reward = shop_vm.rewards, food = shop_vm.foods, team = shop_vm.team_slots}
+    local shelf = sel and shelves[sel.kind]
+    local item = shelf and shelf[sel.index]
+    local mode, context, primary
+    if item and not item.empty then
+        local is_server = vm.hud and vm.hud.authority == "server"
+        if sel.kind == "team" then
+            mode, context = "sell", {sell_val = item.sell_value or 1}
+        elseif sel.kind ~= "reward" or not is_server then
+            mode, context = "freeze", {is_frozen = item.frozen == true}
         end
-    elseif sel and sel.kind == "pet" then
-        local offer = shop_vm.pets and shop_vm.pets[sel.index]
-        if offer and not offer.empty then
-            local can_buy = offer.affordable == true and ((shop_vm.team_size or 0) < 5 or offer.can_combine == true)
-            local cost_n = tonumber(offer.cost) or 3
-            primary_spec = {
-                x = cL.x, y = cL.y, w = cL.w, h = cL.h,
-                color = can_buy and C.action_green or C.plate_dis,
-                text_color = can_buy and C.action_ink or C.btn_dis_ink,
-                text = cost_n <= 0 and "购买 (免费)" or string.format("购买 (%d金)", cost_n),
-            }
-            ctx_mode, ctx_opts = "freeze", {is_frozen = offer.frozen == true, x = cR.x, y = cR.y, w = cR.w, h = cR.h}
-        end
-    elseif sel and sel.kind == "food" then
-        local offer = shop_vm.foods and shop_vm.foods[sel.index]
-        if offer and not offer.empty then
-            if offer.auto_target then
-                -- Auto / random / team-wide food: direct green Use + blue Freeze
-                local can_use = offer.affordable == true and (offer.id == "canned_food" or (shop_vm.team_size or 0) > 0)
-                local cost_n = tonumber(offer.cost) or 3
-                primary_spec = {
-                    x = cL.x, y = cL.y, w = cL.w, h = cL.h,
-                    color = can_use and C.action_green or C.plate_dis,
-                    text_color = can_use and C.action_ink or C.btn_dis_ink,
-                    text = cost_n <= 0 and "使用 (免费)" or string.format("使用 (%d金)", cost_n),
-                }
-                ctx_mode, ctx_opts = "freeze", {is_frozen = offer.frozen == true, x = cR.x, y = cR.y, w = cR.w, h = cR.h}
-            else
-                -- Single-target food: ONLY Freeze/Unfreeze centered (NEVER show direct Use bypassing target selection!)
-                ctx_mode, ctx_opts = "freeze", {is_frozen = offer.frozen == true, x = cs.x, y = cs.y, w = cs.w, h = cs.h}
+        -- BEGIN FRIEND DUEL
+        if opt(shop_front, "BtnCtxPrimaryHit") and sel.kind ~= "team" and (sel.kind ~= "food" or item.auto_target) then
+            local is_food, is_reward = sel.kind == "food", sel.kind == "reward"
+            local room = (shop_vm.team_size or 0) < 5 or item.can_combine == true
+            if is_food then room = item.id == "canned_food" or (shop_vm.team_size or 0) > 0 end
+            local available = item.affordable and room
+            local cost = tonumber(item.cost) or (is_reward and 0 or 3)
+            local verb = is_food and "使用" or "购买"
+            local pos = is_reward and is_server and common.COORDS.shop_ctx_single or common.COORDS.shop_ctx_left
+            primary = {x = pos.x, y = pos.y, w = pos.w, h = pos.h,
+                color = available and (is_reward and C.action_gold or C.action_green) or C.plate_dis,
+                text_color = available and C.action_ink or C.btn_dis_ink,
+                text = cost > 0 and string.format("%s (%d金)", verb, cost)
+                    or (is_reward and "免费领取" or verb .. " (免费)")}
+            if context then
+                local right = common.COORDS.shop_ctx_right
+                context.x, context.y, context.w, context.h = right.x, right.y, right.w, right.h
             end
         end
-    elseif sel and sel.kind == "reward" then
-        local offer = shop_vm.rewards and shop_vm.rewards[sel.index]
-        if offer and not offer.empty then
-            local can_buy = offer.affordable == true and ((shop_vm.team_size or 0) < 5 or offer.can_combine == true)
-            local cost_n = tonumber(offer.cost) or 0
-            local pos = is_server and cs or cL
-            primary_spec = {
-                x = pos.x, y = pos.y, w = pos.w, h = pos.h,
-                color = can_buy and C.action_gold or C.plate_dis,
-                text_color = can_buy and C.action_ink or C.btn_dis_ink,
-                text = cost_n <= 0 and "免费领取" or string.format("购买 (%d金)", cost_n),
-            }
-            if not is_server then
-                ctx_mode, ctx_opts = "freeze", {is_frozen = offer.frozen == true, x = cR.x, y = cR.y, w = cR.w, h = cR.h}
-            end
-        end
+        -- END FRIEND DUEL
     end
-    style_ctx_primary(shop_front, primary_spec)
-    style_ctx_button(shop_front, ctx_mode, ctx_opts)
+    -- BEGIN FRIEND DUEL
+    style_ctx_primary(shop_front, primary)
+    -- END FRIEND DUEL
+    style_ctx_button(shop_front, mode, context)
 
     local waiting = vm.waiting_opponent == true
     local starting = vm.battle_starting == true
@@ -1296,7 +1275,9 @@ function M.render_drag_preview(stage, pool, vm, drag, show_fb)
 
     -- Strictly contextual unified Freeze / Sell drop zone during drag
     if sf then
+        -- BEGIN FRIEND DUEL
         style_ctx_primary(sf, nil)
+        -- END FRIEND DUEL
         if can_frz_drag then
             local hov_frz = drag.target_kind == "freeze"
             local is_frz = src_item.frozen == true
@@ -1543,8 +1524,17 @@ function M.render(stage, pool, vm, opts)
         end
         ivis(tag, true)
         local coin = opt(rw_card, "CoinIcon")
-        if coin then coin:SetAnchoredPosition(38, 58) end
-        ivis(coin, not rw_free)
+        if coin then
+            if rw.frozen then
+                restore_freeze_icon(coin, true, false)
+            else
+                coin:SetImage(Enum.ImageSource.StaticReference, common.ICON_ID.coin)
+                coin:SetAnchoredPosition(38, 58)
+                coin:SetSizeDelta(18, 18)
+                coin.imageColor = C.white
+                ivis(coin, not rw_free)
+            end
+        end
         show_slot_stats(rw_card, true); apply_badge_geom(rw_card, SLOT_BADGE_GEOM)
         common.set_stat_val(rw_card:GetChild("AtkVal"), rw.attack or 1)
         common.set_stat_val(rw_card:GetChild("HpVal"), rw.health or 1)

@@ -71,11 +71,7 @@ export async function captureChampionships(startSession, makeHelpers, simSession
         }
         const before = Number(readText(hud + 'GoldVal'));
         click(kind === 'feed' ? `Stage/OfferFront/Food${slot}/Hit` : `Stage/OfferFront/Offer${slot}/Hit`);
-        if (kind === 'feed' && painted(shop + 'BtnCtxPrimaryLabel')?.text?.includes('使用')) {
-          click(shop + 'BtnCtxPrimaryHit');
-        } else {
-          click(`Stage/TeamFront/Team${target}/Hit`);
-        }
+        click(`Stage/TeamFront/Team${target}/Hit`);
         assert.ok(Number(readText(hud + 'GoldVal')) < before, `${mode} R${round} ${kind} ${slot}→${target}`);
       }
     }

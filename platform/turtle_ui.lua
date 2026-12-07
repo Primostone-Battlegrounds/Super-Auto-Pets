@@ -1061,8 +1061,8 @@ local function hit_test_drop(lx, ly, src_kind, src_item, is_server)
             return "board", nil
         end
     end
-    local dz = common.COORDS.shop_drop_zone
-    if dz and math.abs(lx - dz.x) <= dz.half_w and math.abs(ly - dz.y) <= dz.half_h then
+    local dz = common.COORDS.shop_ctx_single
+    if math.abs(lx - dz.x) <= dz.w / 2 and math.abs(ly - dz.y) <= dz.h / 2 then
         if src_kind == "team" then return "sell", nil end
         if src_kind == "pet" or src_kind == "food" or (src_kind == "reward" and not is_server) then
             return "freeze", nil
@@ -1818,6 +1818,7 @@ local function wire_all()
         page_food(next_offset)
     end)
     on_click("ShopFront/BtnRerollHit", function() food_offset = 0; app.reroll() end)
+    -- BEGIN FRIEND DUEL
     on_click("ShopFront/BtnCtxPrimaryHit", function()
         local sel = raw_client.shop_ctrl and raw_client.shop_ctrl.selection
         if not sel then return end
@@ -1835,6 +1836,7 @@ local function wire_all()
             app.drop_shop_item(sel.kind, sel.index, "team", offer.quick_target or 1)
         end
     end)
+    -- END FRIEND DUEL
     on_click("ShopFront/BtnCtxActionHit", function()
         local sel = raw_client.shop_ctrl and raw_client.shop_ctrl.selection
         if not sel then return end

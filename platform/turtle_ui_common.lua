@@ -19,10 +19,9 @@ M.COORDS = {
     -- END SOLO SINGLE ROOT
     shop_reroll = {x = -491, y = -304, w = 276, h = 102},
     shop_battle = {x = 440, y = -304, w = 378, h = 102},
-    shop_ctx_single = {x = 0, y = -304, w = 290, h = 102},
+    shop_ctx_single = {x = 62, y = -304, w = 372, h = 102},
     shop_ctx_left = {x = -116, y = -304, w = 216, h = 88},
     shop_ctx_right = {x = 116, y = -304, w = 216, h = 102},
-    shop_drop_zone = {x = 0, y = -304, half_w = 180, half_h = 52},
     name_picker = {
         words_x = {-416, 0, 416}, words_y = {94, -105}, word_size = {308, 96},
         title = {0, 308, 360, 68}, cycle = {536, 308, 156, 52},
