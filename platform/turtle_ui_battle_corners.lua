@@ -51,15 +51,15 @@ local function draw_metrics(stage, front, config, snapshot, start)
     counter(heart, life_root:GetChild(config.life_value), snapshot.lives, x, Y, 32)
 end
 
-local function identity(front, config, name, x, width, alpha, intro)
+local function identity(front, config, name, x, width, bvm, intro)
     local label = front:GetChild(config.identity)
     box(label, x, Y + 10, width, 26)
     align(label, config.align)
     show(label, true)
     local team = front:GetChild(config.tag)
     team.text = name
-    if alpha then
-        intro(team, alpha, config.enemy)
+    if bvm.intro_alpha then
+        intro(team, bvm, config.enemy, name)
     else
         box(team, x, Y - 11, width, 30)
         team.fontSize, team.minimumFontSize, team.fontColor = 17, 17, config.ink
@@ -68,10 +68,10 @@ local function identity(front, config, name, x, width, alpha, intro)
     end
 end
 
-local function side(stage, front, config, snapshot, alpha, intro)
+local function side(stage, front, config, snapshot, bvm, intro)
     if snapshot.wins_unknown then snapshot.wins = nil end
     if snapshot.lives_unknown then snapshot.lives = nil end
-    local name = common.clip_text(snapshot.name, 10)
+    local name = common.clip_text(snapshot.name, bvm.intro_alpha and 16 or 10)
     local name_width = math.max(88, (utf8.len(name) or #name) * 18 + 10)
     local count = 1 + (snapshot.wins ~= nil and 1 or 0) + (snapshot.lives ~= nil and 1 or 0)
     local width = name_width + count * STEP + 22
@@ -83,7 +83,7 @@ local function side(stage, front, config, snapshot, alpha, intro)
     local start = config.enemy and EDGE - 12 - count * STEP or -EDGE + 10
     local nx = config.enemy and edge + 10 + name_width / 2 or -EDGE + width - 10 - name_width / 2
     draw_metrics(stage, front, config, snapshot, start)
-    identity(front, config, name, nx, name_width, alpha, intro)
+    identity(front, config, name, nx, name_width, bvm, intro)
 end
 
 function M.render(stage, front, vm, bvm, player, opponent, intro)
@@ -94,8 +94,8 @@ function M.render(stage, front, vm, bvm, player, opponent, intro)
     local e = opponent or {}
     local other = {name = e.name or bvm.opponent_label or "镜像战队", round = e.round or bvm.round or 1,
         wins = e.wins, wins_unknown = e.wins_unknown, lives = e.lives, lives_unknown = e.lives_unknown}
-    side(stage, front, sides.player, own, bvm.intro_alpha, intro)
-    side(stage, front, sides.enemy, other, bvm.intro_alpha, intro)
+    side(stage, front, sides.player, own, bvm, intro)
+    side(stage, front, sides.enemy, other, bvm, intro)
     show(stage:GetChild("WinVal"), false)
     for i = 2, common.LIFE_HEART_SLOTS do common.set_life_heart(stage, i, nil) end
 end
