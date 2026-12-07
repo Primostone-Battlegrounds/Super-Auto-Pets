@@ -14,7 +14,7 @@ end
 
 -- The native text renderer supports solid dots and ideographic space. Each row is
 -- centred in the same white square; the narrow dot artwork is distinct from level/XP.
-local SHELF_DICE = {"●", "●　\n　●", "●　　\n●\n　　●", "●　●\n●　●", "●　●\n●\n●　●", "●　●\n●　●\n●　●"}
+local SHELF_DICE = {"●", "●　　\n　\n　　●", "●　　\n●\n　　●", "●　●\n　\n●　●", "●　●\n●\n●　●", "●　●\n●　●\n●　●"}
 
 local function paint_shelf_die(die, tier, colors)
     die:SetAnchoredPosition(-30, 54); die:SetSizeDelta(36, 36)
@@ -22,6 +22,12 @@ local function paint_shelf_die(die, tier, colors)
     die.bgColor, die.fontColor = colors.white, colors.ink
     die.text = SHELF_DICE[tonumber(tier)] or SHELF_DICE[1]
     ivis(die, true)
+end
+
+local function exception_price(cost)
+    if cost == 3 then return "" end
+    if cost <= 0 then return "免费" end
+    return string.format("%d币", cost)
 end
 
 function M.price(lbl, coin_ico, cost, is_coach, die, tier, colors)
@@ -34,7 +40,7 @@ function M.price(lbl, coin_ico, cost, is_coach, die, tier, colors)
             local extension = n == 3 and 0 or 42
             lbl:SetAnchoredPosition(-30 + extension / 2, 54); lbl:SetSizeDelta(40 + extension, 40)
             lbl.bgColor, lbl.fontColor = colors.ink, colors.white
-            lbl.text = n == 3 and "" or (n <= 0 and "免费" or string.format("%d币", n))
+            lbl.text = exception_price(n)
             ivis(lbl, true)
         end
     elseif lbl then
