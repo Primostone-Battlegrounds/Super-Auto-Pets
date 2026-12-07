@@ -51,6 +51,7 @@ function M.new(root, projection)
     local Cursor = Enum.CursorEventType
     local nodes, native_paths, managed = {}, {}, {}
     local selected, slots, active_listeners, dirty = {}, {}, {}, {}
+    local masked = {}
     local contacts, contact_order, stale, stale_order = {}, {}, {}, {}
     local view, owner, naming_bound, scope, suspended, painting = nil, nil, nil, nil, true, false
     local ui, methods = {}, {}
@@ -241,6 +242,19 @@ function M.new(root, projection)
         end
     end
 
+    -- A leased image must release its mask before another page uses that slot.
+    local function sync_bottom_fill(control, amount)
+        if masked[control] == amount or not control.SetFillVertical then return end
+        if amount then
+            control.enableMask = true
+            control:SetFillVertical(Enum.ImageFillVerticalType.Bottom, amount)
+        else
+            control:SetFillUnused()
+            control.enableMask = false
+        end
+        masked[control] = amount
+    end
+
     sync = function(node)
         local control, path = slot_for(node)
         if not control then return end
@@ -264,6 +278,7 @@ function M.new(root, projection)
                 slot.visual.imageType = nil
             end, unpack(state.image))
         end
+        if spec and spec.kind == "image" then sync_bottom_fill(control, spec.bottomFill) end
         if state.imageType then
             local id = state.image and state.image[2] or control.imageId
             -- The five non-rectangular primitives keep their own shape mode.
