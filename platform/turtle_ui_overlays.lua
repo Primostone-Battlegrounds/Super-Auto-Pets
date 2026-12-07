@@ -16,7 +16,6 @@ local C_CARD_SEL = common.hex(T.slot_selected)
 local C_CARD_IDLE = common.hex(T.parchment_warm)
 local C_PLATE_NATIVE = common.hex("#FFFFFF")
 local C_CLEAR = common.rgba(0, 0, 0, 0)
-local C_BTN_TEAL = common.hex(T.cta_teal)
 local C_BTN_HONEY = common.hex(T.cta_honey)
 local C_BTN_DANGER, C_RESULT_LOSS = common.hex(T.cta_danger_lip), common.hex(T.cta_danger)
 local C_BTN_DISABLED = common.hex(T.cta_disabled)
@@ -307,11 +306,7 @@ function M.animate_lobby(pool, clock)
 end
 
 local C_ROW_SELF = common.hex(T.row_self)
-local C_ROW_ALIVE = common.hex(T.row_alive)
-local C_ROW_OUT = common.hex(T.row_out)
-local C_TEXT_OUT = common.hex(T.ink_out)
 local C_METRIC = common.hex(T.hud_badge_bg)
-local C_WIN_MARK_OUT = common.hex(T.orange_ink, 150)
 local C_ORANGE_FLAT = common.hex(T.orange_flat)
 local C_SETTLE_NAVY = common.hex(T.settle_navy)
 local C_SETTLE_DRAWER = common.hex(T.settle_drawer)
@@ -403,13 +398,16 @@ local function render_standings_table(stage, rows, opts)
                 if opts.inline then first = champion end
             end
             -- END SOLO SINGLE ROOT
-            local row_ink = (eliminated and not r.is_self) and C_ROW_OUT_INK or C_PLATE_NATIVE
+            local muted = eliminated and not r.is_self
+            local badge_ink = muted and C_ROW_OUT_INK or C_PLATE_NATIVE
+            local name_ink = opts.local_room and not muted and C_TEXT_INK or badge_ink
+            local stat_ink = opts.inline and badge_ink or name_ink
+            local row_fill = r.is_self and C_ROW_SELF_SAP or (eliminated and C_ROW_OUT_SAP or C_ROW_ALIVE_SAP)
             if first then crown_y = y end
             local plate = opt(panel, i == 8 and "NamePreviewBg" or "OverlayPlate" .. i)
             if plate then
                 set_rect(plate, 0, y, 574, 51)
-                common.set_plate_image(plate, common.ICON_ID.rounded_plate,
-                    r.is_self and C_ROW_SELF_SAP or (eliminated and C_ROW_OUT_SAP or C_ROW_ALIVE_SAP))
+                common.set_plate_image(plate, common.ICON_ID.rounded_plate, row_fill)
                 vis(plate, true)
             end
             if name then
@@ -420,9 +418,9 @@ local function render_standings_table(stage, rows, opts)
                     local text = (r.name or ""):gsub("机器人 (#%d+)$", " %1")
                     common.set_ui_text(name, utf8_clip(text, 7), "title")
                 end
-                name.bgColor = opts.inline and (r.is_self and C_ROW_SELF_SAP or (eliminated and C_ROW_OUT_SAP or C_ROW_ALIVE_SAP)) or C_CLEAR
+                name.bgColor = opts.inline and row_fill or C_CLEAR
                 -- END SOLO SINGLE ROOT
-                pcall(function() name.fontColor = row_ink end)
+                pcall(function() name.fontColor = name_ink end)
             end
             local rank_text = not r.rank_unknown and r.rank and ("#" .. r.rank) or "—"
             -- BEGIN SOLO SINGLE ROOT
@@ -432,7 +430,7 @@ local function render_standings_table(stage, rows, opts)
                 -- Keep the real rank as text for inspection; the crown covers it in the view.
                 rank.text = rank_text
                 rank.bgColor = first and C_BTN_CHAMPION or (r.is_self and C_ROW_SELF_BADGE or (eliminated and C_ROW_OUT_BADGE or C_ROW_ALIVE_BADGE))
-                rank.fontColor = first and rank.bgColor or row_ink
+                rank.fontColor = first and rank.bgColor or badge_ink
             end
             if heart then
                 if eliminated and heart.SetImage and Enum and Enum.ImageSource then
@@ -451,18 +449,18 @@ local function render_standings_table(stage, rows, opts)
                 life.bgColor = opts.inline and (r.is_self and C_ROW_SELF_BADGE or (eliminated and C_ROW_OUT_BADGE or C_SETTLE_PILL)) or C_CLEAR
                 -- END SOLO SINGLE ROOT
                 common.set_ui_text(life, label, "number")
-                life.fontColor = row_ink
+                life.fontColor = stat_ink
             end
             if win_mark then
                 if win_mark.SetImage and Enum and Enum.ImageSource then
                     win_mark:SetImage(Enum.ImageSource.StaticReference, common.ICON_ID.win_mark)
                 end
                 if Enum and Enum.ImageType then pcall(function() win_mark.imageType = Enum.ImageType.Basic end) end
-                win_mark.imageColor = (eliminated and not r.is_self) and C_WIN_MARK_OUT_LIGHT or C_PLATE_NATIVE
+                win_mark.imageColor = muted and C_WIN_MARK_OUT_LIGHT or C_PLATE_NATIVE
             end
             if wins then
                 common.set_ui_text(wins, tostring(r.wins or "—"), "number")
-                wins.fontColor = row_ink
+                wins.fontColor = stat_ink
             end
             if r.is_self and self_badge then
                 set_rect(self_badge, 42, y - 2, 53, 31)
@@ -615,7 +613,6 @@ function M.render_settlement(stage, pool, vm)
     common.set_ui_text(heading, s.room_ended and "八席最终排行" or "八席战况", "title")
     ivis(heading, inline)
     -- END SOLO SINGLE ROOT
-    local mode_lbl = active_mode_title(s.mode)
     local show_victory = not s.historical_duel and s.victory == true
     local show_ended = not s.historical_duel and s.ended == true
     local arena_finale = show_ended and s.mode == "arena"
@@ -692,14 +689,17 @@ function M.render_settlement(stage, pool, vm)
         or string.format(" 第 %d 轮", s.round or 1)
     local mode_badge = front:GetChild("ModeBadge")
     local team_caption = show_ended and vm.team_name and (" · " .. utf8_clip(vm.team_name, 12)) or ""
-    common.set_ui_text(mode_badge, mode_lbl .. place_lbl .. team_caption, "title")
+    common.set_ui_text(mode_badge, active_mode_title(s.mode) .. place_lbl .. team_caption, "title")
     set_rect(mode_badge, show_ended and 101 or 0, show_ended and 204 or 155, 414, 38)
     pcall(function() mode_badge.fontColor = C_TEXT_CREAM end)
 
     local title_node = front:GetChild("ResultTitle")
     common.set_ui_text(title_node, s.final_title or s.outcome_label or "对局结算", "title")
     title_node:SetAnchoredPosition(0, title_y)
-    pcall(function() title_node.fontColor = C_TEXT_CREAM end)
+    pcall(function()
+        local dark_ribbon = is_loss and not favored
+        title_node.fontColor, title_node.enableOutline = dark_ribbon and C_TEXT_CREAM or C_TEXT_INK, dark_ribbon
+    end)
 
     local sub_node = opt(front, "SubtitleText")
     if sub_node then
@@ -1942,7 +1942,7 @@ function M.render_overlays(stage, vm, standings_open, online_lb)
             local living = opt(ov, "NamePreviewText")
             if living and #rows > 0 then
                 set_rect(living, 60, 268, 146, 36)
-                living.bgColor, living.fontColor = C_ROW_ALIVE_SAP, C_PLATE_NATIVE
+                living.bgColor, living.fontColor = C_ROW_ALIVE_SAP, C_TEXT_INK
                 common.set_ui_text(living, string.format("存活 %d/%d", alive, #rows), "number")
                 -- BEGIN SOLO SINGLE ROOT
                 if room_ended then common.set_ui_text(living, "房间已结束", "number") end

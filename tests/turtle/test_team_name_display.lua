@@ -125,6 +125,23 @@ if solo:view_model().screen == "battle" then assert(solo:skip_battle()) end
 local solo_vm = solo:view_model()
 assert(#solo_vm.standings == 8)
 overlays.render_settlement(stage, pool, solo_vm)
+-- Drive one shared title through every ribbon, including a light-to-dark-to-light transition.
+local result_title = stage:GetChild("SettlementFront"):GetChild("ResultTitle")
+local result_ribbon = stage:GetChild("SettlementBase"):GetChild("HeaderRibbon")
+for _, variant in ipairs({
+    {"win", false, common.THEME.cta_champion, common.THEME.ink},
+    {"loss", false, common.THEME.cta_danger, common.THEME.cream},
+    {"draw", false, common.THEME.row_alive_sap, common.THEME.ink},
+    {"draw", true, common.THEME.cta_honey, common.THEME.ink},
+}) do
+    local state = {}
+    for k, v in pairs(solo_vm.settlement) do state[k] = v end
+    state.outcome, state.bye = variant[1], variant[2]
+    overlays.render_settlement(stage, pool, {settlement = state})
+    assert(result_ribbon.imageColor == common.hex(variant[3]))
+    assert(result_title.fontColor == common.hex(variant[4]) and result_title.enableOutline == (variant[1] == "loss"))
+end
+overlays.render_settlement(stage, pool, solo_vm)
 local st = stage:GetChild("StandingsTable")
 assert(st.visible and st.x < 0, "Room result and eight-seat standings must be visible together")
 assert(right(st) < left(stage:GetChild("SettlementBase"):GetChild("CardPaper")), "room cards must not overlap")
