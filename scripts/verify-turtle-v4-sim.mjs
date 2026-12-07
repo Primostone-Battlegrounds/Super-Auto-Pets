@@ -1,4 +1,3 @@
-import { captureBattleOpenings } from './simulator/battle-opening.mjs';
 #!/usr/bin/env node
 /**
  * Exercise the delivered Turtle GIL through native input on the pinned Beyond Simulator.
@@ -24,6 +23,7 @@ import {
 import { soloInputCoverage } from './simulator/solo-input-coverage.mjs';
 import { verifySecondaryNavigation } from './simulator/secondary-navigation.mjs';
 import { verifyPetpediaRoutes } from './simulator/petpedia-routes.mjs';
+import { captureBattleOpenings } from './simulator/battle-opening.mjs';
 import { captureHeldFood, captureMasterPhase, captureShopActionStates } from './simulator/shop-action-states.mjs';
 import { captureChampionships, playMatchToTerminal } from './simulator/match-results.mjs';
 import { captureRoundThreeTeamTooltips } from './simulator/round-three-team-tooltips.mjs';
