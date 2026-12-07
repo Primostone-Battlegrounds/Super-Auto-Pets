@@ -1588,7 +1588,7 @@ do
     tap("OfferFront/Offer1/Hit")
     assert(p("ShopFront/ToastBar").text:find("引导 1/3", 1, true) and p("ShopFront/ToastBar").text:find("石台", 1, true),
         "Step 1 selected must guide placing onto highlighted stone pad")
-    assert(p("UnitBases/TeamPad1").imageColor == C_COACH, "Step 1 selected must highlight empty TeamPad1")
+    assert(p("TeamFront/Team1/PerkIcon").visible and p("TeamFront/Team1/PerkIcon").imageId == 100110, "Step 1 selected marks the vacant stone")
 
     -- Step 1 -> Step 2 transition: buying pet IMMEDIATELY shows 引导 2/3 (0s wait, NOT buried by '购入'!)
     tap("TeamFront/Team1/Hit")
@@ -1990,13 +1990,13 @@ for _, mode in ipairs({"arena", "solo_room"}) do
     assert(not bad_drop and reason == "invalid_position" and shop.gold == 10 and shop.pets[1].id == "fish")
     local offer_hit = p("OfferFront/Offer1/Hit")
     local at_tail = drag_to(offer_hit, offer_x[1], shelf_y, team_x[5], team_y, 101)
-    assert(p("UnitBases/TeamPad5").w == 130 and p("UnitBases/TeamPad1").w == 122,
+    assert(p("UnitBases/TeamPad5").w == 91.5 and p("UnitBases/TeamPad1").w == 89.5,
         "explicit drag to slot 5 must preview that slot and highlight other legal slots")
     assert(p("ShopFront/ToastBar").text == "松手购买上阵")
     arrows({true, true, true, true, true})
     for slot = 1, 5 do
         offer_hit:fire("CursorDrag", ui_ev(team_x[slot], team_y, 101))
-        assert(p("UnitBases/TeamPad" .. slot).w == 130, "drop preview must follow physical slot " .. slot)
+        assert(p("UnitBases/TeamPad" .. slot).w == 91.5, "drop preview must follow physical slot " .. slot)
     end
     offer_hit:fire("CursorEndDrag", at_tail)
     offer_hit:fire("CursorClick", at_tail)
@@ -2013,7 +2013,7 @@ for _, mode in ipairs({"arena", "solo_room"}) do
     assert(not shop.team[1] and not shop.team[3])
 
     local move = drag_to(slot4, team_x[4], team_y, team_x[2], team_y, 102)
-    assert(p("UnitBases/TeamPad2").w == 130)
+    assert(p("UnitBases/TeamPad2").w == 91.5)
     arrows({true, true, true})
     slot4:fire("CursorEndDrag", move)
     slot4:fire("CursorClick", move)

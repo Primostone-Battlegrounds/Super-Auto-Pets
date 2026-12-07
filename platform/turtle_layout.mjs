@@ -33,9 +33,9 @@ export const GIL_BUDGET_BYTES = 5 * 1024 * 1024;
 // Mirrored identically in platform/turtle_ui_common.lua (M.COORDS).
 export const LAYOUT_COORDS = {
   // Shop Team slots (business slot 1 = rightmost frontline, matching prototype teamSlots[4..0])
-  shopTeamX: [160, 38, -83, -205, -326],
-  shopTeamY: 56,
-  shopTeamHitSize: [104, 152],
+  shopTeamX: [96, 0, -96, -192, -288],
+  shopTeamY: 83,
+  shopTeamHitSize: [92, 152],
   // Shop Offer / Food / Reward slots (non-overlapping on 108.8px pitch)
   shopOfferX: [-365, -256, -147, -38, 70],
   shopFoodX: [224, 333],
@@ -86,6 +86,8 @@ export const LAYOUT_COORDS = {
   // Leaderboard 8 single-column rows
   standingsRowY: [207, 146, 85, 24, -37, -98, -159, -220],
 };
+
+const legacyTeam = { shopTeamX: [160, 38, -83, -205, -326], shopTeamY: 56, shopTeamHitSize: [104, 152] };
 
 function makePortraitLayers(layers) {
   const children = [];
@@ -195,10 +197,11 @@ function buildSceneBg(soloPresentation = false) {
 }
 
 function buildBases(soloPresentation) {
+  const team = soloPresentation ? LAYOUT_COORDS : legacyTeam;
   const unitBases = [];
   for (let i = 1; i <= 5; i++) {
     unitBases.push(
-      img(`TeamPad${i}`, [LAYOUT_COORDS.shopTeamX[i - 1], LAYOUT_COORDS.shopTeamY - 22], [86, 48], PALETTE.padStone, IMG.circle, { visible: false }),
+      img(`TeamPad${i}`, [team.shopTeamX[i - 1], team.shopTeamY - 22], soloPresentation ? [88, 50] : [86, 48], PALETTE.padStone, soloPresentation ? 107401 : IMG.circle, { visible: false }),
     );
   }
   // Cardless shop: pets, foods & rewards stand directly on grounded stone stepping pads (IMG.circle, never .imageType!)
@@ -383,10 +386,11 @@ function shopStatBadges(attack, health) {
   ];
 }
 
-function makeTeamSlot(i) {
-  const x = LAYOUT_COORDS.shopTeamX[i - 1];
-  const y = LAYOUT_COORDS.shopTeamY;
-  const [hw, hh] = LAYOUT_COORDS.shopTeamHitSize;
+function makeTeamSlot(i, soloPresentation) {
+  const team = soloPresentation ? LAYOUT_COORDS : legacyTeam;
+  const x = team.shopTeamX[i - 1];
+  const y = team.shopTeamY;
+  const [hw, hh] = team.shopTeamHitSize;
   return container(`Team${i}`, [x, y], [hw, hh], [
     txt('LvPill', [0, 62], [104, 40], 'Lv1 ○○', 18, PALETTE.lvGold, {
       background: PALETTE.lvDarkBg, backgroundOpacity: 0.82,
@@ -940,7 +944,7 @@ export function buildTurtleLayout(interfaceName, scriptName, { friendDuel, forma
     buildPortraitPool(),
     buildTopHud(soloPresentation),
     buildLobbyFront(enableFriendDuel, soloPresentation),
-    container('TeamFront', [0, 0], [1280, 720], [1, 2, 3, 4, 5].map(makeTeamSlot), { visible: false, active: false }),
+    container('TeamFront', [0, 0], [1280, 720], [1, 2, 3, 4, 5].map(i => makeTeamSlot(i, soloPresentation)), { visible: false, active: false }),
     container('OfferFront', [0, 0], [1280, 720], [
       ...[1, 2, 3, 4, 5].map(i => makeOfferSlot(i, soloPresentation)),
       makeFoodSlot(1, soloPresentation),

@@ -1,6 +1,7 @@
 -- Lobby, Settlement, Petpedia Codex, and Settings/Standings/Guide/Exit/Confirm Overlay renderers.
 -- Harmonized to Candidate A (Soft Storybook Pasture 60-30-10) tokens from turtle_ui_common.THEME.
 local common = require("turtle_ui_common")
+local formation = require("turtle_ui_formation")
 local petpedia = require("turtle_petpedia")
 
 local M = {}
@@ -550,7 +551,7 @@ local function place_inline_result(base, front, s, title_y)
 end
 -- END SOLO SINGLE ROOT
 
-local function render_finale_slot(team_front, slot_idx, sx, y, u)
+local function render_finale_slot(team_front, slot_idx, sx, y, u, vm)
     local card = team_front and opt(team_front, "Team" .. slot_idx)
     if not card then return end
     if not u or u.empty then
@@ -563,10 +564,7 @@ local function render_finale_slot(team_front, slot_idx, sx, y, u)
     if hit_n then hit_n:SetActive(false) end
     local lv = opt(card, "LvPill")
     if lv then
-        lv:SetAnchoredPosition(0, 56)
-        if lv.SetSizeDelta then lv:SetSizeDelta(94, 34) end
-        lv.text = common.level_text(u.level, u.xp)
-        ivis(lv, true)
+        formation.draw_level(lv, u, vm, 56, 94, 34)
     end
     local perk = opt(card, "PerkIcon")
     if perk then
@@ -849,7 +847,7 @@ function M.render_settlement(stage, pool, vm)
                 set_rect(pad, sx, y, pad_w, 147)
                 ivis(pad, true)
             end
-            render_finale_slot(team_front, slot, sx, y, u)
+            render_finale_slot(team_front, slot, sx, y, u, vm)
             if u and not u.empty then
                 pool.place("win_" .. slot, u.art_id or u.id, u.art_kind or "pet", sx, y + 2, {scale = scale, mirrored = false})
             end

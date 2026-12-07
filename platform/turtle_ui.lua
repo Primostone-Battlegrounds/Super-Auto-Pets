@@ -1052,6 +1052,9 @@ local function hit_test_drop(lx, ly, src_kind, src_item, is_server)
     local ty = common.COORDS.shop_team_y
     if math.abs(ly - ty) <= 84 then
         local best_i, best_d = nil, 64
+        -- BEGIN SOLO SINGLE ROOT
+        if not is_server then best_d = common.COORDS.shop_team_hit_w / 2 end
+        -- END SOLO SINGLE ROOT
         for i = 1, 5 do
             local d = math.abs(lx - common.COORDS.shop_team_x[i])
             if d <= best_d then best_i, best_d = i, d end
