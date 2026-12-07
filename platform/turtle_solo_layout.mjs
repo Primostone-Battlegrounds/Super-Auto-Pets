@@ -5,7 +5,7 @@ export const SOLO_WIDGET_BUDGET_CAP = 996;
 
 // Each mixed bank is one continuous slice of the page's authored draw order.
 // The cuts leave room for the tooltip and isolate the combat cards from the fixed HUD.
-const BANK_CAPACITIES = [[3, 2, 0], [23, 4, 4], [18, 20, 8], [12, 11, 3], [8, 5, 4], [3, 5, 4], [15, 6, 8]];
+const BANK_CAPACITIES = [[5, 2, 0], [24, 4, 4], [18, 20, 8], [12, 11, 3], [11, 10, 8], [15, 6, 8]];
 const SLOT_KINDS = ['image', 'text', 'cursorArea'];
 const SLOT_NAMES = { image: 'Image', text: 'Text', cursorArea: 'Hit' };
 const STAGE_CHROME = ['TopHud', 'LobbyFront', 'TeamFront', 'OfferFront', 'ShopFront', 'BattleFront'];
@@ -84,6 +84,7 @@ function pageProjection(nodes) {
   const shop = byRoot(['TopHud', 'TeamFront', 'OfferFront', 'ShopFront'].map(name => 'Stage/' + name));
   const battle = byRoot(['TopHud', 'TeamFront', 'OfferFront', 'BattleFront'].map(name => 'Stage/' + name))
     .filter(path => path !== 'Stage/TopHud/TierVal'
+      && !/^Stage\/TopHud\/(?:Gold|Lives|Wins|Round)Rim$/u.test(path)
       && !/^Stage\/TeamFront\/Team[1-5]\/Hit$/u.test(path)
       && !/^Stage\/OfferFront\/(?:Food|Reward)/u.test(path)
       && !/^Stage\/OfferFront\/Offer[1-5]\/(?:CoinIcon|TopRight|Hit)$/u.test(path));

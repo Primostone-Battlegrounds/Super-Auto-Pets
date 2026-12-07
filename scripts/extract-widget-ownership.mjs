@@ -650,14 +650,16 @@ function buildPocButtonDeepTrace(projection, soloLuaFiles) {
     return hits;
   };
 
-  const shopBank7 = projection.views.shop.banks[6];
+  const lastBankIdx = projection.views.shop.banks.length - 1;
+  const lastBankName = `PageBank${lastBankIdx + 1}`;
+  const shopLastBank = projection.views.shop.banks[lastBankIdx];
   const physicalSlotOf = logicalRole => {
-    const idx = shopBank7.indexOf(logicalRole);
-    assert.ok(idx >= 0, `Expected ${logicalRole} in shop PageBank7`);
+    const idx = shopLastBank.indexOf(logicalRole);
+    assert.ok(idx >= 0, `Expected ${logicalRole} in shop ${lastBankName}`);
     const kind = projection.nodes[logicalRole].kind;
-    const ordinal = shopBank7.slice(0, idx + 1).filter(r => projection.nodes[r].kind === kind).length;
+    const ordinal = shopLastBank.slice(0, idx + 1).filter(r => projection.nodes[r].kind === kind).length;
     return {
-      physicalPath: `Stage/PageChrome/PageBank7/${SLOT_NAMES[kind]}${ordinal}`,
+      physicalPath: `Stage/PageChrome/${lastBankName}/${SLOT_NAMES[kind]}${ordinal}`,
       siblingIndexInShop: idx,
       kind,
       spec: projection.nodes[logicalRole],
@@ -799,7 +801,7 @@ function buildPocButtonDeepTrace(projection, soloLuaFiles) {
     };
   };
 
-  const rolesFor = prefix => shopBank7.filter(r => r.startsWith(`Stage/ShopFront/${prefix}`));
+  const rolesFor = prefix => shopLastBank.filter(r => r.startsWith(`Stage/ShopFront/${prefix}`));
   return {
     BtnReroll: makeButtonTrace('BtnReroll', rolesFor('BtnReroll')),
     BtnBattle: makeButtonTrace('BtnBattle', rolesFor('BtnBattle')),
@@ -928,13 +930,14 @@ function evaluateReclamationScenarios(projection, bankCapacities, soloTotalContr
         battleHitsAvail += caps[i][2] - rBattle.banks[i].filter(r => testNodes[r].kind === 'cursorArea').length;
       }
     }
+    const lastIdx = caps.length - 1;
     const bankSlotSum = caps.reduce((s, c) => s + c[0] + c[1] + c[2], 0);
     const maxBankChildren = Math.max(...caps.map(c => c[0] + c[1] + c[2]));
-    const pageBank7Children = caps[6][0] + caps[6][1] + caps[6][2];
+    const pageBank7Children = caps[lastIdx][0] + caps[lastIdx][1] + caps[lastIdx][2];
     const allViewsOk =
       rLobby.ok &&
       rShop.ok &&
-      shopTooltipAfter === 6 &&
+      shopTooltipAfter === lastIdx &&
       rBattle.ok &&
       battleWorldStart === 2 &&
       battleTooltipAfter === 4 &&
@@ -971,6 +974,7 @@ function evaluateReclamationScenarios(projection, bankCapacities, soloTotalContr
     const d = deltas[idx] || [0, 0, 0];
     return [c[0] + d[0], c[1] + d[1], c[2] + d[2]];
   });
+  const lastCapIdx = bankCapacities.length - 1;
 
   const verifiedRebalanceOptions = {
     optionA_currentLayoutBaseline: {
@@ -978,16 +982,16 @@ function evaluateReclamationScenarios(projection, bankCapacities, soloTotalContr
       simulation: simulateBankCaps(bankCapacities, [], 0),
     },
     optionB_zeroWidgetLossTextRebalance: {
-      label: 'Option B: Rebalance BANK_CAPACITIES (-1 text Bank2, -1 text Bank3 -> +2 images Bank7; ZERO logical widgets removed)',
-      simulation: simulateBankCaps(withDelta({ 1: [0, -1, 0], 2: [0, -1, 0], 6: [2, 0, 0] }), [], 2),
+      label: 'Option B: Rebalance BANK_CAPACITIES (-1 text Bank2, -1 text Bank3 -> +2 images last bank; ZERO logical widgets removed)',
+      simulation: simulateBankCaps(withDelta({ 1: [0, -1, 0], 2: [0, -1, 0], [lastCapIdx]: [2, 0, 0] }), [], 2),
     },
     optionC_dropTopHudCodexShineSwap: {
-      label: 'Option C: Remove TopHud/BtnCodexShine (-1 img Bank2 -> +1 img Bank7; unifies top-right icon buttons with BtnSettings/BtnLobby)',
-      simulation: simulateBankCaps(withDelta({ 1: [-1, 0, 0], 6: [1, 0, 0] }), ['Stage/TopHud/BtnCodexShine'], 1),
+      label: 'Option C: Remove TopHud/BtnCodexShine (-1 img Bank2 -> +1 img last bank; unifies top-right icon buttons with BtnSettings/BtnLobby)',
+      simulation: simulateBankCaps(withDelta({ 1: [-1, 0, 0], [lastCapIdx]: [1, 0, 0] }), ['Stage/TopHud/BtnCodexShine'], 1),
     },
     optionD_combinedBPlusC: {
-      label: 'Option D: Combine Option B + Option C (+3 images in PageBank7, net 0 physical controls)',
-      simulation: simulateBankCaps(withDelta({ 1: [-1, -1, 0], 2: [0, -1, 0], 6: [3, 0, 0] }), ['Stage/TopHud/BtnCodexShine'], 3),
+      label: 'Option D: Combine Option B + Option C (+3 images in last bank, net 0 physical controls)',
+      simulation: simulateBankCaps(withDelta({ 1: [-1, -1, 0], 2: [0, -1, 0], [lastCapIdx]: [3, 0, 0] }), ['Stage/TopHud/BtnCodexShine'], 3),
     },
   };
 
@@ -1258,9 +1262,10 @@ function main() {
     if (f.samplePaths.length < 4) f.samplePaths.push(item.physicalPath);
   }
 
-  // PageBank7 full slot-by-slot trace across ALL 5 views
+  // Bottom-bar bank full slot-by-slot trace across ALL 5 views
+  const bottomBankPath = `Stage/PageChrome/PageBank${bankCapacities.length}`;
   const pageBank7DeepTrace = widgets
-    .filter(w => w.parentPath === 'Stage/PageChrome/PageBank7')
+    .filter(w => w.parentPath === bottomBankPath)
     .map(w => {
       const byView = {};
       for (const view of VIEW_ORDER) {

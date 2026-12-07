@@ -22,6 +22,8 @@ local C = {
     pap_f = common.hex(T.parchment_frozen),
     pap_r = common.hex(T.slot_reward),
     hud_light = common.hex(T.hud_badge_bg, 255),
+    hud_pill = common.hex(T.hud_pill_fill, 255),
+    hud_border = common.hex(T.hud_pill_border, 255),
     orange_btn = common.hex(T.orange_primary, 255),
     orange_flat = common.hex(T.orange_flat, 255),
     battle_ink = common.hex(T.battle_ink, 255),
@@ -57,9 +59,9 @@ local C = {
 }
 
 local STAT_NODES = {"AtkFace", "AtkVal", "HpRim", "HpFace", "HpVal"}
-local HUD_SHOP_ONLY = {"GoldIcon", "GoldVal", "WinsBg", "RoundBg"}
+local HUD_SHOP_ONLY = {"GoldRim", "GoldIcon", "GoldVal", "LivesRim", "WinsRim", "WinsBg", "RoundRim", "RoundBg"}
 local HUD_BADGES = {
-    {"GoldBg", -568, 104}, {"LivesBg", -449, 114}, {"WinsBg", -321, 122}, {"RoundBg", -196, 108},
+    {"Gold", -570, 106}, {"Lives", -447, 120}, {"Wins", -317, 120}, {"Round", -190, 114},
 }
 local SHOP_STATS = common.COORDS.shop_stats
 local SLOT_BADGE_GEOM = {
@@ -479,38 +481,47 @@ function M.render_hud(stage, vm)
 
     if in_shop then
         -- Restore shop badge positions after the battle HUD borrows those controls.
+        local has_rim = opt(hud, "GoldRim") ~= nil
+        local val_col = has_rim and C.hud_pill or C.ink
         for _, badge in ipairs(HUD_BADGES) do
-            local name, x, width = table.unpack(badge)
-            local bg = opt(hud, name)
+            local key, x, width = table.unpack(badge)
+            local rim, bg = opt(hud, key .. "Rim"), opt(hud, key .. "Bg")
+            if rim then
+                rim:SetAnchoredPosition(x, -1)
+                rim:SetSizeDelta(width, 56)
+                rim.imageColor = C.hud_border
+                ivis(rim, true)
+            end
             if bg then
-                bg:SetAnchoredPosition(x, -5)
-                bg:SetSizeDelta(width, 52)
-                bg.imageColor = C.hud_light
+                bg:SetAnchoredPosition(x, -1)
+                bg:SetSizeDelta(has_rim and (width - 6) or width, has_rim and 50 or 52)
+                bg.imageColor = has_rim and C.hud_pill or C.hud_light
                 ivis(bg, true)
             end
         end
 
         local gval = hud:GetChild("GoldVal")
+        gval:SetAnchoredPosition(-550, -1)
         gval.text = tostring(h.gold or 0)
-        pcall(function() gval.fontColor = C.ink end)
+        pcall(function() gval.fontColor = val_col end)
 
         local lives = h.lives or 0
         local lv_node = opt(hud, "LivesVal")
         if lv_node then lv_node.text = tostring(lives) end
         for i = 1, common.LIFE_HEART_SLOTS do
-            common.set_life_heart(stage, i, i <= lives, -485 + (i - 1) * 18, 317, 19)
+            common.set_life_heart(stage, i, i <= lives, -485 + (i - 1) * 19, 321, 20)
         end
 
         local wico, wval = opt(hud, "WinsIcon"), hud:GetChild("WinsVal")
-        if wico then wico:SetAnchoredPosition(-358, -5); ivis(wico, true) end
-        wval:SetAnchoredPosition(-306, -5); wval:SetSizeDelta(76, 36); ivis(wval, true)
-        pcall(function() wval.fontColor = C.ink end)
+        if wico then wico:SetAnchoredPosition(-355, -1); ivis(wico, true) end
+        wval:SetAnchoredPosition(-300, -1); wval:SetSizeDelta(76, 44); ivis(wval, true)
+        pcall(function() wval.fontColor = val_col end)
         wval.text = h.wins_unknown and "—" or (h.mode == "arena"
             and string.format("%d/%d", h.wins or 0, h.max_wins or 10) or tostring(h.wins or 0))
 
         local rico, rval = opt(hud, "RoundIcon"), hud:GetChild("RoundVal")
-        if rico then rico:SetAnchoredPosition(-228, -5); ivis(rico, true) end
-        rval:SetAnchoredPosition(-180, -5); rval:SetSizeDelta(68, 36); ivis(rval, true)
+        if rico then rico:SetAnchoredPosition(-225, -1); ivis(rico, true) end
+        rval:SetAnchoredPosition(-172, -1); rval:SetSizeDelta(74, 42); ivis(rval, true)
         pcall(function() rval.fontColor = C.ink end)
         rval.text = string.format("第%d轮", h.round or 1)
     else
@@ -529,7 +540,7 @@ function M.render_hud(stage, vm)
             tostring(my_rank or "—") .. "  ·  " .. tostring(h.alive_count or "—"), "value")
     end
     common.set_btn_vis(hud, "BtnCodex", in_shop)
-    common.set_btn_pos(hud, "BtnCodex", has_standings and 355 or 484, -3)
+    common.set_btn_pos(hud, "BtnCodex", has_standings and 346 or 482, -1)
     common.set_btn_vis(hud, "BtnSettings", in_shop)
 end
 

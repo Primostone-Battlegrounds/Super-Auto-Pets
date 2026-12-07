@@ -513,14 +513,17 @@ test('Turtle Baton 2 preserves 13-slot PortraitPool, 44L Tooltip, Z-order bases,
       assert.ok(sceneNames.has(required), `${label} SceneBg missing organic ${required}`);
     }
 
-    for (const prefix of ['Stage/LobbyFront/BtnArena', 'Stage/TopHud/BtnCodex']) {
+    for (const prefix of ['Stage/LobbyFront/BtnArena']) {
       for (const [suffix, colour] of [['Rim', '#FFFFFF'], ['Lip', '#D45806'], ['Bg', '#FF7C18'], ['Shine', '#FFAA4C']]) {
         const plate = at(layout, `${prefix}${suffix}`);
         assert.equal(plate.colour, colour, `${label} ${prefix}${suffix} color`);
         assert.equal(plate.image, suffix === 'Shine' ? 100001 : 106007, `${label} ${prefix}${suffix} material`);
       }
     }
-    for (const prefix of ['Stage/ShopFront/BtnReroll', 'Stage/ShopFront/BtnCtxAction', 'Stage/ShopFront/BtnBattle']) {
+    for (const prefix of [
+      'Stage/TopHud/BtnCodex', 'Stage/TopHud/BtnStandings', 'Stage/TopHud/BtnSettings', 'Stage/TopHud/BtnLobby',
+      'Stage/ShopFront/BtnReroll', 'Stage/ShopFront/BtnCtxAction', 'Stage/ShopFront/BtnBattle',
+    ]) {
       for (const [suffix, colour, image] of [['Rim', '#FFFFFF', 106005], ['Lip', '#080000', 106003], ['Bg', '#FF6900', 106001]]) {
         const plate = at(layout, `${prefix}${suffix}`);
         assert.equal(plate.colour, colour, `${label} ${prefix}${suffix} color`);
@@ -598,7 +601,7 @@ test('The shop tier uses an existing single-root text slot and stays off other p
 
 test('The formal catalogue shares the budget across six tiers and twelve independent cards', () => {
   const { layout, projection } = buildTurtleSoloLayout(turtleInterface, turtleScript);
-  assert.deepEqual(countLayoutMetrics(layout), { total: 994, maxChildren: 48 });
+  assert.deepEqual(countLayoutMetrics(layout), { total: 996, maxChildren: 48 });
   const grid = 'Stage2/PetpediaFront/CodexGrid/';
   const hits = new Set();
   for (let i = 1; i <= 12; i++) {

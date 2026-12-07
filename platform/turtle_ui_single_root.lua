@@ -52,7 +52,7 @@ function M.new(root, projection)
     local nodes, native_paths, managed = {}, {}, {}
     local selected, slots, active_listeners, dirty = {}, {}, {}, {}
     local contacts, contact_order, stale, stale_order = {}, {}, {}, {}
-    local view, owner, scope, suspended, painting = nil, nil, nil, true, false
+    local view, owner, naming_bound, scope, suspended, painting = nil, nil, nil, nil, true, false
     local ui, methods = {}, {}
     local get_node, sync
 
@@ -425,7 +425,7 @@ function M.new(root, projection)
         call(control, "SetVisible", false)
     end
 
-    local function build_selection(screen, mode)
+    local function build_selection(screen, mode, naming)
         local current = assert(projection.views[screen], "no UI projection for " .. tostring(screen))
         local next_paths = {}
         for index, bank in ipairs(current.banks) do
@@ -442,8 +442,8 @@ function M.new(root, projection)
         for index, path in ipairs(current.underlays) do next_paths[path] = "Stage/PageUnderlays/Image" .. index end
         for path, spec in pairs(projection.nodes) do
             local show_modal = spec.owner == "modal" and mode ~= "battle_menu"
-            local show_aim = spec.owner == "shop_aim" and screen == "shop" and mode ~= "standings"
-            local show_inline_rank = spec.owner == "standings" and screen == "settlement"
+            local show_aim = spec.owner == "shop_aim" and screen == "shop" and mode ~= "standings" and not naming
+            local show_inline_rank = spec.owner == "standings" and (screen == "settlement" or naming)
             if spec.owner == mode or show_modal or show_aim or show_inline_rank then
                 next_paths[path] = assert(fixed_path(path), "missing physical mapping for " .. path)
             end
@@ -465,13 +465,14 @@ function M.new(root, projection)
         invalidate_listeners(true)
         for _, path in pairs(selected) do hide(assert(native(path), "lost physical UI slot " .. path)); slots[path] = nil end
         scope = input
+        local naming = vm.team_name_picker ~= nil
         local rank_and_aim = assert(native("OverlayChrome/RankAndAimIcons"), "missing rank and aim holder")
-        local use_rank_and_aim = mode == "standings" or vm.screen == "shop" or vm.screen == "settlement"
+        local use_rank_and_aim = mode == "standings" or vm.screen == "shop" or vm.screen == "settlement" or naming
         call(rank_and_aim, "SetVisible", use_rank_and_aim)
         call(rank_and_aim, "SetActive", use_rank_and_aim)
-        if view ~= vm.screen or owner ~= mode or suspended then
-            selected = build_selection(vm.screen, mode)
-            view, owner = vm.screen, mode
+        if view ~= vm.screen or owner ~= mode or naming_bound ~= naming or suspended then
+            selected = build_selection(vm.screen, mode, naming)
+            view, owner, naming_bound = vm.screen, mode, naming
             for path in pairs(selected) do
                 local node = role(path)
                 node.state.active, node.state.visible = node.spec.active ~= false, node.spec.visible ~= false
