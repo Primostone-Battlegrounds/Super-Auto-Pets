@@ -403,14 +403,14 @@ do
     shop_ref.pets = {
         { id = "cricket", cost = 3, base_cost = 3, frozen = false },
         { id = "beaver", cost = 3, base_cost = 3, frozen = true },
-        { id = "pig", cost = 3, base_cost = 3, frozen = false },
+        { id = "pigeon", cost = 3, base_cost = 3, frozen = false },
         { id = "otter", cost = 3, base_cost = 3, frozen = false },
         { id = "horse", cost = 3, base_cost = 3, frozen = false },
     }
     shop_ref.rewards = { { id = "giraffe", cost = 0, base_cost = 0, frozen = false } }
     shop_ref.foods = {
         { id = "honey", cost = 3, base_cost = 3, frozen = true },
-        { id = "apple", cost = 3, base_cost = 3, frozen = false },
+        { id = "mushroom", cost = 3, base_cost = 3, frozen = false },
     }
 
     local stage = make_full_stage()
@@ -468,6 +468,14 @@ do
             eq(vm.shop.selection.kind, "pet", "hover keeps trading selection kind")
             eq(vm.shop.selection.index, 1, "hover keeps trading selection index")
             local hovered = vm.shop.tooltip
+            if hovered.id == "pigeon" or hovered.id == "mushroom" then
+                local desc = tip:GetChild("PreviewDesc")
+                eq(desc.text, common.normalize_stat_text(hovered.preview.desc), "preserve the full related effect")
+                assert(desc.visible and desc.h >= (hovered.id == "pigeon" and 48 or 67))
+                assert(desc.y - desc.h / 2 >= -tip.h / 2, "related effect stays inside the card")
+                local name = tip:GetChild("PreviewName")
+                assert(desc.y + desc.h / 2 <= name.y - name.h / 2, "effect and preview title do not overlap")
+            end
             eq(subject_slot.active_count, #pool.lookup(hovered.art_id, hovered.art_kind), "complete hovered subject layers")
             eq(subject:GetChild("AtkFace").visible, hovered.kind ~= "food" and hovered.attack ~= nil and hovered.health ~= nil,
                 "subject shows real animal stats only")
@@ -606,8 +614,8 @@ do
     local shop_preview = shop_tip:GetChild("PreviewDesc")
     assert(shop_preview.visible, "Shop's related preview remains visible after returning from catalog")
     eq(shop_preview.w, 210, "Shop related preview restores its width")
-    eq(shop_preview.h, 38, "Shop related preview allows two lines of detail")
-    eq(shop_preview.y, 29 - shop_tip.h / 2, "Shop related preview restores its local anchor")
+    eq(shop_preview.h, 48, "Shop related preview allows two lines of detail")
+    eq(shop_preview.y, 26 - shop_tip.h / 2, "Shop related preview restores its local anchor")
     for _, name in ipairs(shop_visual_controls) do
         eq(sf:GetChild(name).active, true, "P0-1: ShopFront/" .. name .. " must remain active=true after Petpedia -> Shop")
     end

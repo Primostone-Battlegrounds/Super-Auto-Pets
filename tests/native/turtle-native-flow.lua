@@ -159,7 +159,10 @@ local function play_mode(new_context, mode, lobby_hit)
 
     local pet = view().shop.pets[1]
     tap(offer(1))
-    assert(text(SHOP .. "Tooltip/Header"):find(pet.name, 1, true))
+    assert(visible(SHOP .. "Tooltip/Header").text == pet.name)
+    assert(visible(SHOP .. "Tooltip/TipCoinVal").text == tostring(pet.cost))
+    local offer_body = text(SHOP .. "Tooltip/Body")
+    assert(offer_body:find(view().shop.tooltip.trigger_label or "", 1, true) and not offer_body:find("<", 1, true))
     visible("Stage2/ShopDetail/Layer1")
     visible(SHOP .. "Tooltip/TipRim")
     visible(SHOP .. "Tooltip/TipDivider")
@@ -175,6 +178,8 @@ local function play_mode(new_context, mode, lobby_hit)
     local before_feed = view().shop.gold
     local food_hit = "Stage/OfferFront/Food1/Hit"
     tap(food_hit)
+    assert(visible(SHOP .. "Tooltip/Header").text == food.name)
+    text(SHOP .. "Tooltip/Body")
     if mode == "solo_room" then
         local aim = BATTLE .. "SkillGlow1"
         local reticle = visible(aim)
@@ -379,7 +384,8 @@ local function play_mode(new_context, mode, lobby_hit)
     local current_ally = view().battle.board.player[1]
     assert(not view().battle.intro_alpha and current_ally, "inspect must target a real unit after the opening")
     tap(slot(1))
-    assert(text(SHOP .. "Tooltip/Header"):find(current_ally.name, 1, true))
+    assert(visible(SHOP .. "Tooltip/Header").text == current_ally.name)
+    text(SHOP .. "Tooltip/Body")
     hidden(SHOP .. "Tooltip/TipCoinVal")
     tap(slot(1))
     hidden(SHOP .. "Tooltip/Header")
