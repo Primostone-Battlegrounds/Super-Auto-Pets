@@ -143,6 +143,12 @@ local function append_perk(lines, tip, has_preview)
     end
 end
 
+function M.focus_ability(tip)
+    -- The automatic event shows the casting animal and its ability at the recorded level.
+    tip.preview, tip.perk, tip.live_preview = nil, nil, nil
+    tip.trigger_exhausted, tip.triggers_remaining = nil, nil
+end
+
 function M.text(tip, has_preview)
     local is_food = tip.kind == "food"
     local trigger = tip.trigger_label or ""

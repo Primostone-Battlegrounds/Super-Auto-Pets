@@ -829,7 +829,7 @@ local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset
 end
 
 -- BEGIN SOLO SINGLE ROOT
-function M.render_battle_tooltip(stage, pool, unit, x, pet_index, allies)
+function M.render_battle_tooltip(stage, pool, unit, x, pet_index, allies, automatic)
     local sf = opt(stage, "ShopFront")
     if not sf then return end
     local tip
@@ -844,6 +844,7 @@ function M.render_battle_tooltip(stage, pool, unit, x, pet_index, allies)
         tip = petpedia.build_tooltip({kind = "team", unit = unit, team_size = #(allies or {}),
             has_same_ally = has_same, max_other_ally_hp = max_other_hp}, nil, nil, pet_index)
         if tip then tip.cost, tip.sell_value, tip.hints = nil, nil, nil end
+        if tip and automatic then tooltip_layout.focus_ability(tip) end
     end
     render_tooltip(stage, sf, pool, nil, 0, nil, tip, x)
 end
