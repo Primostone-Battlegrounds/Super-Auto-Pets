@@ -289,16 +289,19 @@ export const PALETTE = {
   dexPageDis: '#0B2233',
   dexPageDisInk: '#5A7A91',
 
-  // VFX & floating popups
-  vfxGold: '#FFE234',
+  // VFX & floating popups (R09 1080p high-contrast SAP combat palette)
+  vfxGold: '#FFE135',
   vfxGlow: '#FFE85C',
-  vfxWhite: '#FFFDF5',
-  vfxOrange: '#FF9F1C',
-  vfxDust: '#F7E3BA',
-  popDamage: '#FF2424',
-  popBuff: '#4ADE80',
-  popShield: '#5AC8FF',
-  popNeutral: '#FFE084',
+  vfxWhite: '#FFFFFF',
+  vfxOrange: '#FF8C1A',
+  vfxCrimson: '#FF2E1F',
+  vfxRim: '#160505',
+  vfxSlash: '#FFF7E0',
+  vfxDust: '#FFFFFF',
+  popDamage: '#FF1C1C',
+  popBuff: '#3CE865',
+  popShield: '#4CD4FF',
+  popNeutral: '#FFE14D',
   scrim: '#122A14',
 };
 

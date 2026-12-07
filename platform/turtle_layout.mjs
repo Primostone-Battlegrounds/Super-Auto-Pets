@@ -539,7 +539,7 @@ function buildShopFront() {
   ], { visible: false, active: false });
 }
 
-function buildBattleFront() {
+function buildBattleFront(soloPresentation = false) {
   const kx = LAYOUT_COORDS.battleKeysX;
   const ky = LAYOUT_COORDS.battleKeysY;
   const ksz = LAYOUT_COORDS.battleKeySize;
@@ -572,15 +572,18 @@ function buildBattleFront() {
     // Battle VFX pool (all 15 cross-page shared nodes stay in Group 1 BattleFront!)
     img('SkillGlow1', [-109, by + 8], [169, 135], PALETTE.vfxGlow, IMG.glowMd, { opacity: 0.85, visible: false }),
     img('SkillGlow2', [109, by + 8], [169, 135], PALETTE.vfxGlow, IMG.glowMd, { opacity: 0.85, visible: false }),
+    ...(soloPresentation ? [img('ImpactRim', [0, by + 12], [128, 128], PALETTE.vfxRim, IMG.star5, { visible: false })] : []),
     img('ImpactOuter', [0, by + 12], [108, 108], PALETTE.vfxOrange, IMG.star5, { visible: false }),
-    img('ImpactInner', [0, by + 12], [68, 68], PALETTE.vfxGold, IMG.star4, { visible: false }),
-    img('ProjTrail', [0, by + 56], [36, 11], PALETTE.vfxGold, IMG.gradStrip, { opacity: 0.75, visible: false }),
-    img('ProjCore', [0, by + 56], [20, 20], PALETTE.vfxOrange, IMG.circle, { visible: false }),
-    img('Dust1', [-109, by - 38], [30, 22], PALETTE.vfxDust, IMG.circle, { opacity: 0.75, visible: false }),
-    img('Dust2', [-91, by - 32], [24, 18], PALETTE.vfxWhite, IMG.circle, { opacity: 0.75, visible: false }),
+    img('ImpactInner', [0, by + 12], [68, 68], PALETTE.vfxWhite, IMG.star4, { visible: false }),
+    ...(soloPresentation ? [img('ImpactSlash', [0, by + 12], [96, 18], PALETTE.vfxSlash, IMG.roundedPlateXs, { visible: false })] : []),
+    img('ProjTrail', [0, by + 56], [54, 16], PALETTE.vfxGold, IMG.gradStrip, { opacity: 0.92, visible: false }),
+    img('ProjCore', [0, by + 56], [28, 28], PALETTE.vfxWhite, IMG.circle, { visible: false }),
+    img('Dust1', [-109, by - 38], [36, 26], PALETTE.vfxDust, IMG.circle, { opacity: 0.90, visible: false }),
+    img('Dust2', [-91, by - 32], [28, 22], PALETTE.vfxWhite, IMG.circle, { opacity: 0.90, visible: false }),
+    ...(soloPresentation ? [img('FaintStar', [0, by + 20], [56, 56], PALETTE.vfxGold, IMG.star5, { visible: false })] : []),
     ...Array.from({ length: 4 }, (_, index) =>
       txt(`Pop${index + 1}`, [0, by + 86], [246, 96], '', 54, PALETTE.popDamage, {
-        autoSize: false, outline: true, outlineOpacity: 1, visible: false,
+        autoSize: false, outline: true, outlineColour: PALETTE.battleStrokeBlack, outlineOpacity: 1, visible: false,
       })),
   ], { visible: false, active: false });
 }
@@ -914,7 +917,7 @@ export function buildTurtleLayout(interfaceName, scriptName, { friendDuel, forma
       makeRewardSlot(),
     ], { visible: false, active: false }),
     buildShopFront(),
-    buildBattleFront(),
+    buildBattleFront(soloPresentation),
     // Shared cross-page life/summary nodes in Group 1
     txt('WinVal', [-196, 122], [78, 36], '0/10', 19, PALETTE.inkText, { align: 'left', visible: false }),
     img('Heart1', [-64, 122], [26, 26], '#FFFFFF', IMG.heart, { visible: false }),

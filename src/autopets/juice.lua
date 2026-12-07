@@ -996,8 +996,8 @@ local function knockback_wake(frame, kb, pose_now, age)
     if pose_now.koStyle ~= "flyout" or u <= 0.08 or #frame.dusts >= 2 then return end
     local direction = kb.side == "player" and -1 or 1
     append(frame.dusts, {uid = kb.uid, x = kb.x + pose_now.dx - direction * (18 + 68 * u),
-        y = 84 + pose_now.dy * 0.60, w = 14 + 35 * u, h = 10 + 7 * u,
-        alpha = math.min(1, (u - 0.08) * 8) * 0.62 * (1 - u), color = "#E8DFCE"})
+        y = 84 + pose_now.dy * 0.60, w = 20 + 42 * u, h = 15 + 12 * u,
+        alpha = math.min(1, (u - 0.08) * 14) * 0.96 * (1 - u * 0.65), color = "#FFFFFF"})
 end
 -- END SOLO SINGLE ROOT
 local waves = {{{0, 0}, {2, -1}, {-2, 1}, {1, -1}, {-1, 0}, {1, 0}, {0, 0}, {0, 0}},
@@ -1251,8 +1251,8 @@ local function effect(f, c, t, width, present, carry, active_atk, active_kb, cfg
             if cfg.traumaShake then
                 for _, i in ipairs({-1, 1}) do
                     append(f.dusts, {x = x + (15 + 14 * eu) * i, y = 44 - 7 + 6 * eu,
-                        w = 15 * size, h = 11 * size, alpha = 1 - du, shape = 106025,
-                        color = i < 0 and "#FFF3D1" or "#F5D8A3"})
+                        w = 18 * size, h = 13 * size, alpha = 1 - du, shape = 106025,
+                        color = i < 0 and "#FFFFFF" or "#EEF6FF"})
                 end
             else
                 for i = -1, 1 do append(f.dusts, {x = x + (13 + 11 * eu) * i, y = 44 - (i == 0 and 9 or 6) + 5 * eu,

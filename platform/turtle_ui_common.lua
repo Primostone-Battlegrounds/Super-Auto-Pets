@@ -1472,6 +1472,7 @@ local BF_CHROME_ON = {
 }
 local BF_CHROME_DYN = {
     "EventText", "EnemyHeartVal", "EnemyWinVal", "EnemyRoundVal",
+    "ImpactRim", "ImpactSlash", "FaintStar",
     "Pop1", "Pop2", "Pop3", "Pop4",
 }
 local battle_icon_x, battle_icon_y = M.COORDS.battle_keys_x, M.COORDS.battle_keys_y - 12
