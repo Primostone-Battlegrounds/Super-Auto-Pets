@@ -230,7 +230,7 @@ local function make_full_stage()
     preview_holder:SetVisible(false)
     local shop_front = make_node("ShopFront", {
         make_node("FrontSign"), make_node("ShelfSign"),
-        make_node("BtnFoodNextLabel"), make_node("BtnFoodNextHit"),
+        make_node("BtnFoodNextBg"), make_node("BtnFoodNextLabel"), make_node("BtnFoodNextHit"),
         make_node("Tooltip", {
             make_node("Paper"), make_node("Header"),
             make_node("TipTierVal"), make_node("TipCoinIcon"), make_node("TipCoinVal"),
@@ -846,6 +846,7 @@ do
     ui_overlays.render_petpedia(stage, pool, app:view_model(), app.pet_index)
     eq(btn_fnext_hit.active, false, "Petpedia preview hides BtnFoodNextHit.active")
     eq(btn_fnext_hit.visible, false, "Petpedia preview hides BtnFoodNextHit.visible")
+    eq(sf:GetChild("BtnFoodNextBg").visible, false, "Petpedia hides food paging plate")
 
     -- Return to Shop: BtnFoodNextHit MUST restore BOTH active == true AND visible == true
     assert(app:close_petpedia())
@@ -853,6 +854,7 @@ do
     eq(btn_fnext_hit.active, true, "P1-2: Petpedia -> Shop (>2 foods) must restore BtnFoodNextHit.active == true")
     eq(btn_fnext_hit.visible, true, "P1-2: Petpedia -> Shop (>2 foods) must restore BtnFoodNextHit.visible == true")
     eq(btn_fnext_lbl.visible, true, "P1-2: Petpedia -> Shop (>2 foods) must restore BtnFoodNextLabel.visible == true")
+    eq(sf:GetChild("BtnFoodNextBg").visible, true, "Shop restores food paging plate")
 end
 
 print("wave1 visual preview & fidelity tests passed (" .. _VERSION .. ")")

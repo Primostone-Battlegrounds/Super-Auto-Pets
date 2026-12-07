@@ -797,50 +797,30 @@ function M.set_btn_pos(parent, prefix, x, y, h)
     if lbl then lbl:SetAnchoredPosition(x, y + 1) end
     if hit_n then hit_n:SetAnchoredPosition(x, y) end
 end
+local function size_part(parent, name, w, h)
+    local part = M.opt_child(parent, name)
+    if part and part.SetSizeDelta then part:SetSizeDelta(w, h) end
+end
 function M.set_btn_size(parent, prefix, w, h)
     local rim = M.opt_child(parent, prefix .. "Rim")
-    local lip = M.opt_child(parent, prefix .. "Lip")
-    local bg = M.opt_child(parent, prefix .. "Bg")
-    local shine = M.opt_child(parent, prefix .. "Shine")
-    local lbl = M.opt_child(parent, prefix .. "Label")
-    local hit_n = M.opt_child(parent, prefix .. "Hit")
     if is_flat_double(parent, prefix) then
-        local bw = h <= 64 and 3 or 4
-        local rim_w, rim_h = w + 2, h + 2
-        local lip_w, lip_h = rim_w - bw * 2, rim_h - bw * 2
-        local face_w, face_h = lip_w - bw * 2, lip_h - bw * 2
-        if rim and rim.SetSizeDelta then rim:SetSizeDelta(rim_w, rim_h) end
-        if lip and lip.SetSizeDelta then lip:SetSizeDelta(lip_w, lip_h) end
-        if bg and bg.SetSizeDelta then bg:SetSizeDelta(face_w, face_h) end
-        if lbl and lbl.SetSizeDelta then lbl:SetSizeDelta(math.max(40, w - 16), math.max(34, h - 4)) end
-        if hit_n and hit_n.SetSizeDelta then hit_n:SetSizeDelta(w, h) end
-        return
+        local edge = h <= 64 and 6 or 8
+        size_part(parent, prefix .. "Rim", w + 2, h + 2)
+        size_part(parent, prefix .. "Lip", w + 2 - edge, h + 2 - edge)
+        size_part(parent, prefix .. "Bg", w + 2 - edge * 2, h + 2 - edge * 2)
+    else
+        size_part(parent, prefix .. "Rim", w, h)
+        size_part(parent, prefix .. "Lip", w - 6, h - 6)
+        size_part(parent, prefix .. "Bg", rim and w - 8 or w, rim and h - 13 or h)
+        size_part(parent, prefix .. "Shine", math.max(14, w - 34), 3)
     end
-    if rim and rim.SetSizeDelta then rim:SetSizeDelta(w, h) end
-    if lip and lip.SetSizeDelta then lip:SetSizeDelta(w - 6, h - 6) end
-    if bg and bg.SetSizeDelta then bg:SetSizeDelta(rim and w - 8 or w, rim and h - 13 or h) end
-    if shine and shine.SetSizeDelta then shine:SetSizeDelta(math.max(14, w - 34), 3) end
-    if lbl and lbl.SetSizeDelta then lbl:SetSizeDelta(math.max(40, w - 16), math.max(34, h - 4)) end
-    if hit_n and hit_n.SetSizeDelta then hit_n:SetSizeDelta(w, h) end
+    size_part(parent, prefix .. "Label", math.max(40, w - 16), math.max(34, h - 4))
+    size_part(parent, prefix .. "Hit", w, h)
 end
 
 function M.set_btn_rect(parent, prefix, x, y, w, h)
     M.set_btn_pos(parent, prefix, x, y, h)
     M.set_btn_size(parent, prefix, w, h)
-end
-
-local function set_node_box(node, x, y, w, h)
-    if not node then return end
-    node:SetAnchoredPosition(x, y)
-    if node.SetSizeDelta then node:SetSizeDelta(w, h) end
-end
-
-function M.set_flat_btn_rect(parent, prefix, x, y, w, h)
-    local c = M.opt_child
-    set_node_box(c(parent, prefix .. "Rim"), x, y, w + 2, h + 2)
-    set_node_box(c(parent, prefix .. "Lip"), x, y, w - 6, h - 6)
-    set_node_box(c(parent, prefix .. "Bg"), x, y, w - 14, h - 14)
-    set_node_box(c(parent, prefix .. "Hit"), x, y, w, h)
 end
 
 function M.set_flat_btn_state(prefix, state)
@@ -885,19 +865,27 @@ local function apply_flat_press_extras(p, prefix, face, ink)
     end
 end
 
+local function press_colours(st, on, style)
+    if not on then
+        local ink = st.ink or M.hex(M.THEME.battle_ink)
+        return ink, st.fill, st.lip_fill or M.hex("#080000"), st.icon_fill or ink
+    end
+    local ink = style and C_WHITE or M.hex("#4A1500")
+    return ink, M.hex(style and "#594B41" or "#993E00"), M.hex("#080000"), ink
+end
+
 function M.set_flat_press(p, prefix, on, style)
     local st = style or (p and prefix and flat_btn_state[prefix])
     if not st then return false end
-    local c, h, t = M.opt_child, M.hex, M.THEME
+    local c, h = M.opt_child, M.hex
     local r, l, b = st.rim or c(p, prefix .. "Rim"), st.lip or c(p, prefix .. "Lip"), st.bg or c(p, prefix .. "Bg")
     local lb, ic = st.lbl or c(p, prefix .. "Label"), c(p, prefix .. "Icon")
-    local k = on and (style and C_WHITE or h("#4A1500")) or st.ink or h(t.battle_ink)
-    local face = on and (style and h("#594B41") or h("#993E00")) or st.fill
+    local k, face, lip, icon = press_colours(st, on, style)
     if r then r.imageColor = on and h("#929999") or C_WHITE end
-    if l then l.imageColor = (not on and st.lip_fill) or h("#080000") end
+    if l then l.imageColor = lip end
     if b then b.imageColor = face end
     if lb then pcall(function() lb.fontColor = k end) end
-    if ic and not st.skip_icon then ic.imageColor = (not on and st.icon_fill) or k end
+    if ic and not st.skip_icon then ic.imageColor = icon end
     apply_flat_press_extras(p, prefix, face, k)
     return true
 end
