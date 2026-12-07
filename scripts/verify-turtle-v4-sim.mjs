@@ -1,10 +1,8 @@
 #!/usr/bin/env node
 /**
  * Exercise the delivered Turtle GIL through native input on the pinned Beyond Simulator.
- * The solo profile covers Arena and the local eight-seat championship, including match
- * progression, both terminal outcomes, rankings, battle controls, Petpedia and Tooltip text.
- * The optional friend profile also verifies two client views, authoritative ready/replay
- * signals, private shops and settlement. The GIL and BUILD.json determine the profile.
+ * The solo profile verifies both matches through their endings, rankings, controls, catalog and tooltips.
+ * The friend profile also verifies two clients, ready/replay signals, private shops and settlement.
  * MILIASTRA_ALLOW_LIVE_WRITE must be 0. Captures and receipt.json are written under --out.
  */
 import assert from 'node:assert/strict';
@@ -22,8 +20,10 @@ import {
   buildTurtleSoloLayout, OVERLAY_WIDGET_BUDGET_CAP, SOLO_WIDGET_BUDGET_CAP, TOTAL_WIDGET_BUDGET_CAP,
   turtleSoloControlPath, WIDGET_BUDGET_CAP,
 } from '../platform/turtle_layout.mjs';
+import { soloInputCoverage } from './simulator/solo-input-coverage.mjs';
+import { verifySecondaryNavigation } from './simulator/secondary-navigation.mjs';
 import { verifyPetpediaRoutes } from './simulator/petpedia-routes.mjs';
-import { captureShopActionStates } from './simulator/shop-action-states.mjs';
+import { captureMasterPhase, captureShopActionStates } from './simulator/shop-action-states.mjs';
 import { captureChampionships, playMatchToTerminal } from './simulator/match-results.mjs';
 import { captureRoundThreeTeamTooltips } from './simulator/round-three-team-tooltips.mjs';
 import { verifyTooltipCorpus } from './simulator/tooltip-corpus.mjs';
@@ -610,33 +610,9 @@ function makeHelpers(session, resolveRole, useView, currentView) {
 
 const report = [];
 const modeReceipts = {};
-let tooltipCorpus;
+let tooltipCorpus, soloBlockers;
 const arenaByCanvas = {};
 const roomByCanvas = {};
-
-// Reproduce the baseline shop input sequence so the end-turn coach pulse is sampled at the same frame.
-async function captureMasterPhase(mode, modeButton, canvasId, canvas, projection) {
-  const session = startPlaySession(project, { scripts, canvasId, language: 'zh-CN' });
-  let view = 'lobby';
-  const { click, auditAndCapture } = makeHelpers(session, role => turtleSoloControlPath(projection, view, role),
-    next => { view = next; }, () => view);
-  click('Stage/LobbyFront/BtnExitHit');
-  click('Stage2/Overlays/BtnCloseHit');
-  click('Stage/LobbyFront/' + modeButton);
-  view = 'shop';
-  click('Stage/OfferFront/Offer1/Hit');
-  click('Stage/TeamFront/Team1/Hit');
-  click('Stage/OfferFront/Food1/Hit');
-  if (mode === 'solo_room') {
-    click('Stage/TopHud/BtnStandingsHit');
-    click('Stage2/Overlays/BtnCloseHit');
-  }
-  click('Stage/TeamFront/Team1/Hit');
-  click('Stage/OfferFront/Offer2/Hit');
-  click('Stage/TeamFront/Team2/Hit');
-  report.push(await auditAndCapture(`sim-${mode}-shop-master-${canvas}.png`, mode + ' baseline shop pulse phase'));
-  simSession.stopPlay(session);
-}
 
 async function verifySingleRootModes() {
   const { layout, projection } = buildTurtleSoloLayout(turtleInterface, turtleScript);
@@ -660,7 +636,9 @@ async function verifySingleRootModes() {
   ]) {
     const byCanvas = {};
     for (const [canvasId, canvas] of [['pc-16-9', '1600x900'], ['mobile-16-9', '1280x720']]) {
-      await captureMasterPhase(mode, modeButton, canvasId, canvas, projection);
+      const masterSession = startPlaySession(project, { scripts, canvasId, language: 'zh-CN' });
+      report.push(await captureMasterPhase(masterSession, makeHelpers, mode, modeButton, canvas, projection));
+      simSession.stopPlay(masterSession);
       const session = startPlaySession(project, { scripts, canvasId, language: 'zh-CN' });
       let view = 'lobby';
       const useView = next => { view = next; };
@@ -759,6 +737,11 @@ async function verifySingleRootModes() {
       useView('lobby');
       assert.equal(readText(lobby + 'TitleText'), '小动物自走棋');
       checked('lobby_petpedia_return', lobby + 'TitleText');
+      click(lobby + 'BtnSettingsHit');
+      assert.equal(readText(overlay + 'ModalTitle'), '设置');
+      await capture('lobby-settings', 'Settings opened from the lobby');
+      click(overlay + 'BtnCloseHit');
+      checkPaint(lobby + 'TitleText');
       click(lobby + 'BtnGuideHit');
       assert.equal(readText(overlay + 'ModalTitle'), '玩法指引');
       await capture('guide', 'Lobby guide');
@@ -1056,6 +1039,13 @@ async function verifySingleRootModes() {
       checked('lobby_reopen', hud + 'RoundVal', hud + 'GoldVal');
 
       goToLobby();
+      click(lobby + 'BtnAbandonHit');
+      assert.match(readText(overlay + 'GuideBody'), /不能继续当前对局/);
+      await capture('abandon-only-confirm', 'Abandon an active match without starting another');
+      click(overlay + 'BtnConfirmHit');
+      checkPaint(lobby + 'TitleText');
+      assert.equal(painted(lobby + 'BtnContinueLabel'), null);
+      assertBlocked(lobby + 'BtnAbandonHit');
       click(lobby + 'BtnExitHit');
       assert.equal(readText(overlay + 'BtnConfirmLabel'), '确认退出');
       click(overlay + 'BtnConfirmHit');
@@ -1079,6 +1069,7 @@ if (!friendDuel) {
   const startSession = canvasId => startPlaySession(project, { scripts, canvasId, language: 'zh-CN' });
   report.push(...await captureShopActionStates(startSession, makeHelpers, simSession));
   const { projection } = buildTurtleSoloLayout(turtleInterface, turtleScript);
+  soloBlockers = verifySecondaryNavigation(startSession, makeHelpers, simSession, projection);
   report.push(...await captureChampionships(startSession, makeHelpers, simSession, projection));
   report.push(...await captureRoundThreeTeamTooltips(startSession, makeHelpers, simSession));
 }
@@ -2282,7 +2273,8 @@ const receiptPayload = {
   serverWireProfile: friendDuel ? 'release_exact_parity' : 'solo_full_turtle_local',
   serverTransport: friendDuel ? 'beyond_simulator_signal_fixture' : 'local_only',
   modes: modeReceipts,
-  ...(tooltipCorpus && { tooltipCorpus, soloClickedRoles: [...soloClickedRoles.values()] }),
+  ...(tooltipCorpus && { tooltipCorpus, soloClickedRoles: [...soloClickedRoles.values()],
+    soloInputCoverage: soloInputCoverage(soloClickedRoles, soloBlockers) }),
   captures: report,
 };
 const receiptPath = path.join(outDir, 'receipt.json');

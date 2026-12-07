@@ -161,3 +161,25 @@ export async function captureShopActionStates(startSession, makeHelpers, simSess
   }
   return captures;
 }
+
+// Reproduce the baseline shop input sequence so the end-turn coach pulse is sampled at the same frame.
+export async function captureMasterPhase(session, makeHelpers, mode, modeButton, canvas, projection) {
+  let view = 'lobby';
+  const { click, auditAndCapture } = makeHelpers(session, role => turtleSoloControlPath(projection, view, role),
+    next => { view = next; }, () => view);
+  click('Stage/LobbyFront/BtnExitHit');
+  click('Stage2/Overlays/BtnCloseHit');
+  click('Stage/LobbyFront/' + modeButton);
+  view = 'shop';
+  click('Stage/OfferFront/Offer1/Hit');
+  click('Stage/TeamFront/Team1/Hit');
+  click('Stage/OfferFront/Food1/Hit');
+  if (mode === 'solo_room') {
+    click('Stage/TopHud/BtnStandingsHit');
+    click('Stage2/Overlays/BtnCloseHit');
+  }
+  click('Stage/TeamFront/Team1/Hit');
+  click('Stage/OfferFront/Offer2/Hit');
+  click('Stage/TeamFront/Team2/Hit');
+  return auditAndCapture(`sim-${mode}-shop-master-${canvas}.png`, mode + ' baseline shop pulse phase');
+}
