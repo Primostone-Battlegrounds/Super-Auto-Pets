@@ -618,6 +618,19 @@ test('The shop tier uses an existing single-root text slot and stays off other p
   const path = 'Stage/TopHud/TierVal';
   const target = turtleSoloControlPath(projection, 'shop', path);
   assert.equal(at(layout, target).kind, 'text');
+  const hud = name => projection.nodes['Stage/TopHud/' + name];
+  const plate = hud('RoundBg');
+  for (const name of ['RoundIcon', 'RoundVal', 'TierVal']) {
+    const role = hud(name);
+    const margin = (plate.size[0] - role.size[0]) / 2 - Math.abs(plate.position[0] - role.position[0]);
+    assert.ok(margin >= 4, name + ' must fit inside the shared progress badge');
+  }
+  for (const [name, face] of [['GoldVal', 'GoldBg'], ['WinsVal', 'WinsBg'], ['RoundVal', 'RoundBg'], ['TierVal', 'RoundBg']]) {
+    const label = hud(name).text;
+    assert.equal(label.background, undefined, name + ' must leave the badge face visible');
+    assert.ok((luminance(hud(face).colour) + 0.05) / (luminance(label.colour) + 0.05) >= 4.5,
+      name + ' must remain legible without a text outline');
+  }
   for (const view of ['lobby', 'battle', 'settlement', 'petpedia']) {
     assert.equal(turtleSoloControlPath(projection, view, path), null, view);
   }

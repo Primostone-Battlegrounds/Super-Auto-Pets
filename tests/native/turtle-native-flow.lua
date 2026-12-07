@@ -101,6 +101,11 @@ local function play_mode(new_context, mode, lobby_hit)
     local function round(number)
         assert(text(HUD .. "RoundVal"):find("第" .. number .. "轮", 1, true) and view().shop.round == number,
             "shop must project round " .. number)
+        local tier = visible(HUD .. "TierVal")
+        assert(tier.text == ("商店 %d 阶"):format(view().shop.tier))
+        local plate = visible(HUD .. "RoundBg")
+        assert(math.abs(tier.x - plate.x) + tier.w / 2 <= plate.w / 2,
+            "the shop render must preserve the shared progress plate after a battle")
     end
     local function advance_round(expected)
         local next_hit = physical(SETTLEMENT .. "BtnNextRoundHit")
