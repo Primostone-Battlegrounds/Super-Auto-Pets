@@ -1683,6 +1683,27 @@ do
     -- Start Arena -> fill all 13 shop sources (5 team + 5 pets + 2 foods + 1 reward)
     tap("LobbyFront/BtnArenaHit")
     local shop = test_client.session.run.shop
+    -- Owner's round-three report: the portrait and tier painted but the dynamic fields were blank.
+    local original_team, original_tier = shop.team, shop.tier
+    shop.team, shop.round, shop.tier = {}, 3, 2
+    assert(shop:summon_shop("horse", 1))
+    assert(shop:summon_shop("ant", 2))
+    OnEnable()
+    for i, name in ipairs({"马", "蚂蚁"}) do
+        local hit = p("TeamFront/Team" .. i .. "/Hit")
+        hit:fire("CursorEnter")
+        local tip = p("ShopFront/Tooltip")
+        local detail = test_client:view_model().shop.tooltip
+        assert(tip.visible and semantic_text(tip:GetChild("TipTierVal")) == "★1 Lv1")
+        assert(tip:GetChild("Header").visible and tip:GetChild("Header").text == name)
+        assert(tip:GetChild("TipCoinIcon").visible and tip:GetChild("TipCoinVal").text == "+" .. detail.sell_value)
+        assert(tip:GetChild("TipCoinVal").visible and tip:GetChild("Body").visible)
+        local effect = common.strip_leading_trigger(common.normalize_stat_text(detail.desc[1]), detail.trigger_label)
+        assert(#effect > 0 and #detail.trigger_label > 0)
+        assert(tip:GetChild("Body").text:find(detail.trigger_label .. " → " .. effect, 1, true))
+        hit:fire("CursorExit")
+    end
+    shop.team, shop.tier = original_team, original_tier
     shop.gold = 20
     shop.round = 9
     shop.pets = {
@@ -1717,7 +1738,24 @@ do
     for i, hpath in ipairs(all_13) do
         local c = common.COORDS
         local is_team = i <= 5
+        local available_utf8 = _G.utf8
+        _G.utf8 = nil
         p(hpath):fire("CursorEnter")
+        _G.utf8 = available_utf8
+        local detail = test_client:view_model().shop.tooltip
+        local header, price, body = tip:GetChild("Header"), tip:GetChild("TipCoinVal"), tip:GetChild("Body")
+        assert(header.visible and header.text == detail.name and header.h >= 32, "native Tooltip name: " .. hpath)
+        local cost = is_team and detail.sell_value or detail.cost
+        if cost ~= nil then
+            local expected = is_team and ("+" .. cost) or (cost == 0 and "免费" or tostring(cost))
+            assert(price.visible and price.text == expected and price.h >= 26, "native Tooltip price: " .. hpath)
+        end
+        local description = (detail.desc and detail.desc[detail.level or 1]) or detail.desc_lv1 or detail.active_desc or ""
+        local trigger = detail.trigger_label or ""
+        description = common.strip_leading_trigger(common.normalize_stat_text(description), trigger)
+        assert(body.visible and body.h >= 28 and not body.text:find("<", 1, true)
+            and body.text:find(description, 1, true) and (detail.kind == "food" or body.text:find(trigger, 1, true)),
+            "native Tooltip trigger/effect: " .. hpath)
         assert(tip.visible, "hover detail must be visible for " .. hpath)
         local l, r = tip.x - tip.w / 2 - 3, tip.x + tip.w / 2 + 3
         local b, t = tip.y - tip.h / 2 - 3, tip.y + tip.h / 2 + 3
@@ -1845,6 +1883,9 @@ do
         "selected offer detail must restore Right-Bay shop geometry clear of Team, Shop & Signpost")
     assert(tip_rim.visible and tip_paper.visible and tip_div.visible
         and fill.visible and fill.imageId == common.ICON_ID.rounded_plate_xs)
+    assert(tip:GetChild("Header").visible and tip:GetChild("Header").text == "公鸡")
+    assert(tip:GetChild("TipCoinVal").visible and tip:GetChild("TipCoinVal").text == "3")
+    assert(tip:GetChild("Body").visible and tip:GetChild("Body").text:find("召唤", 1, true))
     assert(p("ShopFront/Tooltip/PreviewName").text == "小鸡")
 
     -- O1: Return to Lobby preserves session & exact phase (shop -> battle -> settlement); Abandon clears only session; Exit fires AP_StageExit
@@ -2005,7 +2046,10 @@ do
     local rooster = {uid = 17, id = "rooster", level = 3, xp = 5, attack = 50, health = 50, perk = "melon"}
     ui_shop.render_battle_tooltip(detail_stage, nil, rooster, 518, nil, {rooster})
     assert(tip.visible and tip.x + tip.w / 2 <= 616 and tip.y + tip.h / 2 <= 252)
-    assert(tip.h > common.COORDS.shop_tooltip.h and tip:GetChild("Body").text:find("装备：", 1, true))
+    assert(tip:GetChild("Header").visible and tip:GetChild("Header").text == "公鸡")
+    local detail = tip:GetChild("Body")
+    assert(detail.visible and detail.text:find("召唤", 1, true) and not detail.text:find("<", 1, true))
+    assert(tip.h > common.COORDS.shop_tooltip.h and detail.text:find("装备：", 1, true))
     assert(tip:GetChild("TipTierVal").text:find("Lv3", 1, true) and tip:GetChild("PreviewName").text:find("小鸡", 1, true))
     assert(not tip:GetChild("TipCoinVal").visible and not tip:GetChild("TipCoinIcon").visible)
     ui_shop.render_battle_tooltip(detail_stage, nil)
