@@ -16,33 +16,44 @@ end
 -- centred in the same white square; the narrow dot artwork is distinct from level/XP.
 local SHELF_DICE = {"●", "●　\n　●", "●　　\n●\n　　●", "●　●\n●　●", "●　●\n●\n●　●", "●　●\n●　●\n●　●"}
 
+local function paint_shelf_die(die, tier, colors)
+    die:SetAnchoredPosition(-30, 54); die:SetSizeDelta(36, 36)
+    die.fontSize, die.minimumFontSize, die.enableOutline = 8, 8, false
+    die.bgColor, die.fontColor = colors.white, colors.ink
+    die.text = SHELF_DICE[tonumber(tier)] or SHELF_DICE[1]
+    ivis(die, true)
+end
+
 function M.price(lbl, coin_ico, cost, is_coach, die, tier, colors)
-    local n = tonumber(cost)
-    local is_free = n ~= nil and n <= 0
-    if lbl then
-        pcall(function() lbl.bgColor = is_coach and colors.price_coach or colors.price_bg; lbl.fontColor = colors.ink end)
-        lbl.text = is_free and "免费" or string.format("%d ", n or 3)
-        if die and n and n > 0 and n ~= 3 then lbl.text = string.format("%d币", n) end
-        ivis(lbl, not die or n ~= 3)
-    end
+    local n = tonumber(cost) or 3
     if die then
-        die:SetAnchoredPosition(-30, 54); die:SetSizeDelta(36, 36)
-        die.fontSize, die.minimumFontSize, die.enableOutline = 8, 8, false
-        die.bgColor, die.fontColor = colors.white, colors.ink
-        die.text = SHELF_DICE[tonumber(tier)] or SHELF_DICE[1]
-        ivis(die, true)
+        paint_shelf_die(die, tier, colors)
+        if lbl then
+            -- The exception label is also the die rim. Its left edge stays in
+            -- place when the label extends right to display the actual price.
+            local extension = n == 3 and 0 or 42
+            lbl:SetAnchoredPosition(-30 + extension / 2, 54); lbl:SetSizeDelta(40 + extension, 40)
+            lbl.bgColor, lbl.fontColor = colors.ink, colors.white
+            lbl.text = n == 3 and "" or (n <= 0 and "免费" or string.format("%d币", n))
+            ivis(lbl, true)
+        end
+    elseif lbl then
+        lbl.bgColor, lbl.fontColor = is_coach and colors.price_coach or colors.price_bg, colors.ink
+        lbl.text = n <= 0 and "免费" or string.format("%d ", n)
+        ivis(lbl, true)
     end
-    if coin_ico then ivis(coin_ico, not is_free) end
+    ivis(coin_ico, not die and n > 0)
 end
 
 function M.pet_tags(card, offer, is_coach, shelf_sign, C)
     local tl, tr = card:GetChild("TopLeft"), card:GetChild("TopRight")
+    if shelf_sign then M.price(tr, nil, offer.cost, is_coach, tl, offer.tier, C); return end
     tl:SetAnchoredPosition(-32, 58); tl:SetSizeDelta(36, 34)
     tr:SetAnchoredPosition(28, 58); tr:SetSizeDelta(48, 34)
     local t_txt, t_col = common.tier_badge_info(offer.tier)
     pcall(function() tl.bgColor = t_col; tl.fontColor = C.cream end)
     ivis(tl, true); tl.text = t_txt
-    M.price(tr, opt(card, "CoinIcon"), offer.cost, is_coach, shelf_sign and tl, offer.tier, C)
+    M.price(tr, opt(card, "CoinIcon"), offer.cost, is_coach, nil, nil, C)
 end
 
 return M
