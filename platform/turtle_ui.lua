@@ -449,16 +449,20 @@ local function can_preview_shop_drag(vm, d)
     return not is_room_stock_drag(vm, d) or same_drag_source(vm, d)
 end
 
+local BATTLE_HIT = "ShopFront/BtnBattleHit"
+
 local function clear_button_hover(path)
     local item = hovered_button
     if not item or (path and item.path ~= path) then return end
-    if not press_pops[item.path] then common.scale_button_parts(item.parts, 1, 1) end
+    if item.base then common.shift_button_parts(item.parts, item.base, 0)
+    elseif not press_pops[item.path] then common.scale_button_parts(item.parts, 1, 1) end
     hovered_button = nil
 end
 
 local function reset_press_pops()
     for _, item in pairs(press_pops) do
-        common.scale_button_parts(item.parts, 1, 1)
+        if item.dim then common.set_battle_press(item.parts.parent, false)
+        else common.scale_button_parts(item.parts, 1, 1) end
     end
     press_pops = {}
     clear_button_hover()
@@ -481,6 +485,12 @@ local function trigger_press_pop(hit_path, is_group2)
     if not stage then return end
     local parts = get_button_parts(hit_path, is_group2)
     if not parts then return end
+    if hit_path == BATTLE_HIT then
+        if not common.set_battle_press(parts.parent, true) then return end
+        if hovered_button and hovered_button.base then common.shift_button_parts(hovered_button.parts, hovered_button.base, 0) end
+        press_pops[hit_path] = {parts = parts, t = 0, dim = true}
+        return
+    end
     press_pops[hit_path] = {parts = parts, t = 0}
     common.scale_button_parts(parts, 0.96, 0.94)
 end
@@ -491,11 +501,18 @@ local function tick_press_pops(dt)
     for k, item in pairs(press_pops) do
         item.t = item.t + dt
         if item.t >= PRESS_POP_DURATION then
-            local scale = hovered_button and hovered_button.path == k and BUTTON_HOVER_SCALE or 1
-            common.scale_button_parts(item.parts, scale, scale)
+            if item.dim then
+                common.set_battle_press(item.parts.parent, false)
+                if hovered_button and hovered_button.path == k and hovered_button.base then
+                    common.shift_button_parts(hovered_button.parts, hovered_button.base, 7)
+                end
+            else
+                local scale = hovered_button and hovered_button.path == k and BUTTON_HOVER_SCALE or 1
+                common.scale_button_parts(item.parts, scale, scale)
+            end
             done = done or {}
             done[#done + 1] = k
-        else
+        elseif not item.dim then
             local u = item.t / PRESS_POP_DURATION
             local sx = 0.96 + 0.04 * (1 - (1 - u) * (1 - u))
             local sy = 0.94 + 0.06 * (1 - (1 - u) * (1 - u))
@@ -939,8 +956,12 @@ local function on_node_click(node, path, fn, name_action, can_click, is_group2)
                 clear_button_hover()
                 local parts = get_button_parts(path, is_group2)
                 if not parts then return end
-                hovered_button = {path = path, parts = parts}
-                if not press_pops[path] then common.scale_button_parts(parts, BUTTON_HOVER_SCALE, BUTTON_HOVER_SCALE) end
+                if path == BATTLE_HIT then
+                    hovered_button = {path = path, parts = parts, base = common.shift_button_parts(parts, nil, press_pops[path] and 0 or 7)}
+                else
+                    hovered_button = {path = path, parts = parts}
+                    if not press_pops[path] then common.scale_button_parts(parts, BUTTON_HOVER_SCALE, BUTTON_HOVER_SCALE) end
+                end
             end, listeners)
             bind_ev(node, EXIT, function() clear_button_hover(path) end, listeners)
         end
@@ -2045,8 +2066,8 @@ function OnUpdate(dt)
         elseif raw_client.screen == "shop" and not app.team_name_picker() then
             if not drag and ui_shop.has_active_juice() then ui_shop.tick_juice(stage, pool, nil, delta) end
             if not drag and not overlay_open() and ui_shop.tick_coach then
-                ui_shop.tick_coach(stage, nil, idle_clock, press_pops["ShopFront/BtnBattleHit"] ~= nil
-                    or (hovered_button and hovered_button.path == "ShopFront/BtnBattleHit"))
+                ui_shop.tick_coach(stage, nil, idle_clock, press_pops[BATTLE_HIT] ~= nil
+                    or (hovered_button and hovered_button.path == BATTLE_HIT))
             end
             if feedback_ttl > 0 then
                 feedback_ttl = feedback_ttl - delta

@@ -46,3 +46,5 @@ Wave 1 阶段验证已在 `13e067a85f288c9df7a76d501b9eea972ea2ab2a` 的 GIL 完
 Wave 2 最新阶段候选为 `88df8bccf1c8c721d358541a3751992cb5d287a5`，已确认入场和同屏结算、复核单边空位及密集浮字修正。生产可听录音和原片倍率/独立游戏音轨的限制分别记录。Wave 3 继续走正式工程和同包终验。
 
 Wave 3 附属页及两模式连续实跑阶段候选为 `78345d35f2a1af1d98d43c9cef6ef2f5d6e14c36`。图鉴 106 项、切场和两模式第 6 轮终局后返回重开均有原生回执。阶段实跑的动态轨迹与最终同包录屏分别记账。
+
+Stage 0 视觉闭环与 `BtnBattle`（结束回合）纯平双描边精修已落地正式工程入口（`scripts/extract-widget-ownership.mjs`、`scripts/visual-gate/`、`docs/specs/visual-targets/btn-battle-1080p.json`、`docs/CAPABILITIES.md`），回收 `-1` 物理控件（`995/996`），`STAGE0_POC_GATE`（20/20 目标项 + 2/2 保护非目标 `MAE=0.0` + 1/1 资源预算 + 5/5 真实点击探针）与四路故障注入/回滚复验通过；`STAGE0_POC_GATE` 严格独立于全量 `TASK-76 --require-reference`，AC #1/#5 及官方 PC/移动端真机验收仍保持待办。

@@ -848,7 +848,7 @@ local SHOP_HIDE_FOR_PETPEDIA = {
     "BtnCtxPrimaryBg", "BtnCtxPrimaryLabel",
     "BtnCtxActionBg", "BtnCtxActionLabel",
     "BtnCoachSkipLabel",
-    "BtnBattleRim", "BtnBattleLip", "BtnBattleBg", "BtnBattleShine", "BtnBattleIcon", "BtnBattleLabel",
+    "BtnBattleRim", "BtnBattleLip", "BtnBattleBg", "BtnBattleIcon", "BtnBattleLabel",
 }
 local SHOP_HITS_FOR_PETPEDIA = {
     "BtnFoodNextHit", "BtnRerollHit", "BtnCtxPrimaryHit", "BtnCtxActionHit", "BtnCoachSkipHit", "BtnBattleHit",

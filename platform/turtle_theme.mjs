@@ -16,7 +16,9 @@ export const IMG = {
 
   // Soft disc & radial glows
   disc: 106025,
+  roundedPlateXs: 106001,
   smallRoundedSquare: 106003,
+  roundedPlateMd: 106005,
   glowSm: 106055,
   glowMd: 106056,
   glowLg: 106057,
@@ -150,6 +152,9 @@ export const PALETTE = {
 
   // Primary orange buttons, secondary cream buttons & top-right icon buttons
   orangePrimary: '#FF7C18',
+  orangeFlat: '#FF6900',
+  battleStrokeBlack: '#080000',
+  battleInk: '#521800',
   modeBadge: '#8E3B09',
   orangeBevel: '#D45806',
   orangeHighlight: '#FFAA4C',
@@ -309,6 +314,25 @@ export function primaryPlate(name, position, size, opts = {}) {
   const [x, y] = position;
   const [w, h] = size;
   const bg = opts.bgOpts;
+  if (opts.flatDouble) {
+    const rimPlate = opts.rimImage ?? opts.plateImage ?? IMG.roundedPlateMd;
+    const lipPlate = opts.lipImage ?? opts.plateImage ?? IMG.smallRoundedSquare;
+    const bgPlate = opts.bgImage ?? opts.plateImage ?? IMG.roundedPlateXs;
+    const pad = opts.spriteMargin ?? 2;
+    const whiteW = opts.whiteBorder ?? 4;
+    const blackW = opts.blackBorder ?? 4;
+    const rimW = w + pad;
+    const rimH = h + pad;
+    const lipW = Math.round(rimW - whiteW * 2);
+    const lipH = Math.round(rimH - whiteW * 2);
+    const faceW = Math.round(lipW - blackW * 2);
+    const faceH = Math.round(lipH - blackW * 2);
+    return [
+      img(`${name}Rim`, position, [rimW, rimH], PALETTE.plateNative, rimPlate, bg),
+      img(`${name}Lip`, position, [lipW, lipH], PALETTE.battleStrokeBlack, lipPlate, bg),
+      img(`${name}Bg`, position, [faceW, faceH], PALETTE.orangeFlat, bgPlate, bg),
+    ];
+  }
   return [
     img(`${name}Rim`, position, size, PALETTE.plateNative, IMG.roundedPlate, bg),
     img(`${name}Lip`, position, [w - 6, h - 6], PALETTE.orangeBevel, IMG.roundedPlate, bg),
@@ -322,10 +346,11 @@ function labelButton(name, position, size, label, fontSize, textColour, plates, 
   const lines = opts.lines ?? 1;
   const labelH = Math.min(size[1] - 4, textHeight(safeFont, lines));
   const lx = opts.labelX ?? position[0];
+  const ly = opts.labelY ?? (position[1] + 1);
   const lw = opts.labelW ?? (size[0] - 16);
   return [
     ...plates,
-    txt(`${name}Label`, [lx, position[1] + 1], [lw, labelH], label, safeFont, textColour, {
+    txt(`${name}Label`, [lx, ly], [lw, labelH], label, safeFont, textColour, {
       lines,
       bold: true,
       outline: opts.outline === true,

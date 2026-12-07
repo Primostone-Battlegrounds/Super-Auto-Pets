@@ -48,7 +48,7 @@ export const LAYOUT_COORDS = {
   shopTooltip: { x: 0, y: 0, w: 360, h: 144, subjectX: -137, subjectFromTop: 36 },
   // Shop bottom bar & centered context action / drop zone
   shopReroll: { x: -479, y: -296, w: 275, h: 90 },
-  shopBattle: { x: 456, y: -296, w: 322, h: 90 },
+  shopBattle: { x: 440, y: -304, w: 378, h: 102 },
   shopCtxSingle: { x: 0, y: -296, w: 220, h: 60 },
   shopCtxLeft: { x: -116, y: -296, w: 216, h: 60 },
   shopCtxRight: { x: 116, y: -296, w: 216, h: 60 },
@@ -479,11 +479,22 @@ function buildShopFront() {
       hitOpts: { visible: false, active: false },
     }),
 
-    // Bottom-right End Turn.
-    ...btnOrange('BtnBattle', [bt.x, bt.y], [bt.w, bt.h], '结束回合', 28, {
-      labelX: bt.x - 23, highlight: true, textColour: PALETTE.shopActionInk,
+    // Bottom-right End Turn (flat double-bordered concentric plates, -1 shine widget reclaimed).
+    ...btnOrange('BtnBattle', [bt.x, bt.y], [bt.w, bt.h], '结束回合', 46, {
+      flatDouble: true,
+      rimImage: IMG.roundedPlateMd,
+      lipImage: IMG.smallRoundedSquare,
+      bgImage: IMG.roundedPlateXs,
+      spriteMargin: 2,
+      whiteBorder: 4,
+      blackBorder: 4,
+      labelX: bt.x - 58,
+      labelY: bt.y - 1,
+      labelW: 240,
+      textColour: PALETTE.shopActionInk,
+      txtOpts: { align: 'left', valign: 'middle' },
     }),
-    img('BtnBattleIcon', [bt.x + 98, bt.y], [34, 34], PALETTE.shopActionInk, IMG.crossedSwords),
+    img('BtnBattleIcon', [bt.x + 135, bt.y], [77, 77], PALETTE.shopActionInk, IMG.crossedSwords),
   ], { visible: false, active: false });
 }
 
