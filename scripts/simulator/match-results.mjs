@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { captureBattleOpenings } from './battle-opening.mjs';
+import { captureAbilityCards } from './battle-ability.mjs';
 import { captureWideShelf } from './shelf-tooltips.mjs';
 import { captureShelfDice } from './shelf-dice.mjs';
 import { turtleSoloControlPath } from '../../platform/turtle_layout.mjs';
@@ -160,6 +161,7 @@ export async function captureMatchScenes(startSession, makeHelpers, simSession, 
   for (const kind of ['pet', 'food']) {
     for (let tier = 1; tier <= 6; tier++) assert.ok(dice.has(kind + '-' + tier), 'missing ' + kind + ' shelf tier ' + tier);
   }
+  report.push(...await captureAbilityCards(startSession, makeHelpers, simSession, projection));
   return report;
 }
 

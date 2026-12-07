@@ -85,6 +85,13 @@ end
 -- BEGIN SOLO SINGLE ROOT
 local ability_effects = {snipe = true, damage = true, buff = true, perk = true, shield = true,
     summon = true, swallow = true, transform = true}
+local function casting_animal(known, event, noop)
+    local unit = known[event.uid]
+    if not unit or noop then return end
+    local subject = deep_copy(unit)
+    subject.level = event.level or subject.level
+    return {unit = subject, side = event.side, slot = event.slot or subject.slot}
+end
 local function index_ability_cards(plan)
     local known, active = {}, nil
     for _, commit in ipairs(plan.commits) do
@@ -93,13 +100,7 @@ local function index_ability_cards(plan)
             for _, unit in ipairs(commit.board[side] or {}) do known[unit.uid] = unit end
         end
         if event.type == "skill" then
-            local unit = known[event.uid]
-            active = nil
-            if unit and not commit.meta.noop then
-                local subject = deep_copy(unit)
-                subject.level = event.level or subject.level
-                active = {unit = subject, side = event.side, slot = event.slot or unit.slot}
-            end
+            active = casting_animal(known, event, commit.meta.noop)
         elseif not ability_effects[event.type] then
             active = nil
         elseif active and event.source_uid and event.source_uid ~= active.unit.uid then
@@ -130,6 +131,10 @@ local function sync_commit(self)
         if c.seq <= seq then idx = i else break end
     end
     self.commit_index = idx
+    -- BEGIN SOLO SINGLE ROOT
+    local commit = self.plan.commits[idx]
+    self.ability_card = commit and commit.ability_card
+    -- END SOLO SINGLE ROOT
 end
 
 local function sync_clock(self)
@@ -466,7 +471,7 @@ function controller:view_model()
         active = true,
         -- BEGIN SOLO SINGLE ROOT
         intro_alpha = intro_alpha, intro_entry = intro_entry,
-        ability_card = (self.plan.commits[self.commit_index] or {}).ability_card,
+        ability_card = self.ability_card,
         -- END SOLO SINGLE ROOT
         finished = self.finished,
         paused = self.paused,

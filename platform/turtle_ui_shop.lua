@@ -843,8 +843,7 @@ function M.render_battle_tooltip(stage, pool, unit, x, pet_index, allies, automa
         end
         tip = petpedia.build_tooltip({kind = "team", unit = unit, team_size = #(allies or {}),
             has_same_ally = has_same, max_other_ally_hp = max_other_hp}, nil, nil, pet_index)
-        if tip then tip.cost, tip.sell_value, tip.hints = nil, nil, nil end
-        if tip and automatic then tooltip_layout.focus_ability(tip) end
+        tooltip_layout.focus_battle(tip, automatic)
     end
     render_tooltip(stage, sf, pool, nil, 0, nil, tip, x)
 end
