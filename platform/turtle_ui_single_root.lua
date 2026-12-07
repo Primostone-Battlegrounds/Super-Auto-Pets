@@ -243,7 +243,8 @@ function M.new(root, projection)
     end
 
     -- A leased image must release its mask before another page uses that slot.
-    local function sync_bottom_fill(control, amount)
+    local function sync_bottom_fill(control, spec)
+        local amount = spec and spec.bottomFill
         if masked[control] == amount or not control.SetFillVertical then return end
         if amount then
             control.enableMask = true
@@ -278,7 +279,7 @@ function M.new(root, projection)
                 slot.visual.imageType = nil
             end, unpack(state.image))
         end
-        if spec and spec.kind == "image" then sync_bottom_fill(control, spec.bottomFill) end
+        sync_bottom_fill(control, spec)
         if state.imageType then
             local id = state.image and state.image[2] or control.imageId
             -- The five non-rectangular primitives keep their own shape mode.
