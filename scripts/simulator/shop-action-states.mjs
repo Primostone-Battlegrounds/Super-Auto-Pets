@@ -2,6 +2,62 @@ import assert from 'node:assert/strict';
 import { turtleInterface, turtleScript } from '../../platform/turtle-native.mjs';
 import { buildTurtleSoloLayout, turtleSoloControlPath } from '../../platform/turtle_layout.mjs';
 
+// Tier three adds salad bowl, whose action uses the item directly on the team.
+async function captureAutoFood(startSession, makeHelpers, simSession, projection, mode, canvasId, canvas) {
+  const session = startSession(canvasId);
+  let view = 'lobby';
+  const useView = next => { view = next; };
+  const { click, checkPaint, readText, startNamedBattle, finishBattleCurtain, auditAndCapture, semanticEvidence } =
+    makeHelpers(session, role => turtleSoloControlPath(projection, view, role), useView, () => view);
+  const shop = 'Stage/ShopFront/';
+  const hud = 'Stage/TopHud/';
+  const settle = 'Stage2/SettlementFront/';
+  const team = i => `Stage/TeamFront/Team${i}/Hit`;
+  const buy = (offer, target) => {
+    click(`Stage/OfferFront/Offer${offer}/Hit`);
+    click(team(target));
+  };
+  click('Stage/LobbyFront/' + (mode === 'arena' ? 'BtnArenaHit' : 'BtnRoomHit'));
+  useView('shop');
+  buy(1, 1);
+  click('Stage/OfferFront/Food1/Hit');
+  click(team(1));
+  buy(2, 2);
+  for (let round = 1; round < 5; round++) {
+    if (round === 1) startNamedBattle(mode);
+    else {
+      buy(1, round + 1);
+      click(shop + 'BtnBattleHit');
+      useView('battle');
+      finishBattleCurtain();
+    }
+    click('Stage/BattleFront/BtnSkipHit');
+    useView('settlement');
+    click(settle + 'BtnNextRoundHit');
+    for (let i = 0; i < 24; i++) simSession.stepPlay(session, 1 / 60);
+    useView('shop');
+    if (round === 2 || round === 4) click('Stage2/Overlays/BtnCloseHit');
+  }
+  assert.equal(readText(hud + 'RoundVal'), '第5轮');
+  const rolls = mode === 'arena' ? 1 : 4;
+  for (let i = 0; i < rolls; i++) click(shop + 'BtnRerollHit');
+  click('Stage/OfferFront/Food2/Hit');
+  assert.equal(checkPaint(shop + 'Tooltip/Header').text, '沙拉碗');
+  assert.match(checkPaint(shop + 'BtnCtxPrimaryLabel').text, /使用.*3金/);
+  const shot = await auditAndCapture(`sim-${mode}-shop-use-food-${canvas}.png`, `${mode} 使用群体食物 (${canvas})`);
+  const balance = Number(readText(hud + 'GoldVal'));
+  const attackSum = () => [1, 2, 3, 4, 5].reduce(
+    (sum, slot) => sum + Number(readText(`Stage/TeamFront/Team${slot}/AtkVal`)), 0,
+  );
+  const before = attackSum();
+  click(shop + 'BtnCtxPrimaryHit');
+  assert.equal(Number(readText(hud + 'GoldVal')), balance - 3);
+  assert.equal(attackSum(), before + 2, 'salad buffs two real team members');
+  const interactions = semanticEvidence().hits;
+  simSession.stopPlay(session);
+  return { ...shot, interactions };
+}
+
 // Selling a level-two pigeon makes two free crumbs. With the normal food still
 // on the shelf, the third item is reachable on the next page on the release seed.
 export async function captureShopActionStates(startSession, makeHelpers, simSession) {
@@ -100,6 +156,7 @@ export async function captureShopActionStates(startSession, makeHelpers, simSess
       assert.equal(checkPaint(shop + 'Tooltip/Header').text, '面包屑');
       await capture('shop-food-page-two', shop + 'Tooltip/Header');
       simSession.stopPlay(session);
+      captures.push(await captureAutoFood(startSession, makeHelpers, simSession, projection, mode, canvasId, canvas));
     }
   }
   return captures;

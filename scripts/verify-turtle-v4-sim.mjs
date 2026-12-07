@@ -22,8 +22,9 @@ import {
   buildTurtleSoloLayout, OVERLAY_WIDGET_BUDGET_CAP, SOLO_WIDGET_BUDGET_CAP, TOTAL_WIDGET_BUDGET_CAP,
   turtleSoloControlPath, WIDGET_BUDGET_CAP,
 } from '../platform/turtle_layout.mjs';
-import { captureShopActionStates } from './simulator/shop-action-states.mjs';
 import { verifyPetpediaRoutes } from './simulator/petpedia-routes.mjs';
+import { captureShopActionStates } from './simulator/shop-action-states.mjs';
+import { captureChampionships, playMatchToTerminal } from './simulator/match-results.mjs';
 import { captureRoundThreeTeamTooltips } from './simulator/round-three-team-tooltips.mjs';
 import { verifyTooltipCorpus } from './simulator/tooltip-corpus.mjs';
 import { createLobbyGraph, GameplayMode } from '../tests/native/lobby-graph.mjs';
@@ -292,6 +293,8 @@ function countExitRequests(session) {
     name === 'AP_StageExit' || (name === 'AP_AuthAction' && Number(values[3]) === 5)).length;
 }
 
+const soloClickedRoles = new Map();
+
 function makeHelpers(session, resolveRole, useView, currentView) {
   const hits = new Map();
   const paints = new Map();
@@ -354,7 +357,9 @@ function makeHelpers(session, resolveRole, useView, currentView) {
     simSession.injectPlayPointer(session, 'down', r.cx, r.cy);
     simSession.injectPlayPointer(session, 'up', r.cx, r.cy);
     simSession.stepPlay(session, 1 / 60);
-    hits.set(`${trail}:${c.Id}`, { path: trail, controlId: c.Id, hitId: hit.Id, ...identification });
+    const witness = { path: trail, controlId: c.Id, hitId: hit.Id, ...identification };
+    hits.set(`${trail}:${c.Id}`, witness);
+    if (identification.rolePath) soloClickedRoles.set(trail, witness);
   };
 
   const readPaint = () => {
@@ -787,8 +792,8 @@ async function verifySingleRootModes() {
       const aimRect = screenRect(reticle);
       assert.equal(reticle.imageId, 100203);
       checkPaint(aim);
+      await capture('food-aim', 'Food selection reticle');
       if (mode === 'solo_room') {
-        await capture('food-aim', 'Food selection reticle');
         click(hud + 'BtnStandingsHit');
         assert.equal(readText(overlay + 'NamePreviewText'), '存活 8/8');
         assert.equal(readText(ranks + 'Row1Text'), '我');
@@ -892,12 +897,14 @@ async function verifySingleRootModes() {
       assert.equal(readText(battle + 'BtnPauseLabel'), '继续');
       frame(15);
       assert.equal(readText(battle + 'BtnPauseLabel'), '继续');
+      await capture('battle-paused', 'Battle paused');
       click(battle + 'BtnSpeedHit');
       assert.equal(readText(battle + 'BtnSpeedLabel'), '2x 速');
       click(battle + 'BtnNextHit');
       assert.equal(readText(battle + 'BtnNextLabel'), '自动关');
       assert.equal(readText(battle + 'BtnPauseLabel'), '步进');
       assert.equal(findControl(battle + 'BtnPauseIcon').imageId, 100181);
+      await capture('battle-manual', 'Manual stepping at 2x speed');
       checked('battle_playback', battle + 'BtnNextLabel', battle + 'BtnPauseLabel');
       click(hud + 'BtnLobbyHit');
       assert.equal(readText(battleMenu + 'BtnBattleReplayLabel'), '重播战斗');
@@ -912,6 +919,17 @@ async function verifySingleRootModes() {
       click(overlay + 'BtnCloseHit');
       assert.equal(readText(battle + 'BtnPauseLabel'), '步进');
       checked('battle_menu', battle + 'BtnPauseLabel');
+      click(battle + 'BtnPauseHit');
+      click(battle + 'BtnPrevHit');
+      assert.equal(readText(battle + 'BtnPauseLabel'), '步进');
+      click(hud + 'BtnLobbyHit');
+      click(battleMenu + 'BtnBattleReplayHit');
+      assert.equal(painted(battleMenu + 'BtnBattleReplayLabel'), null);
+      assert.equal(readText(battle + 'BtnNextLabel'), '自动开');
+      assert.equal(readText(battle + 'BtnPauseLabel'), '暂停');
+      assert.equal(readText(battle + 'Pop4'), 'VS');
+      checked('rewind_and_menu_replay', battle + 'BtnPauseLabel', battle + 'Pop4');
+      await capture('battle-replay', 'Restarted battle from the menu');
       click(battle + 'BtnSkipHit');
       useView('settlement');
       assertMode();
@@ -922,6 +940,19 @@ async function verifySingleRootModes() {
       }
       checked('settle', settle + 'ModeBadge', 'Stage/Summary');
       await capture('settlement', 'Round settlement');
+      assert.equal(checkPaint(settle + 'BtnToLobbyIcon').imageId, 100172);
+      click(settle + 'BtnToLobbyHit');
+      assert.equal(readText(overlay + 'BtnCloseLabel'), '继续游玩');
+      await capture('settlement-return-confirm', 'Return from active settlement');
+      click(overlay + 'BtnCloseHit');
+      assertMode();
+      click(settle + 'BtnToLobbyHit');
+      click(overlay + 'BtnConfirmHit');
+      useView('lobby');
+      click(lobby + 'BtnContinueHit');
+      useView('settlement');
+      assertMode();
+      assert.equal(readText('Stage/Summary'), '第 1 轮');
       click(settle + 'BtnReplayHit');
       useView('battle');
       assert.equal(readText(battle + 'PlayerTag').trim(), name);
@@ -984,6 +1015,11 @@ async function verifySingleRootModes() {
       assert.ok(terminal, `${mode} did not reach a terminal match through player controls`);
       checked('terminal', settle + 'ResultTitle');
       await capture('finale', 'Terminal settlement');
+      click(settle + 'BtnToLobbyHit');
+      assert.equal(readText(overlay + 'BtnCloseLabel'), '留在结算');
+      await capture('terminal-return-confirm', 'Return from a finished match');
+      click(overlay + 'BtnCloseHit');
+      assert.equal(readText(settle + 'BtnNextRoundLabel'), '再来一局');
       if (mode === 'solo_room') {
         const resultRound = readText('Stage/Summary');
         const compactRow = screenRect(findControl(ranks + 'Row1Text'));
@@ -1042,50 +1078,9 @@ if (!friendDuel) {
   await verifySingleRootModes();
   const startSession = canvasId => startPlaySession(project, { scripts, canvasId, language: 'zh-CN' });
   report.push(...await captureShopActionStates(startSession, makeHelpers, simSession));
+  const { projection } = buildTurtleSoloLayout(turtleInterface, turtleScript);
+  report.push(...await captureChampionships(startSession, makeHelpers, simSession, projection));
   report.push(...await captureRoundThreeTeamTooltips(startSession, makeHelpers, simSession));
-}
-
-function playMatchToTerminal(helpers, mode, needsName) {
-  const { readPaint, click, readText, startNamedBattle, checked } = helpers;
-  const settlement = 'Stage2/SettlementFront/';
-  const shopBattle = 'Stage/ShopFront/BtnBattleHit';
-  for (let attempt = 0; attempt < 50; attempt++) {
-    let projected = readPaint();
-    if (!projected(settlement + 'ModeBadge') && !projected('Stage/BattleFront/PlayerTag')) {
-      const vacancy = [1, 2, 3, 4, 5].find(i => !projected(`Stage/TeamFront/Team${i}/AtkVal`));
-      if (vacancy && Number(readText('Stage/TopHud/GoldVal')) >= 3) {
-        click('Stage/OfferFront/Offer1/Hit');
-        click(`Stage/TeamFront/Team${vacancy}/Hit`);
-      }
-      if (needsName) {
-        startNamedBattle(mode);
-        needsName = false;
-      } else {
-        click(shopBattle);
-      }
-      projected = readPaint();
-    }
-    if (projected('Stage/BattleFront/PlayerTag')) {
-      click('Stage/BattleFront/BtnSkipHit');
-      projected = readPaint();
-    }
-    assert.ok(projected(settlement + 'ModeBadge'), 'battle must progress to painted settlement');
-    if (readText(settlement + 'BtnNextRoundLabel') === '再来一局') {
-      checked('terminal', settlement + 'ResultTitle');
-      if (mode === 'solo_room') {
-        click(settlement + 'BtnFastForwardHit');
-        checked('room_final_standings', 'Stage2/StandingsTable/Row1Rank');
-        click('Stage2/Overlays/BtnCloseHit');
-      }
-      click(settlement + 'BtnNextRoundHit');
-      assert.match(readText('Stage/TopHud/RoundVal'), /第1轮/);
-      assert.equal(readText('Stage/TopHud/GoldVal'), '10');
-      checked('terminal_restart', 'Stage/TopHud/RoundVal');
-      return;
-    }
-    click(settlement + 'BtnNextRoundHit');
-  }
-  assert.fail(`${mode} failed to complete a match within 50 more rounds`);
 }
 
 // === 1. Single-Player Arena on BOTH pc-16-9 (1600x900) and mobile-16-9 (1280x720) ===
@@ -2287,7 +2282,7 @@ const receiptPayload = {
   serverWireProfile: friendDuel ? 'release_exact_parity' : 'solo_full_turtle_local',
   serverTransport: friendDuel ? 'beyond_simulator_signal_fixture' : 'local_only',
   modes: modeReceipts,
-  ...(tooltipCorpus && { tooltipCorpus }),
+  ...(tooltipCorpus && { tooltipCorpus, soloClickedRoles: [...soloClickedRoles.values()] }),
   captures: report,
 };
 const receiptPath = path.join(outDir, 'receipt.json');
