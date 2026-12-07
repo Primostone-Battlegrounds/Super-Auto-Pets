@@ -1080,7 +1080,7 @@ local function render_food_aim(stage, shop_vm, food_item, drag_info)
     end
     local src = Enum and Enum.ImageSource and Enum.ImageSource.StaticReference
     local ty = common.COORDS.shop_team_y + 8
-    common.place_food_lock_ticks(bf, locked_slot and common.COORDS.shop_team_x[locked_slot], ty)
+    formation.place_food_lock_ticks(bf, locked_slot and common.COORDS.shop_team_x[locked_slot], ty)
     for i = 1, 5 do
         local n = opt(bf, common.AIM_RETICLE_NAMES[i])
         if n then

@@ -146,6 +146,11 @@ export function composeTurtleSoloLayout(main, secondary) {
   const logical = new Map();
   indexControls(stage, 'Stage', logical);
   indexControls(overlay, 'Stage2', logical);
+  for (const direction of ['West', 'East', 'North', 'South']) {
+    const name = 'AimTick' + direction;
+    const size = direction === 'West' || direction === 'East' ? [13, 5] : [5, 13];
+    logical.set('Stage/BattleFront/' + name, img(name, [0, 0], size, '#1E1814', 100001, { visible: false }));
+  }
 
   const virtual = [
     ...STAGE_CHROME.map(name => 'Stage/' + name),

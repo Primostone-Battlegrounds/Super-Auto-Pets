@@ -26,6 +26,17 @@ function M.set_pad_size(pad, vm, bucket, width, height)
     pad:SetSizeDelta(width, height)
 end
 
+local aim_ticks = {{"West", -36, 0}, {"East", 36, 0}, {"North", 0, 36}, {"South", 0, -36}}
+function M.place_food_lock_ticks(bf, x, y)
+    for _, tick in ipairs(aim_ticks) do
+        local mark = opt(bf, "AimTick" .. tick[1])
+        if mark then
+            if x then mark:SetAnchoredPosition(x + tick[2], y + tick[3]) end
+            ivis(mark, x ~= nil)
+        end
+    end
+end
+
 function M.arrow(card, available)
     local icon = common.opt_child(card, "PerkIcon")
     if not icon then return end

@@ -774,8 +774,7 @@ async function verifySingleRootModes() {
       const aim = battle + 'SkillGlow1';
       const reticle = findControl(aim);
       const aimRect = screenRect(reticle);
-      assert.equal(reticle.imageId, 106026);
-      checkPaint(aim);
+      assert.equal(checkPaint(aim).imageId, 106026);
       await capture('food-aim', 'Food selection reticle');
       if (mode === 'solo_room') {
         click(hud + 'BtnStandingsHit');
