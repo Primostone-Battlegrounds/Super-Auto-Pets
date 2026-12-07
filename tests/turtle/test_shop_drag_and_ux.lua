@@ -1785,7 +1785,7 @@ do
         if not is_team then
             local source = i <= 10 and c.shop_offer_x[i - 5] or i <= 12 and c.shop_food_x[i - 10] or c.shop_reward_x
             assert(l <= source + 50 and r >= source - 50, "card must follow the triggering shelf slot: " .. hpath)
-            assert(b == -48 or b == c.shop_team_y + c.shop_team_hit_h / 2 + 8, "card must adjoin the shelf or clear occupied allies: " .. hpath)
+            assert(b == -48 or b == c.shop_team_y + c.shop_team_hit_h / 2 + 2, "card must adjoin the shelf or clear occupied allies: " .. hpath)
         else
             assert(b >= c.shop_team_y + c.shop_team_hit_h / 2 + 8 or tip.x == 485, "Team tooltip must float in Open Sky or dock in Right-Bay for " .. hpath)
         end
