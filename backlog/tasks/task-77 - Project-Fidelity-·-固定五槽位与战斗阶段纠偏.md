@@ -1,10 +1,11 @@
 ---
 id: TASK-77
 title: Project Fidelity · 固定五槽位与战斗阶段纠偏
-status: In Progress
+status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-07 12:48'
+updated_date: '2026-12-07 13:10'
 labels:
   - turtle
   - gameplay
@@ -35,12 +36,12 @@ REASONS Canvas · Standard。Owner 在 Project Fidelity 中确认，自由落位
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 32 种队形的计数、遍历、复制、序列化往返保留身份、槽位和属性；合法前移保持相对顺序。
-- [ ] #2 五槽指定购买和全部源目标拖放正确；售出、队内合并及吃药保留其他槽位，失败保存交易和随机状态。
-- [ ] #3 开战连锁及待处理复活先结清；稳定胜负、合法前移、位置索敌和亡语召唤均通过回归。
-- [ ] #4 两个首发模式保留 AI、存档、对手快照、回看与实际输入链路，全部五槽可用。
-- [ ] #5 隔离注入强制首槽落位、出售压缩、开战提前压缩三项故障时，对应断言复红。
-- [ ] #6 精确候选提交通过两版 Lua、严格 Host 和资源门禁；短片、GIL 构建标识、SHA-256 及待真机项可追溯。
+- [x] #1 32 种队形的计数、遍历、复制、序列化往返保留身份、槽位和属性；合法前移保持相对顺序。
+- [x] #2 五槽指定购买和全部源目标拖放正确；售出、队内合并及吃药保留其他槽位，失败保存交易和随机状态。
+- [x] #3 开战连锁及待处理复活先结清；稳定胜负、合法前移、位置索敌和亡语召唤均通过回归。
+- [x] #4 两个首发模式保留 AI、存档、对手快照、回看与实际输入链路，全部五槽可用。
+- [x] #5 隔离注入强制首槽落位、出售压缩、开战提前压缩三项故障时，对应断言复红。
+- [x] #6 精确候选提交通过两版 Lua、严格 Host 和资源门禁；短片、GIL 构建标识、SHA-256 及待真机项可追溯。
 <!-- AC:END -->
 
 ## Implementation Plan
@@ -48,3 +49,9 @@ REASONS Canvas · Standard。Owner 在 Project Fidelity 中确认，自由落位
 <!-- SECTION:PLAN:BEGIN -->
 商店与事务、开战与索敌、AI 与原生数据链路分别实现；集成后独立复核固定槽、事件边界、回放和变异，复用现有工具链构建正式单人候选。
 <!-- SECTION:PLAN:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+PR #172 已合入 a1c136b172af16f0c51220c9159d1e0ad3c23a32，合入树与独立复审一致。双 Lua、严格 Host、三项反向变异、原生和 GitHub Full 均通过；同包指针短片保留。Steam 原版细节及千星官方双端仍按交付流程核实。[PR #172](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/pull/172) · [Full 验证](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/actions/runs/47825972236)
+<!-- SECTION:FINAL_SUMMARY:END -->

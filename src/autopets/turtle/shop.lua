@@ -6,10 +6,11 @@ shop.__index = shop
 local min, max = math.min, math.max
 local thresholds = {0, 2, 5}
 local function clamp(value) return max(1, min(50, value)) end
-function shop.copy(value)
+function shop.copy(value, sources)
     if type(value) ~= "table" then return value end
     local result = {}
-    for key, field in pairs(value) do result[key] = shop.copy(field) end
+    if sources then sources[result] = value end
+    for key, field in pairs(value) do result[key] = shop.copy(field, sources) end
     return result
 end
 local function at(list, index) return math.type(index) == "integer" and list[index] or nil end
@@ -100,9 +101,14 @@ local function trigger(self, kind, candidates, payload, departed)
     while #pending > 0 do
         local highest, tied = 0, {}
         for index, unit in ipairs(pending) do
-            local current = (departed or live(self, unit)) and unit.attack or -1
-            if current > highest then highest, tied = current, {} end
-            if current == highest then tied[#tied + 1] = index end
+            if departed or live(self, unit) then
+                local ready = definition(self, unit.id).shop_ready
+                if not ready or ready(self, unit, payload) then
+                    local current = unit.attack
+                    if current > highest then highest, tied = current, {} end
+                    if current == highest then tied[#tied + 1] = index end
+                end
+            end
         end
         if #tied == 0 then break end
         local pick = #tied == 1 and tied[1] or tied[self.rng:int(1, #tied)]
@@ -205,23 +211,39 @@ function shop.new(seed, catalog, opts)
     begin(self)
     return self
 end
-function shop:snapshot()
+function shop:snapshot(sources)
     local state = {rng_state = self.rng.state}
     for key, value in pairs(self) do
-        if key ~= "catalog" and key ~= "rng" then state[key] = shop.copy(value) end
+        if key ~= "catalog" and key ~= "rng" then state[key] = shop.copy(value, sources) end
     end
     return state
 end
+local function restore(value, sources)
+    if type(value) ~= "table" then return value end
+    local destination = sources[value]
+    for key in pairs(destination) do destination[key] = nil end
+    for key, field in pairs(value) do destination[key] = restore(field, sources) end
+    return destination
+end
 local function transact(self, action, ...)
     if self.trigger_count then return nil, "action_in_progress" end
-    local before = self:snapshot()
+    local sources, metatable = {}, getmetatable(self)
+    local before = self:snapshot(sources)
     self.trigger_count = 0
     local ok, result, reason = pcall(action, self, ...)
     self.trigger_count = nil
     self._faint_anchor = nil
-    if ok then return result, reason end
-    for key, value in pairs(before) do if key ~= "rng_state" then self[key] = value end end
+    if ok and result then return result, reason end
+    -- Offer identities back the active UI's stable offer IDs across a rollback.
+    for key in pairs(self) do
+        if key ~= "catalog" and key ~= "rng" and before[key] == nil then self[key] = nil end
+    end
+    for key, value in pairs(before) do
+        if key ~= "rng_state" then self[key] = restore(value, sources) end
+    end
+    setmetatable(self, metatable)
     self.rng.state = before.rng_state
+    if ok then return result, reason end
     if result == "trigger_limit" then return nil, result end
     error(result, 0)
 end
@@ -341,13 +363,15 @@ local function resolve_faint(self, unit, behind, survivors, position)
     local anchor = {next_slot = position or unit.slot}
     local prev_anchor = self._faint_anchor
     self._faint_anchor = anchor
-    trigger(self, "faint", {unit}, event(unit), true)
+    local summon_ability = definition(self, unit.id).faint_summon
+    if not summon_ability then trigger(self, "faint", {unit}, event(unit), true) end
+    trigger(self, "friend_ahead_faints", {behind}, event(unit))
+    if summon_ability then trigger(self, "faint", {unit}, event(unit), true) end
     if unit.perk == "honey" then self:summon_shop("bee", anchor.next_slot) end
     if unit.perk == "mushroom" then
         self:summon_shop(unit.id, anchor.next_slot, {level = unit.level, xp = unit.xp, attack = 1, health = 1,
             triggers_used = unit.triggers_used})
     end
-    trigger(self, "friend_ahead_faints", {behind}, event(unit))
     local payload = event(unit)
     payload.fly_position = anchor.next_slot
     trigger(self, "friend_faints", survivors, payload)
