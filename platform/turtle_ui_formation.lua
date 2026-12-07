@@ -3,6 +3,9 @@ local common = require("turtle_ui_common")
 local M = {}
 local white = common.hex("#FFFFFF")
 local ink = "#161716"
+local stone = common.hex("#CACAB3")
+local plain = common.hex(common.THEME.pad_stone)
+local legal = common.hex(common.THEME.pad_legal)
 local lv_bg = common.hex(common.THEME.lv_dark_bg, 210)
 local lv_gold = common.hex(common.THEME.lv_gold)
 local opt, vis, ivis = common.opt_child, common.set_vis, common.set_img_vis
@@ -14,7 +17,12 @@ local function formal(vm)
 end
 
 function M.set_pad_size(pad, vm, bucket, width, height)
-    if bucket == "team" and formal(vm) then height = height + 34 end
+    if bucket == "team" and formal(vm) then
+        width, height = 88 + (width - 116) * 0.25, 50 + (height - 22) * 0.5
+        if pad.imageColor == plain or pad.imageColor == legal or (vm.coach and vm.coach.target_kind == "team_empty") then
+            pad.imageColor = stone
+        end
+    end
     pad:SetSizeDelta(width, height)
 end
 
@@ -23,7 +31,7 @@ function M.arrow(card, available)
     if not icon then return end
     if available then
         icon:SetImage(Enum.ImageSource.StaticReference, 100110)
-        icon:SetAnchoredPosition(0, 99)
+        icon:SetAnchoredPosition(0, 130)
         icon:SetSizeDelta(45, 45)
         icon:SetLocalScale(1, -1, 1)
         icon.imageColor = white
@@ -72,6 +80,42 @@ local function render_perk(card, perk)
     ivis(icon, id ~= nil)
 end
 
+-- The smaller white Lv and larger gold digit sit above a 2- or 3-part experience gauge.
+local level_faces = {}
+for level = 1, 3 do
+    local count = level == 1 and 2 or 3
+    level_faces[level] = {}
+    for progress = 0, count do
+        local sections = {}
+        for i = 1, count do
+            local colour = i <= progress and "#FFBE42" or "#A66212"
+            sections[i] = "<color=" .. colour .. ">▀</color>"
+        end
+        level_faces[level][progress] = string.format(
+            '<b><size=14>Lv</size><size=23><color=#FFC347>%d</color></size>\n<size=%d>%s</size></b>',
+            level, count == 2 and 15 or 11, table.concat(sections, " "))
+    end
+end
+
+function M.draw_level(node, unit, vm, y, width, height, bg, fg)
+    local level, xp = unit.level or 1, unit.xp or 0
+    if formal(vm) then
+        local progress = level == 3 and 3 or (level == 2 and xp - 2 or xp)
+        node:SetAnchoredPosition(-26, y + 8)
+        node:SetSizeDelta(60, 62)
+        node.bgColor, node.fontColor = common.rgba(0, 0, 0, 0), white
+        node.enableOutline, node.outlineColor = true, common.hex("#171410")
+        node.fontSize, node.minimumFontSize = 16, 16
+        node.text = level_faces[level][math.max(0, math.min(level == 1 and 2 or 3, progress))]
+    else
+        node:SetAnchoredPosition(0, y)
+        node:SetSizeDelta(width, height)
+        if bg then node.bgColor, node.fontColor = bg, fg end
+        node.text = common.level_text(level, xp)
+    end
+    ivis(node, true)
+end
+
 function M.render_team(bases, team_front, pool, vm, food_offset, overlay_open, pad_style, badges)
     local shop_vm = vm.shop
     local ty = common.COORDS.shop_team_y
@@ -85,15 +129,14 @@ function M.render_team(bases, team_front, pool, vm, food_offset, overlay_open, p
             pad:SetImage(Enum.ImageSource.StaticReference, sprite)
         end
         local pad_col, pad_w, pad_h = pad_style(vm, shop_vm, "team", i, food_offset, 0)
-        pad:SetAnchoredPosition(x, ty - 22); M.set_pad_size(pad, vm, "team", pad_w, pad_h); ivis(pad, true)
         pad.imageColor = pad_col
+        pad:SetAnchoredPosition(x, ty - 22)
+        M.set_pad_size(pad, vm, "team", pad_w, pad_h)
+        ivis(pad, true)
         card:SetAnchoredPosition(x, ty); vis(card, true); card:GetChild("Hit"):SetActive(true)
         if slot_vm and not slot_vm.empty then
             local lv = card:GetChild("LvPill")
-            lv:SetAnchoredPosition(0, 62); lv:SetSizeDelta(104, 40)
-            pcall(function() lv.bgColor = lv_bg; lv.fontColor = lv_gold end)
-            ivis(lv, true)
-            lv.text = common.level_text(slot_vm.level, slot_vm.xp)
+            M.draw_level(lv, slot_vm, vm, 62, 104, 40, lv_bg, lv_gold)
             badges(card, true)
             common.set_stat_val(card:GetChild("AtkVal"), slot_vm.attack or 1)
             common.set_stat_val(card:GetChild("HpVal"), slot_vm.health or 1)

@@ -6,9 +6,13 @@ local audio_catalog = require("autopets.audio_catalog")
 
 local M = {}
 
+local team_x, team_y, team_w, drop_w = {160, 38, -83, -205, -326}, 56, 104, 64
+-- BEGIN SOLO SINGLE ROOT
+team_x, team_y, team_w, drop_w = {96, 0, -96, -192, -288}, 83, 92, 46
+-- END SOLO SINGLE ROOT
 M.COORDS = {
-    shop_team_x = {160, 38, -83, -205, -326}, shop_team_y = 56,
-    shop_team_hit_w = 104, shop_team_hit_h = 152,
+    shop_team_x = team_x, shop_team_y = team_y,
+    shop_team_hit_w = team_w, shop_team_hit_h = 152, shop_drop_half_width = {[true] = 64, [false] = drop_w},
     shop_offer_x = {-365, -256, -147, -38, 70}, shop_food_x = {224, 333},
     shop_reward_x = 454, shop_shelf_y = -132,
     shop_offer_hit_w = 100, shop_offer_hit_h = 152,
@@ -44,7 +48,6 @@ M.COORDS = {
 
 M.SLOT_CAPS = {44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 20, 20}
 
--- Single Source of Truth delegation (autopets.audio_catalog)
 M.AUDIO_CATALOG = audio_catalog
 M.SOUND_IDS = audio_catalog.SOUND_IDS
 M.MAX_VOICES = audio_catalog.MAX_VOICES
@@ -942,12 +945,9 @@ end
 function M.level_text(level, xp)
     level, xp = level or 1, xp or 0
     if level >= 3 then return "Lv3 ★★★" end
-    if level == 2 then
-        local prog = math.max(0, math.min(3, xp - 2))
-        return "Lv2 " .. string.rep("●", prog) .. string.rep("○", 3 - prog)
-    end
-    local prog = math.max(0, math.min(2, xp))
-    return "Lv1 " .. string.rep("●", prog) .. string.rep("○", 2 - prog)
+    local count = level == 2 and 3 or 2
+    local filled = math.max(0, math.min(count, level == 2 and xp - 2 or xp))
+    return "Lv" .. level .. " " .. string.rep("●", filled) .. string.rep("○", count - filled)
 end
 
 local function has_baked_rim(raw)

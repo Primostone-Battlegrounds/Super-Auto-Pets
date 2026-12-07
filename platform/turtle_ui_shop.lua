@@ -639,10 +639,10 @@ local function tooltip_anchor(shop_vm, food_offset, height
     local right_bot = -18
     local right_y = clamp(86, right_bot + height / 2 + 3, right_top - height / 2 - 3)
     if team then
-        -- Open Sky Above Team Pet (bottom_rim = +140, top_rim <= +286, right_rim <= +230 clear of Signpost & BtnCoachSkip)
-        if height + 6 <= 146 then
+        local bottom = c.shop_team_y + c.shop_team_hit_h / 2 + 8
+        if bottom + height + 6 <= 286 then
             local sky_x = clamp(x, -468, 230 - half_rim)
-            return sky_x, 140 + 3 + height / 2, height
+            return sky_x, bottom + 3 + height / 2, height
         end
         return right_x, right_y, height
     end

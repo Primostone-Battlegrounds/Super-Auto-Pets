@@ -424,7 +424,7 @@ local function read_drop_indicators()
     local state = {}
     for i = 1, 5 do
         local pad = stage:FindChild("UnitBases/TeamPad" .. i)
-        state[#state + 1] = string.format("%d,%d,%s", pad.w, pad.h, tostring(pad.imageColor))
+        state[#state + 1] = string.format("%g,%g,%s", pad.w, pad.h, tostring(pad.imageColor))
     end
     local bg = stage:FindChild("ShopFront/BtnCtxActionBg")
     local label = stage:FindChild("ShopFront/BtnCtxActionLabel")
@@ -594,7 +594,7 @@ local duel_cases = {
     {name = "replaced source cannot merge", uid = 3, x = team_x[2], y = team_y},
     {name = "replaced source cannot sell", uid = 3, x = dz_x, y = dz_edge_y},
     {name = "new round cannot use old drag", round = 2, x = team_x[2], y = team_y},
-    {name = "same source merges at pocket edge", x = team_x[2] + 60, y = team_y, action = 15},
+    {name = "same source merges at pocket edge", x = (team_x[1] + team_x[2]) / 2 - 1, y = team_y, action = 15},
     {name = "same source sells at boundary", x = dz_x, y = dz_edge_y, action = 13},
     {name = "release outside sell boundary cancels", x = dz_x, y = dz_edge_y - 1},
     {name = "release offscreen cancels", x = dz_x, y = -361},
@@ -1588,7 +1588,7 @@ do
     tap("OfferFront/Offer1/Hit")
     assert(p("ShopFront/ToastBar").text:find("引导 1/3", 1, true) and p("ShopFront/ToastBar").text:find("石台", 1, true),
         "Step 1 selected must guide placing onto highlighted stone pad")
-    assert(p("UnitBases/TeamPad1").imageColor == C_COACH, "Step 1 selected must highlight empty TeamPad1")
+    assert(p("TeamFront/Team1/PerkIcon").visible and p("TeamFront/Team1/PerkIcon").imageId == 100110, "Step 1 selected marks the vacant stone")
 
     -- Step 1 -> Step 2 transition: buying pet IMMEDIATELY shows 引导 2/3 (0s wait, NOT buried by '购入'!)
     tap("TeamFront/Team1/Hit")
@@ -1766,7 +1766,7 @@ do
             "detail must stay inside safe screen bounds for " .. hpath)
         for ti = 1, 5 do
             local tx = c.shop_team_x[ti]
-            assert(rect_overlap(l, b, r, t, tx - 52, c.shop_team_y - 76, tx + 52, c.shop_team_y + 76) == 0,
+            assert(rect_overlap(l, b, r, t, tx - c.shop_team_hit_w / 2, c.shop_team_y - 76, tx + c.shop_team_hit_w / 2, c.shop_team_y + 76) == 0,
                 "Tooltip must have 0 px^2 overlap with Team" .. ti .. " for " .. hpath)
         end
         for oi = 1, 5 do
@@ -1784,9 +1784,9 @@ do
         if not is_team then
             local source = i <= 10 and c.shop_offer_x[i - 5] or i <= 12 and c.shop_food_x[i - 10] or c.shop_reward_x
             assert(l <= source + 50 and r >= source - 50, "card must follow the triggering shelf slot: " .. hpath)
-            assert(b == -48 or b == 140, "card must adjoin the shelf or clear occupied allies: " .. hpath)
+            assert(b == -48 or b == c.shop_team_y + c.shop_team_hit_h / 2 + 8, "card must adjoin the shelf or clear occupied allies: " .. hpath)
         else
-            assert(b >= 140 or tip.x == 485, "Team tooltip must float in Open Sky or dock in Right-Bay for " .. hpath)
+            assert(b >= c.shop_team_y + c.shop_team_hit_h / 2 + 8 or tip.x == 485, "Team tooltip must float in Open Sky or dock in Right-Bay for " .. hpath)
         end
         assert(tip_rim.visible and tip_div.visible and tip_paper.w == tip.w and tip_paper.h == tip.h,
             "Tooltip sticker rim & divider follow the card")
@@ -1990,13 +1990,13 @@ for _, mode in ipairs({"arena", "solo_room"}) do
     assert(not bad_drop and reason == "invalid_position" and shop.gold == 10 and shop.pets[1].id == "fish")
     local offer_hit = p("OfferFront/Offer1/Hit")
     local at_tail = drag_to(offer_hit, offer_x[1], shelf_y, team_x[5], team_y, 101)
-    assert(p("UnitBases/TeamPad5").w == 130 and p("UnitBases/TeamPad1").w == 122,
+    assert(p("UnitBases/TeamPad5").w == 91.5 and p("UnitBases/TeamPad1").w == 89.5,
         "explicit drag to slot 5 must preview that slot and highlight other legal slots")
     assert(p("ShopFront/ToastBar").text == "松手购买上阵")
     arrows({true, true, true, true, true})
     for slot = 1, 5 do
         offer_hit:fire("CursorDrag", ui_ev(team_x[slot], team_y, 101))
-        assert(p("UnitBases/TeamPad" .. slot).w == 130, "drop preview must follow physical slot " .. slot)
+        assert(p("UnitBases/TeamPad" .. slot).w == 91.5, "drop preview must follow physical slot " .. slot)
     end
     offer_hit:fire("CursorEndDrag", at_tail)
     offer_hit:fire("CursorClick", at_tail)
@@ -2013,7 +2013,7 @@ for _, mode in ipairs({"arena", "solo_room"}) do
     assert(not shop.team[1] and not shop.team[3])
 
     local move = drag_to(slot4, team_x[4], team_y, team_x[2], team_y, 102)
-    assert(p("UnitBases/TeamPad2").w == 130)
+    assert(p("UnitBases/TeamPad2").w == 91.5)
     arrows({true, true, true})
     slot4:fire("CursorEndDrag", move)
     slot4:fire("CursorClick", move)
