@@ -404,9 +404,10 @@ do
     -- Populate ALL 13 normal shop slots: 5 team + 5 offers + 1 reward + 2 foods!
     shop_ref.gold = 20
     shop_ref.team = {}
-    for i, id in ipairs({ "cricket", "deer", "sheep", "rooster", "fly" }) do
+    for i, id in ipairs({ "cricket", "deer", "sheep", "ant", "fly" }) do
         shop_ref:summon_shop(id, i)
     end
+    shop_ref.team[1].perk = "garlic"
     shop_ref.pets = {
         { id = "cricket", cost = 3, base_cost = 3, frozen = false },
         { id = "beaver", cost = 3, base_cost = 3, frozen = true },

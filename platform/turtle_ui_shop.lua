@@ -97,17 +97,16 @@ end
 
 local function show_slot_stats(slot, visible)
     for i = 1, #STAT_NODES do ivis(opt(slot, STAT_NODES[i]), visible) end
-end
-local function apply_badge_geom(card, geom)
-    for j = 1, #geom do
-        local g = geom[j]
-        local n = opt(card, g[1])
-        if n then
-            n:SetAnchoredPosition(g[2], g[3])
-            if g[4] then n:SetSizeDelta(g[4], g[5]) end
+    if not visible then return end
+    for _, geom in ipairs(SLOT_BADGE_GEOM) do
+        local node = opt(slot, geom[1])
+        if node then
+            node:SetAnchoredPosition(geom[2], geom[3])
+            if geom[4] then node:SetSizeDelta(geom[4], geom[5]) end
         end
     end
 end
+
 local function apply_pool_pose(pool, tag, pose)
     if not pool then return false end
     if type(pool.set_pose) == "function" then pool.set_pose(tag, pose); return true end
@@ -1173,8 +1172,7 @@ local function render_drag_pads(stage, use_vm, shop_vm, drag, src_item, is_serve
                 pad.imageColor = C.pad_legal
                 formation.set_pad_size(pad, use_vm, "team", 122, 24)
             else
-                local item = shop_vm.team_slots[i]
-                pad.imageColor = (item and item.selected) and C.pad_s or C.pad_n
+                pad.imageColor = formation.keep_drag_selection(shop_vm.team_slots[i], drag, i) and C.pad_s or C.pad_n
                 formation.set_pad_size(pad, use_vm, "team", 116, 22)
             end
         end
@@ -1257,6 +1255,7 @@ function M.render_drag_preview(stage, pool, vm, drag, show_fb)
         render_drag_subject(stage, pool, drag, src_item, is_server)
     end
 
+    formation.render_drag_badges(stage, use_vm, drag, show_slot_stats)
     local hint_text = render_drag_pads(stage, use_vm, shop_vm, drag, src_item, is_server)
 
     -- Strictly contextual unified Freeze / Sell drop zone during drag
@@ -1301,6 +1300,7 @@ function M.clear_drag_preview(stage, pool, vm, opts)
     end
     if st and use_vm and use_vm.shop then
         local bases = st:GetChild("UnitBases")
+        formation.render_drag_badges(st, use_vm, opts and opts.drag, show_slot_stats, true)
         for i = 1, 5 do
             local pad = bases and bases:GetChild("TeamPad" .. i)
             -- BEGIN SOLO SINGLE ROOT
@@ -1417,10 +1417,7 @@ function M.render(stage, pool, vm, opts)
         pool.clear_all()
     end
 
-    formation.render_team(bases, team_front, pool, vm, food_offset, opts.overlay_open, rest_pad_style, function(card, occupied)
-        show_slot_stats(card, occupied)
-        if occupied then apply_badge_geom(card, SLOT_BADGE_GEOM) end
-    end)
+    formation.render_team(bases, team_front, pool, vm, food_offset, opts.overlay_open, rest_pad_style, show_slot_stats)
 
     local sy = common.COORDS.shop_shelf_y
     for i = 1, 5 do
@@ -1439,7 +1436,7 @@ function M.render(stage, pool, vm, opts)
             frame.imageColor = pad_col
             markers.pet_tags(card, offer, is_coach, shelf_sign, C)
             restore_freeze_icon(opt(card, "FreezeIcon"), offer.frozen, false)
-            show_slot_stats(card, true); apply_badge_geom(card, SLOT_BADGE_GEOM)
+            show_slot_stats(card, true)
             common.set_stat_val(card:GetChild("AtkVal"), offer.attack or 1)
             common.set_stat_val(card:GetChild("HpVal"), offer.health or 1)
             pool.place("pet_" .. i, offer.art_id, offer.art_kind, x, sy + 8, {scale = 2.18, mirrored = false})
@@ -1475,7 +1472,7 @@ function M.render(stage, pool, vm, opts)
         end
         ivis(tag, true)
         render_reward_icon(rw_card, rw.frozen, rw_free)
-        show_slot_stats(rw_card, true); apply_badge_geom(rw_card, SLOT_BADGE_GEOM)
+        show_slot_stats(rw_card, true)
         common.set_stat_val(rw_card:GetChild("AtkVal"), rw.attack or 1)
         common.set_stat_val(rw_card:GetChild("HpVal"), rw.health or 1)
         pool.place("reward_1", rw.art_id, "pet", common.COORDS.shop_reward_x, sy + 8, {scale = 2.18, mirrored = false})

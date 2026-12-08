@@ -57,6 +57,10 @@ function M.drag_arrow(stage, shop, drag, i, candidate, mapped, rejected, is_serv
         drag.kind ~= "food" and candidate ~= nil and not rejected and mapped == i)
 end
 
+function M.keep_drag_selection(slot, drag, index)
+    return slot and slot.selected and (drag.kind ~= "team" or drag.index ~= index)
+end
+
 function M.restore_arrow(stage, vm, i)
     local item = vm.shop.team_slots[i]
     if formal(vm) and item and item.empty then
@@ -113,13 +117,15 @@ end
 
 local function lift_related(stage, pool, drag, item, scale)
     local shadow = "drag_source_shadow"
-    if not drag.outline and not pool.get_key(shadow) and free_animal_slot(pool) then
-        pool.place(shadow, item.art_id, item.art_kind, drag.base_x, drag.base_y, {scale = scale})
-    end
-    if pool.get_key(shadow) then
-        pool.pose(shadow, {silhouette = true, flash = 1, flashColor = ink})
-    else
-        paint_source_outline(stage, pool, drag, item, scale)
+    if drag.kind ~= "team" then
+        if not drag.outline and not pool.get_key(shadow) and free_animal_slot(pool) then
+            pool.place(shadow, item.art_id, item.art_kind, drag.base_x, drag.base_y, {scale = scale})
+        end
+        if pool.get_key(shadow) then
+            pool.pose(shadow, {silhouette = true, flash = 1, flashColor = ink})
+        else
+            paint_source_outline(stage, pool, drag, item, scale)
+        end
     end
     pool.pose(drag.tag, {dx = drag.x - drag.base_x, dy = drag.y + 14 - drag.base_y,
         scaleX = 1.12, scaleY = 1.12, flash = 0, opacity = 1, visible = true})
@@ -138,8 +144,11 @@ function M.lift(stage, pool, drag, item, is_server)
     if not holder then return end
     local scale = drag.kind == "team" and 2.28 or 2.18
     if drag.inspection and drag.inspection.tooltip.preview then return lift_related(stage, pool, drag, item, scale) end
-    -- The source stays beneath the badges. The lifted animal follows the cursor above them.
-    pool.pose(drag.tag, {silhouette = true, flash = 1, flashColor = ink})
+    if drag.kind == "team" then
+        pool.pose(drag.tag, {visible = false})
+    else
+        pool.pose(drag.tag, {silhouette = true, flash = 1, flashColor = ink})
+    end
     pool.render_subject(holder, item.art_id, item.art_kind, {x = drag.x, y = drag.y + 14, scale = scale * 1.12})
     return true
 end
@@ -194,6 +203,26 @@ function M.draw_level(node, unit, vm, y, width, height, bg, fg)
     ivis(node, true)
 end
 
+function M.render_team_badges(card, slot, vm, badges)
+    local occupied = slot ~= nil and not slot.empty
+    local lv = card:GetChild("LvPill")
+    badges(card, occupied)
+    render_perk(card, occupied and slot.perk)
+    if occupied then
+        M.draw_level(lv, slot, vm, 62, 104, 40, lv_bg, lv_gold)
+        common.set_stat_val(card:GetChild("AtkVal"), slot.attack or 1)
+        common.set_stat_val(card:GetChild("HpVal"), slot.health or 1)
+    else
+        ivis(lv, false)
+    end
+end
+
+function M.render_drag_badges(stage, vm, drag, badges, restore)
+    if not drag or drag.kind ~= "team" then return end
+    local card = stage:GetChild("TeamFront"):GetChild("Team" .. drag.index)
+    M.render_team_badges(card, restore and vm.shop.team_slots[drag.index] or nil, vm, badges)
+end
+
 function M.render_team(bases, team_front, pool, vm, food_offset, overlay_open, pad_style, badges)
     local shop_vm = vm.shop
     local ty = common.COORDS.shop_team_y
@@ -212,21 +241,11 @@ function M.render_team(bases, team_front, pool, vm, food_offset, overlay_open, p
         M.set_pad_size(pad, vm, "team", pad_w, pad_h)
         ivis(pad, true)
         card:SetAnchoredPosition(x, ty); vis(card, true); card:GetChild("Hit"):SetActive(true)
+        M.render_team_badges(card, slot_vm, vm, badges)
         if slot_vm and not slot_vm.empty then
-            local lv = card:GetChild("LvPill")
-            M.draw_level(lv, slot_vm, vm, 62, 104, 40, lv_bg, lv_gold)
-            badges(card, true)
-            common.set_stat_val(card:GetChild("AtkVal"), slot_vm.attack or 1)
-            common.set_stat_val(card:GetChild("HpVal"), slot_vm.health or 1)
-            render_perk(card, slot_vm.perk)
             pool.place("team_" .. i, slot_vm.art_id, slot_vm.art_kind, x, ty + 8, {scale = 2.28, mirrored = false})
-        else
-            ivis(card:GetChild("LvPill"), false)
-            ivis(opt(card, "PerkIcon"), false)
-            badges(card, false)
-            if formal(vm) then
-                M.arrow(card, not overlay_open and slot_vm and slot_vm.click_target == true)
-            end
+        elseif formal(vm) then
+            M.arrow(card, not overlay_open and slot_vm and slot_vm.click_target == true)
         end
     end
 end

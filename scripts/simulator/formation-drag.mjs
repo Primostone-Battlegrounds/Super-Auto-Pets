@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-// Hold an affordable animal over a real vacant slot, then release on the meadow.
+// Hold an affordable shop animal over a real vacant slot, then release on the meadow.
 export async function captureFormationDrag(session, sim, { findControl, screenRect, checkPaint, readPaint, capture }) {
   const src = screenRect(findControl('Stage/OfferFront/Offer1/Hit'));
   const target = screenRect(findControl('Stage/TeamFront/Team5/Hit'));
@@ -62,6 +62,59 @@ export async function captureFormationDrag(session, sim, { findControl, screenRe
   step();
   for (let i = 1; i <= 5; i++) assert.equal(readPaint()('Stage/TeamFront/Team' + i + '/PerkIcon'), null);
   assert.equal(subject.visible, false);
+}
+
+export async function captureTeamSourceDrag(session, sim, h, capture) {
+  const team = i => 'Stage/TeamFront/Team' + i;
+  const pad = i => 'Stage/UnitBases/TeamPad' + i;
+  const rect = role => h.screenRect(h.findControl(role));
+  const source = rect(team(1) + '/Hit');
+  const target = rect(team(5) + '/Hit');
+  const pointer = (type, at) => sim.injectPlayPointer(session, type, at.cx, at.cy);
+  const step = () => sim.stepPlay(session, 1 / 60);
+  const badges = ['LvPill', 'PerkIcon', 'AtkFace', 'AtkVal', 'HpFace', 'HpVal'];
+  const readBadges = i => badges.map(name => Boolean(h.readPaint()(team(i) + '/' + name)));
+  const atRest = readBadges(1);
+  const emptyPad = h.checkPaint(pad(5)).imageColor;
+  const emptySize = rect(pad(5));
+  const holders = () => [h.findControl('Stage2/ShopDetail'), ...h.findControl('Stage/PortraitPool').children];
+  const portraitsAt = x => holders().filter(node => node.visible && Math.abs(h.screenRect(node).cx - x) < 1
+    && node.children.some(layer => layer.name.startsWith('Layer') && layer.visible && layer.active));
+  const movePointer = (from, to) => {
+    pointer('down', from);
+    pointer('move', {cx: from.cx, cy: from.cy + 22});
+    pointer('move', to);
+    step();
+  };
+
+  assert.ok(atRest[0] && atRest[2] && atRest[4] && portraitsAt(source.cx).length >= 1);
+  await capture('formation-team-before', team(1) + '/LvPill');
+  movePointer(source, target);
+  assert.deepEqual(readBadges(1), badges.map(() => false));
+  assert.equal(h.checkPaint(pad(1)).imageColor, emptyPad);
+  assert.equal(rect(pad(1)).w, emptySize.w);
+  assert.equal(rect(pad(1)).h, emptySize.h);
+  assert.equal(portraitsAt(source.cx).length, 0, 'team source has no portrait or silhouette');
+  assert.ok(portraitsAt(target.cx).length >= 1, 'lifted team portrait follows the pointer');
+  assert.equal(h.checkPaint(team(5) + '/PerkIcon').imageId, 100110);
+  await capture('formation-team-held', pad(1));
+  pointer('up', {cx: 8, cy: 8});
+  step();
+  assert.deepEqual(readBadges(1), atRest);
+  assert.ok(portraitsAt(source.cx).length >= 1);
+  await capture('formation-team-cancelled', team(1) + '/LvPill');
+
+  movePointer(source, target);
+  pointer('up', target);
+  step();
+  assert.deepEqual(readBadges(1), badges.map(() => false));
+  assert.deepEqual(readBadges(5), atRest);
+  await capture('formation-team-moved', team(5) + '/LvPill');
+
+  movePointer(target, source);
+  pointer('up', source);
+  step();
+  assert.deepEqual(readBadges(1), atRest);
 }
 
 const arenaRounds = [
