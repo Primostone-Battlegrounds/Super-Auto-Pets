@@ -89,6 +89,11 @@ export async function captureTeamSourceDrag(session, sim, h, capture) {
 
   assert.ok(atRest[0] && atRest[2] && atRest[4] && portraitsAt(source.cx).length >= 1);
   await capture('formation-team-before', team(1) + '/LvPill');
+  const tip = 'Stage/ShopFront/Tooltip/';
+  pointer('move', source);
+  step();
+  const sourceName = h.checkPaint(tip + 'Header').text;
+  const sourceBody = h.checkPaint(tip + 'Body').text;
   movePointer(source, target);
   assert.deepEqual(readBadges(1), badges.map(() => false));
   assert.equal(h.checkPaint(pad(1)).imageColor, emptyPad);
@@ -97,11 +102,21 @@ export async function captureTeamSourceDrag(session, sim, h, capture) {
   assert.equal(portraitsAt(source.cx).length, 0, 'team source has no portrait or silhouette');
   assert.ok(portraitsAt(target.cx).length >= 1, 'lifted team portrait follows the pointer');
   assert.equal(h.checkPaint(team(5) + '/PerkIcon').imageId, 100110);
+  assert.equal(h.checkPaint(tip + 'Header').text, sourceName);
+  assert.equal(h.checkPaint(tip + 'Body').text, sourceBody);
+  const dock = rect(tip + 'TipRim');
+  for (let i = 1; i <= 5; i++) {
+    assert.ok(dock.left > rect(team(i) + '/Hit').right, 'held team card clears destination ' + i);
+    if (h.readPaint()(team(i) + '/PerkIcon')) {
+      assert.ok(dock.left > rect(team(i) + '/PerkIcon').right, 'held team card clears arrow ' + i);
+    }
+  }
   await capture('formation-team-held', pad(1));
   pointer('up', {cx: 8, cy: 8});
   step();
   assert.deepEqual(readBadges(1), atRest);
   assert.ok(portraitsAt(source.cx).length >= 1);
+  assert.equal(h.readPaint()(tip + 'Header'), null, 'cancelling the team drag clears the operation card');
   await capture('formation-team-cancelled', team(1) + '/LvPill');
 
   movePointer(source, target);

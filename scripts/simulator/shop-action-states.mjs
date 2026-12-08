@@ -119,10 +119,11 @@ export async function captureShopActionStates(startSession, makeHelpers, simSess
       if (mode === 'arena') {
         reroll();
         buyPigeon(3);
-        if (canvasId === 'mobile-16-9') await captureTeamSourceDrag(session, simSession, helpers, capture);
+        await captureTeamSourceDrag(session, simSession, helpers, capture);
         for (let i = 0; i < 3; i++) reroll();
       } else {
         buyPigeon(1);
+        await captureTeamSourceDrag(session, simSession, helpers, capture);
         reroll();
         buyPigeon(2);
       }
