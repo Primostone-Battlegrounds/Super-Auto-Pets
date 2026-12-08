@@ -83,7 +83,7 @@ function M.measure(lines, preview)
 end
 
 
-function M.anchor(standard, shop_vm, food_offset, height, coach, body_h, preview_h)
+function M.anchor(standard, shop_vm, food_offset, height, body_h, preview_h)
     if shop_vm.held then
         -- The original keeps the lifted pet's card beside the legal formation targets.
         -- The outer right bay clears all five arrows and leaves the moving portrait unobstructed.
@@ -93,10 +93,10 @@ function M.anchor(standard, shop_vm, food_offset, height, coach, body_h, preview
             if shop_vm.food_x then left = math.min(332, math.max(left, shop_vm.food_x + 12)) end
             return left + c.shop_tooltip_solo.w / 2 + 3, 80 - 3 - height / 2, height
         end
-        local top = coach and coach.active and coach.can_skip and 224 or 284
+        local top = 284
         return 485, math.max(-18 + height / 2 + 3, math.min(86, top - height / 2 - 3)), height
     end
-    return standard(shop_vm, food_offset, height, coach, body_h, preview_h)
+    return standard(shop_vm, food_offset, height, body_h, preview_h)
 end
 
 local function render_tier(tval, tip, t_txt, battle_tip, top, main_x, inline_tier, C)

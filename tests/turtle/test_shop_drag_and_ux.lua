@@ -1600,9 +1600,8 @@ do
     tap("TeamFront/Team1/Hit")
     local selected_tip, skip = p("ShopFront/Tooltip"), p("ShopFront/BtnCoachSkipHit")
     assert(selected_tip.visible and skip.active)
-    assert(selected_tip.x + selected_tip.w / 2 <= 262 or selected_tip.x - selected_tip.w / 2 >= 382
-        or selected_tip.y + selected_tip.h / 2 <= 222,
-        "selected team details must leave the tutorial skip button unobstructed")
+    assert(selected_tip.y - selected_tip.h / 2 > skip.y + skip.h / 2,
+        "selected team details must stay above the dock's skip hit area")
     tap("TeamFront/Team1/Hit")
 
     -- Let buy-glow micro-animation settle, then select Food1 -> occupied ally TeamPad1 highlights!
@@ -1625,6 +1624,7 @@ do
     -- BtnCoachSkip cleanly hides ToastBar & never leaks stale hidden '购入'/'喂食' text!
     tap("ShopFront/BtnCoachSkipHit")
     assert(not p("ShopFront/ToastBar").visible, "skipping coach must clear ToastBar cleanly")
+    assert(not skip.visible and not skip.active, "skipping coach must immediately disable its hot zone")
 
     -- Re-enable coach, verify reduce_flash static highlight & battle-phase EventText watch hint
     test_client:update_settings({beginner_tips = true, reduce_flash = true})

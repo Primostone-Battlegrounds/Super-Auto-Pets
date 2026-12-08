@@ -6,6 +6,7 @@ package.path = "./src/?.lua;./platform/?.lua;" .. package.path
 _G.Enum = {
     ImageSource = { StaticReference = "StaticReference" },
     ImageType = { Stretch = "Stretch", Basic = "Basic" },
+    TextHorizontalAlignment = {Left = "Left", Middle = "Middle"},
 }
 _G.Color = function(r, g, b, a)
     return { r = r, g = g, b = b, a = a or 255 }
@@ -122,8 +123,9 @@ local function make_mock_stage()
         make_node("BtnRerollBg"), make_node("BtnRerollLabel"), make_node("BtnRerollHit"),
         make_node("BtnCtxActionBg"), make_node("BtnCtxActionLabel"), make_node("BtnCtxActionHit"),
         make_node("BtnSellCoin"),
-        make_node("ToastBg", 70, -314, 590, 58),
-        make_node("ToastBar", 70, -314, 590, 58),
+        make_node("ToastRim"), make_node("ToastBg"), make_node("ToastBar"),
+        make_node("BtnCoachSkipBg"), make_node("BtnCoachSkipLabel"),
+        make_node("BtnCoachSkipHit", 0, 0, 104, 44),
         make_node("BtnBattleBg"), make_node("BtnBattleLabel"), make_node("BtnBattleHit"),
     })
 
@@ -160,6 +162,13 @@ end
 local app = client_mod.new({ seed = 7 })
 assert(app:start_mode("arena"))
 local stage = make_mock_stage()
+local sf = stage:GetChild("ShopFront")
+local dock = common.COORDS.shop_toast
+local rim, bg, toast = sf:GetChild("ToastRim"), sf:GetChild("ToastBg"), sf:GetChild("ToastBar")
+local skip = sf:GetChild("BtnCoachSkipHit")
+local function resting_text_x(vm)
+    return vm.coach.active and vm.coach.can_skip and dock.split_text_x or 0
+end
 local pool = common.new_portrait_pool(stage, app.art)
 ui_shop.reset_juice(pool, stage)
 
@@ -202,7 +211,7 @@ ui_shop.tick_juice(stage, pool, vm_buy, 0.25) -- finish > 320ms
 eq(ui_shop.has_active_juice(), false, "buy settled")
 assert_all_slots_at_rest(pool, "after buy")
 near(stage:GetChild("UnitBases"):GetChild("TeamPad1").w, 88, 0.01, "TeamPad1 size restored")
-near(stage:GetChild("ShopFront"):GetChild("ToastBar").x, 0, 0.01, "ToastBar x restored")
+near(toast.x, resting_text_x(vm_buy), 0.01, "ToastBar x restored")
 pool.renderer.reset_stats()
 ui_shop.tick_juice(stage, pool, vm_buy, 0.016)
 eq(pool.renderer.stats().total_writes, 0, "zero redundant writes when idle")
@@ -348,14 +357,32 @@ assert_all_slots_at_rest(pool, "after last-slot sell")
 local ok_sub = app:submit_turn()
 eq(ok_sub, nil, "empty team submit fails")
 local vm_err, _, snd_err = render_and_ingest()
-local err_base_x = 0
-local err_base_y = -229
+local err_base_x = resting_text_x(vm_err)
 eq(snd_err and snd_err.staticId, audio_catalog.SOUND_IDS.error, "error sound")
-ui_shop.tick_juice(stage, pool, vm_err, 0.04)
-assert(math.abs(stage:GetChild("ShopFront"):GetChild("ToastBar").x - err_base_x) > 1, "global error shakes ToastBar")
-ui_shop.tick_juice(stage, pool, vm_err, 0.35)
-near(stage:GetChild("ShopFront"):GetChild("ToastBar").x, err_base_x, 0.01, "ToastBar x restored after error")
-near(stage:GetChild("ShopFront"):GetChild("ToastBar").y, err_base_y, 0.01, "ToastBar y restored after error")
+eq(bg.imageColor, common.hex(common.THEME.shop_toast_error_fill), "error tint before animation")
+local did_lift, did_shake = false, false
+for _ = 1, 28 do
+    ui_shop.tick_juice(stage, pool, vm_err, 0.01)
+    did_lift = did_lift or rim.y > dock.y
+    did_shake = did_shake or math.abs(rim.x) > 1
+    assert(rim.y - rim.h / 2 >= -252 and rim.y + rim.h / 2 <= -198, "animated rim remains in the dock")
+    near(bg.x, rim.x, 0.01, "animated fill x")
+    near(toast.x, rim.x + err_base_x, 0.01, "animated label x")
+    near(toast.y, rim.y, 0.01, "animated label y")
+    if vm_err.coach.active and vm_err.coach.can_skip then
+        for _, name in ipairs({"BtnCoachSkipBg", "BtnCoachSkipLabel", "BtnCoachSkipHit"}) do
+            local part = sf:GetChild(name)
+            near(part.x, rim.x + dock.skip_x, 0.01, name .. " animated x")
+            near(part.y, rim.y, 0.01, name .. " animated y")
+            assert(part.active and part.visible, name .. " remains available during the error")
+        end
+        assert(toast.x + toast.w / 2 < skip.x - skip.w / 2)
+        assert(skip.y - skip.h / 2 >= -252 and skip.y + skip.h / 2 <= -198)
+    end
+end
+assert(did_lift and did_shake, "global error moves the dock on both axes")
+near(toast.x, err_base_x, 0.01, "ToastBar x restored after error")
+near(toast.y, dock.y, 0.01, "ToastBar y restored after error")
 
 -- 9. SLEEPING PILL FAINT + RAPID CLICKS + PAGE-SWITCH reset_juice ZERO RESIDUE
 shop_ref.gold = 20
@@ -394,8 +421,8 @@ ui_shop.reset_juice(pool, stage)
 eq(ui_shop.has_active_juice(), false, "reset_juice clears active flag")
 eq(ui_shop.pop_sound(), nil, "reset_juice clears pending sound")
 assert_all_slots_at_rest(pool, "after reset_juice")
-near(stage:GetChild("ShopFront"):GetChild("ToastBar").x, 0, 0.01, "ToastBar x zeroed on reset_juice")
-near(stage:GetChild("ShopFront"):GetChild("ToastBar").y, -229, 0.01, "ToastBar y restored after reset_juice")
+near(toast.x, resting_text_x(vm_pill), 0.01, "ToastBar x restored on reset_juice")
+near(toast.y, dock.y, 0.01, "ToastBar y restored after reset_juice")
 
 -- 10. Non-shop screen feedback uses pick_sound (never pushes stale tracks into shop_juice across screen switch)
 assert(app:return_to_lobby())
@@ -408,7 +435,35 @@ assert(app:continue_match())
 local vm_back = app:view_model()
 ui_shop.render(stage, pool, vm_back)
 eq(ui_shop.has_active_juice(), false, "returning to shop has zero stale ToastBar shake")
-near(stage:GetChild("ShopFront"):GetChild("ToastBar").x, 0, 0.01, "ToastBar x clean on return to shop")
+near(toast.x, resting_text_x(vm_back), 0.01, "ToastBar x clean on return to shop")
+
+local vm_dock = app:view_model()
+vm_dock.coach = {active = true, can_skip = true, text = "引导 2/3", target_kind = "food", target_indices = {3}}
+vm_dock.last_feedback = nil
+ui_shop.render(stage, pool, vm_dock)
+eq(toast.text, "引导 2/3：点「切换食物 ›」再喂食友军", "step 2 food pager prompt")
+eq(toast.horizontalAlignment, "Left", "two-zone prompt is left aligned")
+eq(toast.w, dock.split_text_width, "food pager and skip use separate regions")
+eq(skip.active, true, "skip active during food pager prompt")
+
+vm_dock.coach.can_skip = false
+ui_shop.render(stage, pool, vm_dock)
+eq(toast.horizontalAlignment, "Middle", "coach prompt is centred when skipping is disabled")
+eq(skip.active, false, "can_skip false disarms hit area")
+eq(skip.visible, false, "can_skip false hides hit area")
+
+vm_dock.coach.active = false
+vm_dock.last_feedback = {kind = "buy", text = "购入"}
+ui_shop.render(stage, pool, vm_dock)
+eq(toast.text, "购入", "normal feedback remains visible after skip")
+eq(toast.w, dock.single_width - 2 * dock.text_inset, "normal feedback uses the full label")
+eq(toast.horizontalAlignment, "Middle", "normal feedback is centred")
+eq(skip.active, false, "normal feedback leaves skip disarmed")
+
+ui_shop.render(stage, pool, vm_dock, {show_fb = false})
+for _, part in ipairs({rim, bg, toast, skip}) do
+    assert(not part.visible and not part.active, part.name .. " is hidden and inactive with no prompt")
+end
 
 -- 11. Release-profile online sell ghost (e.g. reed_turtle) maps cleanly via RELEASE_ART_MAP in PortraitPool
 local vm_rel = app:view_model()

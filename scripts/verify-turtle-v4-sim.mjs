@@ -27,6 +27,7 @@ import { verifyPetpediaRoutes } from './simulator/petpedia-routes.mjs';
 import { captureHeldFood, captureMasterPhase, captureShopActionStates } from './simulator/shop-action-states.mjs';
 import { captureMatchScenes, playMatchToTerminal } from './simulator/match-results.mjs';
 import { captureRoundThreeTeamTooltips } from './simulator/round-three-team-tooltips.mjs';
+import { seedCoachFoodPager } from './simulator/shop-coach-pager.mjs';
 import { verifyTooltipCorpus } from './simulator/tooltip-corpus.mjs';
 import { createLobbyGraph, GameplayMode } from '../tests/native/lobby-graph.mjs';
 import { readProductRelease, turtleBuildStartupLog } from './product-release.mjs';
@@ -60,7 +61,8 @@ const sceneSave = await import(pathToFileURL(path.join(mcpRoot, 'src/scene-save.
 const simSession = await import(pathToFileURL(path.join(simRoot, 'studio/play/session.js')));
 const { compileProject } = await import(pathToFileURL(path.join(simRoot, 'studio/play/compile.js')));
 const { renderPaintPng } = await import(pathToFileURL(path.join(simRoot, 'studio/host-png.js')));
-const { createCanvas, loadImage } = createRequire(path.join(simRoot, 'package.json'))('@napi-rs/canvas');
+const requireSim = createRequire(path.join(simRoot, 'package.json'));
+const { createCanvas, loadImage } = requireSim('@napi-rs/canvas');
 async function readScreenshot(file) {
   const image = await loadImage(file);
   const ctx = createCanvas(image.width, image.height).getContext('2d');
@@ -642,14 +644,41 @@ async function verifySingleRootModes() {
         auditAndCapture, startNamedBattle, finishBattleCurtain, semanticEvidence } = makeHelpers(
         session, role => turtleSoloControlPath(projection, view, role), useView, () => view,
       );
+      const extraImage = ['Stage', 'PageChrome', 'PageBank6', 'Image19'].reduce(
+        (node, name) => node.children.find(child => child.name === name), assertScriptRoot(session.runtime),
+      );
       const painted = role => readPaint()(role);
       const capture = async (page, title) => {
+        if (view !== 'shop') {
+          assert.equal(extraImage.visible, false, `${view} must leave the extra Shop image hidden`);
+          assert.equal(extraImage.active, false, `${view} must leave the extra Shop image inactive`);
+        }
         const shot = await auditAndCapture(`sim-${mode}-${page}-${canvas}.png`, `${mode} ${title} (${canvas})`);
         report.push(shot);
         return shot;
       };
       const frame = count => {
         for (let i = 0; i < count; i++) simSession.stepPlay(session, 1 / 60);
+      };
+      const dockRect = name => screenRect(findControl(shop + name));
+      const checkCoachDock = () => {
+        const rim = dockRect('ToastRim');
+        const hit = dockRect('BtnCoachSkipHit');
+        const label = dockRect('ToastBar');
+        const shelf = screenRect(findControl(food));
+        const scale = rim.h / 46;
+        assert.equal(checkPaint(shop + 'ToastRim').imageId, 106005);
+        assert.equal(checkPaint(shop + 'ToastBg').imageId, 106003);
+        assert.equal(checkPaint(shop + 'BtnCoachSkipBg').imageId, 106001);
+        assert.equal(checkPaint(shop + 'BtnCoachSkipLabel').text, '跳过引导');
+        assert.equal(checkPaint(shop + 'ToastBar').textLayout.visibleLineCount, 1);
+        assert.ok(label.right < hit.left && rim.left < label.left && hit.right < rim.right);
+        assert.ok(hit.w >= 104 * scale - 0.01 && hit.h >= 44 * scale - 0.01);
+        assert.ok(rim.bottom >= dockRect('BtnBattleHit').top && hit.bottom >= rim.bottom && hit.top <= rim.top);
+        assert.ok(shelf.bottom >= hit.top && Math.abs(shelf.h / scale - 142) < 0.01,
+          'Food1 keeps its usable hit area above the moving skip control');
+        assert.equal(simSession.hitPlayControl(session, hit.cx, hit.cy)?.Id, findControl(shop + 'BtnCoachSkipHit').Id);
+        return rim;
       };
       const captureTooltip = async (target, tag, priced) => {
         const hit = findControl(target);
@@ -758,10 +787,24 @@ async function verifySingleRootModes() {
       checked('lobby_shop', hud + 'RoundVal');
 
       assert.match(checkPaint(shop + 'ToastBar').text, /引导 1\/3/);
+      const rest = checkCoachDock();
       await capture('coach-buy', 'Coach step 1');
+      click(shop + 'BtnBattleHit');
+      frame(6);
+      assert.doesNotMatch(checkPaint(shop + 'ToastBar').text, /引导 1\/3/);
+      const reacting = checkCoachDock();
+      assert.notEqual(reacting.cx, rest.cx, 'the error shakes the entire capsule');
+      assert.ok(reacting.cy > rest.cy && reacting.cy - rest.cy <= 4 * (rest.h / 46) + 0.01);
+      await capture('coach-error', 'Coach error with skip available');
+      // Long enough to exhaust both the feedback TTL and its short animation.
+      frame(195);
+      assert.match(checkPaint(shop + 'ToastBar').text, /引导 1\/3/);
+      assert.deepEqual(checkCoachDock(), rest);
+      await capture('coach-recovered', 'Coach restored after the error');
       await captureTooltip(offer(1), 'shop-pet-tooltip', true);
       buy(1, 1);
       assert.match(checkPaint(shop + 'ToastBar').text, /引导 2\/3/);
+      checkCoachDock();
       await capture('coach-feed', 'Coach step 2');
       checked('buy', team(1) + 'AtkVal');
       const foodBalance = gold();
@@ -802,9 +845,28 @@ async function verifySingleRootModes() {
       const afterStats = [readText(team(1) + 'AtkVal'), readText(team(1) + 'HpVal')];
       assert.ok(afterStats.some((value, index) => Number(value) > Number(beforeStats[index])), 'feeding must improve the actual team stats');
       assert.match(checkPaint(shop + 'ToastBar').text, /引导 3\/3/);
+      checkCoachDock();
       await capture('coach-battle', 'Coach step 3');
+      await captureTooltip(team(1) + 'Hit', 'coach-battle-tooltip', true);
       checked('feed', team(1) + 'AtkVal');
+      frame(35);
+      const skip = findControl(shop + 'BtnCoachSkipHit');
+      const previousHit = screenRect(skip);
+      click(shop + 'BtnCoachSkipHit');
+      assert.equal(skip.active, false);
+      assert.equal(skip.visible, false);
+      assert.notEqual(simSession.hitPlayControl(session, previousHit.cx, previousHit.cy)?.Id, skip.Id);
+      assert.ok(Math.abs(screenRect(findControl(food)).h / (rest.h / 46) - 152) < 0.01,
+        'Food1 recovers the full hit area after skip');
+      for (const name of ['ToastRim', 'ToastBg', 'ToastBar', 'BtnCoachSkipLabel', 'BtnCoachSkipBg']) {
+        assert.equal(painted(shop + name), null, name);
+      }
+      await capture('coach-skipped-empty', 'Empty dock after skipping the coach');
       buy(2, 2);
+      assert.match(checkPaint(shop + 'ToastBar').text, /购入/);
+      assert.ok(Math.abs(dockRect('ToastBar').cx - dockRect('ToastBg').cx) < 0.01);
+      assert.equal(skip.active, false);
+      await capture('coach-skipped-feedback', 'Normal feedback after skipping the coach');
       await capture('shop', 'Restored Shop and team');
 
       const shopBalance = gold();
@@ -1029,6 +1091,28 @@ async function verifySingleRootModes() {
       assert.deepEqual(finalSnap.logs.filter(l => /error/i.test(l.level)), []);
       byCanvas[canvas] = semanticEvidence();
       simSession.stopPlay(session);
+
+      const pagerSession = startPlaySession(project, { scripts, canvasId, language: 'zh-CN' });
+      let pagerView = 'lobby';
+      const pager = makeHelpers(pagerSession, role => turtleSoloControlPath(projection, pagerView, role),
+        next => { pagerView = next; }, () => pagerView);
+      pager.click(lobby + modeButton);
+      pagerView = 'shop';
+      seedCoachFoodPager(pagerSession, requireSim('fengari'));
+      pager.click(offer(1));
+      pager.click(team(1) + 'Hit');
+      const prompt = pager.checkPaint(shop + 'ToastBar');
+      assert.equal(prompt.text, '引导 2/3：点「切换食物 ›」再喂食友军');
+      assert.equal(prompt.textLayout.visibleLineCount, 1);
+      assert.ok(pager.screenRect(pager.findControl(shop + 'ToastBar')).right <
+        pager.screenRect(pager.findControl(shop + 'BtnCoachSkipHit')).left);
+      pager.checkPaint(shop + 'BtnCoachSkipLabel');
+      pager.checkPaint(shop + 'BtnFoodNextLabel');
+      const pagerShot = await pager.auditAndCapture(`sim-${mode}-coach-feed-pager-${canvas}.png`, `${mode} coach food pager (${canvas})`);
+      report.push({ ...pagerShot, fixture: 'Round-one shelf with one affordable food on the second page' });
+      pager.click(shop + 'BtnFoodNextHit');
+      assert.match(pager.checkPaint(shop + 'ToastBar').text, /引导 2\/3.*拖食物/);
+      simSession.stopPlay(pagerSession);
     }
     modeReceipts[mode] = { ok: true, authority: mode === 'arena' ? 'local_arena' : 'local_solo_room',
       canvases: Object.keys(byCanvas), byCanvas };
@@ -1513,9 +1597,13 @@ for (const cfg of friendDuel ? [
   assert.equal(findControl('Stage/ShopFront').visible, true, 'Closing Petpedia must return to ShopFront');
   assert.equal(findControl('Stage/TeamFront').visible, true, 'TASK-68: Closing Petpedia restores TeamFront in Shop');
   assert.equal(findControl('Stage/TeamFront/Team1/Hit').active, true, 'TASK-68: Closing Petpedia restores Team1/Hit active in Shop');
-  for (const name of ['ToastBg', 'ToastBar', 'BtnRerollCoin', 'BtnSellCoin', 'BtnFoodNextLabel']) {
+  for (const name of ['BtnRerollCoin', 'BtnSellCoin', 'BtnFoodNextLabel']) {
     const ctrl = findControl(`Stage/ShopFront/${name}`);
     assert.equal(ctrl.active, true, `P0-1 regression: Stage/ShopFront/${name} must stay active=true after Petpedia preview`);
+  }
+  for (const name of ['ToastRim', 'ToastBg', 'ToastBar']) {
+    const ctrl = findControl(`Stage/ShopFront/${name}`);
+    assert.equal(ctrl.active, ctrl.visible, `P0-1 regression: ${name} must follow the restored dock state`);
   }
   for (let i = 1; i <= 5; i++) {
     const pad = findControl(`Stage/UnitBases/TeamPad${i}`);

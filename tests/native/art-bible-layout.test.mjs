@@ -580,6 +580,7 @@ test('Unified Geometry SSOT: LAYOUT_COORDS in turtle_layout.mjs matches common.C
   const script = `
     package.path = "./src/?.lua;./platform/?.lua;" .. package.path
     local c = require("turtle_ui_common").COORDS
+    local dock = c.shop_toast
     local function arr(t)
       local out = {}
       for i = 1, #t do out[i] = tostring(t[i]) end
@@ -590,6 +591,8 @@ test('Unified Geometry SSOT: LAYOUT_COORDS in turtle_layout.mjs matches common.C
       '"battlePlayerX":%s,"battleEnemyX":%s,"battleY":%d,"battleKeysX":%s,"battleKeysY":%d,' ..
       '"shopTooltip":[%d,%d,%d,%d,%d,%d],"shopTooltipSolo":[%d,%d,%d,%d,%d,%d],"shopDropZone":[%d,%d,%d,%d],"codexGridX":%s,"codexGridY":%s,"codexTierRowsY":%s,"codexPageSize":%d,' ..
       '"shopStats":{"x":%d,"y":%d,"faceSize":%s,"valueSize":%s},' ..
+      '"shopToast":{"y":%d,"innerHeight":%d,"rimInset":%d,"textInset":%d,"singleWidth":%d,"splitWidth":%d,' ..
+      '"splitTextX":%d,"splitTextWidth":%d,"skipX":%d,"skipFace":%s,"skipHit":%s,"shelfBottom":%d},' ..
       '"namePicker":{"wordsX":%s,"wordsY":%s,"wordSize":%s,"title":%s,"preview":%s,"commit":%s,"shadow":%s}}',
       arr(c.shop_team_x), c.shop_team_y, arr(c.shop_offer_x), arr(c.shop_food_x), c.shop_reward_x, c.shop_shelf_y,
       arr(c.battle_player_x), arr(c.battle_enemy_x), c.battle_y, arr(c.battle_keys_x), c.battle_keys_y,
@@ -598,6 +601,8 @@ test('Unified Geometry SSOT: LAYOUT_COORDS in turtle_layout.mjs matches common.C
       c.shop_ctx_single.x, c.shop_ctx_single.y, c.shop_ctx_single.w, c.shop_ctx_single.h,
       arr(c.codex_grid_x), arr(c.codex_grid_y), arr(c.codex_tier_rows_y), require("turtle_petpedia").PAGE_SIZE,
       c.shop_stats.x, c.shop_stats.y, arr(c.shop_stats.face_size), arr(c.shop_stats.value_size),
+      dock.y, dock.inner_height, dock.rim_inset, dock.text_inset, dock.single_width, dock.split_width,
+      dock.split_text_x, dock.split_text_width, dock.skip_x, arr(dock.skip_face), arr(dock.skip_hit), dock.shelf_bottom,
       arr(c.name_picker.words_x), arr(c.name_picker.words_y), arr(c.name_picker.word_size),
       arr(c.name_picker.title), arr(c.name_picker.preview),
       arr(c.name_picker.commit), arr(c.name_picker.shadow)
@@ -626,8 +631,53 @@ test('Unified Geometry SSOT: LAYOUT_COORDS in turtle_layout.mjs matches common.C
     codexTierRowsY: LAYOUT_COORDS.codexTierRowsY,
     codexPageSize: LAYOUT_COORDS.codexPageSize,
     shopStats: LAYOUT_COORDS.shopStats,
+    shopToast: LAYOUT_COORDS.shopToast,
     namePicker: LAYOUT_COORDS.namePicker,
   });
+});
+
+test('the Shop dock keeps its rounded plates, label and skip hit together above the Tooltip layer', () => {
+  const { layout, projection } = buildTurtleSoloLayout(turtleInterface, turtleScript);
+  const shop = 'Stage/ShopFront/';
+  const names = ['ToastRim', 'ToastBg', 'ToastBar', 'BtnCoachSkipBg', 'BtnCoachSkipLabel', 'BtnCoachSkipHit'];
+  const paths = names.map(name => shop + name);
+  const shopView = projection.views.shop;
+  const index = shopView.banks.findIndex(bank => bank.includes(paths[0]));
+  const bank = shopView.banks[index];
+  assert.equal(index + 1, 6);
+  assert.ok(index >= shopView.tooltipAfter);
+  assert.deepEqual(bank.slice(bank.indexOf(paths[0]), bank.indexOf(paths[0]) + paths.length), paths);
+  const [rim, face, bar, skipFace, skipLabel, skipHit] = paths.map(path => projection.nodes[path]);
+  assert.deepEqual([rim.image, face.image, skipFace.image], [106005, 106003, 106001]);
+  assert.equal(rim.colour, projection.nodes['Stage/TopHud/GoldRim'].colour);
+  assert.deepEqual(rim.size, [566, 46]);
+  assert.deepEqual(face.size, [560, 40]);
+  assert.deepEqual(skipFace.size, [96, 32]);
+  assert.equal(bar.text.align, 'centre');
+  assert.deepEqual(skipHit.size, [104, 44]);
+  assert.deepEqual(skipFace.position, skipHit.position);
+  assert.deepEqual(skipLabel.position, skipHit.position);
+  const dock = LAYOUT_COORDS.shopToast;
+  const [foodWidth] = LAYOUT_COORDS.shopOfferHitSize;
+  assert.ok(dock.skipX + dock.skipHit[0] / 2 + 7 < LAYOUT_COORDS.shopFoodX[1] - foodWidth / 2,
+    'the full error shake must leave Food2 input untouched');
+  assert.ok(paths.every(path => {
+    const node = projection.nodes[path];
+    return node.position[1] === -225 && node.visible === false && node.active === false;
+  }));
+  for (const suffix of ['West', 'East', 'North']) {
+    assert.ok(bank.includes('Stage/BattleFront/AimTick' + suffix));
+  }
+  const extraSlot = 'Stage/PageChrome/PageBank6/Image19';
+  const spare = at(layout, extraSlot);
+  assert.equal(spare.active, false);
+  assert.equal(spare.visible, false);
+  for (const view of ['lobby', 'battle', 'settlement', 'petpedia']) {
+    for (const role of projection.views[view].banks.flat()) {
+      assert.notEqual(turtleSoloControlPath(projection, view, role), extraSlot, view);
+      assert.ok(!paths.includes(role));
+    }
+  }
 });
 
 test('The shop tier uses an existing single-root text slot and stays off other pages', () => {

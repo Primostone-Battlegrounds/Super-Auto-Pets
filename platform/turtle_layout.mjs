@@ -53,6 +53,11 @@ export const LAYOUT_COORDS = {
   shopCtxSingle: { x: 62, y: -304, w: 372, h: 102 },
   shopCtxLeft: { x: -116, y: -304, w: 216, h: 88 },
   shopCtxRight: { x: 116, y: -304, w: 216, h: 102 },
+  shopToast: {
+    y: -225, innerHeight: 40, rimInset: 3, textInset: 12,
+    singleWidth: 560, splitWidth: 580, splitTextX: -55, splitTextWidth: 438,
+    skipX: 223, skipFace: [96, 32], skipHit: [104, 44], shelfBottom: -198,
+  },
   namePicker: {
     wordsX: [-384, 0, 384], wordsY: [96, -101], wordSize: [288, 94],
     title: [0, 319, 540, 64],
@@ -452,6 +457,22 @@ function makeRewardSlot() {
   ], { visible: false });
 }
 
+function shopToast() {
+  const dock = LAYOUT_COORDS.shopToast;
+  const center = [0, dock.y];
+  const skip = [dock.skipX, dock.y];
+  const hidden = { visible: false, active: false };
+  return [
+    img('ToastRim', center, [dock.singleWidth + 2 * dock.rimInset, dock.innerHeight + 2 * dock.rimInset],
+      PALETTE.hudPillBorder, IMG.roundedPlateMd, hidden),
+    img('ToastBg', center, [dock.singleWidth, dock.innerHeight], PALETTE.shopToastFill, IMG.smallRoundedSquare, hidden),
+    txt('ToastBar', center, [dock.singleWidth - 2 * dock.textInset, dock.innerHeight], '', 17, PALETTE.inkText, hidden),
+    img('BtnCoachSkipBg', skip, dock.skipFace, PALETTE.shopCoachSkipFill, IMG.roundedPlateXs, hidden),
+    txt('BtnCoachSkipLabel', skip, dock.skipFace, '跳过引导', 16, PALETTE.shopCoachSkipInk, { ...hidden, minFontSize: 14 }),
+    hit('BtnCoachSkipHit', skip, dock.skipHit, hidden),
+  ];
+}
+
 function buildShopFront(soloPresentation = false) {
   const tip = soloPresentation ? LAYOUT_COORDS.shopTooltipSolo : LAYOUT_COORDS.shopTooltip;
   const rr = LAYOUT_COORDS.shopReroll;
@@ -560,13 +581,8 @@ function buildShopFront(soloPresentation = false) {
     }),
     img('BtnSellCoin', [cS.x + 96, cS.y], [56, 56], PALETTE.shopActionInk, IMG.coin, { visible: false }),
 
-    // Feedback strip between the shelf and the bottom action row.
-    img('ToastBg', [0, -229], [560, 48], PALETTE.parchmentGold, IMG.parchmentSoft, { opacity: 0.94, visible: false }),
-    txt('ToastBar', [0, -229], [536, 48], '', 17, PALETTE.inkText, { lines: 1, visible: false }),
-    ...auxiliary('BtnCoachSkip', [322, 254], [104, 48], '跳过引导', {
-      txtOpts: { visible: false, active: false },
-      hitOpts: { visible: false, active: false },
-    }),
+    // Feedback and its optional secondary action share one outlined capsule.
+    ...shopToast(),
 
     // Bottom-right End Turn (flat double-bordered concentric plates, -1 shine widget reclaimed).
     ...btnOrange('BtnBattle', [bt.x, bt.y], [bt.w, bt.h], '结束回合', 46, {
