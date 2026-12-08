@@ -137,13 +137,20 @@ local function build_offer(snap, kind, index, offer, selection, pet_index)
 end
 
 local function validate_target(snap, target)
-    if not target then return nil end
-    local k, i = target.kind, target.index
-    if (k == "team" and snap.team[i]) or (k == "pet" and snap.pets[i])
-        or (k == "reward" and snap.rewards[i]) or (k == "food" and snap.foods[i]) then
-        return target
-    end
-    return nil
+    if not target or (target.round and target.round ~= snap.round) then return nil end
+    local kind, index = target.kind, target.index
+    local shelf = ({team = snap.team, pet = snap.pets, food = snap.foods, reward = snap.rewards})[kind]
+    local item = shelf and shelf[index]
+    if not item then return nil end
+    if snap.reroll_pending and (kind == "pet" or kind == "food") and not item.frozen then return nil end
+
+    local identity = item.uid or item.offer_uid or item.id
+    local held_item = target.item
+    local expected = held_item and (held_item.uid or held_item.offer_uid or held_item.id) or target.identity
+    if expected and expected ~= identity then return nil end
+    local expected_id = held_item and held_item.id or target.id
+    if expected_id and expected_id ~= item.id then return nil end
+    return {kind = kind, index = index, round = snap.round, identity = identity, id = item.id}
 end
 
 local function build_target_tooltip(snap, target, team_size, id_counts, catalog, art, pet_index)
@@ -176,8 +183,8 @@ local function build_target_tooltip(snap, target, team_size, id_counts, catalog,
     return nil
 end
 
-function vm.build(snap, selection, catalog, art, pet_index, hovered)
-    if not snap then return nil, selection, hovered end
+function vm.build(snap, selection, catalog, art, pet_index, hovered, held)
+    if not snap then return nil end
     local next_sel = validate_target(snap, selection)
     local next_hov = validate_target(snap, hovered)
     local team, team_slots, id_counts = {}, {}, {}
@@ -236,14 +243,11 @@ function vm.build(snap, selection, catalog, art, pet_index, hovered)
             end
         end
     end
-    local tip_target = next_hov or next_sel
-    if next_sel and next_sel.kind == "food" and next_hov and next_hov.kind == "team" then
-        local sel_food = (snap.foods or {})[next_sel.index]
-        if sel_food and not vm.AUTO_FOODS[sel_food.id] then
-            tip_target = next_sel
-        end
-    end
+    local next_held = validate_target(snap, held)
+    local tip_target = next_held or next_sel or next_hov
     local tooltip = build_target_tooltip(snap, tip_target, #team, id_counts, catalog, art, pet_index)
+    local tooltip_mode = tooltip and ((next_held or next_sel) and "dock" or "near")
+    if tooltip then tooltip.show_held_portrait = next_held ~= nil end
 
     return {
         round = round, tier = snap.tier or 1, gold = snap.gold or 0,
@@ -253,7 +257,8 @@ function vm.build(snap, selection, catalog, art, pet_index, hovered)
         pets = pets, foods = foods, rewards = rewards,
         selection = next_sel and {kind = next_sel.kind, index = next_sel.index} or nil,
         hovered = next_hov and {kind = next_hov.kind, index = next_hov.index} or nil,
-        tooltip = tooltip, can_reroll = (snap.gold or 0) >= 1, can_battle = #team > 0,
+        tooltip_target = tip_target, tooltip_mode = tooltip_mode, tooltip = tooltip,
+        can_reroll = (snap.gold or 0) >= 1, can_battle = #team > 0,
     }, next_sel, next_hov
 end
 

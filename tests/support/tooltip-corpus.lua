@@ -6,30 +6,46 @@ local overlays = require("turtle_ui_overlays")
 local layout = require("turtle_ui_shop_tooltip")
 local coords = require("turtle_ui_common").COORDS
 
-local function check_shelf_shapes(kind, lines, preview, pager)
-    local body, related, stacked = layout.measure(lines, preview)
-    local sources = kind == "reward" and {coords.shop_reward_x}
-        or kind == "food" and coords.shop_food_x or coords.shop_offer_x
-    for occupied = 0, 31 do
-        local slots = {}
-        for i = 1, 5 do slots[i] = {empty = occupied & (1 << (i - 1)) == 0} end
-        for _, source in ipairs(sources) do
-            local x, y, height, columns = layout.shelf_anchor(source, slots, stacked, body, related, pager)
+local function check_shop_shapes(stage, kind, tip, coach)
+    local body, related, stacked = layout.measure(layout.text(tip, tip.preview ~= nil), tip.preview)
+    local xs = kind == "team" and coords.shop_team_x or kind == "food" and coords.shop_food_x
+        or kind == "reward" and {coords.shop_reward_x} or coords.shop_offer_x
+    local hud = stage:GetChild("TopHud")
+    local hud_bottom = hud.y - hud.h / 2
+    for index, source in ipairs(xs) do
+        for _, mode in ipairs({"near", "dock"}) do
+            local x, y, height, columns, _, main_x = layout.anchor(stage, {kind = kind, index = index},
+                mode, 0, coach, stacked, body, related, tip.preview ~= nil)
+            local label = ("%s/%s/%s/%d"):format(tip.name, kind, mode, index)
+            assert(x, "no room for " .. label)
             local hw = coords.shop_tooltip_solo.w * (columns and 1 or 0.5) + 3
             local left, right, bot, top = x - hw, x + hw, y - height / 2 - 3, y + height / 2 + 3
-            assert(left >= -638 and right <= 638 and top <= 291 and bot >= -48)
-            assert(left <= source + 50 and right >= source - 50)
-            assert(right <= 235 or left >= 331 or top <= 83 or bot >= 155)
-            assert(not pager or right <= 396 or left >= 512 or bot >= -15)
-            for i, ally in ipairs(coords.shop_team_x) do
-                assert(slots[i].empty or left >= ally + coords.shop_team_hit_w / 2
-                    or right <= ally - coords.shop_team_hit_w / 2 or bot >= coords.shop_team_y + coords.shop_team_hit_h / 2)
+            assert(left >= -632 and right <= 632 and top <= hud_bottom and bot >= -253, label)
+            if mode == "dock" then
+                assert(left > coords.shop_team_x[1] + coords.shop_team_hit_w / 2, label)
+            else
+                assert(x + main_x == source, label)
+                if kind ~= "team" then
+                    assert(bot == coords.shop_shelf_y + coords.shop_offer_hit_h / 2 + 4, label)
+                end
             end
         end
     end
 end
 
 return function(app, stage, pool)
+    local function set_geometry(node, x, y, w, h)
+        if not node then return end
+        node:SetAnchoredPosition(x, y)
+        node:SetSizeDelta(w, h)
+        node.GetAnchoredPosition = function(self) return self.x, self.y end
+        node.GetSizeDelta = function(self) return self.w, self.h end
+    end
+    set_geometry(stage:GetChild("TopHud"), 0, 322, 1280, 56)
+    set_geometry(stage:GetChild("ShopFront"):GetChild("BtnCoachSkipHit"), 322, 254, 104, 48)
+    for i = 1, 5 do
+        set_geometry(stage:GetChild("TeamFront"):GetChild("Team" .. i):GetChild("LvPill"), 0, 62, 104, 40)
+    end
     local index = app.pet_index
     local card = stage:GetChild("ShopFront"):GetChild("Tooltip")
     local catalog = stage:GetChild("PetpediaFront")
@@ -60,22 +76,13 @@ return function(app, stage, pool)
             team_size = 5, has_same_ally = true, max_other_ally_hp = 50}, nil, nil, index)
         local key = table.concat({entry.id, tip.level, variant or "base"}, "/")
         local coach = entry.tier == 1 and tip.level == 1 and (not unit or not unit.perk or unit.perk == "honey")
-        shop.refresh_tooltip(stage, nil, {shop = {hovered = {kind = kind, index = 1}, tooltip = tip},
-            coach = {active = coach, can_skip = coach}})
-        inspect(kind .. "/" .. key, tip, (unit and tip.sell_value or tip.cost) ~= nil)
-        if not unit then
-            local lines = {}
-            for line in card:GetChild("Body").text:gmatch("[^\n]+") do lines[#lines + 1] = line end
-            check_shelf_shapes(kind, lines, tip.preview, false)
-            check_shelf_shapes(kind, lines, tip.preview, true)
-            local slots = {{}, {}, {}, {}, {}}
-            shop.refresh_tooltip(stage, nil, {shop = {hovered = {kind = kind, index = 1}, tooltip = tip, team_slots = slots},
-                coach = {active = coach, can_skip = coach}})
-            inspect(kind .. "/crowded/" .. key, tip, tip.cost ~= nil)
-        end
-        if kind == "team" and card.x == 485 then
-            assert(card.y - card.h / 2 - 3 >= -18 and card.y + card.h / 2 + 3 <= (coach and 224 or 284),
-                "shop card exceeds right bay: " .. key)
+        local coach_state = {active = coach, can_skip = coach}
+        check_shop_shapes(stage, kind, tip, coach_state)
+        for _, mode in ipairs({"near", "dock"}) do
+            shop.refresh_tooltip(stage, nil, {shop = {
+                tooltip_target = {kind = kind, index = 1}, tooltip_mode = mode, tooltip = tip,
+            }, coach = coach_state})
+            inspect(kind .. "/" .. mode .. "/" .. key, tip, (unit and tip.sell_value or tip.cost) ~= nil)
         end
         if unit then
             shop.render_battle_tooltip(stage, nil, unit, 0, index, {unit})
