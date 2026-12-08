@@ -11,7 +11,7 @@ Wave 1 after 使用 `13e067a` 正式 GIL `33136436…`，证据根 `/workspace/w
 | ID | 角色 | 基线局部位置/尺寸 | 逐状态检查 | After / 判定 |
 | --- | --- | --- | --- | --- |
 | R03/R12 | `Stage/TopHud/BtnCodexHit` | `(355,-3) 48×48` | 商店图鉴；战斗中未露出的状态按真实父链核查 | — / BLOCKED |
-| R03/R14 | `Stage/TopHud/BtnStandingsHit` | `(449,-3) 126×48` | 八席实时排行；竞技场没有真实八人榜 | — / BLOCKED |
+| R03/R14 | `Stage/TopHud/BtnStandingsHit` | `(482,-1) 50×50` | 八席实时排行；竞技场没有真实八人榜 | — / BLOCKED |
 | R03/R14 | `Stage/TopHud/BtnSettingsHit` | `(540,-3) 48×48` | 设置；关闭恢复原页与适用的播放状态 | — / BLOCKED |
 | R03/R09/R14 | `Stage/TopHud/BtnLobbyHit` | `(596,-3) 48×48` | 经营返回大厅确认；战斗切换重播与离开菜单 | — / BLOCKED |
 | R01/R03 | `Stage/LobbyFront/BtnArenaHit` | `(0,-39) 340×60` | 开单人竞技场；无可续玩时出现，选中进入后可操作 | `name-check/` 启动命中可见；R01 全状态 BLOCKED |

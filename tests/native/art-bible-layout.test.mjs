@@ -652,6 +652,23 @@ test('The shop tier uses an existing single-root text slot and stays off other p
   }
 });
 
+test('Eight-seat shop standings use a single icon in the right HUD row', () => {
+  const { projection } = buildTurtleSoloLayout(turtleInterface, turtleScript);
+  const hud = 'Stage/TopHud/';
+  const icon = projection.nodes[hud + 'BtnStandingsIcon'];
+  const target = projection.nodes[hud + 'BtnStandingsHit'];
+  assert.equal(icon.image, 100146);
+  assert.deepEqual(icon.position, target.position);
+  for (const [index, name] of ['Codex', 'Standings', 'Settings', 'Lobby'].entries()) {
+    const button = projection.nodes[hud + 'Btn' + name + 'Hit'];
+    assert.deepEqual(button.position, [424 + 58 * index, -1]);
+    assert.deepEqual(button.size, [50, 50]);
+  }
+  assert.ok(turtleSoloControlPath(projection, 'shop', hud + 'BtnStandingsIcon'));
+  assert.equal(turtleSoloControlPath(projection, 'shop', hud + 'BtnStandingsLabel'), null);
+  assert.ok(turtleSoloControlPath(projection, 'battle', 'Stage/BattleFront/EnemySide'));
+});
+
 test('Shop dice, price exceptions and both battle trophies have independent native roles', () => {
   const { projection } = buildTurtleSoloLayout(turtleInterface, turtleScript);
   const product = kind => Array.from({ length: kind === 'Food' ? 2 : 5 }, (_, n) => 'Stage/OfferFront/' + kind + (n + 1));

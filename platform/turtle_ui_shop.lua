@@ -546,28 +546,15 @@ function M.render_hud(stage, vm)
 
     local has_standings = h.mode ~= "arena"
     if in_shop then
-        local codex_x = has_standings and 346 or 482
+        local codex_x = has_standings and 424 or 482
         common.set_btn_rect(hud, "BtnCodex", codex_x, -1, 50, 50)
         common.apply_btn_style(hud, "BtnCodex", C.orange_flat, C.battle_ink)
-        common.set_btn_rect(hud, "BtnStandings", 443, -1, 128, 50)
-        local st_lbl = opt(hud, "BtnStandingsLabel")
-        if st_lbl then
-            st_lbl:SetAnchoredPosition(443, -1)
-            if st_lbl.SetSizeDelta then st_lbl:SetSizeDelta(62, 37) end
-        end
+        common.set_btn_rect(hud, "BtnStandings", 482, -1, 50, 50)
         common.apply_btn_style(hud, "BtnStandings", C.orange_flat, C.battle_ink)
         common.set_btn_rect(hud, "BtnSettings", 540, -1, 50, 50)
         common.apply_btn_style(hud, "BtnSettings", C.orange_flat, C.battle_ink)
     end
     common.set_btn_vis(hud, "BtnStandings", in_shop and has_standings)
-    if in_shop and has_standings then
-        local my_rank = h.place
-        for _, row in ipairs(vm.standings or {}) do
-            if row.is_self then my_rank = row.place or row.rank or my_rank; break end
-        end
-        common.set_ui_text(opt(hud, "BtnStandingsLabel"),
-            tostring(my_rank or "—") .. "  ·  " .. tostring(h.alive_count or "—"), "value")
-    end
     common.set_btn_vis(hud, "BtnCodex", in_shop)
     common.set_btn_vis(hud, "BtnSettings", in_shop)
 end

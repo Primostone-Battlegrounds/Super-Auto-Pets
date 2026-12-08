@@ -102,7 +102,8 @@ function pageProjection(nodes) {
     nodes[path].kind !== 'container' && startsIn(path, roots));
   const menuIcon = 'Stage/TopHud/BtnLobbyIcon';
   const shop = byRoot(['TopHud', 'TeamFront', 'OfferFront', 'ShopFront'].map(name => 'Stage/' + name))
-    .filter(path => !path.startsWith(menuIcon + '/') && !/^Stage\/OfferFront\/Offer[1-5]\/TopLeft$/u.test(path));
+    .filter(path => path !== 'Stage/TopHud/BtnStandingsLabel' &&
+      !path.startsWith(menuIcon + '/') && !/^Stage\/OfferFront\/Offer[1-5]\/TopLeft$/u.test(path));
   // Three unused shop image slots and the sixteenth rank/aim image hold the lock marks.
   const tickRoot = 'Stage/BattleFront/AimTick';
   shop.push(...['West', 'East', 'North'].map(direction => tickRoot + direction));
