@@ -1,62 +1,20 @@
 local common = require("turtle_ui_common")
 local M = {}
 
--- Rectangles on the shopping row are in the logical 1280×720 stage.
-local function nearest_open_x(source, half, obstacles)
-    local low, high = -638 + half, 638 - half
-    local candidates = {math.min(high, math.max(low, source)), low, high}
-    for _, obstacle in ipairs(obstacles) do
-        candidates[#candidates + 1] = obstacle[1] - half
-        candidates[#candidates + 1] = obstacle[2] + half
-    end
-    local best, distance
-    for _, center in ipairs(candidates) do
-        local clear = center >= low and center <= high
-        for _, obstacle in ipairs(obstacles) do
-            if center + half > obstacle[1] and center - half < obstacle[2] then clear = false end
-        end
-        local dx = math.abs(center - source)
-        if clear and (not distance or dx < distance) then best, distance = center, dx end
-    end
-    return best, distance
+local viewport = require("turtle_ui_viewport")
+local SAFE_MARGIN, GAP, RIM = 8, 4, 3
+
+local function bounds(node)
+    if not node or not node.GetAnchoredPosition or not node.GetSizeDelta then return end
+    local x, y = node:GetAnchoredPosition()
+    local w, h = node:GetSizeDelta()
+    return x - w / 2, x + w / 2, y - h / 2, y + h / 2
 end
 
-local function shelf_bottom(pager, x, half)
-    local c = common.COORDS
-    if pager and x + half > 396 and x - half < 512 then return -8 end
-    return c.shop_shelf_y + c.shop_offer_hit_h / 2 + 8
-end
-
-function M.shelf_anchor(source, slots, height, body_h, preview_h, pager)
-    local c = common.COORDS
-    local half = c.shop_tooltip_solo.w / 2 + 3
-    local obstacles = {}
-    for i, center in ipairs(c.shop_team_x) do
-        local unit = slots and slots[i]
-        if unit and not unit.empty then
-            local edge = c.shop_team_hit_w / 2 + 4
-            obstacles[#obstacles + 1] = {center - edge, center + edge}
-        end
-    end
-    if shelf_bottom(pager, c.shop_reward_x, half) + height + 6 > 83 then obstacles[#obstacles + 1] = {231, 332} end
-    local x, distance = nearest_open_x(source, half, obstacles)
-    if x and distance <= half + c.shop_offer_hit_w / 2 then
-        return x, shelf_bottom(pager, x, half) + 3 + height / 2, height
-    end
-
-    -- With occupied allies directly above, stay over the same shelf lane in the open sky.
-    -- Long related effects use the adjacent column so neither row nor the HUD is covered.
-    local columns = height + 6 > 146
-    if columns then
-        height = math.max(body_h + 66, preview_h + 42)
-        half = c.shop_tooltip_solo.w + 3
-    end
-    x = math.min(230 - half, math.max(-638 + half, source))
-    -- The gold level digit protrudes 12px above the formation hit rectangles.
-    local bottom = c.shop_team_y + c.shop_team_hit_h / 2 + 14
-    local inline_tier = bottom + height + 6 > 291
-    if inline_tier then height = math.max(body_h + 42, columns and preview_h + 42 or 0) end
-    return x, bottom + 3 + height / 2, height, columns, inline_tier
+local function action_top(c)
+    local function top(rect) return rect.y + rect.h / 2 end
+    return math.max(top(c.shop_reroll), top(c.shop_battle), top(c.shop_ctx_single),
+        top(c.shop_ctx_left), top(c.shop_ctx_right))
 end
 
 function M.rows(line, columns)
@@ -83,29 +41,96 @@ function M.measure(lines, preview)
 end
 
 
-function M.anchor(standard, shop_vm, food_offset, height, coach, body_h, preview_h)
-    if shop_vm.held then
-        -- The original keeps the lifted pet's card beside the legal formation targets.
-        -- The outer right bay clears all five arrows and leaves the moving portrait unobstructed.
-        if height + 6 <= 132 then
-            local c = common.COORDS
-            local left = c.shop_team_x[1] + c.shop_team_hit_w / 2 + 8
-            if shop_vm.food_x then left = math.min(332, math.max(left, shop_vm.food_x + 12)) end
-            return left + c.shop_tooltip_solo.w / 2 + 3, 80 - 3 - height / 2, height
-        end
-        local top = coach and coach.active and coach.can_skip and 224 or 284
-        return 485, math.max(-18 + height / 2 + 3, math.min(86, top - height / 2 - 3)), height
+function M.anchor(stage, target, mode, food_offset, coach, height, body_h, preview_h, has_preview)
+    if not target then return end
+    local c = common.COORDS
+    local half_w, half_h = viewport.half_size()
+    local left, right = -half_w + SAFE_MARGIN, half_w - SAFE_MARGIN
+    local _, _, hud_bottom = bounds(common.opt_child(stage, "TopHud"))
+    local top_limit = math.min(half_h - SAFE_MARGIN, hud_bottom or half_h)
+    local bottom_limit = math.max(-half_h + SAFE_MARGIN, action_top(c) + GAP)
+
+    local kind, index = target.kind, target.index
+    local team = kind == "team"
+    local xs = team and c.shop_team_x or kind == "food" and c.shop_food_x or c.shop_offer_x
+    if kind == "food" then index = index - food_offset end
+    local source_x = kind == "reward" and c.shop_reward_x or xs[index]
+    if not source_x then return end
+
+    local dock = mode == "dock"
+    local w = c.shop_tooltip_solo.w
+    local team_top = c.shop_team_y + c.shop_team_hit_h / 2
+    local slot = common.opt_child(common.opt_child(stage, "TeamFront"), "Team" .. (team and index or 1))
+    local _, _, _, level_top = bounds(common.opt_child(slot, "LvPill"))
+    if level_top then team_top = math.max(team_top, c.shop_team_y + level_top) end
+    local near_bottom = (team and team_top or c.shop_shelf_y + c.shop_offer_hit_h / 2) + GAP
+    local below_top = c.shop_team_y - c.shop_team_hit_h / 2 - GAP
+    if dock then
+        local team_right = math.max(table.unpack(c.shop_team_x)) + c.shop_team_hit_w / 2
+        -- Reserve the inner edge of the bay for the aiming arc as it approaches the team.
+        left = math.max(left, team_right + GAP, c.shop_food_x[1] + GAP)
+        source_x = (left + right) / 2
+        top_limit = math.min(top_limit, team_top)
     end
-    return standard(shop_vm, food_offset, height, coach, body_h, preview_h)
+
+    local front = common.opt_child(stage, "ShopFront")
+    local skip_left, skip_right, skip_bottom
+    if coach and coach.active and coach.can_skip then
+        skip_left, skip_right, skip_bottom = bounds(common.opt_child(front, "BtnCoachSkipHit"))
+    end
+    local pager = common.opt_child(front, "BtnFoodNextHit")
+    local pager_left, pager_right, _, pager_top
+    if not team and not dock and pager and pager.active and pager.visible then
+        pager_left, pager_right, _, pager_top = bounds(pager)
+    end
+    local main_center = math.max(left + w / 2 + RIM, math.min(right - w / 2 - RIM, source_x))
+    local function place(h, inline_tier, preview_side, allow_below)
+        local x = main_center + preview_side * w / 2
+        local half = w / 2 + math.abs(preview_side) * w / 2 + RIM
+        if x - half < left or x + half > right then return end
+        local top = top_limit
+        if skip_left and x + half > skip_left and x - half < skip_right then
+            top = math.min(top, skip_bottom - GAP)
+        end
+        local card_h = h + RIM * 2
+        if dock and top - card_h >= bottom_limit then
+            return x, top - card_h / 2, h, preview_side ~= 0, inline_tier, main_center - x
+        end
+        local lower = near_bottom
+        if pager_left and x + half > pager_left and x - half < pager_right then
+            lower = math.max(lower, pager_top + GAP)
+        end
+        if not dock and lower + card_h <= top then
+            return x, lower + card_h / 2, h, preview_side ~= 0, inline_tier, main_center - x
+        end
+        if allow_below and below_top - card_h >= bottom_limit then
+            return x, below_top - card_h / 2, h, preview_side ~= 0, inline_tier, main_center - x
+        end
+    end
+
+    local compact = 44 + body_h + (has_preview and 28 + preview_h or 0)
+    local parallel = math.max(44 + body_h, 42 + preview_h)
+    local function fit(allow_below)
+        local x, y, h, columns, inline_tier, main_x = place(height, false, 0, allow_below)
+        if not x then x, y, h, columns, inline_tier, main_x = place(compact, true, 0, allow_below) end
+        if not x and has_preview then
+            x, y, h, columns, inline_tier, main_x = place(parallel, true, 1, allow_below)
+            if not x then x, y, h, columns, inline_tier, main_x = place(parallel, true, -1, allow_below) end
+        end
+        return x, y, h, columns, inline_tier, main_x
+    end
+    local x, y, h, columns, inline_tier, main_x = fit(false)
+    if not x and team and not dock then return fit(true) end
+    return x, y, h, columns, inline_tier, main_x
 end
 
 local function render_tier(tval, tip, t_txt, battle_tip, top, main_x, inline_tier, C)
     local show_lv = tip.kind ~= "food" and tip.level ~= nil and (tip.kind == "team" or battle_tip ~= nil)
     local tier_label = show_lv and (t_txt .. " Lv" .. tostring(tip.level)) or t_txt
     common.set_ui_text(tval, tier_label, "value")
-    tval:SetAnchoredPosition(main_x - (inline_tier and 77 or 0), top - (inline_tier and 19 or 48))
+    tval:SetAnchoredPosition(main_x - (inline_tier and 58 or 0), top - (inline_tier and 19 or 48))
     local width = show_lv and 84 or 48
-    if inline_tier then width = 36 end
+    if inline_tier then width = 60 end
     if tval.SetSizeDelta then tval:SetSizeDelta(width, 24) end
     tval.bgColor = C.tip_tier_bg
     pcall(function() tval.fontColor = C.tip_body end)
@@ -115,8 +140,8 @@ end
 function M.render_heading(hdr, tval, tip, t_txt, battle_tip, has_price, top, main_x, inline_tier, C)
     common.set_ui_text(hdr, tip.name or "")
     pcall(function() hdr.fontColor = C.tip_title end)
-    hdr:SetAnchoredPosition(main_x + (inline_tier and 11 or has_price and -4 or 0), top - 19)
-    if hdr.SetSizeDelta then hdr:SetSizeDelta(inline_tier and 136 or has_price and 168 or 196, 32) end
+    hdr:SetAnchoredPosition(main_x + (inline_tier and 25 or has_price and -4 or 0), top - 19)
+    if hdr.SetSizeDelta then hdr:SetSizeDelta(inline_tier and 102 or has_price and 168 or 196, 32) end
     common.set_img_vis(hdr, true)
     if tval then render_tier(tval, tip, t_txt, battle_tip, top, main_x, inline_tier, C) end
 end
@@ -143,9 +168,9 @@ local function append_perk(lines, tip, has_preview)
     end
 end
 
-function M.header_portrait(pool, tip, tc, top, held)
+function M.header_portrait(pool, tip, tc, top, main_x, held)
     if not (held or tip.automatic) or tip.preview or not pool or not pool.render_preview then return end
-    local x = tip.automatic and -tc.subject_x or tc.subject_x
+    local x = main_x + (tip.automatic and -tc.subject_x or tc.subject_x)
     pool.render_preview(tip.art_id, tip.art_kind, {x = x, y = top - tc.subject_from_top, scale = 0.88, mirrored = tip.automatic})
 end
 
