@@ -351,7 +351,7 @@ class ArtPipelineQATests(unittest.TestCase):
         self.assertLess(audit["thin_appendage_recall"], 0.74)
 
     def test_manifest_truthful_provenance_and_sha256_integrity(self) -> None:
-        """Verify truthful provenance & exact SHA-256 integrity for all 33 committed v7 assets (7 M1 + 26 M2) + 35 verified keeps (68/68 audited)."""
+        """Verify truthful provenance & exact SHA-256 integrity for the committed v7 assets and historical verified keeps (68/68 audited)."""
         manifest = json.loads((REPO_ROOT / "art_work" / "asset_manifest.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest.get("feature_branch"), "work/reasons-canvas")
         self.assertEqual(manifest.get("fitter_version"), "v7.0_anchored_paired_outline")
@@ -378,17 +378,18 @@ class ArtPipelineQATests(unittest.TestCase):
         keep35_expected = {
             "peacock", "sloth", "dolphin", "ant", "armadillo", "badger", "beaver", "bee",
             "blowfish", "bus", "chick", "crocodile", "dirty_rat", "duck", "fish", "flamingo",
-            "giraffe", "hedgehog", "horse", "kangaroo", "mosquito", "otter", "ox", "pig",
+            "giraffe", "hedgehog", "horse", "kangaroo", "mosquito", "ox", "pig",
             "pigeon", "rabbit", "rhino", "rooster", "scorpion", "seal", "snake", "spider",
             "swan", "turtle", "worm",
         }
         seen_rep7 = set()
         seen_m2 = set()
         seen_keep = set()
+        seen_head_refit = set()
 
         for key, entry in manifest["assets"].items():
             aid = entry["id"]
-            if aid in rep7 or aid in m2_expected:
+            if aid in rep7 or aid in m2_expected or aid == "otter":
                 self.assertNotIn("style_reference", entry, f"Stale style_reference must be removed from {aid}")
                 self.assertEqual(entry.get("master_recovery_status"), "committed_in_repo")
                 self.assertIs(entry.get("qa_pass"), True)
@@ -396,6 +397,11 @@ class ArtPipelineQATests(unittest.TestCase):
                     seen_rep7.add(aid)
                     self.assertEqual(entry.get("source"), "regenerated_m1_v7")
                     self.assertEqual(entry.get("review_status"), "m1_verified")
+                elif aid == "otter":
+                    seen_head_refit.add(aid)
+                    self.assertEqual(entry.get("source"), "task79_owner_reference")
+                    self.assertEqual(entry["calibration"]["method"], "v7_anchored_local_head_refit")
+                    self.assertLessEqual(entry["layer_count"], 44)
                 else:
                     seen_m2.add(aid)
                     self.assertEqual(entry.get("source"), "regenerated_m2_v7")
@@ -421,7 +427,8 @@ class ArtPipelineQATests(unittest.TestCase):
         self.assertEqual(seen_rep7, rep7)
         self.assertEqual(seen_m2, m2_expected)
         self.assertEqual(seen_keep, keep35_expected)
-        self.assertEqual(len(seen_rep7) + len(seen_m2) + len(seen_keep), 68)
+        self.assertEqual(seen_head_refit, {"otter"})
+        self.assertEqual(len(seen_rep7 | seen_m2 | seen_keep | seen_head_refit), 68)
 
     def test_clean_env_reproducibility_without_tmp_probe_dir(self) -> None:
         """
