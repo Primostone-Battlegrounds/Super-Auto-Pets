@@ -663,8 +663,9 @@ test('Shop dice, price exceptions and both battle trophies have independent nati
       assert.equal(turtleSoloControlPath(projection, 'shop', root + '/TopLeft'), null);
       assert.ok(turtleSoloControlPath(projection, 'battle', root + '/TopLeft'));
     }
-    assert.deepEqual(projection.nodes[die].size, [36, 36]);
-    assert.equal(projection.nodes[die].text.background, '#FFFEF8');
+    assert.deepEqual(projection.nodes[die].size, [144, 144]);
+    assert.deepEqual(projection.nodes[die].scale, [0.25, 0.25]);
+    assert.equal(projection.nodes[die].text.background, '#FFFFFF');
     assert.ok(turtleSoloControlPath(projection, 'shop', root + '/TopRight'));
     assert.equal(projection.nodes[root + '/CoinIcon'], undefined);
   }

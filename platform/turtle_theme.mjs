@@ -337,9 +337,12 @@ export function cupParts(name, x, y) {
 }
 
 export function shelfDie(name) {
-  return txt(name, [-30, 54], [36, 36], '●', 8, '#211D19', {
-    background: '#FFFEF8', minFontSize: 8, backgroundOpacity: 1,
-  });
+  return {
+    ...txt(name, [-30, 54], [144, 144], '●', 28, PALETTE.inkText, {
+      background: '#FFFFFF', minFontSize: 28, autoSize: false,
+    }),
+    scale: [0.25, 0.25],
+  };
 }
 
 export function shopShelfSign() {

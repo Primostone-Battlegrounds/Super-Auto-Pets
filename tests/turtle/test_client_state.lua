@@ -1166,7 +1166,6 @@ function tests.cp2b_almanac_leaderboard_settings_settlement()
         function n:SetVisible(v) self.visible = v end
         function n:SetActive(v) self.active = v end
         function n:SetAnchoredPosition(x, y) self.x, self.y = x, y end
-        function n:SetLocalScale(x, y) self.sx, self.sy = x, y end
         function n:SetSizeDelta(w, h) self.w, self.h = w, h end
         function n:SetImage() end
         return n
