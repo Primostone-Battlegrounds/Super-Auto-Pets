@@ -52,7 +52,7 @@ shop_ui.render(stage, pool, c:view_model())
 assert(stage:GetChild("ShopFront"):GetChild("FrontSign").text == "战斗")
 assert(c:request_battle())
 assert(c:select_team_name_word("prefix", 1) and c:select_team_name_word("suffix", 1) and c:confirm_team_name())
-local name = "圆滚滚纸飞机"
+local name = "圆滚滚的纸飞机"
 assert(c:view_model().team_name == name)
 
 for round = 1, 2 do
