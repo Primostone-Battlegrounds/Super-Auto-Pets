@@ -29,11 +29,10 @@ export function verifySecondaryNavigation(startSession, makeHelpers, simSession,
     simSession.stepPlay(session, 1 / 60);
     assert.equal(readText(overlay + 'ModalTitle'), '为你的战队命名');
     blockers.push({ mode, rolePath: overlay + 'ScrimHit', controlId: blocker.Id, authoredControlId: blocker.prefabIndex, x: 8, y: 8 });
-    click(overlay + 'BtnCycleComboHit');
     click(overlay + 'SettingsBody/ToggleSpeedHit');
     click(overlay + 'SettingsBody/ToggleTipsHit');
     assert.equal(readText(overlay + 'NamePreviewText'),
-      readText(overlay + 'SettingsBody/ToggleSpeedLabel') + readText(overlay + 'SettingsBody/ToggleTipsLabel'));
+      readText(overlay + 'SettingsBody/ToggleSpeedLabel') + '的' + readText(overlay + 'SettingsBody/ToggleTipsLabel'));
     click(overlay + 'NameCommitHit');
     useView('battle');
     finishBattleCurtain();

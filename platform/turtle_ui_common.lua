@@ -28,9 +28,10 @@ M.COORDS = {
     shop_ctx_left = {x = -116, y = -304, w = 216, h = 88},
     shop_ctx_right = {x = 116, y = -304, w = 216, h = 102},
     name_picker = {
-        words_x = {-416, 0, 416}, words_y = {94, -105}, word_size = {308, 96},
-        title = {0, 308, 360, 68}, cycle = {536, 308, 156, 52},
-        preview = {-478, -304, 292, 72}, cancel = {0, -304, 160, 58}, commit = {499, -304, 252, 102},
+        words_x = {-384, 0, 384}, words_y = {96, -101}, word_size = {288, 94},
+        title = {0, 319, 540, 64},
+        preview = {-306, -307, 550, 70}, commit = {491, -304, 238, 86},
+        shadow = {0, -43, 144, 50},
     },
     battle_player_x = {-109, -211, -314, -416, -518}, battle_enemy_x = {109, 211, 314, 416, 518}, battle_y = -120,
     battle_keys_x = {-232, -116, 0, 116, 232}, battle_keys_y = 303,
@@ -107,8 +108,8 @@ M.THEME = {
     name_suffix = "#008433",
     name_suffix_selected = "#7FC99B",
     name_selected_border = "#7E8082",
-    name_title_bg = "#263C4A",
-    name_preview_bg = "#101C0E",
+    name_title_ink = "#103764",
+    name_shadow = "#9A905A",
     dark_grass = "#192E0E",
     hud_pill_fill = "#FFFFFF",
     hud_pill_border = "#080000",
@@ -271,7 +272,7 @@ M.STRETCH_PLATES_OVERLAY = {
     "PetpediaFront/CodexGrid/DetailStatsBg",
     -- END SOLO SINGLE ROOT
     "BattleMenu/MenuBg", "BattleMenu/BtnBattleReplayBg", "BattleMenu/BtnBattleLobbyBg",
-    "Overlays/ModalPaper", "Overlays/ModalHeaderBg", "Overlays/NamePreviewBg",
+    "Overlays/ModalPaper", "Overlays/ModalHeaderBg", "Overlays/OverlayPlate8",
     "Overlays/OverlayPlate1", "Overlays/OverlayPlate2", "Overlays/OverlayPlate3",
     "Overlays/OverlayPlate4", "Overlays/OverlayPlate5", "Overlays/OverlayPlate6", "Overlays/OverlayPlate7",
 }
@@ -918,7 +919,7 @@ function M.shift_button_parts(parts, base, dy)
     return base
 end
 
-function M.get_button_parts(parent, prefix)
+function M.get_button_parts(parent, prefix, center_on_hit)
     local parts, overlay_plates = button_parts(parent, prefix), overlay_button_plates[prefix]
     if is_flat_double(parent, prefix) then
         parts.flat_prefix = prefix
@@ -936,10 +937,16 @@ function M.get_button_parts(parent, prefix)
         end
     end
     parts.parent = parent
+    local hit = center_on_hit and M.opt_child(parent, prefix .. "Hit")
+    if hit and hit.GetAnchoredPosition then
+        local x, y = hit:GetAnchoredPosition()
+        parts.scale_center = {x, y}
+    end
     if prefix == "BtnCtxAction" then
         local icon = M.opt_child(parent, "BtnSellCoin")
         if icon then parts[#parts + 1] = icon end
     end
+    parts.centered_count = #parts
     if overlay_plates then
         if overlay_plates.style and overlay_plates.owner == parent then parts.flat_prefix, parts.style = prefix, overlay_plates.style end
         for _, plate in ipairs(overlay_plates) do parts[#parts + 1] = plate end
@@ -948,8 +955,20 @@ function M.get_button_parts(parent, prefix)
 end
 
 function M.scale_button_parts(parts, sx, sy)
-    for _, node in ipairs(parts) do
+    local center = parts.scale_center
+    if center and not parts.scale_positions then parts.scale_positions = {} end
+    for i, node in ipairs(parts) do
         if node.alive ~= false then
+            -- Borrowed overlay plates can have a different parent and are scaled in place.
+            if center and i <= parts.centered_count and node.GetAnchoredPosition and node.SetAnchoredPosition then
+                local pos = parts.scale_positions[i]
+                if not pos then
+                    pos = {node:GetAnchoredPosition()}
+                    parts.scale_positions[i] = pos
+                end
+                node:SetAnchoredPosition(center[1] + (pos[1] - center[1]) * sx,
+                    center[2] + (pos[2] - center[2]) * sy)
+            end
             pcall(node.SetLocalScale, node, node == parts.mirrored_icon and -sx or sx, sy, 1)
         end
     end

@@ -921,7 +921,8 @@ local function cp2b_solo_eliminated_and_arena_standings_guard()
             seat.store.team[1].attack, seat.store.team[1].health = 1, 1
             click("ShopFront/BtnBattleHit")
             if app.team_name_picker() then
-                click("Overlays/BtnCycleComboHit")
+                click("Overlays/SettingsBody/ToggleSoundHit")
+                click("Overlays/SettingsBody/ToggleShakeHit")
                 click("Overlays/NameCommitHit")
             end
         elseif sc == "battle" then

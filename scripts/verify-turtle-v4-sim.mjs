@@ -412,7 +412,7 @@ function makeHelpers(session, resolveRole, useView, currentView) {
 
   const finishBattleCurtain = preserve => finishOpeningCurtain(session, simSession, findControl, preserve);
 
-  const startNamedBattle = (mode = 'arena', preserveOpening = false) => {
+  const startNamedBattle = async (mode = 'arena', preserveOpening = false, capture) => {
     const isServerDuel = mode === 'duel' || mode === 'friend_duel';
     const inboundStart = session.server.inbound().length;
     const readyMode = ({ name, values }) => {
@@ -422,17 +422,6 @@ function makeHelpers(session, resolveRole, useView, currentView) {
     const readyRequests = () => session.server.inbound().slice(inboundStart).filter(readyMode);
     const overlay = 'Stage2/Overlays/';
     click('Stage/ShopFront/BtnBattleHit');
-    if (!isServerDuel) {
-      assert.equal(readText(overlay + 'ModalTitle'), '为你的战队命名');
-      checkPaint(overlay + 'ModalTitle');
-      const battleRect = screenRect(findControl('Stage/ShopFront/BtnBattleHit'));
-      assert.notEqual(simSession.hitPlayControl(session, battleRect.cx, battleRect.cy)?.Id,
-        findControl('Stage/ShopFront/BtnBattleHit').Id, 'naming masks the old battle button');
-      click(overlay + 'BtnCloseHit');
-      assert.equal(readPaint()(overlay + 'ModalTitle'), null, 'cancelled naming title must stop painting');
-      checked('name_cancel', 'Stage/TopHud/RoundVal');
-      click('Stage/ShopFront/BtnBattleHit');
-    }
     assert.equal(findControl('Stage2/Overlays').visible, true, 'First battle must open the team name picker');
     assert.equal(findControl('Stage2/Overlays/Scrim').visible, false, 'Team naming keeps the scene undimmed');
     assert.equal(findControl('Stage2/Overlays/ModalPaper').visible, false, 'Word choices appear directly on the meadow scene');
@@ -442,12 +431,11 @@ function makeHelpers(session, resolveRole, useView, currentView) {
     assert.equal(simSession.hitPlayControl(session, battleRect.cx, battleRect.cy)?.Id, blocker.Id,
       'The original battle button location must hit the invisible blocker');
     assert.equal(readText(overlay + 'ModalTitle'), '为你的战队命名');
-    assert.equal(readText(overlay + 'BtnCloseLabel'), '再想想');
-    assert.equal(readText(overlay + 'BtnCycleComboLabel'), '换个组合');
-    assert.equal(findControl(overlay + 'BtnConfirmHit').active, false, 'Baton 2: BtnConfirm must stay inactive in TeamNamePicker');
-    const captionId = findControl(overlay + 'BtnConfirmLabel').Id;
-    assert.ok(simSession.playSnapshot(session, { paint: true }).paint.some(item => item.id === captionId),
-      'Naming suffix caption must paint without activating the shared confirmation hit');
+    for (const part of ['ModalHeaderBg', 'GuideBody', 'BtnCloseLabel', 'BtnConfirmLabel']) {
+      assert.equal(findControl(overlay + part).visible, false, part + ' must be hidden during naming');
+    }
+    assert.equal(findControl(overlay + 'BtnCloseHit').active, false);
+    assert.equal(readText(overlay + 'NamePreviewText'), '…的…');
     const readWords = controls => controls.map(control => readText(overlay + control + 'Label'));
     const prefixes = readWords(['SettingsBody/ToggleSound', 'SettingsBody/ToggleSpeed', 'SettingsBody/ToggleFlash']);
     const suffixes = readWords(['SettingsBody/ToggleShake', 'SettingsBody/ToggleTips', 'SettingsBody/ToggleExtra']);
@@ -458,12 +446,16 @@ function makeHelpers(session, resolveRole, useView, currentView) {
     const commit = findControl(overlay + 'NameCommitHit');
     const active = () => simSession.runtimeLayout(session).get(commit.Id)?.activeInHierarchy === true;
     assert.equal(active(), false);
+    if (capture) await capture('name', 'Naming before the first battle');
     click(overlay + 'SettingsBody/ToggleSoundHit');
     assert.equal(active(), false);
+    assert.equal(readText(overlay + 'NamePreviewText'), prefixes[0] + '的…');
+    checked('name_selection_guard', overlay + 'ModalTitle', overlay + 'NamePreviewText');
     click(overlay + 'SettingsBody/ToggleShakeHit');
-    const selected = prefixes[0] + suffixes[0];
+    const selected = prefixes[0] + '的' + suffixes[0];
     assert.equal(readText(overlay + 'NamePreviewText'), selected);
     if (!isServerDuel) checkPaint(overlay + 'NamePreviewText');
+    if (capture) await capture('name-selected', 'Naming with the prefix and suffix selected');
     assert.equal(readyRequests().length, 0, 'Naming must not send READY before confirmation');
     const commitRect = screenRect(commit);
     click(overlay + 'NameCommitHit');
@@ -720,7 +712,7 @@ async function verifySingleRootModes() {
         assert.equal(readText(overlay + 'BtnCloseLabel'), '×');
         assert.ok(paper < paintIndex(overlay + 'BtnCloseLabel'));
         for (let i = 1; i <= 8; i++) {
-          const rowPlate = overlay + (i === 8 ? 'NamePreviewBg' : `OverlayPlate${i}`);
+          const rowPlate = overlay + `OverlayPlate${i}`;
           const label = ranks + `Row${i}Text`;
           assert.equal(readText(ranks + `Row${i}Rank`), `#${i}`);
           const layer = paintIndex(rowPlate);
@@ -846,17 +838,7 @@ async function verifySingleRootModes() {
       click(overlay + 'BtnCloseHit');
       assert.equal(painted(overlay + 'ModalTitle'), null);
 
-      click(shop + 'BtnBattleHit');
-      assert.equal(readText(overlay + 'ModalTitle'), '为你的战队命名');
-      await capture('name', 'Naming before the first battle');
-      click(overlay + 'SettingsBody/ToggleSoundHit');
-      click(overlay + 'SettingsBody/ToggleShakeHit');
-      assert.equal(readText(overlay + 'NamePreviewText'), readText(overlay + 'SettingsBody/ToggleSoundLabel')
-        + readText(overlay + 'SettingsBody/ToggleShakeLabel'));
-      checkPaint(overlay + 'NamePreviewText');
-      await capture('name-selected', 'Naming with the prefix and suffix selected');
-      click(overlay + 'BtnCloseHit');
-      const name = startNamedBattle(mode, true);
+      const name = await startNamedBattle(mode, true, capture);
       checkOpeningKeys(session, simSession, findControl, screenRect, readPaint);
       waitPlayback(session, simSession, findControl);
       assert.equal(readText(battle + 'PlayerTag').trim(), name);
@@ -1226,7 +1208,7 @@ for (const cfg of friendDuel ? [
   }
 
   // Arena Battle with five playback keys and the real Arena HUD.
-  const arenaName = startNamedBattle('arena');
+  const arenaName = await startNamedBattle('arena');
   assert.equal(readText('Stage/BattleFront/PlayerTag').trim(), arenaName);
   assert.equal(readText('Stage/TopHud/WinsVal'), '0/10');
   assert.equal(findControl('Stage/BattleFront/EnemyHeartIcon').visible, false, 'Arena must NOT fabricate enemy lives');
@@ -1552,7 +1534,7 @@ for (const cfg of friendDuel ? [
   assertLifeRibbon(true);
   click('Stage/OfferFront/Offer1/Hit');
   click('Stage/TeamFront/Team1/Hit');
-  startNamedBattle('arena');
+  await startNamedBattle('arena');
   const { paint: freshBattlePaint } = simSession.playSnapshot(session, { paint: true });
   for (let i = 1; i <= 5; i++) {
     const heart = findControl(`Stage/Heart${i}`);
@@ -1740,7 +1722,7 @@ for (const cfg of friendDuel ? [
   assert.equal(findControl('Stage/ShopFront').visible, true, 'closing Petpedia must restore Solo Room shop');
 
   // Clicking Battle -> Name Picker -> IMMEDIATELY enters Battle with ZERO ready countdown & ZERO network signals!
-  const roomName = startNamedBattle('solo_room');
+  const roomName = await startNamedBattle('solo_room');
   assert.equal(findControl('Stage/BattleFront').visible, true, 'solo_room battle must start immediately with zero countdown');
   const tag = findControl('Stage/BattleFront/PlayerTag');
   assert.equal(tag.text.trim(), roomName, `solo_room Battle PlayerTag (${cfg.tag})`);
@@ -2160,7 +2142,7 @@ print(string.format(
 
   // Player 1 confirms team name and transmits AP_DuelRequest(action=1)
   simSession.setPlayView(session, 1);
-  const duelName = startNamedBattle('friend_duel');
+  const duelName = await startNamedBattle('friend_duel');
   const p1ReadyAct = session.server.inbound().filter(e => e.playerIndex === 1 && e.name === 'AP_DuelRequest' && e.values[0] === 1).at(-1);
   assert.ok(p1ReadyAct, 'P1 must transmit real AP_DuelRequest(action=1 ready)');
   const duelNext = p1ReadyAct.values[2] + 1;

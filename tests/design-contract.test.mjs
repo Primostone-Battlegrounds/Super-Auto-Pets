@@ -244,7 +244,8 @@ test('only the configured profile can freeze exact Owner-approved bytes', t => {
       layout: { source: 'platform/turtle_layout.mjs', profile: 'solo', mode: 'single-authored-root', rootCount: 1,
         auxiliaryMounts: 0, missingChild: 'nil', group1Nodes: 996, group2Nodes: 0 },
       flows: structuredClone(flows),
-      faults: { ...structuredClone(faults), 'FI-09': { ...faults['FI-09'], throws: 1 } },
+      faults: { ...structuredClone(faults), 'FI-09': { ...faults['FI-09'], throws: 1 },
+        'FI-12': { ...faults['FI-12'], throws: 1 } },
       metrics: { idleFrames: 120, idleRootReads: 0, crossRootCalls: 0, idleProjections: 0,
         rerollProjections: 1, maxListenersPerEvent: 1, cursorListenersAfterDestroy: 0 },
     }));

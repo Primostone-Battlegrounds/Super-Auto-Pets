@@ -196,7 +196,7 @@ local function build_mock_root()
 
     local ov_ch = {
         make_node("Scrim"), make_node("ScrimHit"), make_node("ModalPaper"), make_node("ModalHeaderBg"), make_node("ModalTitle"),
-        make_node("NamePreviewBg"), make_node("NamePreviewText"),
+        make_node("OverlayPlate8"), make_node("NamePreviewText"),
         make_node("SettingsBody", 0, 0, 0, 0, {
             make_node("ToggleSoundLabel"), make_node("ToggleSoundHit"),
             make_node("ToggleShakeLabel"), make_node("ToggleShakeHit"),
@@ -209,7 +209,6 @@ local function build_mock_root()
     }
     add_all(ov_ch, make_btn("BtnClose"))
     add_all(ov_ch, make_btn("BtnConfirm"))
-    add_all(ov_ch, make_btn("BtnCycleCombo"))
 
     local bf_ch = {
         make_node("PlayerSide"), make_node("EnemySide"),

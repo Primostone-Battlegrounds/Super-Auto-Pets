@@ -5,6 +5,7 @@ local formation = require("turtle_ui_formation")
 local results = require("turtle_ui_results")
 local markers = require("turtle_ui_markers")
 local petpedia = require("turtle_petpedia")
+local team_name = require("turtle_team_name")
 
 local M = {}
 local T = common.THEME
@@ -406,7 +407,7 @@ local function render_standings_table(stage, rows, opts)
             local stat_ink = opts.inline and badge_ink or name_ink
             local row_fill = r.is_self and C_ROW_SELF_SAP or (eliminated and C_ROW_OUT_SAP or C_ROW_ALIVE_SAP)
             if first then crown_y = y end
-            local plate = opt(panel, i == 8 and "NamePreviewBg" or "OverlayPlate" .. i)
+            local plate = opt(panel, "OverlayPlate" .. i)
             if plate then
                 set_rect(plate, 0, y, 574, 51)
                 common.set_plate_image(plate, common.ICON_ID.rounded_plate, row_fill)
@@ -1573,7 +1574,6 @@ local NAME_FILLS = {
 }
 local NAME_DISABLED = common.hex(T.shop_disabled_face)
 local NAME_DISABLED_INK = common.hex(T.shop_disabled_ink)
-local NAME_ACTION_INK = common.hex(T.shop_action_ink)
 local NAME_BATTLE_INK = common.hex(T.battle_ink)
 local NAME_WORD_INK = {[false] = C_PLATE_NATIVE, [true] = C_TEXT_INK}
 local NAME_BORDER_DARK = common.hex(T.hud_pill_border)
@@ -1583,13 +1583,15 @@ local SETTINGS_MORE_KEYS = {"ToggleSound", "ToggleShake", "ToggleFlash", "Toggle
 local SETTINGS_SPEED_KEYS = {"ToggleSound", "ToggleShake", "ToggleSpeed"}
 
 local function hide_overlay_plates(ov)
-    for _, prefix in ipairs({"BtnClose", "BtnConfirm", "NameCommit", "BtnCycleCombo", "ToggleExtra", "ToggleSound", "ToggleShake", "ToggleSpeed", "ToggleFlash", "ToggleTips"}) do
+    for _, prefix in ipairs({"BtnClose", "BtnConfirm", "NameCommit", "ToggleExtra", "ToggleSound", "ToggleShake", "ToggleSpeed", "ToggleFlash", "ToggleTips"}) do
         common.set_overlay_button_plates(prefix)
     end
     common.clear_flat_btn_state("NameCommit")
-    for i = 1, 7 do
+    for i = 1, 8 do
         ivis(opt(ov, "OverlayPlate" .. i), false)
     end
+    ivis(opt(ov, "OverlayActionRim"), false)
+    ivis(opt(ov, "OverlayActionLip"), false)
 end
 
 local function render_overlay_plate(ov, idx, x, y, w, h, fill, image_id)
@@ -1623,10 +1625,10 @@ end
 local function place_overlay_primary(ov, y, w, h, prefix, label)
     -- BEGIN SOLO SINGLE ROOT
     do
-        -- Settings rows and die pips own every numbered plate. The three name controls are idle.
-        local face = render_overlay_plate(ov, "NamePreviewBg", 0, y, w - 10, h - 10, C_ORANGE_FLAT, common.ICON_ID.rounded_plate_xs)
-        local rim = render_overlay_plate(ov, "BtnCycleComboIcon", 0, y, w + 2, h + 2, C_PLATE_NATIVE, common.ICON_ID.rounded_ring_lg)
-        local lip = render_overlay_plate(ov, "NameCommitIcon", 0, y, w - 4, h - 4, NAME_BORDER_DARK, common.ICON_ID.rounded_ring_md)
+        -- Settings rows and die pips use plates 1–7; plate 8 and the shared action edges form the back button.
+        local face = render_overlay_plate(ov, "OverlayPlate8", 0, y, w - 10, h - 10, C_ORANGE_FLAT, common.ICON_ID.rounded_plate_xs)
+        local rim = render_overlay_plate(ov, "OverlayActionRim", 0, y, w + 2, h + 2, C_PLATE_NATIVE, common.ICON_ID.rounded_ring_lg)
+        local lip = render_overlay_plate(ov, "OverlayActionLip", 0, y, w - 4, h - 4, NAME_BORDER_DARK, common.ICON_ID.rounded_ring_md)
         bind_modal_face(ov, prefix, label, rim, lip, face, C_ORANGE_FLAT, NAME_BATTLE_INK)
         return
     end
@@ -1676,14 +1678,15 @@ local function reset_overlay_geometry(ov, naming)
     local title = opt(ov, "ModalTitle")
     if title then
         pcall(function()
-            title.fontSize = naming and 34 or 26
+            title.fontSize = naming and 38 or 26
             title.enableOutline = false
         end)
     end
-    vis(opt(ov, "NamePreviewBg"), false)
     local ptxt = opt(ov, "NamePreviewText")
     if ptxt then
         pcall(function() ptxt.fontSize = 24 end)
+        local align = Enum and Enum.TextHorizontalAlignment
+        if align then ptxt.horizontalAlignment = naming and align.Left or align.Middle end
         vis(ptxt, false)
     end
     local guide = opt(ov, "GuideBody")
@@ -1692,16 +1695,15 @@ local function reset_overlay_geometry(ov, naming)
         guide.bgColor, guide.fontColor = C_CLEAR, C_TEXT_INK
         local horizontal = Enum and Enum.TextHorizontalAlignment
         local vertical = Enum and Enum.TextVerticalAlignment
-        if horizontal then guide.horizontalAlignment = naming and horizontal.Middle or horizontal.Left end
-        if vertical then guide.verticalAlignment = naming and vertical.Middle or vertical.Top end
+        if horizontal then guide.horizontalAlignment = horizontal.Left end
+        if vertical then guide.verticalAlignment = vertical.Top end
     end
-    common.set_btn_vis(ov, "BtnCycleCombo", false)
     size_button(ov, "BtnClose", 186, 48)
     size_button(ov, "BtnConfirm", 186, 48)
     common.set_btn_pos(ov, "BtnClose", 0, -164)
     common.set_btn_pos(ov, "BtnConfirm", 118, -164)
     local close_lbl = opt(ov, "BtnCloseLabel")
-    if close_lbl then pcall(function() close_lbl.fontSize = naming and 20 or 19 end) end
+    if close_lbl then pcall(function() close_lbl.fontSize = 19 end) end
     local commit_lbl = opt(ov, "NameCommitLabel")
     if commit_lbl then pcall(function() commit_lbl.fontSize = naming and 40 or 21 end) end
     local sb = opt(ov, "SettingsBody")
@@ -1714,7 +1716,7 @@ local function reset_overlay_geometry(ov, naming)
                 local lbl = opt(sb, key .. "Label")
                 if lbl then
                     pcall(function()
-                        lbl.fontSize = naming and 34 or 17
+                        lbl.fontSize = naming and 32 or 17
                         lbl.enableOutline = false
                     end)
                 end
@@ -1812,6 +1814,8 @@ local function prepare_naming_border_holder(stage)
         ivis(opt(tbl, p .. "Text"), false)
         ivis(opt(tbl, p .. "Life"), false)
         ivis(opt(tbl, p .. "Wins"), false)
+        ivis(opt(tbl, p .. "Heart"), false)
+        ivis(opt(tbl, p .. "Trophy"), false)
     end
     return tbl
 end
@@ -1819,101 +1823,71 @@ end
 local function render_team_name(stage, ov, picker, busy)
     reset_overlay_geometry(ov, true)
     hide_overlay_plates(ov)
-    ivis(opt(ov, "ModalPaper"), false)
+    for _, name in ipairs({"ModalPaper", "ModalHeaderBg", "GuideBody"}) do ivis(opt(ov, name), false) end
+    common.set_btn_vis(ov, "BtnClose", false)
+    common.set_btn_vis(ov, "BtnConfirm", false)
+
     local g = common.COORDS.name_picker
     local title = ov:GetChild("ModalTitle")
-    local hbg = opt(ov, "ModalHeaderBg")
     set_rect(title, table.unpack(g.title))
-    if hbg then
-        set_rect(hbg, table.unpack(g.title))
-        common.set_plate_image(hbg, common.ICON_ID.rounded_plate_md, C_PARCHMENT)
-        ivis(hbg, true)
-    end
     common.set_ui_text(title, "为你的战队命名", "title")
-    title.fontColor = C_TEXT_INK
+    title.fontColor = common.hex(T.name_title_ink)
 
     local sb = ov:GetChild("SettingsBody")
     vis(sb, true)
-    local can_edit = (not busy) and (picker.submission == nil)
-    local cyc_lbl = name_button(ov, "BtnCycleCombo", g.cycle, "换个组合", can_edit)
-    local cyc_icon = opt(ov, "BtnCycleComboIcon")
-    local cycle_ink = can_edit and NAME_ACTION_INK or NAME_DISABLED_INK
-    cyc_lbl.bgColor, cyc_lbl.fontColor = can_edit and C_SEC_CREAM or NAME_DISABLED, cycle_ink
-    if cyc_icon then
-        set_rect(cyc_icon, g.cycle[1] - 54, g.cycle[2], 18, 18)
-        common.set_plate_image(cyc_icon, 100193, cycle_ink)
-    end
-
+    local can_edit = not busy and picker.submission == nil
     local tbl = prepare_naming_border_holder(stage)
-    -- Seven word/submit buttons borrow rows 1–7. The final row outlines both utility controls.
-    local function outline_utility(key, slot, rect)
-        local rim = opt(tbl, slot)
-        if not rim then return end
-        set_rect(rim, rect[1], rect[2], rect[3] + 4, rect[4] + 4)
-        common.set_plate_image(rim, common.ICON_ID.rounded_ring_md, NAME_BORDER_DARK)
-        ivis(rim, true)
-        common.set_overlay_button_plates(key, {rim})
-    end
-    outline_utility("BtnCycleCombo", "Row8Heart", g.cycle)
-
-    common.set_btn_vis(ov, "BtnConfirm", false)
-    local headers = {ov:GetChild("GuideBody"), ov:GetChild("BtnConfirmLabel")}
+    local bases = opt(stage, "UnitBases")
+    if bases then vis(bases, true) end
     local choices = {picker.prefixes, picker.suffixes}
     local selection = {picker.prefixId, picker.suffixId}
-    local tags = {"选择前缀（3 选 1）", "选择后缀（3 选 1）"}
     local width, height = table.unpack(g.word_size)
+    local dx, dy, sw, sh = table.unpack(g.shadow)
     for row, keys in ipairs(NAME_WORDS) do
         local y = g.words_y[row]
-        local head = headers[row]
-        set_rect(head, g.words_x[1] - 44, y + 73, 220, 34)
-        head.bgColor, head.fontColor = C_CARD_IDLE, C_TEXT_INK
-        common.set_ui_text(head, tags[row], "title")
-        vis(head, true)
         for column, key in ipairs(keys) do
+            local index = (row - 1) * 3 + column
             local x, word = g.words_x[column], choices[row][column]
             local selected = word.id == selection[row]
             local fill = NAME_FILLS[row][selected and 2 or 1]
             local border = selected and NAME_BORDER_SEL or NAME_BORDER_DARK
             local lbl = name_button(sb, key, {x, y, width, height}, word.text, can_edit)
-            pcall(function() lbl.enableOutline = selected end)
-            place_naming_double_btn(ov, tbl, (row - 1) * 3 + column, x, y, width, height, lbl,
-                fill, border, NAME_WORD_INK[selected], key)
+            place_naming_double_btn(ov, tbl, index, x, y, width, height, lbl, fill, border, NAME_WORD_INK[selected], key)
+            -- The shop's oval pads sit below overlay chrome and are idle during naming.
+            local shadow = opt(bases, index == 6 and "FoodFrame1" or "OfferFrame" .. index)
+            if shadow then
+                set_rect(shadow, x + dx, y + dy, sw, sh)
+                shadow.imageColor = common.hex(T.name_shadow)
+                ivis(shadow, true)
+            end
+        end
+    end
+    if bases then
+        for _, name in ipairs({"TeamPad1", "TeamPad2", "TeamPad3", "TeamPad4", "TeamPad5", "FoodFrame2", "RewardFrame"}) do
+            ivis(opt(bases, name), false)
         end
     end
 
-    local pbg = opt(ov, "NamePreviewBg")
     local ptxt = opt(ov, "NamePreviewText")
-    local px, py, pw, ph = table.unpack(g.preview)
-    if pbg then
-        set_rect(pbg, px, py, pw, ph)
-        common.set_plate_image(pbg, common.ICON_ID.rounded_plate_md, C_PARCHMENT)
-        vis(pbg, true)
-    end
     if ptxt then
-        set_rect(ptxt, px, py, pw - 16, ph - 6)
-        pcall(function() ptxt.fontSize = picker.preview and 28 or 21 end)
-        common.set_ui_text(ptxt, picker.preview or (picker.timed and "超时沿用席位名" or "请选择前缀与后缀"), "title")
-        ptxt.bgColor, ptxt.fontColor = C_CLEAR, picker.preview and C_TEXT_INK or C_TEXT_MUTED
+        set_rect(ptxt, table.unpack(g.preview))
+        ptxt.fontSize, ptxt.bgColor, ptxt.fontColor = 42, C_CLEAR, C_PLATE_NATIVE
+        common.set_ui_text(ptxt, team_name.preview(picker.prefixId, picker.suffixId), "title")
         vis(ptxt, true)
     end
 
-    local close_lbl = name_button(ov, "BtnClose", g.cancel, "再想想", can_edit)
-    outline_utility("BtnClose", "Row8Trophy", g.cancel)
-    close_lbl.bgColor, close_lbl.fontColor = can_edit and C_SEC_CREAM or NAME_DISABLED, cycle_ink
     local available = picker.preview ~= nil and not busy
     local label = busy and "等待确认…" or ((picker.retry or picker.submission) and "重试" or "确认")
     local commit = name_button(ov, "NameCommit", g.commit, label, available)
     local x, y, w, h = table.unpack(g.commit)
-    set_rect(commit, x, y - 1, w - 24, h - 12)
-    pcall(function() commit.fontSize = busy and 26 or 40 end)
-    local commit_ink = available and NAME_BATTLE_INK or NAME_DISABLED_INK
-    ivis(opt(ov, "NameCommitIcon"), false)
-    local plate7, rim7, lip7 = place_naming_double_btn(ov, tbl, 7, x, y, w, h, commit,
+    set_rect(commit, x, y, w - 16, h - 8)
+    commit.fontSize = busy and 26 or 38
+    local ink = available and NAME_BATTLE_INK or NAME_DISABLED_INK
+    local plate, rim, lip = place_naming_double_btn(ov, tbl, 7, x, y, w, h, commit,
         available and C_ORANGE_FLAT or NAME_DISABLED,
-        available and NAME_BORDER_DARK or NAME_BORDER_DIS,
-        commit_ink, "NameCommit")
+        available and NAME_BORDER_DARK or NAME_BORDER_DIS, ink, "NameCommit")
     common.set_flat_btn_state("NameCommit", available and {
-        fill = C_ORANGE_FLAT, ink = commit_ink, bg = plate7, rim = rim7, lip = lip7, lbl = commit, skip_icon = true,
+        fill = C_ORANGE_FLAT, ink = ink, bg = plate, rim = rim, lip = lip, lbl = commit, skip_icon = true,
     } or nil)
 end
 
@@ -2083,7 +2057,7 @@ function M.render_overlays(stage, vm, standings_open, online_lb)
                     local ink = act and C_PRIMARY_INK or C_TEXT_INK
                     local plate
                     -- BEGIN SOLO SINGLE ROOT
-                    plate, ink = i + 1, act and NAME_ACTION_INK or C_TEXT_INK
+                    plate, ink = i + 1, act and C_PRIMARY_INK or C_TEXT_INK
                     -- END SOLO SINGLE ROOT
                     place_overlay_plate(ov, plate, x, 39, 56, 48, lbl, bg, ink, key)
                 end
@@ -2159,10 +2133,10 @@ end
 local function open_phase_overlay(ov)
     hide_overlay_plates(ov)
     for _, name in ipairs({"Scrim", "ModalPaper", "ModalHeaderBg", "ModalTitle", "GuideBody",
-        "SettingsBody", "NamePreviewBg", "NamePreviewText"}) do
+        "SettingsBody", "NamePreviewText"}) do
         ivis(opt(ov, name), false)
     end
-    for _, button in ipairs({"BtnCycleCombo", "NameCommit", "BtnClose", "BtnConfirm"}) do
+    for _, button in ipairs({"NameCommit", "BtnClose", "BtnConfirm"}) do
         common.set_btn_vis(ov, button, false)
     end
     show_phase_blocker(ov)
@@ -2346,7 +2320,7 @@ function M.wire_overlay_hits(stage, hooks)
     end
     -- END SOLO SINGLE ROOT
 
-    -- Overlays (Scrim, Confirm/Close DOWN guards, NameCommit, CycleCombo, 6 Word/Settings slots)
+    -- Overlays (Scrim, Confirm/Close DOWN guards, NameCommit and 6 Word/Settings slots)
     for _, hit in ipairs({
         {"Overlays/ScrimHit", CLICK, hooks.on_scrim_click},
         {"Overlays/BtnConfirmHit", DOWN, hooks.on_confirm_down},
@@ -2355,7 +2329,6 @@ function M.wire_overlay_hits(stage, hooks)
         bind_ev(common.find_overlay_child(stage, hit[1]), hit[2], hit[3], hit[1])
     end
     click("Overlays/NameCommitHit", nil, hooks.on_name_commit)
-    click("Overlays/BtnCycleComboHit", nil, hooks.on_name_cycle)
     click("Overlays/SettingsBody/ToggleSoundHit", hooks.on_toggle_sound, hooks.on_name_word("prefix", 1))
     click("Overlays/SettingsBody/ToggleShakeHit", hooks.on_toggle_shake, hooks.on_name_word("suffix", 1))
     click("Overlays/SettingsBody/ToggleFlashHit", hooks.on_toggle_flash, hooks.on_name_word("prefix", 3))
