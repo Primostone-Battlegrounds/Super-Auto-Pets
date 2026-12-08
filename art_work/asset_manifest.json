@@ -1364,13 +1364,14 @@
       "review_status": "m2_visual_verified_keep",
       "fitted_json_sha256": null,
       "calibration": {
-        "work_item": "TASK-67",
-        "defect": "ART-01",
-        "base_revision": "3adc427fae06a113948a26f6edf7368146ccc432",
+        "work_item": "TASK-79",
+        "defect": "otter_crown_and_ear_transition",
+        "base_revision": "6eb7988a52892cffd76c5f29a936bd0a4cdc1d3b",
         "method": "production_lua_calibration",
+        "previous_work_item": "TASK-67",
         "legacy_layer_count": 44,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "e76bd8a8a6046cff2d62af5707d975fc077c9cd3d3144574b5468baa86dec150"
+        "lua_portrait_sha256": "8a8887d6313c5bc0689490bd59a443d5a5263de5fc4f520ba09401c500b45a4d"
       }
     },
     "pet.ox": {
