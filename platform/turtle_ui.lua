@@ -687,7 +687,11 @@ local function project(vm)
             scrim:SetAnchoredPosition(0, 0); scrim:SetSizeDelta(1760, 760)
             common.set_vis(scrim, true)
         end
-        ui_overlays.render_petpedia(stage, pool, vm)
+        ui_overlays.render_petpedia(stage, pool, vm
+            -- BEGIN SOLO SINGLE ROOT
+            , single_root and client_pkg.solo_projection.compendium
+            -- END SOLO SINGLE ROOT
+        )
     end
 
     update_confirm_hit(ui_overlays.render_overlays(stage, vm, standings_open, online_ctl and online_ctl.lobby_view() or nil))
@@ -1578,6 +1582,13 @@ local function wire_overlay_stage()
         end,
         on_return_lobby = request_return_to_lobby,
         on_codex_close = function() app.close_petpedia() end,
+        -- BEGIN SOLO SINGLE ROOT
+        on_compendium_section = single_root and function(section)
+            reset_press_pops()
+            return app.select_compendium_section(section)
+        end,
+        on_compendium_slot = single_root and app.select_compendium_slot,
+        -- END SOLO SINGLE ROOT
         on_codex_tab = function(category)
             app.set_petpedia_filter({category = category, clear_tier = true, page = 1})
         end,
@@ -1755,11 +1766,7 @@ local function wire_all()
     local function open_codex()
         if require_overlay("petpedia", true) then
             standings_open = false
-            app.open_petpedia({category = "all", clear_tier = true, page_size = 10, page = 1,
-                -- BEGIN SOLO SINGLE ROOT
-                tier_rows = single_root ~= nil,
-                -- END SOLO SINGLE ROOT
-            })
+            app.open_petpedia({category = "all", clear_tier = true, page_size = 10, page = 1})
         end
     end
     on_click("LobbyFront/BtnCodexHit", open_codex)
@@ -1903,7 +1910,12 @@ function OnStart()
     print("AUTO_PETS_LOBBY client_start")
     safe_call("OnStart:9slice", function() common.apply_9slice_plates(stage, common.get_overlay_stage(stage)) end)
     local seed = math.tointeger(script:GetParam("seed")) or 7
-    app = client_pkg.create_client({seed = seed, auto_enter_settlement = true, friend_duel = friend_duel})
+    app = client_pkg.create_client({
+        seed = seed, auto_enter_settlement = true, friend_duel = friend_duel,
+        -- BEGIN SOLO SINGLE ROOT
+        solo_compendium = single_root ~= nil,
+        -- END SOLO SINGLE ROOT
+    })
     raw_client = app.raw
     pool, audio = common.new_portrait_pool(stage, raw_client.art), common.new_audio()
     last_bgm_enabled, last_bgm_track = nil, nil

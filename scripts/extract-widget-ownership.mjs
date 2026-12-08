@@ -206,7 +206,7 @@ function getMutualExclusionGroups(physicalPath, mappedRoles) {
     groups.push('MX_MODAL_SCRIM (settlement_backdrop | petpedia_backdrop | tier_unlock_backdrop)');
   }
   if (physicalPath.startsWith('Stage/PortraitPool/')) {
-    groups.push('MX_PORTRAIT_POOL_BESTFIT (lobby_parade | shop_13slots | battle_5v5_plus_ghosts | settlement_team | petpedia_12cards_plus_hero | tier_unlock_pets)');
+    groups.push('MX_PORTRAIT_POOL_BESTFIT (lobby_parade | shop_13slots | battle_5v5_plus_ghosts | settlement_team | petpedia_10pets_plus_hero | tier_unlock_pets)');
   }
   if (mappedRoles.some(r => r.role === 'Stage/LobbyFront/BtnArenaShine')) {
     groups.push('MX_LOBBY_SHINE_BORROW (BtnArena | BtnContinue)');
@@ -863,9 +863,6 @@ function evaluateReclamationScenarios(projection, bankCapacities, soloTotalContr
   const topHudCodexShineInShop = projection.views.shop.banks[1].includes('Stage/TopHud/BtnCodexShine');
   const topHudCodexShineInBattle = projection.views.battle.banks[1].includes('Stage/TopHud/BtnCodexShine');
 
-  // Verify Scenario: dropping RowHead1..4 in Petpedia (4 logical texts)
-  const petpediaRowHeads = projection.views.petpedia.banks.flat().filter(r => /RowHead[1-4]$/.test(r));
-
   // Programmatically simulate candidate BANK_CAPACITIES against all 5 views (read-only)
   const simulateBankCaps = (caps, dropRoles = [], extraShopBank7Images = 0) => {
     const testNodes = { ...projection.nodes };
@@ -1009,8 +1006,6 @@ function evaluateReclamationScenarios(projection, bankCapacities, soloTotalContr
       topHudCodexShinePresentInShopBank2: topHudCodexShineInShop,
       topHudCodexShinePresentInBattleBank2: topHudCodexShineInBattle,
       removingTopHudCodexShineFreesPageBank2ImageCap: topHudCodexShineInShop && topHudCodexShineInBattle,
-      petpediaRowHeadsPresent: petpediaRowHeads,
-      petpediaRowHeadsAlwaysHiddenInSolo: 'platform/turtle_ui_overlays.lua (if ped.unlock_rounds / ped.tier_rows -> ivis(rh, false))',
       verifiedRebalanceOptions,
     },
   };
@@ -1398,7 +1393,7 @@ function main() {
 
   console.log('=== Widget Ownership Extraction Complete ===');
   console.log(`Output: ${outPath}`);
-  console.log(`Total physical controls: ${widgets.length} / ${SOLO_WIDGET_BUDGET_CAP} (official group limit)${candidateBuild ? ` (BUILD.json match: ${buildCrossCheck.matchesBuildJson})` : ''}`);
+  console.log(`Total physical controls: ${widgets.length} / ${SOLO_WIDGET_BUDGET_CAP} (production budget)${candidateBuild ? ` (BUILD.json match: ${buildCrossCheck.matchesBuildJson})` : ''}`);
   console.log(`Max direct children: ${soloMetrics.maxChildren} / ${MAX_DIRECT_CHILDREN}`);
   console.log('Derived BANK_CAPACITIES:', JSON.stringify(bankCapacities));
   console.log('By kind:', output.summary.byKind);

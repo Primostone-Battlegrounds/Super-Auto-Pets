@@ -326,6 +326,150 @@ local function get_index(index)
     return default_index
 end
 
+-- BEGIN SOLO SINGLE ROOT
+local FOOD_PAGE_SIZE = 5
+local GENERATED_FOODS_BY_SOURCE = {
+    pigeon = {"bread_crumbs"},
+    worm = {"better_apple", "best_apple"},
+    cow = {"milk", "chocolate_milk", "better_milk", "better_chocolate_milk", "best_milk", "best_chocolate_milk"},
+}
+local NON_SHOP_PERK_SOURCE = {peanut = "scorpion", coconut = "gorilla"}
+
+function petpedia.compendiumEntryId(entry)
+    return entry.art_kind .. ":" .. entry.id
+end
+
+function petpedia.buildCompendiumIndex(entries)
+    local byId, sections, linkedByPet = {}, {special = {pets = {}, foods = {}}}, {}
+    for tier, unlockRound in ipairs(TIER_OPEN_ROUNDS) do
+        sections["tier_" .. tier] = {tier = tier, unlockRound = unlockRound, pets = {}, foods = {}}
+    end
+    entries = entries or get_index().all
+    for _, entry in ipairs(entries) do
+        local key = petpedia.compendiumEntryId(entry)
+        assert(not byId[key], "duplicate compendium entry " .. key)
+        byId[key] = entry
+    end
+    local generated, attachedPerks = {}, {}
+    for sourceId, foodIds in pairs(GENERATED_FOODS_BY_SOURCE) do
+        local key, linked = "pet:" .. sourceId, {}
+        if byId[key] then
+            for _, id in ipairs(foodIds) do
+                local food = byId["food:" .. id]
+                if food and food.generated then
+                    linked[#linked + 1] = food
+                    generated[id] = true
+                end
+            end
+            linkedByPet[key] = linked
+        end
+    end
+    for _, entry in ipairs(entries) do
+        if entry.kind == "pet" then
+            local section = assert(sections["tier_" .. entry.tier], "invalid shop pet tier for " .. entry.id)
+            section.pets[#section.pets + 1] = entry
+        elseif entry.kind == "token" or entry.kind == "rare" then
+            local pets = sections.special.pets
+            pets[#pets + 1] = entry
+        elseif entry.kind == "food" then
+            if entry.generated then
+                assert(generated[entry.id], "missing source for generated food " .. entry.id)
+            else
+                local section = assert(sections["tier_" .. entry.tier], "invalid shop food tier for " .. entry.id)
+                local linked = entry.perk and assert(byId["perk:" .. entry.perk], "unknown food perk " .. entry.perk)
+                section.foods[#section.foods + 1] = {entry = entry, linkedPerk = linked}
+                if linked then attachedPerks[linked.id] = true end
+            end
+        else
+            assert(entry.kind == "perk", "unknown compendium entry kind " .. entry.kind)
+        end
+    end
+    for _, entry in ipairs(entries) do
+        if entry.kind == "perk" and not attachedPerks[entry.id] then
+            local source = byId["pet:" .. (NON_SHOP_PERK_SOURCE[entry.id] or "")]
+            local tier = source and source.tier or entry.tier
+            local section = assert(sections["tier_" .. tier], "missing display tier for standalone perk " .. entry.id)
+            section.foods[#section.foods + 1] = {entry = entry, sourcePet = source}
+        end
+    end
+    for _, section in pairs(sections) do
+        section.foodTotalPages = math.max(1, (#section.foods + FOOD_PAGE_SIZE - 1) // FOOD_PAGE_SIZE)
+    end
+    return {byId = byId, sections = sections, linkedByPet = linkedByPet}
+end
+
+local function firstSectionEntry(section)
+    local entry = section.pets[1] or (section.foods[1] and section.foods[1].entry)
+    return entry and petpedia.compendiumEntryId(entry)
+end
+
+function petpedia.newCompendiumState(index)
+    return {activeSection = "tier_1", foodSubPage = 1, selectedEntryId = firstSectionEntry(index.sections.tier_1)}
+end
+
+function petpedia.selectSection(index, state, id)
+    local section = index.sections[id]
+    if not section then return false end
+    if state.activeSection ~= id then
+        state.activeSection, state.foodSubPage, state.selectedEntryId = id, 1, firstSectionEntry(section)
+    end
+    return true
+end
+
+local function foodPageBounds(section, page)
+    local first = (page - 1) * FOOD_PAGE_SIZE + 1
+    return first, math.min(first + FOOD_PAGE_SIZE - 1, #section.foods)
+end
+
+local function selectedPageFood(section, page, id)
+    local first, last = foodPageBounds(section, page)
+    for slot = first, last do
+        local item = section.foods[slot]
+        if petpedia.compendiumEntryId(item.entry) == id then return item end
+    end
+end
+
+function petpedia.setFoodSubPage(index, state, delta)
+    local section = index.sections[state.activeSection]
+    local oldPage = state.foodSubPage
+    local page = math.max(1, math.min(section.foodTotalPages, oldPage + (math.tointeger(delta) or 0)))
+    if page == oldPage then return false end
+    if selectedPageFood(section, oldPage, state.selectedEntryId) then
+        local first = foodPageBounds(section, page)
+        state.selectedEntryId = petpedia.compendiumEntryId(section.foods[first].entry)
+    end
+    state.foodSubPage = page
+    return true
+end
+
+function petpedia.selectEntry(index, state, id)
+    local section = index.sections[state.activeSection]
+    for _, entry in ipairs(section.pets) do
+        if petpedia.compendiumEntryId(entry) == id then
+            state.selectedEntryId = id
+            return true
+        end
+    end
+    if not selectedPageFood(section, state.foodSubPage, id) then return false end
+    state.selectedEntryId = id
+    return true
+end
+
+function petpedia.getSectionSlice(index, state)
+    local section = index.sections[state.activeSection]
+    local foods = {}
+    local first, last = foodPageBounds(section, state.foodSubPage)
+    for slot = first, last do foods[#foods + 1] = section.foods[slot] end
+    return {
+        activeSection = state.activeSection, sectionTier = section.tier, unlockRound = section.unlockRound,
+        pets = section.pets, foods = foods, foodSubPage = state.foodSubPage, foodTotalPages = section.foodTotalPages,
+        selectedEntryId = state.selectedEntryId, selectedEntry = index.byId[state.selectedEntryId],
+        selectedFood = selectedPageFood(section, state.foodSubPage, state.selectedEntryId),
+        linkedEntries = index.linkedByPet[state.selectedEntryId],
+    }
+end
+-- END SOLO SINGLE ROOT
+
 function petpedia.get(id, kind, index)
     if not id then return nil end
     local idx = get_index(index)

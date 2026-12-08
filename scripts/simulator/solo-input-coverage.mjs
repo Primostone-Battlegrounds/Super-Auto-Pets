@@ -8,7 +8,7 @@ export function soloInputCoverage(clickedRoles, blockers) {
     for (const node of nodes) {
       const path = parent + node.name;
       if (node.kind === 'cursorArea' && path !== blocker) {
-        const roles = /\/Hit$|\/CardHit\d+$/.test(path) ? content : commands;
+        const roles = /\/Hit$|\/(?:Card|Food)Hit\d+$/.test(path) ? content : commands;
         roles.push(path);
       }
       if (node.children) collect(node.children, path + '/');

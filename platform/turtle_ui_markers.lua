@@ -62,7 +62,7 @@ local SHELF_DICE = {
     table.concat({pair, pair, pair}, "\n"),
 }
 
-local function paint_shelf_die(die, tier)
+function M.paint_shelf_die(die, tier)
     die.text = SHELF_DICE[tonumber(tier)] or SHELF_DICE[1]
     ivis(die, true)
 end
@@ -80,7 +80,7 @@ end
 function M.price(lbl, coin_ico, cost, is_coach, die, tier, colors)
     local n = tonumber(cost) or shelf_price
     if die then
-        paint_shelf_die(die, tier)
+        M.paint_shelf_die(die, tier)
         if lbl then
             -- The exception label is also the die rim. Its left edge stays in
             -- place when the label extends right to display the actual price.
