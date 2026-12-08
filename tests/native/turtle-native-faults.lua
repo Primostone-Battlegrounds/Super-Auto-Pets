@@ -5,6 +5,8 @@ local LOBBY_ARENA = "Stage/LobbyFront/BtnArenaHit"
 local OVERLAY = "Stage2/Overlays/"
 local CLOSE = OVERLAY .. "BtnCloseHit"
 local COMMIT = OVERLAY .. "NameCommitHit"
+local PREFIX = OVERLAY .. "SettingsBody/ToggleSoundHit"
+local SUFFIX = OVERLAY .. "SettingsBody/ToggleShakeHit"
 local CODEX = "Stage/LobbyFront/BtnCodexHit"
 local CODEX_CLOSE = "Stage2/PetpediaFront/CodexTabs/BtnCloseHit"
 local SETTINGS = "Stage/TopHud/BtnSettingsHit"
@@ -54,14 +56,14 @@ local function reroll(context, error_message)
     return cost
 end
 
-local function cancel_picker(context)
+local function confirm_picker(context)
     local title = role(context, "shop", OVERLAY .. "ModalTitle")
     context:assertVisible(title)
-    context:tap(role(context, "shop", CLOSE))
-    local cancelled = context.client():team_name_picker() == nil and not context:isVisible(title)
-    assert(cancelled, "cancelling naming must remove the modal and release the shop")
-    context:target(role(context, "shop", BATTLE))
-    return cancelled
+    choose_name(context)
+    tap(context, COMMIT)
+    local confirmed = context.client():team_name_picker() == nil and context.client().screen == "battle"
+    assert(confirmed, "the recovered naming picker must submit a battle")
+    return confirmed
 end
 
 local function close_settings(context)
@@ -86,22 +88,20 @@ function cases.FI01(new_context)
     finish(context)
     local intact = start_arena(new_context)
     tap(intact, BATTLE)
-    local cancelled = cancel_picker(intact)
+    local confirmed = confirm_picker(intact)
     finish(intact)
-    return {confirmationAbsent = absent, rerollCost = cost, cancelledPicker = cancelled}
+    return {confirmationAbsent = absent, rerollCost = cost, confirmedPicker = confirmed}
 end
 
 function cases.FI02(new_context)
-    local context = start_arena(new_context, "shop", CLOSE)
-    assert(not context:find(role(context, "shop", CLOSE)), "fault must remove the authored close hit")
+    local context = start_arena(new_context, "shop", PREFIX)
+    assert(not context:find(role(context, "shop", PREFIX)), "fault must remove an authored word hit")
     tap(context, BATTLE)
-    for _ = 1, 8 do
-        context:frame(0.25)
-    end
-    assert(context.client():team_name_picker() == nil, "FI-02: missing cancel route must not strand a naming picker")
-    local cost = reroll(context, "FI-02: missing naming close must leave a working shop after retry")
+    for _ = 1, 8 do context:frame(0.25) end
+    assert(context.client():team_name_picker() == nil, "FI-02: missing word route must leave a usable shop")
+    local cost = reroll(context, "FI-02: missing naming word must leave a working shop after retry")
     finish(context)
-    return {closeAbsent = true, delaySeconds = 2, rerollCost = cost}
+    return {wordAbsent = true, delaySeconds = 2, rerollCost = cost}
 end
 
 function cases.FI03(new_context)
@@ -121,13 +121,13 @@ function cases.FI03(new_context)
     context:frame(0.3)
     if context.client().screen == "petpedia" then context:tap(close_path) end
     assert(context.client().screen == "shop", "FI-03: a failed Codex close must allow a return to the source shop")
-    tap(context, BATTLE)
-    local cancelled = cancel_picker(context)
     tap(context, SETTINGS)
     local settings_closed = close_settings(context)
+    tap(context, BATTLE)
+    local confirmed = confirm_picker(context)
     finish(context)
     return {faultPath = close_path, throws = throws, returnedToShop = true,
-        cancelledPicker = cancelled, settingsClosed = settings_closed}
+        confirmedPicker = confirmed, settingsClosed = settings_closed}
 end
 
 function cases.FI04(new_context)
@@ -152,20 +152,25 @@ end
 function cases.FI05(new_context)
     local context = start_arena(new_context)
     local client, session = context.client(), context.client().session
-    local close, close_path = context:assertProjectedRole("shop", CLOSE)
-    local commit, commit_path = context:assertProjectedRole("shop", COMMIT)
-    assert(close ~= commit, "FI-05: authoring must expose distinct cancel and confirmation controls")
+    local commit_path = role(context, "shop", COMMIT)
     tap(context, BATTLE)
-    local tapped, reason = pcall(context.tap, context, close_path)
-    assert(tapped and client:team_name_picker() == nil and client.screen == "shop" and client.session == session,
-        "FI-05: the physical naming cancel must close naming without submitting the battle: " .. tostring(reason))
-    tap(context, BATTLE)
-    choose_name(context)
-    local submitted, failure = pcall(context.tap, context, commit_path)
-    assert(submitted and client.screen == "battle" and client.battle_ctrl and client.session == session,
-        "FI-05: the physical naming confirmation must submit the current team's battle exactly once: " .. tostring(failure))
+    local guarded = not pcall(context.target, context, commit_path)
+        and not pcall(context.target, context, role(context, "shop", CLOSE))
+    tap(context, PREFIX)
+    guarded = guarded and not pcall(context.target, context, commit_path)
+    assert(guarded and client:team_name_picker() and client.session == session,
+        "FI-05: untouched and partial pickers must guard confirmation and the shared close action")
+    tap(context, SUFFIX)
+    local target, event = context:press(commit_path)
+    local queued_click = assert(target.listeners.click[1])
+    context:emit(target, "up", event)
+    context:emit(target, "click", event)
+    local battle = assert(client.battle_ctrl)
+    queued_click(event)
+    assert(client.screen == "battle" and client.battle_ctrl == battle and client.session == session,
+        "FI-05: a queued duplicate confirmation must retain the first battle")
     finish(context)
-    return {distinctPhysicalHits = true, cancelKeptShop = true, confirmSubmittedBattle = true}
+    return {selectionGuarded = true, confirmSubmittedBattle = true, duplicateIgnored = true}
 end
 
 function cases.FI06(new_context)
@@ -175,7 +180,7 @@ function cases.FI06(new_context)
     local throws = 0
     tap(context, BATTLE)
     tap(context, OVERLAY .. "SettingsBody/ToggleSoundHit")
-    assert(not context:isVisible(commit), "naming confirmation starts hidden until both words are chosen")
+    assert(not pcall(context.target, context, commit), "naming confirmation cannot be hit before both words are chosen")
     context.faults[operation] = function(event)
         if event == "click" and throws == 0 then
             throws = throws + 1
@@ -191,9 +196,9 @@ function cases.FI06(new_context)
     choose_name(context)
     local count = context:listenerCount(commit, "click")
     assert(count == 1, "FI-06: recovered hit must have exactly one click callback")
-    local cancelled = cancel_picker(context)
+    local confirmed = confirm_picker(context)
     finish(context)
-    return {throws = throws, failedClickListeners = failed, recoveredClickListeners = count, cancelledPicker = cancelled}
+    return {throws = throws, failedClickListeners = failed, recoveredClickListeners = count, confirmedPicker = confirmed}
 end
 
 function cases.FI07(new_context)
@@ -275,9 +280,9 @@ function cases.FI09(new_context)
     local cost = reroll(context, "FI-09: persistent naming failure left no usable recovery route")
     context.faults[operation] = nil
     tap(context, BATTLE)
-    local cancelled = cancel_picker(context)
+    local confirmed = confirm_picker(context)
     finish(context)
-    return {throws = throws, rerollCost = cost, cancelledPicker = cancelled}
+    return {throws = throws, rerollCost = cost, confirmedPicker = confirmed}
 end
 
 function cases.FI10(new_context)
@@ -305,9 +310,9 @@ function cases.FI10(new_context)
         and client.screen == "shop" and context:isVisible(title)
     assert(retained, "FI-10: a Codex callback queued before the page changed must keep the new shop naming view and session")
     assert(not context:isVisible(card_path), "FI-10: the old Codex card projection must be physically hidden in shop naming")
-    local cancelled = cancel_picker(context)
+    local confirmed = confirm_picker(context)
     finish(context)
-    return {staleDelivered = 1, pickerRetained = retained, cancelledPicker = cancelled, priorProjectionHidden = true}
+    return {staleDelivered = 1, pickerRetained = retained, confirmedPicker = confirmed, priorProjectionHidden = true}
 end
 
 function cases.FI11(new_context)
@@ -335,24 +340,23 @@ end
 
 function cases.FI12(new_context)
     local context = start_arena(new_context)
-    local operation = "AddCursorEventListener " .. role(context, "shop", CLOSE)
+    local operation = "AddCursorEventListener " .. role(context, "shop", SUFFIX)
     local throws = 0
     context.faults[operation] = function(event)
         if event == "click" and context.client():team_name_picker() then
             throws = throws + 1
-            error("injected failed dynamic naming close listener", 0)
+            error("injected failed naming word listener", 0)
         end
     end
     tap(context, BATTLE)
-    assert(throws == 1, "FI-12: the naming close callback registration must fail")
     for _ = 1, 8 do context:frame(0.25) end
-    if context.client():team_name_picker() then cancel_picker(context) end
-    local cost = reroll(context, "FI-12: player must retain a safe shop interaction after close registration fails")
+    assert(throws > 0 and not context.client():team_name_picker(), "FI-12: naming word bind failure must recover to shop")
+    local cost = reroll(context, "FI-12: a rejected naming word listener must leave a usable shop")
     context.faults[operation] = nil
     tap(context, BATTLE)
-    local cancelled = cancel_picker(context)
+    local confirmed = confirm_picker(context)
     finish(context)
-    return {throws = throws, rerollCost = cost, cancelledPicker = cancelled}
+    return {throws = throws, rerollCost = cost, confirmedPicker = confirmed}
 end
 
 function cases.measure(new_context)

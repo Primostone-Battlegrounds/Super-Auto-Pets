@@ -5,9 +5,12 @@ local M = {}
 local prefixes = {"迷糊", "噗通", "歪头", "蹦跶", "慢吞吞", "圆滚滚", "亮晶晶", "乐呵呵"}
 local suffixes = {"饭团", "松果", "纸飞机", "铃铛", "小板凳", "云朵", "茶壶", "风铃"}
 
+function M.preview(prefixId, suffixId)
+    return (prefixes[prefixId] or "…") .. "的" .. (suffixes[suffixId] or "…")
+end
+
 function M.label(prefixId, suffixId)
-    local prefix, suffix = prefixes[prefixId], suffixes[suffixId]
-    if prefix and suffix then return prefix .. suffix end
+    if prefixes[prefixId] and suffixes[suffixId] then return M.preview(prefixId, suffixId) end
 end
 
 local function draw(stream, words)

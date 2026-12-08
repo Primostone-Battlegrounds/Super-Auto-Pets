@@ -696,7 +696,6 @@ function client:request_battle(can_open_name)
         and board.count(shop.team or {}) > 0 and (not snap or snap.active ~= false) then
         if can_open_name and not can_open_name() then return false end
         ses.name_picker = team_name.choices(ses.seed)
-        ses.name_picker.timed = session_mod.is_server_authoritative(ses) and snap ~= nil and type(snap.remaining) == "number"
         return true
     end
     return self:submit_turn()
@@ -716,31 +715,11 @@ function client:select_team_name_word(kind, index)
     return true
 end
 
-function client:cancel_team_name()
+function client:discard_unpainted_team_name()
     local ses = self.session
     local picker = self:team_name_picker()
     if not ses or not picker or picker.submission or name_ready_pending(ses, picker) then return false end
     ses.name_picker = nil
-    return true
-end
-
-function client:cycle_team_name_combo()
-    local picker = self:team_name_picker()
-    if not picker or picker.submission then return false end
-    local pi, si = nil, nil
-    for i = 1, 3 do
-        if picker.prefixes[i] and picker.prefixes[i].id == picker.prefixId then pi = i end
-        if picker.suffixes[i] and picker.suffixes[i].id == picker.suffixId then si = i end
-    end
-    if not pi or not si then
-        pi, si = 1, 1
-    else
-        local nxt = ((pi - 1) * 3 + (si - 1) + 1) % 9
-        pi, si = math.floor(nxt / 3) + 1, (nxt % 3) + 1
-    end
-    picker.prefixId = picker.prefixes[pi].id
-    picker.suffixId = picker.suffixes[si].id
-    picker.preview = team_name.label(picker.prefixId, picker.suffixId)
     return true
 end
 

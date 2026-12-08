@@ -29,8 +29,8 @@ const MENU_VISUALS = {
   BtnBattleLobbyBg: 'OverlayPlate6',
   BtnBattleReplayLabel: 'BtnCloseLabel',
   BtnBattleLobbyLabel: 'BtnConfirmLabel',
-  BtnBattleReplayIcon: 'BtnCycleComboIcon',
-  BtnBattleLobbyIcon: 'NameCommitIcon',
+  BtnBattleReplayIcon: 'OverlayActionRim',
+  BtnBattleLobbyIcon: 'OverlayActionLip',
 };
 
 const hidden = { active: false, visible: false };

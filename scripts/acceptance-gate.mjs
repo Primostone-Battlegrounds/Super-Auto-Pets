@@ -18,28 +18,28 @@ const { projection } = buildTurtleSoloLayout('AutoPetsTurtleV3', 'auto_pets_turt
 
 export const runtimeAcceptanceCases = {
   hostFlow: [
-    'lobby_shop', 'coach', 'buy', 'sell', 'reroll', 'freeze', 'feed', 'drag', 'name_cancel',
+    'lobby_shop', 'coach', 'buy', 'sell', 'reroll', 'freeze', 'feed', 'drag', 'name_selection_guard',
     'name_commit_once', 'battle_playback', 'battle_menu', 'settle', 'replay', 'next_round',
     'terminal_restart', 'petpedia', 'settings', 'lobby_continue_abandon', 'exit_signal',
     'shop_petpedia_return', 'lobby_reopen',
   ],
   faults: {
-    'FI-01': { confirmationAbsent: true, rerollCost: 1, cancelledPicker: true },
-    'FI-02': { closeAbsent: true, delaySeconds: 2, rerollCost: 1 },
+    'FI-01': { confirmationAbsent: true, rerollCost: 1, confirmedPicker: true },
+    'FI-02': { wordAbsent: true, delaySeconds: 2, rerollCost: 1 },
     'FI-03': { faultPath: turtleSoloControlPath(projection, 'petpedia', 'Stage2/PetpediaFront/CodexTabs/BtnCloseHit'),
-      throws: 1, returnedToShop: true, cancelledPicker: true, settingsClosed: true },
+      throws: 1, returnedToShop: true, confirmedPicker: true, settingsClosed: true },
     'FI-04': { clickListeners: 1, rerollCost: 1 },
-    'FI-05': { distinctPhysicalHits: true, cancelKeptShop: true, confirmSubmittedBattle: true },
-    'FI-06': { throws: 1, failedClickListeners: 0, recoveredClickListeners: 1, cancelledPicker: true },
+    'FI-05': { selectionGuarded: true, confirmSubmittedBattle: true, duplicateIgnored: true },
+    'FI-06': { throws: 1, failedClickListeners: 0, recoveredClickListeners: 1, confirmedPicker: true },
     'FI-07': { throws: 1, retainedSession: true, playbackPaused: true },
     'FI-08': { throws: 1, returnedToLobby: true, codexCloseWorks: true },
-    'FI-09': { rerollCost: 1, cancelledPicker: true },
-    'FI-10': { staleDelivered: 1, pickerRetained: true, cancelledPicker: true, priorProjectionHidden: true },
+    'FI-09': { rerollCost: 1, confirmedPicker: true },
+    'FI-10': { staleDelivered: 1, pickerRetained: true, confirmedPicker: true, priorProjectionHidden: true },
     'FI-11': { reentrantAttempts: 1, rerollCost: 1 },
-    'FI-12': { throws: 1, rerollCost: 1, cancelledPicker: true },
+    'FI-12': { rerollCost: 1, confirmedPicker: true },
   },
   simulatorFlow: [
-    'lobby_shop', 'name_cancel', 'name_commit_once', 'battle_playback', 'settle', 'next_round',
+    'lobby_shop', 'name_selection_guard', 'name_commit_once', 'battle_playback', 'settle', 'next_round',
     'petpedia', 'settings', 'terminal', 'terminal_restart',
   ],
   singleRootSimulatorFlow: ['buy', 'feed', 'battle_menu', 'replay', 'shop_petpedia_return', 'lobby_reopen'],
@@ -55,8 +55,8 @@ export const runtimeAcceptanceCases = {
     'Stage2/PetpediaFront/CodexGrid/DetailHeader', 'Stage2/SettlementFront/ResultTitle',
   ],
   officialFlow: [
-    'petpedia_open_close', 'settings_open_close', 'arena_name_cancel_confirm', 'arena_battle_settlement',
-    'solo_room_name_cancel_confirm', 'solo_room_final_standings', 'lobby_reopen',
+    'petpedia_open_close', 'settings_open_close', 'arena_name_select_confirm', 'arena_battle_settlement',
+    'solo_room_name_select_confirm', 'solo_room_final_standings', 'lobby_reopen',
   ],
 };
 
@@ -103,8 +103,10 @@ export function checkRuntimeRuleLog(log, build) {
         assert.equal(observed[key], expected, `${runtime} ${id}: ${key}`);
       }
     }
-    assert.ok(Number.isSafeInteger(faults['FI-09'].throws) && faults['FI-09'].throws > 0,
-      `${runtime} FI-09: no recovery fault was exercised`);
+    for (const id of ['FI-09', 'FI-12']) {
+      assert.ok(Number.isSafeInteger(faults[id].throws) && faults[id].throws > 0,
+        `${runtime} ${id}: no recovery fault was exercised`);
+    }
     assert.ok(metrics?.idleFrames > 0, `${runtime}: missing idle frame coverage`);
     assert.equal(metrics.idleRootReads, 0, `${runtime}: idle frames searched for other roots`);
     assert.equal(metrics.crossRootCalls, 0, `${runtime}: single-root flow called a cross-root API`);

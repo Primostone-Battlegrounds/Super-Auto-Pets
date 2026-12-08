@@ -479,17 +479,18 @@ local function get_button_parts(hit_path, is_group2)
     local parent_path, prefix = hit_path:match("^(.*)/([^/]+)Hit$")
     if not parent_path then return end
     local find = is_group2 and common.find_overlay_child or stage.FindChild
-    local parts = common.get_button_parts(find(stage, parent_path), prefix)
+    local parts = common.get_button_parts(find(stage, parent_path), prefix, true)
     if #parts > 0 then return parts end
 end
 
 local function trigger_press_pop(hit_path, is_group2)
     if not stage then return end
-    local parts = get_button_parts(hit_path, is_group2)
+    local previous = press_pops[hit_path]
+    local parts = previous and previous.parts or (hovered_button and hovered_button.path == hit_path and hovered_button.parts)
+        or get_button_parts(hit_path, is_group2)
     if not parts then return end
     local flat_prefix = FLAT_SHOP_HITS[hit_path] or parts.flat_prefix
     if flat_prefix then
-        local previous = press_pops[hit_path]
         local style = previous and previous.style or (not FLAT_SHOP_HITS[hit_path] and parts.style)
         if not common.set_flat_press(parts.parent, flat_prefix, true, style) then return end
         if hovered_button and hovered_button.path == hit_path and hovered_button.base then
@@ -711,8 +712,7 @@ local function project(vm)
     -- END SOLO SINGLE ROOT
     if not common.is_displayed(panel) then return false end
     if ov_open then
-        local path = vm.team_name_picker and (vm.team_name_busy or vm.team_name_picker.submission) and "Overlays/ModalTitle"
-            or "Overlays/BtnCloseHit"
+        local path = naming and "Overlays/ModalTitle" or "Overlays/BtnCloseHit"
         if not common.is_displayed(common.find_overlay_child(stage, path)) then return false end
     end
     last_screen = scr
@@ -744,7 +744,7 @@ local function cancel_unpainted_view()
     -- END SOLO SINGLE ROOT
     local changed = overlay_open() or raw_client.battle_menu_open or raw_client.screen == "petpedia"
     if not changed then return false end
-    if app.team_name_picker() then app.cancel_team_name() end
+    if app.team_name_picker() then app.discard_unpainted_team_name() end
     if overlay_open() then close_all_overlays() end
     if raw_client.battle_menu_open then app.toggle_battle_menu(false) end
     if raw_client.screen == "petpedia" then app.close_petpedia() end
@@ -917,7 +917,8 @@ local function bind_button_hover(node, path, is_group2, listeners, available)
     bind_ev(node, ENTER, function()
         if redraw_pending or drag or not available(node) then return end
         clear_button_hover()
-        local parts = get_button_parts(path, is_group2)
+        local press = press_pops[path]
+        local parts = press and press.parts or get_button_parts(path, is_group2)
         if not parts then return end
         hovered_button = {path = path, parts = parts}
         if FLAT_SHOP_HITS[path] or parts.flat_prefix then
@@ -1390,10 +1391,10 @@ local function clear_close_hit()
 end
 
 update_close_hit = function()
-    local picker = app.team_name_picker()
-    local owner = picker
+    if app.team_name_picker() then clear_close_hit(); return end
+    local owner
         -- BEGIN SOLO SINGLE ROOT
-        or page_phase.unlock
+        = page_phase.unlock
         -- END SOLO SINGLE ROOT
     local hit = overlay_root and common.find_overlay_child(stage, "Overlays/BtnCloseHit")
     if close_binding and close_binding.owner == owner and same_control(close_binding.hit, hit) then return end
@@ -1417,14 +1418,14 @@ update_close_hit = function()
             return
         end
         if touch ~= nil then close_down[touch] = nil end
-        if app.team_name_picker() ~= picker then return end
+        if app.team_name_picker() then return end
         -- BEGIN SOLO SINGLE ROOT
-        if not picker and page_phase.unlock ~= owner then return end
+        if page_phase.unlock ~= owner then return end
         -- END SOLO SINGLE ROOT
 
         dispatch("Overlays/BtnCloseHit", function()
-            if picker then app.cancel_team_name()
-            else cancel_shop_input(feedback_ttl > 0); close_all_overlays() end
+            cancel_shop_input(feedback_ttl > 0)
+            close_all_overlays()
         end)
     end
     if not install_modal_click(hit, binding.click, "Stage2/Overlays/BtnCloseHit") then
@@ -1636,9 +1637,6 @@ local function wire_overlay_stage()
             if close_binding then trigger_press_pop("Overlays/BtnCloseHit", true) end
         end,
         on_name_commit = function() app.confirm_team_name() end,
-        on_name_cycle = function()
-            if app.cycle_team_name_combo then app.cycle_team_name_combo() end
-        end,
         on_name_word = name_word,
         on_toggle_sound = function()
             if not raw_client.settings_more then
@@ -1710,7 +1708,7 @@ local OVERLAY_REQUIRED = {
     close = {"Overlays/BtnCloseHit"},
     confirm = {"Overlays/BtnCloseHit", "Overlays/BtnConfirmHit"},
     settings = {"Overlays/BtnCloseHit", "Overlays/BtnConfirmHit", "Overlays/SettingsBody/ToggleExtraHit"},
-    name = {"Overlays/ScrimHit", "Overlays/BtnCloseHit", "Overlays/NameCommitHit", "Overlays/BtnCycleComboHit",
+    name = {"Overlays/ScrimHit", "Overlays/NameCommitHit",
         "Overlays/SettingsBody/ToggleSoundHit", "Overlays/SettingsBody/ToggleShakeHit", "Overlays/SettingsBody/ToggleFlashHit",
         "Overlays/SettingsBody/ToggleSpeedHit", "Overlays/SettingsBody/ToggleTipsHit", "Overlays/SettingsBody/ToggleExtraHit"},
     petpedia = {"PetpediaFront/CodexTabs/BtnCloseHit"},

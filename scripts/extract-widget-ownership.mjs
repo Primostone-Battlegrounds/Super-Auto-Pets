@@ -178,8 +178,8 @@ function getMutualExclusionGroups(physicalPath, mappedRoles) {
       'OverlayChrome/Overlays/OverlayPlate2',
       'OverlayChrome/Overlays/BtnCloseLabel',
       'OverlayChrome/Overlays/BtnConfirmLabel',
-      'OverlayChrome/Overlays/BtnCycleComboIcon',
-      'OverlayChrome/Overlays/NameCommitIcon',
+      'OverlayChrome/Overlays/OverlayActionRim',
+      'OverlayChrome/Overlays/OverlayActionLip',
     ].includes(physicalPath)
   ) {
     groups.push('MX_BATTLE_MENU_VS_MODAL (battle_menu | modal/overlays)');
@@ -340,15 +340,12 @@ function inferExtraSubModeRoles(physicalPath) {
     if (idx <= 2) {
       roles.push({ view: 'battle_menu', role: idx === 1 ? 'Stage2/BattleMenu/BtnBattleReplayBg' : 'Stage2/BattleMenu/BtnBattleLobbyBg', note: 'MENU_VISUALS shared plate' });
     }
-    roles.push({ view: 'standings', role: `Stage2/Overlays/OverlayPlate${idx}`, note: 'Standings row backing plate (rows 1..7; row 8 uses NamePreviewBg)' });
-    roles.push({ view: 'tier_unlock', role: `Stage2/Overlays/OverlayPlate${idx}`, note: idx === 1 ? 'Tier unlock die glow' : `Tier unlock die pip ${idx - 1}` });
+    roles.push({ view: 'standings', role: `Stage2/Overlays/OverlayPlate${idx}`, note: 'Standings row backing plate' });
+    if (idx < 8) roles.push({ view: 'tier_unlock', role: `Stage2/Overlays/OverlayPlate${idx}`, note: idx === 1 ? 'Tier unlock die glow' : `Tier unlock die pip ${idx - 1}` });
     roles.push({ view: 'settings', role: `Stage2/Overlays/OverlayPlate${idx}`, note: 'Modal button/row plate reuse' });
-    roles.push({ view: 'naming', role: `Stage2/Overlays/OverlayPlate${idx}`, note: 'Naming word/button plate reuse' });
-  } else if (physicalPath === 'OverlayChrome/Overlays/NamePreviewBg') {
-    roles.push({ view: 'naming', role: 'Stage2/Overlays/NamePreviewBg', note: 'Team name preview backing' });
-    roles.push({ view: 'standings', role: 'Stage2/Overlays/NamePreviewBg', note: 'Reused as Standings row 8 backing plate (turtle_ui_overlays.lua:381)' });
+    if (idx < 8) roles.push({ view: 'naming', role: `Stage2/Overlays/OverlayPlate${idx}`, note: 'Naming word/button plate reuse' });
   } else if (physicalPath === 'OverlayChrome/Overlays/ModalPaper') {
-    roles.push({ view: 'settings/guide/confirm/naming/standings', role: 'Stage2/Overlays/ModalPaper', note: 'Modal dialog paper' });
+    roles.push({ view: 'settings/guide/confirm/standings', role: 'Stage2/Overlays/ModalPaper', note: 'Modal dialog paper' });
     roles.push({ view: 'tier_unlock', role: 'Stage2/Overlays/ModalPaper', note: 'Reused as 128x128 white tier die face (turtle_ui_overlays.lua:1780)' });
     roles.push({ view: 'battle_menu', role: 'Stage2/BattleMenu/MenuBg', note: 'MENU_VISUALS shared plate' });
   } else if (physicalPath === 'OverlayChrome/CurtainTop' || physicalPath === 'OverlayChrome/CurtainBottom') {

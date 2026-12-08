@@ -260,8 +260,6 @@ export const PALETTE = {
   nameSuffix: '#008433',
   nameSuffixSelected: '#7FC99B',
   nameSelectedBorder: '#7E8082',
-  nameTitleBg: '#263C4A',
-  namePreviewBg: '#101C0E',
 
   // R08 Battle VS pills, R10/R11 dark-navy settlement & standings, R13 tier unlock
   battleVsLeftInk: '#007CC4',

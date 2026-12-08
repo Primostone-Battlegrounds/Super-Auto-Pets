@@ -54,9 +54,10 @@ export const LAYOUT_COORDS = {
   shopCtxLeft: { x: -116, y: -304, w: 216, h: 88 },
   shopCtxRight: { x: 116, y: -304, w: 216, h: 102 },
   namePicker: {
-    wordsX: [-416, 0, 416], wordsY: [94, -105], wordSize: [308, 96],
-    title: [0, 308, 360, 68], cycle: [536, 308, 156, 52],
-    preview: [-478, -304, 292, 72], cancel: [0, -304, 160, 58], commit: [499, -304, 252, 102],
+    wordsX: [-384, 0, 384], wordsY: [96, -101], wordSize: [288, 94],
+    title: [0, 319, 540, 64],
+    preview: [-306, -307, 550, 70], commit: [491, -304, 238, 86],
+    shadow: [0, -43, 144, 50],
   },
   // Battle 5v5 slots (business slot 1 = frontline near center, pitch 102.4px)
   battlePlayerX: [-109, -211, -314, -416, -518],
@@ -839,9 +840,9 @@ function buildBattleMenu(soloPresentation) {
 }
 
 function buildOverlays(soloPresentation) {
-  const { preview, cycle, commit } = LAYOUT_COORDS.namePicker;
+  const { preview, commit } = LAYOUT_COORDS.namePicker;
   const plates = [];
-  for (let i = 1; i <= 7; i++) {
+  for (let i = 1; i <= 8; i++) {
     plates.push(img(`OverlayPlate${i}`, [0, -168], [186, 48], PALETTE.plateNative, IMG.roundedPlate, { visible: false }));
   }
   return container('Overlays', [0, 0], [1280, 720], [
@@ -853,15 +854,10 @@ function buildOverlays(soloPresentation) {
     txt('ModalTitle', [0, 182], [420, 44], '设置', 24, PALETTE.creamText, {
       outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 0.95,
     }),
-    img('NamePreviewBg', preview.slice(0, 2), preview.slice(2), PALETTE.namePreviewBg, IMG.roundedPlateMd, { visible: false }),
-    txt('NamePreviewText', preview.slice(0, 2), [preview[2] - 16, preview[3] - 6], '', 26, PALETTE.creamText, {
+    txt('NamePreviewText', preview.slice(0, 2), preview.slice(2), '', 42, '#FFFFFF', {
       outline: false, visible: false,
     }),
-    ...pillFlat('BtnCycleCombo', cycle.slice(0, 2), cycle.slice(2), '换个组合', PALETTE.secondaryCream, PALETTE.orangeInk, 16, {
-      txtOpts: { visible: false, active: false },
-      hitOpts: { visible: false, active: false },
-    }),
-    img('BtnCycleComboIcon', [cycle[0] - 54, cycle[1]], [18, 18], PALETTE.orangeInk, IMG.diePips, { visible: false }),
+    img('OverlayActionRim', [0, -168], [186, 50], PALETTE.plateNative, IMG.roundedRingLg, { visible: false }),
     ...pillFlat('BtnClose', [0, -168], [186, 50], '返回', PALETTE.orangeFlat, PALETTE.shopActionInk, 19),
     ...pillFlat('BtnConfirm', [118, -168], [186, 50], '确认', PALETTE.ctaDangerLip, PALETTE.creamText, 17, {
       txtOpts: { visible: false, active: false },
@@ -871,7 +867,7 @@ function buildOverlays(soloPresentation) {
       txtOpts: { visible: false, active: false },
       hitOpts: { visible: false, active: false },
     }),
-    img('NameCommitIcon', [commit[0] + 76, commit[1]], [24, 24], PALETTE.shopActionInk, IMG.crossedSwords, { visible: false }),
+    img('OverlayActionLip', [0, -168], [180, 44], PALETTE.hudPillBorder, IMG.roundedRingMd, { visible: false }),
 
     // 6 dedicated toggle/word slots (hosts 2x3 TeamName words cleanly with ZERO BtnClose/BtnConfirm overload,
     // plus 2-layer Settings: primary 1x/2x/3x + "更多设置" -> secondary Audio/Shake/Flash/Tips).

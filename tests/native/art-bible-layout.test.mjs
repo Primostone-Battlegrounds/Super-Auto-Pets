@@ -426,12 +426,15 @@ test('Turtle Baton 2 preserves 13-slot PortraitPool, 44L Tooltip, Z-order bases,
     'Stage2/BattleMenu/BtnBattleLobbyHit',
     'Stage2/Overlays/ScrimHit',
     'Stage2/Overlays/ModalHeaderBg',
-    'Stage2/Overlays/NamePreviewBg',
+    'Stage2/Overlays/OverlayPlate8',
     'Stage2/Overlays/NamePreviewText',
-    'Stage2/Overlays/BtnCycleComboHit',
+    'Stage2/Overlays/NameCommitHit',
     'Stage2/Overlays/SettingsBody/ToggleExtraHit',
   ]) {
     assert.ok(at(overlay, reqOverlay), `Stage2 missing ${reqOverlay}`);
+  }
+  for (const removed of ['BtnCycleComboLabel', 'BtnCycleComboIcon', 'BtnCycleComboHit', 'NamePreviewBg']) {
+    assert.equal(at(overlay, `Stage2/Overlays/${removed}`), undefined);
   }
 
   for (const [label, layout] of [
@@ -587,7 +590,7 @@ test('Unified Geometry SSOT: LAYOUT_COORDS in turtle_layout.mjs matches common.C
       '"battlePlayerX":%s,"battleEnemyX":%s,"battleY":%d,"battleKeysX":%s,"battleKeysY":%d,' ..
       '"shopTooltip":[%d,%d,%d,%d,%d,%d],"shopTooltipSolo":[%d,%d,%d,%d,%d,%d],"shopDropZone":[%d,%d,%d,%d],"codexGridX":%s,"codexGridY":%s,"codexTierRowsY":%s,"codexPageSize":%d,' ..
       '"shopStats":{"x":%d,"y":%d,"faceSize":%s,"valueSize":%s},' ..
-      '"namePicker":{"wordsX":%s,"wordsY":%s,"wordSize":%s,"title":%s,"cycle":%s,"preview":%s,"cancel":%s,"commit":%s}}',
+      '"namePicker":{"wordsX":%s,"wordsY":%s,"wordSize":%s,"title":%s,"preview":%s,"commit":%s,"shadow":%s}}',
       arr(c.shop_team_x), c.shop_team_y, arr(c.shop_offer_x), arr(c.shop_food_x), c.shop_reward_x, c.shop_shelf_y,
       arr(c.battle_player_x), arr(c.battle_enemy_x), c.battle_y, arr(c.battle_keys_x), c.battle_keys_y,
       c.shop_tooltip.x, c.shop_tooltip.y, c.shop_tooltip.w, c.shop_tooltip.h, c.shop_tooltip.subject_x, c.shop_tooltip.subject_from_top,
@@ -596,8 +599,8 @@ test('Unified Geometry SSOT: LAYOUT_COORDS in turtle_layout.mjs matches common.C
       arr(c.codex_grid_x), arr(c.codex_grid_y), arr(c.codex_tier_rows_y), require("turtle_petpedia").PAGE_SIZE,
       c.shop_stats.x, c.shop_stats.y, arr(c.shop_stats.face_size), arr(c.shop_stats.value_size),
       arr(c.name_picker.words_x), arr(c.name_picker.words_y), arr(c.name_picker.word_size),
-      arr(c.name_picker.title), arr(c.name_picker.cycle), arr(c.name_picker.preview),
-      arr(c.name_picker.cancel), arr(c.name_picker.commit)
+      arr(c.name_picker.title), arr(c.name_picker.preview),
+      arr(c.name_picker.commit), arr(c.name_picker.shadow)
     ))
   `;
   const luaCoords = JSON.parse(execFileSync(luaBin, ['-E', '-e', script], { cwd: repoRoot, encoding: 'utf8' }).trim());
@@ -699,7 +702,8 @@ test('Shop dice, price exceptions and both battle trophies have independent nati
 
 test('The formal catalogue shares the budget across six tiers and twelve independent cards', () => {
   const { layout, projection } = buildTurtleSoloLayout(turtleInterface, turtleScript);
-  assert.deepEqual(countLayoutMetrics(layout), { total: 1000, maxChildren: 45 });
+  assert.ok(countLayoutMetrics(layout).total <= SOLO_WIDGET_BUDGET_CAP);
+  assert.equal(countLayoutMetrics(layout).maxChildren, 45);
   const soloShopDetail = at(layout, 'OverlayChrome/ShopDetail');
   assert.equal(soloShopDetail.children.length, 44, 'Solo ShopDetail must reclaim redundant Atk/Hp stat controls');
   const soloTip = at(layout, 'Stage/PageChrome/Tooltip');

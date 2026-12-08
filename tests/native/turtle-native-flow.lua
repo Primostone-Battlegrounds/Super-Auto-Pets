@@ -81,6 +81,18 @@ local function play_mode(new_context, mode, lobby_hit)
         local authored_path = context:rolePath(view().screen, path)
         assert(not authored_path or not context:isVisible(authored_path), "still visible: " .. path)
     end
+    local function check_compound_hover()
+        local target = context:target(physical(LOBBY .. "BtnExitHit"))
+        local icon, label = visible(LOBBY .. "BtnExitIcon"), visible(LOBBY .. "BtnExitLabel")
+        local x_icon, y_icon, x_label, y_label = icon.x, icon.y, label.x, label.y
+        context:emit(target, "enter")
+        assert(icon.y > y_icon and icon.y - y_icon == label.y - y_label,
+            "the retained flat button must lift its icon and label together")
+        assert(icon.x == x_icon and label.x == x_label, "flat hover must keep horizontal alignment")
+        context:emit(target, "exit")
+        assert(icon.y == y_icon and label.y == y_label, "hover exit must restore both positions")
+    end
+    check_compound_hover()
     local function initial_entry_pose()
         local battle = view().battle
         local left, right = battle.board.player[1], battle.board.enemy[1]
@@ -120,7 +132,7 @@ local function play_mode(new_context, mode, lobby_hit)
         for i = 1, 8 do
             local prefix = STANDINGS .. "Row" .. i
             local backing = inline and visible("Stage/UnitBases/OfferFrame5").imageColor
-                or visible(OVERLAY .. (i == 8 and "NamePreviewBg" or "OverlayPlate" .. i)).imageColor
+                or visible(OVERLAY .. (i == 8 and "OverlayPlate8" or "OverlayPlate" .. i)).imageColor
             for _, field in ipairs({"Text", "Life", "Wins"}) do
                 local label = visible(prefix .. field)
                 local face = label.bgColor and (label.bgColor >> 24 & 255) == 255 and label.bgColor or backing
@@ -201,14 +213,14 @@ local function play_mode(new_context, mode, lobby_hit)
         if unlocked then
             assert(text(OVERLAY .. "ModalTitle"):find("解锁", 1, true))
             assert(text(OVERLAY .. "BtnCloseLabel") == "继续经营")
-            local face = visible(OVERLAY .. "NamePreviewBg")
-            local rim = visible(OVERLAY .. "BtnCycleComboIcon")
-            local lip = visible(OVERLAY .. "NameCommitIcon")
+            local face = visible(OVERLAY .. "OverlayPlate8")
+            local rim = visible(OVERLAY .. "OverlayActionRim")
+            local lip = visible(OVERLAY .. "OverlayActionLip")
             assert(rim.imageId == 106008 and lip.imageId == 106006 and face.imageId == 106001)
             assert(rim.y == face.y and lip.y == face.y and rim.w > lip.w and lip.w > face.w,
                 "tier CTA needs concentric edges on every unlocked die")
             assert(not pcall(context.target, context, physical(SHOP .. "BtnRerollHit")), "the tier notice owns input")
-            press_action("BtnCloseHit", "NamePreviewBg")
+            press_action("BtnCloseHit", "OverlayPlate8")
             checked("tier_unlock_r" .. expected)
         end
         hidden(OVERLAY .. "ScrimHit")
@@ -228,12 +240,12 @@ local function play_mode(new_context, mode, lobby_hit)
     tap(LOBBY .. "BtnGuideHit")
     assert(text(OVERLAY .. "ModalTitle") == "玩法指引")
     local function back_action(hit)
-        local face = visible(OVERLAY .. "NamePreviewBg")
-        local rim = visible(OVERLAY .. "BtnCycleComboIcon")
-        local lip = visible(OVERLAY .. "NameCommitIcon")
+        local face = visible(OVERLAY .. "OverlayPlate8")
+        local rim = visible(OVERLAY .. "OverlayActionRim")
+        local lip = visible(OVERLAY .. "OverlayActionLip")
         assert(rim.imageId == 106008 and lip.imageId == 106006 and face.imageId == 106001)
         assert(rim.w > lip.w and lip.w > face.w and rim.y == face.y and lip.y == face.y)
-        press_action(hit, "NamePreviewBg")
+        press_action(hit, "OverlayPlate8")
         hidden(OVERLAY .. "ModalTitle")
     end
     assert(not pcall(context.target, context, physical(LOBBY .. lobby_hit)))
@@ -413,18 +425,20 @@ local function play_mode(new_context, mode, lobby_hit)
 
     tap(SHOP .. "BtnBattleHit")
     assert(text(OVERLAY .. "ModalTitle") == "为你的战队命名")
-    for _, slot in ipairs({"Row8Heart", "Row8Trophy"}) do
-        assert(visible(STANDINGS .. slot).imageId == 106006, "naming utility needs its borrowed edge")
+    for _, slot in ipairs({"ModalHeaderBg", "GuideBody", "BtnCloseHit", "BtnCloseLabel", "BtnConfirmLabel"}) do
+        hidden(OVERLAY .. slot)
     end
-    local can_click_behind = pcall(context.target, context, physical(SHOP .. "BtnBattleHit"))
-    assert(not can_click_behind, "the naming overlay must intercept the shop battle hit")
-    tap(OVERLAY .. "BtnCloseHit")
-    hidden(OVERLAY .. "ModalTitle")
-    assert(view().screen == "shop" and not view().team_name_picker and view().completed_battles == 0)
-    checked("name_cancel")
-
-    tap(SHOP .. "BtnBattleHit")
-    assert(text(OVERLAY .. "ModalTitle") == "为你的战队命名")
+    hidden(STANDINGS .. "Row8Heart")
+    hidden(STANDINGS .. "Row8Trophy")
+    for i = 1, 5 do visible("Stage/UnitBases/OfferFrame" .. i) end
+    visible("Stage/UnitBases/FoodFrame1")
+    assert(not pcall(context.target, context, physical(SHOP .. "BtnBattleHit")), "naming must intercept the shop battle hit")
+    assert(not pcall(context.target, context, physical(OVERLAY .. "NameCommitHit")), "empty naming cannot submit")
+    assert(text(OVERLAY .. "NamePreviewText") == "…的…")
+    tap(OVERLAY .. "SettingsBody/ToggleSpeedHit")
+    assert(text(OVERLAY .. "NamePreviewText") == text(OVERLAY .. "SettingsBody/ToggleSpeedLabel") .. "的…")
+    assert(not pcall(context.target, context, physical(OVERLAY .. "NameCommitHit")), "a single word cannot submit")
+    checked("name_selection_guard")
     local words = {"ToggleSound", "ToggleSpeed", "ToggleFlash", "ToggleShake", "ToggleTips", "ToggleExtra"}
     local function check_words()
         for i, key in ipairs(words) do
