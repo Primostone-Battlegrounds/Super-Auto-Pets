@@ -349,39 +349,129 @@ local function play_mode(new_context, mode, lobby_hit)
     local codex_gold = view().shop.gold
     local codex_ally = view().shop.team_slots[1].uid
     tap(HUD .. "BtnCodexHit")
-    assert(text(CODEX_TABS .. "Heading") == "乌龟包图鉴" and view().petpedia.counts.all == 106)
+    assert(text(CODEX_TABS .. "Heading") == "乌龟包图鉴" and view().lobby.petpedia_total == 106)
     local seen, count = {}, 0
-    assert(view().petpedia.tier_rows and #view().petpedia.items == 12,
-        "the first catalogue page must put a real pet and food on every tier row")
-    for tier = 1, 6 do
-        assert(text(CODEX_TABS .. "TierDie" .. tier .. "Label"):find(tostring(tier * 2 - 1), 1, true))
+    local function observe(entry)
+        local key = entry.art_kind .. ":" .. entry.id
+        assert(not seen[key], "duplicate catalogue entry: " .. key)
+        seen[key], count = true, count + 1
+        return key
     end
-    for _ = 1, 20 do
+    local function selected(path, item)
+        local key = observe(item)
+        tap(CODEX_GRID .. path)
         local ped = view().petpedia
-        for i, item in ipairs(ped.items) do
-            local key = item.art_kind .. ":" .. item.id
-            assert(not seen[key], "duplicate entry on catalogue page: " .. key)
-            seen[key], count = true, count + 1
-            tap(CODEX_GRID .. "CardHit" .. i)
-            local tier_badge = visible(CODEX_GRID .. "DetailTierVal")
-            check_contrast(tier_badge.bgColor, tier_badge.fontColor, 4.5, "catalogue tier badge " .. key)
-            assert(view().petpedia.selected.id == item.id,
-                "catalogue hit must select the mapped entry: " .. key)
-        end
-        if not ped.has_next then break end
-        tap(CODEX_GRID .. "BtnNextPageHit")
+        assert(ped.selectedEntryId == key and text(CODEX_GRID .. "DetailHeader") == item.name,
+            "catalogue hit must select the mapped entry: " .. key)
+        return ped
     end
-    assert(count == 106, "all 106 catalogue entries must be reachable through the All tab")
+    local function deactivated(path)
+        local node = context:find(physical(CODEX_GRID .. path))
+        assert(not node.visible and not node.active, "stale catalogue hit: " .. path)
+    end
+    local function tier_die(path, tier)
+        local die = visible(path)
+        local pattern = die.text:gsub("<color=#FFFFFF>●</color>", "")
+        local _, pips = pattern:gsub("●", "")
+        assert(pips == tier, "catalogue die must show the correct number of pips: " .. path)
+        check_contrast(die.bgColor, die.fontColor, 4.5, "catalogue tier die")
+    end
+    for _, key in ipairs({"TabAllHit", "CountBadge"}) do hidden(CODEX_TABS .. key) end
+    for _, key in ipairs({"Lv1Hit", "Lv2Hit", "Lv3Hit", "BtnPrevPageHit", "BtnNextPageHit", "PageInfo"}) do
+        hidden(CODEX_GRID .. key)
+    end
+    for tier, food_count in ipairs({2, 3, 3, 3, 4, 5}) do
+        local section = CODEX_TABS .. "Section" .. tier
+        local round = tier * 2 - 1
+        assert(text(section .. "Label") == ("第" .. round .. "轮起解锁"))
+        tier_die(section .. "Dice", tier)
+        local face, rim = visible(section .. "Bg"), visible(section .. "Rim")
+        local old_fill, old_rim = face.imageColor, rim.imageColor
+        local target, event = context:press(physical(section .. "Hit"))
+        context:frame(0.15)
+        assert(face.imageColor == old_fill and rim.imageColor == old_rim, "rail press must restore the current selection")
+        context:emit(target, "up", event)
+        context:emit(target, "click", event)
+        context:frame(0.15)
+        assert(face.imageColor == 0xffff6900 and rim.imageColor == 0xffffd147, "rail selection must outlive the press")
+        local ped = view().petpedia
+        assert(ped.activeSection == "tier_" .. tier and ped.unlockRound == round)
+        assert(#ped.pets == 10 and #ped.foods == food_count and ped.foodTotalPages == 1)
+        tier_die(CODEX_GRID .. "TierHeadingDice", tier)
+        assert(text(CODEX_GRID .. "PetHeading") == ("第" .. tier .. "阶商店池（第" .. round .. "轮起解锁）"))
+        for i, item in ipairs(ped.pets) do
+            assert(item.kind == "pet" and item.tier == tier)
+            local selection = selected("CardHit" .. i, item)
+            tier_die(CODEX_GRID .. "DetailTierVal", tier)
+            assert(text(CODEX_GRID .. "DetailBaseStats") == "基础")
+            assert(tonumber(text("Stage/TeamFront/Team1/AtkVal")) == item.attack)
+            assert(tonumber(text("Stage/TeamFront/Team1/HpVal")) == item.health)
+            local skills = text(CODEX_GRID .. "DetailSkills")
+            assert(skills:find("等级 3：", 1, true) and not skills:find("★", 1, true))
+            local trigger_bg = visible(CODEX_GRID .. "DetailStatsBg")
+            local trigger = visible(CODEX_GRID .. "DetailStats")
+            assert(trigger_bg.imageId == 106005 and not trigger.text:find("/", 1, true))
+            check_contrast(trigger_bg.imageColor, trigger.fontColor, 4.5, "catalogue trigger pill")
+            if item.id == "cow" then assert(trigger.text == "购买时或进食时") end
+            if selection.linkedEntries then
+                local related = text(CODEX_GRID .. "DetailRelated")
+                for _, linked in ipairs(selection.linkedEntries) do
+                    observe(linked)
+                    assert(related:find(linked.name, 1, true))
+                end
+            end
+        end
+        for i, food in ipairs(ped.foods) do
+            visible(CODEX_GRID .. "FoodIcon" .. i)
+            local selection = selected("FoodHit" .. i, food.entry)
+            local effect = text(CODEX_GRID .. "DetailSkills")
+            assert(selection.selectedFood.entry.id == food.entry.id and not effect:find("等级 1：", 1, true))
+            hidden(CODEX_GRID .. "DetailBaseStats")
+            hidden("Stage/TeamFront/Team1/AtkVal")
+            hidden("Stage/TeamFront/Team1/HpVal")
+            hidden(CODEX_GRID .. "DetailStatsBg")
+            if food.entry.kind == "food" then
+                tier_die(CODEX_GRID .. "DetailTierVal", tier)
+                assert(effect:find("即时效果：", 1, true) == 1)
+                visible(CODEX_GRID .. "DetailCoinVal")
+                visible(CODEX_GRID .. "DetailCoinIcon")
+            else
+                assert(effect:find("装备效果：", 1, true) == 1)
+                hidden(CODEX_GRID .. "DetailCoinVal")
+            end
+            if food.linkedPerk then
+                observe(food.linkedPerk)
+                local prefix = "装备效果（" .. food.linkedPerk.name .. "）："
+                assert(text(CODEX_GRID .. "DetailRelated"):find(prefix, 1, true) == 1)
+            elseif food.sourcePet then
+                assert(text(CODEX_GRID .. "DetailRelated") == "来源：" .. food.sourcePet.name)
+            else
+                hidden(CODEX_GRID .. "DetailRelated")
+            end
+        end
+        for i = food_count + 1, 5 do deactivated("FoodHit" .. i) end
+    end
+    tap(CODEX_TABS .. "Section7Hit")
+    local special = view().petpedia
+    assert(special.activeSection == "special" and #special.pets == 8 and #special.foods == 0)
+    hidden(CODEX_TABS .. "Section7Dice")
+    hidden(CODEX_GRID .. "TierHeadingDice")
+    for i, item in ipairs(special.pets) do
+        assert(item.kind == "token" or item.id == "sloth")
+        selected("CardHit" .. i, item)
+        visible(CODEX_GRID .. "DetailBaseStats")
+        hidden(CODEX_GRID .. "DetailTierVal")
+        hidden(CODEX_GRID .. "DetailCoinVal")
+        hidden(CODEX_GRID .. "DetailStats")
+        hidden(CODEX_GRID .. "DetailStatsBg")
+        assert(not text(CODEX_GRID .. "DetailSkills"):find("等级 1：", 1, true))
+    end
+    for i = 9, 10 do deactivated("CardHit" .. i) end
+    for i = 1, 5 do deactivated("FoodHit" .. i) end
+    hidden(CODEX_GRID .. "FoodHeading")
+    hidden("Stage/PetpediaBase/FoodsPanel")
+    assert(count == 106, "all 106 raw catalogue entries must be reachable: " .. count)
     checked("codex_106")
-    tap(CODEX_TABS .. "TabFoodsHit")
-    assert(view().petpedia.category == "foods")
-    tap(CODEX_TABS .. "TierDie1Hit")
-    assert(view().petpedia.tier == 1)
-    tap(CODEX_GRID .. "CardHit1")
-    assert(text(CODEX_GRID .. "DetailHeader") == view().petpedia.selected.name)
-    tap(CODEX_TABS .. "TierDie1Hit")
-    tap(CODEX_GRID .. "BtnNextPageHit")
-    assert(view().petpedia.page == 2 and text(CODEX_GRID .. "PageInfo"):find("第 2", 1, true))
     tap(CODEX_TABS .. "BtnCloseHit")
     hidden(CODEX_TABS .. "Heading")
     visible(SHOP .. "BtnBattleLabel")

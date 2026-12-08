@@ -961,6 +961,199 @@ local function place_codex_badges(slot, x, y, hide, ax, ay, asz, hx, hy, hw, hh,
 end
 
 -- BEGIN SOLO SINGLE ROOT
+local COMPENDIUM_FOOD_ICONS = {
+    apple = 111001, cupcake = 105070, sleeping_pill = 111127, salad_bowl = 111116,
+    bread = 111122, canned_food = 111020, pear = 111002, chocolate = 111014,
+    sushi = 111125, pizza = 111119,
+}
+
+local function set_compendium_text(node, text)
+    if not node then return end
+    node.text = text or ""
+    ivis(node, node.text ~= "")
+end
+
+local function render_compendium_die(node, tier)
+    if not node then return end
+    vis(node, tier ~= nil)
+    if tier then markers.paint_shelf_die(node, tier) end
+end
+
+local function compendium_trigger_label(raw)
+    if not raw or raw == "" or raw == "无触发" then return nil end
+    local triggers = {}
+    for part in raw:gmatch("[^/]+") do
+        local label = part:match("^%s*(.-)%s*$"):gsub("购买(%d+)阶", "购买第%1阶")
+        if label == "食物增幅" then label = "食物增益结算前" end
+        if not (label:match("前$") or label:match("后$") or label:match("时$")) then
+            label = label .. "时"
+        end
+        triggers[#triggers + 1] = label
+    end
+    return table.concat(triggers, "或")
+end
+
+local function generated_food_text(entry)
+    local parts = {entry.cost > 0 and (entry.cost .. " 金币") or "免费"}
+    if entry.attack and entry.attack > 0 then parts[#parts + 1] = "攻+" .. entry.attack end
+    if entry.health and entry.health > 0 then parts[#parts + 1] = "命+" .. entry.health end
+    return entry.name .. "（" .. table.concat(parts, "，") .. "）"
+end
+
+local function render_compendium_pet(entry, linked)
+    local skills, related = {}, {}
+    for lv, desc in ipairs(entry.desc) do
+        local skill = petpedia.strip_leading_trigger(desc, entry.trigger_label):gsub(" ?★(%d+) ?", "第%1阶")
+        skills[lv] = "等级 " .. lv .. "：" .. skill
+    end
+    if linked then
+        for i = 1, #linked do
+            local row = (i + 1) // 2
+            local food = generated_food_text(linked[i])
+            related[row] = related[row] and (related[row] .. "、" .. food) or food
+        end
+        if #related > 0 then related[1] = "关联食物：" .. related[1] end
+    end
+    return table.concat(skills, "\n"), table.concat(related, "\n")
+end
+
+local function render_compendium_food(entry, item)
+    if entry.kind == "perk" then
+        local source = item.sourcePet
+        return "装备效果：" .. entry.summary, source and ("来源：" .. source.name) or nil
+    end
+    local perk = item.linkedPerk
+    return "即时效果：" .. entry.summary, perk and ("装备效果（" .. perk.name .. "）：" .. perk.summary) or nil
+end
+
+local function render_compendium_special(entry)
+    local lines, previous = {}, nil
+    for _, desc in ipairs(entry.desc) do
+        if desc ~= previous then
+            lines[#lines + 1] = desc
+            previous = desc
+        end
+    end
+    return table.concat(lines, "\n")
+end
+
+local function render_compendium_detail(grid, team_front, ped)
+    local entry = ped.selectedEntry
+    local detail_slot = opt(team_front, "Team1")
+    for i = 2, 5 do vis(opt(team_front, "Team" .. i), false) end
+    local has_stats = has_base_unit_stats(entry)
+    vis(team_front, has_stats)
+    vis(detail_slot, has_stats)
+    if has_stats then
+        place_codex_badges(detail_slot, -164, 326, CODEX_DETAIL_HIDE, -14, 0, 25, 15, 0, 27, 25,
+            entry.attack, entry.health)
+    end
+    set_compendium_text(opt(grid, "DetailBaseStats"), has_stats and "基础" or nil)
+    set_compendium_text(opt(grid, "DetailHeader"), entry and entry.name)
+
+    local shop = entry and (entry.kind == "pet" or entry.kind == "food")
+    render_compendium_die(opt(grid, "DetailTierVal"), shop and entry.tier or nil)
+    local cost = shop and entry.cost or nil
+    vis(opt(grid, "DetailCoinIcon"), cost ~= nil and cost > 0)
+    set_compendium_text(opt(grid, "DetailCoinVal"), cost and (cost > 0 and tostring(cost) or "免费") or nil)
+    local trigger = entry and entry.kind == "pet" and compendium_trigger_label(entry.trigger_label) or nil
+    vis(opt(grid, "DetailStatsBg"), trigger ~= nil)
+    set_compendium_text(opt(grid, "DetailStats"), trigger)
+
+    local body, related
+    if entry then
+        if entry.kind == "pet" then
+            body, related = render_compendium_pet(entry, ped.linkedEntries)
+        elseif ped.selectedFood then
+            body, related = render_compendium_food(entry, ped.selectedFood)
+        else
+            body = render_compendium_special(entry)
+        end
+    end
+    set_compendium_text(opt(grid, "DetailSkills"), body)
+    set_compendium_text(opt(grid, "DetailRelated"), related)
+end
+
+local function render_compendium_slot(label, cursor, entry, selected)
+    vis(label, entry ~= nil)
+    vis(cursor, entry ~= nil)
+    if label then
+        label.text = entry and entry.name or ""
+        label.fontColor = selected and C_TEXT_INK or C_TEXT_CREAM
+        label.bgColor = C_CLEAR
+    end
+end
+
+local function render_compendium(stage, base, front, team_front, pool, ped, geometry)
+    local tabs, grid = front:GetChild("CodexTabs"), front:GetChild("CodexGrid")
+    for i = 1, 7 do
+        local id = i == 7 and "special" or ("tier_" .. i)
+        local prefix = "Section" .. i
+        local rim, plate, label = tabs:GetChild(prefix .. "Rim"), tabs:GetChild(prefix .. "Bg"), tabs:GetChild(prefix .. "Label")
+        local active = id == ped.activeSection
+        vis(rim, true)
+        rim.imageColor = active and C_GOLD_BADGE_TXT or C_BORDER_BLACK
+        vis(plate, true)
+        plate.imageColor = active and C_ORANGE_FLAT or C_DEX_TAB
+        label.bgColor = C_CLEAR
+        label.fontColor = active and C_TEXT_INK or C_DEX_TAB_INK
+        if i <= 6 then render_compendium_die(tabs:GetChild(prefix .. "Dice"), i) end
+    end
+
+    local special = ped.activeSection == "special"
+    local panel = special and geometry.specialPetPanel or geometry.petPanel
+    set_rect(opt(base, "PetPanel"), table.unpack(panel))
+    ivis(opt(base, "FoodsPanel"), not special)
+    render_compendium_die(opt(grid, "TierHeadingDice"), ped.sectionTier)
+    set_compendium_text(opt(grid, "PetHeading"), special and "召唤与特殊"
+        or string.format("第%d阶商店池（第%d轮起解锁）", ped.sectionTier, ped.unlockRound))
+    set_compendium_text(opt(grid, "FoodHeading"), not special and "本阶食物与装备" or nil)
+
+    render_petpedia_preview(stage, pool, nil)
+    local keep, hero = {}, ped.selectedEntryId and ("codex_detail:" .. ped.selectedEntryId)
+    if hero then keep[hero] = true end
+    for _, entry in ipairs(ped.pets) do keep["codex_card:" .. petpedia.compendiumEntryId(entry)] = true end
+    pool.begin_frame("petpedia", keep)
+    local entry = ped.selectedEntry
+    if entry then
+        pool.place(hero, entry.art_id, entry.art_kind, geometry.preview[1], geometry.preview[2], {scale = 1.75, strict = true})
+    end
+
+    local rows = special and geometry.specialPetRowsY or geometry.petRowsY
+    local selected_label
+    for i = 1, 10 do
+        local label, cursor = opt(grid, "CardLabel" .. i), opt(grid, "CardHit" .. i)
+        local pet = ped.pets[i]
+        local id = pet and petpedia.compendiumEntryId(pet)
+        local selected = id ~= nil and id == ped.selectedEntryId
+        render_compendium_slot(label, cursor, pet, selected)
+        if pet then
+            local x, y = geometry.columnsX[(i - 1) % 5 + 1], rows[(i - 1) // 5 + 1]
+            label:SetAnchoredPosition(x, y - 36)
+            cursor:SetAnchoredPosition(x, y)
+            pool.place("codex_card:" .. id, pet.art_id, pet.art_kind, x, y + 14, {scale = 1.35, strict = true})
+            if selected then selected_label = label end
+        end
+    end
+    for i = 1, 5 do
+        local item = ped.foods[i]
+        local food = item and item.entry
+        local label, cursor, icon = opt(grid, "FoodLabel" .. i), opt(grid, "FoodHit" .. i), opt(grid, "FoodIcon" .. i)
+        local selected = food and petpedia.compendiumEntryId(food) == ped.selectedEntryId
+        render_compendium_slot(label, cursor, food, selected)
+        vis(icon, food ~= nil)
+        if food then
+            common.set_plate_image(icon, COMPENDIUM_FOOD_ICONS[food.id] or common.PERK_ICON_ID[food.id] or 111116, C_PLATE_NATIVE)
+            if selected then selected_label = label end
+        end
+    end
+    local selection = base:GetChild("SelectedTileBg")
+    vis(selection, selected_label ~= nil)
+    if selected_label then selection:SetAnchoredPosition(selected_label:GetAnchoredPosition()) end
+    render_compendium_detail(grid, team_front, ped)
+    pool.end_frame()
+end
+
 local GALLERY_COLUMNS_X = {-182, 252}
 local SOLO_GRID_X = {-251, -41, 169, 379}
 local SOLO_GRID_Y = {88, -14, -116, -218}
@@ -1004,7 +1197,7 @@ local function place_codex_rail(base, ped_child, ped, tier)
 end
 -- END SOLO SINGLE ROOT
 
-function M.render_petpedia(stage, pool, vm)
+function M.render_petpedia(stage, pool, vm, geometry)
     local s2 = common.get_overlay_stage(stage)
     local base, front = stage:GetChild("PetpediaBase"), s2:GetChild("PetpediaFront")
     local function ped_child(group, name)
@@ -1028,6 +1221,12 @@ function M.render_petpedia(stage, pool, vm)
         vis(bases, false)
         hide_all_unit_bases(bases)
     end
+    -- BEGIN SOLO SINGLE ROOT
+    if ped.activeSection and geometry then
+        render_compendium(stage, base, front, team_front, pool, ped, geometry)
+        return
+    end
+    -- END SOLO SINGLE ROOT
     local solo_codex = ped.unlock_rounds ~= nil
 
     local c = ped.counts or {}
@@ -2096,6 +2295,20 @@ function M.wire_overlay_hits(stage, hooks)
         on_node_click(node, path, callback)
     end
     codex_hit("CodexTabs", "BtnCloseHit", hooks.on_codex_close)
+    -- BEGIN SOLO SINGLE ROOT
+    if hooks.on_compendium_section then
+        for i = 1, 7 do
+            local section = i == 7 and "special" or ("tier_" .. i)
+            codex_hit("CodexTabs", "Section" .. i .. "Hit", function() hooks.on_compendium_section(section) end)
+        end
+        for i = 1, 10 do
+            codex_hit("CodexGrid", "CardHit" .. i, function() hooks.on_compendium_slot("pet", i) end)
+        end
+        for i = 1, 5 do
+            codex_hit("CodexGrid", "FoodHit" .. i, function() hooks.on_compendium_slot("food", i) end)
+        end
+    else
+    -- END SOLO SINGLE ROOT
     local codex_tabs = {
         {"All", "all"}, {"Pets", "pets"}, {"Rare", "rare"},
         {"Tokens", "tokens"}, {"Foods", "foods"}, {"Perks", "perks"},
@@ -2129,6 +2342,9 @@ function M.wire_overlay_hits(stage, hooks)
             hooks.on_codex_level(i)
         end)
     end
+    -- BEGIN SOLO SINGLE ROOT
+    end
+    -- END SOLO SINGLE ROOT
 
     -- Overlays (Scrim, Confirm/Close DOWN guards, NameCommit, CycleCombo, 6 Word/Settings slots)
     for _, hit in ipairs({

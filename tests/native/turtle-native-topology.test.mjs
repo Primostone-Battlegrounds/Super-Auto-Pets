@@ -49,11 +49,11 @@ test('solo native readback requires one mounted root and all projected hit areas
   assert.deepEqual(verifySoloUiControls(readback, projection), ['Stage/LobbyFront/BtnArenaHit', 'Stage/LobbyFront/BtnRoomHit']);
 });
 
-test('solo native readback enforces the official 1000-control group limit', () => {
-  const atLimit = readbackFixture(1000);
-  assert.equal(verifySoloUiTopology(atLimit.inventory, atLimit.readback).total, 1000);
-  const overflow = readbackFixture(1001);
-  assert.throws(() => verifySoloUiTopology(overflow.inventory, overflow.readback), /1001 controls \(maximum 1000\)/);
+test('solo native readback enforces the 996-control production budget', () => {
+  const atLimit = readbackFixture(996);
+  assert.equal(verifySoloUiTopology(atLimit.inventory, atLimit.readback).total, 996);
+  const overflow = readbackFixture(997);
+  assert.throws(() => verifySoloUiTopology(overflow.inventory, overflow.readback), /997 controls \(maximum 996\)/);
 });
 
 test('solo native readback rejects a hidden second group, Stage2 remnant, or a missing physical input', () => {

@@ -20,7 +20,8 @@
 | 工具与环境 | Node.js 22、Lua 5.3/5.4、Backlog.md 1.53.0；固定 MCP 与模拟器准备见[工具链](platform/TOOLCHAIN.md)。 |
 | 文档、配置、设计绑定 | `git diff --check <BASE> HEAD`、`SAP_PR_BODY="<PR正文>" node scripts/check-design.mjs pr <BASE>`（或 `node scripts/check-design.mjs implementation <BASE>`）、`sh scripts/check-frozen-design.sh`。 |
 | 规则与 Turtle 定向回归 | `sh scripts/check-turtle.sh --fast`（16 种子双版本 Lua + 原生布局）或 `sh scripts/check.sh`（全量 64 种子）。 |
-| 原生 GIL 构建与模拟器复验 | `MILIASTRA_ALLOW_LIVE_WRITE=0 node tests/native/verify-turtle-native.mjs <MCP> <隔离目录> lua5.3 <新候选目录> --solo` 与 `node scripts/verify-turtle-v4-sim.mjs --gil <GIL> --out <输出目录>`。 |
+| 单人图鉴 | `lua5.3 -E tests/turtle/test_compendium.lua` 与 `lua5.4 -E tests/turtle/test_compendium.lua`。同候选的双模式双画幅七态截图由 `scripts/verify-turtle-v4-sim.mjs` 生成并纳入交付门禁。 |
+| 原生 GIL 构建与模拟器复验 | `MILIASTRA_ALLOW_LIVE_WRITE=0 node tests/native/verify-turtle-native.mjs <MCP> <隔离目录> lua5.3 <新候选目录> --solo` 与 `node scripts/verify-turtle-v4-sim.mjs --gil <GIL> --out <输出目录>`。添加 `--compare-ui-gil <旧 Solo GIL>` 可输出两次 GIL 回读的物理控件和最大直属子节点数。 |
 
 ### 可选质量检查
 
