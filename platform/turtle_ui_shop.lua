@@ -7,6 +7,7 @@ local formation = require("turtle_ui_formation")
 -- BEGIN SOLO SINGLE ROOT
 local petpedia = require("turtle_petpedia")
 local tooltip_layout = require("turtle_ui_shop_tooltip")
+local session_adapter = require("turtle_session_adapter")
 -- END SOLO SINGLE ROOT
 local shop_view = require("turtle_shop_viewmodel")
 
@@ -595,52 +596,20 @@ local function render_subject(stage, pool, tip, x, top)
     if has_stats then common.set_stat_val(atk, tip.attack); common.set_stat_val(hp, tip.health) end
 end
 
-local function tooltip_anchor(shop_vm, food_offset, height
-    -- BEGIN SOLO SINGLE ROOT
-    , body_h, preview_h
-    -- END SOLO SINGLE ROOT
-)
-    local target = shop_vm.hovered or shop_vm.selection
-    local sel, hov = shop_vm.selection, shop_vm.hovered
-    if sel and sel.kind == "food" and hov and hov.kind == "team" then
-        local sf = shop_vm.foods and shop_vm.foods[sel.index]
-        if sf and not sf.auto_target then target = sel end
-    end
+-- BEGIN LEGACY OVERLAY
+local function legacy_tooltip_anchor(target, food_offset, height)
     if not target then return end
-    local c = common.COORDS
-    local tc = tooltip_coords()
-    local kind, i = target.kind, target.index
+    local c, tc = common.COORDS, tooltip_coords()
+    local kind, index = target.kind, target.index
     local team, food = kind == "team", kind == "food"
     local xs = team and c.shop_team_x or food and c.shop_food_x or c.shop_offer_x
-    local x = kind == "reward" and c.shop_reward_x or xs[food and i - food_offset or i]
+    local x = kind == "reward" and c.shop_reward_x or xs[food and index - food_offset or index]
     if not x then return end
-    -- BEGIN SOLO SINGLE ROOT
-    local half_rim = tc.w / 2 + 3
-    local right_x = 485
-    local right_top = 284
-    local right_bot = -18
-    local right_y = clamp(86, right_bot + height / 2 + 3, right_top - height / 2 - 3)
-    if team then
-        local bottom = c.shop_team_y + c.shop_team_hit_h / 2 + 8
-        if bottom + height + 6 <= 286 then
-            local sky_x = clamp(x, -468, 230 - half_rim)
-            return sky_x, bottom + 3 + height / 2, height
-        end
-        return right_x, right_y, height
-    end
-    do return tooltip_layout.shelf_anchor(x, shop_vm.team_slots, height, body_h, preview_h, M.food_slot_count(shop_vm.foods) > 2) end
-    -- END SOLO SINGLE ROOT
-    -- BEGIN LEGACY OVERLAY
-    if food and shop_vm.team_size > 0 and not shop_vm.foods[i].auto_target then
-        -- Keep the frontline target visible during food selection.
-        x = math.max(x, c.shop_team_x[1] + c.shop_team_hit_w / 2 + tc.w / 2 + 5)
-    end
     local max_x = 616 - tc.w / 2
     local row_top = team and c.shop_team_y + c.shop_team_hit_h / 2 or c.shop_shelf_y + c.shop_offer_hit_h / 2
     return clamp(x, -max_x, max_x), row_top + 10 + height / 2
-    -- END LEGACY OVERLAY
 end
-
+-- END LEGACY OVERLAY
 
 local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset
     -- BEGIN SOLO SINGLE ROOT
@@ -656,7 +625,7 @@ local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset
     local height = has_preview and tc.h or 134
     local body_h = has_preview and 42 or 78
     local preview_desc_h = 48
-    local x, y, lines, columns, inline_tier
+    local x, y, lines, columns, inline_tier, preview_x
     local width, main_x = tc.w, 0
     local solo_style = false
     -- BEGIN SOLO SINGLE ROOT
@@ -669,13 +638,15 @@ local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset
             y = math.min(252 - height / 2, math.max(10 + height / 2, 136))
         end
         if shop_vm then
-            x, y, height, columns, inline_tier = tooltip_layout.anchor(tooltip_anchor, shop_vm, food_offset, height, body_h, preview_desc_h)
-            if columns then width, main_x = tc.w * 2, -tc.w / 2 end
+            x, y, height, columns, inline_tier, main_x = tooltip_layout.anchor(
+                stage, shop_vm.tooltip_target, shop_vm.tooltip_mode, food_offset,
+                height, body_h, preview_desc_h, has_preview)
+            if columns then width, preview_x = tc.w * 2, -main_x end
         end
     end
     -- END SOLO SINGLE ROOT
     -- BEGIN LEGACY OVERLAY
-    if not solo_style and shop_vm and tip then x, y = tooltip_anchor(shop_vm, food_offset, height) end
+    if not solo_style and shop_vm and tip then x, y = legacy_tooltip_anchor(shop_vm.tooltip_target, food_offset, height) end
     -- END LEGACY OVERLAY
     vis(tip_box, x ~= nil)
     if not x then
@@ -717,8 +688,12 @@ local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset
         common.set_plate_image(fill, common.ICON_ID.rounded_plate, C.parch)
         ivis(paper, true); ivis(fill, true)
     end
-    local held = shop_vm and shop_vm.held
-    if not held or tip.preview then render_subject(stage, pool, tip, x + main_x, y + top) end
+    local held = tip.show_held_portrait
+    if not held or tip.preview then
+        render_subject(stage, pool, tip, x + main_x, y + top)
+    elseif tip.kind == "food" then
+        render_subject(stage, pool, nil)
+    end
 
     local hdr = tip_box:GetChild("Header")
     local is_food = tip.kind == "food"
@@ -805,7 +780,7 @@ local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset
     ivis(body, true)
 
     common.render_tooltip_preview(tip_box, pool, tip.preview, solo_style and {
-        compact = true, width = tc.w - 18, x = -main_x, scale_mul = 0.68,
+        compact = true, width = tc.w - 18, x = preview_x or 0, scale_mul = 0.68,
         y = columns and (preview_desc_h - 48) / 2 + 4 or 44 - top + preview_desc_h - 48,
         name_dy = 20, desc_dy = 18 + (preview_desc_h - 48) / 2, desc_height = preview_desc_h,
         name_color = C.tip_preview_name, desc_color = C.tip_preview_desc,
@@ -813,7 +788,7 @@ local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset
         compact = true, width = 342, y = -38,
     })
     -- BEGIN SOLO SINGLE ROOT
-    tooltip_layout.header_portrait(pool, tip, tc, top, held)
+    tooltip_layout.header_portrait(pool, tip, tc, top, main_x, held)
     -- END SOLO SINGLE ROOT
 end
 
@@ -1164,9 +1139,9 @@ local function render_drag_pads(stage, use_vm, shop_vm, drag, src_item, is_serve
     return hint_text
 end
 
-local function render_drag_subject(stage, pool, drag, item, is_server)
+local function render_drag_subject(stage, pool, drag, item, is_server, related)
     -- BEGIN SOLO SINGLE ROOT
-    if formation.lift(stage, pool, drag, item, is_server) then return end
+    if formation.lift(stage, pool, drag, item, is_server, related) then return end
     -- END SOLO SINGLE ROOT
     render_subject(stage, pool, nil)
     -- Move dragged portrait smoothly under cursor & bring to front
@@ -1188,26 +1163,14 @@ function M.begin_drag(app, candidate, is_server)
     -- BEGIN SOLO SINGLE ROOT
     if not is_server then
         local client = app.raw
-        local view = shop_view.build(client.backend.get_shop_snapshot(), nil,
-            client.catalog, client.art, client.pet_index, candidate)
-        candidate.inspection = {held = true, food_x = candidate.kind == "food" and candidate.base_x, tooltip = view.tooltip}
+        candidate.tooltip_view = function()
+            local ctrl = client.shop_ctrl
+            return shop_view.build(session_adapter.shop_snapshot(client.session, true), ctrl.selection,
+                client.catalog, client.art, client.pet_index, ctrl.hovered, candidate)
+        end
     end
     -- END SOLO SINGLE ROOT
     if app.clear_shop_hover then app.clear_shop_hover() end
-end
-
-local function render_held_card(stage, sf, pool, use_vm, drag)
-    local inspecting = false
-    -- BEGIN SOLO SINGLE ROOT
-    inspecting = drag.inspection ~= nil
-    if inspecting then render_tooltip(stage, sf, pool, drag.inspection, 0) end
-    -- END SOLO SINGLE ROOT
-    if sf and not inspecting then
-        local tb = opt(sf, "Tooltip")
-        vis(tb, false)
-        common.render_tooltip_preview(tb, pool, nil)
-    end
-
 end
 
 function M.render_drag_preview(stage, pool, vm, drag, show_fb)
@@ -1223,11 +1186,14 @@ function M.render_drag_preview(stage, pool, vm, drag, show_fb)
     local can_sell_drag = drag.kind == "team" and src_item and not src_item.empty
     local is_targeted_food = drag.kind == "food" and src_item and not src_item.empty and not src_item.auto_target
 
-    render_held_card(stage, sf, pool, use_vm, drag)
+    local tooltip_view
+    -- BEGIN SOLO SINGLE ROOT
+    if drag.tooltip_view then tooltip_view = drag.tooltip_view() end
+    -- END SOLO SINGLE ROOT
+    render_tooltip(stage, sf, pool, tooltip_view, last_food_offset)
 
     -- Targeted single-pet food stays anchored on its stone pad and projects Steam-style aim reticles + dot arc.
     if is_targeted_food then
-        if not drag.inspection then render_subject(stage, pool, nil) end
         render_food_aim(stage, shop_vm, src_item, drag)
         if pool and drag.tag then
             apply_pool_pose(pool, drag.tag, {
@@ -1236,7 +1202,8 @@ function M.render_drag_preview(stage, pool, vm, drag, show_fb)
         end
     else
         common.set_battle_front_mode(stage, "off")
-        render_drag_subject(stage, pool, drag, src_item, is_server)
+        local tip = tooltip_view and tooltip_view.tooltip
+        render_drag_subject(stage, pool, drag, src_item, is_server, tip and tip.preview)
     end
 
     formation.render_drag_badges(stage, use_vm, drag, show_slot_stats)
