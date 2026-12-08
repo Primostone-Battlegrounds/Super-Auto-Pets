@@ -781,6 +781,8 @@ async function verifySingleRootModes() {
       assert.equal(checkPaint(aim).imageId, 106026);
       await capture('food-aim', 'Food selection reticle');
       if (mode === 'solo_room') {
+        checkPaint(hud + 'BtnStandingsIcon');
+        assert.equal(painted(hud + 'BtnStandingsLabel'), null, 'rank and alive numbers belong in the standings drawer');
         click(hud + 'BtnStandingsHit');
         assert.equal(readText(overlay + 'NamePreviewText'), '存活 8/8');
         assert.equal(readText(ranks + 'Row1Text'), '我');
@@ -1662,10 +1664,8 @@ for (const cfg of friendDuel ? [
   // Verify 5-life ribbon, Round 1, and 8-seat graphical live Standings icon button
   assert.match(readText('Stage/TopHud/RoundVal'), /第1轮/, 'solo_room must start at Round 1');
   checked('lobby_shop', 'Stage/TopHud/RoundVal');
-  assert.match(readText('Stage/TopHud/BtnStandingsLabel'), /^1\s*·\s*8$/, 'solo_room must show the #1 starting rank and 8 living seats');
   assert.equal(findControl('Stage/TopHud/BtnStandingsBg').visible, true, 'BtnStandingsBg must be visible');
-  assert.equal(findControl('Stage/TopHud/BtnStandingsRankIcon').visible, true, 'BtnStandingsRankIcon must be visible');
-  assert.equal(findControl('Stage/TopHud/BtnStandingsAliveIcon').visible, true, 'BtnStandingsAliveIcon must be visible');
+  assert.equal(findControl('Stage/TopHud/BtnStandingsIcon').visible, true, 'standings must show its people icon');
   assertLifeRibbon(true);
 
   // Verify 8-seat graphical Standings drawer opens cleanly with all 8 structured rows (#1..#8) and ZERO X命X胜 log text

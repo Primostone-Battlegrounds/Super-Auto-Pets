@@ -291,13 +291,11 @@ function buildTopHud(projectShopTier) {
     txt('RoundVal', [-172, -1], [74, 42], '第1轮', 20, PALETTE.inkText, { align: 'left' }),
 
     // Top-right 4 flat double-bordered orange icon buttons (BtnCodexShine reclaimed)
-    ...btnIconOrange('BtnCodex', [346, -1], [50, 50], IMG.codexIcon, { ...compactAction, iconSize: [26, 26], iconTint: PALETTE.battleInk }),
+    ...btnIconOrange('BtnCodex', [424, -1], [50, 50], IMG.codexIcon, { ...compactAction, iconSize: [26, 26], iconTint: PALETTE.battleInk }),
 
-    ...primaryPlate('BtnStandings', [443, -1], [128, 50], compactAction),
-    img('BtnStandingsRankIcon', [399, -1], [20, 20], PALETTE.battleInk, IMG.crown, { visible: false }),
-    img('BtnStandingsAliveIcon', [487, -1], [21, 21], PALETTE.battleInk, IMG.aliveIcon, { visible: false }),
-    txt('BtnStandingsLabel', [443, -1], [62, 36], '', 18, PALETTE.battleInk, { bold: true, visible: false }),
-    hit('BtnStandingsHit', [443, -1], [128, 50]),
+    ...btnIconOrange('BtnStandings', [482, -1], [50, 50], IMG.aliveIcon, { ...compactAction, iconSize: [26, 26], iconTint: PALETTE.battleInk }),
+    // The solo battle projection reuses this logical text slot for EnemySide.
+    ...(projectShopTier ? [txt('BtnStandingsLabel', [482, -1], [40, 36], '', 18, PALETTE.battleInk, { visible: false })] : []),
 
     ...btnIconOrange('BtnSettings', [540, -1], [50, 50], IMG.settingsIcon, { ...compactAction, iconSize: [26, 26], iconTint: PALETTE.battleInk }),
     ...btnIconOrange('BtnLobby', [598, -1], [50, 50], IMG.returnArrow, { ...compactAction, iconSize: [26, 26], iconTint: PALETTE.battleInk }),
