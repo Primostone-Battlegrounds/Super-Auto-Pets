@@ -60,6 +60,14 @@ const sceneSave = await import(pathToFileURL(path.join(mcpRoot, 'src/scene-save.
 const simSession = await import(pathToFileURL(path.join(simRoot, 'studio/play/session.js')));
 const { compileProject } = await import(pathToFileURL(path.join(simRoot, 'studio/play/compile.js')));
 const { renderPaintPng } = await import(pathToFileURL(path.join(simRoot, 'studio/host-png.js')));
+const { createCanvas, loadImage } = createRequire(path.join(simRoot, 'package.json'))('@napi-rs/canvas');
+async function readScreenshot(file) {
+  const image = await loadImage(file);
+  const ctx = createCanvas(image.width, image.height).getContext('2d');
+  ctx.drawImage(image, 0, 0);
+  return ctx.getImageData(0, 0, image.width, image.height);
+}
+
 const { ImageAssetStore } = await import(pathToFileURL(path.join(simRoot, 'studio/host/image-assets.js')));
 const { LuaRuntime } = await import(pathToFileURL(path.join(simRoot, 'client/lua-runtime/src/index.js')));
 
@@ -600,7 +608,7 @@ function makeHelpers(session, resolveRole, useView, currentView) {
 
   return {
     findControlOptional, findControl, screenRect, click, readText, checked, checkPaint, semanticEvidence, readPaint,
-    startNamedBattle, finishBattleCurtain, auditAndCapture, assertLifeRibbon, assertFrontSignPaint, assertShopAnchor,
+    startNamedBattle, finishBattleCurtain, auditAndCapture, readScreenshot, assertLifeRibbon, assertFrontSignPaint, assertShopAnchor,
   };
 }
 

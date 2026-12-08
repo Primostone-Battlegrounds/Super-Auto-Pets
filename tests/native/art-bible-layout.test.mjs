@@ -671,7 +671,7 @@ test('Shop dice, price exceptions and both battle trophies have independent nati
       assert.equal(projection.nodes[root].bottomFill, 0.5);
     }
   }
-  assert.equal(projection.nodes['Stage/ShopFront/ShelfSign'].text.content, '<b>Shop</b>');
+  assert.equal(projection.nodes['Stage/ShopFront/ShelfSign'].text.content, '<b>3金币</b>');
 });
 
 test('The formal catalogue shares the budget across six tiers and twelve independent cards', () => {

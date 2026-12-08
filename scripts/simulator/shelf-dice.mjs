@@ -1,13 +1,72 @@
 import assert from 'node:assert/strict';
 
 const offers = [
-  ...Array.from({length: 5}, (_, i) => ['pet', 'Offer' + (i + 1), 'TopLeft']),
-  ...Array.from({length: 2}, (_, i) => ['food', 'Food' + (i + 1), 'TierDie']),
+  ...Array.from({ length: 5 }, (_, i) => ['pet', 'Offer' + (i + 1), 'TopLeft']),
+  ...Array.from({ length: 2 }, (_, i) => ['food', 'Food' + (i + 1), 'TierDie']),
 ];
 const tip = 'Stage/ShopFront/Tooltip/';
+const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
+const layouts = [
+  [[0, 0]],
+  [corners[0], corners[3]],
+  [corners[0], [0, 0], corners[3]],
+  corners,
+  [...corners, [0, 0]],
+  [...corners, [-1, 0], [1, 0]],
+];
+
+function visiblePips({ data, width, height }, { cx, cy, w, h }) {
+  const pixels = new Set();
+  const margin = 3;
+  const left = Math.ceil(cx - w / 2 + margin), right = cx + w / 2 - margin;
+  const top = Math.ceil(height - cy - h / 2 + margin), bottom = height - cy + h / 2 - margin;
+  for (let y = top; y < bottom; y++) {
+    for (let x = left; x < right; x++) {
+      const id = y * width + x;
+      const offset = 4 * id;
+      if (Math.max(data[offset], data[offset + 1], data[offset + 2]) < 155) pixels.add(id);
+    }
+  }
+  const pips = [];
+  while (pixels.size) {
+    const seed = pixels.values().next().value;
+    const component = [seed];
+    pixels.delete(seed);
+    for (const pixel of component) {
+      for (const neighbor of [pixel - 1, pixel + 1, pixel - width, pixel + width]) {
+        if (pixels.delete(neighbor)) component.push(neighbor);
+      }
+    }
+    const xs = component.map(id => id % width), ys = component.map(id => Math.floor(id / width));
+    const x = xs.reduce((sum, value) => sum + value + 0.5, 0) / xs.length;
+    const y = ys.reduce((sum, value) => sum + value + 0.5, 0) / ys.length;
+    pips.push({
+      x: x - cx, y: y - (height - cy),
+      width: Math.max(...xs) - Math.min(...xs) + 1,
+      height: Math.max(...ys) - Math.min(...ys) + 1,
+    });
+  }
+  return pips;
+}
+
+function assertPips(pips, tier, root) {
+  assert.equal(pips.length, tier, root + ' visible pip count: ' + JSON.stringify(pips));
+  const remaining = [...pips];
+  for (const [column, row] of layouts[tier - 1]) {
+    const i = remaining.findIndex(pip => Math.abs(pip.x - 10 * column) <= 2 &&
+      Math.abs(pip.y - 9 * row) <= 2);
+    assert.ok(i >= 0, root + ' missing pip at ' + [column, row] + ': ' + JSON.stringify(pips));
+    const [pip] = remaining.splice(i, 1);
+    assert.ok(pip.width >= 3 && pip.width <= 8 && pip.height >= 3 && pip.height <= 8,
+      root + ' clipped or enlarged pip: ' + JSON.stringify(pip));
+  }
+}
 
 export async function captureShelfDice(seen, mode, round, session, sim, helpers) {
-  const { readPaint, checkPaint, screenRect, findControl, auditAndCapture } = helpers;
+  const { readPaint, checkPaint, screenRect, findControl, auditAndCapture, readScreenshot } = helpers;
+  const sign = checkPaint('Stage/ShopFront/ShelfSign');
+  assert.equal(sign.text, '<b>3金币</b>');
+  assert.equal(sign.textLayout.visibleLineCount, 1);
   const shots = [];
   const move = (x, y) => {
     sim.injectPlayPointer(session, 'move', x, y);
@@ -15,32 +74,41 @@ export async function captureShelfDice(seen, mode, round, session, sim, helpers)
   };
   for (const [kind, slot, name] of offers) {
     const root = 'Stage/OfferFront/' + slot + '/';
-    const die = readPaint()(root + name);
-    if (!die) continue;
-    const tier = (die.text.match(/●/gu) ?? []).length;
-    assert.ok(tier >= 1 && tier <= 6, root + ' must show one to six pips');
-    const key = kind + '-' + tier;
-    const visiblePrice = readPaint()(root + 'TopRight')?.text || '';
-    const priceKey = visiblePrice && 'price-' + visiblePrice.replace('免费', '0').replace(/币$/, '');
-    if (seen.has(key) && (!priceKey || seen.has(priceKey))) continue;
+    if (!readPaint()(root + name)) continue;
     const hit = findControl(root + 'Hit');
     const source = screenRect(hit);
     if (sim.hitPlayControl(session, source.cx, source.cy)?.Id !== hit.Id) continue;
     move(source.cx, source.cy);
     const label = checkPaint(tip + 'TipTierVal').text;
-    if (label !== '衍生') assert.match(label, new RegExp('★' + tier), root + ' die must match the inspected item tier');
     const item = checkPaint(tip + 'Header').text;
     const cost = checkPaint(tip + 'TipCoinVal').text;
     move(8, 8);
-    const painted = checkPaint(root + name);
-    assert.equal(painted.textLayout.visibleLineCount, painted.textLayout.lines.length);
-    const price = readPaint()(root + 'TopRight')?.text || '';
-    const expectedPrice = cost === '3' ? '' : (cost === '免费' ? cost : cost + '币');
-    assert.equal(price, expectedPrice, root + ' shelf and item detail must agree on price');
-    const tag = seen.has(key) ? 'shelf-' + priceKey : 'shelf-die-' + key;
+    const tier = Number(label.match(/★([1-6])/u)?.[1]);
+    if (label === '衍生') continue;
+    assert.ok(tier >= 1 && tier <= 6, root + ' missing item tier in detail: ' + label);
+    const die = checkPaint(root + name);
     const bounds = screenRect(findControl(root + name));
+    assert.ok(Math.abs(bounds.w - 36) < 0.1 && Math.abs(bounds.h - 36) < 0.1, root + ' die size');
+    assert.ok(Math.abs(bounds.cx - source.cx + 30) < 0.1 && Math.abs(bounds.cy - source.cy - 54) < 0.1,
+      root + ' die must use the shared anchor');
+    assert.equal(die.textLayout.visibleLineCount, tier === 1 ? 1 : 3, root + ' missing die rows');
+    const price = readPaint()(root + 'TopRight');
+    const expectedPrice = cost === '3' ? '' : (cost === '免费' ? cost : cost + '金币');
+    assert.equal(price?.text ?? '', expectedPrice, root + ' shelf and item detail must agree on price');
+    if (expectedPrice) {
+      const field = checkPaint(root + 'TopRight');
+      assert.equal(field.textLayout.visibleLineCount, 1);
+      assert.ok(field.left + field.width - (die.left + die.width) >= 56,
+        root + ' price extension must leave the die clear');
+    }
+    const key = kind + '-' + tier;
+    const priceKey = expectedPrice && 'price-' + (cost === '免费' ? '0' : cost);
+    if (seen.has(key) && (!priceKey || seen.has(priceKey))) continue;
+    const tag = seen.has(key) ? 'shelf-' + priceKey : 'shelf-die-' + key;
     const shot = await auditAndCapture('sim-' + mode + '-' + tag + '-1280x720.png', mode + ' R' + round + ' ' + item + ' ' + tier + ' 点骰');
-    shots.push({...shot, shelfDie: {mode, round, kind, slot, item, tier, cost, price, bounds}});
+    const pips = visiblePips(await readScreenshot(shot.outPath), bounds);
+    assertPips(pips, tier, root);
+    shots.push({ ...shot, shelfDie: { mode, round, kind, slot, item, tier, cost, price: expectedPrice, bounds, pips } });
     seen.add(key);
     if (priceKey) seen.add(priceKey);
   }
