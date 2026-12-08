@@ -634,6 +634,28 @@ async function verifySingleRootModes() {
   ]) {
     const byCanvas = {};
     for (const [canvasId, canvas] of [['pc-16-9', '1600x900'], ['mobile-16-9', '1280x720']]) {
+      const pagerSession = startPlaySession(project, { scripts, canvasId, language: 'zh-CN' });
+      let pagerView = 'lobby';
+      const pager = makeHelpers(pagerSession, role => turtleSoloControlPath(projection, pagerView, role),
+        next => { pagerView = next; }, () => pagerView);
+      pager.click(lobby + modeButton);
+      pagerView = 'shop';
+      seedCoachFoodPager(pagerSession, requireSim('fengari'));
+      pager.click(offer(1));
+      pager.click(team(1) + 'Hit');
+      const prompt = pager.checkPaint(shop + 'ToastBar');
+      assert.equal(prompt.text, '引导 2/3：点「切换食物 ›」再喂食友军');
+      assert.equal(prompt.textLayout.visibleLineCount, 1);
+      assert.ok(pager.screenRect(pager.findControl(shop + 'ToastBar')).right <
+        pager.screenRect(pager.findControl(shop + 'BtnCoachSkipHit')).left);
+      pager.checkPaint(shop + 'BtnCoachSkipLabel');
+      pager.checkPaint(shop + 'BtnFoodNextLabel');
+      const pagerShot = await pager.auditAndCapture(`sim-${mode}-coach-feed-pager-${canvas}.png`, `${mode} coach food pager (${canvas})`);
+      report.push({ ...pagerShot, fixture: 'Round-one shelf with one affordable food on the second page' });
+      pager.click(shop + 'BtnFoodNextHit');
+      assert.match(pager.checkPaint(shop + 'ToastBar').text, /引导 2\/3.*拖食物/);
+      simSession.stopPlay(pagerSession);
+
       const masterSession = startPlaySession(project, { scripts, canvasId, language: 'zh-CN' });
       report.push(await captureMasterPhase(masterSession, makeHelpers, mode, modeButton, canvas, projection));
       simSession.stopPlay(masterSession);
@@ -1091,28 +1113,6 @@ async function verifySingleRootModes() {
       assert.deepEqual(finalSnap.logs.filter(l => /error/i.test(l.level)), []);
       byCanvas[canvas] = semanticEvidence();
       simSession.stopPlay(session);
-
-      const pagerSession = startPlaySession(project, { scripts, canvasId, language: 'zh-CN' });
-      let pagerView = 'lobby';
-      const pager = makeHelpers(pagerSession, role => turtleSoloControlPath(projection, pagerView, role),
-        next => { pagerView = next; }, () => pagerView);
-      pager.click(lobby + modeButton);
-      pagerView = 'shop';
-      seedCoachFoodPager(pagerSession, requireSim('fengari'));
-      pager.click(offer(1));
-      pager.click(team(1) + 'Hit');
-      const prompt = pager.checkPaint(shop + 'ToastBar');
-      assert.equal(prompt.text, '引导 2/3：点「切换食物 ›」再喂食友军');
-      assert.equal(prompt.textLayout.visibleLineCount, 1);
-      assert.ok(pager.screenRect(pager.findControl(shop + 'ToastBar')).right <
-        pager.screenRect(pager.findControl(shop + 'BtnCoachSkipHit')).left);
-      pager.checkPaint(shop + 'BtnCoachSkipLabel');
-      pager.checkPaint(shop + 'BtnFoodNextLabel');
-      const pagerShot = await pager.auditAndCapture(`sim-${mode}-coach-feed-pager-${canvas}.png`, `${mode} coach food pager (${canvas})`);
-      report.push({ ...pagerShot, fixture: 'Round-one shelf with one affordable food on the second page' });
-      pager.click(shop + 'BtnFoodNextHit');
-      assert.match(pager.checkPaint(shop + 'ToastBar').text, /引导 2\/3.*拖食物/);
-      simSession.stopPlay(pagerSession);
     }
     modeReceipts[mode] = { ok: true, authority: mode === 'arena' ? 'local_arena' : 'local_solo_room',
       canvases: Object.keys(byCanvas), byCanvas };
