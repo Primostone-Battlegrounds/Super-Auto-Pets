@@ -700,10 +700,11 @@ test('Shop dice, price exceptions and both battle trophies have independent nati
   assert.equal(projection.nodes['Stage/ShopFront/ShelfSign'].text.content, '<b>3金币</b>');
 });
 
-test('The formal catalogue shares the budget across six tiers and twelve independent cards', () => {
+test('The formal catalogue shares the widget budget across seven sections, ten pet hits and five lightweight food hits', () => {
   const { layout, projection } = buildTurtleSoloLayout(turtleInterface, turtleScript);
-  assert.ok(countLayoutMetrics(layout).total <= SOLO_WIDGET_BUDGET_CAP);
-  assert.equal(countLayoutMetrics(layout).maxChildren, 45);
+  const { total, maxChildren } = countLayoutMetrics(layout);
+  assert.ok(total <= 996, 'the shipped single root must stay within 996 widgets');
+  assert.ok(maxChildren <= 48, 'each native container must stay within 48 direct children');
   const soloShopDetail = at(layout, 'OverlayChrome/ShopDetail');
   assert.equal(soloShopDetail.children.length, 44, 'Solo ShopDetail must reclaim redundant Atk/Hp stat controls');
   const soloTip = at(layout, 'Stage/PageChrome/Tooltip');
@@ -721,18 +722,91 @@ test('The formal catalogue shares the budget across six tiers and twelve indepen
   for (const node of ['MeadowShadowLip', 'MeadowStripe3', 'BottomBushL', 'BottomBushM', 'BottomBushR']) {
     assert.ok(at(layout, `Stage/SceneBg/${node}`), `SceneBg missing Stage A2 layer ${node}`);
   }
+  const tabs = 'Stage2/PetpediaFront/CodexTabs/';
   const grid = 'Stage2/PetpediaFront/CodexGrid/';
-  const hits = new Set();
-  for (let i = 1; i <= 12; i++) {
-    hits.add(turtleSoloControlPath(projection, 'petpedia', grid + `CardHit${i}`));
+  const hitPaths = new Set();
+  function hit(path, parked = false) {
+    const role = projection.nodes[path];
+    assert.equal(role.kind, 'cursorArea', path);
+    if (parked) assert.equal(role.active, false, path + ' must start inactive');
+    const physical = turtleSoloControlPath(projection, 'petpedia', path);
+    assert.ok(physical, path);
+    assert.ok(!hitPaths.has(physical), path + ' needs a distinct physical hit');
+    hitPaths.add(physical);
+    return role;
+  }
+  const chrome = 'Stage/PageChrome';
+  const paintOrder = at(layout, chrome).children.flatMap(bank => bank.children.map(node => `${chrome}/${bank.name}/${node.name}`));
+  const shopDie = projection.nodes['Stage/OfferFront/Offer1/TierDie'];
+  function checkDie(path, scale) {
+    const die = projection.nodes[path];
+    assert.deepEqual(die.size, shopDie.size);
+    assert.deepEqual(die.text, shopDie.text);
+    assert.deepEqual(die.scale, [scale, scale]);
+    assert.ok(turtleSoloControlPath(projection, 'petpedia', path));
+    return die;
+  }
+  const sectionPlates = new Set();
+  for (let section = 1; section <= 7; section++) {
+    const path = tabs + `Section${section}`;
+    const target = hit(path + 'Hit');
+    const rim = projection.nodes[path + 'Rim'];
+    const face = projection.nodes[path + 'Bg'];
+    assert.equal(rim.image, 106005, 'section outlines reuse the native rounded plate');
+    assert.equal(face.image, 106005, 'section buttons reuse the native rounded plate');
+    assert.deepEqual(rim.position, target.position);
+    assert.deepEqual(rim.size, target.size);
+    assert.deepEqual(face.position, rim.position);
+    assert.deepEqual(face.size, rim.size.map(value => value - 4));
+    const label = projection.nodes[path + 'Label'];
+    assert.equal(label.text.background, undefined);
+    assert.equal(label.text.content, section < 7 ? `<b>第${2 * section - 1}轮起解锁</b>` : '<b>召唤与特殊</b>');
+    assert.ok(label.size[1] <= face.size[1]);
+    if (section < 7) {
+      const die = checkDie(path + 'Dice', 0.16);
+      assert.equal(die.position[0], label.position[0]);
+      assert.ok(die.position[1] > label.position[1]);
+    } else {
+      assert.equal(projection.nodes[path + 'Dice'], undefined);
+    }
+    const [physicalRim, physicalFace, physicalLabel] = ['Rim', 'Bg', 'Label'].map(suffix =>
+      turtleSoloControlPath(projection, 'petpedia', path + suffix));
+    for (const plate of [physicalRim, physicalFace]) {
+      assert.match(plate, /^Stage\/PageChrome\/PageBank[23]\/Image\d+$/);
+      assert.ok(!sectionPlates.has(plate), path + ' needs a distinct shared image');
+      sectionPlates.add(plate);
+    }
+    assert.match(physicalLabel, /^Stage\/PageChrome\/PageBank3\/Text\d+$/);
+    assert.ok(paintOrder.indexOf(physicalRim) < paintOrder.indexOf(physicalFace));
+    assert.ok(paintOrder.indexOf(physicalFace) < paintOrder.indexOf(physicalLabel));
+  }
+  checkDie(grid + 'TierHeadingDice', 0.16);
+  checkDie(grid + 'DetailTierVal', 0.2);
+  assert.equal(projection.nodes[grid + 'DetailStatsBg'].image, 106005);
+  assert.equal(projection.nodes[grid + 'DetailStats'].text.background, undefined);
+  for (let i = 1; i <= 10; i++) {
+    hit(grid + `CardHit${i}`, true);
     assert.ok(turtleSoloControlPath(projection, 'petpedia', grid + `CardLabel${i}`));
   }
-  assert.equal(hits.size, 12);
-  for (let tier = 1; tier <= 6; tier++) {
-    const role = projection.nodes[`Stage2/PetpediaFront/CodexTabs/TierDie${tier}Label`];
-    assert.ok(role.size[1] >= role.text.fontSize * 2 + 12);
-    assert.ok(turtleSoloControlPath(projection, 'petpedia', `Stage/PetpediaBase/RowDieBg${tier}`));
+  for (let i = 1; i <= 5; i++) {
+    hit(grid + `FoodHit${i}`, true);
+    assert.ok(turtleSoloControlPath(projection, 'petpedia', grid + `FoodLabel${i}`));
+    const icon = projection.nodes[grid + `FoodIcon${i}`];
+    assert.equal(icon?.kind, 'image');
+    assert.equal(icon.children, undefined, 'food slots are lightweight image widgets');
   }
+  for (const field of ['CountBadge', 'TabAllHit', 'TierDie0Hit']) {
+    assert.equal(projection.nodes[tabs + field], undefined);
+  }
+  for (const field of ['Lv1Hit', 'Lv2Hit', 'Lv3Hit', 'PageInfo', 'BtnPrevPageHit', 'BtnNextPageHit']) {
+    assert.equal(projection.nodes[grid + field], undefined);
+  }
+  for (const field of ['PetPanel', 'FoodsPanel']) {
+    assert.ok(turtleSoloControlPath(projection, 'petpedia', 'Stage/PetpediaBase/' + field));
+  }
+  const selectionPath = 'Stage/PetpediaBase/SelectedTileBg';
+  assert.equal(projection.nodes[selectionPath].image, 106005);
+  assert.match(turtleSoloControlPath(projection, 'petpedia', selectionPath), /^Stage\/PageUnderlays\/Image\d+$/);
 });
 
 test('The formal curtain covers outgoing modal art and reuses its input shield', () => {
@@ -792,7 +866,7 @@ test('single-player button families cover every authored action and preserve the
     ['Stage/BattleFront', [], ['Prev', 'Pause', 'Next', 'Speed', 'Skip']],
     ['Stage2/SettlementFront', ['Replay', 'NextRound', 'FastForward', 'ToLobby']],
     ['Stage2/PetpediaFront/CodexTabs', ['Close']],
-    ['Stage2/PetpediaFront/CodexGrid', ['PrevPage', 'NextPage']],
+    ['Stage2/PetpediaFront/CodexGrid', []],
     ['Stage2/BattleMenu', ['BattleReplay', 'BattleLobby']],
   ];
   const layouts = [

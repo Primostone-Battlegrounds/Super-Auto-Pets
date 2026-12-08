@@ -88,6 +88,15 @@ export const LAYOUT_COORDS = {
   standingsRowY: [207, 146, 85, 24, -37, -98, -159, -220],
 };
 const legacyTeam = { shopTeamX: [160, 38, -83, -205, -326], shopTeamY: 56, shopTeamHitSize: [104, 152] };
+export const soloCodex = {
+  columnsX: [-298, -119, 60, 239, 418],
+  petRowsY: [91, -70],
+  specialPetRowsY: [62, -154],
+  petPanel: [60, 5, 888, 310],
+  specialPetPanel: [60, -84, 888, 488],
+  foodY: -246,
+  preview: [-451, 270],
+};
 function makePortraitLayers(layers) {
   const children = [];
   for (let i = 1; i <= layers; i++) {
@@ -228,14 +237,18 @@ function buildBases(soloPresentation) {
   ], { visible: false, active: false });
 
   // Paint tier strips below the shared catalog portraits.
+  const [panelX, panelY, panelW, panelH] = soloCodex.petPanel;
   const codexBaseChildren = soloPresentation ? [
     img('BookRim', [0, 0], [1048, 720], PALETTE.dexRim, IMG.roundedPlateMd),
     img('BookPaper', [0, 0], [1040, 720], PALETTE.dexNavy, IMG.roundedPlateMd),
-    img('HeaderBg', [0, 280], [1038, 160], PALETTE.dexHeader, IMG.rect),
-    img('HeaderDivider', [0, 200], [1038, 3], PALETTE.dexDivider, IMG.rect),
-    img('DetailStage', [-456, 278], [104, 128], PALETTE.dexStage, IMG.roundedPlate),
-    ...LAYOUT_COORDS.codexTierRowsY.map((y, i) =>
-      img(`RowDieBg${i + 1}`, [56, y], [900, 64], PALETTE.dexTile, IMG.roundedPlate, { visible: false })),
+    img('HeaderBg', [0, 265], [1038, 190], PALETTE.dexHeader, IMG.rect),
+    img('HeaderDivider', [0, 170], [1038, 3], PALETTE.dexDivider, IMG.rect),
+    img('DetailStage', soloCodex.preview, [104, 150], PALETTE.dexStage, IMG.roundedPlate),
+    img('NavRail', [-444, -89], [134, 504], PALETTE.dexStage, IMG.roundedPlateMd),
+    img('PetPanel', [panelX, panelY], [panelW, panelH], PALETTE.dexStage, IMG.roundedPlateMd),
+    img('FoodsPanel', [60, -246], [888, 164], PALETTE.dexStage, IMG.roundedPlateMd),
+    img('SelectedTileBg', [soloCodex.columnsX[0], soloCodex.petRowsY[0] - 36], [150, 36],
+      PALETTE.orangeFlat, IMG.roundedPlateMd, { visible: false, active: false }),
   ] : [
     img('BookPaper', [0, 0], [1000, 624], PALETTE.parchment, IMG.parchment),
     img('HeaderBg', [0, 276], [1000, 68], PALETTE.modalHeader, IMG.rect),
@@ -673,90 +686,86 @@ function buildSettlementFront(inlineResults) {
   ], { visible: false, active: false });
 }
 
-function buildPetpediaFront(soloPresentation) {
-  if (soloPresentation) {
-    const dieY = LAYOUT_COORDS.codexTierRowsY;
-    const soloGridX = [-251, -41, 169, 379];
-    const soloGridY = [88, -14, -116, -218];
-    const tabChildren = [
-      // Heading stays first so turtle_solo_layout keeps it as the petpediaTooltipCut boundary.
-      txt('Heading', [346, 326], [122, 34], '乌龟包图鉴', 18, '#9FD4F5', { align: 'right', bold: true }),
-      img('BtnCloseRim', [460, 326], [96, 42], PALETTE.plateNative, IMG.roundedPlateMd),
-      img('BtnCloseLip', [460, 326], [90, 36], PALETTE.battleStrokeBlack, IMG.smallRoundedSquare),
-      img('BtnCloseBg', [460, 326], [84, 30], PALETTE.orangeFlat, IMG.roundedPlateXs),
-      ...pillFlat('BtnClose', [460, 326], [92, 38], '返回', PALETTE.orangeFlat, PALETTE.battleInk, 18, {
-        bgOpacity: 0,
-        txtOpts: { bold: true },
-      }),
-      txt('CountBadge', [358, 172], [296, 36], '5 类 · 106 项', 16, PALETTE.dexTabInk, {
-        background: PALETTE.dexTab, backgroundOpacity: 0.96,
-      }),
+function buildSoloPetpediaFront() {
+  const { columnsX, petRowsY, foodY } = soloCodex;
+  const hidden = { visible: false, active: false };
+  const tabChildren = [
+    // The heading marks the foreground bank boundary above shared detail badges.
+    txt('Heading', [346, 326], [122, 34], '乌龟包图鉴', 18, '#9FD4F5', { align: 'right', bold: true }),
+    img('BtnCloseRim', [460, 326], [96, 42], PALETTE.plateNative, IMG.roundedPlateMd),
+    img('BtnCloseLip', [460, 326], [90, 36], PALETTE.battleStrokeBlack, IMG.smallRoundedSquare),
+    img('BtnCloseBg', [460, 326], [84, 30], PALETTE.orangeFlat, IMG.roundedPlateXs),
+    ...pillFlat('BtnClose', [460, 326], [92, 38], '返回', PALETTE.orangeFlat, PALETTE.battleInk, 18, {
+      bgOpacity: 0,
+      txtOpts: { bold: true },
+    }),
+  ];
 
-      // 6 dark-navy category tabs + non-tier pill on one crisp strip below the detail header
-      ...pillFlat('TabAll', [-454, 172], [104, 38], '全部 106', PALETTE.orangeFlat, PALETTE.shopActionInk, 16, { txtOpts: { bold: true } }),
-      ...pillFlat('TabPets', [-344, 172], [104, 38], '宠物 60', PALETTE.dexTab, PALETTE.dexTabInk, 16),
-      ...pillFlat('TabRare', [-242, 172], [88, 38], '树懒 1', PALETTE.dexTab, PALETTE.dexTabInk, 16),
-      ...pillFlat('TabTokens', [-148, 172], [88, 38], '召唤 7', PALETTE.dexTab, PALETTE.dexTabInk, 16),
-      ...pillFlat('TabFoods', [-46, 172], [104, 38], '食物 27', PALETTE.dexTab, PALETTE.dexTabInk, 16),
-      ...pillFlat('TabPerks', [64, 172], [104, 38], '装备 11', PALETTE.dexTab, PALETTE.dexTabInk, 16),
-      ...pillFlat('TierDie0', [160, 172], [76, 38], '非阶', PALETTE.dexTab, PALETTE.dexTabInk, 16),
-    ];
-
-    for (let t = 1; t <= 6; t++) {
-      tabChildren.push(
-        img(`TierDie${t}Rim`, [-455, dieY[t - 1]], [110, 64], PALETTE.battleStrokeBlack, IMG.smallRoundedSquare),
-        ...pillFlat(`TierDie${t}`, [-455, dieY[t - 1]], [104, 58], `★${t}`, PALETTE.plateNative, PALETTE.battleStrokeBlack, 16, {
-          bgOpacity: 1,
-          txtOpts: { lines: 2, minFontSize: 16, bold: true },
+  for (let i = 0; i < 7; i++) {
+    const selected = i === 0;
+    const tier = i < 6;
+    const y = 119 - i * 70;
+    const name = `Section${i + 1}`;
+    const position = [-444, y];
+    const size = [124, 54];
+    tabChildren.push(
+      img(`${name}Rim`, position, size, PALETTE.battleStrokeBlack, IMG.roundedPlateMd),
+      ...btnFlat(name, position, size,
+        tier ? `第${2 * i + 1}轮起解锁` : '召唤与特殊', IMG.roundedPlateMd,
+        selected ? PALETTE.orangeFlat : PALETTE.dexTab, selected ? PALETTE.battleInk : PALETTE.dexTabInk,
+        tier ? 14 : 16, {
+          bgOpts: { size: [120, 50] },
+          labelY: tier ? y - 13 : y, labelW: size[0],
+          txtOpts: { minFontSize: 13 },
         }),
-      );
-    }
-
-    const gridChildren = [
-      ...soloGridY.map((y, i) =>
-        txt(`RowHead${i + 1}`, [-367, y], [58, 58], '', 13, PALETTE.inkText, {
-          visible: false, autoSize: false, minFontSize: 13, background: PALETTE.hudBadgeBg,
-        })),
-      txt('DetailHeader', [-318, 326], [156, 38], '', 22, PALETTE.plateNative, { align: 'left', bold: true }),
-      txt('DetailTierVal', [-118, 326], [52, 34], '★1', 16, PALETTE.creamText, {
-        background: PALETTE.tierOneBadge, backgroundOpacity: 0.96, bold: true,
-      }),
-      img('DetailCoinIcon', [-76, 326], [20, 20], '#FFFFFF', IMG.coin),
-      txt('DetailCoinVal', [-46, 326], [42, 34], '3', 17, PALETTE.plateNative, { align: 'left', bold: true }),
-      txt('DetailStats', [42, 326], [124, 34], '', 16, '#FFD666', {
-        background: PALETTE.dexTriggerBg, backgroundOpacity: 0.96, bold: true,
-      }),
-      txt('DetailSkills', [55, 252], [902, 96], '', 16, PALETTE.creamText, {
-        align: 'left', valign: 'top', lines: 3, autoSize: true, minFontSize: 13,
-      }),
-      ...[1, 2, 3].flatMap(lv =>
-        pillFlat(`Lv${lv}`, [140 + (lv - 1) * 56, 326], [52, 36], `Lv${lv}`, PALETTE.dexTriggerBg, PALETTE.dexTabInk, 16, {
-          txtOpts: { bold: true },
-        })),
-      ...btnSecondary('BtnPrevPage', [-168, -320], [128, 44], '‹ 上一页', 16, {
-        ...compactAction, plateTint: PALETTE.dexPageBtn, textColour: PALETTE.plateNative,
-      }),
-      txt('PageInfo', [0, -320], [160, 38], '', 16, PALETTE.dexTabInk, { bold: true }),
-      ...btnSecondary('BtnNextPage', [168, -320], [128, 44], '下一页 ›', 16, {
-        ...compactAction, plateTint: PALETTE.dexPageBtn, textColour: PALETTE.plateNative,
-      }),
-    ];
-    const catalogCards = 2 * dieY.length;
-    for (let i = 1; i <= catalogCards; i++) {
-      const cx = soloGridX[(i - 1) % soloGridX.length];
-      const cy = soloGridY[Math.floor((i - 1) / soloGridX.length) % soloGridY.length];
-      gridChildren.push(
-        txt(`CardLabel${i}`, [cx, cy - 28], [180, 32], '', 16, PALETTE.creamText, { bold: true }),
-        hit(`CardHit${i}`, [cx, cy], [190, 88]),
-      );
-    }
-
-    return container('PetpediaFront', [0, 0], [1280, 720], [
-      container('CodexTabs', [0, 0], [1280, 720], tabChildren),
-      container('CodexGrid', [0, 0], [1280, 720], gridChildren),
-    ], { visible: false, active: false });
+    );
+    if (tier) tabChildren.push(shelfDie(`${name}Dice`, [-444, y + 11], 0.16, hidden));
   }
 
+  const gridChildren = [
+    txt('DetailHeader', [-318, 326], [156, 38], '', 22, PALETTE.plateNative, { align: 'left', bold: true }),
+    txt('DetailBaseStats', [-217, 326], [48, 34], '', 15, PALETTE.dexTabInk, { minFontSize: 14, bold: true }),
+    shelfDie('DetailTierVal', [-112, 326], 0.20, hidden),
+    img('DetailCoinIcon', [-74, 326], [20, 20], '#FFFFFF', IMG.coin, hidden),
+    txt('DetailCoinVal', [-44, 326], [40, 34], '', 17, PALETTE.plateNative, { align: 'left', bold: true }),
+    img('DetailStatsBg', [62, 326], [164, 34], PALETTE.dexTriggerBg, IMG.roundedPlateMd, hidden),
+    txt('DetailStats', [62, 326], [156, 34], '', 16, '#FFD666', { bold: true }),
+    txt('DetailSkills', [60, 267], [914, 82], '', 16, PALETTE.creamText, {
+      align: 'left', valign: 'top', lines: 3, autoSize: true, minFontSize: 13,
+    }),
+    txt('DetailRelated', [60, 199], [914, 53], '', 14, PALETTE.dexTabInk, {
+      align: 'left', valign: 'top', lines: 3, autoSize: true, minFontSize: 12, exactHeight: true,
+    }),
+    shelfDie('TierHeadingDice', [-358, 148], 0.16, hidden),
+    txt('PetHeading', [76, 148], [830, 30], '', 18, PALETTE.dexTabInk, { align: 'left', bold: true }),
+    txt('FoodHeading', [60, -182], [866, 30], '本阶食物', 18, PALETTE.dexTabInk, { align: 'left', bold: true }),
+  ];
+  for (const [row, y] of petRowsY.entries()) {
+    for (const [col, x] of columnsX.entries()) {
+      const i = row * columnsX.length + col + 1;
+      gridChildren.push(
+        txt(`CardLabel${i}`, [x, y - 36], [158, 30], '', 17, PALETTE.creamText, { ...hidden, bold: true }),
+        hit(`CardHit${i}`, [x, y], [158, 112], hidden),
+      );
+    }
+  }
+  for (const [col, x] of columnsX.entries()) {
+    const i = col + 1;
+    gridChildren.push(
+      img(`FoodIcon${i}`, [x, foodY + 11], [49, 49], '#FFFFFF', IMG.perkBread, hidden),
+      txt(`FoodLabel${i}`, [x, foodY - 30], [158, 30], '', 17, PALETTE.creamText, { ...hidden, bold: true }),
+      hit(`FoodHit${i}`, [x, foodY], [158, 98], hidden),
+    );
+  }
+
+  return container('PetpediaFront', [0, 0], [1280, 720], [
+    container('CodexTabs', [0, 0], [1280, 720], tabChildren),
+    container('CodexGrid', [0, 0], [1280, 720], gridChildren),
+  ], hidden);
+}
+
+function buildPetpediaFront(soloPresentation) {
+  if (soloPresentation) return buildSoloPetpediaFront();
   // Split the category rail and catalog contents to stay under the 48-child cap.
   const tabChildren = [
     txt('Heading', [-348, 276], [260, 44], '乌龟包图鉴', 24, PALETTE.creamText, {
@@ -1007,5 +1016,6 @@ export function buildTurtleOverlayLayout(interfaceName = 'AutoPetsTurtleV3Overla
 
 export function buildTurtleSoloLayout(interfaceName, scriptName) {
   const primary = buildTurtleLayout(interfaceName, scriptName, { friendDuel: false, soloPresentation: true });
-  return composeTurtleSoloLayout(primary, buildTurtleOverlayLayout(undefined, { inlineResults: true, soloPresentation: true }));
+  const secondary = buildTurtleOverlayLayout(undefined, { inlineResults: true, soloPresentation: true });
+  return composeTurtleSoloLayout(primary, secondary, soloCodex);
 }

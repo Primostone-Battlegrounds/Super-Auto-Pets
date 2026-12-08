@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { container, hit, img, txt } from './turtle_theme.mjs';
 
-// Pinned official guide mh74ae9fsg8i, "单个界面控件组内界面控件最大数量".
-export const SOLO_WIDGET_BUDGET_CAP = 1000;
+// Production reserve below the official 1,000-control group limit.
+export const SOLO_WIDGET_BUDGET_CAP = 996;
 
 // Each mixed bank is one continuous slice of the page's authored draw order.
 // The cuts leave room for the tooltip and isolate the combat cards from the fixed HUD.
-const BANK_CAPACITIES = [[11, 3, 0], [16, 2, 5], [18, 17, 6], [12, 15, 4], [11, 13, 7], [18, 6, 9]];
+const BANK_CAPACITIES = [[11, 3, 0], [16, 2, 5], [18, 17, 6], [12, 15, 4], [11, 13, 5], [18, 6, 4]];
 const SLOT_KINDS = ['image', 'text', 'cursorArea'];
 const SLOT_NAMES = { image: 'Image', text: 'Text', cursorArea: 'Hit' };
 const STAGE_CHROME = ['TopHud', 'LobbyFront', 'TeamFront', 'OfferFront', 'ShopFront', 'BattleFront'];
@@ -161,7 +161,7 @@ function pageProjection(nodes) {
   };
 }
 
-export function composeTurtleSoloLayout(main, secondary) {
+export function composeTurtleSoloLayout(main, secondary, compendium) {
   const stage = main.controls.find(node => node.name === 'Stage');
   const overlay = secondary.controls.find(node => node.name === 'Stage2');
   const logical = new Map();
@@ -231,7 +231,7 @@ export function composeTurtleSoloLayout(main, secondary) {
     describe(modalPath, 'modal');
   }
 
-  const projection = { nodes, views: pageProjection(nodes), static: staticPaths };
+  const projection = { nodes, views: pageProjection(nodes), static: staticPaths, compendium };
   const underlays = container('PageUnderlays', [0, 0], logicalCanvas,
     Array.from({ length: 13 }, (_, i) => imageSlot('Image' + (i + 1))));
   const banks = BANK_CAPACITIES.map((capacities, i) => container('PageBank' + (i + 1), [0, 0], logicalCanvas,
@@ -327,7 +327,8 @@ export function serializeTurtleSoloProjection(projection) {
   ]));
   const packed = {
     directories: [...directories.keys()], names: [...names.keys()], attributes: [...attributes.keys()],
-    styles: [...styles.keys()].map(style => JSON.parse(style)), kinds, rows, views, static: projection.static,
+    styles: [...styles.keys()].map(style => JSON.parse(style)), kinds, rows, views,
+    static: projection.static, compendium: projection.compendium,
   };
   const quoted = value => '"' + value.replace(/["\\\x00-\x1f]/gu, char =>
     char === '"' || char === '\\' ? '\\' + char : '\\' + String(char.charCodeAt(0)).padStart(3, '0')) + '"';
@@ -385,6 +386,6 @@ export function serializeTurtleSoloProjection(projection) {
       for _, bank in ipairs(view.banks) do link(bank) end
       link(view.underlays)
     end
-    return {nodes=nodes,views=p.views,static=p.static}
+    return {nodes=nodes,views=p.views,static=p.static,compendium=p.compendium}
   end)()`;
 }

@@ -638,13 +638,15 @@ async function verifySingleRootModes() {
       const session = startPlaySession(project, { scripts, canvasId, language: 'zh-CN' });
       let view = 'lobby';
       const useView = next => { view = next; };
-      const { click, findControl, readText, readPaint, screenRect, checkPaint, checked,
+      const { click, findControl, findControlOptional, readText, readPaint, readScreenshot, screenRect, checkPaint, checked,
         auditAndCapture, startNamedBattle, finishBattleCurtain, semanticEvidence } = makeHelpers(
         session, role => turtleSoloControlPath(projection, view, role), useView, () => view,
       );
       const painted = role => readPaint()(role);
       const capture = async (page, title) => {
-        report.push(await auditAndCapture(`sim-${mode}-${page}-${canvas}.png`, `${mode} ${title} (${canvas})`));
+        const shot = await auditAndCapture(`sim-${mode}-${page}-${canvas}.png`, `${mode} ${title} (${canvas})`);
+        report.push(shot);
+        return shot;
       };
       const frame = count => {
         for (let i = 0; i < count; i++) simSession.stepPlay(session, 1 / 60);
@@ -809,32 +811,9 @@ async function verifySingleRootModes() {
       click(hud + 'BtnCodexHit');
       useView('petpedia');
       assert.equal(readText(tabs + 'Heading'), '乌龟包图鉴');
-      assert.match(readText(tabs + 'CountBadge'), /106/);
-      for (let tier = 1; tier <= 6; tier++) {
-        assert.equal(checkPaint(`Stage/PetpediaBase/RowDieBg${tier}`).imageType, 'Stretch');
-        checkPaint(tabs + `TierDie${tier}Label`);
-        checkPaint(grid + `CardLabel${2 * tier - 1}`);
-        checkPaint(grid + `CardLabel${2 * tier}`);
-      }
-      await capture('petpedia-overview', 'Six-tier Petpedia overview');
-      click(tabs + 'TierDie1Hit');
-      click(grid + 'CardHit3');
-      assert.equal(readText(grid + 'DetailHeader'), '蟋蟀');
-      assert.equal(readText(shop + 'Tooltip/PreviewName'), '僵尸蟋蟀');
-      assert.equal(readText(team(1) + 'HpVal'), '3');
-      assert.equal(painted('Stage2/ShopDetail/Layer1'), null);
-      assert.equal(painted(shop + 'Tooltip/TipRim'), null);
-      assert.equal(painted(shop + 'Tooltip/TipDivider'), null);
-      checked('petpedia', tabs + 'Heading', grid + 'DetailHeader', shop + 'Tooltip/PreviewName');
-      await capture('petpedia', 'Petpedia with related portrait');
-      click(tabs + 'TabFoodsHit');
-      click(tabs + 'TierDie1Hit');
-      assert.match(readText(tabs + 'CountBadge'), /★1/);
-      click(tabs + 'TierDie1Hit');
-      click(grid + 'BtnNextPageHit');
-      assert.match(readText(grid + 'PageInfo'), /第 2 \/ \d+ 页/);
-      await capture('petpedia-foods', 'Food catalog');
-      await verifyPetpediaRoutes({ tabs, grid, shop, click, painted, readText, checkPaint, checked, capture });
+      await verifyPetpediaRoutes({ tabs, grid, click, painted, checkPaint, checked, capture,
+        findControl, findControlOptional, readScreenshot, screenRect, assertBlocked });
+      checked('petpedia', tabs + 'Heading', grid + 'DetailHeader');
 
       click(tabs + 'BtnCloseHit');
       useView('shop');

@@ -12,8 +12,12 @@ const criticalSoloHits = {
   ],
   battle: ['Stage/BattleFront/BtnPauseHit', 'Stage2/BattleMenu/BtnBattleReplayHit'],
   settlement: ['Stage2/SettlementFront/BtnFastForwardHit'],
-  petpedia: ['BtnCloseHit', ...['All', 'Foods', 'Perks', 'Pets', 'Rare', 'Tokens'].map(tab => `Tab${tab}Hit`)]
-    .map(hit => `Stage2/PetpediaFront/CodexTabs/${hit}`),
+  petpedia: [
+    'Stage2/PetpediaFront/CodexTabs/BtnCloseHit',
+    ...Array.from({ length: 7 }, (_, i) => `Stage2/PetpediaFront/CodexTabs/Section${i + 1}Hit`),
+    ...Array.from({ length: 10 }, (_, i) => `Stage2/PetpediaFront/CodexGrid/CardHit${i + 1}`),
+    ...Array.from({ length: 5 }, (_, i) => `Stage2/PetpediaFront/CodexGrid/FoodHit${i + 1}`),
+  ],
 };
 
 function unpackNativeIds(bytes) {

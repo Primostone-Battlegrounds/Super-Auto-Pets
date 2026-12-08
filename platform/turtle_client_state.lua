@@ -250,6 +250,12 @@ function client.new(opts)
         completed_battles = 0, play_seconds = 0, is_replaying_battle = false, last_completed_run = nil,
         shop_ctrl = shop_ctrl_mod.new({catalog = catalog, art = art, pet_index = pet_index}),
     }, client)
+    -- BEGIN SOLO SINGLE ROOT
+    if opts.solo_compendium then
+        self.compendium_index = petpedia.buildCompendiumIndex(pet_index.all)
+        self.petpedia_state = petpedia.newCompendiumState(self.compendium_index)
+    end
+    -- END SOLO SINGLE ROOT
     self.battle_ctrl = new_battle_ctrl(self)
     self.backend = {
         get_shop_snapshot = function() return session_mod.shop_snapshot(self.session) end,
@@ -367,6 +373,12 @@ function client:continue_match()
     return true
 end
 function client:open_petpedia(opts)
+    -- BEGIN SOLO SINGLE ROOT
+    if self.compendium_index then
+        self.petpedia_state = petpedia.newCompendiumState(self.compendium_index)
+        opts = nil
+    end
+    -- END SOLO SINGLE ROOT
     if self.screen ~= "petpedia" then self.previous_screen = self.screen end
     clear_overlays(self); self.shop_ctrl:reset(); self.screen = "petpedia"
     if opts then self:set_petpedia_filter(opts) end
@@ -376,6 +388,9 @@ function client:close_petpedia()
     if self.screen == "petpedia" then self.screen = self.previous_screen or "lobby" end; return true
 end
 function client:set_petpedia_filter(opts)
+    -- BEGIN SOLO SINGLE ROOT
+    if self.compendium_index then return false end
+    -- END SOLO SINGLE ROOT
     opts = opts or {}
     local st, reset = self.petpedia_state, false
     local previous_page, previous_size = st.page, st.page_size
@@ -402,10 +417,31 @@ end
 function client:select_petpedia_item(id, kind)
     local entry = petpedia.get(id, kind, self.pet_index)
     local st = self.petpedia_state
+    -- BEGIN SOLO SINGLE ROOT
+    if self.compendium_index then
+        return entry ~= nil and petpedia.selectEntry(self.compendium_index, st, petpedia.compendiumEntryId(entry))
+    end
+    -- END SOLO SINGLE ROOT
     if st.selected_id ~= id or st.selected_kind ~= kind then st.level = 1 end
     st.selected_id, st.selected_kind = id, kind
     return entry ~= nil
 end
+
+-- BEGIN SOLO SINGLE ROOT
+function client:select_compendium_section(section)
+    if self.screen ~= "petpedia" or not self.compendium_index then return false end
+    return petpedia.selectSection(self.compendium_index, self.petpedia_state, section)
+end
+
+function client:select_compendium_slot(group, slot)
+    if self.screen ~= "petpedia" or not self.compendium_index then return false end
+    local index, state = self.compendium_index, self.petpedia_state
+    local slice = petpedia.getSectionSlice(index, state)
+    local food = group == "food" and slice.foods[slot]
+    local entry = food and food.entry or (group == "pet" and slice.pets[slot])
+    return entry and petpedia.selectEntry(index, state, petpedia.compendiumEntryId(entry)) or false
+end
+-- END SOLO SINGLE ROOT
 local function toggle_flag(self, field, open)
     local next_on = open == nil and (not self[field]) or (open == true)
     if next_on then clear_overlays(self) end
@@ -1180,13 +1216,22 @@ function client:view_model()
     end
     if hud then hud.beginner_tip = beginner_tip(self, shop_vm) end
     local settlement = self.last_settlement
-    local ped_vm = petpedia.list(self.petpedia_state, self.pet_index)
-    ped_vm.level = self.petpedia_state.level
-    if self.petpedia_state.selected_id then
-        ped_vm.selected = petpedia.build_tooltip({
-            kind = "petpedia", id = self.petpedia_state.selected_id, entry_kind = self.petpedia_state.selected_kind,
-        }, self.catalog, self.art, self.pet_index)
+    local ped_vm
+    -- BEGIN SOLO SINGLE ROOT
+    if self.compendium_index then
+        if self.screen == "petpedia" then ped_vm = petpedia.getSectionSlice(self.compendium_index, self.petpedia_state) end
+    else
+    -- END SOLO SINGLE ROOT
+        ped_vm = petpedia.list(self.petpedia_state, self.pet_index)
+        ped_vm.level = self.petpedia_state.level
+        if self.petpedia_state.selected_id then
+            ped_vm.selected = petpedia.build_tooltip({
+                kind = "petpedia", id = self.petpedia_state.selected_id, entry_kind = self.petpedia_state.selected_kind,
+            }, self.catalog, self.art, self.pet_index)
+        end
+    -- BEGIN SOLO SINGLE ROOT
     end
+    -- END SOLO SINGLE ROOT
     local ov = self.settings_open and "settings" or (self.confirm_abandon and "confirm_abandon")
         or (self.confirm_lobby_open and "confirm_lobby")
         or (self.exit_open and "exit") or (self.guide_open and "guide")
@@ -1219,7 +1264,7 @@ function client:view_model()
             active_mode = ses and ses.mode or nil,
             active_round = hud and hud.round or nil,
             guide_steps = session_mod.GUIDE_STEPS,
-            tip = beginner_tip(self, shop_vm), petpedia_total = ped_vm.counts.all},
+            tip = beginner_tip(self, shop_vm), petpedia_total = self.pet_index.counts.all},
         hud = hud, shop = shop_vm, battle = bvm,
         settlement = settlement, standings = standings, petpedia = ped_vm,
         ui_feedback_events = self.shop_ctrl:peek_feedback(), last_feedback = self.shop_ctrl.last_feedback,

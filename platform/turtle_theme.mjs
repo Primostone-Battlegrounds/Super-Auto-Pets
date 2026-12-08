@@ -334,12 +334,12 @@ export function cupParts(name, x, y) {
   ];
 }
 
-export function shelfDie(name) {
+export function shelfDie(name, position = [-30, 54], scale = 0.25, opts = {}) {
   return {
-    ...txt(name, [-30, 54], [144, 144], '●', 28, PALETTE.inkText, {
-      background: '#FFFFFF', minFontSize: 28, autoSize: false,
+    ...txt(name, position, [144, 144], '●', 28, PALETTE.inkText, {
+      background: '#FFFFFF', minFontSize: 28, autoSize: false, ...opts,
     }),
-    scale: [0.25, 0.25],
+    scale: [scale, scale],
   };
 }
 

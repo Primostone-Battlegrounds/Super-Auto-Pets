@@ -20,6 +20,7 @@ import {
 } from '../../platform/turtle-native.mjs';
 import { assertSoloNativeScripts, verifySoloUiControls, verifySoloUiTopology, verifySoloUiWire } from '../../platform/turtle-native-topology.mjs';
 import {
+  countLayoutMetrics,
   GIL_BUDGET_BYTES,
   MAX_DIRECT_CHILDREN,
   OVERLAY_WIDGET_BUDGET_CAP,
@@ -43,8 +44,10 @@ import {
 const rawArgs = process.argv.slice(2);
 const [checkoutArg, scratch, lua53, output, ...flagArgs] = rawArgs;
 const profileFlags = new Set(['--solo', '--formal', '--with-friend', '--delivery']);
+const usage = 'Usage: node tests/native/verify-turtle-native.mjs <MCP checkout> <scratch> <Lua 5.3> <new Turtle package dir> [--solo|--formal|--with-friend|--delivery] [--base-gil <path>] [--apply-achievements] [--compare-ui-gil <prior Solo GIL>]';
 let profileFlag;
 let baseGilArg;
+let compareUiGilArg;
 let applyAchievementsFlag = false;
 for (let i = 0; i < flagArgs.length; i += 1) {
   const token = flagArgs[i];
@@ -54,16 +57,17 @@ for (let i = 0; i < flagArgs.length; i += 1) {
   } else if (token === '--base-gil') {
     assert.ok(i + 1 < flagArgs.length && !flagArgs[i + 1].startsWith('--'), 'Missing path after --base-gil');
     baseGilArg = flagArgs[++i];
+  } else if (token === '--compare-ui-gil') {
+    assert.equal(compareUiGilArg, undefined, `Duplicate build option: ${token}`);
+    assert.ok(i + 1 < flagArgs.length && !flagArgs[i + 1].startsWith('--'), `Missing path after ${token}`);
+    compareUiGilArg = flagArgs[++i];
   } else if (token === '--apply-achievements') {
     applyAchievementsFlag = true;
   } else {
-    assert.fail(
-      `Unknown argument ${token}. Usage: node tests/native/verify-turtle-native.mjs <MCP checkout> <scratch> <Lua 5.3> <new Turtle package dir> [--solo|--formal|--with-friend|--delivery] [--base-gil <path>] [--apply-achievements]`,
-    );
+    assert.fail(`Unknown argument ${token}. ${usage}`);
   }
 }
-assert.ok(checkoutArg && scratch && lua53 && output,
-  'Usage: node tests/native/verify-turtle-native.mjs <MCP checkout> <scratch> <Lua 5.3> <new Turtle package dir> [--solo|--formal|--with-friend|--delivery] [--base-gil <path>] [--apply-achievements]');
+assert.ok(checkoutArg && scratch && lua53 && output, usage);
 
 const approvedBaseGil = achievementConfig.approvedBaseGil;
 const configuredSerials = achievementConfig.achievements.map(({ key, serial }) => ({ key, serial }));
@@ -77,6 +81,7 @@ const enableAchievements = !baseGilArg || applyAchievementsFlag;
 
 const identified = profileFlag !== undefined;
 const friendDuel = profileFlag === '--with-friend' || profileFlag === '--delivery';
+assert.ok(!compareUiGilArg || (identified && !friendDuel), '--compare-ui-gil requires --solo');
 const buildConfig = resolveTurtleBuildConfig({ friendDuel });
 
 assert.equal(process.env.MILIASTRA_ALLOW_LIVE_WRITE, '0', 'Set MILIASTRA_ALLOW_LIVE_WRITE=0');
@@ -115,6 +120,9 @@ const loadTool = module => import(pathToFileURL(path.join(checkout, 'src', modul
 const [{ Service }, scene, { toolRegistry }, { fields, container, one }] = await Promise.all([
   loadTool('core.mjs'), loadTool('scene-save.mjs'), loadTool('tool-registry.mjs'), loadTool('scene/wire.mjs'),
 ]);
+const priorUiMetrics = compareUiGilArg && countLayoutMetrics(
+  scene.getClientUi({ mapPath: fs.realpathSync(compareUiGilArg), ui: turtleInterface }).interface,
+);
 const requireTool = createRequire(path.join(checkout, 'package.json'));
 const parse = requireTool('luaparse').parse;
 const ts = requireTool('typescript');
@@ -592,6 +600,9 @@ if (friendDuel) {
   const verified = verifySoloUiTopology(interfaceInventory, primaryReadback);
   assert.equal(verified.total, builtPrimaryCount, 'Single-root readback does not match the assembled control count');
   assert.equal(verified.maxChildren, bundle.maxChildren, 'Single-root readback does not match the authored child count');
+  if (priorUiMetrics) {
+    console.log(`Solo GIL UI readback: widgets ${priorUiMetrics.total} -> ${verified.total}, max direct children ${priorUiMetrics.maxChildren} -> ${verified.maxChildren}`);
+  }
   uiTopology = verified.topology;
   verifySoloUiWire(gilBytes, { container, fields, one }, uiTopology);
 }

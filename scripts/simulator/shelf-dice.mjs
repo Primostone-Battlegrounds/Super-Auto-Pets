@@ -49,12 +49,12 @@ function visiblePips({ data, width, height }, { cx, cy, w, h }) {
   return pips;
 }
 
-function assertPips(pips, tier, root) {
+function assertPips(pips, tier, root, tolerance = 2) {
   assert.equal(pips.length, tier, root + ' visible pip count: ' + JSON.stringify(pips));
   const remaining = [...pips];
   for (const [column, row] of layouts[tier - 1]) {
-    const i = remaining.findIndex(pip => Math.abs(pip.x - 10 * column) <= 2 &&
-      Math.abs(pip.y - 9 * row) <= 2);
+    const i = remaining.findIndex(pip => Math.abs(pip.x - 10 * column) <= tolerance &&
+      Math.abs(pip.y - 9 * row) <= tolerance);
     assert.ok(i >= 0, root + ' missing pip at ' + [column, row] + ': ' + JSON.stringify(pips));
     const [pip] = remaining.splice(i, 1);
     assert.ok(pip.width >= 3 && pip.width <= 8 && pip.height >= 3 && pip.height <= 8,
@@ -62,10 +62,18 @@ function assertPips(pips, tier, root) {
   }
 }
 
-export async function checkShelfDiePixels(shot, role, tier, helpers) {
+export async function checkShelfDiePixels(shot, role, tier, helpers, { scaled = false } = {}) {
   const bounds = helpers.screenRect(helpers.findControl(role));
   const pips = visiblePips(await helpers.readScreenshot(shot.outPath), bounds);
-  assertPips(pips, tier, role);
+  const measured = scaled ? pips.map(pip => ({
+    x: pip.x * 36 / bounds.w,
+    y: pip.y * 36 / bounds.h,
+    width: pip.width * 36 / bounds.w,
+    height: pip.height * 36 / bounds.h,
+  })) : pips;
+  // At small scales a single raster pixel accounts for more of the normalized face.
+  const tolerance = scaled ? 2 + 36 / Math.min(bounds.w, bounds.h) : 2;
+  assertPips(measured, tier, role, tolerance);
   return { bounds, pips };
 }
 
