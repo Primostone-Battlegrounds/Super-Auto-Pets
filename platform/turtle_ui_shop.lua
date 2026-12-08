@@ -683,7 +683,11 @@ local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset
         ivis(paper, true); ivis(fill, true)
     end
     local held = tip.show_held_portrait
-    if not held or tip.preview then render_subject(stage, pool, tip, x + main_x, y + top) end
+    if not held or tip.preview then
+        render_subject(stage, pool, tip, x + main_x, y + top)
+    elseif tip.kind == "food" then
+        render_subject(stage, pool, nil)
+    end
 
     local hdr = tip_box:GetChild("Header")
     local is_food = tip.kind == "food"

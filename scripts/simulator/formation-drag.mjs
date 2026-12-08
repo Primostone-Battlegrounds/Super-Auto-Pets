@@ -231,6 +231,7 @@ export async function captureHeldFood(session, sim, { findControl, screenRect, c
   step();
   const tip = 'Stage/ShopFront/Tooltip/';
   const rim = screenRect(findControl(tip + 'TipRim'));
+  assert.equal(findControl('Stage2/ShopDetail').visible, false, 'held food clears the detached hover portrait');
   assert.equal(checkPaint(tip + 'Header').text, '苹果');
   assert.equal(checkPaint(tip + 'TipCoinVal').text, '3');
   assert.equal(checkPaint(tip + 'Body').text, '使一只友方动物永久获得 攻+1 命+1。');
