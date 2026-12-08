@@ -2,6 +2,7 @@ import { captureFormationDrag, captureFormationLevels, captureTeamSourceDrag } f
 export { captureHeldFood } from './formation-drag.mjs';
 import assert from 'node:assert/strict';
 import { captureShelfTooltips, shelfGeometry } from './shelf-tooltips.mjs';
+import { checkShelfDiePixels } from './shelf-dice.mjs';
 import { turtleInterface, turtleScript } from '../../platform/turtle-native.mjs';
 import { buildTurtleSoloLayout, turtleSoloControlPath } from '../../platform/turtle_layout.mjs';
 
@@ -88,6 +89,7 @@ export async function captureShopActionStates(startSession, makeHelpers, simSess
         checkPaint(role);
         const shot = await auditAndCapture(`sim-${mode}-${tag}-${canvas}.png`, `${mode} ${tag} (${canvas})`);
         captures.push({ ...shot, interactions: semanticEvidence().hits });
+        return shot;
       };
       const reroll = () => click(shop + 'BtnRerollHit');
       const buyPigeon = i => {
@@ -110,7 +112,8 @@ export async function captureShopActionStates(startSession, makeHelpers, simSess
       assert.equal(checkPaint(ice).imageId, 105020);
       click(offer(1));
       assert.equal(readText(action + 'Label'), '解冻');
-      await capture('shop-pet-frozen', ice);
+      const frozen = await capture('shop-pet-frozen', ice);
+      if (canvas === '1280x720') await checkShelfDiePixels(frozen, 'Stage/OfferFront/Offer1/TierDie', 1, helpers);
       click(action + 'Hit');
       assert.equal(readPaint()(ice), null);
       if (mode === 'arena') {
@@ -182,7 +185,8 @@ export async function captureShopActionStates(startSession, makeHelpers, simSess
       shelfGeometry(session, helpers, 'Stage/OfferFront/Food1/Hit');
       assert.equal(checkPaint(shop + 'Tooltip/TipCoinVal').text, '免费');
       assert.equal(checkPaint('Stage/OfferFront/Food1/TopRight').text, '免费');
-      await capture('shop-food-page-two', shop + 'Tooltip/Header');
+      const freeFood = await capture('shop-food-page-two', shop + 'Tooltip/Header');
+      if (canvas === '1280x720') await checkShelfDiePixels(freeFood, 'Stage/OfferFront/Food1/TierDie', 1, helpers);
       simSession.stopPlay(session);
       captures.push(await captureAutoFood(startSession, makeHelpers, simSession, projection, mode, canvasId, canvas));
     }

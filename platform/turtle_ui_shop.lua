@@ -1391,7 +1391,10 @@ function M.render(stage, pool, vm, opts)
     common.set_btn_vis(shop_front, "BtnReroll", true)
     common.set_btn_vis(shop_front, "BtnBattle", true)
     local shelf_sign = opt(shop_front, "ShelfSign")
-    if shelf_sign then ivis(shelf_sign, true) end
+    if shelf_sign then
+        shelf_sign.text = markers.shelf_sign_text()
+        ivis(shelf_sign, true)
+    end
 
     local total_foods = M.food_slot_count(shop_vm.foods or {})
     local has_more_foods = total_foods > 2

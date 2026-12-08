@@ -102,7 +102,7 @@ function pageProjection(nodes) {
     nodes[path].kind !== 'container' && startsIn(path, roots));
   const menuIcon = 'Stage/TopHud/BtnLobbyIcon';
   const shop = byRoot(['TopHud', 'TeamFront', 'OfferFront', 'ShopFront'].map(name => 'Stage/' + name))
-    .filter(path => !path.startsWith(menuIcon + '/'));
+    .filter(path => !path.startsWith(menuIcon + '/') && !/^Stage\/OfferFront\/Offer[1-5]\/TopLeft$/u.test(path));
   // Three unused shop image slots and the sixteenth rank/aim image hold the lock marks.
   const tickRoot = 'Stage/BattleFront/AimTick';
   shop.push(...['West', 'East', 'North'].map(direction => tickRoot + direction));
@@ -113,7 +113,7 @@ function pageProjection(nodes) {
       && !/^Stage\/TopHud\/(?:Gold|Lives|Wins|Round)Rim$/u.test(path)
       && !/^Stage\/TeamFront\/Team[1-5]\/Hit$/u.test(path)
       && !/^Stage\/OfferFront\/(?:Food|Reward)/u.test(path)
-      && !/^Stage\/OfferFront\/Offer[1-5]\/(?:CoinIcon|TopRight|Hit)$/u.test(path))
+      && !/^Stage\/OfferFront\/Offer[1-5]\/(?:CoinIcon|TopRight|TierDie|Hit)$/u.test(path))
     .flatMap(path => path === menuIcon ? [path, path + '/UpperBar', path + '/LowerBar'] : [sideLabels[path] ?? path]);
   const settlement = byRoot(['Stage/TeamFront', 'Stage2/SettlementFront'])
     .filter(path => !path.endsWith('/Hit') || path.startsWith('Stage2/'));

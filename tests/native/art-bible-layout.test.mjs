@@ -656,10 +656,16 @@ test('Shop dice, price exceptions and both battle trophies have independent nati
   const { projection } = buildTurtleSoloLayout(turtleInterface, turtleScript);
   const product = kind => Array.from({ length: kind === 'Food' ? 2 : 5 }, (_, n) => 'Stage/OfferFront/' + kind + (n + 1));
   for (const root of [...product('Offer'), ...product('Food')]) {
-    const die = root + (root.includes('/Food') ? '/TierDie' : '/TopLeft');
+    const die = root + '/TierDie';
     assert.ok(turtleSoloControlPath(projection, 'shop', die));
-    assert.deepEqual(projection.nodes[die].size, [36, 36]);
-    assert.equal(projection.nodes[die].text.background, '#FFFEF8');
+    assert.equal(turtleSoloControlPath(projection, 'battle', die), null);
+    if (root.includes('/OfferFront/Offer')) {
+      assert.equal(turtleSoloControlPath(projection, 'shop', root + '/TopLeft'), null);
+      assert.ok(turtleSoloControlPath(projection, 'battle', root + '/TopLeft'));
+    }
+    assert.deepEqual(projection.nodes[die].size, [144, 144]);
+    assert.deepEqual(projection.nodes[die].scale, [0.25, 0.25]);
+    assert.equal(projection.nodes[die].text.background, '#FFFFFF');
     assert.ok(turtleSoloControlPath(projection, 'shop', root + '/TopRight'));
     assert.equal(projection.nodes[root + '/CoinIcon'], undefined);
   }
@@ -671,7 +677,7 @@ test('Shop dice, price exceptions and both battle trophies have independent nati
       assert.equal(projection.nodes[root].bottomFill, 0.5);
     }
   }
-  assert.equal(projection.nodes['Stage/ShopFront/ShelfSign'].text.content, '<b>Shop</b>');
+  assert.equal(projection.nodes['Stage/ShopFront/ShelfSign'].text.content, '<b>3金币</b>');
 });
 
 test('The formal catalogue shares the budget across six tiers and twelve independent cards', () => {

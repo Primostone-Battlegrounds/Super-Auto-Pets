@@ -404,7 +404,8 @@ function makeOfferSlot(i, soloPresentation) {
   const [hw, hh] = LAYOUT_COORDS.shopOfferHitSize;
   return container(`Offer${i}`, [x, y], [hw, hh], [
     txt('TopRight', [28, 58], [48, 34], '3 ', 16, PALETTE.priceInk, { align: 'right', background: PALETTE.priceGold, backgroundOpacity: 0.96 }),
-    soloPresentation ? shelfDie('TopLeft') : txt('TopLeft', [-32, 58], [36, 34], '★1', 16, PALETTE.creamText, {
+    ...(soloPresentation ? [shelfDie('TierDie')] : []),
+    txt('TopLeft', [-32, 58], [36, 34], '★1', 16, PALETTE.creamText, {
       background: PALETTE.tierOneBadge, backgroundOpacity: 0.94,
       outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 0.9,
     }),

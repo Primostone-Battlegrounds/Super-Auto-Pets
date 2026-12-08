@@ -2,6 +2,7 @@
 local common = require("turtle_ui_common")
 local opt, ivis = common.opt_child, common.set_img_vis
 local viewport = require("turtle_ui_viewport")
+local shelf_price = require("autopets.data").rules.pet_cost
 local M = {}
 
 function M.restore_count(node, size, align, ink)
@@ -40,32 +41,50 @@ function M.draw_win_cup(parent, name, x, y, visible, scale)
     ivis(handles, visible); ivis(foot, visible); ivis(bowl, visible)
 end
 
--- The native text renderer supports solid dots and ideographic space. Each row is
--- centred in the same white square; the narrow dot artwork is distinct from level/XP.
-local SHELF_DICE = {"●", "●　　\n　\n　　●", "●　　\n●\n　　●", "●　●\n　\n●　●", "●　●\n●\n●　●", "●　●\n●　●\n●　●"}
+-- Keep three populated rows in a full-size native text box, then scale the
+-- entire face to 36 px. Face-coloured pips give empty cells the same
+-- advance as filled ones, including at the start and end of a row.
+local face = "#FFFFFF"
+local dot = "●"
+local blank = "<color=" .. face .. ">" .. dot .. "</color>"
+local function row(left, middle, right)
+    return table.concat({left, middle, right}, " ")
+end
 
-local function paint_shelf_die(die, tier, colors)
-    die:SetAnchoredPosition(-30, 54); die:SetSizeDelta(36, 36)
-    die.fontSize, die.minimumFontSize, die.enableOutline = 8, 8, false
-    die.bgColor, die.fontColor = colors.white, colors.ink
+local pair, empty = row(dot, blank, dot), row(blank, blank, blank)
+local left, right, middle = row(dot, blank, blank), row(blank, blank, dot), row(blank, dot, blank)
+local SHELF_DICE = {
+    dot,
+    table.concat({left, empty, right}, "\n"),
+    table.concat({left, middle, right}, "\n"),
+    table.concat({pair, empty, pair}, "\n"),
+    table.concat({pair, middle, pair}, "\n"),
+    table.concat({pair, pair, pair}, "\n"),
+}
+
+local function paint_shelf_die(die, tier)
     die.text = SHELF_DICE[tonumber(tier)] or SHELF_DICE[1]
     ivis(die, true)
 end
 
+function M.shelf_sign_text()
+    return string.format("<b>%d金币</b>", shelf_price)
+end
+
 local function exception_price(cost)
-    if cost == 3 then return "" end
+    if cost == shelf_price then return "" end
     if cost <= 0 then return "免费" end
-    return string.format("%d币", cost)
+    return string.format("%d金币", cost)
 end
 
 function M.price(lbl, coin_ico, cost, is_coach, die, tier, colors)
-    local n = tonumber(cost) or 3
+    local n = tonumber(cost) or shelf_price
     if die then
-        paint_shelf_die(die, tier, colors)
+        paint_shelf_die(die, tier)
         if lbl then
             -- The exception label is also the die rim. Its left edge stays in
             -- place when the label extends right to display the actual price.
-            local extension = n == 3 and 0 or 42
+            local extension = n == shelf_price and 0 or 56
             lbl:SetAnchoredPosition(-30 + extension / 2, 54); lbl:SetSizeDelta(40 + extension, 40)
             lbl.bgColor, lbl.fontColor = colors.ink, colors.white
             lbl.text = exception_price(n)
@@ -80,8 +99,10 @@ function M.price(lbl, coin_ico, cost, is_coach, die, tier, colors)
 end
 
 function M.pet_tags(card, offer, is_coach, shelf_sign, C)
-    local tl, tr = card:GetChild("TopLeft"), card:GetChild("TopRight")
-    if shelf_sign then M.price(tr, nil, offer.cost, is_coach, tl, offer.tier, C); return end
+    local tr = card:GetChild("TopRight")
+    local die = shelf_sign and opt(card, "TierDie")
+    if die then M.price(tr, nil, offer.cost, is_coach, die, offer.tier, C); return end
+    local tl = card:GetChild("TopLeft")
     tl:SetAnchoredPosition(-32, 58); tl:SetSizeDelta(36, 34)
     tr:SetAnchoredPosition(28, 58); tr:SetSizeDelta(48, 34)
     local t_txt, t_col = common.tier_badge_info(offer.tier)
