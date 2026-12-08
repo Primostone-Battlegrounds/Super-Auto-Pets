@@ -187,9 +187,9 @@ test('native budgets require a matching readback and select the control limit by
     return { status: run.status, output: run.stdout + run.stderr };
   }
   const solo = { uiTopology: { mode: 'single-authored-root', rootCount: 1 }, overlayControlCount: 0 };
-  pass(check({ ...solo, controlCount: 1000, totalControlCount: 1000 }));
-  fail(check({ ...solo, controlCount: 1001, totalControlCount: 1001 }), /controls 1001 \(maximum 1000\)/);
-  fail(check({ ...solo, controlCount: 1000, totalControlCount: 1000, maxChildren: 49 }), /children 49/);
+  pass(check({ ...solo, controlCount: 996, totalControlCount: 996 }));
+  fail(check({ ...solo, controlCount: 997, totalControlCount: 997 }), /controls 997 \(maximum 996\)/);
+  fail(check({ ...solo, controlCount: 996, totalControlCount: 996, maxChildren: 49 }), /children 49/);
   pass(check({}));
   fail(check({ controlCount: 961, totalControlCount: 1921 }), /controls 961/);
   fail(check({ overlayControlCount: 961, totalControlCount: 1921 }), /controls 961/);

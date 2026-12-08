@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { buildTurtleSoloLayout, SOLO_WIDGET_BUDGET_CAP, turtleSoloControlPath } from '../platform/turtle_layout.mjs';
 import { checkBuild } from './design-contract.mjs';
 import { readProductRelease, turtleBuildStartupLog } from './product-release.mjs';
+import { petpediaCaptureTags } from './simulator/petpedia-routes.mjs';
 import { checkTaskReference, readReferenceInput, referenceWorkItem } from './task-reference.mjs';
 
 const canvases = ['1600x900', '1280x720'];
@@ -42,7 +43,8 @@ export const runtimeAcceptanceCases = {
     'lobby_shop', 'name_cancel', 'name_commit_once', 'battle_playback', 'settle', 'next_round',
     'petpedia', 'settings', 'terminal', 'terminal_restart',
   ],
-  singleRootSimulatorFlow: ['buy', 'feed', 'battle_menu', 'replay', 'shop_petpedia_return', 'lobby_reopen'],
+  singleRootSimulatorFlow: ['buy', 'feed', 'battle_menu', 'replay', 'petpedia_sections', 'shop_petpedia_return', 'lobby_reopen'],
+  petpediaHits: Array.from({ length: 7 }, (_, i) => `Stage2/PetpediaFront/CodexTabs/Section${i + 1}Hit`),
   simulatorHits: [
     'Stage/ShopFront/BtnBattleHit', 'Stage2/Overlays/BtnCloseHit', 'Stage2/Overlays/NameCommitHit',
     'Stage/BattleFront/BtnPauseHit', 'Stage2/SettlementFront/BtnNextRoundHit',
@@ -192,7 +194,7 @@ export function checkSimulatorEvidence(runtime, build) {
     for (const canvas of canvases) {
       const context = `Simulator ${mode} ${canvas}`;
       const observation = result.byCanvas?.[canvas];
-      const { simulatorFlow, simulatorHits, simulatorPaints, singleRootSimulatorFlow } = runtimeAcceptanceCases;
+      const { simulatorFlow, simulatorHits, simulatorPaints, singleRootSimulatorFlow, petpediaHits } = runtimeAcceptanceCases;
       const extraFlow = room ? ['standings', 'room_final_standings'] : [];
       if (singleRoot) {
         extraFlow.push(...singleRootSimulatorFlow);
@@ -200,7 +202,7 @@ export function checkSimulatorEvidence(runtime, build) {
       }
       requireItems(observation?.checkpoints, [...simulatorFlow, ...extraFlow], `${context} flow`);
       const hits = [
-        ...simulatorHits, `Stage/LobbyFront/Btn${room ? 'Room' : 'Arena'}Hit`,
+        ...simulatorHits, ...(singleRoot ? petpediaHits : []), `Stage/LobbyFront/Btn${room ? 'Room' : 'Arena'}Hit`,
         ...(room ? ['Stage/TopHud/BtnStandingsHit'] : []),
       ];
       const paints = [...simulatorPaints, ...(room ? ['Stage2/StandingsTable/Row1Text', 'Stage2/StandingsTable/Row1Rank'] : [])];
@@ -245,7 +247,9 @@ export function checkSimulatorCaptures(receipt, captures) {
   requireItems([...new Set(described.map(capture => capture.canvas))],
     canvases, 'Simulator captures');
   const names = described.map(capture => capture.filename);
-  requireItems(names, [...captures.keys()], 'Simulator capture filenames');
+  const requiredPetpedia = receipt.friendDuel ? [] : modes.flatMap(mode =>
+    canvases.flatMap(canvas => petpediaCaptureTags.map(tag => `sim-${mode}-${tag}-${canvas}.png`)));
+  requireItems(names, [...captures.keys(), ...requiredPetpedia], 'Simulator capture filenames');
   for (const { filename, canvas, bytes, assetWarnings } of described) {
     const png = captures.get(filename);
     assert.match(filename, /^[-.\w]+\.png$/u);

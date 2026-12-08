@@ -238,6 +238,7 @@ M.STRETCH_PLATES = {
     "PetpediaBase/RowDieBg1", "PetpediaBase/RowDieBg2", "PetpediaBase/RowDieBg3", "PetpediaBase/RowDieBg4",
     -- BEGIN SOLO SINGLE ROOT
     "PetpediaBase/BookRim", "PetpediaBase/RowDieBg5", "PetpediaBase/RowDieBg6",
+    "PetpediaBase/SelectedTileBg",
     -- END SOLO SINGLE ROOT
     "TopHud/GoldRim", "TopHud/GoldBg", "TopHud/LivesRim", "TopHud/LivesBg",
     "TopHud/WinsRim", "TopHud/WinsBg", "TopHud/RoundRim", "TopHud/RoundBg",
@@ -259,9 +260,15 @@ M.STRETCH_PLATES_OVERLAY = {
     "SettlementFront/BtnFastForwardBg", "SettlementFront/BtnToLobbyBg",
     -- BEGIN SOLO SINGLE ROOT
     "PetpediaFront/CodexTabs/BtnCloseBg", "PetpediaFront/CodexGrid/BtnPrevPageBg", "PetpediaFront/CodexGrid/BtnNextPageBg",
-    "PetpediaFront/CodexTabs/TierDie1Rim", "PetpediaFront/CodexTabs/TierDie2Rim",
-    "PetpediaFront/CodexTabs/TierDie3Rim", "PetpediaFront/CodexTabs/TierDie4Rim",
-    "PetpediaFront/CodexTabs/TierDie5Rim", "PetpediaFront/CodexTabs/TierDie6Rim",
+    "PetpediaFront/CodexTabs/Section1Bg", "PetpediaFront/CodexTabs/Section2Bg",
+    "PetpediaFront/CodexTabs/Section3Bg", "PetpediaFront/CodexTabs/Section4Bg",
+    "PetpediaFront/CodexTabs/Section5Bg", "PetpediaFront/CodexTabs/Section6Bg",
+    "PetpediaFront/CodexTabs/Section7Bg",
+    "PetpediaFront/CodexTabs/Section1Rim", "PetpediaFront/CodexTabs/Section2Rim",
+    "PetpediaFront/CodexTabs/Section3Rim", "PetpediaFront/CodexTabs/Section4Rim",
+    "PetpediaFront/CodexTabs/Section5Rim", "PetpediaFront/CodexTabs/Section6Rim",
+    "PetpediaFront/CodexTabs/Section7Rim",
+    "PetpediaFront/CodexGrid/DetailStatsBg",
     -- END SOLO SINGLE ROOT
     "BattleMenu/MenuBg", "BattleMenu/BtnBattleReplayBg", "BattleMenu/BtnBattleLobbyBg",
     "Overlays/ModalPaper", "Overlays/ModalHeaderBg", "Overlays/NamePreviewBg",
@@ -746,7 +753,7 @@ function M.set_overlay_button_plates(prefix, plates)
     overlay_button_plates[prefix] = plates
 end
 
-local BUTTON_PARTS = {"Rim", "Lip", "Bg", "Shine", "Icon", "IconBack", "IconFoot", "IconMirror", "Coin", "AliveIcon", "RankIcon", "Label", "Badge"}
+local BUTTON_PARTS = {"Rim", "Lip", "Bg", "Shine", "Icon", "IconBack", "IconFoot", "IconMirror", "Coin", "AliveIcon", "RankIcon", "Label", "Badge", "Dice"}
 local function button_parts(parent, prefix)
     local parts, lobby_icons = {}, M.opt_child(parent, "LobbyIcons")
     local shine_is_borrowed = prefix == "BtnArena" and overlay_button_plates.BtnContinue
@@ -883,7 +890,7 @@ function M.set_flat_press(p, prefix, on, style)
     local r, l, b = st.rim or c(p, prefix .. "Rim"), st.lip or c(p, prefix .. "Lip"), st.bg or c(p, prefix .. "Bg")
     local lb, ic = st.lbl or c(p, prefix .. "Label"), c(p, prefix .. "Icon")
     local k, face, lip, icon = press_colours(st, on, style)
-    if r then r.imageColor = on and h("#929999") or C_WHITE end
+    if r then r.imageColor = on and h("#929999") or st.rim_fill or C_WHITE end
     if l then l.imageColor = lip end
     if b then b.imageColor = face end
     if lb then pcall(function() lb.fontColor = k end) end
@@ -920,6 +927,12 @@ function M.get_button_parts(parent, prefix)
         if bg then
             parts.style = {fill = bg.imageColor, ink = lbl and lbl.fontColor,
                 lip_fill = lip and lip.imageColor, icon_fill = icon and icon.imageColor}
+            -- BEGIN SOLO SINGLE ROOT
+            if parent.name == "CodexTabs" then
+                local rim = M.opt_child(parent, prefix .. "Rim")
+                parts.style.rim_fill = rim and rim.imageColor
+            end
+            -- END SOLO SINGLE ROOT
         end
     end
     parts.parent = parent
