@@ -13,11 +13,14 @@ export function shelfGeometry(session, helpers, source, mode = "dock") {
   const target = box(source);
   const scale = target.w / 100;
   const painted = readPaint();
-  const hud = box('Stage/TopHud');
+  const hud = box('Stage/TopHud/GoldRim');
+  const pager = 'Stage/ShopFront/BtnFoodNext';
+  const pagerRect = painted(pager + 'Label') ? box(pager + 'Hit') : null;
   const gap = (card.bottom - target.top) / scale;
   if (mode === 'near') {
     assert.ok(Math.abs(box(tip + 'Body').cx - target.cx) <= 1, 'tooltip left its source column: ' + source);
-    assert.ok(Math.abs(gap - 4) <= 1, 'tooltip should adjoin its own shelf: ' + source);
+    const nearBottom = pagerRect && edge(card, pagerRect) > 1 ? Math.max(target.top, pagerRect.top) : target.top;
+    assert.ok(Math.abs((card.bottom - nearBottom) / scale - 4) <= 1, 'tooltip should adjoin its own shelf: ' + source);
   } else {
     const front = box('Stage/TeamFront/Team1/Hit');
     assert.ok(card.left > front.right && card.top <= hud.bottom + 1, 'operation card should dock beside the formation');
@@ -35,8 +38,7 @@ export function shelfGeometry(session, helpers, source, mode = "dock") {
     assert.ok(rect.left >= card.left - 1 && rect.right <= card.right + 1 &&
       rect.bottom >= card.bottom - 1 && rect.top <= card.top + 1, name + ' outside the card');
   }
-  const pager = 'Stage/ShopFront/BtnFoodNext';
-  if (painted(pager + 'Label')) assert.ok(!intersects(card, box(pager + 'Hit')), 'card covers active food pager');
+  if (pagerRect) assert.ok(!intersects(card, pagerRect), 'card covers active food pager');
   return { source, gap: Math.round(gap), width: Math.round(card.w / scale) };
 }
 
