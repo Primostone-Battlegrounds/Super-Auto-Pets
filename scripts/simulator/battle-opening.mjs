@@ -16,8 +16,9 @@ function pickLongName(h) {
   const [suffix] = words(['Shake', 'Tips', 'Extra']);
   h.click(prefix.hit);
   h.click(suffix.hit);
-  const name = prefix.text + suffix.text;
-  assert.equal(name.length, 6, 'longest reachable three-character prefix and suffix');
+  assert.equal(prefix.text.length, 3);
+  assert.equal(suffix.text.length, 3);
+  const name = prefix.text + '的' + suffix.text;
   assert.equal(h.readText(overlay + 'NamePreviewText'), name);
   h.click(overlay + 'NameCommitHit');
   return name;
