@@ -327,7 +327,7 @@ local function apply_toast_fx(stage, use_vm, dx, popup_text, popup_color, popup_
     local show_skip = can_show_skip(use_vm)
     if not status and ((dx and dx ~= 0) or has_pop) then
         local msg, tone = resolve_dock_toast(use_vm, use_vm and use_vm.shop, last_show_fb, last_food_offset)
-        local lift = popup_y and math.min(4, math.max(0, popup_y * 0.12)) or 0
+        local lift = popup_y and math.min(DOCK.max_lift, math.max(0, popup_y * 0.12)) or 0
         local has_fb = last_show_fb and use_vm and use_vm.last_feedback and use_vm.last_feedback.text and use_vm.last_feedback.text ~= ""
         if popup_text and popup_text ~= "" and not has_fb and not coach_active then
             msg = popup_text

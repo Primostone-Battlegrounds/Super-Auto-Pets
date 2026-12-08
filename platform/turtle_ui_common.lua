@@ -28,7 +28,7 @@ M.COORDS = {
     shop_ctx_left = {x = -116, y = -304, w = 216, h = 88},
     shop_ctx_right = {x = 116, y = -304, w = 216, h = 102},
     shop_toast = {
-        y = -225, inner_height = 40, rim_inset = 3, text_inset = 12,
+        y = -225, inner_height = 40, rim_inset = 3, text_inset = 12, max_lift = 4,
         single_width = 560, split_width = 580, split_text_x = -55, split_text_width = 438,
         skip_x = 223, skip_face = {96, 32}, skip_hit = {104, 44}, shelf_bottom = -198,
     },

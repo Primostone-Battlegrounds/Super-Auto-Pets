@@ -5,6 +5,9 @@ local shop = require("turtle_ui_shop")
 local overlays = require("turtle_ui_overlays")
 local layout = require("turtle_ui_shop_tooltip")
 local coords = require("turtle_ui_common").COORDS
+local toast = coords.shop_toast
+local toast_half_w = toast.split_width / 2 + toast.rim_inset + 7
+local toast_top = toast.y + toast.inner_height / 2 + toast.rim_inset + toast.max_lift
 
 local function check_shop_shapes(stage, kind, tip)
     local body, related, stacked = layout.measure(layout.text(tip, tip.preview ~= nil), tip.preview)
@@ -21,6 +24,7 @@ local function check_shop_shapes(stage, kind, tip)
             local hw = coords.shop_tooltip_solo.w * (columns and 1 or 0.5) + 3
             local left, right, bot, top = x - hw, x + hw, y - height / 2 - 3, y + height / 2 + 3
             assert(left >= -632 and right <= 632 and top <= hud_bottom and bot >= -253, label)
+            if left < toast_half_w and right > -toast_half_w then assert(bot > toast_top, label .. " overlaps shop toast") end
             if mode == "dock" then
                 assert(left > coords.shop_team_x[1] + coords.shop_team_hit_w / 2, label)
             else

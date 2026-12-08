@@ -591,7 +591,7 @@ test('Unified Geometry SSOT: LAYOUT_COORDS in turtle_layout.mjs matches common.C
       '"battlePlayerX":%s,"battleEnemyX":%s,"battleY":%d,"battleKeysX":%s,"battleKeysY":%d,' ..
       '"shopTooltip":[%d,%d,%d,%d,%d,%d],"shopTooltipSolo":[%d,%d,%d,%d,%d,%d],"shopDropZone":[%d,%d,%d,%d],"codexGridX":%s,"codexGridY":%s,"codexTierRowsY":%s,"codexPageSize":%d,' ..
       '"shopStats":{"x":%d,"y":%d,"faceSize":%s,"valueSize":%s},' ..
-      '"shopToast":{"y":%d,"innerHeight":%d,"rimInset":%d,"textInset":%d,"singleWidth":%d,"splitWidth":%d,' ..
+      '"shopToast":{"y":%d,"innerHeight":%d,"rimInset":%d,"textInset":%d,"maxLift":%d,"singleWidth":%d,"splitWidth":%d,' ..
       '"splitTextX":%d,"splitTextWidth":%d,"skipX":%d,"skipFace":%s,"skipHit":%s,"shelfBottom":%d},' ..
       '"namePicker":{"wordsX":%s,"wordsY":%s,"wordSize":%s,"title":%s,"preview":%s,"commit":%s,"shadow":%s}}',
       arr(c.shop_team_x), c.shop_team_y, arr(c.shop_offer_x), arr(c.shop_food_x), c.shop_reward_x, c.shop_shelf_y,
@@ -601,7 +601,7 @@ test('Unified Geometry SSOT: LAYOUT_COORDS in turtle_layout.mjs matches common.C
       c.shop_ctx_single.x, c.shop_ctx_single.y, c.shop_ctx_single.w, c.shop_ctx_single.h,
       arr(c.codex_grid_x), arr(c.codex_grid_y), arr(c.codex_tier_rows_y), require("turtle_petpedia").PAGE_SIZE,
       c.shop_stats.x, c.shop_stats.y, arr(c.shop_stats.face_size), arr(c.shop_stats.value_size),
-      dock.y, dock.inner_height, dock.rim_inset, dock.text_inset, dock.single_width, dock.split_width,
+      dock.y, dock.inner_height, dock.rim_inset, dock.text_inset, dock.max_lift, dock.single_width, dock.split_width,
       dock.split_text_x, dock.split_text_width, dock.skip_x, arr(dock.skip_face), arr(dock.skip_hit), dock.shelf_bottom,
       arr(c.name_picker.words_x), arr(c.name_picker.words_y), arr(c.name_picker.word_size),
       arr(c.name_picker.title), arr(c.name_picker.preview),

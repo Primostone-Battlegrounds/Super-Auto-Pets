@@ -54,7 +54,7 @@ export const LAYOUT_COORDS = {
   shopCtxLeft: { x: -116, y: -304, w: 216, h: 88 },
   shopCtxRight: { x: 116, y: -304, w: 216, h: 102 },
   shopToast: {
-    y: -225, innerHeight: 40, rimInset: 3, textInset: 12,
+    y: -225, innerHeight: 40, rimInset: 3, textInset: 12, maxLift: 4,
     singleWidth: 560, splitWidth: 580, splitTextX: -55, splitTextWidth: 438,
     skipX: 223, skipFace: [96, 32], skipHit: [104, 44], shelfBottom: -198,
   },
