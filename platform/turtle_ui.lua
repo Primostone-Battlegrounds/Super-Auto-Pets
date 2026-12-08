@@ -425,11 +425,11 @@ local function cancel_shop_input(show_feedback, vm)
     for _, press in pairs(shop_presses) do
         remember_cancelled_shop_press(press)
     end
-    shop_presses = {}
+    local active_drag = drag
+    drag, shop_presses = nil, {}
     if app and app.clear_shop_hover then app.clear_shop_hover() end
-    if drag then
-        drag = nil
-        ui_shop.clear_drag_preview(stage, pool, vm or app.view_model(), {show_fb = show_feedback})
+    if active_drag then
+        ui_shop.clear_drag_preview(stage, pool, vm or app.view_model(), {show_fb = show_feedback, drag = active_drag})
     end
 end
 
@@ -445,10 +445,10 @@ local function is_room_stock_drag(vm, d)
     return vm.hud and vm.hud.authority == "server" and (d.kind == "pet" or d.kind == "food")
 end
 
-local function can_preview_shop_drag(vm, d)
-    return not is_room_stock_drag(vm, d) or same_drag_source(vm, d)
+local function can_preview_shop_drag(vm, d, full_redraw)
+    if d.kind == "team" or is_room_stock_drag(vm, d) then return same_drag_source(vm, d) end
+    return not full_redraw
 end
-
 local BATTLE_HIT = "ShopFront/BtnBattleHit"
 local FLAT_SHOP_HITS = {
     ["ShopFront/BtnRerollHit"] = "BtnReroll",
@@ -666,7 +666,7 @@ local function project(vm)
         end
         clear_button_hover("ShopFront/BtnCtxActionHit")
         ui_shop.render(stage, pool, vm, {food_offset = food_offset, show_fb = feedback_ttl > 0, overlay_open = ov_open})
-        if drag and is_room_stock_drag(vm, drag) and not ov_open and can_preview_shop_drag(vm, drag) then
+        if drag and not ov_open and can_preview_shop_drag(vm, drag, true) then
             ui_shop.render_drag_preview(stage, pool, vm, drag, feedback_ttl > 0)
         end
     elseif scr == "battle" then
@@ -1294,7 +1294,7 @@ local function wire_shop_slot(path, kind, idx)
                 local is_server = vm and vm.hud and vm.hud.authority == "server"
                 local target_kind, target_idx = hit_test_drop(lx, ly, d.kind, d.item, is_server)
                 dispatch(path, function()
-                    ui_shop.clear_drag_preview(stage, pool, vm, {show_fb = feedback_ttl > 0})
+                    ui_shop.clear_drag_preview(stage, pool, vm, {show_fb = feedback_ttl > 0, drag = d})
                     if not overlay_open() and raw_client and raw_client.screen == "shop" and target_kind
                         and ((d.kind == "reward" and vm.hud and vm.hud.authority == "server") or same_drag_source(vm, d)) then
                         local same_team = d.kind == "team" and target_kind == "team" and d.index == target_idx

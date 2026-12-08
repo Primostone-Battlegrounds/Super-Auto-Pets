@@ -1,4 +1,4 @@
-import { captureFormationDrag, captureFormationLevels } from './formation-drag.mjs';
+import { captureFormationDrag, captureFormationLevels, captureTeamSourceDrag } from './formation-drag.mjs';
 export { captureHeldFood } from './formation-drag.mjs';
 import assert from 'node:assert/strict';
 import { captureShelfTooltips, shelfGeometry } from './shelf-tooltips.mjs';
@@ -116,6 +116,7 @@ export async function captureShopActionStates(startSession, makeHelpers, simSess
       if (mode === 'arena') {
         reroll();
         buyPigeon(3);
+        if (canvasId === 'mobile-16-9') await captureTeamSourceDrag(session, simSession, helpers, capture);
         for (let i = 0; i < 3; i++) reroll();
       } else {
         buyPigeon(1);

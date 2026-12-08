@@ -1641,6 +1641,45 @@ test("formal game_ui OnDisable and show_section stop room audio and unbind AP_Ro
     assert(active() == nil and handlers["AP_RoomView"] == nil and handlers["AP_GameLobby"] == nil)
 end)
 
+test("Turtle formation drag uses the current source after a second touch swaps its slot", function()
+    local env, node, _, _, _, _, _, _, _, _, app_ref = host("platform/turtle_ui.lua", "Stage/")
+    local old_color, old_enum, old_game = _G.Color, _G.Enum, _G.game
+    _G.Color, _G.Enum, _G.game = env.Color, env.Enum, env.game
+    local ok, problem = pcall(function()
+        env.OnStart()
+        node("LobbyFront/BtnArenaHit").click({touchId = 2})
+        local app = assert(app_ref())
+        local store = assert(app.raw.session.run.shop)
+        local otter = assert(store:summon_shop("otter", 1))
+        local ant = assert(store:summon_shop("ant", 2, {perk = "garlic"}))
+        env.OnEnable()
+        local c = require("turtle_ui_common").COORDS
+        local function event(touch, slot)
+            return {touchId = touch, GetUIPos = function() return 640 + c.shop_team_x[slot], 360 + c.shop_team_y end}
+        end
+        local source = node("TeamFront/Team1/Hit")
+        local other = node("TeamFront/Team2/Hit")
+        local level = node("TeamFront/Team1/LvPill")
+        local perk = node("TeamFront/Team1/PerkIcon")
+        source.down(event(1, 1))
+        source.begin(event(1, 1))
+        source.drag(event(1, 5))
+        assert(not level.visible and not perk.visible)
+        other.down(event(2, 2))
+        other.click(event(2, 2))
+        source.down(event(2, 1))
+        source.click(event(2, 1))
+        assert(store.team[1] == ant and store.team[2] == otter and level.visible and perk.visible)
+        source.drag(event(1, 5))
+        assert(level.visible and perk.visible, "the old drag must leave the replacement visible")
+        source.finish(event(1, 5))
+        assert(store.team[1] == ant and store.team[2] == otter and not store.team[5])
+        env.OnDestroy()
+    end)
+    _G.Color, _G.Enum, _G.game = old_color, old_enum, old_game
+    assert(ok, problem)
+end)
+
 for _, phase in ipairs({"pressed", "dragging", "dragging without down", "unnumbered touch", "released", "without trailing click"}) do
     test("Turtle food pagination cancels the old gesture: " .. phase, function()
         local env, node, _, _, _, _, _, _, _, _, app_ref = host("platform/turtle_ui.lua", "Stage/")
