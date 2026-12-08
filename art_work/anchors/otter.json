@@ -1,0 +1,67 @@
+{
+  "animal_id": "otter",
+  "version": 1,
+  "head_bbox": [
+    -17,
+    7,
+    35,
+    45
+  ],
+  "visible_eyes": 2,
+  "eye_style": "dark",
+  "eye_centers_hint": [
+    [
+      10.3,
+      29.2
+    ],
+    [
+      27.9,
+      31.6
+    ]
+  ],
+  "max_eye_dy": 3.5,
+  "snout_or_beak_bbox": [
+    20,
+    14,
+    34,
+    27.2
+  ],
+  "anatomy_hints": {
+    "no_stray_arcs": true,
+    "connect_limbs": true,
+    "key_parts": [
+      "near_ear",
+      "far_ear",
+      "cream_muzzle",
+      "shell",
+      "curved_tail"
+    ],
+    "occlusion_order": [
+      "far_ear",
+      "crown",
+      "near_ear",
+      "muzzle",
+      "eyes",
+      "nose",
+      "shell"
+    ],
+    "near_ear_bbox": [
+      -17,
+      25,
+      -1,
+      41
+    ],
+    "far_ear_bbox": [
+      21,
+      31,
+      34,
+      44
+    ],
+    "protected_body_bbox": [
+      -50,
+      -50,
+      50,
+      0
+    ]
+  }
+}
