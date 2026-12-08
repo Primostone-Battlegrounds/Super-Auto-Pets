@@ -142,6 +142,24 @@ export async function captureShopActionStates(startSession, makeHelpers, simSess
         buyPigeon(2);
       }
       const reward = 'Stage/OfferFront/Reward1/Hit';
+      const rewardRect = screenRect(findControl(reward));
+      const pointer = (type, x, y) => simSession.injectPlayPointer(session, type, x, y);
+      const step = () => simSession.stepPlay(session, 1 / 60);
+      pointer('move', rewardRect.cx, rewardRect.cy);
+      step();
+      const rewardName = checkPaint(shop + 'Tooltip/Header').text;
+      shelfGeometry(session, helpers, reward, 'near');
+      await capture('shop-reward-hover', shop + 'Tooltip/Header');
+      pointer('down', rewardRect.cx, rewardRect.cy);
+      pointer('move', rewardRect.cx - 22, rewardRect.cy + 18);
+      step();
+      assert.equal(checkPaint(shop + 'Tooltip/Header').text, rewardName);
+      shelfGeometry(session, helpers, reward);
+      await capture('shop-reward-held', shop + 'Tooltip/Header');
+      pointer('move', 8, 8);
+      pointer('up', 8, 8);
+      step();
+      assert.equal(readPaint()(shop + 'Tooltip/Header'), null, 'cancelled reward drag left a card');
       click(reward);
       shelfGeometry(session, helpers, reward);
       assert.equal(checkPaint(shop + 'Tooltip/TipCoinVal').text, '3');

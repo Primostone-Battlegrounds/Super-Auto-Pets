@@ -87,7 +87,10 @@ export async function captureShelfTooltips(startSession, makeHelpers, simSession
         shots.push({ ...hoverShot, shelfPlacement: hovered });
         simSession.injectPlayPointer(session, 'move', 8, 8);
         simSession.stepPlay(session, 1 / 60);
+        assert.equal(helpers.readPaint()(tip + 'Header'), null, 'leaving the source hides its hover card');
+        // The helper injects down/up without a preceding move, as for a tap without hover.
         click(source);
+        assert.equal(checkPaint(tip + 'Header').text, name, 'simulated tap selects without hover');
         const other = screenRect(findControl('Stage/OfferFront/Offer2/Hit'));
         simSession.injectPlayPointer(session, 'move', other.cx, other.cy);
         simSession.stepPlay(session, 1 / 60);

@@ -1842,7 +1842,7 @@ do
     -- Single-target food (apple) bottom bar shows ONLY Freeze (NO BtnCtxPrimary!), and hovering team pets keeps food tooltip pinned (zero flicker)!
     tap("OfferFront/Food1/Hit")
     local food_tip_x, food_tip_y = tip.x, tip.y
-    assert(semantic_text(p("ShopFront/Tooltip/Header")) == "苹果" and math.abs(tip.x - common.COORDS.shop_food_x[1]) <= tip.w / 2 + 50)
+    assert(semantic_text(p("ShopFront/Tooltip/Header")) == "苹果" and tip.x == dock_x)
     p("TeamFront/Team2/Hit"):fire("CursorEnter")
     assert(test_client.shop_ctrl.hovered and test_client.shop_ctrl.hovered.kind == "team",
         "food-aim still tracks hovered team slot for targeting reticle")
