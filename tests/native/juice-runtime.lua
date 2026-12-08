@@ -63,7 +63,7 @@ local function host(file, prefix, source, withTurtleOnline, seed, strict)
         set_visual_plates = function() end, Color = native_color,
         loadAutoPetsModule = require,
         Enum = {CursorEventType = {CursorClick = "click", CursorDown = "down", CursorUp = "up", CursorBeginDrag = "begin",
-            CursorDrag = "drag", CursorEndDrag = "finish"}, KeyEventType = {},
+            CursorDrag = "drag", CursorEndDrag = "finish", CursorEnter = "enter", CursorExit = "exit"}, KeyEventType = {},
             ImageSource = {StaticReference = 1}, ImageType = {Stretch = 1, Basic = 2}},
         standings = {bind = function() return function() end end},
         pets = data.pets, foods = data.foods,
@@ -369,7 +369,7 @@ if arg and arg[1] == "--solo-mode-switch" then
     assert(shop.team_size == 3 and shop.gold == 1 and shop.foods[1].frozen)
     press("ShopFront/BtnBattle")
     press("Overlays/SettingsBody/ToggleSound")
-    press("Overlays/BtnConfirm")
+    press("Overlays/SettingsBody/ToggleShake")
     press("Overlays/NameCommit")
     local battle = view()
     local score = assert(battle.battle.hud_snapshot)
@@ -520,7 +520,7 @@ if ... == "arena-ten-wins" then
         press("ShopFront/BtnBattle")
         if round == 1 then
             press("Overlays/SettingsBody/ToggleSound")
-            press("Overlays/BtnConfirm")
+            press("Overlays/SettingsBody/ToggleShake")
             press("Overlays/NameCommit")
         end
         assert(client.screen == "battle" and run.battle.status == "resolved")
@@ -648,7 +648,7 @@ if arg and arg[1] == "--solo-room-winner" then
         if round == 1 then
             assert(client:team_name_picker())
             press("Overlays/SettingsBody/ToggleSound")
-            press("Overlays/BtnConfirm")
+            press("Overlays/SettingsBody/ToggleShake")
             press("Overlays/NameCommit")
         end
         local played = client.screen == "battle"
@@ -2101,7 +2101,7 @@ for _, canvas in ipairs({{1600, 900}, {1280, 720}, {960, 540}}) do
             tap("ShopFront/BtnBattleHit")
             tap("Overlays/SettingsBody/ToggleSoundHit")
             tap("Overlays/SettingsBody/ToggleExtraHit")
-            local longest = "乐呵呵纸飞机"
+            local longest = "乐呵呵的纸飞机"
             assert(semantic_text(node("Overlays/NamePreviewText")) == longest, "TeamName preview must show composed name: " .. tostring(node("Overlays/NamePreviewText").text))
             tap("Overlays/NameCommitHit")
             assert(node("BattleFront/PlayerTag").text:find(longest, 1, true))

@@ -200,13 +200,12 @@ local function build_full_mock_root()
         make_node("ModalPaper", 0, 0, 760, 444),
         make_node("ModalHeaderBg", 0, 182, 500, 62),
         make_node("ModalTitle"),
-        make_node("NamePreviewBg", 0, 116, 444, 48),
+        make_node("OverlayPlate8", 0, 116, 444, 48),
         make_node("NamePreviewText", 0, 116, 432, 46),
         make_node("SettingsBody", 0, 10, 520, 286, sb_ch),
         make_node("GuideBody"),
     }
     for i = 1, 7 do ov_ch[#ov_ch + 1] = make_node("OverlayPlate" .. i) end
-    add_all(ov_ch, make_btn("BtnCycleCombo"))
     add_all(ov_ch, make_btn("BtnClose"))
     add_all(ov_ch, make_btn("BtnConfirm"))
     add_all(ov_ch, make_btn("NameCommit"))
