@@ -15,6 +15,7 @@ local function node()
             return children[name]
         end,
         SetActive = noop,
+        SetLocalScale = noop,
         SetImage = function(self, _, id) self.imageId = id end,
         SetVisible = function(self, value) self.visible = value end,
         SetAnchoredPosition = function(self, x) self.x = x end,

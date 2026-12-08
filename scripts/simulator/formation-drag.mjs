@@ -185,6 +185,10 @@ export async function captureFormationLevels(session, sim, mode, h, useView) {
     assert.equal(ally, [...seen].at(-1));
     const read = h.readPaint();
     const opponents = [1, 2, 3, 4, 5].map(i => read(offer(i) + 'TopLeft')).filter(Boolean);
+    for (const mark of opponents) {
+      assert.ok(Math.abs(mark.width - 60) < 0.1 && Math.abs(mark.height - 62) < 0.1,
+        'enemy level badge must render at its full size after leaving the shop');
+    }
     assert.ok(opponents.length > 0);
     opponents.forEach(readGauge);
     await capture('battle-round-' + (index + 1) + '-xp-' + ally);

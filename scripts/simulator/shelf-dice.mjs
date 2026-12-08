@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
 const offers = [
-  ...Array.from({ length: 5 }, (_, i) => ['pet', 'Offer' + (i + 1), 'TopLeft']),
+  ...Array.from({ length: 5 }, (_, i) => ['pet', 'Offer' + (i + 1), 'TierDie']),
   ...Array.from({ length: 2 }, (_, i) => ['food', 'Food' + (i + 1), 'TierDie']),
 ];
 const tip = 'Stage/ShopFront/Tooltip/';

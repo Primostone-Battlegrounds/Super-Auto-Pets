@@ -42,17 +42,23 @@ function M.draw_win_cup(parent, name, x, y, visible, scale)
 end
 
 -- Keep three populated rows in a full-size native text box, then scale the
--- entire face to 36 px. Transparent pips give empty cells the same advance
--- as filled ones, including at the start and end of a row.
-local blank = "<color=#00000000>●</color>"
-local pair = "●　　●"
-local upper_left, lower_right = "●　　" .. blank, blank .. "　　●"
+-- entire face to 36 px. Face-coloured pips give empty cells the same
+-- advance as filled ones, including at the start and end of a row.
+local face = "#FFFFFF"
+local dot = "●"
+local blank = "<color=" .. face .. ">" .. dot .. "</color>"
+local function row(left, middle, right)
+    return table.concat({left, middle, right}, " ")
+end
+
+local pair, empty = row(dot, blank, dot), row(blank, blank, blank)
+local left, right, middle = row(dot, blank, blank), row(blank, blank, dot), row(blank, dot, blank)
 local SHELF_DICE = {
-    "●",
-    table.concat({upper_left, blank, lower_right}, "\n"),
-    table.concat({upper_left, "●", lower_right}, "\n"),
-    table.concat({pair, blank, pair}, "\n"),
-    table.concat({pair, "●", pair}, "\n"),
+    dot,
+    table.concat({left, empty, right}, "\n"),
+    table.concat({left, middle, right}, "\n"),
+    table.concat({pair, empty, pair}, "\n"),
+    table.concat({pair, middle, pair}, "\n"),
     table.concat({pair, pair, pair}, "\n"),
 }
 
@@ -61,7 +67,7 @@ local function paint_shelf_die(die, tier, colors)
     die:SetSizeDelta(144, 144)
     die:SetLocalScale(0.25, 0.25, 1)
     die.fontSize, die.minimumFontSize, die.enableOutline = 28, 28, false
-    die.bgColor, die.fontColor = colors.white, colors.ink
+    die.bgColor, die.fontColor = common.hex(face), colors.ink
     die.text = SHELF_DICE[tonumber(tier)] or SHELF_DICE[1]
     ivis(die, true)
 end
@@ -98,8 +104,10 @@ function M.price(lbl, coin_ico, cost, is_coach, die, tier, colors)
 end
 
 function M.pet_tags(card, offer, is_coach, shelf_sign, C)
-    local tl, tr = card:GetChild("TopLeft"), card:GetChild("TopRight")
-    if shelf_sign then M.price(tr, nil, offer.cost, is_coach, tl, offer.tier, C); return end
+    local tr = card:GetChild("TopRight")
+    local die = shelf_sign and opt(card, "TierDie")
+    if die then M.price(tr, nil, offer.cost, is_coach, die, offer.tier, C); return end
+    local tl = card:GetChild("TopLeft")
     tl:SetAnchoredPosition(-32, 58); tl:SetSizeDelta(36, 34)
     tr:SetAnchoredPosition(28, 58); tr:SetSizeDelta(48, 34)
     local t_txt, t_col = common.tier_badge_info(offer.tier)
