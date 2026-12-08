@@ -27,6 +27,11 @@ M.COORDS = {
     shop_ctx_single = {x = 62, y = -304, w = 372, h = 102},
     shop_ctx_left = {x = -116, y = -304, w = 216, h = 88},
     shop_ctx_right = {x = 116, y = -304, w = 216, h = 102},
+    shop_toast = {
+        y = -225, inner_height = 40, rim_inset = 3, text_inset = 12, max_lift = 4,
+        single_width = 560, split_width = 580, split_text_x = -55, split_text_width = 438,
+        skip_x = 223, skip_face = {96, 32}, skip_hit = {104, 44}, shelf_bottom = -198,
+    },
     name_picker = {
         words_x = {-384, 0, 384}, words_y = {96, -101}, word_size = {288, 94},
         title = {0, 319, 540, 64},
@@ -68,6 +73,11 @@ M.THEME = {
     orange_bevel = "#D45806",
     orange_highlight = "#FFAA4C",
     secondary_cream = "#EFE0BC",
+    shop_toast_fill = "#FFF4DA",
+    shop_coach_fill = "#FFE8A3",
+    shop_toast_error_fill = "#FFE2E7",
+    shop_coach_skip_fill = "#E8C987",
+    shop_coach_skip_ink = "#56361F",
     secondary_bevel = "#D4BC8B",
     hud_badge_bg = "#F4F4F1",
     action_green = "#46A826",
@@ -251,7 +261,7 @@ M.STRETCH_PLATES = {
     -- END SOLO SINGLE ROOT
     "ShopFront/Tooltip/Paper", "ShopFront/Tooltip/PreviewBg",
     "ShopFront/BtnRerollBg", "ShopFront/BtnRerollIcon", "ShopFront/BtnCtxPrimaryBg", "ShopFront/BtnCtxActionBg",
-    "ShopFront/ToastBg", "ShopFront/BtnBattleBg", "ShopFront/BtnFoodNextBg", "ShopFront/BtnCoachSkipBg",
+    "ShopFront/ToastRim", "ShopFront/ToastBg", "ShopFront/BtnBattleBg", "ShopFront/BtnFoodNextBg", "ShopFront/BtnCoachSkipBg",
     "BattleFront/BtnPrevBg", "BattleFront/BtnPauseBg", "BattleFront/BtnNextBg",
     "BattleFront/BtnSpeedBg", "BattleFront/BtnSkipBg",
 }

@@ -31,7 +31,6 @@ local C = {
     orange_btn = common.hex(T.orange_primary, 255),
     orange_flat = common.hex(T.orange_flat, 255),
     battle_ink = common.hex(T.battle_ink, 255),
-    orange_ink = common.hex(T.orange_ink, 255),
     action_ink = common.hex(T.shop_action_ink),
     action_green = common.hex(T.parchment_green),
     action_blue = common.hex(T.action_blue, 255),
@@ -51,9 +50,9 @@ local C = {
     ice_cube_tint = common.hex("#9BE3FF", 185),
     ice_flake_tint = common.hex("#E5F8FF"),
     parch = common.hex(T.parchment),
-    toast_bg = common.hex(T.parchment_gold, 240),
-    toast_coach = common.hex("#FFE8A3", 246),
-    clear_bg = common.rgba(0, 0, 0, 0),
+    toast_bg = common.hex(T.shop_toast_fill),
+    toast_coach = common.hex(T.shop_coach_fill),
+    toast_error = common.hex(T.shop_toast_error_fill),
     price_bg = common.hex("#FFE7AE", 245),
     price_coach = common.hex(T.price_coach, 252),
     aim_white_ret = common.hex("#FFFFFF", 255),
@@ -73,6 +72,8 @@ local HUD_BADGES = {
     {"Gold", -570, 106}, {"Lives", -447, 120}, {"Wins", -317, 120},
 }
 local SHOP_STATS = common.COORDS.shop_stats
+local DOCK = common.COORDS.shop_toast
+local SKIP_PARTS = {"BtnCoachSkipBg", "BtnCoachSkipLabel", "BtnCoachSkipHit"}
 local SLOT_BADGE_GEOM = {
     {"AtkFace", -SHOP_STATS.x, SHOP_STATS.y, table.unpack(SHOP_STATS.face_size)},
     {"AtkVal", -SHOP_STATS.x, SHOP_STATS.y + 1, table.unpack(SHOP_STATS.value_size)},
@@ -85,7 +86,7 @@ local dirty_slots, ghost_placed = {}, {}
 local last_stage, last_vm, last_food_offset = nil, nil, 0
 local last_show_fb = false
 local STARTING_TEXT = "正在开战…"
-local pending_sound, toast_dirty, toast_base_x, toast_width = nil, false, 0, 560
+local pending_sound, toast_dirty = nil, false
 local battle_coach_scaled = false
 
 local function clamp(x, lo, hi) return x < lo and lo or (x > hi and hi or x) end
@@ -259,52 +260,61 @@ local function resolve_dock_toast(vm, shop_vm, show_fb, food_offset)
         and "引导 2/3：点「切换食物 ›」再喂食友军" or coach.text) or nil
 
     local status = room_dock_status(vm, show_fb)
-    if status then return status, false end
+    if status then return status, fb and fb.kind == "error" and status == fb.text and "error" or nil end
     if waiting then
-        return "已就绪，等待对手…", false
+        return "已就绪，等待对手…"
     end
     if show_fb and fb and fb.text and fb.text ~= "" then
         -- During active coach, errors ALWAYS explain what went wrong, while normal success immediately yields to next step!
         if not coach_active or fb.kind == "error" then
-            return fb.text, false
+            return fb.text, fb.kind == "error" and "error" or nil
         end
     end
     if coach_active then
-        return coach_text, true
+        return coach_text, "coach"
     end
     local novice_hint = shop_vm and shop_vm.team_size == 0 and vm and vm.hud and vm.hud.beginner_tip or nil
-    if novice_hint and novice_hint ~= "" then return novice_hint, false end
-    return "", false
+    return novice_hint or ""
 end
 
-local function set_toast_visual(sf, msg, is_coach, dx, lift, pop_color)
+local function can_show_skip(vm)
+    local coach = vm and vm.coach
+    return coach ~= nil and coach.active == true and coach.can_skip == true
+end
+
+local function set_toast_visual(sf, msg, tone, show_skip, dx, lift, pop_color)
     local toast = sf and sf:GetChild("ToastBar")
     if not toast then return end
-    local bg = opt(sf, "ToastBg")
-    local show = msg ~= nil and msg ~= ""
-    local tx = toast_base_x + (dx or 0)
-    local ty = -229 + (lift or 0)
-    toast:SetAnchoredPosition(tx, ty)
-    if toast.SetSizeDelta then toast:SetSizeDelta(math.max(120, toast_width - 24), 48) end
-    if bg then
-        bg:SetAnchoredPosition(tx, ty)
-        if bg.SetSizeDelta then bg:SetSizeDelta(toast_width, 48) end
-        ivis(bg, show)
-        if show then
-            bg.imageColor = pop_color and common.hex(pop_color, 232) or (is_coach and C.toast_coach or C.toast_bg)
-        end
-        pcall(function()
-            toast.bgColor = C.clear_bg
-            toast.fontColor = pop_color and C.cream or C.ink
-        end)
-    else
-        pcall(function()
-            toast.bgColor = pop_color and common.hex(pop_color, 232) or (is_coach and C.toast_coach or C.toast_bg)
-            toast.fontColor = pop_color and C.cream or C.ink
-        end)
+    local rim, bg = opt(sf, "ToastRim"), opt(sf, "ToastBg")
+    local show_text = msg ~= nil and msg ~= ""
+    local show_plate = show_text or show_skip
+    local tx, ty = dx or 0, DOCK.y + (lift or 0)
+    local w = show_skip and DOCK.split_width or DOCK.single_width
+    local rim_extra = 2 * DOCK.rim_inset
+    vis(rim, show_plate)
+    vis(bg, show_plate)
+    if rim and show_plate then
+        rim:SetAnchoredPosition(tx, ty)
+        rim:SetSizeDelta(w + rim_extra, DOCK.inner_height + rim_extra)
     end
-    toast.text = show and msg or ""
-    ivis(toast, show)
+    if bg and show_plate then
+        bg:SetAnchoredPosition(tx, ty)
+        bg:SetSizeDelta(w, DOCK.inner_height)
+        bg.imageColor = pop_color and common.hex(pop_color)
+            or (tone == "coach" and C.toast_coach or tone == "error" and C.toast_error or C.toast_bg)
+    end
+    toast:SetAnchoredPosition(tx + (show_skip and DOCK.split_text_x or 0), ty)
+    toast:SetSizeDelta(show_skip and DOCK.split_text_width or w - 2 * DOCK.text_inset, DOCK.inner_height)
+    local align = Enum and Enum.TextHorizontalAlignment
+    if align then toast.horizontalAlignment = show_skip and align.Left or align.Middle end
+    toast.fontColor = pop_color and C.cream or C.ink
+    toast.text = show_text and msg or ""
+    vis(toast, show_text)
+    for _, name in ipairs(SKIP_PARTS) do
+        local part = opt(sf, name)
+        if show_skip and part then part:SetAnchoredPosition(tx + DOCK.skip_x, ty) end
+        vis(part, show_skip)
+    end
 end
 
 local function apply_toast_fx(stage, use_vm, dx, popup_text, popup_color, popup_alpha, popup_y)
@@ -314,23 +324,19 @@ local function apply_toast_fx(stage, use_vm, dx, popup_text, popup_color, popup_
     local has_pop = popup_color ~= nil and (popup_alpha or 0) > 0.05
     local status = room_dock_status(use_vm, last_show_fb)
     local coach_active = use_vm and use_vm.coach and use_vm.coach.active == true
+    local show_skip = can_show_skip(use_vm)
     if not status and ((dx and dx ~= 0) or has_pop) then
-        local msg, is_coach = resolve_dock_toast(use_vm, use_vm and use_vm.shop, last_show_fb, last_food_offset)
-        local lift = popup_y and math.min(4, math.max(0, popup_y * 0.12)) or 0
-        if is_coach then
-            set_toast_visual(sf, msg, true, dx, lift, nil)
-        else
-            local has_fb = last_show_fb and use_vm and use_vm.last_feedback and use_vm.last_feedback.text and use_vm.last_feedback.text ~= ""
-            local show_msg = msg
-            if popup_text and popup_text ~= "" and not has_fb and not coach_active then
-                show_msg = popup_text
-            end
-            set_toast_visual(sf, show_msg, false, dx, lift, has_pop and popup_color or nil)
+        local msg, tone = resolve_dock_toast(use_vm, use_vm and use_vm.shop, last_show_fb, last_food_offset)
+        local lift = popup_y and math.min(DOCK.max_lift, math.max(0, popup_y * 0.12)) or 0
+        local has_fb = last_show_fb and use_vm and use_vm.last_feedback and use_vm.last_feedback.text and use_vm.last_feedback.text ~= ""
+        if popup_text and popup_text ~= "" and not has_fb and not coach_active then
+            msg = popup_text
         end
+        set_toast_visual(sf, msg, tone, show_skip, dx, lift, has_pop and tone ~= "coach" and popup_color or nil)
         toast_dirty = true
     elseif toast_dirty then
-        local msg, is_coach = resolve_dock_toast(use_vm, use_vm and use_vm.shop, last_show_fb, last_food_offset)
-        set_toast_visual(sf, msg, is_coach, 0, 0, nil)
+        local msg, tone = resolve_dock_toast(use_vm, use_vm and use_vm.shop, last_show_fb, last_food_offset)
+        set_toast_visual(sf, msg, tone, show_skip, 0, 0)
         toast_dirty = false
     end
 end
@@ -607,7 +613,7 @@ end
 
 local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset
     -- BEGIN SOLO SINGLE ROOT
-    , coach, battle_tip, battle_x
+    , battle_tip, battle_x
     -- END SOLO SINGLE ROOT
 )
     local tip_box, tip = shop_front:GetChild("Tooltip"), shop_vm and shop_vm.tooltip
@@ -633,7 +639,7 @@ local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset
         end
         if shop_vm then
             x, y, height, columns, inline_tier, main_x = tooltip_layout.anchor(
-                stage, shop_vm.tooltip_target, shop_vm.tooltip_mode, food_offset, coach,
+                stage, shop_vm.tooltip_target, shop_vm.tooltip_mode, food_offset,
                 height, body_h, preview_desc_h, has_preview)
             if columns then width, preview_x = tc.w * 2, -main_x end
         end
@@ -803,7 +809,7 @@ function M.render_battle_tooltip(stage, pool, unit, x, pet_index, allies, automa
             has_same_ally = has_same, max_other_ally_hp = max_other_hp}, nil, nil, pet_index)
         tooltip_layout.focus_battle(tip, automatic)
     end
-    render_tooltip(stage, sf, pool, nil, 0, nil, tip, x)
+    render_tooltip(stage, sf, pool, nil, 0, tip, x)
 end
 -- END SOLO SINGLE ROOT
 
@@ -954,17 +960,9 @@ local function render_dock(stage, shop_front, vm, shop_vm, show_fb, food_offset)
     end
     shop_front:GetChild("BtnBattleHit"):SetActive(not starting and not syncing)
 
-    local show_skip = coach_active and coach.can_skip == true
-    common.set_btn_vis(shop_front, "BtnCoachSkip", show_skip)
-    if show_skip then
-        common.apply_btn_style(shop_front, "BtnCoachSkip", C.btn_parch, C.orange_ink)
-    end
-    toast_base_x = 0
-    toast_width = show_skip and 520 or 560
-
-    local msg, is_coach_msg = resolve_dock_toast(vm, shop_vm, show_fb, food_offset)
+    local msg, tone = resolve_dock_toast(vm, shop_vm, show_fb, food_offset)
     last_show_fb = show_fb
-    set_toast_visual(shop_front, msg, is_coach_msg, 0, 0, nil)
+    set_toast_visual(shop_front, msg, tone, can_show_skip(vm), 0, 0)
 end
 
 local function drag_offer(shop_vm, kind, index)
@@ -1192,11 +1190,7 @@ function M.render_drag_preview(stage, pool, vm, drag, show_fb)
     -- BEGIN SOLO SINGLE ROOT
     if drag.tooltip_view then tooltip_view = drag.tooltip_view() end
     -- END SOLO SINGLE ROOT
-    render_tooltip(stage, sf, pool, tooltip_view, last_food_offset
-        -- BEGIN SOLO SINGLE ROOT
-        , use_vm.coach
-        -- END SOLO SINGLE ROOT
-    )
+    render_tooltip(stage, sf, pool, tooltip_view, last_food_offset)
 
     -- Targeted single-pet food stays anchored on its stone pad and projects Steam-style aim reticles + dot arc.
     if is_targeted_food then
@@ -1238,7 +1232,7 @@ function M.render_drag_preview(stage, pool, vm, drag, show_fb)
         local status = room_dock_status(use_vm, show_fb)
         local msg = status or (hint_text ~= "" and hint_text or coach_fallback)
         local is_coach_bar = (not status) and hint_text == "" and coach_fallback ~= ""
-        set_toast_visual(sf, msg, is_coach_bar, 0, 0, nil)
+        set_toast_visual(sf, msg, is_coach_bar and "coach" or nil, can_show_skip(use_vm), 0, 0)
     end
 end
 
@@ -1270,11 +1264,7 @@ function M.clear_drag_preview(stage, pool, vm, opts)
             end
         end
         local sf = st:GetChild("ShopFront")
-        render_tooltip(st, sf, pool, use_vm.shop, last_food_offset
-            -- BEGIN SOLO SINGLE ROOT
-            , use_vm.coach
-            -- END SOLO SINGLE ROOT
-        )
+        render_tooltip(st, sf, pool, use_vm.shop, last_food_offset)
         render_dock(st, sf, use_vm, use_vm.shop, opts and opts.show_fb ~= false, last_food_offset)
     end
 end
@@ -1341,7 +1331,7 @@ function M.render(stage, pool, vm, opts)
     local front_sign = shop_front:GetChild("FrontSign")
     vis(front_sign, true)
     front_sign.text = "战斗"
-    for _, name in ipairs({ "BtnRerollCoin", "BtnSellCoin", "ToastBg", "ToastBar", "BtnFoodNextLabel" }) do
+    for _, name in ipairs({ "BtnRerollCoin", "BtnSellCoin", "BtnFoodNextLabel" }) do
         local n = opt(shop_front, name)
         if n and n.SetActive then n:SetActive(true) end
     end
@@ -1439,6 +1429,14 @@ function M.render(stage, pool, vm, opts)
     end
 
     style_food_pager(shop_front, vm.coach, food_offset, has_more_foods)
+    -- Reserve the empty lower edge of Food1's hit box for the dock, keeping the shelf artwork and upper edge intact.
+    local food_hit = opt(offer_front:GetChild("Food1"), "Hit")
+    if food_hit then
+        local g = common.COORDS
+        local trim = can_show_skip(vm) and DOCK.shelf_bottom - (sy - g.shop_offer_hit_h / 2) or 0
+        food_hit:SetAnchoredPosition(0, trim / 2)
+        food_hit:SetSizeDelta(g.shop_offer_hit_w, g.shop_offer_hit_h - trim)
+    end
     for i = 1, 2 do
         local x, offer = common.COORDS.shop_food_x[i], shop_vm.foods[food_offset + i]
         local frame, paper, card = bases:GetChild("FoodFrame" .. i), opt(bases, "FoodPaper" .. i), offer_front:GetChild("Food" .. i)
@@ -1463,11 +1461,7 @@ function M.render(stage, pool, vm, opts)
         -- BEGIN SOLO SINGLE ROOT
         not opts.overlay_open and
         -- END SOLO SINGLE ROOT
-        shop_vm, food_offset
-        -- BEGIN SOLO SINGLE ROOT
-        , vm.coach
-        -- END SOLO SINGLE ROOT
-    )
+        shop_vm, food_offset)
     render_dock(stage, shop_front, vm, shop_vm, show_fb, food_offset)
     local sel = shop_vm.selection
     local sel_food = (not opts.overlay_open) and (not vm.waiting_opponent) and (not vm.battle_starting)
@@ -1493,11 +1487,7 @@ function M.refresh_tooltip(stage, pool, vm, opts)
             -- BEGIN SOLO SINGLE ROOT
             not opts.overlay_open and
             -- END SOLO SINGLE ROOT
-            shop_vm, last_food_offset
-            -- BEGIN SOLO SINGLE ROOT
-            , use_vm.coach
-            -- END SOLO SINGLE ROOT
-        )
+            shop_vm, last_food_offset)
     end
     local sel = shop_vm.selection
     local sel_food = (not opts.overlay_open) and (not use_vm.waiting_opponent) and (not use_vm.battle_starting)

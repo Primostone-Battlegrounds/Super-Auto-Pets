@@ -178,6 +178,11 @@ export const PALETTE = {
   lobbyButtonInk: '#622A08',
   homeExit: '#28220E',
   secondaryCream: '#EFE0BC',
+  shopToastFill: '#FFF4DA',
+  shopCoachFill: '#FFE8A3',
+  shopToastErrorFill: '#FFE2E7',
+  shopCoachSkipFill: '#E8C987',
+  shopCoachSkipInk: '#56361F',
   secondaryBevel: '#D4BC8B',
 
   // Light HUD badges, cream panels & modal headers

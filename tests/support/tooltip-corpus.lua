@@ -5,8 +5,11 @@ local shop = require("turtle_ui_shop")
 local overlays = require("turtle_ui_overlays")
 local layout = require("turtle_ui_shop_tooltip")
 local coords = require("turtle_ui_common").COORDS
+local toast = coords.shop_toast
+local toast_half_w = toast.split_width / 2 + toast.rim_inset + 7
+local toast_top = toast.y + toast.inner_height / 2 + toast.rim_inset + toast.max_lift
 
-local function check_shop_shapes(stage, kind, tip, coach)
+local function check_shop_shapes(stage, kind, tip)
     local body, related, stacked = layout.measure(layout.text(tip, tip.preview ~= nil), tip.preview)
     local xs = kind == "team" and coords.shop_team_x or kind == "food" and coords.shop_food_x
         or kind == "reward" and {coords.shop_reward_x} or coords.shop_offer_x
@@ -15,12 +18,13 @@ local function check_shop_shapes(stage, kind, tip, coach)
     for index, source in ipairs(xs) do
         for _, mode in ipairs({"near", "dock"}) do
             local x, y, height, columns, _, main_x = layout.anchor(stage, {kind = kind, index = index},
-                mode, 0, coach, stacked, body, related, tip.preview ~= nil)
+                mode, 0, stacked, body, related, tip.preview ~= nil)
             local label = ("%s/%s/%s/%d"):format(tip.name, kind, mode, index)
             assert(x, "no room for " .. label)
             local hw = coords.shop_tooltip_solo.w * (columns and 1 or 0.5) + 3
             local left, right, bot, top = x - hw, x + hw, y - height / 2 - 3, y + height / 2 + 3
             assert(left >= -632 and right <= 632 and top <= hud_bottom and bot >= -253, label)
+            if left < toast_half_w and right > -toast_half_w then assert(bot > toast_top, label .. " overlaps shop toast") end
             if mode == "dock" then
                 assert(left > coords.shop_team_x[1] + coords.shop_team_hit_w / 2, label)
             else
@@ -42,7 +46,6 @@ return function(app, stage, pool)
         node.GetSizeDelta = function(self) return self.w, self.h end
     end
     set_geometry(stage:GetChild("TopHud"), 0, 322, 1280, 56)
-    set_geometry(stage:GetChild("ShopFront"):GetChild("BtnCoachSkipHit"), 322, 254, 104, 48)
     for i = 1, 5 do
         set_geometry(stage:GetChild("TeamFront"):GetChild("Team" .. i):GetChild("LvPill"), 0, 62, 104, 40)
     end
@@ -77,7 +80,7 @@ return function(app, stage, pool)
         local key = table.concat({entry.id, tip.level, variant or "base"}, "/")
         local coach = entry.tier == 1 and tip.level == 1 and (not unit or not unit.perk or unit.perk == "honey")
         local coach_state = {active = coach, can_skip = coach}
-        check_shop_shapes(stage, kind, tip, coach_state)
+        check_shop_shapes(stage, kind, tip)
         for _, mode in ipairs({"near", "dock"}) do
             shop.refresh_tooltip(stage, nil, {shop = {
                 tooltip_target = {kind = kind, index = 1}, tooltip_mode = mode, tooltip = tip,
