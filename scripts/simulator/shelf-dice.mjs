@@ -62,19 +62,31 @@ function assertPips(pips, tier, root) {
   }
 }
 
+export async function checkShelfDiePixels(shot, role, tier, helpers) {
+  const bounds = helpers.screenRect(helpers.findControl(role));
+  const pips = visiblePips(await helpers.readScreenshot(shot.outPath), bounds);
+  assertPips(pips, tier, role);
+  return { bounds, pips };
+}
+
 export async function captureShelfDice(seen, mode, round, session, sim, helpers) {
-  const { readPaint, checkPaint, screenRect, findControl, auditAndCapture, readScreenshot } = helpers;
+  const { readPaint, checkPaint, screenRect, findControl, auditAndCapture } = helpers;
   const sign = checkPaint('Stage/ShopFront/ShelfSign');
   assert.equal(sign.text, '<b>3金币</b>');
   assert.equal(sign.textLayout.visibleLineCount, 1);
   const shots = [];
+  const painted = readPaint();
   const move = (x, y) => {
     sim.injectPlayPointer(session, 'move', x, y);
     sim.stepPlay(session, 1 / 60);
   };
   for (const [kind, slot, name] of offers) {
     const root = 'Stage/OfferFront/' + slot + '/';
-    if (!readPaint()(root + name)) continue;
+    const face = painted(root + name);
+    if (!face) continue;
+    // Skip a previously verified render state without hovering through the whole shelf.
+    const renderKey = JSON.stringify([kind, face.text, painted(root + 'TopRight')?.text ?? '']);
+    if (seen.has(renderKey)) continue;
     const hit = findControl(root + 'Hit');
     const source = screenRect(hit);
     if (sim.hitPlayControl(session, source.cx, source.cy)?.Id !== hit.Id) continue;
@@ -103,12 +115,12 @@ export async function captureShelfDice(seen, mode, round, session, sim, helpers)
     }
     const key = kind + '-' + tier;
     const priceKey = expectedPrice && 'price-' + (cost === '免费' ? '0' : cost);
+    seen.add(renderKey);
     if (seen.has(key) && (!priceKey || seen.has(priceKey))) continue;
     const tag = seen.has(key) ? 'shelf-' + priceKey : 'shelf-die-' + key;
     const shot = await auditAndCapture('sim-' + mode + '-' + tag + '-1280x720.png', mode + ' R' + round + ' ' + item + ' ' + tier + ' 点骰');
-    const pips = visiblePips(await readScreenshot(shot.outPath), bounds);
-    assertPips(pips, tier, root);
-    shots.push({ ...shot, shelfDie: { mode, round, kind, slot, item, tier, cost, price: expectedPrice, bounds, pips } });
+    const pixels = await checkShelfDiePixels(shot, root + name, tier, helpers);
+    shots.push({ ...shot, shelfDie: { mode, round, kind, slot, item, tier, cost, price: expectedPrice, ...pixels } });
     seen.add(key);
     if (priceKey) seen.add(priceKey);
   }
