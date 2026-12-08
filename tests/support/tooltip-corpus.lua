@@ -6,7 +6,7 @@ local overlays = require("turtle_ui_overlays")
 local layout = require("turtle_ui_shop_tooltip")
 local coords = require("turtle_ui_common").COORDS
 
-local function check_shop_shapes(stage, kind, tip, coach)
+local function check_shop_shapes(stage, kind, tip)
     local body, related, stacked = layout.measure(layout.text(tip, tip.preview ~= nil), tip.preview)
     local xs = kind == "team" and coords.shop_team_x or kind == "food" and coords.shop_food_x
         or kind == "reward" and {coords.shop_reward_x} or coords.shop_offer_x
@@ -15,7 +15,7 @@ local function check_shop_shapes(stage, kind, tip, coach)
     for index, source in ipairs(xs) do
         for _, mode in ipairs({"near", "dock"}) do
             local x, y, height, columns, _, main_x = layout.anchor(stage, {kind = kind, index = index},
-                mode, 0, coach, stacked, body, related, tip.preview ~= nil)
+                mode, 0, stacked, body, related, tip.preview ~= nil)
             local label = ("%s/%s/%s/%d"):format(tip.name, kind, mode, index)
             assert(x, "no room for " .. label)
             local hw = coords.shop_tooltip_solo.w * (columns and 1 or 0.5) + 3
@@ -42,7 +42,6 @@ return function(app, stage, pool)
         node.GetSizeDelta = function(self) return self.w, self.h end
     end
     set_geometry(stage:GetChild("TopHud"), 0, 322, 1280, 56)
-    set_geometry(stage:GetChild("ShopFront"):GetChild("BtnCoachSkipHit"), 322, 254, 104, 48)
     for i = 1, 5 do
         set_geometry(stage:GetChild("TeamFront"):GetChild("Team" .. i):GetChild("LvPill"), 0, 62, 104, 40)
     end
@@ -77,7 +76,7 @@ return function(app, stage, pool)
         local key = table.concat({entry.id, tip.level, variant or "base"}, "/")
         local coach = entry.tier == 1 and tip.level == 1 and (not unit or not unit.perk or unit.perk == "honey")
         local coach_state = {active = coach, can_skip = coach}
-        check_shop_shapes(stage, kind, tip, coach_state)
+        check_shop_shapes(stage, kind, tip)
         for _, mode in ipairs({"near", "dock"}) do
             shop.refresh_tooltip(stage, nil, {shop = {
                 tooltip_target = {kind = kind, index = 1}, tooltip_mode = mode, tooltip = tip,
