@@ -4,8 +4,21 @@ title: Turtle Pack · 成品化突破与封版前精品精修
 status: In Progress
 assignee: []
 created_date: '2026-12-03'
-labels: [polish, ui-ux, audio, vfx, delivery]
-dependencies: [TASK-51]
+updated_date: '2026-12-09 05:39'
+labels:
+  - polish
+  - ui-ux
+  - audio
+  - vfx
+  - delivery
+  - delivery-verify
+dependencies:
+  - TASK-51
+references:
+  - 'https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/pull/114'
+  - 'https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/pull/159'
+  - 'https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/pull/162'
+  - 'https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/pull/212'
 ordinal: 43000
 ---
 
@@ -22,3 +35,9 @@ Design-Version: v2.0.0
 
 [设计总纲](../../DESIGN.md) · [美术圣经](../../docs/design/ART_BIBLE.md) · [v4 视觉方向](../../docs/design/v4-visual-direction.md)
 <!-- SECTION:DESCRIPTION:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-09 对账（develop fcfa9f0）：#114 e220f07 集成视觉、弱闪、真实退场/成就、多轨音频；原生双档与模拟器通过，PC/手机听感、适用时原生成就官方接线尚缺。#162/#212 为后续单人表现证据。
+<!-- SECTION:NOTES:END -->

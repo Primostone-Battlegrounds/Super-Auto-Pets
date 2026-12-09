@@ -4,12 +4,18 @@ title: 全产品视觉保真返工
 status: In Progress
 assignee: []
 created_date: '2026-12-05'
+updated_date: '2026-12-09 05:39'
 labels:
   - visual-fidelity
   - ui-ux
   - native
+  - delivery-verify
 dependencies:
   - TASK-70
+references:
+  - 'https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/pull/150'
+  - 'https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/pull/159'
+  - 'https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/pull/162'
 ordinal: 55000
 ---
 
@@ -42,3 +48,9 @@ SPDD · REASONS Canvas Standard。生产基线 `147f8f0e69e90409df4ab234891757d2
 
 功能与视觉终验采用同一干净提交的正式 `--solo` GIL，覆盖 `16:9` 与横屏 `19.5:9`。好友配置真实编译并记录独立哈希，按节点挂载及分组改动补做原生回读与公共 UI 定向回归。官方客户端验收与设计激活沿用现有流程。
 <!-- SECTION:DESCRIPTION:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-09 对账（develop fcfa9f0）：#150 aa3df93 双 Lua 与 18 项同包、双画幅功能视觉独立通过。原参照 PNG 未提供以书面取证，中间旧双组仅历史；#159/#162 后续单根与视觉验证。当前官方实际输入/字号/设备音频/退出结果仍缺。
+<!-- SECTION:NOTES:END -->

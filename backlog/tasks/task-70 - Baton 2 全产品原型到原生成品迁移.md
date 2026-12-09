@@ -4,7 +4,7 @@ title: Baton 2 全产品原型到原生成品迁移
 status: In Progress
 assignee: []
 created_date: '2026-12-05'
-updated_date: '2026-12-05 07:20'
+updated_date: '2026-12-09 05:39'
 labels:
   - baton2
   - migration
@@ -12,8 +12,13 @@ labels:
   - battle
   - art
   - p0
+  - delivery-verify
 dependencies:
   - TASK-69
+references:
+  - 'https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/pull/147'
+  - 'https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/pull/150'
+  - 'https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/pull/159'
 ordinal: 54000
 ---
 
@@ -53,3 +58,9 @@ SPDD · REASONS Canvas Full（SAP Baton 2 — 全产品冻结原型到原生 Lua
 | 10. 导航及退出 | 首页、商店、战斗、结算间清晰返回大厅/确认/退出路径 | `turtle_ui.lua` / `turtle_client_state.lua` / `turtle_session_adapter.lua` 已区分挂起会话、放弃对局与真实退出关卡协议 | 严格保持“返回大厅（保会话） / 放弃本局（清会话） / 退出关卡（真实协议）”三流程独立；续玩恢复真实商店/战斗/结算阶段；商店右上直达大厅确认保选中、战斗菜单返回确认自动暂停并取消复原 | 商店/战斗/结算返回大厅 → 继续对局 + 新开模式弃局取消 + 首页退出取消/确认/重试回归 |
 | 11. 音效、成就与资源复用 | 2 路语义音频仲裁、800ms 结算保护、下层柔和 `SkillGlow1/2`（≤2 并发）、13 槽动物池 + 44L 预览池 + 15 个跨页复用节点零泄漏 | `audio_catalog.lua` / `turtle_ui_common.lua` / `turtle_achievements.lua` 已具备 2 路仲裁、TASK-69 近战叠音/长尾修复、成就信号及 `BF_AIM_DEFAULTS` 15 节点恢复 | 保持真实音频目录与 TASK-69 修复（不迁入网页合成音或禁用旧 ID），暂停/重播/跳过/切页清理残留声；更新 `BF_AIM_DEFAULTS` 适配新几何并验证全部 15 节点、13 槽池与 44L 预览池跨页往返零漂移；保证回放/预览不误发真实成绩与成就 | 音频仲裁/无禁用 ID/切页静音测试 + 投喂→战斗→商店→图鉴→商店→再战全链路节点状态断言 + 成就/成绩去重回归 |
 <!-- SECTION:DESCRIPTION:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-09 对账（develop fcfa9f0）：#147 09f873d 11 项原型迁移，同包双画幅与独审修复复查；#150 保真、#159 正式单根更新。同包官方双模式/音频/成就/设备证据待验。
+<!-- SECTION:NOTES:END -->

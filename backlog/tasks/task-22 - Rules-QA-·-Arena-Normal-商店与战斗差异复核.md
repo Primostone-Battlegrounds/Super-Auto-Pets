@@ -5,8 +5,9 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-11-23 03:03'
-updated_date: '2026-11-24 02:24'
-labels: []
+updated_date: '2026-12-09 05:39'
+labels:
+  - blocked
 milestone: m-1
 dependencies:
   - TASK-19
@@ -61,4 +62,6 @@ ordinal: 17000
 2026-11-23：以 sap-turtle-grounded-2026-03-16 作为只读历史研究索引。Steam 版本、同版食物和事件语义仍缺原版金样。工程共用接口、AI、交互和原生验收继续推进。
 
 2026-11-24 已完成公开资料和项目离线核对。参照矩阵按版本记录商店、升级、碰撞、结算和 Normal 强度。0.27 的历史存档标明 Steam Build 11422935。Lua 5.4 与 5.3 全套回归通过，五项针对性回归及三阶 64 种子、六阶 128 种子平衡实验通过。当前仍缺同一 Steam 构建的 Normal/Turtle 运行证据，保留验收项待复验。现行产品暂缓历史 Arena 阵容，已确认的历史差异由参照矩阵保留。
+
+历史 M1 原版同版对照保留。已验证版本化公开资料与项目离线测试；解除条件为同一 Steam 构建的 Normal/Turtle 五项运行证据。现在的首发项目规则审计由 TASK-78 维护。
 <!-- SECTION:NOTES:END -->

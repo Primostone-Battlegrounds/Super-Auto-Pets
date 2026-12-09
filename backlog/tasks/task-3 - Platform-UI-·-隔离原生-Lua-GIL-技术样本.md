@@ -5,8 +5,9 @@ status: In Progress
 assignee:
   - '@codex-native'
 created_date: '2026-11-23 00:51'
-updated_date: '2026-11-23 00:59'
-labels: []
+updated_date: '2026-12-09 05:39'
+labels:
+  - blocked
 milestone: m-0
 dependencies: []
 documentation:
@@ -52,4 +53,6 @@ ordinal: 3000
 - 用 Lua 5.3.6 执行读回源码，模拟点击 `3, 1, 5, 2, 4, 4`，标记依次移动，各输入日志顺序一致，销毁后清理监听。复验目录 `/workspace/work/native-validation/g0-five-slot-5pjPVQ`。
 - PC 官方客户端待验，当前 Linux 环境缺少 Windows 沙箱与可用官方客户端。
 - 手机官方客户端待验，当前环境缺少可访问同一隔离关卡的移动客户端。
+
+历史 G0 隔离样本。官方 PC／手机客户端及可访问该候选的关卡证据仍缺，解除条件为原候选官方双端读回；本版同包设备验收沿 TASK-73。保持历史 AC 未勾。
 <!-- SECTION:NOTES:END -->

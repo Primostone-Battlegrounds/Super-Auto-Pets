@@ -5,15 +5,21 @@ status: In Progress
 assignee:
   - '@FurinyaDev'
 created_date: '2026-11-25 15:40'
-updated_date: '2026-11-27 03:45'
+updated_date: '2026-12-09 05:39'
 labels:
   - device-qa
   - design-v2.0.0
   - v0.6.0
+  - delivery-verify
 dependencies: []
 references:
   - docs/design/manifest.json
   - docs/PRODUCT.md
+  - 'https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/pull/64'
+  - 'https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/pull/150'
+  - 'https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/pull/159'
+  - 'https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/pull/162'
+  - 'https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/pull/213'
 priority: high
 type: feature
 ordinal: 35000
@@ -55,4 +61,6 @@ v0.5.0：CD 基线 366bb41 已回下载并校验。Simulator 复现能力未知�
 三模式验收条件及 v0.5.0 证据作为历史保留；本版范围以 docs/PRODUCT.md 及其引用的正式构建清单为准。
 
 历史 v0.5.0 多模式验收目标是三种模式各通过实际可用的黑盒和视觉层，并分列未执行的官方 PC、手机和多人验收。当前候选走八人范围。
+
+2026-12-09 对账（develop fcfa9f0）：历史 #64 cf95665 八人候选是旧范围。#150/#159/#162 提供两单人模式精确历史切片；当前本地双模式同一正式候选五层证据与官方 PC/手机尚待 TASK-73 汇合。保留 AC1/2，AC3/4 先不勾；明示本地八席而非在线，旧证据留历史。
 <!-- SECTION:NOTES:END -->

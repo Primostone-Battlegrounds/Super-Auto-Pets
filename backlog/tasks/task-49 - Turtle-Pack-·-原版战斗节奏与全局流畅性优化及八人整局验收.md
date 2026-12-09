@@ -4,8 +4,17 @@ title: Turtle Pack · 原版战斗节奏与全局流畅性优化及八人整局�
 status: In Progress
 assignee: []
 created_date: '2026-12-01 17:07'
-labels: []
-dependencies: [TASK-48]
+updated_date: '2026-12-09 05:39'
+labels:
+  - delivery-verify
+dependencies:
+  - TASK-48
+references:
+  - 'https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/pull/78'
+  - 'https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/pull/184'
+  - 'https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/pull/195'
+  - 'https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/pull/199'
+  - 'https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/pull/204'
 ordinal: 40000
 ---
 
@@ -20,3 +29,9 @@ Design-Version: v2.0.0
 - 进入战斗前先固定当轮配对与各组随机种子，再按真人对局优先调度，不改变战斗规则、随机性与席位公平性。
 - 改造客户端切页与结算快照状态机，避免下一轮快照截断当前战斗动画、技能表现、胜负反馈或结算，兼顾慢速播放、跳过、重播、淘汰观战与断线恢复。
 <!-- SECTION:DESCRIPTION:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-09 对账（develop fcfa9f0）：#78 185726e 的在线服务端轨迹属于历史。仍适用本地 1+7 和共用战斗的即时开战、配对/种子、慢速/跳过/重播、轮空/淘汰及完整整局。#184 实跑自然冠军/轮空/回流，#195/#199/#204 实现回放和真实播控补证。最后同包双端与原作节奏对照未证实。
+<!-- SECTION:NOTES:END -->
