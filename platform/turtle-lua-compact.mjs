@@ -869,14 +869,13 @@ function emitCompactLua(tokens) {
   const parts = [];
   let prev = null;
   for (const tok of tokens) {
-    if (tok.type === 'eof') break;
-    if (prev) {
-      if (tok.line > prev.endLine) {
-        parts.push('\n');
-      } else if (needsSpace(prev, tok)) {
-        parts.push(' ');
-      }
+    const lineGap = tok.line - (prev?.endLine ?? 1);
+    if (lineGap > 0) {
+      parts.push('\n'.repeat(lineGap));
+    } else if (prev && tok.type !== 'eof' && needsSpace(prev, tok)) {
+      parts.push(' ');
     }
+    if (tok.type === 'eof') break;
     parts.push(tok.value);
     prev = tok;
   }
