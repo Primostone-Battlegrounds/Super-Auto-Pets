@@ -32,6 +32,7 @@ local food_offset, last_shop_round, last_fb_seq, feedback_ttl = 0, nil, 0, 0
 local last_bgm_enabled, last_bgm_track, last_screen = nil, nil, nil
 local press_pops = {}
 local hovered_button
+local solo_mode_hits = {["LobbyFront/BtnArenaHit"] = "arena", ["LobbyFront/BtnRoomHit"] = "solo_room"}
 local PRESS_POP_DURATION = 0.12
 local BUTTON_HOVER_SCALE = 1.025
 -- BEGIN SOLO SINGLE ROOT
@@ -292,9 +293,19 @@ local function request_return_to_lobby()
         app.toggle_confirm_lobby(true)
     elseif raw_client and (raw_client.screen == "shop" or raw_client.screen == "settlement") then
         if not require_overlay("confirm", true) then return end
+        app.toggle_battle_menu(false)
         app.toggle_confirm_lobby(true)
     else return_to_lobby() end
 end
+-- BEGIN SOLO SINGLE ROOT
+local function request_match_menu()
+    if app.can_continue() then
+        if require_overlay("battle_menu", true) then return app.toggle_battle_menu() end
+        return
+    end
+    return request_return_to_lobby()
+end
+-- END SOLO SINGLE ROOT
 local function desired_bgm_track(vm)
     local scr = vm and vm.screen or (raw_client and raw_client.screen) or "lobby"
     if scr == "battle" then
@@ -666,13 +677,13 @@ local function project(vm)
             cancel_shop_input(feedback_ttl > 0, vm)
         end
         clear_button_hover("ShopFront/BtnCtxActionHit")
-        ui_shop.render(stage, pool, vm, {food_offset = food_offset, show_fb = feedback_ttl > 0, overlay_open = ov_open})
-        if drag and not ov_open and can_preview_shop_drag(vm, drag, true) then
+        ui_shop.render(stage, pool, vm, {food_offset = food_offset, show_fb = feedback_ttl > 0,
+            overlay_open = ov_open or vm.battle_menu_open})
+        if drag and not ov_open and not vm.battle_menu_open and can_preview_shop_drag(vm, drag, true) then
             ui_shop.render_drag_preview(stage, pool, vm, drag, feedback_ttl > 0)
         end
     elseif scr == "battle" then
         draw_battle(vm, true)
-        if ui_overlays.render_battle_menu then ui_overlays.render_battle_menu(stage, vm) end
     elseif scr == "settlement" then
         local scrim = common.opt_child(stage, "ModalScrim")
         if scrim and not ov_open then
@@ -695,6 +706,7 @@ local function project(vm)
         )
     end
 
+    if ui_overlays.render_battle_menu then ui_overlays.render_battle_menu(stage, vm, single_root ~= nil) end
     update_confirm_hit(ui_overlays.render_overlays(stage, vm, standings_open, online_ctl and online_ctl.lobby_view() or nil))
     -- BEGIN SOLO SINGLE ROOT
     ui_overlays.paint_rank_cups(stage, pool, vm, standings_open)
@@ -937,13 +949,18 @@ local function on_node_click(node, path, fn, name_action, can_click, is_group2)
     local is_settings = path:find("Overlays/SettingsBody/", 1, true) == 1
     local trace = path:match("^LobbyFront/") or path == "TopHud/BtnCodexHit" or path == "ShopFront/BtnBattleHit"
     local area = path:match("^[^/]+")
-    local screen = ({LobbyFront = "lobby", ShopFront = "shop", BattleFront = "battle", BattleMenu = "battle",
+    local menu_toggle = path == "TopHud/BtnLobbyHit" or path == "SettlementFront/BtnToLobbyHit"
+    local screen = ({LobbyFront = "lobby", ShopFront = "shop", BattleFront = "battle",
         SettlementFront = "settlement", PetpediaFront = "petpedia"})[area]
     local pressed
     local function available()
+        if not enabled or not raw_client or not app then return false end
         if not common.is_displayed(node) then return false end
         if solo_terminal_exit and not (solo_terminal_exit.retry and path == "LobbyFront/BtnExitHit") then return false end
         if screen and raw_client.screen ~= screen then return false end
+        if area == "BattleMenu" and not raw_client.battle_menu_open then return false end
+        if raw_client.battle_menu_open and raw_client.screen ~= "battle" and area ~= "BattleMenu"
+            and not menu_toggle then return false end
         if app.team_name_picker() then return name_action ~= nil end
         if not fn or (not is_overlay and overlay_open()) then return false end
         if is_settings and not raw_client.settings_open then return false end
@@ -955,6 +972,7 @@ local function on_node_click(node, path, fn, name_action, can_click, is_group2)
         safe_call("button:press", function() trigger_press_pop(path, is_group2) end)
     end
     local function click(event)
+        if not enabled or not raw_client or not app then return end
         if trace then print("AUTO_PETS_UI click=" .. path .. " screen=" .. raw_client.screen) end
         if redraw_pending then dispatch(path); return end
         if pressed and pressed[1] == (event and event.touchId) then
@@ -967,8 +985,14 @@ local function on_node_click(node, path, fn, name_action, can_click, is_group2)
         clear_button_hover()
         local drawn = dispatch(path, function()
             if app.team_name_picker() then return name_action() end
-            if not is_overlay and raw_client.mode_intro_open then app.close_mode_intro() end
-            cancel_shop_input(feedback_ttl > 0)
+            local preserve_shop_input = solo_mode_hits[path]
+            -- BEGIN SOLO SINGLE ROOT
+            preserve_shop_input = preserve_shop_input or single_root and (area == "BattleMenu" or menu_toggle)
+            -- END SOLO SINGLE ROOT
+            if friend_duel or not preserve_shop_input then
+                if not is_overlay and raw_client.mode_intro_open then app.close_mode_intro() end
+                cancel_shop_input(feedback_ttl > 0)
+            end
             return fn()
         end)
         if trace then
@@ -1183,6 +1207,7 @@ local function wire_shop_slot(path, kind, idx)
                     if event == CLICK and common.is_displayed(hit) then dispatch(path) end
                     return
                 end
+                if raw_client and raw_client.screen == "shop" and raw_client.battle_menu_open then return end
                 callback(...)
             end, listeners)
         end
@@ -1350,9 +1375,16 @@ local function wire_shop_slot(path, kind, idx)
     end)
 end
 
-local function start_solo_mode(mode)
+local function start_solo_mode(mode, intent)
+    local ok, reason
+    if intent then ok, reason = app.confirm_solo_abandon(intent)
+    else ok, reason = app.start_mode(mode) end
+    if not ok then
+        if reason ~= "stale_confirmation" and reason ~= "action_in_progress" then log_err("start_solo_mode", reason) end
+        return false
+    end
     standings_open, food_offset, last_shop_round, feedback_ttl = false, 0, nil, 0
-    return app.start_mode(mode)
+    return true
 end
 
 local CLOSE_DUPLICATE_CLICK_TTL = 2
@@ -1428,8 +1460,11 @@ update_close_hit = function()
         -- END SOLO SINGLE ROOT
 
         dispatch("Overlays/BtnCloseHit", function()
-            cancel_shop_input(feedback_ttl > 0)
-            close_all_overlays()
+            if not friend_duel and raw_client.confirm_abandon then app.close_abandon()
+            else
+                cancel_shop_input(feedback_ttl > 0)
+                close_all_overlays()
+            end
         end)
     end
     if not install_modal_click(hit, binding.click, "Stage2/Overlays/BtnCloseHit") then
@@ -1469,15 +1504,14 @@ update_confirm_hit = function(kind, owner)
         end
         if app.team_name_picker() then return end
         dispatch("Overlays/BtnConfirmHit", function()
-            cancel_shop_input(false)
+            if kind ~= "abandon" or friend_duel then cancel_shop_input(false) end
             if kind == "abandon" then
                 if raw_client.confirm_abandon ~= owner then return end
-                app.close_abandon()
-                if online_ctl then online_ctl.confirm_abandon(owner)
-                else
-                    app.abandon_match()
-                    if owner.target == "arena" or owner.target == "solo_room" then start_solo_mode(owner.target) end
+                if online_ctl then
+                    app.close_abandon()
+                    return online_ctl.confirm_abandon(owner)
                 end
+                return start_solo_mode(owner.target, owner)
             elseif kind == "exit" then
                 if not raw_client.exit_open or (solo_terminal_exit and not solo_terminal_exit.retry) then return end
                 if not friend_duel and (raw_client.screen ~= "lobby" or raw_client.session ~= owner) then return end
@@ -1503,16 +1537,17 @@ end
 local function select_solo_mode(mode)
     -- Solo mode selection completes locally without waiting on network; when online_ctl is present,
     -- routing through it also clears friend_duel_intent and best-effort cancels stale AP_FriendReady.
-    if app.can_continue() and not require_overlay("confirm", true) then return end
     if online_ctl then
-        online_ctl.request_mode(mode)
-        return
+        if app.can_continue() and not require_overlay("confirm", true) then return end
+        return online_ctl.request_mode(mode)
     end
-    if app.can_continue() then
-        app.open_abandon(mode)
-        return
+    local action = app.solo_mode_action(mode)
+    if action == "resume" then return app.continue_match() end
+    if action == "confirm" then
+        return require_overlay("confirm", true) and app.open_abandon(mode)
     end
-    start_solo_mode(mode)
+    if action == "start" then return start_solo_mode(mode) end
+    return false
 end
 
 local function request_friend_duel()
@@ -1582,6 +1617,13 @@ local function wire_overlay_stage()
             if app.replay_battle then app.replay_battle() end
         end,
         on_return_lobby = request_return_to_lobby,
+        -- BEGIN SOLO SINGLE ROOT
+        on_settlement_menu = single_root and request_match_menu,
+        on_match_abandon = single_root and function()
+            if not require_overlay("confirm", true) then return end
+            if app.open_abandon() then app.toggle_battle_menu(false) end
+        end,
+        -- END SOLO SINGLE ROOT
         on_codex_close = function() app.close_petpedia() end,
         -- BEGIN SOLO SINGLE ROOT
         on_compendium_section = single_root and function(section)
@@ -1736,6 +1778,11 @@ require_overlay = function(capability, recheck)
         diagnostic("mount", "Stage2", "discover", "overlay root unavailable", capability)
         return false
     end
+    -- BEGIN SOLO SINGLE ROOT
+    if single_root and capability == "battle_menu" and not overlay_bindings["BattleMenu/BtnMatchAbandonHit"] then
+        return false
+    end
+    -- END SOLO SINGLE ROOT
     for _, path in ipairs(OVERLAY_REQUIRED[capability]) do
         local record = overlay_bindings[path]
         if not record or record.node.alive == false then
@@ -1748,19 +1795,22 @@ end
 
 local function wire_all()
     -- Lobby: solo_room and arena ALWAYS start locally; friend_duel only wired when compile-time switch is ON.
-    on_click("LobbyFront/BtnRoomHit", function() select_solo_mode("solo_room") end)
-    on_click("LobbyFront/BtnArenaHit", function() select_solo_mode("arena") end)
+    for path, mode in pairs(solo_mode_hits) do
+        on_click(path, function() return select_solo_mode(mode) end, nil, function()
+            return friend_duel or app.can_select_solo_mode()
+        end)
+    end
+    -- BEGIN FRIEND DUEL
     if friend_duel then
         on_click("LobbyFront/BtnDuelHit", function() request_friend_duel() end)
+        on_click("LobbyFront/BtnContinueHit", function()
+            if online_ctl then online_ctl.handle_continue_or_cancel() elseif app.can_continue() then app.continue_match() end
+        end)
+        on_click("LobbyFront/BtnAbandonHit", function()
+            if require_overlay("confirm", true) and online_ctl then online_ctl.request_abandon() end
+        end)
     end
-    on_click("LobbyFront/BtnContinueHit", function()
-        if online_ctl then online_ctl.handle_continue_or_cancel() elseif app.can_continue() then app.continue_match() end
-    end)
-    on_click("LobbyFront/BtnAbandonHit", function()
-        if not require_overlay("confirm", true) then return end
-        if online_ctl then online_ctl.request_abandon()
-        elseif app.can_continue() then app.open_abandon() end
-    end)
+    -- END FRIEND DUEL
     local function open_codex()
         if require_overlay("petpedia", true) then
             standings_open = false
@@ -1791,6 +1841,9 @@ local function wire_all()
         if raw_client and raw_client.screen == "battle" and app.toggle_battle_menu then
             if require_overlay("battle_menu", true) then app.toggle_battle_menu() end
         else
+            -- BEGIN SOLO SINGLE ROOT
+            if single_root then return request_match_menu() end
+            -- END SOLO SINGLE ROOT
             request_return_to_lobby()
         end
     end)

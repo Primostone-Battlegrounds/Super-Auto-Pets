@@ -31,6 +31,12 @@ const MENU_VISUALS = {
   BtnBattleLobbyLabel: 'BtnConfirmLabel',
   BtnBattleReplayIcon: 'OverlayActionRim',
   BtnBattleLobbyIcon: 'OverlayActionLip',
+  // The name picker and match menu are mutually exclusive.
+  BtnMatchAbandonRim: 'ModalHeaderBg',
+  BtnMatchAbandonLip: 'OverlayPlate7',
+  BtnMatchAbandonBg: 'OverlayPlate8',
+  BtnMatchAbandonLabel: 'NameCommitLabel',
+  BtnMatchAbandonHit: 'NameCommitHit',
 };
 
 const hidden = { active: false, visible: false };
@@ -246,7 +252,7 @@ export function composeTurtleSoloLayout(main, secondary, compendium) {
   const menu = logical.get('Stage2/BattleMenu');
   const upperChildren = OVERLAY_CONTROLS.flatMap(name => {
     const node = logical.get('Stage2/' + name);
-    if (name === 'BattleMenu') return [{ ...menu, children: menu.children.filter(item => item.kind === 'cursorArea') }];
+    if (name === 'BattleMenu') return [{ ...menu, children: menu.children.filter(item => item.kind === 'cursorArea' && !Object.hasOwn(MENU_VISUALS, item.name)) }];
     if (name === 'Overlays') return [{ ...node, children: node.children.filter(item => !CURTAIN_LEAVES.includes(item.name)) }];
     if (name !== 'StandingsTable') return [node];
     return [

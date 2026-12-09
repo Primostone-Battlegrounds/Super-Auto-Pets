@@ -254,8 +254,11 @@ M.STRETCH_PLATES = {
     "TopHud/GoldRim", "TopHud/GoldBg", "TopHud/LivesRim", "TopHud/LivesBg",
     "TopHud/WinsRim", "TopHud/WinsBg", "TopHud/RoundRim", "TopHud/RoundBg",
     "TopHud/BtnStandingsBg", "TopHud/BtnCodexBg", "TopHud/BtnSettingsBg", "TopHud/BtnLobbyBg",
-    "LobbyFront/BtnRoomBg", "LobbyFront/BtnArenaBg", "LobbyFront/BtnContinueBg",
-    "LobbyFront/BtnAbandonBg", "LobbyFront/BtnCodexBg", "LobbyFront/BtnSettingsBg", "LobbyFront/BtnGuideBg", "LobbyFront/BtnExitBg",
+    "LobbyFront/BtnRoomBg", "LobbyFront/BtnArenaBg",
+    -- BEGIN FRIEND DUEL
+    "LobbyFront/BtnContinueBg", "LobbyFront/BtnAbandonBg",
+    -- END FRIEND DUEL
+    "LobbyFront/BtnCodexBg", "LobbyFront/BtnSettingsBg", "LobbyFront/BtnGuideBg", "LobbyFront/BtnExitBg",
     -- BEGIN SOLO SINGLE ROOT
     "ShopFront/Tooltip/TipRim",
     -- END SOLO SINGLE ROOT
@@ -767,7 +770,10 @@ end
 local BUTTON_PARTS = {"Rim", "Lip", "Bg", "Shine", "Icon", "IconBack", "IconFoot", "IconMirror", "Coin", "AliveIcon", "RankIcon", "Label", "Badge", "Dice"}
 local function button_parts(parent, prefix)
     local parts, lobby_icons = {}, M.opt_child(parent, "LobbyIcons")
-    local shine_is_borrowed = prefix == "BtnArena" and overlay_button_plates.BtnContinue
+    local shine_is_borrowed
+    -- BEGIN FRIEND DUEL
+    shine_is_borrowed = prefix == "BtnArena" and overlay_button_plates.BtnContinue
+    -- END FRIEND DUEL
     for _, suffix in ipairs(BUTTON_PARTS) do
         local name = prefix .. suffix
         local node = M.opt_child(parent, name) or M.opt_child(lobby_icons, name)
@@ -781,10 +787,12 @@ end
 
 function M.set_btn_vis(parent, prefix, on)
     for _, node in ipairs(button_parts(parent, prefix)) do M.set_vis(node, on) end
+    -- BEGIN FRIEND DUEL
     if prefix == "BtnContinue" then
         local borrowed = overlay_button_plates.BtnContinue
         if borrowed then M.set_vis(borrowed[1], on) end
     end
+    -- END FRIEND DUEL
     M.set_vis(M.opt_child(parent, prefix .. "Hit"), on)
 end
 M.FLAT_DOUBLE_BUTTONS = {

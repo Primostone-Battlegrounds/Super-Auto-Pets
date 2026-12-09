@@ -346,33 +346,29 @@ function buildLobbyFront(friendDuel, formalPresentation) {
     txt('BtnRoomBadge', [43, -114], [66, 24], '1+7 AI', 14, PALETTE.creamText, {
       background: PALETTE.modeBadge, minFontSize: 14, bold: true,
     }),
-    ...btnOrange('BtnContinue', [-74, -34], [340, 62], '继续对局', 22, { ...orangeLabel,
+    ...(friendDuel ? btnOrange('BtnContinue', [-74, -34], [340, 62], '继续对局', 22, { ...orangeLabel,
       bgOpts: { visible: false, active: false },
       txtOpts: { visible: false, active: false },
       hitOpts: { visible: false, active: false },
-    }),
-    ...(formalPresentation ? btnSecondary('BtnAbandon', [182, -34], [144, 50], '放弃本局', 17, {
-      ...plates, plateTint: PALETTE.ctaDangerLip, textColour: PALETTE.creamText,
-      bgOpts: { visible: false, active: false }, txtOpts: { visible: false, active: false },
-      hitOpts: { visible: false, active: false },
-    }) : pillFlat('BtnAbandon', [182, -34], [144, 50], '放弃本局', PALETTE.actionRed, PALETTE.creamText, 17, {
+    }) : []),
+    ...(friendDuel ? pillFlat('BtnAbandon', [182, -34], [144, 50], '放弃本局', PALETTE.actionRed, PALETTE.creamText, 17, {
       outline: true,
       txtOpts: { visible: false, active: false },
       hitOpts: { visible: false, active: false },
-    })),
+    }) : []),
     ...(friendDuel ? [
       ...pillFlat('BtnDuel', [-248, -186], [128, 48], '好友 1v1', PALETTE.secondaryCream, PALETTE.orangeInk, 16),
     ] : []),
 
     // Secondary row: Almanac / Settings / Guide + bottom Exit
     ...btnOrange('BtnCodex', [-89, -186], [162, 54], '图鉴', 20, { ...orangeLabel, labelX: -75, highlight: true }),
-    ...btnOrange('BtnSettings', [90, -186], [162, 54], '设置', 20, { ...orangeLabel, labelX: 104, highlight: true }),
-    img('BtnSettingsIcon', [58, -186], [22, 22], ink, IMG.gearIcon),
-    ...btnSecondary('BtnGuide', [186, -255], [128, 50], '玩法指引', 18, plates),
-    ...btnSecondary('BtnExit', [0, -255], [230, 50], '退出游戏', 18, {
-      ...plates, labelX: 12, plateTint: formalPresentation ? PALETTE.secondaryCream : PALETTE.homeExit, textColour: ink,
+    ...btnOrange('BtnSettings', [formalPresentation ? 89 : 90, -186], [162, 54], '设置', 20, { ...orangeLabel, labelX: formalPresentation ? 103 : 104, highlight: true }),
+    img('BtnSettingsIcon', [formalPresentation ? 57 : 58, -186], [22, 22], ink, IMG.gearIcon),
+    ...btnSecondary('BtnGuide', [formalPresentation ? 89 : 186, -255], [formalPresentation ? 162 : 128, 50], '玩法指引', 18, plates),
+    ...btnSecondary('BtnExit', [formalPresentation ? -89 : 0, -255], [formalPresentation ? 162 : 230, 50], '退出游戏', 18, {
+      ...plates, labelX: formalPresentation ? -77 : 12, plateTint: formalPresentation ? PALETTE.secondaryCream : PALETTE.homeExit, textColour: ink,
     }),
-    img('BtnExitIcon', [-52, -255], [22, 22], ink, IMG.exitArrow),
+    img('BtnExitIcon', [formalPresentation ? -141 : -52, -255], [22, 22], ink, IMG.exitArrow),
     txt('LobbyTip', [0, -323], [760, 34], '选择模式即可开玩，对局进度自动保存', 16, PALETTE.creamText, {
       outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 0.85,
     }),
@@ -853,14 +849,18 @@ function buildPetpediaFront(soloPresentation) {
 
 function buildBattleMenu(soloPresentation) {
   const plates = soloPresentation ? compactAction : {};
-  return container('BattleMenu', [489, 202], [256, 136], [
-    img('MenuBg', [0, 0], [256, 136], PALETTE.parchment, IMG.roundedPlate),
+  const menuHeight = soloPresentation ? 192 : 136;
+  return container('BattleMenu', [489, 202], [256, menuHeight], [
+    img('MenuBg', [0, 0], [256, menuHeight], PALETTE.parchment, IMG.roundedPlate),
     ...btnSecondary('BtnBattleReplay', [0, 28], [224, 48], '重播战斗', 19, {
       ...plates, plateTint: PALETTE.actionGreen, textColour: PALETTE.shopActionInk, labelX: 13,
     }),
     img('BtnBattleReplayIcon', [-55, 28], [20, 20], PALETTE.shopActionInk, IMG.replayIcon),
     ...btnSecondary('BtnBattleLobby', [0, -28], [224, 48], '返回大厅', 19, { ...plates, labelX: 13, plateTint: PALETTE.hudBadgeBg, textColour: PALETTE.inkText }),
     img('BtnBattleLobbyIcon', [-55, -28], [20, 20], PALETTE.inkText, IMG.returnArrow),
+    ...(soloPresentation ? btnSecondary('BtnMatchAbandon', [0, -56], [224, 48], '放弃本局', 19, {
+      ...plates, plateTint: PALETTE.ctaDangerLip, textColour: PALETTE.creamText,
+    }) : []),
   ], { visible: false, active: false });
 }
 

@@ -17,7 +17,7 @@ import {
   turtleOverlayInterface, turtleScript, turtleSeed, turtleSignals, turtleSoloSignals,
 } from '../platform/turtle-native.mjs';
 import {
-  buildTurtleSoloLayout, OVERLAY_WIDGET_BUDGET_CAP, SOLO_WIDGET_BUDGET_CAP, TOTAL_WIDGET_BUDGET_CAP,
+  buildTurtleSoloLayout, countLayoutMetrics, MAX_DIRECT_CHILDREN, OVERLAY_WIDGET_BUDGET_CAP, SOLO_WIDGET_BUDGET_CAP, TOTAL_WIDGET_BUDGET_CAP,
   turtleSoloControlPath, WIDGET_BUDGET_CAP,
 } from '../platform/turtle_layout.mjs';
 import { waitPlayback, checkOpeningKeys, checkReplayOpening, checkInfinityPixels, checkTransportLayout, cycleSpeedWhilePaused, finishOpeningCurtain } from './simulator/battle-controls.mjs';
@@ -48,6 +48,8 @@ const argVal = (flag, fallback) => {
   return idx >= 0 && args[idx + 1] ? path.resolve(args[idx + 1]) : fallback;
 };
 const gilArg = argVal('--gil', null);
+const compareUiGil = argVal('--compare-ui-gil', null);
+assert.ok(!args.includes('--compare-ui-gil') || (gilArg && compareUiGil), '--compare-ui-gil requires a baseline path and --gil');
 const soloFlag = args.includes('--solo') || args.includes('--formal');
 const friendFlag = args.includes('--with-friend') || args.includes('--delivery');
 assert.ok(!(soloFlag && friendFlag), 'Cannot pass both --solo and --with-friend');
@@ -255,6 +257,22 @@ if (friendDuel) {
   assert.ok(readback.ids.Stage && readback.ids.OverlayChrome, 'Stage and OverlayChrome must be authored under the same primary root');
   assert.deepEqual((readback.interface.scripts ?? []).map(script => script.name ?? script), [turtleScript],
     'Only the production entry script is attached to the authored root');
+}
+
+let uiComparison;
+if (compareUiGil) {
+  assert.equal(friendDuel, false, '--compare-ui-gil requires a Solo candidate');
+  const prior = sceneSave.getClientUi({ mapPath: compareUiGil, ui: turtleInterface });
+  assert.throws(() => sceneSave.getClientUi({ mapPath: compareUiGil, ui: turtleOverlayInterface }),
+    { code: 'CLIENT_UI_NOT_FOUND' });
+  const baseline = countLayoutMetrics(prior.interface);
+  assert.ok(baseline.maxChildren <= MAX_DIRECT_CHILDREN);
+  uiComparison = {
+    baseline: { ...baseline, sha256: createHash('sha256').update(fs.readFileSync(compareUiGil)).digest('hex') },
+    candidate: { total: controlCount, maxChildren, sha256: mapSha256 },
+    netControls: controlCount - baseline.total,
+  };
+  assert.ok(uiComparison.netControls <= 0, 'Candidate exceeded the baseline physical widget count');
 }
 
 const authoredRoot = friendDuel ? null : {
@@ -777,6 +795,33 @@ async function verifySingleRootModes() {
       if (buildStartupLog) assert.equal(logs.filter(log => log.text === buildStartupLog).length, 1);
       assert.ok(painted(lobby + 'TitleText'),
         `The shared lobby bank must paint after OnStart: ${JSON.stringify(logs.slice(-8))}`);
+      const buttonKeys = ['BtnArena', 'BtnRoom', 'BtnCodex', 'BtnSettings', 'BtnExit', 'BtnGuide'];
+      const lobbyGeometry = () => Object.fromEntries(buttonKeys.map(key => {
+        const hit = findControl(lobby + key + 'Hit');
+        const { cx, cy, w, h } = screenRect(hit);
+        assert.equal(simSession.hitPlayControl(session, cx, cy)?.Id, hit.Id, key);
+        return [key, { cx, cy, w, h }];
+      }));
+      const modeArt = () => ['BtnArena', 'BtnRoom'].map(key => findControl(lobby + key + 'Bg').imageColor);
+      const idleGeometry = lobbyGeometry();
+      const idleArt = modeArt();
+      const lobbyGeometryByState = { idle: idleGeometry };
+      const otherButton = mode === 'arena' ? 'BtnRoomHit' : 'BtnArenaHit';
+      const activeIndex = mode === 'arena' ? 0 : 1;
+      const checkLobby = active => {
+        assert.equal(readText(lobby + 'BtnArenaLabel'), '单人竞技场');
+        assert.equal(readText(lobby + 'BtnRoomLabel'), '本地八席吃鸡');
+        assert.equal(findControlOptional(lobby + 'BtnContinueHit'), null);
+        assert.equal(findControlOptional(lobby + 'BtnAbandonHit'), null);
+        const actual = lobbyGeometry();
+        assert.deepEqual(actual, idleGeometry);
+        const fills = modeArt();
+        if (active) {
+          assert.equal(fills[activeIndex], idleArt[activeIndex]);
+          assert.notEqual(fills[1 - activeIndex], idleArt[1 - activeIndex]);
+        } else assert.deepEqual(fills, idleArt);
+        lobbyGeometryByState[active ? mode : 'idle'] = actual;
+      };
       assert.equal(readText(lobby + 'TitleText'), '小动物自走棋');
       await capture('lobby', 'Lobby');
       click(lobby + 'BtnCodexHit');
@@ -980,14 +1025,16 @@ async function verifySingleRootModes() {
       await capture('settlement', 'Round settlement');
       assert.equal(checkPaint(settle + 'BtnToLobbyIcon').imageId, 100172);
       click(settle + 'BtnToLobbyHit');
+      click(battleMenu + 'BtnBattleLobbyHit');
       assert.equal(readText(overlay + 'BtnCloseLabel'), '继续游玩');
       await capture('settlement-return-confirm', 'Return from active settlement');
       click(overlay + 'BtnCloseHit');
       assertMode();
       click(settle + 'BtnToLobbyHit');
+      click(battleMenu + 'BtnBattleLobbyHit');
       click(overlay + 'BtnConfirmHit');
       useView('lobby');
-      click(lobby + 'BtnContinueHit');
+      click(lobby + modeButton);
       useView('settlement');
       assertMode();
       assert.equal(readText('Stage/Summary'), '第 1 轮');
@@ -1008,26 +1055,39 @@ async function verifySingleRootModes() {
       await nextRound(2);
       checked('next_round', hud + 'RoundVal');
 
-      const goToLobby = () => {
+      const openShopReturn = () => {
         click(hud + 'BtnLobbyHit');
+        click(battleMenu + 'BtnBattleLobbyHit');
         assert.equal(readText(overlay + 'ModalTitle'), '返回大厅');
+      };
+      const goToLobby = () => {
+        openShopReturn();
         click(overlay + 'BtnConfirmHit');
         useView('lobby');
-        checkPaint(lobby + 'BtnContinueLabel');
+        checkLobby(true);
       };
       const beforeReturn = gold();
       assert.equal(checkPaint(hud + 'BtnLobbyIcon').imageId, 100172);
-      click(hud + 'BtnLobbyHit');
-      assert.equal(readText(overlay + 'ModalTitle'), '返回大厅');
+      openShopReturn();
       await capture('shop-return-confirm', 'Return from shop with the active match retained');
       click(overlay + 'BtnCloseHit');
       round(2);
       assert.equal(gold(), beforeReturn);
       goToLobby();
       await capture('lobby-active', 'Lobby with an active match');
-      click(lobby + 'BtnContinueHit');
+      checked('lobby_stable_layout');
+      click(lobby + otherButton);
+      assert.equal(readText(overlay + 'ModalTitle'), '切换模式');
+      assert.match(readText(overlay + 'GuideBody'), /第 2 轮/);
+      await capture('switch-confirm', 'Cross-mode switch confirmation');
+      click(overlay + 'BtnCloseHit');
+      checkLobby(true);
+      click(lobby + modeButton);
       useView('shop');
       round(2);
+      assert.equal(gold(), beforeReturn);
+      await capture('switch-cancel-resume', 'Original round after cancelling the mode switch');
+      checked('lobby_switch_cancel', hud + 'RoundVal');
 
       let terminal = false;
       for (let expected = 2; expected <= 50; expected++) {
@@ -1084,23 +1144,53 @@ async function verifySingleRootModes() {
       checked('terminal_restart', hud + 'RoundVal');
       goToLobby();
       click(lobby + modeButton);
-      assert.equal(readText(overlay + 'ModalTitle'), '放弃本局');
-      await capture('abandon-confirm', 'Abandon match confirmation');
+      useView('shop');
+      round(1);
+      assert.equal(painted(overlay + 'ModalTitle'), null);
+      checked('lobby_reopen', hud + 'RoundVal', hud + 'GoldVal');
+      buy(1, 1);
+      assert.equal(gold(), 7);
+
+      goToLobby();
+      click(lobby + otherButton);
+      assert.equal(readText(overlay + 'ModalTitle'), '切换模式');
       click(overlay + 'BtnConfirmHit');
       useView('shop');
       round(1);
       assert.equal(gold(), 10);
-      assert.equal(painted(overlay + 'ModalTitle'), null);
-      checked('lobby_reopen', hud + 'RoundVal', hud + 'GoldVal');
+      assert.equal(painted(team(1) + 'AtkVal'), null);
+      assert.equal(painted(hud + 'BtnStandingsIcon') !== null, mode === 'arena');
+      await capture('switch-confirmed-shop', 'New target-mode shop after confirming the switch');
+      checked('lobby_switch_confirm', hud + 'RoundVal');
 
-      goToLobby();
-      click(lobby + 'BtnAbandonHit');
-      assert.match(readText(overlay + 'GuideBody'), /不能继续当前对局/);
+      const openAbandon = () => {
+        click(hud + 'BtnLobbyHit');
+        click(battleMenu + 'BtnMatchAbandonHit');
+        assert.equal(readText(overlay + 'ModalTitle'), '放弃本局');
+        assert.match(readText(overlay + 'GuideBody'), /不能继续当前对局/);
+      };
+      openAbandon();
       await capture('abandon-only-confirm', 'Abandon an active match without starting another');
+      click(overlay + 'BtnCloseHit');
+      assert.equal(gold(), 10);
+      buy(1, 1);
+      assert.equal(gold(), 7);
+      openAbandon();
       click(overlay + 'BtnConfirmHit');
-      checkPaint(lobby + 'TitleText');
-      assert.equal(painted(lobby + 'BtnContinueLabel'), null);
-      assertBlocked(lobby + 'BtnAbandonHit');
+      useView('lobby');
+      checkLobby(false);
+      await capture('abandoned-lobby', 'Lobby after abandoning the match');
+      click(lobby + otherButton);
+      useView('shop');
+      round(1);
+      assert.equal(gold(), 10);
+      assert.equal(painted(team(1) + 'AtkVal'), null);
+      await capture('abandon-restarted-shop', 'Same mode restarted after abandon');
+      checked('match_abandon_reopen', hud + 'RoundVal', hud + 'GoldVal');
+      // Leave the finished evidence flow on the idle lobby for the exit signal check.
+      openAbandon();
+      click(overlay + 'BtnConfirmHit');
+      useView('lobby');
       click(lobby + 'BtnExitHit');
       assert.equal(readText(overlay + 'BtnConfirmLabel'), '确认退出');
       click(overlay + 'BtnConfirmHit');
@@ -1111,7 +1201,7 @@ async function verifySingleRootModes() {
       assert.deepEqual(forbidden, [], `${mode} must play without multiplayer transport`);
       const finalSnap = simSession.playSnapshot(session, { inspect: true });
       assert.deepEqual(finalSnap.logs.filter(l => /error/i.test(l.level)), []);
-      byCanvas[canvas] = semanticEvidence();
+      byCanvas[canvas] = { ...semanticEvidence(), lobbyGeometry: lobbyGeometryByState };
       simSession.stopPlay(session);
     }
     modeReceipts[mode] = { ok: true, authority: mode === 'arena' ? 'local_arena' : 'local_solo_room',
@@ -2321,6 +2411,7 @@ const receiptPayload = {
   controlCount,
   overlayControlCount,
   totalControlCount,
+  ...(uiComparison && { uiComparison }),
   ...(authoredRoot ? { authoredRoot } : {
     overlayMount: { source: 'gil_readback', timing: 'late_after_entry_start', simulatedPlatformMount: true,
       provesOfficialPlatformMount: false, pathFallback: false },

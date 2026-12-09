@@ -661,8 +661,8 @@ do
     eq(node("Overlays").visible, true, "R8: ScrimHit must NOT dismiss Exit modal")
     click(stage, "Overlays/BtnCloseHit")
 
-    click(stage, "LobbyFront/BtnArenaHit") -- opens ConfirmAbandon since run is active
-    eq(node("Overlays/ModalTitle").text, "放弃本局", "ConfirmAbandon opened")
+    click(stage, "LobbyFront/BtnRoomHit") -- switching from Arena prompts for confirmation
+    eq(node("Overlays/ModalTitle").text, "切换模式", "Mode switch confirmation opened")
     click(stage, "Overlays/ScrimHit", ui_ev(-540, 0))
     eq(node("Overlays").visible, true, "R8: ScrimHit must NOT dismiss ConfirmAbandon")
     click(stage, "Overlays/BtnCloseHit")

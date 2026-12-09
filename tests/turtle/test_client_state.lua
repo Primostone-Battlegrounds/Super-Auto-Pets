@@ -844,7 +844,7 @@ function tests.p8a_final_polish_regressions()
     assert(cs:toggle_confirm_lobby(true) == true and cs:view_model().confirm_lobby_open == true)
     ui_overlays.render_overlays(stage, cs:view_model(), false)
     assert(ov.visible and ov:GetChild("BtnCloseLabel").text == "继续游玩")
-    assert(string.find(ov:GetChild("GuideBody").text, "继续对局", 1, true))
+    assert(string.find(ov:GetChild("GuideBody").text, "点击本模式", 1, true))
 
     -- Ended settlement confirm_lobby
     local vm_end = cs:view_model()
@@ -1423,6 +1423,203 @@ function tests.next_round_reports_local_tier_edges_once()
         local restarted, _, restart_unlock = c:restart({seed = 7})
         local hud = c:view_model().hud
         assert(restarted and restart_unlock == nil and hud.round == 1 and hud.tier == 1)
+    end
+end
+
+local function blocked(reason, ok, actual)
+    assert(not ok and actual == reason, tostring(actual))
+end
+
+function tests.lobby_switch_stages_every_controller_before_commit()
+    local adapters = require("turtle_session_adapter")
+    local shop = require("turtle_shop_controller")
+    local battle = require("turtle_battle_controller")
+    local faults = {
+        {adapters, "create", "injected_construction_failure"},
+        {adapters, "create"},
+        {shop, "new"},
+        {battle, "new"},
+    }
+    local c = client_mod.new({friend_duel = false, seed = 7})
+    assert(c:solo_mode_action("arena") == "start" and c:solo_mode_action("solo_room") == "start")
+    c.ready = false
+    assert(c:solo_mode_action("arena") == nil and not c:view_model().lobby.modes_ready and c.session == nil)
+    blocked("action_in_progress", c:start_mode("arena"))
+    c.ready = true
+    assert(c:start_mode("arena") and c:buy_pet(1) and c:return_to_lobby())
+    assert(c:solo_mode_action("arena") == "resume" and c:solo_mode_action("solo_room") == "confirm")
+    c.coach.pending_feed = {round = 1}
+    for _, fault in ipairs(faults) do
+        assert(c:open_abandon("solo_room"))
+        local intent = c.confirm_abandon
+        local original_session, original_seed = c.session, c.next_seed
+        local original_shop, original_battle, original_coach = c.shop_ctrl, c.battle_ctrl, c.coach
+        local original_feedback, original_pending = original_shop.last_feedback, original_coach.pending_feed
+        local original_revision, original_previous_screen = c.match_revision, c.previous_screen
+        local seen, safe_before_creation = 0, false
+        local owner, key, cause = fault[1], fault[2], fault[3]
+        local constructor = owner[key]
+        owner[key] = function(...)
+            seen = seen + 1
+            safe_before_creation = c.transitioning and not c:solo_mode_action("arena") and not c:solo_mode_action("solo_room")
+                and c.session == original_session and c.shop_ctrl == original_shop and c.battle_ctrl == original_battle
+                and c.coach == original_coach and c.next_seed == original_seed and c.match_revision == original_revision
+            blocked("action_in_progress", c:start_mode("arena"))
+            blocked("action_in_progress", c:confirm_solo_abandon(intent))
+            if cause then return nil, cause end
+            error("injected initialization error")
+        end
+        local switched, reason = c:confirm_solo_abandon(intent)
+        owner[key] = constructor
+        assert(not switched and reason == (cause or "mode_start_failed") and seen == 1 and safe_before_creation)
+        assert(not c.transitioning and not c.confirm_abandon and c.screen == "lobby" and c.previous_screen == original_previous_screen)
+        assert(c.session == original_session and c.next_seed == original_seed and c.match_revision == original_revision)
+        assert(c.shop_ctrl == original_shop and c.battle_ctrl == original_battle and c.coach == original_coach)
+        assert(c.shop_ctrl.last_feedback == original_feedback and c.coach.pending_feed == original_pending)
+        assert(c:solo_mode_action("arena") == "resume" and c:continue_match())
+        local gold = c:view_model().shop.gold
+        assert(c:reroll() and c:view_model().shop.gold == gold - 1 and c:view_model().shop.team_size == 1)
+        assert(c:return_to_lobby())
+    end
+
+    assert(c:open_abandon("solo_room"))
+    local stale = c.confirm_abandon
+    assert(not c:open_abandon("solo_room") and c.confirm_abandon == stale)
+    assert(c:close_abandon() and c:open_abandon("solo_room"))
+    local live, seed = c.confirm_abandon, c.next_seed
+    blocked("stale_confirmation", c:confirm_solo_abandon(stale))
+    assert(c.confirm_abandon == live and c.next_seed == seed)
+    assert(c:confirm_solo_abandon(live) and c.session.mode == "solo_room")
+    local switched = c.session
+    blocked("stale_confirmation", c:confirm_solo_abandon(live))
+    assert(c.session == switched and c.next_seed == seed + 1 and not c.transitioning)
+    assert(c:view_model().shop.gold == 10 and c:view_model().shop.team_size == 0)
+    assert(c:return_to_lobby() and c:open_abandon("arena"))
+    local wrong_revision = c.confirm_abandon
+    assert(c:start_mode("solo_room") and c:return_to_lobby())
+    c.confirm_abandon = wrong_revision
+    blocked("stale_confirmation", c:confirm_solo_abandon(wrong_revision))
+    assert(c.session.mode == "solo_room" and c.confirm_abandon == nil)
+end
+
+function tests.lobby_resumes_and_abandons_each_live_solo_phase()
+    for _, mode in ipairs({"arena", "solo_room"}) do
+        for _, phase in ipairs({"shop", "battle", "settlement"}) do
+            local c = client_mod.new({friend_duel = false, seed = 7})
+            assert(c:start_mode(mode) and c:buy_pet(1))
+            assert(c:submit_turn() and c:skip_battle() and c:next_round())
+            if phase ~= "shop" then assert(c:submit_turn() and c.screen == "battle") end
+            if phase == "settlement" then assert(c:skip_battle()) end
+            assert(c.screen == phase and c:can_continue())
+            local session, controls, settlement = c.session, c.battle_ctrl, c.last_settlement
+            if phase == "battle" then assert(c:toggle_confirm_lobby(true)) end
+            assert(c:return_to_lobby())
+            local lobby = c:view_model().lobby
+            assert(lobby.active_mode == mode and lobby.active_round == 2 and lobby.modes_ready)
+            assert(c:open_petpedia() and c:close_petpedia() and c:open_settings() and c:close_settings())
+            assert(c:solo_mode_action(mode) == "resume" and c:continue_match())
+            assert(c.screen == phase and c.session == session and c.battle_ctrl == controls and c.last_settlement == settlement)
+            local battle_clock, paused = controls.clock_ms, controls.paused
+            if phase == "battle" then assert(not paused, "lobby round-trip must restore the original playing state") end
+            if phase == "shop" then assert(c:click_shop_slot("pet", 1)) end
+            local selection = c.shop_ctrl.selection
+            assert(c:open_abandon())
+            local cancelled = c.confirm_abandon
+            if phase == "battle" then c:update(1) end
+            assert(c:close_abandon())
+            blocked("stale_confirmation", c:confirm_solo_abandon(cancelled))
+            assert(c.screen == phase and c.session == session and c.battle_ctrl == controls and c.last_settlement == settlement)
+            assert(controls.clock_ms == battle_clock and controls.paused == paused and c.shop_ctrl.selection == selection)
+            if phase == "shop" then
+                local gold = c:view_model().shop.gold
+                assert(c:reroll() and c:view_model().shop.gold == gold - 1)
+            elseif phase == "battle" then
+                c:update(0.3)
+                assert(controls.clock_ms > battle_clock)
+            else
+                local battles = c.completed_battles
+                assert(c:replay_battle() and c:return_to_lobby() and c:continue_match() and c.screen == "battle")
+                assert(c:skip_battle() and c.screen == "settlement" and c.completed_battles == battles)
+            end
+            assert(c:open_abandon())
+            local intent = c.confirm_abandon
+            assert(c:confirm_solo_abandon(intent))
+            blocked("stale_confirmation", c:confirm_solo_abandon(intent))
+            assert(c.screen == "lobby" and c.session == nil and not c:can_continue() and not c.last_settlement)
+            assert(not c.battle_ctrl:has_battle() and not c.coach.active and c:solo_mode_action(mode) == "start")
+            assert(c:start_mode(mode) and c.session ~= session and c:view_model().hud.round == 1)
+        end
+    end
+end
+
+function tests.lobby_naming_resumes_but_terminal_settlement_does_not()
+    for _, mode in ipairs({"arena", "solo_room"}) do
+        local c = client_mod.new({friend_duel = false, seed = 7})
+        assert(c:start_mode(mode) and c:buy_pet(1) and c:request_battle())
+        assert(c:select_team_name_word("prefix", 1) and c:select_team_name_word("suffix", 2))
+        local picker = c:team_name_picker()
+        assert(c:return_to_lobby() and c:can_continue() and c:solo_mode_action(mode) == "resume")
+        assert(c:continue_match() and c:team_name_picker() == picker and c:confirm_team_name())
+        assert(c:skip_battle())
+        for _ = 1, 15 do
+            if c.last_settlement.ended then break end
+            assert(c:next_round() and c:submit_turn())
+            if c.screen == "battle" then assert(c:skip_battle()) end
+        end
+        assert(c.last_settlement.ended and not c:can_continue() and not c:open_abandon())
+        assert(c:return_to_lobby())
+        local lobby = c:view_model().lobby
+        assert(not lobby.can_continue and not lobby.active_mode and not lobby.active_round)
+        assert(c:solo_mode_action(mode) == "start")
+    end
+end
+
+function tests.lobby_preserves_final_original_battle_until_settlement()
+    local adapter = require("turtle_session_adapter")
+    for _, mode in ipairs({"solo_room", "arena"}) do
+        for _, abandon in ipairs({false, true}) do
+            local c = client_mod.new({friend_duel = false, seed = 7, auto_enter_settlement = false})
+            assert(c:start_mode(mode) and c:buy_pet(1))
+            for round = 1, 5 do
+                assert(c:submit_turn() and c.screen == "battle" and c.battle_ctrl.round == round)
+                if round < 5 then assert(c:skip_battle() and not c.last_settlement.ended and c:next_round()) end
+            end
+            if mode == "solo_room" then
+                local eliminated = adapter.room_snapshot(c.session)
+                assert(eliminated.phase == "settlement" and eliminated.active == false,
+                    "the room must already know the elimination before the client presents it")
+            else
+                assert(c.session.run.phase == "battle" and c.session.run.lives == 1 and c.session.run.battle.outcome == "loss")
+            end
+            local session, playback = c.session, c.battle_ctrl
+            assert(not playback.finished and not c.last_settlement and not c.last_completed_run)
+            assert(c:can_continue() and c:open_abandon() and c:close_abandon())
+            assert(c:replay_battle() and c:can_continue(), "restarting the original playback still has an unsettled result")
+            assert(c:return_to_lobby() and c:view_model().lobby.active_mode == mode and c:solo_mode_action(mode) == "resume")
+            assert(c:continue_match() and c.screen == "battle" and c.session == session and c.battle_ctrl == playback)
+            for _ = 1, 10 do
+                if playback.finished then break end
+                c:update(10)
+            end
+            assert(playback.finished and c.screen == "battle" and not c.last_settlement)
+            assert(c:return_to_lobby() and c:solo_mode_action(mode) == "resume")
+            assert(c:continue_match() and c.screen == "battle" and c.battle_ctrl == playback and playback.finished)
+            assert(c:open_abandon())
+            if abandon then
+                assert(c:confirm_solo_abandon(c.confirm_abandon))
+                assert(not c.session and c.screen == "lobby" and not c:can_continue() and c.completed_battles == 4)
+                assert(c:solo_mode_action(mode) == "start")
+            else
+                assert(c:close_abandon() and c:enter_settlement())
+                assert(c.last_settlement.ended and c.completed_battles == 5 and c.last_completed_run.rounds == 5)
+                assert(not c:can_continue() and not c:open_abandon())
+                assert(c:replay_battle() and c.is_replaying_battle and not c:can_continue() and not c:open_abandon())
+                assert(c:skip_battle() and c.completed_battles == 5 and c.last_completed_run.rounds == 5)
+                assert(c:replay_battle() and c:return_to_lobby())
+                assert(not c:view_model().lobby.active_mode and c:solo_mode_action(mode) == "start")
+                blocked("no_active_match", c:continue_match())
+            end
+        end
     end
 end
 

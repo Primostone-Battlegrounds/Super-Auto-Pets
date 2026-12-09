@@ -910,14 +910,14 @@ test('single-player button families cover every authored action and preserve the
   assert.equal(projection.nodes['Stage/ShopFront/BtnCtxPrimaryHit'], undefined,
     'solo buys through the chosen team slot');
   const panels = [
-    ['Stage/LobbyFront', ['Arena', 'Room', 'Continue', 'Abandon', 'Codex', 'Settings', 'Guide', 'Exit']],
+    ['Stage/LobbyFront', ['Arena', 'Room', 'Codex', 'Settings', 'Guide', 'Exit']],
     ['Stage/TopHud', ['Codex', 'Standings', 'Settings', 'Lobby']],
     ['Stage/ShopFront', ['Reroll', 'Battle', 'CtxAction'], ['FoodNext', 'CoachSkip']],
     ['Stage/BattleFront', [], ['Prev', 'Pause', 'Next', 'Speed', 'Skip']],
     ['Stage2/SettlementFront', ['Replay', 'NextRound', 'FastForward', 'ToLobby']],
     ['Stage2/PetpediaFront/CodexTabs', ['Close']],
     ['Stage2/PetpediaFront/CodexGrid', []],
-    ['Stage2/BattleMenu', ['BattleReplay', 'BattleLobby']],
+    ['Stage2/BattleMenu', ['BattleReplay', 'BattleLobby', 'MatchAbandon']],
   ];
   const layouts = [
     buildTurtleLayout(turtleInterface, turtleScript, { friendDuel: false, soloPresentation: true }),

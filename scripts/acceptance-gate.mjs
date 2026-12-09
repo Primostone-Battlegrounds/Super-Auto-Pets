@@ -17,12 +17,18 @@ const pngSignature = Buffer.from('89504e470d0a1a0a', 'hex');
 const singleRootMode = 'single-authored-root';
 const { projection } = buildTurtleSoloLayout('AutoPetsTurtleV3', 'auto_pets_turtle_v3');
 
+export const lobbyButtonKeys = ['BtnArena', 'BtnRoom', 'BtnCodex', 'BtnSettings', 'BtnExit', 'BtnGuide'];
+export const lobbyCaptureTags = [
+  'lobby', 'lobby-active', 'switch-confirm', 'switch-cancel-resume', 'switch-confirmed-shop',
+  'abandon-only-confirm', 'abandoned-lobby', 'abandon-restarted-shop',
+];
 export const runtimeAcceptanceCases = {
   hostFlow: [
     'lobby_shop', 'coach', 'buy', 'sell', 'reroll', 'freeze', 'feed', 'drag', 'name_selection_guard',
     'name_commit_once', 'battle_playback', 'battle_menu', 'settle', 'replay', 'next_round',
-    'terminal_restart', 'petpedia', 'settings', 'lobby_continue_abandon', 'exit_signal',
-    'shop_petpedia_return', 'lobby_reopen',
+    'terminal_restart', 'terminal_replay_unresumable', 'petpedia', 'settings', 'exit_signal', 'shop_petpedia_return', 'lobby_reopen',
+    'lobby_stable_layout', 'lobby_resume_shop', 'lobby_resume_battle', 'lobby_resume_final_battle', 'lobby_resume_settlement',
+    'lobby_switch_cancel', 'lobby_switch_confirm', 'match_abandon_shop', 'match_abandon_battle', 'match_abandon_settlement',
   ],
   faults: {
     'FI-01': { confirmationAbsent: true, rerollCost: 1, confirmedPicker: true },
@@ -38,12 +44,19 @@ export const runtimeAcceptanceCases = {
     'FI-10': { staleDelivered: 1, pickerRetained: true, confirmedPicker: true, priorProjectionHidden: true },
     'FI-11': { reentrantAttempts: 1, rerollCost: 1 },
     'FI-12': { rerollCost: 1, confirmedPicker: true },
+    'FI-13': { faultsInjected: 2, retainedSession: true, usableShop: true },
+    'FI-14': { staleConfirmIgnored: true, duplicateConfirmIgnored: true, modeClicksBlocked: true, switches: 1 },
   },
   simulatorFlow: [
     'lobby_shop', 'name_selection_guard', 'name_commit_once', 'battle_playback', 'settle', 'next_round',
     'petpedia', 'settings', 'terminal', 'terminal_restart',
   ],
-  singleRootSimulatorFlow: ['buy', 'feed', 'battle_menu', 'replay', 'petpedia_sections', 'shop_petpedia_return', 'lobby_reopen'],
+  singleRootSimulatorFlow: [
+    'buy', 'feed', 'battle_menu', 'replay', 'petpedia_sections', 'shop_petpedia_return', 'lobby_reopen',
+    'lobby_stable_layout', 'lobby_switch_cancel', 'lobby_switch_confirm', 'match_abandon_reopen',
+  ],
+  soloLobbyHits: ['Stage2/BattleMenu/BtnMatchAbandonHit',
+    ...lobbyButtonKeys.map(key => 'Stage/LobbyFront/' + key + 'Hit')],
   petpediaHits: Array.from({ length: 7 }, (_, i) => `Stage2/PetpediaFront/CodexTabs/Section${i + 1}Hit`),
   simulatorHits: [
     'Stage/ShopFront/BtnBattleHit', 'Stage2/Overlays/BtnCloseHit', 'Stage2/Overlays/NameCommitHit',
@@ -175,6 +188,19 @@ export function checkSimulatorEvidence(runtime, build) {
   }
   const singleRoot = !build.friendDuel;
   if (singleRoot) {
+    if (runtime.uiComparison) {
+      const { baseline, candidate, netControls } = runtime.uiComparison;
+      assert.match(baseline.sha256, /^[a-f0-9]{64}$/u);
+      assert.notEqual(baseline.sha256, build.sha256);
+      assert.equal(candidate.sha256, build.sha256);
+      assert.equal(candidate.total, build.controlCount);
+      for (const { total, maxChildren } of [baseline, candidate]) {
+        assert.ok(Number.isSafeInteger(total) && total > 0 && total <= 1000);
+        assert.ok(Number.isSafeInteger(maxChildren) && maxChildren > 0 && maxChildren <= 48);
+      }
+      assert.equal(netControls, candidate.total - baseline.total);
+      assert.ok(netControls <= 0, 'Solo GIL physical widget regression');
+    }
     const { name, containerId, rootId } = build.uiTopology;
     assert.deepEqual(runtime.authoredRoot, {
       mode: singleRootMode, name, containerId, authoredRootId: rootId,
@@ -204,7 +230,8 @@ export function checkSimulatorEvidence(runtime, build) {
       }
       requireItems(observation?.checkpoints, [...simulatorFlow, ...extraFlow], `${context} flow`);
       const hits = [
-        ...simulatorHits, ...(singleRoot ? petpediaHits : []), `Stage/LobbyFront/Btn${room ? 'Room' : 'Arena'}Hit`,
+        ...simulatorHits, ...(singleRoot ? [...petpediaHits, ...runtimeAcceptanceCases.soloLobbyHits] :
+          [`Stage/LobbyFront/Btn${room ? 'Room' : 'Arena'}Hit`]),
         ...(room ? ['Stage/TopHud/BtnStandingsHit'] : []),
       ];
       const paints = [...simulatorPaints, ...(room ? ['Stage2/StandingsTable/Row1Text', 'Stage2/StandingsTable/Row1Rank'] : [])];
@@ -213,6 +240,15 @@ export function checkSimulatorEvidence(runtime, build) {
       requireItems([...new Set(observation.hits.map(roleOf))], hits, `${context} hit`);
       requireItems([...new Set(observation.paints.map(roleOf))], paints, `${context} paint`);
       if (singleRoot) {
+        const { idle, [mode]: active } = observation.lobbyGeometry ?? {};
+        assert.ok(idle && active, `${context}: missing lobby geometry observations`);
+        requireItems(Object.keys(idle), lobbyButtonKeys, `${context} lobby geometry`);
+        assert.deepEqual(active, idle, `${context}: lobby moved with a suspended match`);
+        assert.deepEqual(runtime.modes.arena.byCanvas[canvas].lobbyGeometry.idle, idle,
+          `${context}: the two modes must use the same layout`);
+        for (const { cx, cy, w, h } of Object.values(idle)) {
+          assert.ok([cx, cy, w, h].every(Number.isFinite) && w > 0 && h > 0, `${context}: invalid lobby hit bounds`);
+        }
         assert.equal(observation.rootId, build.uiTopology.rootId, `${context}: runtime root differs from the authored GIL root`);
         assert.ok(Number.isSafeInteger(observation.runtimeRootId) && observation.runtimeRootId > 0, `${context}: missing script.object ID`);
         for (const witness of [...observation.hits, ...observation.paints]) {
@@ -250,7 +286,7 @@ export function checkSimulatorCaptures(receipt, captures) {
     canvases, 'Simulator captures');
   const names = described.map(capture => capture.filename);
   const requiredPetpedia = receipt.friendDuel ? [] : modes.flatMap(mode =>
-    canvases.flatMap(canvas => petpediaCaptureTags.map(tag => `sim-${mode}-${tag}-${canvas}.png`)));
+    canvases.flatMap(canvas => [...petpediaCaptureTags, ...lobbyCaptureTags].map(tag => `sim-${mode}-${tag}-${canvas}.png`)));
   requireItems(names, [...captures.keys(), ...requiredPetpedia], 'Simulator capture filenames');
   for (const { filename, canvas, bytes, assetWarnings } of described) {
     const png = captures.get(filename);

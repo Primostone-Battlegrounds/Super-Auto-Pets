@@ -7,7 +7,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { buildTurtleSoloLayout, turtleSoloControlPath } from '../platform/turtle_layout.mjs';
 import { petpediaCaptureTags } from '../scripts/simulator/petpedia-routes.mjs';
-import { checkAcceptance, initialAcceptance, runtimeAcceptanceCases } from '../scripts/acceptance-gate.mjs';
+import { checkAcceptance, initialAcceptance, lobbyButtonKeys, lobbyCaptureTags, runtimeAcceptanceCases } from '../scripts/acceptance-gate.mjs';
 import { checkBuild, checkPullRequest, readDesign } from '../scripts/design-contract.mjs';
 
 const manifestFile = 'docs/design/manifest.json';
@@ -264,7 +264,7 @@ test('only the configured profile can freeze exact Owner-approved bytes', t => {
       png.writeUInt32BE(width, 16);
       png.writeUInt32BE(height, 20);
       const names = friendDuel ? [`${canvas}.png`] : ['arena', 'solo_room'].flatMap(mode =>
-        petpediaCaptureTags.map(tag => `sim-${mode}-${tag}-${canvas}.png`));
+        [...petpediaCaptureTags, ...lobbyCaptureTags].map(tag => `sim-${mode}-${tag}-${canvas}.png`));
       return names.map(filename => ({ canvas, filename, png }));
     });
     const simulator = {
@@ -291,14 +291,19 @@ test('only the configured profile can freeze exact Owner-approved bytes', t => {
           return { rolePath: path, rootId: build.uiTopology.rootId, runtimeRootId: 1, projectionView,
             physicalPath: turtleSoloControlPath(projection, projectionView, path) };
         }
-        const hits = [...simulatorHits, ...(friendDuel ? [] : petpediaHits), room ? 'Stage/LobbyFront/BtnRoomHit' : 'Stage/LobbyFront/BtnArenaHit',
+        const hits = [...simulatorHits, ...(friendDuel ?
+          [room ? 'Stage/LobbyFront/BtnRoomHit' : 'Stage/LobbyFront/BtnArenaHit'] :
+          [...petpediaHits, ...runtimeAcceptanceCases.soloLobbyHits]),
           ...(room ? ['Stage/TopHud/BtnStandingsHit'] : [])]
           .map((path, index) => ({ ...witness(path), authoredControlId: index + 100, controlId: index + 1, hitId: index + 1 }));
         const paints = [...simulatorPaints, ...(room ? ['Stage2/StandingsTable/Row1Text', 'Stage2/StandingsTable/Row1Rank'] : [])]
           .map((path, index) => ({ ...witness(path), authoredControlId: index + 100, controlId: index + 1, paintedId: index + 1,
             activeInHierarchy: true, visibleLines: 1 }));
+        const geometry = Object.fromEntries(lobbyButtonKeys.map((key, index) =>
+          [key, { cx: 640, cy: 200 + 40 * index, w: 340, h: 36 }]));
         return [mode, { ok: true, canvases, byCanvas: Object.fromEntries(canvases.map(canvas =>
-          [canvas, structuredClone({ checkpoints, hits, paints, rootId: build.uiTopology?.rootId, runtimeRootId: 1 })])) }];
+          [canvas, structuredClone({ checkpoints, hits, paints, rootId: build.uiTopology?.rootId, runtimeRootId: 1,
+            lobbyGeometry: { idle: geometry, [mode]: geometry } })])) }];
       })),
     };
     const recordSimulator = () => {
@@ -340,7 +345,9 @@ test('only the configured profile can freeze exact Owner-approved bytes', t => {
   assert.throws(solo.checkDelivery, /Lua 5.3: missing FI-12/);
   solo.runs[0].faults['FI-12'] = recovery;
   solo.recordRules();
-  const omitted = solo.simulator.captures.pop();
+  const omittedIndex = solo.simulator.captures.findIndex(({ filename }) =>
+    filename === 'sim-solo_room-petpedia-sloth-1280x720.png');
+  const [omitted] = solo.simulator.captures.splice(omittedIndex, 1);
   solo.recordSimulator();
   assert.throws(solo.checkDelivery, /Simulator capture filenames: missing sim-solo_room-petpedia-sloth-1280x720\.png/u);
   solo.simulator.captures.push(omitted);

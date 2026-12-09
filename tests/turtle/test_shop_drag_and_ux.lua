@@ -79,7 +79,7 @@ local function add_all(dst, list)
     for _, item in ipairs(list) do dst[#dst + 1] = item end
 end
 
-local function build_mock_root()
+local function build_mock_root(solo)
     local slots = {}
     for i = 1, 13 do
         local layers = {}
@@ -146,8 +146,11 @@ local function build_mock_root()
     add_all(hud_ch, make_btn("BtnLobby"))
 
     local lobby_ch = { make_node("TitleText"), make_node("LobbyTip") }
-    for _, b in ipairs({"BtnRoom", "BtnArena", "BtnDuel", "BtnContinue", "BtnAbandon", "BtnCodex", "BtnGuide", "BtnSettings", "BtnExit"}) do
+    for _, b in ipairs({"BtnRoom", "BtnArena", "BtnCodex", "BtnGuide", "BtnSettings", "BtnExit"}) do
         add_all(lobby_ch, make_btn(b))
+    end
+    if not solo then
+        for _, b in ipairs({"BtnDuel", "BtnContinue", "BtnAbandon"}) do add_all(lobby_ch, make_btn(b)) end
     end
 
     local codex_base = { make_node("DetailStage") }
@@ -1664,7 +1667,7 @@ do
             end,
         }
     end
-    root, stage = build_mock_root()
+    root, stage = build_mock_root(true)
     script.object = root
     OnStart()
     local p = function(n) return stage:FindChild(n) end
@@ -1679,7 +1682,7 @@ do
     assert(semantic_text(p("LobbyFront/BtnGuideLabel")) == "玩法指引")
     assert(semantic_text(p("LobbyFront/BtnSettingsLabel")) == "设置")
     assert(semantic_text(p("LobbyFront/BtnExitLabel")) == "退出游戏")
-    assert(not p("LobbyFront/BtnContinueHit").active and not p("LobbyFront/BtnAbandonHit").active)
+    assert(not p("LobbyFront/BtnContinueHit") and not p("LobbyFront/BtnAbandonHit"))
 
     -- Start Arena -> fill all 13 shop sources (5 team + 5 pets + 2 foods + 1 reward)
     tap("LobbyFront/BtnArenaHit")
@@ -1901,15 +1904,16 @@ do
     assert(p("Overlays/ModalTitle").text == "返回大厅")
     tap("Overlays/BtnConfirmHit")
     assert(test_client.screen == "lobby" and test_client:can_continue())
-    assert(p("LobbyFront/BtnContinueHit").active and p("LobbyFront/BtnAbandonHit").active)
-    assert(semantic_text(p("LobbyFront/BtnContinueLabel")):find("继续对局（单人竞技场 第 9 轮）", 1, true))
+    assert(p("LobbyFront/BtnArenaHit").active and p("LobbyFront/BtnRoomHit").active)
+    assert(semantic_text(p("LobbyFront/BtnArenaLabel")) == "单人竞技场")
+    assert(test_client:view_model().lobby.active_round == 9)
     -- Starting other mode triggers Abandon confirm; cancelling keeps Arena session intact!
     tap("LobbyFront/BtnRoomHit")
-    assert(p("Overlays/ModalTitle").text == "放弃本局")
+    assert(p("Overlays/ModalTitle").text == "切换模式")
     tap("Overlays/BtnCloseHit")
     assert(test_client:can_continue() and test_client.session.mode == "arena")
     -- Continue resumes exact Shop phase with squad intact
-    tap("LobbyFront/BtnContinueHit")
+    tap("LobbyFront/BtnArenaHit")
     assert(test_client.screen == "shop" and test_client:view_model().shop.team_size == 4)
 
     -- Enter Battle -> BattleMenu -> Return to Lobby -> Continue resumes Battle
@@ -1921,7 +1925,7 @@ do
     tap("BattleMenu/BtnBattleLobbyHit")
     tap("Overlays/BtnConfirmHit")
     assert(test_client.screen == "lobby")
-    tap("LobbyFront/BtnContinueHit")
+    tap("LobbyFront/BtnArenaHit")
     assert(test_client.screen == "battle", "Continue must resume exact Battle phase")
 
     -- Settle -> Return to Lobby -> Continue resumes Settlement
@@ -1931,17 +1935,14 @@ do
     tap("TopHud/BtnLobbyHit")
     tap("Overlays/BtnConfirmHit")
     assert(test_client.screen == "lobby")
-    tap("LobbyFront/BtnContinueHit")
+    tap("LobbyFront/BtnArenaHit")
     assert(test_client.screen == "settlement", "Continue must resume exact Settlement phase")
 
-    -- Return to Lobby -> Abandon clears session cleanly
-    tap("TopHud/BtnLobbyHit")
-    tap("Overlays/BtnConfirmHit")
-    tap("LobbyFront/BtnAbandonHit")
-    assert(p("Overlays/ModalTitle").text == "放弃本局")
-    tap("Overlays/BtnConfirmHit")
+    -- The single-root host exercises the abandon control. The legacy fixture still uses the same client intent.
+    assert(test_client:open_abandon())
+    assert(test_client:confirm_solo_abandon(test_client.confirm_abandon))
+    OnEnable()
     assert(test_client.screen == "lobby" and not test_client:can_continue() and test_client.session == nil)
-    assert(not p("LobbyFront/BtnContinueHit").active and not p("LobbyFront/BtnAbandonHit").active)
 
     -- Exit modal uses real exit qualification & AP_StageExit
     tap("LobbyFront/BtnExitHit")

@@ -171,17 +171,8 @@ function getMutualExclusionGroups(physicalPath, mappedRoles) {
   if (physicalPath.startsWith('OverlayChrome/RankAndAimIcons/')) {
     groups.push('MX_RANK_AND_AIM (standings [solo_room/settlement] | shop_aim [shop])');
   }
-  if (
-    [
-      'OverlayChrome/Overlays/ModalPaper',
-      'OverlayChrome/Overlays/OverlayPlate1',
-      'OverlayChrome/Overlays/OverlayPlate2',
-      'OverlayChrome/Overlays/BtnCloseLabel',
-      'OverlayChrome/Overlays/BtnConfirmLabel',
-      'OverlayChrome/Overlays/OverlayActionRim',
-      'OverlayChrome/Overlays/OverlayActionLip',
-    ].includes(physicalPath)
-  ) {
+  if (physicalPath.startsWith('OverlayChrome/Overlays/') &&
+      mappedRoles.some(({ role }) => role.startsWith('Stage2/BattleMenu/'))) {
     groups.push('MX_BATTLE_MENU_VS_MODAL (battle_menu | modal/overlays)');
   }
   if (physicalPath.startsWith('OverlayChrome/Overlays/')) {
@@ -207,9 +198,6 @@ function getMutualExclusionGroups(physicalPath, mappedRoles) {
   }
   if (physicalPath.startsWith('Stage/PortraitPool/')) {
     groups.push('MX_PORTRAIT_POOL_BESTFIT (lobby_parade | shop_13slots | battle_5v5_plus_ghosts | settlement_team | petpedia_10pets_plus_hero | tier_unlock_pets)');
-  }
-  if (mappedRoles.some(r => r.role === 'Stage/LobbyFront/BtnArenaShine')) {
-    groups.push('MX_LOBBY_SHINE_BORROW (BtnArena | BtnContinue)');
   }
   return groups;
 }
