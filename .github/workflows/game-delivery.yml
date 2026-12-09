@@ -40,7 +40,7 @@ jobs:
       github.repository == 'Primostone-Battlegrounds/Super-Auto-Pets' &&
       github.ref == 'refs/heads/develop'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     env:
       MILIASTRA_ALLOW_LIVE_WRITE: '0'
       SOURCE_SHA: ${{ github.sha }}
