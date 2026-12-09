@@ -41,10 +41,9 @@ async function captureMode(startSession, makeHelpers, sim, projection, mode, can
   h.click(shop + 'BtnCoachSkipHit');
   // The second normal run offers a three-character prefix and suffix on both modes.
   h.click('Stage/TopHud/BtnLobbyHit');
+  h.click('Stage2/BattleMenu/BtnMatchAbandonHit');
   h.click(overlay + 'BtnConfirmHit');
   useView('lobby');
-  h.click('Stage/LobbyFront/BtnAbandonHit');
-  h.click(overlay + 'BtnConfirmHit');
   h.click(modeButton);
   useView('shop');
   h.click('Stage/OfferFront/Offer1/Hit');

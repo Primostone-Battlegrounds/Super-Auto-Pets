@@ -387,7 +387,7 @@ function M.new(root, projection)
         if nodes[path] then return nodes[path] end
         local spec, physical_path = projection.nodes[path], fixed_path(path)
         local fixed = physical_path and native(physical_path)
-        if not spec and not fixed then return nil end
+        if not fixed and (not spec or spec.owner and spec.kind == "cursorArea") then return nil end
         if not spec and raw_tree(path) then return fixed end
         local moved = parent and parent.spec and fixed and not spec
         local node = {
@@ -462,7 +462,9 @@ function M.new(root, projection)
             local show_aim = spec.owner == "shop_aim" and screen == "shop" and mode ~= "standings" and not naming
             local show_inline_rank = spec.owner == "standings" and (screen == "settlement" or naming)
             if spec.owner == mode or show_modal or show_aim or show_inline_rank then
-                next_paths[path] = assert(fixed_path(path), "missing physical mapping for " .. path)
+                local mapped = assert(fixed_path(path), "missing physical mapping for " .. path)
+                -- A missing shared input is diagnosed by the overlay's listener preflight.
+                if spec.kind ~= "cursorArea" or native(mapped) then next_paths[path] = mapped end
             end
         end
         local tooltip = native(fixed_path("Stage/ShopFront/Tooltip"))

@@ -26,7 +26,7 @@ local function check_contrast(face, ink, minimum, label)
     assert(ratio >= minimum, string.format("%s: %.2f:1", label, ratio))
 end
 
-local function lobby_contrast(visible, resumed)
+local function lobby_contrast(visible)
     local function check(key, part, icon)
         local face = visible(LOBBY .. key .. "Bg").imageColor
         local node = visible(LOBBY .. part)
@@ -35,10 +35,6 @@ local function lobby_contrast(visible, resumed)
     end
     for _, key in ipairs({"BtnArena", "BtnRoom", "BtnCodex", "BtnSettings", "BtnGuide", "BtnExit"}) do
         check(key, key .. "Label")
-    end
-    if resumed then
-        check("BtnContinue", "BtnContinueLabel")
-        check("BtnAbandon", "BtnAbandonLabel")
     end
     for _, key in ipairs({"BtnArena", "BtnSettings", "BtnExit"}) do check(key, key .. "Icon", true) end
     check("BtnRoom", "LobbyIcons/BtnRoomIcon", true)
@@ -62,6 +58,14 @@ local function play_mode(new_context, mode, lobby_hit)
     end
     local function tap(path) context:tap(physical(path)) end
     local function visible(path) return context:assertVisible(physical(path)) end
+    local function match_menu()
+        tap(view().screen == "settlement" and SETTLEMENT .. "BtnToLobbyHit" or HUD .. "BtnLobbyHit")
+    end
+    local function return_prompt()
+        match_menu()
+        if client.battle_menu_open then tap("Stage2/BattleMenu/BtnBattleLobbyHit") end
+        assert(client.confirm_lobby_open)
+    end
     local function press_action(hit, plate)
         local face = visible(OVERLAY .. plate)
         local fill = face.imageColor
@@ -159,7 +163,26 @@ local function play_mode(new_context, mode, lobby_hit)
         return sent
     end
 
-    lobby_contrast(visible, false)
+    lobby_contrast(visible)
+    local lobby_buttons = {"BtnArena", "BtnRoom", "BtnCodex", "BtnSettings", "BtnExit", "BtnGuide"}
+    local geometry = {}
+    for _, key in ipairs(lobby_buttons) do
+        local hit = visible(LOBBY .. key .. "Hit")
+        geometry[key] = {hit.x, hit.y, hit.w, hit.h}
+    end
+    local neutral_fill = visible(LOBBY .. "BtnArenaBg").imageColor
+    local function check_lobby_state(active)
+        assert(view().lobby.active_mode == active)
+        assert(text(LOBBY .. "BtnArenaLabel") == "单人竞技场" and text(LOBBY .. "BtnRoomLabel") == "本地八席吃鸡")
+        for _, key in ipairs(lobby_buttons) do
+            local hit, before = visible(LOBBY .. key .. "Hit"), geometry[key]
+            assert(hit.x == before[1] and hit.y == before[2] and hit.w == before[3] and hit.h == before[4])
+        end
+        for key, expected_mode in pairs({BtnArena = "arena", BtnRoom = "solo_room"}) do
+            assert((visible(LOBBY .. key .. "Bg").imageColor == neutral_fill) == (active == nil or active == expected_mode))
+        end
+    end
+    check_lobby_state(nil)
     visible(LOBBY .. "BtnExitLabel")
     local function gold(amount)
         assert(tonumber(text(HUD .. "GoldVal")) == amount and view().shop.gold == amount,
@@ -667,6 +690,14 @@ local function play_mode(new_context, mode, lobby_hit)
     assert(view().screen == "battle" and not view().battle.auto_play)
     checked("battle_menu")
 
+    local battle_session, cursor = client.session, view().battle.cursor_seq
+    return_prompt()
+    tap(OVERLAY .. "BtnConfirmHit")
+    check_lobby_state(mode)
+    tap(LOBBY .. lobby_hit)
+    assert(client.session == battle_session and view().screen == "battle" and view().battle.cursor_seq == cursor)
+    checked("lobby_resume_battle")
+
     tap(BATTLE .. "BtnSkipHit")
     assert(text(SETTLEMENT .. "ModeBadge"):find(mode == "arena" and "单人竞技场" or "本地八席吃鸡", 1, true))
     assert(text("Stage/Summary") == "第 1 轮" and view().completed_battles == 1 and view().settlement.round == 1)
@@ -675,7 +706,7 @@ local function play_mode(new_context, mode, lobby_hit)
     checked("settle")
     local function settlement_confirmation(ended)
         local session_before, round_before = client.session, view().settlement.round
-        tap(SETTLEMENT .. "BtnToLobbyHit")
+        return_prompt()
         assert(text(OVERLAY .. "ModalTitle") == "返回大厅")
         assert(text(OVERLAY .. "BtnCloseLabel") == (ended and "留在结算" or "继续游玩"))
         assert(text(OVERLAY .. "GuideBody"):find(ended and "本局已结束" or "当前对局进度已自动保留", 1, true))
@@ -684,11 +715,12 @@ local function play_mode(new_context, mode, lobby_hit)
         assert(view().screen == "settlement" and client.session == session_before and view().settlement.round == round_before)
     end
     settlement_confirmation(false)
-    tap(SETTLEMENT .. "BtnToLobbyHit")
+    return_prompt()
     press_action("BtnConfirmHit", "OverlayPlate6")
-    tap(LOBBY .. "BtnContinueHit")
+    tap(LOBBY .. lobby_hit)
     assert(view().screen == "settlement" and view().settlement.round == 1 and view().completed_battles == 1,
         "returning via the lobby must preserve the round result")
+    checked("lobby_resume_settlement")
     tap(SETTLEMENT .. "BtnReplayHit")
     assert(text(BATTLE .. "PlayerTag"):match("^%s*(.-)%s*$") == name and view().is_replaying_battle)
     initial_entry_pose()
@@ -705,20 +737,31 @@ local function play_mode(new_context, mode, lobby_hit)
     checked("next_round")
 
     local session = client.session
-    tap(HUD .. "BtnLobbyHit")
+    return_prompt()
     assert(text(OVERLAY .. "ModalTitle") == "返回大厅")
     tap(OVERLAY .. "BtnCloseHit")
     round(2)
-    tap(HUD .. "BtnLobbyHit")
+    return_prompt()
     press_action("BtnConfirmHit", "OverlayPlate6")
-    lobby_contrast(visible, true)
-    text(LOBBY .. "BtnContinueLabel")
-    tap(LOBBY .. lobby_hit)
-    assert(text(OVERLAY .. "ModalTitle") == "放弃本局")
+    lobby_contrast(visible)
+    check_lobby_state(mode)
+    tap(LOBBY .. "BtnCodexHit")
+    tap(CODEX_TABS .. "BtnCloseHit")
+    check_lobby_state(mode)
+    tap(LOBBY .. "BtnSettingsHit")
     tap(OVERLAY .. "BtnCloseHit")
-    tap(LOBBY .. "BtnContinueHit")
+    check_lobby_state(mode)
+    checked("lobby_stable_layout")
+    local other_mode = mode == "arena" and "solo_room" or "arena"
+    local other_hit = mode == "arena" and "BtnRoomHit" or "BtnArenaHit"
+    tap(LOBBY .. other_hit)
+    assert(text(OVERLAY .. "ModalTitle") == "切换模式")
+    tap(OVERLAY .. "BtnCloseHit")
+    tap(LOBBY .. lobby_hit)
     round(2)
     assert(client.session == session, "cancel and continue must preserve the current match")
+    checked("lobby_resume_shop")
+    checked("lobby_switch_cancel")
 
     -- Advance through actual shop and settlement controls until the match resolves.
     for expected = 2, 50 do
@@ -757,9 +800,9 @@ local function play_mode(new_context, mode, lobby_hit)
     end
     settlement_confirmation(true)
     if mode == "arena" then
-        tap(SETTLEMENT .. "BtnToLobbyHit")
+        return_prompt()
         press_action("BtnConfirmHit", "OverlayPlate6")
-        hidden(LOBBY .. "BtnContinueHit")
+        check_lobby_state(nil)
         tap(LOBBY .. lobby_hit)
     else
         tap(SETTLEMENT .. "BtnNextRoundHit")
@@ -769,20 +812,83 @@ local function play_mode(new_context, mode, lobby_hit)
     assert(client.session ~= session and view().mode == mode)
     checked("terminal_restart")
 
-    tap(HUD .. "BtnLobbyHit")
+    return_prompt()
     press_action("BtnConfirmHit", "OverlayPlate6")
-    text(LOBBY .. "BtnContinueLabel")
-    tap(LOBBY .. lobby_hit)
-    assert(text(OVERLAY .. "ModalTitle") == "放弃本局")
+    check_lobby_state(mode)
     local restarted = client.session
+    tap(LOBBY .. lobby_hit)
+    assert(client.session == restarted and view().screen == "shop" and not view().confirm_abandon)
+    return_prompt()
+    press_action("BtnConfirmHit", "OverlayPlate6")
+    tap(LOBBY .. other_hit)
+    assert(text(OVERLAY .. "ModalTitle") == "切换模式")
     tap(OVERLAY .. "BtnConfirmHit")
     round(1)
     gold(10)
-    assert(client.session ~= restarted and view().mode == mode)
-    checked("lobby_continue_abandon")
+    assert(client.session ~= restarted and view().mode == other_mode)
+    checked("lobby_switch_confirm")
     checked("lobby_reopen")
 
-    tap(HUD .. "BtnLobbyHit")
+    for _, phase in ipairs({"shop", "battle", "settlement"}) do
+        local before = client.session
+        if phase ~= "shop" then
+            local team_size = view().shop.team_size
+            tap(offer(1)); tap(slot(team_size + 1))
+            tap(SHOP .. "BtnBattleHit")
+            if view().team_name_picker then
+                tap(OVERLAY .. "SettingsBody/ToggleSoundHit")
+                tap(OVERLAY .. "SettingsBody/ToggleTipsHit")
+                tap(OVERLAY .. "NameCommitHit")
+            end
+            assert(view().screen == "battle")
+            wait_playback()
+            tap(BATTLE .. "BtnPauseHit")
+            if phase == "settlement" then tap(BATTLE .. "BtnSkipHit") end
+        end
+        assert(view().screen == phase)
+        local battle = view().battle and view().battle.cursor_seq
+        local result = client.last_settlement
+        local balance = view().shop and view().shop.gold
+        match_menu()
+        if phase == "shop" then
+            tap(SHOP .. "BtnBattleHit")
+            assert(view().screen == "shop" and not view().team_name_picker and client.battle_menu_open)
+        elseif phase == "settlement" then
+            tap(SETTLEMENT .. "BtnReplayHit")
+            assert(view().screen == "settlement" and not view().is_replaying_battle and client.battle_menu_open)
+        end
+        tap("Stage2/BattleMenu/BtnMatchAbandonHit")
+        assert(text(OVERLAY .. "ModalTitle") == "放弃本局")
+        tap(OVERLAY .. "BtnCloseHit")
+        assert(view().screen == phase and client.session == before and client.last_settlement == result)
+        if phase == "shop" then
+            gold(balance)
+            tap(SHOP .. "BtnRerollHit")
+            gold(balance - 1)
+        elseif phase == "battle" then
+            assert(view().battle.cursor_seq == battle)
+            tap(BATTLE .. "BtnPauseHit")
+            assert(not client.battle_ctrl.paused)
+            tap(BATTLE .. "BtnPauseHit")
+        else
+            tap(SETTLEMENT .. "BtnReplayHit")
+            wait_playback()
+            tap(BATTLE .. "BtnSkipHit")
+            assert(view().settlement.round == result.round)
+        end
+        match_menu()
+        tap("Stage2/BattleMenu/BtnMatchAbandonHit")
+        tap(OVERLAY .. "BtnConfirmHit")
+        assert(client.session == nil and client.screen == "lobby")
+        check_lobby_state(nil)
+        tap(LOBBY .. other_hit)
+        round(1)
+        gold(10)
+        assert(client.session ~= before and view().mode == other_mode)
+        checked("match_abandon_" .. phase)
+    end
+
+    return_prompt()
     tap(OVERLAY .. "BtnConfirmHit")
     local exit_count = #exits()
     tap(LOBBY .. "BtnExitHit")

@@ -291,7 +291,7 @@ if arg and arg[1] == "--strict-host" then
         return
     end
     local observed = {}
-    for index = 1, 12 do
+    for index = 1, 14 do
         local id = ("FI-%02d"):format(index)
         observed[id] = faults[id:gsub("-", "")](new_context)
         print(_VERSION .. " " .. id .. " " .. json(observed[id]))
@@ -1206,7 +1206,7 @@ test("standalone Turtle updates its sample battle and stops audio on disable and
         assert(client.settings_open and client.screen == "lobby", "settings layer toggle leaves settings open")
         press("Stage/Overlays/BtnCloseHit")
         assert(not client.settings_open)
-        press("Stage/LobbyFront/BtnContinueHit")
+        press("Stage/LobbyFront/BtnArenaHit")
         assert(client.screen == "battle", "resume returns to the same battle")
 
         local base_x, base_y = {}, {}

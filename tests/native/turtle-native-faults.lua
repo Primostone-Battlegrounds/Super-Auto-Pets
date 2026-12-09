@@ -2,8 +2,11 @@ local cases = {}
 local BATTLE = "Stage/ShopFront/BtnBattleHit"
 local REROLL = "Stage/ShopFront/BtnRerollHit"
 local LOBBY_ARENA = "Stage/LobbyFront/BtnArenaHit"
+local LOBBY_ROOM = "Stage/LobbyFront/BtnRoomHit"
+local RETURN_LOBBY = "Stage/TopHud/BtnLobbyHit"
 local OVERLAY = "Stage2/Overlays/"
 local CLOSE = OVERLAY .. "BtnCloseHit"
+local CONFIRM = OVERLAY .. "BtnConfirmHit"
 local COMMIT = OVERLAY .. "NameCommitHit"
 local PREFIX = OVERLAY .. "SettingsBody/ToggleSoundHit"
 local SUFFIX = OVERLAY .. "SettingsBody/ToggleShakeHit"
@@ -357,6 +360,81 @@ function cases.FI12(new_context)
     local confirmed = confirm_picker(context)
     finish(context)
     return {throws = throws, rerollCost = cost, confirmedPicker = confirmed}
+end
+
+local function hang_arena(context)
+    tap(context, RETURN_LOBBY)
+    tap(context, "Stage2/BattleMenu/BtnBattleLobbyHit")
+    tap(context, CONFIRM)
+    assert(context.client().screen == "lobby")
+end
+
+function cases.FI13(new_context)
+    local context = start_arena(new_context)
+    local client = context.client()
+    local faults = {
+        {package.loaded.turtle_session_adapter, "create", function() return nil, "injected_create_failure" end},
+        {package.loaded.turtle_battle_controller, "new", function() error("injected battle controller failure", 0) end},
+    }
+    local calls = 0
+    for _, fault in ipairs(faults) do
+        hang_arena(context)
+        tap(context, LOBBY_ROOM)
+        local session, shop, battle, coach = client.session, client.shop_ctrl, client.battle_ctrl, client.coach
+        local seed, feedback = client.next_seed, client.shop_ctrl.last_feedback
+        local module, method, reject = fault[1], fault[2], fault[3]
+        local original = assert(module[method])
+        module[method] = function(...)
+            calls = calls + 1
+            assert(client.transitioning and client.session == session)
+            return reject(...)
+        end
+        local ok, failure = pcall(tap, context, CONFIRM)
+        module[method] = original
+        assert(ok, failure)
+        assert(client.screen == "lobby" and not client.transitioning and not client.confirm_abandon)
+        assert(client.session == session and client.next_seed == seed and client.shop_ctrl == shop)
+        assert(client.shop_ctrl.last_feedback == feedback and client.battle_ctrl == battle and client.coach == coach)
+        tap(context, LOBBY_ARENA)
+        assert(client.screen == "shop" and client.session == session and client:view_model().shop.team_size == 1)
+        reroll(context, "FI-13: the original Arena shop must accept a real reroll after a failed mode switch")
+    end
+    assert(calls == 2)
+    finish(context)
+    return {faultsInjected = calls, retainedSession = true, usableShop = true}
+end
+
+function cases.FI14(new_context)
+    local context = start_arena(new_context)
+    hang_arena(context)
+    local client, original = context.client(), context.client().session
+    local room_hit = context:target(role(context, "lobby", LOBBY_ROOM))
+    local repeated_mode_click = assert(room_hit.listeners.click[1])
+    tap(context, LOBBY_ROOM)
+    local first, first_press = context:press(role(context, "lobby", CONFIRM))
+    local queued = assert(first.listeners.click[1])
+    tap(context, CLOSE)
+    tap(context, LOBBY_ROOM)
+    local current = assert(client.confirm_abandon)
+    queued(first_press)
+    assert(client.confirm_abandon == current and client.session == original, "old confirm consumed a replacement prompt")
+
+    local target, event = context:press(role(context, "lobby", CONFIRM))
+    local duplicate = assert(target.listeners.click[1])
+    local seed = client.next_seed
+    assert(not pcall(context.target, context, role(context, "lobby", LOBBY_ROOM)))
+    repeated_mode_click()
+    assert(client.confirm_abandon == current and client.next_seed == seed)
+    context:emit(target, "up", event)
+    context:emit(target, "click", event)
+    local room = client.session
+    duplicate(event)
+    repeated_mode_click()
+    assert(room ~= original and room.mode == "solo_room" and client.session == room and client.next_seed == seed + 1)
+    assert(not client.confirm_abandon and not client.transitioning and client.screen == "shop")
+    reroll(context, "FI-14: the new mode must accept shop input after the single committed switch")
+    finish(context)
+    return {staleConfirmIgnored = true, duplicateConfirmIgnored = true, modeClicksBlocked = true, switches = 1}
 end
 
 function cases.measure(new_context)

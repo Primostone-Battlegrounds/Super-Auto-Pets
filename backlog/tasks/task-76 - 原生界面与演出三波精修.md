@@ -60,3 +60,5 @@ Wave 2 最新阶段候选为 `88df8bccf1c8c721d358541a3751992cb5d287a5`，已确
 Wave 3 附属页及两模式连续实跑阶段候选为 `78345d35f2a1af1d98d43c9cef6ef2f5d6e14c36`。图鉴 106 项、切场和两模式第 6 轮终局后返回重开均有原生回执。阶段实跑的动态轨迹与最终同包录屏分别记账。
 
 Stage 0 视觉闭环与 `BtnBattle`（结束回合）纯平双描边精修已落地正式工程入口（`scripts/extract-widget-ownership.mjs`、`scripts/visual-gate/`、`docs/specs/visual-targets/btn-battle-1080p.json`、`docs/CAPABILITIES.md`），回收 `-1` 物理控件（`995/996`），`STAGE0_POC_GATE`（20/20 目标项 + 2/2 保护非目标 `MAE=0.0` + 1/1 资源预算 + 5/5 真实点击探针）与四路故障注入/回滚复验通过；`STAGE0_POC_GATE` 严格独立于全量 `TASK-76 --require-reference`，AC #1/#5 及官方 PC/移动端真机验收仍保持待办。
+
+2026-12-08 Owner 裁决的正式单人大厅收口采用固定四行六按钮。当前模式续局、跨模式确认、三阶段局内放弃及失败恢复按 [Living Spec](../../docs/specs/visual-fidelity-and-ux.md#正式单人大厅与挂起对局) 验收。实际基线为 `d97a5adb3f284fd57d27d3ab2a3336018e714730`，Solo GIL 回读 1 根、992 个物理控件、最大直属 45。合并前以 PR HEAD 的同包双画幅和原生回读记录真实差值，官方 PC 和手机保持待验。

@@ -39,7 +39,7 @@ local EXIT_SOLO_TEXT = "确定要退出《小动物自走棋》并结束当前�
 local EXIT_MULTI_TEXT = "当前为多人房间，直接结束关卡会影响其他玩家。\n\n"
     .. "• 电脑端：按左上角 ESC 键，选择「退出奇域」\n"
     .. "• 手机或平板端：点击左上角菜单图标，选择「退出奇域」"
-local CONFIRM_LOBBY_TEXT = "当前对局进度已自动保留，随时可在大厅点击「继续对局」回到本轮。\n确定要返回大厅吗？"
+local CONFIRM_LOBBY_TEXT = "当前对局进度已自动保留，随时可在大厅点击本模式回到本轮。\n确定要返回大厅吗？"
 local CONFIRM_LOBBY_ENDED_TEXT = "本局已结束，返回大厅后可开启新一局（返回前仍可点击「回看最后一战」）。\n确定要返回大厅吗？"
 
 local AUDIO_MODE_LABELS = {
@@ -48,9 +48,16 @@ local AUDIO_MODE_LABELS = {
     mute = "音频：静音",
 }
 
-local function active_mode_title(mode)
+-- BEGIN FRIEND DUEL
+local function friend_mode_title(mode)
     if mode == "solo_room" then return "本地八席吃鸡" end
     if mode == "friend_duel" then return "好友 1v1" end
+    return "单人竞技场"
+end
+-- END FRIEND DUEL
+
+local function active_mode_title(mode)
+    if mode == "solo_room" then return "本地八席吃鸡" end
     return "单人竞技场"
 end
 
@@ -69,32 +76,19 @@ end
 
 local ROOM_CUP_PARTS = {{"BtnRoomIconBack", 4}, {"BtnRoomIconFoot", -5.5}, {"BtnRoomIcon", 4}}
 
-local function render_lobby_mode(front, key, label, badge_x, x, y, w, h, has_run
-    -- BEGIN SOLO SINGLE ROOT
-    , solo_presentation
-    -- END SOLO SINGLE ROOT
-)
+local function render_lobby_mode(front, key, label, badge_x, x, y, w, h, secondary, compact)
     local fill, ink = C_ORANGE_BTN, C_PRIMARY_INK
-    if has_run then label, fill, ink = "新开：" .. label, C_SEC_CREAM, C_ORANGE_INK end
+    if secondary then fill, ink = C_SEC_CREAM, C_ORANGE_INK end
     common.set_btn_rect(front, key, x, y, w, h)
+    local title_ink = ink
     -- BEGIN FRIEND DUEL
-    common.apply_btn_style(front, key, fill, has_run and ink or C_LOBBY_BUTTON_INK)
+    if not compact then title_ink = secondary and ink or C_LOBBY_BUTTON_INK end
     -- END FRIEND DUEL
-    -- BEGIN SOLO SINGLE ROOT
-    if solo_presentation then common.apply_btn_style(front, key, fill, ink) end
-    -- END SOLO SINGLE ROOT
+    common.apply_btn_style(front, key, fill, title_ink)
     local text = front:GetChild(key .. "Label")
-    text:SetAnchoredPosition(x - (has_run and 18 or 76), y + 1)
-    if not has_run and text.SetSizeDelta then text:SetSizeDelta(156, 40) end
-    -- BEGIN SOLO SINGLE ROOT
-    if solo_presentation then
-        text.enableOutline = false
-        if has_run then
-            text:SetAnchoredPosition(x - 70, y + 1)
-            if text.SetSizeDelta then text:SetSizeDelta(165, 40) end
-        end
-    end
-    -- END SOLO SINGLE ROOT
+    text:SetAnchoredPosition(x - (not compact and secondary and 18 or 76), y + 1)
+    if compact or not secondary then text:SetSizeDelta(156, 40) end
+    if compact then text.enableOutline = false end
     common.set_ui_text(text, label, "button")
     local icon, badge = opt(front, key .. "Icon"), opt(front, key .. "Badge")
     local icon_x = x + w / 2 - 42
@@ -113,10 +107,7 @@ local function render_lobby_mode(front, key, label, badge_x, x, y, w, h, has_run
     end
     if badge then
         badge:SetAnchoredPosition(x + badge_x, y)
-        ivis(badge, not has_run)
-        -- BEGIN SOLO SINGLE ROOT
-        if solo_presentation then ivis(badge, true) end
-        -- END SOLO SINGLE ROOT
+        ivis(badge, compact or not secondary)
     end
 end
 
@@ -161,91 +152,63 @@ function M.render_lobby(stage, pool, vm, clock, online_lb, unavailable_message)
         end
     end
 
-    local cancel_start = ol and not ol.cancel_pending and (
-        (ol.friend_ready and not ol.pending)
-        or (not lb.can_continue and (ol.can_cancel_start == true
-            or (ol.can_cancel_start == nil and ((ol.starting and ol.participant == 1) or ol.start_pending))))
-    )
-    local show_cont = lb.can_continue == true or cancel_start or (ol and ol.can_resume == true)
-    local show_leave = lb.can_continue == true or (ol and ol.phase == 2 and ol.participant == 1)
-    local show_abandon = show_leave and not (ol and (ol.pending or ol.ending))
-    local cont_x = show_abandon and -74 or 0
-    -- BEGIN SOLO SINGLE ROOT
-    if show_abandon and not has_friend then cont_x = -90 end
-    -- END SOLO SINGLE ROOT
-    local shared_shine = opt(front, "BtnArenaShine")
-    local borrow_shine = show_cont and not cancel_start
-    common.set_overlay_button_plates("BtnContinue", borrow_shine and shared_shine and {shared_shine} or nil)
-
-    common.set_btn_vis(front, "BtnContinue", show_cont)
-    common.set_btn_vis(front, "BtnAbandon", show_abandon)
-
-    if show_cont then
-        common.set_btn_rect(front, "BtnContinue", cont_x, -34, 340, 62)
-        -- BEGIN SOLO SINGLE ROOT
-        if show_abandon and not has_friend then common.set_btn_rect(front, "BtnContinue", cont_x, -34, 396, 62) end
-        -- END SOLO SINGLE ROOT
-        if cancel_start then
-            common.apply_btn_style(front, "BtnContinue", C_BTN_DANGER, C_TEXT_CREAM)
-            common.set_ui_text(front:GetChild("BtnContinueLabel"), ol.friend_ready and "取消准备" or "取消开局", "button")
-        else
-            -- BEGIN FRIEND DUEL
-            common.apply_btn_style(front, "BtnContinue", C_ORANGE_BTN, C_LOBBY_BUTTON_INK)
-            -- END FRIEND DUEL
-            -- BEGIN SOLO SINGLE ROOT
-            if not has_friend then common.apply_btn_style(front, "BtnContinue", C_ORANGE_BTN, C_PRIMARY_INK) end
-            -- END SOLO SINGLE ROOT
-            local r_num = lb.active_round
-            local m_lbl = lb.active_mode and active_mode_title(lb.active_mode) or nil
-            if m_lbl and r_num then
-                common.set_ui_text(front:GetChild("BtnContinueLabel"), string.format("继续对局（%s 第 %d 轮）", m_lbl, r_num), "button")
-            elseif m_lbl then
-                common.set_ui_text(front:GetChild("BtnContinueLabel"), string.format("继续对局（%s）", m_lbl), "button")
+    -- BEGIN FRIEND DUEL
+    if has_friend then
+        local cancel_start = ol and not ol.cancel_pending and (
+            (ol.friend_ready and not ol.pending)
+            or (not lb.can_continue and (ol.can_cancel_start == true
+                or (ol.can_cancel_start == nil and ((ol.starting and ol.participant == 1) or ol.start_pending)))))
+        local show_cont = lb.can_continue == true or cancel_start or (ol and ol.can_resume == true)
+        local show_leave = lb.can_continue == true or (ol and ol.phase == 2 and ol.participant == 1)
+        local show_abandon = show_leave and not (ol and (ol.pending or ol.ending))
+        local cont_x = show_abandon and -74 or 0
+        local shared_shine = opt(front, "BtnArenaShine")
+        local borrow_shine = show_cont and not cancel_start
+        common.set_overlay_button_plates("BtnContinue", borrow_shine and shared_shine and {shared_shine} or nil)
+        common.set_btn_vis(front, "BtnContinue", show_cont)
+        common.set_btn_vis(front, "BtnAbandon", show_abandon)
+        if show_cont then
+            common.set_btn_rect(front, "BtnContinue", cont_x, -34, 340, 62)
+            local label = front:GetChild("BtnContinueLabel")
+            if cancel_start then
+                common.apply_btn_style(front, "BtnContinue", C_BTN_DANGER, C_TEXT_CREAM)
+                common.set_ui_text(label, ol.friend_ready and "取消准备" or "取消开局", "button")
             else
-                common.set_ui_text(front:GetChild("BtnContinueLabel"), "继续对局", "button")
+                common.apply_btn_style(front, "BtnContinue", C_ORANGE_BTN, C_LOBBY_BUTTON_INK)
+                local title = lb.active_mode and friend_mode_title(lb.active_mode)
+                local caption = "继续对局"
+                if title then
+                    caption = lb.active_round and string.format("继续对局（%s 第 %d 轮）", title, lb.active_round)
+                        or string.format("继续对局（%s）", title)
+                end
+                common.set_ui_text(label, caption, "button")
             end
+            if show_abandon then
+                common.set_btn_rect(front, "BtnAbandon", 182, -34, 144, 50)
+                common.apply_btn_style(front, "BtnAbandon", C_BTN_DANGER, C_TEXT_CREAM)
+            end
+            render_lobby_mode(front, "BtnArena", "新开：单人竞技场", 24, -168, -114, 290, 50, true)
+            render_lobby_mode(front, "BtnRoom", "新开：本地八席吃鸡", 43, 168, -114, 290, 50, true)
+        else
+            render_lobby_mode(front, "BtnArena", "单人竞技场", 24, 0, -39, 340, 60, false)
+            render_lobby_mode(front, "BtnRoom", "本地八席吃鸡", 43, 0, -114, 340, 56, false)
         end
-        if show_abandon then
-            -- BEGIN FRIEND DUEL
-            common.set_btn_rect(front, "BtnAbandon", 182, -34, 144, 50)
-            -- END FRIEND DUEL
-            -- BEGIN SOLO SINGLE ROOT
-            if not has_friend then common.set_btn_rect(front, "BtnAbandon", 222, -34, 144, 50) end
-            -- END SOLO SINGLE ROOT
-            common.apply_btn_style(front, "BtnAbandon", C_BTN_DANGER, C_TEXT_CREAM)
+        if borrow_shine and shared_shine then
+            shared_shine:SetAnchoredPosition(cont_x, -12)
+            shared_shine:SetSizeDelta(306, 3)
+            vis(shared_shine, true)
         end
-
-        -- BEGIN FRIEND DUEL
-        render_lobby_mode(front, "BtnArena", "单人竞技场", 24, -168, -114, 290, 50, true)
-        render_lobby_mode(front, "BtnRoom", "本地八席吃鸡", 43, 168, -114, 290, 50, true)
-        -- END FRIEND DUEL
-        -- BEGIN SOLO SINGLE ROOT
-        if not has_friend then
-            render_lobby_mode(front, "BtnArena", "单人竞技场", 48, -178, -114, 332, 50, true, true)
-            render_lobby_mode(front, "BtnRoom", "本地八席吃鸡", 56, 178, -114, 332, 50, true, true)
-        end
-        -- END SOLO SINGLE ROOT
-    else
-        render_lobby_mode(front, "BtnArena", "单人竞技场", 24, 0, -39, 340, 60, false
-            -- BEGIN SOLO SINGLE ROOT
-            , not has_friend
-            -- END SOLO SINGLE ROOT
-        )
-        -- BEGIN FRIEND DUEL
-        render_lobby_mode(front, "BtnRoom", "本地八席吃鸡", 43, 0, -114, 340, 56, false)
-        -- END FRIEND DUEL
-        -- BEGIN SOLO SINGLE ROOT
-        if not has_friend then render_lobby_mode(front, "BtnRoom", "本地八席吃鸡", 43, 0, -114, 340, 60, false, true) end
-        -- END SOLO SINGLE ROOT
     end
-    if borrow_shine and shared_shine then
-        shared_shine:SetAnchoredPosition(cont_x, -12)
-        shared_shine:SetSizeDelta(306, 3)
-        -- BEGIN SOLO SINGLE ROOT
-        if show_abandon and not has_friend then shared_shine:SetSizeDelta(362, 3) end
-        -- END SOLO SINGLE ROOT
-        vis(shared_shine, true)
+    -- END FRIEND DUEL
+    -- BEGIN SOLO SINGLE ROOT
+    if not has_friend then
+        local active = lb.active_mode
+        render_lobby_mode(front, "BtnArena", "单人竞技场", 24, 0, -39, 340, 60, active and active ~= "arena", true)
+        render_lobby_mode(front, "BtnRoom", "本地八席吃鸡", 43, 0, -114, 340, 60, active and active ~= "solo_room", true)
+        vis(opt(front, "BtnArenaHit"), lb.modes_ready ~= false)
+        vis(opt(front, "BtnRoomHit"), lb.modes_ready ~= false)
     end
+    -- END SOLO SINGLE ROOT
 
     local tip_text = (has_friend and not ol and unavailable_message) or lb.tip
         or "选择模式即可开玩，返回大厅可保留当前对局"
@@ -1964,10 +1927,18 @@ function M.render_overlays(stage, vm, standings_open, online_lb)
         style_decision(ov, gb, close_lbl, confirm_lbl, show_abandon or show_solo_exit)
     end
     if show_abandon then
-        ov:GetChild("ModalTitle").text = "放弃本局"
-        gb.text = abandon.target and "放弃当前进度并开始新的一局？" or "确认放弃后，就不能继续当前对局。"
+        local switching = abandon.target and vm.solo_presentation
+        ov:GetChild("ModalTitle").text = switching and "切换模式" or "放弃本局"
+        gb.text = "确认放弃后，就不能继续当前对局。"
+        if switching then
+            local lobby = vm.lobby
+            local current = active_mode_title(lobby.active_mode)
+            if lobby.active_round then current = string.format("%s第 %d 轮", current, lobby.active_round) end
+            gb.text = string.format("切换到「%s」将放弃当前的%s。",
+                active_mode_title(abandon.target), current)
+        elseif abandon.target then gb.text = "放弃当前进度并开始新的一局？" end
         close_lbl.text = "保留本局"
-        if confirm_lbl then confirm_lbl.text = "确认放弃" end
+        if confirm_lbl then confirm_lbl.text = switching and "确认切换" or "确认放弃" end
         return "abandon", abandon
     elseif show_confirm then
         local ended_settle = vm.screen == "settlement" and vm.settlement and vm.settlement.ended == true
@@ -2232,12 +2203,31 @@ function M.render_tier_unlock(stage, pool, notice, pet_index, settings, elapsed,
 end
 -- END SOLO SINGLE ROOT
 
-function M.render_battle_menu(stage, vm)
+function M.render_battle_menu(stage, vm, single_root)
     local s2 = common.get_overlay_stage(stage)
     local menu = s2 and opt(s2, "BattleMenu")
     if not menu then return end
-    local show = vm ~= nil and vm.screen == "battle" and vm.battle_menu_open == true and vm.active_overlay == nil
+    local show = vm.battle_menu_open == true and vm.active_overlay == nil
     vis(menu, show)
+    -- BEGIN SOLO SINGLE ROOT
+    if show and single_root then
+        local in_battle = vm.screen == "battle"
+        local rows = in_battle and (vm.can_continue and 3 or 2) or 2
+        opt(menu, "MenuBg"):SetSizeDelta(256, 24 + 56 * rows)
+        common.set_btn_vis(menu, "BtnBattleReplay", in_battle)
+        common.set_btn_vis(menu, "BtnMatchAbandon", vm.can_continue)
+        if in_battle then
+            common.set_btn_rect(menu, "BtnBattleReplay", 0, rows == 3 and 56 or 28, 224, 48)
+            opt(menu, "BtnBattleReplayLabel"):SetAnchoredPosition(13, rows == 3 and 56 or 28)
+            opt(menu, "BtnBattleReplayIcon"):SetAnchoredPosition(-55, rows == 3 and 56 or 28)
+        end
+        local lobby_y = not in_battle and 28 or rows == 3 and 0 or -28
+        common.set_btn_rect(menu, "BtnBattleLobby", 0, lobby_y, 224, 48)
+        opt(menu, "BtnBattleLobbyLabel"):SetAnchoredPosition(13, lobby_y)
+        opt(menu, "BtnBattleLobbyIcon"):SetAnchoredPosition(-55, lobby_y)
+        common.set_btn_rect(menu, "BtnMatchAbandon", 0, in_battle and -56 or -28, 224, 48)
+    end
+    -- END SOLO SINGLE ROOT
 end
 
 function M.wire_overlay_hits(stage, hooks)
@@ -2255,11 +2245,14 @@ function M.wire_overlay_hits(stage, hooks)
     click("SettlementFront/BtnReplayHit", hooks.on_settlement_replay)
     click("SettlementFront/BtnNextRoundHit", hooks.on_settlement_next, nil, hooks.can_settlement_next)
     click("SettlementFront/BtnFastForwardHit", hooks.on_settlement_fast_forward, nil, hooks.can_settlement_next)
-    click("SettlementFront/BtnToLobbyHit", hooks.on_return_lobby)
+    click("SettlementFront/BtnToLobbyHit", hooks.on_settlement_menu or hooks.on_return_lobby)
 
     -- Battle Menu (Group 2)
     click("BattleMenu/BtnBattleReplayHit", hooks.on_battle_replay)
     click("BattleMenu/BtnBattleLobbyHit", hooks.on_return_lobby)
+    -- BEGIN SOLO SINGLE ROOT
+    if hooks.on_match_abandon then click("BattleMenu/BtnMatchAbandonHit", hooks.on_match_abandon) end
+    -- END SOLO SINGLE ROOT
 
     -- Petpedia Codex
     local function codex_hit(group, name, callback)

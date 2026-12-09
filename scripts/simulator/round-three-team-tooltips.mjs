@@ -122,11 +122,12 @@ export async function captureRoundThreeTeamTooltips(startSession, makeHelpers, s
       assertHidden();
       click('Stage2/Overlays/BtnCloseHit');
       click('Stage/TopHud/BtnLobbyHit');
+      click('Stage2/BattleMenu/BtnBattleLobbyHit');
       assertHidden();
       click('Stage2/Overlays/BtnConfirmHit');
       useView('lobby');
       assertHidden();
-      click('Stage/LobbyFront/BtnContinueHit');
+      click('Stage/LobbyFront/BtnArenaHit');
       useView('shop');
       click(team(2));
       assert.equal(checkPaint(tip + 'Header').text, '蚂蚁');
