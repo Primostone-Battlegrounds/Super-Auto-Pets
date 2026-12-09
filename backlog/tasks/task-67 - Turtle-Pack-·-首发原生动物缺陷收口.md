@@ -4,12 +4,19 @@ title: Turtle Pack · 首发原生动物缺陷收口
 status: In Progress
 assignee: []
 created_date: '2026-12-05 02:11'
+updated_date: '2026-12-09 05:40'
 labels:
   - art
   - qa
+  - delivery-verify
+  - epic-visual-quality
+milestone: m-5
 dependencies: []
 references:
   - docs/ART_PIPELINE.md
+  - 'https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/pull/143'
+  - 'https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/pull/145'
+  - 'https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/pull/207'
 type: bug
 ordinal: 52000
 ---
@@ -25,6 +32,12 @@ ordinal: 52000
 - [x] #1 六项反馈逐项以固定背景变量、Alpha、消融和独立复审给出结论。
 - [x] #2 双档隔离 GIL 与 Beyond Simulator 验证通过，官方客户端状态单独记录。
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-09 对账（develop fcfa9f0）：#143 a1f5dce 六原生资产双独审、两候选、模拟器及原 AC1/2 已通过；#145 确认 ID；#207 进一步重制水獭。Canvas 明示官方证据与原始记录中的同包复验仍欠，保留现有 AC，补真实缺证。
+<!-- SECTION:NOTES:END -->
 
 ## REASONS Canvas · Standard
 

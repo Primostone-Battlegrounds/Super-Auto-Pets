@@ -1,18 +1,22 @@
 ---
 id: TASK-34
-title: Multiplayer · 八席淘汰赛和 AI 补位
+title: 交付本地 1+7 AI 八席淘汰赛
 status: In Progress
 assignee:
   - '@p02'
 created_date: '2026-11-23 08:53'
-updated_date: '2026-11-27 03:55'
+updated_date: '2026-12-09 05:40'
 labels:
   - v0.6.0
-milestone: m-3
+  - epic-core-play
+  - delivery-verify
+milestone: m-5
 dependencies:
   - TASK-28
 references:
   - docs/PRODUCT.md
+  - 'https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/pull/113'
+  - 'https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/pull/184'
 documentation:
   - platform/M3-host.md
 priority: high
@@ -25,23 +29,22 @@ ordinal: 28000
 <!-- SECTION:DESCRIPTION:BEGIN -->
 Design-Version: v2.0.0
 
-完成八人淘汰赛，复用已存在的权威商店与战斗契约及官方房间能力。覆盖真人入场、机器人补位、完整对局、退出和异常恢复。
+按产品单人首发范围交付本地 solo_room。复用 TASK-28 商店与战斗契约和完整 106 项 Turtle 目录，验证 7 名 AI 真实经营、八席赛程、即时战斗、淘汰榜、退出与异常恢复。正式同包设备验收与 TASK-73 联动。
 <!-- SECTION:DESCRIPTION:END -->
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [x] #1 覆盖 1 至 8 名真人的入场、奇数存活、机器人对战、退出、淘汰和最终名次。
-- [ ] #2 用官方环境记录匹配等待和实际开局。
-- [ ] #3 隔离 v0.6.0 候选验证开局、补位、结算、退出和可离线复现的异常恢复。
+- [x] #1 七名本地 AI 真实经营，双 Lua 源码回归覆盖 1+7 八席、零倒计时开战、完整淘汰排名、十次连续重开、两种单人模式共享 106 项且受注入联机事件时保持隔离。
+- [ ] #2 隔离 v0.6.0 正式单人候选，用同一 GIL 验证开局、AI 入席、结算、退出重开及可离线复现的异常恢复，记录源码与 GIL 身份。
+- [ ] #3 按 TASK-73 用同一 --solo GIL 回收官方 PC/手机八席终局榜、退出与重开证据。
 <!-- AC:END -->
 
 ## Implementation Plan
 
 <!-- SECTION:PLAN:BEGIN -->
-1. 核对固定正式候选的原生房间、Lua 宿主和状态所有权。
-2. 用现有定向快照和回放信号恢复同实体当前回合结算，并复测陌生实体与重复请求。
-3. 在两版 Lua、隔离正式 GIL 与 Simulator 回归 1 至 8 真人席位、补位、终局、退出和恢复。
-4. 记录官方客户端所需的最小验证。
+1. 核对本地八席的商店经营、配对和结算，用双 Lua 复验立即开战、零入房依赖、冠军与淘汰。
+2. 用隔离正式 GIL 核对开局、退出重开和可离线复现的异常恢复。
+3. 由 TASK-73 同一 --solo GIL 回收 PC 与手机官方终局榜及退出重开证据。
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
@@ -60,4 +63,6 @@ Design-Version: v2.0.0
 历史工作以双人同步探针验证共享契约。现行八席实现已经使用已完成的 TASK-28，独立的 1v1 产品验收不再是此任务前置。
 
 原生图在同一已入席玩家请求同步时按权限补发当轮已自然结算的回放。只回放锁定阵容、原种子和原结果，交易和准备序号不变。节点图测试覆盖回执丢失、相同实体、替换实体、请求重试和下一轮边界。
+
+2026-12-09 对账：#113 已合入本地 1+7，#184 核验自然冠军/轮空与结算回流；fcfa9f0 双 Lua 运行 tests/turtle/test_solo_room_perf.lua、test_solo_isolation.lua、test_round_entry.lua、test_compendium.lua 通过。保留旧 M3 的实时联机历史验收：原 #1「覆盖 1 至 8 名真人的入场、奇数存活、机器人对战、退出、淘汰和最终名次。」当时已勾（离线），原 #2「用官方环境记录匹配等待和实际开局。」始终待验，随实时公共匹配退出。原 #3「隔离 v0.6.0 候选验证开局、补位、结算、退出和可离线复现的异常恢复。」继续纳入当前本地范围，保持未勾。当前精确正式 GIL 与 PC/手机官方端同包证据仍待补。
 <!-- SECTION:NOTES:END -->

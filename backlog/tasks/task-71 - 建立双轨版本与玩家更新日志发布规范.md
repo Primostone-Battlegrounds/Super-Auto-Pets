@@ -1,11 +1,16 @@
 ---
 id: TASK-71
 title: 建立双轨版本与玩家更新日志发布规范
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-05 13:26'
-labels: []
+updated_date: '2026-12-09 05:40'
+labels:
+  - epic-release
+milestone: m-5
 dependencies: []
+references:
+  - 'https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/pull/149'
 ordinal: 55000
 ---
 
@@ -42,6 +47,12 @@ product-release.json 表示当前工程版本与正式配置，GitHub Releases �
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 QA 与 CHANGELOG 提供统一模板、双轨版本决策、幂等封版和同包归档流程。
-- [ ] #2 PR 记录历史快筛、真实演练范围、验证结果和独立评审。
+- [x] #1 QA 与 CHANGELOG 提供统一模板、双轨版本决策、幂等封版和同包归档流程。
+- [x] #2 PR 记录历史快筛、真实演练范围、验证结果和独立评审。
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-09 对账（develop fcfa9f0）：#149 bb8fca6 提供 docs/QA.md 和 CHANGELOG 规范、历史快筛、真实范围演练、测试结果和独立通过。直接下载 403、正式平台凭证未知按 PR 留证；不影响此规范卡 AC。
+<!-- SECTION:NOTES:END -->

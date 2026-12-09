@@ -5,12 +5,18 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-07 13:10'
+updated_date: '2026-12-09 05:40'
 labels:
   - turtle
   - gameplay
   - spdd
+  - delivery-verify
+  - epic-content-rules
+milestone: m-5
 dependencies:
   - TASK-77
+references:
+  - 'https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/pull/177'
 priority: high
 type: bug
 ordinal: 61000
@@ -36,10 +42,10 @@ REASONS Canvas · Standard。Project Fidelity 的第二个独立 PR。第一阶�
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 覆盖表包含 106 个唯一历史节点，逐项记录当前行为、来源、判定、优先级、测试和修复状态。
-- [ ] #2 同攻确定性、召唤容量与锚点、冻结货架与奖励、永久和临时属性生命周期均有可核查代码与回归。
-- [ ] #3 已确认 P0/P1 得到处理且新增根因有独立负向测试；P2、保留差异和证据不足事项可追溯。
-- [ ] #4 双 Lua、两个首发模式、现有无头及可靠性门禁、原生回读及预算通过。
+- [x] #1 覆盖表包含 106 个唯一历史节点，逐项记录当前行为、来源、判定、优先级、测试和修复状态。
+- [x] #2 同攻确定性、召唤容量与锚点、冻结货架与奖励、永久和临时属性生命周期均有可核查代码与回归。
+- [x] #3 已确认 P0/P1 得到处理且新增根因有独立负向测试；P2、保留差异和证据不足事项可追溯。
+- [x] #4 双 Lua、两个首发模式、现有无头及可靠性门禁、原生回读及预算通过。
 - [ ] #5 独立审查及精确 GIL 候选指纹可追溯；官方双端结果和 Owner 复验步骤单独记录。
 <!-- AC:END -->
 
@@ -48,3 +54,9 @@ REASONS Canvas · Standard。Project Fidelity 的第二个独立 PR。第一阶�
 <!-- SECTION:PLAN:BEGIN -->
 按常规动物、稀有动物、召唤、食物、装备和状态逐项并行审计；统一公共机制缺陷等级和回归依据后实施修复，精确候选执行两模式验收并独立复审。
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-09 对账（develop fcfa9f0）：#177 82f8031 106 项历史复合 ID 相等、冻结货架/属性/优先级等逐项证据、四项变异、两 Lua 64 种子与双模式 Host/回读独审通过。Full 47830779309，本地 buildId 3b9b7d5e67bf-530db4beda56477495c5f86ede743152，GIL d1f28c61f82769324d3d201312defdb4451d7786a58923c7b47ca8d5030f0cba。保留 AC5，实际官方 PC/手机结果及同版 Steam 细节未验。
+<!-- SECTION:NOTES:END -->

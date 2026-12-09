@@ -5,11 +5,13 @@ status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-07 12:48'
-updated_date: '2026-12-07 13:10'
+updated_date: '2026-12-09 05:40'
 labels:
   - turtle
   - gameplay
   - spdd
+  - epic-core-play
+milestone: m-5
 dependencies: []
 priority: high
 type: bug

@@ -4,12 +4,19 @@ title: 水獭头部精修与阵容拖拽原位占位
 status: In Progress
 assignee: []
 created_date: '2026-12-08 09:40'
+updated_date: '2026-12-09 05:40'
 labels:
   - art
   - turtle
   - qa
+  - delivery-verify
+  - epic-visual-quality
+milestone: m-5
 dependencies:
   - TASK-67
+references:
+  - 'https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/pull/205'
+  - 'https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/pull/207'
 type: bug
 ordinal: 62000
 ---
@@ -31,14 +38,19 @@ REASONS Canvas · Lite
 <!-- SECTION:DESCRIPTION:END -->
 
 ## Acceptance Criteria
-
 <!-- AC:BEGIN -->
-- [ ] #1 同尺寸、同背景、双朝向及放大实绘证明水獭轮廓与耳根过渡达到要求。
-- [ ] #2 实际拖拽证明阵容空底座、跟手肖像、目标高亮、取消恢复、交易结果及商店原位显示符合要求。
-- [ ] #3 双 Lua 回归、原生包回读、预算和其他动物逐字节验证通过。
-- [ ] #4 独立复审、归档及合并完成，正式单人候选可下载。
+- [x] #1 同尺寸、同背景、双朝向及放大实绘证明水獭轮廓与耳根过渡达到要求。
+- [x] #2 实际拖拽证明阵容空底座、跟手肖像、目标高亮、取消恢复、交易结果及商店原位显示符合要求。
+- [x] #3 双 Lua 回归、原生包回读、预算和其他动物逐字节验证通过。
+- [x] #4 独立复审、归档及合并完成，正式单人候选可下载。
 - [ ] #5 Owner 在官方客户端完成同包复验。
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-09 对账（develop fcfa9f0）：#205 b111f786 开发完拖拽并归档工程包，Owner 打回其水獭。#207 2610b52 修订头冠、耳根与五官，同 GIL 独审双画幅实绘和真实拖拽、两版 Lua/64 种子、原生预算和他宠逐字节、正式包下载回读通过。最终 buildId 2610b52a93d8-c28f3b4e39bc6ecdbc864936050cb4eb，GIL SHA-256 974e96fdb7b55aefa7912d6e081843b9f830e09c4981bee4f75e914ff623fa45；官方 Owner 同包复验 AC5 保持未勾。
+<!-- SECTION:NOTES:END -->
 
 ## 水獭头部返工
 

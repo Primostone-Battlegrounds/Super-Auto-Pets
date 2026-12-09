@@ -5,8 +5,9 @@ status: In Progress
 assignee:
   - '@codex-native'
 created_date: '2026-11-23 00:51'
-updated_date: '2026-11-24 00:57'
-labels: []
+updated_date: '2026-12-09 05:39'
+labels:
+  - blocked
 milestone: m-1
 dependencies:
   - TASK-3
@@ -60,4 +61,6 @@ ordinal: 8000
 PR #11 已进入 develop，沿用该 PR 的隔离单人候选完成官方 PC 和手机实测。已通过同 SHA 的源码、独立 GIL 读回与离线双端画面复核；官方客户端待验。候选 GIL SHA-256 为 3b54bd1f3cb1da7331fb063f3650d1248e30850136f3053b9873297a13cb3c81。[候选下载](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/actions/runs/45113299227/artifacts/14790068203)
 
 回读候选现分别执行 1600×900 鼠标与 1280×720 触点完整输入。两种画布输出相同日志及 13 个画面状态，校核 48×48 布局单位的最小命中、拖放内外边缘、模态隔离和停用再启用。停用结束悬挂拖放、逐帧更新和音效，启用保留回放位置。官方 PC 和移动端仍独立待验。
+
+历史 M1 的源码、隔离 GIL 读回与双画布离线回归已完成。旧原候选官方 PC、手机整局仍缺；解除条件为旧候选同包双端日志和画面。现行 v0.6.0 在 TASK-73 保留独立设备门禁。
 <!-- SECTION:NOTES:END -->

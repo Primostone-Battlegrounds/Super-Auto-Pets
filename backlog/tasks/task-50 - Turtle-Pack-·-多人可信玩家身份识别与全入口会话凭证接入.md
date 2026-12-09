@@ -4,8 +4,11 @@ title: Turtle Pack · 多人可信玩家身份识别与全入口会话凭证接�
 status: In Progress
 assignee: []
 created_date: '2026-12-01 19:39'
+updated_date: '2026-12-09 05:40'
 labels: []
-dependencies: [TASK-48, TASK-49]
+dependencies:
+  - TASK-48
+  - TASK-49
 ordinal: 41000
 ---
 
@@ -22,3 +25,9 @@ Design-Version: v2.0.0
 - 保留已通过的单人直玩回退路径、原有 16 信号向后兼容性及全套席位隔离/防重放机制。
 - 补齐多玩家离线并发与身份隔离回归测试（`tests/native/multiplayer-session-auth.test.mjs`）、GIL 引脚编译回读验证、隔离空白 GIL 原生实验工件及可复用技术规范（`docs/specs/platform/turtle-native-multiplayer-auth.md`）；明确标注官方客户端实机与双真人实测待验项。
 <!-- SECTION:DESCRIPTION:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-09 范围对账：#79 8c7fd5d 旧多人凭证及相关原生回归已合，官方多人待验。现产品只维护单人直玩隔离，保留共用回退能力及历史规格。 原联机范围退出版本；TASK-51 依赖该卡，暂缓归档；共用路径由 TASK-48/73 承接，确认反向依赖接续后才可归档。
+<!-- SECTION:NOTES:END -->
