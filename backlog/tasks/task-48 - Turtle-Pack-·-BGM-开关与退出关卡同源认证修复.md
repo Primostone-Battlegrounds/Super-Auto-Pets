@@ -4,8 +4,10 @@ title: Turtle Pack · BGM 开关与退出关卡同源认证修复
 status: Done
 assignee: []
 created_date: '2026-12-01 16:59'
-updated_date: '2026-12-09 05:39'
-labels: []
+updated_date: '2026-12-09 05:40'
+labels:
+  - epic-core-play
+milestone: m-5
 dependencies: []
 references:
   - 'https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/pull/77'

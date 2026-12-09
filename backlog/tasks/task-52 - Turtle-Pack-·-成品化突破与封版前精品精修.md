@@ -4,7 +4,7 @@ title: Turtle Pack · 成品化突破与封版前精品精修
 status: In Progress
 assignee: []
 created_date: '2026-12-03'
-updated_date: '2026-12-09 05:39'
+updated_date: '2026-12-09 05:40'
 labels:
   - polish
   - ui-ux
@@ -12,6 +12,8 @@ labels:
   - vfx
   - delivery
   - delivery-verify
+  - epic-visual-quality
+milestone: m-5
 dependencies:
   - TASK-51
 references:

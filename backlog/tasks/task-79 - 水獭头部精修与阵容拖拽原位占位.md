@@ -4,12 +4,14 @@ title: 水獭头部精修与阵容拖拽原位占位
 status: In Progress
 assignee: []
 created_date: '2026-12-08 09:40'
-updated_date: '2026-12-09 05:39'
+updated_date: '2026-12-09 05:40'
 labels:
   - art
   - turtle
   - qa
   - delivery-verify
+  - epic-visual-quality
+milestone: m-5
 dependencies:
   - TASK-67
 references:

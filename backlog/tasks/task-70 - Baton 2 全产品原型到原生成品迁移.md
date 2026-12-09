@@ -4,7 +4,7 @@ title: Baton 2 全产品原型到原生成品迁移
 status: In Progress
 assignee: []
 created_date: '2026-12-05'
-updated_date: '2026-12-09 05:39'
+updated_date: '2026-12-09 05:43'
 labels:
   - baton2
   - migration
@@ -13,6 +13,8 @@ labels:
   - art
   - p0
   - delivery-verify
+  - epic-visual-quality
+milestone: m-5
 dependencies:
   - TASK-69
 references:
@@ -34,7 +36,7 @@ SPDD · REASONS Canvas Full（SAP Baton 2 — 全产品冻结原型到原生 Lua
 
 ### REASONS 七维摘要
 
-- **R（Requirements）**：完成首页、商店、首战命名、战斗、回合结算、整局终局、图鉴、八席排行、设置、返回大厅、继续/弃局、真实退出与新手入口的统一视觉、交互与演出迁移，交付可连续游玩至终局并再开一局的原生 `--solo` 候选 GIL（保留 `friendDuel` 编译开关与好友 1v1 兼容）。明确 R2 施工边界：固定右上商店详情卡允许遮挡装饰“战斗”路牌；战斗双方 HUD 固定底部左右两侧且仅显示真实可得字段；总物理控件预算放宽至 `<= 1200`（单原生控件组仍严格 `<= 1000`）；明确五键 `AUTOPLAY` 语义与 Group B 动效时序。
+- **R（Requirements）**：完成首页、商店、首战命名、战斗、回合结算、整局终局、图鉴、八席排行、设置、返回大厅、继续/弃局、真实退出与新手入口的统一视觉、交互与演出迁移，交付可连续游玩至终局并再开一局的原生 `--solo` 候选 GIL（`friendDuel` 编译开关保留为历史诊断入口）。明确 R2 施工边界：固定右上商店详情卡允许遮挡装饰“战斗”路牌；战斗双方 HUD 固定底部左右两侧且仅显示真实可得字段；总物理控件预算放宽至 `<= 1200`（单原生控件组仍严格 `<= 1000`）；明确五键 `AUTOPLAY` 语义与 Group B 动效时序。
 - **E（Entities）**：以生产 106 项正式目录（60 常规宠 + 1 树懒 + 7 召唤物 + 27 食物 + 11 装备）、13 槽共享动物池（`11×44L + 2×20L`）、独立 44 层 `PreviewPortrait`、15 个商店/战斗跨页复用节点及真实业务身份为唯一数据底座，严格区分 `PRODUCT_TARGET` / `UI_MOCK_ONLY` / `PROTOTYPE_ONLY`。
 - **A（Approach）**：一套 1280×720 → Stage 中心 `Y↑` 几何定义贯穿静态布局、Lua runtime `COORDS`、热区、拖拽落点、特效锚点与恢复表；优先复用并保持单组合法，仅在计数确超单组 1000 限制时拆第二组并同步更新构建/回读/绑定/模拟器入口；全部规则、经济、AI、音频仲裁与近期修复原样保留。
 - **S（Structure）**：在现有 `platform/turtle_theme.mjs`、`platform/turtle_layout.mjs`、`platform/turtle_ui_*.lua`、`platform/turtle_ui.lua`、`platform/turtle_client_state.lua`、`platform/turtle_petpedia.lua`、`platform/turtle_battle_controller.lua`、`src/autopets/juice.lua`、`src/autopets/audio_catalog.lua` 及配套测试与校验脚本上实施，拆除旧视觉节点时同步清理整条引用链。
@@ -47,7 +49,7 @@ SPDD · REASONS Canvas Full（SAP Baton 2 — 全产品冻结原型到原生 Lua
 | 范围 | 原型目标 | 当前生产实现 | 本轮改动 | 验收证据 |
 | --- | --- | --- | --- | --- |
 | 1. 全局画风与尺寸 | 明亮蓝天渐变、柔和远山/三层森林、条纹绿草、自然赭黄土路（商店双路/战斗单路）、亮橙按钮 `#FF7C18` + 深棕 `#632708` 无重描边粗体字、奶油面板 `#FFF8E8`、浅色 HUD 胶囊、原生离散 alpha（无 Design 白贴纸描边与大黄横幅） | `turtle_theme.mjs` / `turtle_layout.mjs` / `turtle_ui_common.lua` 沿用 v3.0.0 柔和牧场配色、棕木操作底座 `WoodShelfBg`、战斗右半三生态分屏 `BattleRightBg`、深色半透明顶栏胶囊与偏重中文描边 | 同步迁移静态布局主题与 Lua 运行时配色/字级/边框，拆除 `WoodShelfBg` 与 `BattleRightBg` 并清理全部 `GetChild`/地形轮换/九宫格引用链，建立统一 1280×720 → Stage 中心坐标共享表 | `buildTurtleLayout/countLayoutMetrics` 静态与 GIL 回读预算报告 + 16:9 / 19.5:9 跨页截图对照（绑定最终 GIL SHA-256） |
-| 2. 首页与续玩 | 居中明亮标题徽章（无多余“千星奇域”后缀）、纵向“单人竞技场 / 本地八席吃鸡”主入口、图鉴/设置并排、次级退出钮与底部 3 只闲置动物展示（turtle / otter / penguin）；保留续玩与指引 | `turtle_ui_overlays.lua` / `turtle_ui.lua` / `turtle_client_state.lua` 使用 v3 牧场横排主按钮、在途续玩卡片与真实退出确认协议（含成绩资格、去重与重试） | 迁至原型明亮首页版式并去多余后缀；保留在途“继续对局”主入口、“放弃本局”次入口、新开另一模式弃局确认、玩法指引可达入口及真实退出协议（不迁入原型退出 mock）；`--with-friend` 保留好友 1v1 | 首页常规/在途/弃局确认/退出确认（含失败重试状态）模拟器实拍与端到端输入回归 |
+| 2. 首页与续玩 | 居中明亮标题徽章（无多余“千星奇域”后缀）、纵向“单人竞技场 / 本地八席吃鸡”主入口、图鉴/设置并排、次级退出钮与底部 3 只闲置动物展示（turtle / otter / penguin）；保留续玩与指引 | `turtle_ui_overlays.lua` / `turtle_ui.lua` / `turtle_client_state.lua` 使用 v3 牧场横排主按钮、在途续玩卡片与真实退出确认协议（含成绩资格、去重与重试） | 迁至原型明亮首页版式并去多余后缀；保留在途“继续对局”主入口、“放弃本局”次入口、新开另一模式弃局确认、玩法指引可达入口及真实退出协议（不迁入原型退出 mock）；`--with-friend` 仅为历史好友诊断配置 | 首页常规/在途/弃局确认/退出确认（含失败重试状态）模拟器实拍与端到端输入回归 |
 | 3. 商店与输入 | 上排 5 槽（步距 121.6）+ 下排 5 宠（步距 108.8）+ 2 食物 + 奖励位、浅色顶栏 HUD、右上 4 图标（含直达大厅）、唯一固定右上详情卡 `(864,196,400,212)`（可遮挡战斗路牌、hover 不改选中、拖拽即隐）、底中上下文栏（无选中为空草地）、非矩形椭圆选态与 5 准星 + 10 点抛物线投喂 | `turtle_ui_shop.lua` / `turtle_ui.lua` / `shop-input.lua` 采用 v3 近物动态浮动 Tooltip + `sync_front_sign_for_tooltip` 路牌避让、旧坐标槽位/132 宽热区、旧卖出/冻结拖拽落区 `(-332,-314)` 与矩形选框 | 统一迁移 13 槽坐标与不重叠热区（保持 `slot1=前排` 业务身份）、中央卖出/冻结落区、删除路牌避让、落实固定右上详情卡与 `hoveredTarget`/`selection` 分离、保留 44L `PreviewPortrait`、单体/自动食物分类投喂与全部输入保护（touchId/尾随 Click 抑制/消耗清选） | 13 来源详情卡固定几何校验 + 买卖/合并/换位/奖励/刷新/冻结/缺钱满员非法目标回归 + `capture-sim-shop-juice.mjs --gil <GIL>` 动态投喂证据 |
 | 4. 命名 | 首战专属 2×3 模态窗（3 前缀 × 3 后缀 = 6 选项 / 9 组合）、实时队名预览、底部“换个组合 / 再想想 / 确认出战” | `turtle_ui_overlays.lua` / `turtle_client_state.lua` / `turtle_team_name.lua` 具备确定性抽取与稳定整数 ID，但复用的 `BtnClose/BtnConfirm` 承担词条且缺取消重开与 9 组合循环切换 | 按原型重排 2×3 网格与三钮，理顺独立按钮绑定；实现“换个组合”仅在当前 9 组合循环不重抽词池、“再想想”返回商店不提交回合/不锁名/不消耗首战命名机会，修复过期触点与重复确认 | 取消命名 → 再出战 → 换组合循环 → 确认出战回归测试 + 命名弹窗截图 |
 | 5. 战斗与回放 | 单一连续草原土路 5v5（步距 102.4，接触点 `∓56.32`）、顶部居中 5 键（`80×78` 间距 `36`：`REWIND/PAUSE/AUTOPLAY/SPEED/SKIP`）、右上极简菜单（仅重播+返回大厅且确认自动暂停/取消复原）、底部左右固定双侧真实 HUD、Group B 曲线与 290ms `unified_back` / 420ms 连续击飞 / 220ms 空场尾停 | `turtle_ui_battle.lua` / `turtle_battle_controller.lua` / `src/autopets/juice.lua` 为双生态分屏背景、旧 5 键（`BtnNext` 为单步）、旧六段回弹与 50ms dt 钳位、整 Stage 震屏 | 迁至单土路 5v5 几何并同步 `juice.lua` 坐标倍率/接触点/跳字/击飞；震屏限定战场容器；`BtnNext` 改作 `AUTOPLAY` 并实现明确自动/手动事件边界语义；落地底部左右固定 HUD（独立数字对齐 + `pre/post` 真实快照）；落实全部 Group B 时序与曲线、去 50ms 钳位、倍速单次倍乘 | 真实时间戳 1x/2x/3x + 30/60fps/掉帧回放断言 + 普通/重击/开场技能/远程护盾/召唤补位/同归于尽动态证据 + 顶部五键与底部 HUD 截图 |

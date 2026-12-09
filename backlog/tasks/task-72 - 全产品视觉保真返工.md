@@ -4,12 +4,14 @@ title: 全产品视觉保真返工
 status: In Progress
 assignee: []
 created_date: '2026-12-05'
-updated_date: '2026-12-09 05:39'
+updated_date: '2026-12-09 05:43'
 labels:
   - visual-fidelity
   - ui-ux
   - native
   - delivery-verify
+  - epic-visual-quality
+milestone: m-5
 dependencies:
   - TASK-70
 references:
@@ -46,7 +48,7 @@ SPDD · REASONS Canvas Standard。生产基线 `147f8f0e69e90409df4ab234891757d2
 | 回合和四态终局 | 真实流程已有，操作图标、指标胶囊和五个纪念底卡缺项 | 强化结果层次，用真实前后值及经营队伍快照 | 胜/负/平/轮空、四态终局、淘汰后最终名次与续开，回放/跳过结算去重 |
 | 战斗与复用恢复 | 倍速缺图标；五键标签顺序和字级偏离；跳字按槽有不同字号 | 五键统一图标/字号/位置与复位，按事件语义换跳字尺寸，底 HUD 保持固定 | 1×/2×/3× 动态证据，自动、暂停、重播、取消恢复，两/三位数和任意四槽组合，15 节点逐字段复位 |
 
-功能与视觉终验采用同一干净提交的正式 `--solo` GIL，覆盖 `16:9` 与横屏 `19.5:9`。好友配置真实编译并记录独立哈希，按节点挂载及分组改动补做原生回读与公共 UI 定向回归。官方客户端验收与设计激活沿用现有流程。
+功能与视觉终验采用同一干净提交的正式 `--solo` GIL，覆盖 `16:9` 与横屏 `19.5:9`。好友构建、哈希和回读保留为历史诊断证据。正式单人包按节点挂载及分组改动保留原生回读与公共 UI 定向回归。官方客户端验收与设计激活沿用现有流程。
 <!-- SECTION:DESCRIPTION:END -->
 
 ## Implementation Notes

@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex-native'
 created_date: '2026-12-01 00:17'
-updated_date: '2026-12-01 04:37'
+updated_date: '2026-12-09 05:40'
 labels: []
 dependencies: []
 references:
@@ -35,3 +35,9 @@ Design-Version: v2.0.0
 <!-- SECTION:PLAN:BEGIN -->
 A 从官方 GIA 验证关卡来源与服务器收包。B 在平台确认的单人会话中由服务端名册唯一解析来源，保留多人玩家实体认证。C 构建同一冻结 GIL，自动导入、试玩和取证，独立复审并提交 PR。
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-09 范围对账：#66 b7b6b2b 原联机握手、#75 fbd5706 单人阶段来源修复已合，后续 #77 保护单人 BGM/退出。官方补证及当时独审未证实，AC 不勾。 原联机范围退出版本；TASK-51 依赖本卡，暂缓归档；未来归档先由 TASK-48/73 保留单人共享能力及证据。
+<!-- SECTION:NOTES:END -->

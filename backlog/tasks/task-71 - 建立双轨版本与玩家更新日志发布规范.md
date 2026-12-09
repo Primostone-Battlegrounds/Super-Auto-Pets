@@ -4,8 +4,10 @@ title: 建立双轨版本与玩家更新日志发布规范
 status: Done
 assignee: []
 created_date: '2026-12-05 13:26'
-updated_date: '2026-12-09 05:39'
-labels: []
+updated_date: '2026-12-09 05:40'
+labels:
+  - epic-release
+milestone: m-5
 dependencies: []
 references:
   - 'https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/pull/149'

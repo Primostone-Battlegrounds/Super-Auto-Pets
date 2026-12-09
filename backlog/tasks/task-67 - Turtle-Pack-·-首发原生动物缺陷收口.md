@@ -4,11 +4,13 @@ title: Turtle Pack · 首发原生动物缺陷收口
 status: In Progress
 assignee: []
 created_date: '2026-12-05 02:11'
-updated_date: '2026-12-09 05:39'
+updated_date: '2026-12-09 05:40'
 labels:
   - art
   - qa
   - delivery-verify
+  - epic-visual-quality
+milestone: m-5
 dependencies: []
 references:
   - docs/ART_PIPELINE.md

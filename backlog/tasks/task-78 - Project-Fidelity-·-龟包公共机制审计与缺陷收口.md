@@ -5,12 +5,14 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-07 13:10'
-updated_date: '2026-12-09 05:39'
+updated_date: '2026-12-09 05:40'
 labels:
   - turtle
   - gameplay
   - spdd
   - delivery-verify
+  - epic-content-rules
+milestone: m-5
 dependencies:
   - TASK-77
 references:

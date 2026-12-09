@@ -8,6 +8,8 @@ updated_date: '2026-12-09 05:40'
 labels:
   - delivery
   - delivery-verify
+  - epic-release
+milestone: m-5
 dependencies: []
 references:
   - 'https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/pull/155'

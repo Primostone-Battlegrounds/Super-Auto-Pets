@@ -4,8 +4,10 @@ title: Turtle Pack · 商店原生拖拽、简洁底栏与撞脸宠物立绘优�
 status: Done
 assignee: []
 created_date: '2026-12-01 06:26'
-updated_date: '2026-12-09 05:39'
-labels: []
+updated_date: '2026-12-09 05:40'
+labels:
+  - epic-visual-quality
+milestone: m-5
 dependencies: []
 references:
   - 'https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/pull/76'
