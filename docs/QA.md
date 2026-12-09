@@ -37,6 +37,7 @@ REASONS Canvas 的七维及分级以 Owner 原始模板为唯一权威，按以�
 1. 从最新 `origin/develop` 切标准命名短分支（`feat/*`、`fix/*`、`docs/*`、`chore/*`、`refactor/*`、`exp/*`），在隔离环境按影响范围运行必要验证（文档/配置跑 `git diff --check`、`SAP_PR_BODY="<PR正文>" node scripts/check-design.mjs pr <BASE>` 或 `node scripts/check-design.mjs implementation <BASE>`、`sh scripts/check-frozen-design.sh`；规则与原生改动跑 `sh scripts/check-turtle.sh --fast` 或 `sh scripts/check.sh`，高风险/交付改动补跑隔离 GIL 回读与 Beyond Simulator 复验）。
 2. PR 正文附 `Work-Item: TASK-…` 与 `Design-Version: v…`，记录精确 `HEAD`、`BASE`、候选树、执行命令、结果与未验项，并由独立只读会话审查实际组合及证据。
 3. **日常 `develop` PR 无需等待 GitHub Actions 状态或 Full CI**（`PR metadata` 与 `Project checks` 仅对 `main` / `release/*` 的 PR 自动触发，`Project checks` 保留手动 `workflow_dispatch` 诊断入口）。核对身份与独立评审后使用 `gh pr merge <PR> --squash --match-head-commit <HEAD> --delete-branch` 正常合并，合后核对实际源码树并清理干净短分支。缺必要验证记 BLOCKED，不适用记 N/A。
+4. 合后通过 Backlog CLI 回填原工作项的 PR、实际合入 SHA、验收证据与待验项。仅勾选有对应证据的验收项，全部适用验收完成后标记 Done。
 
 高风险原生交互变更遵守以下验证规则。
 

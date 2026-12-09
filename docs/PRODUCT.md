@@ -4,24 +4,13 @@
 
 | 阶段 | 产品版本 | 方向 |
 | --- | --- | --- |
-| Now | v0.6.0 单人首发版 | 主菜单、商店与阵容、战斗表现、结算、单人竞技场（`arena`）与单人 1+7 AI 八席吃鸡（`solo_room`），完整 106 项 Turtle 图鉴。好友 1v1（`friend_duel`）由单一编译期开关控制。 |
-| Next | v0.7.0 体验深化与可选好友联机 | 美术与构筑丰富度、玩家内测与数值平衡；按需打开 `friendDuel=true` 交付 1–2 人好友 1v1。 |
-| Next | v1.0.0 正式首发 | 内测反馈整改、正式上线。 |
-| Later | 产品机会池 | 成长与留存、重复游玩价值、动物扩展包、竞技与社交。 |
+| NOW | v0.6.0 单人首发 | 单人竞技场（`arena`）、本地 1+7 AI 八席吃鸡（`solo_room`）、完整 106 项 Turtle 图鉴、玩法机制与数值、全流程视觉成品化及正式交付。 |
+| NEXT | v0.7.0 单人体验深化 | 提升美术品质与构筑丰富度，继续数值平衡并处理玩家反馈。 |
+| LATER | v1.0.0 与长期扩展机会 | 逐步评估成长、复玩与动物扩展。实时多人联机、在线房间匹配与实时好友对战无承诺版本或日期。 |
 
-> **范围变更决议（已生效）**：原公共 8 人在线匹配（`AP_EightRoom` / `AP_EightBot` / `AP_EightFight`）已**正式停用并从所有构建中移除**。八人吃鸡体验由本地 1 人 + 7 AI 真实经营（`solo_room`）承接，与 `arena` 共享完整 106 项 Turtle 图鉴且完全解耦联机。
+当前只细化 v0.6.0。两个单人模式共用完整 Turtle 图鉴及玩法机制。公共八人在线匹配已停用，由本地 1 人与 7 AI 实际经营、自动配对和完整淘汰排名承接八席体验。单人共用能力与异步镜像规划保留。实时联机实现、开关和诊断记录保留为历史资料。
 
-当前只细化 v0.6.0。随着证据和反馈积累，再滚动细化后续版本。
-
-## v0.6.0 Backlog
-
-| 工作项 | 验收范围 |
-| --- | --- |
-| TASK-41 · 界面与交互 | 核对主菜单、商店与阵容、战斗反馈、图鉴和结算。沿用已批准的项目设计、项目原创美术及千星原生控件。 |
-| TASK-34 · 八人吃鸡（已转为本地 `solo_room`） | 公共 8 人在线匹配已停用；现验收本地 1 人 + 7 AI 真实经营、完整 8 席淘汰排名、无倒计时立即开战、连打重启稳定性与单人隔离。 |
-| TASK-35 · 内容可玩性 | 在完整 106 项 Turtle 图鉴范围内核对商店、技能、数值、构筑和美术（可选好友 1v1 服务端核心仍沿用清单中的 18 宠 / 12 食 / 5 衍生物核对表）。 |
-
-[正式构建清单](../platform/product-release.json)通过单一编译期开关 `friendDuel` 统一驱动功能与关卡人数：`friendDuel: false`（默认，`--solo` / `--formal`）生成 `1..1` 人关卡，启用 `arena` + `solo_room` 并完整裁剪好友 1v1 UI/协议/节点图；`friendDuel: true`（`--with-friend` / `--delivery`）在同一关卡 GUID 上生成 `1..2` 人关卡，额外启用 `friend_duel`（显式选择 + 双人实名确认 + 双方准备）。公共 8 人在线节点图在**所有构建中均关闭并裁剪**。[隔离候选验收](../platform/GAME.md)
+本版任务、剩余验收和证据见 [Backlog v0.6.0 里程碑](../backlog/milestones/m-5%20-%20v0.6.0.md)。正式候选沿用 [单人构建清单](../platform/product-release.json) 和 [QA 验收要求](QA.md#持续交付验收)，核对完整流程、双模式和同包官方 PC／手机证据。
 
 ## 产品、设计和工程版本
 
@@ -31,4 +20,4 @@
 
 ## 历史
 
-早期单人提案见 [PR #5](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/pull/5)。M1–M4 和三模式 v0.5.0 交付目标保留在各自里程碑与历史提交，本路线图接续其产品范围。最后一个旧范围候选由 develop 精确提交生成。 [M1–M4 与旧范围](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/blob/d250191f94797356c4bc60c0b492cf91f007b464/docs/PRODUCT.md) · [v0.5.0 基线候选](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/actions/runs/45825304763)
+早期单人提案见 [PR #5](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/pull/5)。G0–M4 和三模式 v0.5.0 交付目标保留在历史里程碑与提交，本路线图接续其产品范围。最后一个旧范围候选由 develop 精确提交生成。 [M1–M4 与旧范围](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/blob/d250191f94797356c4bc60c0b492cf91f007b464/docs/PRODUCT.md) · [v0.5.0 基线候选](https://github.com/Primostone-Battlegrounds/Super-Auto-Pets/actions/runs/45825304763)
