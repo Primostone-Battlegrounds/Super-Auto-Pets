@@ -302,6 +302,18 @@ local function name_scope_matches(ses, snap)
     return not scope or (snap and scope.match_id == (snap.match_id or 0) and scope.seat == snap.seat)
 end
 
+local function completed_settlement_round(self)
+    local settlement = self.last_settlement
+    if settlement and not settlement.waiting_for_shop then return settlement.round end
+end
+
+local function has_unsettled_solo_battle(self)
+    local ses, battle = self.session, self.battle_ctrl
+    if not ses or not battle:has_battle() or completed_settlement_round(self) == battle.round then return false end
+    if ses.mode == "arena" then return ses.run.phase == "battle" end
+    return ses.mode == "solo_room" and ses.room.round == battle.round
+end
+
 function client:start_mode(mode, opts)
     if not self.ready or self.transitioning then return nil, "action_in_progress" end
     if mode == "friend_duel" and not self.friend_duel then
@@ -348,7 +360,11 @@ function client:return_to_lobby()
     if self.screen == "battle" then self.battle_ctrl:restore_playback_state() end
     clear_overlays(self); self.shop_ctrl:reset(); self.screen = "lobby"; return true
 end
-function client:can_continue() return session_mod.can_resume(self.session) end
+function client:can_continue()
+    -- The local Room applies elimination before the client presents the original battle result.
+    if self.session and self.session.mode == "solo_room" and has_unsettled_solo_battle(self) then return true end
+    return session_mod.can_resume(self.session)
+end
 function client:can_select_solo_mode()
     return self.ready == true and not self.transitioning and self.screen == "lobby"
         and not (self.confirm_abandon or self.settings_open or self.guide_open or self.exit_open)
@@ -416,18 +432,13 @@ function client:confirm_solo_abandon(intent)
     return ok, reason, msg
 end
 
-local function completed_settlement_round(self)
-    local settlement = self.last_settlement
-    if settlement and not settlement.waiting_for_shop then return settlement.round end
-end
-
 function client:continue_match()
     if not self.ready or self.transitioning then return nil, "action_in_progress" end
     if not self:can_continue() then return fail(self, "no_active_match", "当前没有可继续的对局。") end
     clear_overlays(self)
     local ses = self.session
     local watching = self.battle_ctrl:has_battle() and not self.battle_ctrl.finished
-    if watching and self.is_replaying_battle then
+    if has_unsettled_solo_battle(self) or (watching and self.is_replaying_battle) then
         self.screen = "battle"
     elseif ses.mode == "arena" then
         self.screen = ses.run.phase == "preparation" and "shop" or ses.run.phase == "battle" and "battle" or "settlement"
@@ -980,6 +991,8 @@ function client:enter_settlement()
     if not ses then return fail(self, "wrong_phase") end
     self.battle_menu_open = false
     if self.battle_ctrl then self.battle_ctrl:clear_saved_playback() end
+    -- Restarting the timeline from the live battle menu still owes the first settlement.
+    if has_unsettled_solo_battle(self) then self.is_replaying_battle = false end
     if ses.mode == "arena" and ses.run.phase == "battle" then assert(ses.run:settle()) end
     local round_hint = self.battle_ctrl and self.battle_ctrl:has_battle() and self.battle_ctrl.round or nil
     self.last_settlement = session_mod.build_settlement(ses, self.battle_ctrl, self.player_name, false, round_hint)

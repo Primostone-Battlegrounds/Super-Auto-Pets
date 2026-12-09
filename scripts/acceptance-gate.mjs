@@ -26,8 +26,8 @@ export const runtimeAcceptanceCases = {
   hostFlow: [
     'lobby_shop', 'coach', 'buy', 'sell', 'reroll', 'freeze', 'feed', 'drag', 'name_selection_guard',
     'name_commit_once', 'battle_playback', 'battle_menu', 'settle', 'replay', 'next_round',
-    'terminal_restart', 'petpedia', 'settings', 'exit_signal', 'shop_petpedia_return', 'lobby_reopen',
-    'lobby_stable_layout', 'lobby_resume_shop', 'lobby_resume_battle', 'lobby_resume_settlement',
+    'terminal_restart', 'terminal_replay_unresumable', 'petpedia', 'settings', 'exit_signal', 'shop_petpedia_return', 'lobby_reopen',
+    'lobby_stable_layout', 'lobby_resume_shop', 'lobby_resume_battle', 'lobby_resume_final_battle', 'lobby_resume_settlement',
     'lobby_switch_cancel', 'lobby_switch_confirm', 'match_abandon_shop', 'match_abandon_battle', 'match_abandon_settlement',
   ],
   faults: {

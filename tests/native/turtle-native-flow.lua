@@ -764,6 +764,7 @@ local function play_mode(new_context, mode, lobby_hit)
     checked("lobby_switch_cancel")
 
     -- Advance through actual shop and settlement controls until the match resolves.
+    local resumed_final_battle
     for expected = 2, 50 do
         round(expected)
         local shop = view().shop
@@ -775,7 +776,39 @@ local function play_mode(new_context, mode, lobby_hit)
         if view().screen == "battle" then
             reveal_battle(SHOP .. "BtnBattleLabel")
             wait_playback()
+            local post = view().battle.hud_snapshot.post.player
+            local room = client.session.room and client.session.room:snapshot(client.player_id)
+            local final_battle = room and (room.phase == "ended" or room.active == false)
+                or mode == "arena" and (post.lives == 0 or post.wins == 10)
+            local count = client.completed_battles
+            if final_battle then
+                local original, playback = client.session, client.battle_ctrl
+                assert(not playback.finished and not client.last_settlement and not client.last_completed_run)
+                tap(HUD .. "BtnLobbyHit")
+                tap("Stage2/BattleMenu/BtnBattleReplayHit")
+                wait_playback()
+                tap(BATTLE .. "BtnPauseHit")
+                local position = view().battle.elapsed_ms
+                return_prompt()
+                tap(OVERLAY .. "BtnConfirmHit")
+                check_lobby_state(mode)
+                assert(view().lobby.active_round == expected)
+                tap(LOBBY .. lobby_hit)
+                assert(client.session == original and client.battle_ctrl == playback and client.screen == "battle")
+                assert(view().battle.elapsed_ms == position and playback.paused)
+                tap(HUD .. "BtnLobbyHit")
+                tap("Stage2/BattleMenu/BtnMatchAbandonHit")
+                assert(text(OVERLAY .. "ModalTitle") == "放弃本局")
+                tap(OVERLAY .. "BtnCloseHit")
+                assert(client.session == original and client.battle_ctrl == playback and client.screen == "battle")
+                assert(view().battle.elapsed_ms == position and playback.paused)
+                resumed_final_battle = true
+            end
             tap(BATTLE .. "BtnSkipHit")
+            if final_battle then
+                assert(view().settlement.ended and client.completed_battles == count + 1 and client.last_completed_run)
+                checked("lobby_resume_final_battle")
+            end
         else
             hidden(OVERLAY .. "ScrimHit")
         end
@@ -785,6 +818,7 @@ local function play_mode(new_context, mode, lobby_hit)
     end
     assert(view().settlement.ended and client.last_completed_run and client.last_completed_run.mode == mode,
         "player inputs must reach a terminal match")
+    assert(resumed_final_battle, "the native flow must resume the original playback before the final settlement")
     text(SETTLEMENT .. "ResultTitle")
     assert(text(SETTLEMENT .. "BtnNextRoundLabel") == "再来一局")
     if mode == "solo_room" then
@@ -799,6 +833,18 @@ local function play_mode(new_context, mode, lobby_hit)
         tap(OVERLAY .. "BtnCloseHit")
     end
     settlement_confirmation(true)
+    local terminal_count, final_run = client.completed_battles, client.last_completed_run
+    tap(SETTLEMENT .. "BtnReplayHit")
+    wait_playback()
+    assert(view().is_replaying_battle and not view().can_continue)
+    tap(HUD .. "BtnLobbyHit")
+    hidden("Stage2/BattleMenu/BtnMatchAbandonHit")
+    tap("Stage2/BattleMenu/BtnBattleLobbyHit")
+    assert(text(OVERLAY .. "GuideBody"):find("本局已结束", 1, true))
+    tap(OVERLAY .. "BtnCloseHit")
+    tap(BATTLE .. "BtnSkipHit")
+    assert(view().settlement.ended and client.completed_battles == terminal_count and client.last_completed_run == final_run)
+    checked("terminal_replay_unresumable")
     if mode == "arena" then
         return_prompt()
         press_action("BtnConfirmHit", "OverlayPlate6")

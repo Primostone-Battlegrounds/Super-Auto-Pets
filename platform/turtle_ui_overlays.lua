@@ -41,6 +41,7 @@ local EXIT_MULTI_TEXT = "当前为多人房间，直接结束关卡会影响其�
     .. "• 手机或平板端：点击左上角菜单图标，选择「退出奇域」"
 local CONFIRM_LOBBY_TEXT = "当前对局进度已自动保留，随时可在大厅点击本模式回到本轮。\n确定要返回大厅吗？"
 local CONFIRM_LOBBY_ENDED_TEXT = "本局已结束，返回大厅后可开启新一局（返回前仍可点击「回看最后一战」）。\n确定要返回大厅吗？"
+local CONFIRM_LOBBY_FINAL_REPLAY_TEXT = "本局已结束，返回大厅后可开启新一局。\n确定要返回大厅吗？"
 
 local AUDIO_MODE_LABELS = {
     all = "音频：全开（音乐+音效）",
@@ -1942,9 +1943,12 @@ function M.render_overlays(stage, vm, standings_open, online_lb)
         return "abandon", abandon
     elseif show_confirm then
         local ended_settle = vm.screen == "settlement" and vm.settlement and vm.settlement.ended == true
+        local final_replay = vm.solo_presentation and vm.screen == "battle" and vm.is_replaying_battle
+            and vm.settlement and vm.settlement.ended == true and not vm.can_continue
         ov:GetChild("ModalTitle").text = "返回大厅"
-        gb.text = ended_settle and CONFIRM_LOBBY_ENDED_TEXT or CONFIRM_LOBBY_TEXT
-        close_lbl.text = ended_settle and "留在结算" or "继续游玩"
+        gb.text = ended_settle and CONFIRM_LOBBY_ENDED_TEXT
+            or final_replay and CONFIRM_LOBBY_FINAL_REPLAY_TEXT or CONFIRM_LOBBY_TEXT
+        close_lbl.text = ended_settle and "留在结算" or final_replay and "继续回看" or "继续游玩"
         if confirm_lbl then confirm_lbl.text = "返回大厅" end
         return "lobby"
     elseif show_solo_exit then

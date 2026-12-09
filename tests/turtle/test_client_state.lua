@@ -1574,6 +1574,55 @@ function tests.lobby_naming_resumes_but_terminal_settlement_does_not()
     end
 end
 
+function tests.lobby_preserves_final_original_battle_until_settlement()
+    local adapter = require("turtle_session_adapter")
+    for _, mode in ipairs({"solo_room", "arena"}) do
+        for _, abandon in ipairs({false, true}) do
+            local c = client_mod.new({friend_duel = false, seed = 7, auto_enter_settlement = false})
+            assert(c:start_mode(mode) and c:buy_pet(1))
+            for round = 1, 5 do
+                assert(c:submit_turn() and c.screen == "battle" and c.battle_ctrl.round == round)
+                if round < 5 then assert(c:skip_battle() and not c.last_settlement.ended and c:next_round()) end
+            end
+            if mode == "solo_room" then
+                local eliminated = adapter.room_snapshot(c.session)
+                assert(eliminated.phase == "settlement" and eliminated.active == false,
+                    "the room must already know the elimination before the client presents it")
+            else
+                assert(c.session.run.phase == "battle" and c.session.run.lives == 1 and c.session.run.battle.outcome == "loss")
+            end
+            local session, playback = c.session, c.battle_ctrl
+            assert(not playback.finished and not c.last_settlement and not c.last_completed_run)
+            assert(c:can_continue() and c:open_abandon() and c:close_abandon())
+            assert(c:replay_battle() and c:can_continue(), "restarting the original playback still has an unsettled result")
+            assert(c:return_to_lobby() and c:view_model().lobby.active_mode == mode and c:solo_mode_action(mode) == "resume")
+            assert(c:continue_match() and c.screen == "battle" and c.session == session and c.battle_ctrl == playback)
+            for _ = 1, 10 do
+                if playback.finished then break end
+                c:update(10)
+            end
+            assert(playback.finished and c.screen == "battle" and not c.last_settlement)
+            assert(c:return_to_lobby() and c:solo_mode_action(mode) == "resume")
+            assert(c:continue_match() and c.screen == "battle" and c.battle_ctrl == playback and playback.finished)
+            assert(c:open_abandon())
+            if abandon then
+                assert(c:confirm_solo_abandon(c.confirm_abandon))
+                assert(not c.session and c.screen == "lobby" and not c:can_continue() and c.completed_battles == 4)
+                assert(c:solo_mode_action(mode) == "start")
+            else
+                assert(c:close_abandon() and c:enter_settlement())
+                assert(c.last_settlement.ended and c.completed_battles == 5 and c.last_completed_run.rounds == 5)
+                assert(not c:can_continue() and not c:open_abandon())
+                assert(c:replay_battle() and c.is_replaying_battle and not c:can_continue() and not c:open_abandon())
+                assert(c:skip_battle() and c.completed_battles == 5 and c.last_completed_run.rounds == 5)
+                assert(c:replay_battle() and c:return_to_lobby())
+                assert(not c:view_model().lobby.active_mode and c:solo_mode_action(mode) == "start")
+                blocked("no_active_match", c:continue_match())
+            end
+        end
+    end
+end
+
 local names = {}
 for name in pairs(tests) do names[#names + 1] = name end
 table.sort(names)
