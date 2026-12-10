@@ -457,7 +457,6 @@ local function play_mode(new_context, mode, lobby_hit)
             end
         end
         for i, food in ipairs(ped.foods) do
-            visible(CODEX_GRID .. "FoodIcon" .. i)
             local selection = selected("FoodHit" .. i, food.entry)
             local effect = text(CODEX_GRID .. "DetailSkills")
             assert(selection.selectedFood.entry.id == food.entry.id and not effect:find("等级 1：", 1, true))

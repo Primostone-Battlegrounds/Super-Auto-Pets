@@ -13,7 +13,7 @@ export const petpediaCaptureTags = [
 
 export async function verifyPetpediaRoutes({
   tabs, grid, click, painted, checkPaint, checked, capture, findControl, findControlOptional, readScreenshot, screenRect,
-  assertBlocked,
+  assertBlocked, readPaint,
 }) {
   const plain = text => text.replace(/^<b>([\s\S]*)<\/b>$/u, '$1');
   const catalogText = role => {
@@ -30,7 +30,6 @@ export async function verifyPetpediaRoutes({
   const checkHidden = role => assert.equal(painted(role), null, 'stale painted control: ' + role);
   const checkSlotHidden = (kind, slot) => {
     checkHidden(grid + kind + 'Label' + slot);
-    if (kind === 'Food') checkHidden(grid + 'FoodIcon' + slot);
     const path = grid + kind + 'Hit' + slot;
     const hit = findControlOptional(path);
     assert.ok(hit && !hit.visible && !hit.active, 'empty slot must be hidden and inactive: ' + path);
@@ -60,6 +59,21 @@ export async function verifyPetpediaRoutes({
     && inner.bottom >= outer.bottom && inner.top <= outer.top;
   const unique = values => new Set(values).size === values.length;
   const slots = (count, read) => Array.from({ length: count }, (_, index) => read(index + 1));
+  const foodPortraitRoles = [
+    ...slots(13, i => `Stage/PortraitPool/Slot${i}/Layer1`),
+    ...slots(44, i => `Stage/ShopFront/Tooltip/PreviewPortrait/Layer${i}`),
+    'Stage2/ShopDetail/Layer1',
+  ];
+  const checkFoodPortraits = foodCount => {
+    const current = readPaint();
+    const candidates = foodPortraitRoles.filter(role => current(role)).map(role => ({ role, ...bounds(role) }));
+    for (let i = 1; i <= 5; i++) {
+      const tile = rect('Food', i);
+      const art = candidates.find(({ cx, cy }) => cx > tile.left && cx < tile.right && cy > tile.bottom && cy < tile.top);
+      assert.equal(art !== undefined, i <= foodCount, `food slot ${i} paint did not match current tier`);
+      if (art) checkPaint(art.role);
+    }
+  };
   const rgb = hex => Number.parseInt(hex.slice(1), 16);
   const diePixels = (shot, role, tier) => checkShelfDiePixels(shot, role, tier, { findControl, screenRect, readScreenshot },
     { scaled: true });
@@ -117,6 +131,7 @@ export async function verifyPetpediaRoutes({
 
   for (const field of ['CountBadge', 'TabAllHit', 'TabFoodsHit']) checkAbsent(tabs + field);
   checkAbsent(tabs + 'Section7Dice');
+  for (let i = 1; i <= 5; i++) checkAbsent(grid + 'FoodIcon' + i);
   for (const field of ['Lv1Hit', 'Lv2Hit', 'Lv3Hit', 'BtnPrevPageHit', 'BtnNextPageHit', 'PageInfo']) checkAbsent(grid + field);
 
   for (const [index, foodCount] of foodCounts.entries()) {
@@ -152,11 +167,11 @@ export async function verifyPetpediaRoutes({
         assert.ok(inside(food, foodPanel), 'food hits must stay within the food panel');
         assert.equal(below.cx, food.cx);
         assert.ok(below.bottom > food.top, 'the food row must follow the pet rows');
-        checkPaint(grid + 'FoodIcon' + column);
       } else {
         checkSlotHidden('Food', column);
       }
     }
+    checkFoodPortraits(foodCount);
     for (const [slot, name] of pets.entries()) {
       click(grid + 'CardHit' + (slot + 1));
       assert.equal(detail('Header'), name);

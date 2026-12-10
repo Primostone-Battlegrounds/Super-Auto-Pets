@@ -253,6 +253,11 @@ if arg and arg[1] == "--strict-host" then
 
     local faults = require("tests.native.turtle-native-faults")
     local scenario = arg[2]
+    if scenario == nil or scenario == "--asset-consistency" then
+        package.path = "platform/?.lua;" .. package.path
+        require("tests.native.turtle-asset-consistency")(new_context, scenario and json)
+        if scenario then return end
+    end
     if scenario == "--metrics" then
         print(_VERSION .. " strict Turtle metrics " .. json(faults.measure(new_context)))
         return
