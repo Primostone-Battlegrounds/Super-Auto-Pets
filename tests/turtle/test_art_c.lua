@@ -36,22 +36,25 @@ local found, art = pcall(require, "autopets.art_turtle_items")
 assert(found, "Turtle item art failed to load: " .. tostring(art))
 assert(type(art) == "table", "Turtle item art must return a table")
 
-local function dense_length(array, label)
+local function dense_length(array, label, perk)
     assert(type(array) == "table", label .. ": expected array")
     local length = #array
     local count = 0
     for key in pairs(array) do
-        assert(math.type(key) == "integer" and key >= 1 and key <= length,
-            label .. ": unexpected array key " .. tostring(key))
-        count = count + 1
+        if not (perk and key == "badge") then
+            assert(math.type(key) == "integer" and key >= 1 and key <= length,
+                label .. ": unexpected array key " .. tostring(key))
+            count = count + 1
+        end
     end
     assert(count == length, label .. ": sparse array")
     return length
 end
 
 local signatures = {}
-local function check_asset(layers, label, min_layers, max_layers, swatches)
-    local count = dense_length(layers, label)
+local function check_asset(layers, label, min_layers, max_layers, swatches, perk)
+    if perk then assert(math.type(layers.badge) == "integer" and layers.badge > 0, label .. " badge missing") end
+    local count = dense_length(layers, label, perk)
     assert(count >= min_layers and count <= max_layers, label .. ": invalid layer count " .. count)
     local colours, geometry = {}, {}
     local colour_count = 0
@@ -109,7 +112,7 @@ for _, kind in ipairs({"food", "perk"}) do
         count = count + 1
     end
     for id, swatches in pairs(expected[kind]) do
-        check_asset(assets[id], kind .. "." .. id, mins[kind], limits[kind], swatches)
+        check_asset(assets[id], kind .. "." .. id, mins[kind], limits[kind], swatches, kind == "perk")
     end
     assert(count == counts[kind], kind .. ": incorrect catalog size")
 end

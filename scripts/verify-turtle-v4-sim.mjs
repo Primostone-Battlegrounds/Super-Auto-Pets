@@ -941,7 +941,7 @@ async function verifySingleRootModes() {
       useView('petpedia');
       assert.equal(readText(tabs + 'Heading'), '乌龟包图鉴');
       await verifyPetpediaRoutes({ tabs, grid, click, painted, checkPaint, checked, capture,
-        findControl, findControlOptional, readScreenshot, screenRect, assertBlocked });
+        findControl, findControlOptional, readScreenshot, screenRect, assertBlocked, readPaint });
       checked('petpedia', tabs + 'Heading', grid + 'DetailHeader');
 
       click(tabs + 'BtnCloseHit');

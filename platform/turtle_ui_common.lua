@@ -1,6 +1,7 @@
 -- Shared visual helpers, 9-slice plate setup, strict Best-Fit 13-slot PortraitPool (11x44L + 2x20L),
 -- SSOT warm FFT-verified SFX catalog delegation, and unified 2-voice natural-tail audio arbiter.
 local portrait_renderer = require("turtle_portrait_renderer")
+local art_catalog = require("autopets.art_turtle")
 local petpedia = require("turtle_petpedia")
 local audio_catalog = require("autopets.audio_catalog")
 
@@ -178,10 +179,11 @@ M.THEME = {
     tip_preview_desc = "#374151",
 }
 
-M.PERK_ICON_ID = {
-    honey = 111047, garlic = 111019, meat_bone = 111015, melon = 103069, chili = 103068,
-    steak = 105205, mushroom = 111003, peanut = 111029, coconut = 103070, cake = 105070, bread = 111023,
-}
+function M.perk_badge(id, pool)
+    local lookup = pool and pool.lookup or art_catalog.get
+    local layers = id and lookup(id, "perk")
+    return layers and layers.badge or nil
+end
 
 M.ICON_ID = {
     rect = 100001,
@@ -1075,23 +1077,7 @@ function M.make_sticker_lookup(art)
     end
 end
 
--- Complete, visually-designed 12-layer faint/knockout spirit portrait (canvas=100, v5, <= 20L).
--- Used ONLY for concurrent overflow exiting ghosts when all 44L slots are occupied by live actors
--- (never truncates ordinary 44L animal art).
-M.EXIT_GHOST_LAYERS = setmetatable({
-    {106056,   0,   2, 92, 92, 255, 229, 152,   0, 120, 1, 1, "basic"},
-    {100002,   0,   4, 62, 66,  59,  30,  14,   0, 220},
-    {100003,   0, -28, 48, 28,  59,  30,  14, 180, 220},
-    {100002,   0,   4, 54, 58, 255, 253, 245,   0, 245},
-    {100003,   0, -26, 40, 24, 255, 253, 245, 180, 245},
-    {100002, -13,   0, 11,  8, 245, 150, 168,   0, 165},
-    {100002,  13,   0, 11,  8, 245, 150, 168,   0, 165},
-    {106084, -10,   9, 13, 10,  59,  30,  14,  90, 245, 1, 1, "basic"},
-    {106084,  10,   9, 13, 10,  59,  30,  14,  90, 245, 1, 1, "basic"},
-    {100002,   0,  -3,  7,  8,  90,  52,  34,   0, 220},
-    {100004, -28,  30, 18, 18, 255, 214,  94,  18, 245},
-    {100005,  30,  24, 15, 15, 255, 253, 245, -20, 245},
-}, {__index = {canvas = 100, v5 = true, no_auto_rim = true}})
+M.EXIT_GHOST_LAYERS = art_catalog.exit_ghost
 
 local function new_pool_stats()
     return {
@@ -1243,9 +1229,11 @@ function M.new_portrait_pool(stage, art)
 
     function pool.place(tag, art_id, art_kind, x, y, opts)
         opts = opts or {}
-        if not art_id and not opts.layers then return nil end
         local layers = opts.layers or lookup(art_id, art_kind)
-        if type(layers) ~= "table" or #layers == 0 then return nil end
+        if type(layers) ~= "table" or #layers == 0 then
+            if opts.strict == true then error("missing portrait art for " .. tostring(tag), 2) end
+            return nil
+        end
         local need_layers = #layers
         local is_exit = opts.allow_exit_fallback == true
         local use_layers = opts.layers
@@ -1344,10 +1332,27 @@ function M.new_portrait_pool(stage, art)
     end
 
     function pool.render_preview(art_id, art_kind, opts)
-        if preview_bound and art_id then return render_detail_portrait("TooltipPreview", art_id, art_kind, opts) end
+        if preview_bound and (art_id or opts and opts.layers) then
+            return render_detail_portrait("TooltipPreview", art_id, art_kind, opts)
+        end
         if preview_bound then renderer.clear_slot("TooltipPreview") end
         return false
     end
+
+    -- BEGIN SOLO SINGLE ROOT
+    local strip
+    function pool.render_preview_strip(left, right, left_x, right_x, y, scale)
+        if not strip or strip.left ~= left or strip.right ~= right or strip.left_x ~= left_x
+            or strip.right_x ~= right_x or strip.y ~= y or strip.scale ~= scale then
+            local layers = {}
+            portrait_renderer.append_layers(layers, left, left_x, y, scale)
+            if right then portrait_renderer.append_layers(layers, right, right_x, y, scale) end
+            strip = {left = left, right = right, left_x = left_x, right_x = right_x, y = y, scale = scale, layers = layers}
+        end
+        assert(pool.render_preview(nil, nil, {x = 0, y = 0, scale = 1, layers = strip.layers}),
+            "catalog food row requires TooltipPreview layers")
+    end
+    -- END SOLO SINGLE ROOT
 
     function pool.render_subject(holder, art_id, art_kind, opts)
         if not holder or not art_id then
@@ -1392,9 +1397,23 @@ local C_PREVIEW_PERK_BG = M.hex(M.THEME.parchment_green, 255)
 local C_PREVIEW_INK = M.hex(M.THEME.ink, 255)
 local C_PREVIEW_MUTED = M.hex(M.THEME.ink_muted, 255)
 
-local function preview_left(opts, width)
-    return (opts.x or 0) - width / 2
+local PREVIEW_ICON_STYLE = {
+    emblem = {size = 36, x = 0, compact_y = 4, y = 8, color = C_STAR_GOLD},
+    token = {size = 22, x = 22, compact_y = 12, y = 22, color = C_WHITE},
+}
+local function render_preview_icon(pico, pool, preview, portrait_x, cy, compact)
+    if not pico then return end
+    local kind = preview.kind
+    local image = kind == "emblem" and preview.emblem_id or kind == "token" and M.perk_badge(preview.perk_id, pool)
+    M.set_img_vis(pico, not not image)
+    if not image then return end
+    local style = PREVIEW_ICON_STYLE[kind]
+    if pico.SetImage and Enum and Enum.ImageSource then pico:SetImage(Enum.ImageSource.StaticReference, image) end
+    pico:SetAnchoredPosition(portrait_x + style.x, cy + (compact and style.compact_y or style.y))
+    if pico.SetSizeDelta then pico:SetSizeDelta(style.size, style.size) end
+    pico.imageColor = style.color
 end
+
 function M.render_tooltip_preview(tip_box, pool, preview, opts)
     if not tip_box then return false end
     opts = opts or {}
@@ -1409,19 +1428,19 @@ function M.render_tooltip_preview(tip_box, pool, preview, opts)
 
     if not preview then
         if not compact then M.set_img_vis(bg, false) end
-        M.set_img_vis(port, false)
+        if not opts.keep_portrait then M.set_img_vis(port, false) end
         M.set_img_vis(pico, false)
         M.set_img_vis(af, false); M.set_img_vis(av, false)
         M.set_img_vis(hf, false); M.set_img_vis(hv, false)
         M.set_img_vis(nm, false); M.set_img_vis(ds, false)
-        if pool and type(pool.clear_preview) == "function" then pool.clear_preview() end
+        if not opts.keep_portrait and pool and type(pool.clear_preview) == "function" then pool.clear_preview() end
         return false
     end
 
     local card_w = opts.width or 376
     local card_h = opts.height or 84
     local cy = opts.y or -56
-    local left_x = preview_left(opts, card_w)
+    local left_x = (opts.x or 0) - card_w / 2
     local portrait_x = left_x + (opts.portrait_pad or (compact and 36 or 48))
     local text_pad = opts.text_pad or (compact and 66 or 98)
     local text_w = math.max(120, card_w - text_pad - 6)
@@ -1435,38 +1454,17 @@ function M.render_tooltip_preview(tip_box, pool, preview, opts)
         M.set_img_vis(bg, true)
     end
 
-    local rendered_art = false
     if preview.art_id and pool and type(pool.render_preview) == "function" then
         local sc = preview.art_kind == "food" and 1.32 or (preview.art_kind == "perk" and 1.22 or 1.34)
         local scale_mul = opts.scale_mul or (compact and 0.68 or 1)
-        rendered_art = pool.render_preview(preview.art_id, preview.art_kind, {
+        pool.render_preview(preview.art_id, preview.art_kind, {
             x = portrait_x, y = cy + (opts.portrait_dy or (compact and 4 or 8)), scale = sc * scale_mul,
         })
     elseif pool and type(pool.clear_preview) == "function" then
         pool.clear_preview()
     end
 
-    if pico then
-        if preview.emblem_id and not rendered_art then
-            if pico.SetImage and Enum and Enum.ImageSource then
-                pico:SetImage(Enum.ImageSource.StaticReference, preview.emblem_id)
-            end
-            pico:SetAnchoredPosition(portrait_x, cy + (compact and 4 or 8))
-            if pico.SetSizeDelta then pico:SetSizeDelta(36, 36) end
-            pico.imageColor = C_STAR_GOLD
-            M.set_img_vis(pico, true)
-        elseif preview.perk_id and preview.kind == "token" and M.PERK_ICON_ID[preview.perk_id] then
-            if pico.SetImage and Enum and Enum.ImageSource then
-                pico:SetImage(Enum.ImageSource.StaticReference, M.PERK_ICON_ID[preview.perk_id])
-            end
-            pico:SetAnchoredPosition(portrait_x + 22, cy + (compact and 12 or 22))
-            if pico.SetSizeDelta then pico:SetSizeDelta(22, 22) end
-            pico.imageColor = C_WHITE
-            M.set_img_vis(pico, true)
-        else
-            M.set_img_vis(pico, false)
-        end
-    end
+    render_preview_icon(pico, pool, preview, portrait_x, cy, compact)
 
     local has_stats = preview.attack ~= nil and preview.health ~= nil
     if af and av and hf and hv then

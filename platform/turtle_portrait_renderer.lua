@@ -91,6 +91,23 @@ local function unpack_layer(layer)
         layer[13], layer[14] or 0, layer[15] or 0
 end
 
+local function layer_canvas(defs)
+    return (type(defs.canvas) == "number" and defs.canvas > 0) and defs.canvas or 44
+end
+
+-- Place several static portraits in one existing physical holder.
+function M.append_layers(out, defs, x, y, scale)
+    local canvas = layer_canvas(defs)
+    local effective = scale * (44 / canvas)
+    local v5 = defs.v5 == true or canvas ~= 44
+    for _, layer in ipairs(defs) do
+        local img, lx, ly, w, h, r, g, b, rot, a, sx, sy, kind, rx, ry = unpack_layer(layer)
+        if not kind and v5 and BORDER_DEFAULT_BASIC[img] then kind = "basic" end
+        out[#out + 1] = {img, x + lx * effective, y + ly * effective, w * effective, h * effective,
+            r, g, b, rot, a, sx, sy, kind, rx, ry}
+    end
+end
+
 local function resolve_layers(lookup, id, kind, explicit_layers)
     if explicit_layers ~= nil then return explicit_layers end
     if not id then return nil end
@@ -545,7 +562,7 @@ function M.new(opts)
                 self.last_error = msg
                 error(msg, 2)
             end
-            local canvas = (type(defs.canvas) == "number" and defs.canvas > 0) and defs.canvas or 44
+            local canvas = layer_canvas(defs)
             local eff_scale = scale * (44.0 / canvas)
             local is_v5 = defs.v5 == true or canvas ~= 44
 

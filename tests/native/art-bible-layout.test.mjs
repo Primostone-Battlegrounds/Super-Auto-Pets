@@ -841,9 +841,8 @@ test('The formal catalogue shares the widget budget across seven sections, ten p
   for (let i = 1; i <= 5; i++) {
     hit(grid + `FoodHit${i}`, true);
     assert.ok(turtleSoloControlPath(projection, 'petpedia', grid + `FoodLabel${i}`));
-    const icon = projection.nodes[grid + `FoodIcon${i}`];
-    assert.equal(icon?.kind, 'image');
-    assert.equal(icon.children, undefined, 'food slots are lightweight image widgets');
+    assert.equal(projection.nodes[grid + `FoodIcon${i}`], undefined,
+      'food portraits must use the retained layered controls');
   }
   for (const field of ['CountBadge', 'TabAllHit', 'TierDie0Hit']) {
     assert.equal(projection.nodes[tabs + field], undefined);

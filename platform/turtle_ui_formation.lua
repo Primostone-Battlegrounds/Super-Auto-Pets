@@ -1,5 +1,8 @@
 -- Shop team positions share the same input and UID addresses as the rules.
 local common = require("turtle_ui_common")
+-- BEGIN SOLO SINGLE ROOT
+local petpedia = require("turtle_petpedia")
+-- END SOLO SINGLE ROOT
 local M = {}
 local white = common.hex("#FFFFFF")
 local ink = "#161716"
@@ -153,10 +156,35 @@ function M.lift(stage, pool, drag, item, is_server, related)
     return true
 end
 
-local function render_perk(card, perk)
+-- BEGIN SOLO SINGLE ROOT
+local COMPENDIUM_FOOD_SCALE = 1.35
+function M.render_catalog_foods(stage, pool, foods, x, y, preview_holder)
+    for i = 1, math.min(2, #foods) do
+        local entry = foods[i].entry
+        pool.place("codex_card:" .. petpedia.compendiumEntryId(entry), entry.art_id, entry.art_kind,
+            x[i], y, {scale = COMPENDIUM_FOOD_SCALE, strict = true})
+    end
+    local third, fourth = foods[3], foods[4]
+    -- With the catalog open, shop and battle tooltip portraits are unused.
+    if third then
+        assert(preview_holder, "catalog food row requires TooltipPreview holder")
+        local function layers(item)
+            local entry = item.entry
+            return assert(pool.lookup(entry.art_id, entry.art_kind), "missing catalog portrait: " .. entry.id)
+        end
+        pool.render_preview_strip(layers(third), fourth and layers(fourth), x[3], x[4], y, COMPENDIUM_FOOD_SCALE)
+    end
+    local fifth = foods[5] and foods[5].entry
+    local subject = fifth and assert(opt(common.get_overlay_stage(stage), "ShopDetail"), "catalog food row requires ShopDetail")
+    pool.render_subject(subject, fifth and fifth.art_id, fifth and fifth.art_kind,
+        {x = x[5], y = y, scale = COMPENDIUM_FOOD_SCALE})
+end
+-- END SOLO SINGLE ROOT
+
+local function render_perk(card, perk, pool)
     local icon = opt(card, "PerkIcon")
     if not icon then return end
-    local id = common.PERK_ICON_ID[perk]
+    local id = common.perk_badge(perk, pool)
     if id then
         icon:SetImage(Enum.ImageSource.StaticReference, id)
         icon:SetAnchoredPosition(-38, 32)
@@ -203,11 +231,11 @@ function M.draw_level(node, unit, vm, y, width, height, bg, fg)
     ivis(node, true)
 end
 
-function M.render_team_badges(card, slot, vm, badges)
+function M.render_team_badges(card, slot, vm, badges, pool)
     local occupied = slot ~= nil and not slot.empty
     local lv = card:GetChild("LvPill")
     badges(card, occupied)
-    render_perk(card, occupied and slot.perk)
+    render_perk(card, occupied and slot.perk, pool)
     if occupied then
         M.draw_level(lv, slot, vm, 62, 104, 40, lv_bg, lv_gold)
         common.set_stat_val(card:GetChild("AtkVal"), slot.attack or 1)
@@ -217,10 +245,10 @@ function M.render_team_badges(card, slot, vm, badges)
     end
 end
 
-function M.render_drag_badges(stage, vm, drag, badges, restore)
+function M.render_drag_badges(stage, vm, drag, badges, restore, pool)
     if not drag or drag.kind ~= "team" then return end
     local card = stage:GetChild("TeamFront"):GetChild("Team" .. drag.index)
-    M.render_team_badges(card, restore and vm.shop.team_slots[drag.index] or nil, vm, badges)
+    M.render_team_badges(card, restore and vm.shop.team_slots[drag.index] or nil, vm, badges, pool)
 end
 
 function M.render_team(bases, team_front, pool, vm, food_offset, overlay_open, pad_style, badges)
@@ -241,7 +269,7 @@ function M.render_team(bases, team_front, pool, vm, food_offset, overlay_open, p
         M.set_pad_size(pad, vm, "team", pad_w, pad_h)
         ivis(pad, true)
         card:SetAnchoredPosition(x, ty); vis(card, true); card:GetChild("Hit"):SetActive(true)
-        M.render_team_badges(card, slot_vm, vm, badges)
+        M.render_team_badges(card, slot_vm, vm, badges, pool)
         if slot_vm and not slot_vm.empty then
             pool.place("team_" .. i, slot_vm.art_id, slot_vm.art_kind, x, ty + 8, {scale = 2.28, mirrored = false})
         elseif formal(vm) then

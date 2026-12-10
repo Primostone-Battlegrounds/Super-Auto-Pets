@@ -573,9 +573,8 @@ local function render_battle_huds(stage, battle_front, vm, bvm)
     end
 end
 
-local function apply_perk_icon(node, perk_id, x, y, shield_scale)
+local function apply_perk_icon(node, icon_id, x, y, shield_scale)
     if not node then return end
-    local icon_id = perk_id and common.PERK_ICON_ID and common.PERK_ICON_ID[perk_id] or nil
     if icon_id then
         local defending = shield_scale and shield_scale > 1.03
         node:SetImage(Enum.ImageSource.StaticReference, icon_id)
@@ -752,12 +751,13 @@ function M.render(stage, pool, vm, pet_index, idle_clock, allow_inspect)
                     local lv = is_enemy and card:GetChild("TopLeft") or card:GetChild("LvPill")
                     lv.fontSize, lv.minimumFontSize = 16, 16
                     formation.draw_level(lv, u, vm, 64, 94, 34, C_LV_BG, C_LV_GOLD)
+                    local perk_badge = common.perk_badge(u.perk, pool)
                     if is_enemy then
                         ivis(opt(card, "CoinIcon"), false)
                         ivis(card:GetChild("TopRight"), false)
-                        apply_perk_icon(opt(card, "FreezeIcon"), u.perk, 40, 34, pose.shieldScale)
+                        apply_perk_icon(opt(card, "FreezeIcon"), perk_badge, 40, 34, pose.shieldScale)
                     else
-                        apply_perk_icon(opt(card, "PerkIcon"), u.perk, -40, 34, pose.shieldScale)
+                        apply_perk_icon(opt(card, "PerkIcon"), perk_badge, -40, 34, pose.shieldScale)
                     end
                     show_stats(card, true); sync_battle_badges(card)
                     common.set_stat_val(card:GetChild("AtkVal"), u.attack or 0)

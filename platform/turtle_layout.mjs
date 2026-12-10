@@ -405,7 +405,7 @@ function makeTeamSlot(i, soloPresentation) {
       background: PALETTE.lvDarkBg, backgroundOpacity: 0.82,
       outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 0.95,
     }),
-    img('PerkIcon', [-38, 32], [26, 26], '#FFFFFF', IMG.perkHoney, { visible: false }),
+    img('PerkIcon', [-38, 32], [26, 26], '#FFFFFF', IMG.rect, { visible: false }),
     ...shopStatBadges('2', '3'),
     hit('Hit', [0, 0], [hw, hh]),
   ], { visible: false });
@@ -493,7 +493,7 @@ function buildShopFront(soloPresentation = false) {
     txt('TipCoinVal', [125, 53], [40, 26], '3', 15, PALETTE.battleInk, { ...tooltipField, align: 'left', minFontSize: 13, exactHeight: true }),
     txt('Body', [0, -10], [280, 46], '', 16, PALETTE.tipBodyInk, { ...tooltipField, align: 'centre', valign: 'top', lines: 3, minFontSize: 14 }),
     container('PreviewPortrait', [-104, -48], [68, 68], makePortraitLayers(44), { visible: false }),
-    img('PreviewPerkIcon', [-80, -28], [24, 24], '#FFFFFF', IMG.perkChili, { visible: false }),
+    img('PreviewPerkIcon', [-80, -28], [24, 24], '#FFFFFF', IMG.rect, { visible: false }),
     img('PreviewAtkFace', [-122, -82], [24, 24], PALETTE.atkShield, IMG.atkFist, { visible: false }),
     txt('PreviewAtkVal', [-122, -81], [34, 34], '1', 16, '#FFFDF5', {
       outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1, visible: false,
@@ -516,7 +516,7 @@ function buildShopFront(soloPresentation = false) {
     txt('TipCoinVal', [138, 51], [66, 26], '3', 14, PALETTE.inkText, { align: 'left', minFontSize: 13, exactHeight: true }),
     txt('Body', [28, 10], [278, 46], '', 16, PALETTE.inkMuted, { align: 'left', valign: 'top', lines: 3, minFontSize: 14 }),
     container('PreviewPortrait', [-140, -48], [68, 68], makePortraitLayers(44), { visible: false }),
-    img('PreviewPerkIcon', [-110, -28], [24, 24], '#FFFFFF', IMG.perkChili, { visible: false }),
+    img('PreviewPerkIcon', [-110, -28], [24, 24], '#FFFFFF', IMG.rect, { visible: false }),
     img('PreviewAtkFace', [-160, -82], [24, 24], PALETTE.atkShield, IMG.atkFist, { visible: false }),
     txt('PreviewAtkVal', [-160, -81], [34, 34], '1', 16, '#FFFDF5', {
       outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1, visible: false,
@@ -764,7 +764,6 @@ function buildSoloPetpediaFront() {
   for (const [col, x] of columnsX.entries()) {
     const i = col + 1;
     gridChildren.push(
-      img(`FoodIcon${i}`, [x, foodY + 11], [49, 49], '#FFFFFF', IMG.perkBread, hidden),
       txt(`FoodLabel${i}`, [x, foodY - 30], [158, 30], '', 17, PALETTE.creamText, { ...hidden, bold: true }),
       hit(`FoodHit${i}`, [x, foodY], [158, 98], hidden),
     );
