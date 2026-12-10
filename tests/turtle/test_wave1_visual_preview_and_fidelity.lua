@@ -987,6 +987,54 @@ do
     -- Returning to shop after Petpedia invalidates cache and repaints immediately
     ui_shop.refresh_tooltip(stage, pool, vm)
     assert(pos_writes > 2 and tip_box:GetChild("Paper").visible, "Shop tooltip repaints cleanly after Petpedia reuse")
+
+    -- Regression: battle cast card & battle inspect restore TooltipPreview after project(vm) calls pool.clear_preview()
+    local preview_slot = assert(pool.renderer.get_slot("TooltipPreview"), "TooltipPreview slot must be bound")
+    local preview_node = tip_box:GetChild("PreviewPortrait")
+    for _, automatic in ipairs({ true, false }) do
+        local label = automatic and "battle-cast" or "battle-inspect"
+        ui_shop.render_battle_tooltip(stage, pool, rooster_unit, 0, idx, { rooster_unit }, automatic)
+        assert(preview_slot.cur_vis == true and preview_slot.active_count > 0 and preview_slot.species_key ~= false,
+            label .. ": initial render must populate TooltipPreview")
+        assert(preview_node.visible, label .. ": PreviewPortrait must be visible initially")
+        pool.clear_preview()
+        assert(preview_slot.cur_vis == false and preview_slot.active_count == 0 and preview_slot.species_key == false,
+            label .. ": pool.clear_preview() clears TooltipPreview")
+        local writes_before = pos_writes
+        ui_shop.render_battle_tooltip(stage, pool, rooster_unit, 0, idx, { rooster_unit }, automatic)
+        assert(pos_writes > writes_before, label .. ": render_battle_tooltip must repaint after clear_preview()")
+        assert(preview_slot.cur_vis == true and preview_slot.active_count > 0 and preview_slot.species_key ~= false,
+            label .. ": TooltipPreview portrait must recover after clear_preview()")
+        assert(preview_node.visible, label .. ": PreviewPortrait must recover visible after clear_preview()")
+    end
+
+    -- Regression: shop tooltip with preview hits cache when untouched, and recovers after external clear_preview()
+    local preview_vm = { shop = { tooltip_target = { kind = "team", index = 1 }, tooltip_mode = "near", tooltip = rooster } }
+    ui_shop.refresh_tooltip(stage, pool, preview_vm)
+    assert(preview_slot.cur_vis == true and preview_slot.active_count > 0 and preview_slot.species_key ~= false,
+        "shop-preview: initial render populates TooltipPreview")
+    local shop_writes = pos_writes
+    ui_shop.refresh_tooltip(stage, pool, preview_vm)
+    eq(pos_writes, shop_writes, "shop-preview: unchanged refresh_tooltip still hits render cache")
+    pool.clear_preview()
+    assert(preview_slot.cur_vis == false and preview_slot.active_count == 0 and preview_slot.species_key == false,
+        "shop-preview: external clear_preview() clears TooltipPreview")
+    ui_shop.refresh_tooltip(stage, pool, preview_vm)
+    assert(pos_writes > shop_writes, "shop-preview: refresh_tooltip must invalidate cache after external clear_preview()")
+    assert(preview_slot.cur_vis == true and preview_slot.active_count > 0 and preview_slot.species_key ~= false,
+        "shop-preview: TooltipPreview portrait must recover after external clear_preview()")
+    assert(preview_node.visible, "shop-preview: PreviewPortrait must recover visible after external clear_preview()")
+
+    -- Hardening: render_key distinguishes main_x, inline_tier, preview_x, and battle_tip mode
+    local k_base = tooltip_layout.render_key(pool, rooster, 0, 100, 300, 180, "body", "prev", 0, false, nil, false)
+    assert(k_base.sig ~= tooltip_layout.render_key(pool, rooster, 0, 100, 300, 180, "body", "prev", -150, false, nil, false).sig,
+        "render_key must distinguish main_x")
+    assert(k_base.sig ~= tooltip_layout.render_key(pool, rooster, 0, 100, 300, 180, "body", "prev", 0, true, nil, false).sig,
+        "render_key must distinguish inline_tier")
+    assert(k_base.sig ~= tooltip_layout.render_key(pool, rooster, 0, 100, 300, 180, "body", "prev", 0, false, 150, false).sig,
+        "render_key must distinguish preview_x")
+    assert(k_base.sig ~= tooltip_layout.render_key(pool, rooster, 0, 100, 300, 180, "body", "prev", 0, false, nil, true).sig,
+        "render_key must distinguish battle_tip mode")
 end
 
 print("wave1 visual preview & fidelity tests passed (" .. _VERSION .. ")")

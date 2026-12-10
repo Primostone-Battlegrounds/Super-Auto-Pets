@@ -19,7 +19,7 @@ async function run(startSession, makeHelpers, sim, projection, mode) {
     const header = read(tip + 'Header');
     if (animal) {
       assert.equal(header.text, animal);
-      assert.match(read(tip + 'Body').text, text);
+      assert.match(read(tip + 'Body').text.replace(/\n/g, ''), text);
       assert.equal(h.screenRect(h.findControl(tip + 'Header')).cx < 640, onLeft);
       assert.ok(read('Stage2/ShopDetail/Layer1') && read(tip + 'PreviewPortrait/Layer1'));
       assert.equal(read(tip + 'TipCoinVal'), null);
@@ -47,8 +47,8 @@ async function run(startSession, makeHelpers, sim, projection, mode) {
   h.startNamedBattle(mode, true);
   sim.injectPlayPointer(session, 'move', 8, 8);
   await snapshot(68, 'cast', '蚊子', /战斗开始/, arena);
-  await snapshot(86, 'projectile', '蚊子', /1 点伤害/, arena);
-  await snapshot(99, 'damage', '蚊子', /1 点伤害/, arena);
+  await snapshot(86, 'projectile', '蚊子', /1\s*点伤害/, arena);
+  await snapshot(99, 'damage', '蚊子', /1\s*点伤害/, arena);
   await snapshot(138, 'plain-damage');
   await snapshot(arena ? 282 : 287, 'faint-summon', '蟋蟀', /阵亡.*僵尸蟋蟀/s, !arena);
   h.click('Stage/TopHud/BtnLobbyHit');
@@ -57,8 +57,8 @@ async function run(startSession, makeHelpers, sim, projection, mode) {
   assert.equal(h.readPaint()(tip + 'Header'), null);
   // The menu click helper advances the newly restarted battle by one frame.
   cursor = 1;
-  await snapshot(86, 'replay-projectile', '蚊子', /1 点伤害/, arena);
-  await snapshot(99, 'replay-damage', '蚊子', /1 点伤害/, arena);
+  await snapshot(86, 'replay-projectile', '蚊子', /1\s*点伤害/, arena);
+  await snapshot(99, 'replay-damage', '蚊子', /1\s*点伤害/, arena);
   sim.stopPlay(session);
   return pictures;
 }

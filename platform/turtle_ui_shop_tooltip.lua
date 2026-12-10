@@ -180,7 +180,22 @@ function M.invalidate(tip_box)
     if tip_box then render_cache[tip_box] = nil end
 end
 
-function M.render_key(pool, tip, x, y, width, height, body_text, preview_text)
+local function slot_state(pool, name)
+    local get_slot = pool and pool.renderer and pool.renderer.get_slot
+    local slot = get_slot and get_slot(name)
+    if not slot then return nil end
+    return table.concat({
+        tostring(slot.holder), tostring(slot.species_key), tostring(slot.cur_vis),
+        tostring(slot.base_x), tostring(slot.base_y), tostring(slot.mirrored),
+    }, "|")
+end
+
+local function slots_unchanged(prev, pool)
+    if prev.preview_state ~= slot_state(pool, "TooltipPreview") then return false end
+    return not prev.owns_subject or prev.subject_state == slot_state(pool, "ShopSubject")
+end
+
+function M.render_key(pool, tip, x, y, width, height, body_text, preview_text, main_x, inline_tier, preview_x, is_battle)
     if not tip or not x then return nil end
     local p = tip.preview
     local pkey = p and table.concat({
@@ -190,8 +205,10 @@ function M.render_key(pool, tip, x, y, width, height, body_text, preview_text)
     }, "|") or "-"
     return {
         pool = pool,
+        owns_subject = not tip.show_held_portrait or p ~= nil,
         sig = table.concat({
             tostring(x), tostring(y), tostring(width), tostring(height),
+            tostring(main_x), tostring(inline_tier == true), tostring(preview_x), tostring(is_battle == true),
             tostring(tip.name), tostring(tip.kind), tostring(tip.tier), tostring(tip.level),
             tostring(tip.entry_kind), tostring(tip.generated), tostring(tip.rare),
             tostring(tip.cost), tostring(tip.sell_value), tostring(tip.attack), tostring(tip.health),
@@ -204,13 +221,19 @@ end
 function M.is_cached(tip_box, key, body_text)
     local prev = key and tip_box and render_cache[tip_box]
     if not prev or prev.sig ~= key.sig or prev.pool ~= key.pool or not tip_box.visible then return false end
+    if not slots_unchanged(prev, key.pool) then return false end
     local body = common.opt_child(tip_box, "Body")
     local paper = common.opt_child(tip_box, "Paper")
     return body ~= nil and body.visible and body.text == body_text and (not paper or paper.visible)
 end
 
 function M.mark_cached(tip_box, key)
-    if tip_box then render_cache[tip_box] = key end
+    if not tip_box then return end
+    if key then
+        key.preview_state = slot_state(key.pool, "TooltipPreview")
+        key.subject_state = key.owns_subject and slot_state(key.pool, "ShopSubject") or nil
+    end
+    render_cache[tip_box] = key
 end
 
 function M.render_petpedia_preview(tip_box, pool, preview, bg_color, name_color, desc_color)

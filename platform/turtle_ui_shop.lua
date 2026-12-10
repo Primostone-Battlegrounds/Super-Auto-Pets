@@ -637,7 +637,7 @@ local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset
                 height, body_h, preview_desc_h, has_preview)
             if columns then width, preview_x = tc.w * 2, -main_x end
         end
-        cache_key = tooltip_layout.render_key(pool, tip, x, y, width, height, body_text, preview_text)
+        cache_key = tooltip_layout.render_key(pool, tip, x, y, width, height, body_text, preview_text, main_x, inline_tier, preview_x, battle_tip ~= nil)
         if tooltip_layout.is_cached(tip_box, cache_key, body_text) then return end
     end
     -- END SOLO SINGLE ROOT
@@ -794,9 +794,9 @@ end
 
 -- BEGIN SOLO SINGLE ROOT
 function M.render_battle_tooltip(stage, pool, unit, x, pet_index, allies, automatic)
-    local sf = opt(stage, "ShopFront")
+    local sf, tip = opt(stage, "ShopFront"), nil
     if not sf then return end
-    local tip
+    tooltip_layout.invalidate(opt(sf, "Tooltip"))
     if unit then
         local has_same, max_other_hp = false, 0
         for _, ally in ipairs(allies or {}) do
