@@ -56,7 +56,7 @@ export async function captureRoundThreeTeamTooltips(startSession, makeHelpers, s
     for (let i = 1; i <= 4; i++) checkPaint(`Stage/TeamFront/Team${i}/AtkVal`);
     assert.equal(readPaint()('Stage/TeamFront/Team5/AtkVal'), null);
     for (const [slot, species, tag, effect] of [
-      [2, '蚂蚁', 'ant', /阵亡.*随机一名友军.*攻\+1 命\+1/u],
+      [2, '蚂蚁', 'ant', /阵亡.*随机一名友军.*攻\+1\s+命\+1/su],
       [3, '蚊子', 'mosquito', /战斗开始|开战/u],
     ]) {
       const hit = findControl(team(slot));
@@ -132,7 +132,7 @@ export async function captureRoundThreeTeamTooltips(startSession, makeHelpers, s
       click(team(2));
       assert.equal(checkPaint(tip + 'Header').text, '蚂蚁');
       assert.equal(checkPaint(tip + 'TipCoinVal').text, '+1');
-      assert.match(checkPaint(tip + 'Body').text, /阵亡.*攻\+1 命\+1/u);
+      assert.match(checkPaint(tip + 'Body').text, /阵亡.*攻\+1\s+命\+1/su);
     }
     simSession.stopPlay(session);
   }

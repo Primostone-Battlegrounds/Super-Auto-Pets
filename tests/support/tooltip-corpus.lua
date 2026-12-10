@@ -28,7 +28,8 @@ local function check_shop_shapes(stage, kind, tip)
             if mode == "dock" then
                 assert(left > coords.shop_team_x[1] + coords.shop_team_hit_w / 2, label)
             else
-                assert(x + main_x == source, label)
+                local side_dock = kind == "team" and left > coords.shop_team_x[1] + coords.shop_team_hit_w / 2
+                assert(x + main_x == source or side_dock, label)
                 if kind ~= "team" then
                     assert(bot == coords.shop_shelf_y + coords.shop_offer_hit_h / 2 + 4, label)
                 end
@@ -68,7 +69,8 @@ return function(app, stage, pool)
         assert(card:GetChild("PreviewName").visible == (expected.preview ~= nil), scenario)
         assert(card:GetChild("PreviewDesc").visible == (expected.preview ~= nil), scenario)
         if expected.preview then
-            assert(card:GetChild("PreviewDesc").text == petpedia.normalize_stat_text(expected.preview.desc or ""), scenario)
+            local raw = petpedia.normalize_stat_text(expected.preview.desc or "")
+            assert(card:GetChild("PreviewDesc").text:gsub("%s+", "") == raw:gsub("%s+", ""), scenario)
         end
         assert(card:GetChild("Body").visible and card:GetChild("Body").text ~= "", scenario)
         fields(scenario, card, {"Header", "TipTierVal", "TipCoinVal", "Body", "PreviewName", "PreviewDesc"})

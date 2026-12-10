@@ -3,6 +3,20 @@ local M = {}
 
 local viewport = require("turtle_ui_viewport")
 local SAFE_MARGIN, GAP, RIM = 8, 4, 3
+-- Conservative budgets calibrated against official Unity client (~17.0 CJK @ 280px/16px,
+-- ~21-22px line height, space-priority word wrap) so every explicit line fits with >=1 CJK margin.
+local BODY_COLS, BODY_LINE_H, BODY_PAD, BODY_MIN_H = 15.8, 23, 10, 33
+local PREVIEW_COLS, PREVIEW_LINE_H, PREVIEW_PAD, PREVIEW_MIN_H = 12.5, 21, 10, 48
+local ASCII_W, SPACE_W, MAX_WRAP_CACHE = 0.60, 0.40, 256
+local NO_START = {
+    ["，"] = true, ["。"] = true, ["、"] = true, ["："] = true, ["；"] = true,
+    ["！"] = true, ["？"] = true, ["）"] = true, ["》"] = true, ["】"] = true,
+    ["”"] = true, ["’"] = true, [")"] = true, ["·"] = true, ["→"] = true,
+}
+local NO_END = {["（"] = true, ["《"] = true, ["【"] = true, ["“"] = true, ["‘"] = true, ["("] = true}
+local PREFIX_BIND = {["★"] = true, ["攻"] = true, ["命"] = true, ["×"] = true}
+local wrap_cache, wrap_cache_size = {}, 0
+local render_cache = setmetatable({}, {__mode = "k"})
 
 local function bounds(node)
     if not node or not node.GetAnchoredPosition or not node.GetSizeDelta then return end
@@ -17,29 +31,240 @@ local function action_top(c)
         top(c.shop_ctx_left), top(c.shop_ctx_right))
 end
 
-function M.rows(line, columns)
-    -- Count UTF-8 leading bytes. Restricted Lua hosts may omit the utf8 library.
-    local width = 0
-    for i = 1, #line do
-        local byte = line:byte(i)
-        if byte < 128 then width = width + 0.52
-        elseif byte >= 192 then width = width + 1 end
+local function is_atom_byte(b)
+    if not b then return false end
+    return (b >= 48 and b <= 57) or (b >= 65 and b <= 90) or (b >= 97 and b <= 122)
+        or b == 43 or b == 45 or b == 47 or b == 37 or b == 46
+end
+
+local function is_stat_follow(b)
+    return b ~= nil and ((b >= 48 and b <= 57) or b == 43 or b == 45)
+end
+
+local function utf8_step(s, i)
+    local b = s:byte(i)
+    if b < 128 then return i + 1, s:sub(i, i), b == 32 and SPACE_W or ASCII_W end
+    local len = b < 224 and 2 or (b < 240 and 3 or 4)
+    return i + len, s:sub(i, i + len - 1), 1.0
+end
+
+local function tokenize(line)
+    local tokens, i, n = {}, 1, #line
+    while i <= n do
+        local b = line:byte(i)
+        if b == 32 then
+            tokens[#tokens + 1] = {t = " ", w = SPACE_W, sp = true}
+            i = i + 1
+        elseif is_atom_byte(b) then
+            local j = i
+            while j <= n and is_atom_byte(line:byte(j)) do j = j + 1 end
+            tokens[#tokens + 1] = {t = line:sub(i, j - 1), w = (j - i) * ASCII_W}
+            i = j
+        else
+            local ni, ch, w = utf8_step(line, i)
+            if PREFIX_BIND[ch] and ni <= n and is_stat_follow(line:byte(ni)) then
+                local j = ni
+                while j <= n and is_atom_byte(line:byte(j)) do j = j + 1 end
+                tokens[#tokens + 1] = {t = line:sub(i, j - 1), w = w + (j - ni) * ASCII_W}
+                i = j
+            else
+                tokens[#tokens + 1] = {t = ch, w = w}
+                i = ni
+            end
+        end
     end
-    return math.max(1, math.ceil(width / columns))
+    return tokens
+end
+
+local function flush_tokens(cur, out)
+    while #cur > 0 and cur[#cur].sp do cur[#cur] = nil end
+    local parts = {}
+    for k = 1, #cur do parts[k] = cur[k].t end
+    out[#out + 1] = table.concat(parts)
+end
+
+local function carry_tokens(cur, tok)
+    local next_cur = {}
+    if NO_START[tok.t] and #cur > 1 and not cur[#cur].sp then
+        next_cur[#next_cur + 1] = table.remove(cur)
+    end
+    while #cur > 1 and NO_END[cur[#cur].t] do
+        table.insert(next_cur, 1, table.remove(cur))
+    end
+    if not tok.sp then next_cur[#next_cur + 1] = tok end
+    local w = 0
+    for k = 1, #next_cur do w = w + next_cur[k].w end
+    return next_cur, w
+end
+
+local function wrap_single(line, max_cols)
+    local tokens, out, cur, cur_w = tokenize(line), {}, {}, 0
+    for k = 1, #tokens do
+        local tok = tokens[k]
+        if #cur == 0 and tok.sp then
+            -- Skip leading spaces on wrapped continuation lines.
+        elseif #cur == 0 or cur_w + tok.w <= max_cols + 1e-6 then
+            cur[#cur + 1] = tok
+            cur_w = cur_w + tok.w
+        else
+            local next_cur, next_w = carry_tokens(cur, tok)
+            flush_tokens(cur, out)
+            cur, cur_w = next_cur, next_w
+        end
+    end
+    if #cur > 0 or #out == 0 then flush_tokens(cur, out) end
+    return out
+end
+
+function M.wrap_text(text, max_cols)
+    local src = tostring(text or "")
+    local cols = max_cols or BODY_COLS
+    local key = tostring(cols) .. "\0" .. src
+    local cached = wrap_cache[key]
+    if cached then return cached[1], cached[2] end
+    local out, start = {}, 1
+    while true do
+        local nl = src:find("\n", start, true)
+        local seg = nl and src:sub(start, nl - 1) or src:sub(start)
+        for _, row in ipairs(wrap_single(seg, cols)) do out[#out + 1] = row end
+        if not nl then break end
+        start = nl + 1
+    end
+    local wrapped, count = table.concat(out, "\n"), #out
+    if wrap_cache_size >= MAX_WRAP_CACHE then wrap_cache, wrap_cache_size = {}, 0 end
+    wrap_cache[key] = {wrapped, count}
+    wrap_cache_size = wrap_cache_size + 1
+    return wrapped, count
+end
+
+function M.rows(line, columns)
+    local _, count = M.wrap_text(line, columns or BODY_COLS)
+    return math.max(1, count)
 end
 
 function M.measure(lines, preview)
-    local rows = 0
-    for _, line in ipairs(lines) do rows = rows + M.rows(line, 18.2) end
-    local body_h = math.max(28, rows * 21 + 7)
-    local desc_h = 48
-    if preview then
-        -- The 210-wide related-effect field holds about 14 full-width characters per line.
-        desc_h = math.max(48, M.rows(common.normalize_stat_text(preview.desc or ""), 14) * 19 + 10)
+    local rows, wrapped_lines = 0, {}
+    for i, line in ipairs(lines) do
+        local wrapped, count = M.wrap_text(line, BODY_COLS)
+        wrapped_lines[i] = wrapped
+        rows = rows + count
     end
-    return body_h, desc_h, 66 + body_h + (preview and 28 + desc_h or 0)
+    local body_h = math.max(BODY_MIN_H, rows * BODY_LINE_H + BODY_PAD)
+    local desc_h, preview_text = PREVIEW_MIN_H, nil
+    if preview then
+        local normalized = common.normalize_stat_text(preview.desc or "")
+        local prows
+        preview_text, prows = M.wrap_text(normalized, PREVIEW_COLS)
+        desc_h = math.max(PREVIEW_MIN_H, prows * PREVIEW_LINE_H + PREVIEW_PAD)
+    end
+    return body_h, desc_h, 66 + body_h + (preview and 28 + desc_h or 0),
+        table.concat(wrapped_lines, "\n"), preview_text
 end
 
+function M.battle_anchor(battle_x, height)
+    local _, half_h = viewport.half_size()
+    local x = math.max(-466, math.min(466, battle_x or 0))
+    local max_y = 252 - height / 2
+    local min_y = -half_h + SAFE_MARGIN + RIM + height / 2
+    local y = math.min(max_y, math.max(10 + height / 2, 136))
+    return x, math.max(min_y, math.min(max_y, y))
+end
+
+function M.apply_preview_desc(tip_box, preview_text)
+    if not preview_text then return end
+    local ds = common.opt_child(tip_box, "PreviewDesc")
+    if ds then ds.text = preview_text end
+end
+
+function M.invalidate(tip_box)
+    if tip_box then render_cache[tip_box] = nil end
+end
+
+function M.render_key(pool, tip, x, y, width, height, body_text, preview_text)
+    if not tip or not x then return nil end
+    local p = tip.preview
+    local pkey = p and table.concat({
+        tostring(p.kind), tostring(p.id), tostring(p.art_id), tostring(p.art_kind),
+        tostring(p.name), tostring(p.attack), tostring(p.health), tostring(p.count),
+        tostring(p.perk_id), tostring(p.emblem_id), tostring(preview_text),
+    }, "|") or "-"
+    return {
+        pool = pool,
+        sig = table.concat({
+            tostring(x), tostring(y), tostring(width), tostring(height),
+            tostring(tip.name), tostring(tip.kind), tostring(tip.tier), tostring(tip.level),
+            tostring(tip.entry_kind), tostring(tip.generated), tostring(tip.rare),
+            tostring(tip.cost), tostring(tip.sell_value), tostring(tip.attack), tostring(tip.health),
+            tostring(tip.art_id), tostring(tip.art_kind), tostring(tip.show_held_portrait),
+            tostring(tip.automatic), tostring(body_text), pkey,
+        }, "\31"),
+    }
+end
+
+function M.is_cached(tip_box, key, body_text)
+    local prev = key and tip_box and render_cache[tip_box]
+    if not prev or prev.sig ~= key.sig or prev.pool ~= key.pool or not tip_box.visible then return false end
+    local body = common.opt_child(tip_box, "Body")
+    local paper = common.opt_child(tip_box, "Paper")
+    return body ~= nil and body.visible and body.text == body_text and (not paper or paper.visible)
+end
+
+function M.mark_cached(tip_box, key)
+    if tip_box then render_cache[tip_box] = key end
+end
+
+function M.render_petpedia_preview(tip_box, pool, preview, bg_color, name_color, desc_color)
+    M.invalidate(tip_box)
+    local wrapped, prows = M.wrap_text(common.normalize_stat_text(preview.desc or ""), PREVIEW_COLS)
+    local desc_h = math.max(60, prows * PREVIEW_LINE_H + PREVIEW_PAD)
+    local card_h = math.max(94, 34 + desc_h)
+    local card_y = 299 - card_h / 2
+    tip_box:SetAnchoredPosition(344, card_y)
+    if tip_box.SetSizeDelta then tip_box:SetSizeDelta(324, card_h) end
+    local shown = common.render_tooltip_preview(tip_box, pool, preview, {
+        y = 0, width = 324, height = card_h,
+        bg_plate = common.ICON_ID.rounded_plate, bg_color = bg_color,
+        name_color = name_color, desc_color = desc_color,
+        scale_mul = 0.72, portrait_dy = 4, stat_dy = 22,
+    })
+    local nm, ds = common.opt_child(tip_box, "PreviewName"), common.opt_child(tip_box, "PreviewDesc")
+    if nm then
+        nm:SetAnchoredPosition(48, card_h / 2 - 16)
+        if nm.SetSizeDelta then nm:SetSizeDelta(212, 26) end
+    end
+    if ds then
+        ds:SetAnchoredPosition(48, card_h / 2 - 30 - desc_h / 2)
+        if ds.SetSizeDelta then ds:SetSizeDelta(212, desc_h) end
+        ds.text = wrapped
+    end
+    return shown
+end
+
+local function place_side(left, right, top_limit, bottom_limit, team_right, toast_half_w, toast_top, w, heights, center_y)
+    local half = w / 2 + RIM
+    local side_left = math.max(left, team_right + GAP, toast_half_w + 1)
+    local floor = bottom_limit
+    if side_left + half * 2 > right then
+        side_left = math.max(left, team_right + GAP)
+        floor = math.max(bottom_limit, toast_top + 1)
+    end
+    if side_left + half * 2 > right then return end
+    local x = math.max(side_left + half, math.min(right - half, (side_left + right) / 2))
+    for _, spec in ipairs(heights) do
+        local h, inline_tier = spec[1], spec[2]
+        local card_h = h + RIM * 2
+        if top_limit - floor >= card_h then
+            local y = math.max(floor + card_h / 2, math.min(top_limit - card_h / 2, center_y))
+            return x, y, h, false, inline_tier, 0
+        end
+    end
+end
+
+local function pager_bounds(stage, team, dock)
+    if team or dock then return end
+    local pager = common.opt_child(common.opt_child(stage, "ShopFront"), "BtnFoodNextHit")
+    if pager and pager.active and pager.visible then return bounds(pager) end
+end
 
 function M.anchor(stage, target, mode, food_offset, height, body_h, preview_h, has_preview)
     if not target then return end
@@ -64,25 +289,21 @@ function M.anchor(stage, target, mode, food_offset, height, body_h, preview_h, h
     local dock = mode == "dock"
     local w = c.shop_tooltip_solo.w
     local team_top = c.shop_team_y + c.shop_team_hit_h / 2
+    local team_right = math.max(table.unpack(c.shop_team_x)) + c.shop_team_hit_w / 2
     local slot = common.opt_child(common.opt_child(stage, "TeamFront"), "Team" .. (team and index or 1))
     local _, _, _, level_top = bounds(common.opt_child(slot, "LvPill"))
     if level_top then team_top = math.max(team_top, c.shop_team_y + level_top) end
     local near_bottom = (team and team_top or c.shop_shelf_y + c.shop_offer_hit_h / 2) + GAP
     local team_bottom = c.shop_team_y - c.shop_team_hit_h / 2
+    local dock_top = top_limit
     if dock then
-        local team_right = math.max(table.unpack(c.shop_team_x)) + c.shop_team_hit_w / 2
         -- Reserve the inner edge of the bay for the aiming arc as it approaches the team.
         left = math.max(left, team_right + GAP, c.shop_food_x[1] + GAP)
         source_x = (left + right) / 2
         top_limit = math.min(top_limit, team_top)
     end
 
-    local front = common.opt_child(stage, "ShopFront")
-    local pager = common.opt_child(front, "BtnFoodNextHit")
-    local pager_left, pager_right, _, pager_top
-    if not team and not dock and pager and pager.active and pager.visible then
-        pager_left, pager_right, _, pager_top = bounds(pager)
-    end
+    local pager_left, pager_right, _, pager_top = pager_bounds(stage, team, dock)
     local main_center = math.max(left + w / 2 + RIM, math.min(right - w / 2 - RIM, source_x))
     local function place(h, inline_tier, preview_side, below_gap)
         local x = main_center + preview_side * w / 2
@@ -122,10 +343,11 @@ function M.anchor(stage, target, mode, food_offset, height, body_h, preview_h, h
     local x, y, h, columns, inline_tier, main_x = fit()
     if not x and team and not dock then
         x, y, h, columns, inline_tier, main_x = fit(GAP)
-        if not x then
-            -- Keep the tallest paired previews aligned with their slot in the remaining clear space.
-            return fit(0)
-        end
+        if not x then x, y, h, columns, inline_tier, main_x = fit(1) end
+    end
+    if not x then
+        return place_side(left, right, dock_top, bottom_limit, team_right, toast_half_w, toast_top, w,
+            {{height, false}, {compact, true}}, c.shop_team_y)
     end
     return x, y, h, columns, inline_tier, main_x
 end

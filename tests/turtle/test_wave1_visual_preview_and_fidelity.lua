@@ -479,8 +479,9 @@ do
             local hovered = vm.shop.tooltip
             if hovered.id == "pigeon" or hovered.id == "mushroom" then
                 local desc = tip:GetChild("PreviewDesc")
-                eq(desc.text, common.normalize_stat_text(hovered.preview.desc), "preserve the full related effect")
-                assert(desc.visible and desc.h >= (hovered.id == "pigeon" and 48 or 67))
+                eq(desc.text:gsub("%s+", ""), common.normalize_stat_text(hovered.preview.desc):gsub("%s+", ""),
+                    "preserve the full related effect")
+                assert(desc.visible and desc.h >= (hovered.id == "pigeon" and 48 or 73))
                 assert(desc.y - desc.h / 2 >= -tip.h / 2, "related effect stays inside the card")
                 local name = tip:GetChild("PreviewName")
                 assert(desc.y + desc.h / 2 <= name.y - name.h / 2, "effect and preview title do not overlap")
@@ -872,6 +873,82 @@ do
     eq(btn_fnext_hit.visible, true, "P1-2: Petpedia -> Shop (>2 foods) must restore BtnFoodNextHit.visible == true")
     eq(btn_fnext_lbl.visible, true, "P1-2: Petpedia -> Shop (>2 foods) must restore BtnFoodNextLabel.visible == true")
     eq(sf:GetChild("BtnFoodNextBg").visible, true, "Shop restores food paging plate")
+end
+
+-- =========================================================================
+-- 7. TASK-80 Regression: Deterministic CJK wrap, kinsoku, atomic tokens,
+--    extreme tall card side-dock clamp, Solo Petpedia preview & render cache
+-- =========================================================================
+do
+    local tooltip_layout = require("turtle_ui_shop_tooltip")
+    local app = client_mod.new({ seed = 7, friend_duel = false })
+    local idx = app.pet_index
+
+    -- Snail Lv1: explicit 2-line wrap without wasting line 1 after "→ ", 56px body height
+    local snail = petpedia.build_tooltip({ id = "snail", kind = "team",
+        unit = { uid = 1, id = "snail", level = 1, attack = 2, health = 2 } }, nil, nil, idx)
+    local bh, _, _, btxt = tooltip_layout.measure(tooltip_layout.text(snail, false), nil)
+    local _, nl_count = btxt:gsub("\n", "\n")
+    eq(nl_count, 1, "Snail Lv1 wraps cleanly into 2 explicit lines")
+    eq(bh, 56, "Snail Lv1 reserves 2 * 23 + 10 = 56px")
+    assert(btxt:match("^回合结束 → 若上场战败"), "Snail line 1 must not break right after '→ '")
+    assert(btxt:find("+1", 1, true), "Snail atomic '+1' stays intact")
+
+    -- Atomic tokens (+1, -2, 12/12, Lv1, 50%, ★1, 攻+1, 命+2) and Chinese kinsoku
+    local sample = "友军阵亡 → 原位召唤（Lv1 12/12 50% 攻+2 命+2 ★3），攻击力 +1。"
+    local wrapped = tooltip_layout.wrap_text(sample, 15.8)
+    for _, atom in ipairs({ "Lv1", "12/12", "50%", "攻+2", "命+2", "★3", "+1" }) do
+        assert(wrapped:find(atom, 1, true), "atomic token must not split across lines: " .. atom)
+    end
+    for line in (wrapped .. "\n"):gmatch("(.-)\n") do
+        assert(not line:match("^，") and not line:match("^。") and not line:match("^）"), "no leading closing punct: " .. line)
+        assert(not line:match("（$"), "no trailing opening punct: " .. line)
+    end
+    eq(tooltip_layout.wrap_text(wrapped, 15.8), wrapped, "deterministic wrap must be idempotent")
+
+    -- Extreme tall card (Rooster Lv2 + Mushroom + live_preview) in Team near mode -> side-dock fallback
+    local stage = make_full_stage()
+    local hud = stage:GetChild("TopHud")
+    hud:SetAnchoredPosition(0, 322); hud:SetSizeDelta(1280, 56)
+    hud.GetAnchoredPosition = function(self) return self.x, self.y end
+    hud.GetSizeDelta = function(self) return self.w, self.h end
+    local pool = common.new_portrait_pool(stage, app.art)
+    local rooster = petpedia.build_tooltip({ id = "rooster", kind = "team", team_size = 5,
+        unit = { uid = 2, id = "rooster", level = 2, attack = 50, health = 50, perk = "mushroom" } }, nil, nil, idx)
+    local rbh, rdh, rh = tooltip_layout.measure(tooltip_layout.text(rooster, true), rooster.preview)
+    local rx, ry, rcard_h, rcols = tooltip_layout.anchor(stage, { kind = "team", index = 3 }, "near", 0, rh, rbh, rdh, true)
+    assert(rx and not rcols, "Extreme tall team card falls back to fixed-width side dock")
+    local toast = common.COORDS.shop_toast
+    local toast_half_w = toast.split_width / 2 + toast.rim_inset + 8
+    assert(rx - 153 >= toast_half_w, "Side-dock clears Coach Toast horizontally")
+    assert(rx + 153 <= 632 and ry + rcard_h / 2 + 3 <= 294 and ry - rcard_h / 2 - 3 >= -253, "Side-dock stays inside safe viewport")
+
+    -- On-demand render cache skips redundant UI writes when tooltip state is unchanged
+    local tip_box = stage:GetChild("ShopFront"):GetChild("Tooltip")
+    local body_node = tip_box:GetChild("Body")
+    local pos_writes = 0
+    local orig_set_pos = tip_box.SetAnchoredPosition
+    tip_box.SetAnchoredPosition = function(self, x, y) pos_writes = pos_writes + 1; return orig_set_pos(self, x, y) end
+    local vm = { shop = { tooltip_target = { kind = "team", index = 1 }, tooltip_mode = "near", tooltip = snail } }
+    ui_shop.refresh_tooltip(stage, pool, vm)
+    eq(pos_writes, 1, "Initial render writes tooltip position once")
+    ui_shop.refresh_tooltip(stage, pool, vm)
+    eq(pos_writes, 1, "Unchanged refresh_tooltip hits render cache with zero DOM writes")
+    assert(body_node.text == btxt)
+
+    -- Solo Petpedia preview expands cleanly for 3-line Mushroom perk without clipping
+    local page = petpedia.list({ tier_rows = true }, idx)
+    page.selected = petpedia.build_tooltip({ id = "mushroom", kind = "petpedia", entry_kind = "food" }, nil, nil, idx)
+    page.level = 1
+    ui_overlays.render_petpedia(stage, pool, { petpedia = page })
+    local pdesc = tip_box:GetChild("PreviewDesc")
+    local pname = tip_box:GetChild("PreviewName")
+    assert(pdesc.visible and pdesc.h >= 73 and tip_box.h >= 107, "Solo Petpedia Mushroom preview reserves 3-line height")
+    assert(pdesc.y + pdesc.h / 2 <= pname.y - pname.h / 2 + 1, "Solo Petpedia PreviewDesc stays below PreviewName")
+    assert(tip_box.y - tip_box.h / 2 > 191, "Solo Petpedia expanded preview clears TierDie0 below")
+    -- Returning to shop after Petpedia invalidates cache and repaints immediately
+    ui_shop.refresh_tooltip(stage, pool, vm)
+    assert(pos_writes > 2 and tip_box:GetChild("Paper").visible, "Shop tooltip repaints cleanly after Petpedia reuse")
 end
 
 print("wave1 visual preview & fidelity tests passed (" .. _VERSION .. ")")

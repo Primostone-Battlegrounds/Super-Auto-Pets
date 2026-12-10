@@ -50,7 +50,7 @@ async function run(startSession, makeHelpers, sim, projection, mode) {
   await snapshot(86, 'projectile', '蚊子', /1 点伤害/, arena);
   await snapshot(99, 'damage', '蚊子', /1 点伤害/, arena);
   await snapshot(138, 'plain-damage');
-  await snapshot(arena ? 282 : 287, 'faint-summon', '蟋蟀', /阵亡.*僵尸蟋蟀/, !arena);
+  await snapshot(arena ? 282 : 287, 'faint-summon', '蟋蟀', /阵亡.*僵尸蟋蟀/s, !arena);
   h.click('Stage/TopHud/BtnLobbyHit');
   assert.equal(h.readPaint()(tip + 'Header'), null);
   h.click('Stage2/BattleMenu/BtnBattleReplayHit');

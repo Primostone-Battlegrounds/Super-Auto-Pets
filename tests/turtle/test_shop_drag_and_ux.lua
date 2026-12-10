@@ -1704,7 +1704,7 @@ do
         assert(tip:GetChild("TipCoinVal").visible and tip:GetChild("Body").visible)
         local effect = common.strip_leading_trigger(common.normalize_stat_text(detail.desc[1]), detail.trigger_label)
         assert(#effect > 0 and #detail.trigger_label > 0)
-        assert(tip:GetChild("Body").text:find(detail.trigger_label .. " → " .. effect, 1, true))
+        assert(tip:GetChild("Body").text:gsub("%s+", ""):find((detail.trigger_label .. "→" .. effect):gsub("%s+", ""), 1, true))
         hit:fire("CursorExit")
     end
     shop.team, shop.tier = original_team, original_tier
@@ -1757,8 +1757,10 @@ do
         local description = (detail.desc and detail.desc[detail.level or 1]) or detail.desc_lv1 or detail.active_desc or ""
         local trigger = detail.trigger_label or ""
         description = common.strip_leading_trigger(common.normalize_stat_text(description), trigger)
+        local flat_body = body.text:gsub("%s+", "")
         assert(body.visible and body.h >= 28 and not body.text:find("<", 1, true)
-            and body.text:find(description, 1, true) and (detail.kind == "food" or body.text:find(trigger, 1, true)),
+            and flat_body:find(description:gsub("%s+", ""), 1, true)
+            and (detail.kind == "food" or flat_body:find(trigger:gsub("%s+", ""), 1, true)),
             "native Tooltip trigger/effect: " .. hpath)
         assert(tip.visible, "hover detail must be visible for " .. hpath)
         local l, r = tip.x - tip.w / 2 - 3, tip.x + tip.w / 2 + 3
