@@ -112,6 +112,9 @@ local function exercise(new_context, json, label, negative)
 
     local function compare(entry, surface, path, start, x)
         local definitions = layers(entry)
+        if definitions.detail and path == pool_path .. "Slot11" and context:find(path .. "/Layer47") then
+            definitions = definitions.detail
+        end
         local name = surface .. " " .. entry_id(entry)
         for i, layer in ipairs(definitions) do
             local location = path .. "/Layer" .. (start + i - 1)

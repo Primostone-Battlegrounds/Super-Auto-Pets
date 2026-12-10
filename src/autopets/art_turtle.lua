@@ -24,7 +24,7 @@ for id, marks in pairs(markings) do
     local base = t4_t6[id]
     local detailed = v5.portrait({table.unpack(base)})
     for _, mark in ipairs(marks) do detailed[#detailed + 1] = mark end
-    base.detail = detailed
+    getmetatable(base).__index.detail = detailed
 end
 
 local token_ids = {
