@@ -1229,7 +1229,6 @@ function M.new_portrait_pool(stage, art)
 
     function pool.place(tag, art_id, art_kind, x, y, opts)
         opts = opts or {}
-        if not art_id and not opts.layers then return nil end
         local layers = opts.layers or lookup(art_id, art_kind)
         if type(layers) ~= "table" or #layers == 0 then
             if opts.strict == true then error("missing portrait art for " .. tostring(tag), 2) end
@@ -1398,9 +1397,23 @@ local C_PREVIEW_PERK_BG = M.hex(M.THEME.parchment_green, 255)
 local C_PREVIEW_INK = M.hex(M.THEME.ink, 255)
 local C_PREVIEW_MUTED = M.hex(M.THEME.ink_muted, 255)
 
-local function preview_left(opts, width)
-    return (opts.x or 0) - width / 2
+local PREVIEW_ICON_STYLE = {
+    emblem = {size = 36, x = 0, compact_y = 4, y = 8, color = C_STAR_GOLD},
+    token = {size = 22, x = 22, compact_y = 12, y = 22, color = C_WHITE},
+}
+local function render_preview_icon(pico, pool, preview, portrait_x, cy, compact)
+    if not pico then return end
+    local kind = preview.kind
+    local image = kind == "emblem" and preview.emblem_id or kind == "token" and M.perk_badge(preview.perk_id, pool)
+    M.set_img_vis(pico, not not image)
+    if not image then return end
+    local style = PREVIEW_ICON_STYLE[kind]
+    if pico.SetImage and Enum and Enum.ImageSource then pico:SetImage(Enum.ImageSource.StaticReference, image) end
+    pico:SetAnchoredPosition(portrait_x + style.x, cy + (compact and style.compact_y or style.y))
+    if pico.SetSizeDelta then pico:SetSizeDelta(style.size, style.size) end
+    pico.imageColor = style.color
 end
+
 function M.render_tooltip_preview(tip_box, pool, preview, opts)
     if not tip_box then return false end
     opts = opts or {}
@@ -1427,7 +1440,7 @@ function M.render_tooltip_preview(tip_box, pool, preview, opts)
     local card_w = opts.width or 376
     local card_h = opts.height or 84
     local cy = opts.y or -56
-    local left_x = preview_left(opts, card_w)
+    local left_x = (opts.x or 0) - card_w / 2
     local portrait_x = left_x + (opts.portrait_pad or (compact and 36 or 48))
     local text_pad = opts.text_pad or (compact and 66 or 98)
     local text_w = math.max(120, card_w - text_pad - 6)
@@ -1451,28 +1464,7 @@ function M.render_tooltip_preview(tip_box, pool, preview, opts)
         pool.clear_preview()
     end
 
-    if pico then
-        local badge = preview.kind == "token" and M.perk_badge(preview.perk_id, pool)
-        if preview.kind == "emblem" and preview.emblem_id then
-            if pico.SetImage and Enum and Enum.ImageSource then
-                pico:SetImage(Enum.ImageSource.StaticReference, preview.emblem_id)
-            end
-            pico:SetAnchoredPosition(portrait_x, cy + (compact and 4 or 8))
-            if pico.SetSizeDelta then pico:SetSizeDelta(36, 36) end
-            pico.imageColor = C_STAR_GOLD
-            M.set_img_vis(pico, true)
-        elseif badge then
-            if pico.SetImage and Enum and Enum.ImageSource then
-                pico:SetImage(Enum.ImageSource.StaticReference, badge)
-            end
-            pico:SetAnchoredPosition(portrait_x + 22, cy + (compact and 12 or 22))
-            if pico.SetSizeDelta then pico:SetSizeDelta(22, 22) end
-            pico.imageColor = C_WHITE
-            M.set_img_vis(pico, true)
-        else
-            M.set_img_vis(pico, false)
-        end
-    end
+    render_preview_icon(pico, pool, preview, portrait_x, cy, compact)
 
     local has_stats = preview.attack ~= nil and preview.health ~= nil
     if af and av and hf and hv then

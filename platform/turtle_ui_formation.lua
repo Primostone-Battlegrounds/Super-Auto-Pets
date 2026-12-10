@@ -1,5 +1,8 @@
 -- Shop team positions share the same input and UID addresses as the rules.
 local common = require("turtle_ui_common")
+-- BEGIN SOLO SINGLE ROOT
+local petpedia = require("turtle_petpedia")
+-- END SOLO SINGLE ROOT
 local M = {}
 local white = common.hex("#FFFFFF")
 local ink = "#161716"
@@ -152,6 +155,31 @@ function M.lift(stage, pool, drag, item, is_server, related)
     pool.render_subject(holder, item.art_id, item.art_kind, {x = drag.x, y = drag.y + 14, scale = scale * 1.12})
     return true
 end
+
+-- BEGIN SOLO SINGLE ROOT
+local COMPENDIUM_FOOD_SCALE = 1.35
+function M.render_catalog_foods(stage, pool, foods, x, y, preview_holder)
+    for i = 1, math.min(2, #foods) do
+        local entry = foods[i].entry
+        pool.place("codex_card:" .. petpedia.compendiumEntryId(entry), entry.art_id, entry.art_kind,
+            x[i], y, {scale = COMPENDIUM_FOOD_SCALE, strict = true})
+    end
+    local third, fourth = foods[3], foods[4]
+    -- With the catalog open, shop and battle tooltip portraits are unused.
+    if third then
+        assert(preview_holder, "catalog food row requires TooltipPreview holder")
+        local function layers(item)
+            local entry = item.entry
+            return assert(pool.lookup(entry.art_id, entry.art_kind), "missing catalog portrait: " .. entry.id)
+        end
+        pool.render_preview_strip(layers(third), fourth and layers(fourth), x[3], x[4], y, COMPENDIUM_FOOD_SCALE)
+    end
+    local fifth = foods[5] and foods[5].entry
+    local subject = fifth and assert(opt(common.get_overlay_stage(stage), "ShopDetail"), "catalog food row requires ShopDetail")
+    pool.render_subject(subject, fifth and fifth.art_id, fifth and fifth.art_kind,
+        {x = x[5], y = y, scale = COMPENDIUM_FOOD_SCALE})
+end
+-- END SOLO SINGLE ROOT
 
 local function render_perk(card, perk, pool)
     local icon = opt(card, "PerkIcon")

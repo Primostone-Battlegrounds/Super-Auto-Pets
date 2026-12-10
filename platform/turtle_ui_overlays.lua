@@ -1049,31 +1049,6 @@ local function render_compendium_slot(label, cursor, entry, selected)
     end
 end
 
-local COMPENDIUM_FOOD_SCALE = 1.35
-local function place_compendium_foods(stage, pool, foods, geometry)
-    local x, y = geometry.columnsX, geometry.foodY + 11
-    for i = 1, math.min(2, #foods) do
-        local entry = foods[i].entry
-        pool.place("codex_card:" .. petpedia.compendiumEntryId(entry), entry.art_id, entry.art_kind,
-            x[i], y, {scale = COMPENDIUM_FOOD_SCALE, strict = true})
-    end
-    local third, fourth = foods[3], foods[4]
-    -- With the catalog open, shop and battle tooltip portraits are unused.
-    if render_petpedia_preview(stage, pool, nil, true, third ~= nil) then
-        local function layers(item)
-            local entry = item.entry
-            return assert(pool.lookup(entry.art_id, entry.art_kind), "missing catalog portrait: " .. entry.id)
-        end
-        pool.render_preview_strip(layers(third), fourth and layers(fourth), x[3], x[4], y, COMPENDIUM_FOOD_SCALE)
-    elseif third then
-        error("catalog food row requires TooltipPreview holder")
-    end
-    local fifth = foods[5] and foods[5].entry
-    local subject = fifth and assert(opt(common.get_overlay_stage(stage), "ShopDetail"), "catalog food row requires ShopDetail")
-    pool.render_subject(subject, fifth and fifth.art_id, fifth and fifth.art_kind,
-        {x = x[5], y = y, scale = COMPENDIUM_FOOD_SCALE})
-end
-
 local function render_compendium(stage, base, front, team_front, pool, ped, geometry)
     local tabs, grid = front:GetChild("CodexTabs"), front:GetChild("CodexGrid")
     for i = 1, 7 do
@@ -1106,7 +1081,8 @@ local function render_compendium(stage, base, front, team_front, pool, ped, geom
         keep["codex_card:" .. petpedia.compendiumEntryId(ped.foods[i].entry)] = true
     end
     pool.begin_frame("petpedia", keep)
-    place_compendium_foods(stage, pool, ped.foods, geometry)
+    local borrowed = render_petpedia_preview(stage, pool, nil, true, ped.foods[3] ~= nil)
+    formation.render_catalog_foods(stage, pool, ped.foods, geometry.columnsX, geometry.foodY + 11, borrowed)
     local entry = ped.selectedEntry
     if entry then
         pool.place(hero, entry.art_id, entry.art_kind, geometry.preview[1], geometry.preview[2], {scale = 1.75, strict = true})
