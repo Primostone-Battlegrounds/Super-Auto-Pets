@@ -631,7 +631,7 @@ function M.set_meadow_mode(stage, scr, naming, battle, solo)
     if ms3 then
         ms3:SetAnchoredPosition(0, cfg.stripes[3])
         if ms3.SetSizeDelta then ms3:SetSizeDelta(bw, mode == "battle" and 24 or 28) end
-        ms3.imageColor = M.hex(mode == "battle" and "#80AE50" or "#80AE50", mode == "battle" and 225 or 210)
+        ms3.imageColor = M.hex("#80AE50", mode == "battle" and 225 or 210)
         M.set_img_vis(ms3, true)
     end
 
