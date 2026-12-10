@@ -1,5 +1,7 @@
 local art = require("autopets.art_turtle")
+local palette = require("autopets.art_palette")
 local catalog = require("autopets.turtle.catalog")
+local shop_rules = require("autopets.turtle.shop")
 local petpedia = require("turtle_petpedia")
 local common = require("turtle_ui_common")
 local solo = require("turtle_ui_single_root")
@@ -12,10 +14,10 @@ local subject = "OverlayChrome/ShopDetail"
 local preview = "Stage/PageChrome/Tooltip/PreviewPortrait"
 local grid = "Stage2/PetpediaFront/CodexGrid/"
 local pool_path = "Stage/PortraitPool/"
-local columns = {"lobby", "shop", "reward", "team", "tooltip", "tooltip_held", "related", "codex_list", "codex_detail",
+local columns = {"lobby", "shop", "reward", "team", "tooltip", "tooltip_held", "shop_drag", "related", "codex_list", "codex_detail",
     "battle_player", "battle_enemy", "battle_tooltip", "battle_automatic", "tier_unlock", "settlement",
     "finale", "badge_shop", "badge_player",
-    "badge_enemy", "badge_related", "badge_settlement"}
+    "badge_enemy", "badge_related", "badge_settlement", "badge_drag_restore"}
 local fields = table.concat(columns, ",")
 local entry_id = petpedia.compendiumEntryId
 
@@ -32,6 +34,25 @@ local function changed_art(definition)
     updated[1][6] = ((definition[1][6] or 255) + 137) % 256
     if updated.badge then updated.badge = updated.badge == 100002 and 100001 or 100002 end
     return updated
+end
+
+local function shop_summons(entries)
+    local listeners = {}
+    for _, def in ipairs(catalog.pets) do
+        if def.trigger == "friend_faints" then listeners[#listeners + 1] = def.id end
+    end
+    local found = {}
+    for _, entry in ipairs(entries) do
+        local store = shop_rules.new(7, catalog)
+        assert(store:summon_shop(entry.id, 1, {perk = "honey"}))
+        for i, id in ipairs(listeners) do assert(store:summon_shop(id, i + 1)) end
+        assert(store:add_food_offer("sleeping_pill"))
+        assert(store:feed(#store.foods, 1))
+        for _, actor in pairs(store.team) do
+            if catalog.token_by_id[actor.id] then found[actor.id] = true end
+        end
+    end
+    return found
 end
 
 local function count_widgets(node)
@@ -150,7 +171,7 @@ local function exercise(new_context, json, label, negative)
         local row = {id = id, kind = entry.kind}
         for _, surface in ipairs(columns) do row[surface] = "N/A" end
         rows[id] = row
-        for i, layer in ipairs(definition) do assert(type(layer[1]) == "number" and layer[1] > 0
+        for i, layer in ipairs(definition) do assert(palette.valid_primitives[layer[1]]
             and layer[4] > 0 and layer[5] > 0, id .. " invalid source layer " .. i) end
         if entry.kind == "perk" then assert(type(definition.badge) == "number" and definition.badge > 0, id .. " missing badge") end
     end
@@ -199,7 +220,12 @@ local function exercise(new_context, json, label, negative)
             end
         end
         no_tail(preview, preview_index)
+        local tip = assert(context:find("Stage/PageChrome/Tooltip"))
+        for _, child in ipairs(tip:GetChildren()) do
+            if child.path ~= preview then assert_hidden(child.path) end
+        end
         if #ped.foods < 5 then assert_hidden(subject) end
+        for _, stat in ipairs({"AtkFace", "AtkVal", "HpFace", "HpVal"}) do assert_hidden(subject .. "/" .. stat) end
         local detail = "codex_detail:" .. ped.selectedEntryId
         tagged(ped.selectedEntry, "codex_detail", detail)
         occupied[pool.get_key(detail)] = true
@@ -249,7 +275,7 @@ local function exercise(new_context, json, label, negative)
         end
     end
 
-    local function shop_view(bucket, entry, perk, level, held, copied_id)
+    local function shop_view(bucket, entry, perk, level, held, copied_id, drag)
         local base = bucket == "team" and entry or exemplar
         local squad = unit(base, 1, perk)
         squad.level, squad.copied_id = level or 1, copied_id
@@ -262,8 +288,12 @@ local function exercise(new_context, json, label, negative)
         local vm = shop_vm.build(snap, nil, catalog, art, index, hovered, pressed)
         render({screen = "shop", shop = vm}, function(model)
             shop.render(stage, pool, model, {show_fb = false})
+            if drag then
+                drag.tooltip_view = function() return vm end
+                shop.render_drag_preview(stage, pool, model, drag, false)
+            end
         end)
-        return vm.tooltip
+        return vm.tooltip, vm
     end
 
     local function battle_view(entry, perk, automatic)
@@ -290,7 +320,28 @@ local function exercise(new_context, json, label, negative)
         if tip.preview then inspect_related(tip) elseif bucket == "food" then assert_hidden(subject) end
     end
 
+    local function check_drag(bucket, entry, perk)
+        local coords = common.COORDS
+        local y = bucket == "team" and coords.shop_team_y or coords.shop_shelf_y
+        local xs = bucket == "pet" and coords.shop_offer_x or bucket == "food" and coords.shop_food_x or coords.shop_team_x
+        local x = bucket == "reward" and coords.shop_reward_x or xs[1]
+        local tag = bucket .. "_1"
+        local drag = {kind = bucket, index = 1, tag = tag, base_x = x, base_y = y + 8, x = 24, y = 90}
+        local tip, vm = shop_view(bucket, entry, perk and perk.id, 1, true, nil, drag)
+        if bucket == "food" or tip.preview then tagged(entry, "shop_drag", tag)
+        else standalone(entry, "shop_drag", subject) end
+        if perk then
+            local path = physical("shop", "Stage/TeamFront/Team1/PerkIcon")
+            assert_hidden(path)
+            render({screen = "shop", shop = vm}, function(model)
+                shop.clear_drag_preview(stage, pool, model, {drag = drag, show_fb = false})
+            end)
+            badge(perk, "badge_drag_restore", path)
+        end
+    end
+
     local parrot = index.by_key["pet:parrot"]
+    local shop_tokens = shop_summons(index.buckets.pets)
     for _, entry in ipairs(index.all) do
         local id, kind = entry_id(entry), entry.art_kind
         if kind == "pet" or kind == "food" then
@@ -300,21 +351,25 @@ local function exercise(new_context, json, label, negative)
             standalone(entry, "tooltip", subject)
             inspect_related(tip)
             check_held(bucket, entry)
+            check_drag(bucket, entry)
             if kind == "pet" and entry.kind == "pet" and entry.tier > 1 then
                 tip = shop_view("reward", entry)
                 tagged(entry, "reward", "reward_1")
                 standalone(entry, "tooltip", subject)
                 inspect_related(tip)
                 check_held("reward", entry)
+                check_drag("reward", entry)
             end
         end
-        if kind == "pet" then
-            if parrot and entry ~= parrot then
+        if kind == "pet" or kind == "token" and shop_tokens[entry.id] then
+            local def = catalog.pet_by_id[entry.id] or catalog.token_by_id[entry.id]
+            if parrot and entry ~= parrot and (def.fn or def.id == "tiger") then
                 local tip = shop_view("team", parrot, nil, 1, false, entry.id)
                 assert(tip.preview and tip.preview.art_id == entry.id, id .. " missing as parrot's copied ally preview")
                 inspect_related(tip)
             end
             check_held("team", entry)
+            check_drag("team", entry)
             for level = 1, 3 do
                 local tip = shop_view("team", entry, nil, level)
                 tagged(entry, "team", "team_1")
@@ -332,7 +387,7 @@ local function exercise(new_context, json, label, negative)
             standalone(entry, "battle_automatic", preview)
             settlement_view(entry, nil, false)
             tagged(entry, "settlement", "win_1")
-            if kind == "pet" then
+            if kind == "pet" or shop_tokens[entry.id] then
                 settlement_view(entry, nil, true)
                 tagged(entry, "finale", "win_1")
             end
@@ -341,6 +396,7 @@ local function exercise(new_context, json, label, negative)
             local tip = shop_view("team", exemplar, entry.id)
             badge(entry, "badge_shop", physical("shop", "Stage/TeamFront/Team1/PerkIcon"))
             inspect_related(tip)
+            check_drag("team", exemplar, entry)
             battle_view(exemplar, entry.id)
             badge(entry, "badge_player", physical("battle", "Stage/TeamFront/Team1/PerkIcon"))
             badge(entry, "badge_enemy", physical("battle", "Stage/OfferFront/Offer1/FreezeIcon"))
@@ -370,8 +426,12 @@ local function exercise(new_context, json, label, negative)
         tagged(last, "shop", "food_1")
         standalone(last, "tooltip", subject)
         inspect_related(tip)
+        shop_view("pet", exemplar)
+        standalone(exemplar, "tooltip", subject)
         assert(petpedia.selectSection(comp, state, long_section))
         check_section(codex())
+        shop_view("pet", exemplar)
+        standalone(exemplar, "tooltip", subject)
         assert(petpedia.selectSection(comp, state, sections[1]))
         check_section(codex())
     end

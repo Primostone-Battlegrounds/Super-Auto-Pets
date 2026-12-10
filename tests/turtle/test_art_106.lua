@@ -56,13 +56,15 @@ local function to_set(...)
     return set, count
 end
 
-local function dense_size(list, label)
+local function dense_size(list, label, perk)
     assert(type(list) == "table", label .. " must be a table")
     local size, count = #list, 0
     for key in pairs(list) do
-        assert(math.type(key) == "integer" and key >= 1 and key <= size,
-            label .. " has non-dense key " .. tostring(key))
-        count = count + 1
+        if not (perk and key == "badge") then
+            assert(math.type(key) == "integer" and key >= 1 and key <= size,
+                label .. " has non-dense key " .. tostring(key))
+            count = count + 1
+        end
     end
     assert(count == size, label .. " has holes")
     return size
@@ -110,7 +112,9 @@ for _, cat in ipairs(categories) do
         local layers = assert(catalog[id], label .. " missing")
         assert(art_turtle.get(id, cat.name) == layers, label .. " get(id, kind) mismatch")
 
-        local size = dense_size(layers, label)
+        local perk = cat.name == "perk"
+        if perk then assert(math.type(layers.badge) == "integer" and layers.badge > 0, label .. " badge missing") end
+        local size = dense_size(layers, label, perk)
         assert(size >= cat.min_layers and size <= cat.max_layers,
             string.format("%s layer count %d outside %d..%d", label, size, cat.min_layers, cat.max_layers))
 
