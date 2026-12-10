@@ -5,9 +5,12 @@ local shop = require("turtle_ui_shop")
 local overlays = require("turtle_ui_overlays")
 local layout = require("turtle_ui_shop_tooltip")
 local coords = require("turtle_ui_common").COORDS
-local toast = coords.shop_toast
-local toast_half_w = toast.split_width / 2 + toast.rim_inset + 7
-local toast_top = toast.y + toast.inner_height / 2 + toast.rim_inset + toast.max_lift
+local ta = require("tests.support.tooltip-assertions")
+
+local BATTLE_XS = {
+    coords.battle_player_x[5], coords.battle_player_x[1], 0,
+    coords.battle_enemy_x[1], coords.battle_enemy_x[5],
+}
 
 local function check_shop_shapes(stage, kind, tip)
     local body, related, stacked = layout.measure(layout.text(tip, tip.preview ~= nil), tip.preview)
@@ -21,10 +24,13 @@ local function check_shop_shapes(stage, kind, tip)
                 mode, 0, stacked, body, related, tip.preview ~= nil)
             local label = ("%s/%s/%s/%d"):format(tip.name, kind, mode, index)
             assert(x, "no room for " .. label)
-            local hw = coords.shop_tooltip_solo.w * (columns and 1 or 0.5) + 3
-            local left, right, bot, top = x - hw, x + hw, y - height / 2 - 3, y + height / 2 + 3
-            assert(left >= -632 and right <= 632 and top <= hud_bottom and bot >= -253, label)
-            if left < toast_half_w and right > -toast_half_w then assert(bot > toast_top, label .. " overlaps shop toast") end
+            if mode == "dock" or kind ~= "team" or not tip.preview then
+                assert(not columns, "expected fixed 300px single-column width for " .. label)
+            end
+            local card_w = coords.shop_tooltip_solo.w * (columns and 2 or 1)
+            local left, _, bot = ta.assert_card_bounds(label, x, y, card_w, height, {
+                max_top = hud_bottom, check_toast = true, expect_fixed_width = not columns,
+            })
             if mode == "dock" then
                 assert(left > coords.shop_team_x[1] + coords.shop_team_hit_w / 2, label)
             else
@@ -51,6 +57,7 @@ return function(app, stage, pool)
         set_geometry(stage:GetChild("TeamFront"):GetChild("Team" .. i):GetChild("LvPill"), 0, 62, 104, 40)
     end
     local index = app.pet_index
+    ta.assert_catalog_authority(index)
     local card = stage:GetChild("ShopFront"):GetChild("Tooltip")
     local catalog = stage:GetChild("PetpediaFront")
     local function fields(scenario, parent, names)
@@ -63,16 +70,25 @@ return function(app, stage, pool)
             end
         end
     end
-    local function inspect(scenario, expected, priced)
+    local function inspect(scenario, expected, priced, opts)
+        opts = opts or {}
         assert(card.visible and card:GetChild("Header").text == expected.name, scenario)
         assert(card:GetChild("TipCoinVal").visible == priced, scenario)
-        assert(card:GetChild("PreviewName").visible == (expected.preview ~= nil), scenario)
-        assert(card:GetChild("PreviewDesc").visible == (expected.preview ~= nil), scenario)
-        if expected.preview then
-            local raw = petpedia.normalize_stat_text(expected.preview.desc or "")
-            assert(card:GetChild("PreviewDesc").text:gsub("%s+", "") == raw:gsub("%s+", ""), scenario)
-        end
-        assert(card:GetChild("Body").visible and card:GetChild("Body").text ~= "", scenario)
+        local has_preview = expected.preview ~= nil
+        assert(card:GetChild("PreviewName").visible == has_preview, scenario)
+        assert(card:GetChild("PreviewDesc").visible == has_preview, scenario)
+        local body_node = card:GetChild("Body")
+        local pdesc_node = card:GetChild("PreviewDesc")
+        assert(body_node.visible and body_node.text ~= "", scenario)
+        ta.assert_body_and_preview(scenario, body_node.text, body_node.h,
+            layout.text(expected, has_preview),
+            has_preview and pdesc_node.text or nil,
+            has_preview and pdesc_node.h or nil,
+            expected.preview)
+        ta.assert_card_bounds(scenario, card.x, card.y, card.w, card.h, {
+            check_toast = opts.check_toast == true,
+            expect_fixed_width = opts.expect_fixed_width == true,
+        })
         fields(scenario, card, {"Header", "TipTierVal", "TipCoinVal", "Body", "PreviewName", "PreviewDesc"})
     end
     local function deal(entry, kind, unit, variant)
@@ -87,11 +103,36 @@ return function(app, stage, pool)
             shop.refresh_tooltip(stage, nil, {shop = {
                 tooltip_target = {kind = kind, index = 1}, tooltip_mode = mode, tooltip = tip,
             }, coach = coach_state})
-            inspect(kind .. "/" .. mode .. "/" .. key, tip, (unit and tip.sell_value or tip.cost) ~= nil)
+            local expect_fixed = mode == "dock" or kind ~= "team" or tip.preview == nil
+            inspect(kind .. "/" .. mode .. "/" .. key, tip, (unit and tip.sell_value or tip.cost) ~= nil, {
+                check_toast = true, expect_fixed_width = expect_fixed,
+            })
         end
         if unit then
-            shop.render_battle_tooltip(stage, nil, unit, 0, index, {unit})
-            inspect("battle/" .. key, tip, false)
+            local battle_tip = petpedia.build_tooltip({id = entry.id, kind = "team", unit = unit,
+                team_size = 1, has_same_ally = false, max_other_ally_hp = 0}, nil, nil, index)
+            layout.focus_battle(battle_tip, false)
+            for _, bx in ipairs(BATTLE_XS) do
+                shop.render_battle_tooltip(stage, nil, unit, bx, index, {unit}, false)
+                ta.assert_card_bounds("battle/" .. key .. "/x" .. bx, card.x, card.y, card.w, card.h, {
+                    expect_fixed_width = true,
+                })
+            end
+            shop.render_battle_tooltip(stage, nil, unit, 0, index, {unit}, false)
+            inspect("battle/" .. key, battle_tip, false, { expect_fixed_width = true })
+            if not variant then
+                local cast_tip = petpedia.build_tooltip({id = entry.id, kind = "team", unit = unit,
+                    team_size = 1}, nil, nil, index)
+                layout.focus_battle(cast_tip, true)
+                for _, bx in ipairs(BATTLE_XS) do
+                    shop.render_battle_tooltip(stage, nil, unit, bx, index, {unit}, true)
+                    ta.assert_card_bounds("battle-cast/" .. key .. "/x" .. bx, card.x, card.y, card.w, card.h, {
+                        expect_fixed_width = true,
+                    })
+                end
+                shop.render_battle_tooltip(stage, nil, unit, 0, index, {unit}, true)
+                inspect("battle-cast/" .. key, cast_tip, false, { expect_fixed_width = true })
+            end
         end
     end
     assert(#index.all == 106)
@@ -105,6 +146,7 @@ return function(app, stage, pool)
                     unit.triggers_used = 1
                     deal(entry, "team", unit, "used-once")
                     unit.triggers_used = petpedia.trigger_limit_for(entry.id, level)
+                    deal(entry, "team", unit, "exhausted")
                 end
                 for _, perk in ipairs(index.buckets.perks) do
                     unit.perk = perk.id
@@ -134,7 +176,21 @@ return function(app, stage, pool)
             overlays.render_petpedia(stage, pool, {petpedia = page})
             local key = table.concat({"dex", entry.art_kind, entry.id, level}, "/")
             fields(key, catalog, {"DetailHeader", "DetailTierVal", "DetailCoinVal", "DetailStats", "DetailSkills"})
-            if card.visible then fields(key, card, {"PreviewName", "PreviewDesc"}) end
+            if card.visible then
+                local pv = petpedia.build_preview(page.selected, level, page.selected.attack)
+                local pdesc = card:GetChild("PreviewDesc")
+                local pname = card:GetChild("PreviewName")
+                assert(pv and pdesc.visible and pname.visible, key .. ": missing preview")
+                ta.assert_text_fidelity(key .. "/PreviewDesc", pdesc.text,
+                    petpedia.normalize_stat_text(pv.desc or ""))
+                ta.assert_unity_fit(key .. "/PreviewDesc", pdesc.text, pdesc.h,
+                    ta.PREVIEW_MAX_COLS, ta.PREVIEW_LINE_H)
+                assert(pdesc.y + pdesc.h / 2 <= pname.y - pname.h / 2 + 1, key .. ": PreviewDesc overlaps PreviewName")
+                assert(pdesc.y - pdesc.h / 2 >= -card.h / 2, key .. ": PreviewDesc overflows card bottom")
+                assert(card.y - card.h / 2 > 191 and card.y + card.h / 2 <= 299, key .. ": Solo Petpedia preview Y out of lane")
+                assert(card.x - card.w / 2 >= ta.SAFE_LEFT and card.x + card.w / 2 <= ta.SAFE_RIGHT, key .. ": Solo Petpedia preview X out of bounds")
+                fields(key, card, {"PreviewName", "PreviewDesc"})
+            end
         end
     end
 end
