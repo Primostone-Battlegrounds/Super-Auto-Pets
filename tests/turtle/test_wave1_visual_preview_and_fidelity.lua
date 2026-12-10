@@ -1025,6 +1025,46 @@ do
         "shop-preview: TooltipPreview portrait must recover after external clear_preview()")
     assert(preview_node.visible, "shop-preview: PreviewPortrait must recover visible after external clear_preview()")
 
+    -- Regression: Solo Compendium borrow_portrait=true invalidates Tooltip cache and repaints on return to Shop
+    local comp_idx = petpedia.buildCompendiumIndex(idx.all)
+    local comp_state = petpedia.newCompendiumState(comp_idx)
+    assert(petpedia.selectSection(comp_idx, comp_state, "tier_2"))
+    local comp_slice = petpedia.getSectionSlice(comp_idx, comp_state)
+    assert(comp_slice.foods[3] ~= nil, "Tier 2 compendium must exercise borrow_portrait=true")
+    local ped_front, ped_base = stage:GetChild("PetpediaFront"), stage:GetChild("PetpediaBase")
+    local tabs_ch, grid_ch = {}, {}
+    for i = 1, 7 do
+        for _, suffix in ipairs({ "Rim", "Bg", "Label", "Dice" }) do
+            tabs_ch[#tabs_ch + 1] = make_node("Section" .. i .. suffix)
+        end
+    end
+    for i = 1, 10 do
+        local lbl = make_node("CardLabel" .. i)
+        lbl.GetAnchoredPosition = function(self) return self.x, self.y end
+        grid_ch[#grid_ch + 1] = lbl
+        grid_ch[#grid_ch + 1] = make_node("CardHit" .. i)
+    end
+    ped_front.children.CodexTabs = make_node("CodexTabs", tabs_ch)
+    ped_front.children.CodexGrid = make_node("CodexGrid", grid_ch)
+    ped_base.children.SelectedTileBg = make_node("SelectedTileBg")
+    ui_shop.refresh_tooltip(stage, pool, vm)
+    local borrow_writes = pos_writes
+    ui_overlays.render_petpedia(stage, pool, { petpedia = comp_slice }, {
+        petPanel = { 0, 0, 100, 100 }, specialPetPanel = { 0, 0, 100, 100 },
+        columnsX = { -200, -100, 0, 100, 200 }, foodY = -200, preview = { 300, 100 },
+        petRowsY = { 100, 0 }, specialPetRowsY = { 100, 0 },
+    })
+    assert(tip_box.visible and tip_box.w == 1280 and tip_box.h == 720 and not tip_box:GetChild("Paper").visible,
+        "borrow_portrait=true must expand Tooltip to stage coords with chrome hidden")
+    assert(preview_slot.cur_vis == true and preview_slot.active_count > 0,
+        "borrow_portrait=true must keep borrowed TooltipPreview portrait visible")
+    local after_borrow_writes = pos_writes
+    assert(after_borrow_writes > borrow_writes, "borrow_portrait=true must reposition Tooltip")
+    ui_shop.refresh_tooltip(stage, pool, vm)
+    assert(pos_writes > after_borrow_writes and tip_box:GetChild("Paper").visible and tip_box.w == ta.CARD_W
+        and body_node.text == btxt,
+        "Returning to shop after borrow_portrait=true must invalidate cache and repaint full tooltip")
+
     -- Hardening: render_key distinguishes main_x, inline_tier, preview_x, and battle_tip mode
     local k_base = tooltip_layout.render_key(pool, rooster, 0, 100, 300, 180, "body", "prev", 0, false, nil, false)
     assert(k_base.sig ~= tooltip_layout.render_key(pool, rooster, 0, 100, 300, 180, "body", "prev", -150, false, nil, false).sig,
