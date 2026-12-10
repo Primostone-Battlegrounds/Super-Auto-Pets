@@ -6,6 +6,9 @@ local results = require("turtle_ui_results")
 local markers = require("turtle_ui_markers")
 local petpedia = require("turtle_petpedia")
 local team_name = require("turtle_team_name")
+-- BEGIN SOLO SINGLE ROOT
+local tooltip_layout = require("turtle_ui_shop_tooltip")
+-- END SOLO SINGLE ROOT
 
 local M = {}
 local T = common.THEME
@@ -851,41 +854,28 @@ local function render_petpedia_preview(stage, pool, preview, solo, borrow_portra
         return false
     end
     if not preview and not borrow_portrait then
-        common.render_tooltip_preview(tip_box, pool, nil)
-        vis(tip_box, false)
-        vis(sf, false)
-        return false
+        -- BEGIN SOLO SINGLE ROOT
+        tooltip_layout.invalidate(tip_box)
+        -- END SOLO SINGLE ROOT
+        common.render_tooltip_preview(tip_box, pool, nil); vis(tip_box, false); vis(sf, false); return false
     end
     vis(sf, true)
-    for i = 1, #SHOP_HIDE_FOR_PETPEDIA do
-        ivis(opt(sf, SHOP_HIDE_FOR_PETPEDIA[i]), false)
-    end
-    for i = 1, #SHOP_HITS_FOR_PETPEDIA do
-        vis(opt(sf, SHOP_HITS_FOR_PETPEDIA[i]), false)
-    end
+    for i = 1, #SHOP_HIDE_FOR_PETPEDIA do ivis(opt(sf, SHOP_HIDE_FOR_PETPEDIA[i]), false) end
+    for i = 1, #SHOP_HITS_FOR_PETPEDIA do vis(opt(sf, SHOP_HITS_FOR_PETPEDIA[i]), false) end
     vis(tip_box, true)
-    for i = 1, #TIP_HIDE_FOR_PETPEDIA do
-        ivis(opt(tip_box, TIP_HIDE_FOR_PETPEDIA[i]), false)
-    end
+    for i = 1, #TIP_HIDE_FOR_PETPEDIA do ivis(opt(tip_box, TIP_HIDE_FOR_PETPEDIA[i]), false) end
     -- BEGIN SOLO SINGLE ROOT
     if borrow_portrait then
         -- Keep only the borrowed portrait visible, in stage coordinates.
+        tooltip_layout.invalidate(tip_box)
         common.render_tooltip_preview(tip_box, pool, nil, {keep_portrait = true})
         set_rect(tip_box, 0, 0, 1280, 720)
         return true
     end
     if solo then
-        set_rect(tip_box, 344, 252, 324, 94)
-        local shown = common.render_tooltip_preview(tip_box, pool, preview, {
-            y = 0, width = 324, height = 94,
-            bg_plate = common.ICON_ID.rounded_plate, bg_color = C_DEX_TILE,
-            name_color = C_GOLD_BADGE_TXT, desc_color = C_DEX_TAB_INK,
-            scale_mul = 0.72, portrait_dy = 4, stat_dy = 22,
-        })
-        set_rect(opt(tip_box, "PreviewName"), 48, 31, 212, 26)
-        set_rect(opt(tip_box, "PreviewDesc"), 48, -13, 212, 60)
-        return shown
+        return tooltip_layout.render_petpedia_preview(tip_box, pool, preview, C_DEX_TILE, C_GOLD_BADGE_TXT, C_DEX_TAB_INK)
     end
+    tooltip_layout.invalidate(tip_box)
     -- END SOLO SINGLE ROOT
     set_rect(tip_box, 346, -204, 268, 130)
     local shown = common.render_tooltip_preview(tip_box, pool, preview, {y = 0, width = 268, height = 130})

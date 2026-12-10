@@ -1704,7 +1704,7 @@ do
         assert(tip:GetChild("TipCoinVal").visible and tip:GetChild("Body").visible)
         local effect = common.strip_leading_trigger(common.normalize_stat_text(detail.desc[1]), detail.trigger_label)
         assert(#effect > 0 and #detail.trigger_label > 0)
-        assert(tip:GetChild("Body").text:find(detail.trigger_label .. " → " .. effect, 1, true))
+        assert(tip:GetChild("Body").text:gsub("%s+", ""):find((detail.trigger_label .. "→" .. effect):gsub("%s+", ""), 1, true))
         hit:fire("CursorExit")
     end
     shop.team, shop.tier = original_team, original_tier
@@ -1757,15 +1757,24 @@ do
         local description = (detail.desc and detail.desc[detail.level or 1]) or detail.desc_lv1 or detail.active_desc or ""
         local trigger = detail.trigger_label or ""
         description = common.strip_leading_trigger(common.normalize_stat_text(description), trigger)
+        local flat_body = body.text:gsub("%s+", "")
         assert(body.visible and body.h >= 28 and not body.text:find("<", 1, true)
-            and body.text:find(description, 1, true) and (detail.kind == "food" or body.text:find(trigger, 1, true)),
+            and flat_body:find(description:gsub("%s+", ""), 1, true)
+            and (detail.kind == "food" or flat_body:find(trigger:gsub("%s+", ""), 1, true)),
             "native Tooltip trigger/effect: " .. hpath)
         assert(tip.visible, "hover detail must be visible for " .. hpath)
-        local l, r = tip.x - tip.w / 2 - 3, tip.x + tip.w / 2 + 3
-        local b, t = tip.y - tip.h / 2 - 3, tip.y + tip.h / 2 + 3
+        local ta = require("tests.support.tooltip-assertions")
         local hud = p("TopHud")
-        assert(l >= -632 and r <= 632 and t <= hud.y - hud.h / 2 and b >= -253,
-            "detail must stay inside safe screen bounds for " .. hpath)
+        local l, r, b, t = ta.assert_card_bounds(hpath, tip.x, tip.y, tip.w, tip.h, {
+            max_top = hud.y - hud.h / 2,
+            check_toast = true,
+            expect_fixed_width = (not is_team) or detail.preview == nil,
+        })
+        ta.assert_unity_fit(hpath .. "/Body", body.text, body.h, ta.BODY_MAX_COLS, ta.BODY_LINE_H)
+        if detail.preview then
+            local pdesc = tip:GetChild("PreviewDesc")
+            ta.assert_unity_fit(hpath .. "/PreviewDesc", pdesc.text, pdesc.h, ta.PREVIEW_MAX_COLS, ta.PREVIEW_LINE_H)
+        end
         local source = is_team and c.shop_team_x[i] or i <= 10 and c.shop_offer_x[i - 5]
             or i <= 12 and c.shop_food_x[i - 10] or c.shop_reward_x
         assert(tip.x + body.x == source, "card must follow its source column: " .. hpath)
@@ -1793,6 +1802,9 @@ do
     local dock_x = tip.x
     assert(semantic_text(p("ShopFront/Tooltip/Header")) == "水獭"
         and dock_x - tip.w / 2 > common.COORDS.shop_team_x[1] + common.COORDS.shop_team_hit_w / 2)
+    require("tests.support.tooltip-assertions").assert_card_bounds("dock/otter", tip.x, tip.y, tip.w, tip.h, {
+        check_toast = true, expect_fixed_width = true,
+    })
     p("OfferFront/Offer2/Hit"):fire("CursorEnter")
     assert(semantic_text(p("ShopFront/Tooltip/Header")) == "水獭" and tip.x == dock_x)
     assert(test_client.shop_ctrl.selection.index == 1, "hovering Duck must keep Otter selected")

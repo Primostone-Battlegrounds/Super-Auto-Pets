@@ -622,27 +622,23 @@ local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset
     if battle_tip then tip = battle_tip end
     -- END SOLO SINGLE ROOT
     local has_preview = tip and tip.preview ~= nil
-    local height = has_preview and tc.h or 134
-    local body_h = has_preview and 42 or 78
-    local preview_desc_h = 48
-    local x, y, lines, columns, inline_tier, preview_x
-    local width, main_x = tc.w, 0
-    local solo_style = false
+    local height, body_h, preview_desc_h = has_preview and tc.h or 134, has_preview and 42 or 78, 48
+    local x, y, lines, columns, inline_tier, preview_x, body_text, preview_text, cache_key
+    local width, main_x, solo_style = tc.w, 0, false
     -- BEGIN SOLO SINGLE ROOT
     solo_style = true
     if tip then
         lines = tooltip_layout.text(tip, has_preview)
-        body_h, preview_desc_h, height = tooltip_layout.measure(lines, tip.preview)
-        if battle_tip then
-            x = clamp(battle_x or 0, -466, 466)
-            y = math.min(252 - height / 2, math.max(10 + height / 2, 136))
-        end
+        body_h, preview_desc_h, height, body_text, preview_text = tooltip_layout.measure(lines, tip.preview)
+        if battle_tip then x, y = tooltip_layout.battle_anchor(battle_x, height) end
         if shop_vm then
             x, y, height, columns, inline_tier, main_x = tooltip_layout.anchor(
                 stage, shop_vm.tooltip_target, shop_vm.tooltip_mode, food_offset,
                 height, body_h, preview_desc_h, has_preview)
             if columns then width, preview_x = tc.w * 2, -main_x end
         end
+        cache_key = tooltip_layout.render_key(pool, tip, x, y, width, height, body_text, preview_text, main_x, inline_tier, preview_x, battle_tip ~= nil)
+        if tooltip_layout.is_cached(tip_box, cache_key, body_text) then return end
     end
     -- END SOLO SINGLE ROOT
     -- BEGIN LEGACY OVERLAY
@@ -650,9 +646,10 @@ local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset
     -- END LEGACY OVERLAY
     vis(tip_box, x ~= nil)
     if not x then
-        common.render_tooltip_preview(tip_box, pool, nil)
-        render_subject(stage, pool, nil)
-        return
+        -- BEGIN SOLO SINGLE ROOT
+        tooltip_layout.invalidate(tip_box)
+        -- END SOLO SINGLE ROOT
+        common.render_tooltip_preview(tip_box, pool, nil); render_subject(stage, pool, nil); return
     end
 
     local top = height / 2
@@ -772,11 +769,12 @@ local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset
         body:SetAnchoredPosition(main_x, top - (inline_tier and 39 or 61) - body_h / 2)
         body:SetSizeDelta(tc.w - 20, body_h)
         pcall(function() body.fontColor = C.tip_body end)
+        body.text = body_text
     else
         body:SetAnchoredPosition(28, top - 35 - body_h / 2)
         body:SetSizeDelta(278, body_h)
+        body.text = table.concat(lines, "\n")
     end
-    body.text = table.concat(lines, "\n")
     ivis(body, true)
 
     common.render_tooltip_preview(tip_box, pool, tip.preview, solo_style and {
@@ -788,15 +786,17 @@ local function render_tooltip(stage, shop_front, pool, shop_vm, food_offset
         compact = true, width = 342, y = -38,
     })
     -- BEGIN SOLO SINGLE ROOT
+    tooltip_layout.apply_preview_desc(tip_box, preview_text)
     tooltip_layout.header_portrait(pool, tip, tc, top, main_x, held)
+    tooltip_layout.mark_cached(tip_box, cache_key)
     -- END SOLO SINGLE ROOT
 end
 
 -- BEGIN SOLO SINGLE ROOT
 function M.render_battle_tooltip(stage, pool, unit, x, pet_index, allies, automatic)
-    local sf = opt(stage, "ShopFront")
+    local sf, tip = opt(stage, "ShopFront"), nil
     if not sf then return end
-    local tip
+    tooltip_layout.invalidate(opt(sf, "Tooltip"))
     if unit then
         local has_same, max_other_hp = false, 0
         for _, ally in ipairs(allies or {}) do

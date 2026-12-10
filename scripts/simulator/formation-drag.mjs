@@ -234,7 +234,7 @@ export async function captureHeldFood(session, sim, { findControl, screenRect, c
   assert.equal(findControl('Stage2/ShopDetail').visible, false, 'held food clears the detached hover portrait');
   assert.equal(checkPaint(tip + 'Header').text, '苹果');
   assert.equal(checkPaint(tip + 'TipCoinVal').text, '3');
-  assert.equal(checkPaint(tip + 'Body').text, '使一只友方动物永久获得 攻+1 命+1。');
+  assert.equal(checkPaint(tip + 'Body').text.replace(/\s+/g, ''), '使一只友方动物永久获得攻+1命+1。');
   for (const name of ['SkillGlow1','ProjCore','Dust1','Dust2','EnemyHeartIcon','EnemyWinIcon',
     'EnemyRoundIcon','BtnPrevIcon','BtnPauseIcon','BtnNextIcon','BtnSkipIcon']) {
     const role = 'Stage/BattleFront/' + name;
