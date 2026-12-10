@@ -1196,11 +1196,11 @@
       "canvas": 100,
       "no_auto_rim": true,
       "metrics": {
-        "silhouette_iou": 0.9587,
-        "bleed_ratio": 0.0121,
-        "weighted_psnr": 18.84,
-        "face_roi_psnr": 13.49,
-        "fg_psnr": 12.74,
+        "silhouette_iou": 0.9486,
+        "bleed_ratio": 0.0045,
+        "weighted_psnr": 19.39,
+        "face_roi_psnr": 13.34,
+        "fg_psnr": 13.57,
         "rendered_components": 1,
         "eyes_rendered": 2,
         "eyes_in_master": 2
@@ -1213,12 +1213,17 @@
       "review_status": "m1_verified",
       "anchor_file": "art_work/anchors/leopard.json",
       "anchor_sha256": "6b10fe2adab985efed5d76b77fcef05015c71880cde8ded824cb5630d7464a35",
-      "fitted_json_sha256": "35f9200c5d1b15657718fb65bc03174718de0bf5a36de703f3b62ec8ff795e71",
+      "fitted_json_sha256": "1fa056b43e4eb896bb54df3eec6da0b55f0b1a7612a4c80755a0160d13a7e7e8",
       "prompt_ref": "art_work/prompts/m1_rep7_prompts.json",
       "fitter_version": "v7.0",
       "fitter_sha256": "468de2ab8b0af8d5be505e7161953d6a41782ec1d6016436793ab57cda782b40",
       "qa_pass": true,
-      "qa_flags": []
+      "qa_flags": [],
+      "calibration": {
+        "method": "master_guided_native_anatomy_redraw",
+        "base_fitted_json_sha256": "35f9200c5d1b15657718fb65bc03174718de0bf5a36de703f3b62ec8ff795e71",
+        "details": "Layered paws and haunches, paired ear contours, upright eyes, split muzzle and species-specific coat markings."
+      }
     },
     "pet.mammoth": {
       "id": "mammoth",
@@ -2190,15 +2195,15 @@
       "canvas": 100,
       "no_auto_rim": true,
       "metrics": {
-        "silhouette_iou": 0.9577,
-        "bleed_ratio": 0.0098,
-        "weighted_psnr": 18.31,
-        "face_roi_psnr": 13.15,
-        "fg_psnr": 12.24,
+        "silhouette_iou": 0.9566,
+        "bleed_ratio": 0.0053,
+        "weighted_psnr": 18.44,
+        "face_roi_psnr": 12.94,
+        "fg_psnr": 12.69,
         "rendered_components": 1,
         "eyes_rendered": 2,
         "eyes_in_master": 2,
-        "thin_appendage_recall": 0.9981
+        "thin_appendage_recall": 0.9864
       },
       "remediated_round": "m2_batch_d_v7",
       "target_lua": "src/autopets/art_turtle_t4_t6.lua",
@@ -2208,12 +2213,17 @@
       "review_status": "m2_verified",
       "anchor_file": "art_work/anchors/tiger.json",
       "anchor_sha256": "018706de7a5fd8cf31bf065def2b454725863f9a61688fe8fddd878c04af5458",
-      "fitted_json_sha256": "54f400a90b9bcc830f5301f5b71ff5b6948698492d902757b94a3c3ea48a0237",
+      "fitted_json_sha256": "c22a637f12248741be245649a3693de9239dbee71e6f2093dbcb050d93a278b1",
       "prompt_ref": "art_work/prompts/m2_batch_d_prompts.json",
       "fitter_version": "v7.0_anchored_paired_outline",
       "fitter_sha256": "f7686e4cc4b7620c785b810932ae2b2c1c6164938e84c3fb4e13bbeb78832ab7",
       "qa_pass": true,
-      "qa_flags": []
+      "qa_flags": [],
+      "calibration": {
+        "method": "master_guided_native_anatomy_redraw",
+        "base_fitted_json_sha256": "54f400a90b9bcc830f5301f5b71ff5b6948698492d902757b94a3c3ea48a0237",
+        "details": "Layered paws and haunches, paired ear contours, upright eyes, split muzzle and species-specific coat markings."
+      }
     },
     "pet.turkey": {
       "id": "turkey",
