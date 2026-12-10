@@ -140,7 +140,7 @@ function makePortraitSlot(index, layers) {
 
 // Staggered edge lobes break the horizon of a compact native road strip.
 // All static dimensions stay strictly inside 1280x720 (offPhoneCanvas === undefined); runtime widens for battle shake overscan.
-function buildOrganicRoad(name, y, height, opts = {}) {
+function buildOrganicRoad(name, y, height, opts = {}, meadowVerge = false) {
   const edgeY = Math.round(height / 2) - 5;
   const includeRim = name === 'RoadLower';
   return container(name, [0, y], [1280, height], [
@@ -152,6 +152,11 @@ function buildOrganicRoad(name, y, height, opts = {}) {
     img('Lobe4', [-385, -edgeY], [260, 20], PALETTE.dirtRoadMain, IMG.circle),
     img('Lobe5', [45, -edgeY - 2], [285, 22], PALETTE.dirtRoadMain, IMG.circle),
     img('Lobe6', [460, -edgeY], [245, 20], PALETTE.dirtRoadMain, IMG.circle),
+    ...(meadowVerge ? [
+      img('PastureFence', [-377, edgeY + 8], [104, 40], '#EFDCB1', IMG.fence),
+      img('VergeDaisies', [-388, edgeY + 6], [30, 21], '#FFF2C9', IMG.flower),
+      img('VergeBloom', [348, -edgeY - 3], [24, 17], '#FFEAC4', IMG.flowerOrange),
+    ] : []),
   ], opts);
 }
 
@@ -159,22 +164,25 @@ function buildSceneBg(soloPresentation = false) {
   return container('SceneBg', [0, 0], [1280, 720], [
     img('SkyGrad', [0, 150], [1280, 420], PALETTE.skyHorizon, IMG.skyGrad, { rotation: 180 }),
     container('Clouds', [0, 0], [1280, 720], [
-      img('CloudL', [-295, 224], [265, 116], PALETTE.cloud, IMG.cloudTall, { opacity: 0.96 }),
-      img('CloudM', [-8, 238], [290, 128], PALETTE.cloud, IMG.cloudTall, { opacity: 0.96 }),
-      img('CloudR', [295, 220], [265, 114], PALETTE.cloud, IMG.cloudTall, { opacity: 0.96 }),
+      ...(soloPresentation ? [
+        img('Sun', [104, 239], [54, 74], PALETTE.sunCore, IMG.circle, { opacity: 0.92 }),
+      ] : []),
+      img('CloudL', [-344, 222], [208, 88], PALETTE.cloud, IMG.cloudTall, { opacity: 0.96 }),
+      img('CloudM', [-44, 244], [170, 68], PALETTE.cloud, IMG.cloudTall, { opacity: 0.96 }),
+      img('CloudR', [309, 219], [310, 110], PALETTE.cloud, IMG.cloudTall, { opacity: 0.96 }),
     ]),
 
     container('MountainRidge', [0, 0], [1280, 720], [
-      img('PeakL', [-385, 140], [360, 152], PALETTE.mtnMid, IMG.triangle),
-      img('PeakML', [-165, 156], [390, 174], PALETTE.mtnMid, IMG.triangle),
-      img('PeakMR', [150, 160], [430, 180], PALETTE.mtnMid, IMG.triangle),
-      img('PeakR', [385, 146], [370, 158], PALETTE.mtnMid, IMG.triangle),
-      img('FacetML', [-205, 166], [175, 142], PALETTE.mtnLight, IMG.triangle),
-      img('FacetMR', [195, 168], [200, 146], PALETTE.mtnShadow, IMG.triangle),
+      img('PeakL', [-395, 132], [398, 134], PALETTE.mtnMid, IMG.triangle),
+      img('PeakML', [-195, 157], [341, 178], PALETTE.mtnMid, IMG.triangle),
+      img('PeakMR', [144, 147], [454, 154], PALETTE.mtnMid, IMG.triangle),
+      img('PeakR', [391, 139], [380, 141], PALETTE.mtnMid, IMG.triangle),
+      img('FacetML', [-207, 161], [145, 140], PALETTE.mtnLight, IMG.triangle),
+      img('FacetMR', [167, 144], [221, 129], PALETTE.mtnShadow, IMG.triangle),
     ]),
 
     // 3-tier mixed-sprite forest canopy (105136 asymmetric crown, 105098 slender pine spire, 105137 jagged tufts, 105135 double-hump)
-    // with exact 1080p compensating tints: far cool teal (#169171) -> mid emerald (#0E7C36) -> near dark pine (#06572E).
+    // Cooler crowns recede behind the warmer middle foliage and darker foreground.
     container('ForestBack', [0, 0], [1280, 720], [
       img('FarL', [-320, 194], [400, 134], PALETTE.forestFarBushTint, IMG.bushB),
       img('FarM', [-145, 192], [74, 134], PALETTE.forestFarPineTint, IMG.pineTree),
@@ -195,7 +203,7 @@ function buildSceneBg(soloPresentation = false) {
     ...(soloPresentation ? [img('MeadowStripe3', [0, -214], [1280, 28], PALETTE.meadowLight, IMG.rect, { opacity: 0.82 })] : []),
 
     // Organic ochre dirt roads: RoadUpper (Home parade / Shop team / Battle track) + RoadLower (Shop shelf / Solo split-biome right)
-    buildOrganicRoad('RoadUpper', 50, 108),
+    buildOrganicRoad('RoadUpper', 50, 108, {}, soloPresentation),
     buildOrganicRoad('RoadLower', -138, 108, { visible: false, active: false }),
 
     // Organic jagged #192E0E foreground bush silhouettes in Shop; repurposed as mowed battle meadow stripes in Battle
@@ -214,24 +222,26 @@ function buildBases(soloPresentation) {
   const unitBases = [];
   for (let i = 1; i <= 5; i++) {
     unitBases.push(
-      img(`TeamPad${i}`, [team.shopTeamX[i - 1], team.shopTeamY - 22], soloPresentation ? [88, 50] : [86, 48], PALETTE.padStone, soloPresentation ? 107401 : IMG.circle, { visible: false }),
+      img(`TeamPad${i}`, [team.shopTeamX[i - 1], team.shopTeamY - 22], soloPresentation ? [88, 50] : [86, 48], PALETTE.padStone, soloPresentation ? IMG.formationStone : IMG.circle, { visible: false }),
     );
   }
-  // Cardless shop: pets, foods & rewards stand directly on grounded stone stepping pads (IMG.circle, never .imageType!)
+  // Each shelf offer sits on the same carved stone as the team, in a shallower profile.
+  const shelfSprite = soloPresentation ? IMG.formationStone : IMG.circle;
+  const shelfSize = soloPresentation ? [90, 38] : [84, 48];
   for (let i = 1; i <= 5; i++) {
     const x = LAYOUT_COORDS.shopOfferX[i - 1];
     unitBases.push(
-      img(`OfferFrame${i}`, [x, LAYOUT_COORDS.shopShelfY - 22], [84, 48], PALETTE.padStone, IMG.circle, { visible: false }),
+      img(`OfferFrame${i}`, [x, LAYOUT_COORDS.shopShelfY - 22], shelfSize, PALETTE.padStone, shelfSprite, { visible: false }),
     );
   }
   for (let i = 1; i <= 2; i++) {
     const x = LAYOUT_COORDS.shopFoodX[i - 1];
     unitBases.push(
-      img(`FoodFrame${i}`, [x, LAYOUT_COORDS.shopShelfY - 22], [84, 48], PALETTE.padStone, IMG.circle, { visible: false }),
+      img(`FoodFrame${i}`, [x, LAYOUT_COORDS.shopShelfY - 22], shelfSize, PALETTE.padStone, shelfSprite, { visible: false }),
     );
   }
   unitBases.push(
-    img('RewardFrame', [LAYOUT_COORDS.shopRewardX, LAYOUT_COORDS.shopShelfY - 22], [84, 48], PALETTE.slotReward, IMG.circle, { visible: false }),
+    img('RewardFrame', [LAYOUT_COORDS.shopRewardX, LAYOUT_COORDS.shopShelfY - 22], shelfSize, PALETTE.slotReward, shelfSprite, { visible: false }),
   );
   const modalScrim = img('ModalScrim', [0, 0], [1280, 720], PALETTE.scrim, IMG.rect, { opacity: 0.44, visible: false, active: false });
   // SettlementBase sits in Group 1 BELOW PortraitPool so 44L/20L lineup animals render cleanly ON TOP of card paper!
@@ -560,7 +570,7 @@ function buildShopFront(soloPresentation = false) {
 
     // Solo purchases use the chosen team slot. Only the freeze/sell action belongs in the dock.
     ...(!soloPresentation ? btnSecondary('BtnCtxPrimary', [cL.x, cL.y], [cL.w, cL.h], '购买', 24, {
-      plateTint: PALETTE.parchmentGreen, textColour: PALETTE.shopActionInk,
+      plateTint: PALETTE.purchaseFace, textColour: PALETTE.shopActionInk,
       bgOpts: { visible: false, active: false },
       txtOpts: { visible: false, active: false },
       hitOpts: { visible: false, active: false },

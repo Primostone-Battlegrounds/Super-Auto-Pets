@@ -516,6 +516,7 @@ do
     click("TeamFront/Team1/Hit")
     assert(shop().team_size == 1 and shop().team_slots[1].id == "pigeon")
     click("TeamFront/Team1/Hit")
+    assert(stage:FindChild("ShopFront/BtnCtxActionBg").imageColor == common.hex(common.THEME.sell_face))
     click("ShopFront/BtnCtxActionHit")
     local crumbs = shop().foods[2]
     assert(shop().team_size == 0 and crumbs and crumbs.id == "bread_crumbs" and crumbs.cost == 0,
@@ -527,6 +528,13 @@ do
         assert(tooltip.visible and semantic_text(tooltip:GetChild("Header")) == "面包屑")
         assert(shop().foods[2].frozen == frozen and stage:FindChild("OfferFront/Food2/FreezeIcon").visible == frozen)
         assert(semantic_text(stage:FindChild("ShopFront/BtnCtxActionLabel")) == action)
+        local sf = stage:GetChild("ShopFront")
+        local palette = frozen and common.THEME.thaw_face or common.THEME.freeze_face
+        assert(sf:GetChild("BtnCtxActionBg").imageColor == common.hex(palette))
+        assert(common.set_flat_press(sf, "BtnCtxAction", true))
+        assert(sf:GetChild("BtnCtxActionBg").imageColor ~= common.hex(palette))
+        assert(common.set_flat_press(sf, "BtnCtxAction", false))
+        assert(sf:GetChild("BtnCtxActionBg").imageColor == common.hex(palette))
         local body = tooltip:GetChild("Body").text
         assert(body:find("+1", 1, true), "Bread Crumbs body must preserve ability text: " .. body)
         assert(not body:find("点击友军或拖拽喂食", 1, true) and not body:find("暂无友军可喂食", 1, true),

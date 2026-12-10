@@ -3,7 +3,9 @@
 local common = require("turtle_ui_common")
 local M = {}
 
-function M.paint_survivors(pool, settlement, center)
+local foot_shadow = common.hex("#0C1D30", 180)
+
+function M.paint_survivors(pool, settlement, center, bases)
     local enemy = settlement.outcome == "loss"
     local team = enemy and settlement.enemy_surviving_team or nil
     if settlement.outcome == "win" then team = settlement.surviving_team end
@@ -12,9 +14,17 @@ function M.paint_survivors(pool, settlement, center)
     for i = 1, count do
         local unit = team[i]
         if unit and not unit.empty then
-            local x = ((count + 1) / 2 - i) * 86
+            local offset = ((count + 1) / 2 - i) * 90
+            local x = center + (enemy and -offset or offset)
+            local pad = common.opt_child(bases, "TeamPad" .. i)
+            if pad then
+                common.set_plate_image(pad, common.ICON_ID.circle, foot_shadow)
+                pad:SetAnchoredPosition(x, -99)
+                pad:SetSizeDelta(70, 14)
+                common.set_img_vis(pad, true)
+            end
             pool.place("win_" .. i, unit.art_id or unit.id, unit.art_kind or "pet",
-                center + (enemy and -x or x), -69, {scale = 1.20, mirrored = enemy})
+                x, -65, {scale = 1.38, mirrored = enemy})
         end
     end
 end

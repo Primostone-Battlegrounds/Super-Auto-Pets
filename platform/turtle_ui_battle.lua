@@ -153,25 +153,28 @@ local function render_vfx(battle_front, frame, reduce_flash, sx, sy)
         local l1 = imp.layers and imp.layers[1]
         local heavy = imp.heavy == true or (imp.weight or 1) >= 3
         local med = (not heavy) and ((imp.weight or 1) == 2 or imp.lethal == true)
-        local w1 = (l1 and (l1.w * 2.08) or 100) * (heavy and 1.15 or (med and 1.07 or 1.0))
-        local raw_a = math.max(0.28, math.min(1, (l1 and l1.alpha or 0.90) * (reduce_flash and 1.0 or 1.24)))
+        local size = 2.08 * (heavy and 1.15 or (med and 1.07 or 1.0))
+        local w1 = (l1 and l1.w or 48) * size
+        local h1 = (l1 and l1.h or 48) * size
+        local raw_a = math.max(0, math.min(1, (l1 and l1.alpha or 0.90) * (reduce_flash and 1.0 or 1.24)))
         if reduce_flash and not imp.reducedFlash then raw_a = math.min(raw_a * 0.42, 0.38) end
         local a1 = q_alpha(raw_a)
         local rim_a = q_alpha(raw_a * (reduce_flash and 0.55 or 0.96))
-        local out_hex = heavy and "#FF2E1F" or (med and "#FF8414" or "#FFD41A")
-        local in_hex = (reduce_flash or imp.reducedFlash) and "#FFE7B3" or "#FFFFFF"
+        local out_hex = (l1 and l1.color) or "#FFD76B"
+        local in_hex = (reduce_flash or imp.reducedFlash) and "#FFE7B3" or "#FFFDF5"
         local rim_hex = heavy and "#140404" or "#1C0804"
         local prog = imp.progress or (imp.hitstop and 0.25 or 0.75)
+        local core = 0.78 - 0.44 * prog
         local spin = heavy and (28 - prog * 54) or (med and (18 - prog * 36) or (12 - prog * 24))
         if imp_rim then
             ivis(imp_rim, true)
-            imp_rim:SetAnchoredPosition(ix, iy); imp_rim:SetSizeDelta(w1 * 1.14, w1 * 1.14)
+            imp_rim:SetAnchoredPosition(ix, iy); imp_rim:SetSizeDelta(w1 * 1.14, h1 * 1.14)
             imp_rim.imageColor = common.hex(rim_hex, rim_a)
             set_rot_z(imp_rim, spin)
         end
         ivis(imp_out, true); ivis(imp_in, true)
-        imp_out:SetAnchoredPosition(ix, iy); imp_out:SetSizeDelta(w1, w1); imp_out.imageColor = common.hex(out_hex, a1)
-        imp_in:SetAnchoredPosition(ix, iy); imp_in:SetSizeDelta(w1 * 0.70, w1 * 0.70); imp_in.imageColor = common.hex(in_hex, a1)
+        imp_out:SetAnchoredPosition(ix, iy); imp_out:SetSizeDelta(w1, h1); imp_out.imageColor = common.hex(out_hex, a1)
+        imp_in:SetAnchoredPosition(ix, iy); imp_in:SetSizeDelta(w1 * core, h1 * core); imp_in.imageColor = common.hex(in_hex, a1)
         set_rot_z(imp_out, spin)
         set_rot_z(imp_in, -spin * 1.15)
         if imp_slash then
@@ -736,7 +739,9 @@ function M.render(stage, pool, vm, pet_index, idle_clock, allow_inspect)
                     if is_enemy and pad.SetImage and Enum and Enum.ImageSource then
                         pad:SetImage(Enum.ImageSource.StaticReference, common.ICON_ID.circle)
                     end
-                    pad:SetAnchoredPosition(bx + dx, by - 48); pad:SetSizeDelta(94, 24)
+                    local lift = math.min(1, math.max(0, dy / 54))
+                    pad:SetAnchoredPosition(bx + dx, by - 48)
+                    pad:SetSizeDelta(94 - 32 * lift, 24 - 11 * lift)
                     pad.imageColor = C_SHADOW_MEADOW; ivis(pad, true)
 
                     card:SetAnchoredPosition(bx + dx, by + dy); vis(card, true)

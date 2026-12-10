@@ -586,6 +586,7 @@ function M.render_settlement(stage, pool, vm)
     if inline and show_ended then is_loss, is_win = not show_victory and not survived_room_limit, false end
     -- END SOLO SINGLE ROOT
     local is_bye = s.bye == true
+    local is_draw = s.outcome == "draw" and not show_ended and not is_bye
 
     local favored = show_victory or is_win
     local ribbon = opt(base, "HeaderRibbon")
@@ -616,6 +617,11 @@ function M.render_settlement(stage, pool, vm)
         set_rect(halo, emblem_x, emblem_y, 96, 96)
         ivis(halo, true)
     end
+    if halo and is_draw then
+        common.set_plate_image(halo, common.ICON_ID.rounded_plate, C_TEXT_CREAM)
+        set_rect(halo, emblem_x, emblem_y - 7, 43, 7)
+        ivis(halo, true)
+    end
     if emblem then
         set_rect(emblem, emblem_x, emblem_y, 60, 60)
         if emblem.SetImage and Enum and Enum.ImageSource then
@@ -631,6 +637,10 @@ function M.render_settlement(stage, pool, vm)
         -- BEGIN SOLO SINGLE ROOT
         if survived_room_limit then emblem.imageColor = C_TEXT_INK end
         -- END SOLO SINGLE ROOT
+        if is_draw then
+            common.set_plate_image(emblem, common.ICON_ID.rounded_plate, C_TEXT_CREAM)
+            set_rect(emblem, emblem_x, emblem_y + 7, 43, 7)
+        end
         ivis(emblem, not results.paint_cup(front, favored, s, emblem_x, emblem_y))
     end
     if is_loss and not (show_ended and s.mode == "solo_room") then
@@ -816,7 +826,7 @@ function M.render_settlement(stage, pool, vm)
         end
     else
         if team_front then vis(team_front, false) end
-        results.paint_survivors(pool, s, inline and RESULT_X or 0)
+        results.paint_survivors(pool, s, inline and RESULT_X or 0, bases)
     end
     if pool.end_frame then pool.end_frame() end
 end

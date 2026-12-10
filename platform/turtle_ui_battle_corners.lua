@@ -5,7 +5,6 @@ local viewport = require("turtle_ui_viewport")
 local M = {}
 local show, color = common.set_img_vis, common.hex
 local white, ink = color("#FFFFFF"), color("#191712")
-local panel = color("#201D19", 172)
 local blue, orange = color("#A1E3FF"), color("#FFB78B")
 local STEP = 40
 
@@ -32,10 +31,10 @@ end
 local sides = {
     player = {root = "TopHud", bg = "GoldBg", tag = "PlayerTag", identity = "PlayerSide", align = "Left",
         round = "RoundIcon", round_value = "RoundVal", wins = "WinsIcon", win_value = "WinsVal",
-        heart = "Heart1", life_value = "Summary", ink = blue, parent_y = 322},
+        heart = "Heart1", life_value = "Summary", ink = blue, panel = color("#162F41", 232), parent_y = 322},
     enemy = {root = "BattleFront", bg = "LivesBg", tag = "EnemyTag", identity = "EnemySide", align = "Right",
         round = "EnemyRoundIcon", round_value = "EnemyRoundVal", wins = "EnemyWinIcon", win_value = "EnemyWinVal",
-        heart = "EnemyHeartIcon", life_value = "EnemyHeartVal", ink = orange, parent_y = 0, enemy = true},
+        heart = "EnemyHeartIcon", life_value = "EnemyHeartVal", ink = orange, panel = color("#422A25", 232), parent_y = 0, enemy = true},
 }
 
 local function draw_metrics(stage, front, config, snapshot, start, base_y, step)
@@ -99,7 +98,7 @@ local function side(stage, front, config, snapshot, bvm, intro)
     local outer, y = half_w - 12, 37 - half_h
     local edge = config.enemy and outer - width or -outer
     box(bg, edge + width / 2, y - 322, width, 54)
-    bg.imageColor = panel
+    bg.imageColor = config.panel
     show(bg, true)
     local start = config.enemy and outer - 12 - count * STEP or -outer + 10
     local nx = config.enemy and edge + 10 + name_width / 2 or -outer + width - 10 - name_width / 2
