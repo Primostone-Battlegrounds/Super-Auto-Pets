@@ -1206,7 +1206,7 @@ function M.render_drag_preview(stage, pool, vm, drag, show_fb)
         render_drag_subject(stage, pool, drag, src_item, is_server, tip and tip.preview)
     end
 
-    formation.render_drag_badges(stage, use_vm, drag, show_slot_stats)
+    formation.render_drag_badges(stage, use_vm, drag, show_slot_stats, false, pool)
     local hint_text = render_drag_pads(stage, use_vm, shop_vm, drag, src_item, is_server)
 
     -- Strictly contextual unified Freeze / Sell drop zone during drag
@@ -1251,7 +1251,7 @@ function M.clear_drag_preview(stage, pool, vm, opts)
     end
     if st and use_vm and use_vm.shop then
         local bases = st:GetChild("UnitBases")
-        formation.render_drag_badges(st, use_vm, opts and opts.drag, show_slot_stats, true)
+        formation.render_drag_badges(st, use_vm, opts and opts.drag, show_slot_stats, true, pool)
         for i = 1, 5 do
             local pad = bases and bases:GetChild("TeamPad" .. i)
             -- BEGIN SOLO SINGLE ROOT

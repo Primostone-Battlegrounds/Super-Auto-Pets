@@ -52,6 +52,24 @@ local art_turtle = {
     perk = perk,
 }
 
+-- Complete, visually-designed 12-layer faint/knockout spirit portrait (canvas=100, v5, <= 20L).
+-- Used ONLY for concurrent overflow exiting ghosts when all 44L slots are occupied by live actors
+-- (never truncates ordinary 44L animal art).
+art_turtle.exit_ghost = setmetatable({
+    {106056,   0,   2, 92, 92, 255, 229, 152,   0, 120, 1, 1, "basic"},
+    {100002,   0,   4, 62, 66,  59,  30,  14,   0, 220},
+    {100003,   0, -28, 48, 28,  59,  30,  14, 180, 220},
+    {100002,   0,   4, 54, 58, 255, 253, 245,   0, 245},
+    {100003,   0, -26, 40, 24, 255, 253, 245, 180, 245},
+    {100002, -13,   0, 11,  8, 245, 150, 168,   0, 165},
+    {100002,  13,   0, 11,  8, 245, 150, 168,   0, 165},
+    {106084, -10,   9, 13, 10,  59,  30,  14,  90, 245, 1, 1, "basic"},
+    {106084,  10,   9, 13, 10,  59,  30,  14,  90, 245, 1, 1, "basic"},
+    {100002,   0,  -3,  7,  8,  90,  52,  34,   0, 220},
+    {100004, -28,  30, 18, 18, 255, 214,  94,  18, 245},
+    {100005,  30,  24, 15, 15, 255, 253, 245, -20, 245},
+}, {__index = {canvas = 100, v5 = true, no_auto_rim = true}})
+
 function art_turtle.get(id, kind)
     if id == nil then return nil end
     if kind ~= nil then

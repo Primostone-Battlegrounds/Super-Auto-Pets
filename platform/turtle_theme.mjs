@@ -79,19 +79,6 @@ export const IMG = {
   settingsIcon: 100161,
   aliveIcon: 100146,
 
-  // Verified 11 Turtle Pack single-widget food perk icons
-  perkHoney: 111047,
-  perkGarlic: 111019,
-  perkMeatBone: 111015,
-  perkMelon: 103069,
-  perkChili: 103068,
-  perkSteak: 105205,
-  perkMushroom: 111003,
-  perkPeanut: 111029,
-  perkCoconut: 103070,
-  perkCake: 105070,
-  perkBread: 111023,
-
   // Verified meadow & storybook scene props
   cloudA: 105102,
   cloudB: 105103,

@@ -513,7 +513,7 @@ local function place_inline_result(base, front, s, title_y)
 end
 -- END SOLO SINGLE ROOT
 
-local function render_finale_slot(team_front, slot_idx, sx, y, u, vm)
+local function render_finale_slot(team_front, slot_idx, sx, y, u, vm, pool)
     local card = team_front and opt(team_front, "Team" .. slot_idx)
     if not card then return end
     if not u or u.empty then
@@ -530,7 +530,7 @@ local function render_finale_slot(team_front, slot_idx, sx, y, u, vm)
     end
     local perk = opt(card, "PerkIcon")
     if perk then
-        local pid = u.perk and common.PERK_ICON_ID[u.perk]
+        local pid = common.perk_badge(u.perk, pool)
         ivis(perk, pid ~= nil)
         if pid then
             if perk.SetImage and Enum and Enum.ImageSource then
@@ -806,7 +806,7 @@ function M.render_settlement(stage, pool, vm)
                 set_rect(pad, sx, y, pad_w, 147)
                 ivis(pad, true)
             end
-            render_finale_slot(team_front, slot, sx, y, u, vm)
+            render_finale_slot(team_front, slot, sx, y, u, vm, pool)
             if u and not u.empty then
                 pool.place("win_" .. slot, u.art_id or u.id, u.art_kind or "pet", sx, y + 2, {scale = scale, mirrored = false})
             end
@@ -843,14 +843,14 @@ local TIP_HIDE_FOR_PETPEDIA = {
     "TipRim", "Paper", "TipDivider", "Header", "TipTierVal", "TipCoinIcon", "TipCoinVal", "Body",
 }
 
-local function render_petpedia_preview(stage, pool, preview, solo)
+local function render_petpedia_preview(stage, pool, preview, solo, borrow_portrait)
     local sf = opt(stage, "ShopFront")
     local tip_box = sf and opt(sf, "Tooltip")
     if not sf or not tip_box or not opt(tip_box, "PreviewBg") then
         if pool and type(pool.clear_preview) == "function" then pool.clear_preview() end
         return false
     end
-    if not preview then
+    if not preview and not borrow_portrait then
         common.render_tooltip_preview(tip_box, pool, nil)
         vis(tip_box, false)
         vis(sf, false)
@@ -868,6 +868,12 @@ local function render_petpedia_preview(stage, pool, preview, solo)
         ivis(opt(tip_box, TIP_HIDE_FOR_PETPEDIA[i]), false)
     end
     -- BEGIN SOLO SINGLE ROOT
+    if borrow_portrait then
+        -- Keep only the borrowed portrait visible, in stage coordinates.
+        common.render_tooltip_preview(tip_box, pool, nil, {keep_portrait = true})
+        set_rect(tip_box, 0, 0, 1280, 720)
+        return true
+    end
     if solo then
         set_rect(tip_box, 344, 252, 324, 94)
         local shown = common.render_tooltip_preview(tip_box, pool, preview, {
@@ -926,12 +932,6 @@ local function place_codex_badges(slot, x, y, hide, ax, ay, asz, hx, hy, hw, hh,
 end
 
 -- BEGIN SOLO SINGLE ROOT
-local COMPENDIUM_FOOD_ICONS = {
-    apple = 111001, cupcake = 105070, sleeping_pill = 111127, salad_bowl = 111116,
-    bread = 111122, canned_food = 111020, pear = 111002, chocolate = 111014,
-    sushi = 111125, pizza = 111119,
-}
-
 local function set_compendium_text(node, text)
     if not node then return end
     node.text = text or ""
@@ -1049,6 +1049,31 @@ local function render_compendium_slot(label, cursor, entry, selected)
     end
 end
 
+local COMPENDIUM_FOOD_SCALE = 1.35
+local function place_compendium_foods(stage, pool, foods, geometry)
+    local x, y = geometry.columnsX, geometry.foodY + 11
+    for i = 1, math.min(2, #foods) do
+        local entry = foods[i].entry
+        pool.place("codex_card:" .. petpedia.compendiumEntryId(entry), entry.art_id, entry.art_kind,
+            x[i], y, {scale = COMPENDIUM_FOOD_SCALE, strict = true})
+    end
+    local third, fourth = foods[3], foods[4]
+    -- With the catalog open, shop and battle tooltip portraits are unused.
+    if render_petpedia_preview(stage, pool, nil, true, third ~= nil) then
+        local function layers(item)
+            local entry = item.entry
+            return assert(pool.lookup(entry.art_id, entry.art_kind), "missing catalog portrait: " .. entry.id)
+        end
+        pool.render_preview_strip(layers(third), fourth and layers(fourth), x[3], x[4], y, COMPENDIUM_FOOD_SCALE)
+    elseif third then
+        error("catalog food row requires TooltipPreview holder")
+    end
+    local fifth = foods[5] and foods[5].entry
+    local subject = fifth and assert(opt(common.get_overlay_stage(stage), "ShopDetail"), "catalog food row requires ShopDetail")
+    pool.render_subject(subject, fifth and fifth.art_id, fifth and fifth.art_kind,
+        {x = x[5], y = y, scale = COMPENDIUM_FOOD_SCALE})
+end
+
 local function render_compendium(stage, base, front, team_front, pool, ped, geometry)
     local tabs, grid = front:GetChild("CodexTabs"), front:GetChild("CodexGrid")
     for i = 1, 7 do
@@ -1074,11 +1099,14 @@ local function render_compendium(stage, base, front, team_front, pool, ped, geom
         or string.format("第%d阶商店池（第%d轮起解锁）", ped.sectionTier, ped.unlockRound))
     set_compendium_text(opt(grid, "FoodHeading"), not special and "本阶食物与装备" or nil)
 
-    render_petpedia_preview(stage, pool, nil)
     local keep, hero = {}, ped.selectedEntryId and ("codex_detail:" .. ped.selectedEntryId)
     if hero then keep[hero] = true end
     for _, entry in ipairs(ped.pets) do keep["codex_card:" .. petpedia.compendiumEntryId(entry)] = true end
+    for i = 1, math.min(2, #ped.foods) do
+        keep["codex_card:" .. petpedia.compendiumEntryId(ped.foods[i].entry)] = true
+    end
     pool.begin_frame("petpedia", keep)
+    place_compendium_foods(stage, pool, ped.foods, geometry)
     local entry = ped.selectedEntry
     if entry then
         pool.place(hero, entry.art_id, entry.art_kind, geometry.preview[1], geometry.preview[2], {scale = 1.75, strict = true})
@@ -1103,14 +1131,10 @@ local function render_compendium(stage, base, front, team_front, pool, ped, geom
     for i = 1, 5 do
         local item = ped.foods[i]
         local food = item and item.entry
-        local label, cursor, icon = opt(grid, "FoodLabel" .. i), opt(grid, "FoodHit" .. i), opt(grid, "FoodIcon" .. i)
+        local label, cursor = opt(grid, "FoodLabel" .. i), opt(grid, "FoodHit" .. i)
         local selected = food and petpedia.compendiumEntryId(food) == ped.selectedEntryId
         render_compendium_slot(label, cursor, food, selected)
-        vis(icon, food ~= nil)
-        if food then
-            common.set_plate_image(icon, COMPENDIUM_FOOD_ICONS[food.id] or common.PERK_ICON_ID[food.id] or 111116, C_PLATE_NATIVE)
-            if selected then selected_label = label end
-        end
+        if selected then selected_label = label end
     end
     local selection = base:GetChild("SelectedTileBg")
     vis(selection, selected_label ~= nil)

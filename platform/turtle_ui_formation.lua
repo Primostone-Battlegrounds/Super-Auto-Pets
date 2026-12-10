@@ -153,10 +153,10 @@ function M.lift(stage, pool, drag, item, is_server, related)
     return true
 end
 
-local function render_perk(card, perk)
+local function render_perk(card, perk, pool)
     local icon = opt(card, "PerkIcon")
     if not icon then return end
-    local id = common.PERK_ICON_ID[perk]
+    local id = common.perk_badge(perk, pool)
     if id then
         icon:SetImage(Enum.ImageSource.StaticReference, id)
         icon:SetAnchoredPosition(-38, 32)
@@ -203,11 +203,11 @@ function M.draw_level(node, unit, vm, y, width, height, bg, fg)
     ivis(node, true)
 end
 
-function M.render_team_badges(card, slot, vm, badges)
+function M.render_team_badges(card, slot, vm, badges, pool)
     local occupied = slot ~= nil and not slot.empty
     local lv = card:GetChild("LvPill")
     badges(card, occupied)
-    render_perk(card, occupied and slot.perk)
+    render_perk(card, occupied and slot.perk, pool)
     if occupied then
         M.draw_level(lv, slot, vm, 62, 104, 40, lv_bg, lv_gold)
         common.set_stat_val(card:GetChild("AtkVal"), slot.attack or 1)
@@ -217,10 +217,10 @@ function M.render_team_badges(card, slot, vm, badges)
     end
 end
 
-function M.render_drag_badges(stage, vm, drag, badges, restore)
+function M.render_drag_badges(stage, vm, drag, badges, restore, pool)
     if not drag or drag.kind ~= "team" then return end
     local card = stage:GetChild("TeamFront"):GetChild("Team" .. drag.index)
-    M.render_team_badges(card, restore and vm.shop.team_slots[drag.index] or nil, vm, badges)
+    M.render_team_badges(card, restore and vm.shop.team_slots[drag.index] or nil, vm, badges, pool)
 end
 
 function M.render_team(bases, team_front, pool, vm, food_offset, overlay_open, pad_style, badges)
@@ -241,7 +241,7 @@ function M.render_team(bases, team_front, pool, vm, food_offset, overlay_open, p
         M.set_pad_size(pad, vm, "team", pad_w, pad_h)
         ivis(pad, true)
         card:SetAnchoredPosition(x, ty); vis(card, true); card:GetChild("Hit"):SetActive(true)
-        M.render_team_badges(card, slot_vm, vm, badges)
+        M.render_team_badges(card, slot_vm, vm, badges, pool)
         if slot_vm and not slot_vm.empty then
             pool.place("team_" .. i, slot_vm.art_id, slot_vm.art_kind, x, ty + 8, {scale = 2.28, mirrored = false})
         elseif formal(vm) then

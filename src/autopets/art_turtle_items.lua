@@ -3,7 +3,16 @@
 local palette = require("autopets.art_palette")
 local R, C, T, S4 = palette.R, palette.C, palette.T, palette.S4
 local ink, light, warm = palette.ink, palette.highlight, palette.warm
-local food_def, perk_def = palette.food, palette.perk
+local food_def = palette.food
+
+-- Heads-up badges use one widget. The standard equipment portrait remains layered.
+local function perk_def(badge)
+    return function(layers)
+        local portrait = palette.perk(layers)
+        portrait.badge = badge
+        return portrait
+    end
+end
 
 local food = {
     apple = food_def { -- Gate 2 golden R2 (9.3/10 benchmark): glassy soft specular, warm bounce light, separated stem & leaf.
@@ -347,7 +356,7 @@ local food = {
 }
 
 local perk = {
-    honey = perk_def { -- Plump golden honey teardrop badge (smooth tangent silhouette, instant 24px read).
+    honey = perk_def(111047) { -- Plump golden honey teardrop badge (smooth tangent silhouette, instant 24px read).
         -- Smooth tangent teardrop ink & golden honey volume
         C(0, -4, 30, 28, ink), T(0, 10, 27, 16, ink),
         C(0, -4, 26, 24, 0xFFCE65), T(0, 9, 23, 14, 0xFFCE65), C(4, -9, 18, 11, 0xE5A238, -10),
@@ -357,7 +366,7 @@ local perk = {
         C(-5, 2, 10, 12, 0xFFE28A, 16), C(-6, 2, 6, 10, warm, 20, 175),
         C(-7, 4, 3, 6, light, 20), C(-5, -4, 2, 3, light), C(5, -2, 2, 3, warm, -15, 160),
     },
-    meat_bone = perk_def { -- Tilted classic symmetric dog bone with terracotta meat band (distinct from ham food).
+    meat_bone = perk_def(111015) { -- Tilted classic symmetric dog bone with terracotta meat band (distinct from ham food).
         -- Bone ink silhouette
         R(0, 0, 26, 9, ink, 24), C(-13, 0, 10, 10, ink), C(-9, -9, 10, 10, ink),
         C(9, 9, 10, 10, ink), C(13, 0, 10, 10, ink),
@@ -367,7 +376,7 @@ local perk = {
         R(0, 0, 7, 6, 0xCD745B, 24), R(-5, -1, 6, 2, light, 24, 200),
         C(-13, 1, 3, 2, light), C(8, 10, 3, 2, light),
     },
-    garlic = perk_def { -- Single sleek curved pearly garlic clove shield (deepened #B8A890 clove furrow for crisp 24px read).
+    garlic = perk_def(111019) { -- Single sleek curved pearly garlic clove shield (deepened #B8A890 clove furrow for crisp 24px read).
         -- Curved clove ink & ivory body
         C(-4, -4, 24, 26, ink, 15), T(3, 5, 22, 20, ink, -38),
         C(-4, -4, 20, 22, 0xFFF0D1, 15), T(2, 4, 18, 16, 0xFFF0D1, -38),
@@ -379,7 +388,7 @@ local perk = {
         C(-6, -3, 6, 12, warm, 18, 190), C(-8, 0, 4, 9, light, 18),
         C(1, 5, 3, 5, light, -25, 200),
     },
-    cake = perk_def { -- Birthday cake slice with soft plush icing, glowing lit candle & teardrop flame.
+    cake = perk_def(105070) { -- Birthday cake slice with soft plush icing, glowing lit candle & teardrop flame.
         -- Softly rounded frosted pink cake base
         R(0, -8, 31, 14, ink), C(0, -14, 31, 8, ink),
         R(0, -8, 27, 12, 0xF69FC1), C(0, -14, 27, 5, 0xD47595), R(0, -6, 27, 3, warm),
@@ -389,7 +398,7 @@ local perk = {
         C(0, 14, 9, 9, ink), T(0, 16, 8, 8, ink),
         C(0, 14, 6, 6, 0xFF8C42), T(0, 16, 5, 6, 0xFFC570), C(0, 14, 4, 5, 0xFFC570), C(-1, 14, 2, 3, light),
     },
-    bread = perk_def { -- Iconic upright sandwich toast slice (distinct from horizontal artisan bread loaf).
+    bread = perk_def(111023) { -- Iconic upright sandwich toast slice (distinct from horizontal artisan bread loaf).
         -- Toasted brown crust
         R(0, -6, 24, 22, ink), C(-6, 7, 17, 17, ink), C(6, 7, 17, 17, ink),
         R(0, -6, 20, 18, 0xB1744A), C(-6, 7, 13, 13, 0xB1744A), C(6, 7, 13, 13, 0xB1744A),
@@ -398,7 +407,7 @@ local perk = {
         C(4, -7, 10, 10, 0xE8B268, 0, 140), C(-4, 4, 8, 7, warm, 12, 180),
         C(-5, 6, 4, 4, light, 15), C(4, -5, 3, 2, 0xC88A52), C(-3, -7, 2, 2, 0xC88A52),
     },
-    chili = perk_def { -- Blazing 3-tongue splash-damage flame emblem (distinct from curved chili pepper food).
+    chili = perk_def(103068) { -- Blazing 3-tongue splash-damage flame emblem (distinct from curved chili pepper food).
         -- Flame ink contour
         C(0, -4, 26, 25, ink), T(1, 7, 22, 23, ink, -6), T(-9, 3, 10, 14, ink, 20), T(10, 1, 9, 12, ink, -22),
         -- Coral-red outer flame
@@ -407,7 +416,7 @@ local perk = {
         C(0, -6, 15, 16, 0xFFE08A), T(0, 2, 13, 15, 0xFFE08A, -5),
         C(0, -8, 10, 10, warm), T(0, -3, 8, 9, warm), C(-1, -7, 5, 6, light), C(2, 6, 3, 4, 0xFFE08A, -8, 190),
     },
-    melon = perk_def { -- T07 FIXED: smooth rounded watermelon bowl armor, stripes strictly inside green arc (zero 6 o'clock spike).
+    melon = perk_def(103069) { -- T07 FIXED: smooth rounded watermelon bowl armor, stripes strictly inside green arc (zero 6 o'clock spike).
         -- Smooth watermelon bowl silhouette & dark green stripes strictly inside arc
         C(0, 4, 34, 18, ink), C(0, -3, 31, 25, ink),
         C(0, 4, 30, 14, 0x75CA7B), C(0, -3, 27, 21, 0x75CA7B), C(4, -8, 18, 10, 0x4EA35A, -8, 150),
@@ -418,7 +427,7 @@ local perk = {
         -- Glossy armor highlight & 4-star sparkle inside rim
         C(-8, -2, 5, 8, warm, 22, 180), C(-9, 0, 2, 4, light, 22), S4(8, 9, 6, 6, light),
     },
-    mushroom = perk_def { -- Magic 1-Up revive mushroom badge with peach cap, rose aura cloud & star sparkle.
+    mushroom = perk_def(111003) { -- Magic 1-Up revive mushroom badge with peach cap, rose aura cloud & star sparkle.
         -- Rose revive cloud base & glowing cream stem
         C(-8, -11, 14, 10, ink, 12), C(8, -11, 14, 10, ink, -12),
         C(-8, -11, 10, 6, 0xD97580, 12), C(8, -11, 10, 6, 0xD97580, -12),
@@ -428,7 +437,7 @@ local perk = {
         C(-5, 9, 7, 5, warm, 16), C(5, 10, 5, 4, warm, -16), C(-6, 10, 3, 2, light, 16),
         C(-9, -10, 4, 2, 0xF5AD87, 12, 180), C(9, -10, 4, 2, 0xF5AD87, -12, 180), S4(0, 8, 6, 6, light),
     },
-    steak = perk_def { -- T07 P1 FIXED: deep seared crimson-brown prime T-bone chop, all details strictly inside ink outline.
+    steak = perk_def(105205) { -- T07 P1 FIXED: deep seared crimson-brown prime T-bone chop, all details strictly inside ink outline.
         -- Ink outline & deep seared mahogany-crimson steak body
         C(2, 2, 30, 24, ink, 16), C(-7, -5, 21, 19, ink, 16),
         C(2, 2, 26, 20, 0x9E3D3A, 16), C(-7, -5, 17, 15, 0x9E3D3A, 16),
@@ -440,7 +449,7 @@ local perk = {
         -- Butter sheen & +20 power sparkle strictly inside upper-right meat
         C(-9, -2, 4, 3, light, 18, 210), C(2, 8, 5, 2, light, 16, 220), S4(8, 7, 5, 5, light),
     },
-    peanut = perk_def { -- Iconic tilted figure-8 peanut-in-shell with toasted shell grooves & gloss.
+    peanut = perk_def(111029) { -- Iconic tilted figure-8 peanut-in-shell with toasted shell grooves & gloss.
         -- Peanut shell ink & golden tan body
         C(5, 7, 18, 17, ink), C(-5, -7, 20, 18, ink), C(0, 0, 13, 17, ink, -35),
         C(5, 7, 14, 13, 0xFFE0A4), C(-5, -7, 16, 14, 0xFFE0A4), C(0, 0, 9, 15, 0xFFE0A4, -35),
@@ -451,7 +460,7 @@ local perk = {
         C(3, 9, 6, 5, warm, -25, 185), C(2, 10, 3, 3, light, -25),
         C(-8, -4, 5, 4, warm, -25, 175), C(-9, -4, 3, 2, light, -25),
     },
-    coconut = perk_def { -- Half-cracked armored coconut shield with gleaming white meat ring & star sparkle.
+    coconut = perk_def(103070) { -- Half-cracked armored coconut shield with gleaming white meat ring & star sparkle.
         -- Sturdy brown outer coconut shell
         C(0, -3, 32, 25, ink), C(0, 5, 34, 18, ink),
         C(0, -3, 28, 21, 0xC38A58), C(0, 5, 30, 14, 0xC38A58),
