@@ -71,10 +71,10 @@ local function make_slot_holder(name, cap)
     return make_node(name, ch)
 end
 
-local function make_stage()
+local function make_stage(detail_capacity)
     local pool_slots = {}
     for i = 1, #common.SLOT_CAPS do
-        pool_slots[i] = make_slot_holder("Slot" .. i, common.SLOT_CAPS[i])
+        pool_slots[i] = make_slot_holder("Slot" .. i, i == 11 and detail_capacity or common.SLOT_CAPS[i])
     end
 
     local unit_bases = {}
@@ -212,6 +212,24 @@ local function make_stage()
         make_node("Summary"),
     })
     return stage
+end
+
+-- A full-quality coat fits in one holder. The other animal keeps all 44 base
+-- layers when that holder is busy; reusing it for another pet clears its marks.
+do
+    local pool = common.new_portrait_pool(make_stage(47), art)
+    pool.begin_frame("battle")
+    local hero = pool.place("p1", "tiger", "pet", -20, 0, {strict = true})
+    local second = pool.place("e1", "leopard", "pet", 20, 0, {strict = true})
+    assert(hero == "Slot11" and pool.renderer.slots[hero].active_count == 47)
+    assert(second ~= hero and pool.renderer.slots[second].active_count == 44)
+    pool.end_frame()
+    pool.begin_frame("petpedia")
+    local card = pool.place("detail", "leopard", "pet", 0, 0, {featured = true})
+    assert(card == hero and pool.renderer.slots[card].active_count == 47)
+    pool.place("detail", "ant", "pet", 0, 0, {featured = true})
+    assert(not pool.renderer.slots[card].layers[47].node.visible)
+    pool.end_frame()
 end
 
 local function assert_full_44l(pool, tag)

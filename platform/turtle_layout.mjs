@@ -203,8 +203,9 @@ function buildBases(soloPresentation) {
   ];
 }
 
-function buildPortraitPool() {
-  const slots = PORTRAIT_CAPACITIES.map((cap, idx) => makePortraitSlot(idx + 1, cap));
+function buildPortraitPool(soloPresentation) {
+  const slots = PORTRAIT_CAPACITIES.map((cap, idx) =>
+    makePortraitSlot(idx + 1, soloPresentation && idx === 10 ? 47 : cap));
   return container('PortraitPool', [0, 0], [1280, 720], slots);
 }
 
@@ -888,7 +889,7 @@ export function buildTurtleLayout(interfaceName, scriptName, { friendDuel, forma
   const stageChildren = [
     buildSceneBg(soloPresentation),
     ...buildBases(soloPresentation),
-    buildPortraitPool(),
+    buildPortraitPool(soloPresentation),
     buildTopHud(soloPresentation),
     buildLobbyFront(enableFriendDuel, soloPresentation),
     container('TeamFront', [0, 0], [1280, 720], [1, 2, 3, 4, 5].map(i => makeTeamSlot(i, soloPresentation)), { visible: false, active: false }),

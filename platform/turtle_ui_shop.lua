@@ -28,7 +28,6 @@ local C = {
     hud_light = common.hex(T.hud_badge_bg, 255),
     hud_pill = common.hex(T.hud_pill_fill, 255),
     hud_border = common.hex(T.hud_pill_border, 255),
-    orange_btn = common.hex(T.orange_primary, 255),
     orange_flat = common.hex(T.orange_flat, 255),
     battle_ink = common.hex(T.battle_ink, 255),
     action_ink = common.hex(T.shop_action_ink),
@@ -44,7 +43,6 @@ local C = {
     cream = common.hex(T.cream),
     white = common.hex("#FFFFFF"),
     ice_cube_tint = common.hex("#9BE3FF", 185),
-    ice_flake_tint = common.hex("#E5F8FF"),
     parch = common.hex(T.parchment),
     toast_bg = common.hex(T.shop_toast_fill),
     toast_coach = common.hex(T.shop_coach_fill),
@@ -60,6 +58,13 @@ local C = {
     tip_tier_bg = common.hex(T.tip_tier_bg),
     tip_preview_name = common.hex(T.tip_preview_name),
     tip_preview_desc = common.hex(T.tip_preview_desc),
+}
+
+-- The drop target keeps its transaction hue from selection to drag-over to press.
+local transaction_plate = {
+    freeze = {fill = common.hex("#9BE3FF"), hover = common.hex("#D2F4FF"), ink = common.hex("#103C54"), pressed = common.hex("#216481")},
+    thaw = {fill = common.hex("#235C80"), hover = common.hex("#306F91"), ink = common.hex("#FFFFFF"), pressed = common.hex("#123D58")},
+    sell = {fill = common.hex("#FFAC8D"), hover = common.hex("#FFD1B8"), ink = common.hex("#572A1F"), pressed = common.hex("#783A2B")},
 }
 
 local STAT_NODES = {"AtkFace", "AtkVal", "HpRim", "HpFace", "HpVal"}
@@ -855,7 +860,9 @@ local function style_ctx_button(shop_front, mode, opts)
     local wide = cw >= 260
     local ico_sz, ico_x = wide and 68 or 52, cx + cw / 2 - (wide and 56 or 44)
     local lbl_x, lbl_w = cx - (wide and 42 or 28), cw - (wide and 108 or 96)
-    local ink = markers.paint_transaction(shop_front, mode, opts)
+    local plate = transaction_plate[opts.is_frozen and "thaw" or mode]
+    local ink = plate.ink
+    common.apply_btn_style(shop_front, "BtnCtxAction", opts.hovered and plate.hover or plate.fill, ink, plate.pressed)
     if lbl then
         lbl:SetAnchoredPosition(lbl_x, cy - 1)
         if lbl.SetSizeDelta then lbl:SetSizeDelta(lbl_w, ch - 16) end
@@ -864,25 +871,20 @@ local function style_ctx_button(shop_front, mode, opts)
         ctx_ico:SetAnchoredPosition(ico_x, cy)
         if ctx_ico.SetSizeDelta then ctx_ico:SetSizeDelta(ico_sz, ico_sz) end
     end
+    local caption, sprite
     if mode == "freeze" then
-        local is_frozen = opts.is_frozen == true
-        if lbl then common.set_ui_text(lbl, is_frozen and "解冻" or "冻结", "button") end
-        if ctx_ico then
-            if ctx_ico.SetImage and Enum and Enum.ImageSource then
-                ctx_ico:SetImage(Enum.ImageSource.StaticReference,
-                    is_frozen and common.ICON_ID.snowflake or common.ICON_ID.ice_flake)
-            end
-            ctx_ico.imageColor = ink
+        caption = opts.is_frozen and "解冻" or "冻结"
+        sprite = opts.is_frozen and common.ICON_ID.snowflake or common.ICON_ID.ice_flake
+    else
+        caption = string.format("出售 +%d", opts.sell_val or 1)
+        sprite, ink = common.ICON_ID.coin, C.white
+    end
+    if lbl then common.set_ui_text(lbl, caption, "button") end
+    if ctx_ico then
+        if ctx_ico.SetImage and Enum and Enum.ImageSource then
+            ctx_ico:SetImage(Enum.ImageSource.StaticReference, sprite)
         end
-    elseif mode == "sell" then
-        local sell_val = opts.sell_val or 1
-        if lbl then common.set_ui_text(lbl, string.format("出售 +%d", sell_val), "button") end
-        if ctx_ico then
-            if ctx_ico.SetImage and Enum and Enum.ImageSource then
-                ctx_ico:SetImage(Enum.ImageSource.StaticReference, common.ICON_ID.coin)
-            end
-            ctx_ico.imageColor = C.white
-        end
+        ctx_ico.imageColor = ink
     end
 end
 

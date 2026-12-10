@@ -1068,7 +1068,7 @@ local function render_compendium(stage, base, front, team_front, pool, ped, geom
     formation.render_catalog_foods(stage, pool, ped.foods, geometry.columnsX, geometry.foodY + 11, borrowed)
     local entry = ped.selectedEntry
     if entry then
-        pool.place(hero, entry.art_id, entry.art_kind, geometry.preview[1], geometry.preview[2], {scale = 1.75, strict = true})
+        pool.place(hero, entry.art_id, entry.art_kind, geometry.preview[1], geometry.preview[2], {scale = 1.75, strict = true, featured = true})
     end
 
     local rows = special and geometry.specialPetRowsY or geometry.petRowsY

@@ -1108,7 +1108,7 @@ function M.new_portrait_pool(stage, art)
     for i = 1, slot_count do
         local key = "Slot" .. i
         slot_keys[i] = key
-        local bound = renderer.bind_slot(key, holder_root:GetChild(key), {max_layers = M.SLOT_CAPS[i], scale = 2.15})
+        local bound = portrait_renderer.bind_pool_slot(renderer, holder_root, i, M.SLOT_CAPS[i])
         slot_caps[i] = bound and bound.capacity or M.SLOT_CAPS[i]
     end
 
@@ -1259,7 +1259,7 @@ function M.new_portrait_pool(stage, art)
         end
 
         if not idx then
-            idx = pick_slot(need_layers, is_exit)
+            idx = pick_slot(portrait_renderer.preferred_capacity(layers, opts.featured, slot_caps, used), is_exit)
             if not idx and is_exit then
                 local exit_layers = opts.exit_layers or M.EXIT_GHOST_LAYERS
                 idx = pick_slot(#exit_layers, true)
