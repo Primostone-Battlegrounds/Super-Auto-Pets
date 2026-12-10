@@ -199,7 +199,7 @@ def _bracket_delta(code_line: str) -> int:
     return delta
 
 
-ENTRY_START_RE = re.compile(r"^    ([a-z0-9_]+)\s*=\s*(P|food_def|perk_def)\s*(\(\{|\{)")
+ENTRY_START_RE = re.compile(r"^    ([a-z0-9_]+)\s*=\s*(P|food_def|perk_def)(?:\([^)]*\))?\s*(\(\{|\{)")
 SECTION_RE = re.compile(r"^local\s+(food|perk)\s*=\s*\{")
 
 
