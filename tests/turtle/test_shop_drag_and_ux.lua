@@ -516,7 +516,7 @@ do
     click("TeamFront/Team1/Hit")
     assert(shop().team_size == 1 and shop().team_slots[1].id == "pigeon")
     click("TeamFront/Team1/Hit")
-    assert(stage:FindChild("ShopFront/BtnCtxActionBg").imageColor == common.hex(common.THEME.sell_face))
+    assert(stage:FindChild("ShopFront/BtnCtxActionBg").imageColor == common.hex("#FFAC8D"))
     click("ShopFront/BtnCtxActionHit")
     local crumbs = shop().foods[2]
     assert(shop().team_size == 0 and crumbs and crumbs.id == "bread_crumbs" and crumbs.cost == 0,
@@ -529,7 +529,7 @@ do
         assert(shop().foods[2].frozen == frozen and stage:FindChild("OfferFront/Food2/FreezeIcon").visible == frozen)
         assert(semantic_text(stage:FindChild("ShopFront/BtnCtxActionLabel")) == action)
         local sf = stage:GetChild("ShopFront")
-        local palette = frozen and common.THEME.thaw_face or common.THEME.freeze_face
+        local palette = frozen and "#235C80" or "#9BE3FF"
         assert(sf:GetChild("BtnCtxActionBg").imageColor == common.hex(palette))
         assert(common.set_flat_press(sf, "BtnCtxAction", true))
         assert(sf:GetChild("BtnCtxActionBg").imageColor ~= common.hex(palette))

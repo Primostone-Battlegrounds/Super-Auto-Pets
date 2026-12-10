@@ -68,8 +68,6 @@ M.THEME = {
     orange_ink = "#632708",
     primary_ink = "#FFC29A",
     shop_action_ink = "#381E0A",
-    purchase_face = "#F5FFE9",
-    freeze_face = "#9BE3FF", thaw_face = "#235C80", sell_face = "#FFAC8D",
     shop_disabled_face = "#E7E3DB",
     shop_disabled_ink = "#575047",
     lobby_button_ink = "#622A08",
@@ -871,7 +869,7 @@ function M.apply_btn_style(parent, prefix, fill, ink, pressed)
     elseif lbl then pcall(function() lbl.bgColor = fill end) end
     if is_flat_double(parent, prefix) then
         local ok = is_primary or fill == h(t.orange_flat) or pressed ~= nil
-        flat_btn_state[prefix] = ok and {fill = fill, ink = ink, pressed = pressed} or nil
+        flat_btn_state[prefix] = ok and {fill = fill, ink = ink, pressed = pressed}
         local rim = c(parent, prefix .. "Rim")
         if rim then rim.imageColor = C_WHITE end
         if lip then lip.imageColor = h(ok and "#080000" or "#4A443E") end
@@ -902,9 +900,8 @@ local function press_colours(st, on, style)
         local ink = st.ink or M.hex(M.THEME.battle_ink)
         return ink, st.fill, st.lip_fill or M.hex("#080000"), st.icon_fill or ink
     end
-    if st.pressed then return C_WHITE, st.pressed, M.hex("#080000"), C_WHITE end
-    local ink = style and C_WHITE or M.hex("#4A1500")
-    return ink, M.hex(style and "#594B41" or "#993E00"), M.hex("#080000"), ink
+    local ink = (style or st.pressed) and C_WHITE or M.hex("#4A1500")
+    return ink, st.pressed or M.hex(style and "#594B41" or "#993E00"), M.hex("#080000"), ink
 end
 
 function M.set_flat_press(p, prefix, on, style)

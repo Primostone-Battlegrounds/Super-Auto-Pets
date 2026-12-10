@@ -586,7 +586,6 @@ function M.render_settlement(stage, pool, vm)
     if inline and show_ended then is_loss, is_win = not show_victory and not survived_room_limit, false end
     -- END SOLO SINGLE ROOT
     local is_bye = s.bye == true
-    local is_draw = s.outcome == "draw" and not show_ended and not is_bye
 
     local favored = show_victory or is_win
     local ribbon = opt(base, "HeaderRibbon")
@@ -609,19 +608,6 @@ function M.render_settlement(stage, pool, vm)
             or (is_loss and C_RESULT_LOSS or (is_bye and C_BTN_HONEY or C_ROW_ALIVE_SAP))
         ivis(ribbon, true)
     end
-    local halo = opt(bases, "OfferFrame4")
-    if halo and (favored or is_loss or survived_room_limit) then
-        local halo_col = favored and common.hex(T.cta_champion, 90)
-            or (is_loss and common.hex(T.cta_danger, 85) or common.hex("#E6F2FF", 130))
-        common.set_plate_image(halo, 106056, halo_col)
-        set_rect(halo, emblem_x, emblem_y, 96, 96)
-        ivis(halo, true)
-    end
-    if halo and is_draw then
-        common.set_plate_image(halo, common.ICON_ID.rounded_plate, C_TEXT_CREAM)
-        set_rect(halo, emblem_x, emblem_y - 7, 43, 7)
-        ivis(halo, true)
-    end
     if emblem then
         set_rect(emblem, emblem_x, emblem_y, 60, 60)
         if emblem.SetImage and Enum and Enum.ImageSource then
@@ -637,12 +623,9 @@ function M.render_settlement(stage, pool, vm)
         -- BEGIN SOLO SINGLE ROOT
         if survived_room_limit then emblem.imageColor = C_TEXT_INK end
         -- END SOLO SINGLE ROOT
-        if is_draw then
-            common.set_plate_image(emblem, common.ICON_ID.rounded_plate, C_TEXT_CREAM)
-            set_rect(emblem, emblem_x, emblem_y + 7, 43, 7)
-        end
         ivis(emblem, not results.paint_cup(front, favored, s, emblem_x, emblem_y))
     end
+    results.paint_emblem_accents(bases, emblem, s, show_ended, favored, is_loss, survived_room_limit, emblem_x, emblem_y)
     if is_loss and not (show_ended and s.mode == "solo_room") then
         local crack = opt(bases, "OfferFrame5")
         common.set_plate_image(crack, common.ICON_ID.bolt, C_TEXT_CREAM)

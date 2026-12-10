@@ -5,6 +5,21 @@ local viewport = require("turtle_ui_viewport")
 local shelf_price = require("autopets.data").rules.pet_cost
 local M = {}
 
+-- The drop target keeps its transaction hue from selection to drag-over to press.
+local hex = common.hex
+local transaction_plate = {
+    freeze = {fill = hex("#9BE3FF"), hover = hex("#D2F4FF"), ink = hex("#103C54"), pressed = hex("#216481")},
+    thaw = {fill = hex("#235C80"), hover = hex("#306F91"), ink = hex("#FFFFFF"), pressed = hex("#123D58")},
+    sell = {fill = hex("#FFAC8D"), hover = hex("#FFD1B8"), ink = hex("#572A1F"), pressed = hex("#783A2B")},
+}
+
+function M.paint_transaction(parent, mode, opts)
+    local palette = transaction_plate[mode == "freeze" and opts.is_frozen and "thaw" or mode]
+    local face = opts.hovered and palette.hover or palette.fill
+    common.apply_btn_style(parent, "BtnCtxAction", face, palette.ink, palette.pressed)
+    return palette.ink
+end
+
 function M.restore_count(node, size, align, ink)
     node.fontSize, node.minimumFontSize, node.enableOutline = size, 16, false
     node.fontColor = ink

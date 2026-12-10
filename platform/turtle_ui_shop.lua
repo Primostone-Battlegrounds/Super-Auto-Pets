@@ -32,7 +32,7 @@ local C = {
     orange_flat = common.hex(T.orange_flat, 255),
     battle_ink = common.hex(T.battle_ink, 255),
     action_ink = common.hex(T.shop_action_ink),
-    action_green = common.hex(T.purchase_face),
+    action_green = common.hex("#F5FFE9"),
     battle_coach = common.hex(T.cta_battle_coach),
     action_gold = common.hex(T.action_gold, 255),
     lv_dark_bg = common.hex(T.lv_dark_bg, 210),
@@ -60,13 +60,6 @@ local C = {
     tip_tier_bg = common.hex(T.tip_tier_bg),
     tip_preview_name = common.hex(T.tip_preview_name),
     tip_preview_desc = common.hex(T.tip_preview_desc),
-}
-
--- Each drop target keeps its hue from selection to drag-over to press.
-local transaction_plate = {
-    freeze = {fill = common.hex(T.freeze_face), hover = common.hex("#D2F4FF"), ink = common.hex("#103C54"), pressed = common.hex("#216481")},
-    thaw = {fill = common.hex(T.thaw_face), hover = common.hex("#306F91"), ink = C.white, pressed = common.hex("#123D58")},
-    sell = {fill = common.hex(T.sell_face), hover = common.hex("#FFD1B8"), ink = common.hex("#572A1F"), pressed = common.hex("#783A2B")},
 }
 
 local STAT_NODES = {"AtkFace", "AtkVal", "HpRim", "HpFace", "HpVal"}
@@ -859,13 +852,10 @@ local function style_ctx_button(shop_front, mode, opts)
         end
         return
     end
-    local hovered = opts.hovered == true
     local wide = cw >= 260
     local ico_sz, ico_x = wide and 68 or 52, cx + cw / 2 - (wide and 56 or 44)
     local lbl_x, lbl_w = cx - (wide and 42 or 28), cw - (wide and 108 or 96)
-    local palette = transaction_plate[mode == "freeze" and opts.is_frozen and "thaw" or mode]
-    local face, ink = hovered and palette.hover or palette.fill, palette.ink
-    common.apply_btn_style(shop_front, "BtnCtxAction", face, ink, palette.pressed)
+    local ink = markers.paint_transaction(shop_front, mode, opts)
     if lbl then
         lbl:SetAnchoredPosition(lbl_x, cy - 1)
         if lbl.SetSizeDelta then lbl:SetSizeDelta(lbl_w, ch - 16) end
