@@ -84,8 +84,7 @@ local SLOT_BADGE_GEOM = {
 
 local sj = shop_juice.new()
 local dirty_slots, ghost_placed = {}, {}
-local last_stage, last_vm, last_food_offset = nil, nil, 0
-local last_show_fb = false
+local last_stage, last_vm, last_food_offset, last_show_fb = nil, nil, 0, false
 local STARTING_TEXT = "正在开战…"
 local pending_sound, toast_dirty = nil, false
 local battle_coach_scaled = false
@@ -478,6 +477,7 @@ function M.reset_juice(pool, stage)
         reset_battle_coach_scale(opt(st, "ShopFront"))
     end
     dirty_slots, ghost_placed, pending_sound, toast_dirty = {}, {}, nil, false
+    last_stage, last_vm, last_food_offset, last_show_fb = nil, nil, 0, false
 end
 
 function M.render_hud(stage, vm)

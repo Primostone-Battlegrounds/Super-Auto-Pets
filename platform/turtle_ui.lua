@@ -216,8 +216,8 @@ local function close_all_overlays()
     page_phase.unlock = nil
     -- END SOLO SINGLE ROOT
     if not app then return end
-    app.close_settings(); app.toggle_guide(false); app.toggle_exit(false); app.toggle_confirm_lobby(false)
-    app.close_abandon(); app.close_mode_intro()
+    app.close_abandon(); app.close_settings(); app.toggle_guide(false)
+    app.toggle_exit(false); app.toggle_confirm_lobby(false); app.close_mode_intro()
 end
 
 -- BEGIN SOLO SINGLE ROOT
@@ -2008,8 +2008,7 @@ function OnDisable()
     enabled = false
     -- BEGIN SOLO SINGLE ROOT
     abort_single_root()
-    battle_inspect = {}
-    page_phase = {}
+    battle_inspect, page_phase = {}, {}
     -- END SOLO SINGLE ROOT
     clear_confirm_hit()
     clear_close_hit()
@@ -2154,6 +2153,7 @@ end
 function OnDestroy()
     OnDisable()
     if online_ctl then online_ctl.destroy() end
+    standings_open, food_offset, last_shop_round, last_fb_seq, feedback_ttl = false, 0, nil, 0, 0
     confirm_down, close_down, cancelled_shop_presses = {}, {}, {}
     next_close_expiry, last_bgm_enabled, last_bgm_track, last_screen = nil, nil, nil, nil
     solo_terminal_exit, solo_exit_failed_session = nil, nil
