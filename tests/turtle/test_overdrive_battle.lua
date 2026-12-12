@@ -24,4 +24,25 @@ do
     assert(#skills == 1, "the released Fish takes just three further hits")
 end
 
+-- The first shot causes a Hedgehog reaction that kills Dolphin. Neither
+-- remaining shots nor Tiger's repeat may use the now-dead caster.
+do
+    local result = engine.resolve({
+        {id = "dolphin", level = 3}, {id = "tiger", health = 9},
+    }, {{id = "hedgehog", level = 2}, {id = "fish", health = 50}}, 1, catalog)
+    assert(select_events(result, "faint", "dolphin")[1].strike == 0)
+    assert(#select_events(result, "snipe", "dolphin") == 1, "Dolphin fired after fainting")
+    assert(#select_events(result, "skill", "dolphin") == 1, "Tiger repeated a dead opener")
+end
+
+-- Lethal counter-damage during a collision is marked immediately, even
+-- though the faint event itself waits for the end of the attack window.
+do
+    local result = engine.resolve({
+        {id = "elephant", level = 3, health = 2}, {id = "blowfish"},
+    }, {{id = "blowfish", attack = 1, health = 50}}, 1, catalog)
+    assert(select_events(result, "faint", "elephant")[1].strike == 1)
+    assert(#select_events(result, "snipe", "elephant") == 1, "zero-HP Elephant continued firing")
+end
+
 print("Overdrive battle regressions passed")

@@ -289,6 +289,7 @@ local function fire(s, entry)
         invoke_skill(s, skill, entry, pet.level, nil, tiger)
         if (pet.copied_id or pet.id) ~= "tiger"
             and S.live(s, tiger) and (tiger.copied_id or tiger.id) == "tiger"
+            and (name == "faint" or name == "knock_out" or S.live(s, pet))
             and (not entry.ready or entry.ready(s, pet, entry.target, name, true)) then
             invoke_skill(s, skill, entry, tiger.level, true, tiger)
         end

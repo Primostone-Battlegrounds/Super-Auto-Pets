@@ -51,6 +51,7 @@ local function dolphin(ctx, pet, level)
         if not target or ctx.state.status then return end
         snipe(ctx, pet, target, 4)
         ctx:flush()
+        if pet.health <= 0 then return end
     end
 end
 
@@ -61,6 +62,7 @@ local function elephant(ctx, pet, level)
         snipe(ctx, pet, target, 1)
         -- Hurt reactions resolve per shot. Lethal hits stay in the collision batch.
         ctx:flush()
+        if pet.health <= 0 then return end
     end
 end
 
