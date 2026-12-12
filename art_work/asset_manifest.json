@@ -2881,7 +2881,17 @@
       "fitter_version": "v7.0_anchored_paired_outline",
       "fitter_sha256": "f7686e4cc4b7620c785b810932ae2b2c1c6164938e84c3fb4e13bbeb78832ab7",
       "qa_pass": true,
-      "qa_flags": []
+      "qa_flags": [],
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "method": "production_lua_calibration",
+        "details": "Separate the near and far legs, restore the brow, muzzle and ears and join the trailing tail to the haunch.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "f22db9c00c8e625d96e7f66480717ce386a89dfc8442363690341cb72b6165e9"
+      }
     },
     "pet.worm": {
       "id": "worm",
