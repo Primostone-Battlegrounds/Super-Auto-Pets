@@ -952,7 +952,7 @@ local function on_node_click(node, path, fn, name_action, can_click, is_group2)
     local menu_toggle = path == "TopHud/BtnLobbyHit" or path == "SettlementFront/BtnToLobbyHit"
     local screen = ({LobbyFront = "lobby", ShopFront = "shop", BattleFront = "battle",
         SettlementFront = "settlement", PetpediaFront = "petpedia"})[area]
-    local pressed
+    local pressed, context = nil, path == "ShopFront/BtnCtxActionHit"
     local function available()
         if not enabled or not raw_client or not app then return false end
         if not common.is_displayed(node) then return false end
@@ -968,28 +968,28 @@ local function on_node_click(node, path, fn, name_action, can_click, is_group2)
     end
     local function down(event)
         if redraw_pending or not available() then return end
-        pressed = {event and event.touchId, raw_client.session, raw_client.screen, app.team_name_picker()}
+        pressed = {event and event.touchId, raw_client.session, raw_client.screen, app.team_name_picker(),
+            context and (drag ~= nil or raw_client.shop_ctrl.selection)}
         safe_call("button:press", function() trigger_press_pop(path, is_group2) end)
+    end
+    local function stale_press(event)
+        if context and drag then return true end -- Only the drag owner can use a drop target.
+        if not pressed then return false end
+        if pressed[1] and event and event.touchId and pressed[1] ~= event.touchId then return context end
+        local previous = pressed
+        pressed = nil
+        return previous[2] ~= raw_client.session or previous[3] ~= raw_client.screen or previous[4] ~= app.team_name_picker()
+            or context and previous[5] ~= raw_client.shop_ctrl.selection
     end
     local function click(event)
         if not enabled or not raw_client or not app then return end
         if trace then print("AUTO_PETS_UI click=" .. path .. " screen=" .. raw_client.screen) end
         if redraw_pending then dispatch(path); return end
-        if pressed and pressed[1] == (event and event.touchId) then
-            local previous = pressed
-            pressed = nil
-            if previous[2] ~= raw_client.session or previous[3] ~= raw_client.screen
-                or previous[4] ~= app.team_name_picker() then return end
-        end
-        if not available() then return end
+        if stale_press(event) or not available() then return end
         clear_button_hover()
         local drawn = dispatch(path, function()
             if app.team_name_picker() then return name_action() end
-            local preserve_shop_input = solo_mode_hits[path]
-            -- BEGIN SOLO SINGLE ROOT
-            preserve_shop_input = preserve_shop_input or single_root and (area == "BattleMenu" or menu_toggle)
-            -- END SOLO SINGLE ROOT
-            if friend_duel or not preserve_shop_input then
+            if friend_duel or not (solo_mode_hits[path] or single_root and area == "BattleMenu") then
                 if not is_overlay and raw_client.mode_intro_open then app.close_mode_intro() end
                 cancel_shop_input(feedback_ttl > 0)
             end

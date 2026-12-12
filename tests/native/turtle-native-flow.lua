@@ -352,6 +352,35 @@ local function play_mode(new_context, mode, lobby_hit)
 
     local before_drag = view().shop.gold
     local second_pet = view().shop.pets[2]
+    do
+        local action = SHOP .. "BtnCtxActionHit"
+        tap(offer(2))
+        local button, held = context:press(physical(action))
+        tap(offer(3))
+        context:emit(button, "up", held)
+        context:emit(button, "click", held)
+        local shop = view().shop
+        assert(not shop.pets[2].frozen and not shop.pets[3].frozen and shop.selection.index == 3,
+            "a held freeze cannot follow a replacement selection")
+        tap(offer(3))
+
+        tap(slot(1))
+        local source, contact = context:press(physical(offer(2)))
+        context:emit(source, "begin", contact)
+        assert(text(SHOP .. "BtnCtxActionLabel") == "冻结")
+        tap(action)
+        assert(view().shop.team_slots[1].uid == ally.uid,
+            "a second touch on the freeze drop target must never sell the selected ally")
+        match_menu()
+        assert(client.battle_menu_open)
+        context:emit(source, "finish", contact)
+        context:emit(source, "up", contact)
+        context:emit(source, "click", contact)
+        match_menu()
+        assert(not client.battle_menu_open and view().shop.selection.kind == "team")
+        gold(before_drag)
+        tap(slot(1))
+    end
     context:drag(physical(offer(2)), physical(slot(2)))
     gold(before_drag - second_pet.cost)
     assert(view().shop.team_slots[2].id == second_pet.id and view().shop.team_size == 2)
