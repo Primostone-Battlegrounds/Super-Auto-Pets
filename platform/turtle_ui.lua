@@ -371,25 +371,18 @@ local function play_battle_cues(cues, is_champion)
     end
 end
 
+local function update_feedback_timer(event, coach_active, fallback_seq)
+    if not event or (event.seq or fallback_seq) <= last_fb_seq then return end
+    last_fb_seq = event.seq or fallback_seq
+    feedback_ttl = coach_active and (event.kind == "error" and 2.5 or 0) or 4
+end
+
 local function play_feedback_sounds(scr, coach_active)
     if not app or not audio then return end
     local enabled = raw_client.settings and raw_client.settings.sound_enabled ~= false
     local evs = app.drain_feedback()
-    if #evs > 0 then
-        local last_ev = evs[#evs]
-        local ev_seq = last_ev.seq or (last_fb_seq + 1)
-        if ev_seq > last_fb_seq then
-            last_fb_seq = ev_seq
-            if coach_active then
-                feedback_ttl = (last_ev.kind == "error") and 2.5 or 0
-            else
-                feedback_ttl = 4.0
-            end
-        end
-    end
-    if scr == "shop" then
-        ui_shop.ingest_feedback(evs, nil, {food_offset = food_offset})
-    end
+    update_feedback_timer(evs[#evs], coach_active, last_fb_seq + 1)
+    if scr == "shop" then ui_shop.ingest_feedback(evs, nil, {food_offset = food_offset}) end
     local cues = ui_shop.pick_sounds and ui_shop.pick_sounds(evs) or ui_shop.pick_sound(evs)
     if cues and (type(cues) ~= "table" or cues.soundKey ~= nil or cues.staticId ~= nil or #cues > 0) then
         if audio.play_batch then
@@ -433,9 +426,7 @@ local function remember_cancelled_shop_press(press)
 end
 
 local function cancel_shop_input(show_feedback, vm, discarded)
-    for _, press in pairs(shop_presses) do
-        remember_cancelled_shop_press(press)
-    end
+    for _, press in pairs(shop_presses) do remember_cancelled_shop_press(press) end
     local active_drag = drag
     drag, shop_presses = nil, {}
     if app and app.clear_shop_hover then app.clear_shop_hover() end
@@ -457,9 +448,24 @@ local function is_room_stock_drag(vm, d)
 end
 
 local function can_preview_shop_drag(vm, d, full_redraw)
-    if d.kind == "team" or is_room_stock_drag(vm, d) then return same_drag_source(vm, d) end
+    if single_root or d.kind == "team" or is_room_stock_drag(vm, d) then return same_drag_source(vm, d) end
     return not full_redraw
 end
+
+local function prepare_drag_redraw(vm)
+    local d = drag
+    if not d then return end
+    if can_preview_shop_drag(vm, d, true) then return true end
+    if not single_root then return end
+    -- A second finger can buy the held offer, removing its EndDrag listener.
+    drag = nil
+    if shop_presses[d.press.key] == d.press then
+        shop_presses[d.press.key] = nil
+        remember_cancelled_shop_press(d.press)
+    end
+    ui_shop.clear_drag_preview(stage, pool, vm, {show_fb = feedback_ttl > 0, drag = d})
+end
+
 local BATTLE_HIT = "ShopFront/BtnBattleHit"
 local FLAT_SHOP_HITS = {
     ["ShopFront/BtnRerollHit"] = "BtnReroll",
@@ -665,21 +671,15 @@ local function project(vm)
             app.clear_selection()
             vm = app.view_model()
         end
-        if vm.last_feedback and (vm.last_feedback.seq or 0) > last_fb_seq then
-            last_fb_seq = vm.last_feedback.seq
-            if coach_active then
-                feedback_ttl = (vm.last_feedback.kind == "error") and 2.5 or 0
-            else
-                feedback_ttl = 4.0
-            end
-        end
+        update_feedback_timer(vm.last_feedback, coach_active, 0)
         if drag and is_room_stock_drag(vm, drag) and drag.session.online_bridge.is_disconnected() then
             cancel_shop_input(feedback_ttl > 0, vm)
         end
+        local redraw_drag = prepare_drag_redraw(vm)
         clear_button_hover("ShopFront/BtnCtxActionHit")
         ui_shop.render(stage, pool, vm, {food_offset = food_offset, show_fb = feedback_ttl > 0,
             overlay_open = ov_open or vm.battle_menu_open})
-        if drag and not ov_open and not vm.battle_menu_open and can_preview_shop_drag(vm, drag, true) then
+        if redraw_drag and not ov_open and not vm.battle_menu_open then
             ui_shop.render_drag_preview(stage, pool, vm, drag, feedback_ttl > 0)
         end
     elseif scr == "battle" then
