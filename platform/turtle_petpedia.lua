@@ -316,7 +316,9 @@ function petpedia.build_index(catalog, art, formal)
         table.sort(list, tier_order)
         counts[k] = #list
     end
-    return {all = all, buckets = buckets, by_key = by_key, by_id = by_id, counts = counts, formal = formal == true}
+    -- A nil hint is a completed glossary lookup for both kinds of registered entries.
+    return {all = all, buckets = buckets, by_key = by_key, by_id = by_id, counts = counts,
+        formal = formal == true, hints_ready = true}
 end
 
 local default_index
@@ -457,14 +459,18 @@ end
 
 function petpedia.getSectionSlice(index, state)
     local section = index.sections[state.activeSection]
-    local foods = {}
+    local selected = index.byId[state.selectedEntryId]
+    local foods, selectedFood = {}, nil
     local first, last = foodPageBounds(section, state.foodSubPage)
-    for slot = first, last do foods[#foods + 1] = section.foods[slot] end
+    for slot = first, last do
+        local item = section.foods[slot]
+        foods[#foods + 1] = item
+        if item.entry == selected then selectedFood = item end
+    end
     return {
         activeSection = state.activeSection, sectionTier = section.tier, unlockRound = section.unlockRound,
         pets = section.pets, foods = foods, foodSubPage = state.foodSubPage, foodTotalPages = section.foodTotalPages,
-        selectedEntryId = state.selectedEntryId, selectedEntry = index.byId[state.selectedEntryId],
-        selectedFood = selectedPageFood(section, state.foodSubPage, state.selectedEntryId),
+        selectedEntryId = state.selectedEntryId, selectedEntry = selected, selectedFood = selectedFood,
         linkedEntries = index.linkedByPet[state.selectedEntryId],
     }
 end
@@ -573,6 +579,7 @@ end
 -- Per-turn / per-battle trigger caps matching src/autopets/turtle/tiers/*.lua
 local TRIGGER_LIMITS = {
     cat = 2,
+    rabbit = 3,
     dragon = 4,
     fly = 3,
     ox = "level",
@@ -595,10 +602,12 @@ local function compute_live_preview(id, level, atk, ctx)
         return string.format("当前预计：前方友军 攻+%d", gain)
     elseif id == "crab" then
         local best_hp = tonumber(ctx and ctx.max_other_ally_hp) or 0
-        local gain = math.floor(best_hp * lv / 4)
-        return best_hp > 0
-            and string.format("当前预计：额外获得 命+%d", gain)
-            or "当前预计：需有其他友军提供生命值"
+        local hp = tonumber(ctx.unit.health) or 0
+        if hp >= 50 then return "当前生命已达上限" end
+        if best_hp <= 0 then return "当前预计：需有其他友军提供生命值" end
+        local gain = math.min(50 - hp, math.floor(best_hp * lv / 4))
+        if gain == 0 then return "当前友军生命不足以提供加成" end
+        return string.format("当前预计：额外获得 命+%d", gain)
     elseif id == "rooster" and a > 0 then
         local chick_atk = math.max(1, math.floor(a / 2))
         return string.format("当前预计：召唤 %d 只 攻%d 命1 小鸡", lv, chick_atk)
@@ -876,7 +885,7 @@ function petpedia.build_tooltip(ctx, catalog, art, index)
         preview = preview,
         triggers_used = trig_used, trigger_limit = trig_lim, triggers_remaining = trig_rem,
         trigger_exhausted = trig_exhausted,
-        keyword_hint = entry.keyword_hint or petpedia.keyword_hint_for(entry),
+        keyword_hint = entry.keyword_hint or (not idx.hints_ready and petpedia.keyword_hint_for(entry) or nil),
         perk = perk_entry and {id = perk_entry.id, name = perk_entry.name, en_name = perk_entry.en_name, desc = perk_entry.summary} or nil,
         copied = copied_entry and {id = copied_entry.id, name = copied_entry.name, en_name = copied_entry.en_name} or nil,
         tags = tags, hints = build_hints(kind, entry, ctx, offer, unit),
