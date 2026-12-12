@@ -1648,7 +1648,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "method": "production_lua_calibration",
+        "details": "Carve five feather lobes with concentric eye spots, a crested head, white facial markings and two feet.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "5729da5bc0b91846ade686558dcd0a036f0fdf3aabd4fa534461ac5d271febfe"
+      }
     },
     "pet.penguin": {
       "id": "penguin",
@@ -1755,7 +1765,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "method": "production_lua_calibration",
+        "details": "Redraw the head, compact folded wings and forked tail with a distinct two-tone collar, feet and amber eye ring.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "cf90ee6c1f292da270d970ca40bf71ccc6fcc068d79c1df72dc446920dd6d86d"
+      }
     },
     "pet.rabbit": {
       "id": "rabbit",
