@@ -307,7 +307,12 @@ function ctrl:drop(backend, src_kind, src_idx, dst_kind, dst_idx, opts)
 end
 
 function ctrl:build_view_model(snap)
-    local result, next_sel, next_hov = shop_vm.build(snap, self.selection, self.catalog, self.art, self.pet_index, self.hovered)
+    local prior = self.selection
+    local result, next_sel, next_hov = shop_vm.build(snap, prior, self.catalog, self.art, self.pet_index, self.hovered)
+    -- A held action belongs to one selection. Repainting it is not a new selection.
+    if next_sel and prior.round == next_sel.round and prior.identity == next_sel.identity and prior.id == next_sel.id then
+        next_sel = prior
+    end
     self.selection, self.hovered = next_sel, next_hov
     return result
 end

@@ -41,6 +41,20 @@ local function lobby_contrast(visible)
     check("BtnCodex", "LobbyIcons/BtnCodexIcon", true)
 end
 
+-- Observe the real entry, including GIL readback, without replacing controller methods.
+local function playback_frame(context, dt, budget)
+    local model = context.client().battle_ctrl.view_model
+    local calls = 0
+    local hook, mask, count = debug.gethook()
+    debug.sethook(function()
+        if debug.getinfo(2, "f").func == model then calls = calls + 1 end
+    end, "c")
+    local ok, err = pcall(context.frame, context, dt)
+    debug.sethook(hook, mask, count)
+    assert(ok, err)
+    assert(calls <= budget, ("battle frame built %d view models (budget %d)"):format(calls, budget))
+end
+
 local function play_mode(new_context, mode, lobby_hit)
     local context = new_context(7)
     context.env.OnStart()
@@ -352,6 +366,35 @@ local function play_mode(new_context, mode, lobby_hit)
 
     local before_drag = view().shop.gold
     local second_pet = view().shop.pets[2]
+    do
+        local action = SHOP .. "BtnCtxActionHit"
+        tap(offer(2))
+        local button, held = context:press(physical(action))
+        tap(offer(3))
+        context:emit(button, "up", held)
+        context:emit(button, "click", held)
+        local shop = view().shop
+        assert(not shop.pets[2].frozen and not shop.pets[3].frozen and shop.selection.index == 3,
+            "a held freeze cannot follow a replacement selection")
+        tap(offer(3))
+
+        tap(slot(1))
+        local source, contact = context:press(physical(offer(2)))
+        context:emit(source, "begin", contact)
+        assert(text(SHOP .. "BtnCtxActionLabel") == "冻结")
+        tap(action)
+        assert(view().shop.team_slots[1].uid == ally.uid,
+            "a second touch on the freeze drop target must never sell the selected ally")
+        match_menu()
+        assert(client.battle_menu_open)
+        context:emit(source, "finish", contact)
+        context:emit(source, "up", contact)
+        context:emit(source, "click", contact)
+        match_menu()
+        assert(not client.battle_menu_open and view().shop.selection.kind == "team")
+        gold(before_drag)
+        tap(slot(1))
+    end
     context:drag(physical(offer(2)), physical(slot(2)))
     gold(before_drag - second_pet.cost)
     assert(view().shop.team_slots[2].id == second_pet.id and view().shop.team_size == 2)
@@ -369,8 +412,11 @@ local function play_mode(new_context, mode, lobby_hit)
     checked("sell")
 
     tap(offer(3))
-    tap(SHOP .. "BtnCtxActionHit")
-    assert(view().shop.pets[3].frozen)
+    local freeze_button, freeze_touch = context:press(physical(SHOP .. "BtnCtxActionHit"))
+    assert(view().shop.selection.index == 3)
+    context:emit(freeze_button, "up", freeze_touch)
+    context:emit(freeze_button, "click", freeze_touch)
+    assert(view().shop.pets[3].frozen, "refreshing the same selection must not cancel a held freeze")
     visible("Stage/OfferFront/Offer3/FreezeIcon")
     gold(before_sell + sale.sell_value)
     checked("freeze")
@@ -605,11 +651,11 @@ local function play_mode(new_context, mode, lobby_hit)
     end
     wait_playback()
     local initial_elapsed = view().battle.elapsed_ms
-    context:frame(0.15)
+    playback_frame(context, 0.15, 1)
     assert(view().battle.elapsed_ms > initial_elapsed, "automatic playback must advance")
     tap(BATTLE .. "BtnPauseHit")
     local paused_elapsed = view().battle.elapsed_ms
-    context:frame(0.2)
+    playback_frame(context, 0.2, 0)
     assert(view().battle.paused and view().battle.elapsed_ms == paused_elapsed)
     for _, speed in ipairs({2, 3, 1, 2}) do
         tap(BATTLE .. "BtnSpeedHit")
