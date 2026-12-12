@@ -6,6 +6,7 @@ local M = {}
 local function face(fill, alpha, ink)
     return {plate = common.hex(fill, alpha), ink = common.hex(ink)}
 end
+local disabled = face("#182330", 109, "#9CA8B5")
 local normal = face("#081320", 134, "#FFFFFF")
 local resume = face("#FFCB59", 255, "#382409")
 local manual = face("#1A354B", 232, "#C6E4F7")
@@ -40,7 +41,7 @@ local function draw_key(bf, top, i, caption, shape, visible, style, symbol)
     local prefix, x = "Btn" .. keys[i], x_positions[i]
     local bg, hit = bf:GetChild(prefix .. "Bg"), bf:GetChild(prefix .. "Hit")
     local label = bf:GetChild(prefix .. "Label")
-    common.set_vis(hit, visible)
+    common.set_vis(hit, visible and style ~= disabled)
     common.set_img_vis(bg, visible)
     common.set_img_vis(label, visible)
     if shape then
@@ -71,11 +72,12 @@ local function formal(bf, bvm, blocked, auto_symbol)
     if stopped then
         middle, symbol = auto and "继续" or "步进", auto and play or step
     end
-    draw_key(bf, top, 1, "后退", left, visible, normal)
+    -- A paused rewind can expose the keys at the very start of the intro.
+    draw_key(bf, top, 1, "后退", left, visible, bvm.can_rewind == false and disabled or normal)
     draw_key(bf, top, 2, middle, symbol, visible, stopped and resume or normal)
     draw_key(bf, top, 3, auto and "自动开" or "自动关", nil, visible, auto and normal or manual, auto_symbol)
     draw_key(bf, top, 4, tostring(speed) .. "x 速", fast, visible, speed > 1 and accelerated or normal)
-    draw_key(bf, top, 5, "跳过", step, visible, normal)
+    draw_key(bf, top, 5, "跳过", step, visible, bvm.can_skip == false and disabled or normal)
 end
 
 local T, opt = common.THEME, common.opt_child
