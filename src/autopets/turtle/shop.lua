@@ -225,8 +225,11 @@ local function restore(value, sources)
     for key, field in pairs(value) do destination[key] = restore(field, sources) end
     return destination
 end
+local actions = {}
 local function transact(self, action, ...)
     if self.trigger_count then return nil, "action_in_progress" end
+    -- These operations validate before writing and never invoke skill callbacks.
+    if action == actions.move or action == actions.freeze then return action(self, ...) end
     local sources, metatable = {}, getmetatable(self)
     local before = self:snapshot(sources)
     self.trigger_count = 0
@@ -271,7 +274,6 @@ function shop:advance_round()
     if self.phase ~= "battle" then return nil, "wrong_phase" end
     return transact(self, begin)
 end
-local actions = {}
 local function grow(self, source, target)
     self:buff(target, max(source.base_atk - target.base_atk, 0) + 1,
         max(source.base_hp - target.base_hp, 0) + 1)
@@ -340,8 +342,9 @@ function actions.move(self, from, to)
     if target then target.slot = from end
     return true
 end
+local shelves = {pet = "pets", food = "foods", reward = "rewards"}
 function actions.freeze(self, kind, index, frozen)
-    local shelf = ({pet = self.pets, food = self.foods, reward = self.rewards})[kind]
+    local shelf = self[shelves[kind]]
     local item = shelf and at(shelf, index)
     if not item or (frozen ~= nil and type(frozen) ~= "boolean") then return nil, "invalid_freeze" end
     if frozen == nil then frozen = not item.frozen end
