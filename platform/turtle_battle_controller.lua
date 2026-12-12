@@ -18,19 +18,15 @@ local FLIP_OUTCOME = {win = "loss", loss = "win", draw = "draw"}
 local function deep_copy(value)
     if type(value) ~= "table" then return value end
     local out = {}
-    for k, v in pairs(value) do out[k] = deep_copy(v) end
+    for k, v in pairs(value) do out[k] = type(v) == "table" and deep_copy(v) or v end
     return out
 end
 
+-- mirror_events has already copied both teams, including their nested unit data.
 local function flip_team(team, side)
     if type(team) ~= "table" then return {} end
-    local out = {}
-    for i, unit in ipairs(team) do
-        local u = deep_copy(unit)
-        u.side = side
-        out[i] = u
-    end
-    return out
+    for _, unit in ipairs(team) do unit.side = side end
+    return team
 end
 
 local function mirror_events(events)

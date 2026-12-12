@@ -260,6 +260,24 @@ local function local_shop_snapshot(store)
     return snap
 end
 
+local function local_room(ses)
+    return ses.mode == "solo_room" and not ses.remote_snapshot and ses.room
+end
+
+local function room_shop_snapshot(ses)
+    local room = local_room(ses)
+    if not room then
+        local snap = adapter.room_snapshot(ses)
+        return snap and snap.shop or nil
+    end
+    local seat = room.seats[room.players[ses.player_id]]
+    if not seat or not seat.store then return nil end
+    -- Match room:snapshot's private shop fields without copying the replay or standings.
+    local shop = seat.store:snapshot()
+    shop.rng_state, shop.next_uid = nil, nil
+    return shop
+end
+
 function adapter.shop_snapshot(ses, for_view)
     if not ses then return nil end
     if ses.mode == "arena" then
@@ -275,8 +293,7 @@ function adapter.shop_snapshot(ses, for_view)
         local seat = ses.room.seats[ses.seat]
         if seat and seat.store then return local_shop_snapshot(seat.store) end
     end
-    local snap = adapter.room_snapshot(ses)
-    return snap and snap.shop or nil
+    return room_shop_snapshot(ses)
 end
 
 function adapter.lobby_state(ses_or_bridge)
@@ -286,10 +303,6 @@ function adapter.lobby_state(ses_or_bridge)
 end
 
 -- Local score readers never need to copy the shop or the replay's per-event boards.
-local function local_room(ses)
-    return ses.mode == "solo_room" and not ses.remote_snapshot and ses.room
-end
-
 local function room_scores(ses)
     if not local_room(ses) then return adapter.room_snapshot(ses) end
     local view = ses.room:public_snapshot()
@@ -323,6 +336,15 @@ local function server_action(ses, method, ...)
     return bridge[method](...)
 end
 
+local function request_state(ses)
+    if not ses.room then return nil end
+    local room = local_room(ses)
+    if not room then return ses.room:snapshot(ses.player_id) end
+    local seat = room.seats[room.players[ses.player_id]]
+    if not seat then return nil end
+    return {phase = room.phase, round = room.round, next_sequence = seat.sequence + 1}
+end
+
 function adapter.apply_shop(ses, action, cmd)
     if not ses then return nil, "wrong_phase" end
     if ses.mode == "arena" then
@@ -340,7 +362,7 @@ function adapter.apply_shop(ses, action, cmd)
     if ses.authority == "server" and ses.online_bridge then
         return server_action(ses, "send_shop_action", action, cmd)
     end
-    local snap = ses.room:snapshot(ses.player_id)
+    local snap = request_state(ses)
     if not snap or snap.phase ~= "preparation" then return nil, "wrong_phase" end
     local req_cmd = {action = action}
     for k, v in pairs(cmd or {}) do req_cmd[k] = v end
@@ -356,8 +378,8 @@ function adapter.submit_ready(ses, on_ready_receipt)
         if ok then ses.waiting_opponent = true end
         return ok, res
     end
-    if not ses.room then return nil, "wrong_phase" end
-    local snap = ses.room:snapshot(ses.player_id)
+    local snap = request_state(ses)
+    if not snap then return nil, "wrong_phase" end
     return ses.room:request(ses.player_id, {round = snap.round, sequence = snap.next_sequence, action = "ready"})
 end
 
