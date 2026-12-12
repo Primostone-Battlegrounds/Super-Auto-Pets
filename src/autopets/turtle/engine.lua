@@ -202,9 +202,10 @@ settle = function(s)
     end
     if hurt then Q.run(s, hurt) end
     if friend_hurt then Q.run(s, friend_hurt) end
-    if marked then
-        for i = 1, #marked do deferred[marked[i]] = nil end
-    end
+    -- Nested reactions settle their own deaths. Other deferred casualties
+    -- belong to the enclosing batch, so a nonlethal batch has no cleanup.
+    if not marked then return end
+    for i = 1, #marked do deferred[marked[i]] = nil end
     local dead = {}
     local player_front, enemy_front = B.front(s.teams.player), B.front(s.teams.enemy)
     local enemy_front_uids = {player = enemy_front and enemy_front.uid, enemy = player_front and player_front.uid}
@@ -231,7 +232,7 @@ settle = function(s)
         end
     end
     if #dead == 0 then return end
-    local faint_effect, ahead_faints, faint_summon, friend_faints, knockout = {}, {}, {}, {}, {}
+    local faint_effect, ahead_faints, faint_summon, friend_faints, knockout
     for i = 1, #dead do
         local entry = dead[i]
         local pet = entry.pet
@@ -242,36 +243,38 @@ settle = function(s)
         local perk_action = (pet.perk == "honey" or pet.perk == "mushroom") and P.faint or nil
         local payload = {neighbors = entry.neighbors}
         if is_summon then
-            Q.add(s, faint_summon, pet, "faint", payload, perk_action, entry.follower or false, entry.orig_slot)
+            faint_summon = Q.add(s, faint_summon, pet, "faint", payload, perk_action, entry.follower or false, entry.orig_slot)
         else
-            Q.add(s, faint_effect, pet, "faint", payload, nil, entry.follower or false, entry.orig_slot)
+            faint_effect = Q.add(s, faint_effect, pet, "faint", payload, nil, entry.follower or false, entry.orig_slot)
             if perk_action then
-                Q.add(s, faint_summon, pet, "faint_perk", payload, perk_action, entry.follower or false, entry.orig_slot)
+                faint_summon = Q.add(s, faint_summon, pet, "faint_perk", payload, perk_action, entry.follower or false, entry.orig_slot)
             end
         end
         local follower = entry.follower
         if S.live(s, follower) then
-            Q.add(s, ahead_faints, follower, "friend_ahead_faints", pet)
+            ahead_faints = Q.add(s, ahead_faints, follower, "friend_ahead_faints", pet)
         end
         local allies = s.teams[pet.side]
         for slot = 1, C.TEAM_SIZE do
             local ally = allies[slot]
-            if ally and ally.health > 0 then Q.add(s, friend_faints, ally, "friend_faints", pet) end
+            if ally and ally.health > 0 then
+                friend_faints = Q.add(s, friend_faints, ally, "friend_faints", pet)
+            end
         end
     end
     for _, hit in ipairs(hits) do
         if hit.amount and hit.fatal and hit.source.side ~= hit.target.side then
             local src = hit.source
             local follower = S.live(s, src) and S.neighbor(s, src, 1) or s.faint_followers[src]
-            Q.add(s, knockout, src, "knock_out", hit.target, nil, follower or false)
+            knockout = Q.add(s, knockout, src, "knock_out", hit.target, nil, follower or false)
         end
     end
-    if #faint_effect > 0 then Q.run(s, faint_effect) end
-    if #ahead_faints > 0 then Q.run(s, ahead_faints) end
-    if #faint_summon > 0 then Q.run_summons(s, faint_summon) end
-    if #friend_faints > 0 then Q.run(s, friend_faints) end
+    if faint_effect then Q.run(s, faint_effect) end
+    if ahead_faints then Q.run(s, ahead_faints) end
+    if faint_summon then Q.run_summons(s, faint_summon) end
+    if friend_faints then Q.run(s, friend_faints) end
     for i = 1, #dead do S.erase(s, dead[i].pet) end
-    if #knockout > 0 then Q.run(s, knockout) end
+    if knockout then Q.run(s, knockout) end
 end
 
 local function invoke_skill(s, skill, entry, level, copied, tiger)
@@ -334,14 +337,13 @@ local function collide(s, first, second)
     end
     S.emit(s, "attack", first, {attack = first.attack, target_uid = second.uid, target_slot = second.slot, target_side = second.side})
     S.emit(s, "attack", second, {attack = second.attack, target_uid = first.uid, target_slot = first.slot, target_side = first.side})
-    local planned, emitted = {}, {}
-    P.strike_hits(first.perk == "steak" and context(s, first) or nil, first, second, second_back, planned)
-    P.strike_hits(second.perk == "steak" and context(s, second) or nil, second, first, first_back, planned)
-    for i = 1, #planned do
-        local hit = planned[i]
-        local rec = prepare_hit(s, hit.source, hit.target, hit.amount, hit.kind)
-        if rec then emitted[#emitted + 1] = rec end
-    end
+    local emitted = {}
+    local attack_a, splash_a = P.strike_hits(first.perk == "steak" and context(s, first) or nil, first)
+    local attack_b, splash_b = P.strike_hits(second.perk == "steak" and context(s, second) or nil, second)
+    emitted[#emitted + 1] = prepare_hit(s, first, second, attack_a, "attack")
+    if splash_a then emitted[#emitted + 1] = prepare_hit(s, first, second_back, splash_a, "splash") end
+    emitted[#emitted + 1] = prepare_hit(s, second, first, attack_b, "attack")
+    if splash_b then emitted[#emitted + 1] = prepare_hit(s, second, first_back, splash_b, "splash") end
     -- Commit surviving HP changes up front so all collision damage frames agree,
     -- while committing each lethal drop to 0 HP on its own damage event.
     for i = 1, #emitted do

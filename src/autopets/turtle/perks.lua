@@ -10,22 +10,17 @@ function P.incoming(ctx, pet, amount)
     return math.max(0, amount - block)
 end
 
-function P.strike_hits(ctx, pet, target, second, out)
+-- Obtain both damage amounts before applying either side's defense.
+function P.strike_hits(ctx, pet)
     local perk = pet.perk
     if perk == "steak" then ctx:set_perk(pet, nil) end
-    local hits = out or {}
-    hits[#hits + 1] = {source = pet, target = target, amount = pet.attack + (bonuses[perk] or 0), kind = "attack"}
-    if perk == "chili" and second then
-        hits[#hits + 1] = {source = pet, target = second, amount = 5, kind = "splash"}
-    end
-    return hits
+    return pet.attack + (bonuses[perk] or 0), perk == "chili" and 5 or nil
 end
 
 function P.strike(ctx, pet, target, second)
-    local perk = pet.perk
-    if perk == "steak" then ctx:set_perk(pet, nil) end
-    ctx:damage(target, pet.attack + (bonuses[perk] or 0), "attack")
-    if perk == "chili" then ctx:damage(second, 5, "splash") end
+    local attack, splash = P.strike_hits(ctx, pet)
+    ctx:damage(target, attack, "attack")
+    if splash then ctx:damage(second, splash, "splash") end
 end
 
 function P.open(ctx, pet)
