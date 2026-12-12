@@ -67,13 +67,13 @@
       "fitted_json_sha256": null,
       "calibration": {
         "work_item": "TASK-76",
-        "defect": "detached_native_layers",
-        "base_revision": "8f95f7d80a0d335ae3d6aeb39a2ad8e5f72e50a8",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "af94089a7bcc410f1d568c280126274f9ffbcaf8",
         "method": "production_lua_calibration",
-        "details": "Rejoin both feelers, separate the three body segments and ground all six feet.",
+        "details": "Original baby mascot concept study: ant. Refit silhouette, facial proportions and highlights in native primitives.",
         "legacy_layer_count": 44,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "05f3532129454544da868aef771c61c5f69d384ac12c953787ef9ef0f64eac21"
+        "lua_portrait_sha256": "e4ea2359a5be13d7a41f60b39dccf8d26238f4aaba130d566f9adf32eadedf86"
       }
     },
     "pet.armadillo": {
@@ -189,12 +189,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "base_revision": "af94089a7bcc410f1d568c280126274f9ffbcaf8",
         "method": "production_lua_calibration",
-        "details": "Separate the paddle from the haunch and rebuild both ears, paws, muzzle and incisors around two high-contrast eyes.",
+        "details": "Original baby mascot concept study: beaver. Refit silhouette, facial proportions and highlights in native primitives.",
         "legacy_layer_count": 44,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "9d72c19fe6f8327d6f2a040cdcb1f6bce4a5be490420b65af5ad76d840b77762"
+        "lua_portrait_sha256": "a54a3f3fd0bc6963598329043fcae32a1697c3a3ea2d77b04b0fb8c9ae3afc69"
       }
     },
     "token.bee": {
@@ -315,12 +315,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "8fb8f840279618aba8d6e7a598e4892f2bbbc236",
+        "base_revision": "af94089a7bcc410f1d568c280126274f9ffbcaf8",
         "method": "production_lua_calibration",
-        "details": "Join the spines to the inflated body. Give the fish a split tail, a side fin, an ivory belly and a round lip.",
+        "details": "Original baby mascot concept study: blowfish. Refit silhouette, facial proportions and highlights in native primitives.",
         "legacy_layer_count": 44,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "73eaa6c07a42da44f38a2b2b2ec24cd9772f38565323a06d6534d56b60586a88"
+        "lua_portrait_sha256": "24e36fb06c656733fefc3476d36d627da95f31a24796fdf83fe0e445cc55089d"
       }
     },
     "pet.boar": {
@@ -498,12 +498,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "base_revision": "af94089a7bcc410f1d568c280126274f9ffbcaf8",
         "method": "production_lua_calibration",
-        "details": "Reconnect the curled tail, separate the paws and restore the ear tips, stripes, muzzle and pink nose.",
+        "details": "Original baby mascot concept study: cat. Refit silhouette, facial proportions and highlights in native primitives.",
         "legacy_layer_count": 44,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "fb762e77c08c9b0d9dddd89768f619060ffc4254ea75359c7635031cb93137d5"
+        "lua_portrait_sha256": "29f53b1bb1846a986acba0610907eac104e80d66f6feccc87c5e50206107f3cc"
       }
     },
     "token.chick": {
@@ -632,12 +632,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "8b63bf575ab315f4ffd40da3dde142c1b899a433",
+        "base_revision": "af94089a7bcc410f1d568c280126274f9ffbcaf8",
         "method": "production_lua_calibration",
-        "details": "Articulate both open pincers and fan the legs around a cream-bellied shell with raised eyes and a smile.",
+        "details": "Original baby mascot concept study: crab. Refit silhouette, facial proportions and highlights in native primitives.",
         "legacy_layer_count": 44,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "f038ab24944b1f4fa162dcb9afe8314d2b7f2d943ed22c8526f8a38179939d26"
+        "lua_portrait_sha256": "513f903a0f84cd1058802297bb40b67408fa6663ac2b20528b26e18d681b6aaf"
       }
     },
     "pet.cricket": {
@@ -1208,12 +1208,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "base_revision": "af94089a7bcc410f1d568c280126274f9ffbcaf8",
         "method": "production_lua_calibration",
-        "details": "Separate the wings from the thorax, reconnect each foot and restore the red eyes, glossy reflections and smile.",
+        "details": "Original baby mascot concept study: fly. Refit silhouette, facial proportions and highlights in native primitives.",
         "legacy_layer_count": 44,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "f9e13fcafe3b88acbff06c67ab9742eee8255a846d4da8d1d44974facf818e82"
+        "lua_portrait_sha256": "adbaff43e32d3dc729a9cc06957ea98f128707965e5b36dccb4da0bab63c06f9"
       }
     },
     "pet.giraffe": {
@@ -1516,9 +1516,14 @@
       "qa_pass": true,
       "qa_flags": [],
       "calibration": {
-        "method": "master_guided_native_anatomy_redraw",
-        "base_fitted_json_sha256": "35f9200c5d1b15657718fb65bc03174718de0bf5a36de703f3b62ec8ff795e71",
-        "details": "Layered paws and haunches, paired ear contours, upright eyes, split muzzle and species-specific coat markings."
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "af94089a7bcc410f1d568c280126274f9ffbcaf8",
+        "method": "production_lua_calibration",
+        "details": "Original baby mascot concept study: leopard. Refit silhouette, facial proportions and highlights in native primitives.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "6ebaee7f32a2d4552d34e7f5dd84dfeb3a64b34999be2054d9e274bc5868f8d6"
       }
     },
     "pet.mammoth": {
@@ -2236,7 +2241,7 @@
       ],
       "fit_route": "Route_B2_v6.5_paired_outline",
       "fitted_json": "art_work/rollout/scorpion.json",
-      "layer_count": 44,
+      "layer_count": 41,
       "canvas": 100,
       "no_auto_rim": true,
       "metrics": {
@@ -2254,13 +2259,13 @@
       "fitted_json_sha256": null,
       "calibration": {
         "work_item": "TASK-76",
-        "defect": "facial_feature_alignment",
-        "base_revision": "ecd24e96a19f9b7677a0c57c311dc30ee21eab82",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "af94089a7bcc410f1d568c280126274f9ffbcaf8",
         "method": "production_lua_calibration",
-        "details": "Rejoin the legs and curl a segmented tail above paired forward claws.",
+        "details": "Original baby mascot concept study: scorpion. Refit silhouette, facial proportions and highlights in native primitives.",
         "legacy_layer_count": 44,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "2fc1405e7142eeaf0c04b773c0863e8e8ba3648e1fdac10479908440f8b3c717"
+        "lua_portrait_sha256": "7ec9c3910dfac3f0c18d8b12d0c083c4fdb2fa3532284fdb8af011755319ea84"
       }
     },
     "pet.seal": {
@@ -2725,7 +2730,7 @@
       "generator_model": "gemini-3.1-flash-image",
       "fit_route": "Route_B2_v7.0_paired_outline_anchored",
       "fitted_json": "art_work/rollout/tiger.json",
-      "layer_count": 44,
+      "layer_count": 43,
       "canvas": 100,
       "no_auto_rim": true,
       "metrics": {
@@ -2754,9 +2759,14 @@
       "qa_pass": true,
       "qa_flags": [],
       "calibration": {
-        "method": "master_guided_native_anatomy_redraw",
-        "base_fitted_json_sha256": "54f400a90b9bcc830f5301f5b71ff5b6948698492d902757b94a3c3ea48a0237",
-        "details": "Layered paws and haunches, paired ear contours, upright eyes, split muzzle and species-specific coat markings."
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "af94089a7bcc410f1d568c280126274f9ffbcaf8",
+        "method": "production_lua_calibration",
+        "details": "Original baby mascot concept study: tiger. Refit silhouette, facial proportions and highlights in native primitives.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "da2aebec4a75f6febe784f646543d8fac1f652e75eb7b47a64166d33d346361d"
       }
     },
     "pet.turkey": {
@@ -2847,13 +2857,13 @@
       "fitted_json_sha256": null,
       "calibration": {
         "work_item": "TASK-76",
-        "defect": "facial_feature_alignment",
-        "base_revision": "b3ec6a8ccbe5ab5da40492413a026820cdd6989c",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "af94089a7bcc410f1d568c280126274f9ffbcaf8",
         "method": "production_lua_calibration",
-        "details": "Restore scutes, neck contour, face and four legs with a continuous belly plate.",
+        "details": "Original baby mascot concept study: turtle. Refit silhouette, facial proportions and highlights in native primitives.",
         "legacy_layer_count": 44,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "d101bc71b5c8fd66ea1f7ac4eb0fb173c9b5df345d6983ad58654f8101965aff"
+        "lua_portrait_sha256": "ec5ff8b6ad50c71482b51defa1b0550cfc2f1f97151d79da59894d4b81377381"
       }
     },
     "pet.whale": {
@@ -2896,12 +2906,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "base_revision": "af94089a7bcc410f1d568c280126274f9ffbcaf8",
         "method": "production_lua_calibration",
-        "details": "Reconnect the tail, restore the near flipper and separate the smile from the pale throat.",
+        "details": "Original baby mascot concept study: whale. Refit silhouette, facial proportions and highlights in native primitives.",
         "legacy_layer_count": 44,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "8d97cced06d30c762c627370f24147c81361d95700d387b7c4b55a3a52015213"
+        "lua_portrait_sha256": "692f0cd32877945129bc7e9df6b1d56ae55c2980880ef560bcbb3948ed2fbbfc"
       }
     },
     "pet.wolverine": {
@@ -2986,12 +2996,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "base_revision": "af94089a7bcc410f1d568c280126274f9ffbcaf8",
         "method": "production_lua_calibration",
-        "details": "Separate the tapering tail and five segments and give the face a lifted brow line, peach cheeks and a laugh.",
+        "details": "Original baby mascot concept study: worm. Refit silhouette, facial proportions and highlights in native primitives.",
         "legacy_layer_count": 44,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "218d8ff9de53258687e9965078af9c1603b19b70133674d2299108d5a3143111"
+        "lua_portrait_sha256": "804979491cf5553034f1144218d21a79a627ca4a02f2caa11c9ea8403bf826e3"
       }
     },
     "token.zombie_cricket": {
