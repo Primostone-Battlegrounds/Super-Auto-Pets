@@ -484,7 +484,17 @@
       "fitter_version": "v7.0_anchored_paired_outline",
       "fitter_sha256": "f7686e4cc4b7620c785b810932ae2b2c1c6164938e84c3fb4e13bbeb78832ab7",
       "qa_pass": true,
-      "qa_flags": []
+      "qa_flags": [],
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "method": "production_lua_calibration",
+        "details": "Reconnect the curled tail, separate the paws and restore the ear tips, stripes, muzzle and pink nose.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "fb762e77c08c9b0d9dddd89768f619060ffc4254ea75359c7635031cb93137d5"
+      }
     },
     "token.chick": {
       "id": "chick",
@@ -1184,7 +1194,17 @@
       "fitter_version": "v7.0",
       "fitter_sha256": "f7686e4cc4b7620c785b810932ae2b2c1c6164938e84c3fb4e13bbeb78832ab7",
       "qa_pass": true,
-      "qa_flags": []
+      "qa_flags": [],
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "method": "production_lua_calibration",
+        "details": "Separate the wings from the thorax, reconnect each foot and restore the red eyes, glossy reflections and smile.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "f9e13fcafe3b88acbff06c67ab9742eee8255a846d4da8d1d44974facf818e82"
+      }
     },
     "pet.giraffe": {
       "id": "giraffe",
