@@ -1565,9 +1565,7 @@ function M.player(plan, opts)
             if stop_at_ms ~= nil then pending_stop_at_ms = stop_at_ms end
             paused, active, due, splash_overflow = true, nil, {}, {}
         else
-            if stop_at_ms == nil and pending_stop_at_ms ~= nil then
-                stop_at_ms = pending_stop_at_ms
-            end
+            stop_at_ms = stop_at_ms or pending_stop_at_ms
             paused = false
         end
         return paused
@@ -1658,7 +1656,9 @@ function M.player(plan, opts)
         local boundary = hit_stop and boundaries[p.current_event_index()]
         local limit = boundary and boundary.endMs == clock and boundary.endSeq or nil
         update_flight_anchors(plan.knockbacks, anchors, previous, clock, vclock, dt, hit_stop, limit)
-        play(false, limit)
+        local resumed = dt >= 2000
+        if resumed then previous, splash_overflow, active = clock, {}, nil end
+        play(resumed, limit)
         local out = render(limit, previous)
         if hit_stop and not p.has_active_knockbacks() then
             paused, active, stop_at_ms, pending_stop_at_ms = true, nil, nil, nil

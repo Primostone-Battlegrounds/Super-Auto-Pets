@@ -180,10 +180,10 @@ function buildBases(soloPresentation) {
     img('BookPaper', [0, 0], [1040, 720], PALETTE.dexNavy, IMG.roundedPlateMd),
     img('HeaderBg', [0, 265], [1038, 190], PALETTE.dexHeader, IMG.rect),
     img('HeaderDivider', [0, 170], [1038, 3], PALETTE.dexDivider, IMG.rect),
-    img('DetailStage', soloCodex.preview, [104, 150], PALETTE.dexStage, IMG.roundedPlate),
+    img('DetailStage', soloCodex.preview, [104, 150], '#204560', IMG.roundedPlate),
     img('NavRail', [-444, -89], [134, 504], PALETTE.dexStage, IMG.roundedPlateMd),
     img('PetPanel', [panelX, panelY], [panelW, panelH], PALETTE.dexStage, IMG.roundedPlateMd),
-    img('FoodsPanel', [60, -246], [888, 164], PALETTE.dexStage, IMG.roundedPlateMd),
+    img('FoodsPanel', [60, -246], [888, 164], '#10384A', IMG.roundedPlateMd),
     img('SelectedTileBg', [soloCodex.columnsX[0], soloCodex.petRowsY[0] - 36], [150, 36],
       PALETTE.orangeFlat, IMG.roundedPlateMd, { visible: false, active: false }),
   ] : [
@@ -263,7 +263,7 @@ function buildLobbyFront(friendDuel, formalPresentation) {
     outline: false,
   };
   return container('LobbyFront', [0, 0], [1280, 720], [
-    txt('TitleText', [0, 224], [640, 116], '小动物自走棋', 64, PALETTE.titleGold, {
+    txt('TitleText', [0, formalPresentation ? 198 : 224], [640, 116], '小动物自走棋', formalPresentation ? 76 : 64, PALETTE.titleGold, {
       bold: true, outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1,
     }),
 
@@ -302,7 +302,7 @@ function buildLobbyFront(friendDuel, formalPresentation) {
       ...plates, labelX: formalPresentation ? -77 : 12, plateTint: formalPresentation ? PALETTE.secondaryCream : PALETTE.homeExit, textColour: ink,
     }),
     img('BtnExitIcon', [formalPresentation ? -141 : -52, -255], [22, 22], ink, IMG.exitArrow),
-    txt('LobbyTip', [0, -323], [760, 34], '选择模式即可开玩，对局进度自动保存', 16, PALETTE.creamText, {
+    txt('LobbyTip', [0, -323], [760, 34], '选择模式即可开玩，对局进度自动保存', formalPresentation ? 18 : 16, PALETTE.creamText, {
       outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 0.85,
     }),
     // Paint over both faces so Continue can borrow this inactive shine when Arena is cream.
@@ -668,14 +668,14 @@ function buildSoloPetpediaFront() {
   }
 
   const gridChildren = [
-    txt('DetailHeader', [-318, 326], [156, 38], '', 22, PALETTE.plateNative, { align: 'left', bold: true }),
+    txt('DetailHeader', [-318, 326], [156, 38], '', 23, '#FFD666', { align: 'left', bold: true }),
     txt('DetailBaseStats', [-217, 326], [48, 34], '', 15, PALETTE.dexTabInk, { minFontSize: 14, bold: true }),
-    shelfDie('DetailTierVal', [-112, 326], 0.20, hidden),
-    img('DetailCoinIcon', [-74, 326], [20, 20], '#FFFFFF', IMG.coin, hidden),
-    txt('DetailCoinVal', [-44, 326], [40, 34], '', 17, PALETTE.plateNative, { align: 'left', bold: true }),
-    img('DetailStatsBg', [62, 326], [164, 34], PALETTE.dexTriggerBg, IMG.roundedPlateMd, hidden),
-    txt('DetailStats', [62, 326], [156, 34], '', 16, '#FFD666', { bold: true }),
-    txt('DetailSkills', [60, 267], [914, 82], '', 16, PALETTE.creamText, {
+    shelfDie('DetailTierVal', [-42, 326], 0.20, hidden),
+    img('DetailCoinIcon', [-3, 326], [20, 20], '#FFFFFF', IMG.coin, hidden),
+    txt('DetailCoinVal', [30, 326], [40, 34], '', 17, PALETTE.plateNative, { align: 'left', bold: true }),
+    img('DetailStatsBg', [145, 326], [164, 34], PALETTE.dexTriggerBg, IMG.roundedPlateMd, hidden),
+    txt('DetailStats', [145, 326], [156, 34], '', 16, '#FFD666', { bold: true }),
+    txt('DetailSkills', [60, 267], [914, 82], '', 17, PALETTE.creamText, {
       align: 'left', valign: 'top', lines: 3, autoSize: true, minFontSize: 13,
     }),
     txt('DetailRelated', [60, 199], [914, 53], '', 14, PALETTE.dexTabInk, {

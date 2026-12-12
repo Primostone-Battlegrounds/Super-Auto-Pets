@@ -383,17 +383,20 @@ end
 -- Unified MeadowBackdrop mode switcher (replaces legacy BattleRightBg, WoodShelfBg, ShopGrassFringeL/R).
 -- Modes: "lobby" (home parade road), "shop" (dual upper+lower roads + organic dark bush + wood battle sign),
 -- "battle" (single continuous road + 6 mowed grass bands / split-biome rocky crags).
+local SKY_SUN = {104, 239}
 local MEADOW_SHIFT = {
-    lobby  = {cloud_dy = -16, mtn_dy = -28, forest_dy = -146, meadow_y = -178, meadow_h = 364, lip_y =  -3, road_y = -236, road_h =  96, stripes = {-52, -124, -318}},
-    shop   = {cloud_dy =  58, mtn_dy =  46, forest_dy =    0, meadow_y = -105, meadow_h = 510, lip_y = 143, road_y =   50, road_h = 108, stripes = {-32, -318, -214}},
-    battle = {cloud_dy = -56, mtn_dy = -74, forest_dy = -168, meadow_y = -189, meadow_h = 342, lip_y = -25, road_y = -126, road_h = 128, stripes = {-42, -202, -230}},
+    lobby  = {sun = {241, 297}, cloud_dy = -16, mtn_dy = -28, forest_dy = -146, meadow_y = -178, meadow_h = 364, lip_y =  -3, road_y = -236, road_h =  96, stripes = {-52, -124, -318}},
+    shop   = {sun = SKY_SUN, cloud_dy =  58, mtn_dy =  46, forest_dy =    0, meadow_y = -105, meadow_h = 510, lip_y = 143, road_y =   50, road_h = 108, stripes = {-32, -318, -214}},
+    battle = {sun = SKY_SUN, cloud_dy = -56, mtn_dy = -74, forest_dy = -168, meadow_y = -189, meadow_h = 342, lip_y = -25, road_y = -126, road_h = 128, stripes = {-42, -202, -230}},
 }
 
-local function place_scene_band(bg, name, y, sy)
+local function place_scene_band(bg, name, y, sy, sun_pos)
     local band = M.opt_child(bg, name)
     if not band then return end
     band:SetAnchoredPosition(0, y)
     if band.SetLocalScale then band:SetLocalScale(1.4, sy or 1, 1) end
+    local sun = sun_pos and M.opt_child(band, "Sun")
+    if sun then sun:SetAnchoredPosition(table.unpack(sun_pos)) end
     return band
 end
 
@@ -551,13 +554,13 @@ function M.set_meadow_mode(stage, scr, naming, battle, solo)
     local cfg = MEADOW_SHIFT[mode]
     local extra = viewport.battle_extra_height(scr, solo)
 
-    place_scene_band(bg, "Clouds", cfg.cloud_dy)
+    place_scene_band(bg, "Clouds", cfg.cloud_dy, nil, cfg.sun)
     place_scene_band(bg, "MountainRidge", cfg.mtn_dy)
     place_scene_band(bg, "ForestBack", cfg.forest_dy)
     place_scene_band(bg, "RoadUpper", cfg.road_y, cfg.road_h / 108)
     local lower = place_scene_band(bg, "RoadLower", -138)
     local show_lower = mode == "shop"
-    local right_theme = nil
+    local right_theme
     -- BEGIN SOLO SINGLE ROOT
     if lower then
         local hud = battle and battle.hud_snapshot
@@ -601,12 +604,8 @@ function M.set_meadow_mode(stage, scr, naming, battle, solo)
         if lip.SetSizeDelta then lip:SetSizeDelta(bw, 14) end
     end
 
-    local gs1 = M.opt_child(bg, "GrassStripe1")
-    if gs1 then
-        gs1:SetAnchoredPosition(0, cfg.stripes[1])
-        if gs1.SetSizeDelta then gs1:SetSizeDelta(bw, mode == "battle" and 22 or 30) end
-        gs1.imageColor = M.hex("#80AE50", 215)
-    end
+    set_scene_sprite(M.opt_child(bg, "GrassStripe1"), 0, cfg.stripes[1], bw,
+        mode == "battle" and 22 or 30, nil, M.hex("#80AE50", 215))
 
     local gs2 = M.opt_child(bg, "GrassStripe2")
     if gs2 then
