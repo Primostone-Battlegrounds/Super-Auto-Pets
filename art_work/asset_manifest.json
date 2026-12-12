@@ -137,7 +137,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "facial_feature_alignment",
+        "base_revision": "b3ec6a8ccbe5ab5da40492413a026820cdd6989c",
+        "method": "production_lua_calibration",
+        "details": "Center both eyes on the facial stripes, align the ears and close the gap between the front paws.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "f4735448ce326f94e0253be9ec8936b5b3033c553b8634ec3bde7dcf871024ea"
+      }
     },
     "pet.beaver": {
       "id": "beaver",
@@ -2209,7 +2219,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "facial_feature_alignment",
+        "base_revision": "b3ec6a8ccbe5ab5da40492413a026820cdd6989c",
+        "method": "production_lua_calibration",
+        "details": "Rebuild the eye and orange bill in profile, smooth the neck and tuck the wing feathers against the body.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "909a057b4e9a28cb114aeeb1db4902a7efe867ee970a793cde0d0e3da9e0e86f"
+      }
     },
     "pet.tiger": {
       "id": "tiger",
@@ -2330,7 +2350,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "facial_feature_alignment",
+        "base_revision": "b3ec6a8ccbe5ab5da40492413a026820cdd6989c",
+        "method": "production_lua_calibration",
+        "details": "Restore scutes, neck contour, face and four legs with a continuous belly plate.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "d101bc71b5c8fd66ea1f7ac4eb0fb173c9b5df345d6983ad58654f8101965aff"
+      }
     },
     "pet.whale": {
       "id": "whale",
