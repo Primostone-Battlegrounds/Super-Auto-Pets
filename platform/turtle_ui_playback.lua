@@ -21,10 +21,14 @@ local play = {{100003, 0, 40, 35, -90}}
 local step = {{100003, -4, 40, 32, -90}, {100001, 16, 7, 40, 0}}
 local fast = {{100003, -12, 40, 31, -90}, {100003, 12, 40, 31, -90}}
 
+local function set_symbol(node, image)
+    if node and node.imageId ~= image then node:SetImage(Enum.ImageSource.StaticReference, image) end
+end
+
 local function draw_part(node, x, top, shape, colour)
     common.set_img_vis(node, shape ~= nil)
     if not shape then return end
-    node:SetImage(Enum.ImageSource.StaticReference, shape[1])
+    set_symbol(node, shape[1])
     node:SetAnchoredPosition(x + shape[2], top - 74)
     node:SetSizeDelta(shape[3], shape[4])
     node:SetLocalRotation(0, 0, shape[5])
@@ -95,10 +99,6 @@ local function legacy_faces(battle_front, bvm)
     set_key_bg(battle_front, "BtnNextBg", auto_on and C_KEY_IDLE or C_KEY_MANUAL)
     set_key_bg(battle_front, "BtnSpeedBg", sp > 1 and C_KEY_ACTIVE or C_KEY_IDLE)
     set_key_bg(battle_front, "BtnSkipBg", C_KEY_IDLE)
-end
-
-local function set_symbol(node, image)
-    if node and node.imageId ~= image then node:SetImage(Enum.ImageSource.StaticReference, image) end
 end
 
 local function legacy_symbols(battle_front, is_paused, auto_on)
