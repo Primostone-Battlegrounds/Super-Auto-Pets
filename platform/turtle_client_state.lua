@@ -263,7 +263,7 @@ function client.new(opts)
     self.battle_ctrl = new_battle_ctrl(self)
     self.shop_ctrl = new_shop_ctrl(self)
     self.backend = {
-        get_shop_snapshot = function() return session_mod.shop_snapshot(self.session) end,
+        get_shop_snapshot = function(for_view) return session_mod.shop_snapshot(self.session, for_view) end,
         apply_shop_action = function(action, cmd)
             local is_srv = session_mod.is_server_authoritative(self.session)
             local pre_snap = is_srv and session_mod.room_snapshot(self.session) or nil
@@ -629,8 +629,8 @@ function client:feed_food(i, pos) return self.shop_ctrl:execute(self.backend, "f
 function client:reroll() return self.shop_ctrl:execute(self.backend, "reroll", {}) end
 function client:toggle_freeze(kind, i) return self.shop_ctrl:execute(self.backend, "freeze", {kind = kind, offer = i}) end
 function client:set_freeze(kind, i, fr) return self.shop_ctrl:execute(self.backend, "freeze", {kind = kind, offer = i, frozen = fr == true}) end
-function client:select_shop_slot(kind, i) return self.shop_ctrl:select(session_mod.shop_snapshot(self.session), kind, i) end
-function client:set_shop_hover(kind, i) return self.shop_ctrl:set_hover(session_mod.shop_snapshot(self.session), kind, i) end
+function client:select_shop_slot(kind, i) return self.shop_ctrl:select(session_mod.shop_snapshot(self.session, true), kind, i) end
+function client:set_shop_hover(kind, i) return self.shop_ctrl:set_hover(session_mod.shop_snapshot(self.session, true), kind, i) end
 function client:clear_shop_hover(kind, i) return self.shop_ctrl:clear_hover(kind, i) end
 function client:clear_selection() self.shop_ctrl:reset(); return true end
 function client:clear_last_feedback() self.shop_ctrl:clear_last_feedback(); return true end

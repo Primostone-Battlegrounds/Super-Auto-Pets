@@ -459,12 +459,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "60a3f5cfe1a60f954a27a713fa12fc78e5e237ff",
+        "base_revision": "9a368fe1b344d355965258daf0389a2f3c095756",
         "method": "production_lua_calibration",
         "details": "Original side-profile action concept: camel. Refit silhouette, species-specific poses and expression in native primitives.",
         "legacy_layer_count": 44,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "9c4b6230c7931a7aa533904036c6e67bd35757a0f2613e50335d8f8f02520641"
+        "lua_portrait_sha256": "8210c8a562607ecd7e29201ec6703e729922943ef7bcc753389399d8af978818"
       }
     },
     "pet.cat": {
@@ -1274,12 +1274,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "60a3f5cfe1a60f954a27a713fa12fc78e5e237ff",
+        "base_revision": "9a368fe1b344d355965258daf0389a2f3c095756",
         "method": "production_lua_calibration",
         "details": "Original side-profile action concept: giraffe. Refit silhouette, species-specific poses and expression in native primitives.",
         "legacy_layer_count": 44,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "af2ba0e0db45856fc10bfe01d78da744adeadb9433ed0881458e9b705cce481f"
+        "lua_portrait_sha256": "b9dfacf112503f3148319932929fa046b17239142d2c7a4a2f6b4deb3fb01dae"
       }
     },
     "pet.gorilla": {
@@ -2351,7 +2351,7 @@
       "generator_model": "gemini-3.1-flash-image",
       "fit_route": "Route_B2_v7.0_paired_outline_anchored",
       "fitted_json": "art_work/rollout/sheep.json",
-      "layer_count": 43,
+      "layer_count": 44,
       "canvas": 100,
       "no_auto_rim": true,
       "metrics": {
@@ -2382,12 +2382,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "4ca94b57af5239cb3a26d63431fd3976c54f676d",
+        "base_revision": "9a368fe1b344d355965258daf0389a2f3c095756",
         "method": "production_lua_calibration",
         "details": "Original side-profile action concept: sheep. Refit silhouette, species-specific poses and expression in native primitives.",
-        "legacy_layer_count": 44,
+        "legacy_layer_count": 43,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "ae29cf3ea2b95d618e7349421414b581df1fc8094b445cc6c9ad75221f9434fe"
+        "lua_portrait_sha256": "b87c2b3ae4df84d0d559be43a0de38588ca8b0a7d6cabef627c881f1fc22c1e3"
       }
     },
     "pet.skunk": {

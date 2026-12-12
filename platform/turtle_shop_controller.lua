@@ -239,8 +239,7 @@ local function slot_item(snap, kind, index)
     return item
 end
 
--- Local action snapshots omit the offer UID that the view adds on repaint.
--- Pin what is already known without treating a species ID as that future UID.
+-- Offer UIDs belong to interaction snapshots, never to the purchase command.
 local function capture(snap, kind, index, item)
     return {kind = kind, index = index, round = snap.round, id = item.id, identity = item.uid or item.offer_uid}
 end
@@ -283,7 +282,7 @@ function ctrl:clear_hover(kind, index)
 end
 
 function ctrl:click_slot(backend, kind, index, opts)
-    local snap = backend.get_shop_snapshot()
+    local snap = backend.get_shop_snapshot(true)
     if not snap then self:reset(); return nil, "wrong_phase", shop_vm.error_message("wrong_phase") end
     local sel = self.selection
     -- Two clicks can arrive before a repaint validates the original source.

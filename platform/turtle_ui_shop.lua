@@ -1058,7 +1058,7 @@ local function render_food_aim(stage, shop_vm, food_item, drag_info)
         local n = opt(bf, common.AIM_RETICLE_NAMES[i])
         if n then
             if valid_slots[i] then
-                if src and n.SetImage then n:SetImage(src, common.ICON_ID.reticle) end
+                if src and n.SetImage and n.imageId ~= common.ICON_ID.reticle then n:SetImage(src, common.ICON_ID.reticle) end
                 n:SetAnchoredPosition(common.COORDS.shop_team_x[i], ty)
                 if n.SetSizeDelta then n:SetSizeDelta(88, 88) end
                 if n.SetLocalRotation then pcall(n.SetLocalRotation, n, 0, 0, 0) end
@@ -1081,7 +1081,11 @@ local function render_food_aim(stage, shop_vm, food_item, drag_info)
         local x1 = (x0 + x2) * 0.5
         local y1 = math.max(y0, y2) + clamp(dist * 0.28, 70, 145)
         local dot_col = locked_slot and C.aim_black or C.aim_white_dot
-        local steps, sx, sy, sl = 20, {}, {}, {[0] = 0}
+        -- Each pointer move resamples the same arc buffers for the lifetime of this drag.
+        if not drag_info.arc_x then
+            drag_info.arc_x, drag_info.arc_y, drag_info.arc_length = {}, {}, {[0] = 0}
+        end
+        local steps, sx, sy, sl = 20, drag_info.arc_x, drag_info.arc_y, drag_info.arc_length
         sx[0], sy[0] = x0, y0
         for s = 1, steps do
             local u = s / steps
@@ -1106,7 +1110,7 @@ local function render_food_aim(stage, shop_vm, food_item, drag_info)
                 local by = sy[s_idx - 1] + (sy[s_idx] - sy[s_idx - 1]) * alpha
                 local sz = 12 + 3 * math.sin(frac * math.pi)
                 -- IMG.circle (100002): NEVER write .imageType!
-                if src and n.SetImage then n:SetImage(src, common.ICON_ID.circle) end
+                if src and n.SetImage and n.imageId ~= common.ICON_ID.circle then n:SetImage(src, common.ICON_ID.circle) end
                 n:SetAnchoredPosition(bx, by)
                 if n.SetSizeDelta then n:SetSizeDelta(sz, sz) end
                 if n.SetLocalScale then pcall(n.SetLocalScale, n, 1, 1, 1) end
