@@ -1,4 +1,3 @@
-local shop = require("autopets.turtle.shop")
 local C = require("autopets.turtle.constants")
 
 local function sample(ctx, candidates, count)
@@ -34,31 +33,6 @@ local function cricket_shop_faint(ctx, pet, level)
     ctx:summon_shop("zombie_cricket", pet.slot, {attack = level, health = level})
 end
 
--- The shared checkout reads stats from the catalog. Give that transaction
--- a view of the selected offer while keeping the shared catalog intact.
-local function buy_with_offer_health(ctx, action, index, position, reward, ...)
-    local shelf = reward == true and ctx.rewards or ctx.pets
-    local offer = math.type(index) == "integer" and shelf[index]
-    if ctx.trigger_count or (action ~= "buy" and action ~= "combine") or not offer or not offer.health_bonus then
-        return shop.apply_action(ctx, action, index, position, reward, ...)
-    end
-    local catalog = ctx.catalog
-    local definitions = catalog.pet_by_id
-    local adjusted = shop.copy(definitions[offer.id])
-    adjusted.health = adjusted.health + offer.health_bonus
-    ctx.catalog = setmetatable({
-        pet_by_id = setmetatable({[offer.id] = adjusted}, {__index = definitions}),
-    }, {__index = catalog})
-    local ok, result, reason = pcall(shop.apply_action, ctx, action, index, position, reward, ...)
-    ctx.catalog = catalog
-    if not ok then error(result, 0) end
-    return result, reason
-end
-
-local offer_health_shop = {
-    __index = setmetatable({apply_action = buy_with_offer_health}, {__index = shop}),
-}
-
 local function duck_sell(ctx, _, level)
     for _, shelf in ipairs({ctx.pets, ctx.rewards}) do
         for _, offer in ipairs(shelf) do
@@ -68,7 +42,6 @@ local function duck_sell(ctx, _, level)
             end
         end
     end
-    setmetatable(ctx, offer_health_shop)
 end
 
 local function fish_level_up(ctx, pet, _, payload)
