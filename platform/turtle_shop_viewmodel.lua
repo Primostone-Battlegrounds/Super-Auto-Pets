@@ -57,11 +57,11 @@ function vm.error_message(reason, context)
     end
     if reason == "invalid_position" then
         if context == "buy_full" then
-            return "阵容已满（5/5），可合并同名友军或先出售一名队员。"
+            return "阵容已满（5/5），请合并同名友军或先出售。"
         elseif context == "feed_empty" then
-            return "场上还没有小动物，先买一只宠物上阵再喂食（未消耗金币）。"
+            return "先买一只宠物上阵再喂食（未消耗金币）。"
         elseif context == "feed_target" then
-            return "请点选或拖到一名友军身上喂食（未消耗金币）。"
+            return "点选友军或将食物拖给它（未消耗金币）。"
         end
     end
     return ERROR_MESSAGES[reason] or "操作未能完成，请稍后重试。"
