@@ -376,7 +376,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "method": "production_lua_calibration",
+        "details": "Separate the cab and side windows, add paired lamps and give both tyres contrasting hubs that read at summon scale.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "9b9ddcc1c0f832f72263eeb1ee620bf03e5ee2f3e27b2c2682a58869e64f762a"
+      }
     },
     "pet.camel": {
       "id": "camel",
@@ -734,13 +744,14 @@
       "review_status": "m2_visual_verified_keep",
       "fitted_json_sha256": null,
       "calibration": {
-        "work_item": "TASK-67",
-        "defect": "ART-03",
-        "base_revision": "3adc427fae06a113948a26f6edf7368146ccc432",
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
         "method": "production_lua_calibration",
+        "details": "Separate ears and the bent tail from the warm grey body, and keep a mischievous brow and tooth visible at summon scale.",
         "legacy_layer_count": 44,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "c5d20619ce732e83494b55c3e68abe2900f51ce3fc8f03ed931a70c151e6d43d"
+        "lua_portrait_sha256": "3b123c57b8e0a54e7555b4c3142e507d6644b85f795ab6e2a3a217041b887b93"
       }
     },
     "pet.dodo": {
@@ -850,7 +861,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "method": "production_lua_calibration",
+        "details": "Rejoin both flukes and the curved trunk and articulate the dorsal fin, paired flippers, beak and eye.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "6255386e9139ad840ebe6db75746734e99f55dd973ac1d34e99572e45b8ada06"
+      }
     },
     "pet.dragon": {
       "id": "dragon",
@@ -925,7 +946,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "method": "production_lua_calibration",
+        "details": "Round the head, add a small crest and separate the stacked bill, tucked wing, feet and cheek.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "76449f68fec95f95db2a93e2c8fc37d7b5daa6f0f9b72eacb93b4f9eebaf7739"
+      }
     },
     "pet.elephant": {
       "id": "elephant",
@@ -1035,7 +1066,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "method": "production_lua_calibration",
+        "details": "Connect the curved neck and raised leg and clarify the hooked beak, folded primaries and white eye patch.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "5ea750d4bede2e7403c279d55d571942a25a8e694b55ec70fb7c7dabc5c49bc7"
+      }
     },
     "pet.fly": {
       "id": "fly",
@@ -1829,7 +1870,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "method": "production_lua_calibration",
+        "details": "Round the seated haunch, pair the upright ears, curl the paws and add a heart nose with a split smile.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "d2ae9438cb142df4bc957f8debbed63bddf8db303cb4cfd12c00fe0c8177a841"
+      }
     },
     "token.ram": {
       "id": "ram",
@@ -1868,7 +1919,17 @@
       "fitter_version": "v7.0_anchored_paired_outline",
       "fitter_sha256": "f7686e4cc4b7620c785b810932ae2b2c1c6164938e84c3fb4e13bbeb78832ab7",
       "qa_pass": true,
-      "qa_flags": []
+      "qa_flags": [],
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "method": "production_lua_calibration",
+        "details": "Build a scalloped wool silhouette, compact hooves and a curled horn framing two bright eyes.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "93c8890aff8b6bd422c41e9ec7bf535ac4402289bebc898ecd8e2e14836bb32e"
+      }
     },
     "pet.rat": {
       "id": "rat",
@@ -1938,7 +1999,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "method": "production_lua_calibration",
+        "details": "Restore the four legs and the connection of the muzzle to the head. Separate the eye, cheek and horn at shop size.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "6980ad8d2256c4f8596a40739b8eb02738d7d846db7689584c826f6f2efb7ad8"
+      }
     },
     "pet.rooster": {
       "id": "rooster",
@@ -2202,7 +2273,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "method": "production_lua_calibration",
+        "details": "Frame two upright eyes with dark patches, add ivory claws and close the shoulders above the round belly.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "5e200cb82b9f5460983dc7c2721b88054bb0b8902597211bb4232f607cd60013"
+      }
     },
     "pet.snail": {
       "id": "snail",
@@ -2690,7 +2771,17 @@
       "fitter_version": "v7.0_anchored_paired_outline",
       "fitter_sha256": "57f6ae69497c63fa566644256bf94f305cc42611fd6b1f1f94620bc9307a57e0",
       "qa_pass": true,
-      "qa_flags": []
+      "qa_flags": [],
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "method": "production_lua_calibration",
+        "details": "Restore the luminous eye, stitched green wing, bent antennae and oversized hind leg for a readable side silhouette.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "50ad89726b3260d4a036906e5127a359b4a60276d4d1dd4aa06cda5dbc2c56b0"
+      }
     },
     "token.zombie_fly": {
       "id": "zombie_fly",
@@ -2728,7 +2819,17 @@
       "fitter_version": "v7.0",
       "fitter_sha256": "f7686e4cc4b7620c785b810932ae2b2c1c6164938e84c3fb4e13bbeb78832ab7",
       "qa_pass": true,
-      "qa_flags": []
+      "qa_flags": [],
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "method": "production_lua_calibration",
+        "details": "Separate wing silhouettes and legs, restore the abdomen stitches and distinguish the two glowing eyes from the mint face.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "8e9f3b09f2df5e15fca44b9279d6bef3b9f36f68621bcb7ff8d705520742796f"
+      }
     }
   },
   "fitter_version": "v7.0_anchored_paired_outline",
