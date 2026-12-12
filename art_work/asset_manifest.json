@@ -64,7 +64,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "detached_native_layers",
+        "base_revision": "8f95f7d80a0d335ae3d6aeb39a2ad8e5f72e50a8",
+        "method": "production_lua_calibration",
+        "details": "Rejoin both feelers, separate the three body segments and ground all six feet.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "05f3532129454544da868aef771c61c5f69d384ac12c953787ef9ef0f64eac21"
+      }
     },
     "pet.armadillo": {
       "id": "armadillo",
@@ -127,7 +137,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "facial_feature_alignment",
+        "base_revision": "b3ec6a8ccbe5ab5da40492413a026820cdd6989c",
+        "method": "production_lua_calibration",
+        "details": "Center both eyes on the facial stripes, align the ears and close the gap between the front paws.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "f4735448ce326f94e0253be9ec8936b5b3033c553b8634ec3bde7dcf871024ea"
+      }
     },
     "pet.beaver": {
       "id": "beaver",
@@ -582,7 +602,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "facial_feature_alignment",
+        "base_revision": "ecd24e96a19f9b7677a0c57c311dc30ee21eab82",
+        "method": "production_lua_calibration",
+        "details": "Separate brow, muzzle and teeth above a pale belly with paired feet.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "7910a53f6d8b94a3de123fc522a3ef9a1b069aefb8b69a58a7a12e6f7e6c4d4b"
+      }
     },
     "pet.deer": {
       "id": "deer",
@@ -1339,7 +1369,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "detached_native_layers",
+        "base_revision": "8f95f7d80a0d335ae3d6aeb39a2ad8e5f72e50a8",
+        "method": "production_lua_calibration",
+        "details": "Anchor the legs at the thorax and separate the proboscis from the cheek.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "c7ce3f1ae1de838c091a29386c056b0cc0970981914233bc543e00a5303ea6ec"
+      }
     },
     "pet.otter": {
       "id": "otter",
@@ -1443,7 +1483,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "detached_native_layers",
+        "base_revision": "8f95f7d80a0d335ae3d6aeb39a2ad8e5f72e50a8",
+        "method": "production_lua_calibration",
+        "details": "Join the tail and far hooves to the body and restore paired horns and nostrils.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "da34729222aa04ec6914500016b9ba8c1890ea15fcbc6608e522f2667dcdf375"
+      }
     },
     "pet.parrot": {
       "id": "parrot",
@@ -1791,7 +1841,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "facial_feature_alignment",
+        "base_revision": "ecd24e96a19f9b7677a0c57c311dc30ee21eab82",
+        "method": "production_lua_calibration",
+        "details": "Restore comb, eye glints, copper feathers, fanned tail and two grounded feet.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "b4e15238a9a27f96d672d05b2384929d1e3aaf8e9330d5c5d38364cfc707c88c"
+      }
     },
     "pet.scorpion": {
       "id": "scorpion",
@@ -1822,7 +1882,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "facial_feature_alignment",
+        "base_revision": "ecd24e96a19f9b7677a0c57c311dc30ee21eab82",
+        "method": "production_lua_calibration",
+        "details": "Rejoin the legs and curl a segmented tail above paired forward claws.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "2fc1405e7142eeaf0c04b773c0863e8e8ba3648e1fdac10479908440f8b3c717"
+      }
     },
     "pet.seal": {
       "id": "seal",
@@ -2179,7 +2249,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "facial_feature_alignment",
+        "base_revision": "b3ec6a8ccbe5ab5da40492413a026820cdd6989c",
+        "method": "production_lua_calibration",
+        "details": "Rebuild the eye and orange bill in profile, smooth the neck and tuck the wing feathers against the body.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "909a057b4e9a28cb114aeeb1db4902a7efe867ee970a793cde0d0e3da9e0e86f"
+      }
     },
     "pet.tiger": {
       "id": "tiger",
@@ -2300,7 +2380,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "facial_feature_alignment",
+        "base_revision": "b3ec6a8ccbe5ab5da40492413a026820cdd6989c",
+        "method": "production_lua_calibration",
+        "details": "Restore scutes, neck contour, face and four legs with a continuous belly plate.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "d101bc71b5c8fd66ea1f7ac4eb0fb173c9b5df345d6983ad58654f8101965aff"
+      }
     },
     "pet.whale": {
       "id": "whale",

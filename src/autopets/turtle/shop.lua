@@ -236,10 +236,13 @@ local function transact(self, action, ...)
     local sources, metatable = {}, getmetatable(self)
     local before = self:snapshot(sources)
     self.trigger_count = 0
-    local ok, result, reason = pcall(action, self, ...)
+    local ok, result, reason, slots = pcall(action, self, ...)
     self.trigger_count = nil
     self._faint_anchor = nil
-    if ok and result then return result, reason end
+    if ok and result then
+        if slots then return result, reason, slots end
+        return result, reason
+    end
     -- Offer identities back the active UI's stable offer IDs across a rollback.
     for key in pairs(self) do
         if key ~= "catalog" and key ~= "rng" and before[key] == nil then self[key] = nil end
@@ -420,6 +423,14 @@ function shop:damage_neighbors(unit, amount)
         end
     end
 end
+-- Report the actual draw to the caller even when stats are capped. Only slot
+-- numbers cross the transaction boundary, never live units or replay state.
+local function feed_result(count, targets)
+    if not count then return true end
+    local slots = {}
+    for i, target in ipairs(targets) do slots[i] = target.slot end
+    return true, nil, slots
+end
 function actions.feed(self, index, position)
     local item = at(self.foods, index)
     if not item then return nil, "missing_offer" end
@@ -447,7 +458,7 @@ function actions.feed(self, index, position)
         trigger(self, "friend_eats_food", nil, payload)
         if food.id == "sleeping_pill" then self:faint(target) end
     end
-    return true
+    return feed_result(count, targets)
 end
 function shop:apply_action(name, ...)
     local action = actions[name]
