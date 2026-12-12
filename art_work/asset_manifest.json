@@ -866,15 +866,15 @@
       "canvas": 100,
       "no_auto_rim": true,
       "metrics": {
-        "silhouette_iou": 0.9249,
-        "bleed_ratio": 0.0124,
-        "weighted_psnr": 19.74,
-        "face_roi_psnr": 13.92,
-        "fg_psnr": 13.22,
+        "silhouette_iou": 0.9265,
+        "bleed_ratio": 0.0202,
+        "weighted_psnr": 19.09,
+        "face_roi_psnr": 12.75,
+        "fg_psnr": 12.48,
         "rendered_components": 1,
         "eyes_rendered": 2,
         "eyes_in_master": 2,
-        "thin_appendage_recall": 0.8531
+        "thin_appendage_recall": 0.8951
       },
       "remediated_round": "m2_batch_d_v7_r2",
       "target_lua": "src/autopets/art_turtle_t4_t6.lua",
@@ -884,12 +884,17 @@
       "review_status": "m2_verified",
       "anchor_file": "art_work/anchors/dragon.json",
       "anchor_sha256": "eaafc6b4d1dbfb4b6f111617a1f5b3e266106398aec9eb3defca9a4786d05e93",
-      "fitted_json_sha256": "09f7a35a0dfb072b3486a39fd1a44c2083c796d63f2dd9331f920c5555a23a7c",
+      "fitted_json_sha256": "88433bde7b7ae257c6b4e28fd49d70a9613f1516961c25ac07676ce3b47dc563",
       "prompt_ref": "art_work/prompts/m2_batch_d_prompts.json",
       "fitter_version": "v7.0_anchored_paired_outline",
       "fitter_sha256": "f7686e4cc4b7620c785b810932ae2b2c1c6164938e84c3fb4e13bbeb78832ab7",
       "qa_pass": true,
-      "qa_flags": []
+      "qa_flags": [],
+      "calibration": {
+        "method": "master_guided_native_anatomy_redraw",
+        "base_fitted_json_sha256": "09f7a35a0dfb072b3486a39fd1a44c2083c796d63f2dd9331f920c5555a23a7c",
+        "details": "Emerald dragon with orange wings, gold horns, a large pale belly and a raised tail."
+      }
     },
     "pet.duck": {
       "id": "duck",
@@ -1179,7 +1184,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "method": "production_lua_calibration",
+        "details": "Break up the smooth dome with separate dark-tipped quills, a round ear and a clear nose in profile.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "e6fc4d1651130f1f91f5057fe805d5bf44612eb72ff0692203dacc1eb6efc675"
+      }
     },
     "pet.hippo": {
       "id": "hippo",
@@ -1290,7 +1305,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "method": "production_lua_calibration",
+        "details": "Shape the haunch and long feet, pair the upright ears with warm inner fur and add a cream muzzle and smile.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "9616534845261b1dfac086174a3bcb2c897101269abdc5ce17d47af0bf193f7f"
+      }
     },
     "pet.leopard": {
       "id": "leopard",
@@ -1349,15 +1374,15 @@
       "canvas": 100,
       "no_auto_rim": true,
       "metrics": {
-        "silhouette_iou": 0.9151,
-        "bleed_ratio": 0.0069,
-        "weighted_psnr": 21.83,
-        "face_roi_psnr": 16.76,
-        "fg_psnr": 16.35,
+        "silhouette_iou": 0.9314,
+        "bleed_ratio": 0.0163,
+        "weighted_psnr": 19.08,
+        "face_roi_psnr": 14.51,
+        "fg_psnr": 14.3,
         "rendered_components": 1,
         "eyes_rendered": 1,
         "eyes_in_master": 1,
-        "thin_appendage_recall": 0.8959
+        "thin_appendage_recall": 0.8999
       },
       "remediated_round": "m2_batch_c_v7",
       "target_lua": "src/autopets/art_turtle_t4_t6.lua",
@@ -1367,18 +1392,16 @@
       "review_status": "m2_verified",
       "anchor_file": "art_work/anchors/mammoth.json",
       "anchor_sha256": "0f9548e00fbb98981803aa47f3174d4d01d7b2c2ca8e9f805f55daf900c0de9e",
-      "fitted_json_sha256": "1438d20469d620ebfd86fa04064c81cd6bcfa0960760c08b2c0986f91a3f2358",
+      "fitted_json_sha256": "eadd27c4f14b63692600e2bb5943f771c350d245f7eb7a565e12a13a22e3a527",
       "prompt_ref": "art_work/prompts/m2_batch_c_prompts.json",
       "fitter_version": "v7.0_anchored_paired_outline",
       "fitter_sha256": "f7686e4cc4b7620c785b810932ae2b2c1c6164938e84c3fb4e13bbeb78832ab7",
       "qa_pass": true,
       "qa_flags": [],
       "calibration": {
-        "work_item": "TASK-67",
-        "defect": "ART-05",
-        "base_revision": "3adc427fae06a113948a26f6edf7368146ccc432",
-        "method": "master_guided_structural_fit",
-        "base_fitted_json_sha256": "fb64d643fd625f783dab6ee2fd246137be8430e7397042330216a641b63afd3f"
+        "method": "master_guided_native_anatomy_redraw",
+        "base_fitted_json_sha256": "1438d20469d620ebfd86fa04064c81cd6bcfa0960760c08b2c0986f91a3f2358",
+        "details": "Pillar legs, ivory tusks, curled trunk, folded ear and a warm russet crest."
       }
     },
     "pet.monkey": {

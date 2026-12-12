@@ -58,18 +58,21 @@ local function show_stats(slot, on)
     ivis(opt(slot, "HpVal"), on)
 end
 
-local function sync_battle_badges(card)
-    card:GetChild("AtkFace"):SetAnchoredPosition(-32, -48)
+local function sync_battle_badges(card, solo)
+    -- At 102 px between pets, 44 px between a pet's own stats leaves
+    -- 58 px to the next pair, even on a full row.
+    local offset = solo and 22 or 32
+    card:GetChild("AtkFace"):SetAnchoredPosition(-offset, -48)
     card:GetChild("AtkFace"):SetSizeDelta(40, 40)
-    card:GetChild("AtkVal"):SetAnchoredPosition(-32, -47)
+    card:GetChild("AtkVal"):SetAnchoredPosition(-offset, -47)
     local hp_rim = opt(card, "HpRim")
     if hp_rim then
-        hp_rim:SetAnchoredPosition(32, -48)
+        hp_rim:SetAnchoredPosition(offset, -48)
         hp_rim:SetSizeDelta(42, 40)
     end
-    card:GetChild("HpFace"):SetAnchoredPosition(32, -48)
+    card:GetChild("HpFace"):SetAnchoredPosition(offset, -48)
     card:GetChild("HpFace"):SetSizeDelta(40, 38)
-    card:GetChild("HpVal"):SetAnchoredPosition(32, -47)
+    card:GetChild("HpVal"):SetAnchoredPosition(offset, -47)
 end
 
 local RAD2DEG = 180 / math.pi
@@ -802,7 +805,7 @@ function M.render(stage, pool, vm, pet_index, idle_clock, allow_inspect)
                     else
                         apply_perk_icon(opt(card, "PerkIcon"), perk_badge, -40, 34, pose.shieldScale)
                     end
-                    show_stats(card, true); sync_battle_badges(card)
+                    show_stats(card, true); sync_battle_badges(card, vm.solo_presentation)
                     common.set_stat_val(card:GetChild("AtkVal"), u.attack or 0)
                     common.set_stat_val(card:GetChild("HpVal"), u.health or 0)
                 end
