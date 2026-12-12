@@ -608,7 +608,17 @@
       "fitter_version": "v7.0_anchored_paired_outline",
       "fitter_sha256": "f7686e4cc4b7620c785b810932ae2b2c1c6164938e84c3fb4e13bbeb78832ab7",
       "qa_pass": true,
-      "qa_flags": []
+      "qa_flags": [],
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "8b63bf575ab315f4ffd40da3dde142c1b899a433",
+        "method": "production_lua_calibration",
+        "details": "Articulate both open pincers and fan the legs around a cream-bellied shell with raised eyes and a smile.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "f038ab24944b1f4fa162dcb9afe8314d2b7f2d943ed22c8526f8a38179939d26"
+      }
     },
     "pet.cricket": {
       "id": "cricket",
@@ -646,7 +656,17 @@
       "fitter_version": "v7.0",
       "fitter_sha256": "f7686e4cc4b7620c785b810932ae2b2c1c6164938e84c3fb4e13bbeb78832ab7",
       "qa_pass": true,
-      "qa_flags": []
+      "qa_flags": [],
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "8b63bf575ab315f4ffd40da3dde142c1b899a433",
+        "method": "production_lua_calibration",
+        "details": "Join the feelers and legs and separate the folded wing, large thigh and two bright eyes from the green body.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "fddcd580b9a750e73d035bff87cfdf77acdba3d93717f4efbeeb7ce7ad5b4cfd"
+      }
     },
     "pet.crocodile": {
       "id": "crocodile",
