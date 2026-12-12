@@ -2058,7 +2058,17 @@
       "fitter_version": "v7.0_anchored_paired_outline",
       "fitter_sha256": "f7686e4cc4b7620c785b810932ae2b2c1c6164938e84c3fb4e13bbeb78832ab7",
       "qa_pass": true,
-      "qa_flags": []
+      "qa_flags": [],
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "8b63bf575ab315f4ffd40da3dde142c1b899a433",
+        "method": "production_lua_calibration",
+        "details": "Restore a continuous tail, two upright ears, whiskers, pink paws and a light belly under the face.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "57c4ec1c44c92d076b4cc99d9c872738cf5007e0762d5d84041260b48f6cf05e"
+      }
     },
     "pet.rhino": {
       "id": "rhino",
@@ -2421,7 +2431,17 @@
       "fitter_version": "v7.0",
       "fitter_sha256": "f7686e4cc4b7620c785b810932ae2b2c1c6164938e84c3fb4e13bbeb78832ab7",
       "qa_pass": true,
-      "qa_flags": []
+      "qa_flags": [],
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "8b63bf575ab315f4ffd40da3dde142c1b899a433",
+        "method": "production_lua_calibration",
+        "details": "Rebuild the shell around a dark spiral, seat both eye stalks on a continuous peach foot and add a smile.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "d77f4f62c28780deb35538d7e6dbbb5865fc0cb8d379b4149198d5772729aaa4"
+      }
     },
     "pet.snake": {
       "id": "snake",
