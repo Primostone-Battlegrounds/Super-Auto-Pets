@@ -1521,6 +1521,7 @@ local NAME_WORD_INK = {[false] = C_PLATE_NATIVE, [true] = C_TEXT_INK}
 local NAME_BORDER_DARK = common.hex(T.hud_pill_border)
 local NAME_BORDER_SEL = common.hex(T.name_selected_border)
 local NAME_BORDER_DIS = common.hex("#4A443E")
+local C_SETTING_ON = common.hex("#BDEBD6")
 local SETTINGS_MORE_KEYS = {"ToggleSound", "ToggleShake", "ToggleFlash", "ToggleTips"}
 local SETTINGS_SPEED_KEYS = {"ToggleSound", "ToggleShake", "ToggleSpeed"}
 
@@ -1976,7 +1977,7 @@ function M.render_overlays(stage, vm, standings_open, online_lb)
                     plate = i
                     -- END SOLO SINGLE ROOT
                     place_overlay_plate(ov, plate, 0, ly + 10, 430, 48, lbl,
-                        selected[i] and C_ROW_SELF or C_CARD_IDLE, C_TEXT_INK, key)
+                        selected[i] and C_SETTING_ON or C_CARD_IDLE, selected[i] and C_TEXT_INK or C_TEXT_MUTED, key)
                 end
                 common.set_btn_vis(sb, "ToggleExtra", true)
                 size_button(sb, "ToggleExtra", 240, 48)
@@ -2012,7 +2013,7 @@ function M.render_overlays(stage, vm, standings_open, online_lb)
                     local ink = act and C_PRIMARY_INK or C_TEXT_INK
                     local plate
                     -- BEGIN SOLO SINGLE ROOT
-                    plate, ink = i + 1, act and C_PRIMARY_INK or C_TEXT_INK
+                    plate = i + 1
                     -- END SOLO SINGLE ROOT
                     place_overlay_plate(ov, plate, x, 39, 56, 48, lbl, bg, ink, key)
                 end
@@ -2071,8 +2072,12 @@ function M.render_overlays(stage, vm, standings_open, online_lb)
             place_overlay_primary(ov, -164, 186, 48, "BtnClose", close_lbl)
             common.set_ui_text(ov:GetChild("ModalTitle"), "玩法指引", "title")
             common.set_ui_text(close_lbl, "返回", "button")
-            render_overlay_plate(ov, 1, 0, 131, 554, 3, C_ORANGE_FLAT, common.ICON_ID.rect)
-            set_rect(gb, 0, 3, 540, 215)
+            -- Leave plates 4–8 available for the shared back button.
+            render_overlay_plate(ov, 1, 0, 5, 574, 224, C_CARD_IDLE, common.ICON_ID.rounded_plate_md)
+            render_overlay_plate(ov, 2, -94, 178, 26, 26, C_ORANGE_FLAT, 100005)
+            render_overlay_plate(ov, 3, 94, 178, 26, 26, C_ORANGE_FLAT, 100005)
+            set_rect(gb, 0, 3, 524, 196)
+            if Enum and Enum.TextVerticalAlignment then gb.verticalAlignment = Enum.TextVerticalAlignment.Middle end
             gb.text = table.concat((vm.lobby and vm.lobby.guide_steps) or {}, "\n\n")
         end
     end
