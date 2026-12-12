@@ -127,6 +127,38 @@ local function secondary_burst(node, impacts, primary, reduce_flash, sx, sy)
     return true
 end
 
+-- Measure the streak after projection. The centre gap is wider than the
+-- spacing between allies, so a fixed strip detaches on long cross-team shots.
+local function streak(node, x, y, tx, ty, thickness, colour)
+    local dx, dy = x - tx, y - ty
+    local span = math.sqrt(dx * dx + dy * dy)
+    ivis(node, span > 2)
+    if span <= 2 then return end
+    node:SetAnchoredPosition((x + tx) / 2, (y + ty) / 2)
+    node:SetSizeDelta(span + 7, thickness)
+    node.imageColor = colour
+    set_rot_z(node, math.atan(dy, dx) * RAD2DEG)
+end
+
+local function draw_arc(core, trail, arc, reduce_flash, sx, sy)
+    local u = math.max(0, math.min(1, arc.progress or 0))
+    local tail = math.max(0, u - 0.18)
+    local x = map_x(arc.fromX) + sx
+    local dx = map_x(arc.toX) + sx - x
+    local y = common.COORDS.battle_y + (arc.y or 44) - 24 + sy
+    local peak = math.min(42, 18 + math.abs(dx) * 0.065)
+    local px, py = x + u * dx, y + 4 * peak * u * (1 - u)
+    local alpha = (arc.alpha or 1) * (reduce_flash and 0.50 or 1)
+    local size = arc.kind == "splash" and 26 or 21
+    ivis(core, true)
+    core:SetAnchoredPosition(px, py)
+    core:SetSizeDelta(size, size)
+    core.imageColor = common.hex(arc.core or "#FFE135", common.quantize_alpha(alpha))
+    set_rot_z(core, 0)
+    streak(trail, px, py, x + tail * dx, y + 4 * peak * tail * (1 - tail), 14,
+        common.hex(arc.color or "#FF5A36", common.quantize_alpha(alpha * 0.90)))
+end
+
 local function render_vfx(battle_front, frame, reduce_flash, sx, sy)
     sx, sy = sx or 0, sy or 0
     local q_alpha = common.quantize_alpha
@@ -207,38 +239,22 @@ local function render_vfx(battle_front, frame, reduce_flash, sx, sy)
     local lunge_t = (not proj) and (not arc) and find_primary_lunge_trail(frame) or nil
     local p_core, p_trail = battle_front:GetChild("ProjCore"), battle_front:GetChild("ProjTrail")
     if proj then
+        local px = map_x(proj.x) + sx
+        local py = common.COORDS.battle_y + (proj.y or 44) - 24 + sy
         ivis(p_core, true)
-        p_core:SetAnchoredPosition(map_x(proj.x) + sx, common.COORDS.battle_y + (proj.y or 44) - 24 + sy)
-        p_core:SetSizeDelta(28, 28)
-        p_core.imageColor = common.hex("#FFFFFF", 255)
+        p_core:SetAnchoredPosition(px, py)
+        p_core:SetSizeDelta(26, 26)
+        p_core.imageColor = common.hex("#FFF8D8", reduce_flash and 128 or 255)
         set_rot_z(p_core, proj.rotZ or 0)
         if proj.trail then
-            ivis(p_trail, true)
-            p_trail:SetAnchoredPosition(map_x(proj.trail.x) + sx, common.COORDS.battle_y + (proj.trail.y or 44) - 24 + sy)
-            p_trail:SetSizeDelta(56, 16)
-            p_trail.imageColor = common.hex("#FFE135", 248)
-            set_rot_z(p_trail, proj.trail.rotZ or proj.rotZ or 0)
+            streak(p_trail, px, py, map_x(proj.trail.x) + sx,
+                common.COORDS.battle_y + (proj.trail.y or 44) - 24 + sy, 15,
+                common.hex(proj.color or "#FF8C3B", reduce_flash and 110 or 240))
         else
             ivis(p_trail, false)
-            set_rot_z(p_trail, 0)
         end
     elseif arc and (arc.alpha or 1) > 0.05 then
-        local u = math.max(0, math.min(1, arc.progress or 0))
-        local u2 = math.max(0, u - 0.18)
-        local fx, tx, ay0 = arc.fromX or 0, arc.toX or 0, arc.y or 44
-        local peak = arc.kind == "buff" and 42 or (arc.kind == "debuff" and 36 or 56)
-        local ax, ay = fx + (tx - fx) * u, ay0 + peak * u * (1 - u)
-        local bx, by = fx + (tx - fx) * u2, ay0 + peak * u2 * (1 - u2)
-        local arc_rot = math.atan(peak * (1 - 2 * u), (tx - fx)) * RAD2DEG
-        local a = q_alpha(arc.alpha or 1)
-        ivis(p_core, true); ivis(p_trail, true)
-        p_core:SetAnchoredPosition(map_x(ax) + sx, common.COORDS.battle_y + ay - 24 + sy)
-        p_core:SetSizeDelta(arc.kind == "splash" and 28 or 24, arc.kind == "splash" and 28 or 24)
-        p_core.imageColor = common.hex(arc.core or "#FFE135", a)
-        set_rot_z(p_core, arc_rot)
-        p_trail:SetAnchoredPosition(map_x(bx) + sx, common.COORDS.battle_y + by - 24 + sy)
-        p_trail:SetSizeDelta(48, 15); p_trail.imageColor = common.hex(arc.color or "#FF5A36", q_alpha((arc.alpha or 1) * 0.90))
-        set_rot_z(p_trail, arc_rot)
+        draw_arc(p_core, p_trail, arc, reduce_flash, sx, sy)
     elseif lunge_t and (lunge_t.alpha or 0) > 0.05 then
         ivis(p_core, false)
         ivis(p_trail, true)
@@ -279,7 +295,7 @@ local function render_vfx(battle_front, frame, reduce_flash, sx, sy)
             ivis(faint_star, true)
             faint_star:SetAnchoredPosition(map_x(proj.tail.x) + sx, common.COORDS.battle_y + (proj.tail.y or 44) - 24 + sy)
             faint_star:SetSizeDelta(28, 28)
-            faint_star.imageColor = common.hex("#FFE135", q_alpha(math.min(1, (proj.tail.alpha or 0.65) * 1.5)))
+            faint_star.imageColor = common.hex("#FFE135", q_alpha(math.min(1, (proj.tail.alpha or 0.65) * (reduce_flash and 0.7 or 1.5))))
             set_rot_z(faint_star, (proj.rotZ or 0) * 1.5)
         elseif ko_dust and (ko_dust.alpha or 0) > 0.06 then
             local ka = math.min(1, (ko_dust.alpha or 0.85) * 1.25)

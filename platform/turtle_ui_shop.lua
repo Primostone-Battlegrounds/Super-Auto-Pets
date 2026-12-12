@@ -361,6 +361,7 @@ function M.tick_juice(stage, pool, vm, dt)
     local st, use_vm = stage or last_stage, vm or last_vm
     local shop_vm = use_vm and use_vm.shop or nil
     local frame, touched = sj.update(dt or 0), {}
+    local no_flash = coach_reduce_flash(use_vm)
     local g_dx, best_ptxt, best_pcol, best_palpha, best_py = 0, nil, nil, 0, 0
     for slot_key, pose in pairs(frame.slots) do
         local bucket, idx = shop_juice.parse_slot_key(slot_key)
@@ -385,7 +386,8 @@ function M.tick_juice(stage, pool, vm, dt)
             end
             apply_pool_pose(pool, tag, {
                 dx = pose.dx or 0, dy = pose.dy or 0, scaleX = pose.scaleX or 1, scaleY = pose.scaleY or 1,
-                rotZ = pose.rotZ or 0, flash = pose.flash or 0, opacity = pose.alpha or 1, mirrored = false, visible = true,
+                rotZ = pose.rotZ or 0, flash = no_flash and 0 or pose.flash or 0, flashColor = pose.flashColor,
+                opacity = pose.alpha or 1, mirrored = false, visible = true,
             })
             if st then apply_slot_glow(st, use_vm, shop_vm, bucket, idx, pose.glowColor, pose.glowAlpha or 0) end
             dirty_slots[slot_key] = {tag = tag, is_ghost = is_ghost, bucket = bucket, idx = idx}
