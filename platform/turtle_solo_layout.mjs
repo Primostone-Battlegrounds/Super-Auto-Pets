@@ -159,7 +159,7 @@ function pageProjection(nodes) {
   assert.equal(battleHits.length, 0, 'Battle actors exceed the world hit slots');
 
   return {
-    lobby: { banks: assignBanks(byRoot(['Stage/LobbyFront']), [], nodes), underlays: [] },
+    lobby: { banks: assignBanks(byRoot(['Stage/LobbyFront']), [], nodes), underlays: shopUnderlays },
     shop: { banks: shopBanks, underlays: shopUnderlays, tooltipAfter: before(shopBanks, shopTooltipCut) },
     battle: { banks: battleBanks, underlays: battleUnderlays, worldBanks, tooltipAfter: worldEnd },
     settlement: { banks: assignBanks(settlement, [], nodes), underlays: settlementUnderlays },

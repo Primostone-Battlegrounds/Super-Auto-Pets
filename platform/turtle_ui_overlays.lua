@@ -115,9 +115,13 @@ local function render_lobby_mode(front, key, label, badge_x, x, y, w, h, seconda
     end
 end
 
+local function lobby_tip(lb, fallback)
+    if lb.friend_duel or not lb.active_round or not lb.active_mode then return fallback end
+    return string.format("点击%s继续第 %d 轮", active_mode_title(lb.active_mode), lb.active_round)
+end
+
 function M.render_lobby(stage, pool, vm, clock, online_lb, unavailable_message)
-    local base = opt(stage, "LobbyBase")
-    local front = stage:GetChild("LobbyFront")
+    local base, front = opt(stage, "LobbyBase"), stage:GetChild("LobbyFront")
     if base then vis(base, true) end
     vis(front, true)
 
@@ -231,7 +235,7 @@ function M.render_lobby(stage, pool, vm, clock, online_lb, unavailable_message)
             tip_text = string.format("千星房间在线 %d 人，单人模式随时畅玩", ol.present or 0)
         end
     end
-    front:GetChild("LobbyTip").text = tip_text
+    front:GetChild("LobbyTip").text = lobby_tip(lb, tip_text)
 
     -- The lobby uses shop pads and portraits while neither shop shelf nor team is rendered.
     local bases = opt(stage, "UnitBases")
@@ -245,7 +249,7 @@ function M.render_lobby(stage, pool, vm, clock, online_lb, unavailable_message)
                     pad:SetImage(Enum.ImageSource.StaticReference, common.ICON_ID.circle)
                 end
                 pad:SetAnchoredPosition(common.COORDS.lobby_mascot_x[i], common.COORDS.lobby_mascot_y - 36)
-                pad:SetSizeDelta(94, 22)
+                pad:SetSizeDelta(99, 18)
                 pad.imageColor = C_SHADOW_MEADOW
                 ivis(pad, true)
             end
@@ -255,10 +259,9 @@ function M.render_lobby(stage, pool, vm, clock, online_lb, unavailable_message)
     if pool.begin_frame then pool.begin_frame("lobby") else pool.clear_all() end
     local t = clock or 0
     for i = 1, #LOBBY_MASCOTS do
-        local x, y = common.COORDS.lobby_mascot_x[i], common.COORDS.lobby_mascot_y
-        local phase = t * 3.2 + i * 1.4
+        local x, y, phase = common.COORDS.lobby_mascot_x[i], common.COORDS.lobby_mascot_y, t * 3.2 + i * 1.4
         pool.place("mascot_" .. i, LOBBY_MASCOTS[i], "pet", x, y, {
-            scale = 2.15, mirrored = i > 3, dy = 3.2 * math.sin(phase),
+            scale = 2.38, mirrored = i > 3, dy = 3.2 * math.sin(phase),
             scaleX = 1 - 0.02 * math.sin(phase), scaleY = 1 + 0.025 * math.sin(phase),
         })
     end
@@ -1017,8 +1020,7 @@ local function render_compendium_detail(grid, team_front, ped)
 end
 
 local function render_compendium_slot(label, cursor, entry, selected)
-    vis(label, entry ~= nil)
-    vis(cursor, entry ~= nil)
+    vis(label, entry ~= nil); vis(cursor, entry ~= nil)
     if label then
         label.text = entry and entry.name or ""
         label.fontColor = selected and C_TEXT_INK or C_TEXT_CREAM
@@ -1077,13 +1079,12 @@ local function render_compendium(stage, base, front, team_front, pool, ped, geom
             local x, y = geometry.columnsX[(i - 1) % 5 + 1], rows[(i - 1) // 5 + 1]
             label:SetAnchoredPosition(x, y - 36)
             cursor:SetAnchoredPosition(x, y)
-            pool.place("codex_card:" .. id, pet.art_id, pet.art_kind, x, y + 16, {scale = 1.48, strict = true})
+            pool.place("codex_card:" .. id, pet.art_id, pet.art_kind, x, y + 10, {scale = 1.46, strict = true})
             if selected then selected_label = label end
         end
     end
     for i = 1, 5 do
-        local item = ped.foods[i]
-        local food = item and item.entry
+        local food = ped.foods[i] and ped.foods[i].entry
         local label, cursor = opt(grid, "FoodLabel" .. i), opt(grid, "FoodHit" .. i)
         local selected = food and petpedia.compendiumEntryId(food) == ped.selectedEntryId
         render_compendium_slot(label, cursor, food, selected)
@@ -1834,6 +1835,7 @@ end
 
 local function style_decision(ov, gb, close_lbl, confirm_lbl, danger)
     style_modal_box(ov, 620, 304, 72)
+    render_overlay_plate(ov, 7, 0, 79, 558, 3, danger and C_BTN_DANGER or C_ORANGE_FLAT, common.ICON_ID.rect)
     local function decision_button(idx, x, prefix, label, fill, ink)
         common.set_btn_rect(ov, prefix, x, -103, 186, 48)
         local rim = render_overlay_plate(ov, idx, x, -103, 188, 50, C_PLATE_NATIVE, common.ICON_ID.rounded_plate_md)
@@ -2069,6 +2071,7 @@ function M.render_overlays(stage, vm, standings_open, online_lb)
             place_overlay_primary(ov, -164, 186, 48, "BtnClose", close_lbl)
             common.set_ui_text(ov:GetChild("ModalTitle"), "玩法指引", "title")
             common.set_ui_text(close_lbl, "返回", "button")
+            render_overlay_plate(ov, 1, 0, 131, 554, 3, C_ORANGE_FLAT, common.ICON_ID.rect)
             set_rect(gb, 0, 3, 540, 215)
             gb.text = table.concat((vm.lobby and vm.lobby.guide_steps) or {}, "\n\n")
         end

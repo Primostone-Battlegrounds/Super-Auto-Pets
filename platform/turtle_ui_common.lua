@@ -251,7 +251,8 @@ M.STRETCH_PLATES = {
     "PetpediaBase/RowDieBg1", "PetpediaBase/RowDieBg2", "PetpediaBase/RowDieBg3", "PetpediaBase/RowDieBg4",
     -- BEGIN SOLO SINGLE ROOT
     "PetpediaBase/BookRim", "PetpediaBase/RowDieBg5", "PetpediaBase/RowDieBg6",
-    "PetpediaBase/SelectedTileBg",
+    "PetpediaBase/SelectedTileBg", "PetpediaBase/NavRail", "PetpediaBase/PetPanel", "PetpediaBase/FoodsPanel",
+    "LobbyFront/CrestShadow", "LobbyFront/CrestTrim", "LobbyFront/CrestFace", "LobbyFront/TipShadow",
     -- END SOLO SINGLE ROOT
     "TopHud/GoldRim", "TopHud/GoldBg", "TopHud/LivesRim", "TopHud/LivesBg",
     "TopHud/WinsRim", "TopHud/WinsBg", "TopHud/RoundRim", "TopHud/RoundBg",
@@ -267,8 +268,7 @@ M.STRETCH_PLATES = {
     "ShopFront/Tooltip/Paper", "ShopFront/Tooltip/PreviewBg",
     "ShopFront/BtnRerollBg", "ShopFront/BtnRerollIcon", "ShopFront/BtnCtxPrimaryBg", "ShopFront/BtnCtxActionBg",
     "ShopFront/ToastRim", "ShopFront/ToastBg", "ShopFront/BtnBattleBg", "ShopFront/BtnFoodNextBg", "ShopFront/BtnCoachSkipBg",
-    "BattleFront/BtnPrevBg", "BattleFront/BtnPauseBg", "BattleFront/BtnNextBg",
-    "BattleFront/BtnSpeedBg", "BattleFront/BtnSkipBg",
+    "BattleFront/BtnPrevBg", "BattleFront/BtnPauseBg", "BattleFront/BtnNextBg", "BattleFront/BtnSpeedBg", "BattleFront/BtnSkipBg",
 }
 
 M.STRETCH_PLATES_OVERLAY = {
@@ -286,7 +286,7 @@ M.STRETCH_PLATES_OVERLAY = {
     "PetpediaFront/CodexTabs/Section7Rim",
     "PetpediaFront/CodexGrid/DetailStatsBg",
     -- END SOLO SINGLE ROOT
-    "BattleMenu/MenuBg", "BattleMenu/BtnBattleReplayBg", "BattleMenu/BtnBattleLobbyBg",
+    "BattleMenu/MenuBg", "BattleMenu/BtnBattleReplayBg", "BattleMenu/BtnBattleLobbyBg", "BattleMenu/BtnMatchAbandonBg",
     "Overlays/ModalPaper", "Overlays/ModalHeaderBg", "Overlays/OverlayPlate8",
     "Overlays/OverlayPlate1", "Overlays/OverlayPlate2", "Overlays/OverlayPlate3",
     "Overlays/OverlayPlate4", "Overlays/OverlayPlate5", "Overlays/OverlayPlate6", "Overlays/OverlayPlate7",
