@@ -30,15 +30,15 @@ local food = {
     },
     honey = food_def { -- Plump glass honey pot with cork lid, oozing golden honey drip & soft jar shine.
         -- Pot ink contours
-        C(0, -5, 32, 22, ink), C(0, 6, 20, 11, ink), C(0, 12, 24, 6, ink), C(0, 16, 18, 5, ink),
+        C(0, -5, 32, 22, ink), R(0, 6, 21, 12, ink), C(0, 12, 24, 6, ink), C(0, 16, 18, 5, ink),
         -- Amber honey body, shade, lip & cork lid
-        C(0, -5, 28, 18, 0xECA842), C(0, 6, 16, 9, 0xECA842), C(5, -9, 17, 9, 0xC38232, -10),
+        C(0, -5, 28, 18, 0xECA842), R(0, 5, 17, 10, 0xECA842), C(4, -8, 16, 8, 0xC38232, -10),
         C(0, 12, 20, 3, 0xC38232), C(0, 16, 14, 3, 0xD89A58), C(-2, 16, 8, 2, warm),
-        C(0, -12, 14, 3, 0xFFD06A, 0, 130),
+        C(0, -11, 13, 3, 0xFFD06A, 0, 130),
         -- Oozing golden honey glaze and drips
-        C(0, 4, 21, 9, 0xFFE390), C(6, -1, 5, 11, 0xFFE390), C(-6, 1, 4, 7, 0xFFE390), C(6, -5, 3, 3, 0xFFE390),
+        C(0, 5, 17, 9, 0xFFE390), C(5, 0, 5, 13, 0xFFE390), C(-6, 1, 4, 7, 0xFFE390), C(5, -5, 3, 3, 0xFFE390),
         -- Glassy jar speculars
-        C(-8, -3, 7, 10, warm, 18, 160), C(-9, -1, 4, 6, light, 18), C(-8, -7, 2, 2, light), C(6, 0, 2, 4, light, 0, 190),
+        C(-8, -3, 7, 10, warm, 18, 160), C(-9, -1, 4, 6, light, 18), C(-8, -7, 2, 2, light), C(5, 0, 2, 4, light, 0, 190),
     },
     cupcake = food_def { -- Fluted golden baking cup, twin-tier berry buttercream swirl & glossy cherry.
         -- Fluted paper cup with smooth rounded base
@@ -56,14 +56,14 @@ local food = {
     },
     meat_bone = food_def { -- Plump anime roast ham-on-the-bone with marbled cut end & protruding bone.
         -- Protruding twin-knob bone
-        R(10, 0, 12, 9, ink), C(15, 5, 9, 9, ink), C(15, -5, 9, 9, ink),
-        R(10, 0, 12, 5, 0xFFF0C9), C(15, 5, 6, 6, 0xFFF0C9), C(15, -5, 6, 6, warm), C(15, 6, 3, 2, light),
+        R(10, 0, 14, 9, ink), C(15, 4, 9, 9, ink), C(15, -4, 9, 9, ink),
+        R(10, 0, 10, 5, 0xFFF0C9), C(15, 4, 6, 6, 0xFFF0C9), C(15, -4, 6, 6, warm), C(15, 5, 3, 2, light),
         -- Juicy roast ham shank & marbled cut face
         C(-5, 0, 27, 24, ink, 6), C(-5, 0, 23, 20, 0xC9644C, 6),
-        C(-1, -6, 17, 10, 0x9D4738, -10), C(3, 0, 9, 14, 0xF2D5B1), C(3, 0, 6, 10, 0xB55040), C(3, 0, 3, 5, 0xFFF0C9),
+        C(-2, -5, 15, 8, 0x9D4738, -10), C(2, 0, 9, 14, 0xF2D5B1), C(2, 0, 6, 10, 0xB55040), C(2, 0, 3, 5, 0xFFF0C9),
         -- Warm roast glaze & crisp speculars
         C(-9, 4, 10, 10, 0xDC7A5E, 14), C(-10, 5, 6, 7, warm, 18, 160),
-        C(-11, 6, 3, 4, light, 20), C(-9, 1, 2, 2, light), C(-5, -8, 9, 3, 0xE48266, 8, 130),
+        C(-11, 6, 3, 4, light, 20), C(-9, 1, 2, 2, light), C(-5, -7, 9, 3, 0xE48266, 8, 130),
     },
     sleeping_pill = food_def { -- Tilted glossy two-tone gelatin capsule (lavender + warm pearl cream).
         -- Capsule ink contour
@@ -116,15 +116,15 @@ local food = {
     },
     bread = food_def { -- Crusty artisan bakery boule loaf with 3 diagonal golden-butter slash scores.
         -- Baked loaf ink & warm crust volume
-        C(0, 0, 38, 23, ink), C(0, -6, 36, 13, ink),
-        C(0, 0, 34, 19, 0xB9723D), C(0, -6, 32, 10, 0xB9723D),
-        C(2, -9, 26, 7, 0x8F4D28), C(-2, 3, 28, 12, 0xD28A4E),
+        C(0, 1, 38, 25, ink), C(0, -6, 36, 16, ink),
+        C(0, 1, 34, 21, 0xB9723D), C(0, -6, 32, 10, 0xB9723D),
+        C(1, -8, 25, 7, 0x8F4D28), C(-1, 3, 27, 12, 0xD28A4E),
         -- Three diagonal bakery slash scores
         C(-9, 3, 5, 10, 0x8F4D28, -28), C(-10, 4, 4, 8, 0xFFCF84, -28),
         C(0, 4, 5, 11, 0x8F4D28, -28), C(-1, 5, 4, 9, 0xFFCF84, -28),
         C(9, 2, 5, 10, 0x8F4D28, -28), C(8, 3, 4, 8, 0xFFCF84, -28),
         -- Crust flour sheen & bounce light
-        C(-8, 6, 10, 4, warm, 10, 165), C(-11, 6, 4, 2, light, 15), C(-1, 7, 4, 2, light, 10),
+        C(-8, 6, 10, 4, warm, 10, 165), C(-10, 6, 4, 2, light, 15), C(-1, 7, 4, 2, light, 10),
         C(8, 5, 3, 2, warm), C(0, -10, 14, 2, 0xD28A4E, 0, 120),
     },
     canned_food = food_def { -- Glossy steel-blue tin can with golden wrap label & lifted pull-tab ring.
@@ -147,10 +147,10 @@ local food = {
         -- Plump pear body, velvety olive shade, warm blush & juicy highlights
         C(-1, 4, 17, 19, ink, 8), C(0, -7, 26, 21, ink),
         C(-1, 4, 13, 15, 0xAFC652, 8), C(0, -7, 22, 17, 0xAFC652),
-        C(5, -10, 13, 9, 0x728944, -18, 155), C(2, -14, 10, 3, 0xD2E67A, 10, 145),
-        C(-5, -3, 10, 11, 0xCBE06E, 14), C(5, -4, 6, 6, 0xF0BC68, -12, 115),
-        C(-7, -2, 5, 8, warm, 18, 175), C(-8, 0, 3, 5, light, 18), C(-6, -6, 2, 2, light),
-        C(-3, 7, 3, 4, warm, 12, 150), C(0, -15, 4, 2, 0x5A412A),
+        C(4, -9, 11, 8, 0x728944, -18, 155), C(2, -13, 9, 2, 0xD2E67A, 10, 145),
+        C(-4, -3, 9, 10, 0xCBE06E, 14), C(5, -4, 6, 6, 0xF0BC68, -12, 115),
+        C(-5, -2, 5, 8, warm, 18, 175), C(-6, 0, 3, 5, light, 18), C(-6, -6, 2, 2, light),
+        C(-3, 7, 3, 4, warm, 12, 150), C(0, -14, 4, 2, 0x5A412A),
     },
     chili = food_def { -- Curled chili with a scalloped calyx.
         C(-8, 0, 18, 20, ink, 28), C(2, -6, 23, 13, ink, -12),
@@ -195,8 +195,8 @@ local food = {
         -- Curved green outer rind & cream inner pith
         C(0, -10, 30, 8, 0x66AB61), C(0, -12, 20, 3, 0x3D7A42), C(0, -8, 28, 6, warm),
         -- Juicy coral-pink flesh & highlights
-        T(0, 3, 28, 22, 0xE9777C), C(0, -6, 25, 5, 0xE9777C), T(4, 0, 13, 13, 0xC84E5A, 0, 115),
-        C(-4, 4, 7, 9, 0xFF9AA0, 20, 160), C(-4, 6, 3, 6, light, 22), C(-2, 0, 2, 2, light),
+        T(0, 3, 28, 22, 0xE9777C), C(0, -6, 25, 5, 0xE9777C), T(4, -2, 10, 10, 0xC84E5A, 0, 115),
+        C(-3, 4, 4, 7, 0xFF9AA0, -20, 160), C(-2, 6, 2, 4, light, -22), C(-2, 0, 2, 2, light),
         C(-7, -8, 6, 2, light, -10, 180),
         -- Six neat black seeds strictly inside flesh
         C(0, 8, 2, 3, ink), C(-4, 2, 2, 3, ink, 18), C(4, 2, 2, 3, ink, -18),
@@ -210,9 +210,9 @@ local food = {
         C(0, -3, 11, 3, 0x7A3832, 0, 170),
         -- Wide domed cap, shaded gills & creamy spots
         C(0, 5, 36, 21, ink), C(0, 0, 34, 10, ink),
-        C(0, 0, 30, 7, 0xA04D44), C(0, 6, 32, 18, 0xBC6958),
-        C(7, 2, 18, 10, 0x94443C, -10, 170), C(-6, 9, 14, 9, 0xD8836E, 14),
-        C(-8, 9, 8, 6, warm, 16), C(7, 10, 7, 5, 0xFFE0AA, -14), C(1, 12, 5, 3, 0xFFE0AA),
+        C(0, 0, 30, 7, 0xA04D44), C(0, 5, 32, 17, 0xBC6958),
+        C(6, 2, 17, 9, 0x94443C, -10, 170), C(-6, 8, 13, 8, 0xD8836E, 14),
+        C(-8, 9, 8, 6, warm, 16), C(7, 9, 7, 5, 0xFFE0AA, -14), C(1, 11, 5, 3, 0xFFE0AA),
         C(10, 4, 4, 3, warm, -18), C(-9, 10, 4, 3, light, 16), C(-11, 4, 3, 2, light, 20, 180),
     },
     pizza = food_def { -- Appetizing triangular pepperoni pizza slice with puffed golden crust, melty cheese & basil.
