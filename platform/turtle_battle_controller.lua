@@ -126,13 +126,9 @@ local function sync_commit(self)
         self.frame.poses, self.frame.frontAlpha = initial.poses, initial.frontAlpha
     end
     -- END SOLO SINGLE ROOT
-    local idx = 0
-    for i, c in ipairs(self.plan.commits) do
-        if c.seq <= seq then idx = i else break end
-    end
-    self.commit_index = idx
+    self.commit_index = self.frame.commitIndex
     -- BEGIN SOLO SINGLE ROOT
-    local commit = self.plan.commits[idx]
+    local commit = self.plan.commits[self.commit_index]
     self.ability_card = commit and commit.ability_card
     -- END SOLO SINGLE ROOT
 end
@@ -178,7 +174,7 @@ function controller.new(opts)
         sound_enabled = opts.sound_enabled ~= false,
         screen_shake = shake,
         reduce_flash = reduce_flash,
-        juice_opts = {reduceMotion = not shake, reduceFlash = reduce_flash},
+        juice_opts = {reduceMotion = not shake, reduceFlash = reduce_flash, portraitWidth = 58},
         pet_index = opts.pet_index,
         plan = nil,
         player = nil,
@@ -368,7 +364,7 @@ function controller:skip_to_end()
     self.paused = true
     self.finished = true
     self.clock_ms = self.total_ms
-    self.commit_index = #self.plan.commits
+    sync_commit(self)
     capture_sound(self)
     return self.frame
 end

@@ -112,6 +112,21 @@ local function set_rot_z(node, deg)
     end
 end
 
+-- The extra native star can mark a rear target while the larger burst covers the clash.
+local function secondary_burst(node, impacts, primary, reduce_flash, sx, sy)
+    if not impacts or not impacts[2] then return false end
+    local hit = impacts[2]
+    local layer = hit.layers and hit.layers[1]
+    if not layer or layer.alpha < .07 or hit.x == primary.x then return false end
+    local alpha = reduce_flash and math.min(layer.alpha, .36) or layer.alpha
+    local size = math.max(38, math.min(90, layer.w * 1.65))
+    node:SetAnchoredPosition(map_x(hit.x) + sx, common.COORDS.battle_y + 12 + sy)
+    node:SetSizeDelta(size, size)
+    node.imageColor = common.hex(layer.color, common.quantize_alpha(alpha))
+    set_rot_z(node, (hit.x < 0 and -1 or 1) * (40 - 82 * hit.progress))
+    return true
+end
+
 local function render_vfx(battle_front, frame, reduce_flash, sx, sy)
     sx, sy = sx or 0, sy or 0
     local q_alpha = common.quantize_alpha
@@ -133,18 +148,9 @@ local function render_vfx(battle_front, frame, reduce_flash, sx, sy)
     end
 
     -- 2. Differentiated 4-layer SAP comic clash starburst + dark outline rim + diagonal hit slash
-    local imp = nil
+    -- A later splash must not yank the four-layer clash away from the contact point.
     local impacts = frame and frame.impacts
-    if impacts and #impacts > 0 then
-        local best_score = -1
-        for i = 1, #impacts do
-            local cand = impacts[i]
-            local l1c = cand.layers and cand.layers[1]
-            local sc = (cand.heavy and 400 or 0) + (cand.lethal and 120 or 0) + ((cand.weight or 1) * 50)
-                + (cand.hitstop and 30 or 0) + math.floor((l1c and l1c.alpha or 0) * 20)
-            if sc > best_score then best_score, imp = sc, cand end
-        end
-    end
+    local imp = impacts and impacts[1]
     local imp_rim = opt(battle_front, "ImpactRim")
     local imp_out, imp_in = battle_front:GetChild("ImpactOuter"), battle_front:GetChild("ImpactInner")
     local imp_slash = opt(battle_front, "ImpactSlash")
@@ -267,7 +273,9 @@ local function render_vfx(battle_front, frame, reduce_flash, sx, sy)
     end
     local faint_star = opt(battle_front, "FaintStar")
     if faint_star then
-        if proj and proj.tail then
+        if secondary_burst(faint_star, impacts, imp, reduce_flash, sx, sy) then
+            ivis(faint_star, true)
+        elseif proj and proj.tail then
             ivis(faint_star, true)
             faint_star:SetAnchoredPosition(map_x(proj.tail.x) + sx, common.COORDS.battle_y + (proj.tail.y or 44) - 24 + sy)
             faint_star:SetSizeDelta(28, 28)
