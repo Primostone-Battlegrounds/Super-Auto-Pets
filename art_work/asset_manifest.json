@@ -471,15 +471,15 @@
       "canvas": 100,
       "no_auto_rim": true,
       "metrics": {
-        "silhouette_iou": 0.9586,
-        "bleed_ratio": 0.0154,
-        "weighted_psnr": 16.8,
-        "face_roi_psnr": 12.09,
-        "fg_psnr": 9.7,
+        "silhouette_iou": 0.9382,
+        "bleed_ratio": 0.0213,
+        "weighted_psnr": 17.12,
+        "face_roi_psnr": 11.79,
+        "fg_psnr": 10.48,
         "rendered_components": 1,
         "eyes_rendered": 2,
         "eyes_in_master": 2,
-        "thin_appendage_recall": 0.9466
+        "thin_appendage_recall": 0.9323
       },
       "remediated_round": "m2_batch_c_v7",
       "target_lua": "src/autopets/art_turtle_t4_t6.lua",
@@ -489,12 +489,17 @@
       "review_status": "m2_verified",
       "anchor_file": "art_work/anchors/cow.json",
       "anchor_sha256": "a24271630616e28d1b171640f49d61d375c77f6b2019785ba587b3db5b79801b",
-      "fitted_json_sha256": "a1a73dc332d2f9af7b141b70872571453e32337d65abf550d34aaae0a22fd930",
+      "fitted_json_sha256": "c540764aaa4295269c457e5b7ad100ca59e715d710ba45a7cd89939542c2f0fb",
       "prompt_ref": "art_work/prompts/m2_batch_c_prompts.json",
       "fitter_version": "v7.0_anchored_paired_outline",
       "fitter_sha256": "f7686e4cc4b7620c785b810932ae2b2c1c6164938e84c3fb4e13bbeb78832ab7",
       "qa_pass": true,
-      "qa_flags": []
+      "qa_flags": [],
+      "calibration": {
+        "method": "master_guided_native_anatomy_redraw",
+        "base_fitted_json_sha256": "a1a73dc332d2f9af7b141b70872571453e32337d65abf550d34aaae0a22fd930",
+        "details": "Tapered ivory horns, paired ears, spotted coat, four hooves and a smiling rosy muzzle."
+      }
     },
     "pet.crab": {
       "id": "crab",
@@ -628,15 +633,15 @@
       "canvas": 100,
       "no_auto_rim": true,
       "metrics": {
-        "silhouette_iou": 0.9333,
-        "bleed_ratio": 0.0241,
-        "weighted_psnr": 20.65,
-        "face_roi_psnr": 12.6,
-        "fg_psnr": 13.46,
+        "silhouette_iou": 0.9288,
+        "bleed_ratio": 0.022,
+        "weighted_psnr": 21.3,
+        "face_roi_psnr": 13.29,
+        "fg_psnr": 14.08,
         "rendered_components": 1,
         "eyes_rendered": 2,
         "eyes_in_master": 2,
-        "thin_appendage_recall": 0.9415
+        "thin_appendage_recall": 0.9514
       },
       "remediated_round": "m2_batch_c_v7",
       "target_lua": "src/autopets/art_turtle_t4_t6.lua",
@@ -646,12 +651,17 @@
       "review_status": "m2_verified",
       "anchor_file": "art_work/anchors/deer.json",
       "anchor_sha256": "b5e1a2aead03eb1d072b3c000d1482fa9c5917da1094c2f18526706f93a3e187",
-      "fitted_json_sha256": "67006ef2113acac3d52546fb6c4b6cff968dbdd7af6661067cf087bc8345ab08",
+      "fitted_json_sha256": "9413ec102c6a13d50922ac5a273568a1f5849ef42eebe14eb01e037f689fdf50",
       "prompt_ref": "art_work/prompts/m2_batch_c_prompts.json",
       "fitter_version": "v7.0_anchored_paired_outline",
       "fitter_sha256": "f7686e4cc4b7620c785b810932ae2b2c1c6164938e84c3fb4e13bbeb78832ab7",
       "qa_pass": true,
-      "qa_flags": []
+      "qa_flags": [],
+      "calibration": {
+        "method": "master_guided_native_anatomy_redraw",
+        "base_fitted_json_sha256": "67006ef2113acac3d52546fb6c4b6cff968dbdd7af6661067cf087bc8345ab08",
+        "details": "Branched antlers, spotted golden coat, folded ears, four hooves and a rounded cream muzzle."
+      }
     },
     "token.dirty_rat": {
       "id": "dirty_rat",
