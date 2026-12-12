@@ -15,17 +15,18 @@ local function perk_def(badge)
 end
 
 local food = {
-    apple = food_def { -- Gate 2 golden R2 (9.3/10 benchmark): glassy soft specular, warm bounce light, separated stem & leaf.
-        -- Curved woody stem and tilted leaf with vein
-        C(-1, 13, 4, 10, ink, 16), C(-1, 13, 2, 8, 0x7D4D32, 16),
-        C(9, 13, 13, 7, ink, 28), C(9, 13, 10, 4, 0x75AA49, 28),
-        C(8, 14, 6, 2, 0xA9DA68, 28), R(9, 12, 7, 1, 0x4E7A30, 28),
-        -- Plump twin-lobe apple body with soft translucent specular and bottom bounce light
-        C(-6, -4, 20, 25, ink, 8), C(6, -4, 20, 25, ink, -8),
-        C(-6, -4, 16, 21, 0xE45158, 8), C(6, -4, 16, 21, 0xE45158, -8), C(0, -6, 18, 17, 0xE45158),
-        C(6, -9, 13, 11, 0xB83240, -18), C(3, -13, 9, 3, 0xF57B72, 12, 130), C(0, 6, 7, 4, 0x9C2836),
-        C(-8, 1, 10, 12, 0xF57B72, 16), C(-9, 3, 5, 7, warm, 22, 165),
-        C(-10, 5, 3, 5, light, 22), C(-8, -2, 2, 2, light),
+    apple = food_def { -- Red apple, single leaf and a curved stem.
+        C(-1, 11, 5, 15, ink, 15), C(-1, 11, 2, 11, 0x985632, 15),
+        C(6, 13, 16, 8, ink, 29), C(6, 13, 12, 5, 0x75AA49, 29),
+        C(6, 14, 7, 2, 0xBFDE66, 29),
+        C(-6, -4, 21, 26, ink, 10), C(6, -4, 21, 26, ink, -10),
+        C(-6, -4, 17, 22, 0xBA283E, 10), C(6, -4, 17, 22, 0xBA283E, -10),
+        C(0, -6, 16, 15, 0xBA283E),
+        C(-6, -2, 17, 18, 0xE45158, 10), C(5, -2, 16, 17, 0xE45158, -10),
+        C(0, -3, 17, 16, 0xE45158),
+        C(1, 4, 8, 3, 0xA7253C, -5), C(6, -13, 8, 2, 0xFF9365, 10, 160),
+        C(-8, 1, 10, 10, 0xFF8163), C(-9, 2, 6, 7, warm, -24, 165),
+        C(-10, 3, 3, 5, light, -24), C(-11, -2, 2, 2, light),
     },
     honey = food_def { -- Plump glass honey pot with cork lid, oozing golden honey drip & soft jar shine.
         -- Pot ink contours
@@ -102,16 +103,16 @@ local food = {
         C(-3, 0, 6, 11, warm, 10, 180), C(-4, 2, 3, 7, light, 10),
         C(-10, -2, 3, 6, light, 14, 190), C(0, -13, 5, 2, 0x7A5F52),
     },
-    salad_bowl = food_def { -- Warm flared wooden salad bowl piled with crisp lettuce leaves, cherry tomato & crouton.
-        -- Crisp three-leaf salad pile & garnishes
-        C(-11, 7, 12, 14, ink, 24), C(11, 7, 12, 12, ink, -24), C(0, 10, 13, 15, ink),
-        C(-11, 7, 9, 10, 0x519142, 24), C(11, 7, 9, 8, 0x68AC56, -24), C(0, 10, 10, 12, 0x68AC56),
-        C(-2, 12, 5, 6, 0x9BD870, 12), C(-8, 6, 6, 6, 0xE55B54), C(-9, 7, 2, 2, light),
-        C(7, 6, 6, 5, 0xF3BE5B, -18), C(-1, 14, 3, 2, light),
-        -- Flared warm wooden bowl
-        C(0, -7, 31, 15, ink), C(0, -1, 38, 8, ink),
-        C(0, -7, 27, 12, 0xE9A960), C(4, -10, 19, 7, 0xBD783B, -6),
-        C(0, -1, 34, 5, 0xE9A960), C(-6, -1, 16, 2, warm), C(-9, -6, 6, 4, warm, 18, 150), C(-11, -1, 5, 2, light),
+    salad_bowl = food_def { -- Leafy greens, cherry tomato and a crouton in a turned wooden bowl.
+        C(-10, 6, 14, 17, ink, 32), C(10, 6, 14, 17, ink, -32), C(0, 8, 17, 20, ink),
+        C(-10, 6, 10, 13, 0x519142, 32), C(10, 6, 10, 13, 0x68AC56, -32),
+        C(0, 8, 13, 16, 0x77BB45), C(0, 3, 26, 10, 0x519142),
+        C(-2, 12, 6, 5, 0xBFEC75, 32), C(-7, 6, 9, 9, 0xB12E33),
+        C(-7, 7, 8, 7, 0xF04C40), C(-8, 8, 3, 2, light, 26),
+        R(6, 6, 7, 6, 0xF8B954, -22), R(6, 8, 6, 2, warm, -22),
+        C(0, -6, 32, 19, ink), C(0, -1, 38, 8, ink),
+        C(0, -6, 28, 15, 0xB96730), C(-2, -6, 23, 12, 0xE9A960),
+        C(0, -1, 34, 5, 0xF5BF69), C(-5, -1, 18, 2, warm), C(-10, -6, 4, 3, light, 26, 185),
     },
     bread = food_def { -- Crusty artisan bakery boule loaf with 3 diagonal golden-butter slash scores.
         -- Baked loaf ink & warm crust volume
@@ -151,28 +152,30 @@ local food = {
         C(-7, -2, 5, 8, warm, 18, 175), C(-8, 0, 3, 5, light, 18), C(-6, -6, 2, 2, light),
         C(-3, 7, 3, 4, warm, 12, 150), C(0, -15, 4, 2, 0x5A412A),
     },
-    chili = food_def { -- Glossy curved red chili pepper with green calyx, bent stem & fiery highlight.
-        -- Bent stem & leafy green calyx
-        C(-12, 10, 5, 10, ink, 28), C(-12, 10, 3, 7, 0x64A055, 28),
-        C(-9, 7, 13, 8, ink, 24), C(-9, 7, 9, 5, 0x64A055, 24), C(-10, 8, 5, 2, 0x92CC74, 24),
-        -- Sweeping curved crimson pepper body
-        C(-8, 1, 18, 17, ink, 20), C(1, -5, 19, 12, ink, -10), C(10, -5, 13, 8, ink, 24), T(13, -1, 8, 10, ink, -30),
-        C(-8, 1, 14, 13, 0xE25446, 20), C(1, -5, 16, 9, 0xE25446, -10), C(10, -5, 10, 5, 0xE25446, 24), T(13, -1, 5, 7, 0xE25446, -30),
-        -- Deep crimson shadow & glossy curved highlights
-        C(1, -8, 14, 4, 0xB32F2F, -10), C(-9, 2, 8, 8, 0xF57B63, 18),
-        C(-10, 3, 5, 5, warm, 20, 175), C(-11, 4, 3, 3, light, 20), C(2, -2, 8, 2, light, -12, 175),
+    chili = food_def { -- Curled chili with a scalloped calyx.
+        C(-8, 0, 18, 20, ink, 28), C(2, -6, 23, 13, ink, -12),
+        C(12, -6, 14, 9, ink, 46), T(15, -1, 8, 11, ink, -25),
+        C(-8, 0, 14, 16, 0xB42D32, 28), C(2, -6, 20, 10, 0xB42D32, -12),
+        C(12, -6, 11, 6, 0xB42D32, 46), T(15, -2, 5, 8, 0xE25446, -25),
+        C(-8, 1, 14, 14, 0xE25446, 26), C(1, -5, 21, 7, 0xE25446, -12),
+        C(12, -5, 10, 4, 0xE25446, 41),
+        C(-13, 11, 5, 13, ink, 32), C(-13, 11, 2, 10, 0x64A055, 32),
+        C(-10, 8, 14, 8, ink, 26), C(-10, 8, 11, 5, 0x64A055, 26),
+        C(-10, 7, 5, 6, 0x64A055, 26), C(-11, 9, 6, 2, 0xB9E66C, 26),
+        C(-6, 2, 6, 4, warm, -30, 180), C(-7, 3, 3, 2, light, -30),
+        C(3, -4, 10, 2, light, -12, 180),
     },
-    chocolate = food_def { -- Chunky bitten chocolate bar with beveled squares & golden foil wrapper cuff.
-        -- Bitten cocoa bar ink & fill
-        R(-5, 2, 20, 32, ink), R(7, -6, 14, 16, ink), R(3, 5, 12, 12, ink),
-        R(-5, 2, 16, 28, 0x80523E), R(7, -6, 10, 12, 0x80523E), R(3, 5, 8, 8, 0x80523E),
-        -- Beveled chocolate pip grid & glossy facets
-        R(-3, 5, 16, 2, ink), R(0, -3, 24, 2, ink), R(-3, 2, 2, 28, ink),
-        R(-9, 12, 6, 4, 0xA86E52), R(-9, 13, 5, 2, warm, 0, 175), R(-10, 14, 3, 1, light),
-        R(3, 8, 6, 3, 0xA86E52), R(-9, 1, 6, 4, 0xA86E52),
-        -- Caramel-gold foil wrapper cuff
-        R(0, -11, 30, 12, ink), R(0, -11, 26, 8, 0xDFA16D), R(6, -11, 12, 8, 0xBA7846, 0, 140),
-        R(0, -7, 26, 2, warm), R(-8, -11, 5, 7, warm, 0, 160), R(-9, -9, 2, 4, light),
+    chocolate = food_def { -- Bevelled cocoa squares emerging from an open gold wrapper.
+        R(0, 1, 26, 32, ink), R(0, 2, 22, 26, 0x4C2A24),
+        R(-5, 10, 9, 9, 0x80523E), R(5, 10, 9, 9, 0x80523E),
+        R(-5, 0, 9, 9, 0x80523E), R(5, 0, 9, 9, 0x80523E),
+        R(-5, 13, 8, 2, 0xD38C60), R(5, 13, 8, 2, 0xD38C60),
+        R(-5, 3, 8, 2, 0xD38C60), R(5, 3, 8, 2, 0xD38C60),
+        R(-8, 10, 2, 6, 0xAD7055), R(-8, 0, 2, 6, 0xAD7055),
+        R(-7, 13, 3, 1, light), R(4, 13, 3, 1, warm),
+        R(0, -11, 30, 14, ink), R(0, -11, 26, 10, 0xDFA16D),
+        R(8, -11, 8, 10, 0xC17A45), R(-8, -11, 4, 10, warm, 0, 165),
+        R(0, -7, 26, 2, warm), S4(0, -11, 9, 9, light),
     },
     sushi = food_def { -- Plump nori maki roll with fluffy white rice crown, marbled salmon & avocado core.
         -- Dark nori seaweed roll body
@@ -225,40 +228,40 @@ local food = {
         C(0, -4, 5, 5, 0xA83D2D), C(0, -4, 4, 4, 0xCE5A43), C(-1, -3, 2, 2, light, 0, 190),
         C(1, 6, 4, 2, 0x68AC56, 28), C(-3, -1, 3, 2, light, 20, 180),
     },
-    steak = food_def { -- Sizzling seared ribeye slab with cream T-marbling, diagonal grill marks & butter glaze.
-        -- Seared steak ink & rich caramelized meat body
-        C(-7, -2, 22, 20, ink, 10), C(7, 2, 23, 22, ink, -8), C(1, -7, 20, 11, ink, -6),
-        C(-7, -2, 18, 16, 0xB65B57, 10), C(7, 2, 19, 18, 0xB65B57, -8), C(1, -7, 16, 8, 0xB65B57, -6),
-        C(5, -6, 17, 10, 0x8C373D, -12), C(-8, 1, 13, 11, 0xCC6E64, 12),
-        -- Creamy marbling, diagonal grill marks & glossy butter sheen
-        C(-6, 3, 9, 4, 0xF6CAA0, -18), C(3, 4, 11, 4, 0xF6CAA0, 22), C(3, -1, 4, 9, 0xF6CAA0, -10), C(2, 3, 5, 4, warm),
-        R(-8, -3, 9, 2, 0x6B292E, 32), R(-2, -5, 10, 2, 0x6B292E, 32), R(7, -2, 9, 2, 0x6B292E, 32),
-        C(-10, 4, 6, 4, warm, 16, 175), C(-11, 5, 3, 2, light, 16), C(8, 7, 4, 2, light, -15, 190), C(0, -10, 10, 2, 0xD87D72, 0, 120),
+    steak = food_def { -- Seared ribeye, cut edge, grill marks and a pat of butter.
+        C(-7, -4, 24, 21, ink, -8), C(6, 0, 26, 28, ink, -30),
+        C(-7, -4, 20, 17, 0x863338, -8), C(6, 0, 22, 24, 0x863338, -30),
+        C(-7, -1, 20, 12, 0xF6CAA0), C(6, 2, 22, 20, 0xF6CAA0, -30),
+        C(-7, -1, 17, 9, 0xB65B57), C(6, 2, 19, 17, 0xB65B57, -30),
+        C(0, 1, 12, 8, 0xB65B57, 22),
+        C(-9, -1, 10, 2, 0x672C2C, -47), C(-3, 0, 12, 2, 0x672C2C, -47),
+        C(3, 2, 16, 2, 0x672C2C, -47), C(9, 4, 13, 2, 0x672C2C, -47),
+        R(4, 3, 9, 7, 0xCA772A, 21), R(4, 4, 9, 6, 0xFFCD5D, 21),
+        R(3, 5, 7, 3, warm, 21), C(1, 5, 3, 2, light, 21),
+        C(-8, -10, 10, 2, 0xD66F55, -5, 150), C(-13, 2, 4, 2, light, 20, 210),
     },
 
     -- Generated foods: leaf crowns (1/2/3) and cap/silhouette steps make tiers instantly readable.
-    better_apple = food_def { -- Tier 2 vibrant warm tangerine-orange deluxe apple with TWO splayed leaves.
-        -- Center stem & twin splayed leaves
-        C(0, 13, 4, 9, ink), C(0, 13, 2, 7, 0x7D4D32),
-        C(-9, 13, 12, 6, ink, -28), C(-9, 13, 9, 3, 0x91B44B, -28), C(-8, 14, 5, 2, 0xC4E26D, -28),
-        C(9, 13, 12, 6, ink, 28), C(9, 13, 9, 3, 0x91B44B, 28), C(8, 14, 5, 2, 0xC4E26D, 28),
-        -- Plump warm tangerine-apricot body with coral cheek blush (distinct 44px tier step from red apple)
-        C(-6, -4, 20, 24, ink, 8), C(6, -4, 20, 24, ink, -8),
-        C(-6, -4, 16, 20, 0xF5943B, 8), C(6, -4, 16, 20, 0xF5943B, -8), C(0, -6, 18, 16, 0xF5943B),
-        C(6, -7, 13, 12, 0xDF7653, -16), C(6, -10, 11, 8, 0xC45628, -18, 165),
-        C(0, 5, 7, 4, 0xB85424), C(-8, 1, 10, 12, 0xFFB854, 16), C(-9, 3, 5, 7, warm, 22, 180), C(-10, 5, 3, 5, light, 22),
+    better_apple = food_def { -- Amber apple with twin leaves.
+        C(0, 10, 4, 15, ink), C(0, 11, 2, 10, 0x985632),
+        C(-7, 13, 16, 8, ink, -30), C(-7, 13, 12, 5, 0x91B44B, -30),
+        C(-7, 14, 7, 2, 0xC4E26D, -30),
+        C(7, 13, 16, 8, ink, 30), C(7, 13, 12, 5, 0x91B44B, 30), C(7, 14, 7, 2, 0xC4E26D, 30),
+        C(-6, -5, 21, 25, ink, 10), C(6, -5, 21, 25, ink, -10),
+        C(-6, -5, 17, 21, 0xDF7653, 10), C(6, -5, 17, 21, 0xDF7653, -10), C(0, -7, 16, 14, 0xDF7653),
+        C(-6, -3, 17, 17, 0xFF9C38, 10), C(5, -3, 16, 16, 0xFF9C38, -10), C(0, -4, 17, 15, 0xFF9C38),
+        C(0, 3, 7, 3, 0xB85424), C(-9, 0, 7, 8, warm, -24, 175),
+        C(-10, 2, 3, 5, light, -24), C(-11, -3, 2, 2, light),
     },
-    best_apple = food_def { -- Tier 3 radiant golden royal apple with THREE crown leaves & star sparkle.
-        -- Three-leaf emerald crown
-        C(-10, 12, 11, 6, ink, -34), C(-10, 12, 8, 3, 0x789D46, -34), C(-9, 13, 4, 2, 0xB4DA68, -34),
-        C(10, 12, 11, 6, ink, 34), C(10, 12, 8, 3, 0x789D46, 34),
-        C(0, 14, 7, 11, ink), C(0, 14, 4, 8, 0x789D46), C(0, 15, 2, 5, 0xB4DA68),
-        -- Radiant golden apple body & cheek star gleam
-        C(-6, -5, 20, 23, ink, 8), C(6, -5, 20, 23, ink, -8),
-        C(-6, -5, 16, 19, 0xEFB742, 8), C(6, -5, 16, 19, 0xEFB742, -8), C(0, -7, 18, 15, 0xEFB742),
-        C(6, -10, 13, 10, 0xC68324, -18), C(0, 4, 7, 4, 0xB2701C),
-        C(-8, 0, 10, 11, 0xFFD966, 16), C(-9, 2, 5, 7, warm, 22, 175), C(-10, 4, 3, 5, light, 22),
-        S4(7, 1, 7, 7, light),
+    best_apple = food_def { -- Golden apple with a three-leaf crown.
+        C(-7, 11, 16, 8, ink, -30), C(-7, 11, 12, 5, 0x789D46, -30),
+        C(7, 11, 16, 8, ink, 30), C(7, 11, 12, 5, 0x789D46, 30),
+        C(0, 12, 9, 16, ink), C(0, 12, 6, 12, 0x8CB94A), C(-1, 14, 2, 6, 0xD0EA70),
+        C(-6, -5, 21, 25, ink, 10), C(6, -5, 21, 25, ink, -10),
+        C(-6, -5, 17, 21, 0xEFB742, 10), C(6, -5, 17, 21, 0xEFB742, -10), C(0, -7, 16, 14, 0xEFB742),
+        C(-6, -3, 17, 17, 0xFFD950, 10), C(5, -3, 16, 16, 0xFFD950, -10), C(0, -4, 17, 15, 0xFFD950),
+        C(0, 3, 7, 3, 0xBD7219), C(-9, 0, 7, 8, warm, -24, 195),
+        C(-10, 2, 3, 5, light, -24), C(-11, -3, 2, 2, light), S4(7, -3, 10, 10, light),
     },
     bread_crumbs = food_def { -- Tightly clustered 1-large + 3-small golden toasted bread crumbs with fused warm-white rim.
         -- Small lower-left crumb
