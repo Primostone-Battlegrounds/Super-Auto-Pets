@@ -1040,15 +1040,8 @@ local function event_to_stage_pos(event)
     return (ux - cw * 0.5) / sx, (uy - ch * 0.5) / sy
 end
 
-local DRAG_SHELVES = {team = "team_slots", pet = "pets", food = "foods", reward = "rewards"}
-local function drag_source_item(vm, kind, index)
-    local shelf = vm and vm.shop and vm.shop[DRAG_SHELVES[kind]]
-    local item = shelf and shelf[index]
-    if item and not item.empty then return item end
-end
-
 local function drag_source_info(vm, kind, ri, slot_idx)
-    local item = drag_source_item(vm, kind, ri)
+    local item = ui_shop.slot_item(vm, kind, ri)
     if not item then return nil end
     local tag, bx, by
     if kind == "team" then
@@ -1067,11 +1060,9 @@ same_drag_source = function(vm, d)
     if d.session ~= raw_client.session or not vm.shop or d.round ~= vm.shop.round then return false end
     if vm.mode == "friend_duel" and is_room_stock_drag(vm, d)
         and not d.session.online_bridge.is_shop_stock_current() then return false end
-    local item = drag_source_item(vm, d.kind, d.index)
+    local item = ui_shop.slot_item(vm, d.kind, d.index)
     if not item then return false end
-    if d.kind == "team" then
-        return item.uid and item.uid ~= 0 and item.uid == d.item.uid
-    end
+    if d.kind == "team" then return item.uid and item.uid ~= 0 and item.uid == d.item.uid end
     if item.id ~= d.item.id or item.offer_uid ~= d.item.offer_uid or item.refreshing then return false end
     if (vm.mode == "arena" or vm.mode == "solo_room") and item.offer_uid then return true end
     return item.cost == d.item.cost and item.attack == d.item.attack and item.health == d.item.health
@@ -1147,10 +1138,19 @@ local function wire_shop_slot(path, kind, idx)
     local hit = common.opt_path(stage, path)
     local function real_idx() return kind == "food" and (food_offset + idx) or idx end
     local function new_press(touch)
-        local key = touch or hit
-        local press = {key = key, touch = touch, hit = hit, index = real_idx(), moved = false}
+        local key, index = touch or hit, real_idx()
+        local press = {key = key, touch = touch, hit = hit, index = index, moved = false,
+            source = single_root and ui_shop.slot_identity(kind, index), selection = raw_client.shop_ctrl.selection}
         shop_presses[key] = press
         return press
+    end
+    local function held_press(touch, click)
+        local press = find_shop_press(shop_presses, hit, touch)
+        if not single_root or not press or press.moved then return press end
+        if press.source == ui_shop.slot_identity(kind, press.index)
+            and (not click or press.selection == raw_client.shop_ctrl.selection) then return press end
+        shop_presses[press.key] = nil
+        remember_cancelled_shop_press(press)
     end
     local function cancelled_press(touch)
         local cancelled = cancelled_shop_contacts(hit)
@@ -1253,7 +1253,7 @@ local function wire_shop_slot(path, kind, idx)
             listen(BEGIN_DRAG, function(event)
                 if overlay_open() or not raw_client or raw_client.screen ~= "shop" or drag then return end
                 local touch = event and event.touchId
-                local press = find_shop_press(shop_presses, hit, touch)
+                local press = held_press(touch)
                 if not press and cancelled_press(touch) then return end
                 if raw_client.mode_intro_open then app.close_mode_intro() end
                 local ri = press and press.index or real_idx()
@@ -1343,7 +1343,7 @@ local function wire_shop_slot(path, kind, idx)
             -- BEGIN SOLO SINGLE ROOT
             if inspect(CLICK, touch) then return end
             -- END SOLO SINGLE ROOT
-            local press = find_shop_press(shop_presses, hit, touch)
+            local press = held_press(touch, true)
             if press then
                 if not drag or drag.press ~= press then shop_presses[press.key] = nil end
                 if press.moved then return end
