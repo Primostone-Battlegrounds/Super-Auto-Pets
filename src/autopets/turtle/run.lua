@@ -33,9 +33,15 @@ function run.new(seed, catalog, engine_mod, opts)
     prepare(self)
     return self
 end
-function run:snapshot()
-    return {round = self.shop.round, wins = self.wins, lives = self.lives, phase = self.phase,
-        final = self.final, shop = self.shop:snapshot(), opponent = shop.copy(self.opponent), battle = shop.copy(self.battle)}
+function run:snapshot(scope)
+    local view = {round = self.shop.round, wins = self.wins, lives = self.lives, phase = self.phase, final = self.final}
+    if scope == "scores" then
+        view.shop = {tier = self.shop.tier, gold = self.shop.gold}
+        view.battle = self.battle and {outcome = self.battle.outcome}
+    else
+        view.shop, view.opponent, view.battle = self.shop:snapshot(), shop.copy(self.opponent), shop.copy(self.battle)
+    end
+    return view
 end
 function run:shop_action(name, ...) return self.shop:apply_action(name, ...) end
 function run:submit()

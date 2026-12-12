@@ -285,6 +285,19 @@ function adapter.lobby_state(ses_or_bridge)
     return {authority = "local_offline", connected = false, synced = false, mode = nil}
 end
 
+-- Local score readers never need to copy the shop or the replay's per-event boards.
+local function local_room(ses)
+    return ses.mode == "solo_room" and not ses.remote_snapshot and ses.room
+end
+
+local function room_scores(ses)
+    if not local_room(ses) then return adapter.room_snapshot(ses) end
+    local view = ses.room:public_snapshot()
+    local me = ses.room.seats[ses.seat]
+    view.seat, view.lives, view.place, view.active = ses.seat, me.lives, me.place, me.active
+    return view
+end
+
 function adapter.is_ended(ses)
     if not ses then return true end
     if ses.mode == "arena" then return ses.run.phase == "ended" end
@@ -292,7 +305,7 @@ function adapter.is_ended(ses)
         local lb = ses.online_bridge.lobby_state()
         if lb.match_id ~= ses.match_id or lb.participant ~= 1 or lb.phase ~= 2 then return true end
     end
-    local snap = adapter.room_snapshot(ses)
+    local snap = room_scores(ses)
     if not snap then
         return ses.authority ~= "server"
     end
@@ -396,6 +409,20 @@ function adapter.own_wins(ses, _current, fallback)
     return fallback
 end
 
+function adapter.battle_score(ses)
+    if not ses then return 0, 0 end
+    if ses.mode == "arena" and ses.run then return ses.run.wins or 0, ses.run.lives or 0 end
+    if local_room(ses) then
+        local me = ses.room.seats[ses.seat]
+        return me.wins, me.lives
+    end
+    local snap = adapter.room_snapshot(ses)
+    if not snap then return 0, 0 end
+    local me = adapter.find_seat(snap.seats, snap.seat)
+    local wins, unknown = adapter.own_wins(ses, snap, me and me.wins or 0)
+    return wins, snap.lives or 0, unknown
+end
+
 function adapter.capture_lineup_snapshot(shop_snap)
     local team = shop_snap and shop_snap.team or {}
     local slots = {}
@@ -431,6 +458,22 @@ local function resolve_deltas(hud, cur_lives, cur_wins, is_bye)
     return pre_l, post_l, dl, pre_w, post_w, dw
 end
 
+local function settlement_scores(ses, round_hint)
+    local latest = room_scores(ses) or {round = 1, seats = {}, seat = 0, lives = 0, phase = "settlement"}
+    if local_room(ses) then return latest, latest end
+    return latest, (round_hint and adapter.round_snapshot(ses, round_hint)) or latest
+end
+
+local function replay_outcome(ses, round, seat)
+    if local_room(ses) then return end
+    local replay = adapter.replay_for_round(ses, round)
+    local outcome = replay and replay.outcome_name or nil
+    if outcome and replay.right == seat then
+        return outcome == "win" and "loss" or (outcome == "loss" and "win" or outcome)
+    end
+    return outcome
+end
+
 function adapter.build_settlement(ses, battle_ctrl, player_name, bye_flag, round_hint)
     local final_board = battle_ctrl:has_battle() and battle_ctrl:final_board() or {player = {}, enemy = {}}
     local auth = adapter.authority(ses)
@@ -442,7 +485,7 @@ function adapter.build_settlement(ses, battle_ctrl, player_name, bye_flag, round
         if live_shop then lineup = adapter.capture_lineup_snapshot(live_shop) end
     end
     if ses.mode == "arena" then
-        local snap = ses.run:snapshot()
+        local snap = ses.run:snapshot("scores")
         local outcome = snap.battle and snap.battle.outcome or "draw"
         local ended = snap.phase == "ended"
         local victory = ended and snap.wins >= 10
@@ -464,17 +507,12 @@ function adapter.build_settlement(ses, battle_ctrl, player_name, bye_flag, round
             can_next_round = not ended, can_fast_forward = false, can_restart = true,
         }
     end
-    local latest = adapter.room_snapshot(ses) or {round = 1, seats = {}, seat = 0, lives = 0, phase = "settlement"}
-    local snap = (round_hint and adapter.round_snapshot(ses, round_hint)) or latest
+    local latest, snap = settlement_scores(ses, round_hint)
     local me = adapter.find_seat(snap.seats, snap.seat) or {}
     local duel_hud = hud and hud.duel_scope and hud.round == round_hint and not bye_flag and hud
     local round = duel_hud and duel_hud.round or snap.round
     local historical_duel = duel_hud and latest.round > round
-    local replay = adapter.replay_for_round(ses, round)
-    local replay_out = replay and replay.outcome_name or nil
-    if replay_out and replay.right == snap.seat then
-        replay_out = replay_out == "win" and "loss" or (replay_out == "loss" and "win" or replay_out)
-    end
+    local replay_out = replay_outcome(ses, round, snap.seat)
     local outcome = bye_flag and "bye" or (duel_hud and meta.outcome) or me.outcome or replay_out or "draw"
     local standings = adapter.build_standings(latest, latest.seat, player_name)
     local lives = latest.lives or snap.lives or 0
@@ -551,14 +589,14 @@ function adapter.build_hud(ses, shop_vm, player_name)
     if not ses then return nil, {} end
     local auth = adapter.authority(ses)
     if ses.mode == "arena" then
-        local snap = ses.run:snapshot()
+        local snap = ses.run:snapshot("scores")
         return {
             mode = "arena", authority = auth, authority_label = adapter.AUTHORITY_LABELS[auth],
             round = snap.round, tier = snap.shop.tier, gold = snap.shop.gold,
             wins = snap.wins, max_wins = 10, lives = snap.lives, max_lives = adapter.max_lives(ses), capacity = 1,
         }, {}
     end
-    local snap = adapter.room_snapshot(ses)
+    local snap = room_scores(ses)
     local me = snap and adapter.find_seat(snap.seats, snap.seat) or {}
     local standings = adapter.build_standings(snap, snap and snap.seat, player_name)
     local alive = 0
@@ -599,7 +637,7 @@ end
 local function extract_session_exit_stats(ses, last_settlement)
     if not ses then return nil end
     if ses.mode == "arena" and ses.run then
-        local snap = ses.run:snapshot()
+        local snap = ses.run:snapshot("scores")
         local ended = snap.phase == "ended"
         local victory = ended and (snap.wins or 0) >= 10
         local outcome_code = ended and (victory and 1 or 2) or 0
@@ -611,7 +649,7 @@ local function extract_session_exit_stats(ses, last_settlement)
             ended = ended,
         }
     end
-    local snap = adapter.room_snapshot(ses)
+    local snap = room_scores(ses)
     if snap then
         local me = adapter.find_seat(snap.seats, snap.seat) or {}
         local ended = snap.phase == "ended" or snap.active == false

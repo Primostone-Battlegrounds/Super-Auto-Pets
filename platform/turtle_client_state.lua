@@ -1262,19 +1262,8 @@ end
 function client:battle_frame_view_model()
     local ses = self.session
     local bvm = self.battle_ctrl:view_model()
-    local wins, lives, wins_unknown, round = 0, 0, nil, bvm and bvm.round or 1
-    if ses then
-        if ses.mode == "arena" and ses.run then
-            wins, lives = ses.run.wins or 0, ses.run.lives or 0
-        else
-            local snap = session_mod.room_snapshot(ses)
-            if snap then
-                local me = session_mod.find_seat(snap.seats, snap.seat)
-                wins, wins_unknown = session_mod.own_wins(ses, snap, me and me.wins or 0)
-                lives = snap.lives or 0
-            end
-        end
-    end
+    local wins, lives, wins_unknown = session_mod.battle_score(ses)
+    local round = bvm and bvm.round or 1
     local base_hud = {
         mode = ses and ses.mode or nil, round = round,
         wins = wins, max_wins = 10, wins_unknown = wins_unknown,
