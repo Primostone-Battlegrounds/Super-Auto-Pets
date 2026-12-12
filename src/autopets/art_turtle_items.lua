@@ -276,44 +276,34 @@ local food = {
         C(3, 0, 10, 9, 0xE2A55A, 12), C(2, 1, 6, 5, 0xF7CC80, 12), C(1, 2, 3, 3, warm, 12),
         C(1, 3, 2, 2, light), C(6, -4, 2, 2, 0x995A2A),
     },
-    milk = food_def { -- Tier 1 classic slim glass milk bottle with 1-tier sky-blue cap & single stripe.
-        -- Classic bottle silhouette & creamy fill
-        R(0, 9, 10, 13, ink), C(0, -3, 22, 19, ink), R(0, -10, 22, 16, ink),
-        R(0, 9, 6, 12, 0xF6EDDC), C(0, -3, 18, 15, 0xF6EDDC), R(0, -10, 18, 13, 0xF6EDDC),
-        R(5, -10, 6, 13, 0xDDD0BC, 0, 165),
-        -- 1-tier sky-blue cap & single belly stripe
-        R(0, 16, 15, 6, ink), R(0, 16, 11, 3, 0x5DADD9), R(-2, 17, 5, 1, light, 0, 190),
-        R(0, -7, 18, 5, 0x5DADD9), R(5, -7, 6, 5, 0x3D8BB8, 0, 160), C(0, 5, 6, 3, 0xDFEEF5, 0, 160),
-        -- Glass bottle highlights
-        R(-5, -10, 3, 12, warm, 0, 175), C(-5, 0, 4, 7, light, 14, 210), R(-5, -9, 2, 7, light, 0, 220),
-        C(-2, 10, 2, 5, light, 0, 190), R(0, -15, 12, 2, warm, 0, 140),
+    milk = food_def { -- Milk glass with a powder-blue collar and a drop seal.
+        C(0, -11, 24, 13, ink), R(0, -6, 24, 11, ink), C(0, 0, 24, 17, ink), R(0, 9, 13, 13, ink),
+        C(0, -11, 20, 9, 0xF6EDDC), R(0, -6, 20, 11, 0xF6EDDC), C(0, 0, 20, 13, 0xF6EDDC),
+        R(0, 8, 9, 11, 0xF6EDDC), C(6, -6, 6, 16, 0xC2D2D4, -10),
+        C(0, 15, 19, 8, ink), C(0, 15, 15, 5, 0x5DADD9), C(-3, 16, 6, 2, light),
+        C(0, -6, 16, 14, 0x367EB0), C(0, -5, 15, 11, 0x5DADD9),
+        T(0, -4, 6, 6, warm), C(0, -7, 6, 5, warm),
+        C(-6, 2, 4, 7, light, -28), C(-8, -4, 2, 3, light),
     },
-    better_milk = food_def { -- Tier 2 stout twin-handled ceramic milk jug with rounded shoulders & 2-step blue cap.
-        -- Twin side jug handles
-        C(-13, 3, 9, 9, ink), C(13, 3, 9, 9, ink), C(-13, 3, 5, 5, 0x4F9EC9), C(13, 3, 5, 5, 0x4F9EC9),
-        -- Rounded cream ceramic jug body
-        C(0, -6, 23, 22, ink), C(0, 3, 23, 13, ink), C(0, -14, 22, 8, ink),
-        C(0, -6, 19, 18, 0xF6EDDC), C(0, 3, 19, 10, 0xF6EDDC), C(0, -14, 18, 5, 0xF6EDDC),
-        C(5, -6, 7, 17, 0xDDD0BC, 0, 165),
-        -- Soft rounded 2-stepped cap & two curved ceramic blue bands
-        C(0, 11, 19, 6, ink), C(0, 16, 13, 6, ink),
-        C(0, 11, 15, 3, 0x4F9EC9), C(0, 16, 9, 3, 0x4F9EC9),
-        C(0, -2, 17, 4, 0x4F9EC9), C(0, -8, 17, 4, 0x4F9EC9),
-        -- Jug gloss reflections
-        C(-5, -6, 4, 13, warm, 8, 175), C(-5, 2, 3, 6, light, 10, 220),
-        C(-2, 16, 4, 2, light, 0, 200),
+    better_milk = food_def { -- Twin handles, rolled rim and two blue bands on glazed stoneware.
+        C(-12, 1, 13, 15, ink, 22), C(12, 1, 13, 15, ink, -22),
+        C(-12, 1, 9, 11, 0x4F9EC9, 22), C(12, 1, 9, 11, 0x4F9EC9, -22),
+        C(0, -13, 23, 10, ink), C(0, -13, 19, 6, 0x4F9EC9),
+        C(0, -2, 29, 27, ink), C(0, -2, 25, 23, 0xD0DADD), C(-2, 0, 21, 19, 0xF6EDDC),
+        C(0, 15, 14, 9, ink), C(0, 15, 10, 6, 0x4F9EC9),
+        C(0, 10, 24, 9, ink), C(0, 10, 20, 5, 0x4F9EC9), C(-4, 11, 8, 2, light),
+        C(0, -2, 24, 8, 0x4F9EC9), C(0, 1, 23, 6, 0xF6EDDC),
+        C(0, -7, 19, 6, 0x4F9EC9), C(0, -6, 19, 4, 0xF6EDDC),
+        C(-8, 1, 4, 7, light, -18), C(-2, 16, 4, 2, warm),
     },
-    best_milk = food_def { -- Tier 3 footed royal dairy carafe with 3-stepped crown cap & star medallion.
-        -- Footed royal dairy urn body
-        C(-8, -15, 8, 7, ink), C(8, -15, 8, 7, ink), C(-8, -15, 5, 4, 0xFFF1D5), C(8, -15, 5, 4, 0xFFF1D5),
-        C(0, -4, 30, 24, ink), C(0, -4, 26, 20, 0xFFF1D5), C(6, -8, 15, 12, 0xE2CFAF, -12, 170),
-        -- 3-stepped royal-blue crown cap
-        R(0, 9, 21, 6, ink), R(0, 14, 15, 5, ink), R(0, 18, 9, 4, ink),
-        R(0, 9, 17, 3, 0x4284BD), R(0, 14, 11, 3, 0x4284BD), R(0, 18, 6, 2, 0x6AA8DC),
-        -- Royal blue belly medallion, star crest & highlights
-        C(0, -5, 24, 10, 0x4284BD), C(0, -5, 14, 8, 0x2F6699), S4(0, -5, 8, 8, 0xFFF1D5),
-        C(-8, 1, 7, 8, warm, 20, 170), C(-9, 2, 4, 5, light, 20),
-        R(-5, 9, 5, 2, light, 0, 190), C(-2, 18, 3, 1, light),
+    best_milk = food_def { -- Pearl milk urn with a gold finial and a blue enamel star.
+        C(0, -14, 26, 10, ink), C(0, -14, 22, 6, 0x4284BD), C(0, -15, 15, 2, 0x85D8F2),
+        C(0, -3, 33, 27, ink), C(0, -3, 29, 23, 0xDDBD93), C(-2, -1, 25, 19, 0xFFF1D5),
+        C(0, 16, 10, 9, ink), C(0, 16, 6, 6, 0xEDAD4A), C(-1, 17, 3, 2, light),
+        C(0, 10, 25, 12, ink), C(0, 10, 21, 8, 0x4284BD), C(-4, 11, 8, 3, 0x91DCFE, 15),
+        C(0, 7, 27, 6, ink), C(0, 7, 23, 3, 0xEDAD4A),
+        C(0, -4, 24, 16, 0xEDAD4A), C(0, -4, 21, 13, 0x28659F), S4(0, -4, 12, 12, warm),
+        C(-9, 1, 4, 6, light, -32), C(-11, -5, 2, 3, light), C(8, -4, 2, 2, light),
     },
     chocolate_milk = food_def { -- Tier 1 milk-chocolate bottle with softly curved C-handle & rounded plum-cocoa cap.
         -- Rounded right C-handle
