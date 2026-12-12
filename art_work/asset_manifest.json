@@ -49,7 +49,7 @@
       ],
       "fit_route": "Route_B2_v6.5_paired_outline",
       "fitted_json": "art_work/rollout/ant.json",
-      "layer_count": 44,
+      "layer_count": 43,
       "canvas": 100,
       "no_auto_rim": true,
       "metrics": {
@@ -68,12 +68,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "af94089a7bcc410f1d568c280126274f9ffbcaf8",
+        "base_revision": "b4148e473887bc944b26038370d85c88635d7e30",
         "method": "production_lua_calibration",
-        "details": "Original baby mascot concept study: ant. Refit silhouette, facial proportions and highlights in native primitives.",
+        "details": "Original side-profile action concept: ant. Refit silhouette, species-specific poses and expression in native primitives.",
         "legacy_layer_count": 44,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "e4ea2359a5be13d7a41f60b39dccf8d26238f4aaba130d566f9adf32eadedf86"
+        "lua_portrait_sha256": "1746d4fe1daa3b46b96f63ebb20d2ea612d777f7f90ae1f90da79f7dfdfec244"
       }
     },
     "pet.armadillo": {
@@ -90,7 +90,7 @@
       ],
       "fit_route": "Route_B2_v6.5_paired_outline",
       "fitted_json": "art_work/rollout/armadillo.json",
-      "layer_count": 44,
+      "layer_count": 40,
       "canvas": 100,
       "no_auto_rim": true,
       "metrics": {
@@ -109,12 +109,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "8fb8f840279618aba8d6e7a598e4892f2bbbc236",
+        "base_revision": "b4148e473887bc944b26038370d85c88635d7e30",
         "method": "production_lua_calibration",
-        "details": "Separate the curved shell plates. Restore the tail, paired ears, muzzle, short limbs and ivory claws.",
+        "details": "Original side-profile action concept: armadillo. Refit silhouette, species-specific poses and expression in native primitives.",
         "legacy_layer_count": 44,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "b25a9060bd09412ba4023288bc7aab1b5d6770d6e22fb0b92bec69ae8bf94d67"
+        "lua_portrait_sha256": "87fabcdcf2e5572dd198b373cbb2c2141630f7ff389bef04324bb0e72349ed80"
       }
     },
     "pet.badger": {
@@ -151,12 +151,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "4f65bb4b7c2b7b4585900c029c264a5131b0a2b7",
+        "base_revision": "b4148e473887bc944b26038370d85c88635d7e30",
         "method": "production_lua_calibration",
-        "details": "Original baby mascot concept study: badger. Refit silhouette, facial proportions and highlights in native primitives.",
+        "details": "Original side-profile action concept: badger. Refit silhouette, species-specific poses and expression in native primitives.",
         "legacy_layer_count": 44,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "60bd8b99755748f74006e0220d99ec739c3bb478337cfdd422d95e4b03d93cbe"
+        "lua_portrait_sha256": "b58aed57bd6d0ace4c40caf5ebbf02ba4c966995ee3c480ac72d063b9d31408c"
       }
     },
     "pet.beaver": {
@@ -211,7 +211,7 @@
       ],
       "fit_route": "Route_B2_v6.5_paired_outline",
       "fitted_json": "art_work/rollout/bee.json",
-      "layer_count": 36,
+      "layer_count": 31,
       "canvas": 100,
       "no_auto_rim": true,
       "metrics": {
@@ -230,12 +230,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "4f65bb4b7c2b7b4585900c029c264a5131b0a2b7",
+        "base_revision": "b4148e473887bc944b26038370d85c88635d7e30",
         "method": "production_lua_calibration",
-        "details": "Original baby mascot concept study: bee. Refit silhouette, facial proportions and highlights in native primitives.",
-        "legacy_layer_count": 44,
+        "details": "Original side-profile action concept: bee. Refit silhouette, species-specific poses and expression in native primitives.",
+        "legacy_layer_count": 36,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "b7d1ce7712ff99629ddc827524eb0e42b4f6c515a38b8da111f7e94402f270f0"
+        "lua_portrait_sha256": "99cce1c7a41118a3cabe25085647f697df19ce4439c774d890affaa222646c52"
       }
     },
     "pet.bison": {
@@ -320,12 +320,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "af94089a7bcc410f1d568c280126274f9ffbcaf8",
+        "base_revision": "b4148e473887bc944b26038370d85c88635d7e30",
         "method": "production_lua_calibration",
-        "details": "Original baby mascot concept study: blowfish. Refit silhouette, facial proportions and highlights in native primitives.",
+        "details": "Original side-profile action concept: blowfish. Refit silhouette, species-specific poses and expression in native primitives.",
         "legacy_layer_count": 44,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "24e36fb06c656733fefc3476d36d627da95f31a24796fdf83fe0e445cc55089d"
+        "lua_portrait_sha256": "16455f1b2ba133f166accf96dc55d295224b4a396a694e5258d5ced2b57fe47a"
       }
     },
     "pet.boar": {
@@ -503,12 +503,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "af94089a7bcc410f1d568c280126274f9ffbcaf8",
+        "base_revision": "b4148e473887bc944b26038370d85c88635d7e30",
         "method": "production_lua_calibration",
-        "details": "Original baby mascot concept study: cat. Refit silhouette, facial proportions and highlights in native primitives.",
+        "details": "Original side-profile action concept: cat. Refit silhouette, species-specific poses and expression in native primitives.",
         "legacy_layer_count": 44,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "29f53b1bb1846a986acba0610907eac104e80d66f6feccc87c5e50206107f3cc"
+        "lua_portrait_sha256": "a11af3541b58ef12596c8ffc8b1280549189f91dff5963e94892781681146183"
       }
     },
     "token.chick": {
@@ -525,7 +525,7 @@
       ],
       "fit_route": "Route_B2_v6.5_paired_outline",
       "fitted_json": "art_work/rollout/chick.json",
-      "layer_count": 29,
+      "layer_count": 28,
       "canvas": 100,
       "no_auto_rim": true,
       "metrics": {
@@ -544,12 +544,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "4f65bb4b7c2b7b4585900c029c264a5131b0a2b7",
+        "base_revision": "b4148e473887bc944b26038370d85c88635d7e30",
         "method": "production_lua_calibration",
-        "details": "Original baby mascot concept study: chick. Refit silhouette, facial proportions and highlights in native primitives.",
-        "legacy_layer_count": 44,
+        "details": "Original side-profile action concept: chick. Refit silhouette, species-specific poses and expression in native primitives.",
+        "legacy_layer_count": 29,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "3419c7dd922b7ab8c4f787adc1ecbf8d42780e6d209c4fd91ebd2ac9c44aca1f"
+        "lua_portrait_sha256": "ee1f3b82593ecce4fc8c44c6ebcbe4d52166e389a2e7cd52efee653f4a7af3e4"
       }
     },
     "pet.cow": {
@@ -642,12 +642,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "af94089a7bcc410f1d568c280126274f9ffbcaf8",
+        "base_revision": "b4148e473887bc944b26038370d85c88635d7e30",
         "method": "production_lua_calibration",
-        "details": "Original baby mascot concept study: crab. Refit silhouette, facial proportions and highlights in native primitives.",
+        "details": "Original side-profile action concept: crab. Refit silhouette, species-specific poses and expression in native primitives.",
         "legacy_layer_count": 44,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "513f903a0f84cd1058802297bb40b67408fa6663ac2b20528b26e18d681b6aaf"
+        "lua_portrait_sha256": "e9d479228cb17ac732c5ab0cf9dee76f515cf5ffabc7ad6461e8d870d67d6a0b"
       }
     },
     "pet.cricket": {
@@ -690,12 +690,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "4f65bb4b7c2b7b4585900c029c264a5131b0a2b7",
+        "base_revision": "b4148e473887bc944b26038370d85c88635d7e30",
         "method": "production_lua_calibration",
-        "details": "Original baby mascot concept study: cricket. Refit silhouette, facial proportions and highlights in native primitives.",
+        "details": "Original side-profile action concept: cricket. Refit silhouette, species-specific poses and expression in native primitives.",
         "legacy_layer_count": 44,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "4a0d9daded1c762a9c411baca6007ae28ae29e0e1af4ca991abb78710da7db6f"
+        "lua_portrait_sha256": "ea54df4959a6882d9f5961b757acf464a3836d4010b75d31b4f9a3d532e08c0f"
       }
     },
     "pet.crocodile": {
@@ -870,12 +870,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "4f65bb4b7c2b7b4585900c029c264a5131b0a2b7",
+        "base_revision": "b4148e473887bc944b26038370d85c88635d7e30",
         "method": "production_lua_calibration",
-        "details": "Original baby mascot concept study: dodo. Refit silhouette, facial proportions and highlights in native primitives.",
+        "details": "Original side-profile action concept: dodo. Refit silhouette, species-specific poses and expression in native primitives.",
         "legacy_layer_count": 44,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "9df6981dd8801df422f27803acebb84bd5b3f9677e6f145da29ac6ede04aceaf"
+        "lua_portrait_sha256": "2124beb02a8487c1980c169331bd0ab3bf499bff2cd7f24458374f62d2eb9301"
       }
     },
     "pet.dog": {
@@ -919,12 +919,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "4f65bb4b7c2b7b4585900c029c264a5131b0a2b7",
+        "base_revision": "b4148e473887bc944b26038370d85c88635d7e30",
         "method": "production_lua_calibration",
-        "details": "Original baby mascot concept study: dog. Refit silhouette, facial proportions and highlights in native primitives.",
+        "details": "Original side-profile action concept: dog. Refit silhouette, species-specific poses and expression in native primitives.",
         "legacy_layer_count": 44,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "4a995164eaa3c23139ec8149ccca17c917e5f38bdefcabcdc70363d5ac0154f2"
+        "lua_portrait_sha256": "21ff5231455c103b5141d135c2eb49178830d6c3192d8b0e597ef25ff7c6b87e"
       }
     },
     "pet.dolphin": {
@@ -1115,7 +1115,7 @@
       ],
       "fit_route": "Route_B2_v6.5_paired_outline",
       "fitted_json": "art_work/rollout/fish.json",
-      "layer_count": 44,
+      "layer_count": 38,
       "canvas": 100,
       "no_auto_rim": true,
       "metrics": {
@@ -1134,12 +1134,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "4f65bb4b7c2b7b4585900c029c264a5131b0a2b7",
+        "base_revision": "b4148e473887bc944b26038370d85c88635d7e30",
         "method": "production_lua_calibration",
-        "details": "Original baby mascot concept study: fish. Refit silhouette, facial proportions and highlights in native primitives.",
+        "details": "Original side-profile action concept: fish. Refit silhouette, species-specific poses and expression in native primitives.",
         "legacy_layer_count": 44,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "fbe12b1d77eae1fb0431d89e481ac6825e26c7f3610462168770ebe89664f4b4"
+        "lua_portrait_sha256": "eb54db175662b4cf09f8667dd13c781ee6708b685d3092c3794cf2db14f091bb"
       }
     },
     "pet.flamingo": {
@@ -1193,7 +1193,7 @@
       "generator_model": "gemini-3.1-flash-image",
       "fit_route": "Route_B2_v7.0_paired_outline_anchored",
       "fitted_json": "art_work/rollout/fly.json",
-      "layer_count": 44,
+      "layer_count": 35,
       "canvas": 100,
       "no_auto_rim": true,
       "metrics": {
@@ -1223,12 +1223,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "af94089a7bcc410f1d568c280126274f9ffbcaf8",
+        "base_revision": "b4148e473887bc944b26038370d85c88635d7e30",
         "method": "production_lua_calibration",
-        "details": "Original baby mascot concept study: fly. Refit silhouette, facial proportions and highlights in native primitives.",
+        "details": "Original side-profile action concept: fly. Refit silhouette, species-specific poses and expression in native primitives.",
         "legacy_layer_count": 44,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "adbaff43e32d3dc729a9cc06957ea98f128707965e5b36dccb4da0bab63c06f9"
+        "lua_portrait_sha256": "dec04e8a3fcc24bbc70cfedbdffa91085955d1983bcb1cb4093e35129c851f72"
       }
     },
     "pet.giraffe": {
@@ -1403,12 +1403,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "4f65bb4b7c2b7b4585900c029c264a5131b0a2b7",
+        "base_revision": "b4148e473887bc944b26038370d85c88635d7e30",
         "method": "production_lua_calibration",
-        "details": "Original baby mascot concept study: hippo. Refit silhouette, facial proportions and highlights in native primitives.",
+        "details": "Original side-profile action concept: hippo. Refit silhouette, species-specific poses and expression in native primitives.",
         "legacy_layer_count": 44,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "1578c1fb9ff7a9877ee6c0c3c46a8bba448752a6ca40e22d411413c1ca496be4"
+        "lua_portrait_sha256": "27f4a0c6f92ffe70675f7e2a72f2ee7781ac910fcead38fc524e28ee017682c5"
       }
     },
     "pet.horse": {
@@ -2302,7 +2302,7 @@
       ],
       "fit_route": "Route_B2_v6.5_paired_outline",
       "fitted_json": "art_work/rollout/seal.json",
-      "layer_count": 44,
+      "layer_count": 37,
       "canvas": 100,
       "no_auto_rim": true,
       "metrics": {
@@ -2321,12 +2321,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "8fb8f840279618aba8d6e7a598e4892f2bbbc236",
+        "base_revision": "b4148e473887bc944b26038370d85c88635d7e30",
         "method": "production_lua_calibration",
-        "details": "Connect the tail flippers to the body. Shape a pale bib, a rounded muzzle, a double smile and two whiskers on each side.",
+        "details": "Original side-profile action concept: seal. Refit silhouette, species-specific poses and expression in native primitives.",
         "legacy_layer_count": 44,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "b7343b881b75fcc0b41816e53f1ce22d502f8752107915e3c2a7eed2aa47d043"
+        "lua_portrait_sha256": "cc82fdb53bfb2f6ac7ed83b16af62a63613ab70ba104a4a90753a3e4c05d7055"
       }
     },
     "pet.shark": {
@@ -2339,7 +2339,7 @@
       "generator_model": "gemini-3.1-flash-image",
       "fit_route": "Route_B2_v7.0_paired_outline_anchored",
       "fitted_json": "art_work/rollout/shark.json",
-      "layer_count": 44,
+      "layer_count": 30,
       "canvas": 100,
       "no_auto_rim": true,
       "metrics": {
@@ -2369,12 +2369,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "base_revision": "b4148e473887bc944b26038370d85c88635d7e30",
         "method": "production_lua_calibration",
-        "details": "Define the dorsal and paired fins, reopen the mouth and place bright triangular teeth below a single lively eye.",
+        "details": "Original side-profile action concept: shark. Refit silhouette, species-specific poses and expression in native primitives.",
         "legacy_layer_count": 44,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "1a853e35bf11ccc452171af04c695908a46082a287f57a8ec9bcd9e039ebcdbc"
+        "lua_portrait_sha256": "ac634375be1bfb0d265d23d419b8c3a9a93d2c28dfb031eac80082d7f7bd99f8"
       }
     },
     "pet.sheep": {
@@ -2483,7 +2483,7 @@
       ],
       "fit_route": "Route_B2_v6.5_paired_outline",
       "fitted_json": "art_work/rollout/sloth.json",
-      "layer_count": 44,
+      "layer_count": 40,
       "canvas": 100,
       "no_auto_rim": true,
       "metrics": {
@@ -2502,12 +2502,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "4f65bb4b7c2b7b4585900c029c264a5131b0a2b7",
+        "base_revision": "b4148e473887bc944b26038370d85c88635d7e30",
         "method": "production_lua_calibration",
-        "details": "Original baby mascot concept study: sloth. Refit silhouette, facial proportions and highlights in native primitives.",
+        "details": "Original side-profile action concept: sloth. Refit silhouette, species-specific poses and expression in native primitives.",
         "legacy_layer_count": 44,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "f5c6f56e37494fb0d3e2a519d9d48cb1d61290af92666317ce7097c67a92258b"
+        "lua_portrait_sha256": "d566c1361951d65fb8ca9c136a31a5d99ee2486be1780a3ccc1574214e2b47d6"
       }
     },
     "pet.snail": {
@@ -2859,7 +2859,7 @@
       ],
       "fit_route": "Route_B2_v6.5_paired_outline",
       "fitted_json": "art_work/rollout/turtle.json",
-      "layer_count": 44,
+      "layer_count": 39,
       "canvas": 100,
       "no_auto_rim": true,
       "metrics": {
@@ -2878,12 +2878,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "af94089a7bcc410f1d568c280126274f9ffbcaf8",
+        "base_revision": "b4148e473887bc944b26038370d85c88635d7e30",
         "method": "production_lua_calibration",
-        "details": "Original baby mascot concept study: turtle. Refit silhouette, facial proportions and highlights in native primitives.",
+        "details": "Original side-profile action concept: turtle. Refit silhouette, species-specific poses and expression in native primitives.",
         "legacy_layer_count": 44,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "ec5ff8b6ad50c71482b51defa1b0550cfc2f1f97151d79da59894d4b81377381"
+        "lua_portrait_sha256": "3ec414d54abad90cf8e15b9b4b240fbe7fdd3361b6570e3611d7b64f9448d058"
       }
     },
     "pet.whale": {
@@ -2997,7 +2997,7 @@
       ],
       "fit_route": "Route_B2_v6.5_paired_outline",
       "fitted_json": "art_work/rollout/worm.json",
-      "layer_count": 44,
+      "layer_count": 37,
       "canvas": 100,
       "no_auto_rim": true,
       "metrics": {
@@ -3016,12 +3016,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "af94089a7bcc410f1d568c280126274f9ffbcaf8",
+        "base_revision": "b4148e473887bc944b26038370d85c88635d7e30",
         "method": "production_lua_calibration",
-        "details": "Original baby mascot concept study: worm. Refit silhouette, facial proportions and highlights in native primitives.",
+        "details": "Original side-profile action concept: worm. Refit silhouette, species-specific poses and expression in native primitives.",
         "legacy_layer_count": 44,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "804979491cf5553034f1144218d21a79a627ca4a02f2caa11c9ea8403bf826e3"
+        "lua_portrait_sha256": "8afc41f0c0851b232744576b3a7a074b9e9f84c60cbd3c6d5c032b37f0bc7b82"
       }
     },
     "token.zombie_cricket": {
