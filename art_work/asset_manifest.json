@@ -105,7 +105,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "8fb8f840279618aba8d6e7a598e4892f2bbbc236",
+        "method": "production_lua_calibration",
+        "details": "Separate the curved shell plates. Restore the tail, paired ears, muzzle, short limbs and ivory claws.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "b25a9060bd09412ba4023288bc7aab1b5d6770d6e22fb0b92bec69ae8bf94d67"
+      }
     },
     "pet.badger": {
       "id": "badger",
@@ -2242,7 +2252,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "8fb8f840279618aba8d6e7a598e4892f2bbbc236",
+        "method": "production_lua_calibration",
+        "details": "Connect the tail flippers to the body. Shape a pale bib, a rounded muzzle, a double smile and two whiskers on each side.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "b7343b881b75fcc0b41816e53f1ce22d502f8752107915e3c2a7eed2aa47d043"
+      }
     },
     "pet.shark": {
       "id": "shark",
