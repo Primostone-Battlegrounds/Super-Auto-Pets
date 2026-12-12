@@ -295,7 +295,8 @@ local function purchase(self, index, position, reward, combine)
         return nil, "invalid_position"
     end
     local def = definition(self, item.id)
-    local atk, hp = clamp(def.attack + self.shop_buff_atk), clamp(def.health + self.shop_buff_hp)
+    local atk = clamp(def.attack + self.shop_buff_atk)
+    local hp = clamp(def.health + self.shop_buff_hp + (item.health_bonus or 0))
     if reward then table.remove(shelf, index) else shelf[index] = false end
     self.gold = self.gold - item.cost
     if combine then
