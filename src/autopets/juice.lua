@@ -878,62 +878,27 @@ local function attack_pose(p, c, t, width, cfg)
         end
         return
     end
+    -- Legacy split recoil. All comfortable attacks returned through unified_back above.
     local hs_end = c.hitstopEnd or cfg.hitstopEnd
     local isx, isy = impact_squash(c, cfg)
-    local w = c.weight or 1
-    local comfort = cfg.traumaShake == true
-    local heavy = comfort and (c.heavy or w >= 3)
-    local med = comfort and (not heavy) and w == 2
-    local pull = heavy and 18 or (med and 14 or (comfort and 10 or 11))
-    local impact_rot = heavy and 14 or (med and 12 or (comfort and 10 or 6))
-    local lunge_rot = comfort and impact_rot or 11
-    local recoil_dx = heavy and -14 or (med and -10 or -6)
     if t < cfg.windup then
         local u = (t / cfg.windup) ^ 2
-        local lean = heavy and -13 or (med and -10 or -8)
-        local sq = heavy and .14 or (med and .12 or .10)
-        p.dx, p.dy, p.scaleX, p.scaleY, p.rotZ = -pull * d * u, (heavy and 6 or 3.5) * u, 1 - sq * u, 1 + sq * u, lean * d * u
+        p.dx, p.dy, p.scaleX, p.scaleY, p.rotZ = -11 * d * u, 3.5 * u, 1 - .1 * u, 1 + .1 * u, -8 * d * u
     elseif t < cfg.lungeEnd then
-        local lu = (t - cfg.windup) / (cfg.lungeEnd - cfg.windup)
-        local u = comfort and (lu ^ 2.15) or ease_io(lu)
-        local lean = heavy and -13 or (med and -10 or -8)
-        local sq = heavy and .14 or (med and .12 or .10)
-        p.dx, p.dy = lerp(-pull * d, dx, u), (heavy and 6 or 3.5) * (1 - u)
-        p.scaleX, p.scaleY = lerp(1 - sq, heavy and 1.26 or (med and 1.19 or 1.14), u), lerp(1 + sq, heavy and .76 or (med and .83 or .88), u)
-        p.rotZ = lerp(lean * d, lunge_rot * d, u)
-        if not comfort then
-            p.trail = {x = c.x + p.dx - 26 * d, y = 44 + p.dy, w = 52, h = 9, dir = d, alpha = .68, color = "#FFD76B", shape = 106025}
-        elseif lu >= 0.42 then
-            local self_atk = c.selfAtk or 0
-            local heavy_self = self_atk >= 8 or (c.selfAtk == nil and heavy)
-            local med_self = (not heavy_self) and (self_atk >= 4 or (c.selfAtk == nil and med))
-            local vel = (lu - 0.42) / 0.58
-            local env = math.sin(math.max(0, math.min(1, vel)) * math.pi)
-            local tw = (heavy_self and 62 or (med_self and 50 or 42)) * (0.65 + 0.35 * vel)
-            local th = heavy_self and 10 or (med_self and 8 or 7)
-            local tcol = heavy_self and "#FF6E40" or (med_self and "#FFBE47" or "#FFE07D")
-            local t_alpha = (heavy_self and 0.58 or (med_self and 0.48 or 0.40)) * env
-            if t_alpha > 0.05 then
-                p.trail = {x = c.x + p.dx - 32 * d, y = 44 + p.dy, w = tw, h = th, dir = d, alpha = t_alpha,
-                    color = tcol, priority = self_atk, shape = 106025}
-            end
-        end
+        local u = ease_io((t - cfg.windup) / (cfg.lungeEnd - cfg.windup))
+        p.dx, p.dy = lerp(-11 * d, dx, u), 3.5 * (1 - u)
+        p.scaleX, p.scaleY, p.rotZ = lerp(.90, 1.14, u), lerp(1.10, .88, u), lerp(-8 * d, 11 * d, u)
+        p.trail = {x = c.x + p.dx - 26 * d, y = 44 + p.dy, w = 52, h = 9, dir = d, alpha = .68, color = "#FFD76B", shape = 106025}
     elseif t < hs_end then
-        local shudder = 0
-        local hs_age = t - cfg.lungeEnd
-        if heavy and hs_age >= 22 and (hs_end - t) > 12 then
-            shudder = 2.0 * math.sin((hs_age - 22) * 0.42) * d
-        end
-        p.dx, p.dy, p.scaleX, p.scaleY, p.rotZ, p.hitstop = dx + shudder, heavy and -3 or -1.5, isx, isy, impact_rot * d, true
+        p.dx, p.dy, p.scaleX, p.scaleY, p.rotZ, p.hitstop = dx, -1.5, isx, isy, 6 * d, true
     elseif c.lethalLaunchAt then return
     elseif t < cfg.recoilEnd then
         local u = ease(fraction(t - hs_end, cfg.recoilEnd - hs_end))
-        p.dx, p.dy = lerp(dx, recoil_dx * d, u), lerp(heavy and -3 or -1.5, heavy and 5 or 2, math.sin(u * math.pi))
-        p.scaleX, p.scaleY = lerp(isx, heavy and .90 or .94, u), lerp(isy, heavy and 1.12 or 1.07, u)
-        p.rotZ = lerp(impact_rot * d, (heavy and -7 or -4) * d, u)
+        p.dx, p.dy = lerp(dx, -6 * d, u), lerp(-1.5, 2, math.sin(u * math.pi))
+        p.scaleX, p.scaleY, p.rotZ = lerp(isx, .94, u), lerp(isy, 1.07, u), lerp(6 * d, -4 * d, u)
     elseif t < cfg.settleEnd then
         local u = 1 - smooth(fraction(t - cfg.recoilEnd, cfg.settleEnd - cfg.recoilEnd))
-        p.dx, p.dy, p.scaleX, p.scaleY, p.rotZ = recoil_dx * d * u, 0, 1 - (heavy and .10 or .06) * u, 1 + (heavy and .12 or .07) * u, (heavy and -7 or -4) * d * u
+        p.dx, p.dy, p.scaleX, p.scaleY, p.rotZ = -6 * d * u, 0, 1 - .06 * u, 1 + .07 * u, -4 * d * u
     end
 end
 local function knockback_pose(p, kb, age, width, cfg)
@@ -1309,6 +1274,20 @@ local function popups(f, pending, cfg)
         end
     end
 end
+-- Commits, beat ends and event ends are monotonic, including tied zero-duration events.
+local function through(rows, key, time, limit)
+    local lo, hi = 0, #rows
+    while lo < hi do
+        local mid = math.floor((lo + hi + 1) / 2)
+        local row = rows[mid]
+        if row[key] <= time and (not limit or row.seq <= limit) then lo = mid else hi = mid - 1 end
+    end
+    return lo
+end
+
+local function flight_due(kb, clock, limit)
+    return not limit or kb.launchMs < clock or kb.seq <= limit
+end
 local function sample(plan, t, opts, limit, previous, anchors, splash_overflow)
     local cfg = plan.cfg or PACES.legacy
     local f = {cursorSeq = 0, board = plan.openingBoard, poses = {}, shake = {x = 0, y = 0}, frontAlpha = 0,
@@ -1317,12 +1296,16 @@ local function sample(plan, t, opts, limit, previous, anchors, splash_overflow)
     local width = (opts and opts.portraitWidth) or 66
     local no_shake = opts and (opts.reduceMotion or opts.screen_shake == false)
     local reduce_flash = opts and (opts.reduceFlash == true or (opts.reduceFlash == nil and opts.reduceMotion == true)) or false
-    for _, c in ipairs(plan.commits) do
-        if c.atMs > t or (limit and c.seq > limit) then break end
+    f.commitIndex = through(plan.commits, "atMs", t, limit)
+    local c = plan.commits[f.commitIndex]
+    if c then
         f.cursorSeq, f.board, f.event, f.eventMeta = c.seq, c.board, c.event, c.meta
-        if not (c.meta and c.meta.noop) then
-            f.displayEvent, f.displayMeta = c.event, c.meta
+        local i, display = f.commitIndex, c
+        while display and display.meta and display.meta.noop do
+            i = i - 1
+            display = plan.commits[i]
         end
+        if display then f.displayEvent, f.displayMeta = display.event, display.meta end
         local outcome, result = c.event.outcome, results[c.event.outcome]
         if result and c.event.type == "result" then
             local age = limit and cfg.resDur or t - c.atMs
@@ -1333,12 +1316,12 @@ local function sample(plan, t, opts, limit, previous, anchors, splash_overflow)
     end
     local present = index(f.board)
     for uid in pairs(present) do f.poses[uid] = pose() end
-    if limit then return f end
+    if limit and not previous then return f end
     local queued_splashes = splash_overflow and #splash_overflow or 0
     for _, kb in ipairs(plan.knockbacks or {}) do
         local anchored = anchors and anchors[kb.uid]
         local age = anchored and ((anchors._vclock or t) - anchored) or (t - kb.launchMs)
-        if age >= 0 and age < kb.flyDur then
+        if age >= 0 and age < kb.flyDur and flight_due(kb, t, limit) then
             active_kb[kb.uid] = true
             local p = f.poses[kb.uid]
             if not p then
@@ -1357,51 +1340,52 @@ local function sample(plan, t, opts, limit, previous, anchors, splash_overflow)
             p.dx, p.alpha, p.knockback, p.offscreen = out_dir * M.KNOCKBACK_EXIT_X - present[kb.uid].x, 0, true, true
         end
     end
+    if limit then return f end
     local pop_win = plan.popupDur or cfg.popupDur
     local trauma, trauma_dir, trauma_age, trauma_best_rem = 0, 1, 0, 0
     local trauma_seen_at = nil
-    for _, beat in ipairs(plan.beats) do
+    local past = through(plan.beats, "endMs", math.min(t - pop_win, previous or t))
+    for i = past + 1, #plan.beats do
+        local beat = plan.beats[i]
         if beat.startMs > t then break end
-        if beat.endMs + pop_win > t or (previous and beat.endMs > previous) then
-            for _, c in ipairs(beat.cues) do
-                local age = t - c.atMs
-                local bd = (c.kind == "impact" and c.heavy and cfg.heavyBurstDur) or cfg.burstDur
-                local flash = c.kind == "damage" and cfg.flashDur or c.kind == "impact" and bd or c.kind == "summon" and cfg.sum1
-                local carry = flash and previous and previous < c.atMs and age >= flash
-                if c.kind == "popup" and c.x and not f.result and age >= 0 and age < c.durMs then
-                    local key = c.x .. ":" .. (c.uid or "") .. ":" .. c.label .. (c.text and c.value == nil and c.text or "")
-                    local last = merged[key]
-                    if type(c.value) == "number" and last and c.atMs - last.atMs <= 100 then
-                        last.value, last.age, last.atMs = last.value + c.value, age, c.atMs
-                    else
-                        local p = {}; for field, v in pairs(c) do p[field] = v end
-                        p.age, p.order, merged[key] = age, #pending + 1, p; append(pending, p)
-                    end
-                elseif age >= 0 and (age < c.durMs or carry) then
-                    local at = carry and c.kind ~= "summon" and 0 or age
-                    effect(f, c, at, width, present, carry, active_atk, active_kb, cfg, reduce_flash,
-                        splash_overflow, previous)
-                    if not no_shake and (c.kind == "impact" or (c.kind == "damage" and (c.value or 0) > 0)) then
-                        local direction = c.targetX and (c.kind == "impact" and sign(c.targetX - c.x) or sign((c.x or 0) - c.targetX))
-                            or (c.side == "player" and -1 or 1)
-                        if cfg.traumaShake then
-                            -- Avoid double-counting impact + its same-millisecond paired damage(s).
-                            local bucket = c.atMs
-                            if c.kind == "impact" or trauma_seen_at ~= bucket then
-                                local base = TRAUMA_BY_WEIGHT[c.weight or 2] or TRAUMA_BY_WEIGHT[2]
-                                local rem = math.max(0, base - TRAUMA_DECAY * (age / 1000))
-                                if rem > 0 then
-                                    if c.kind == "impact" then trauma_seen_at = bucket end
-                                    trauma = math.min(1, trauma + rem)
-                                    if rem >= trauma_best_rem then
-                                        trauma_best_rem, trauma_dir, trauma_age = rem, direction ~= 0 and direction or 1, age
-                                    end
+        for _, c in ipairs(beat.cues) do
+            local age = t - c.atMs
+            local bd = (c.kind == "impact" and c.heavy and cfg.heavyBurstDur) or cfg.burstDur
+            local flash = c.kind == "damage" and cfg.flashDur or c.kind == "impact" and bd or c.kind == "summon" and cfg.sum1
+            local carry = flash and previous and previous < c.atMs and age >= flash
+            if c.kind == "popup" and c.x and not f.result and age >= 0 and age < c.durMs then
+                local key = c.x .. ":" .. (c.uid or "") .. ":" .. c.label .. (c.text and c.value == nil and c.text or "")
+                local last = merged[key]
+                if type(c.value) == "number" and last and c.atMs - last.atMs <= 100 then
+                    last.value, last.age, last.atMs = last.value + c.value, age, c.atMs
+                else
+                    local p = {}; for field, v in pairs(c) do p[field] = v end
+                    p.age, p.order, merged[key] = age, #pending + 1, p; append(pending, p)
+                end
+            elseif age >= 0 and (age < c.durMs or carry) then
+                local at = carry and c.kind ~= "summon" and 0 or age
+                effect(f, c, at, width, present, carry, active_atk, active_kb, cfg, reduce_flash,
+                    splash_overflow, previous)
+                if not no_shake and (c.kind == "impact" or (c.kind == "damage" and (c.value or 0) > 0)) then
+                    local direction = c.targetX and (c.kind == "impact" and sign(c.targetX - c.x) or sign((c.x or 0) - c.targetX))
+                        or (c.side == "player" and -1 or 1)
+                    if cfg.traumaShake then
+                        -- Avoid double-counting impact + its same-millisecond paired damage(s).
+                        local bucket = c.atMs
+                        if c.kind == "impact" or trauma_seen_at ~= bucket then
+                            local base = TRAUMA_BY_WEIGHT[c.weight or 2] or TRAUMA_BY_WEIGHT[2]
+                            local rem = math.max(0, base - TRAUMA_DECAY * (age / 1000))
+                            if rem > 0 then
+                                if c.kind == "impact" then trauma_seen_at = bucket end
+                                trauma = math.min(1, trauma + rem)
+                                if rem >= trauma_best_rem then
+                                    trauma_best_rem, trauma_dir, trauma_age = rem, direction ~= 0 and direction or 1, age
                                 end
                             end
-                        elseif age < cfg.shakeDur then
-                            local w = (waves[c.weight or 2] or waves[2])[math.floor(age / cfg.shakeStep) + 1]
-                            if math.abs(w[1]) > math.abs(f.shake.x) then f.shake.x, f.shake.y = w[1] * direction, w[2] end
                         end
+                    elseif age < cfg.shakeDur then
+                        local w = (waves[c.weight or 2] or waves[2])[math.floor(age / cfg.shakeStep) + 1]
+                        if math.abs(w[1]) > math.abs(f.shake.x) then f.shake.x, f.shake.y = w[1] * direction, w[2] end
                     end
                 end
             end
@@ -1438,10 +1422,12 @@ local function flight_origin(kb, origin, previous, clock, vclock, dt, stopped)
     return origin
 end
 
-local function update_flight_anchors(knockbacks, anchors, previous, clock, vclock, dt, stopped)
+local function update_flight_anchors(knockbacks, anchors, previous, clock, vclock, dt, stopped, limit)
     if dt <= 0 then return end
     for _, kb in ipairs(knockbacks or {}) do
-        anchors[kb.uid] = flight_origin(kb, anchors[kb.uid], previous, clock, vclock, dt, stopped)
+        if flight_due(kb, clock, limit) then
+            anchors[kb.uid] = flight_origin(kb, anchors[kb.uid], previous, clock, vclock, dt, stopped)
+        end
     end
 end
 
@@ -1456,24 +1442,24 @@ function M.player(plan, opts)
         if kb.finishMs and kb.finishMs > max_clock then max_clock = kb.finishMs end
     end
     local frame = sample(plan, 0, opts, 0)
-    local function sync_position(seq)
-        position = 0
-        while plan.commits[position + 1] and plan.commits[position + 1].seq <= seq do
-            position = position + 1
-        end
-    end
+    local held_seq
     local function render(limit, previous)
         anchors._vclock = vclock
         frame = sample(plan, clock, opts, limit, previous, anchors, previous and splash_overflow)
         if limit or clock >= max_clock then splash_overflow = {} end
-        sync_position(frame.cursorSeq)
+        position, held_seq = frame.commitIndex, limit
         return frame
     end
-    local function play(skip)
+    local function sound_due(limit)
+        local s = plan.sounds[next_sound]
+        return s and s.atMs <= clock and (not limit or s.seq <= limit)
+    end
+    local function play(skip, limit)
         due = {}
+        if not sound_due(limit) then return end
         local best, confirmed, batch = nil, {}, {}
         local req_best = {}
-        while plan.sounds[next_sound] and plan.sounds[next_sound].atMs <= clock do
+        while sound_due(limit) do
             local s = plan.sounds[next_sound]; next_sound = next_sound + 1
             local h, battle = M.SOUND_HOOKS[s.soundKey], s.battleId or plan
             if h then
@@ -1541,12 +1527,8 @@ function M.player(plan, opts)
         end
     end
     local function next_boundary_end_after(t_ms)
-        for i = 1, #boundaries do
-            if boundaries[i].endMs > t_ms + 1e-6 then
-                return boundaries[i].endMs, i
-            end
-        end
-        return nil, nil
+        local i = through(boundaries, "endMs", t_ms + 1e-6) + 1
+        if boundaries[i] then return boundaries[i].endMs, i end
     end
     function p.active_sound() return active end
     function p.due_sounds()
@@ -1560,18 +1542,12 @@ function M.player(plan, opts)
     function p.event_boundaries() return boundaries end
     function p.stop_at_ms() return stop_at_ms end
     function p.get_event_stop() return stop_at_ms, pending_stop_at_ms end
-    function p.current_event_index()
-        local idx = 0
-        for i = 1, #boundaries do
-            if clock + 1e-6 >= boundaries[i].endMs then idx = i else break end
-        end
-        return idx
-    end
+    function p.current_event_index() return through(boundaries, "endMs", clock + 1e-6) end
     function p.has_active_knockbacks()
         for _, kb in ipairs(plan.knockbacks or {}) do
             local anchored = anchors[kb.uid]
             local age = anchored and (vclock - anchored) or (clock - kb.launchMs)
-            if age >= 0 and age < kb.flyDur then return true end
+            if age >= 0 and age < kb.flyDur and flight_due(kb, clock, held_seq) then return true end
         end
         return false
     end
@@ -1626,13 +1602,14 @@ function M.player(plan, opts)
         local idx = math.max(0, math.min(#boundaries, math.floor(tonumber(b or a) or 0)))
         paused, active, due, heard_impact, anchors, splash_overflow = true, nil, {}, nil, {}, {}
         stop_at_ms, pending_stop_at_ms = nil, nil
+        last, due_last = {}, {}
         if idx == 0 or not boundaries[idx] then
             clock, vclock, next_sound = 0, 0, 1
             return render(0)
         end
         local ev = boundaries[idx]
         clock, vclock, next_sound = ev.endMs, ev.endMs, 1
-        while plan.sounds[next_sound] and plan.sounds[next_sound].atMs <= clock do next_sound = next_sound + 1 end
+        while sound_due(ev.endSeq) do next_sound = next_sound + 1 end
         return render(ev.endSeq)
     end
     function p.rewind_event()
@@ -1650,7 +1627,7 @@ function M.player(plan, opts)
         stop_at_ms, pending_stop_at_ms = nil, nil
         position = math.max(0, math.min(#plan.commits, position + offset))
         local c = plan.commits[position]; clock, vclock, next_sound = c and c.atMs or 0, c and c.atMs or 0, 1
-        while c and plan.sounds[next_sound] and plan.sounds[next_sound].atMs <= clock do next_sound = next_sound + 1 end
+        while c and sound_due(c.seq) do next_sound = next_sound + 1 end
         return render(c and c.seq or 0)
     end
     p.step_next, p.step_prev = function() return step(1) end, function() return step(-1) end
@@ -1677,9 +1654,12 @@ function M.player(plan, opts)
             if next_clock > clock then step_ms = next_clock - clock end
         end
         clock, vclock = next_clock, vclock + step_ms
-        update_flight_anchors(plan.knockbacks, anchors, previous, clock, vclock, dt, hit_stop)
-        play(false)
-        local out = render(nil, previous)
+        -- The next cast, summon or result often begins on the exact stop timestamp.
+        local boundary = hit_stop and boundaries[p.current_event_index()]
+        local limit = boundary and boundary.endMs == clock and boundary.endSeq or nil
+        update_flight_anchors(plan.knockbacks, anchors, previous, clock, vclock, dt, hit_stop, limit)
+        play(false, limit)
+        local out = render(limit, previous)
         if hit_stop and not p.has_active_knockbacks() then
             paused, active, stop_at_ms, pending_stop_at_ms = true, nil, nil, nil
         end
