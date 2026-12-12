@@ -369,7 +369,7 @@ function M.tick_juice(stage, pool, vm, dt)
     if not M.has_active_juice() then return nil end
     local st, use_vm = stage or last_stage, vm or last_vm
     local shop_vm = use_vm and use_vm.shop or nil
-    local frame, touched = sj.update(dt or 0), {}
+    local frame = sj.update(dt or 0)
     local no_flash = coach_reduce_flash(use_vm)
     local g_dx, best_ptxt, best_pcol, best_palpha, best_py = 0, nil, nil, 0, 0
     for slot_key, pose in pairs(frame.slots) do
@@ -399,15 +399,17 @@ function M.tick_juice(stage, pool, vm, dt)
                 opacity = pose.alpha or 1, mirrored = false, visible = true,
             })
             if st then apply_slot_glow(st, use_vm, shop_vm, bucket, idx, pose.glowColor, pose.glowAlpha or 0) end
-            dirty_slots[slot_key] = {tag = tag, is_ghost = is_ghost, bucket = bucket, idx = idx}
-            touched[slot_key] = true
+            local info = dirty_slots[slot_key]
+            if not info or info.tag ~= tag or info.is_ghost ~= is_ghost then
+                dirty_slots[slot_key] = {tag = tag, is_ghost = is_ghost, bucket = bucket, idx = idx}
+            end
         end
         if pose.popupColor and (pose.popupAlpha or 0) > best_palpha then
             best_ptxt, best_pcol, best_palpha, best_py = pose.popupText, pose.popupColor, pose.popupAlpha, pose.popupY or 0
         end
     end
     for slot_key, info in pairs(dirty_slots) do
-        if not touched[slot_key] then
+        if not frame.slots[slot_key] then
             reset_pool_tag(pool, info.tag, info.is_ghost)
             if info.is_ghost then ghost_placed[info.tag] = nil end
             if st then apply_slot_glow(st, use_vm, shop_vm, info.bucket, info.idx, nil, 0) end

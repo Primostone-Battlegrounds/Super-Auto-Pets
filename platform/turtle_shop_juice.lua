@@ -377,18 +377,19 @@ function M.new(opts)
     end
 
     local function prune()
-        local keep, alive = {}, {}
-        for i = 1, #state.tracks do
-            local tr = state.tracks[i]
+        -- add_track replaces the previous track at the same physical slot.
+        -- Compact in place so each expired track also retires its own ghost.
+        local tracks, kept = state.tracks, 0
+        for i = 1, #tracks do
+            local tr = tracks[i]
             if state.clock < tr.startMs + tr.durMs then
-                keep[#keep + 1] = tr
-                alive[tr.slot] = true
+                kept = kept + 1
+                if kept ~= i then tracks[kept] = tr end
+            else
+                state.ghosts[tr.slot] = nil
             end
         end
-        state.tracks = keep
-        for sk in pairs(state.ghosts) do
-            if not alive[sk] then state.ghosts[sk] = nil end
-        end
+        for i = #tracks, kept + 1, -1 do tracks[i] = nil end
     end
 
     function api.push(a, b)
