@@ -861,7 +861,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "method": "production_lua_calibration",
+        "details": "Rejoin both flukes and the curved trunk and articulate the dorsal fin, paired flippers, beak and eye.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "6255386e9139ad840ebe6db75746734e99f55dd973ac1d34e99572e45b8ada06"
+      }
     },
     "pet.dragon": {
       "id": "dragon",
@@ -1860,7 +1870,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "method": "production_lua_calibration",
+        "details": "Round the seated haunch, pair the upright ears, curl the paws and add a heart nose with a split smile.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "d2ae9438cb142df4bc957f8debbed63bddf8db303cb4cfd12c00fe0c8177a841"
+      }
     },
     "token.ram": {
       "id": "ram",
