@@ -1294,7 +1294,17 @@
       "fitter_version": "v7.0_anchored_paired_outline",
       "fitter_sha256": "f7686e4cc4b7620c785b810932ae2b2c1c6164938e84c3fb4e13bbeb78832ab7",
       "qa_pass": true,
-      "qa_flags": []
+      "qa_flags": [],
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "af94089a7bcc410f1d568c280126274f9ffbcaf8",
+        "method": "production_lua_calibration",
+        "details": "Round the forearms, separate the finger tips and carry the silver shoulder highlight onto the back.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "45ad6e85bcff4ce9bdb7f54ce12831056b111aa336733b7ba1ab16ccf1a2e173"
+      }
     },
     "pet.hedgehog": {
       "id": "hedgehog",
@@ -1707,6 +1717,16 @@
           "legacy_layer_count": 44,
           "historical_metrics_apply_to_base_only": true,
           "lua_portrait_sha256": "8a8887d6313c5bc0689490bd59a443d5a5263de5fc4f520ba09401c500b45a4d"
+        },
+        "production_adjustment": {
+          "work_item": "TASK-76",
+          "defect": "native_silhouette_and_expression",
+          "base_revision": "af94089a7bcc410f1d568c280126274f9ffbcaf8",
+          "method": "production_lua_calibration",
+          "details": "Restore the short right mouth stroke at shop scale with two solid layers, retaining the anchored crown, ears, nose and eyes.",
+          "legacy_layer_count": 44,
+          "historical_metrics_apply_to_base_only": true,
+          "lua_portrait_sha256": "2df71bc11291d8def8cad8573503b1eabe044e8009cd71d1b9c91f4abbe3d60e"
         }
       },
       "anchor_file": "art_work/anchors/otter.json",
@@ -1882,11 +1902,21 @@
       "qa_pass": true,
       "qa_flags": [],
       "calibration": {
-        "work_item": "TASK-67",
-        "defect": "ART-02",
-        "base_revision": "3adc427fae06a113948a26f6edf7368146ccc432",
-        "method": "master_guided_layer_calibration",
-        "base_fitted_json_sha256": "181ab9a59ba941393d2e23fde046651c1c0686be8f7913e8d87a341a662fe202"
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "af94089a7bcc410f1d568c280126274f9ffbcaf8",
+        "method": "production_lua_calibration",
+        "details": "Close the bill and feet outlines, separate the flippers and add warm highlights.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "5d7a0b65e2174579182b0f9c4e0dcc30015f928be73dc18219639adbc99825b8",
+        "previous_calibration": {
+          "work_item": "TASK-67",
+          "defect": "ART-02",
+          "base_revision": "3adc427fae06a113948a26f6edf7368146ccc432",
+          "method": "master_guided_layer_calibration",
+          "base_fitted_json_sha256": "181ab9a59ba941393d2e23fde046651c1c0686be8f7913e8d87a341a662fe202"
+        }
       }
     },
     "pet.pig": {
@@ -1918,7 +1948,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "af94089a7bcc410f1d568c280126274f9ffbcaf8",
+        "method": "production_lua_calibration",
+        "details": "Separate four dark hooves, fold the far ear and turn the tail back into a tight curl.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "d39bb305e3d646be13646cd85c47c38488d19a4db6789cd48e0c55f4ac8202a6"
+      }
     },
     "pet.pigeon": {
       "id": "pigeon",
@@ -2524,13 +2564,23 @@
       "review_status": "m2_visual_verified_keep",
       "fitted_json_sha256": null,
       "calibration": {
-        "work_item": "TASK-67",
-        "defect": "ART-04",
-        "base_revision": "3adc427fae06a113948a26f6edf7368146ccc432",
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "af94089a7bcc410f1d568c280126274f9ffbcaf8",
         "method": "production_lua_calibration",
+        "details": "Separate the coils, close the belly contour and finish the forked tongue.",
         "legacy_layer_count": 44,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "a01d798c690b21130784accb8324f593b3560135a1f549096611bd2cbad6db19"
+        "lua_portrait_sha256": "a101265518a9e2137503cc48741c8770484fc763ed42b121c115bf10cec0d4ea",
+        "previous_calibration": {
+          "work_item": "TASK-67",
+          "defect": "ART-04",
+          "base_revision": "3adc427fae06a113948a26f6edf7368146ccc432",
+          "method": "production_lua_calibration",
+          "legacy_layer_count": 44,
+          "historical_metrics_apply_to_base_only": true,
+          "lua_portrait_sha256": "a01d798c690b21130784accb8324f593b3560135a1f549096611bd2cbad6db19"
+        }
       }
     },
     "pet.spider": {
@@ -2748,11 +2798,21 @@
       "qa_pass": true,
       "qa_flags": [],
       "calibration": {
-        "work_item": "TASK-67",
-        "defect": "ART-06",
-        "base_revision": "3adc427fae06a113948a26f6edf7368146ccc432",
-        "method": "master_guided_layer_calibration",
-        "base_fitted_json_sha256": "05c197455d166e5fad1030e9c9270675d606132799cebde07050b20474d22a12"
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "af94089a7bcc410f1d568c280126274f9ffbcaf8",
+        "method": "production_lua_calibration",
+        "details": "Separate five scalloped fan feathers, outline the amber bill and give each foot a forward toe.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "03758db5fbe460d5102f90635261a455ff14c3d7fdeff20a215dbeb55241133c",
+        "previous_calibration": {
+          "work_item": "TASK-67",
+          "defect": "ART-06",
+          "base_revision": "3adc427fae06a113948a26f6edf7368146ccc432",
+          "method": "master_guided_layer_calibration",
+          "base_fitted_json_sha256": "05c197455d166e5fad1030e9c9270675d606132799cebde07050b20474d22a12"
+        }
       }
     },
     "pet.turtle": {
