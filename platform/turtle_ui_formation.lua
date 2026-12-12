@@ -8,7 +8,7 @@ local white = common.hex("#FFFFFF")
 local ink = "#161716"
 local stone = common.hex("#CACAB3")
 local plain = common.hex(common.THEME.pad_stone)
-local legal = common.hex(common.THEME.pad_legal)
+local focus = common.hex(common.THEME.pad_selected)
 local lv_bg = common.hex(common.THEME.lv_dark_bg, 210)
 local lv_gold = common.hex(common.THEME.lv_gold)
 local opt, vis, ivis = common.opt_child, common.set_vis, common.set_img_vis
@@ -25,7 +25,7 @@ function M.set_pad_size(pad, vm, bucket, width, height)
         width, height = 90 + (width - 116) * 0.55, 38 + (height - 22) * 0.65
     elseif formal(vm) then
         width, height = 88 + (width - 116) * 0.25, 50 + (height - 22) * 0.5
-        if pad.imageColor == plain or pad.imageColor == legal or (vm.coach and vm.coach.target_kind == "team_empty") then
+        if pad.imageColor == plain then
             pad.imageColor = stone
         end
     end
@@ -47,15 +47,16 @@ function M.place_food_lock_ticks(bf, x, y)
     end
 end
 
-function M.arrow(card, available)
+function M.arrow(card, available, focused)
     local icon = common.opt_child(card, "PerkIcon")
     if not icon then return end
     if available then
         icon:SetImage(Enum.ImageSource.StaticReference, 100110)
-        icon:SetAnchoredPosition(0, 130)
-        icon:SetSizeDelta(45, 45)
+        local size = focused and 52 or 45
+        icon:SetAnchoredPosition(0, focused and 116 or 130)
+        icon:SetSizeDelta(size, size)
         icon:SetLocalScale(1, -1, 1)
-        icon.imageColor = white
+        icon.imageColor = focused and focus or white
     end
     common.set_img_vis(icon, available)
 end
@@ -64,7 +65,8 @@ function M.drag_arrow(stage, shop, drag, i, candidate, mapped, rejected, is_serv
     local item = shop.team_slots[i]
     if is_server or not item or not item.empty then return end
     M.arrow(stage:GetChild("TeamFront"):GetChild("Team" .. i),
-        drag.kind ~= "food" and candidate ~= nil and not rejected and mapped == i)
+        drag.kind ~= "food" and candidate ~= nil and not rejected and mapped == i,
+        drag.target_kind == "team" and drag.target_idx == i)
 end
 
 function M.keep_drag_selection(slot, drag, index)
