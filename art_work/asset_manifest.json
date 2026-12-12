@@ -1958,7 +1958,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "method": "production_lua_calibration",
+        "details": "Restore the four legs and the connection of the muzzle to the head. Separate the eye, cheek and horn at shop size.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "6980ad8d2256c4f8596a40739b8eb02738d7d846db7689584c826f6f2efb7ad8"
+      }
     },
     "pet.rooster": {
       "id": "rooster",
@@ -2222,7 +2232,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "method": "production_lua_calibration",
+        "details": "Frame two upright eyes with dark patches, add ivory claws and close the shoulders above the round belly.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "5e200cb82b9f5460983dc7c2721b88054bb0b8902597211bb4232f607cd60013"
+      }
     },
     "pet.snail": {
       "id": "snail",
