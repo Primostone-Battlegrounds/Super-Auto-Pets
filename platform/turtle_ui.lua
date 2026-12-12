@@ -1621,8 +1621,9 @@ local function wire_overlay_stage()
         -- BEGIN SOLO SINGLE ROOT
         on_settlement_menu = single_root and request_match_menu,
         on_match_abandon = single_root and function()
-            if not require_overlay("confirm", true) then return end
-            if app.open_abandon() then app.toggle_battle_menu(false) end
+            if not require_overlay("confirm", true) or not app.open_abandon() then return end
+            app.toggle_battle_menu(false)
+            if raw_client.screen == "battle" and audio then audio.stop() end
         end,
         -- END SOLO SINGLE ROOT
         on_codex_close = function() app.close_petpedia() end,
@@ -2111,20 +2112,19 @@ function OnUpdate(dt)
         if tick_page_phase(delta) then return end
         -- END SOLO SINGLE ROOT
         if raw_client.screen == "battle" then
-            if raw_client.battle_ctrl.paused == true then return end
-            local prev_scr = raw_client.screen
+            -- Abandonment freezes the current frame, including its already played cues.
+            if raw_client.battle_ctrl.paused == true or raw_client.confirm_abandon then return end
             app.update(delta)
             local vm = app.battle_frame_view_model()
             local battle_cues = vm and vm.battle and (
                 (vm.battle.sound_cues and #vm.battle.sound_cues > 0 and vm.battle.sound_cues)
                 or vm.battle.sound_cue
             )
-            local is_champ = raw_client.screen ~= prev_scr
-                and raw_client.screen == "settlement"
+            local is_champ = raw_client.screen == "settlement"
                 and raw_client.last_settlement
                 and raw_client.last_settlement.victory == true
             play_battle_cues(battle_cues, is_champ)
-            if raw_client.screen ~= prev_scr then
+            if raw_client.screen ~= "battle" then
                 refresh_all()
             else
                 draw_battle(vm)
