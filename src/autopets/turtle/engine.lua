@@ -282,6 +282,13 @@ local function invoke_skill(s, skill, entry, level, copied, tiger)
     settle(s)
 end
 
+local function can_echo(s, entry)
+    local tiger, pet = entry.follower, entry.pet
+    return S.live(s, tiger) and (tiger.copied_id or tiger.id) == "tiger"
+        and (pet.copied_id or pet.id) ~= "tiger" and Q.can_fire(s, entry)
+        and (not entry.ready or entry.ready(s, pet, entry.target, entry.trigger, true))
+end
+
 local function fire(s, entry)
     local pet, name = entry.pet, entry.trigger
     local tiger = entry.follower
@@ -294,9 +301,7 @@ local function fire(s, entry)
     if entry.fn and (not entry.ready or entry.ready(s, pet, entry.target, name, false)) then
         skill = skill or context(s, pet)
         invoke_skill(s, skill, entry, pet.level, nil, tiger)
-        if (pet.copied_id or pet.id) ~= "tiger"
-            and S.live(s, tiger) and (tiger.copied_id or tiger.id) == "tiger"
-            and (not entry.ready or entry.ready(s, pet, entry.target, name, true)) then
+        if can_echo(s, entry) then
             invoke_skill(s, skill, entry, tiger.level, true, tiger)
         end
     end
