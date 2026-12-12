@@ -2104,8 +2104,7 @@ function OnUpdate(dt)
         if tick_page_phase(delta) then return end
         -- END SOLO SINGLE ROOT
         if raw_client.screen == "battle" then
-            local bframe = app.battle_frame_view_model()
-            if bframe and bframe.paused then return end
+            if raw_client.battle_ctrl.paused == true then return end
             local prev_scr = raw_client.screen
             app.update(delta)
             local vm = app.battle_frame_view_model()

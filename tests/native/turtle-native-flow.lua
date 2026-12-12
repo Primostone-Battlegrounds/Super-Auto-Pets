@@ -41,6 +41,20 @@ local function lobby_contrast(visible)
     check("BtnCodex", "LobbyIcons/BtnCodexIcon", true)
 end
 
+-- Observe the real entry, including GIL readback, without replacing controller methods.
+local function playback_frame(context, dt, budget)
+    local model = context.client().battle_ctrl.view_model
+    local calls = 0
+    local hook, mask, count = debug.gethook()
+    debug.sethook(function()
+        if debug.getinfo(2, "f").func == model then calls = calls + 1 end
+    end, "c")
+    local ok, err = pcall(context.frame, context, dt)
+    debug.sethook(hook, mask, count)
+    assert(ok, err)
+    assert(calls <= budget, ("battle frame built %d view models (budget %d)"):format(calls, budget))
+end
+
 local function play_mode(new_context, mode, lobby_hit)
     local context = new_context(7)
     context.env.OnStart()
@@ -637,11 +651,11 @@ local function play_mode(new_context, mode, lobby_hit)
     end
     wait_playback()
     local initial_elapsed = view().battle.elapsed_ms
-    context:frame(0.15)
+    playback_frame(context, 0.15, 1)
     assert(view().battle.elapsed_ms > initial_elapsed, "automatic playback must advance")
     tap(BATTLE .. "BtnPauseHit")
     local paused_elapsed = view().battle.elapsed_ms
-    context:frame(0.2)
+    playback_frame(context, 0.2, 0)
     assert(view().battle.paused and view().battle.elapsed_ms == paused_elapsed)
     for _, speed in ipairs({2, 3, 1, 2}) do
         tap(BATTLE .. "BtnSpeedHit")
