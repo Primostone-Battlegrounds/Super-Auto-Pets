@@ -182,8 +182,8 @@ function buildBases(soloPresentation) {
     img('HeaderDivider', [0, 170], [1038, 3], PALETTE.dexDivider, IMG.rect),
     img('DetailStage', soloCodex.preview, [104, 150], '#204560', IMG.roundedPlate),
     img('NavRail', [-444, -89], [134, 504], PALETTE.dexStage, IMG.roundedPlateMd),
-    img('PetPanel', [panelX, panelY], [panelW, panelH], PALETTE.dexStage, IMG.roundedPlateMd),
-    img('FoodsPanel', [60, -246], [888, 164], '#10384A', IMG.roundedPlateMd),
+    img('PetPanel', [panelX, panelY], [panelW, panelH], '#13374F', IMG.roundedPlateMd),
+    img('FoodsPanel', [60, -246], [888, 164], '#124453', IMG.roundedPlateMd),
     img('SelectedTileBg', [soloCodex.columnsX[0], soloCodex.petRowsY[0] - 36], [150, 36],
       PALETTE.orangeFlat, IMG.roundedPlateMd, { visible: false, active: false }),
   ] : [
@@ -254,6 +254,35 @@ function buildTopHud(projectShopTier) {
   ], { visible: false, active: false });
 }
 
+// Decorative roles use vacant image slots in the lobby's page banks.
+function lobbyCrest() {
+  const navy = '#12344A', edge = '#082036', gold = '#FFC04B', light = '#FFF2AF';
+  const pieces = [];
+  for (const side of [-1, 1]) {
+    const tag = side < 0 ? 'West' : 'East';
+    pieces.push(
+      img(tag + 'Fold', [side * 261, 181], [122, 65], edge, IMG.rect, { rotation: -side * 8 }),
+      img(tag + 'Tail', [side * 261, 181], [114, 57], '#157881', IMG.rect, { rotation: -side * 8 }),
+      img(tag + 'Star', [side * 287, 178], [29, 29], light, IMG.star5, { rotation: side * 12 }),
+      img(tag + 'Glint', [side * 272, 252], [23, 36], '#FFFFFF', IMG.star4),
+      img(tag + 'Spark', [side * 300, 231], [12, 16], light, IMG.star4),
+    );
+  }
+  pieces.push(
+    img('CrestShadow', [0, 207], [510, 119], edge, IMG.roundedPlate),
+    img('CrestTrim', [0, 210], [502, 106], gold, IMG.roundedPlate),
+    img('CrestFace', [0, 210], [494, 98], navy, IMG.roundedPlate),
+    img('SealRim', [0, 283], [86, 86], edge, IMG.circle),
+    img('SealGold', [0, 283], [78, 78], gold, IMG.circle),
+    img('SealInner', [0, 283], [66, 66], light, IMG.circle),
+    img('Paw', [0, 273], [31, 22], navy, IMG.circle),
+    ...[-18, -7, 7, 18].map((x, i) => img('Toe' + i, [x, Math.abs(x) > 10 ? 287 : 296],
+      [10, 14], navy, IMG.circle, { rotation: -x * 1.7 })),
+    img('TipShadow', [0, 80], [474, 46], edge, IMG.roundedPlateMd, { opacity: 0.88 }),
+  );
+  return pieces;
+}
+
 function buildLobbyFront(friendDuel, formalPresentation) {
   const plates = formalPresentation ? compactAction : {};
   const ink = formalPresentation ? PALETTE.shopActionInk : PALETTE.primaryInk;
@@ -263,7 +292,8 @@ function buildLobbyFront(friendDuel, formalPresentation) {
     outline: false,
   };
   return container('LobbyFront', [0, 0], [1280, 720], [
-    txt('TitleText', [0, formalPresentation ? 198 : 224], [640, 116], '小动物自走棋', formalPresentation ? 76 : 64, PALETTE.titleGold, {
+    ...(formalPresentation ? lobbyCrest() : []),
+    txt('TitleText', [0, formalPresentation ? 212 : 224], [640, 116], '小动物自走棋', formalPresentation ? 70 : 64, PALETTE.titleGold, {
       bold: true, outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 1,
     }),
 
@@ -302,7 +332,7 @@ function buildLobbyFront(friendDuel, formalPresentation) {
       ...plates, labelX: formalPresentation ? -77 : 12, plateTint: formalPresentation ? PALETTE.secondaryCream : PALETTE.homeExit, textColour: ink,
     }),
     img('BtnExitIcon', [formalPresentation ? -141 : -52, -255], [22, 22], ink, IMG.exitArrow),
-    txt('LobbyTip', [0, -323], [760, 34], '选择模式即可开玩，对局进度自动保存', formalPresentation ? 18 : 16, PALETTE.creamText, {
+    txt('LobbyTip', [0, formalPresentation ? 80 : -323], [formalPresentation ? 452 : 760, 36], '选择模式即可开玩，对局进度自动保存', formalPresentation ? 19 : 16, PALETTE.creamText, {
       outline: true, outlineColour: PALETTE.inkOutline, outlineOpacity: 0.85,
     }),
     // Paint over both faces so Continue can borrow this inactive shine when Arena is cream.
@@ -675,15 +705,15 @@ function buildSoloPetpediaFront() {
     txt('DetailCoinVal', [30, 326], [40, 34], '', 17, PALETTE.plateNative, { align: 'left', bold: true }),
     img('DetailStatsBg', [145, 326], [164, 34], PALETTE.dexTriggerBg, IMG.roundedPlateMd, hidden),
     txt('DetailStats', [145, 326], [156, 34], '', 16, '#FFD666', { bold: true }),
-    txt('DetailSkills', [60, 267], [914, 82], '', 17, PALETTE.creamText, {
-      align: 'left', valign: 'top', lines: 3, autoSize: true, minFontSize: 13,
+    txt('DetailSkills', [60, 265], [914, 78], '', 18, PALETTE.creamText, {
+      align: 'left', valign: 'top', lines: 3, autoSize: true, minFontSize: 13, exactHeight: true,
     }),
-    txt('DetailRelated', [60, 199], [914, 53], '', 14, PALETTE.dexTabInk, {
+    txt('DetailRelated', [60, 199], [914, 53], '', 16, PALETTE.dexTabInk, {
       align: 'left', valign: 'top', lines: 3, autoSize: true, minFontSize: 12, exactHeight: true,
     }),
     shelfDie('TierHeadingDice', [-358, 148], 0.16, hidden),
-    txt('PetHeading', [76, 148], [830, 30], '', 18, PALETTE.dexTabInk, { align: 'left', bold: true }),
-    txt('FoodHeading', [60, -182], [866, 30], '本阶食物', 18, PALETTE.dexTabInk, { align: 'left', bold: true }),
+    txt('PetHeading', [76, 148], [830, 30], '', 18, '#FFE59B', { align: 'left', bold: true }),
+    txt('FoodHeading', [60, -182], [866, 30], '本阶食物', 18, '#FFE59B', { align: 'left', bold: true }),
   ];
   for (const [row, y] of petRowsY.entries()) {
     for (const [col, x] of columnsX.entries()) {

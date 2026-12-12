@@ -115,9 +115,13 @@ local function render_lobby_mode(front, key, label, badge_x, x, y, w, h, seconda
     end
 end
 
+local function lobby_tip(lb, fallback)
+    if lb.friend_duel or not lb.active_round or not lb.active_mode then return fallback end
+    return string.format("点击%s继续第 %d 轮", active_mode_title(lb.active_mode), lb.active_round)
+end
+
 function M.render_lobby(stage, pool, vm, clock, online_lb, unavailable_message)
-    local base = opt(stage, "LobbyBase")
-    local front = stage:GetChild("LobbyFront")
+    local base, front = opt(stage, "LobbyBase"), stage:GetChild("LobbyFront")
     if base then vis(base, true) end
     vis(front, true)
 
@@ -231,7 +235,7 @@ function M.render_lobby(stage, pool, vm, clock, online_lb, unavailable_message)
             tip_text = string.format("千星房间在线 %d 人，单人模式随时畅玩", ol.present or 0)
         end
     end
-    front:GetChild("LobbyTip").text = tip_text
+    front:GetChild("LobbyTip").text = lobby_tip(lb, tip_text)
 
     -- The lobby uses shop pads and portraits while neither shop shelf nor team is rendered.
     local bases = opt(stage, "UnitBases")
@@ -245,7 +249,7 @@ function M.render_lobby(stage, pool, vm, clock, online_lb, unavailable_message)
                     pad:SetImage(Enum.ImageSource.StaticReference, common.ICON_ID.circle)
                 end
                 pad:SetAnchoredPosition(common.COORDS.lobby_mascot_x[i], common.COORDS.lobby_mascot_y - 36)
-                pad:SetSizeDelta(94, 22)
+                pad:SetSizeDelta(99, 18)
                 pad.imageColor = C_SHADOW_MEADOW
                 ivis(pad, true)
             end
@@ -255,10 +259,9 @@ function M.render_lobby(stage, pool, vm, clock, online_lb, unavailable_message)
     if pool.begin_frame then pool.begin_frame("lobby") else pool.clear_all() end
     local t = clock or 0
     for i = 1, #LOBBY_MASCOTS do
-        local x, y = common.COORDS.lobby_mascot_x[i], common.COORDS.lobby_mascot_y
-        local phase = t * 3.2 + i * 1.4
+        local x, y, phase = common.COORDS.lobby_mascot_x[i], common.COORDS.lobby_mascot_y, t * 3.2 + i * 1.4
         pool.place("mascot_" .. i, LOBBY_MASCOTS[i], "pet", x, y, {
-            scale = 2.15, mirrored = i > 3, dy = 3.2 * math.sin(phase),
+            scale = 2.38, mirrored = i > 3, dy = 3.2 * math.sin(phase),
             scaleX = 1 - 0.02 * math.sin(phase), scaleY = 1 + 0.025 * math.sin(phase),
         })
     end
@@ -529,7 +532,7 @@ local function render_finale_slot(team_front, slot_idx, sx, y, u, vm, pool)
     if hit_n then hit_n:SetActive(false) end
     local lv = opt(card, "LvPill")
     if lv then
-        formation.draw_level(lv, u, vm, 56, 94, 34)
+        formation.draw_level(lv, u, vm, 42, 94, 34)
     end
     local perk = opt(card, "PerkIcon")
     if perk then
@@ -539,8 +542,8 @@ local function render_finale_slot(team_front, slot_idx, sx, y, u, vm, pool)
             if perk.SetImage and Enum and Enum.ImageSource then
                 perk:SetImage(Enum.ImageSource.StaticReference, pid)
             end
-            perk:SetAnchoredPosition(-36, 28)
-            if perk.SetSizeDelta then perk:SetSizeDelta(24, 24) end
+            perk:SetAnchoredPosition(34, 50)
+            if perk.SetSizeDelta then perk:SetSizeDelta(28, 28) end
             perk.imageColor = C_PLATE_NATIVE
             pcall(perk.SetLocalScale, perk, 1, 1, 1)
         end
@@ -549,17 +552,17 @@ local function render_finale_slot(team_front, slot_idx, sx, y, u, vm, pool)
     local af, av = opt(card, "AtkFace"), opt(card, "AtkVal")
     if af then
         if src and af.SetImage then af:SetImage(src, common.ICON_ID.atk_fist) end
-        af:SetAnchoredPosition(-28, -44); if af.SetSizeDelta then af:SetSizeDelta(34, 34) end
+        set_rect(af, -29, -49, 40, 40)
         ivis(af, true)
     end
-    if av then av:SetAnchoredPosition(-28, -43); common.set_stat_val(av, u.attack or 1); ivis(av, true) end
+    if av then av:SetAnchoredPosition(-29, -48); common.set_stat_val(av, u.attack or 1); ivis(av, true) end
     local hf, hv = opt(card, "HpFace"), opt(card, "HpVal")
     if hf then
         if src and hf.SetImage then hf:SetImage(src, common.ICON_ID.heart) end
-        hf:SetAnchoredPosition(28, -44); if hf.SetSizeDelta then hf:SetSizeDelta(32, 30) end
+        set_rect(hf, 29, -49, 40, 38)
         ivis(hf, true)
     end
-    if hv then hv:SetAnchoredPosition(28, -43); common.set_stat_val(hv, u.health or 1); ivis(hv, true) end
+    if hv then hv:SetAnchoredPosition(29, -48); common.set_stat_val(hv, u.health or 1); ivis(hv, true) end
 end
 
 function M.render_settlement(stage, pool, vm)
@@ -626,12 +629,6 @@ function M.render_settlement(stage, pool, vm)
         ivis(emblem, not results.paint_cup(front, favored, s, emblem_x, emblem_y))
     end
     results.paint_emblem_accents(bases, emblem, s, show_ended, favored, is_loss, survived_room_limit, emblem_x, emblem_y)
-    if is_loss and not (show_ended and s.mode == "solo_room") then
-        local crack = opt(bases, "OfferFrame5")
-        common.set_plate_image(crack, common.ICON_ID.bolt, C_TEXT_CREAM)
-        set_rect(crack, emblem_x, emblem_y + 1, 31, 42)
-        ivis(crack, true)
-    end
     -- BEGIN SOLO SINGLE ROOT
     if inline then
         local left_paper = opt(bases, "OfferFrame5")
@@ -660,7 +657,8 @@ function M.render_settlement(stage, pool, vm)
     local sub_node = opt(front, "SubtitleText")
     if sub_node then
         sub_node:SetAnchoredPosition(show_ended and 101 or 0, show_ended and 168 or 53)
-        common.set_ui_text(sub_node, show_ended and format_finale_subtitle(s) or format_round_delta(s), "title")
+        local caption = show_ended and format_finale_subtitle(s) or results.round_subtitle(s, format_round_delta(s))
+        common.set_ui_text(sub_node, caption, "title")
         pcall(function() sub_node.fontColor = C_SETTLE_SUB end)
         ivis(sub_node, true)
     end
@@ -677,10 +675,10 @@ function M.render_settlement(stage, pool, vm)
         ivis(plate, true)
     end
     set_rect(opt(front, "RoundIcon"), met_x - 46, met_y, 22, 22)
-    results.paint_win_count(front, met_x + 111, met_y)
+    results.paint_win_count(front, met_x + 119, met_y)
     local win_val = stage:GetChild("WinVal")
-    set_rect(win_val, met_x + 171, met_y, 90, 39)
-    win_val.fontColor = C_TEXT_CREAM
+    set_rect(win_val, met_x + 185, met_y, 90, 39)
+    markers.restore_count(win_val, 19, "Left", C_TEXT_CREAM)
     if s.mode == "solo_room" and s.place and (s.ended or s.is_final or (not s.wins_unknown and (s.wins or 0) == 0)) then
         win_val.text = string.format("第 %d 名", s.place)
     elseif s.wins_unknown then
@@ -694,7 +692,7 @@ function M.render_settlement(stage, pool, vm)
     -- END SOLO SINGLE ROOT
     ivis(win_val, true)
 
-    common.set_life_heart(stage, 1, s.lives and s.lives > 0, met_x + 267, met_y, 23)
+    common.set_life_heart(stage, 1, s.lives and s.lives > 0, met_x + 275, met_y, 23)
     for i = 2, common.LIFE_HEART_SLOTS do common.set_life_heart(stage, i, nil) end
     local life_count = opt(front, "LifeCount")
     set_rect(life_count, met_x + 322, met_y, 94, 38)
@@ -702,7 +700,7 @@ function M.render_settlement(stage, pool, vm)
     common.set_ui_text(life_count, s.lives ~= nil and ("生命 " .. s.lives) or "—", "number")
     ivis(life_count, true)
     local summary = stage:GetChild("Summary")
-    set_rect(summary, met_x + 12, met_y, 104, 36)
+    set_rect(summary, met_x + 26, met_y, 104, 36)
     markers.restore_count(summary, 17, "Left", C_SETTLE_SUB)
     summary.text = string.format("第 %d 轮", s.round or 1)
     ivis(summary, true)
@@ -791,24 +789,24 @@ function M.render_settlement(stage, pool, vm)
         for slot = 1, 5 do
             local u = lineup and lineup[slot]
             local sx = common.COORDS.settlement_x[6 - slot]
-            local y, pad_w, scale = 16, 132, 1.85
+            local y, pad_w, pad_h, scale = -8, 132, 162, 1.85
             -- BEGIN SOLO SINGLE ROOT
-            if inline then sx, y, pad_w, scale = RESULT_X + sx * 0.94, -43, 124, 1.65 end
+            if inline then sx, y, pad_w, pad_h, scale = RESULT_X + sx * 0.94, -39, 124, 144, 1.65 end
             -- END SOLO SINGLE ROOT
             local pad = bases and opt(bases, "TeamPad" .. slot)
             if pad then
                 common.set_plate_image(pad, common.ICON_ID.rounded_plate, u and not u.empty and C_SETTLE_PILL or C_SETTLE_SLOT_EMPTY)
-                set_rect(pad, sx, y, pad_w, 147)
+                set_rect(pad, sx, y, pad_w, pad_h)
                 ivis(pad, true)
             end
             render_finale_slot(team_front, slot, sx, y, u, vm, pool)
             if u and not u.empty then
-                pool.place("win_" .. slot, u.art_id or u.id, u.art_kind or "pet", sx, y + 2, {scale = scale, mirrored = false})
+                pool.place("win_" .. slot, u.art_id or u.id, u.art_kind or "pet", sx, y - 1, {scale = scale, mirrored = false})
             end
         end
     else
         if team_front then vis(team_front, false) end
-        results.paint_survivors(pool, s, inline and RESULT_X or 0, bases)
+        results.paint_survivors(pool, s, inline and RESULT_X or 0, bases, inline)
     end
     if pool.end_frame then pool.end_frame() end
 end
@@ -1022,8 +1020,7 @@ local function render_compendium_detail(grid, team_front, ped)
 end
 
 local function render_compendium_slot(label, cursor, entry, selected)
-    vis(label, entry ~= nil)
-    vis(cursor, entry ~= nil)
+    vis(label, entry ~= nil); vis(cursor, entry ~= nil)
     if label then
         label.text = entry and entry.name or ""
         label.fontColor = selected and C_TEXT_INK or C_TEXT_CREAM
@@ -1082,13 +1079,12 @@ local function render_compendium(stage, base, front, team_front, pool, ped, geom
             local x, y = geometry.columnsX[(i - 1) % 5 + 1], rows[(i - 1) // 5 + 1]
             label:SetAnchoredPosition(x, y - 36)
             cursor:SetAnchoredPosition(x, y)
-            pool.place("codex_card:" .. id, pet.art_id, pet.art_kind, x, y + 16, {scale = 1.48, strict = true})
+            pool.place("codex_card:" .. id, pet.art_id, pet.art_kind, x, y + 10, {scale = 1.46, strict = true})
             if selected then selected_label = label end
         end
     end
     for i = 1, 5 do
-        local item = ped.foods[i]
-        local food = item and item.entry
+        local food = ped.foods[i] and ped.foods[i].entry
         local label, cursor = opt(grid, "FoodLabel" .. i), opt(grid, "FoodHit" .. i)
         local selected = food and petpedia.compendiumEntryId(food) == ped.selectedEntryId
         render_compendium_slot(label, cursor, food, selected)
@@ -1839,6 +1835,7 @@ end
 
 local function style_decision(ov, gb, close_lbl, confirm_lbl, danger)
     style_modal_box(ov, 620, 304, 72)
+    render_overlay_plate(ov, 7, 0, 79, 558, 3, danger and C_BTN_DANGER or C_ORANGE_FLAT, common.ICON_ID.rect)
     local function decision_button(idx, x, prefix, label, fill, ink)
         common.set_btn_rect(ov, prefix, x, -103, 186, 48)
         local rim = render_overlay_plate(ov, idx, x, -103, 188, 50, C_PLATE_NATIVE, common.ICON_ID.rounded_plate_md)
@@ -2074,6 +2071,7 @@ function M.render_overlays(stage, vm, standings_open, online_lb)
             place_overlay_primary(ov, -164, 186, 48, "BtnClose", close_lbl)
             common.set_ui_text(ov:GetChild("ModalTitle"), "玩法指引", "title")
             common.set_ui_text(close_lbl, "返回", "button")
+            render_overlay_plate(ov, 1, 0, 131, 554, 3, C_ORANGE_FLAT, common.ICON_ID.rect)
             set_rect(gb, 0, 3, 540, 215)
             gb.text = table.concat((vm.lobby and vm.lobby.guide_steps) or {}, "\n\n")
         end
