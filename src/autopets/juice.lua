@@ -376,9 +376,7 @@ local function emit(plan, beat, r, at, paired, impact, suppress_sound, dur_overr
     local perk_break = k == "perk" and e.perk == nil and (e.previous_perk == "melon" or e.previous_perk == "coconut")
     local perk_grant = k == "perk" and e.perk ~= nil and e.perk ~= e.previous_perk
     local is_def_perk = perk_grant and (e.perk == "melon" or e.perk == "coconut" or e.perk == "garlic")
-    local is_splash = k == "damage" and e.kind == "splash"
-    local is_ranged_dmg = k == "damage" and not impact and (r.loss or 0) > 0 and (e.kind == "snipe" or e.kind == "ability" or e.kind == "skill" or (r.source ~= nil and r.source ~= r.uid))
-    local key
+    local key, is_splash = nil, k == "damage" and e.kind == "splash"
     if not suppress_sound then
         if result then key = result[1]
         elseif k == "start" and comfortable then key = "start_clash"
@@ -389,9 +387,12 @@ local function emit(plan, beat, r, at, paired, impact, suppress_sound, dur_overr
         elseif is_def_perk and comfortable then key = "shield_gain"
         elseif buff_key then key = buff_key
         elseif k == "damage" then
+            local prev = plan.commits[#plan.commits]
+            local shot = prev and prev.event
             if absorbed > 0 then key = comfortable and "shield_block" or "guard"
             elseif is_splash and comfortable then key = "splash"
-            elseif is_ranged_dmg and comfortable and (e.kind == "snipe" or (r.origin and r.actor and math.abs(r.origin.x - r.actor.x) > 100)) then key = "snipe"
+            elseif comfortable and not impact and (r.loss or 0) > 0 and (e.kind == "snipe"
+                or (shot and shot.type == "snipe" and r.source and shot.uid == r.source and shot.target_uid == r.uid)) then key = "snipe"
             elseif (r.loss or 0) > 0 and (not impact or (not comfortable and at > impact.atMs)) then key = "hurt" end
         elseif direct[k] then key = k end
     end
