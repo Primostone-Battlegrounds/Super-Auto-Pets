@@ -880,7 +880,17 @@
       "fitter_version": "v7.0_anchored_paired_outline",
       "fitter_sha256": "f7686e4cc4b7620c785b810932ae2b2c1c6164938e84c3fb4e13bbeb78832ab7",
       "qa_pass": true,
-      "qa_flags": []
+      "qa_flags": [],
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "method": "production_lua_calibration",
+        "details": "Separate the hanging ears from the face, seat the dog on cream paws and add a blaze, pink tongue and collar tag.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "4cef26a7431f097110b6815d5f28cb65cf55f9f307c0b54354e42cc617b85b32"
+      }
     },
     "pet.dolphin": {
       "id": "dolphin",
@@ -1044,7 +1054,17 @@
       "fitter_version": "v7.0",
       "fitter_sha256": "468de2ab8b0af8d5be505e7161953d6a41782ec1d6016436793ab57cda782b40",
       "qa_pass": true,
-      "qa_flags": []
+      "qa_flags": [],
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "method": "production_lua_calibration",
+        "details": "Open the silhouette at the raised trunk, resolve paired eyes and ivory tusk, and ground the feet on separate toes.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "790424e0511914d101909d8e10e74f50b765fbfc246c834cc54dcb39e423a2b3"
+      }
     },
     "pet.fish": {
       "id": "fish",
@@ -2312,7 +2332,17 @@
       "fitter_version": "v7.0",
       "fitter_sha256": "468de2ab8b0af8d5be505e7161953d6a41782ec1d6016436793ab57cda782b40",
       "qa_pass": true,
-      "qa_flags": []
+      "qa_flags": [],
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "method": "production_lua_calibration",
+        "details": "Rejoin the tail and back, separate the four paws and keep the white blaze clear between the eyes.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "a1172f14f79d9df21347303ec00072f7a79ec3e0976ac363ef77afbfa3d08db4"
+      }
     },
     "rare.sloth": {
       "id": "sloth",
@@ -2512,7 +2542,17 @@
       "fitter_version": "v7.0_anchored_paired_outline",
       "fitter_sha256": "f7686e4cc4b7620c785b810932ae2b2c1c6164938e84c3fb4e13bbeb78832ab7",
       "qa_pass": true,
-      "qa_flags": []
+      "qa_flags": [],
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "method": "production_lua_calibration",
+        "details": "Lift the tail into a distinct curl, round both ears and restore a cream breast, forepaws and tiny tooth.",
+        "legacy_layer_count": 43,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "ef56304c680a23df815234c3547c7533a49bbfaec63fde9aa5b96f24c2cca683"
+      }
     },
     "pet.swan": {
       "id": "swan",
@@ -2722,7 +2762,17 @@
       "fitter_version": "v7.0",
       "fitter_sha256": "f7686e4cc4b7620c785b810932ae2b2c1c6164938e84c3fb4e13bbeb78832ab7",
       "qa_pass": true,
-      "qa_flags": []
+      "qa_flags": [],
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "method": "production_lua_calibration",
+        "details": "Reconnect the tail, restore the near flipper and separate the smile from the pale throat.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "8d97cced06d30c762c627370f24147c81361d95700d387b7c4b55a3a52015213"
+      }
     },
     "pet.wolverine": {
       "id": "wolverine",
