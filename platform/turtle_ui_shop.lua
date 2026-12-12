@@ -20,6 +20,7 @@ local C = {
     pad_legal = common.hex(T.pad_legal),
     pad_s = common.hex(T.pad_selected),
     pad_m = common.hex("#6FD65C"),
+    pad_rejected = common.hex("#FF9679"),
     pad_coach = common.hex(T.pad_coach),
     pad_coach_hi = common.hex(T.pad_coach_hi),
     pad_coach_static = common.hex("#FFC43D"),
@@ -1119,7 +1120,10 @@ local function render_drag_pads(stage, use_vm, shop_vm, drag, src_item, is_serve
             -- BEGIN SOLO SINGLE ROOT
             formation.drag_arrow(stage, shop_vm, drag, i, candidate, mapped, rejected, is_server)
             -- END SOLO SINGLE ROOT
-            if action and not problem and slot == i then
+            if not is_server and problem and drag.target_kind == "team" and drag.target_idx == i then
+                pad.imageColor = C.pad_rejected
+                formation.set_pad_size(pad, use_vm, "team", 116, 22)
+            elseif action and not problem and slot == i then
                 pad.imageColor = (action == "merge" or action == "combine") and C.pad_m or C.pad_s
                 formation.set_pad_size(pad, use_vm, "team", 130, 28)
             elseif candidate and not rejected and mapped == i then

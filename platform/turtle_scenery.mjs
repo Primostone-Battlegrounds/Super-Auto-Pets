@@ -15,9 +15,9 @@ function buildOrganicRoad(name, y, height, opts = {}, meadowVerge = false) {
     img('Lobe5', [45, -edgeY - 2], [285, 22], PALETTE.dirtRoadMain, IMG.circle),
     img('Lobe6', [460, -edgeY], [245, 20], PALETTE.dirtRoadMain, IMG.circle),
     ...(meadowVerge ? [
-      img('PastureFence', [-377, edgeY + 8], [104, 40], '#EFDCB1', IMG.fence),
-      img('VergeDaisies', [-388, edgeY + 6], [30, 21], '#FFF2C9', IMG.flower),
-      img('VergeBloom', [348, -edgeY - 3], [24, 17], '#FFEAC4', IMG.flowerOrange),
+      img('PastureFence', [-398, edgeY + 15], [82, 39], '#EFDCB1', IMG.fence),
+      img('VergeDaisies', [-372, edgeY + 4], [34, 25], '#FFF2C9', IMG.flower),
+      img('VergeBloom', [376, -edgeY - 3], [38, 28], '#FFEAC4', IMG.flowerOrange),
     ] : []),
   ], opts);
 }
@@ -29,9 +29,9 @@ export function buildSceneBg(soloPresentation = false) {
       ...(soloPresentation ? [
         img('Sun', [104, 239], [54, 74], PALETTE.sunCore, IMG.circle, { opacity: 0.92 }),
       ] : []),
-      img('CloudL', [-344, 222], [208, 88], PALETTE.cloud, IMG.cloudTall, { opacity: 0.96 }),
-      img('CloudM', [-44, 244], [170, 68], PALETTE.cloud, IMG.cloudTall, { opacity: 0.96 }),
-      img('CloudR', [309, 219], [310, 110], PALETTE.cloud, IMG.cloudTall, { opacity: 0.96 }),
+      img('CloudL', [-344, 237], [208, 82], PALETTE.cloudHighlight, IMG.cloudA, { opacity: 0.96 }),
+      img('CloudM', [-55, 232], [133, 54], PALETTE.cloud, IMG.cloudB, { opacity: 0.96 }),
+      img('CloudR', [320, 213], [253, 97], PALETTE.cloud, IMG.cloudTall, { opacity: 0.96 }),
     ]),
 
     container('MountainRidge', [0, 0], [1280, 720], [
@@ -39,8 +39,8 @@ export function buildSceneBg(soloPresentation = false) {
       img('PeakML', [-195, 157], [341, 178], PALETTE.mtnMid, IMG.triangle),
       img('PeakMR', [144, 147], [454, 154], PALETTE.mtnMid, IMG.triangle),
       img('PeakR', [391, 139], [380, 141], PALETTE.mtnMid, IMG.triangle),
-      img('FacetML', [-207, 161], [145, 140], PALETTE.mtnLight, IMG.triangle),
-      img('FacetMR', [167, 144], [221, 129], PALETTE.mtnShadow, IMG.triangle),
+      img('FacetML', [-195, 211], [134, 70], PALETTE.mtnLight, IMG.triangle),
+      img('FacetMR', [144, 202], [130, 44], '#B1E3EA', IMG.triangle),
     ]),
 
     // 3-tier mixed-sprite forest canopy (105136 asymmetric crown, 105098 slender pine spire, 105137 jagged tufts, 105135 double-hump)

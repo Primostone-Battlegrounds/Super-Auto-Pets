@@ -414,35 +414,40 @@ end
 -- BEGIN SOLO SINGLE ROOT
 -- The second shop road supplies eight battle scenery sprites, restored on exit.
 local RIGHT_SCENE_THEMES = {
-    -- Alpine Tundra Crags (R08_battle_vs_split parity; seat % 3 == 2, incl. solo_room #8)
+    -- Each vista uses the same five horizon slots. Keep silhouettes above the combat track.
     alpine = {
-        sprites = {"#5DBAEE", "#76716E", "#C6DBFF", "#748EFF", "#757D9C", "#647EE8", "#88889F", "#7E7976"},
-        boulder = "#B6D8EC",
-        seam = "#2A4050",
+        sprites = {"#72C7F2", "#7799B7", "#E3F7FF", "#C7E4F4", "#A2BFE6", "#94C9DA", "#6CB2A9", "#C5DFE8"},
+        skyline = {
+            {338, 197, 338, 107, 105101}, {166, 100, 332, 214, 100003},
+            {144, 48, 222, 102, 105071}, {521, 86, 374, 178, 100003},
+            {502, 83, 124, 178, 105098},
+        },
+        boulder = "#D6F6FF", seam = "#2A4050",
     },
-    -- Terracotta Desert Mesa (seat % 6 == 3)
     desert = {
-        sprites = {"#F0BC8E", "#AA7653", "#FBE4BA", "#F49E88", "#D7826C", "#DF8972", "#C4745E", "#BE895C"},
-        boulder = "#CE8268",
-        seam = "#4A2918",
+        sprites = {"#FFB17D", "#BC664C", "#FFF3B0", "#E68558", "#F9BA81", "#E69364", "#E59054", "#F0BA73"},
+        skyline = {
+            {404, 172, 133, 133, 100002}, {194, 66, 388, 141, 105137},
+            {136, 94, 138, 194, 105071}, {579, 57, 456, 124, 105137},
+            {564, 95, 216, 206, 105071},
+        },
+        boulder = "#D88C5C", seam = "#4A2918",
     },
-    -- Crimson Deep Cavern (R09_battle_hit inspired; seat % 6 == 0)
     cavern = {
-        sprites = {"#3D1B26", "#683E41", "#768CE0", "#96487C", "#5B383B", "#7C3D68", "#502F33", "#744545"},
-        boulder = "#683D42",
-        seam = "#220F16",
+        sprites = {"#271D42", "#563C58", "#FFC2ED", "#8560AB", "#E39AD5", "#745B9D", "#A6B7FF", "#946475"},
+        skyline = {
+            {428, 194, 66, 104, 100004}, {197, 94, 394, 204, 105137},
+            {136, 99, 92, 218, 100003}, {598, 91, 470, 190, 105137},
+            {510, 74, 89, 173, 100003},
+        },
+        boulder = "#BC8ACE", seam = "#220F16",
     },
 }
--- Order matches RoadLower children: Rim, Fill, Lobe1..6 (Rim.x == 450 kept for contract parity; all sprites strictly x - w/2 >= 0).
--- Z-order: Rim (sky) -> Fill (ground) -> Lobe1 (cloud) -> Lobe2 (left ridge) -> Lobe3 (tall monolith) -> Lobe4 (right ridge) -> Lobe5 (right crags) -> Lobe6 (track).
+-- Identical ownership and draw order when the lower shelf returns to the shop.
 local RIGHT_SCENE_SPRITES = {
     {"Rim",   450,    0, 900, 760, 100001, 0, 2},
     {"Fill",  450, -180, 900, 404, 100001, -0.5, 1},
-    {"Lobe1", 390,  195, 380, 145, 105101, 0, 0},
-    {"Lobe2", 216,   78, 432, 152, 105137, 0, 0},
-    {"Lobe3", 165,   80, 215, 174, 105071, 0, 0},
-    {"Lobe4", 555,   76, 450, 150, 105137, 0, 0},
-    {"Lobe5", 525,   50, 255, 142, 105071, 0, 0},
+    {"Lobe1"}, {"Lobe2"}, {"Lobe3"}, {"Lobe4"}, {"Lobe5"},
     {"Lobe6", 450, -126, 900, 128, 100001, 0, 0},
 }
 local road_states = setmetatable({}, {__mode = "k"})
@@ -475,8 +480,13 @@ local function paint_right_scene(stage, road, theme, extra)
         local node = M.opt_child(road, spec[1])
         local x, y, w, h, image, colour = table.unpack(state.original[i])
         if colours then
-            x, y, w, h, image = table.unpack(spec, 2)
-            y, h = y + spec[7] * extra, h + spec[8] * extra
+            local horizon = theme.skyline[i - 2]
+            if horizon then
+                x, y, w, h, image = table.unpack(horizon)
+            else
+                x, y, w, h, image = table.unpack(spec, 2)
+                y, h = y + spec[7] * extra, h + spec[8] * extra
+            end
             colour = M.hex(colours[i])
         end
         node:SetAnchoredPosition(x, y)

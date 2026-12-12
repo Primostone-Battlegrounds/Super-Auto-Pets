@@ -2,8 +2,14 @@
 local common = require("turtle_ui_common")
 local viewport = require("turtle_ui_viewport")
 local M = {}
-local white, subdued = common.hex("#FFFFFF"), common.hex("#D5D8D8")
-local plate = common.hex("#081320", 134)
+-- Keep the current action distinct from Skip, even when both use a step mark.
+local function face(fill, alpha, ink)
+    return {plate = common.hex(fill, alpha), ink = common.hex(ink)}
+end
+local normal = face("#081320", 134, "#FFFFFF")
+local resume = face("#FFCB59", 255, "#382409")
+local manual = face("#1A354B", 232, "#C6E4F7")
+local accelerated = face("#084956", 226, "#A5FFF2")
 local keys = {"Prev", "Pause", "Next", "Speed", "Skip"}
 local x_positions = {-245, -123, 0, 123, 245}
 
@@ -25,7 +31,8 @@ local function draw_part(node, x, top, shape, colour)
     node.imageColor = colour
 end
 
-local function draw_key(bf, top, i, caption, shape, visible, colour)
+local function draw_key(bf, top, i, caption, shape, visible, style)
+    local colour = style.ink
     local prefix, x = "Btn" .. keys[i], x_positions[i]
     local bg, hit = bf:GetChild(prefix .. "Bg"), bf:GetChild(prefix .. "Hit")
     local label = bf:GetChild(prefix .. "Label")
@@ -43,7 +50,7 @@ local function draw_key(bf, top, i, caption, shape, visible, colour)
     end
     if not visible then return end
     bg:SetAnchoredPosition(x, top - 57); bg:SetSizeDelta(80, 94)
-    bg.imageColor = plate
+    bg.imageColor = style.plate
     hit:SetAnchoredPosition(x, top - 57); hit:SetSizeDelta(80, 94)
     label:SetAnchoredPosition(x, top - 28); label:SetSizeDelta(79, 32)
     label.fontSize, label.minimumFontSize, label.fontColor = 20, 18, colour
@@ -54,15 +61,16 @@ local function formal(bf, bvm, blocked)
     local _, top = viewport.half_size()
     local auto, stopped = bvm.auto_play ~= false, bvm.paused == true
     local visible = (bvm.intro_alpha == nil or stopped) and not blocked
+    local speed = bvm.speed or 1
     local middle, symbol = "暂停", pause
     if stopped then
         middle, symbol = auto and "继续" or "步进", auto and play or step
     end
-    draw_key(bf, top, 1, "后退", left, visible, white)
-    draw_key(bf, top, 2, middle, symbol, visible, white)
-    draw_key(bf, top, 3, auto and "自动开" or "自动关", nil, visible, auto and white or subdued)
-    draw_key(bf, top, 4, tostring(bvm.speed or 1) .. "x 速", fast, visible, white)
-    draw_key(bf, top, 5, "跳过", step, visible, white)
+    draw_key(bf, top, 1, "后退", left, visible, normal)
+    draw_key(bf, top, 2, middle, symbol, visible, stopped and resume or normal)
+    draw_key(bf, top, 3, auto and "自动开" or "自动关", nil, visible, auto and normal or manual)
+    draw_key(bf, top, 4, tostring(speed) .. "x 速", fast, visible, speed > 1 and accelerated or normal)
+    draw_key(bf, top, 5, "跳过", step, visible, normal)
 end
 
 local T, opt = common.THEME, common.opt_child
