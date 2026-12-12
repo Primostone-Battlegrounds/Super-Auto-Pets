@@ -105,7 +105,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "8fb8f840279618aba8d6e7a598e4892f2bbbc236",
+        "method": "production_lua_calibration",
+        "details": "Separate the curved shell plates. Restore the tail, paired ears, muzzle, short limbs and ivory claws.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "b25a9060bd09412ba4023288bc7aab1b5d6770d6e22fb0b92bec69ae8bf94d67"
+      }
     },
     "pet.badger": {
       "id": "badger",
@@ -484,7 +494,17 @@
       "fitter_version": "v7.0_anchored_paired_outline",
       "fitter_sha256": "f7686e4cc4b7620c785b810932ae2b2c1c6164938e84c3fb4e13bbeb78832ab7",
       "qa_pass": true,
-      "qa_flags": []
+      "qa_flags": [],
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "method": "production_lua_calibration",
+        "details": "Reconnect the curled tail, separate the paws and restore the ear tips, stripes, muzzle and pink nose.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "fb762e77c08c9b0d9dddd89768f619060ffc4254ea75359c7635031cb93137d5"
+      }
     },
     "token.chick": {
       "id": "chick",
@@ -1184,7 +1204,17 @@
       "fitter_version": "v7.0",
       "fitter_sha256": "f7686e4cc4b7620c785b810932ae2b2c1c6164938e84c3fb4e13bbeb78832ab7",
       "qa_pass": true,
-      "qa_flags": []
+      "qa_flags": [],
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "method": "production_lua_calibration",
+        "details": "Separate the wings from the thorax, reconnect each foot and restore the red eyes, glossy reflections and smile.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "f9e13fcafe3b88acbff06c67ab9742eee8255a846d4da8d1d44974facf818e82"
+      }
     },
     "pet.giraffe": {
       "id": "giraffe",
@@ -2058,7 +2088,17 @@
       "fitter_version": "v7.0_anchored_paired_outline",
       "fitter_sha256": "f7686e4cc4b7620c785b810932ae2b2c1c6164938e84c3fb4e13bbeb78832ab7",
       "qa_pass": true,
-      "qa_flags": []
+      "qa_flags": [],
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "8b63bf575ab315f4ffd40da3dde142c1b899a433",
+        "method": "production_lua_calibration",
+        "details": "Restore a continuous tail, two upright ears, whiskers, pink paws and a light belly under the face.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "57c4ec1c44c92d076b4cc99d9c872738cf5007e0762d5d84041260b48f6cf05e"
+      }
     },
     "pet.rhino": {
       "id": "rhino",
@@ -2212,7 +2252,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "8fb8f840279618aba8d6e7a598e4892f2bbbc236",
+        "method": "production_lua_calibration",
+        "details": "Connect the tail flippers to the body. Shape a pale bib, a rounded muzzle, a double smile and two whiskers on each side.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "b7343b881b75fcc0b41816e53f1ce22d502f8752107915e3c2a7eed2aa47d043"
+      }
     },
     "pet.shark": {
       "id": "shark",
@@ -2250,7 +2300,17 @@
       "fitter_version": "v7.0",
       "fitter_sha256": "f7686e4cc4b7620c785b810932ae2b2c1c6164938e84c3fb4e13bbeb78832ab7",
       "qa_pass": true,
-      "qa_flags": []
+      "qa_flags": [],
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "method": "production_lua_calibration",
+        "details": "Define the dorsal and paired fins, reopen the mouth and place bright triangular teeth below a single lively eye.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "1a853e35bf11ccc452171af04c695908a46082a287f57a8ec9bcd9e039ebcdbc"
+      }
     },
     "pet.sheep": {
       "id": "sheep",
@@ -2421,7 +2481,17 @@
       "fitter_version": "v7.0",
       "fitter_sha256": "f7686e4cc4b7620c785b810932ae2b2c1c6164938e84c3fb4e13bbeb78832ab7",
       "qa_pass": true,
-      "qa_flags": []
+      "qa_flags": [],
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "8b63bf575ab315f4ffd40da3dde142c1b899a433",
+        "method": "production_lua_calibration",
+        "details": "Rebuild the shell around a dark spiral, seat both eye stalks on a continuous peach foot and add a smile.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "d77f4f62c28780deb35538d7e6dbbb5865fc0cb8d379b4149198d5772729aaa4"
+      }
     },
     "pet.snake": {
       "id": "snake",
