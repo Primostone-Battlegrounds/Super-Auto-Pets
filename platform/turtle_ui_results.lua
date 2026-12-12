@@ -5,26 +5,41 @@ local M = {}
 
 local foot_shadow = common.hex("#0C1D30", 180)
 
-function M.paint_survivors(pool, settlement, center, bases)
-    local enemy = settlement.outcome == "loss"
-    local team = enemy and settlement.enemy_surviving_team or nil
-    if settlement.outcome == "win" then team = settlement.surviving_team end
-    if not team or settlement.bye then return end
-    local count = math.min(5, #team)
+local function survivors(s)
+    if s.bye then return end
+    if s.outcome == "win" then return s.surviving_team end
+    if s.outcome == "loss" then return s.enemy_surviving_team end
+end
+
+function M.round_subtitle(s, delta)
+    local team = survivors(s)
+    if not team or #team == 0 or s.mode == "friend_duel" then return delta end
+    return delta .. (s.outcome == "loss" and " · 对方存活 " or " · 我方存活 ") .. #team .. " 只"
+end
+
+function M.paint_survivors(pool, settlement, center, bases, inline)
+    local team = survivors(settlement)
+    if not team then return end
+    local enemy, count = settlement.outcome == "loss", math.min(5, #team)
+    -- The room card leaves a taller stage between the metrics and the actions.
+    local pitch, scale, y = 96, 1.65, -68
+    if inline then
+        pitch, scale, y = 124, count <= 2 and 2.55 or 2.15, -74
+    end
     for i = 1, count do
         local unit = team[i]
         if unit and not unit.empty then
-            local offset = ((count + 1) / 2 - i) * 90
+            local offset = ((count + 1) / 2 - i) * pitch
             local x = center + (enemy and -offset or offset)
             local pad = common.opt_child(bases, "TeamPad" .. i)
             if pad then
                 common.set_plate_image(pad, common.ICON_ID.circle, foot_shadow)
-                pad:SetAnchoredPosition(x, -99)
-                pad:SetSizeDelta(70, 14)
+                pad:SetAnchoredPosition(x, y - 23 * scale)
+                pad:SetSizeDelta(42 * scale, 8 * scale)
                 common.set_img_vis(pad, true)
             end
             pool.place("win_" .. i, unit.art_id or unit.id, unit.art_kind or "pet",
-                x, -65, {scale = 1.38, mirrored = enemy})
+                x, y, {scale = scale, mirrored = enemy})
         end
     end
 end
@@ -81,6 +96,17 @@ end
 
 function M.paint_emblem_accents(bases, emblem, settlement, ended, favored, loss, survived_limit, x, y)
     local backing = common.opt_child(bases, "OfferFrame4")
+    local room = settlement.mode == "solo_room"
+    if loss then
+        local tint = common.hex(common.THEME.cream)
+        if not room then
+            stamp(common.opt_child(bases, "OfferFrame5"), common.ICON_ID.bolt, tint, x, y + 1, 31, 42)
+        elseif not ended then
+            -- The standings drawer owns OfferFrame5. Use the glow slot for the crack.
+            stamp(backing, common.ICON_ID.bolt, tint, x, y + 1, 31, 42)
+            return
+        end
+    end
     if settlement.outcome == "draw" and not ended and not settlement.bye then
         local tint = common.hex(common.THEME.cream)
         stamp(backing, common.ICON_ID.rounded_plate, tint, x, y - 7, 43, 7)

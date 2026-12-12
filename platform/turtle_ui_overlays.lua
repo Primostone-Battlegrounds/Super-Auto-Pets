@@ -529,7 +529,7 @@ local function render_finale_slot(team_front, slot_idx, sx, y, u, vm, pool)
     if hit_n then hit_n:SetActive(false) end
     local lv = opt(card, "LvPill")
     if lv then
-        formation.draw_level(lv, u, vm, 56, 94, 34)
+        formation.draw_level(lv, u, vm, 42, 94, 34)
     end
     local perk = opt(card, "PerkIcon")
     if perk then
@@ -539,8 +539,8 @@ local function render_finale_slot(team_front, slot_idx, sx, y, u, vm, pool)
             if perk.SetImage and Enum and Enum.ImageSource then
                 perk:SetImage(Enum.ImageSource.StaticReference, pid)
             end
-            perk:SetAnchoredPosition(-36, 28)
-            if perk.SetSizeDelta then perk:SetSizeDelta(24, 24) end
+            perk:SetAnchoredPosition(34, 50)
+            if perk.SetSizeDelta then perk:SetSizeDelta(28, 28) end
             perk.imageColor = C_PLATE_NATIVE
             pcall(perk.SetLocalScale, perk, 1, 1, 1)
         end
@@ -549,17 +549,17 @@ local function render_finale_slot(team_front, slot_idx, sx, y, u, vm, pool)
     local af, av = opt(card, "AtkFace"), opt(card, "AtkVal")
     if af then
         if src and af.SetImage then af:SetImage(src, common.ICON_ID.atk_fist) end
-        af:SetAnchoredPosition(-28, -44); if af.SetSizeDelta then af:SetSizeDelta(34, 34) end
+        set_rect(af, -29, -49, 40, 40)
         ivis(af, true)
     end
-    if av then av:SetAnchoredPosition(-28, -43); common.set_stat_val(av, u.attack or 1); ivis(av, true) end
+    if av then av:SetAnchoredPosition(-29, -48); common.set_stat_val(av, u.attack or 1); ivis(av, true) end
     local hf, hv = opt(card, "HpFace"), opt(card, "HpVal")
     if hf then
         if src and hf.SetImage then hf:SetImage(src, common.ICON_ID.heart) end
-        hf:SetAnchoredPosition(28, -44); if hf.SetSizeDelta then hf:SetSizeDelta(32, 30) end
+        set_rect(hf, 29, -49, 40, 38)
         ivis(hf, true)
     end
-    if hv then hv:SetAnchoredPosition(28, -43); common.set_stat_val(hv, u.health or 1); ivis(hv, true) end
+    if hv then hv:SetAnchoredPosition(29, -48); common.set_stat_val(hv, u.health or 1); ivis(hv, true) end
 end
 
 function M.render_settlement(stage, pool, vm)
@@ -626,12 +626,6 @@ function M.render_settlement(stage, pool, vm)
         ivis(emblem, not results.paint_cup(front, favored, s, emblem_x, emblem_y))
     end
     results.paint_emblem_accents(bases, emblem, s, show_ended, favored, is_loss, survived_room_limit, emblem_x, emblem_y)
-    if is_loss and not (show_ended and s.mode == "solo_room") then
-        local crack = opt(bases, "OfferFrame5")
-        common.set_plate_image(crack, common.ICON_ID.bolt, C_TEXT_CREAM)
-        set_rect(crack, emblem_x, emblem_y + 1, 31, 42)
-        ivis(crack, true)
-    end
     -- BEGIN SOLO SINGLE ROOT
     if inline then
         local left_paper = opt(bases, "OfferFrame5")
@@ -660,7 +654,8 @@ function M.render_settlement(stage, pool, vm)
     local sub_node = opt(front, "SubtitleText")
     if sub_node then
         sub_node:SetAnchoredPosition(show_ended and 101 or 0, show_ended and 168 or 53)
-        common.set_ui_text(sub_node, show_ended and format_finale_subtitle(s) or format_round_delta(s), "title")
+        local caption = show_ended and format_finale_subtitle(s) or results.round_subtitle(s, format_round_delta(s))
+        common.set_ui_text(sub_node, caption, "title")
         pcall(function() sub_node.fontColor = C_SETTLE_SUB end)
         ivis(sub_node, true)
     end
@@ -677,10 +672,10 @@ function M.render_settlement(stage, pool, vm)
         ivis(plate, true)
     end
     set_rect(opt(front, "RoundIcon"), met_x - 46, met_y, 22, 22)
-    results.paint_win_count(front, met_x + 111, met_y)
+    results.paint_win_count(front, met_x + 119, met_y)
     local win_val = stage:GetChild("WinVal")
-    set_rect(win_val, met_x + 171, met_y, 90, 39)
-    win_val.fontColor = C_TEXT_CREAM
+    set_rect(win_val, met_x + 185, met_y, 90, 39)
+    markers.restore_count(win_val, 19, "Left", C_TEXT_CREAM)
     if s.mode == "solo_room" and s.place and (s.ended or s.is_final or (not s.wins_unknown and (s.wins or 0) == 0)) then
         win_val.text = string.format("第 %d 名", s.place)
     elseif s.wins_unknown then
@@ -694,7 +689,7 @@ function M.render_settlement(stage, pool, vm)
     -- END SOLO SINGLE ROOT
     ivis(win_val, true)
 
-    common.set_life_heart(stage, 1, s.lives and s.lives > 0, met_x + 267, met_y, 23)
+    common.set_life_heart(stage, 1, s.lives and s.lives > 0, met_x + 275, met_y, 23)
     for i = 2, common.LIFE_HEART_SLOTS do common.set_life_heart(stage, i, nil) end
     local life_count = opt(front, "LifeCount")
     set_rect(life_count, met_x + 322, met_y, 94, 38)
@@ -702,7 +697,7 @@ function M.render_settlement(stage, pool, vm)
     common.set_ui_text(life_count, s.lives ~= nil and ("生命 " .. s.lives) or "—", "number")
     ivis(life_count, true)
     local summary = stage:GetChild("Summary")
-    set_rect(summary, met_x + 12, met_y, 104, 36)
+    set_rect(summary, met_x + 26, met_y, 104, 36)
     markers.restore_count(summary, 17, "Left", C_SETTLE_SUB)
     summary.text = string.format("第 %d 轮", s.round or 1)
     ivis(summary, true)
@@ -791,24 +786,24 @@ function M.render_settlement(stage, pool, vm)
         for slot = 1, 5 do
             local u = lineup and lineup[slot]
             local sx = common.COORDS.settlement_x[6 - slot]
-            local y, pad_w, scale = 16, 132, 1.85
+            local y, pad_w, pad_h, scale = -8, 132, 162, 1.85
             -- BEGIN SOLO SINGLE ROOT
-            if inline then sx, y, pad_w, scale = RESULT_X + sx * 0.94, -43, 124, 1.65 end
+            if inline then sx, y, pad_w, pad_h, scale = RESULT_X + sx * 0.94, -39, 124, 144, 1.65 end
             -- END SOLO SINGLE ROOT
             local pad = bases and opt(bases, "TeamPad" .. slot)
             if pad then
                 common.set_plate_image(pad, common.ICON_ID.rounded_plate, u and not u.empty and C_SETTLE_PILL or C_SETTLE_SLOT_EMPTY)
-                set_rect(pad, sx, y, pad_w, 147)
+                set_rect(pad, sx, y, pad_w, pad_h)
                 ivis(pad, true)
             end
             render_finale_slot(team_front, slot, sx, y, u, vm, pool)
             if u and not u.empty then
-                pool.place("win_" .. slot, u.art_id or u.id, u.art_kind or "pet", sx, y + 2, {scale = scale, mirrored = false})
+                pool.place("win_" .. slot, u.art_id or u.id, u.art_kind or "pet", sx, y - 1, {scale = scale, mirrored = false})
             end
         end
     else
         if team_front then vis(team_front, false) end
-        results.paint_survivors(pool, s, inline and RESULT_X or 0, bases)
+        results.paint_survivors(pool, s, inline and RESULT_X or 0, bases, inline)
     end
     if pool.end_frame then pool.end_frame() end
 end
