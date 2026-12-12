@@ -211,7 +211,7 @@
       ],
       "fit_route": "Route_B2_v6.5_paired_outline",
       "fitted_json": "art_work/rollout/bee.json",
-      "layer_count": 31,
+      "layer_count": 37,
       "canvas": 100,
       "no_auto_rim": true,
       "metrics": {
@@ -230,12 +230,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "b4148e473887bc944b26038370d85c88635d7e30",
+        "base_revision": "a60e57aa720ecfc279383857f4bc5c2a42d37f51",
         "method": "production_lua_calibration",
         "details": "Original side-profile action concept: bee. Refit silhouette, species-specific poses and expression in native primitives.",
-        "legacy_layer_count": 36,
+        "legacy_layer_count": 31,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "99cce1c7a41118a3cabe25085647f697df19ce4439c774d890affaa222646c52"
+        "lua_portrait_sha256": "fa4265e5aef8c86b86e762f28d2d713c122eda4f880f6245e680fd071cbbb37d"
       }
     },
     "pet.bison": {
@@ -695,12 +695,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "b4148e473887bc944b26038370d85c88635d7e30",
+        "base_revision": "a60e57aa720ecfc279383857f4bc5c2a42d37f51",
         "method": "production_lua_calibration",
         "details": "Original side-profile action concept: cricket. Refit silhouette, species-specific poses and expression in native primitives.",
         "legacy_layer_count": 44,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "ea54df4959a6882d9f5961b757acf464a3836d4010b75d31b4f9a3d532e08c0f"
+        "lua_portrait_sha256": "e286c571fa34fe26ce792203ef3e05e8ca00a7d50ea9395117f28f1bc9504ac5"
       }
     },
     "pet.crocodile": {
@@ -807,7 +807,7 @@
       ],
       "fit_route": "Route_B2_v6.5_paired_outline",
       "fitted_json": "art_work/rollout/dirty_rat.json",
-      "layer_count": 41,
+      "layer_count": 44,
       "canvas": 100,
       "no_auto_rim": true,
       "metrics": {
@@ -826,12 +826,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "60a3f5cfe1a60f954a27a713fa12fc78e5e237ff",
+        "base_revision": "a60e57aa720ecfc279383857f4bc5c2a42d37f51",
         "method": "production_lua_calibration",
         "details": "Original side-profile action concept: dirty rat. Refit silhouette, species-specific poses and expression in native primitives.",
-        "legacy_layer_count": 42,
+        "legacy_layer_count": 41,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "e63749c9d6e67a90ad7710ec4c93b33cec834987584d1b50b1d2dc44bdaec4c5"
+        "lua_portrait_sha256": "dda10efd78196994dbc9e2cc54cc51cf17ca487f920f036adb2f229f9616e5fd"
       }
     },
     "pet.dodo": {
@@ -1185,12 +1185,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "4ca94b57af5239cb3a26d63431fd3976c54f676d",
+        "base_revision": "a60e57aa720ecfc279383857f4bc5c2a42d37f51",
         "method": "production_lua_calibration",
         "details": "Original side-profile action concept: flamingo. Refit silhouette, species-specific poses and expression in native primitives.",
-        "legacy_layer_count": 44,
+        "legacy_layer_count": 42,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "60f96c9099720e22bfb0353aa4792d6cd013e971e19e69ed45ff8e7f09bdcfe4"
+        "lua_portrait_sha256": "c2e48f68721d204427e80e00072bb2fc65104add0c5f9871853ac45a3c7d79e3"
       }
     },
     "pet.fly": {
@@ -1454,12 +1454,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "4ca94b57af5239cb3a26d63431fd3976c54f676d",
+        "base_revision": "a60e57aa720ecfc279383857f4bc5c2a42d37f51",
         "method": "production_lua_calibration",
         "details": "Original side-profile action concept: horse. Refit silhouette, species-specific poses and expression in native primitives.",
         "legacy_layer_count": 44,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "d5bcca9becf47255f469b15843ce93e4ed9ead54613805ebcdd8db2f09f9cdca"
+        "lua_portrait_sha256": "fbb9d946b560dfd65c30fbf5209dbe4f67a0d2d37ed4e936918d307931748d61"
       }
     },
     "pet.kangaroo": {
@@ -2041,7 +2041,7 @@
       "generator_model": "gemini-3.1-flash-image",
       "fit_route": "Route_B2_v7.0_paired_outline_anchored",
       "fitted_json": "art_work/rollout/ram.json",
-      "layer_count": 39,
+      "layer_count": 43,
       "canvas": 100,
       "no_auto_rim": true,
       "metrics": {
@@ -2072,12 +2072,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "60a3f5cfe1a60f954a27a713fa12fc78e5e237ff",
+        "base_revision": "a60e57aa720ecfc279383857f4bc5c2a42d37f51",
         "method": "production_lua_calibration",
         "details": "Original side-profile action concept: ram. Refit silhouette, species-specific poses and expression in native primitives.",
-        "legacy_layer_count": 40,
+        "legacy_layer_count": 39,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "9d1b6032eadd42fcac781b2e8a519d09d6da794b46b5907bed1a508263bfd05f"
+        "lua_portrait_sha256": "41de917db6b015ba9509d362690f1cbe5cc5e20dd67f48b66f6a92e331198b81"
       }
     },
     "pet.rat": {
@@ -2987,7 +2987,7 @@
       "generator_model": "gemini-3.1-flash-image",
       "fit_route": "Route_B2_v7.0_paired_outline_anchored",
       "fitted_json": "art_work/rollout/zombie_cricket.json",
-      "layer_count": 34,
+      "layer_count": 38,
       "canvas": 100,
       "no_auto_rim": true,
       "metrics": {
@@ -3018,12 +3018,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "4ca94b57af5239cb3a26d63431fd3976c54f676d",
+        "base_revision": "a60e57aa720ecfc279383857f4bc5c2a42d37f51",
         "method": "production_lua_calibration",
         "details": "Original side-profile action concept: zombie cricket. Refit silhouette, species-specific poses and expression in native primitives.",
-        "legacy_layer_count": 33,
+        "legacy_layer_count": 34,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "e622a99ac4d2a15e48226de45ed2b29503f05c663f1335f2d618501bbb04d93b"
+        "lua_portrait_sha256": "e3f953db8ef93b2e8d85b29aaf3b580683cb6ab7698afa4a7e13dd0e502079ef"
       }
     },
     "token.zombie_fly": {
@@ -3036,7 +3036,7 @@
       "generator_model": "gemini-3.1-flash-image",
       "fit_route": "Route_B2_v7.0_paired_outline_anchored",
       "fitted_json": "art_work/rollout/zombie_fly.json",
-      "layer_count": 37,
+      "layer_count": 41,
       "canvas": 100,
       "no_auto_rim": true,
       "metrics": {
@@ -3066,12 +3066,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "4ca94b57af5239cb3a26d63431fd3976c54f676d",
+        "base_revision": "a60e57aa720ecfc279383857f4bc5c2a42d37f51",
         "method": "production_lua_calibration",
         "details": "Original side-profile action concept: zombie fly. Refit silhouette, species-specific poses and expression in native primitives.",
-        "legacy_layer_count": 35,
+        "legacy_layer_count": 37,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "9f41feed0689fe9b05d0cf2f4151f7179107ecd376b874bf4d1e2a7f4d89961d"
+        "lua_portrait_sha256": "93439ffe2378fc587db02e63d61f83b4db51ae75b5446fa30878203389c48b43"
       }
     }
   },
