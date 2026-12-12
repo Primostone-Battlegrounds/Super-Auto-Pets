@@ -602,7 +602,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "facial_feature_alignment",
+        "base_revision": "ecd24e96a19f9b7677a0c57c311dc30ee21eab82",
+        "method": "production_lua_calibration",
+        "details": "Separate brow, muzzle and teeth above a pale belly with paired feet.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "7910a53f6d8b94a3de123fc522a3ef9a1b069aefb8b69a58a7a12e6f7e6c4d4b"
+      }
     },
     "pet.deer": {
       "id": "deer",
@@ -1831,7 +1841,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "facial_feature_alignment",
+        "base_revision": "ecd24e96a19f9b7677a0c57c311dc30ee21eab82",
+        "method": "production_lua_calibration",
+        "details": "Restore comb, eye glints, copper feathers, fanned tail and two grounded feet.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "b4e15238a9a27f96d672d05b2384929d1e3aaf8e9330d5c5d38364cfc707c88c"
+      }
     },
     "pet.scorpion": {
       "id": "scorpion",
@@ -1862,7 +1882,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "facial_feature_alignment",
+        "base_revision": "ecd24e96a19f9b7677a0c57c311dc30ee21eab82",
+        "method": "production_lua_calibration",
+        "details": "Rejoin the legs and curl a segmented tail above paired forward claws.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "2fc1405e7142eeaf0c04b773c0863e8e8ba3648e1fdac10479908440f8b3c717"
+      }
     },
     "pet.seal": {
       "id": "seal",
