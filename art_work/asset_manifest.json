@@ -734,13 +734,14 @@
       "review_status": "m2_visual_verified_keep",
       "fitted_json_sha256": null,
       "calibration": {
-        "work_item": "TASK-67",
-        "defect": "ART-03",
-        "base_revision": "3adc427fae06a113948a26f6edf7368146ccc432",
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
         "method": "production_lua_calibration",
+        "details": "Separate ears and the bent tail from the warm grey body, and keep a mischievous brow and tooth visible at summon scale.",
         "legacy_layer_count": 44,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "c5d20619ce732e83494b55c3e68abe2900f51ce3fc8f03ed931a70c151e6d43d"
+        "lua_portrait_sha256": "3b123c57b8e0a54e7555b4c3142e507d6644b85f795ab6e2a3a217041b887b93"
       }
     },
     "pet.dodo": {
@@ -1888,7 +1889,17 @@
       "fitter_version": "v7.0_anchored_paired_outline",
       "fitter_sha256": "f7686e4cc4b7620c785b810932ae2b2c1c6164938e84c3fb4e13bbeb78832ab7",
       "qa_pass": true,
-      "qa_flags": []
+      "qa_flags": [],
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "method": "production_lua_calibration",
+        "details": "Build a scalloped wool silhouette, compact hooves and a curled horn framing two bright eyes.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "93c8890aff8b6bd422c41e9ec7bf535ac4402289bebc898ecd8e2e14836bb32e"
+      }
     },
     "pet.rat": {
       "id": "rat",
