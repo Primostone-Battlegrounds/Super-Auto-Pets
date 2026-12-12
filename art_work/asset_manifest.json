@@ -925,7 +925,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "method": "production_lua_calibration",
+        "details": "Round the head, add a small crest and separate the stacked bill, tucked wing, feet and cheek.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "76449f68fec95f95db2a93e2c8fc37d7b5daa6f0f9b72eacb93b4f9eebaf7739"
+      }
     },
     "pet.elephant": {
       "id": "elephant",
@@ -1035,7 +1045,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "method": "production_lua_calibration",
+        "details": "Connect the curved neck and raised leg and clarify the hooked beak, folded primaries and white eye patch.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "5ea750d4bede2e7403c279d55d571942a25a8e694b55ec70fb7c7dabc5c49bc7"
+      }
     },
     "pet.fly": {
       "id": "fly",
