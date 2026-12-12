@@ -1362,6 +1362,8 @@ function M.render(stage, pool, vm, opts)
     local total_foods = M.food_slot_count(shop_vm.foods or {})
     local has_more_foods = total_foods > 2
     if not has_more_foods or food_offset >= total_foods then food_offset = 0 end
+    -- The next page reuses both food pads. Retire even delayed rerolls before replaying poses.
+    if food_offset ~= last_food_offset then sj.clear_food_tracks() end
     local rw_count, rw = #(shop_vm.rewards or {}), shop_vm.rewards and shop_vm.rewards[1]
     local rw_active = rw ~= nil and not rw.empty
 

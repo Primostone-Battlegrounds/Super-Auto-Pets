@@ -40,19 +40,16 @@ local food = {
         -- Glassy jar speculars
         C(-8, -3, 7, 10, warm, 18, 160), C(-9, -1, 4, 6, light, 18), C(-8, -7, 2, 2, light), C(5, 0, 2, 4, light, 0, 190),
     },
-    cupcake = food_def { -- Fluted golden baking cup, twin-tier berry buttercream swirl & glossy cherry.
-        -- Fluted paper cup with smooth rounded base
-        R(0, -8, 23, 12, ink), C(0, -13, 23, 8, ink),
-        R(0, -8, 19, 10, 0xEDB86E), C(0, -13, 19, 5, 0xEDB86E),
-        R(-5, -9, 2, 9, 0xB56847, -6), R(5, -9, 2, 9, 0xB56847, 6), R(0, -9, 2, 9, 0xC88352),
-        -- Swirled berry frosting dome
-        C(0, 3, 32, 15, ink), C(0, 10, 21, 12, ink),
-        C(0, 3, 28, 11, 0xD384B8), C(0, 10, 17, 9, 0xD384B8),
-        C(6, 1, 16, 7, 0xB06096, -8), C(-6, 5, 11, 6, 0xE6A5CE, 12),
-        C(-4, 11, 8, 5, warm, 16, 165), C(-8, 6, 5, 3, light, 18),
-        -- Glossy coral cherry & festive sprinkles
-        C(-2, 16, 8, 7, ink), C(-2, 16, 5, 4, 0xF2996E), C(-3, 17, 2, 2, light),
-        C(7, 5, 3, 2, warm, -25), C(-1, 3, 3, 2, 0xF2996E, 20),
+    cupcake = food_def { -- Berry frosting folded over a pleated cup, topped by a cherry.
+        C(0, -12, 24, 11, ink), R(0, -7, 24, 11, ink),
+        C(0, -12, 20, 7, 0xEDB86E), R(0, -7, 20, 11, 0xEDB86E),
+        R(-6, -8, 2, 10, 0xB56847, -8), R(6, -8, 2, 10, 0xB56847, 8), R(0, -9, 2, 11, 0xD68C46),
+        C(0, 1, 34, 16, ink), C(0, 8, 24, 14, ink, -10),
+        C(0, 1, 30, 12, 0xAB5487), C(-1, 2, 27, 9, 0xD384B8, 6),
+        C(0, 8, 20, 10, 0xD384B8, -10), C(-2, 9, 14, 6, 0xF3ADD5, -10),
+        C(-5, 10, 5, 3, light, -10), C(-9, 2, 5, 3, warm, 16),
+        C(7, 1, 3, 2, 0xFFF085, 20), C(-2, 2, 3, 2, 0xC94158, -35),
+        C(2, 15, 10, 10, ink), C(2, 15, 6, 6, 0xE94458), C(1, 16, 2, 2, light),
     },
     meat_bone = food_def { -- Plump anime roast ham-on-the-bone with marbled cut end & protruding bone.
         -- Protruding twin-knob bone
@@ -65,43 +62,35 @@ local food = {
         C(-9, 4, 10, 10, 0xDC7A5E, 14), C(-10, 5, 6, 7, warm, 18, 160),
         C(-11, 6, 3, 4, light, 20), C(-9, 1, 2, 2, light), C(-5, -7, 9, 3, 0xE48266, 8, 130),
     },
-    sleeping_pill = food_def { -- Tilted glossy two-tone gelatin capsule (lavender + warm pearl cream).
-        -- Capsule ink contour
-        C(-6, -4, 18, 18, ink), C(6, 4, 18, 18, ink), R(0, 0, 15, 18, ink, 32),
-        -- Lavender lower-left half
-        C(-6, -4, 14, 14, 0x9273B8), R(-3, -2, 8, 14, 0x9273B8, 32),
-        C(-4, -7, 10, 5, 0x6F5196, 32), C(-7, -1, 7, 5, 0xB396DA, 32, 160),
-        -- Pearl-cream upper-right half
-        C(6, 4, 14, 14, 0xFFEFDD), R(3, 2, 8, 14, 0xFFEFDD, 32), C(8, 1, 9, 5, warm, 32),
-        -- Center capsule joint & glassy specular streak
-        R(0, 0, 2, 15, ink, 32), C(-1, 4, 15, 4, light, 32, 175),
-        C(-6, 0, 5, 3, light, 32), C(5, 7, 5, 3, light, 32),
-        C(-9, -3, 2, 2, light), C(3, -3, 12, 2, warm, 32, 130),
+    sleeping_pill = food_def { -- Two-piece lavender capsule marked with a crescent.
+        C(-7, -5, 20, 20, ink), C(7, 5, 20, 20, ink), R(0, 0, 18, 20, ink, 35),
+        C(-7, -5, 16, 16, 0x674997), R(-4, -3, 9, 16, 0x674997, 35),
+        C(-7, -4, 15, 13, 0x9273B8, 35), R(-4, -2, 9, 13, 0x9273B8, 35),
+        C(7, 5, 16, 16, 0xFFEFDD), R(4, 3, 9, 16, 0xFFEFDD, 35),
+        C(9, 2, 10, 5, warm, 35), R(0, 0, 2, 17, ink, 35),
+        C(-7, -5, 9, 9, warm), C(-5, -3, 8, 8, 0x9273B8), S4(-4, -4, 5, 5, light),
+        C(-7, 1, 5, 2, light, 35), C(4, 8, 10, 4, light, 35),
     },
-    cake = food_def { -- Whole festive frosted berry-cream layer cake with dripping icing & ruby cherry.
-        -- Cake sponge body & berry stripes
-        R(0, -6, 34, 18, ink), C(0, -14, 34, 9, ink), C(0, 4, 36, 16, ink),
-        R(0, -6, 30, 15, 0xE1849E), C(0, -14, 30, 6, 0xE1849E),
-        R(0, -8, 30, 3, 0xFFD8A0), R(0, -12, 30, 3, 0xBC5678), C(9, -8, 11, 12, 0xBC5678, 0, 110),
-        -- Dripping vanilla-buttercream frosting crown
-        C(0, 4, 32, 12, 0xFFD8A0), C(-10, -1, 8, 9, 0xFFD8A0), C(-1, -2, 9, 10, 0xFFD8A0),
-        C(9, -1, 8, 8, 0xFFD8A0), C(-2, 6, 22, 6, warm, 0, 190), C(-8, 7, 8, 3, light, 8),
-        -- Ruby cherry & mint leaf topper
-        C(6, 15, 7, 4, ink, 25), C(6, 15, 4, 2, 0x75AA49, 25),
-        C(0, 14, 9, 9, ink), C(0, 14, 6, 6, 0xB44662), C(-1, 15, 2, 2, light),
+    cake = food_def { -- Cherry sponge with raspberry filling and buttercream scallops.
+        C(0, -12, 34, 12, ink), R(0, -4, 34, 17, ink),
+        C(0, -12, 30, 8, 0xBB5272), R(0, -4, 30, 17, 0xE1849E),
+        R(0, -9, 30, 4, 0xFFD8A0), R(10, -7, 8, 12, 0xA83A5F, 0, 95),
+        C(0, 4, 36, 16, ink), C(0, 4, 32, 12, 0xFFD8A0),
+        C(-10, 0, 8, 9, 0xFFD8A0), C(0, -1, 9, 11, 0xFFD8A0), C(10, 0, 8, 9, 0xFFD8A0),
+        C(0, 5, 26, 9, warm), C(-8, 6, 9, 3, light, 10), C(8, 4, 5, 2, light, -8),
+        C(7, 14, 12, 7, ink, 29), C(7, 14, 8, 4, 0x80AE4F, 29),
+        C(0, 14, 12, 12, ink), C(0, 14, 8, 8, 0xCF3153), C(-1, 16, 3, 3, light),
     },
-    garlic = food_def { -- Whole plump 3-clove storybook garlic bulb with papery lavender furrows & curled stem.
-        -- Curled papery stem
-        C(0, 11, 7, 11, ink, -12), C(3, 15, 7, 5, ink, 22),
-        C(0, 11, 4, 9, 0xA997BC, -12), C(3, 15, 4, 2, 0xC8B8D8, 22),
-        -- Three plump cloves with lavender shadows
-        C(-8, -5, 17, 21, ink, 12), C(8, -5, 17, 21, ink, -12), C(0, -3, 20, 25, ink),
-        C(-8, -5, 13, 17, 0xE6D3BE, 12), C(8, -5, 13, 17, 0xF5E6CE, -12),
-        C(-5, -7, 7, 15, 0xA997BC, 10, 180), C(6, -7, 7, 14, 0xA997BC, -10, 170),
-        C(0, -3, 15, 21, 0xF5E6CE), C(2, -10, 9, 6, 0xA997BC, 0, 135), C(-2, -11, 6, 3, warm, 0, 160),
-        -- Pearly specular highlights & subtle root base
-        C(-3, 0, 6, 11, warm, 10, 180), C(-4, 2, 3, 7, light, 10),
-        C(-10, -2, 3, 6, light, 14, 190), C(0, -13, 5, 2, 0x7A5F52),
+    garlic = food_def { -- Curled stem, lavender papery skins and an ivory center clove.
+        C(0, 11, 8, 15, ink, -15), C(4, 16, 10, 6, ink, 15),
+        C(0, 11, 5, 12, 0xA997BC, -15), C(4, 16, 7, 3, 0xD4BDD8, 15),
+        C(-9, -4, 18, 22, ink, -11), C(9, -4, 18, 22, ink, 11), C(0, -3, 20, 26, ink),
+        C(-9, -4, 14, 18, 0xE6D3BE, -11), C(9, -4, 14, 18, 0xF5E6CE, 11),
+        C(-6, -5, 8, 17, 0xA997BC, -10), C(6, -5, 8, 17, 0xA997BC, 10),
+        C(0, -3, 16, 22, 0xDEBFA8), C(-1, -2, 14, 19, 0xF5E6CE),
+        C(-3, 0, 8, 13, warm, -10), C(-4, 2, 4, 8, light, -10),
+        C(-12, -2, 3, 6, light, -10), C(11, 0, 3, 5, light, 15),
+        C(0, -13, 8, 3, 0x97694D),
     },
     salad_bowl = food_def { -- Leafy greens, cherry tomato and a crouton in a turned wooden bowl.
         C(-10, 6, 14, 17, ink, 32), C(10, 6, 14, 17, ink, -32), C(0, 8, 17, 20, ink),
