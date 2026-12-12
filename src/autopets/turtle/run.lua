@@ -4,10 +4,20 @@ local team_size = require("autopets.turtle.constants").TEAM_SIZE
 local rng = require("autopets.rng")
 local run = {}
 run.__index = run
+-- The production pool already generates a bot when empty. Only raw buckets
+-- or custom matchers can miss. Catch up on demand using the private RNG.
+local function fallback(self, round)
+    local bot = self.bot or shop.new(self.bot_seed, self.shop.catalog, {reward_cost = self.shop.reward_cost})
+    self.bot = bot
+    local team
+    repeat
+        if bot.phase == "battle" then assert(bot:advance_round()) end
+        for slot = 1, math.min(#bot.pets, team_size - board.count(bot.team)) do bot:buy(slot) end
+        team = assert(bot:finish_turn())
+    until bot.round >= round
+    return team
+end
 local function prepare(self)
-    local bot = self.bot
-    for slot = 1, math.min(#bot.pets, team_size - board.count(bot.team)) do bot:buy(slot) end
-    local generated = assert(bot:finish_turn())
     local round, pool, matched = self.shop.round, self.ghosts
     if type(pool.match) == "function" then
         matched = pool:match(round, self.ghost_rng)
@@ -15,7 +25,7 @@ local function prepare(self)
         local bucket = pool[round]
         if bucket and #bucket > 0 then matched = bucket[self.ghost_rng:int(1, #bucket)] end
     end
-    self.opponent = matched and shop.copy(matched) or generated
+    self.opponent = matched and shop.copy(matched) or fallback(self, round)
     for slot = 1, team_size do
         local unit = self.opponent[slot]
         if unit then unit.side = "enemy" end
@@ -27,7 +37,7 @@ function run.new(seed, catalog, engine_mod, opts)
     local mode = opts.damage_mode or "flat"
     assert(mode == "classic" or mode == "flat", "invalid damage mode")
     local self = setmetatable({phase = "preparation", wins = 0, lives = 5, damage_mode = mode,
-        shop = shop.new(seed, catalog, opts), bot = shop.new(seed ~ 0x424f54, catalog, opts),
+        shop = shop.new(seed, catalog, opts), bot_seed = seed ~ 0x424f54,
         engine = engine_mod or require("autopets.turtle.engine"), ghosts = opts.ghosts or {},
         ghost_rng = rng.new(seed ~ 0x47484f53), battle_rng = rng.salted(seed, 0x46, 0x49474854)}, run)
     prepare(self)
@@ -62,7 +72,6 @@ function run:advance()
     if self.phase ~= "settlement" then return nil, "wrong_phase" end
     local ok, reason = self.shop:advance_round()
     if not ok then return nil, reason end
-    assert(self.bot:advance_round())
     prepare(self)
     return true
 end
