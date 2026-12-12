@@ -579,6 +579,7 @@ end
 -- Per-turn / per-battle trigger caps matching src/autopets/turtle/tiers/*.lua
 local TRIGGER_LIMITS = {
     cat = 2,
+    rabbit = 3,
     dragon = 4,
     fly = 3,
     ox = "level",
@@ -601,10 +602,12 @@ local function compute_live_preview(id, level, atk, ctx)
         return string.format("当前预计：前方友军 攻+%d", gain)
     elseif id == "crab" then
         local best_hp = tonumber(ctx and ctx.max_other_ally_hp) or 0
-        local gain = math.floor(best_hp * lv / 4)
-        return best_hp > 0
-            and string.format("当前预计：额外获得 命+%d", gain)
-            or "当前预计：需有其他友军提供生命值"
+        local hp = tonumber(ctx.unit.health) or 0
+        if hp >= 50 then return "当前生命已达上限" end
+        if best_hp <= 0 then return "当前预计：需有其他友军提供生命值" end
+        local gain = math.min(50 - hp, math.floor(best_hp * lv / 4))
+        if gain == 0 then return "当前友军生命不足以提供加成" end
+        return string.format("当前预计：额外获得 命+%d", gain)
     elseif id == "rooster" and a > 0 then
         local chick_atk = math.max(1, math.floor(a / 2))
         return string.format("当前预计：召唤 %d 只 攻%d 命1 小鸡", lv, chick_atk)
