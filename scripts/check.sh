@@ -10,6 +10,7 @@ esac
 cd "$(dirname "$0")/.."
 
 printf 'SAP_RULES_REVISION=%s\n' "$(git rev-parse HEAD)"
+node scripts/check-harness.mjs check
 backlog doctor
 node --test tests/*.test.mjs
 

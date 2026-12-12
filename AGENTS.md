@@ -1,45 +1,71 @@
-# 项目协作
+# 项目协作索引（Lightweight Harness Engineering）
 
-《小动物自走棋》是原神千星奇域 UGC。日常从主仓最新 `origin/develop` 切隔离短分支（统一使用 `feat/*`、`fix/*`、`docs/*`、`chore/*`、`refactor/*`、`exp/*`），通过同仓 PR 集成。`main` 与按需 `release/*` 仅承接发布（历史裸 `release` 与复数 `releases/**` 已归档至 `archive/*` Tag 并清理）。先核对用户目标、目标分支、在途 PR 与任务，保护他人工作树、唯一证据和已有成果。
+《小动物自走棋》是原神千星奇域 UGC。日常从最新 `origin/develop` 切隔离短分支，通过同仓 PR 集成；`main` 与 `release/*` 仅承接发布。保持 Local-First，日常 `develop` PR 不等待云端 CI。
 
-**Owner 交付。** 在当前对话交付精简、可直接阅读的结果，优先放结论、待 Owner 确认的事项和少量手机可读的低流量预览图。图片内嵌或提供可直接点开的链接，原图按需提供，默认无需下载 ZIP、解压或运行本地脚本。
+- 分支命名：`feat/*`、`fix/*`、`docs/*`、`chore/*`、`refactor/*`、`exp/*`
+- 目标分支：日常合入 `develop`；正式发布才经 `release/*` 或 `main`
+- Owner 交付：对话直接给精简结论、机械验收证据与待确认项；查阅型资产按 [资产索引](ASSET_INDEX.md) 归档至 Google Drive，过程截图写入忽略目录 `build/evidence/`
 
-**工程留档。** Agent 在隔离环境完成制作、验证和归档。源文件、脚本、日志、哈希及详细验收记录留在对应工程或资产归档入口，Owner 需要时提供链接。
+## 研发工作流与自主原则
 
-**资产归档。** 新截图和录屏在 `build/evidence/` 等忽略目录生成。核查内容与权利后，Agent 按[归档命令说明](https://drive.usercontent.google.com/download?id=1ODz6mKL_rYGSFgshpCpLrDhr9NU-0wSl&export=download&confirm=t)执行 `Drive 归档 <文件绝对路径> 到 https://drive.google.com/drive/folders/1cz4qr5cwqO43WlqjeldMwNqsvkeINCQE`。查阅型证据及宣传源稿归入 [Furinya Studio Public](https://drive.google.com/drive/folders/1ezZQ-7lUO2OQuU8PPqvXYrmAXFV0Mgcb)，生产和机器验收依赖留 Git。归档及恢复见[资产索引](ASSET_INDEX.md)。
+- **任务入口**：统一接受「目标、边界、验收」三项意图或自然语言口述，直接进入调查与施工。
+- **SPDD / REASONS 退役**：原 SPDD 分级（Lite/Standard/Full）、REASONS Canvas 强制模板、主控禁止读写代码与阶段审批均已退役；历史文档（`docs/design/REASONS-v*.md`、`backlog/archive/` 等）保留只读归档。
+- **自主执行**：Agent 自主调查、设计、直接读写代码、按需并行并完成机械验收；不要求 Owner 选模式、手敲 Git 命令或逐阶段审批，仅在实质性产品取舍或不可替代人工操作（真机验收、正式发布授权）时询问。
+- **按风险独立评审**：
+  - 低风险（纯文档、局部小修）：通过本地门禁即可集成。
+  - 中高风险（玩法规则、原生 UI/GIL、构建与门禁脚本、授权变更受保护路径）：须由独立只读会话审查实际候选 diff 与验收证据。
+- **有界循环与失败熔断**：
+  - 评审修复最多 2–3 轮，只修真实缺陷，通过即停（Pass-Once-Stop）。
+  - 同一命令或根因连续失败 2–3 次即熔断，停止盲目重试，输出根因诊断与最小阻塞项。
+- **零信任机械验收**：
+  - 通过声明必须附真实执行命令、`exit 0`、关键统计与最终候选 commit SHA。
+  - 缺必要验证记 `BLOCKED`，不适用记 `N/A`；严禁以模拟器/MockHost 冒充官方真机验收。
+- **自主维护项目闭环**：
+  - 复用既有 [产品路线图](docs/PRODUCT.md)、[Backlog 任务](backlog/tasks/)（CLI 1.53.0）、[更新日志](CHANGELOG.md) 与 GitHub Releases。
+  - 按真实合并与验收证据更新状态和已验证勾选；不新增重复台账，不擅改 Owner 既定优先级与版本范围。
 
-- [产品范围](docs/PRODUCT.md) · [Backlog.md 任务](backlog/tasks/)（CLI 1.53.0） · [架构](docs/ARCHITECTURE.md)
-- [规则与设计](docs/design/README.md) · [生效设计清单](docs/design/manifest.json) · [美术管线](docs/ART_PIPELINE.md)
-- **SPDD**：Backlog.md 任务 Canvas 遵循 [Owner 原始 REASONS 七维与分级](docs/QA.md#reasons-canvas)。Lite 可直接实现。Standard / Full 有长期设计知识时，沿用[现有设计](docs/design/README.md)或[规格](docs/specs/)维护 Living Spec。已冻结设计及证据按既有流程保留。
-- [Lua 领域引擎](src/autopets/) · [千星适配](platform/) · [本地试玩](README.md#开发入口) · [QA 与验收](docs/QA.md)
+## 本地门禁三时机（证据必须绑定最终候选 SHA）
 
-## 隔离环境验证
+| 时机 | 适用场景 | 复用的本地命令 |
+| --- | --- | --- |
+| **1. 施工定向快测** | 日常迭代、局部规则或布局修复 | `node scripts/check-harness.mjs check` + `sh scripts/check-turtle.sh --fast` 或定向单测（如 `node --test tests/harness-gate.test.mjs`、`lua5.3 -E tests/turtle/test_compendium.lua`） |
+| **2. 检查点与合入 `develop` 前完整门禁** | 长程里程碑检查点、所有 PR 合入 `develop` 前 | `git diff --check <BASE> HEAD` + `git show origin/develop:scripts/verify-integration.sh \| sh` + `SAP_PR_BODY="…" node scripts/check-design.mjs pr <BASE>` + `sh scripts/check.sh`；按需跑 `node scripts/check-quality.mjs pr <BASE>`；原生/UI 改动补跑隔离 GIL 回读与 Beyond Simulator |
+| **3. 正式发布候选产品验收** | 封版发版、切 `release/*` / `main` | 隔离 GIL 构建（`verify-turtle-native.mjs … --solo`）+ `check-quality.mjs native` + `verify-turtle-v4-sim.mjs` + `record-acceptance.mjs` + 官方 PC/手机实机与 `OWNER.json` + `acceptance-gate.mjs --require-go` + `freeze-game.sh` |
 
-| 需要验证 | 现有入口 |
-| --- | --- |
-| 工具与环境 | Node.js 22、Lua 5.3/5.4、Backlog.md 1.53.0；固定 MCP 与模拟器准备见[工具链](platform/TOOLCHAIN.md)。 |
-| 文档、配置、设计绑定 | `git diff --check <BASE> HEAD`、`SAP_PR_BODY="<PR正文>" node scripts/check-design.mjs pr <BASE>`（或 `node scripts/check-design.mjs implementation <BASE>`）、`sh scripts/check-frozen-design.sh`。 |
-| 规则与 Turtle 定向回归 | `sh scripts/check-turtle.sh --fast`（16 种子双版本 Lua + 原生布局）或 `sh scripts/check.sh`（全量 64 种子）。 |
-| 单人图鉴 | `lua5.3 -E tests/turtle/test_compendium.lua` 与 `lua5.4 -E tests/turtle/test_compendium.lua`。同候选的双模式双画幅七态截图由 `scripts/verify-turtle-v4-sim.mjs` 生成并纳入交付门禁。 |
-| 原生 GIL 构建与模拟器复验 | `MILIASTRA_ALLOW_LIVE_WRITE=0 node tests/native/verify-turtle-native.mjs <MCP> <隔离目录> lua5.3 <新候选目录> --solo` 与 `node scripts/verify-turtle-v4-sim.mjs --gil <GIL> --out <输出目录>`。添加 `--compare-ui-gil <旧 Solo GIL>` 可输出两次 GIL 回读的物理控件和最大直属子节点数。 |
+### Harness 容量与受保护路径防篡改
 
-### 可选质量检查
+- **容量红线**：`AGENTS.md` 常态目标 80–100 行，详细知识按需加载，严禁把长规则转存进另一个“每次必读”文档。`scripts/check-harness.mjs` 自动执行容量检查：`>120` 行警告、`>200` 行阻断。
+- **自动锁基线**：开工首次运行自动获取并锁定 `merge-base(origin/develop, HEAD)`，禁止施工 Agent 传参覆盖或重置。
+- **可信基线集成复验**：主干同步或变基后，仅由可信集成入口 `git show origin/develop:scripts/verify-integration.sh | sh` 从可信基线读取脚本对最终候选复验，不依赖施工侧改动后的脚本。
+- **四面全覆盖阻断**：同时检查累计提交、暂存区、工作区与未跟踪文件；未经授权改动门禁脚本、核心不变量测试、冻结设计或基线夹具时自动阻断并输出具体路径。
+- **客户端 Hook（辅助）**：按环境支持执行 `git config core.hooksPath .githooks` 启用 `.githooks/pre-commit`，仅作辅助防线。
 
-需要检查复杂度、依赖和切片时，运行 `npm ci --prefix scripts/quality --no-audit --no-fund`，再以实际目标分支 SHA 执行 `SAP_PR_BODY="<PR正文>" node scripts/check-quality.mjs pr <BASE>`。维护质量工具时执行 `node --test tests/quality/*.test.mjs`。原生预算可对现有隔离候选运行 `node scripts/check-quality.mjs native <候选目录>`。用法和范围见[工程质量契约](docs/ARCHITECTURE.md#工程质量契约)。
+## 已有硬工程护栏（完整继承，严禁削弱）
 
-## 合入与发布
+- **架构边界与质量棘轮**：
+  - `scripts/check-turtle.sh` 守卫纯 Lua 领域零平台依赖与 16/64 种子双版本 Lua 确定性对拍。
+  - `scripts/check-quality.mjs` + `scripts/quality/rules.json` 守卫模块 `<=1000` 行、新函数圈复杂度 `<=15`、分层依赖方向、零新增环、零 LFS、PR 生产切片 `<=400行/<=10文件` 与 `docs/architecture-baseline.json` 不可变。
+  - 质量依赖按需 `npm ci --prefix scripts/quality --no-audit --no-fund`，单测 `node --test tests/quality/*.test.mjs`。
+- **SSOT 与冻结契约**：
+  - 产品范围与版本：`platform/product-release.json`（`scripts/product-release.mjs`、`tests/product-release.test.mjs`）。
+  - 设计版本与 PR 绑定：`docs/design/manifest.json`（`scripts/check-design.mjs`）、冻结 `v2.0.0` 树（`scripts/check-frozen-design.sh`）。
+  - 工具链版本锁：`platform/toolchain-lock.json`（固定 Miliastra MCP 与 Beyond Simulator）。
+- **原生安全与 UI/GIL 预算**：
+  - 始终保持 `MILIASTRA_ALLOW_LIVE_WRITE=0`，只写隔离副本，严禁触碰正式存档根。
+  - 单根控件 `<=996`（官服单组上限 1,000）、单容器直属子节点 `<=48`、单 Lua `<=320KB`、总 Lua `<=800KB`、GIL `<=4 MiB`。
+  - 动态运行态指标禁止硬编码，一律以当次隔离构建 `BUILD.json` 与 `verify-turtle-native.mjs` 实时回读为准。
+- **美术与视觉样板**：
+  - 17 原生图元（`src/autopets/art_palette.lua`，严禁对 `100002..100006` 写 `.imageType`）。
+  - V7 拟合 13 项 QA 硬门禁（`scripts/art_fit/qa_gate.py`、`scripts/emit-v5-lua.py`）与宠物守卫（`tests/art/check_pet_art_guard.py`）。
+  - 单根控件所有权（`scripts/extract-widget-ownership.mjs`）与 `STAGE0_POC_GATE`（`scripts/visual-gate/` + `docs/specs/visual-targets/btn-battle-1080p.json`，与全量 `TASK-76` 严格区分）。
+- **PR 合入与发布机制**：
+  - PR 正文附 `Work-Item: TASK-…` 与 `Design-Version: v…`，记录 `HEAD`、`BASE`、验证命令与结果。
+  - 复核后以 `gh pr merge <PR> --squash --match-head-commit <HEAD> --delete-branch` 合并并核对源码树；正式发布由 Owner 人工确认并操作。
 
-- 在 Codex Cloud、Dot VM 等隔离环境按影响验证。在 PR 正文附 `Work-Item: TASK-…` 与 `Design-Version: v…`，记录 PR HEAD、实际 BASE、合并树、执行命令、结果与未验项。由独立只读会话审查实际候选。等价验证复用一次，身份或影响变化时补验受影响部分。
-- 按[PR 集成](docs/QA.md#pr-集成)核对身份和独立评审后正常 Squash Merge（如 `gh pr merge <PR> --squash --match-head-commit <HEAD> --delete-branch`）。**日常 `develop` PR 无需等待 GitHub Actions 状态或 Full CI**。合后核对实际提交与源码树，确认源分支无新增工作再清理短分支。缺必要验证记 BLOCKED，不适用记 N/A。
-- [Game delivery](.github/workflows/game-delivery.yml) 默认从 `platform/product-release.json` 读取正式配置，当前以 `--solo` 构建单人双模式 GIL，见[持续交付验收](docs/QA.md#持续交付验收)。官方客户端验收见 [官方客户端验收](platform/GAME.md#官方客户端验收)。千星 MCP 保持 `MILIASTRA_ALLOW_LIVE_WRITE=0`，只写副本；不得以模拟器冒充官方真机验收，正式发布由 Owner 人工确认并操作。
+## 按需文档导航
 
-## 视觉与原生能力速查
-
-完整跨项目能力目录与合规边界见 [能力目录](docs/CAPABILITIES.md)。
-
-- **V7 原生美术拟合与导出**：`scripts/art_fit/`（`anchors.py`/`preprocess.py`/`fitter.py`/`qa_gate.py`/`batch_fit.py`）与 `scripts/emit-v5-lua.py` 提供锚点配对描边拟合与 13 项硬门禁（未过 QA 禁导出）。
-- **17 原生图元、缓存与官方资产目录**：`src/autopets/art_palette.lua` 与 `platform/turtle_portrait_renderer.lua` 维护 17 个已验图元（`100001..100006` + 11 白底染色精灵，严守 `supports_image_type_write` 护栏）；`scripts/art_fit/primitives.py` 1:1 复现精灵缓存与 OSS 拉取，全量官方图库查固定版 Beyond Simulator `studio/assets/catalog.js`。
-- **按钮与通用原生 UI**：`platform/turtle_theme.mjs`、`platform/turtle_layout.mjs`、`platform/turtle_ui_common.lua` 管理 9 宫格与交互样式；纯平双描边按钮模式（`flatDouble`，同心 `106005/106003/106001`、回收 `*Shine` 控件、纯垂直悬停上浮与统一按下压暗）已在 `BtnBattle` 实装。
-- **原生 GIL 构建、模拟器与质量门禁**：严守 `MILIASTRA_ALLOW_LIVE_WRITE=0` 与 `platform/TOOLCHAIN.md`，经 `sh scripts/check-turtle.sh --fast`、`tests/native/verify-turtle-native.mjs --solo`、`scripts/verify-turtle-v4-sim.mjs` 与 `scripts/check-quality.mjs` 复验（模拟器与离线测试不得替代官方真机验收）。
-- **双轴视觉闭环与控件所有权**：`scripts/extract-widget-ownership.mjs`（单根物理控件所有权与多视图 Bank 容量仿真）与 `scripts/visual-gate/`（`sim-capture.mjs`、`visual-gate.py`、`reference-bridge.mjs` + `docs/specs/visual-targets/btn-battle-1080p.json`，标定 `STAGE0_POC_GATE`，与全量 `TASK-76` 验收严格区分）。
-- **稳定能力与动态指标分离**：上述入口为长期稳定能力；控件总数、单容器直系子项、Lua 字节与 GIL 体积属易变运行态，禁止硬编码依赖，一律以当次隔离构建产出的 `BUILD.json` 与 `verify-turtle-native.mjs` 实时回读为准。
+- 产品与路线：[产品路线图](docs/PRODUCT.md) · [Backlog 任务](backlog/tasks/) · [更新日志](CHANGELOG.md)
+- 架构与能力：[架构与质量契约](docs/ARCHITECTURE.md) · [跨项目能力目录](docs/CAPABILITIES.md) · [视觉设计总纲](DESIGN.md)
+- 设计与美术：[设计版本说明](docs/design/README.md) · [生效设计清单](docs/design/manifest.json) · [规则与图鉴](docs/design/TURTLE_PACK_SPEC.md) · [美术圣经](docs/design/ART_BIBLE.md) · [视觉活文档](docs/specs/visual-fidelity-and-ux.md) · [美术管线](docs/ART_PIPELINE.md)
+- 验证与工具：[QA 与发布 SOP](docs/QA.md) · [工具链与模拟器](platform/TOOLCHAIN.md) · [官方客户端验收](platform/GAME.md) · [本地试玩](README.md#开发入口)
+- 源码与脚本：[Lua 领域引擎](src/autopets/) · [千星适配](platform/) · [门禁与构建脚本](scripts/) · [测试套件](tests/)

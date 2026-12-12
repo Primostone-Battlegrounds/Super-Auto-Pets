@@ -1,4 +1,4 @@
-# 《小动物自走棋》视觉保真与交互体验 Living Spec（SPDD）
+# 《小动物自走棋》视觉保真与交互体验 Living Spec
 
 > **生效设计基线**：[`v3.0.0`](../design/revisions/v3.0.0/SPECIFICATION.md)（见 [`docs/design/manifest.json`](../design/manifest.json)） · **设计总纲**：[`DESIGN.md`](../../DESIGN.md) · **验证证据**：[`docs/evidence/visual-breakthrough-verification.md`](../evidence/visual-breakthrough-verification.md)
 > **适用范围**：Turtle Pack v4 原生千星 UI（[`platform/turtle_layout.mjs`](../../platform/turtle_layout.mjs)、[`platform/turtle_theme.mjs`](../../platform/turtle_theme.mjs)、`platform/turtle_ui*.lua`、[`platform/turtle_petpedia.lua`](../../platform/turtle_petpedia.lua) 与 [`src/autopets/juice.lua`](../../src/autopets/juice.lua)）。
