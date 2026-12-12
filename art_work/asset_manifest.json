@@ -2219,7 +2219,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "method": "production_lua_calibration",
+        "details": "Separate the leg pairs, abdomen and face and add contrasting eyes, markings and pedipalps.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "de69a550a2793e5c142036f2428c783e8a0d30427d22cbbdeb469c2cb0c0718e"
+      }
     },
     "pet.squirrel": {
       "id": "squirrel",
@@ -2538,7 +2548,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "method": "production_lua_calibration",
+        "details": "Separate the tapering tail and five segments and give the face a lifted brow line, peach cheeks and a laugh.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "218d8ff9de53258687e9965078af9c1603b19b70133674d2299108d5a3143111"
+      }
     },
     "token.zombie_cricket": {
       "id": "zombie_cricket",
