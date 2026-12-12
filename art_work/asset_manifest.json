@@ -301,7 +301,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "8fb8f840279618aba8d6e7a598e4892f2bbbc236",
+        "method": "production_lua_calibration",
+        "details": "Join the spines to the inflated body. Give the fish a split tail, a side fin, an ivory belly and a round lip.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "73eaa6c07a42da44f38a2b2b2ec24cd9772f38565323a06d6534d56b60586a88"
+      }
     },
     "pet.boar": {
       "id": "boar",
