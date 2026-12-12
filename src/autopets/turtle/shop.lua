@@ -384,13 +384,16 @@ function shop:faint(unit)
     resolve_faint(self, unit, self:behind(unit), self:allies(unit))
 end
 function shop:damage_neighbors(unit, amount)
-    local targets, fainted = {self:ahead(unit), self:behind(unit)}, {}
+    local targets, fainted, followers = {self:ahead(unit), self:behind(unit)}, {}, {}
     -- Lock both neighbors and commit their hits before any faint can summon.
     for index = 1, 2 do
         local target = targets[index]
         if target then
             local remaining = target.health - amount
             if remaining <= 0 then
+                -- Front-to-back hits still have the original rear neighbor here.
+                -- Resolution rechecks that same listener, even if both hits kill.
+                followers[#fainted + 1] = self:behind(target)
                 remove_fainted(self, target)
                 fainted[#fainted + 1] = target
             else
@@ -399,8 +402,7 @@ function shop:damage_neighbors(unit, amount)
             end
         end
     end
-    local survivors, followers = self:allies(nil), {}
-    for index, target in ipairs(fainted) do followers[index] = self:behind(target) end
+    local survivors = self:allies(nil)
     local parent, next_slot = self._faint_anchor, 1
     for index, target in ipairs(fainted) do
         local anchor = resolve_faint(self, target, followers[index], survivors, max(target.slot, next_slot))
