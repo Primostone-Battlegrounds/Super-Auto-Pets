@@ -1179,7 +1179,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "method": "production_lua_calibration",
+        "details": "Break up the smooth dome with separate dark-tipped quills, a round ear and a clear nose in profile.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "e6fc4d1651130f1f91f5057fe805d5bf44612eb72ff0692203dacc1eb6efc675"
+      }
     },
     "pet.hippo": {
       "id": "hippo",
@@ -1290,7 +1300,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "method": "production_lua_calibration",
+        "details": "Shape the haunch and long feet, pair the upright ears with warm inner fur and add a cream muzzle and smile.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "9616534845261b1dfac086174a3bcb2c897101269abdc5ce17d47af0bf193f7f"
+      }
     },
     "pet.leopard": {
       "id": "leopard",
