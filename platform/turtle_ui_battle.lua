@@ -600,11 +600,19 @@ local function render_battle_huds(stage, battle_front, vm, bvm)
     end
 end
 
+-- The single-root node already tracks its current image. Reuse it instead of
+-- allocating a new {source, image} tuple every frame for the same sprite.
+local function set_battle_sprite(node, image)
+    if node and node.imageId ~= image and node.SetImage and Enum and Enum.ImageSource then
+        node:SetImage(Enum.ImageSource.StaticReference, image)
+    end
+end
+
 local function apply_perk_icon(node, icon_id, x, y, shield_scale)
     if not node then return end
     if icon_id then
         local defending = shield_scale and shield_scale > 1.03
-        node:SetImage(Enum.ImageSource.StaticReference, icon_id)
+        set_battle_sprite(node, icon_id)
         node:SetAnchoredPosition(x, y)
         node:SetSizeDelta(32, 32)
         node.imageColor = defending and C_PERK_SHIELD or C_WHITE
@@ -746,8 +754,8 @@ function M.render(stage, pool, vm, pet_index, idle_clock, allow_inspect)
             if is_enemy then
                 local paper = opt(bases, "OfferPaper" .. i)
                 if paper then ivis(paper, false) end
-            elseif pad and pad.SetImage and Enum and Enum.ImageSource then
-                pad:SetImage(Enum.ImageSource.StaticReference, common.ICON_ID.circle)
+            else
+                set_battle_sprite(pad, common.ICON_ID.circle)
             end
             local pose = u and (u.uid ~= nil and poses[u.uid] or {}) or nil
             if u and not pose.offscreen then
@@ -760,9 +768,7 @@ function M.render(stage, pool, vm, pet_index, idle_clock, allow_inspect)
                     ivis(pad, false)
                     vis(card, false)
                 else
-                    if is_enemy and pad.SetImage and Enum and Enum.ImageSource then
-                        pad:SetImage(Enum.ImageSource.StaticReference, common.ICON_ID.circle)
-                    end
+                    if is_enemy then set_battle_sprite(pad, common.ICON_ID.circle) end
                     local lift = math.min(1, math.max(0, dy / 54))
                     pad:SetAnchoredPosition(bx + dx, by - 48)
                     pad:SetSizeDelta(94 - 32 * lift, 24 - 11 * lift)

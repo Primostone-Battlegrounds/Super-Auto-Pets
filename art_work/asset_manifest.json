@@ -232,15 +232,15 @@
       "canvas": 100,
       "no_auto_rim": true,
       "metrics": {
-        "silhouette_iou": 0.9584,
-        "bleed_ratio": 0.0165,
-        "weighted_psnr": 20.63,
-        "face_roi_psnr": 14.78,
-        "fg_psnr": 15.16,
+        "silhouette_iou": 0.9328,
+        "bleed_ratio": 0.023,
+        "weighted_psnr": 20.09,
+        "face_roi_psnr": 14.2,
+        "fg_psnr": 15.1,
         "rendered_components": 1,
         "eyes_rendered": 2,
         "eyes_in_master": 2,
-        "thin_appendage_recall": 0.9506
+        "thin_appendage_recall": 0.9509
       },
       "remediated_round": "m2_batch_c_v7",
       "target_lua": "src/autopets/art_turtle_t4_t6.lua",
@@ -250,12 +250,17 @@
       "review_status": "m2_verified",
       "anchor_file": "art_work/anchors/bison.json",
       "anchor_sha256": "4344f2b1e14c40f75ae9488fdc622a597e987b41358ee01faa16b7334b97affc",
-      "fitted_json_sha256": "abbe87136913d91a2eba751ac58632960ce70cde30847ec99497a3112d25592d",
+      "fitted_json_sha256": "df7f416427f63fdd667f22b637cb18a82f03bab36b82ff0e7c18590de06e4f87",
       "prompt_ref": "art_work/prompts/m2_batch_c_prompts.json",
       "fitter_version": "v7.0_anchored_paired_outline",
       "fitter_sha256": "f7686e4cc4b7620c785b810932ae2b2c1c6164938e84c3fb4e13bbeb78832ab7",
       "qa_pass": true,
-      "qa_flags": []
+      "qa_flags": [],
+      "calibration": {
+        "method": "master_guided_native_anatomy_redraw",
+        "base_fitted_json_sha256": "abbe87136913d91a2eba751ac58632960ce70cde30847ec99497a3112d25592d",
+        "details": "Shaggy mane, broad shoulder hump, cream horns, rounded muzzle and four grounded hooves."
+      }
     },
     "pet.blowfish": {
       "id": "blowfish",
@@ -302,15 +307,15 @@
       "canvas": 100,
       "no_auto_rim": true,
       "metrics": {
-        "silhouette_iou": 0.9345,
-        "bleed_ratio": 0.0132,
-        "weighted_psnr": 21.69,
-        "face_roi_psnr": 15.28,
-        "fg_psnr": 16.49,
+        "silhouette_iou": 0.9288,
+        "bleed_ratio": 0.0236,
+        "weighted_psnr": 20.89,
+        "face_roi_psnr": 14.24,
+        "fg_psnr": 16.11,
         "rendered_components": 1,
         "eyes_rendered": 2,
         "eyes_in_master": 2,
-        "thin_appendage_recall": 0.7685
+        "thin_appendage_recall": 0.9211
       },
       "remediated_round": "m1_v7_rep7_r2",
       "target_lua": "src/autopets/art_turtle_t4_t6.lua",
@@ -320,12 +325,17 @@
       "review_status": "m1_verified",
       "anchor_file": "art_work/anchors/boar.json",
       "anchor_sha256": "9b704b9a372ad32d35d6e8e9ba2b35af78e04a62884c6ab4de6ba65028c52948",
-      "fitted_json_sha256": "705d89ccb8bd90399c63c4eaa7b64a61568f5a2b29ce0caf22fc4bb2e1d1b129",
+      "fitted_json_sha256": "49321c58e9ebe83b93ba239834c431c7b4633e3632509e120fe9fa9347d39dda",
       "prompt_ref": "art_work/prompts/m1_rep7_prompts.json",
       "fitter_version": "v7.0_anchored_paired_outline",
       "fitter_sha256": "57f6ae69497c63fa566644256bf94f305cc42611fd6b1f1f94620bc9307a57e0",
       "qa_pass": true,
-      "qa_flags": []
+      "qa_flags": [],
+      "calibration": {
+        "method": "master_guided_native_anatomy_redraw",
+        "base_fitted_json_sha256": "705d89ccb8bd90399c63c4eaa7b64a61568f5a2b29ce0caf22fc4bb2e1d1b129",
+        "details": "Curled tail, russet mane, peach snout and two ivory tusks."
+      }
     },
     "token.bus": {
       "id": "bus",
@@ -1069,7 +1079,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "method": "production_lua_calibration",
+        "details": "Lengthen the neck, resolve both ossicones and add bold patch shapes and separate facial highlights.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "2a384e0dff8c125af83521cc06a3e5ac7703afdc9d90870ff4c346492c575c2f"
+      }
     },
     "pet.gorilla": {
       "id": "gorilla",
@@ -1209,7 +1229,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "method": "production_lua_calibration",
+        "details": "Separate four legs and a swishing tail, shape the crest and ears, and articulate a clear muzzle and blaze.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "502525c87276bbea6feb9c9fcf0f18a8fa0077f348bf127769766e3b454c05a7"
+      }
     },
     "pet.kangaroo": {
       "id": "kangaroo",
