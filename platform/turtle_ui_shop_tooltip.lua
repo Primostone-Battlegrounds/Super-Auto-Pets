@@ -195,13 +195,20 @@ function M.rows(line, columns)
     return math.max(1, count)
 end
 
-function M.measure(lines, preview)
+local function wrap_body(lines)
+    -- Most food tips are one paragraph, even when wrapped over several rows.
+    if #lines == 1 then return M.wrap_text(lines[1], BODY_COLS) end
     local rows, wrapped_lines = 0, {}
     for i, line in ipairs(lines) do
         local wrapped, count = M.wrap_text(line, BODY_COLS)
         wrapped_lines[i] = wrapped
         rows = rows + count
     end
+    return table.concat(wrapped_lines, "\n"), rows
+end
+
+function M.measure(lines, preview)
+    local body_text, rows = wrap_body(lines)
     local body_h = math.max(BODY_MIN_H, rows * BODY_LINE_H + BODY_PAD)
     local desc_h, preview_text = PREVIEW_MIN_H, nil
     if preview then
@@ -211,7 +218,7 @@ function M.measure(lines, preview)
         desc_h = math.max(PREVIEW_MIN_H, prows * PREVIEW_LINE_H + PREVIEW_PAD)
     end
     return body_h, desc_h, 66 + body_h + (preview and 28 + desc_h or 0),
-        table.concat(wrapped_lines, "\n"), preview_text
+        body_text, preview_text
 end
 
 function M.battle_anchor(battle_x, height)
