@@ -344,24 +344,15 @@ local function play_battle_cues(cues, is_champion)
     local enabled = raw_client.settings.sound_enabled
     if is_champion then
         local list, has_champ = {}, false
-        if type(cues) == "table" and cues.soundKey == nil and cues.staticId == nil then
-            for i = 1, #cues do
-                local c = cues[i]
-                local k = type(c) == "table" and c.soundKey or c
-                if k == "victory" then
-                    if not has_champ then list[#list + 1] = "champion"; has_champ = true end
-                else
-                    if k == "champion" then has_champ = true end
-                    list[#list + 1] = c
-                end
-            end
-        elseif cues ~= nil then
-            local k = type(cues) == "table" and cues.soundKey or cues
+        if type(cues) ~= "table" or cues.soundKey ~= nil or cues.staticId ~= nil then cues = {cues} end
+        for i = 1, #cues do
+            local c = cues[i]
+            local k = type(c) == "table" and c.soundKey or c
             if k == "victory" then
-                list[1] = "champion"; has_champ = true
+                if not has_champ then list[#list + 1] = "champion"; has_champ = true end
             else
                 if k == "champion" then has_champ = true end
-                list[1] = cues
+                list[#list + 1] = c
             end
         end
         if not has_champ then list[#list + 1] = "champion" end
@@ -1040,15 +1031,8 @@ local function event_to_stage_pos(event)
     return (ux - cw * 0.5) / sx, (uy - ch * 0.5) / sy
 end
 
-local DRAG_SHELVES = {team = "team_slots", pet = "pets", food = "foods", reward = "rewards"}
-local function drag_source_item(vm, kind, index)
-    local shelf = vm and vm.shop and vm.shop[DRAG_SHELVES[kind]]
-    local item = shelf and shelf[index]
-    if item and not item.empty then return item end
-end
-
 local function drag_source_info(vm, kind, ri, slot_idx)
-    local item = drag_source_item(vm, kind, ri)
+    local item = ui_shop.slot_item(vm, kind, ri)
     if not item then return nil end
     local tag, bx, by
     if kind == "team" then
@@ -1067,11 +1051,9 @@ same_drag_source = function(vm, d)
     if d.session ~= raw_client.session or not vm.shop or d.round ~= vm.shop.round then return false end
     if vm.mode == "friend_duel" and is_room_stock_drag(vm, d)
         and not d.session.online_bridge.is_shop_stock_current() then return false end
-    local item = drag_source_item(vm, d.kind, d.index)
+    local item = ui_shop.slot_item(vm, d.kind, d.index)
     if not item then return false end
-    if d.kind == "team" then
-        return item.uid and item.uid ~= 0 and item.uid == d.item.uid
-    end
+    if d.kind == "team" then return item.uid and item.uid ~= 0 and item.uid == d.item.uid end
     if item.id ~= d.item.id or item.offer_uid ~= d.item.offer_uid or item.refreshing then return false end
     if (vm.mode == "arena" or vm.mode == "solo_room") and item.offer_uid then return true end
     return item.cost == d.item.cost and item.attack == d.item.attack and item.health == d.item.health
@@ -1119,11 +1101,8 @@ local function number_shop_press(presses, press, touch)
 end
 
 local function complete_cancelled_shop_press(contacts, press)
-    if press.touch == nil then
-        contacts[press.key] = nil
-    elseif not press.expires then
-        press.expires = idle_clock + CANCELLED_CLICK_TTL
-    end
+    if press.touch == nil then contacts[press.key] = nil
+    elseif not press.expires then press.expires = idle_clock + CANCELLED_CLICK_TTL end
 end
 
 local function suppress_anonymous_shop_click(contacts, hit)
@@ -1147,14 +1126,38 @@ local function wire_shop_slot(path, kind, idx)
     local hit = common.opt_path(stage, path)
     local function real_idx() return kind == "food" and (food_offset + idx) or idx end
     local function new_press(touch)
-        local key = touch or hit
-        local press = {key = key, touch = touch, hit = hit, index = real_idx(), moved = false}
+        local key, index = touch or hit, real_idx()
+        local press = {key = key, touch = touch, hit = hit, index = index, moved = false,
+            source = single_root and ui_shop.slot_identity(kind, index), selection = raw_client.shop_ctrl.selection}
         shop_presses[key] = press
         return press
     end
     local function cancelled_press(touch)
         local cancelled = cancelled_shop_contacts(hit)
         return cancelled and find_shop_press(cancelled, hit, touch)
+    end
+    local function held_press(touch, click)
+        local press = find_shop_press(shop_presses, hit, touch)
+        if not single_root then return press end
+        if touch and not shop_presses[touch] and shop_presses[hit] and not shop_presses[hit].moved and not cancelled_press(touch) then
+            press = shop_presses[hit]
+            number_shop_press(shop_presses, press, touch)
+        end
+        if not press or press.moved then return press end
+        if press.source == ui_shop.slot_identity(kind, press.index)
+            and (not click or press.selection == raw_client.shop_ctrl.selection) then return press end
+        shop_presses[press.key] = nil
+        remember_cancelled_shop_press(press)
+    end
+    local function ambiguous_end(touch)
+        if touch or not single_root or not drag or not drag.press.touch or drag.press.hit ~= hit then return end
+        for _, old in pairs(cancelled_shop_contacts(hit) or {}) do
+            if old.moved and not old.ended_order and not old.expires then
+                -- Wait for the numbered owner. If the host dropped its ID, release the preview without trading.
+                drag.expires = idle_clock + CANCELLED_CLICK_TTL
+                return old
+            end
+        end
     end
     local function owns_drag(event)
         if not drag or drag.press.hit ~= hit then return false end
@@ -1253,7 +1256,7 @@ local function wire_shop_slot(path, kind, idx)
             listen(BEGIN_DRAG, function(event)
                 if overlay_open() or not raw_client or raw_client.screen ~= "shop" or drag then return end
                 local touch = event and event.touchId
-                local press = find_shop_press(shop_presses, hit, touch)
+                local press = held_press(touch)
                 if not press and cancelled_press(touch) then return end
                 if raw_client.mode_intro_open then app.close_mode_intro() end
                 local ri = press and press.index or real_idx()
@@ -1282,6 +1285,7 @@ local function wire_shop_slot(path, kind, idx)
         if DRAG then
             listen(DRAG, function(event)
                 if not owns_drag(event) or overlay_open() or not raw_client or raw_client.screen ~= "shop" then return end
+                drag.expires = nil
                 local vm = app.view_model()
                 if not can_preview_shop_drag(vm, drag) then return end
                 local lx, ly = event_to_stage_pos(event)
@@ -1296,12 +1300,13 @@ local function wire_shop_slot(path, kind, idx)
         if END_DRAG then
             listen(END_DRAG, function(event)
                 local touch = event and event.touchId
-                if not owns_drag(event) then
+                local old = ambiguous_end(touch)
+                if old or not owns_drag(event) then
                     local cancelled = cancelled_shop_contacts(hit)
                     if not cancelled then return end
-                    local press = touch ~= nil and cancelled[touch]
+                    local press = old or cancelled[touch]
                     local anonymous = cancelled[hit]
-                    if not press and anonymous and anonymous.moved and (touch == nil or not shop_presses[touch]) then
+                    if not press and anonymous and anonymous.moved and not shop_presses[touch] then
                         -- The ID may first arrive in the terminal callback or its trailing Click.
                         press = anonymous
                         if touch ~= nil then number_shop_press(cancelled, press, touch) end
@@ -1312,9 +1317,8 @@ local function wire_shop_slot(path, kind, idx)
                     end
                     return
                 end
-                local d = drag
+                local d, press = drag, drag.press
                 drag = nil
-                local press = d.press
                 -- An accepted release can supply the ID that Down and BeginDrag omitted.
                 if touch ~= nil and press.touch == nil and shop_presses[press.key] == press
                     and not shop_presses[touch] then
@@ -1329,9 +1333,7 @@ local function wire_shop_slot(path, kind, idx)
                     if not overlay_open() and raw_client and raw_client.screen == "shop" and target_kind
                         and ((d.kind == "reward" and vm.hud and vm.hud.authority == "server") or same_drag_source(vm, d)) then
                         local same_team = d.kind == "team" and target_kind == "team" and d.index == target_idx
-                        if not same_team then
-                            return app.drop_shop_item(d.kind, d.index, target_kind, target_idx)
-                        end
+                        if not same_team then return app.drop_shop_item(d.kind, d.index, target_kind, target_idx) end
                     end
                     if d.kind == "food" and app.clear_selection then app.clear_selection() end
                     if audio then audio.play("cancel", raw_client.settings.sound_enabled) end
@@ -1343,7 +1345,7 @@ local function wire_shop_slot(path, kind, idx)
             -- BEGIN SOLO SINGLE ROOT
             if inspect(CLICK, touch) then return end
             -- END SOLO SINGLE ROOT
-            local press = find_shop_press(shop_presses, hit, touch)
+            local press = held_press(touch, true)
             if press then
                 if not drag or drag.press ~= press then shop_presses[press.key] = nil end
                 if press.moved then return end
@@ -2115,25 +2117,23 @@ function OnUpdate(dt)
             if raw_client.battle_ctrl.paused == true or raw_client.confirm_abandon then return end
             app.update(delta)
             local vm = app.battle_frame_view_model()
-            local battle_cues = vm and vm.battle and (
-                (vm.battle.sound_cues and #vm.battle.sound_cues > 0 and vm.battle.sound_cues)
-                or vm.battle.sound_cue
-            )
-            local is_champ = raw_client.screen == "settlement"
-                and raw_client.last_settlement
-                and raw_client.last_settlement.victory == true
-            play_battle_cues(battle_cues, is_champ)
-            if raw_client.screen ~= "battle" then
-                refresh_all()
-            else
-                draw_battle(vm)
-            end
+            local cues = vm.battle.sound_cues
+            local result = raw_client.screen == "settlement" and raw_client.last_settlement
+            play_battle_cues(cues and #cues > 0 and cues or vm.battle.sound_cue, result and result.victory == true)
+            if raw_client.screen ~= "battle" then refresh_all() else draw_battle(vm) end
         elseif raw_client.screen == "shop" and not app.team_name_picker() then
             if feedback_ttl > 0 then
                 feedback_ttl = math.max(0, feedback_ttl - delta)
                 if feedback_ttl == 0 then ui_shop.expire_feedback() end
             end
-            if drag then return end
+            if drag then
+                if drag.expires and idle_clock >= drag.expires then
+                    local d = drag
+                    drag = nil
+                    ui_shop.clear_drag_preview(stage, pool, nil, {drag = d, show_fb = feedback_ttl > 0})
+                end
+                return
+            end
             if ui_shop.has_active_juice() then ui_shop.tick_juice(stage, pool, nil, delta) end
             if not raw_client.battle_menu_open and not overlay_open() and ui_shop.tick_coach then
                 ui_shop.tick_coach(stage, nil, idle_clock, press_pops[BATTLE_HIT] ~= nil

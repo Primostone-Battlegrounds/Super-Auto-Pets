@@ -950,9 +950,7 @@ local function render_dock(stage, shop_front, vm, shop_vm, show_fb, food_offset)
         battle_ready and C.battle_ink or C.btn_dis_ink)
     local battle_icon = opt(shop_front, "BtnBattleIcon")
     if battle_icon then battle_icon.imageColor = battle_ready and C.battle_ink or C.btn_dis_ink end
-    if not (battle_ready and coach_battle) then
-        reset_battle_coach_scale(shop_front)
-    end
+    if not (battle_ready and coach_battle) then reset_battle_coach_scale(shop_front) end
     shop_front:GetChild("BtnBattleHit"):SetActive(not starting and not syncing)
 
     local msg, tone = resolve_dock_toast(vm, shop_vm, show_fb, food_offset)
@@ -960,13 +958,15 @@ local function render_dock(stage, shop_front, vm, shop_vm, show_fb, food_offset)
     set_toast_visual(shop_front, msg, tone, can_show_skip(vm), 0, 0)
 end
 
-local function drag_offer(shop_vm, kind, index)
-    if not shop_vm then return nil end
-    if kind == "pet" then return shop_vm.pets and shop_vm.pets[index]
-    elseif kind == "food" then return shop_vm.foods and shop_vm.foods[index]
-    elseif kind == "reward" then return shop_vm.rewards and shop_vm.rewards[index]
-    elseif kind == "team" then return shop_vm.team_slots and shop_vm.team_slots[index] end
-    return nil
+local SHELVES = {team = "team_slots", pet = "pets", food = "foods", reward = "rewards"}
+function M.slot_item(vm, kind, index)
+    local shelf = vm and vm.shop and vm.shop[SHELVES[kind]]
+    local item = shelf and shelf[index]
+    if item and not item.empty then return item end
+end
+function M.slot_identity(kind, index)
+    local item = M.slot_item(last_vm, kind, index)
+    return item and (item.uid or item.offer_uid or item.id)
 end
 
 local function preview_team_drop(shop_vm, kind, source_index, source, slot_idx)
@@ -1174,7 +1174,7 @@ function M.render_drag_preview(stage, pool, vm, drag, show_fb)
     local shop_vm = use_vm and use_vm.shop
     if not shop_vm then return end
     local sf = stage:GetChild("ShopFront")
-    local src_item = drag_offer(shop_vm, drag.kind, drag.index)
+    local src_item = M.slot_item(use_vm, drag.kind, drag.index)
     local is_server = use_vm and use_vm.hud and use_vm.hud.authority == "server"
     local can_frz_drag = src_item and not src_item.empty
         and (drag.kind == "pet" or drag.kind == "food" or (drag.kind == "reward" and not is_server))
