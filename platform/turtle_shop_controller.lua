@@ -33,7 +33,7 @@ function ctrl:emit_feedback(event)
     local item = {
         seq = self.feedback_seq, kind = event.kind, soundKey = key,
         staticId = cue and cue.staticId or nil, slot = event.slot,
-        target_slot = event.target_slot, offer_index = event.offer_index,
+        target_slot = event.target_slot, team_targets = event.team_targets, offer_index = event.offer_index,
         item_id = event.item_id, text = event.text or "", reason = event.reason,
         gold_delta = event.gold_delta or 0,
     }
@@ -88,7 +88,12 @@ local function emit_side_effects(self, before_snap, after_snap)
     end
 end
 
-local function emit_action_feedback(self, action, cmd, before_snap, after_snap, gold_delta, is_server)
+local function feed_targets(id, slot, is_server, slots)
+    if is_server or not shop_vm.AUTO_FOODS[id] then return slot end
+    return nil, slots
+end
+
+local function emit_action_feedback(self, action, cmd, before_snap, after_snap, gold_delta, is_server, slots)
     if action == "buy" or action == "combine" then
         local shelf = cmd.reward and before_snap.rewards or before_snap.pets
         local id = shelf and shelf[cmd.offer] and shelf[cmd.offer].id or ""
@@ -147,9 +152,10 @@ local function emit_action_feedback(self, action, cmd, before_snap, after_snap, 
     elseif action == "feed" then
         local offer = (before_snap.foods or {})[cmd.offer]
         local food_id = offer and offer.id or ""
-        local unit = cmd.target and (before_snap.team or {})[cmd.target]
+        local target, recipients = feed_targets(food_id, cmd.target, is_server, slots)
+        local unit = target and (before_snap.team or {})[target]
         self:emit_feedback({
-            kind = "feed", soundKey = "feed", offer_index = cmd.offer, target_slot = cmd.target,
+            kind = "feed", soundKey = "feed", offer_index = cmd.offer, target_slot = target, team_targets = recipients,
             item_id = food_id, gold_delta = gold_delta,
             text = unit and string.format("喂食 %s 给 %s。", item_name(self, food_id, "food"), item_name(self, unit.id))
                 or string.format("使用了 %s。", item_name(self, food_id, "food")),
@@ -170,7 +176,7 @@ function ctrl:execute(backend, action, cmd)
         self:emit_feedback({kind = "error", reason = "wrong_phase", text = msg})
         return nil, "wrong_phase", msg
     end
-    local ok, reason = backend.apply_shop_action(action, cmd)
+    local ok, reason, slots = backend.apply_shop_action(action, cmd)
     if not ok then
         local ctx_hint = action
         if action == "buy" and TeamBoard.count(before_snap.team or {}) >= 5 then ctx_hint = "buy_full"
@@ -191,7 +197,7 @@ function ctrl:execute(backend, action, cmd)
     local is_server = type(backend.is_server_authoritative) == "function" and backend.is_server_authoritative() == true
     self.selection = nil
     self.hovered = nil
-    emit_action_feedback(self, action, cmd, before_snap, after_snap, gold_delta, is_server)
+    emit_action_feedback(self, action, cmd, before_snap, after_snap, gold_delta, is_server, slots)
     emit_side_effects(self, before_snap, after_snap)
     return true
 end

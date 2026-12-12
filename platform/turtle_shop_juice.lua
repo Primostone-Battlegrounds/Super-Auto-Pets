@@ -164,6 +164,31 @@ local function infer_shelf(ev, shop_vm, food_tags)
     return "pet"
 end
 
+local function stocked_pets(vm)
+    local slots = {}
+    for i, pet in ipairs(vm and vm.pets or {}) do
+        if not pet.empty then slots[#slots + 1] = "pet:" .. i end
+    end
+    local reward = vm and vm.rewards and vm.rewards[1]
+    if reward and not reward.empty then slots[#slots + 1] = "reward:1" end
+    return slots
+end
+
+local function resolve_feed(out, vm)
+    if out.item_id == "canned_food" then
+        out.shelf_targets = stocked_pets(vm)
+    elseif not out.team_targets and not out.target_slot and not out.slot and type(vm) == "table" then
+        if vm.team_slots then
+            out.team_targets = {}
+            for slot, unit in ipairs(vm.team_slots) do
+                if not unit.empty then out.team_targets[#out.team_targets + 1] = slot end
+            end
+        else
+            out.team_count = vm.team_size
+        end
+    end
+end
+
 function M.resolve_event(ev, shop_vm, food_offset, food_tags)
     if type(ev) ~= "table" or not ev.kind then return nil end
     local out = {}
@@ -197,16 +222,7 @@ function M.resolve_event(ev, shop_vm, food_offset, food_tags)
         if not out.popupText and not out.popup_text and out.item_id and type(food_tags) == "table" then
             out.popupText = food_tags[out.item_id]
         end
-        if not out.target_slot and not out.slot and type(shop_vm) == "table" then
-            if shop_vm.team_slots then
-                out.team_targets = {}
-                for slot, unit in ipairs(shop_vm.team_slots) do
-                    if not unit.empty then out.team_targets[#out.team_targets + 1] = slot end
-                end
-            else
-                out.team_count = shop_vm.team_size
-            end
-        end
+        resolve_feed(out, shop_vm)
     elseif k == "reward" then
         out.offer_index = 1
     elseif k == "error" and not out.target_slot and not out.slot and out.offer_index then
@@ -296,6 +312,19 @@ function M.new(opts)
         return tr
     end
 
+    local function push_feed(ev)
+        local txt = ev.popupText or ev.popup_text or "+增益"
+        if ev.shelf_targets then
+            for i, key in ipairs(ev.shelf_targets) do add_track(key, "feed", (i - 1) * 30, {popupText = txt}) end
+        elseif ev.team_targets then
+            for i, slot in ipairs(ev.team_targets) do add_track("team:" .. slot, "feed", (i - 1) * 30, {popupText = txt}) end
+        elseif ev.target_slot or ev.slot then
+            add_track("team:" .. tostring(ev.target_slot or ev.slot), "feed", 0, {popupText = txt})
+        else
+            for i = 1, (ev.team_count or 5) do add_track("team:" .. i, "feed", (i - 1) * 30, {popupText = txt}) end
+        end
+    end
+
     local function push_one(ev)
         if type(ev) ~= "table" or not ev.kind then return end
         local k, snd = ev.kind, M.sound_for_event(ev)
@@ -308,14 +337,7 @@ function M.new(opts)
             add_track(sk, k, 0, {popupText = gold_popup(ev, "+1 金币")})
             if ev.item_id and ev.item_id ~= "" then state.ghosts[sk] = {item_id = ev.item_id, kind = k} end
         elseif k == "feed" then
-            local txt = ev.popupText or ev.popup_text or "+增益"
-            if ev.target_slot or ev.slot then
-                add_track("team:" .. tostring(ev.target_slot or ev.slot), k, 0, {popupText = txt})
-            elseif ev.team_targets then
-                for i, slot in ipairs(ev.team_targets) do add_track("team:" .. slot, k, (i - 1) * 30, {popupText = txt}) end
-            else
-                for i = 1, (ev.team_count or 5) do add_track("team:" .. i, k, (i - 1) * 30, {popupText = txt}) end
-            end
+            push_feed(ev)
         elseif k == "merge" or k == "level_up" then
             local slot = ev.target_slot or ev.slot or 1
             add_track("team:" .. tostring(slot), k, 0, {popupText = ev.popupText or (k == "level_up" and "升级!" or "合并!")})

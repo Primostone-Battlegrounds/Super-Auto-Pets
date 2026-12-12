@@ -242,6 +242,10 @@ end
 local fields = {buy = {"offer", "target", "reward"}, combine = {"offer", "target", "reward"},
     merge = {"from", "to"}, sell = {"target"}, move = {"from", "to"}, reroll = {},
     feed = {"offer", "target"}, freeze = {"kind", "offer", "frozen"}}
+local function accepted(slots)
+    if slots then return true, nil, slots end
+    return true
+end
 function room:request(player, request)
     local seat = self.seats[self.players[player]]
     if not seat then return nil, "unknown_player" end
@@ -267,19 +271,19 @@ function room:request(player, request)
     if request.round ~= self.round then return nil, "stale_round" end
     if self.phase ~= "preparation" or not seat.active or seat.team then return nil, "wrong_phase" end
     if request.sequence ~= seat.sequence + 1 then return nil, "invalid_sequence" end
-    local ok, reason
+    local ok, reason, slots
     if name == "ready" then
         if board.count(seat.store.team) == 0 then return nil, "empty_team" end
         ok, reason = seat.store:finish_turn()
         seat.team = ok
     else
-        ok, reason = seat.store:apply_action(name, table.unpack(args, 1, count))
+        ok, reason, slots = seat.store:apply_action(name, table.unpack(args, 1, count))
     end
     if not ok then return nil, reason end
     seat.sequence = request.sequence
     seat.receipt = {round = request.round, sequence = request.sequence, name = name, args = args}
     if name == "ready" then settle_if_ready(self) end
-    return true
+    return accepted(slots)
 end
 
 local function forfeit(self, seats)
