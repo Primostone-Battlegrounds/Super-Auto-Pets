@@ -2730,7 +2730,17 @@
       "fitter_version": "v7.0_anchored_paired_outline",
       "fitter_sha256": "57f6ae69497c63fa566644256bf94f305cc42611fd6b1f1f94620bc9307a57e0",
       "qa_pass": true,
-      "qa_flags": []
+      "qa_flags": [],
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "method": "production_lua_calibration",
+        "details": "Restore the luminous eye, stitched green wing, bent antennae and oversized hind leg for a readable side silhouette.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "50ad89726b3260d4a036906e5127a359b4a60276d4d1dd4aa06cda5dbc2c56b0"
+      }
     },
     "token.zombie_fly": {
       "id": "zombie_fly",
@@ -2768,7 +2778,17 @@
       "fitter_version": "v7.0",
       "fitter_sha256": "f7686e4cc4b7620c785b810932ae2b2c1c6164938e84c3fb4e13bbeb78832ab7",
       "qa_pass": true,
-      "qa_flags": []
+      "qa_flags": [],
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "method": "production_lua_calibration",
+        "details": "Separate wing silhouettes and legs, restore the abdomen stitches and distinguish the two glowing eyes from the mint face.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "8e9f3b09f2df5e15fca44b9279d6bef3b9f36f68621bcb7ff8d705520742796f"
+      }
     }
   },
   "fitter_version": "v7.0_anchored_paired_outline",
