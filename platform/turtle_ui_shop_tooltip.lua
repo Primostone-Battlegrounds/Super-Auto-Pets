@@ -97,6 +97,33 @@ local function carry_tokens(cur, tok)
     return next_cur, w
 end
 
+-- A final "命。" or "次。" is hard to read in isolation. Move whole tokens
+-- across the last break only, keeping both explicit line count and width.
+local function tail_break(cur, i, width)
+    local left, right = cur[i - 1], cur[i]
+    if right.sp or NO_START[right.t] or NO_END[left.t] then return false end
+    if width >= 4.5 and (left.sp or NO_START[left.t]) then return true end
+    return width >= 7 and i > 2 and not NO_START[cur[i - 2].t]
+end
+
+local function balance_tail(cur, tokens, k, max_cols)
+    if #tokens - k > 7 then return end
+    local width = 0
+    for i = k, #tokens do width = width + tokens[i].w end
+    if width > 3 then return end
+    for i = #cur, 2, -1 do
+        local tok = cur[i]
+        width = width + tok.w
+        if width > max_cols then return end
+        if tail_break(cur, i, width) then
+            local tail = {}
+            for j = i, #cur do tail[#tail + 1], cur[j] = cur[j], nil end
+            for j = k, #tokens do tail[#tail + 1] = tokens[j] end
+            return tail
+        end
+    end
+end
+
 local function wrap_single(line, max_cols)
     local tokens, out, cur, cur_w = tokenize(line), {}, {}, 0
     for k = 1, #tokens do
@@ -107,6 +134,12 @@ local function wrap_single(line, max_cols)
             cur[#cur + 1] = tok
             cur_w = cur_w + tok.w
         else
+            local tail = balance_tail(cur, tokens, k, max_cols)
+            if tail then
+                flush_tokens(cur, out)
+                flush_tokens(tail, out)
+                return out
+            end
             local next_cur, next_w = carry_tokens(cur, tok)
             flush_tokens(cur, out)
             cur, cur_w = next_cur, next_w
@@ -382,7 +415,7 @@ local function render_tier(tval, tip, t_txt, battle_tip, top, main_x, inline_tie
     tval:SetAnchoredPosition(main_x - (inline_tier and 58 or 0), top - (inline_tier and 19 or 48))
     local width = show_lv and 84 or 48
     if inline_tier then width = 60 end
-    if tval.SetSizeDelta then tval:SetSizeDelta(width, 24) end
+    if tval.SetSizeDelta then tval:SetSizeDelta(width, 22) end
     tval.bgColor = C.tip_tier_bg
     pcall(function() tval.fontColor = C.tip_body end)
     common.set_img_vis(tval, true)
@@ -391,7 +424,7 @@ end
 function M.render_heading(hdr, tval, tip, t_txt, battle_tip, has_price, top, main_x, inline_tier, C)
     common.set_ui_text(hdr, tip.name or "")
     pcall(function() hdr.fontColor = C.tip_title end)
-    hdr:SetAnchoredPosition(main_x + (inline_tier and 25 or has_price and -4 or 0), top - 19)
+    hdr:SetAnchoredPosition(main_x + (inline_tier and 25 or has_price and -4 or 0), top - 20)
     if hdr.SetSizeDelta then hdr:SetSizeDelta(inline_tier and 102 or has_price and 168 or 196, 32) end
     common.set_img_vis(hdr, true)
     if tval then render_tier(tval, tip, t_txt, battle_tip, top, main_x, inline_tier, C) end
