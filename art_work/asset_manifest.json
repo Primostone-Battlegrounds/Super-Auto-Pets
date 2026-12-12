@@ -1079,7 +1079,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "method": "production_lua_calibration",
+        "details": "Lengthen the neck, resolve both ossicones and add bold patch shapes and separate facial highlights.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "2a384e0dff8c125af83521cc06a3e5ac7703afdc9d90870ff4c346492c575c2f"
+      }
     },
     "pet.gorilla": {
       "id": "gorilla",
@@ -1219,7 +1229,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "method": "production_lua_calibration",
+        "details": "Separate four legs and a swishing tail, shape the crest and ears, and articulate a clear muzzle and blaze.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "502525c87276bbea6feb9c9fcf0f18a8fa0077f348bf127769766e3b454c05a7"
+      }
     },
     "pet.kangaroo": {
       "id": "kangaroo",
