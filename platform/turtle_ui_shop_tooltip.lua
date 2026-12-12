@@ -270,7 +270,7 @@ function M.render_key(pool, tip, x, y, width, height, body_text, preview_text, m
             tostring(x), tostring(y), tostring(width), tostring(height),
             tostring(main_x), tostring(inline_tier == true), tostring(preview_x), tostring(is_battle == true),
             tostring(tip.name), tostring(tip.kind), tostring(tip.tier), tostring(tip.level),
-            tostring(tip.entry_kind), tostring(tip.generated), tostring(tip.rare),
+            tostring(tip.entry_kind), tostring(tip.generated), tostring(tip.rare), tostring(tip.frozen == true),
             tostring(tip.cost), tostring(tip.sell_value), tostring(tip.attack), tostring(tip.health),
             tostring(tip.art_id), tostring(tip.art_kind), tostring(tip.show_held_portrait),
             tostring(tip.automatic), tostring(body_text), pkey,
@@ -438,12 +438,14 @@ end
 local function render_tier(tval, tip, t_txt, battle_tip, top, main_x, inline_tier, C)
     local show_lv = tip.kind ~= "food" and tip.level ~= nil and (tip.kind == "team" or battle_tip ~= nil)
     local tier_label = show_lv and (t_txt .. " Lv" .. tostring(tip.level)) or t_txt
+    local frozen = tip.frozen == true and not battle_tip and tip.kind ~= "team"
+    if frozen then tier_label = tier_label .. " 冻结" end
     common.set_ui_text(tval, tier_label, "value")
     tval:SetAnchoredPosition(main_x - (inline_tier and 58 or 0), top - (inline_tier and 19 or 48))
-    local width = show_lv and 84 or 48
+    local width = show_lv and 84 or frozen and 72 or 48
     if inline_tier then width = 60 end
     if tval.SetSizeDelta then tval:SetSizeDelta(width, 22) end
-    tval.bgColor = C.tip_tier_bg
+    tval.bgColor = frozen and C.pap_f or C.tip_tier_bg
     pcall(function() tval.fontColor = C.tip_body end)
     common.set_img_vis(tval, true)
 end
