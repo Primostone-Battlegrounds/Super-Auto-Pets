@@ -109,8 +109,8 @@ function M.paint_emblem_accents(bases, emblem, settlement, ended, favored, loss,
     end
     if settlement.outcome == "draw" and not ended and not settlement.bye then
         local tint = common.hex(common.THEME.cream)
-        stamp(backing, common.ICON_ID.rounded_plate, tint, x, y - 7, 43, 7)
-        stamp(emblem, common.ICON_ID.rounded_plate, tint, x, y + 7, 43, 7)
+        stamp(backing, common.ICON_ID.rounded_plate, tint, x, y - 10, 58, 9)
+        stamp(emblem, common.ICON_ID.rounded_plate, tint, x, y + 10, 58, 9)
     elseif favored or loss or survived_limit then
         local tint = favored and common.hex(common.THEME.cta_champion, 90)
             or (loss and common.hex(common.THEME.cta_danger, 85) or common.hex("#E6F2FF", 130))

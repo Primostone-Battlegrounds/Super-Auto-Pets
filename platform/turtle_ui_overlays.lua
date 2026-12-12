@@ -498,8 +498,13 @@ local function format_finale_subtitle(s)
     return ""
 end
 
+-- Draws and byes have no survivor portraits. Spread their message and
+-- counters through the space normally occupied by the winning team.
+local empty_arena = {emblem = 95, caption = 30, metrics = -48}
+local empty_room = {emblem = 88, caption = 5, metrics = -85}
+
 -- BEGIN SOLO SINGLE ROOT
-local function place_inline_result(base, front, s, title_y)
+local function place_inline_result(base, front, s, title_y, empty, can_replay)
     set_rect(opt(base, "CardPaper"), RESULT_X, 0, 736, 580)
     local ribbon = opt(base, "HeaderRibbon")
     if ribbon then ribbon:SetAnchoredPosition(RESULT_X, title_y) end
@@ -507,7 +512,7 @@ local function place_inline_result(base, front, s, title_y)
     front:GetChild("ModeBadge"):SetAnchoredPosition(RESULT_X, 169)
     local subtitle = opt(front, "SubtitleText")
     if subtitle then
-        subtitle:SetAnchoredPosition(RESULT_X, 120)
+        subtitle:SetAnchoredPosition(RESULT_X, empty and empty.caption or 120)
         if s.ended then
             local phase = s.room_ended and "房间已结束" or "房间仍在进行"
             common.set_ui_text(subtitle, phase .. " · " .. format_round_delta(s), "title")
@@ -515,10 +520,13 @@ local function place_inline_result(base, front, s, title_y)
     end
 
     local actions_y = -225
-    common.set_btn_rect(front, "BtnNextRound", RESULT_X, actions_y, 282, 58)
+    -- Centre the two remaining actions when there was no battle to replay.
+    local next_x = can_replay and RESULT_X or RESULT_X - 95
+    local lobby_x = RESULT_X + (can_replay and 232 or 153)
+    common.set_btn_rect(front, "BtnNextRound", next_x, actions_y, 282, 58)
     common.set_btn_rect(front, "BtnFastForward", RESULT_X, -144, 268, 48)
     for _, key in ipairs({"BtnReplay", "BtnToLobby"}) do
-        local x = RESULT_X + (key == "BtnReplay" and -232 or 232)
+        local x = key == "BtnReplay" and RESULT_X - 232 or lobby_x
         common.set_btn_rect(front, key, x, actions_y, 166, 56)
         local icon, label = opt(front, key .. "Icon"), opt(front, key .. "Label")
         if icon then icon:SetAnchoredPosition(x - 53, actions_y) end
@@ -576,12 +584,13 @@ end
 local C_WIN_PILL = common.hex("#543F1D")
 local C_LOSS_PILL = common.hex("#5B2936")
 local C_LOSS_VALUE = common.hex("#FFD4CD")
-local function render_result_metrics(stage, front, bases, s, show_ended, inline)
+local function render_result_metrics(stage, front, bases, s, show_ended, inline, empty)
     -- Reuse three unoccupied shelf pads beneath the settlement values and icons.
     local met_x, met_y = show_ended and -38 or -155, show_ended and 119 or 0
     -- BEGIN SOLO SINGLE ROOT
     if inline then met_x, met_y = RESULT_X - 155, 65 end
     -- END SOLO SINGLE ROOT
+    if empty then met_y = empty.metrics end
     -- A round win and a room title can belong to different seats. Highlight
     -- only the counter that actually changed in the player's HUD snapshot.
     local won = not s.bye and not s.wins_unknown and (s.wins_delta or 0) > 0
@@ -649,6 +658,8 @@ function M.render_settlement(stage, pool, vm)
     if inline and show_ended then is_loss, is_win = not show_victory and not survived_room_limit, false end
     -- END SOLO SINGLE ROOT
     local is_bye = s.bye == true
+    local empty = not show_ended and (is_bye or s.outcome == "draw")
+        and (inline and empty_room or s.mode == "arena" and empty_arena)
 
     local favored = show_victory or is_win
     local ribbon = opt(base, "HeaderRibbon")
@@ -661,6 +672,7 @@ function M.render_settlement(stage, pool, vm)
     -- BEGIN SOLO SINGLE ROOT
     if inline then title_y, emblem_x, emblem_y = 225, RESULT_X - 265, 159 end
     -- END SOLO SINGLE ROOT
+    if empty then emblem_x, emblem_y = inline and RESULT_X or 0, empty.emblem end
     local card_paper = opt(base, "CardPaper")
     common.set_plate_image(card_paper, common.ICON_ID.rounded_plate, C_SETTLE_NAVY)
     set_rect(card_paper, 0, arena_finale and 23 or 0, show_ended and 820 or 548,
@@ -672,7 +684,8 @@ function M.render_settlement(stage, pool, vm)
         ivis(ribbon, true)
     end
     if emblem then
-        set_rect(emblem, emblem_x, emblem_y, 60, 60)
+        local size = empty and 82 or 60
+        set_rect(emblem, emblem_x, emblem_y, size, size)
         if emblem.SetImage and Enum and Enum.ImageSource then
             local icon_id = favored and (show_ended and s.mode == "solo_room" and common.ICON_ID.crown or common.ICON_ID.win_mark)
                 or (is_loss and (s.mode == "solo_room" and show_ended and common.ICON_ID.skull or common.ICON_ID.heart_mono))
@@ -716,14 +729,15 @@ function M.render_settlement(stage, pool, vm)
 
     local sub_node = opt(front, "SubtitleText")
     if sub_node then
-        sub_node:SetAnchoredPosition(show_ended and 101 or 0, show_ended and 168 or 53)
+        local caption_y = empty and empty.caption or (show_ended and 168 or 53)
+        sub_node:SetAnchoredPosition(show_ended and 101 or 0, caption_y)
         local caption = show_ended and format_finale_subtitle(s) or results.round_subtitle(s, format_round_delta(s))
         common.set_ui_text(sub_node, caption, "title")
         pcall(function() sub_node.fontColor = C_SETTLE_SUB end)
         ivis(sub_node, true)
     end
 
-    render_result_metrics(stage, front, bases, s, show_ended, inline)
+    render_result_metrics(stage, front, bases, s, show_ended, inline, empty)
 
     local standings_opts = {
         visible = false,
@@ -799,7 +813,7 @@ function M.render_settlement(stage, pool, vm)
         if lbl then lbl:SetAnchoredPosition(x + 11, btn_y + 1) end
     end
     -- BEGIN SOLO SINGLE ROOT
-    if inline then place_inline_result(base, front, s, title_y) end
+    if inline then place_inline_result(base, front, s, title_y, empty, can_replay) end
     -- END SOLO SINGLE ROOT
 
     if pool.begin_frame then pool.begin_frame("settlement") else pool.clear_all() end
