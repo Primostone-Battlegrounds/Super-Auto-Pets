@@ -335,15 +335,14 @@ local food = {
 }
 
 local perk = {
-    honey = perk_def(111047) { -- Plump golden honey teardrop badge (smooth tangent silhouette, instant 24px read).
-        -- Smooth tangent teardrop ink & golden honey volume
-        C(0, -4, 30, 28, ink), T(0, 10, 27, 16, ink),
-        C(0, -4, 26, 24, 0xFFCE65), T(0, 9, 23, 14, 0xFFCE65), C(4, -9, 18, 11, 0xE5A238, -10),
-        -- Amber honey swirl rings strictly inside droplet
-        C(0, -7, 17, 4, 0xC38232), C(0, -12, 11, 3, 0xC38232), C(0, -14, 9, 2, 0xFFE898, 0, 150),
-        -- Liquid golden gloss
-        C(-5, 2, 10, 12, 0xFFE28A, 16), C(-6, 2, 6, 10, warm, 20, 175),
-        C(-7, 4, 3, 6, light, 20), C(-5, -4, 2, 3, light), C(5, -2, 2, 3, warm, -15, 160),
+    honey = perk_def(111047) { -- Amber droplet with a golden meniscus and two reflected glints.
+        C(0, -4, 31, 29, ink), T(0, 9, 28, 21, ink),
+        C(0, -4, 27, 25, 0xE99125), T(0, 8, 23, 17, 0xFFCE65),
+        C(0, -2, 26, 21, 0xFFCE65), C(3, -9, 16, 8, 0xC38232, 13),
+        C(1, -7, 20, 6, 0xE99125), C(-2, -6, 14, 5, 0xFFCE65),
+        C(-3, -13, 10, 3, warm, -12, 165),
+        C(-5, 1, 10, 12, 0xFFE795, -20), C(-6, 2, 5, 8, light, -20),
+        C(-8, -4, 3, 3, light), C(6, 1, 3, 6, warm, 28, 180),
     },
     meat_bone = perk_def(111015) { -- Tilted classic symmetric dog bone with terracotta meat band (distinct from ham food).
         -- Bone ink silhouette
@@ -367,15 +366,14 @@ local perk = {
         C(-6, -3, 6, 12, warm, 18, 190), C(-8, 0, 4, 9, light, 18),
         C(1, 5, 3, 5, light, -25, 200),
     },
-    cake = perk_def(105070) { -- Birthday cake slice with soft plush icing, glowing lit candle & teardrop flame.
-        -- Softly rounded frosted pink cake base
-        R(0, -8, 31, 14, ink), C(0, -14, 31, 8, ink),
-        R(0, -8, 27, 12, 0xF69FC1), C(0, -14, 27, 5, 0xD47595), R(0, -6, 27, 3, warm),
-        C(0, 0, 35, 9, ink), C(0, 0, 31, 6, warm), C(-8, -3, 7, 5, warm), C(7, -3, 7, 5, warm), C(-7, 1, 10, 2, light),
-        -- Rounded golden candle & bright teardrop flame
-        C(0, 7, 7, 12, ink), C(0, 7, 4, 9, 0xFFC570),
-        C(0, 14, 9, 9, ink), T(0, 16, 8, 8, ink),
-        C(0, 14, 6, 6, 0xFF8C42), T(0, 16, 5, 6, 0xFFC570), C(0, 14, 4, 5, 0xFFC570), C(-1, 14, 2, 3, light),
+    cake = perk_def(105070) { -- Layered raspberry cake with glossy icing and one lit candle.
+        C(0, -13, 32, 9, ink), R(0, -7, 32, 13, ink),
+        C(0, -13, 28, 5, 0xC6557D), R(0, -7, 28, 13, 0xF69FC1), R(0, -9, 28, 3, warm),
+        C(0, -1, 35, 12, ink), C(0, -1, 31, 8, warm),
+        C(-8, -4, 6, 6, warm), C(7, -4, 7, 8, warm), C(-8, 0, 9, 3, light),
+        R(0, 6, 8, 13, ink), R(0, 6, 5, 10, 0xFFC570), R(0, 6, 5, 2, 0xD86269, 24),
+        C(0, 14, 11, 11, ink), T(1, 16, 11, 11, ink, -10),
+        C(0, 14, 7, 7, 0xFF8C42), T(1, 15, 7, 9, 0xFF8C42, -10), C(0, 13, 4, 5, light),
     },
     bread = perk_def(111023) { -- Iconic upright sandwich toast slice (distinct from horizontal artisan bread loaf).
         -- Toasted brown crust
@@ -406,15 +404,13 @@ local perk = {
         -- Glossy armor highlight & 4-star sparkle inside rim
         C(-8, -2, 5, 8, warm, 22, 180), C(-9, 0, 2, 4, light, 22), S4(8, 9, 6, 6, light),
     },
-    mushroom = perk_def(111003) { -- Magic 1-Up revive mushroom badge with peach cap, rose aura cloud & star sparkle.
-        -- Rose revive cloud base & glowing cream stem
-        C(-8, -11, 14, 10, ink, 12), C(8, -11, 14, 10, ink, -12),
-        C(-8, -11, 10, 6, 0xD97580, 12), C(8, -11, 10, 6, 0xD97580, -12),
-        R(0, -4, 11, 19, ink), R(0, -4, 7, 17, warm),
-        -- Glowing peach magic cap, twin spots & 1-Up star sparkle
-        C(0, 7, 28, 19, ink), C(0, 7, 24, 15, 0xF5AD87), C(4, 3, 17, 7, 0xD97580, -8),
-        C(-5, 9, 7, 5, warm, 16), C(5, 10, 5, 4, warm, -16), C(-6, 10, 3, 2, light, 16),
-        C(-9, -10, 4, 2, 0xF5AD87, 12, 180), C(9, -10, 4, 2, 0xF5AD87, -12, 180), S4(0, 8, 6, 6, light),
+    mushroom = perk_def(111003) { -- Revival mushroom with a scalloped cloud and a luminous star.
+        C(-8, -11, 16, 11, ink, 12), C(8, -11, 16, 11, ink, -12), C(0, -12, 19, 13, ink),
+        C(-8, -11, 12, 7, 0xD97580, 12), C(8, -11, 12, 7, 0xD97580, -12),
+        C(0, -12, 16, 9, 0xD97580), C(0, -5, 14, 18, ink), C(0, -5, 10, 14, warm),
+        C(0, 6, 33, 23, ink), C(0, 6, 29, 19, 0xD97580), C(0, 8, 27, 15, 0xF5AD87),
+        C(-8, 9, 7, 6, warm, 16), C(8, 9, 7, 6, warm, -16), C(-9, 10, 3, 3, light),
+        S4(0, 6, 12, 13, light),
     },
     steak = perk_def(105205) { -- T07 P1 FIXED: deep seared crimson-brown prime T-bone chop, all details strictly inside ink outline.
         -- Ink outline & deep seared mahogany-crimson steak body
@@ -428,29 +424,24 @@ local perk = {
         -- Butter sheen & +20 power sparkle strictly inside upper-right meat
         C(-9, -2, 4, 3, light, 18, 210), C(2, 8, 5, 2, light, 16, 220), S4(8, 7, 5, 5, light),
     },
-    peanut = perk_def(111029) { -- Iconic tilted figure-8 peanut-in-shell with toasted shell grooves & gloss.
-        -- Peanut shell ink & golden tan body
-        C(5, 7, 18, 17, ink), C(-5, -7, 20, 18, ink), C(0, 0, 13, 17, ink, -35),
-        C(5, 7, 14, 13, 0xFFE0A4), C(-5, -7, 16, 14, 0xFFE0A4), C(0, 0, 9, 15, 0xFFE0A4, -35),
-        C(1, -6, 11, 12, 0xD8A76E, -35, 165),
-        -- Toasted shell seams, cross-hatch ribs & highlights strictly inside shell
-        C(2, 5, 3, 10, 0xBA814E, -35), C(-2, -6, 3, 11, 0xBA814E, -35),
-        R(6, 7, 8, 1, 0xBA814E, 55), R(-5, -7, 9, 1, 0xBA814E, 55),
-        C(3, 9, 6, 5, warm, -25, 185), C(2, 10, 3, 3, light, -25),
-        C(-8, -4, 5, 4, warm, -25, 175), C(-9, -4, 3, 2, light, -25),
+    peanut = perk_def(111029) { -- Roasted peanut with a pinched waist and lattice ribs.
+        C(5, 7, 19, 20, ink, -33), C(-5, -7, 21, 21, ink), C(0, 0, 14, 18, ink, -35),
+        C(5, 7, 15, 16, 0xE9AF63, -33), C(-5, -7, 17, 17, 0xE9AF63), C(0, 0, 10, 16, 0xE9AF63, -35),
+        C(4, 8, 13, 13, 0xFFE0A4), C(-6, -6, 14, 14, 0xFFE0A4),
+        C(4, 7, 2, 13, 0xBA814E, -35), C(-5, -7, 2, 14, 0xBA814E, -35),
+        C(5, 7, 11, 2, 0xBA814E, -35), C(-5, -7, 12, 2, 0xBA814E, -35),
+        C(2, 10, 4, 5, warm, -27), C(2, 11, 3, 3, light),
+        C(-9, -4, 4, 5, light, -27),
     },
-    coconut = perk_def(103070) { -- Half-cracked armored coconut shield with gleaming white meat ring & star sparkle.
-        -- Sturdy brown outer coconut shell
-        C(0, -3, 32, 25, ink), C(0, 5, 34, 18, ink),
-        C(0, -3, 28, 21, 0xC38A58), C(0, 5, 30, 14, 0xC38A58),
-        C(4, -8, 19, 10, 0x98633F, -10), C(-7, -6, 6, 4, 0x98633F, 22, 170),
-        -- Thick white coconut meat ring & deep hollow cavity
-        C(0, 6, 30, 13, ink), C(0, 6, 26, 10, 0xFFF0CF), C(0, 6, 17, 6, warm),
-        C(0, 5, 13, 5, 0x704432), C(1, 4, 8, 3, 0x4E2E22),
-        C(-7, 8, 7, 2, light, 8), C(7, 8, 4, 2, light, -8, 190),
-        -- Shield gloss, bounce light & invincibility star sparkle
-        C(-8, -2, 5, 8, warm, 20, 160), C(-9, -1, 2, 4, light, 20),
-        S4(8, 9, 7, 7, light), C(0, -11, 10, 2, 0xDDA674, 0, 130),
+    coconut = perk_def(103070) { -- Coconut husk with raised ivory rim and radial shell grooves.
+        C(0, -1, 34, 30, ink), C(0, -1, 30, 26, 0x98633F),
+        C(-3, -1, 23, 23, 0xC38A58),
+        C(-9, -4, 3, 13, 0x75442E, 30), C(9, -4, 3, 13, 0x75442E, -30),
+        C(1, -5, 2, 14, 0x75442E, -8), C(-4, -5, 4, 12, 0xE6AD72, 13),
+        C(0, 6, 36, 18, ink), C(0, 6, 32, 14, 0xFFF0CF), C(0, 7, 28, 11, light),
+        C(0, 6, 21, 9, 0xC38A58), C(0, 5, 18, 7, 0x704432), C(1, 4, 12, 4, 0x4E2E22),
+        C(-6, 9, 7, 2, warm, 8), C(-10, -2, 4, 6, warm, 22),
+        C(-11, -1, 2, 3, light, 22), S4(10, 7, 7, 8, light),
     },
 }
 
