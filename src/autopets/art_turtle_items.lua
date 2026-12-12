@@ -116,17 +116,16 @@ local food = {
         C(-8, 6, 10, 4, warm, 10, 165), C(-10, 6, 4, 2, light, 15), C(-1, 7, 4, 2, light, 10),
         C(8, 5, 3, 2, warm), C(0, -10, 14, 2, 0xD28A4E, 0, 120),
     },
-    canned_food = food_def { -- Glossy steel-blue tin can with golden wrap label & lifted pull-tab ring.
-        -- Cylinder body & shadow
-        C(0, -14, 26, 9, ink), R(0, -2, 26, 25, ink),
-        C(0, -14, 22, 6, 0x3A6B8F), R(0, -2, 22, 23, 0x5890BB), R(6, -2, 8, 22, 0x3A6B8F, 0, 150),
-        -- Golden paper label & food emblem
-        R(0, -3, 22, 12, 0xEBAF57), R(6, -3, 8, 12, 0xCF8F3E, 0, 150), R(-5, -3, 4, 12, warm, 0, 180),
-        C(0, -3, 6, 5, 0xC9644C), C(-1, -2, 2, 2, warm),
-        -- Silver lid, lifted pull tab & crisp reflections
-        C(0, 10, 26, 9, ink), C(0, 10, 22, 6, 0x9EBCCC), C(0, 10, 16, 4, 0xC6DCE8),
-        C(5, 15, 11, 7, ink, -12), C(5, 15, 7, 4, 0xC6DCE8, -12), C(5, 15, 3, 2, ink, -12),
-        R(-7, -2, 3, 20, light, 0, 180), C(-7, 11, 5, 2, light, 8), C(3, 16, 3, 1, light, -12), C(0, -15, 10, 2, 0x7BAED0, 0, 140),
+    canned_food = food_def { -- Blue tin with a gold label, coral fish and raised silver pull tab.
+        C(0, -13, 29, 10, ink), R(0, -2, 29, 23, ink),
+        C(0, -13, 25, 6, 0x3A6B8F), R(0, -2, 25, 23, 0x5890BB),
+        R(0, -3, 25, 14, 0xEBAF57), R(9, -3, 6, 14, 0xC78745, 0, 170),
+        T(5, -3, 9, 7, 0xB84935, 90), C(-2, -3, 12, 9, 0xB84935),
+        C(-2, -2, 10, 6, 0xE87046), C(-4, -2, 2, 2, ink),
+        C(0, 9, 29, 11, ink), C(0, 9, 25, 8, 0x9EBCCC), C(0, 9, 17, 5, 0x577586),
+        C(4, 15, 13, 8, ink, -15), C(4, 15, 10, 5, 0xC6DCE8, -15), C(4, 15, 5, 2, ink, -15),
+        R(-10, -3, 3, 18, light, 0, 165), C(-8, 10, 6, 2, light, 5),
+        C(1, 16, 3, 1, light, -12), C(0, -14, 14, 2, warm, 0, 145),
     },
     pear = food_def { -- Lush storybook green-gold pear with woody stem, tilted veined leaf & juicy specular.
         -- Curved stem & tilted veined leaf
@@ -166,17 +165,17 @@ local food = {
         R(8, -11, 8, 10, 0xC17A45), R(-8, -11, 4, 10, warm, 0, 165),
         R(0, -7, 26, 2, warm), S4(0, -11, 9, 9, light),
     },
-    sushi = food_def { -- Plump nori maki roll with fluffy white rice crown, marbled salmon & avocado core.
-        -- Dark nori seaweed roll body
-        C(0, -7, 28, 14, ink), R(0, -1, 28, 14, ink),
-        C(0, -7, 24, 10, 0x4E725B), R(0, -1, 24, 12, 0x4E725B),
-        C(6, -6, 12, 10, 0x345240, 0, 160), R(-7, -3, 4, 11, 0x719477, 0, 170),
-        -- Oval top crown: nori rim, fluffy rice, marbled salmon & avocado
-        C(0, 6, 30, 16, ink), C(0, 6, 26, 13, 0x4E725B),
-        C(0, 6, 23, 11, light), C(2, 5, 19, 8, warm, 0, 140),
-        C(-2, 6, 13, 7, 0xF0A078), C(-3, 7, 8, 4, 0xFFA686, 8), C(-1, 6, 9, 1, light, -15, 200),
-        C(6, 5, 5, 4, 0x77B858), C(6, 6, 2, 2, 0xB8E686),
-        C(-5, 8, 3, 2, light), C(-9, 7, 3, 2, light), C(-7, -8, 6, 2, 0x719477, 10, 150), C(2, -10, 12, 2, 0x2A4133, 0, 140),
+    sushi = food_def { -- Nori roll with rice, striped salmon and avocado.
+        C(0, -7, 31, 17, ink), R(0, 0, 31, 15, ink),
+        C(0, -7, 27, 13, 0x345240), R(0, 0, 27, 15, 0x345240),
+        C(-4, -6, 17, 12, 0x4E725B), C(-9, -5, 4, 10, 0x8CB78A),
+        C(0, 6, 33, 20, ink), C(0, 6, 29, 16, 0x4E725B),
+        C(0, 6, 26, 14, warm), C(-1, 7, 23, 11, light),
+        C(-3, 6, 14, 9, 0xE8775A, 6), C(-3, 7, 13, 7, 0xF0A078, 6),
+        C(-5, 6, 2, 8, light, 33), C(-1, 7, 2, 7, light, 33),
+        C(6, 5, 7, 8, 0x56A65F), C(6, 6, 5, 5, 0xB8E686),
+        C(-10, 4, 3, 2, light), C(4, 10, 3, 2, light),
+        C(-5, -9, 7, 2, 0x8CB78A, -17, 160),
     },
     melon = food_def { -- Fresh upright triangular watermelon wedge slice (seamless curved green rind, distinct from perk.melon).
         -- Ink outline (triangle sides flow seamlessly into curved rind)
@@ -204,18 +203,15 @@ local food = {
         C(-8, 9, 8, 6, warm, 16), C(7, 9, 7, 5, 0xFFE0AA, -14), C(1, 11, 5, 3, 0xFFE0AA),
         C(10, 4, 4, 3, warm, -18), C(-9, 10, 4, 3, light, 16), C(-11, 4, 3, 2, light, 20, 180),
     },
-    pizza = food_def { -- Appetizing triangular pepperoni pizza slice with puffed golden crust, melty cheese & basil.
-        -- Ink outline
-        T(0, -2, 32, 28, ink, 180), C(0, 11, 36, 10, ink),
-        -- Golden crust & melty mozzarella wedge
-        T(0, -1, 27, 24, 0xE59944, 180), T(0, 0, 25, 22, warm, 180),
-        C(0, 11, 32, 7, 0xE59944), C(4, 9, 22, 4, 0xC6782E, 0, 160),
-        C(-6, 13, 14, 3, 0xFFCF84, 4), C(-8, 13, 6, 2, light, 4),
-        -- Three glossy pepperoni rounds & fresh basil speck
-        C(-4, 4, 6, 6, 0xA83D2D), C(-4, 4, 5, 5, 0xCE5A43), C(-5, 5, 2, 2, light, 0, 190),
-        C(4, 3, 6, 6, 0xA83D2D), C(4, 3, 5, 5, 0xCE5A43), C(3, 4, 2, 2, light, 0, 190),
-        C(0, -4, 5, 5, 0xA83D2D), C(0, -4, 4, 4, 0xCE5A43), C(-1, -3, 2, 2, light, 0, 190),
-        C(1, 6, 4, 2, 0x68AC56, 28), C(-3, -1, 3, 2, light, 20, 180),
+    pizza = food_def { -- Pepperoni wedge with a puffy crust, melted cheese and fresh basil.
+        T(0, -3, 34, 30, ink, 180), C(-7, -4, 7, 13, ink),
+        T(0, -2, 28, 25, 0xFFAE36, 180), C(-7, -3, 4, 10, 0xFFAE36),
+        T(0, 0, 25, 21, 0xFFDF78, 180), C(0, 11, 37, 11, ink),
+        C(0, 11, 33, 8, 0xC6782E), C(-1, 12, 30, 6, 0xE59944),
+        C(-6, 13, 13, 3, warm, 6), C(-8, 13, 6, 2, light, 6),
+        C(-6, 3, 7, 7, 0xA83D2D), C(-6, 4, 6, 5, 0xCE5A43), C(-7, 4, 2, 2, light),
+        C(5, 3, 8, 8, 0xA83D2D), C(5, 4, 7, 6, 0xCE5A43), C(4, 5, 2, 2, warm),
+        C(0, -5, 6, 6, 0xCE5A43), C(0, 5, 5, 3, 0x58A455, 45), C(-3, -1, 4, 2, 0x58A455, -25),
     },
     steak = food_def { -- Seared ribeye, cut edge, grill marks and a pat of butter.
         C(-7, -4, 24, 21, ink, -8), C(6, 0, 26, 28, ink, -30),
