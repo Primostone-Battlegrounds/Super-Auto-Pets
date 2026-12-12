@@ -168,11 +168,7 @@ function ctx:transform(pet, id, attack, health, level)
     return pet
 end
 
-settle = function(s)
-    local hits = s.hits
-    if #hits == 0 then return end
-    s.hits = {}
-    local deferred = s.deferred_dead
+local function resolve_hurt(s, hits, deferred)
     local hurt, friend_hurt, marked
     for _, hit in ipairs(hits) do
         local target = hit.target
@@ -198,6 +194,14 @@ settle = function(s)
     if marked then
         for i = 1, #marked do deferred[marked[i]] = nil end
     end
+end
+
+settle = function(s)
+    local hits = s.hits
+    if #hits == 0 then return end
+    s.hits = {}
+    local deferred = s.deferred_dead
+    resolve_hurt(s, hits, deferred)
     local dead = {}
     local player_front, enemy_front = B.front(s.teams.player), B.front(s.teams.enemy)
     local enemy_front_uids = {player = enemy_front and enemy_front.uid, enemy = player_front and player_front.uid}
@@ -289,7 +293,7 @@ local function fire(s, entry)
         invoke_skill(s, skill, entry, pet.level, nil, tiger)
         if (pet.copied_id or pet.id) ~= "tiger"
             and S.live(s, tiger) and (tiger.copied_id or tiger.id) == "tiger"
-            and (name == "faint" or name == "knock_out" or S.live(s, pet))
+            and Q.eligible(s, entry)
             and (not entry.ready or entry.ready(s, pet, entry.target, name, true)) then
             invoke_skill(s, skill, entry, tiger.level, true, tiger)
         end

@@ -36,13 +36,17 @@ function Q.take(s)
     s.status = "trigger_limit"
 end
 
+function Q.eligible(s, entry)
+    return entry.trigger == "faint" or entry.trigger == "knock_out" or S.live(s, entry.pet)
+end
+
 function Q.run(s, batch)
     local n = #batch
     if n == 0 or s.status then return end
     if n == 1 then
         local entry = batch[1]
         batch[1] = nil
-        if entry.trigger == "faint" or entry.trigger == "knock_out" or S.live(s, entry.pet) then
+        if Q.eligible(s, entry) then
             s.fire(s, entry)
         end
         return
@@ -51,7 +55,7 @@ function Q.run(s, batch)
         local best, ties, count = 0, {}, 0
         for i = 1, #batch do
             local entry = batch[i]
-            if entry.trigger == "faint" or entry.trigger == "knock_out" or S.live(s, entry.pet) then
+            if Q.eligible(s, entry) then
                 local attack = entry.pet.attack
                 if attack > best then best, count = attack, 0 end
                 if attack == best then count = count + 1; ties[count] = i end
