@@ -435,7 +435,17 @@
       "fitter_version": "v7.0_anchored_paired_outline",
       "fitter_sha256": "f7686e4cc4b7620c785b810932ae2b2c1c6164938e84c3fb4e13bbeb78832ab7",
       "qa_pass": true,
-      "qa_flags": []
+      "qa_flags": [],
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "method": "production_lua_calibration",
+        "details": "Give the hump and long neck a clear profile, seat the muzzle below paired bright eyes, separate four legs and a dark tail tuft.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "b6540a64846deafb8e69961488f5016c99e1ab7e13796355654b8912b467ba05"
+      }
     },
     "pet.cat": {
       "id": "cat",
@@ -801,7 +811,17 @@
       "fitter_version": "v7.0_anchored_paired_outline",
       "fitter_sha256": "f7686e4cc4b7620c785b810932ae2b2c1c6164938e84c3fb4e13bbeb78832ab7",
       "qa_pass": true,
-      "qa_flags": []
+      "qa_flags": [],
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "method": "production_lua_calibration",
+        "details": "Define the hooked two-tone beak and separate paddle feet, feathered tail, tucked wing and bright eye.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "0b496dc59ae6f177196bc900da7340ac75ca3f2d81db7892c2474b03534c8e00"
+      }
     },
     "pet.dog": {
       "id": "dog",
