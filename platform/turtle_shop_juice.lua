@@ -42,7 +42,7 @@ local function sample_track(tr, age)
     local u, k = frac(age, d), tr.kind
     if k == "buy" or k == "reward" then
         if age < 55 then
-            local s = ease_out(age / 55)
+            local s = (age / 55) ^ 2
             p.dy, p.scaleX, p.scaleY, p.rotZ = lerp(28, 6, s), lerp(.94, .90, s), lerp(1.06, 1.12, s), lerp(-5, -2, s)
         elseif age < 100 then
             local s = ease_out((age - 55) / 45)
@@ -54,8 +54,11 @@ local function sample_track(tr, age)
             local s = smooth((age - 200) / (d - 200))
             p.dy, p.scaleX, p.scaleY, p.rotZ = lerp(9, 0, s), lerp(.92, 1, s), lerp(1.10, 1, s), lerp(-2.5, 0, s)
         end
-        p.glowColor, p.glowAlpha = k == "reward" and "#FFD24C" or "#8BE07B", (1 - u) * (k == "reward" and .78 or .52)
-        set_popup(p, tr.popupText, k == "reward" and "#994703" or "#915312", u)
+        -- The landing accent peaks on contact, then settles with the rebound.
+        local landing = age < 95 and smooth(age / 95) or 1 - smooth((age - 95) / (d - 95))
+        p.glowColor, p.glowAlpha = k == "reward" and "#FFD24C" or "#90F0BF", landing * .78
+        p.flashColor = k == "reward" and "#FFF2A8" or "#B8FFDE"
+        set_popup(p, tr.popupText, k == "reward" and "#994703" or "#185939", u)
     elseif k == "feed" then
         local half, amp = age < 180 and age / 180 or (age - 180) / 180, age < 180 and 1.0 or .68
         local bite = math.sin(half * math.pi)
@@ -90,7 +93,10 @@ local function sample_track(tr, age)
             local s = smooth((age - 110) / (d - 110))
             p.scaleX, p.scaleY, p.rotZ = lerp(1 + .09 * dir, 1, s), lerp(1 + .09 * dir, 1, s), lerp(5 * dir, 0, s)
         end
-        p.glowColor, p.glowAlpha = k == "freeze" and "#7AD8FF" or "#CBE8F6", (1 - u) * (k == "freeze" and .85 or .45)
+        -- Ice settles onto the shelf. Releasing an offer gives it a short lift.
+        p.dy = (k == "freeze" and -3 or 7) * math.sin(u * math.pi)
+        p.flashColor = k == "freeze" and "#ACEBFF" or "#E9FAFF"
+        p.glowColor, p.glowAlpha = k == "freeze" and "#7AD8FF" or "#4186AE", (1 - u) * (k == "freeze" and .85 or .55)
         set_popup(p, tr.popupText or (k == "freeze" and "冻结" or "解冻"), k == "freeze" and "#215B9A" or "#52637A", u)
     elseif k == "sell" then
         local eu = ease_out(u)
@@ -333,7 +339,7 @@ function M.new(opts)
         if snd then state.last_sound = snd end
         if ev.skip_visual then return end
         if k == "buy" then
-            add_track("team:" .. tostring(ev.target_slot or ev.slot or 1), k, 0, {popupText = gold_popup(ev, "-3 金币")})
+            add_track("team:" .. tostring(ev.target_slot or ev.slot or 1), k, 0, {popupText = gold_popup(ev, "购入")})
         elseif k == "sell" then
             local sk = "team:" .. tostring(ev.slot or ev.target_slot or 1)
             add_track(sk, k, 0, {popupText = gold_popup(ev, "+1 金币")})
