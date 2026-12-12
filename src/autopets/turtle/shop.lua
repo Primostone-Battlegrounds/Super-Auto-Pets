@@ -285,6 +285,9 @@ local function grow(self, source, target)
     target.perk = target.perk or source.perk
     sync(target)
 end
+local function offer_health(self, def, item)
+    return clamp(def.health + self.shop_buff_hp + (item.health_bonus or 0))
+end
 local function purchase(self, index, position, reward, combine)
     if reward ~= nil and type(reward) ~= "boolean" then return nil, "invalid_reward" end
     local shelf = reward and self.rewards or self.pets
@@ -300,7 +303,8 @@ local function purchase(self, index, position, reward, combine)
         return nil, "invalid_position"
     end
     local def = definition(self, item.id)
-    local atk, hp = clamp(def.attack + self.shop_buff_atk), clamp(def.health + self.shop_buff_hp)
+    local atk = clamp(def.attack + self.shop_buff_atk)
+    local hp = offer_health(self, def, item)
     if reward then table.remove(shelf, index) else shelf[index] = false end
     self.gold = self.gold - item.cost
     if combine then
