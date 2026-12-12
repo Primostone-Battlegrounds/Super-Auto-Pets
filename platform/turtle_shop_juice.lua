@@ -376,13 +376,14 @@ function M.new(opts)
         end
     end
 
-    local function prune()
+    local function prune(clear_food)
         -- add_track replaces the previous track at the same physical slot.
         -- Compact in place so each expired track also retires its own ghost.
         local tracks, kept = state.tracks, 0
         for i = 1, #tracks do
             local tr = tracks[i]
-            if state.clock < tr.startMs + tr.durMs then
+            if state.clock < tr.startMs + tr.durMs
+                and not (clear_food and (tr.slot == "food:1" or tr.slot == "food:2")) then
                 kept = kept + 1
                 if kept ~= i then tracks[kept] = tr end
             else
@@ -391,6 +392,8 @@ function M.new(opts)
         end
         for i = #tracks, kept + 1, -1 do tracks[i] = nil end
     end
+
+    function api.clear_food_tracks() prune(true) end
 
     function api.push(a, b)
         local evs = b ~= nil and b or a
