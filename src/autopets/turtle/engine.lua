@@ -96,7 +96,8 @@ local function commit_hit(s, rec)
         pending = s.collision_hits
         s.deferred_dead[rec.target] = true
     end
-    pending[#pending + 1] = {source = rec.source, target = rec.target, fatal = fatal}
+    rec.fatal = fatal
+    pending[#pending + 1] = rec
 end
 local function emit_hit(s, rec, mode)
     local source, target = rec.source, rec.target
@@ -191,9 +192,7 @@ local function resolve_hurt(s, hits, deferred)
     end
     if hurt then Q.run(s, hurt) end
     if friend_hurt then Q.run(s, friend_hurt) end
-    if marked then
-        for i = 1, #marked do deferred[marked[i]] = nil end
-    end
+    return marked
 end
 
 settle = function(s)
@@ -201,7 +200,11 @@ settle = function(s)
     if #hits == 0 then return end
     s.hits = {}
     local deferred = s.deferred_dead
-    resolve_hurt(s, hits, deferred)
+    -- Nested reactions settle their own deaths. Only this batch's lethal
+    -- hits can release deferred units for cleanup here.
+    local marked = resolve_hurt(s, hits, deferred)
+    if not marked then return end
+    for i = 1, #marked do deferred[marked[i]] = nil end
     local dead = {}
     local player_front, enemy_front = B.front(s.teams.player), B.front(s.teams.enemy)
     local enemy_front_uids = {player = enemy_front and enemy_front.uid, enemy = player_front and player_front.uid}
@@ -279,6 +282,14 @@ local function invoke_skill(s, skill, entry, level, copied, tiger)
     settle(s)
 end
 
+local function can_repeat(s, entry, tiger)
+    local pet = entry.pet
+    return (pet.copied_id or pet.id) ~= "tiger"
+        and S.live(s, tiger) and (tiger.copied_id or tiger.id) == "tiger"
+        and Q.eligible(s, entry)
+        and (not entry.ready or entry.ready(s, pet, entry.target, entry.trigger, true))
+end
+
 local function fire(s, entry)
     local pet, name = entry.pet, entry.trigger
     local tiger = entry.follower
@@ -291,10 +302,7 @@ local function fire(s, entry)
     if entry.fn and (not entry.ready or entry.ready(s, pet, entry.target, name, false)) then
         skill = skill or context(s, pet)
         invoke_skill(s, skill, entry, pet.level, nil, tiger)
-        if (pet.copied_id or pet.id) ~= "tiger"
-            and S.live(s, tiger) and (tiger.copied_id or tiger.id) == "tiger"
-            and Q.eligible(s, entry)
-            and (not entry.ready or entry.ready(s, pet, entry.target, name, true)) then
+        if can_repeat(s, entry, tiger) then
             invoke_skill(s, skill, entry, tiger.level, true, tiger)
         end
     end
