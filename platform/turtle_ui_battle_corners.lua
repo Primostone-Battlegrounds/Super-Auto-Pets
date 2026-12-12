@@ -6,7 +6,10 @@ local M = {}
 local show, color = common.set_img_vis, common.hex
 local white, ink = color("#FFFFFF"), color("#191712")
 local blue, orange = color("#A1E3FF"), color("#FFB78B")
-local STEP = 40
+-- The intro overlays a large badge. In the persistent corners reserve a
+-- separate column for the digits so the hourglass cannot hide a round number.
+local intro_metrics = {step = 66, icon_x = 33, scale = 1.65, value_dx = 4, value_dy = -2, font = 26}
+local corner_metrics = {step = 72, icon_x = 17, scale = 1, value_dx = 34, value_dy = 0, font = 22}
 
 local function box(node, x, y, w, h)
     node:SetAnchoredPosition(x, y)
@@ -17,13 +20,13 @@ local function align(node, key)
     if Enum and Enum.TextHorizontalAlignment then node.horizontalAlignment = Enum.TextHorizontalAlignment[key] end
 end
 
-local function counter(icon, label, value, x, y, size)
+local function counter(icon, label, value, x, y, size, layout)
     show(icon, value ~= nil)
     show(label, value ~= nil)
     if value == nil then return end
     box(icon, x, y, size, size)
-    box(label, x + 4, y - 2, 54, 46)
-    label.text, label.fontSize, label.minimumFontSize = tostring(value), size >= 43 and 26 or 18, 18
+    box(label, x + layout.value_dx, y + layout.value_dy, 54, 46)
+    label.text, label.fontSize, label.minimumFontSize = tostring(value), layout.font, 18
     label.fontColor, label.enableOutline, label.outlineColor = white, true, ink
     align(label, "Middle")
 end
@@ -37,19 +40,19 @@ local sides = {
         heart = "EnemyHeartIcon", life_value = "EnemyHeartVal", ink = orange, panel = color("#422A25", 232), parent_y = 0, enemy = true},
 }
 
-local function draw_metrics(stage, front, config, snapshot, start, base_y, step)
-    local scale = step / STEP
+local function draw_metrics(stage, front, config, snapshot, start, base_y, layout)
+    local scale, step = layout.scale, layout.step
     local metric = stage:GetChild(config.root)
-    local x, y = start + step / 2, base_y - config.parent_y
-    counter(metric:GetChild(config.round), metric:GetChild(config.round_value), snapshot.round, x, y, 34 * scale)
+    local x, y = start + layout.icon_x, base_y - config.parent_y
+    counter(metric:GetChild(config.round), metric:GetChild(config.round_value), snapshot.round, x, y, 34 * scale, layout)
     x = x + step
-    counter(metric:GetChild(config.wins), metric:GetChild(config.win_value), snapshot.wins, x, y, 28 * scale)
+    counter(metric:GetChild(config.wins), metric:GetChild(config.win_value), snapshot.wins, x, y, 28 * scale, layout)
     markers.draw_win_cup(metric, config.wins, x, y, snapshot.wins ~= nil, 1.17 * scale)
     if snapshot.wins ~= nil then x = x + step end
     local life_root = config.enemy and front or stage
     local heart = life_root:GetChild(config.heart)
     if snapshot.lives ~= nil then common.apply_heart_sprite(heart, snapshot.lives > 0) end
-    counter(heart, life_root:GetChild(config.life_value), snapshot.lives, x, base_y, 32 * scale)
+    counter(heart, life_root:GetChild(config.life_value), snapshot.lives, x, base_y, 32 * scale, layout)
 end
 
 local function identity(front, config, name, x, width, y)
@@ -72,8 +75,7 @@ local function opening_side(stage, front, config, snapshot, bvm, intro, name, co
     local tag = front:GetChild(config.tag)
     tag.text = name
     local x, alpha = intro(tag, bvm, config.enemy, name)
-    local step = 66
-    draw_metrics(stage, front, config, alpha > 0 and snapshot or {}, x - count * step / 2, 31, step)
+    draw_metrics(stage, front, config, alpha > 0 and snapshot or {}, x - count * intro_metrics.step / 2, 31, intro_metrics)
 end
 
 local function known_count(snapshot)
@@ -93,16 +95,16 @@ local function side(stage, front, config, snapshot, bvm, intro)
     -- Native clients may omit the optional UTF-8 library.
     local _, letters = name:gsub("[^\128-\191]", "")
     local name_width = math.max(88, letters * 18 + 10)
-    local width = name_width + count * STEP + 22
+    local width = name_width + count * corner_metrics.step + 22
     local half_w, half_h = viewport.half_size()
     local outer, y = half_w - 12, 37 - half_h
     local edge = config.enemy and outer - width or -outer
     box(bg, edge + width / 2, y - 322, width, 54)
     bg.imageColor = config.panel
     show(bg, true)
-    local start = config.enemy and outer - 12 - count * STEP or -outer + 10
+    local start = config.enemy and outer - 12 - count * corner_metrics.step or -outer + 10
     local nx = config.enemy and edge + 10 + name_width / 2 or -outer + width - 10 - name_width / 2
-    draw_metrics(stage, front, config, snapshot, start, y, STEP)
+    draw_metrics(stage, front, config, snapshot, start, y, corner_metrics)
     identity(front, config, name, nx, name_width, y)
 end
 
