@@ -263,22 +263,18 @@ local food = {
         C(0, 3, 7, 3, 0xBD7219), C(-9, 0, 7, 8, warm, -24, 195),
         C(-10, 2, 3, 5, light, -24), C(-11, -3, 2, 2, light), S4(7, -3, 10, 10, light),
     },
-    bread_crumbs = food_def { -- Tightly clustered 1-large + 3-small golden toasted bread crumbs with fused warm-white rim.
-        -- Small lower-left crumb
-        C(-9, -6, 10, 9, ink, 20), C(-9, -6, 6, 5, 0xC78744, 20), C(-10, -5, 4, 2, 0xF7CC80, 20),
-        -- Medium upper-left crumb
-        C(-6, 7, 12, 11, ink, -18), C(-6, 7, 8, 7, 0xC78744, -18),
-        C(-7, 8, 5, 4, 0xF7CC80, -18), C(-8, 9, 2, 2, light),
-        -- Tiny upper-right flake crumb
-        C(10, 7, 8, 7, ink, -25), C(10, 7, 5, 4, 0xE2A55A, -25), C(9, 8, 3, 2, 0xF7CC80, -25),
-        -- Large hero toasted bread chunk
-        C(4, -3, 18, 17, ink, 12), C(4, -3, 14, 13, 0xC78744, 12), C(6, -6, 10, 7, 0x995A2A, 10),
-        C(3, 0, 10, 9, 0xE2A55A, 12), C(2, 1, 6, 5, 0xF7CC80, 12), C(1, 2, 3, 3, warm, 12),
-        C(1, 3, 2, 2, light), C(6, -4, 2, 2, 0x995A2A),
+    bread_crumbs = food_def { -- Toasted torn bread, soft crumb and browned crust.
+        C(-10, -6, 11, 12, ink, -20), C(-10, -6, 7, 8, 0xC78744), C(-11, -5, 5, 4, 0xF7CC80),
+        C(-6, 7, 15, 13, ink, 12), C(-6, 7, 11, 9, 0xC78744, 12), C(-7, 8, 9, 6, 0xF7CC80, 12),
+        C(-9, 9, 3, 2, light), C(9, 6, 10, 9, ink), C(9, 6, 6, 5, 0xF7CC80),
+        C(4, -5, 23, 19, ink, 17), C(0, 0, 13, 13, ink), C(4, -5, 19, 15, 0xC78744, 17),
+        C(4, -3, 18, 11, 0xF7CC80, 17), C(0, 0, 10, 9, 0xF7CC80),
+        C(0, 1, 6, 4, warm, 20), C(6, -3, 4, 3, 0xB46831, 15),
+        C(1, -5, 3, 2, 0xB46831), C(-2, 2, 3, 2, light),
     },
     milk = food_def { -- Milk glass with a powder-blue collar and a drop seal.
-        C(0, -11, 24, 13, ink), R(0, -6, 24, 11, ink), C(0, 0, 24, 17, ink), R(0, 9, 13, 13, ink),
-        C(0, -11, 20, 9, 0xF6EDDC), R(0, -6, 20, 11, 0xF6EDDC), C(0, 0, 20, 13, 0xF6EDDC),
+        C(0, -11, 24, 13, ink), R(0, -5, 24, 12, ink), C(0, 0, 24, 17, ink), R(0, 9, 13, 13, ink),
+        C(0, -11, 20, 9, 0xF6EDDC), R(0, -5, 20, 12, 0xF6EDDC), C(0, 0, 20, 13, 0xF6EDDC),
         R(0, 8, 9, 11, 0xF6EDDC), C(6, -6, 6, 16, 0xC2D2D4, -10),
         C(0, 15, 19, 8, ink), C(0, 15, 15, 5, 0x5DADD9), C(-3, 16, 6, 2, light),
         C(0, -6, 16, 14, 0x367EB0), C(0, -5, 15, 11, 0x5DADD9),
@@ -305,59 +301,48 @@ local food = {
         C(0, -4, 24, 16, 0xEDAD4A), C(0, -4, 21, 13, 0x28659F), S4(0, -4, 12, 12, warm),
         C(-9, 1, 4, 6, light, -32), C(-11, -5, 2, 3, light), C(8, -4, 2, 2, light),
     },
-    chocolate_milk = food_def { -- Tier 1 milk-chocolate bottle with softly curved C-handle & rounded plum-cocoa cap.
-        -- Rounded right C-handle
-        C(10, 4, 9, 4, ink), C(10, -6, 9, 4, ink), C(12, -1, 5, 14, ink), C(12, -1, 2, 10, 0x684754),
-        -- Milk-chocolate bottle body with soft rounded bottom
-        C(-3, -4, 20, 22, ink), C(-3, -13, 19, 9, ink), R(-3, 7, 14, 12, ink),
-        C(-3, -4, 16, 18, 0xBD855F), C(-3, -13, 15, 6, 0xBD855F), R(-3, 7, 10, 10, 0xBD855F),
-        C(1, -8, 10, 12, 0x945D3E, 0, 160),
-        -- Rounded 1-step plum cap & curved belly band
-        C(-3, 15, 16, 7, ink), C(-3, 15, 12, 4, 0x684754), C(-3, -6, 15, 6, 0x684754),
-        C(-3, -6, 6, 4, 0xE6B08A), C(-5, 16, 5, 2, light, 0, 185),
-        -- Glossy highlights
-        C(-7, -2, 5, 10, warm, 10, 165), C(-8, 0, 3, 6, light, 10),
-        C(-6, -11, 4, 3, warm, 0, 150), C(-6, 7, 2, 4, light, 0, 180),
+    chocolate_milk = food_def { -- Cream-topped cocoa mug with a loop handle and a coffee bean seal.
+        C(9, 1, 17, 20, ink, -28), C(9, 1, 13, 16, 0xBD855F, -28), C(9, 1, 9, 12, ink, -28),
+        C(-4, -2, 29, 29, ink), R(-4, 4, 29, 11, ink),
+        C(-4, -2, 25, 25, 0x945638), R(-4, 4, 25, 9, 0x945638),
+        C(-6, 0, 21, 22, 0xBD855F),
+        C(-4, 9, 31, 13, ink), C(-4, 9, 27, 9, warm), C(-4, 8, 21, 6, 0x684754),
+        C(-6, 9, 12, 3, 0xD99967, 8), C(-7, 9, 6, 2, light),
+        C(-4, -5, 13, 11, 0x684754), C(-4, -5, 6, 9, 0xF0B977, -30),
+        C(-4, -5, 2, 7, 0x784736, -30), C(-13, -1, 3, 6, light, 18), C(-11, -6, 2, 2, warm),
+        C(13, 5, 3, 2, warm, -40), C(-5, -12, 8, 2, 0xD88351),
     },
-    better_chocolate_milk = food_def { -- Tier 2 stout cocoa pitcher with tall handle, 2-step caramel cap & plum band.
-        -- Tall pitcher handle
-        R(8, 7, 12, 4, ink), R(8, -7, 12, 4, ink), R(13, 0, 4, 18, ink), R(13, 0, 2, 14, 0xE8B27C),
-        -- Plump cocoa pitcher body
-        C(-4, -6, 23, 24, ink), R(-4, 6, 14, 11, ink),
-        C(-4, -6, 19, 20, 0xAD765A), R(-4, 6, 10, 10, 0xAD765A), C(1, -10, 13, 12, 0x824E3B, -12, 165),
-        -- 2-stepped caramel cap & plum-cocoa label
-        R(-4, 12, 18, 6, ink), R(-4, 17, 12, 5, ink), R(-4, 12, 14, 3, 0xE8B27C), R(-4, 17, 8, 2, warm),
-        R(-4, -6, 18, 8, 0x684754), C(-4, -6, 10, 6, 0xE8B27C), C(-4, -6, 5, 3, 0x684754),
-        -- Highlights
-        C(-9, -1, 5, 9, warm, 18, 165), C(-10, 1, 3, 5, light, 18),
-        R(-7, 12, 5, 2, light, 0, 190), C(-4, -14, 8, 2, 0xD29B7B, 0, 130),
+    better_chocolate_milk = food_def { -- Caramel pitcher with a curved handle and a pair of cocoa beans.
+        C(10, 0, 16, 22, ink, -16), C(10, 0, 12, 18, 0xE8B27C, -16), C(10, 0, 8, 14, ink, -16),
+        C(-4, -5, 28, 27, ink), R(-4, 6, 18, 14, ink),
+        C(-4, -5, 24, 23, 0x814535), C(-6, -3, 20, 19, 0xAD765A), R(-4, 6, 14, 11, 0xAD765A),
+        C(-4, 15, 15, 8, ink), C(-4, 15, 11, 5, 0xE8B27C), C(-6, 16, 4, 2, light),
+        C(-4, 10, 23, 8, ink), C(-4, 10, 19, 5, 0xE8B27C), C(-8, 11, 7, 2, warm),
+        C(-4, -5, 21, 14, 0x684754), C(-4, -5, 17, 10, 0xE8B27C),
+        C(-7, -4, 4, 7, 0x684754, 27), C(-1, -5, 4, 7, 0x684754, -27),
+        C(-12, 0, 4, 7, light, -24), C(-13, -5, 2, 2, warm),
     },
-    best_chocolate_milk = food_def { -- Tier 3 grand royal dark-cocoa carafe with spout, 3-step gold crown cap & star crest.
-        -- Grand golden handle & left pouring spout
-        R(9, 7, 13, 4, ink), R(9, -8, 13, 4, ink), R(14, -1, 4, 19, ink), R(14, -1, 2, 15, 0xF3C088),
-        C(-14, 6, 8, 6, ink, -20), C(-14, 6, 5, 3, 0xF3C088, -20),
-        -- Rich royal dark-cocoa belly
-        C(-3, -6, 26, 25, ink), R(-3, 5, 16, 11, ink),
-        C(-3, -6, 22, 21, 0x8A574E), R(-3, 5, 12, 10, 0x8A574E), C(2, -10, 15, 12, 0x613634, -12, 175),
-        -- 3-stepped golden crown cap
-        R(-3, 10, 20, 5, ink), R(-3, 14, 14, 5, ink), R(-3, 18, 8, 4, ink),
-        R(-3, 10, 16, 3, 0xF3C088), R(-3, 14, 10, 3, 0xF3C088), R(-3, 18, 5, 2, warm),
-        -- Golden 4-star emblem & glossy highlights
-        S4(-3, -6, 11, 11, 0xF3C088),
-        C(-9, -1, 6, 10, warm, 18, 165), C(-10, 1, 3, 6, light, 18),
+    best_chocolate_milk = food_def { -- Cocoa pot with a sweeping spout, brass handle and star inlay.
+        C(10, 1, 18, 22, ink, -24), C(10, 1, 14, 18, 0xF3C088, -24), C(10, 1, 10, 14, ink, -24),
+        C(-13, 0, 10, 23, ink, 32), C(-13, 0, 6, 19, 0xF3C088, 32),
+        C(-2, -5, 30, 27, ink), C(-2, -5, 26, 23, 0x5D3331), C(-4, -3, 22, 18, 0x8A574E),
+        C(-2, 15, 10, 10, ink), C(-2, 15, 6, 6, 0xF3C088), C(-3, 16, 3, 2, light),
+        C(-2, 9, 22, 12, ink), C(-2, 9, 18, 8, 0x8A574E), C(-5, 10, 6, 3, 0xC88363, 20),
+        C(-2, 5, 26, 6, ink), C(-2, 5, 22, 3, 0xF3C088),
+        S4(-2, -6, 15, 15, 0xF3C088), S4(-2, -6, 8, 8, warm),
+        C(-10, -1, 4, 6, light, -25), C(-12, -6, 2, 3, warm),
     },
 }
 
 local perk = {
-    honey = perk_def(111047) { -- Plump golden honey teardrop badge (smooth tangent silhouette, instant 24px read).
-        -- Smooth tangent teardrop ink & golden honey volume
-        C(0, -4, 30, 28, ink), T(0, 10, 27, 16, ink),
-        C(0, -4, 26, 24, 0xFFCE65), T(0, 9, 23, 14, 0xFFCE65), C(4, -9, 18, 11, 0xE5A238, -10),
-        -- Amber honey swirl rings strictly inside droplet
-        C(0, -7, 17, 4, 0xC38232), C(0, -12, 11, 3, 0xC38232), C(0, -14, 9, 2, 0xFFE898, 0, 150),
-        -- Liquid golden gloss
-        C(-5, 2, 10, 12, 0xFFE28A, 16), C(-6, 2, 6, 10, warm, 20, 175),
-        C(-7, 4, 3, 6, light, 20), C(-5, -4, 2, 3, light), C(5, -2, 2, 3, warm, -15, 160),
+    honey = perk_def(111047) { -- Amber droplet with a golden meniscus and two reflected glints.
+        C(0, -4, 31, 29, ink), T(0, 9, 28, 21, ink),
+        C(0, -4, 27, 25, 0xE99125), T(0, 8, 23, 17, 0xFFCE65),
+        C(0, -2, 26, 21, 0xFFCE65), C(3, -9, 16, 8, 0xC38232, 13),
+        C(1, -7, 20, 6, 0xE99125), C(-2, -6, 14, 5, 0xFFCE65),
+        C(-3, -13, 10, 3, warm, -12, 165),
+        C(-5, 1, 10, 12, 0xFFE795, -20), C(-6, 2, 5, 8, light, -20),
+        C(-8, -4, 3, 3, light), C(6, 1, 3, 6, warm, 28, 180),
     },
     meat_bone = perk_def(111015) { -- Tilted classic symmetric dog bone with terracotta meat band (distinct from ham food).
         -- Bone ink silhouette
@@ -381,15 +366,14 @@ local perk = {
         C(-6, -3, 6, 12, warm, 18, 190), C(-8, 0, 4, 9, light, 18),
         C(1, 5, 3, 5, light, -25, 200),
     },
-    cake = perk_def(105070) { -- Birthday cake slice with soft plush icing, glowing lit candle & teardrop flame.
-        -- Softly rounded frosted pink cake base
-        R(0, -8, 31, 14, ink), C(0, -14, 31, 8, ink),
-        R(0, -8, 27, 12, 0xF69FC1), C(0, -14, 27, 5, 0xD47595), R(0, -6, 27, 3, warm),
-        C(0, 0, 35, 9, ink), C(0, 0, 31, 6, warm), C(-8, -3, 7, 5, warm), C(7, -3, 7, 5, warm), C(-7, 1, 10, 2, light),
-        -- Rounded golden candle & bright teardrop flame
-        C(0, 7, 7, 12, ink), C(0, 7, 4, 9, 0xFFC570),
-        C(0, 14, 9, 9, ink), T(0, 16, 8, 8, ink),
-        C(0, 14, 6, 6, 0xFF8C42), T(0, 16, 5, 6, 0xFFC570), C(0, 14, 4, 5, 0xFFC570), C(-1, 14, 2, 3, light),
+    cake = perk_def(105070) { -- Layered raspberry cake with glossy icing and one lit candle.
+        C(0, -13, 32, 9, ink), R(0, -7, 32, 13, ink),
+        C(0, -13, 28, 5, 0xC6557D), R(0, -7, 28, 13, 0xF69FC1), R(0, -9, 28, 3, warm),
+        C(0, -1, 35, 12, ink), C(0, -1, 31, 8, warm),
+        C(-8, -4, 6, 6, warm), C(7, -4, 7, 8, warm), C(-8, 0, 9, 3, light),
+        R(0, 6, 8, 13, ink), R(0, 6, 5, 10, 0xFFC570), R(0, 6, 5, 2, 0xD86269, 24),
+        C(0, 14, 11, 11, ink), T(1, 16, 11, 11, ink, -10),
+        C(0, 14, 7, 7, 0xFF8C42), T(1, 15, 7, 9, 0xFF8C42, -10), C(0, 13, 4, 5, light),
     },
     bread = perk_def(111023) { -- Iconic upright sandwich toast slice (distinct from horizontal artisan bread loaf).
         -- Toasted brown crust
@@ -420,15 +404,13 @@ local perk = {
         -- Glossy armor highlight & 4-star sparkle inside rim
         C(-8, -2, 5, 8, warm, 22, 180), C(-9, 0, 2, 4, light, 22), S4(8, 9, 6, 6, light),
     },
-    mushroom = perk_def(111003) { -- Magic 1-Up revive mushroom badge with peach cap, rose aura cloud & star sparkle.
-        -- Rose revive cloud base & glowing cream stem
-        C(-8, -11, 14, 10, ink, 12), C(8, -11, 14, 10, ink, -12),
-        C(-8, -11, 10, 6, 0xD97580, 12), C(8, -11, 10, 6, 0xD97580, -12),
-        R(0, -4, 11, 19, ink), R(0, -4, 7, 17, warm),
-        -- Glowing peach magic cap, twin spots & 1-Up star sparkle
-        C(0, 7, 28, 19, ink), C(0, 7, 24, 15, 0xF5AD87), C(4, 3, 17, 7, 0xD97580, -8),
-        C(-5, 9, 7, 5, warm, 16), C(5, 10, 5, 4, warm, -16), C(-6, 10, 3, 2, light, 16),
-        C(-9, -10, 4, 2, 0xF5AD87, 12, 180), C(9, -10, 4, 2, 0xF5AD87, -12, 180), S4(0, 8, 6, 6, light),
+    mushroom = perk_def(111003) { -- Revival mushroom with a scalloped cloud and a luminous star.
+        C(-8, -11, 16, 11, ink, 12), C(8, -11, 16, 11, ink, -12), C(0, -12, 19, 13, ink),
+        C(-8, -11, 12, 7, 0xD97580, 12), C(8, -11, 12, 7, 0xD97580, -12),
+        C(0, -12, 16, 9, 0xD97580), C(0, -5, 14, 18, ink), C(0, -5, 10, 14, warm),
+        C(0, 6, 33, 23, ink), C(0, 6, 29, 19, 0xD97580), C(0, 8, 27, 15, 0xF5AD87),
+        C(-8, 9, 7, 6, warm, 16), C(8, 9, 7, 6, warm, -16), C(-9, 10, 3, 3, light),
+        S4(0, 6, 12, 13, light),
     },
     steak = perk_def(105205) { -- T07 P1 FIXED: deep seared crimson-brown prime T-bone chop, all details strictly inside ink outline.
         -- Ink outline & deep seared mahogany-crimson steak body
@@ -442,29 +424,24 @@ local perk = {
         -- Butter sheen & +20 power sparkle strictly inside upper-right meat
         C(-9, -2, 4, 3, light, 18, 210), C(2, 8, 5, 2, light, 16, 220), S4(8, 7, 5, 5, light),
     },
-    peanut = perk_def(111029) { -- Iconic tilted figure-8 peanut-in-shell with toasted shell grooves & gloss.
-        -- Peanut shell ink & golden tan body
-        C(5, 7, 18, 17, ink), C(-5, -7, 20, 18, ink), C(0, 0, 13, 17, ink, -35),
-        C(5, 7, 14, 13, 0xFFE0A4), C(-5, -7, 16, 14, 0xFFE0A4), C(0, 0, 9, 15, 0xFFE0A4, -35),
-        C(1, -6, 11, 12, 0xD8A76E, -35, 165),
-        -- Toasted shell seams, cross-hatch ribs & highlights strictly inside shell
-        C(2, 5, 3, 10, 0xBA814E, -35), C(-2, -6, 3, 11, 0xBA814E, -35),
-        R(6, 7, 8, 1, 0xBA814E, 55), R(-5, -7, 9, 1, 0xBA814E, 55),
-        C(3, 9, 6, 5, warm, -25, 185), C(2, 10, 3, 3, light, -25),
-        C(-8, -4, 5, 4, warm, -25, 175), C(-9, -4, 3, 2, light, -25),
+    peanut = perk_def(111029) { -- Roasted peanut with a pinched waist and lattice ribs.
+        C(5, 7, 19, 20, ink, -33), C(-5, -7, 21, 21, ink), C(0, 0, 14, 18, ink, -35),
+        C(5, 7, 15, 16, 0xE9AF63, -33), C(-5, -7, 17, 17, 0xE9AF63), C(0, 0, 10, 16, 0xE9AF63, -35),
+        C(4, 8, 13, 13, 0xFFE0A4), C(-6, -6, 14, 14, 0xFFE0A4),
+        C(4, 7, 2, 13, 0xBA814E, -35), C(-5, -7, 2, 14, 0xBA814E, -35),
+        C(5, 7, 11, 2, 0xBA814E, -35), C(-5, -7, 12, 2, 0xBA814E, -35),
+        C(2, 10, 4, 5, warm, -27), C(2, 11, 3, 3, light),
+        C(-9, -4, 4, 5, light, -27),
     },
-    coconut = perk_def(103070) { -- Half-cracked armored coconut shield with gleaming white meat ring & star sparkle.
-        -- Sturdy brown outer coconut shell
-        C(0, -3, 32, 25, ink), C(0, 5, 34, 18, ink),
-        C(0, -3, 28, 21, 0xC38A58), C(0, 5, 30, 14, 0xC38A58),
-        C(4, -8, 19, 10, 0x98633F, -10), C(-7, -6, 6, 4, 0x98633F, 22, 170),
-        -- Thick white coconut meat ring & deep hollow cavity
-        C(0, 6, 30, 13, ink), C(0, 6, 26, 10, 0xFFF0CF), C(0, 6, 17, 6, warm),
-        C(0, 5, 13, 5, 0x704432), C(1, 4, 8, 3, 0x4E2E22),
-        C(-7, 8, 7, 2, light, 8), C(7, 8, 4, 2, light, -8, 190),
-        -- Shield gloss, bounce light & invincibility star sparkle
-        C(-8, -2, 5, 8, warm, 20, 160), C(-9, -1, 2, 4, light, 20),
-        S4(8, 9, 7, 7, light), C(0, -11, 10, 2, 0xDDA674, 0, 130),
+    coconut = perk_def(103070) { -- Coconut husk with raised ivory rim and radial shell grooves.
+        C(0, -1, 34, 30, ink), C(0, -1, 30, 26, 0x98633F),
+        C(-3, -1, 23, 23, 0xC38A58),
+        C(-9, -4, 3, 13, 0x75442E, 30), C(9, -4, 3, 13, 0x75442E, -30),
+        C(1, -5, 2, 14, 0x75442E, -8), C(-4, -5, 4, 12, 0xE6AD72, 13),
+        C(0, 6, 36, 18, ink), C(0, 6, 32, 14, 0xFFF0CF), C(0, 7, 28, 11, light),
+        C(0, 6, 21, 9, 0xC38A58), C(0, 5, 18, 7, 0x704432), C(1, 4, 12, 4, 0x4E2E22),
+        C(-6, 9, 7, 2, warm, 8), C(-10, -2, 4, 6, warm, 22),
+        C(-11, -1, 2, 3, light, 22), S4(10, 7, 7, 8, light),
     },
 }
 

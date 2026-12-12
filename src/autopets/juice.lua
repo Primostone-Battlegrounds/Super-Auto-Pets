@@ -53,6 +53,7 @@ local INTENT_COLORS = {
     summon = "#64C8FF", defense = "#5AC8FF", swallow = "#B67DFF",
     transform = "#C084FF", skill = "#FFB84D",
 }
+local CAST_LEAN = {offense = 8, debuff = 6, swallow = 7, defense = -4, summon = -6, buff = -3}
 local TRAUMA_BY_WEIGHT = {0.44, 0.70, 1.00}
 local TRAUMA_DECAY = 4.0 -- trauma lost per second (~110ms light / ~175ms mid / ~250ms heavy)
 local TRAUMA_MAX_X, TRAUMA_MAX_Y = 12.5, 6.8
@@ -904,6 +905,7 @@ local function attack_pose(p, c, t, width, cfg, reduced)
         p.dx, p.dy, p.scaleX, p.scaleY, p.rotZ = -6 * d * u, 0, 1 - .06 * u, 1 + .07 * u, -4 * d * u
     end
 end
+local function flyout_height(u) return math.sin(u * math.pi) * 180 - 86.4 * u * u end
 local function knockback_pose(p, kb, age, width, cfg)
     local u = fraction(age, kb.flyDur)
     local out_dir = kb.side == "player" and -1 or 1
@@ -916,7 +918,7 @@ local function knockback_pose(p, kb, age, width, cfg)
             local blend = math.min(1, u * 4)
             local target_scale = 1 - 0.15 * u
             p.dx = cdx + out_dir * M.KO_FLYOUT_TRAVEL_X * u
-            p.dy = math.sin(u * math.pi) * 180 - 86.4 * u * u
+            p.dy = flyout_height(u)
             p.rotZ = start_rot + out_dir * 520 * u
             p.scaleX = start_sx * (1 - blend) + target_scale * blend
             p.scaleY = start_sy * (1 - blend) + target_scale * blend
@@ -974,9 +976,12 @@ local function knockback_wake(frame, kb, pose_now, age)
     end
     if pose_now.koStyle ~= "flyout" then return end
     local direction = kb.side == "player" and -1 or 1
-    append(frame.dusts, {uid = kb.uid, x = kb.x + pose_now.dx - direction * (18 + 68 * u),
-        y = 84 + pose_now.dy * 0.60, w = 20 + 42 * u, h = 15 + 12 * u,
-        alpha = math.min(1, (u - 0.08) * 14) * 0.96 * (1 - u * 0.65), color = "#FFFFFF"})
+    -- Place the wake behind the pet on the same arc, including the descent.
+    local lag = math.min(u, .14)
+    local fade = 1 - smooth(fraction(u - .36, .64))
+    append(frame.dusts, {uid = kb.uid, x = kb.x + pose_now.dx - direction * M.KO_FLYOUT_TRAVEL_X * lag,
+        y = 80 + flyout_height(u - lag), w = 20 + 42 * u, h = 15 + 12 * u,
+        alpha = math.min(1, (u - .08) * 14) * .88 * fade, color = "#FFFFFF"})
 end
 -- END SOLO SINGLE ROOT
 local waves = {{{0, 0}, {2, -1}, {-2, 1}, {1, -1}, {-1, 0}, {1, 0}, {0, 0}, {0, 0}},
@@ -1161,7 +1166,7 @@ local function effect(f, c, t, width, present, carry, active_atk, active_kb, cfg
         if c.shieldBreak then
             local fade = 1 - ease(u)
             if p then
-                p.shieldColor, p.shieldScale, p.shieldBroken = "#8CE6FF", lerp(1.12, 1.56, ease(u)), true
+                p.shieldColor, p.shieldScale, p.shieldBroken = "#8CE6FF", 1 + .22 * math.sin(math.pi * ease(u)), true
             end
             push_glow(f, {uid = uid, kind = "shield_break", layer = "under", x = x, y = 44, shape = 107012,
                 color = "#8CE6FF", scale = lerp(1.08, 1.64, ease(u)), alpha = 0.76 * fade}, reduce_flash)
@@ -1191,13 +1196,14 @@ local function effect(f, c, t, width, present, carry, active_atk, active_kb, cfg
             local u = fraction(t, dur)
             local pulse = math.sin(u * math.pi)
             if cp and not active_atk[target_uid] and not active_kb[target_uid] then
-                cp.dy = cp.dy + 22 * pulse
+                local tilt = no_shake and 0 or (CAST_LEAN[c.intent] or 0)
+                cp.rotZ = cp.rotZ - sign(x) * tilt * pulse
+                cp.dy, cp.highlighted = cp.dy + 22 * pulse, true
                 cp.scaleX = cp.scaleX * (1 + 0.13 * pulse)
                 cp.scaleY = cp.scaleY * (1 + 0.13 * pulse)
-                cp.highlighted = true
             end
             push_glow(f, {uid = target_uid, kind = c.intent or "skill", layer = "under", x = x, y = 44, shape = 107012,
-                color = col, scale = lerp(0.92, 1.48, pulse), alpha = math.max(0.18, 0.78 * pulse)}, reduce_flash)
+                color = col, scale = lerp(.92, 1.48, pulse), alpha = .78 * pulse}, reduce_flash)
         else
             local up_t = math.min(cfg.skillUp, dur * 0.40)
             local up = t < up_t
@@ -1216,30 +1222,31 @@ local function effect(f, c, t, width, present, carry, active_atk, active_kb, cfg
         local tx, ty, trot = projectile(x, c.targetX, fraction(t - cfg.snipeLag, cfg.snipeDur))
         local tx2, ty2 = projectile(x, c.targetX, fraction(t - 2 * cfg.snipeLag, cfg.snipeDur))
         append(f.projectiles, {x = px, y = py, w = 15, h = 15, rotZ = rot, color = "#FF8C3B",
-            trail = {x = tx, y = ty, w = 26, h = 8, rotZ = trot}, tail = {x = tx2, y = ty2, alpha = .42}})
-    elseif k == "summon" then
+            trail = {x = tx, y = ty, w = 26, h = 8, rotZ = trot},
+            tail = {x = tx2, y = ty2, alpha = .42 * smooth(fraction(t, 2 * cfg.snipeLag))}})
+    elseif k == "summon" and p and not active_kb[uid] then
         local sd, up = c.side == "enemy" and -1 or 1, t < cfg.sum1
         local u = up and t / cfg.sum1 or (t < cfg.sum2 and (t - cfg.sum1) / (cfg.sum2 - cfg.sum1) or (t - cfg.sum2) / (cfg.summonDur - cfg.sum2))
         if cfg.recoilMode == "unified_back" then
-            if p then
-                local st = fraction(t, cfg.summonDur)
-                local drop_y = (1 - ease_out_back(st)) * 100.8
-                local squash = .18 * math.sin(math.pi * fraction(st - .37, .32))
-                local eu = ease(st)
-                p.dy = math.max(-8.6, drop_y)
-                p.scaleX = 0.65 + 0.35 * eu + squash
-                p.scaleY = 0.65 + 0.35 * eu - squash * 0.8
-                p.alpha = math.min(1, st * 2.4)
-                p.rotZ = 0
-            end
-        else
-            if p and up then local eu = ease(u); p.alpha, p.dy, p.scaleX, p.scaleY, p.rotZ = lerp(.30, 1, u), lerp(22, -4, eu), lerp(.74, 1.15, eu), lerp(.66, .88, eu), lerp(-7, 5, eu) * sd
-            elseif p and t < cfg.sum2 then local su = smooth(u); p.dy, p.scaleX, p.scaleY, p.rotZ = lerp(-4, 5, su), lerp(1.15, .95, su), lerp(.88, 1.08, su), lerp(5, -2, su) * sd
-            elseif p and t < cfg.summonDur then local su = smooth(u); p.dy, p.scaleX, p.scaleY, p.rotZ = lerp(5, 0, su), lerp(.95, 1, su), lerp(1.08, 1, su), lerp(-2, 0, su) * sd end
-        end
-        if up then
+            local st = fraction(t, cfg.summonDur)
+            local drop_y = (1 - ease_out_back(st)) * 100.8
+            local squash = .18 * math.sin(math.pi * fraction(st - .37, .32))
+            local eu = ease(st)
+            p.dy = math.max(-8.6, drop_y)
+            p.scaleX = 0.65 + 0.35 * eu + squash
+            p.scaleY = 0.65 + 0.35 * eu - squash * 0.8
+            p.alpha = math.min(1, st * 2.4)
+            p.rotZ = 0
             push_glow(f, {uid = uid, kind = "summon", layer = "under", x = x, y = 44, shape = 107012,
-                color = "#64C8FF", scale = lerp(0.85, 1.36, ease(u)), alpha = 0.56 * (1 - u)}, reduce_flash)
+                color = INTENT_COLORS.summon, scale = lerp(.7, 1.34, eu), alpha = .52 * math.sin(math.pi * st)}, reduce_flash)
+        else
+            if up then local eu = ease(u); p.alpha, p.dy, p.scaleX, p.scaleY, p.rotZ = lerp(.30, 1, u), lerp(22, -4, eu), lerp(.74, 1.15, eu), lerp(.66, .88, eu), lerp(-7, 5, eu) * sd
+            elseif t < cfg.sum2 then local su = smooth(u); p.dy, p.scaleX, p.scaleY, p.rotZ = lerp(-4, 5, su), lerp(1.15, .95, su), lerp(.88, 1.08, su), lerp(5, -2, su) * sd
+            elseif t < cfg.summonDur then local su = smooth(u); p.dy, p.scaleX, p.scaleY, p.rotZ = lerp(5, 0, su), lerp(.95, 1, su), lerp(1.08, 1, su), lerp(-2, 0, su) * sd end
+            if up then
+                push_glow(f, {uid = uid, kind = "summon", layer = "under", x = x, y = 44, shape = 107012,
+                    color = INTENT_COLORS.summon, scale = lerp(.85, 1.36, ease(u)), alpha = .56 * (1 - u)}, reduce_flash)
+            end
         end
         summon_dust(f, cfg, x, t, carry, up, u)
     elseif k == "shift" and p and not active_kb[uid] then
@@ -1329,7 +1336,7 @@ local function sample(plan, t, opts, limit, previous, anchors, splash_overflow)
         local anchored = anchors and anchors[kb.uid]
         local age = anchored and ((anchors._vclock or t) - anchored) or (t - kb.launchMs)
         if age >= 0 and age < kb.flyDur and flight_due(kb, t, limit) then
-            active_kb[kb.uid] = true
+            active_kb[kb.uid], f.inFlight = true, true
             local p = f.poses[kb.uid]
             if not p then
                 p = pose()
@@ -1449,12 +1456,11 @@ function M.player(plan, opts)
         if kb.finishMs and kb.finishMs > max_clock then max_clock = kb.finishMs end
     end
     local frame = sample(plan, 0, opts, 0)
-    local held_seq
     local function render(limit, previous)
         anchors._vclock = vclock
         frame = sample(plan, clock, opts, limit, previous, anchors, previous and splash_overflow)
         if limit or clock >= max_clock then splash_overflow = {} end
-        position, held_seq = frame.commitIndex, limit
+        position = frame.commitIndex
         return frame
     end
     local function sound_due(limit)
@@ -1550,14 +1556,7 @@ function M.player(plan, opts)
     function p.stop_at_ms() return stop_at_ms end
     function p.get_event_stop() return stop_at_ms, pending_stop_at_ms end
     function p.current_event_index() return through(boundaries, "endMs", clock + 1e-6) end
-    function p.has_active_knockbacks()
-        for _, kb in ipairs(plan.knockbacks or {}) do
-            local anchored = anchors[kb.uid]
-            local age = anchored and (vclock - anchored) or (clock - kb.launchMs)
-            if age >= 0 and age < kb.flyDur and flight_due(kb, clock, held_seq) then return true end
-        end
-        return false
-    end
+    function p.has_active_knockbacks() return frame.inFlight == true end
     function p.set_speed(a, b) local n = b or a; assert(n == 1 or n == 2 or n == 3); speed = n end
     function p.set_paused(a, b)
         local want = (b ~= nil and b or a) == true
