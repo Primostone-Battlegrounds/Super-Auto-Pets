@@ -248,7 +248,7 @@
       "generator_model": "gemini-3.1-flash-image",
       "fit_route": "Route_B2_v7.0_paired_outline_anchored",
       "fitted_json": "art_work/rollout/bison.json",
-      "layer_count": 44,
+      "layer_count": 42,
       "canvas": 100,
       "no_auto_rim": true,
       "metrics": {
@@ -279,12 +279,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "4f65bb4b7c2b7b4585900c029c264a5131b0a2b7",
+        "base_revision": "27d73f40867abe66f016996ac28e3189a0f64c16",
         "method": "production_lua_calibration",
-        "details": "Original baby mascot concept study: bison. Refit silhouette, facial proportions and highlights in native primitives.",
+        "details": "Original side-profile action concept: bison. Refit silhouette, species-specific poses and expression in native primitives.",
         "legacy_layer_count": 44,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "5e8dd3b7acfe4902600ea8378492e3b37eb5b90cddd4bd63c61e7213427c79e1"
+        "lua_portrait_sha256": "e3233631780f76f3b44f2887270832c4394601755bad2bd6e7864346336c40e3"
       }
     },
     "pet.blowfish": {
@@ -785,12 +785,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "4f65bb4b7c2b7b4585900c029c264a5131b0a2b7",
+        "base_revision": "27d73f40867abe66f016996ac28e3189a0f64c16",
         "method": "production_lua_calibration",
-        "details": "Original baby mascot concept study: deer. Refit silhouette, facial proportions and highlights in native primitives.",
+        "details": "Original side-profile action concept: deer. Refit silhouette, species-specific poses and expression in native primitives.",
         "legacy_layer_count": 44,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "b92635d87e79243c1cbcf172bfb5fe0da7fab0c79fd708aaa9c90670567723a0"
+        "lua_portrait_sha256": "a9d63144d0dd3b105083cb758d6a3ab9e221b9f745683c04fccbbc6d5955710b"
       }
     },
     "token.dirty_rat": {
@@ -1012,9 +1012,14 @@
       "qa_pass": true,
       "qa_flags": [],
       "calibration": {
-        "method": "master_guided_native_anatomy_redraw",
-        "base_fitted_json_sha256": "09f7a35a0dfb072b3486a39fd1a44c2083c796d63f2dd9331f920c5555a23a7c",
-        "details": "Emerald dragon with orange wings, gold horns, a large pale belly and a raised tail."
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "27d73f40867abe66f016996ac28e3189a0f64c16",
+        "method": "production_lua_calibration",
+        "details": "Original side-profile action concept: dragon. Refit silhouette, species-specific poses and expression in native primitives.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "ec193a836bbd56cd584b6caa344a65131e196d676e9ea6039c1267b3450f79b6"
       }
     },
     "pet.duck": {
@@ -1490,12 +1495,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "4f65bb4b7c2b7b4585900c029c264a5131b0a2b7",
+        "base_revision": "27d73f40867abe66f016996ac28e3189a0f64c16",
         "method": "production_lua_calibration",
-        "details": "Original baby mascot concept study: kangaroo. Refit silhouette, facial proportions and highlights in native primitives.",
+        "details": "Original side-profile action concept: kangaroo. Refit silhouette, species-specific poses and expression in native primitives.",
         "legacy_layer_count": 44,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "79bdd8231955c2d44b4ba097876dbbb94507846d8d65de4c60940e33ea7470ce"
+        "lua_portrait_sha256": "47bcbc532d2edab2b150ee2a71a9ea37bff6938584c197e92b6139e1f9bfd788"
       }
     },
     "pet.leopard": {
@@ -1585,9 +1590,14 @@
       "qa_pass": true,
       "qa_flags": [],
       "calibration": {
-        "method": "master_guided_native_anatomy_redraw",
-        "base_fitted_json_sha256": "1438d20469d620ebfd86fa04064c81cd6bcfa0960760c08b2c0986f91a3f2358",
-        "details": "Pillar legs, ivory tusks, curled trunk, folded ear and a warm russet crest."
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "27d73f40867abe66f016996ac28e3189a0f64c16",
+        "method": "production_lua_calibration",
+        "details": "Original side-profile action concept: mammoth. Refit silhouette, species-specific poses and expression in native primitives.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "72055bb6e814230042bdb63516e8502e50521d1c522402716ddaeff811d1deff"
       }
     },
     "pet.monkey": {
@@ -1912,7 +1922,7 @@
       ],
       "fit_route": "Route_B2_v6.5_paired_outline",
       "fitted_json": "art_work/rollout/pig.json",
-      "layer_count": 44,
+      "layer_count": 39,
       "canvas": 100,
       "no_auto_rim": true,
       "metrics": {
@@ -1931,12 +1941,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "af94089a7bcc410f1d568c280126274f9ffbcaf8",
+        "base_revision": "27d73f40867abe66f016996ac28e3189a0f64c16",
         "method": "production_lua_calibration",
-        "details": "Separate four dark hooves, fold the far ear and turn the tail back into a tight curl.",
+        "details": "Original side-profile action concept: pig. Refit silhouette, species-specific poses and expression in native primitives.",
         "legacy_layer_count": 44,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "d39bb305e3d646be13646cd85c47c38488d19a4db6789cd48e0c55f4ac8202a6"
+        "lua_portrait_sha256": "e1bc50b5eedf5de1cbba1d29b493483dc26eaff30605702bfbe5381e13ee2634"
       }
     },
     "pet.pigeon": {
@@ -1953,7 +1963,7 @@
       ],
       "fit_route": "Route_B2_v6.5_paired_outline",
       "fitted_json": "art_work/rollout/pigeon.json",
-      "layer_count": 44,
+      "layer_count": 42,
       "canvas": 100,
       "no_auto_rim": true,
       "metrics": {
@@ -1972,12 +1982,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "base_revision": "27d73f40867abe66f016996ac28e3189a0f64c16",
         "method": "production_lua_calibration",
-        "details": "Redraw the head, compact folded wings and forked tail with a distinct two-tone collar, feet and amber eye ring.",
+        "details": "Original side-profile action concept: pigeon. Refit silhouette, species-specific poses and expression in native primitives.",
         "legacy_layer_count": 44,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "cf90ee6c1f292da270d970ca40bf71ccc6fcc068d79c1df72dc446920dd6d86d"
+        "lua_portrait_sha256": "ec13cf607d4fc00d25b6dc22034a288cddedb259eb23ae90b180f3102206b312"
       }
     },
     "pet.rabbit": {
@@ -2592,12 +2602,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "base_revision": "27d73f40867abe66f016996ac28e3189a0f64c16",
         "method": "production_lua_calibration",
-        "details": "Separate the leg pairs, abdomen and face and add contrasting eyes, markings and pedipalps.",
+        "details": "Original side-profile action concept: spider. Refit silhouette, species-specific poses and expression in native primitives.",
         "legacy_layer_count": 44,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "de69a550a2793e5c142036f2428c783e8a0d30427d22cbbdeb469c2cb0c0718e"
+        "lua_portrait_sha256": "7a7ec5e444b4b4c928cd3b1f9fbda9e10dde49f6d5e60a6c54bbeda822e14cc1"
       }
     },
     "pet.squirrel": {
