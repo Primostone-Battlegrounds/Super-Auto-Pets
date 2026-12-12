@@ -363,7 +363,23 @@ end
 function M.pop_sound() local s = pending_sound; pending_sound = nil; return s end
 M.pick_sound = shop_juice.pick_sound
 M.pick_sounds = shop_juice.pick_sounds
-function M.expire_feedback() last_show_fb, toast_dirty = false, true end
+function M.expire_feedback(drag)
+    -- Drag skips tick_juice. Refresh only the dock if feedback still owns it.
+    local restore = drag and last_show_fb
+    last_show_fb, toast_dirty = false, true
+    if restore then apply_toast_fx(last_stage, last_vm) end
+end
+function M.advance_drag(dt, pool)
+    if not sj.is_active() then return end
+    sj.advance(dt)
+    -- A departing portrait may borrow team_N until the next drop reuses it.
+    for key, info in pairs(dirty_slots) do
+        if info.is_ghost and not sj.ghost_for(key) then
+            reset_pool_tag(pool, info.tag, true)
+            ghost_placed[info.tag], dirty_slots[key] = nil, nil
+        end
+    end
+end
 function M.has_active_juice() return sj.is_active() or next(dirty_slots) ~= nil or toast_dirty end
 function M.tick_juice(stage, pool, vm, dt)
     if not M.has_active_juice() then return nil end
@@ -1245,6 +1261,7 @@ function M.render_drag_preview(stage, pool, vm, drag, show_fb)
         local coach = use_vm and use_vm.coach
         local coach_fallback = (coach and coach.active and (coach.drag_hint or coach.text)) or ""
         local status = room_dock_status(use_vm, show_fb)
+        last_show_fb = show_fb and status ~= nil
         local msg = status or (hint_text ~= "" and hint_text or coach_fallback)
         local is_coach_bar = (not status) and hint_text == "" and coach_fallback ~= ""
         if is_server then tone = nil end

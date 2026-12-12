@@ -2124,9 +2124,10 @@ function OnUpdate(dt)
         elseif raw_client.screen == "shop" and not app.team_name_picker() then
             if feedback_ttl > 0 then
                 feedback_ttl = math.max(0, feedback_ttl - delta)
-                if feedback_ttl == 0 then ui_shop.expire_feedback() end
+                if feedback_ttl == 0 then ui_shop.expire_feedback(drag) end
             end
             if drag then
+                ui_shop.advance_drag(delta, pool)
                 if drag.expires and idle_clock >= drag.expires then
                     local d = drag
                     drag = nil

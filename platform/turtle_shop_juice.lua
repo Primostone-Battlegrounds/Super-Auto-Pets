@@ -426,9 +426,13 @@ function M.new(opts)
         local ctrl = b ~= nil and b or a
         if ctrl and type(ctrl.drain_feedback) == "function" then api.push(ctrl.drain_feedback(ctrl)) end
     end
+    function api.advance(dt)
+        state.clock = state.clock + math.max(0, tonumber(dt) or 0) * 1000
+        prune()
+    end
     function api.update(a, b)
-        state.clock = state.clock + math.max(0, tonumber(b ~= nil and b or a) or 0) * 1000
-        prune(); return api.sample()
+        api.advance(b ~= nil and b or a)
+        return api.sample()
     end
     function api.sample_slot(a, b, c)
         local bucket, idx = c ~= nil and b or a, c ~= nil and c or b
