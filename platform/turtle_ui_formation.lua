@@ -20,13 +20,20 @@ local function formal(vm)
 end
 
 function M.set_pad_size(pad, vm, bucket, width, height)
-    if bucket == "team" and formal(vm) then
+    if formal(vm) and bucket ~= "team" then
+        -- Even the largest coach pulse leaves space between adjacent offers.
+        width, height = 90 + (width - 116) * 0.55, 38 + (height - 22) * 0.65
+    elseif formal(vm) then
         width, height = 88 + (width - 116) * 0.25, 50 + (height - 22) * 0.5
         if pad.imageColor == plain or pad.imageColor == legal or (vm.coach and vm.coach.target_kind == "team_empty") then
             pad.imageColor = stone
         end
     end
     pad:SetSizeDelta(width, height)
+end
+
+function M.pad_sprite(vm)
+    return formal(vm) and common.ICON_ID.formation_stone or common.ICON_ID.circle
 end
 
 local aim_ticks = {{"West", -36, 0}, {"East", 36, 0}, {"North", 0, 36}, {"South", 0, -36}}
@@ -259,9 +266,7 @@ function M.render_team(bases, team_front, pool, vm, food_offset, overlay_open, p
         local pad, card = bases:GetChild("TeamPad" .. i), team_front:GetChild("Team" .. i)
         -- Restore the shop stone after other pages reuse the team underlays.
         if pad and pad.SetImage and Enum and Enum.ImageSource then
-            local sprite = common.ICON_ID.circle
-            if formal(vm) then sprite = common.ICON_ID.formation_stone end
-            pad:SetImage(Enum.ImageSource.StaticReference, sprite)
+            pad:SetImage(Enum.ImageSource.StaticReference, M.pad_sprite(vm))
         end
         local pad_col, pad_w, pad_h = pad_style(vm, shop_vm, "team", i, food_offset, 0)
         pad.imageColor = pad_col

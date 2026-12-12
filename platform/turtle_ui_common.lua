@@ -512,8 +512,8 @@ local function paint_battle_signs(stage, bg, scr, mode, naming, right_theme, bw,
             set_scene_sprite(post, 0, 0, 4, 760 + 2 * extra, 100001, M.hex(right_theme.seam, 120), 0)
             set_scene_sprite(board, 355, 20, 190, 96, 105071, M.hex(right_theme.boulder, 255), 0)
         else
-            set_scene_sprite(post, 0, -344, bw, 26, 100001, M.hex("#53A30C", 220), 0)
-            set_scene_sprite(board, 0, -62, bw, 12, 100001, M.hex("#357E05", 185), 0)
+            set_scene_sprite(post, 0, -344, bw, 26, 100001, M.hex("#80AE50", 220), 0)
+            set_scene_sprite(board, 0, -62, bw, 12, 100001, M.hex("#568D40", 185), 0)
         end
         M.set_img_vis(post, true)
         M.set_img_vis(board, true)
@@ -539,9 +539,9 @@ local SHOP_BUSH_LAYOUT = {
     {"BottomBushR",  450, -252, 480, 72},
 }
 local BATTLE_EXTRA_STRIPES = {
-    {"BottomBushL", -258, 24, "#368105", 225},
-    {"BottomBushM", -286, 24, "#53A30C", 225},
-    {"BottomBushR", -314, 24, "#368105", 225},
+    {"BottomBushL", -258, 24, "#568D40", 225},
+    {"BottomBushM", -286, 24, "#80AE50", 225},
+    {"BottomBushR", -314, 24, "#568D40", 225},
 }
 
 function M.set_meadow_mode(stage, scr, naming, battle, solo)
@@ -605,7 +605,7 @@ function M.set_meadow_mode(stage, scr, naming, battle, solo)
     if gs1 then
         gs1:SetAnchoredPosition(0, cfg.stripes[1])
         if gs1.SetSizeDelta then gs1:SetSizeDelta(bw, mode == "battle" and 22 or 30) end
-        gs1.imageColor = M.hex("#52A20C", 215)
+        gs1.imageColor = M.hex("#80AE50", 215)
     end
 
     local gs2 = M.opt_child(bg, "GrassStripe2")
@@ -617,11 +617,11 @@ function M.set_meadow_mode(stage, scr, naming, battle, solo)
         elseif mode == "battle" then
             gs2:SetAnchoredPosition(0, cfg.stripes[2])
             if gs2.SetSizeDelta then gs2:SetSizeDelta(bw, 24) end
-            gs2.imageColor = M.hex("#368105", 225)
+            gs2.imageColor = M.hex("#568D40", 225)
         else
             gs2:SetAnchoredPosition(0, cfg.stripes[2])
             if gs2.SetSizeDelta then gs2:SetSizeDelta(bw, 26) end
-            gs2.imageColor = M.hex("#368105", 180)
+            gs2.imageColor = M.hex("#568D40", 180)
         end
     end
 
@@ -629,7 +629,7 @@ function M.set_meadow_mode(stage, scr, naming, battle, solo)
     if ms3 then
         ms3:SetAnchoredPosition(0, cfg.stripes[3])
         if ms3.SetSizeDelta then ms3:SetSizeDelta(bw, mode == "battle" and 24 or 28) end
-        ms3.imageColor = M.hex(mode == "battle" and "#53A30C" or "#50A00B", mode == "battle" and 225 or 210)
+        ms3.imageColor = M.hex("#80AE50", mode == "battle" and 225 or 210)
         M.set_img_vis(ms3, true)
     end
 
@@ -861,15 +861,15 @@ function M.clear_flat_btn_state(prefix)
     flat_btn_state[prefix] = nil
 end
 
-function M.apply_btn_style(parent, prefix, fill, ink)
+function M.apply_btn_style(parent, prefix, fill, ink, pressed)
     local c, h, t = M.opt_child, M.hex, M.THEME
     local bg, lbl, lip = c(parent, prefix .. "Bg"), c(parent, prefix .. "Label"), c(parent, prefix .. "Lip")
     local is_primary = fill == h(t.orange_primary) or fill == h(t.cta_battle_coach)
     if bg then bg.imageColor = fill
     elseif lbl then pcall(function() lbl.bgColor = fill end) end
     if is_flat_double(parent, prefix) then
-        local ok = is_primary or fill == h(t.orange_flat)
-        flat_btn_state[prefix] = ok and {fill = fill, ink = ink} or nil
+        local ok = is_primary or fill == h(t.orange_flat) or pressed ~= nil
+        flat_btn_state[prefix] = ok and {fill = fill, ink = ink, pressed = pressed}
         local rim = c(parent, prefix .. "Rim")
         if rim then rim.imageColor = C_WHITE end
         if lip then lip.imageColor = h(ok and "#080000" or "#4A443E") end
@@ -900,8 +900,8 @@ local function press_colours(st, on, style)
         local ink = st.ink or M.hex(M.THEME.battle_ink)
         return ink, st.fill, st.lip_fill or M.hex("#080000"), st.icon_fill or ink
     end
-    local ink = style and C_WHITE or M.hex("#4A1500")
-    return ink, M.hex(style and "#594B41" or "#993E00"), M.hex("#080000"), ink
+    local ink = (style or st.pressed) and C_WHITE or M.hex("#4A1500")
+    return ink, st.pressed or M.hex(style and "#594B41" or "#993E00"), M.hex("#080000"), ink
 end
 
 function M.set_flat_press(p, prefix, on, style)
@@ -1108,7 +1108,7 @@ function M.new_portrait_pool(stage, art)
     for i = 1, slot_count do
         local key = "Slot" .. i
         slot_keys[i] = key
-        local bound = renderer.bind_slot(key, holder_root:GetChild(key), {max_layers = M.SLOT_CAPS[i], scale = 2.15})
+        local bound = portrait_renderer.bind_pool_slot(renderer, holder_root, i, M.SLOT_CAPS[i])
         slot_caps[i] = bound and bound.capacity or M.SLOT_CAPS[i]
     end
 
@@ -1259,7 +1259,7 @@ function M.new_portrait_pool(stage, art)
         end
 
         if not idx then
-            idx = pick_slot(need_layers, is_exit)
+            idx = pick_slot(portrait_renderer.preferred_capacity(layers, opts.featured, slot_caps, used), is_exit)
             if not idx and is_exit then
                 local exit_layers = opts.exit_layers or M.EXIT_GHOST_LAYERS
                 idx = pick_slot(#exit_layers, true)

@@ -17,9 +17,9 @@ local function node()
         SetActive = noop,
         SetImage = function(self, _, id) self.imageId = id end,
         SetVisible = function(self, value) self.visible = value end,
-        SetAnchoredPosition = function(self, x) self.x = x end,
+        SetAnchoredPosition = function(self, x, y) self.x, self.y = x, y end,
         SetLocalRotation = function(self, rx, ry, rz) self.rx, self.ry, self.rz = rx, ry, rz end,
-        SetSizeDelta = function(self, width) self.w = width end,
+        SetSizeDelta = function(self, width, height) self.w, self.h = width, height end,
     }
 end
 
@@ -139,6 +139,14 @@ for _, variant in ipairs({
     for k, v in pairs(solo_vm.settlement) do state[k] = v end
     state.outcome, state.bye = variant[1], variant[2]
     overlays.render_settlement(stage, pool, {settlement = state})
+    local lower = stage:GetChild("UnitBases"):GetChild("OfferFrame4")
+    local upper = stage:GetChild("SettlementBase"):GetChild("EmblemIcon")
+    if state.outcome == "draw" and not state.bye then
+        assert(upper.visible and lower.visible and upper.w == lower.w and upper.h == lower.h)
+        assert(upper.x == lower.x and upper.y - lower.y > upper.h, "draw needs two separate horizontal strokes")
+    elseif state.bye then
+        assert(not lower.visible and upper.imageId == 103139, "bye restores the hourglass after a draw")
+    end
     assert(result_ribbon.imageColor == common.hex(variant[3]))
     assert(result_title.fontColor == common.hex(variant[4]) and result_title.enableOutline == (variant[1] == "loss"))
 end

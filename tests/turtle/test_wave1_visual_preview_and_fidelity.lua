@@ -600,6 +600,9 @@ do
     ui_shop.render(stage, pool, app:view_model())
     local sf = stage:GetChild("ShopFront")
     local bases = stage:GetChild("UnitBases")
+    local shelf = bases:GetChild("OfferFrame1")
+    eq(shelf.imageId, common.ICON_ID.formation_stone, "shelf uses the same native stone as the team")
+    assert(shelf.w < math.abs(common.COORDS.shop_offer_x[2] - common.COORDS.shop_offer_x[1]), "shelf stones leave a gap")
     local shop_visual_controls = { "ToastBg", "ToastBar", "BtnRerollCoin", "BtnSellCoin", "BtnFoodNextLabel" }
 
     -- Open Petpedia and select Cricket so ShopFront/Tooltip preview & TeamPad1..5 tab plates both engage

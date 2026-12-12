@@ -19,6 +19,7 @@ import {
   primaryPlate,
   txt,
 } from './turtle_theme.mjs';
+import { buildSceneBg } from './turtle_scenery.mjs';
 import { composeTurtleSoloLayout } from './turtle_solo_layout.mjs';
 export { SOLO_WIDGET_BUDGET_CAP, serializeTurtleSoloProjection, turtleSoloControlPath } from './turtle_solo_layout.mjs';
 
@@ -138,100 +139,31 @@ function makePortraitSlot(index, layers) {
   return container(`Slot${index}`, [0, 0], [108, 108], children, { visible: false });
 }
 
-// Staggered edge lobes break the horizon of a compact native road strip.
-// All static dimensions stay strictly inside 1280x720 (offPhoneCanvas === undefined); runtime widens for battle shake overscan.
-function buildOrganicRoad(name, y, height, opts = {}) {
-  const edgeY = Math.round(height / 2) - 5;
-  const includeRim = name === 'RoadLower';
-  return container(name, [0, y], [1280, height], [
-    ...(includeRim ? [img('Rim', [0, -2], [1280, height], PALETTE.dirtRoadEdge, IMG.rect)] : []),
-    img('Fill', [0, 0], [1280, height - 4], PALETTE.dirtRoadMain, IMG.rect),
-    img('Lobe1', [-455, edgeY], [250, 22], PALETTE.dirtRoadMain, IMG.circle),
-    img('Lobe2', [-40, edgeY + 2], [290, 20], PALETTE.dirtRoadMain, IMG.circle),
-    img('Lobe3', [410, edgeY], [270, 22], PALETTE.dirtRoadMain, IMG.circle),
-    img('Lobe4', [-385, -edgeY], [260, 20], PALETTE.dirtRoadMain, IMG.circle),
-    img('Lobe5', [45, -edgeY - 2], [285, 22], PALETTE.dirtRoadMain, IMG.circle),
-    img('Lobe6', [460, -edgeY], [245, 20], PALETTE.dirtRoadMain, IMG.circle),
-  ], opts);
-}
-
-function buildSceneBg(soloPresentation = false) {
-  return container('SceneBg', [0, 0], [1280, 720], [
-    img('SkyGrad', [0, 150], [1280, 420], PALETTE.skyHorizon, IMG.skyGrad, { rotation: 180 }),
-    container('Clouds', [0, 0], [1280, 720], [
-      img('CloudL', [-295, 224], [265, 116], PALETTE.cloud, IMG.cloudTall, { opacity: 0.96 }),
-      img('CloudM', [-8, 238], [290, 128], PALETTE.cloud, IMG.cloudTall, { opacity: 0.96 }),
-      img('CloudR', [295, 220], [265, 114], PALETTE.cloud, IMG.cloudTall, { opacity: 0.96 }),
-    ]),
-
-    container('MountainRidge', [0, 0], [1280, 720], [
-      img('PeakL', [-385, 140], [360, 152], PALETTE.mtnMid, IMG.triangle),
-      img('PeakML', [-165, 156], [390, 174], PALETTE.mtnMid, IMG.triangle),
-      img('PeakMR', [150, 160], [430, 180], PALETTE.mtnMid, IMG.triangle),
-      img('PeakR', [385, 146], [370, 158], PALETTE.mtnMid, IMG.triangle),
-      img('FacetML', [-205, 166], [175, 142], PALETTE.mtnLight, IMG.triangle),
-      img('FacetMR', [195, 168], [200, 146], PALETTE.mtnShadow, IMG.triangle),
-    ]),
-
-    // 3-tier mixed-sprite forest canopy (105136 asymmetric crown, 105098 slender pine spire, 105137 jagged tufts, 105135 double-hump)
-    // with exact 1080p compensating tints: far cool teal (#169171) -> mid emerald (#0E7C36) -> near dark pine (#06572E).
-    container('ForestBack', [0, 0], [1280, 720], [
-      img('FarL', [-320, 194], [400, 134], PALETTE.forestFarBushTint, IMG.bushB),
-      img('FarM', [-145, 192], [74, 134], PALETTE.forestFarPineTint, IMG.pineTree),
-      img('FarR', [300, 194], [420, 136], PALETTE.forestFarBushTint, IMG.bushB),
-      img('MidL', [-345, 174], [410, 118], PALETTE.forestMidTuftTint, IMG.grassTuft),
-      img('MidM', [10, 186], [460, 130], PALETTE.forestMidTuftTint, IMG.grassTuft),
-      img('MidR', [345, 174], [410, 118], PALETTE.forestMidBushATint, IMG.bushA),
-      img('NearL', [-345, 156], [410, 92], PALETTE.forestNearTuftTint, IMG.grassTuft),
-      img('NearM', [0, 154], [450, 94], PALETTE.forestNearBushATint, IMG.bushA),
-      img('NearR', [345, 156], [410, 92], PALETTE.forestNearTuftTint, IMG.grassTuft),
-    ]),
-
-    // Unified sunlit meadow, horizon shadow lip & alternating mowed grass stripes across Home, Shop, and Battle
-    img('MeadowBase', [0, -105], [1280, 510], PALETTE.meadowBase, IMG.rect),
-    img('MeadowShadowLip', [0, 143], [1280, 14], PALETTE.meadowShadowLip, IMG.rect, { opacity: 0.9 }),
-    img('GrassStripe1', [0, -32], [1280, 30], PALETTE.meadowLight, IMG.rect, { opacity: 0.84 }),
-    img('GrassStripe2', [0, -76], [1280, 26], PALETTE.meadowDeep, IMG.rect, { opacity: 0.72 }),
-    ...(soloPresentation ? [img('MeadowStripe3', [0, -214], [1280, 28], PALETTE.meadowLight, IMG.rect, { opacity: 0.82 })] : []),
-
-    // Organic ochre dirt roads: RoadUpper (Home parade / Shop team / Battle track) + RoadLower (Shop shelf / Solo split-biome right)
-    buildOrganicRoad('RoadUpper', 50, 108),
-    buildOrganicRoad('RoadLower', -138, 108, { visible: false, active: false }),
-
-    // Organic jagged #192E0E foreground bush silhouettes in Shop; repurposed as mowed battle meadow stripes in Battle
-    img('BottomBushL', [-400, -252], [476, 72], PALETTE.darkGrassTuftTint, IMG.grassTuft, { visible: false }),
-    img('BottomBushM', [0, -254], [476, 68], PALETTE.darkGrassTuftTint, IMG.grassTuft, { visible: false }),
-    img('BottomBushR', [400, -252], [476, 72], PALETTE.darkGrassTuftTint, IMG.grassTuft, { visible: false }),
-
-    // Decorative Shop battle wooden sign (repurposed in Battle & restored cleanly on Shop/Lobby return).
-    img('SignBattlePost', [282, 106], [14, 46], PALETTE.woodSignPost, IMG.rect, { visible: false }),
-    img('SignBattleBoard', [282, 137], [94, 36], PALETTE.woodSignFill, IMG.rect, { rotation: -6, visible: false }),
-  ]);
-}
-
 function buildBases(soloPresentation) {
   const team = soloPresentation ? LAYOUT_COORDS : legacyTeam;
   const unitBases = [];
   for (let i = 1; i <= 5; i++) {
     unitBases.push(
-      img(`TeamPad${i}`, [team.shopTeamX[i - 1], team.shopTeamY - 22], soloPresentation ? [88, 50] : [86, 48], PALETTE.padStone, soloPresentation ? 107401 : IMG.circle, { visible: false }),
+      img(`TeamPad${i}`, [team.shopTeamX[i - 1], team.shopTeamY - 22], soloPresentation ? [88, 50] : [86, 48], PALETTE.padStone, soloPresentation ? IMG.formationStone : IMG.circle, { visible: false }),
     );
   }
-  // Cardless shop: pets, foods & rewards stand directly on grounded stone stepping pads (IMG.circle, never .imageType!)
+  // Each shelf offer sits on the same carved stone as the team, in a shallower profile.
+  const shelfSprite = soloPresentation ? IMG.formationStone : IMG.circle;
+  const shelfSize = soloPresentation ? [90, 38] : [84, 48];
   for (let i = 1; i <= 5; i++) {
     const x = LAYOUT_COORDS.shopOfferX[i - 1];
     unitBases.push(
-      img(`OfferFrame${i}`, [x, LAYOUT_COORDS.shopShelfY - 22], [84, 48], PALETTE.padStone, IMG.circle, { visible: false }),
+      img(`OfferFrame${i}`, [x, LAYOUT_COORDS.shopShelfY - 22], shelfSize, PALETTE.padStone, shelfSprite, { visible: false }),
     );
   }
   for (let i = 1; i <= 2; i++) {
     const x = LAYOUT_COORDS.shopFoodX[i - 1];
     unitBases.push(
-      img(`FoodFrame${i}`, [x, LAYOUT_COORDS.shopShelfY - 22], [84, 48], PALETTE.padStone, IMG.circle, { visible: false }),
+      img(`FoodFrame${i}`, [x, LAYOUT_COORDS.shopShelfY - 22], shelfSize, PALETTE.padStone, shelfSprite, { visible: false }),
     );
   }
   unitBases.push(
-    img('RewardFrame', [LAYOUT_COORDS.shopRewardX, LAYOUT_COORDS.shopShelfY - 22], [84, 48], PALETTE.slotReward, IMG.circle, { visible: false }),
+    img('RewardFrame', [LAYOUT_COORDS.shopRewardX, LAYOUT_COORDS.shopShelfY - 22], shelfSize, PALETTE.slotReward, shelfSprite, { visible: false }),
   );
   const modalScrim = img('ModalScrim', [0, 0], [1280, 720], PALETTE.scrim, IMG.rect, { opacity: 0.44, visible: false, active: false });
   // SettlementBase sits in Group 1 BELOW PortraitPool so 44L/20L lineup animals render cleanly ON TOP of card paper!
@@ -271,8 +203,9 @@ function buildBases(soloPresentation) {
   ];
 }
 
-function buildPortraitPool() {
-  const slots = PORTRAIT_CAPACITIES.map((cap, idx) => makePortraitSlot(idx + 1, cap));
+function buildPortraitPool(soloPresentation) {
+  const slots = PORTRAIT_CAPACITIES.map((cap, idx) =>
+    makePortraitSlot(idx + 1, soloPresentation && idx === 10 ? 47 : cap));
   return container('PortraitPool', [0, 0], [1280, 720], slots);
 }
 
@@ -560,7 +493,7 @@ function buildShopFront(soloPresentation = false) {
 
     // Solo purchases use the chosen team slot. Only the freeze/sell action belongs in the dock.
     ...(!soloPresentation ? btnSecondary('BtnCtxPrimary', [cL.x, cL.y], [cL.w, cL.h], '购买', 24, {
-      plateTint: PALETTE.parchmentGreen, textColour: PALETTE.shopActionInk,
+      plateTint: PALETTE.purchaseFace, textColour: PALETTE.shopActionInk,
       bgOpts: { visible: false, active: false },
       txtOpts: { visible: false, active: false },
       hitOpts: { visible: false, active: false },
@@ -956,7 +889,7 @@ export function buildTurtleLayout(interfaceName, scriptName, { friendDuel, forma
   const stageChildren = [
     buildSceneBg(soloPresentation),
     ...buildBases(soloPresentation),
-    buildPortraitPool(),
+    buildPortraitPool(soloPresentation),
     buildTopHud(soloPresentation),
     buildLobbyFront(enableFriendDuel, soloPresentation),
     container('TeamFront', [0, 0], [1280, 720], [1, 2, 3, 4, 5].map(i => makeTeamSlot(i, soloPresentation)), { visible: false, active: false }),

@@ -28,19 +28,14 @@ local C = {
     hud_light = common.hex(T.hud_badge_bg, 255),
     hud_pill = common.hex(T.hud_pill_fill, 255),
     hud_border = common.hex(T.hud_pill_border, 255),
-    orange_btn = common.hex(T.orange_primary, 255),
     orange_flat = common.hex(T.orange_flat, 255),
     battle_ink = common.hex(T.battle_ink, 255),
     action_ink = common.hex(T.shop_action_ink),
-    action_green = common.hex(T.parchment_green),
-    action_blue = common.hex(T.action_blue, 255),
-    action_blue_deep = common.hex("#207CB0", 255),
+    action_green = common.hex("#F5FFE9"),
     battle_coach = common.hex(T.cta_battle_coach),
-    action_red = common.hex(T.action_red, 255),
     action_gold = common.hex(T.action_gold, 255),
     lv_dark_bg = common.hex(T.lv_dark_bg, 210),
     lv_gold = common.hex(T.lv_gold),
-    plate_hover = common.hex("#FFF2C8"),
     plate_dis = common.hex(T.shop_disabled_face),
     btn_parch = common.hex(T.secondary_cream),
     btn_dis_ink = common.hex(T.shop_disabled_ink),
@@ -48,7 +43,6 @@ local C = {
     cream = common.hex(T.cream),
     white = common.hex("#FFFFFF"),
     ice_cube_tint = common.hex("#9BE3FF", 185),
-    ice_flake_tint = common.hex("#E5F8FF"),
     parch = common.hex(T.parchment),
     toast_bg = common.hex(T.shop_toast_fill),
     toast_coach = common.hex(T.shop_coach_fill),
@@ -64,6 +58,13 @@ local C = {
     tip_tier_bg = common.hex(T.tip_tier_bg),
     tip_preview_name = common.hex(T.tip_preview_name),
     tip_preview_desc = common.hex(T.tip_preview_desc),
+}
+
+-- The drop target keeps its transaction hue from selection to drag-over to press.
+local transaction_plate = {
+    freeze = {fill = common.hex("#9BE3FF"), hover = common.hex("#D2F4FF"), ink = common.hex("#103C54"), pressed = common.hex("#216481")},
+    thaw = {fill = common.hex("#235C80"), hover = common.hex("#306F91"), ink = common.hex("#FFFFFF"), pressed = common.hex("#123D58")},
+    sell = {fill = common.hex("#FFAC8D"), hover = common.hex("#FFD1B8"), ink = common.hex("#572A1F"), pressed = common.hex("#783A2B")},
 }
 
 local STAT_NODES = {"AtkFace", "AtkVal", "HpRim", "HpFace", "HpVal"}
@@ -856,13 +857,12 @@ local function style_ctx_button(shop_front, mode, opts)
         end
         return
     end
-    local hovered = opts.hovered == true
     local wide = cw >= 260
     local ico_sz, ico_x = wide and 68 or 52, cx + cw / 2 - (wide and 56 or 44)
     local lbl_x, lbl_w = cx - (wide and 42 or 28), cw - (wide and 108 or 96)
-    local face = hovered and C.plate_hover or C.orange_flat
-    local ink = hovered and C.action_ink or C.battle_ink
-    common.apply_btn_style(shop_front, "BtnCtxAction", face, ink)
+    local plate = transaction_plate[opts.is_frozen and "thaw" or mode]
+    local ink = plate.ink
+    common.apply_btn_style(shop_front, "BtnCtxAction", opts.hovered and plate.hover or plate.fill, ink, plate.pressed)
     if lbl then
         lbl:SetAnchoredPosition(lbl_x, cy - 1)
         if lbl.SetSizeDelta then lbl:SetSizeDelta(lbl_w, ch - 16) end
@@ -871,25 +871,20 @@ local function style_ctx_button(shop_front, mode, opts)
         ctx_ico:SetAnchoredPosition(ico_x, cy)
         if ctx_ico.SetSizeDelta then ctx_ico:SetSizeDelta(ico_sz, ico_sz) end
     end
+    local caption, sprite
     if mode == "freeze" then
-        local is_frozen = opts.is_frozen == true
-        if lbl then common.set_ui_text(lbl, is_frozen and "解冻" or "冻结", "button") end
-        if ctx_ico then
-            if ctx_ico.SetImage and Enum and Enum.ImageSource then
-                ctx_ico:SetImage(Enum.ImageSource.StaticReference,
-                    is_frozen and common.ICON_ID.snowflake or common.ICON_ID.ice_flake)
-            end
-            ctx_ico.imageColor = ink
+        caption = opts.is_frozen and "解冻" or "冻结"
+        sprite = opts.is_frozen and common.ICON_ID.snowflake or common.ICON_ID.ice_flake
+    else
+        caption = string.format("出售 +%d", opts.sell_val or 1)
+        sprite, ink = common.ICON_ID.coin, C.white
+    end
+    if lbl then common.set_ui_text(lbl, caption, "button") end
+    if ctx_ico then
+        if ctx_ico.SetImage and Enum and Enum.ImageSource then
+            ctx_ico:SetImage(Enum.ImageSource.StaticReference, sprite)
         end
-    elseif mode == "sell" then
-        local sell_val = opts.sell_val or 1
-        if lbl then common.set_ui_text(lbl, string.format("出售 +%d", sell_val), "button") end
-        if ctx_ico then
-            if ctx_ico.SetImage and Enum and Enum.ImageSource then
-                ctx_ico:SetImage(Enum.ImageSource.StaticReference, common.ICON_ID.coin)
-            end
-            ctx_ico.imageColor = C.white
-        end
+        ctx_ico.imageColor = ink
     end
 end
 
@@ -1370,14 +1365,15 @@ function M.render(stage, pool, vm, opts)
     formation.render_team(bases, team_front, pool, vm, food_offset, opts.overlay_open, rest_pad_style, show_slot_stats)
 
     local sy = common.COORDS.shop_shelf_y
+    local shelf_sprite = formation.pad_sprite(vm)
     for i = 1, 5 do
         local x, offer = common.COORDS.shop_offer_x[i], shop_vm.pets[i]
         local frame, paper, card = bases:GetChild("OfferFrame" .. i), opt(bases, "OfferPaper" .. i), offer_front:GetChild("Offer" .. i)
         local active = offer ~= nil and not offer.empty
-        -- Cardless shop: stone stepping pad (IMG.circle 100002 — NEVER set .imageType!)
-        frame:SetImage(Enum.ImageSource.StaticReference, common.ICON_ID.circle)
+        frame:SetImage(Enum.ImageSource.StaticReference, shelf_sprite)
         local pad_col, pad_w, pad_h, is_coach = rest_pad_style(vm, shop_vm, "pet", i, food_offset, 0)
-        frame:SetAnchoredPosition(x, sy - 22); frame:SetSizeDelta(pad_w, pad_h)
+        frame:SetAnchoredPosition(x, sy - 22)
+        formation.set_pad_size(frame, vm, "pet", pad_w, pad_h)
         ivis(frame, active)
         if paper then ivis(paper, false) end
         card:SetAnchoredPosition(x, sy); vis(card, active)
@@ -1396,7 +1392,7 @@ function M.render(stage, pool, vm, opts)
     -- Place reward_1 (44L) before food_1..2 (<=20L) so all 11x44L animal slots are claimed before foods.
     local rw_frame, rw_paper, rw_card = bases:GetChild("RewardFrame"), opt(bases, "RewardPaper"), offer_front:GetChild("Reward1")
     if rw_frame and rw_frame.SetImage and Enum and Enum.ImageSource then
-        rw_frame:SetImage(Enum.ImageSource.StaticReference, common.ICON_ID.circle)
+        rw_frame:SetImage(Enum.ImageSource.StaticReference, shelf_sprite)
     end
     ivis(rw_frame, rw_active); vis(rw_card, rw_active)
     if rw_card then rw_card:SetAnchoredPosition(common.COORDS.shop_reward_x, sy) end
@@ -1406,7 +1402,7 @@ function M.render(stage, pool, vm, opts)
         if rw_hit then rw_hit:SetActive(true) end
         local pad_col, pad_w, pad_h, is_coach = rest_pad_style(vm, shop_vm, "reward", 1, food_offset, 0)
         rw_frame:SetAnchoredPosition(common.COORDS.shop_reward_x, sy - 22)
-        rw_frame:SetSizeDelta(pad_w, pad_h)
+        formation.set_pad_size(rw_frame, vm, "reward", pad_w, pad_h)
         rw_frame.imageColor = pad_col
         local rw_cost = tonumber(rw.cost) or 0
         local rw_free = rw_cost <= 0
@@ -1442,13 +1438,14 @@ function M.render(stage, pool, vm, opts)
         local frame, paper, card = bases:GetChild("FoodFrame" .. i), opt(bases, "FoodPaper" .. i), offer_front:GetChild("Food" .. i)
         local active = offer ~= nil and not offer.empty
         if frame and frame.SetImage and Enum and Enum.ImageSource then
-            frame:SetImage(Enum.ImageSource.StaticReference, common.ICON_ID.circle)
+            frame:SetImage(Enum.ImageSource.StaticReference, shelf_sprite)
         end
         ivis(frame, active); vis(card, active)
         if paper then ivis(paper, false) end
         if active then
             local pad_col, pad_w, pad_h, is_coach = rest_pad_style(vm, shop_vm, "food", i, food_offset, 0)
-            frame:SetAnchoredPosition(x, sy - 22); frame:SetSizeDelta(pad_w, pad_h)
+            frame:SetAnchoredPosition(x, sy - 22)
+            formation.set_pad_size(frame, vm, "food", pad_w, pad_h)
             frame.imageColor = pad_col
             markers.price(card:GetChild("TopRight"), opt(card, "CoinIcon"), offer.cost, is_coach, opt(card, "TierDie"), offer.tier, C)
             restore_freeze_icon(opt(card, "FreezeIcon"), offer.frozen, true)

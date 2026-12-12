@@ -4,6 +4,29 @@ local t1_t3 = require("autopets.art_turtle_t1_t3")
 local t4_t6 = require("autopets.art_turtle_t4_t6")
 local items = require("autopets.art_turtle_items")
 
+-- Optional finishing marks, in canvas-100 coordinates and back-to-front order.
+local v5 = require("autopets.art_palette").v5
+
+local markings = {
+    tiger = {
+        v5.RT(1.6, -2.1, 19, 5.6, 0x51270F, -30), -- shoulder stripe
+        v5.RT(-15.2, -27.0, 15, 4.8, 0x542710, 8), -- haunch
+        v5.RT(7.8, -27.1, 9.3, 3.9, 0x542710, 14), -- front leg
+    },
+    leopard = {
+        v5.C(-14.8, -6.2, 6.8, 4.3, 0x5C3114, 32),
+        v5.C(-3.9, -9.0, 5.0, 4.1, 0x603617, 49),
+        v5.C(-15.5, -29.0, 6.6, 4.1, 0x50290F, 9),
+    },
+}
+
+for id, marks in pairs(markings) do
+    local base = t4_t6[id]
+    local detailed = v5.portrait({table.unpack(base)})
+    for _, mark in ipairs(marks) do detailed[#detailed + 1] = mark end
+    getmetatable(base).__index.detail = detailed
+end
+
 local token_ids = {
     bee = true, bus = true, chick = true, dirty_rat = true,
     ram = true, zombie_cricket = true, zombie_fly = true,

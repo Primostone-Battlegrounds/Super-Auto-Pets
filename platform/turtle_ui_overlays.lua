@@ -608,14 +608,6 @@ function M.render_settlement(stage, pool, vm)
             or (is_loss and C_RESULT_LOSS or (is_bye and C_BTN_HONEY or C_ROW_ALIVE_SAP))
         ivis(ribbon, true)
     end
-    local halo = opt(bases, "OfferFrame4")
-    if halo and (favored or is_loss or survived_room_limit) then
-        local halo_col = favored and common.hex(T.cta_champion, 90)
-            or (is_loss and common.hex(T.cta_danger, 85) or common.hex("#E6F2FF", 130))
-        common.set_plate_image(halo, 106056, halo_col)
-        set_rect(halo, emblem_x, emblem_y, 96, 96)
-        ivis(halo, true)
-    end
     if emblem then
         set_rect(emblem, emblem_x, emblem_y, 60, 60)
         if emblem.SetImage and Enum and Enum.ImageSource then
@@ -633,6 +625,7 @@ function M.render_settlement(stage, pool, vm)
         -- END SOLO SINGLE ROOT
         ivis(emblem, not results.paint_cup(front, favored, s, emblem_x, emblem_y))
     end
+    results.paint_emblem_accents(bases, emblem, s, show_ended, favored, is_loss, survived_room_limit, emblem_x, emblem_y)
     if is_loss and not (show_ended and s.mode == "solo_room") then
         local crack = opt(bases, "OfferFrame5")
         common.set_plate_image(crack, common.ICON_ID.bolt, C_TEXT_CREAM)
@@ -816,7 +809,7 @@ function M.render_settlement(stage, pool, vm)
         end
     else
         if team_front then vis(team_front, false) end
-        results.paint_survivors(pool, s, inline and RESULT_X or 0)
+        results.paint_survivors(pool, s, inline and RESULT_X or 0, bases)
     end
     if pool.end_frame then pool.end_frame() end
 end
@@ -1075,7 +1068,7 @@ local function render_compendium(stage, base, front, team_front, pool, ped, geom
     formation.render_catalog_foods(stage, pool, ped.foods, geometry.columnsX, geometry.foodY + 11, borrowed)
     local entry = ped.selectedEntry
     if entry then
-        pool.place(hero, entry.art_id, entry.art_kind, geometry.preview[1], geometry.preview[2], {scale = 1.75, strict = true})
+        pool.place(hero, entry.art_id, entry.art_kind, geometry.preview[1], geometry.preview[2], {scale = 1.75, strict = true, featured = true})
     end
 
     local rows = special and geometry.specialPetRowsY or geometry.petRowsY

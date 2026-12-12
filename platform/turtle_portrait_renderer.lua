@@ -134,6 +134,31 @@ local function resolve_layers(lookup, id, kind, explicit_layers)
     return nil
 end
 
+-- Solo's eleventh holder reuses three page-bank controls for coat markings.
+-- Legacy holders and every other actor still accept a complete base portrait.
+local DETAIL_SLOT = 11
+function M.bind_pool_slot(renderer, holder, index, capacity)
+    local node = holder:GetChild("Slot" .. index)
+    if index == DETAIL_SLOT then
+        local ok, layer = pcall(node.GetChild, node, "Layer47")
+        if ok and layer then capacity = 47 end
+    end
+    return renderer.bind_slot("Slot" .. index, node, {max_layers = capacity, scale = 2.15})
+end
+
+function M.preferred_capacity(layers, featured, capacities, used)
+    local capacity = capacities[DETAIL_SLOT]
+    if capacity == 47 and not used[DETAIL_SLOT] and (featured or layers.detail) and #layers <= capacity then
+        return capacity
+    end
+    return #layers
+end
+
+local function fitting_detail(layers, capacity)
+    if layers.detail and #layers.detail <= capacity then return layers.detail end
+    return layers
+end
+
 local function new_stats()
     return {
         parent_pos = 0,
@@ -552,6 +577,7 @@ function M.new(opts)
                 resolve_layers(self.lookup, id, kind, layers_ref),
                 "missing portrait art: " .. tostring(kind or "default") .. ":" .. tostring(id)
             )
+            defs = fitting_detail(defs, slot.capacity)
             local used = #defs
             if used > slot.capacity then
                 bump(self.stats_data, "capacity_errors")

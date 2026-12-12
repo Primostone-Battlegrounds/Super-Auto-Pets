@@ -3,7 +3,9 @@
 local common = require("turtle_ui_common")
 local M = {}
 
-function M.paint_survivors(pool, settlement, center)
+local foot_shadow = common.hex("#0C1D30", 180)
+
+function M.paint_survivors(pool, settlement, center, bases)
     local enemy = settlement.outcome == "loss"
     local team = enemy and settlement.enemy_surviving_team or nil
     if settlement.outcome == "win" then team = settlement.surviving_team end
@@ -12,9 +14,17 @@ function M.paint_survivors(pool, settlement, center)
     for i = 1, count do
         local unit = team[i]
         if unit and not unit.empty then
-            local x = ((count + 1) / 2 - i) * 86
+            local offset = ((count + 1) / 2 - i) * 90
+            local x = center + (enemy and -offset or offset)
+            local pad = common.opt_child(bases, "TeamPad" .. i)
+            if pad then
+                common.set_plate_image(pad, common.ICON_ID.circle, foot_shadow)
+                pad:SetAnchoredPosition(x, -99)
+                pad:SetSizeDelta(70, 14)
+                common.set_img_vis(pad, true)
+            end
             pool.place("win_" .. i, unit.art_id or unit.id, unit.art_kind or "pet",
-                center + (enemy and -x or x), -69, {scale = 1.20, mirrored = enemy})
+                x, -65, {scale = 1.38, mirrored = enemy})
         end
     end
 end
@@ -59,6 +69,27 @@ end
 function M.paint_cup(front, favored, settlement, x, y)
     local show = favored and not (settlement.ended and settlement.mode == "solo_room")
     return paint_cup_parts(front, "VictoryCup", x, y, 1, show)
+end
+
+local function stamp(node, sprite, tint, x, y, w, h)
+    if not node then return end
+    common.set_plate_image(node, sprite, tint)
+    node:SetAnchoredPosition(x, y)
+    if node.SetSizeDelta then node:SetSizeDelta(w, h) end
+    common.set_img_vis(node, true)
+end
+
+function M.paint_emblem_accents(bases, emblem, settlement, ended, favored, loss, survived_limit, x, y)
+    local backing = common.opt_child(bases, "OfferFrame4")
+    if settlement.outcome == "draw" and not ended and not settlement.bye then
+        local tint = common.hex(common.THEME.cream)
+        stamp(backing, common.ICON_ID.rounded_plate, tint, x, y - 7, 43, 7)
+        stamp(emblem, common.ICON_ID.rounded_plate, tint, x, y + 7, 43, 7)
+    elseif favored or loss or survived_limit then
+        local tint = favored and common.hex(common.THEME.cta_champion, 90)
+            or (loss and common.hex(common.THEME.cta_danger, 85) or common.hex("#E6F2FF", 130))
+        stamp(backing, 106056, tint, x, y, 96, 96)
+    end
 end
 
 function M.paint_win_count(front, x, y)
