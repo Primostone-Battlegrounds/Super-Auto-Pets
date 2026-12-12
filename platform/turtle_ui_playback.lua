@@ -35,7 +35,7 @@ local function draw_part(node, x, top, shape, colour)
     node.imageColor = colour
 end
 
-local function draw_key(bf, top, i, caption, shape, visible, style)
+local function draw_key(bf, top, i, caption, shape, visible, style, symbol)
     local colour = style.ink
     local prefix, x = "Btn" .. keys[i], x_positions[i]
     local bg, hit = bf:GetChild(prefix .. "Bg"), bf:GetChild(prefix .. "Hit")
@@ -46,11 +46,12 @@ local function draw_key(bf, top, i, caption, shape, visible, style)
     if shape then
         draw_part(bf:GetChild(prefix .. "Icon"), x, top, visible and shape[1] or nil, colour)
         draw_part(bf:GetChild(prefix .. "Mark"), x, top, visible and shape[2] or nil, colour)
-    else
-        local symbol = bf:GetChild("BtnNextSymbol")
-        symbol:SetAnchoredPosition(x, top - 70)
-        symbol.fontColor = colour
+    elseif symbol then
         common.set_img_vis(symbol, visible)
+        if visible then
+            symbol:SetAnchoredPosition(x, top - 70)
+            symbol.fontColor = colour
+        end
     end
     if not visible then return end
     bg:SetAnchoredPosition(x, top - 57); bg:SetSizeDelta(80, 94)
@@ -61,7 +62,7 @@ local function draw_key(bf, top, i, caption, shape, visible, style)
     common.set_ui_text(label, caption, "button")
 end
 
-local function formal(bf, bvm, blocked)
+local function formal(bf, bvm, blocked, auto_symbol)
     local _, top = viewport.half_size()
     local auto, stopped = bvm.auto_play ~= false, bvm.paused == true
     local visible = (bvm.intro_alpha == nil or stopped) and not blocked
@@ -72,7 +73,7 @@ local function formal(bf, bvm, blocked)
     end
     draw_key(bf, top, 1, "后退", left, visible, normal)
     draw_key(bf, top, 2, middle, symbol, visible, stopped and resume or normal)
-    draw_key(bf, top, 3, auto and "自动开" or "自动关", nil, visible, auto and normal or manual)
+    draw_key(bf, top, 3, auto and "自动开" or "自动关", nil, visible, auto and normal or manual, auto_symbol)
     draw_key(bf, top, 4, tostring(speed) .. "x 速", fast, visible, speed > 1 and accelerated or normal)
     draw_key(bf, top, 5, "跳过", step, visible, normal)
 end
@@ -139,7 +140,8 @@ end
 
 function M.render(bf, bvm, vm)
     -- BEGIN SOLO SINGLE ROOT
-    if opt(bf, "BtnNextSymbol") then return formal(bf, bvm, vm.battle_menu_open or vm.active_overlay) end
+    local auto_symbol = opt(bf, "BtnNextSymbol")
+    if auto_symbol then return formal(bf, bvm, vm.battle_menu_open or vm.active_overlay, auto_symbol) end
     -- END SOLO SINGLE ROOT
     legacy(bf, bvm)
 end
