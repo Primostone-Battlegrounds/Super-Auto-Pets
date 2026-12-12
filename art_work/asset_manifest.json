@@ -2202,13 +2202,13 @@
       "fitted_json_sha256": null,
       "calibration": {
         "work_item": "TASK-76",
-        "defect": "facial_feature_alignment",
-        "base_revision": "ecd24e96a19f9b7677a0c57c311dc30ee21eab82",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "27d73f40867abe66f016996ac28e3189a0f64c16",
         "method": "production_lua_calibration",
-        "details": "Restore comb, eye glints, copper feathers, fanned tail and two grounded feet.",
+        "details": "Original side-profile action concept: rooster. Refit silhouette, species-specific poses and expression in native primitives.",
         "legacy_layer_count": 44,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "b4e15238a9a27f96d672d05b2384929d1e3aaf8e9330d5c5d38364cfc707c88c"
+        "lua_portrait_sha256": "85ac23578c8cbb718eedec2ab3ec5eddf3dcb089a1697e35062e0260b9e72092"
       }
     },
     "pet.scorpion": {
@@ -2225,7 +2225,7 @@
       ],
       "fit_route": "Route_B2_v6.5_paired_outline",
       "fitted_json": "art_work/rollout/scorpion.json",
-      "layer_count": 41,
+      "layer_count": 44,
       "canvas": 100,
       "no_auto_rim": true,
       "metrics": {
@@ -2244,12 +2244,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "af94089a7bcc410f1d568c280126274f9ffbcaf8",
+        "base_revision": "27d73f40867abe66f016996ac28e3189a0f64c16",
         "method": "production_lua_calibration",
-        "details": "Original baby mascot concept study: scorpion. Refit silhouette, facial proportions and highlights in native primitives.",
-        "legacy_layer_count": 44,
+        "details": "Original side-profile action concept: scorpion. Refit silhouette, species-specific poses and expression in native primitives.",
+        "legacy_layer_count": 41,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "7ec9c3910dfac3f0c18d8b12d0c083c4fdb2fa3532284fdb8af011755319ea84"
+        "lua_portrait_sha256": "38feacc2b83101f2db7bdd3dd2fedaf3049b8f333d48f375061b6ce6923d3c04"
       }
     },
     "pet.seal": {
@@ -2400,7 +2400,7 @@
       "generator_model": "gemini-3.1-flash-image",
       "fit_route": "Route_B2_v7.0_paired_outline_anchored",
       "fitted_json": "art_work/rollout/skunk.json",
-      "layer_count": 44,
+      "layer_count": 41,
       "canvas": 100,
       "no_auto_rim": true,
       "metrics": {
@@ -2430,12 +2430,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "base_revision": "27d73f40867abe66f016996ac28e3189a0f64c16",
         "method": "production_lua_calibration",
-        "details": "Rejoin the tail and back, separate the four paws and keep the white blaze clear between the eyes.",
+        "details": "Original side-profile action concept: skunk. Refit silhouette, species-specific poses and expression in native primitives.",
         "legacy_layer_count": 44,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "a1172f14f79d9df21347303ec00072f7a79ec3e0976ac363ef77afbfa3d08db4"
+        "lua_portrait_sha256": "27ec8e600c1d85ffedab335487b4a8fb1fcd704f59efff47da08b6da69db07b2"
       }
     },
     "rare.sloth": {
@@ -2620,7 +2620,7 @@
       "generator_model": "gemini-3.1-flash-image",
       "fit_route": "Route_B2_v7.0_paired_outline_anchored",
       "fitted_json": "art_work/rollout/squirrel.json",
-      "layer_count": 43,
+      "layer_count": 41,
       "canvas": 100,
       "no_auto_rim": true,
       "metrics": {
@@ -2651,12 +2651,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "base_revision": "27d73f40867abe66f016996ac28e3189a0f64c16",
         "method": "production_lua_calibration",
-        "details": "Lift the tail into a distinct curl, round both ears and restore a cream breast, forepaws and tiny tooth.",
+        "details": "Original side-profile action concept: squirrel. Refit silhouette, species-specific poses and expression in native primitives.",
         "legacy_layer_count": 43,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "ef56304c680a23df815234c3547c7533a49bbfaec63fde9aa5b96f24c2cca683"
+        "lua_portrait_sha256": "024e7dba7a2045d7ac450aab1b2c36251e7a9c1dc56e638005bae4400a93d895"
       }
     },
     "pet.swan": {
@@ -2790,19 +2790,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "af94089a7bcc410f1d568c280126274f9ffbcaf8",
+        "base_revision": "27d73f40867abe66f016996ac28e3189a0f64c16",
         "method": "production_lua_calibration",
-        "details": "Separate five scalloped fan feathers, outline the amber bill and give each foot a forward toe.",
+        "details": "Original side-profile action concept: turkey. Refit silhouette, species-specific poses and expression in native primitives.",
         "legacy_layer_count": 44,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "03758db5fbe460d5102f90635261a455ff14c3d7fdeff20a215dbeb55241133c",
-        "previous_calibration": {
-          "work_item": "TASK-67",
-          "defect": "ART-06",
-          "base_revision": "3adc427fae06a113948a26f6edf7368146ccc432",
-          "method": "master_guided_layer_calibration",
-          "base_fitted_json_sha256": "05c197455d166e5fad1030e9c9270675d606132799cebde07050b20474d22a12"
-        }
+        "lua_portrait_sha256": "5153e07f2f8d53c9be99dec4f7a40ad952c9956c257517674108d3d4b933dd21"
       }
     },
     "pet.turtle": {
