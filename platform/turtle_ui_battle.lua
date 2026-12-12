@@ -159,6 +159,24 @@ local function draw_arc(core, trail, arc, reduce_flash, sx, sy)
         common.hex(arc.color or "#FF5A36", common.quantize_alpha(alpha * 0.90)))
 end
 
+-- Keep the cut centred at contact. Stretch it across the widening burst,
+-- then taper and fade it before the outer star disappears.
+local function draw_slash(node, hit, x, y, span, heavy, progress, alpha, reduced)
+    local u = math.min(1, progress / 0.78)
+    local fade = math.min(1, (1 - u) * 2)
+    local opacity = common.quantize_alpha(alpha * (1 - u * 0.58) * fade * (reduced and 0.45 or 1))
+    ivis(node, opacity > 0)
+    if opacity == 0 then
+        set_rot_z(node, 0)
+        return
+    end
+    local width = span * (0.78 + 0.28 * u)
+    node:SetAnchoredPosition(x, y)
+    node:SetSizeDelta(width, (heavy and 20 or 16) * (1 - 0.72 * u))
+    node.imageColor = common.hex(reduced and "#FFE7B3" or "#FFF5CC", opacity)
+    set_rot_z(node, (hit.x or 0) < 0 and -36 or 36)
+end
+
 local function render_vfx(battle_front, frame, reduce_flash, sx, sy)
     sx, sy = sx or 0, sy or 0
     local q_alpha = common.quantize_alpha
@@ -216,17 +234,7 @@ local function render_vfx(battle_front, frame, reduce_flash, sx, sy)
         set_rot_z(imp_out, spin)
         set_rot_z(imp_in, -spin * 1.15)
         if imp_slash then
-            if prog < 0.78 then
-                local sa = q_alpha(math.min(1, raw_a * math.max(0.25, 1.05 - prog * 0.75) * (reduce_flash and 0.45 or 1.0)))
-                ivis(imp_slash, true)
-                imp_slash:SetAnchoredPosition(ix, iy)
-                imp_slash:SetSizeDelta(w1 * 0.78, heavy and 20 or 16)
-                imp_slash.imageColor = common.hex("#FFF5CC", sa)
-                set_rot_z(imp_slash, (imp.x or 0) < 0 and -36 or 36)
-            else
-                ivis(imp_slash, false)
-                set_rot_z(imp_slash, 0)
-            end
+            draw_slash(imp_slash, imp, ix, iy, w1, heavy, prog, raw_a, reduce_flash or imp.reducedFlash)
         end
     else
         ivis(imp_rim, false); ivis(imp_out, false); ivis(imp_in, false); ivis(imp_slash, false)
