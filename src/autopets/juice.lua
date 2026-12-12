@@ -990,7 +990,8 @@ local waves = {{{0, 0}, {2, -1}, {-2, 1}, {1, -1}, {-1, 0}, {1, 0}, {0, 0}, {0, 
     {{0, 0}, {6, -3}, {-5, 3}, {4, -2}, {-3, 1}, {2, -1}, {-1, 0}, {0, 0}}}
 local function projectile(x0, x1, u) return lerp(x0, x1, u), 44 + 200 * u * (1 - u), math.atan(200 * (1 - 2 * u), x1 - x0) * RAD2DEG end
 local function push_glow(f, entry, reduce_flash)
-    if #f.glows >= 2 then return end
+    -- The native renderer hides these. Keep both slots available for visible cues.
+    if #f.glows >= 2 or (entry.alpha or 0) <= .02 then return end
     if reduce_flash and entry.alpha then entry.alpha = math.min(entry.alpha, 0.42) end
     append(f.glows, entry)
 end
@@ -1092,7 +1093,9 @@ local function effect(f, c, t, width, present, carry, active_atk, active_kb, cfg
         end
         if t < fd and p and c.absorbed > 0 then
             local h = fd / 2
-            local u = 1 - math.abs(t - h) / h
+            -- A long frame replays a skipped hit at t=0. The shield pulse would be
+            -- invisible there, so show its crest for that single carried frame.
+            local u = carry and 1 or 1 - math.abs(t - h) / h
             p.shieldColor, p.shieldScale = "#BCEBFF", 1 + (cfg.traumaShake and .24 or .20) * u
             push_glow(f, {uid = uid, kind = "shield_block", layer = "under", x = x, y = 44, shape = 107012,
                 color = "#5AC8FF", scale = lerp(0.95, cfg.traumaShake and 1.38 or 1.32, u), alpha = (cfg.traumaShake and 0.68 or 0.62) * u}, reduce_flash)
@@ -1175,7 +1178,7 @@ local function effect(f, c, t, width, present, carry, active_atk, active_kb, cfg
                 local eu = ease(u / 0.72)
                 for i = -1, 1, 2 do
                     append(f.dusts, {x = x + (16 + 26 * eu) * i, y = 48 + 18 * eu - 20 * eu * eu,
-                        w = lerp(16, 7, eu), h = lerp(14, 6, eu), alpha = (1 - eu) * 0.95,
+                        w = lerp(16, 7, eu), h = lerp(14, 6, eu), alpha = (1 - eu) * (reduce_flash and .38 or .95),
                         shape = 106025, color = i < 0 and "#8CE6FF" or "#E6FAFF"})
                 end
             end
