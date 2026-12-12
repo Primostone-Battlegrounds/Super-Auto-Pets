@@ -143,7 +143,18 @@ local function streak(node, x, y, tx, ty, thickness, colour)
     set_rot_z(node, math.atan(dy, dx) * RAD2DEG)
 end
 
-local function draw_arc(core, trail, arc, reduce_flash, sx, sy)
+-- A fading splash can share a frame with a new buff. Only reserve the
+-- shared projectile pair for an arc that survives display quantization.
+local function visible_arc(arcs, reduce_flash)
+    if not arcs then return end
+    for i = 1, #arcs do
+        local arc = arcs[i]
+        local alpha = (arc.alpha or 1) * (reduce_flash and 0.50 or 1)
+        if common.quantize_alpha(alpha) > 0 then return arc, alpha end
+    end
+end
+
+local function draw_arc(core, trail, arc, alpha, sx, sy)
     local u = math.max(0, math.min(1, arc.progress or 0))
     local tail = math.max(0, u - 0.18)
     local x = map_x(arc.fromX) + sx
@@ -151,7 +162,6 @@ local function draw_arc(core, trail, arc, reduce_flash, sx, sy)
     local y = common.COORDS.battle_y + (arc.y or 44) - 24 + sy
     local peak = math.min(42, 18 + math.abs(dx) * 0.065)
     local px, py = x + u * dx, y + 4 * peak * u * (1 - u)
-    local alpha = (arc.alpha or 1) * (reduce_flash and 0.50 or 1)
     local size = arc.kind == "splash" and 26 or 21
     ivis(core, true)
     core:SetAnchoredPosition(px, py)
@@ -246,7 +256,8 @@ local function render_vfx(battle_front, frame, reduce_flash, sx, sy)
 
     -- 3. Ranged projectile / splash or buff arc / lunge streak
     local proj = frame and frame.projectiles and frame.projectiles[1]
-    local arc = (not proj) and frame and frame.arcs and frame.arcs[1] or nil
+    local arc, arc_alpha
+    if not proj and frame then arc, arc_alpha = visible_arc(frame.arcs, reduce_flash) end
     local lunge_t = (not proj) and (not arc) and find_primary_lunge_trail(frame) or nil
     local p_core, p_trail = battle_front:GetChild("ProjCore"), battle_front:GetChild("ProjTrail")
     if proj then
@@ -264,8 +275,8 @@ local function render_vfx(battle_front, frame, reduce_flash, sx, sy)
         else
             ivis(p_trail, false)
         end
-    elseif arc and (arc.alpha or 1) > 0.05 then
-        draw_arc(p_core, p_trail, arc, reduce_flash, sx, sy)
+    elseif arc then
+        draw_arc(p_core, p_trail, arc, arc_alpha, sx, sy)
     elseif lunge_t and (lunge_t.alpha or 0) > 0.05 then
         ivis(p_core, false)
         ivis(p_trail, true)
