@@ -1105,6 +1105,8 @@ end
 function client:fast_forward_room()
     local ses = self.session
     if not ses or not ses.room then return fail(self, "wrong_phase") end
+    if ses.mode == "solo_room" and (self.screen ~= "settlement" or ses.room.phase ~= "settlement"
+        or ses.room.seats[ses.seat].active) then return fail(self, "wrong_phase") end
     local prev_round = ses.eliminated_round or (self.last_settlement and self.last_settlement.round) or ses.room.round
     if prev_round then ses.eliminated_round = prev_round end
     local guard = 0
@@ -1262,19 +1264,8 @@ end
 function client:battle_frame_view_model()
     local ses = self.session
     local bvm = self.battle_ctrl:view_model()
-    local wins, lives, wins_unknown, round = 0, 0, nil, bvm and bvm.round or 1
-    if ses then
-        if ses.mode == "arena" and ses.run then
-            wins, lives = ses.run.wins or 0, ses.run.lives or 0
-        else
-            local snap = session_mod.room_snapshot(ses)
-            if snap then
-                local me = session_mod.find_seat(snap.seats, snap.seat)
-                wins, wins_unknown = session_mod.own_wins(ses, snap, me and me.wins or 0)
-                lives = snap.lives or 0
-            end
-        end
-    end
+    local wins, lives, wins_unknown = session_mod.battle_score(ses)
+    local round = bvm and bvm.round or 1
     local base_hud = {
         mode = ses and ses.mode or nil, round = round,
         wins = wins, max_wins = 10, wins_unknown = wins_unknown,

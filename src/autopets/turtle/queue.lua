@@ -51,8 +51,9 @@ function Q.run(s, batch)
         end
         return
     end
+    local ties = {}
     while #batch > 0 and not s.status do
-        local best, ties, count = 0, {}, 0
+        local best, count = 0, 0
         for i = 1, #batch do
             local entry = batch[i]
             if Q.can_fire(s, entry) then
@@ -76,8 +77,9 @@ function Q.run_summons(s, batch)
         s.fire(s, entry)
         return
     end
+    local ties = {}
     while #batch > 0 and not s.status do
-        local best_slot, best_attack, ties, count = math.huge, -1, {}, 0
+        local best_slot, best_attack, count = math.huge, -1, 0
         for i = 1, #batch do
             local entry = batch[i]
             local slot = entry.orig_slot or entry.pet.slot

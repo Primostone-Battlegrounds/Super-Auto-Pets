@@ -10,7 +10,7 @@ function shop.copy(value, sources)
     if type(value) ~= "table" then return value end
     local result = {}
     if sources then sources[result] = value end
-    for key, field in pairs(value) do result[key] = shop.copy(field, sources) end
+    for key, field in pairs(value) do result[key] = type(field) == "table" and shop.copy(field, sources) or field end
     return result
 end
 local function at(list, index) return math.type(index) == "integer" and list[index] or nil end

@@ -4,18 +4,26 @@ local team_size = require("autopets.turtle.constants").TEAM_SIZE
 local rng = require("autopets.rng")
 local run = {}
 run.__index = run
+-- A pool can miss after several matches. Advance its independent fallback only
+-- on a miss, preserving the same seeded shop sequence as an unpooled run.
+local function fallback_team(bot, round)
+    local team
+    repeat
+        if bot.phase == "battle" then assert(bot:advance_round()) end
+        for slot = 1, math.min(#bot.pets, team_size - board.count(bot.team)) do bot:buy(slot) end
+        team = assert(bot:finish_turn())
+    until bot.round >= round
+    return team
+end
 local function prepare(self)
-    local bot = self.bot
-    for slot = 1, math.min(#bot.pets, team_size - board.count(bot.team)) do bot:buy(slot) end
-    local generated = assert(bot:finish_turn())
     local round, pool, matched = self.shop.round, self.ghosts
     if type(pool.match) == "function" then
-        matched = pool:match(round, self.ghost_rng)
+        matched = pool:match(round, self.ghost_rng, self.player_id)
     else
         local bucket = pool[round]
         if bucket and #bucket > 0 then matched = bucket[self.ghost_rng:int(1, #bucket)] end
     end
-    self.opponent = matched and shop.copy(matched) or generated
+    self.opponent = matched and shop.copy(matched) or fallback_team(self.bot, round)
     for slot = 1, team_size do
         local unit = self.opponent[slot]
         if unit then unit.side = "enemy" end
@@ -28,14 +36,20 @@ function run.new(seed, catalog, engine_mod, opts)
     assert(mode == "classic" or mode == "flat", "invalid damage mode")
     local self = setmetatable({phase = "preparation", wins = 0, lives = 5, damage_mode = mode,
         shop = shop.new(seed, catalog, opts), bot = shop.new(seed ~ 0x424f54, catalog, opts),
-        engine = engine_mod or require("autopets.turtle.engine"), ghosts = opts.ghosts or {},
+        engine = engine_mod or require("autopets.turtle.engine"), ghosts = opts.ghosts or {}, player_id = opts.player_id,
         ghost_rng = rng.new(seed ~ 0x47484f53), battle_rng = rng.salted(seed, 0x46, 0x49474854)}, run)
     prepare(self)
     return self
 end
-function run:snapshot()
-    return {round = self.shop.round, wins = self.wins, lives = self.lives, phase = self.phase,
-        final = self.final, shop = self.shop:snapshot(), opponent = shop.copy(self.opponent), battle = shop.copy(self.battle)}
+function run:snapshot(scope)
+    local view = {round = self.shop.round, wins = self.wins, lives = self.lives, phase = self.phase, final = self.final}
+    if scope == "scores" then
+        view.shop = {tier = self.shop.tier, gold = self.shop.gold}
+        view.battle = self.battle and {outcome = self.battle.outcome}
+    else
+        view.shop, view.opponent, view.battle = self.shop:snapshot(), shop.copy(self.opponent), shop.copy(self.battle)
+    end
+    return view
 end
 function run:shop_action(name, ...) return self.shop:apply_action(name, ...) end
 function run:submit()
@@ -62,7 +76,6 @@ function run:advance()
     if self.phase ~= "settlement" then return nil, "wrong_phase" end
     local ok, reason = self.shop:advance_round()
     if not ok then return nil, reason end
-    assert(self.bot:advance_round())
     prepare(self)
     return true
 end
