@@ -63,10 +63,17 @@ local C = {
 
 -- The drop target keeps its transaction hue from selection to drag-over to press.
 local transaction_plate = {
+    buy = {fill = common.hex("#B8FFDE"), ink = common.hex("#185939")},
+    merge = {fill = common.hex("#FFE09A"), ink = common.hex("#633603")},
     freeze = {fill = common.hex("#9BE3FF"), hover = common.hex("#D2F4FF"), ink = common.hex("#103C54"), pressed = common.hex("#216481")},
     thaw = {fill = common.hex("#235C80"), hover = common.hex("#306F91"), ink = common.hex("#FFFFFF"), pressed = common.hex("#123D58")},
     sell = {fill = common.hex("#FFAC8D"), hover = common.hex("#FFD1B8"), ink = common.hex("#572A1F"), pressed = common.hex("#783A2B")},
 }
+
+transaction_plate.unfreeze = transaction_plate.thaw
+transaction_plate.combine = transaction_plate.merge
+transaction_plate.level_up = transaction_plate.merge
+transaction_plate.feed = transaction_plate.buy
 
 local STAT_NODES = {"AtkFace", "AtkVal", "HpRim", "HpFace", "HpVal"}
 local HUD_SHOP_ONLY = {"GoldRim", "GoldIcon", "GoldVal", "LivesRim", "WinsRim", "WinsBg", "RoundRim", "RoundBg"}
@@ -268,7 +275,7 @@ local function resolve_dock_toast(vm, shop_vm, show_fb, food_offset)
     if show_fb and fb and fb.text and fb.text ~= "" then
         -- During active coach, errors ALWAYS explain what went wrong, while normal success immediately yields to next step!
         if not coach_active or fb.kind == "error" then
-            return fb.text, fb.kind == "error" and "error" or nil
+            return fb.text, (not is_server or fb.kind == "error") and fb.kind or nil
         end
     end
     if coach_active then
@@ -287,6 +294,7 @@ local function set_toast_visual(sf, msg, tone, show_skip, dx, lift, pop_color)
     local toast = sf and sf:GetChild("ToastBar")
     if not toast then return end
     local rim, bg = opt(sf, "ToastRim"), opt(sf, "ToastBg")
+    local plate = transaction_plate[tone]
     local show_text = msg ~= nil and msg ~= ""
     local show_plate = show_text or show_skip
     local tx, ty = dx or 0, DOCK.y + (lift or 0)
@@ -301,14 +309,14 @@ local function set_toast_visual(sf, msg, tone, show_skip, dx, lift, pop_color)
     if bg and show_plate then
         bg:SetAnchoredPosition(tx, ty)
         bg:SetSizeDelta(w, DOCK.inner_height)
-        bg.imageColor = pop_color and common.hex(pop_color)
+        bg.imageColor = pop_color and common.hex(pop_color) or plate and plate.fill
             or (tone == "coach" and C.toast_coach or tone == "error" and C.toast_error or C.toast_bg)
     end
     toast:SetAnchoredPosition(tx + (show_skip and DOCK.split_text_x or 0), ty)
     toast:SetSizeDelta(show_skip and DOCK.split_text_width or w - 2 * DOCK.text_inset, DOCK.inner_height)
     local align = Enum and Enum.TextHorizontalAlignment
     if align then toast.horizontalAlignment = show_skip and align.Left or align.Middle end
-    toast.fontColor = pop_color and C.cream or C.ink
+    toast.fontColor = pop_color and C.cream or plate and plate.ink or C.ink
     toast.text = show_text and msg or ""
     vis(toast, show_text)
     for _, name in ipairs(SKIP_PARTS) do
@@ -333,7 +341,8 @@ local function apply_toast_fx(stage, use_vm, dx, popup_text, popup_color, popup_
         if popup_text and popup_text ~= "" and not has_fb and not coach_active then
             msg = popup_text
         end
-        set_toast_visual(sf, msg, tone, show_skip, dx, lift, has_pop and tone ~= "coach" and popup_color or nil)
+        local tint = has_pop and tone ~= "coach" and not transaction_plate[tone] and popup_color
+        set_toast_visual(sf, msg, tone, show_skip, dx, lift, tint)
         toast_dirty = true
     elseif toast_dirty then
         local msg, tone = resolve_dock_toast(use_vm, use_vm and use_vm.shop, last_show_fb, last_food_offset)
@@ -1137,7 +1146,7 @@ local function render_drag_pads(stage, use_vm, shop_vm, drag, src_item, is_serve
             end
         end
     end
-    return hint_text
+    return hint_text, problem and "error" or action
 end
 
 local function render_drag_subject(stage, pool, drag, item, is_server, related)
@@ -1208,7 +1217,7 @@ function M.render_drag_preview(stage, pool, vm, drag, show_fb)
     end
 
     formation.render_drag_badges(stage, use_vm, drag, show_slot_stats, false, pool)
-    local hint_text = render_drag_pads(stage, use_vm, shop_vm, drag, src_item, is_server)
+    local hint_text, tone = render_drag_pads(stage, use_vm, shop_vm, drag, src_item, is_server)
 
     -- Strictly contextual unified Freeze / Sell drop zone during drag
     if sf then
@@ -1219,12 +1228,15 @@ function M.render_drag_preview(stage, pool, vm, drag, show_fb)
             local hov_frz = drag.target_kind == "freeze"
             local is_frz = src_item.frozen == true
             style_ctx_button(sf, "freeze", {is_frozen = is_frz, hovered = hov_frz})
-            if hov_frz then hint_text = is_frz and "松手解冻" or "松手冻结" end
+            if hov_frz then
+                hint_text = is_frz and "松手解冻" or "松手冻结"
+                tone = is_frz and "unfreeze" or "freeze"
+            end
         elseif can_sell_drag then
             local hov_sell = drag.target_kind == "sell"
             local sv = src_item.sell_value or 1
             style_ctx_button(sf, "sell", {sell_val = sv, hovered = hov_sell})
-            if hov_sell then hint_text = string.format("松手出售 +%d 金币", sv) end
+            if hov_sell then hint_text, tone = string.format("松手出售 +%d 金币", sv), "sell" end
         else
             style_ctx_button(sf, nil)
         end
@@ -1233,7 +1245,8 @@ function M.render_drag_preview(stage, pool, vm, drag, show_fb)
         local status = room_dock_status(use_vm, show_fb)
         local msg = status or (hint_text ~= "" and hint_text or coach_fallback)
         local is_coach_bar = (not status) and hint_text == "" and coach_fallback ~= ""
-        set_toast_visual(sf, msg, is_coach_bar and "coach" or nil, can_show_skip(use_vm), 0, 0)
+        if is_server then tone = nil end
+        set_toast_visual(sf, msg, is_coach_bar and "coach" or tone, can_show_skip(use_vm), 0, 0)
     end
 end
 
