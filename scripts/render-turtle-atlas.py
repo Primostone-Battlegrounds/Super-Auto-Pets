@@ -1,11 +1,12 @@
-"""Render the Turtle Pack v4 106-asset visual verification atlas from art_turtle.lua.
+"""Render the Turtle Pack 106-asset visual verification atlas from art_turtle.lua.
 
-Supports the full v4 native primitive set (100001..100006 + 106025), per-layer
-Y-up CCW rotZ rotation, and per-layer alpha compositing with exact Beyond
-Simulator polygon parity.
+Uses local paired sprite PNGs and border JSON from SAP_PRIM_CACHE_DIR,
+QXQY_IMAGE_CACHE_DIR or MILIASTRA_SIM_SCRATCH/image-cache to restore
+trimmed sprite canvases before applying layer transforms.
 """
 
 import argparse
+from functools import lru_cache
 import json
 import math
 import os
@@ -247,35 +248,66 @@ def load_font(size: int, bold: bool = False, override: Path | None = None):
 
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
-_SPRITE_CACHE_DIRS = [
-    *(
-        [Path(os.environ["SAP_PRIM_CACHE_DIR"]) / "sprite", Path(os.environ["SAP_PRIM_CACHE_DIR"])]
-        if os.environ.get("SAP_PRIM_CACHE_DIR")
-        else []
-    ),
-    *(
-        [Path(os.environ["QXQY_IMAGE_CACHE_DIR"]) / "sprite-v1", Path(os.environ["QXQY_IMAGE_CACHE_DIR"]) / "sprite"]
-        if os.environ.get("QXQY_IMAGE_CACHE_DIR")
-        else []
-    ),
-    _REPO_ROOT.parent / ".tools" / "sim-scratch" / "image-cache" / "sprite-v1",
-    Path.home() / ".cache" / "beyond-simulator" / "images" / "sap-prim-cache" / "sprite",
-    Path.home() / ".cache" / "beyond-simulator" / "images" / "sprite-v1",
-]
-_SPRITE_CACHE: dict[int, Image.Image | None] = {}
 
 
-def _load_sprite_mask(img_id: int) -> Image.Image | None:
-    if img_id in _SPRITE_CACHE:
-        return _SPRITE_CACHE[img_id]
-    for d in _SPRITE_CACHE_DIRS:
-        p = d / f"{img_id}.png"
-        if p.exists():
-            im = Image.open(p).convert("RGBA")
-            _SPRITE_CACHE[img_id] = im
-            return im
-    _SPRITE_CACHE[img_id] = None
-    return None
+def _cache_roots():
+    for name in ("SAP_PRIM_CACHE_DIR", "QXQY_IMAGE_CACHE_DIR"):
+        if os.environ.get(name):
+            yield Path(os.environ[name]).expanduser()
+    if os.environ.get("MILIASTRA_SIM_SCRATCH"):
+        yield Path(os.environ["MILIASTRA_SIM_SCRATCH"]).expanduser() / "image-cache"
+    yield _REPO_ROOT.parent / ".tools" / "sim-scratch" / "image-cache"
+    yield Path.home() / ".cache" / "beyond-simulator" / "images"
+
+
+def _cache_pairs(root: Path):
+    yield root / "sprite", root / "border"
+    yield root, root
+    yield root / "sap-prim-cache" / "sprite", root / "sap-prim-cache" / "border"
+    yield root / "sprite-v1", root / "border-v1"
+    # Different simulator providers may share an ID. Never mix their caches.
+    for provider in sorted((root / "sprite-v1").glob("*")):
+        if provider.is_dir():
+            yield provider, root / "border-v1" / provider.name
+
+
+def _restore_sprite(image: Image.Image, metadata: dict) -> Image.Image:
+    """Follow studio/assets/raster.js, including JS rounding and bottom offsets."""
+    def pixels(value):
+        return math.floor(float(value) + 0.5)
+
+    rect, rd = metadata["m_Rect"], metadata["m_RD"]
+    trim, offset = rd["textureRect"], rd["textureRectOffset"]
+    width, height = pixels(rect["width"]), pixels(rect["height"])
+    tw, th = pixels(trim["width"]), pixels(trim["height"])
+    x, bottom = pixels(offset["X"]), pixels(offset["Y"])
+    if (not all(0 < v <= 8192 for v in (width, height, tw, th))
+            or width * height > 16_777_216
+            or not (0 <= x <= width - tw and 0 <= bottom <= height - th)):
+        raise ValueError("Invalid sprite dimensions or trim offset")
+    if rd.get("settingsRaw", {}).get("packingRotation") not in (None, "None", 0):
+        raise ValueError("Unsupported sprite packing rotation")
+    if image.size == (width, height):
+        return image
+    if image.size != (tw, th):
+        raise ValueError("Sprite PNG size does not match its trim metadata")
+    canvas = Image.new("RGBA", (width, height))
+    canvas.paste(image, (x, height - bottom - th))
+    return canvas
+
+
+@lru_cache(maxsize=64)
+def _load_sprite_mask(img_id: int) -> Image.Image:
+    for root in _cache_roots():
+        for sprites, borders in _cache_pairs(root):
+            png, border = sprites / f"{img_id}.png", borders / f"{img_id}.json"
+            if png.is_file() and border.is_file():
+                with Image.open(png) as src:
+                    return _restore_sprite(src.convert("RGBA"), json.loads(border.read_text(encoding="utf-8")))
+    raise FileNotFoundError(
+        f"Missing paired sprite/{img_id}.png and border/{img_id}.json. "
+        "Set SAP_PRIM_CACHE_DIR or MILIASTRA_SIM_SCRATCH to a populated local cache."
+    )
 
 
 def _tint_sprite(src: Image.Image, r: int, g: int, b: int, a: int) -> Image.Image:
@@ -407,16 +439,15 @@ def render_portrait(layers_or_asset, size: int, mirrored: bool = False, canvas_u
         fill = (r, g, b, alpha)
         if img_id > 100006:
             sprite = _load_sprite_mask(img_id)
-            if sprite is not None:
-                warped = _render_sprite_layer(sprite, x, y, w, h, fill, rot, rx, ry, sx_val, sy_val, scale, hi, mirrored)
-                if warped is not None:
-                    canvas = Image.alpha_composite(canvas, warped)
-                continue
+            warped = _render_sprite_layer(sprite, x, y, w, h, fill, rot, rx, ry, sx_val, sy_val, scale, hi, mirrored)
+            if warped is not None:
+                canvas = Image.alpha_composite(canvas, warped)
+            continue
 
         overlay = Image.new("RGBA", (hi, hi), (0, 0, 0, 0))
         draw = ImageDraw.Draw(overlay, "RGBA")
 
-        if img_id in (100002, 106025):
+        if img_id == 100002:
             pts = _transform_points(_ellipse_polygon(w, h, 64), x, y, rot, scale, hi, rx, ry, sx_val, sy_val, mirrored)
             draw.polygon(pts, fill=fill)
         elif img_id == 100006:
@@ -429,7 +460,7 @@ def render_portrait(layers_or_asset, size: int, mirrored: bool = False, canvas_u
             pts = _transform_points(unit, x, y, rot, scale, hi, rx, ry, sx_val, sy_val, mirrored)
             draw.polygon(pts, fill=fill)
         else:
-            raise ValueError(f"Unsupported primitive image id: {img_id} (and no cached PNG mask found)")
+            raise ValueError(f"Unsupported primitive image id: {img_id}")
 
         canvas = Image.alpha_composite(canvas, overlay)
 
@@ -625,7 +656,7 @@ def build_atlas(data: dict, font_override: Path | None = None) -> tuple[Image.Im
     counts = data["counts"]
     draw.text(
         (hx0 + 18, hy0 + 24),
-        "Turtle Pack v5 · 106-Asset Native Storybook Portrait Atlas (17 Verified Primitives + Unified Dark Outlines)",
+        f"Turtle Pack · Base Portrait Atlas · {counts['total']} assets · {len(stats['prims_used'])} primitives used",
         font=fonts["title"],
         fill=TEXT_PRIMARY,
         anchor="lm",
@@ -716,7 +747,7 @@ def main() -> int:
     if size_bytes <= 0:
         raise RuntimeError(f"Generated PNG is empty: {output_path}")
     print(
-        f"Rendered {data['counts']['total']} Turtle v4 assets to {output_path} "
+        f"Rendered {data['counts']['total']} Turtle assets to {output_path} "
         f"({atlas.width}x{atlas.height}, {size_bytes:,} bytes)"
     )
     print("STATS_JSON:" + json.dumps(stats))
