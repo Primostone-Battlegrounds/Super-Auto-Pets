@@ -698,13 +698,14 @@ local function play_mode(new_context, mode, lobby_hit)
     hidden("Stage/Heart2")
     checked("battle_playback")
 
+    -- A faint can leave an empty front slot until the next advance event.
     local current_ally = view().battle.board.player[1]
     assert(not view().battle.intro_alpha and current_ally, "inspect must target a real unit after the opening")
-    tap(slot(1))
+    tap(slot(current_ally.slot))
     assert(visible(SHOP .. "Tooltip/Header").text == current_ally.name)
     text(SHOP .. "Tooltip/Body")
     hidden(SHOP .. "Tooltip/TipCoinVal")
-    tap(slot(1))
+    tap(slot(current_ally.slot))
     local ability = view().battle.ability_card
     if ability then
         assert(text(SHOP .. "Tooltip/Header") == client.pet_index.by_id[ability.unit.id].name,
@@ -713,7 +714,7 @@ local function play_mode(new_context, mode, lobby_hit)
         hidden(SHOP .. "Tooltip/Header")
     end
     local current_enemy = view().battle.board.enemy[1]
-    tap(offer(1))
+    tap(offer(current_enemy.slot))
     assert(text(SHOP .. "Tooltip/Header"):find(current_enemy.name, 1, true))
     checked("battle_inspect")
 
