@@ -140,7 +140,7 @@ local function whale(ctx, pet, level)
     -- perks at the original anchor without dealing damage or awarding a knockout.
     target.health = 0
     local hits = ctx.state.hits
-    hits[#hits + 1] = {source = pet, target = target, fatal = true}
+    hits[#hits + 1] = {source = pet, target = target, fatal = true, faint_only = true}
     ctx:emit("swallow", pet, {source_uid = pet.uid, target_uid = target.uid, release_level = level})
 end
 

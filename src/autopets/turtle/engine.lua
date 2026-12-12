@@ -181,13 +181,15 @@ settle = function(s)
             marked = marked or {}
             marked[#marked + 1] = target
         end
-        if not hit.fatal and S.live(s, target) then
-            hurt = Q.add(s, hurt, target, "hurt", hit.source)
-        end
-        for slot = 1, C.TEAM_SIZE do
-            local ally = s.teams[target.side][slot]
-            if ally and ally ~= target and ally.health > 0 then
-                friend_hurt = Q.add(s, friend_hurt, ally, "friend_hurt", target)
+        if not hit.faint_only then
+            if not hit.fatal and S.live(s, target) then
+                hurt = Q.add(s, hurt, target, "hurt", hit.source)
+            end
+            for slot = 1, C.TEAM_SIZE do
+                local ally = s.teams[target.side][slot]
+                if ally and ally ~= target and ally.health > 0 then
+                    friend_hurt = Q.add(s, friend_hurt, ally, "friend_hurt", target)
+                end
             end
         end
     end
@@ -251,7 +253,7 @@ settle = function(s)
         end
     end
     for _, hit in ipairs(hits) do
-        if hit.fatal and hit.source.side ~= hit.target.side then
+        if hit.fatal and not hit.faint_only and hit.source.side ~= hit.target.side then
             local src = hit.source
             local follower = S.live(s, src) and S.neighbor(s, src, 1) or s.faint_followers[src]
             Q.add(s, knockout, src, "knock_out", hit.target, nil, follower or false)
