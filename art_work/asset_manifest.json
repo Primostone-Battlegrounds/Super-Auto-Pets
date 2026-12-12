@@ -64,7 +64,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "detached_native_layers",
+        "base_revision": "8f95f7d80a0d335ae3d6aeb39a2ad8e5f72e50a8",
+        "method": "production_lua_calibration",
+        "details": "Rejoin both feelers, separate the three body segments and ground all six feet.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "05f3532129454544da868aef771c61c5f69d384ac12c953787ef9ef0f64eac21"
+      }
     },
     "pet.armadillo": {
       "id": "armadillo",
@@ -1339,7 +1349,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "detached_native_layers",
+        "base_revision": "8f95f7d80a0d335ae3d6aeb39a2ad8e5f72e50a8",
+        "method": "production_lua_calibration",
+        "details": "Anchor the legs at the thorax and separate the proboscis from the cheek.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "c7ce3f1ae1de838c091a29386c056b0cc0970981914233bc543e00a5303ea6ec"
+      }
     },
     "pet.otter": {
       "id": "otter",
@@ -1443,7 +1463,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "detached_native_layers",
+        "base_revision": "8f95f7d80a0d335ae3d6aeb39a2ad8e5f72e50a8",
+        "method": "production_lua_calibration",
+        "details": "Join the tail and far hooves to the body and restore paired horns and nostrils.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "da34729222aa04ec6914500016b9ba8c1890ea15fcbc6608e522f2667dcdf375"
+      }
     },
     "pet.parrot": {
       "id": "parrot",
