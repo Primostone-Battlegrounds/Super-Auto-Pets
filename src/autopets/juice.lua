@@ -916,22 +916,22 @@ local function knockback_pose(p, kb, age, width, cfg)
             local heavy = kb.attackCue.heavy == true or (kb.attackCue.weight or 1) >= 3
             local start_sx, start_sy = impact_squash(kb.attackCue, cfg)
             local start_rot = -(heavy and 15 or 10) * d
-            local blend = math.min(1, u * 4)
+            local blend = smooth(math.min(1, u * 4))
             local target_scale = 1 - 0.15 * u
             p.dx = cdx + out_dir * M.KO_FLYOUT_TRAVEL_X * u
             p.dy = flyout_height(u)
             p.rotZ = start_rot + out_dir * 520 * u
-            p.scaleX = start_sx * (1 - blend) + target_scale * blend
-            p.scaleY = start_sy * (1 - blend) + target_scale * blend
-            p.alpha = math.max(0, 1 - (u ^ 2.2))
+            p.scaleX, p.scaleY = lerp(start_sx, target_scale, blend), lerp(start_sy, target_scale, blend)
+            p.alpha = 1 - smooth(fraction(u - .27, .73))
             p.knockback, p.koStyle, p.launchMs, p.offscreen = true, "flyout", kb.launchMs, false
         else
             p.dx = out_dir * 38.4 * u
             p.dy = -39.6 * ease_in_quad(u)
             p.rotZ = out_dir * 38 * ease(u)
-            p.scaleX = 1 + 0.08 * u
-            p.scaleY = 1 - 0.24 * u
-            p.alpha = math.max(0, 1 - (u ^ 1.5))
+            -- Let the silhouette fold into the ground puff as the next pet moves up.
+            local fold = smooth(fraction(u - .32, .68))
+            p.scaleX, p.scaleY = 1 + .08 * u - .36 * fold, 1 - .24 * u - .18 * fold
+            p.alpha = 1 - smooth(fraction(u - .16, .84))
             p.knockback, p.koStyle, p.launchMs, p.offscreen = true, "normal_faint", kb.launchMs, false
         end
         return
