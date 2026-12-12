@@ -174,7 +174,7 @@ function controller.new(opts)
         sound_enabled = opts.sound_enabled ~= false,
         screen_shake = shake,
         reduce_flash = reduce_flash,
-        juice_opts = {reduceMotion = not shake, reduceFlash = reduce_flash},
+        juice_opts = {reduceMotion = not shake, reduceFlash = reduce_flash, portraitWidth = 58},
         pet_index = opts.pet_index,
         plan = nil,
         player = nil,
