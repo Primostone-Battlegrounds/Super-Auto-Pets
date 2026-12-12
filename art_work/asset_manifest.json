@@ -338,7 +338,7 @@
       "generator_model": "gemini-3.1-flash-image",
       "fit_route": "Route_B2_v7.0_paired_outline_anchored",
       "fitted_json": "art_work/rollout/boar.json",
-      "layer_count": 43,
+      "layer_count": 44,
       "canvas": 100,
       "no_auto_rim": true,
       "metrics": {
@@ -369,12 +369,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "4ca94b57af5239cb3a26d63431fd3976c54f676d",
+        "base_revision": "88978c2f9c2e94fc043854960ea435c4ddd1ef2d",
         "method": "production_lua_calibration",
         "details": "Original side-profile action concept: boar. Refit silhouette, species-specific poses and expression in native primitives.",
-        "legacy_layer_count": 44,
+        "legacy_layer_count": 43,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "d612638a727a3b3108c33d44e61bac2d6704ff845c3ff5136c75cd4acafeae75"
+        "lua_portrait_sha256": "269a2b2e82c83d550e58c39933ed45fb61fa718ef3710239c115f8892c403c29"
       }
     },
     "token.bus": {
@@ -1014,12 +1014,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "27d73f40867abe66f016996ac28e3189a0f64c16",
+        "base_revision": "88978c2f9c2e94fc043854960ea435c4ddd1ef2d",
         "method": "production_lua_calibration",
         "details": "Original side-profile action concept: dragon. Refit silhouette, species-specific poses and expression in native primitives.",
         "legacy_layer_count": 44,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "ec193a836bbd56cd584b6caa344a65131e196d676e9ea6039c1267b3450f79b6"
+        "lua_portrait_sha256": "e83add799c03012ef10268cb39c15f32aca3c9d8b3d29c1a90be0610141fde1e"
       }
     },
     "pet.duck": {
@@ -1641,12 +1641,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "4ca94b57af5239cb3a26d63431fd3976c54f676d",
+        "base_revision": "88978c2f9c2e94fc043854960ea435c4ddd1ef2d",
         "method": "production_lua_calibration",
         "details": "Original side-profile action concept: monkey. Refit silhouette, species-specific poses and expression in native primitives.",
         "legacy_layer_count": 44,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "6210589e76d295591a0b5683a1aceea8f0f0b532ac3ea160f8746da29ecfa46b"
+        "lua_portrait_sha256": "22753bdd113169fde8610e650741ff3d8144afa6613ed4fa68471a76a6098ad8"
       }
     },
     "pet.mosquito": {
@@ -2244,12 +2244,12 @@
       "calibration": {
         "work_item": "TASK-76",
         "defect": "native_silhouette_and_expression",
-        "base_revision": "27d73f40867abe66f016996ac28e3189a0f64c16",
+        "base_revision": "88978c2f9c2e94fc043854960ea435c4ddd1ef2d",
         "method": "production_lua_calibration",
         "details": "Original side-profile action concept: scorpion. Refit silhouette, species-specific poses and expression in native primitives.",
-        "legacy_layer_count": 41,
+        "legacy_layer_count": 44,
         "historical_metrics_apply_to_base_only": true,
-        "lua_portrait_sha256": "38feacc2b83101f2db7bdd3dd2fedaf3049b8f333d48f375061b6ce6923d3c04"
+        "lua_portrait_sha256": "1cbb02fbf6345a009acdfb24b97921f1b51fbca34389c852cae9591e74ecce43"
       }
     },
     "pet.seal": {

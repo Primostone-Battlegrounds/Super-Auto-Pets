@@ -200,6 +200,7 @@ end
 function ctrl:execute(backend, action, cmd)
     local before_snap = backend.get_shop_snapshot()
     if not before_snap then
+        self:reset()
         local msg = shop_vm.error_message("wrong_phase")
         self:emit_feedback({kind = "error", reason = "wrong_phase", text = msg})
         return nil, "wrong_phase", msg
@@ -229,30 +230,47 @@ function ctrl:execute(backend, action, cmd)
     return true
 end
 
+local shelves = {team = "team", pet = "pets", food = "foods", reward = "rewards"}
+
+local function slot_item(snap, kind, index)
+    local shelf = snap and snap[shelves[kind]]
+    local item = shelf and shelf[index]
+    if item and snap.reroll_pending and (kind == "pet" or kind == "food") and not item.frozen then return nil end
+    return item
+end
+
+-- Local action snapshots omit the offer UID that the view adds on repaint.
+-- Pin what is already known without treating a species ID as that future UID.
+local function capture(snap, kind, index, item)
+    return {kind = kind, index = index, round = snap.round, id = item.id, identity = item.uid or item.offer_uid}
+end
+
+local function matches(snap, target, item)
+    if not item or target.round ~= snap.round or target.id ~= item.id then return false end
+    local uid = item.uid or item.offer_uid
+    return not uid or not target.identity or target.identity == uid
+end
+
 function ctrl:select(snap, kind, index)
-    if not snap then self.selection = nil; return nil, "wrong_phase" end
-    local bucket = ({team = snap.team, pet = snap.pets, food = snap.foods, reward = snap.rewards})[kind]
-    if not bucket or not bucket[index] then
+    if not snap then self:reset(); return nil, "wrong_phase" end
+    local item = slot_item(snap, kind, index)
+    if not item then
         self.selection = nil
         return nil, kind == "team" and "empty_slot" or "missing_offer"
     end
-    self.selection = {kind = kind, index = index}
+    self.selection = capture(snap, kind, index, item)
     return true
 end
 
 function ctrl:set_hover(snap, kind, index)
     local prev = self.hovered
-    if not snap or not kind then
+    local item = slot_item(snap, kind, index)
+    if not item then
         self.hovered = nil
         return prev ~= nil
     end
-    local bucket = ({team = snap.team, pet = snap.pets, food = snap.foods, reward = snap.rewards})[kind]
-    if not bucket or not bucket[index] then
-        self.hovered = nil
-        return prev ~= nil
-    end
-    if prev and prev.kind == kind and prev.index == index then return false end
-    self.hovered = {kind = kind, index = index}
+    if prev and prev.kind == kind and prev.index == index and matches(snap, prev, item) then return false end
+    self.hovered = capture(snap, kind, index, item)
     return true
 end
 
@@ -266,8 +284,15 @@ end
 
 function ctrl:click_slot(backend, kind, index, opts)
     local snap = backend.get_shop_snapshot()
-    if not snap then return nil, "wrong_phase", shop_vm.error_message("wrong_phase") end
+    if not snap then self:reset(); return nil, "wrong_phase", shop_vm.error_message("wrong_phase") end
     local sel = self.selection
+    -- Two clicks can arrive before a repaint validates the original source.
+    if sel and not matches(snap, sel, slot_item(snap, sel.kind, sel.index)) then
+        self:reset()
+        local msg = shop_vm.error_message("invalid_selection")
+        self:emit_feedback({kind = "error", reason = "invalid_selection", text = msg})
+        return nil, "invalid_selection", msg
+    end
     if not sel then
         local ok, reason = self:select(snap, kind, index)
         return ok, ok and "selected" or reason
@@ -298,6 +323,7 @@ function ctrl:drop(backend, src_kind, src_idx, dst_kind, dst_idx, opts)
     opts = opts or {}
     local snap = backend.get_shop_snapshot()
     if not snap then
+        self:reset()
         local msg = shop_vm.error_message("wrong_phase")
         self:emit_feedback({kind = "error", reason = "wrong_phase", text = msg})
         return nil, "wrong_phase", msg

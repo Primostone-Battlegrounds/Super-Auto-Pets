@@ -1312,7 +1312,11 @@ end
 -- Symmetric with turtle_ui_battle.lua's apply_perk_icon reuse of Offer1..5/FreezeIcon.
 local function restore_freeze_icon(node, frozen, is_food)
     if not node then return end
-    node:SetImage(Enum.ImageSource.StaticReference, common.ICON_ID.ice_cube)
+    -- A thawed slot can hide the borrowed battle badge without rebuilding the ice art.
+    if frozen ~= true then ivis(node, false); return end
+    if node.imageId ~= common.ICON_ID.ice_cube then
+        node:SetImage(Enum.ImageSource.StaticReference, common.ICON_ID.ice_cube)
+    end
     if is_food then
         node:SetAnchoredPosition(0, 10)
         node:SetSizeDelta(88, 88)
@@ -1322,7 +1326,7 @@ local function restore_freeze_icon(node, frozen, is_food)
     end
     node.imageColor = C.ice_cube_tint
     pcall(node.SetLocalScale, node, 1, 1, 1)
-    ivis(node, frozen == true)
+    ivis(node, true)
 end
 
 local function render_reward_icon(card, frozen, free)
@@ -1332,11 +1336,14 @@ local function render_reward_icon(card, frozen, free)
         restore_freeze_icon(icon, true, false)
         return
     end
-    icon:SetImage(Enum.ImageSource.StaticReference, common.ICON_ID.coin)
+    if free then ivis(icon, false); return end
+    if icon.imageId ~= common.ICON_ID.coin then
+        icon:SetImage(Enum.ImageSource.StaticReference, common.ICON_ID.coin)
+    end
     icon:SetAnchoredPosition(38, 58)
     icon:SetSizeDelta(18, 18)
     icon.imageColor = C.white
-    ivis(icon, not free)
+    ivis(icon, true)
 end
 
 local function style_food_pager(shop_front, coach, food_offset, has_more_foods)

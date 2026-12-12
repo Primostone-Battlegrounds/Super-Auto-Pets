@@ -140,17 +140,21 @@ local function sync_clock(self)
 end
 
 local function clear_pending_sound(self)
-    self.pending_sound, self.pending_sounds = nil, {}
+    if self.pending_sound or self.pending_sounds[1] then
+        self.pending_sound, self.pending_sounds = nil, {}
+    end
 end
 
 local function capture_sound(self)
+    -- The player advances its sound cursor during update/skip, even when muted.
+    -- Do not copy its queue just to discard it or retain an inaudible last cue.
+    if not self.sound_enabled then
+        clear_pending_sound(self)
+        return
+    end
     local cues = self.player.due_sounds()
     if cues[1] then self.last_sound = cues[1] end
-    if self.sound_enabled then
-        self.pending_sound, self.pending_sounds = cues[1], cues
-    else
-        clear_pending_sound(self)
-    end
+    self.pending_sound, self.pending_sounds = cues[1], cues
 end
 
 local function sync_juice_opts(self)
