@@ -316,7 +316,9 @@ function petpedia.build_index(catalog, art, formal)
         table.sort(list, tier_order)
         counts[k] = #list
     end
-    return {all = all, buckets = buckets, by_key = by_key, by_id = by_id, counts = counts, formal = formal == true}
+    -- A nil hint is a completed glossary lookup for both kinds of registered entries.
+    return {all = all, buckets = buckets, by_key = by_key, by_id = by_id, counts = counts,
+        formal = formal == true, hints_ready = true}
 end
 
 local default_index
@@ -457,14 +459,18 @@ end
 
 function petpedia.getSectionSlice(index, state)
     local section = index.sections[state.activeSection]
-    local foods = {}
+    local selected = index.byId[state.selectedEntryId]
+    local foods, selectedFood = {}, nil
     local first, last = foodPageBounds(section, state.foodSubPage)
-    for slot = first, last do foods[#foods + 1] = section.foods[slot] end
+    for slot = first, last do
+        local item = section.foods[slot]
+        foods[#foods + 1] = item
+        if item.entry == selected then selectedFood = item end
+    end
     return {
         activeSection = state.activeSection, sectionTier = section.tier, unlockRound = section.unlockRound,
         pets = section.pets, foods = foods, foodSubPage = state.foodSubPage, foodTotalPages = section.foodTotalPages,
-        selectedEntryId = state.selectedEntryId, selectedEntry = index.byId[state.selectedEntryId],
-        selectedFood = selectedPageFood(section, state.foodSubPage, state.selectedEntryId),
+        selectedEntryId = state.selectedEntryId, selectedEntry = selected, selectedFood = selectedFood,
         linkedEntries = index.linkedByPet[state.selectedEntryId],
     }
 end
@@ -876,7 +882,7 @@ function petpedia.build_tooltip(ctx, catalog, art, index)
         preview = preview,
         triggers_used = trig_used, trigger_limit = trig_lim, triggers_remaining = trig_rem,
         trigger_exhausted = trig_exhausted,
-        keyword_hint = entry.keyword_hint or petpedia.keyword_hint_for(entry),
+        keyword_hint = entry.keyword_hint or (not idx.hints_ready and petpedia.keyword_hint_for(entry) or nil),
         perk = perk_entry and {id = perk_entry.id, name = perk_entry.name, en_name = perk_entry.en_name, desc = perk_entry.summary} or nil,
         copied = copied_entry and {id = copied_entry.id, name = copied_entry.name, en_name = copied_entry.en_name} or nil,
         tags = tags, hints = build_hints(kind, entry, ctx, offer, unit),
