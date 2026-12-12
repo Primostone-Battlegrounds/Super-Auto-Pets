@@ -175,7 +175,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "method": "production_lua_calibration",
+        "details": "Separate the paddle from the haunch and rebuild both ears, paws, muzzle and incisors around two high-contrast eyes.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "9d72c19fe6f8327d6f2a040cdcb1f6bce4a5be490420b65af5ad76d840b77762"
+      }
     },
     "token.bee": {
       "id": "bee",
@@ -949,7 +959,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "method": "production_lua_calibration",
+        "details": "Give both tail lobes their own silhouette and shade, add twin side stripes, a raised pectoral fin and a smiling face.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "e2726342f5f4c4bb32380274bfc138ef08f62d583d5a319a9823f8b35f66d308"
+      }
     },
     "pet.flamingo": {
       "id": "flamingo",
