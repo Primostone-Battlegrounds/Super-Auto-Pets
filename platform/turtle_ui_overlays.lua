@@ -80,7 +80,7 @@ end
 
 local ROOM_CUP_PARTS = {{"BtnRoomIconBack", 4}, {"BtnRoomIconFoot", -5.5}, {"BtnRoomIcon", 4}}
 
-local function render_lobby_mode(front, key, label, badge_x, x, y, w, h, secondary, compact)
+local function render_lobby_mode(front, key, label, badge_x, x, y, w, h, secondary, compact, resume)
     local fill, ink = C_ORANGE_BTN, C_PRIMARY_INK
     if secondary then fill, ink = C_SEC_CREAM, C_ORANGE_INK end
     common.set_btn_rect(front, key, x, y, w, h)
@@ -111,6 +111,12 @@ local function render_lobby_mode(front, key, label, badge_x, x, y, w, h, seconda
     end
     if badge then
         badge:SetAnchoredPosition(x + badge_x, y)
+        -- BEGIN SOLO SINGLE ROOT
+        if compact then
+            badge.text = resume and "继续" or (key == "BtnArena" and "10胜" or "1+7 AI")
+            badge.bgColor = common.hex(resume and "#115650" or "#8E3B09")
+        end
+        -- END SOLO SINGLE ROOT
         ivis(badge, compact or not secondary)
     end
 end
@@ -137,7 +143,7 @@ function M.render_lobby(stage, pool, vm, clock, online_lb, unavailable_message)
     -- BEGIN SOLO SINGLE ROOT
     if not has_friend then
         for _, key in ipairs({"BtnCodex", "BtnSettings"}) do
-            common.apply_btn_style(front, key, C_ORANGE_BTN, C_PRIMARY_INK)
+            common.apply_btn_style(front, key, C_BTN_HONEY, C_PRIMARY_INK)
         end
     end
     -- END SOLO SINGLE ROOT
@@ -211,8 +217,10 @@ function M.render_lobby(stage, pool, vm, clock, online_lb, unavailable_message)
     -- BEGIN SOLO SINGLE ROOT
     if not has_friend then
         local active = lb.active_mode
-        render_lobby_mode(front, "BtnArena", "单人竞技场", 24, 0, -39, 340, 60, active and active ~= "arena", true)
-        render_lobby_mode(front, "BtnRoom", "本地八席吃鸡", 43, 0, -114, 340, 60, active and active ~= "solo_room", true)
+        render_lobby_mode(front, "BtnArena", "单人竞技场", 43, 0, -39, 340, 60,
+            active and active ~= "arena", true, active == "arena")
+        render_lobby_mode(front, "BtnRoom", "本地八席吃鸡", 43, 0, -114, 340, 60,
+            active and active ~= "solo_room", true, active == "solo_room")
         vis(opt(front, "BtnArenaHit"), lb.modes_ready ~= false)
         vis(opt(front, "BtnRoomHit"), lb.modes_ready ~= false)
     end
