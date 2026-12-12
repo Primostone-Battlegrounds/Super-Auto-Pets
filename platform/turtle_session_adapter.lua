@@ -146,7 +146,7 @@ function adapter.create(mode, seed, player_id, catalog, engine, opts)
     if mode == "solo_room" then
         ses.authority = "local_solo_room"
         local room = mp_mod.new_room(seed, {
-            seats = 8, starting_lives = opts.starting_lives or 5,
+            seats = 8, starting_lives = opts.starting_lives or 5, replay_player = player_id,
             grace_seconds = grace, on_timeout = "bot_takeover", catalog = catalog,
         })
         ses.seat = assert(room:join(player_id))

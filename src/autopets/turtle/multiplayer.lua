@@ -139,6 +139,11 @@ local function finish(self, survivors, reason)
     rank(survivors, 1, reason)
     self.phase, self.winner, self.reason = "ended", survivors[1].index, reason
 end
+-- Only the local solo player can request a replay. Other rooms keep all
+-- participants' original replays, including both sides of the same pairing.
+local function replay_for(self, seat, replay)
+    if self.replay_player == nil or seat.player == self.replay_player then return replay end
+end
 local function settle_if_ready(self)
     local seats = active(self)
     local contenders = #seats
@@ -157,7 +162,8 @@ local function settle_if_ready(self)
         local seed = rng.salted(self.seed, self.round, 0x46494700 + i):next()
         local result = engine.resolve(left.team, right.team, seed, self.catalog)
         local replay = {round = self.round, left = left.index, right = right.index, seed = seed, events = result.events}
-        left.battle, right.battle, left.opponent, right.opponent = replay, replay, right.index, left.index
+        left.battle, right.battle = replay_for(self, left, replay), replay_for(self, right, replay)
+        left.opponent, right.opponent = right.index, left.index
         left.outcome = result.outcome
         right.outcome = ({win = "loss", loss = "win", draw = "draw"})[result.outcome]
         left.store.last_outcome, right.store.last_outcome = left.outcome, right.outcome
@@ -182,7 +188,7 @@ function mp.new_room(seed, opts)
         and (on_timeout == "bot_takeover" or on_timeout == "forfeit"), "invalid room configuration")
     return setmetatable({seed = rng.new(seed).state, catalog = opts.catalog or bot.catalog(), capacity = capacity,
         starting_lives = lives, grace_seconds = grace, on_timeout = on_timeout,
-        seats = {}, players = {}, round = 0, phase = "lobby"}, room)
+        seats = {}, players = {}, replay_player = opts.replay_player, round = 0, phase = "lobby"}, room)
 end
 
 function room:join(player)
