@@ -1,7 +1,7 @@
 -- Turtle Pack portraits, painted back to front on a centered 44px canvas (Y up).
 local palette = require("autopets.art_palette")
 local v5 = palette.v5
-local P, C, RT, Cap, H, G, Arc = v5.portrait, v5.C, v5.RT, v5.Cap, v5.H, v5.G, v5.Arc
+local P, C, RT, RR, Cap, H, G, Arc = v5.portrait, v5.C, v5.RT, v5.RR, v5.Cap, v5.H, v5.G, v5.Arc
 
 return {
     -- Tier 4
