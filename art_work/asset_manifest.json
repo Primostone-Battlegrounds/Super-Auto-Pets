@@ -376,7 +376,17 @@
       "source": "historical_pr104",
       "master_recovery_status": "unrecovered_historical_session",
       "review_status": "m2_visual_verified_keep",
-      "fitted_json_sha256": null
+      "fitted_json_sha256": null,
+      "calibration": {
+        "work_item": "TASK-76",
+        "defect": "native_silhouette_and_expression",
+        "base_revision": "f1eb7b450a8a9860540afe1226cbe975ccf87496",
+        "method": "production_lua_calibration",
+        "details": "Separate the cab and side windows, add paired lamps and give both tyres contrasting hubs that read at summon scale.",
+        "legacy_layer_count": 44,
+        "historical_metrics_apply_to_base_only": true,
+        "lua_portrait_sha256": "9b9ddcc1c0f832f72263eeb1ee620bf03e5ee2f3e27b2c2682a58869e64f762a"
+      }
     },
     "pet.camel": {
       "id": "camel",
