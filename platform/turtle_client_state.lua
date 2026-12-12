@@ -206,9 +206,9 @@ local function clear_overlays(self)
     self.settings_open, self.settings_more, self.guide_open, self.exit_open, self.confirm_lobby_open, self.mode_intro_open = false, false, false, false, false, nil
     self.confirm_abandon, self.battle_menu_open = nil, false
 end
-local function new_battle_ctrl(self)
+local function new_battle_ctrl(self, keep_speed)
     return assert(battle_ctrl_mod.new({
-        speed = self.settings.default_speed, sound_enabled = self.settings.sound_enabled,
+        speed = keep_speed and self.battle_ctrl.speed or self.settings.default_speed, sound_enabled = self.settings.sound_enabled,
         screen_shake = self.settings.screen_shake, reduce_flash = self.settings.reduce_flash,
         pet_index = self.pet_index,
     }))
@@ -566,13 +566,17 @@ function client:replay_coach()
     self.coach = {active = true, completed = false, skipped = false, fed = false, pending_feed = nil}
     return true
 end
+local function apply_playback_settings(self, speed)
+    local settings = self.settings
+    settings.default_speed = speed or settings.default_speed
+    -- Audio, flash and coach toggles must preserve the current match speed.
+    self.battle_ctrl:set_options({default_speed = speed, sound_enabled = settings.sound_enabled,
+        screen_shake = settings.screen_shake, reduce_flash = settings.reduce_flash})
+end
 function client:update_settings(patch)
     if type(patch) ~= "table" then return fail(self, "invalid_settings", "设置参数无效。") end
-    if patch.default_speed ~= nil then
-        local sp = patch.default_speed
-        if sp ~= 1 and sp ~= 2 and sp ~= 3 then return fail(self, "invalid_speed", "默认倍速只能设为 1x、2x 或 3x。") end
-        self.settings.default_speed = sp
-    end
+    local sp = patch.default_speed
+    if sp ~= nil and sp ~= 1 and sp ~= 2 and sp ~= 3 then return fail(self, "invalid_speed", "默认倍速只能设为 1x、2x 或 3x。") end
     if patch.audio_mode ~= nil then
         local m = patch.audio_mode == "sfx_only" and "sfx" or patch.audio_mode
         if m ~= "all" and m ~= "sfx" and m ~= "mute" then return fail(self, "invalid_settings", "音频模式参数无效。") end
@@ -600,7 +604,7 @@ function client:update_settings(patch)
             self.coach.active = true
         end
     end
-    self.battle_ctrl:set_options(self.settings); return true
+    apply_playback_settings(self, sp); return true
 end
 function client:navigate(target)
     if target == "settings" then return self:open_settings() end
@@ -718,7 +722,7 @@ local function load_room_round_result(self, keep_screen, round_hint, pre_snap)
     local me = session_mod.find_seat(snap and snap.seats, snap and snap.seat) or {}
     ses.waiting_opponent = false
     if me.outcome == "bye" or not replay then
-        self.battle_ctrl = new_battle_ctrl(self)
+        self.battle_ctrl = new_battle_ctrl(self, me.outcome == "bye")
         self.last_settlement = session_mod.build_settlement(ses, self.battle_ctrl, self.player_name, me.outcome == "bye", snap and snap.round)
         if not self.is_replaying_battle and self.coach and self.coach.active then
             self.coach.completed = true; self.coach.active = false; self.coach.pending_feed = nil
@@ -1094,6 +1098,8 @@ function client:next_round()
     self.shop_ctrl:reset_round(); self.last_settlement = nil; self.screen = "shop"
     -- BEGIN SOLO SINGLE ROOT
     if previous_shop then
+        -- The result remained replayable until this successful advance.
+        self.battle_ctrl = new_battle_ctrl(self, true)
         local current_shop = session_mod.shop_snapshot(ses)
         if current_shop and current_shop.round > previous_shop.round and current_shop.tier > previous_shop.tier then
             return true, nil, {tier = current_shop.tier, round = current_shop.round}
