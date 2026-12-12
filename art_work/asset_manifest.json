@@ -1315,15 +1315,15 @@
       "canvas": 100,
       "no_auto_rim": true,
       "metrics": {
-        "silhouette_iou": 0.9651,
-        "bleed_ratio": 0.0126,
-        "weighted_psnr": 19.12,
-        "face_roi_psnr": 13.33,
-        "fg_psnr": 13.64,
+        "silhouette_iou": 0.9352,
+        "bleed_ratio": 0.0194,
+        "weighted_psnr": 19.32,
+        "face_roi_psnr": 14.32,
+        "fg_psnr": 14.63,
         "rendered_components": 1,
         "eyes_rendered": 2,
         "eyes_in_master": 2,
-        "thin_appendage_recall": 0.9846
+        "thin_appendage_recall": 0.9653
       },
       "remediated_round": "m2_batch_d_v7",
       "target_lua": "src/autopets/art_turtle_t4_t6.lua",
@@ -1333,12 +1333,17 @@
       "review_status": "m2_verified",
       "anchor_file": "art_work/anchors/monkey.json",
       "anchor_sha256": "7752e147e6f8d698da359da5b73168cc0dd76caf4315fa17c12f642b07fab746",
-      "fitted_json_sha256": "7555bcfd0fc032a98907114224c4551830f5c95184dc662d6ae8deb4f13bbc0c",
+      "fitted_json_sha256": "9003da0c725f5ba7790fd4fe1e897fc59a019995d89fa9a0a0b79d27230cd5eb",
       "prompt_ref": "art_work/prompts/m2_batch_d_prompts.json",
       "fitter_version": "v7.0_anchored_paired_outline",
       "fitter_sha256": "f7686e4cc4b7620c785b810932ae2b2c1c6164938e84c3fb4e13bbeb78832ab7",
       "qa_pass": true,
-      "qa_flags": []
+      "qa_flags": [],
+      "calibration": {
+        "method": "master_guided_native_anatomy_redraw",
+        "base_fitted_json_sha256": "7555bcfd0fc032a98907114224c4551830f5c95184dc662d6ae8deb4f13bbc0c",
+        "details": "Curled tail, seated legs, arms, connected inner ears, split tan facial mask, blush, heart nose and a smile."
+      }
     },
     "pet.mosquito": {
       "id": "mosquito",
@@ -1977,11 +1982,11 @@
       "canvas": 100,
       "no_auto_rim": true,
       "metrics": {
-        "silhouette_iou": 0.9583,
-        "bleed_ratio": 0.0122,
-        "weighted_psnr": 19.11,
-        "face_roi_psnr": 13.15,
-        "fg_psnr": 13.32,
+        "silhouette_iou": 0.9517,
+        "bleed_ratio": 0.0083,
+        "weighted_psnr": 19.26,
+        "face_roi_psnr": 13.48,
+        "fg_psnr": 14.32,
         "rendered_components": 1,
         "eyes_rendered": 2,
         "eyes_in_master": 2,
@@ -1995,12 +2000,17 @@
       "review_status": "m2_verified",
       "anchor_file": "art_work/anchors/sheep.json",
       "anchor_sha256": "fb8d331b04a0b141bbec5ccb4e5dc5eb595596050c2f9f41e4578926560753cd",
-      "fitted_json_sha256": "b20afd52096328a9adb9dec23c72cfe11ac153556b86ccc61c51887edf17157a",
+      "fitted_json_sha256": "def57fafdcf5757e4461751f75dae87547708dd37d3d9ebaa076a0e89388994c",
       "prompt_ref": "art_work/prompts/m2_batch_a_prompts.json",
       "fitter_version": "v7.0_anchored_paired_outline",
       "fitter_sha256": "f7686e4cc4b7620c785b810932ae2b2c1c6164938e84c3fb4e13bbeb78832ab7",
       "qa_pass": true,
-      "qa_flags": []
+      "qa_flags": [],
+      "calibration": {
+        "method": "master_guided_native_anatomy_redraw",
+        "base_fitted_json_sha256": "b20afd52096328a9adb9dec23c72cfe11ac153556b86ccc61c51887edf17157a",
+        "details": "Four distinct legs, scalloped wool, floppy ears, blush and a rounded forelock."
+      }
     },
     "pet.skunk": {
       "id": "skunk",
