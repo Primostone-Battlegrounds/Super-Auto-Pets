@@ -715,7 +715,8 @@ function M.compile(events, openingBoard, opts)
                 local hitstop_ms = hitstop_end - cfg.lungeEnd
                 local imp_burst = (is_heavy and cfg.heavyBurstDur) or cfg.burstDur
                 impact.durMs = math.max(imp_burst, cfg.shakeDur)
-                impact.value, impact.lethal, impact.weight, impact.heavy, impact.hitstopMs = max_loss, lethal, weight, is_heavy, hitstop_ms
+                impact.value, impact.absorbed, impact.lethal = max_loss, max_abs, lethal
+                impact.weight, impact.heavy, impact.hitstopMs = weight, is_heavy, hitstop_ms
                 a_cue.weight, a_cue.lethal, a_cue.heavy, a_cue.hitstopEnd, a_cue.cycleEnd, a_cue.selfAtk = weight, lethal, is_heavy, hitstop_end, cycle_end, a_atk
                 if cfg.recoilMode == "unified_back" then
                     a_cue.durMs = cycle_end
@@ -993,7 +994,7 @@ local function damage_starburst(c, t, cfg, reduce_flash)
     local heavy = w >= 3
     local is_sp = c.dmgKind == "splash"
     local boost = heavy and 1.32 or (w == 2 and 1.12 or (is_sp and 1.06 or 0.94))
-    local raw_alpha = t < 55 and (heavy and .90 or .78) or .72 * (1 - (t - 55) / math.max(1, cfg.burstDur - 55))
+    local raw_alpha = (heavy and .90 or .78) * (1 - smooth(fraction(t - 55, cfg.burstDur - 55)))
     local alpha = reduce_flash and math.min(raw_alpha * 0.45, 0.36) or raw_alpha
     local outer_col = is_sp and "#FF5A36" or (heavy and "#FF4A36" or "#FF9D3B")
     local inner_col = reduce_flash and "#FFE7B3" or "#FFFDF5"
@@ -1100,10 +1101,13 @@ local function effect(f, c, t, width, present, carry, active_atk, active_kb, cfg
             local u, center = ease(t / burst_dur), x + dx + d * (width / 2 - 3)
             local boost = heavy and 1.36 or (med and 1.18 or (w == 3 and 1.20 or 1.00))
             local peak_a = cfg.traumaShake and (heavy and .88 or (med and .82 or .74)) or .58
-            local tail_a = cfg.traumaShake and (heavy and .78 or (med and .70 or .62)) or .50
-            local raw_alpha = t < hs and peak_a or tail_a * (1 - (t - hs) / math.max(1, burst_dur - hs))
+            local release = fraction(t - hs, burst_dur - hs)
+            local raw_alpha = cfg.traumaShake and peak_a * (1 - smooth(release)) or (t < hs and peak_a or .50 * (1 - release))
+            -- The burst peaks during contact and recedes with the recoil.
+            if cfg.traumaShake then boost = boost * (1 + .10 * (1 - u) - .27 * release) end
             local alpha = reduce_flash and math.min(raw_alpha * 0.42, 0.38) or raw_alpha
             local outer_col = heavy and "#FF4530" or (med and "#FF9A36" or "#FFD76B")
+            if cfg.traumaShake and c.value == 0 and c.absorbed > 0 then outer_col = "#5AC8FF" end
             local inner_col = reduce_flash and "#FFE7B3" or "#FFFDF5"
             append(f.impacts, {x = center, y = 44, weight = w, heavy = heavy or false, lethal = c.lethal or false,
                 progress = u, hitstop = t < hs, reducedFlash = reduce_flash or nil, layer = "back", layers = {
@@ -1200,16 +1204,12 @@ local function effect(f, c, t, width, present, carry, active_atk, active_kb, cfg
             local u = up and fraction(t, up_t) or fraction(t - up_t, dur - up_t)
             if cp and not active_atk[target_uid] and not active_kb[target_uid] then
                 local lift = up and ease(u) or (1 - smooth(u))
-                cp.dy = cp.dy + (cfg.traumaShake and 12 or 7) * lift
-                cp.scaleX = cp.scaleX * (1 + (cfg.traumaShake and 0.09 or 0.06) * lift)
-                cp.scaleY = cp.scaleY * (1 + (cfg.traumaShake and 0.12 or 0.08) * lift)
-                cp.highlighted = true
+                cp.dy, cp.highlighted = cp.dy + 7 * lift, true
+                cp.scaleX, cp.scaleY = cp.scaleX * (1 + .06 * lift), cp.scaleY * (1 + .08 * lift)
             end
-            local gs = cfg.traumaShake and 1.48 or 1.42
-            local ga = cfg.traumaShake and .74 or .68
             push_glow(f, {uid = target_uid, kind = c.intent or "skill", layer = "under", x = x, y = 44, shape = 107012, color = col,
-                scale = up and lerp(1, gs, u) or lerp(gs, 1.10, u),
-                alpha = up and lerp(cfg.traumaShake and .24 or .20, ga, u) or lerp(ga, 0, u)}, reduce_flash)
+                scale = up and lerp(1, 1.42, u) or lerp(1.42, 1.10, u),
+                alpha = up and lerp(.20, .68, u) or lerp(.68, 0, u)}, reduce_flash)
         end
     elseif k == "snipe" and #f.projectiles < 2 then
         local px, py, rot = projectile(x, c.targetX, t / cfg.snipeDur)
