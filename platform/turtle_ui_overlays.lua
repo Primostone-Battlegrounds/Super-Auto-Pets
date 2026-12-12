@@ -573,6 +573,58 @@ local function render_finale_slot(team_front, slot_idx, sx, y, u, vm, pool)
     if hv then hv:SetAnchoredPosition(29, -48); common.set_stat_val(hv, u.health or 1); ivis(hv, true) end
 end
 
+local C_WIN_PILL = common.hex("#543F1D")
+local C_LOSS_PILL = common.hex("#5B2936")
+local C_LOSS_VALUE = common.hex("#FFD4CD")
+local function render_result_metrics(stage, front, bases, s, show_ended, inline)
+    -- Reuse three unoccupied shelf pads beneath the settlement values and icons.
+    local met_x, met_y = show_ended and -38 or -155, show_ended and 119 or 0
+    -- BEGIN SOLO SINGLE ROOT
+    if inline then met_x, met_y = RESULT_X - 155, 65 end
+    -- END SOLO SINGLE ROOT
+    -- A round win and a room title can belong to different seats. Highlight
+    -- only the counter that actually changed in the player's HUD snapshot.
+    local won = not s.bye and not s.wins_unknown and (s.wins_delta or 0) > 0
+    local lost = not s.bye and s.lives ~= nil and (s.lives_delta or 0) < 0
+    for i = 1, 3 do
+        local plate = opt(bases, "OfferFrame" .. i)
+        local tint = i == 2 and won and C_WIN_PILL or i == 3 and lost and C_LOSS_PILL or C_SETTLE_PILL
+        common.set_plate_image(plate, common.ICON_ID.rounded_plate, tint)
+        set_rect(plate, met_x + (i - 1) * 155, met_y, 143, 46)
+        ivis(plate, true)
+    end
+    set_rect(opt(front, "RoundIcon"), met_x - 41, met_y, 28, 28)
+    results.paint_win_count(front, met_x + 119, met_y)
+    local win_val = stage:GetChild("WinVal")
+    set_rect(win_val, met_x + 171, met_y, 90, 39)
+    markers.restore_count(win_val, 20, "Middle", won and C_GOLD_BADGE_TXT or C_TEXT_CREAM)
+    if s.mode == "solo_room" and s.place and (s.ended or s.is_final or (not s.wins_unknown and (s.wins or 0) == 0)) then
+        win_val.text = string.format("第 %d 名", s.place)
+    elseif s.wins_unknown then
+        win_val.text = "—"
+    else
+        win_val.text = s.max_wins and string.format("%d/%d", s.wins or 0, s.max_wins)
+            or string.format("%d 胜", s.wins or 0)
+    end
+    -- BEGIN SOLO SINGLE ROOT
+    if inline and not s.wins_unknown then win_val.text = string.format("%d 胜", s.wins or 0) end
+    -- END SOLO SINGLE ROOT
+    ivis(win_val, true)
+
+    common.set_life_heart(stage, 1, s.lives and s.lives > 0, met_x + 274, met_y, 25)
+    for i = 2, common.LIFE_HEART_SLOTS do common.set_life_heart(stage, i, nil) end
+    local life_count = opt(front, "LifeCount")
+    set_rect(life_count, met_x + 326, met_y, 94, 38)
+    if life_count then markers.restore_count(life_count, 19, "Middle", lost and C_LOSS_VALUE or C_TEXT_CREAM) end
+    common.set_ui_text(life_count, s.lives ~= nil and ("生命 " .. s.lives) or "—", "number")
+    ivis(life_count, true)
+    local summary = stage:GetChild("Summary")
+    set_rect(summary, met_x + 15, met_y, 104, 36)
+    markers.restore_count(summary, 18, "Middle", C_TEXT_CREAM)
+    summary.text = string.format("第 %d 轮", s.round or 1)
+    ivis(summary, true)
+end
+
 function M.render_settlement(stage, pool, vm)
     local s2 = common.get_overlay_stage(stage)
     local base, front = stage:GetChild("SettlementBase"), s2:GetChild("SettlementFront")
@@ -671,47 +723,7 @@ function M.render_settlement(stage, pool, vm)
         ivis(sub_node, true)
     end
 
-    -- Reuse three unoccupied shelf pads beneath the settlement values and icons.
-    local met_x, met_y = show_ended and -38 or -155, show_ended and 119 or 0
-    -- BEGIN SOLO SINGLE ROOT
-    if inline then met_x, met_y = RESULT_X - 155, 65 end
-    -- END SOLO SINGLE ROOT
-    for i = 1, 3 do
-        local plate = opt(bases, "OfferFrame" .. i)
-        common.set_plate_image(plate, common.ICON_ID.rounded_plate, C_SETTLE_PILL)
-        set_rect(plate, met_x + (i - 1) * 155, met_y, 143, 46)
-        ivis(plate, true)
-    end
-    set_rect(opt(front, "RoundIcon"), met_x - 46, met_y, 22, 22)
-    results.paint_win_count(front, met_x + 119, met_y)
-    local win_val = stage:GetChild("WinVal")
-    set_rect(win_val, met_x + 185, met_y, 90, 39)
-    markers.restore_count(win_val, 19, "Left", C_TEXT_CREAM)
-    if s.mode == "solo_room" and s.place and (s.ended or s.is_final or (not s.wins_unknown and (s.wins or 0) == 0)) then
-        win_val.text = string.format("第 %d 名", s.place)
-    elseif s.wins_unknown then
-        win_val.text = "—"
-    else
-        win_val.text = s.max_wins and string.format("%d/%d", s.wins or 0, s.max_wins)
-            or string.format("%d 胜", s.wins or 0)
-    end
-    -- BEGIN SOLO SINGLE ROOT
-    if inline and not s.wins_unknown then win_val.text = string.format("%d 胜", s.wins or 0) end
-    -- END SOLO SINGLE ROOT
-    ivis(win_val, true)
-
-    common.set_life_heart(stage, 1, s.lives and s.lives > 0, met_x + 275, met_y, 23)
-    for i = 2, common.LIFE_HEART_SLOTS do common.set_life_heart(stage, i, nil) end
-    local life_count = opt(front, "LifeCount")
-    set_rect(life_count, met_x + 322, met_y, 94, 38)
-    pcall(function() life_count.fontColor = C_TEXT_CREAM end)
-    common.set_ui_text(life_count, s.lives ~= nil and ("生命 " .. s.lives) or "—", "number")
-    ivis(life_count, true)
-    local summary = stage:GetChild("Summary")
-    set_rect(summary, met_x + 26, met_y, 104, 36)
-    markers.restore_count(summary, 17, "Left", C_SETTLE_SUB)
-    summary.text = string.format("第 %d 轮", s.round or 1)
-    ivis(summary, true)
+    render_result_metrics(stage, front, bases, s, show_ended, inline)
 
     local standings_opts = {
         visible = false,
