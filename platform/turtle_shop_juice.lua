@@ -28,6 +28,8 @@ local function empty_pose()
         popupText = nil, popupColor = nil, popupY = 0, popupAlpha = 0}
 end
 
+-- The toast uses cream lettering on this fill. Keep the bright accents on
+-- the portraits, with deeper amber and slate for the transient message.
 local function set_popup(p, text, color, u)
     if not text or text == "" then return end
     p.popupText, p.popupColor, p.popupY = text, color or "#482D0B", lerp(6, 34, ease_out(u))
@@ -53,7 +55,7 @@ local function sample_track(tr, age)
             p.dy, p.scaleX, p.scaleY, p.rotZ = lerp(9, 0, s), lerp(.92, 1, s), lerp(1.10, 1, s), lerp(-2.5, 0, s)
         end
         p.glowColor, p.glowAlpha = k == "reward" and "#FFD24C" or "#8BE07B", (1 - u) * (k == "reward" and .78 or .52)
-        set_popup(p, tr.popupText, k == "reward" and "#D97706" or "#D98A14", u)
+        set_popup(p, tr.popupText, k == "reward" and "#994703" or "#915312", u)
     elseif k == "feed" then
         local half, amp = age < 180 and age / 180 or (age - 180) / 180, age < 180 and 1.0 or .68
         local bite = math.sin(half * math.pi)
@@ -77,7 +79,7 @@ local function sample_track(tr, age)
         end
         p.glowColor, p.glowAlpha = "#FFD24C", math.sin(clamp(u * 1.15, 0, 1) * math.pi) * (k == "level_up" and .95 or .75)
         p.ringScale, p.ringAlpha = lerp(.72, k == "level_up" and 1.78 or 1.48, ease_out(u)), (1 - u) * (k == "level_up" and .92 or .72)
-        set_popup(p, tr.popupText or (k == "level_up" and "升级!" or "合并!"), "#C26A00", u)
+        set_popup(p, tr.popupText or (k == "level_up" and "升级!" or "合并!"), "#984A03", u)
     elseif k == "freeze" or k == "unfreeze" then
         local dir = k == "freeze" and 1 or -1
         if age < 110 then
@@ -89,12 +91,12 @@ local function sample_track(tr, age)
             p.scaleX, p.scaleY, p.rotZ = lerp(1 + .09 * dir, 1, s), lerp(1 + .09 * dir, 1, s), lerp(5 * dir, 0, s)
         end
         p.glowColor, p.glowAlpha = k == "freeze" and "#7AD8FF" or "#CBE8F6", (1 - u) * (k == "freeze" and .85 or .45)
-        set_popup(p, tr.popupText or (k == "freeze" and "冻结" or "解冻"), k == "freeze" and "#215B9A" or "#64748B", u)
+        set_popup(p, tr.popupText or (k == "freeze" and "冻结" or "解冻"), k == "freeze" and "#215B9A" or "#52637A", u)
     elseif k == "sell" then
         local eu = ease_out(u)
         p.dy, p.scaleX, p.scaleY, p.rotZ, p.alpha = lerp(0, 26, eu), lerp(1, .62, eu), lerp(1.06, .54, eu), lerp(0, 12, eu), 1 - u
         p.glowColor, p.glowAlpha = "#FFCF5A", (1 - u) * .55
-        set_popup(p, tr.popupText or "+1 金币", "#C77708", u)
+        set_popup(p, tr.popupText or "+1 金币", "#86510A", u)
     elseif k == "reroll" then
         if age < 110 then
             local s = ease_out(age / 110)

@@ -97,8 +97,28 @@ local function carry_tokens(cur, tok)
     return next_cur, w
 end
 
+-- Keep the final effect together. Since the group ends the sentence and fits
+-- one row, moving it to the next row never increases the card height.
+local function bind_final_stat(tokens, max_cols)
+    local n = #tokens
+    if n < 4 or tokens[n].t ~= "。" then return end
+    local first = n - (tokens[n - 2].sp and 3 or 4)
+    if first < 1 or not tokens[first + 1].sp then return end
+    local text, width = "", 0
+    for i = first, n do
+        text, width = text .. tokens[i].t, width + tokens[i].w
+    end
+    if width > max_cols then return end
+    if text:match("^攻[+-]%d+ 命[+-]%d+。$") or text:match("^[+-]%d+ 生命。$")
+        or text:match("^[+-]%d+ 攻击。$") or text:match("^[+-]%d+ 经验。$") then
+        tokens[first] = {t = text, w = width}
+        for i = first + 1, n do tokens[i] = nil end
+    end
+end
+
 local function wrap_single(line, max_cols)
     local tokens, out, cur, cur_w = tokenize(line), {}, {}, 0
+    bind_final_stat(tokens, max_cols)
     for k = 1, #tokens do
         local tok = tokens[k]
         if #cur == 0 and tok.sp then

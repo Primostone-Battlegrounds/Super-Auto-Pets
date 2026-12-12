@@ -34,7 +34,7 @@ function ctrl:emit_feedback(event)
         seq = self.feedback_seq, kind = event.kind, soundKey = key,
         staticId = cue and cue.staticId or nil, slot = event.slot,
         target_slot = event.target_slot, team_targets = event.team_targets, offer_index = event.offer_index,
-        item_id = event.item_id, text = event.text or "", reason = event.reason,
+        shelf = event.shelf, item_id = event.item_id, text = event.text or "", reason = event.reason,
         gold_delta = event.gold_delta or 0,
     }
     self.feedback_queue[#self.feedback_queue + 1] = item
@@ -59,7 +59,23 @@ local function item_name(self, id, kind)
     return entry and entry.name or tostring(id)
 end
 
-local function emit_side_effects(self, before_snap, after_snap)
+local function first_new_reward(before_snap, action, cmd, is_server)
+    local count = #(before_snap.rewards or {})
+    -- A local purchase removes its reward before any level-up appends a new
+    -- one. Even equal before/after counts can represent a fresh offer.
+    if (action == "buy" or action == "combine") and not is_server and cmd.reward then
+        return count
+    end
+    return count + 1
+end
+
+local function reward_text(self, offer)
+    local name = item_name(self, offer.id, "pet")
+    if offer.cost == nil then return "升级奖励上架：" .. name end
+    return string.format("升级奖励上架：%s（%d 金币）", name, offer.cost)
+end
+
+local function emit_side_effects(self, before_snap, after_snap, reward_start)
     if not before_snap or not after_snap then return end
     local prev_levels = {}
     for slot = 1, 5 do
@@ -77,12 +93,12 @@ local function emit_side_effects(self, before_snap, after_snap)
         end
     end
     local next_rewards = after_snap.rewards or {}
-    for i = #(before_snap.rewards or {}) + 1, #next_rewards do
+    for i = reward_start, #next_rewards do
         local rw = next_rewards[i]
         if rw then
             self:emit_feedback({
                 kind = "reward", soundKey = "reward", offer_index = i, item_id = rw.id,
-                text = string.format("获得升级奖励：%s！", item_name(self, rw.id, "pet")),
+                text = reward_text(self, rw),
             })
         end
     end
@@ -145,7 +161,7 @@ local function emit_action_feedback(self, action, cmd, before_snap, after_snap, 
             local frozen = item and item.frozen == true
             self:emit_feedback({
                 kind = frozen and "freeze" or "unfreeze", soundKey = frozen and "freeze" or "unfreeze",
-                offer_index = cmd.offer, item_id = id,
+                shelf = cmd.kind, offer_index = cmd.offer, item_id = id,
                 text = string.format("%s %s。", frozen and "已冻结" or "已解冻", lbl),
             })
         end
@@ -169,6 +185,18 @@ local function emit_action_feedback(self, action, cmd, before_snap, after_snap, 
     end
 end
 
+local function reject_action(self, action, cmd, reason, msg)
+    local shelf, slot = cmd.kind, cmd.target
+    if action == "feed" then shelf = "food"
+    elseif action == "buy" or action == "combine" then shelf = cmd.reward and "reward" or "pet" end
+    -- A stock or price error belongs on the offer, even after dragging it
+    -- to a perfectly valid ally.
+    if reason == "insufficient_gold" or reason == "missing_offer" then slot = nil end
+    self:emit_feedback({kind = "error", reason = reason, text = msg, slot = slot,
+        shelf = shelf, offer_index = cmd.offer})
+    return nil, reason, msg
+end
+
 function ctrl:execute(backend, action, cmd)
     local before_snap = backend.get_shop_snapshot()
     if not before_snap then
@@ -189,8 +217,7 @@ function ctrl:execute(backend, action, cmd)
             end
         end
         local msg = shop_vm.error_message(reason, ctx_hint)
-        self:emit_feedback({kind = "error", reason = reason, text = msg, slot = cmd.target, offer_index = cmd.offer})
-        return nil, reason, msg
+        return reject_action(self, action, cmd, reason, msg)
     end
     local after_snap = backend.get_shop_snapshot()
     local gold_delta = (after_snap and after_snap.gold or 0) - (before_snap.gold or 0)
@@ -198,7 +225,7 @@ function ctrl:execute(backend, action, cmd)
     self.selection = nil
     self.hovered = nil
     emit_action_feedback(self, action, cmd, before_snap, after_snap, gold_delta, is_server, slots)
-    emit_side_effects(self, before_snap, after_snap)
+    emit_side_effects(self, before_snap, after_snap, first_new_reward(before_snap, action, cmd, is_server))
     return true
 end
 
@@ -296,7 +323,7 @@ function ctrl:drop(backend, src_kind, src_idx, dst_kind, dst_idx, opts)
         local target, context = shop_vm.food_drop(offer, slot, team[slot] ~= nil, TeamBoard.count(team))
         if context then
             local msg = shop_vm.error_message("invalid_position", context)
-            self:emit_feedback({kind = "error", reason = "invalid_position", text = msg, offer_index = src_idx})
+            self:emit_feedback({kind = "error", reason = "invalid_position", text = msg, shelf = src_kind, offer_index = src_idx})
             return nil, "invalid_position", msg
         end
         return self:execute(backend, "feed", {offer = src_idx, target = target})
