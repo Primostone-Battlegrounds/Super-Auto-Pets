@@ -12,31 +12,22 @@
 
 旧离线绘图用于调试 GIL 控件树。每个候选包的 `ACCEPTANCE.json` 标注各层证据和待验项。成品验收使用 `node scripts/acceptance-gate.mjs <package> --require-go`。
 
-## REASONS Canvas
+## 工作流与任务入口（Lightweight Harness Engineering）
 
-REASONS Canvas 的七维及分级以 Owner 原始模板为唯一权威，按以下顺序使用。
+原 SPDD 分级（Lite / Standard / Full）、REASONS Canvas 强制模板、主控禁止读写代码、强制委派及阶段性汇报流程已正式退役。历史文档（`docs/design/REASONS-v*.md`、`docs/specs/platform/requests/`、`backlog/archive/` 与既有任务中的历史 Canvas 记录）保留为只读归档，退出活跃工作流。
 
-- R — Requirements：需求边界与验收标准。
-- E — Entities：核心领域实体与状态归属。
-- A — Approach：技术选型与设计策略。
-- S — Structure：目录结构与依赖方向。
-- O — Operations：可执行的实现步骤。
-- N — Norms：跨模块通用规范。
-- S — Safeguards：不可逾越的架构红线。
-
-- **Lite**：七维各一句话。
-- **Standard**：使用完整七维。
-- **Full**：使用完整规约及详细评审。
-
-任务 Canvas 记录本次实施与验收。Lite 默认不另建仓库规约。Living Spec 维护长期有效的已批准设计意图、契约和验收条件，普通 Living Spec 按内容组织即可。历史原始提示词保留当轮授权及原有写法。知识沉淀、独立评审及主控调度沿用 SPDD 工作流。
+- **意图入口**：后续任务统一接受「目标、边界、验收」三项意图或自然语言口述，直接进入调查、设计、读写实现与机械验收；无须补填七维模板或请求 Owner 选施工模式。
+- **自主与风控**：Agent 自主执行并在通过验收后立即停手（Pass-Once-Stop）；同一根因或命令连续失败 2–3 次即熔断报告阻塞。低风险文档/小修过门禁即可；中高风险改动（规则、原生 UI/GIL、构建与门禁脚本、授权修改受保护路径）由独立只读会话审查实际候选 diff 与证据，评审修复循环限定 2–3 轮。
+- **Harness 防篡改与容量门禁**：`scripts/check-harness.mjs` 随 `sh scripts/check.sh` 自动执行 `AGENTS.md` 容量校验（目标 80–100 行，超过 120 行警告，超过 200 行阻断）与受保护路径防篡改检查（开工自动锁定 `merge-base`，禁止施工 Agent 覆盖或重置，覆盖累计提交、暂存区、工作区及未跟踪文件）。主干同步或变基后，须通过 `git show origin/develop:scripts/verify-integration.sh | sh` 从可信基线提取脚本复验最终候选。`.githooks/pre-commit`（`git config core.hooksPath .githooks`）仅作本地辅助防线。
+- **项目管理闭环**：沿用 `docs/PRODUCT.md`、`backlog/tasks/`（Backlog CLI 1.53.0）、`CHANGELOG.md` 与 GitHub Releases，依据真实合并与验收证据自主更新状态与已验证勾选，不新增重复台账，不擅改 Owner 既定优先级与版本范围。长期架构与产品契约按需沉淀至 [现有设计](design/README.md)、[规格活文档](specs/) 或 [架构文档](ARCHITECTURE.md)。
 
 ## PR 集成
 
 沿用主仓 `develop` 隔离短分支与同仓 PR 集成流程（以线上 `Core branch protection` Ruleset 为准：保留 PR 集成、防强推与防删除，`develop` 无强制 CI 状态检查）：
 
-1. 从最新 `origin/develop` 切标准命名短分支（`feat/*`、`fix/*`、`docs/*`、`chore/*`、`refactor/*`、`exp/*`），在隔离环境按影响范围运行必要验证（文档/配置跑 `git diff --check`、`SAP_PR_BODY="<PR正文>" node scripts/check-design.mjs pr <BASE>` 或 `node scripts/check-design.mjs implementation <BASE>`、`sh scripts/check-frozen-design.sh`；规则与原生改动跑 `sh scripts/check-turtle.sh --fast` 或 `sh scripts/check.sh`，高风险/交付改动补跑隔离 GIL 回读与 Beyond Simulator 复验）。
-2. PR 正文附 `Work-Item: TASK-…` 与 `Design-Version: v…`，记录精确 `HEAD`、`BASE`、候选树、执行命令、结果与未验项，并由独立只读会话审查实际组合及证据。
-3. **日常 `develop` PR 无需等待 GitHub Actions 状态或 Full CI**（`PR metadata` 与 `Project checks` 仅对 `main` / `release/*` 的 PR 自动触发，`Project checks` 保留手动 `workflow_dispatch` 诊断入口）。核对身份与独立评审后使用 `gh pr merge <PR> --squash --match-head-commit <HEAD> --delete-branch` 正常合并，合后核对实际源码树并清理干净短分支。缺必要验证记 BLOCKED，不适用记 N/A。
+1. 从最新 `origin/develop` 切标准命名短分支（`feat/*`、`fix/*`、`docs/*`、`chore/*`、`refactor/*`、`exp/*`），在隔离环境按三时机执行本地门禁：施工期跑 `node scripts/check-harness.mjs check` 与 `sh scripts/check-turtle.sh --fast`（或定向单测）；关键检查点与合入 `develop` 前跑 `git diff --check <BASE> HEAD`、`git show origin/develop:scripts/verify-integration.sh | sh`、`SAP_PR_BODY="<PR正文>" node scripts/check-design.mjs pr <BASE>`、`sh scripts/check.sh`（按需补跑 `node scripts/check-quality.mjs pr <BASE>`），UI/原生改动补跑隔离 GIL 回读与 Beyond Simulator 复验。
+2. PR 正文附 `Work-Item: TASK-…` 与 `Design-Version: v…`，记录精确 `HEAD`、`BASE`、候选树、真实执行命令、退出码、统计结果与未验项；所有验收证据必须与最终候选提交 SHA 一致。中高风险改动由独立只读会话审查实际候选 diff 与证据。
+3. **日常 `develop` PR 无需等待 GitHub Actions 状态或 Full CI**（`PR metadata` 与 `Project checks` 仅对 `main` / `release/*` 的 PR 自动触发，`Project checks` 保留手动 `workflow_dispatch` 诊断入口）。核对身份与复审后使用 `gh pr merge <PR> --squash --match-head-commit <HEAD> --delete-branch` 正常合并，合后核对实际源码树并清理干净短分支。缺必要验证记 BLOCKED，不适用记 N/A。
 4. 合后通过 Backlog CLI 回填原工作项的 PR、实际合入 SHA、验收证据与待验项。仅勾选有对应证据的验收项，全部适用验收完成后标记 Done。
 
 高风险原生交互变更遵守以下验证规则。
