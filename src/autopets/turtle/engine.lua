@@ -96,7 +96,8 @@ local function commit_hit(s, rec)
         pending = s.collision_hits
         s.deferred_dead[rec.target] = true
     end
-    pending[#pending + 1] = {source = rec.source, target = rec.target, fatal = fatal}
+    rec.fatal = fatal
+    pending[#pending + 1] = rec
 end
 local function emit_hit(s, rec, mode)
     local source, target = rec.source, rec.target
@@ -168,6 +169,22 @@ function ctx:transform(pet, id, attack, health, level)
     return pet
 end
 
+local function queue_hurt(s, hit, hurt, friend_hurt)
+    -- Whale queues a faint without damage. Only committed HP losses notify listeners.
+    if not hit.amount then return hurt, friend_hurt end
+    local target = hit.target
+    if not hit.fatal and S.live(s, target) then
+        hurt = Q.add(s, hurt, target, "hurt", hit.source)
+    end
+    for slot = 1, C.TEAM_SIZE do
+        local ally = s.teams[target.side][slot]
+        if ally and ally ~= target and ally.health > 0 then
+            friend_hurt = Q.add(s, friend_hurt, ally, "friend_hurt", target)
+        end
+    end
+    return hurt, friend_hurt
+end
+
 settle = function(s)
     local hits = s.hits
     if #hits == 0 then return end
@@ -181,15 +198,7 @@ settle = function(s)
             marked = marked or {}
             marked[#marked + 1] = target
         end
-        if not hit.fatal and S.live(s, target) then
-            hurt = Q.add(s, hurt, target, "hurt", hit.source)
-        end
-        for slot = 1, C.TEAM_SIZE do
-            local ally = s.teams[target.side][slot]
-            if ally and ally ~= target and ally.health > 0 then
-                friend_hurt = Q.add(s, friend_hurt, ally, "friend_hurt", target)
-            end
-        end
+        hurt, friend_hurt = queue_hurt(s, hit, hurt, friend_hurt)
     end
     if hurt then Q.run(s, hurt) end
     if friend_hurt then Q.run(s, friend_hurt) end
@@ -251,7 +260,7 @@ settle = function(s)
         end
     end
     for _, hit in ipairs(hits) do
-        if hit.fatal and hit.source.side ~= hit.target.side then
+        if hit.amount and hit.fatal and hit.source.side ~= hit.target.side then
             local src = hit.source
             local follower = S.live(s, src) and S.neighbor(s, src, 1) or s.faint_followers[src]
             Q.add(s, knockout, src, "knock_out", hit.target, nil, follower or false)
@@ -273,6 +282,13 @@ local function invoke_skill(s, skill, entry, level, copied, tiger)
     settle(s)
 end
 
+local function can_echo(s, entry)
+    local tiger, pet = entry.follower, entry.pet
+    return S.live(s, tiger) and (tiger.copied_id or tiger.id) == "tiger"
+        and (pet.copied_id or pet.id) ~= "tiger" and Q.can_fire(s, entry)
+        and (not entry.ready or entry.ready(s, pet, entry.target, entry.trigger, true))
+end
+
 local function fire(s, entry)
     local pet, name = entry.pet, entry.trigger
     local tiger = entry.follower
@@ -285,9 +301,7 @@ local function fire(s, entry)
     if entry.fn and (not entry.ready or entry.ready(s, pet, entry.target, name, false)) then
         skill = skill or context(s, pet)
         invoke_skill(s, skill, entry, pet.level, nil, tiger)
-        if (pet.copied_id or pet.id) ~= "tiger"
-            and S.live(s, tiger) and (tiger.copied_id or tiger.id) == "tiger"
-            and (not entry.ready or entry.ready(s, pet, entry.target, name, true)) then
+        if can_echo(s, entry) then
             invoke_skill(s, skill, entry, tiger.level, true, tiger)
         end
     end

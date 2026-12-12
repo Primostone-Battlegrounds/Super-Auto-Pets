@@ -225,8 +225,14 @@ local function restore(value, sources)
     for key, field in pairs(value) do destination[key] = restore(field, sources) end
     return destination
 end
+local actions = {}
 local function transact(self, action, ...)
     if self.trigger_count then return nil, "action_in_progress" end
+    -- These commands validate before writing and cannot dispatch skills or consume RNG.
+    if action == actions.move or action == actions.freeze then
+        local result, reason = action(self, ...)
+        return result, reason
+    end
     local sources, metatable = {}, getmetatable(self)
     local before = self:snapshot(sources)
     self.trigger_count = 0
@@ -271,7 +277,6 @@ function shop:advance_round()
     if self.phase ~= "battle" then return nil, "wrong_phase" end
     return transact(self, begin)
 end
-local actions = {}
 local function grow(self, source, target)
     self:buff(target, max(source.base_atk - target.base_atk, 0) + 1,
         max(source.base_hp - target.base_hp, 0) + 1)
@@ -340,7 +345,7 @@ function actions.move(self, from, to)
     return true
 end
 function actions.freeze(self, kind, index, frozen)
-    local shelf = ({pet = self.pets, food = self.foods, reward = self.rewards})[kind]
+    local shelf = kind == "pet" and self.pets or kind == "food" and self.foods or kind == "reward" and self.rewards
     local item = shelf and at(shelf, index)
     if not item or (frozen ~= nil and type(frozen) ~= "boolean") then return nil, "invalid_freeze" end
     if frozen == nil then frozen = not item.frozen end
@@ -384,13 +389,16 @@ function shop:faint(unit)
     resolve_faint(self, unit, self:behind(unit), self:allies(unit))
 end
 function shop:damage_neighbors(unit, amount)
-    local targets, fainted = {self:ahead(unit), self:behind(unit)}, {}
+    local targets, fainted, followers = {self:ahead(unit), self:behind(unit)}, {}, {}
     -- Lock both neighbors and commit their hits before any faint can summon.
     for index = 1, 2 do
         local target = targets[index]
         if target then
             local remaining = target.health - amount
             if remaining <= 0 then
+                -- Front-to-back hits still have the original rear neighbor here.
+                -- Resolution rechecks that same listener, even if both hits kill.
+                followers[#fainted + 1] = self:behind(target)
                 remove_fainted(self, target)
                 fainted[#fainted + 1] = target
             else
@@ -399,8 +407,7 @@ function shop:damage_neighbors(unit, amount)
             end
         end
     end
-    local survivors, followers = self:allies(nil), {}
-    for index, target in ipairs(fainted) do followers[index] = self:behind(target) end
+    local survivors = self:allies(nil)
     local parent, next_slot = self._faint_anchor, 1
     for index, target in ipairs(fainted) do
         local anchor = resolve_faint(self, target, followers[index], survivors, max(target.slot, next_slot))
