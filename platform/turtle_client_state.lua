@@ -1105,6 +1105,8 @@ end
 function client:fast_forward_room()
     local ses = self.session
     if not ses or not ses.room then return fail(self, "wrong_phase") end
+    if ses.mode == "solo_room" and (self.screen ~= "settlement" or ses.room.phase ~= "settlement"
+        or ses.room.seats[ses.seat].active) then return fail(self, "wrong_phase") end
     local prev_round = ses.eliminated_round or (self.last_settlement and self.last_settlement.round) or ses.room.round
     if prev_round then ses.eliminated_round = prev_round end
     local guard = 0
