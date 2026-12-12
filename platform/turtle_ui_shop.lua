@@ -354,8 +354,8 @@ end
 function M.pop_sound() local s = pending_sound; pending_sound = nil; return s end
 M.pick_sound = shop_juice.pick_sound
 M.pick_sounds = shop_juice.pick_sounds
+function M.expire_feedback() last_show_fb, toast_dirty = false, true end
 function M.has_active_juice() return sj.is_active() or next(dirty_slots) ~= nil or toast_dirty end
-
 function M.tick_juice(stage, pool, vm, dt)
     if not M.has_active_juice() then return nil end
     local st, use_vm = stage or last_stage, vm or last_vm

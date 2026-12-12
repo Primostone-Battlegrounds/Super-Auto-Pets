@@ -432,14 +432,14 @@ local function remember_cancelled_shop_press(press)
     if count > CANCELLED_CONTACTS_PER_HIT then contacts[evict.key] = nil end
 end
 
-local function cancel_shop_input(show_feedback, vm)
+local function cancel_shop_input(show_feedback, vm, discarded)
     for _, press in pairs(shop_presses) do
         remember_cancelled_shop_press(press)
     end
     local active_drag = drag
     drag, shop_presses = nil, {}
     if app and app.clear_shop_hover then app.clear_shop_hover() end
-    if active_drag then
+    if active_drag and not discarded then
         ui_shop.clear_drag_preview(stage, pool, vm or app.view_model(), {show_fb = show_feedback, drag = active_drag})
     end
 end
@@ -789,6 +789,7 @@ local function refresh_all(retry)
     if not ok or not drawn then
         -- BEGIN SOLO SINGLE ROOT
         abort_single_root()
+        safe_call("input:discard", function() cancel_shop_input(false, vm, true); reset_press_pops() end)
         -- END SOLO SINGLE ROOT
         diagnostic("render", nil, nil, ok and "projection prerequisites unavailable" or drawn)
         for _, prior in ipairs(saved) do
@@ -1620,8 +1621,9 @@ local function wire_overlay_stage()
         -- BEGIN SOLO SINGLE ROOT
         on_settlement_menu = single_root and request_match_menu,
         on_match_abandon = single_root and function()
-            if not require_overlay("confirm", true) then return end
-            if app.open_abandon() then app.toggle_battle_menu(false) end
+            if not require_overlay("confirm", true) or not app.open_abandon() then return end
+            app.toggle_battle_menu(false)
+            if raw_client.screen == "battle" and audio then audio.stop() end
         end,
         -- END SOLO SINGLE ROOT
         on_codex_close = function() app.close_petpedia() end,
@@ -2023,6 +2025,16 @@ function OnDisable()
 end
 
 -- BEGIN SOLO SINGLE ROOT
+local function retry_aborted_projection()
+    if render_retries > 0 then return end
+    if page_phase.shift or page_phase.unlock then
+        page_phase = {}
+        refresh_all()
+    elseif single_root then
+        -- An aborted root has no cursor listeners left to request another redraw.
+        render_retries, overlay_probe_at = 1, idle_clock + 2
+    end
+end
 local function tick_page_phase(delta)
     local shift = page_phase.shift
     if shift then
@@ -2071,7 +2083,7 @@ function OnUpdate(dt)
     if audio then safe_call("OnUpdate:audio", function() audio.tick(delta) end) end
     if online_ctl then safe_call("OnUpdate:online", function() online_ctl.update(delta) end) end
     if not (app and stage) then return end
-    if overlay_root and not common.is_displayed(overlay_root) then
+    if render_retries == 0 and overlay_root and not common.is_displayed(overlay_root) then
         overlay_probes, overlay_probe_at = 16, idle_clock
     end
     if (overlay_probes > 0 or render_retries > 0) and idle_clock >= overlay_probe_at then
@@ -2079,18 +2091,14 @@ function OnUpdate(dt)
             overlay_probes = math.max(0, overlay_probes - 1)
             if poll_overlay_stage() then refresh_all()
             elseif render_retries > 0 then
-                render_retries = render_retries - 1
-                render_attempt = render_attempt + 1
+                render_retries, render_attempt = render_retries - 1, render_attempt + 1
                 refresh_all(true)
             end
         end)
     end
     if redraw_pending then
         -- BEGIN SOLO SINGLE ROOT
-        if render_retries == 0 and (page_phase.shift or page_phase.unlock) then
-            page_phase = {}
-            refresh_all()
-        end
+        retry_aborted_projection()
         -- END SOLO SINGLE ROOT
         return
     end
@@ -2104,41 +2112,33 @@ function OnUpdate(dt)
         if tick_page_phase(delta) then return end
         -- END SOLO SINGLE ROOT
         if raw_client.screen == "battle" then
-            if raw_client.battle_ctrl.paused == true then return end
-            local prev_scr = raw_client.screen
+            -- Abandonment freezes the current frame, including its already played cues.
+            if raw_client.battle_ctrl.paused == true or raw_client.confirm_abandon then return end
             app.update(delta)
             local vm = app.battle_frame_view_model()
             local battle_cues = vm and vm.battle and (
                 (vm.battle.sound_cues and #vm.battle.sound_cues > 0 and vm.battle.sound_cues)
                 or vm.battle.sound_cue
             )
-            local is_champ = raw_client.screen ~= prev_scr
-                and raw_client.screen == "settlement"
+            local is_champ = raw_client.screen == "settlement"
                 and raw_client.last_settlement
                 and raw_client.last_settlement.victory == true
             play_battle_cues(battle_cues, is_champ)
-            if raw_client.screen ~= prev_scr then
+            if raw_client.screen ~= "battle" then
                 refresh_all()
             else
                 draw_battle(vm)
             end
         elseif raw_client.screen == "shop" and not app.team_name_picker() then
-            if not drag and ui_shop.has_active_juice() then ui_shop.tick_juice(stage, pool, nil, delta) end
-            if not drag and not overlay_open() and ui_shop.tick_coach then
+            if feedback_ttl > 0 then
+                feedback_ttl = math.max(0, feedback_ttl - delta)
+                if feedback_ttl == 0 then ui_shop.expire_feedback() end
+            end
+            if drag then return end
+            if ui_shop.has_active_juice() then ui_shop.tick_juice(stage, pool, nil, delta) end
+            if not raw_client.battle_menu_open and not overlay_open() and ui_shop.tick_coach then
                 ui_shop.tick_coach(stage, nil, idle_clock, press_pops[BATTLE_HIT] ~= nil
                     or (hovered_button and hovered_button.path == BATTLE_HIT))
-            end
-            if feedback_ttl > 0 then
-                feedback_ttl = feedback_ttl - delta
-                if feedback_ttl <= 0 then
-                    feedback_ttl = 0
-                    local vm = app.view_model()
-                    if drag and not overlay_open() and can_preview_shop_drag(vm, drag) then
-                        ui_shop.render_drag_preview(stage, pool, vm, drag, false)
-                    else
-                        ui_shop.render(stage, pool, vm, {food_offset = food_offset, show_fb = false, overlay_open = overlay_open()})
-                    end
-                end
             end
         elseif raw_client.screen == "lobby" then
             ui_overlays.animate_lobby(pool, idle_clock)
