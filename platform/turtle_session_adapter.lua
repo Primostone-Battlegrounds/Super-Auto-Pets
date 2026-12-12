@@ -138,7 +138,7 @@ function adapter.create(mode, seed, player_id, catalog, engine, opts)
         ses.authority = "local_arena"
         ses.ghost_pool = opts.ghost_pool or mp_mod.new_ghost_pool(seed, catalog)
         ses.run = run_mod.new(seed, catalog, engine, {
-            ghosts = ses.ghost_pool, damage_mode = opts.damage_mode or "flat",
+            ghosts = ses.ghost_pool, player_id = player_id, damage_mode = opts.damage_mode or "flat",
         })
         return ses
     end
