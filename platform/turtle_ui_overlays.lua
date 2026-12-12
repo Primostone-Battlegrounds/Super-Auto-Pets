@@ -993,8 +993,10 @@ local function render_compendium_detail(grid, team_front, ped)
     vis(team_front, has_stats)
     vis(detail_slot, has_stats)
     if has_stats then
-        place_codex_badges(detail_slot, -164, 326, CODEX_DETAIL_HIDE, -14, 0, 25, 15, 0, 27, 25,
+        place_codex_badges(detail_slot, -136, 326, CODEX_DETAIL_HIDE, -41, 0, 24, 18, 0, 25, 23,
             entry.attack, entry.health)
+        opt(detail_slot, "AtkVal"):SetAnchoredPosition(-14, 1)
+        opt(detail_slot, "HpVal"):SetAnchoredPosition(45, 1)
     end
     set_compendium_text(opt(grid, "DetailBaseStats"), has_stats and "基础" or nil)
     set_compendium_text(opt(grid, "DetailHeader"), entry and entry.name)
@@ -1068,7 +1070,7 @@ local function render_compendium(stage, base, front, team_front, pool, ped, geom
     formation.render_catalog_foods(stage, pool, ped.foods, geometry.columnsX, geometry.foodY + 11, borrowed)
     local entry = ped.selectedEntry
     if entry then
-        pool.place(hero, entry.art_id, entry.art_kind, geometry.preview[1], geometry.preview[2], {scale = 1.75, strict = true, featured = true})
+        pool.place(hero, entry.art_id, entry.art_kind, geometry.preview[1], geometry.preview[2], {scale = 1.95, strict = true, featured = true})
     end
 
     local rows = special and geometry.specialPetRowsY or geometry.petRowsY
@@ -1083,7 +1085,7 @@ local function render_compendium(stage, base, front, team_front, pool, ped, geom
             local x, y = geometry.columnsX[(i - 1) % 5 + 1], rows[(i - 1) // 5 + 1]
             label:SetAnchoredPosition(x, y - 36)
             cursor:SetAnchoredPosition(x, y)
-            pool.place("codex_card:" .. id, pet.art_id, pet.art_kind, x, y + 14, {scale = 1.35, strict = true})
+            pool.place("codex_card:" .. id, pet.art_id, pet.art_kind, x, y + 16, {scale = 1.48, strict = true})
             if selected then selected_label = label end
         end
     end
@@ -1839,16 +1841,18 @@ local function render_team_name(stage, ov, picker, busy)
 end
 
 local function style_decision(ov, gb, close_lbl, confirm_lbl, danger)
+    style_modal_box(ov, 620, 304, 72)
     local function decision_button(idx, x, prefix, label, fill, ink)
-        local rim = render_overlay_plate(ov, idx, x, -164, 188, 50, C_PLATE_NATIVE, common.ICON_ID.rounded_plate_md)
-        local lip = render_overlay_plate(ov, idx + 1, x, -164, 182, 44, NAME_BORDER_DARK, common.ICON_ID.small_rounded_square)
-        local face = render_overlay_plate(ov, idx + 2, x, -164, 176, 38, fill, common.ICON_ID.rounded_plate_xs)
+        local rim = render_overlay_plate(ov, idx, x, -103, 188, 50, C_PLATE_NATIVE, common.ICON_ID.rounded_plate_md)
+        local lip = render_overlay_plate(ov, idx + 1, x, -103, 182, 44, NAME_BORDER_DARK, common.ICON_ID.small_rounded_square)
+        local face = render_overlay_plate(ov, idx + 2, x, -103, 176, 38, fill, common.ICON_ID.rounded_plate_xs)
         bind_modal_face(ov, prefix, label, rim, lip, face, fill, ink)
     end
     decision_button(1, -118, "BtnClose", close_lbl, C_SEC_CREAM, C_TEXT_INK)
     decision_button(4, 118, "BtnConfirm", confirm_lbl, danger and C_BTN_DANGER or C_ORANGE_FLAT,
         danger and C_TEXT_CREAM or NAME_BATTLE_INK)
-    set_rect(gb, 0, 4, 548, 202)
+    set_rect(gb, 0, 4, 548, 128)
+    if Enum and Enum.TextHorizontalAlignment then gb.horizontalAlignment = Enum.TextHorizontalAlignment.Middle end
     if Enum and Enum.TextVerticalAlignment then gb.verticalAlignment = Enum.TextVerticalAlignment.Middle end
 end
 
@@ -1906,8 +1910,8 @@ function M.render_overlays(stage, vm, standings_open, online_lb)
     common.set_btn_vis(ov, "BtnClose", true)
     common.set_btn_vis(ov, "BtnConfirm", show_confirm or show_solo_exit)
     if show_confirm or show_solo_exit then
-        common.set_btn_rect(ov, "BtnClose", -118, -164, 186, 48)
-        common.set_btn_rect(ov, "BtnConfirm", 118, -164, 186, 48)
+        common.set_btn_rect(ov, "BtnClose", -118, -103, 186, 48)
+        common.set_btn_rect(ov, "BtnConfirm", 118, -103, 186, 48)
         style_decision(ov, gb, close_lbl, confirm_lbl, show_abandon or show_solo_exit)
     end
     if show_abandon then

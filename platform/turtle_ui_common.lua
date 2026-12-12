@@ -551,7 +551,11 @@ function M.set_meadow_mode(stage, scr, naming, battle, solo)
     local cfg = MEADOW_SHIFT[mode]
     local extra = viewport.battle_extra_height(scr, solo)
 
-    place_scene_band(bg, "Clouds", cfg.cloud_dy)
+    local clouds = place_scene_band(bg, "Clouds", cfg.cloud_dy)
+    if solo and clouds then
+        local sun = M.opt_child(clouds, "Sun")
+        if sun then sun:SetAnchoredPosition(mode == "lobby" and 241 or 104, mode == "lobby" and 297 or 239) end
+    end
     place_scene_band(bg, "MountainRidge", cfg.mtn_dy)
     place_scene_band(bg, "ForestBack", cfg.forest_dy)
     place_scene_band(bg, "RoadUpper", cfg.road_y, cfg.road_h / 108)
